@@ -1905,6 +1905,47 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
       },
     },
     {
+      name: "합계와 결제수단을 다 읽지 못해도 읽은 금액이 있으면 모르는 값을 알리고 그 금액으로 구매를 맡긴다",
+      offers: [
+        offer(
+          ready({
+            conditions: {
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+              failureReason: "주문서를 열지 못했어요.",
+            },
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const terms = card.getByTestId("purchase-choice-terms");
+        for (const name of ["배송지", "배송비", "결제수단"])
+          await expect(terms).toContainText(`${name}확인하지 못했어요`);
+        await expect(
+          card.getByTestId("purchase-choice-order-total"),
+        ).toContainText("17,000원");
+        await expect(card.getByTestId("purchase-choice-partly")).toContainText(
+          "주문서를 열지 못했어요. 모르는 값이 있어도",
+        );
+        await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveCount(
+          0,
+        );
+        const commit = card.getByTestId("purchase-choice-commit");
+        await expect(commit).toHaveText("17,000원 구매 진행");
+        const sent = await answer(page, "commit-choice", () =>
+          offer(choice({ stage: "CHOSEN", revision: 4, orderTotalKrw: 17000 })),
+        );
+        await commit.click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]).toMatchObject({ pointsKrw: 0 });
+        expect(sent[0]).not.toHaveProperty("cardId");
+      },
+    },
+    {
       name: "주문 합계를 읽지 못하면 주문 합계와 청구액을 표시하지 않고 구매를 막는다",
       offers: [
         offer(

@@ -45,6 +45,7 @@ export {
 export {
   commitBlocked,
   commitLabel,
+  partlyRead,
   pointsOver,
 } from "./last-choice/commit.ts";
 export {

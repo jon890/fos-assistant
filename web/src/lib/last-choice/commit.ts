@@ -12,6 +12,18 @@ import { won } from "./won.ts";
 const UNREAD =
   "이 결제수단의 할인과 합계를 아직 읽지 않았어요. 합계를 읽으면 고를 수 있어요.";
 
+const PICK_CARD = "결제할 카드를 골라 주세요.";
+
+/** 합계나 결제수단을 다 읽지 못했지만 읽은 금액으로 구매를 맡길 수 있는 카드인가 */
+export function partlyRead(choice: LastChoice): boolean {
+  return (
+    choice.stage === "READY" &&
+    choice.intent === "BUY" &&
+    choice.canCommit &&
+    choice.conditions?.ready === false
+  );
+}
+
 /** 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다 */
 export function pointsOver(
   choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
@@ -27,12 +39,16 @@ export function pointsOver(
 /**
  * 마지막 단추를 누를 수 있는가. 서버의 `LastChoice.choose` 와 같은 조건을 화면에서 먼저 본다. 서버가 다시 확인한다.
  * 준비만 맡겼으면 포인트와 카드를 보내지 않는다. 구매는 합계를 읽은 조합만, 청구액이 0원이면 카드 없이, 아니면 확인한 카드 하나로 진행한다.
+ * 합계나 카드를 다 읽지 못했으면 읽은 금액으로 진행하고, 카드를 읽었을 때만 고르게 한다.
  */
 export function commitBlocked(
   choice: LastChoice,
   pick: ChoicePick,
 ): string | null {
   const terms = choice.conditions;
+  const picked = terms?.cards.some((card) => card.id === pick.cardId) ?? false;
+  if (partlyRead(choice))
+    return picked || !terms?.cards.length ? null : PICK_CARD;
   if (choice.intent === "PREPARE" || choice.stage !== "READY" || !terms?.ready)
     return choice.canCommit ? null : blockedReason(choice);
   const limit = pointsLimit(choice);
@@ -45,9 +61,9 @@ export function commitBlocked(
   const row = combinationOf(choice, pick);
   const total = row?.orderTotalKrw;
   if (total !== pick.pointsKrw) {
-    if (terms.cards.length === 0) return cardlessReason(choice, pick);
-    if (!terms.cards.some((card) => card.id === pick.cardId))
-      return "결제할 카드를 골라 주세요.";
+    if (terms.cards.length === 0 && !terms.cardsSupported)
+      return cardlessReason(choice, pick);
+    if (terms.cards.length > 0 && !picked) return PICK_CARD;
   }
   if (row === null) return pointsOver(choice, pick) ?? UNREAD;
   if (total === undefined)
@@ -55,7 +71,7 @@ export function commitBlocked(
   return overBudgetReason(choice, total);
 }
 
-/** 확인한 카드가 없는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다. 전액이 예산을 넘으면 읽어도 진행할 수 없으므로 권하지 않는다 */
+/** 카드를 받지 않는 주문은 포인트로 전액을 내야만 진행한다. 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 읽게 한다. 전액이 예산을 넘으면 읽어도 진행할 수 없으므로 권하지 않는다 */
 function cardlessReason(choice: LastChoice, pick: ChoicePick): string {
   const paid = readPoints(choice, null).filter(
     (pointsKrw) => chargeOf(choice, { pointsKrw, cardId: null }) === 0,
@@ -89,12 +105,14 @@ function overBudgetReason(
 /** 서버가 단추를 끈 까닭이다. 화면이 아는 값으로만 고른다 */
 function blockedReason(choice: LastChoice): string | null {
   if (choice.stage !== "READY") return null;
+  const over =
+    choice.orderTotalKrw === undefined
+      ? null
+      : overBudgetReason(choice, choice.orderTotalKrw);
   const terms = choice.conditions;
-  if (!terms?.ready)
-    return terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.";
-  return choice.orderTotalKrw === undefined
-    ? null
-    : overBudgetReason(choice, choice.orderTotalKrw);
+  return terms?.ready
+    ? over
+    : (over ?? terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.");
 }
 
 /** 마지막 단추의 글이다. 금액과 동작을 함께 적는다(스펙 REQ4, REQ8) */

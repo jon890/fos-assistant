@@ -13,6 +13,7 @@ import {
   needsOptionStep,
   personStage,
   orderShipping,
+  partlyRead,
   pointsLimit,
   prefilledOptions,
   safeCommitBody,
@@ -338,6 +339,57 @@ test("서버가 단추를 끈 카드는 예산 초과와 읽지 못한 조건을
     ),
     "결제 조건을 다 읽지 못했어요.",
   );
+});
+
+test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으면 읽은 금액으로 진행하고, 읽은 카드가 있을 때만 고르게 하며 포인트는 받지 않는다", () => {
+  const partly = (conditions: Record<string, unknown>, rest = {}) =>
+    parsed({
+      orderTotalKrw: 17000,
+      chargeKrw: 17000,
+      conditions: {
+        pointsSupported: false,
+        cardsSupported: false,
+        cards: [],
+        ready: false,
+        ...conditions,
+      },
+      ...rest,
+    });
+  const none = { pointsKrw: 0, cardId: null };
+  const cardless = partly({});
+  assert.equal(partlyRead(cardless), true);
+  assert.equal(commitBlocked(cardless, none), null);
+  assert.equal(commitLabel(cardless, none), "17,000원 구매 진행");
+  const carded = partly({
+    cardsSupported: true,
+    cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
+    pointsSupported: true,
+    balanceKrw: 5000,
+    usableKrw: 5000,
+  });
+  assert.equal(commitBlocked(carded, none), "결제할 카드를 골라 주세요.");
+  assert.equal(commitBlocked(carded, { pointsKrw: 0, cardId: CARD }), null);
+  assert.equal(pointsLimit(carded), 0);
+  const off = partly(
+    { failureReason: "주문서를 열지 못했어요." },
+    { canCommit: false, orderTotalKrw: undefined, chargeKrw: undefined },
+  );
+  assert.equal(partlyRead(off), false);
+  assert.equal(commitBlocked(off, none), "주문서를 열지 못했어요.");
+  assert.match(
+    commitBlocked(
+      partly({}, { canCommit: false, orderTotalKrw: 21000 }),
+      none,
+    ) ?? "",
+    /예산 20,000원/,
+  );
+});
+
+test("합계를 읽고 등록 카드만 읽지 못했으면 카드 없이 진행한다", () => {
+  const choice = parsed({
+    conditions: { ...view().conditions, cardsSupported: true, cards: [] },
+  });
+  assert.equal(commitBlocked(choice, { pointsKrw: 0, cardId: null }), null);
 });
 
 test("확인한 카드가 하나뿐이면 그 카드를 미리 고르고 둘 이상이면 고르지 않는다", () => {

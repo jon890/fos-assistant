@@ -17,6 +17,7 @@ import {
   chargeOf,
   combinationOf,
   orderShipping,
+  partlyRead,
   pointsBlocked,
   pointsLimit,
   pointsOver,
@@ -32,7 +33,8 @@ import { ConsentLines, RewardLines } from "./purchase-choice-benefit";
  * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다. 그 아래에 고른 카드와
  * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다. 할인과 합계는 고른
  * 카드와 포인트에서 읽은 값만 보이고, 읽지 않은 조합이면 금액을 숨긴다. 포인트를 얼마를 써도 카드와 함께 쓸 수 없으면 입력 대신, 고른
- * 금액만 안 되면 입력 아래에 까닭과 가능한 조합을 보인다.
+ * 금액만 안 되면 입력 아래에 까닭과 가능한 조합을 보인다. 조건을 다 읽지 못한 채 승인받는 카드면 모르는 배송지와 배송비, 결제수단을
+ * 모른다고 적고 포인트는 받지 않는다.
  */
 export function PurchaseChoiceTerms({
   choice,
@@ -59,6 +61,10 @@ export function PurchaseChoiceTerms({
   const reason = defaultReason(choice, pick);
   const reward = total === null ? null : rewardOf(choice, pick);
   const shipping = orderShipping(choice);
+  const partly = partlyRead(choice);
+  const shipped = !choice.candidates.find(
+    (row) => row.id === choice.candidateId,
+  )?.noShipping;
   return (
     <>
       <dl
@@ -67,15 +73,24 @@ export function PurchaseChoiceTerms({
       >
         {terms.destination ? (
           <Row name="배송지">{terms.destination}</Row>
+        ) : partly && shipped ? (
+          <Row name="배송지">{NOT_READ}</Row>
         ) : null}
-        {shipping !== null ? <Row name="배송비">{shipping}</Row> : null}
+        {shipping !== null ? (
+          <Row name="배송비">{shipping}</Row>
+        ) : partly && shipped ? (
+          <Row name="배송비">{NOT_READ}</Row>
+        ) : null}
         {discount > 0 ? (
           <Row name="할인" testId="purchase-choice-discount">
             -{won(discount)}
             <ConsentLines rows={discountConsents(choice, pick)} />
           </Row>
         ) : null}
-        <Row name="주문 합계" testId="purchase-choice-order-total">
+        <Row
+          name={partly ? "읽은 금액" : "주문 합계"}
+          testId="purchase-choice-order-total"
+        >
           {total === null ? (
             <span className="text-muted-foreground">
               {combinationOf(choice, pick) !== null
@@ -88,7 +103,7 @@ export function PurchaseChoiceTerms({
             won(total)
           )}
         </Row>
-        {buying && terms.pointsSupported && blocked !== null ? (
+        {partly ? null : buying && terms.pointsSupported && blocked !== null ? (
           <Row name="포인트" testId="purchase-choice-points-blocked">
             <p className="break-words">{blocked}</p>
             <OtherCombinations rows={others} />
@@ -113,7 +128,9 @@ export function PurchaseChoiceTerms({
             <OtherCombinations rows={others} />
           </Row>
         ) : null}
-        {buying && terms.cardsSupported && charge !== 0 ? (
+        {partly && terms.cards.length === 0 ? (
+          <Row name="결제수단">{NOT_READ}</Row>
+        ) : buying && terms.cardsSupported && charge !== 0 ? (
           <Row name="카드">
             <Cards
               cards={terms.cards}
@@ -131,12 +148,22 @@ export function PurchaseChoiceTerms({
             {reason}
           </dd>
         ) : null}
-        {buying && charge !== null ? (
+        {buying && charge !== null && !partly ? (
           <Row name="카드 청구" testId="purchase-choice-charge">
             <span className="font-medium">{won(charge)}</span>
           </Row>
         ) : null}
       </dl>
+      {partly ? (
+        <p
+          className="text-xs break-words text-muted-foreground"
+          data-testid="purchase-choice-partly"
+        >
+          {terms.failureReason ? `${terms.failureReason} ` : ""}
+          모르는 값이 있어도 이 금액으로 구매를 맡길 수 있어요. 화면에서 더 큰
+          금액을 보면 다시 물어봐요.
+        </p>
+      ) : null}
       <RewardLines
         totalKrw={total ?? undefined}
         rewardKrw={reward?.expectedRewardKrw}
@@ -146,6 +173,11 @@ export function PurchaseChoiceTerms({
     </>
   );
 }
+
+/** 읽지 못한 값의 자리다 */
+const NOT_READ = (
+  <span className="text-muted-foreground">확인하지 못했어요</span>
+);
 
 /** 함께 쓸 수 없는 까닭 아래에 두는 가능한 조합이다 */
 function OtherCombinations({ rows }: { rows: OtherCombination[] }) {
