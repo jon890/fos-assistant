@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -217,9 +219,59 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
             .contains("<external-data>\n[모두 실패] 결과\n</external-data>")
             .contains("다시 맡기기는 1번까지")
             .as("구매로 맡기지 않은 일에도 구매 단추를 눌러 보라고 권하지 않게 한다")
-            .contains("구매 단추를 누르지 않은 일이면 알 방법 대신", "사고 싶으면 구매를 맡기면 된다고 알린다")
+            .contains("구매 단추를 누르지 않은 일이면(바로 결제될 수 있거나 화면이 계속 바뀐 때) 알 방법 대신", "사고 싶으면 구매를 맡기면 된다고 알린다")
             .doesNotContain("[그만둘 일]");
         assertThat(deliveries.findByConversationId(origin.conversationId())).as("그만둔 일은 묶음이 없다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("구매를 승인했는데 결제 직전에 화면이 바뀌어 멈춘 일은 구매를 맡기라는 안내 없이 까닭을 보고 다시 맡기는 안내를 받는다")
+    void redelegatesPurchaseStoppedByScreenChange() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[컵 구매]"));
+        Long work = create(origin, step("[컵 구매]"));
+        jdbc.update("update delegated_subtask set purchase_scope = 'BUY' where work_id = ?", work);
+
+        release("[컵 구매]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "멈춘 구매의 결과 답이 열린다");
+        assertThat(answers().getFirst().input())
+            .contains("상태: 실패", "다시 맡기기는 1번까지")
+            .doesNotContain("화면이 계속 바뀐 때");
+    }
+
+
+    @ParameterizedTest(name = "구매 범위={0}")
+    @ValueSource(strings = {"없음", "LOOKUP", "PREPARE"})
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패하면, 그 까닭으로는 다시 맡기지 않고 누르지 않은 까닭을 답하라는 안내를 먼저 받고 다른 까닭의 실패는 지금처럼 다시 맡길 수 있다")
+    void answersBlockedPurchaseBeforeRedelegation(String scope) {
+        assertThat(failedAfterBlock(scope.equals("없음") ? null : scope))
+            .contains("상태: 실패")
+            .containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "구매를 다시 부탁해 달라고 한다", "그 밖의 실패는 까닭을 보고", "다시 맡기기는 1번까지");
+    }
+
+
+    @Test
+    @DisplayName("사 달라고 맡긴 일은 구매 단추를 막은 채 실패해도 지금처럼 까닭을 보고 다시 맡기는 안내를 받는다")
+    void redelegatesBlockedPurchaseWork() {
+        assertThat(failedAfterBlock("BUY")).contains("상태: 실패", "다시 맡기기는 1번까지").doesNotContain("구매 단추 앞에서 멈춘 것이면");
+    }
+
+
+    /** 구매 단추를 막은 뒤 실패한 일의 결과 입력이다. */
+    private String failedAfterBlock(String scope) {
+        AgentExecution origin = originTurn();
+        failing.add(held("[합계 확인]"));
+        Long work = create(origin, step("[합계 확인]"));
+        jdbc.update("update delegated_subtask set purchase_scope = ? where work_id = ?", scope, work);
+        eventually(() -> submitted("[합계 확인]") && row(work, 0).currentExecutionId() != null, "합계 확인을 시작한다");
+        blockPurchase(row(work, 0).currentExecutionId());
+
+        release("[합계 확인]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "실패한 일의 결과 답이 열린다");
+        return answers().getFirst().input();
     }
 
 

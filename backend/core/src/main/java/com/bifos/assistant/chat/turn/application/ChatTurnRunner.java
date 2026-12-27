@@ -272,7 +272,8 @@ public class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent),
                 fromUnattendedWork,
-                viewOnly);
+                viewOnly)
+                    .continuingBrowserOf(intent instanceof TurnIntent.LoginContinuation continuation ? continuation.originExecutionId() : null);
 
             StartedModelExecution<PendingTurn> started;
             try {
