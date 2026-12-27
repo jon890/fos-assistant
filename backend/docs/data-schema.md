@@ -394,191 +394,31 @@ Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토�
 
 ### conversation
 
-- `hermes_session_id` 는 다음 turn 에 보낼 Hermes session 이고 특정 profile 안의 값이다. 그래서 대화의 에이전트는 중간에 바뀌지 않는다. 새 대화는 첫 turn 을 보내기 전에 Control Plane 이 `fos-<uuid>` 로 정하고, 압축 교체로 Hermes 가 다른 session 을 돌려주면 그 값으로 바뀐다
-- `hermes_root_session_id` 는 처음의 session 이고 압축 교체에도 바뀌지 않는다. MCP `agent_*` 호출이 들고 오는 서명한 루트 session 이 이 값이다. 이 칸이 생기기 전의 대화는 비어 있다
-- `model_selection_mode` 가 비면 사용자와 그룹 기본값을 따른다. 값은 `TIER` 뿐이다. 옛 `DEFAULT`(에이전트 기본값으로 돌아가기)는 `V20261031171509` 가, 옛 `CUSTOM`(provider, 모델, effort 를 직접 고르기)은 `V20261031171514` 가 선택 없음으로 바꿨다. `CUSTOM` 이 쓰던 `model_provider`, `model`, `reasoning_effort` 세 컬럼은 운영에서 모든 줄이 비어 있음을 확인한 뒤 `V20261102025856` 이 지웠다
-- `model_category` 는 대화가 고른 모델 범주다. 비면 공용 범주이고 아니면 provider 선언 id 다. `model_tier` 와 짝으로 `chooseModelIfActive` 한 문장으로만 바꾸고, 바꾸는 요청은 대화 줄을 잠그고 다시 읽는다. 예약 작업 발화(`chooseTierForTask`)는 이 칸을 건드리지 않는다
-- `found_link_hashes` 는 비서가 그 대화에서 웹 검색과 페이지 읽기로 찾은 주소의 해시다([ADR-20261121 / found-link-image-source](../../docs/adr/ADR-20261121-found-link-image-source.md)). 정해진 꼴로 바꾼 주소의 SHA-256 앞 16바이트를 16진수 32자로 적어 구분 문자 없이 이어 붙인다. 상품 사진을 읽은 페이지와 고른 사진에는 주소 해시의 첫 글자를 각각 `p`, `i`로 바꾼 표시도 둔다([비서가 찾은 사진 기술 설계](../../docs/features/chat/agent-found-image/design.md)의 「상품 페이지에서 대표 사진 고르기」). 주소 원문은 두지 않는다. 엔티티가 매핑하지 않고 `ConversationRepository` 의 전용 질의로만 읽고 쓴다. 더하기는 뒤에 붙이고 뒤에서 640,000자만 남기는 `UPDATE` 한 문장이다. 테스트 스키마에는 `conversation-found-link-hashes-column.sql` 이 이 칸을 만든다
-- `purged_at` 은 정리 작업이 본문을 실제로 지운 시각이다. 이때 `title` 과 `title_key_id`, 두 session 칸을 비우고, 그 뒤로는 메시지를 저장하지 않는다
-- `hidden_at` 은 목록에서만 뺀 시각이다. 예약 작업이 「보고할 것 없음」 으로 끝난 `NEW_PER_RUN` 대화에 적고, 사용자가 질문을 보내면 비운다([`docs/features/proactive/schedule/README.md`](../../docs/features/proactive/schedule/README.md)). 목록 색인에 이 칸이 없어 읽은 뒤 거른다. 이런 대화는 하루 발화 상한(`assistant.task.max-runs-per-day`)을 넘지 않아 색인에 더하지 않았고, 다른 경로가 대화를 숨기게 되면 더한다
-- `title_key_id` 가 비어 있으면 `title` 은 평문이다. 있으면 그 데이터 key 의 암호문이고 AAD 는 `conversation:<id>:title:user:<user_id>` 다. 외래 키를 두지 않는다. 칸은 암호문이 들어가도록 `VARCHAR(1024)` 이고 글자 수 상한(200자)은 평문에 대해 요청 검사가 지킨다. 읽는 곳은 `Conversation.title()` 이고 풀지 못하면 읽을 수 없다는 글을 받는다. 제목을 질의로 직접 쓰는 곳(`fillTitleIfBlank`, `markPurged`)은 암호문과 key 번호를 함께 적는다. 설정 「지난 대화」 보관함의 제목 찾기는 브라우저가 받은 평문 제목으로 목록을 좁히므로 서버가 이 칸을 비교하지 않는다
-- `purpose` 의 `CHECK` 는 먼저 살펴보기의 점검 대화다. 사용자와 에이전트마다 지우지 않은 점검 대화 가운데 `id` 가 가장 큰 것을 쓴다. `ROOM` 은 기본 비서와 늘 이어지는 대화방이고 사용자마다 그렇게 하나를 쓴다. 목록 질의가 `ROOM` 을 뺀다([`docs/features/agent/agent-team/flow.md`](../../docs/features/agent/agent-team/flow.md) 의 "대화방"). 칸에 값 제약이 없어 새 값에 마이그레이션이 들지 않았다
-- `pending_messages` 는 응답 중에 보내 아직 다음 turn 으로 보내지 않은 대기 줄의 JSON 이다. 모양과 멈춤, 동시성은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 "저장 자리 개정" 이 갖는다. 글에 steer 칸(`messageId` 는 이미 보인 말풍선의 메시지 번호, `steering` 은 끼우기를 기다리는 중)이 하나라도 차면 버전 2 로 그 칸을 함께 쓰고, 없으면 버전 1 로 쓴다. 상한(5개, 8000자)은 `messageId` 가 없는 글만 센다([ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md)). 품질 평가가 넣은 글은 버전을 올리지 않고 `evaluation` 을 참으로 적고, 아니면 칸을 쓰지 않는다. 지난 선택 카드의 답인 글은 버전을 올리지 않고 `replyMessageId`(그 카드가 든 답의 번호)를 더 쓴다. 이미 시작한 일을 이어 가는 글은 버전을 올리지 않고 `followedExecutionId`(서버가 확인한 원래 실행)를 더 쓴다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md#시작-종류)). 아침 브리핑의 [이어 하기] 로 넣은 글도 버전을 올리지 않고 `resume`(`messageId` 는 그 브리핑 답 메시지 번호, `itemId` 는 그 항목 번호)을 더 쓴다. 단추가 만든 글은 버전을 올리지 않고 `card` 나 `button` 표시를 더 쓴다. `resume` 이 깨졌으면 그 칸만 없는 것으로 읽는다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) 의 "다시 시키기" 절). 답 중 글 판단을 거친 글은 `judgment`(판단 상태), `judgedExecutionId`(판단 표시를 붙일 때 돌던 turn 의 루트 실행), `judgedSince`(판단을 시작했거나 멈추는 중으로 바꾼 시각)를 버전을 올리지 않고 더 쓴다. 글을 받을 때 루트 run이 없었으면 판단이 끝날 때까지 `beforeRun`을 함께 적는다. 제출 전 중지 뒤 보낼 글에는 앞 질문을 입력창에서 직접 받았는지 `directQuestion`에 적는다. 값이 없으면 앞 질문을 외부 데이터로 감싼다. 멈추는 중(`STOPPING`, `STOPPING_THEN_SEND`)이거나 멈춘 뒤 먼저 보낼 글(`SEND_FIRST`)이 하나라도 있는 줄만 버전 3 으로 쓴다. 앞 이미지가 순수한 중지 글을 질문으로 보내지 않게 하려는 것이고, 버전 3 을 모르는 앞 이미지는 그 줄을 읽지 못한다. 모르는 판단 값도 오류로 올린다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "대기 글의 판단 상태"). 앞 이미지는 모르는 칸을 버리고 평범한 글로 보낸다([`docs/features/chat/open-ask-cards/design.md`](../../docs/features/chat/open-ask-cards/design.md)). 비면 대기 글이 없다. 빈 줄은 저장하지 않는다. 엔티티는 이 칸을 쓰지 않고 `PendingMessageStore` 가 대화 줄을 잠근 뒤 전용 질의로만 읽고 바꾼다. 모르는 버전이거나 깨진 JSON 은 빈 줄로 보지 않고 오류로 올린다. 빈 줄로 보면 멈춰 둔 글이 다음 저장에서 사라진다. 대화를 지우거나 정리할 때 비운다. 옛 `chat_pending_message` 테이블은 지웠다. `V20261102074315` 가 그 행을 이 칸으로 옮기고 옮긴 행을 지웠으며, 배포를 확인한 뒤 `V20261102074329` 가 직전 이미지가 옛 테이블에만 쓴 행을 이미 있는 대기 줄 뒤에 이어 붙인 다음 `V20261102074333` 이 테이블을 지웠다. 이어 붙일 때 번호가 겹치면 가장 큰 번호 다음 번호를 받고, 옛 행 하나라도 멈췄으면 줄이 멈춘다. 대화 줄이 없는 옛 행은 보낼 곳이 없어 버렸다
-- `task_id` 는 이 대화를 만든 예약 작업이다([기본 대화 규칙](../../docs/features/chat/single-chat-ui/README.md#정한-규칙)). `agent_id` 와 같은 까닭으로 외래 키를 두지 않는다
-
-**`agent_id` 에 FK 를 두지 않는다.** 칸도 NULL 을 받는다. 지운 에이전트는 정리 작업이 행을 지우고 그 에이전트의 대화는 남는다([ADR-20261009 / agent-purge](adr/ADR-20261009-agent-purge.md)).
-그 대화를 읽는 경로는 행이 없어도 실패하지 않는다([`docs/features/agent/agent-skill/flow.md`](../../docs/features/agent/agent-skill/flow.md) 의 "에이전트 만들기와 지우기" 절). 정리 작업 전에도 행이 없는 대화가 운영에서 나온 적이 있다.
-**`id` 는 Control Plane 밖으로 나가지 않는다.** 화면과 API 는 대화를 `public_id` 로만 가리킨다([ADR-025](../../docs/adr/ADR-025-대화는-주소에-공개-식별자를-쓰고-번호는-안에만-둔다.md)).
+사용자와 에이전트가 나눈 대화 하나가 한 줄이다. 엔티티는 [`Conversation`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java) 이다.
 
 ### chat_message
 
-- `role` 의 `SYSTEM` 은 위임 결과가 도착했다는 알림 줄과 대화에 끼우는 다른 알림 줄이다. 대화방의 요약 줄은 첫 줄 뒤에 요약 전문을 담는다. 자식의 답 전문은 넣지 않고, 다시 시도의 대상이 아니다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))
-- `content_key_id` 가 비어 있으면 `content` 는 평문이다. 외래 키를 두지 않는다
-- `sender_user_id` 는 `ASSISTANT` 와 `SYSTEM` 에서, `execution_id` 는 `USER` 와 `SYSTEM` 에서 비어 있다
-- `steer_state`, `steer_execution_id`, `steer_child` 는 답이 도는 중 도는 실행에 끼워 넣은 사용자 글(steer 말풍선)에만 찬다. 상태는 `DELIVERED`(받아 둠), `CARRIED_OVER`(돌아와 다음 turn 으로 감), `UNCONFIRMED`(들어갔는지 모름), `NOT_DELIVERED`(중지한 결과가 돌려줘 들어가지 않음), `RESENT`(멈춘 줄의 모름과 안 됨 글을 사람이 보내기로 보냄), `STOPPED`(답 중 글 판단이 그 turn 이나 맡긴 일을 멈춘 글. 비서에게 보내지 않음), `ALREADY_DONE`(순수한 중지인데 판단하는 사이 그 turn 이 끝남. 비서에게 보내지 않음)이고 값 검사 제약은 없다. 뒤의 둘은 그 turn 의 답보다 뒤에 저장될 수 있어 다시 시도와 마무리 답이 마지막 질문으로 보지 않는다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "말풍선의 한 줄"). `steer_execution_id` 는 끼워 넣은 turn 의 루트 실행이다. `execution_id` 가 `USER` 행에서 비어 있다는 규칙을 지키려고 칸을 따로 둔다. 답 줄로 읽는 질의가 `execution_id` 로 답을 고르기 때문이다. 흐름과 결정은 [ADR-20261116 / run-steer](../../docs/adr/ADR-20261116-run-steer.md) 가 갖는다
-- `notification_id` 는 기본 대화에 남긴 알림 줄(`SYSTEM`)에만 찬다. 그 알림(`notification.id`)이고, 메시지 응답이 그 알림의 종류와 갈 곳을 붙인다. 외래 키를 두지 않아 알림이 보관 기간으로 지워지면 글만 남는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다. 기본 대화의 옮긴 줄은 칸 없이 본문 머리 `[옮긴 결과]` 와 `[결과 메시지]` 로 알아본다(`RoomLines`). `[결과 메시지]` 줄의 본문은 머리 뒤 버전 번호가 붙은 JSON 이고, 모양은 [살펴보기 결과 메시지 설계](../../docs/features/proactive/check-result-message/design.md) 의 "결과 메시지의 저장 모양" 이 갖는다
-- `reply_message_id`, `reply_attachment_id`, `reply_artifact_id` 는 사용자가 메시지나 그림을 집어 보낸 답장의 사용자 줄에만 찬다. 집은 메시지 줄과, 사진이나 그림 한 장을 집었으면 그 첨부나 그림 행이다. 둘 다 비면 메시지 전체를 집은 것이다. 외래 키를 두지 않는다. 다시 시도는 질문 줄의 이 칸을 다시 읽는다. 흐름은 [`docs/features/chat/chat-reference/README.md`](../../docs/features/chat/chat-reference/README.md) 가 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
-- `sent_parts` 는 대기 줄에서 합쳐 저장한 `USER` 행에만 찬다. 글마다 대기 번호(`pendingId`), 길이(Java `String.length()`, UTF-16 단위), 받은 시각(`sentAt`), 지난 선택 카드의 답이면 가리킨 메시지 번호(`replyMessageId`), [이어 하기] 로 넣은 글이면 그 브리핑 답과 항목(`resume`), 답 중 글 판단을 거쳐 온 글이면 그 한 줄(`line`, `CARRIED_OVER` 나 `STOPPED`), 카드 단추가 만든 이어 가기 글이면 `card` 와 그 카드를 띄운 실행(`originExecutionId`), 제안의 "시작하기" 나 승인 카드의 "다시 시도" 처럼 단추가 대신 넣은 글이면 `button`(승인 카드면 그 승인을 띄운 실행도 `originExecutionId` 에 적는다)을 줄 순서로 담은 `{"version":1,"parts":[...]}` 다. 제출하지 않고 멈춘 앞 질문의 후속 요청이면 `parts` 옆에 그 실행 번호와 사용자가 직접 썼는지(`stoppedQuestion`)를 더 적고, 다시 시도가 앞 질문을 입력에 붙일 때만 읽는다. 서버가 사용자 대신 남긴 글이면 `byServer` 를, 그 가운데 예약 작업의 지시면 `scheduled` 를 더 적는다. `scheduled` 가 참인 글을 다시 시도한 실행은 `view_only` 가 참이다. 이미 대화에 보인 사용자의 말풍선과 함께 보낸 글이면 `newRequest` 를 적고, 카드 글만 있어도 앞 일을 이어 간 답으로 보지 않는다. `originExecutionId` 는 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다. 카드 글은 주인과 대화를 보고, 승인 카드의 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 본문은 글을 빈 줄 하나로 이은 것이라 길이로 다시 자른다. 글 내용이 없어 본문 칸 암호화 대상이 아니다. 저장한 뒤 고치지 않고, 모르는 버전이나 깨진 값은 칸이 없는 것으로 읽는다. 흐름은 [ADR-048](../../docs/adr/ADR-048-응답-중에-보낸-메시지는-control-plane-이-쌓아-두고-다음-turn-으로-합쳐-보낸다.md) 의 "말풍선 경계 개정" 이 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
-- `continues_message_id` 는 로그인이나 연결을 마친 뒤 Control Plane 이 내 메시지 없이 연 이어 가는 turn 의 답(`ASSISTANT`)에만 찬다. 그 넘기기를 낸 실행의 답 메시지 번호이고, 화면이 두 답을 한 답처럼 붙여 그린다. 원래 답이 없으면 비운다. 저장한 뒤 고치지 않고(`updatable = false`) 외래 키를 두지 않는다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)" 이 갖는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다
-- `content` 를 `LONGTEXT` 로 못 박는다. 길이를 주지 않은 `@Lob` 문자열을 Hibernate 가 MySQL 에서 `tinytext` 로 기대해 기동이 실패한다
-
-**본문은 저장할 때 암호화한다.** KEK 설정이 있으면 새 메시지를 빈 글로 넣고 같은 트랜잭션에서 암호문으로 고친다.
-AAD 에 줄 번호와 대화, 대화 주인이 들어가 암호문을 다른 줄로 옮기거나 대화 주인을 바꾸면 풀리지 않는다. 본문은 `ChatMessage.content()` 로만 꺼낸다.
-**이전 버전(`replaces_message_id` 가 가리키는 줄)을 지우지 않는다.** 화면이 넘겨 볼 수 있어야 하고, 그 버전을 만든 실행이 그것을 가리킨다([대화의 「정한 규칙」](../../docs/features/chat/chat/README.md#정한-규칙)).
-예전에 수정한 사용자 메시지도 고치기 전 메시지를 가리킨 채 남아 있다([대화의 「정한 규칙」](../../docs/features/chat/chat/README.md#정한-규칙)).
+대화에 남은 사용자, 에이전트, 시스템 메시지 하나가 한 줄이다. 엔티티는 [`ChatMessage`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) 다.
 
 ### chat_attachment
 
-대화에 올린 사진 한 장이나 문서 하나가 한 행이다. 본문은 파일로 두고 여기에는 그 파일을 가리키는 것만 둔다([ADR-091](../../docs/adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)).
-
-`content_type` 은 사진이면 `image/jpeg`, `image/png`, `image/gif`, `image/webp` 이고, 문서면 `application/pdf`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/vnd.openxmlformats-officedocument.presentationml.presentation`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `text/markdown`, `text/plain`, `text/csv` 이다. 문서 형식은 올린 이름의 확장자로 정해 적는다. `agent_delegate` 의 `with_user_message` 가 만든 원문 첨부도 `text/plain` 이고 올린 이름은 "보낸 글.txt" 다. 규칙은 [사진 첨부](../../docs/features/chat/attachment/flow.md) 의 "대화 문서 첨부" 가 갖는다.
-
-`message_id` 가 비어 있으면 올렸지만 보내지 않은 것이다. 원고용 그림 사본(`source_artifact_id` 가 있는 행)이 아니면 `created_at` 에서 하루가 지난 뒤 그다음 정리 때 파일을 지운다. 사본은 `expires_at` 까지 둔다. 규칙은 [사진 첨부 흐름](../../docs/features/chat/attachment/flow.md) 의 "갈리는 지점(사진 첨부)" 과 [기술 설계](../../docs/features/chat/attachment/design.md) 가 갖는다.
-`position` 은 같은 메시지에 붙인 사진의 고른 순서다. 화면, Hermes 입력, 사용자가 보는 사진 순번에 함께 쓰고, 지운 사진도 그 자리를 차지한다.
-**보관 기간으로는 행을 지우지 않는다.** 파일을 지우고 `deleted_at` 만 적는다. 그래야 지난 대화를 열었을 때 화면이 「보관 기간이 지나 볼 수 없습니다」를 보일 수 있다.
-사용자가 대화를 지우면 정리 작업이 첨부 파일과 행을 함께 지운다. 지운 대화는 다시 열 수 없어 자리를 남길 까닭이 없다.
-읽기는 현재 대화 주인과 업로더, `deletion_requested_at`, `deleted_at`과 `expires_at`을 함께 확인한다.
-삭제 요청이나 만료가 있으면 파일 정리가 아직 끝나지 않았어도 원본과 관찰 본문을 제공하지 않는다.
-`source_artifact_id` 가 있으면 만든 그림을 블로그 원고에 넣으려고 만든 사본이고 그 값은 그림 행(`chat_artifact.id`)이다. 사본은 `message_id` 가 비어 있지만 보내지 않은 사진으로 세지 않고 메시지에 묶지 않는다. 그림 행이 대화 정리로 함께 지워져 FK 는 두지 않는다. 칸은 기준 스냅샷의 스키마 파일이 갖고 까닭은 [ADR-20261120 / generated-image-draft](../../docs/adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
+대화에 올린 사진이나 문서 하나가 한 줄이고 본문은 파일에 있다. 엔티티는 [`ChatAttachment`](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/ChatAttachment.java) 다.
 
 ### media_observation
 
-관찰은 첨부별 불변 revision으로 저장한다. 현재 관찰은 가장 큰 revision이고 별도 현재 행 테이블은 없다.
-본문 JSON의 summary, claims, uncertainties, coverage와 evidence는 `body` 한 칸에만 암호화한다.
-`body`가 null이면 본문이 없고, 본문은 있는데 `body_key_id`가 null이면 호환 평문이다.
-새 저장에서 암호화가 꺼지거나 key를 얻지 못하면 전체 쓰기를 거절하며 평문을 새로 적지 않는다.
-본문과 key ID가 모두 있으면 enabled와 관계없이 복호화한다.
-
-저장 요청 하나가 revision 하나를 만든다. 그 요청의 UUID와 고정 요청 hash는 `request_id CHAR(36)`, `request_hash CHAR(64)`에 둔다.
-같은 첨부의 같은 UUID는 `uk_media_observation_request_id (attachment_id, request_id)`가 막는다.
-두 칸은 NOT NULL이다. 옛 `media_observation_request` 테이블과 `analysis_key` 칸은 지웠다.
-`V20261102074306` 이 직전 이미지가 칸 없이 쓴 줄을 옛 요청 테이블에서 다시 채웠고, `V20261102074308` 이 칸을 NOT NULL 로 바꾸고 `analysis_key` 를 지웠으며, `V20261102074309` 가 옛 테이블을 지웠다. 빈 줄이 남았다면 NOT NULL 단계가 실패해 옛 테이블을 지우지 않는다.
-관찰의 만료 시각은 첨부와 같다. 삭제 요청, 만료와 소유 불일치 정리는 같은 사용자 잠금 안에서 관찰 줄을 지운다.
-현재 소유자를 바꿔 관찰을 이관하거나 재암호화하지 않는다.
-CAS와 USER 보호, 서버 관측 시각의 의미는 [관찰 저장](../../docs/features/chat/attachment/flow.md#관찰-저장과-사용자-정정)이 갖는다.
-
-까닭은 [ADR-20261204 / media-observation-revision](adr/ADR-20261204-media-observation-revision.md) 이 갖는다.
+첨부 사진에서 읽어 낸 관찰의 한 버전이 한 줄이다. 엔티티는 [`MediaObservation`](../core/src/main/java/com/bifos/assistant/chat/attachment/domain/MediaObservation.java) 이다.
 
 ### content_draft・content_draft_revision
 
-V20261011060038 마이그레이션으로 생성하는 원고 revision 저장 모델이다.
-생성, 조회, 수정과 참조 검사, 오류 응답과 삭제 참가 지점은 [원고 저장 계약](../../docs/features/chat/content-draft/flow.md#원고-revision-저장-계약)이 갖는다.
-preview·approval 표는 이 저장 모델에 포함하지 않는다. 저장 job 은 snapshot 의 칸이다.
-
-칸과 타입, 필수와 제약은 엔티티와 기준 스냅샷의 스키마 파일이 갖는다.
-
-`assets_json`은 image 블록마다 항목 하나인 JSON 배열 문자열이다. 항목은 `position`, `attachmentId`, `sourceFingerprint`, `observationId`, `observationRevision`이고 position 순서다.
-position은 전체 blocks 배열의 인덱스(0..499)여서 사이가 비어도 되고 같은 attachmentId가 여러 번 나와도 된다. 사진이 없으면 `[]`다.
-관찰을 지정했다면 두 관찰 칸이 함께 차고 observationRevision은 양수다. 지문은 서버가 읽은 원본의 SHA-256 소문자 64자리다.
-H2 와 MySQL 의 JSON 형 바인딩이 달라 JSON 형이 아닌 LONGTEXT 로 두고, 모양은 `ContentDraftAsset`의 목록이 정한다.
-`assets_json`은 NOT NULL 이다. 옛 `content_draft_asset` 테이블은 지웠다. `V20261102074317__ContentDraftJobAssetBackfill` 이 그 줄을 `assets_json`으로 옮겼고, 배포를 확인한 뒤 `V20261102074320__ContentDraftJobAssetRemigrate` 가 직전 이미지가 칸 없이 쓴 revision 을 옛 테이블에서 다시 채웠다(사진이 없으면 `[]`). `V20261102074321` 이 칸을 NOT NULL 로 바꾸고 `V20261102074325` 가 옛 테이블을 지웠다. 빈 줄이 남았다면 NOT NULL 단계가 실패해 옛 테이블을 지우지 않는다.
-title・category・tags・blocks는 revision.body에만 넣는다. 평문 제목 칸이나 본문 복제는 만들지 않는다.
-
-| 연결과 색인 | 뜻 |
-| --- | --- |
-| draft.conversation_id → conversation.id FK | 자동 cascade 없음, 대화 purge가 원고를 명시적으로 삭제 |
-| revision.draft_id → draft.id FK ON DELETE CASCADE | 원고 물리 삭제 시 revision 제거 |
-| assets_json 의 attachmentId, observationId 에는 FK 없음 | 관찰 정리 후에도 tombstone 식별자 보존, 대응은 서비스가 잠금 안에서 검증. purge 는 원고를 첨부보다 먼저 삭제 |
-| draft(conversation_id, created_at, id) | 생성 역순 목록 |
-| draft(expires_at, id) | 원고 만료 후보 |
-
-owner_user_id는 저장 당시 주인으로 필수이며 현재 대화 주인과 매번 비교한다.
-body_key_id는 기존 본문 암호화와 같이 FK를 두지 않는다.
-관찰의 물리 삭제만으로 참조를 지우지 않으며, 조회와 정리가 사라진 참조를 STALE로 만든다.
-본문을 지운 뒤에도 암호화한 blocks를 읽지 않고 `assets_json`으로 참조 정리를 할 수 있다.
-첨부 하나를 지울 때는 그 대화의 VALID revision 을 읽어 그 첨부를 가리키는 줄을 무효화하고, 정기 정리는 VALID revision 의 참조를 서비스가 확인한다.
-
-status는 VALID・STALE・EXPIRED 세 값이고 CHECK로 다른 값을 거절한다.
-CHECK는 VALID이면 body・body_key_id 모두 비NULL, STALE 또는 EXPIRED이면 둘 다 NULL임을 강제한다.
-seal을 위해 NULL VALID 행을 먼저 INSERT하지 않는다. 신규 revision 번호와 공개 draft UUID로 AAD를 만든 뒤 암호화한 값을 채워 INSERT한다.
-AAD는 `content_draft_revision:<draft UUID>:revision:<번호>:conversation:<내부 대화 ID>:user:<주인 ID>`다.
-`TextCipher.enabled()`가 false이거나 seal/open이 실패하면 평문 호환으로 읽거나 쓰지 않는다.
-빈 암호문은 서비스가 거절한다. 무효화는 status와 본문/key를 같은 UPDATE로 바꾸며 rollback하면 셋이 함께 복구된다.
-
-draft.expires_at은 생성 시각+30일과 최초 참조 첨부 만료 중 최솟값이다. 사진이 없으면 생성+30일이다.
-수정할 때 새 참조 첨부의 만료로 더 짧아질 수 있고 원래 값보다 길어지지 않는다.
-원고 자체 만료에는 STALE을 포함한 모든 EXPIRED 아닌 revision을 EXPIRED로 바꾸고, 참조 무효화에는 그 참조를 쓰는 VALID revision만 STALE로 바꾼다. flushAutomatically=true로 진행 중인 삭제 요청도 먼저 반영하며 EXPIRED를 보존한다.
-current_revision은 유일하게 수락된 마지막 번호이며 무효화해도 감소시키지 않는다.
-사라진 첨부를 뺀 새 본문으로 수정할 수 있지만 해당 원고가 자체 만료됐다면 새 원고를 만든다.
-이전 STALE 본문을 조회하거나 복호화하여 복구하지 않는다.
-
-시간은 주입한 Clock의 Instant를 UTC microsecond로 잘라 DATETIME(6)에 저장한다.
-V20261011060038은 세 표의 DDL을 담고 ENGINE・CHARSET・COLLATE는 위 작성 규칙을 따른다.
-Flyway H2와 실제 MySQL 회귀가 엔티티 validate, CHECK 위반, FK・cascade・purge 순서와 본문/key 무효화를 검사한다.
-RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별도 MySQL 회귀가 검사한다.
-운영 조회 권한과 그 확인은 `fos-home-infra`가 관리하며 원고 본문은 조회 대상에서 제외한다.
+블로그 원고 하나가 한 줄이고, 고칠 때마다 본문 한 판이 한 줄씩 는다. 엔티티는 [`ContentDraft`](../core/src/main/java/com/bifos/assistant/chat/contentdraft/domain/entity/ContentDraft.java) 와 [`ContentDraftRevision`](../core/src/main/java/com/bifos/assistant/chat/contentdraft/domain/entity/ContentDraftRevision.java) 이다.
 
 ### chat_artifact
 
-에이전트가 turn 안에 대화의 결과물 폴더에 만들거나 고친 HTML 파일 하나, 또는 비서가 만든 그림 하나가 한 행이다([ADR-027](../../docs/adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md)).
-`(message_id, path)` 에 유일 제약이 있다. 같은 파일을 다음 turn 이 다시 고치면 그 turn 의 답에 새 행이 생긴다. 파일은 하나이므로 옛 답에서 열어도 지금 내용이 보인다.
-보관 기간과 대화 삭제의 규칙은 첨부와 같다. 지운 표시를 다시 맞추는 규칙은 [`docs/features/chat/attachment/flow.md`](../../docs/features/chat/attachment/flow.md) 의 "지운 표시를 다시 맞추기" 가 갖는다.
-
-**사용자가 보관한 사본도 이 표의 행이다**([ADR-20261101 / artifact-vault](../../docs/adr/ADR-20261101-artifact-vault.md)). `vault_user_id` 가 채워진 행이고 `message_id` 는 비어 있다.
-
-칸의 뜻은 엔티티와 스키마의 주석이 갖는다. 주석에 없는 것은 아래다.
-
-- `vault_fingerprint` 는 대화 번호, 경로, 본문 바이트로 만든다. 실행 공간에서 읽은 행은 경로 앞에 `/workspace/` 를 붙이고, 작업 폴더에서 가져온 행은 대화 번호 자리가 비어 있다. `(vault_user_id, vault_fingerprint)` 에 유일 제약이 있어 같은 보관 요청은 한 건이다.
-- `vault_body` 의 암호문은 `v1.<IV>.<암호문과 태그>` 모양이고 평문은 두지 않는다.
-- `(vault_bundle_id, path)` 에 색인이 있다.
-
-보관 사본 행의 `byte_size` 는 평문 바이트 수이고 사용자당 용량을 셀 때 쓴다. 대화를 정리할 때와 만료 표시 작업은 `vault_user_id` 가 빈 행만 건드린다. 사용자 정리는 데이터 key 를 지우기 전에 그 사용자의 보관 행(묶음 안 파일과 지우기 이력 포함)을 모두 지운다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
-묶음 안 파일 행도 `vault_user_id` 가 채워져 있어 같이 남는다. 묶음 안 파일의 `vault_fingerprint` 는 묶음 지문과 경로로 만든다.
-**사용자가 보관본을 지우면 뿌리 행은 지우기 이력으로 남는다.** 같은 트랜잭션에서 묶음 안 행을 지우고, 뿌리 행은 `vault_body`, `vault_key_id` 를 비우고 `path` 를 빈 문자열로, `byte_size` 를 0 으로 바꾼 뒤 `deleted_at` 에 지운 시각을 적는다. `vault_fingerprint` 는 남아 자동 보관이 같은 보관본을 다시 만들지 못한다. 사용자가 직접 다시 보관하면 이 이력 행을 지우고 새로 넣는다. 목록과 읽기, 용량은 `deleted_at` 이 빈 행만 본다.
-그 대화를 정리할 때 이력 행도 함께 지운다. 대화가 이미 지워진 뒤에 보관본을 지우면 이력을 남기지 않고 행을 지운다. 지운 대화에서는 자동 보관이 다시 돌지 않는다. 사용자 접근 해제는 보관 사본과 이력을 지우지 않는다.
-외래 키를 두지 않는다. 대화와 메시지가 지워져도 보관 사본 행은 남는다.
-
-**비서가 만든 그림도 이 표의 행이다**([ADR-20261119 / generated-image](../../docs/adr/ADR-20261119-generated-image.md)). profile 플러그인이 그림을 올릴 때 `message_id` 가 빈 채 만들어지고, turn 이 끝날 때 그 대화의 묶이지 않은 그림 행 모두에 답 메시지 번호를 적는다. HTML 이 부르는 사진은 지금처럼 행이 없다.
-
-지시문과 참고한 링크는 짝이 되는 key 칸이 있으면 대화 요청자의 데이터 key 로 암호화한 글이고, 비어 있으면 평문이다. 둘 다 대화를 정리할 때 행과 함께 지우고, 지시문은 파일을 지운 뒤에도 남는다.
-
-- 참고한 링크의 규칙은 [ADR-20261120 / link-image-source](../../docs/adr/ADR-20261120-link-image-source.md), 비서가 찾은 링크 표시는 [ADR-20261121 / found-link-image-source](../../docs/adr/ADR-20261121-found-link-image-source.md) 가 갖는다.
-- `generation_found_link_flags` 는 화면의 「비서가 찾음」 이 된다. 링크 수와 길이가 다르면 표시가 없는 것으로 읽는다. 링크 상한(16개)과 길이가 묶여 있다.
-- `generation_call_key` 는 올린 호출의 session, `tool_call_id`, 그림 SHA-256 을 묶은 SHA-256 16진수다. 유일 제약이 있어 같은 올리기가 다시 와도 한 행이다. 값이 있는 행이 만든 그림 행이다.
-
-그림 행의 `path` 는 `generated/<제목>.<확장자>` 다. 제목이 파일 이름이라 보관 사본과 내려받기가 같은 제목을 쓴다. 이 칸과 참고한 링크의 두 칸(`generation_source_links`, `generation_source_links_key_id`), 찾은 링크 표시(`generation_found_link_flags`)는 기준 스냅샷의 스키마 파일이 갖는다.
-
-**「내 파일」 에 넣은 파일의 제목과 들어온 길, 내준 답도 같은 표의 컬럼이다**([ADR-20261119 / file-space-put](../../docs/adr/ADR-20261119-file-space-put.md)). 새 표를 두지 않는다.
-
-- `vault_meta` 의 암호문 자리는 사용자, 대화 번호, 경로로 묶는다. 대화가 없는 가져온 행은 대화 번호 대신 `workspace-import` 를 쓰고, 본문(`vault_body`)의 자리도 같다. 평문으로 두지 않고, 보관본을 지우면 비운다.
-- `vault_origin` 이 `PUT_WORKSPACE` 나 `IMPORT_WORKSPACE` 인 행의 `path` 는 실행 공간 안의 상대 경로라 대화 폴더의 같은 경로와 다른 파일이다.
-- `vault_origin` 이 `PUT_BROWSER` 인 행의 `path` 는 사용자의 브라우저가 받은 파일의 이름이다([받은 파일 설계](../../docs/features/browser/browser-files/design.md)).
-- `vault_message_id` 는 지우기 이력에도 남아 답 아래 줄이 지운 파일이라고 보인다.
-
-컬럼은 기준 스냅샷의 스키마 파일이 갖는다.
-
-**작업 폴더에서 가져온 보관 행은 `conversation_id` 가 비어 있다**(스펙 [workspace](../../docs/features/agent/workspace/spec.md) REQ21). 나온 대화가 없어서다. `conversation_id` 가 빈 행은 `vault_origin` 이 `IMPORT_WORKSPACE` 인 보관 뿌리 행뿐이다. 대화 정리 쿼리는 대화 번호로 고르므로 이 행을 건드리지 않고, 사용자 정리는 `vault_user_id` 로 지운다. 이 행을 지우면 지우기 이력을 남기지 않는다. 칸은 기준 스냅샷의 스키마 파일이 갖는다.
-
-**자동 보관의 작업 기록은 결과물 행 자신의 칸이다**(#530 PR 3). 새 표를 두지 않는다. 보관 사본 행은 이 칸이 비어 있다.
-
-상태의 값과 뜻은 `AutoVaultState` 가 갖는다. `(auto_vault_state, id)` 에 색인이 있다. 시도 횟수는 맡을 때마다 하나 더하고, 일시 장애로 다시 차례에 둘 때 상한을 센다.
-
-상태는 조건부 update 로만 옮긴다. 비어 있는 행만 `PENDING` 으로, `PENDING` 인 행만 `RUNNING` 으로 바꾸므로 같은 turn 의 완료가 두 번 와도 한 번만 돈다. 재시작하면 `RUNNING` 을 `PENDING` 으로 되돌리고 `PENDING` 을 주기마다 훑는다. Control Plane 이 한 인스턴스라는 전제다.
+에이전트가 만든 HTML 이나 그림 하나, 또는 "내 파일" 에 둔 보관 사본 하나가 한 줄이다. 엔티티는 [`ChatArtifact`](../core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 다.
 
 ### result_delivery
 
-자동 turn 하나가 부모 대화에 넘긴 결과들의 묶음이다. 그 turn 이 알림 줄을 저장할 때 생긴다.
-결정은 [ADR-075](../../docs/adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md), 상태가 바뀌는 흐름은 [`docs/features/agent/agent-skill/flow.md`](../../docs/features/agent/agent-skill/flow.md) 의 "결과 전달이 끝나지 않았을 때" 에 있다.
-**항목과 마지막 시도를 이 줄의 컬럼으로 둔다**. 다시 전달하면 마지막 시도 컬럼을 새 시도로 덮고, 앞의 시도는 남기지 않는다.
-`status` 는 마지막 시도의 끝과 같고, 두 상태를 한 update 에서 바꾼다.
-**다시 전달은 `status` 를 `FAILED` 나 `STOPPED` 에서 `DELIVERING` 으로 바꾸는 조건부 update 로 시작한다.** 바뀐 줄이 없으면 시작하지 않는다. 한 묶음에 도는 시도가 둘이 되지 않는 근거다.
-시도를 잇고 닫는 update 는 `attempt_count` 가 그 시도의 번호와 같을 때만 바꾼다. 새 시도가 덮은 뒤 늦게 온 앞 시도의 쓰기는 0 줄을 바꾼다.
-대화와 실행, 메시지에는 외래 키를 두지 않는다. `connector_action` 과 같이 대화가 지워져도 기록을 남기고, 지운 대화의 묶음은 다시 전달하지 못한다.
-
-칸의 뜻은 엔티티와 스키마의 주석이 갖는다. 주석에 없는 것은 아래다.
-
-- 일의 묶음(`work_id` 가 있는 것)은 알림 줄 없이 생기고 항목이 `WORK` 하나다. 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음(`last_attempt_error_code` 에 까닭)으로 시작한다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
-- `items_json` 은 `{"version":1,"items":[{"source":..,"resultKey":..}],"earlierRuns":[..]}` 이고 넣은 순서다. 다시 전달할 때 이 순서로 입력을 만든다. `earlierRuns` 는 다시 전달하기 전 시도들의 실행 번호이고 다시 전달한 묶음에만 있다. 그 시도가 맡긴 일의 결과에서 할 일을 거슬러 찾을 때 쓴다.
-- 화면은 `last_attempt_notice_message_id` 의 줄 아래에 상태와 버튼을 그린다. 알림 줄을 만들지 않은 시도(일의 결과 답)는 비어 있다.
-- 실행 줄 없이 내려간 시도의 오류 코드는 `INTERRUPTED` 다.
-- 결과 도착 줄은 `delegation_notice_message_id` 와 `items_json` 의 위임 항목으로 맡은 에이전트를 찾는다. 다시 전달은 이 칸을 바꾸지 않는다. 위임 결과가 없는 묶음과 `V20261105074409` 전에 만든 묶음은 비어 있다. 2026-12-04 부터 위임 결과는 알림 줄 없이 전해 새 묶음은 늘 비어 있고 옛 줄만 찬다([큰 작업 카드](../../docs/features/agent/multi-task-card/README.md), [에이전트 팀](../../docs/features/agent/agent-team/flow.md) 의 "대화 안의 협업").
-- `work_id`, `last_attempt_execution_id`, `(last_attempt_status, last_attempt_started_at)` 에 색인이 있다.
-
-`result_key` 는 위임 결과(`DELEGATION`)면 `agent_execution.id`, 승인한 플러그인 호출의 결과(`CONNECTOR_ACTION`)면 `connector_action.public_id`, 일의 결과 답(`WORK`)이면 `delegated_subtask.work_id` 다. 일의 전달 표시는 그 일의 하위 작업 실행 줄의 `result_delivered_at` 이다.
-**한 결과는 한 묶음에만 든다.** 묶음을 여는 트랜잭션에서 결과를 낸 쪽의 전달 표시(`result_delivered_at`)가 결과마다 아직 전하지 않은 줄 하나를 바꿔야 한다. 바꾼 줄 수가 다르면 알림 줄과 묶음까지 함께 되돌아간다.
-결과 본문은 여기 두지 않는다. 다시 전달할 때 실행 줄의 `output_text` 와 승인 줄의 `result_text` 를 다시 읽는다.
-옛 `result_delivery_item`, `result_delivery_attempt` 테이블은 지웠다. `V20261102074312` 가 항목과 마지막 시도를 이 줄로 옮겼고(앞의 시도는 옮기지 않았다), 배포를 확인한 뒤 `V20261102074328` 이 직전 이미지가 옛 테이블에만 쓴 항목과 시도를 다시 옮겼다. `V20261102074330` 이 `items_json`, `last_attempt_status`, `last_attempt_started_at` 을 NOT NULL 로 바꾸고 `V20261102074331`, `V20261102074332` 가 두 테이블을 지웠다. 비어 있는 줄이 남았다면 NOT NULL 단계가 실패해 옛 테이블을 지우지 않는다.
-다시 옮길 때 이미 칸이 찬 묶음은 덮어쓰지 않는다. 직전 이미지로 되돌린 동안 옛 코드가 그런 묶음의 옛 시도 테이블에 시도를 더했어도 새 칸을 지키고 옛 줄은 버린다. 되돌림이라는 예외 상황이라 값이 다르다고 배포를 멈추지 않는다. 실행 줄, 알림 줄, 오류 코드, 끝 시각은 시도가 도는 동안이나 실행 줄 없이 끝난 경우 비므로 NULL 을 허용한다.
+자동 turn 하나가 부모 대화에 넘긴 결과들의 묶음이 한 줄이다. 엔티티는 [`ResultDelivery`](../core/src/main/java/com/bifos/assistant/chat/delivery/domain/ResultDelivery.java) 다.
 
 ## 실행 표
 
@@ -896,7 +736,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `connector_id` 가 `fos-assistant` 인 줄은 플러그인 도구가 아니라 Control Plane 동작(범용 "내 브라우저" 의 화면 조작, 지난 예약 작업 지우기와 연결 붙이기)의 줄이다([서비스 개념의 정한 규칙](../../docs/features/agent/service-concepts/README.md#정한-규칙)). `tool_name` 은 그 동작 이름, `hermes_tool` 은 `fos_` 를 붙인 이름이고 Hermes 는 쓰지 않는다. `dedupe_key` 는 동작, 사용자, origin 실행, 대상의 SHA-256 이다. 승인하면 profile 에서 실행하지 않고 Control Plane 이 한 번 하며, `result_text` 는 대화에 남길 알림 줄의 글이다. 위험도는 `WRITE`, 승인 방식은 `always` 다
 - 외래 키는 `user_id` 와 `agent_id` 에만 둔다. 실행과 대화는 지워져도 이 줄을 남긴다. 에이전트 행을 정리해도 `agent_id` 만 비운다. 외부 서비스에 무엇을 쓰려 했고 누가 승인했는지의 이력이기 때문이다
 - 인자와 결과 원문은 주인에게만 보인다. 관리자 목록과 로그에는 싣지 않는다
-- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 "내 브라우저" 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../browser/docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `CONNECTION`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261111 / connector-handoff](../../browser/docs/adr/ADR-20261111-connector-handoff.md)). 플러그인 연결 칸이 비었거나 거절된 `CONNECTION` 은 늘 비어 있다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) "PR5 연결 칸을 대화에서 받기"). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) "PR3 사람 몫 자동 멈춤"). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) "넘기기의 상태", 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). 주문서 채우기의 기다림이 이어 가지 않고 끝나 `FAILED`(`resume_ended`)가 되면 그 줄의 열린 넘기기를 같은 갱신에서 `UNAVAILABLE` 로 닫는다. `LOGIN` 넘기기는 다시 로그인과 기동 점검이 끝낸 결과를 다시 전하며 닫으므로 빼고, 이 규칙 전에 열린 채 남은 줄은 기동 뒤 한 번 닫는다. `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`, `RELOGGED`, `MOVED_ON`, `RETRY`, `LOGIN_EXPIRED`, `INVALID`, `DEFERRED`, `NOT_NEEDED`). `NOT_NEEDED` 는 맡은 에이전트가 이 연결 없이도 일을 할 수 있다고 보고해 닫은 연결 넘기기다(multi-task-card 설계 "필요 없는 연결 카드", 마이그레이션의 칸 설명에는 없다). `DEFERRED` 는 사람이 열지 않은 결제 넘기기를 결제 할 일로 내리며 닫은 것이다. 규칙은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖고, 마이그레이션의 칸 설명에는 없다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기를 "다시 하기" 로 닫아 같은 카드와 같은 준비 권한으로 처음부터 다시 하는 것이다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "막힌 넘기기의 다시 하기", 마이그레이션의 칸 설명에는 없다). `MOVED_ON` 은 대화가 넘어가 이어 가지 않고 닫은 로그인 넘기기다([multi-task-card 설계](../../docs/features/agent/multi-task-card/design.md) "대화가 넘어간 로그인 카드", 마이그레이션의 칸 설명에는 없다). `RELOGGED` 는 Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이나 같은 승인이 이어 간 로그인 넘기기다(마이그레이션의 칸 설명에는 없다). 승인한 주문서 채우기의 것은 이어 가는 전이와 같은 행 잠금 아래에서 승인 줄 저장소의 조건부 갱신으로 닫는다. 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 "맡긴 일 카드의 상태 모델"). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다. `handoff_note` 는 카드에 보일 한 줄(평문 200자 이하, 암호문까지 담게 2048자 칸)이고 `handoff_note_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 에이전트가 주문서에 닿지 못해 `approval_resume` 의 `stuck` 으로 적은 글이나, 주문서 칸을 읽지 못한 결제 넘기기의 Control Plane 확인 안내다. 대화 정리가 본문을 지울 때 둘 다 함께 비운다. 없으면 둘 다 비어 있다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락"). `handoff_guide` 는 넘겨받은 화면의 한 줄에 보일 비서 글(평문 40자 이하, 암호문까지 담게 2048자 칸)이고 `handoff_guide_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 비서가 `browser_login_needed` 에 쓴 글을 줄바꿈과 서식 문자를 빈칸으로 바꾸고 잘라 로그인 넘기기에 둔다. 같은 대화의 열린 카드를 다른 실행이 다시 쓰면 새 글로 덮고, 새 글이 없으면 비운다. 맡긴 일의 결과 판정이 읽는 `handoff_note` 와 섞이지 않게 따로 둔다. 카드 제목과 알림에는 쓰지 않는다. 대화 정리가 본문을 지울 때 둘 다 함께 비운다([넘겨받은 화면 설계](../../docs/features/browser/handoff-screen/design.md) "서버의 비서 글(3번)")
+- `handoff_need`, `handoff_tab`, `handoff_at`, `handoff_closed_at`, `handoff_outcome` 은 플러그인이 그 호출에서 사람에게 "내 브라우저" 화면을 넘긴 기록이다([ADR-20261111 / connector-handoff](../../browser/docs/adr/ADR-20261111-connector-handoff.md)). fos-ctx 의 알림이 hook 에 통과로 답한 같은 호출의 줄에만, 비어 있을 때 한 번 적는다. `handoff_need` 는 `LOGIN`, `CAPTCHA`, `DEVICE_CHECK`, `BOT_CHECK`, `UNEXPECTED_PAGE`, `HUMAN_BROWSER`, `CONNECTION`, `PAYMENT`, `TAB_CHECK`, `HUMAN_STEP` 이고(마이그레이션의 칸 설명은 처음 셋만 적는다. 적용한 파일은 고치지 않는다) `handoff_tab` 은 남긴 탭의 CDP target id 다. `PAYMENT` 와 `TAB_CHECK` 는 fos-ctx 알림으로 받지 않고, 주문서 채우기의 결과 판정이 잠근 `PURCHASE` 승인 줄에 직접 적는다. 그 결과 판정이 채우기 전에 사람이 해야 하는 화면을 만난 줄에도 그 단계를 적는다. 응답을 잃은 `TAB_CHECK` 는 `handoff_tab` 이 비어 있다([ADR-20261113 / purchase-checkout](../../docs/adr/ADR-20261113-purchase-checkout.md)). 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 `HUMAN_BROWSER` 도 비어 있다([ADR-20261111 / connector-handoff](../../browser/docs/adr/ADR-20261111-connector-handoff.md)). 플러그인 연결 칸이 비었거나 거절된 `CONNECTION` 은 늘 비어 있다([대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) "PR5 연결 칸을 대화에서 받기"). `HUMAN_STEP` 은 에이전트의 화면 조작이 사람만 할 단추 앞에서 멈춘 것이고, 승인 결과를 적는 트랜잭션이 Control Plane 의 화면 조작 승인 줄(`connector_id` 가 `fos-assistant`)에 직접 적는다([에이전트 브라우저 설계](../../docs/features/browser/agent-browser/design.md) "PR3 사람 몫 자동 멈춤"). `handoff_closed_at` 은 카드를 닫은 시각이다. 카드의 단추가 닫거나, 같은 대화에서 같은 플러그인의 다음 호출이 넘기기 없이 끝나거나 새 넘기기를 내면 닫는다. 사람이 보낸 turn 은 닫지 않는다([휴대폰 기본 대화 설계](../../docs/features/chat/mobile-default-chat/design.md) "넘기기의 상태", 2026-11-28 바꿈. 마이그레이션의 칸 설명은 옛 규칙이다). 주문서 채우기의 기다림이 이어 가지 않고 끝나 `FAILED`(`resume_ended`)가 되면 그 줄의 열린 넘기기를 같은 갱신에서 `UNAVAILABLE` 로 닫는다. `LOGIN` 넘기기는 다시 로그인과 기동 점검이 끝낸 결과를 다시 전하며 닫으므로 빼고, 이 규칙 전에 열린 채 남은 줄은 기동 뒤 한 번 닫는다. `handoff_outcome` 은 닫은 까닭이다(`DONE`, `STOPPED`, `UNAVAILABLE`, `SUPERSEDED`, `PLUGIN_SUCCEEDED`, `RELOGGED`, `MOVED_ON`, `RETRY`, `LOGIN_EXPIRED`, `INVALID`, `DEFERRED`, `NOT_NEEDED`, `AWAITING_READY`). `AWAITING_READY` 는 사람은 플러그인 연결을 마쳤고 서버가 그 플러그인을 쓸 준비를 기다리는 것이다. 준비가 끝나면 `DONE` 으로 바뀌며 `handoff_closed_at` 도 그 시각으로 옮긴다([서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) "준비를 기다렸다가 이어 가기", 마이그레이션의 칸 설명에는 없다). 서버가 30초마다 이 값의 줄을 찾으므로 `idx_connector_action_handoff_outcome` 색인을 둔다. `NOT_NEEDED` 는 맡은 에이전트가 이 연결 없이도 일을 할 수 있다고 보고해 닫은 연결 넘기기다(multi-task-card 설계 "필요 없는 연결 카드", 마이그레이션의 칸 설명에는 없다). `DEFERRED` 는 사람이 열지 않은 결제 넘기기를 결제 할 일로 내리며 닫은 것이다. 규칙은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖고, 마이그레이션의 칸 설명에는 없다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기를 "다시 하기" 로 닫아 같은 카드와 같은 준비 권한으로 처음부터 다시 하는 것이다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "막힌 넘기기의 다시 하기", 마이그레이션의 칸 설명에는 없다). `MOVED_ON` 은 대화가 넘어가 이어 가지 않고 닫은 로그인 넘기기다([multi-task-card 설계](../../docs/features/agent/multi-task-card/design.md) "대화가 넘어간 로그인 카드", 마이그레이션의 칸 설명에는 없다). `RELOGGED` 는 Control Plane 이 저장한 로그인으로 다시 로그인해 같은 실행이나 같은 승인이 이어 간 로그인 넘기기다(마이그레이션의 칸 설명에는 없다). 승인한 주문서 채우기의 것은 이어 가는 전이와 같은 행 잠금 아래에서 승인 줄 저장소의 조건부 갱신으로 닫는다. 닫을 때 `handoff_closed_at` 과 함께 적고, 맡긴 일 카드가 끝 상태를 정할 때 읽는다(같은 설계의 "맡긴 일 카드의 상태 모델"). 열려 있거나 이 칸이 생기기 전(`V20261105074447`)에 닫은 줄은 비어 있다. 플러그인 알림은 `connector.handoff` 의 저장소 쿼리로, 결과 판정은 승인 줄 엔티티로 쓴다. 넘기지 않은 줄은 다섯 칸이 다 비어 있다. `handoff_note` 는 카드에 보일 한 줄(평문 200자 이하, 암호문까지 담게 2048자 칸)이고 `handoff_note_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 에이전트가 주문서에 닿지 못해 `approval_resume` 의 `stuck` 으로 적은 글이나, 주문서 칸을 읽지 못한 결제 넘기기의 Control Plane 확인 안내다. 대화 정리가 본문을 지울 때 둘 다 함께 비운다. 없으면 둘 다 비어 있다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락"). `handoff_guide` 는 넘겨받은 화면의 한 줄에 보일 비서 글(평문 40자 이하, 암호문까지 담게 2048자 칸)이고 `handoff_guide_key_id` 가 있으면 사용자 데이터 key 로 봉인한 글이다. 비서가 `browser_login_needed` 에 쓴 글을 줄바꿈과 서식 문자를 빈칸으로 바꾸고 잘라 로그인 넘기기에 둔다. 같은 대화의 열린 카드를 다른 실행이 다시 쓰면 새 글로 덮고, 새 글이 없으면 비운다. 맡긴 일의 결과 판정이 읽는 `handoff_note` 와 섞이지 않게 따로 둔다. 카드 제목과 알림에는 쓰지 않는다. 대화 정리가 본문을 지울 때 둘 다 함께 비운다([넘겨받은 화면 설계](../../docs/features/browser/handoff-screen/design.md) "서버의 비서 글(3번)")
 - `acknowledged_at` 은 결과를 모르는(`UNKNOWN`) 줄을 주인이 "확인했어요" 로 확인한 시각이다. 상태는 `UNKNOWN` 그대로라 같은 의도 차단, 하루 합계, 재시도 식별자 판정은 이 칸을 보지 않는다. 기다림 셈(다른 대화의 기다림, 맡긴 일 카드의 확인 필요)과 승인 카드만 이 칸으로 확인한 줄을 뺀다([connector-policy 스펙](../../docs/features/connectors/connector-policy/spec.md)). 시스템이 실행하지 못하고 닫은 `REJECTED` 줄(`not_executable`, `hidden_args`, `connection_changed`, `policy_denied`)을 사람이 "다시 시도" 나 "닫기" 로 확인한 시각도 이 칸에 적고 상태는 `REJECTED` 그대로다. 완료한 일은 확인 시각이 결정 시각보다 뒤인 실행하지 못한 줄만 실패로 담는다. 이 칸이 생기기 전의 결과 모름 줄과 2026-12 전의 실행하지 못한 줄은 `V20261206142750` 이 실행 시각과 결정 시각으로 채웠다([작업 트리 설계](../../docs/features/agent/work-tree/design.md) 의 "옛 결과 모름 승인과 옛 실행하지 못한 승인")
 - `payment_root_id` 는 결제 묶음의 첫 줄 번호다. 첫 줄은 자기 번호를 적고 결제 넘기기가 아닌 줄은 비어 있다. `payment_flow` 와 `payment_flow_key_id` 는 첫 줄에만 있는 묶음 상태의 암호문과 key 번호이고, `payment_wait_since` 는 첫 줄에만 있는, 묶음이 서버나 비서, 새 승인 카드를 기다리기 시작한 시각이다. 결제 할 일로 내린 묶음(`DEFERRED`)은 내린 시각이나 할 일을 마지막으로 다시 본 시각을 적는다. 그 밖의 상태면 비어 있다(마이그레이션의 칸 설명은 기다리는 상태만 적는다). 묶음 상태의 칸과 전이는 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "결제 묶음과 승인값의 보관" 이 갖는다. 두 칸에 색인을 둔다
 - `payment_clock_from` 과 `payment_reminded` 는 첫 줄에만 있는 결제 넘기기의 다시 알림 시계다. `payment_clock_from` 은 묶음이 사람에게 화면을 넘긴 상태(`HANDED`)에서 사람이 화면을 펼치지 않은 동안 세기 시작한 시각이고, 펼치거나 넘김 상태를 벗어나면 비운다. `payment_reminded` 는 그 시계로 몇 번째 다시 알림까지 보냈는지이고 시계를 새로 시작하면 0 이다. 다시 알림 일정이 `payment_clock_from` 의 색인으로 고른다. 뜻은 [결제 넘기기 설계](../../docs/features/connectors/payment-handoff/design.md) 의 "다시 알림 시계와 할 일로 내리기" 가 갖는다

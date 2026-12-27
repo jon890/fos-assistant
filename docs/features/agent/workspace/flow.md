@@ -352,6 +352,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 - 비서가 만든 그림은 답에 묶일 때 자동 보관의 대상이 된다([`generated-image.md`](../../chat/generated-image/README.md)). 이름에서 확장자를 뗀다. 대화의 "내 파일에서 보기" 로 오면 주소의 `item` 이 가리킨 사진의 큰 보기나 파일의 미리보기를 연 채 연다. 그 파일이 목록 첫 쪽에 없어도 번호로 읽어 연다
 - "내 파일" 은 최근 사진 두 줄을 위에, 그림이 아닌 파일을 그 아래에 둔다. 사진의 "모두 보기" 는 사진 전체를 날짜 구분 아래 격자로 연다. 둘 다 넣은 차례의 최신순이다. "오늘", "이번 주"(월요일부터), "이번 달", 그 앞은 달마다 날짜 구분이 있고 기기의 시간대로 나눈다. 파일 줄마다 종류 아이콘, 제목, 한 줄 설명, 나온 대화, 날짜, 크기, "내려받기", "지우기" 가 보인다. 목록 끝이 보이면 다음 쪽(30줄)을 읽는다
 - 파일 묶음에서 종류("전체", "문서", "표")를 고르고, 낱말로 사진과 파일을 함께 찾는다. 낱말은 제목, 설명, 파일 경로, 대화 제목에서 대소문자를 가리지 않고 일부만 맞아도 찾는다. 제목과 대화 제목은 암호문이라 Control Plane 이 그 사용자의 보관본을 본문 없이 모두 읽고 메모리에서 필터링한 뒤 번호 역순으로 쪽을 나눈다. 본문은 찾지 않는다
+- 파일이 있는 에이전트가 둘 이상이면 검색 칸 옆에서 만든 에이전트를 골라 사진과 파일을 함께 좁힌다. 지운 에이전트의 파일은 "지운 에이전트" 로 묶이고, 만든 에이전트를 모르는 파일은 "모든 에이전트" 에서만 보인다. 고를 에이전트는 서버가 지금 있는 보관본에서 뽑는다. 들어오는 길마다 적는 값은 [설계](design.md#만든-에이전트) 가 갖는다
 - 대화 이름을 누르면 그 대화의 사진과 파일만 남고 "대화 열기" 가 보인다. 대화를 지웠으면 "지운 대화" 로 보이고 누를 수 없으며 그 제목으로 찾지 못한다
 - 목록 위에 쓴 용량과 전체 용량(5GB)이 한 줄로 보인다. 남은 용량이 파일 하나 상한보다 작으면 새 파일이 들어오지 않는다는 안내가 함께 보인다
 - 줄을 누르면 미리보기가 열린다. 폭과 상관없이 목록을 덮는 시트이고 좁은 화면은 전체 폭이다. 그림은 그대로, HTML 은 스크립트 없는 iframe 으로 부르는 사진과 스타일까지 보관본에서 읽고, CSV, TSV 는 표로, MD, TXT, CSS 는 원문 그대로 보인다. 글과 표는 1MiB 까지 받고 UTF-8 이 아니면 EUC-KR 로 읽는다. XLSX, DOCX, PPTX, PDF 는 "미리보기가 없어요" 와 내려받기다
@@ -365,13 +366,14 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 1. 화면이 대화와 경로를 넣어 `POST /api/v1/artifact-vault` 를 부른다.
 2. Control Plane 이 대화 주인인지 확인하고, 부르는 파일을 따라 묶음을 훑으며 형식, 주소, 크기를 검사한다.
 3. 사용자별 잠금 안의 한 트랜잭션에서 용량을 확인하고, 파일마다 다시 읽어 비교한 뒤 주인의 key 로 암호화해 `chat_artifact` 의 보관 사본 행으로 저장하고 보관한 항목을 돌려준다.
-4. 목록(`kind`, `q`, `conversation`, `before`, `limit`), 항목 하나(`/{id}`), 보관본 안 파일(`/{id}/files/경로`), zip(`/{id}/archive`), 지우기는 파일마다 뿌리 행의 보관 주인인지 확인한다. 남의 번호는 없는 번호와 같은 404 다.
+4. 목록(`kind`, `q`, `conversation`, `agent`, `before`, `limit`), 항목 하나(`/{id}`), 보관본 안 파일(`/{id}/files/경로`), zip(`/{id}/archive`), 지우기는 파일마다 뿌리 행의 보관 주인인지 확인한다. 남의 번호는 없는 번호와 같은 404 다.
 5. 본문은 풀어서 스크립트 없는 머리글, `nosniff`, `no-store` 로 준다.
 
-보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 묶음은 뿌리 행과 그 뿌리를 `vault_bundle_id` 로 가리키는 행들이다.
 `McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 그룹 공개 에이전트의 주인, 형식, 크기, 용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
 `ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류, 낱말, 대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분), `my-files-screen.test.ts`(줄과 안내, 고르기, 큰 보기가 보이는 것) 가 본다.
+`ArtifactMakersTest` 가 맡긴 일과 다시 쓴 파일, 가릴 수 없는 파일의 만든 에이전트를 확인한다. 에이전트 조건과 선택지는 `ArtifactVaultListTest` 가 본다.
 `ArtifactVaultFileTypeTest` 가 새 형식의 보관과 내려받기, 파일 하나 상한, 제목의 암호화와 겹침 번호, 같은 파일의 되풀이를 확인한다.
 `ArtifactVaultTest` 가 암호문 저장, 남의 보관본 차단, 대화 정리 뒤의 보존, 용량 초과, 중복, 위변조를 확인한다.
 `ArtifactVaultBundleTest` 가 묶음의 상대 주소 따라가기, 부르지 않는 파일 제외, 부분 묶음 금지, 남의 묶음 차단, 대화 정리 뒤의 보존, 상한과 용량, 보관 중 원본 변경, 다른 대화로 가는 링크, 동시 요청 상한을 확인한다. 주소 찾기는 `ArtifactReferencesTest` 가 본다.
@@ -395,7 +397,7 @@ turn 이 끝날 때 그 답에 묶인 결과물을 요청자의 보관함("내 �
 3. 끝나면 `DONE`, `SKIPPED`, `FAILED`(까닭) 가운데 하나로 적거나 다시 `PENDING` 으로 둔다.
 4. 재시작하면 `RUNNING` 을 `PENDING` 으로 되돌리고 `PENDING` 을 주기마다 훑는다.
 
-작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 `ArtifactAutoVaultTest` 가 옛 스위치를 끈 사용자도 보관하는 것, 같은 완료가 두 번 와도 한 건, 재시작 뒤 이어서 끝내기, 지운 보관본을 다시 만들지 않기, 그룹 공개 에이전트에서 요청자에게만 보관, 실패 뒤 답과 원본 유지와 다시 보관을 확인한다. 복구로 끝난 turn 은 `RecoveredRunRecorderTest` 가 본다.
 
 이 기능이 아직 하지 않는 것은 아래와 같다.

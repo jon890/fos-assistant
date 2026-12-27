@@ -4,7 +4,7 @@ import { errorResponse } from "@/lib/api-response";
 import { readJsonBody } from "@/lib/json-body";
 
 /** 목록 인자 가운데 Control Plane 에 넘기는 것이다. 값의 검사는 Control Plane 이 한다. */
-const LIST_PARAMS = ["kind", "q", "conversation", "before", "limit"];
+const LIST_PARAMS = ["kind", "q", "conversation", "agent", "before", "limit"];
 
 /** 「내 파일」 목록 한 쪽이다. 주인은 Control Plane 이 인증 사용자로 정한다. */
 export async function GET(request: Request) {
