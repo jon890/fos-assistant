@@ -1,4 +1,4 @@
-package com.bifos.assistant.workspace.application;
+package com.bifos.assistant.workspace.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;

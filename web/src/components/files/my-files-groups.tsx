@@ -14,7 +14,7 @@ import {
 } from "@/lib/my-files-selection";
 
 /**
- * 「내 파일」 의 날짜 구분 목록이다(스펙 workspace REQ10, REQ23, REQ25). 사진 탭은 격자, 파일 탭은 줄이다.
+ * 「내 파일」 의 날짜 구분 목록이다(스펙 workspace REQ10, REQ23, REQ25). 사진은 격자, 파일은 줄이다.
  * 고르는 동안 구분 머리마다 「모두 고르기」 나 「모두 풀기」 를 보이고, 사진과 줄을 누르면 열지 않고 고르거나 푼다.
  */
 export function MyFilesGroups({

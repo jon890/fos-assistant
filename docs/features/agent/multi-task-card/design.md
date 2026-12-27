@@ -470,7 +470,7 @@ stateDiagram-v2
 
 **로그인 탭은 차례와 따로 10분까지 남는다**(스펙 DECISION36). 로그인 탭과 잠금을 닫는 때(`BrowserLogins` 의 10분)는 바꾸지 않는다. 그래서 5분에 차례를 넘겨받은 쪽의 플러그인 중계는 로그인 탭이 닫히거나 로그인이 끝날 때까지 409 `BROWSER_LOGIN_BUSY` 를 받는다. 차례 청하기는 차례를 쥔 열쇠라도 그 브라우저에 로그인 잠금이 있으면 "차례가 아니다" 와 같게 답한다. 하위 작업은 `BROWSER_WAIT` 로, 그 밖의 실행은 `browser_turn_wait` 로 기다린다. 앞에 선 일이 없으므로 줄과 작업 과정에는 건수 없이 `브라우저 차례를 기다려요` 를 보인다(스펙 REQ8). 로그인 잠금이 풀리면 `BrowserTurns` 가 차례를 쥔 쪽에 `BrowserTurnGranted` 를 다시 낸다. 로그인 잠금이 차례를 쥔 쪽의 것(그 로그인 넘기기)이면 지금처럼 그 쪽이 쓴다.
 
-**사람의 원격 화면은 줄 밖이다**(스펙 DECISION28). 사람 잠금([ADR-20261116 / browser-lock](../../../../browser/docs/adr/ADR-20261116-browser-lock.md))은 지금처럼 차례와 상관없이 바로 잡히고, 그동안 차례를 쥔 쪽의 플러그인 중계는 지금처럼 사람이 쓰는 중으로 막힌다. 차례는 사람 잠금 때문에 넘어가지 않는다.
+**사람의 원격 화면은 줄 밖이다**(스펙 DECISION28). 사람 잠금은 지금처럼 차례와 상관없이 바로 잡히고, 그동안 차례를 쥔 쪽의 플러그인 중계는 지금처럼 사람이 쓰는 중으로 막힌다. 차례는 사람 잠금 때문에 넘어가지 않는다.
 
 기다리는 줄에서 빼는 때도 정한다. turn 이 닫히면 그 turn 열쇠를, 하위 작업을 그만두면 그 하위 작업 열쇠를 줄에서 뺀다. 차례를 넘겨받은 turn 열쇠가 `assistant.browser-turn.grant-hold`(1분 안팎) 안에 브라우저 호출을 하지 않으면 놓는다.
 
@@ -662,7 +662,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 | --- | --- | --- | --- |
 | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
 | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 이 갖고 ADR-075 의 묶음 규칙을 부분 대체한다. PR1-3 이 정했고, 맡긴 답의 기다림은 PR1-6 이 일 단위로 바꿨다 | 이 설계의 "일 하나의 결과 답" |
-| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../../browser/docs/adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
+| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. 사람이 쥔 동안의 차례는 지금 [ADR-20261208 / browser-owner](../../../../browser/docs/adr/ADR-20261208-browser-owner.md) 가 갖는다 | 이 설계의 "브라우저 차례(PR3)" |
 | 비서 답의 로그인을 마치면 사용자 메시지 없이 같은 답이 이어진다 | architecture | 필요 없음. 지금 읽기 전용 대화가 쓰는 서버 이어 가기 길을 모든 대화로 넓히는 것이고 새 경계나 계약을 만들지 않는다 | [대화 안 로그인](../../browser/in-chat-login/README.md) |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |
 
