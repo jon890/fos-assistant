@@ -293,7 +293,7 @@ stateDiagram-v2
 
 ### 화면 판단(REQ1)
 
-- **열기 신호.** 새 API `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 를 둔다. 요청 본문은 `{ "state": "OPENED" | "FOLDED" }` 다. 웹의 넘겨받은 화면(`handoff-screen.tsx`)이 펼칠 때와 접을 때 부른다. 결제 넘기기가 아니면 PR2 전에는 아무것도 하지 않는다. 계약은 `contracts/control-plane/chat.yaml` 에 먼저 더한다
+- **열기 신호.** 새 API `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 를 둔다. 요청 본문은 `{ "state": "OPENED" | "FOLDED" }` 다. 웹의 넘겨받은 화면(`handoff-screen.tsx`)이 펼칠 때와 접을 때 부른다. 결제 넘기기가 아니면 PR2 전에는 아무것도 하지 않는다. 계약은 `contracts/control-plane/chat/handoff.yaml` 에 먼저 더한다
 - **판단.** `PaymentScreens.judge` 가 넘긴 탭의 주소, 제목, 보이는 글을 지금 인증 뒤 확인(`PurchaseOrderScreens`)과 같은 방법(로그인 판단 실행, 8KB, 도구 없음)으로 한 번 보낸다. 답은 화면 상태 `COMPLETED`(구매 완료 페이지), `EXPIRED`, `ACTIVE`(결제가 아직 진행 중인 화면), `UNREADABLE` 하나와, 완료면 보이는 상품, 결제 금액, 수량이다. 넘긴 탭이 없어졌으면 판단 없이 `EXPIRED` 로 본다. 스펙의 만료 뜻(화면이 닫힘)과 같다
 - **완료 판정의 몫.** 같은 주문인지는 판정 모델의 답(`productMatches`, 같은 상품, 옵션, 수량이면 참)을 따른다. Control Plane 은 결제 금액이 승인액을 넘지 않았는지 상한만 본다(사용자 원칙 2026-12-18). 인증 넘기기는 `PurchaseOrderScreens.matches` 와 같다. 화면이 완료이고 같은 주문이며, 결제 금액이 보이고 어느 승인값의 청구액과 주문 금액 가운데 큰 값을 넘지 않아야 한다. 할인이나 쿠폰으로 낮아진 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없으므로 완료로 받지 않는다. 주문서 넘기기와 마지막 선택은 화면이 완료로 바뀌어도 내역 읽기를 거친다. 대조에 실패하면 완료 페이지를 보지 못한 것으로 보아 내역 읽기의 대비 길로 간다. 완료로 정한 묶음은 끝 상태라 결제 단추를 다시 누르는 길이 닫힌다. 반대로 완료로 보이지 않으면 다시 누르기는 아래 내역 대조를 따로 지나야 한다
 - **열 때.** `OPENED` 가 오면 `HANDED` 에서만 판단한다. 묶음을 `CHECKING` 으로 바꿀 때 `checkFrom` 에 `OPEN` 을, 마침 단추면 `FINISH` 를 적는다. 판단은 요청 밖의 `connector.payment` 전용 실행기에서 돌고, 결과는 넘기기 변경 사건으로 웹에 간다. `EXPIRED` 면 아래 내역 읽기로 가고, 그 밖은 `HANDED` 로 돌아간다. `UNREADABLE` 과 판단 실패는 만료가 아닌 것으로 본다
@@ -436,6 +436,7 @@ stateDiagram-v2
 - **화면이 열릴 때.** 사람이 거기서 결제할 수 있으므로 비서가 하던 확인을 처음부터 다시 하게 한다. 내역 읽기를 새 번호로 다시 시작하고 옛 번호의 보고는 받지 않는다. 주문서를 다시 여는 중이었어도 내역부터 읽는다. 다시 열던 중이었다는 사실(`retried`)은 남긴다. 앞서 주문 시각을 되물었다는 사실도 남긴다. 그래야 새로 읽은 내역이 비어도 이번 결제일 수 있던 주문을 없던 것으로 보지 않는다. 새 승인 카드가 이미 붙었으면 기다림 시각은 그 카드의 만료 시각이라 바꾸지 않는다.
 - **내역을 읽으라는 글.** 이번 시도의 화면을 사람에게 넘겼으면 그 차례가 어떻게 끝났는지(만료, 사람이 닫음, 할 일의 "지금 하기")를 적고, 사람을 더 기다리지 말고 내역을 열라고 한다. 적지 않으면 비서가 사람이 화면을 쓰는 줄 알고 기다린다. 사람이 닫은 것은 결제했다는 근거가 아니므로 결제 여부는 내역으로만 정하게 한다. 마지막 선택에서 인증 화면을 넘기지 않고 내역을 읽을 때는 적지 않는다. 늦게 뜬 인증은 비서가 넘겨야 한다. 읽을 기간이 작업 지식의 글과 다르면 이 글의 기간을 따르라고 적는다. 결제 직전 확인도 같다.
 - **마지막 선택으로 승인한 결제.** 같은 승인으로 다시 준비하던 중에 그 결제 화면을 열면 승인을 거둔다. 내역에 주문이 없으면 `REAPPROVING` 으로 가서 새로 고르게 한다.
+- **새로 고르는 동안.** `REAPPROVING` 에서 그 결제 화면을 열면 새 승인으로 결제를 보내기 전에 [주문 내역을 다시 확인](../purchase-flow/design.md#화면을-돌려받은-뒤의-내역-확인)한다. 주문 내역을 확실히 읽었을 때만 결제되지 않았다고 본다.
 - **화면이 닫힐 때.** 비서에게 한 번 시킨다. 만료를 확인했을 때 화면이 이미 닫혀 있으면 바로 시킨다. 어느 쪽이든 시키기 전에 브라우저 주인을 다시 읽는다.
 - **화면을 닫기 전에 마칠 때.** 사람이 화면을 보던 중에 카드를 마치면 미룬 내역 읽기를 그때 시킨다. 카드가 닫힌 뒤에 온 화면 닫힘은 아무 일도 시키지 않는다. 이미 시킨 읽기가 있으면 다시 시키지 않는다.
 - **한 번만 시킨다.** 맡긴 일(하위 작업)이 지시를 받고 보고 없이 끝나면 같은 지시로 다시 실행하지 않는다. "실패와 일관성" 의 시간 제한이 결과 모름으로 닫을 때까지 기다린다. 로그인이나 질문의 답처럼 다른 기다림이 끝나 이어 갈 때는 남은 지시를 함께 넘긴다. 브라우저 차례를 얻지 못해 화면을 만지지 못한 실행은 세지 않는다.
@@ -612,7 +613,7 @@ PR1 의 backend 확인을 맡은 테스트는 아래와 같다. 모두 `backend/
 | [작업 트리 설계](../../agent/work-tree/design.md) | 미룬 카드를 작업으로 만들지 않음 | PR2 |
 | [할 일 화면 스펙](../../chat/todo-screen/spec.md) 과 [설계](../../chat/todo-screen/design.md) | 결제 할 일의 "지금 하기" | PR2(응답 칸), PR3(단추) |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action`, `connector_action_execution`, `follow_up` 의 새 칸(`payment_wait_since` 와 그 색인 포함). 암호화 대상 표에 `payment_flow` 와 `resubmit_evidence`, 대화 purge 의 `SCRUB` 절에 두 암호문 칸을 지우고 `payment_wait_since` 를 함께 비운다는 문장 | PR1, PR2 |
-| `contracts/control-plane/chat.yaml`, `openapi.yaml` | 열기 API, 닫기 결과 `CHECKING`, "지금 하기" API | PR1, PR2 |
+| `contracts/control-plane/chat/handoff.yaml`, `openapi.yaml` | 열기 API, 닫기 결과 `CHECKING`, "지금 하기" API | PR1, PR2 |
 
 ## 결정
 

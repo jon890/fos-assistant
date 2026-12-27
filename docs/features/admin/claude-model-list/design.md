@@ -110,10 +110,10 @@ JSON 버전은 2 를 유지한다. 옛 서버로 되돌리면 모르는 칸을 �
 
 | 자리 | 변경 |
 | --- | --- |
-| `admin.yaml` 의 `PersonalCategoryView` | `modelsRead`(이번에 읽었는가), `runtimeVersion`(읽은 Claude Code 버전, nullable), `addedModels` 를 추가한다 |
-| `admin.yaml` 의 `Model` | `source`(`LISTED`, `ADDED`)를 추가한다. `efforts` 는 빌 수 있다 |
-| `admin.yaml` 의 `PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models` | `change`(`ADD`, `REMOVE`)와 `model` 을 받아 저장된 목록에서 이름 하나만 더하거나 뺀다. 단계표 저장은 `addedModels` 를 받지 않고 저장된 이름을 그대로 둔다. 화면이 앞서 읽은 단계표를 다시 저장하지 않아 그사이의 다른 저장이 남는다 |
-| `common.yaml` 의 `Tier` | `modelLabel`(nullable)을 추가한다 |
+| `admin/model.yaml` 의 `PersonalCategoryView` | `modelsRead`(이번에 읽었는가), `runtimeVersion`(읽은 Claude Code 버전, nullable), `addedModels` 를 추가한다 |
+| `admin/model.yaml` 의 `Model` | `source`(`LISTED`, `ADDED`)를 추가한다. `efforts` 는 빌 수 있다 |
+| `admin/model.yaml` 의 `PATCH /api/v1/admin/model-tiers/personal/{categoryId}/added-models` | `change`(`ADD`, `REMOVE`)와 `model` 을 받아 저장된 목록에서 이름 하나만 더하거나 뺀다. 단계표 저장은 `addedModels` 를 받지 않고 저장된 이름을 그대로 둔다. 화면이 앞서 읽은 단계표를 다시 저장하지 않아 그사이의 다른 저장이 남는다 |
+| `common/model-tier.yaml` 의 `Tier` | `modelLabel`(nullable)을 추가한다 |
 | 대시보드 `GET /api/model-providers` | `models` 의 모양은 그대로 두고 `modelsRead`, `runtimeVersion`, `modelIdPattern`, `modelNamePrefix` 를 추가한다 |
 | 대시보드 `PUT /api/model-provider-credentials` | 선택 칸 `models` 를 추가한다. 받는 plugin 을 먼저 배포한다(위 "사진 지원 표시") |
 
