@@ -310,8 +310,8 @@ flowchart TD
   back[비서: 입구를 직접 눌러 들어간 뒤 다시 알린다]:::cp
 
   call --> judge
-  judge -- 로그인 칸이나 간편 로그인 단추가 있음 --> card
-  judge -- 입구만 있음 --> open --> bound
+  judge -- 로그인 칸이 있거나 방법을 고르는 로그인 화면 --> card
+  judge -- 입구만 있거나 가입 안내창 --> open --> bound
   judge -- 고를 입구가 없음 --> back
   bound -- 통과 --> press --> judge
   bound -- 막힘 --> back
