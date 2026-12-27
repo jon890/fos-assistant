@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링 화면의 글자를 읽고 녹화한다. research 스킬의 1단계가 긴 화면을 글자로 모을 때 쓴다.
+// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링 화면의 글자를 읽고 녹화한다. research 스킬의 2단계가 긴 화면을 글자로 모을 때 쓴다.
 //
 // 사용법: node .claude/skills/research/scripts/mirroir.ts <명령> [인자] [--app <이름>]
 //   call <도구> <JSON 인자> [<도구> <JSON 인자> ...]

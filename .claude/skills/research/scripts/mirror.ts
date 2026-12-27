@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// iPhone 미러링 창을 찍고, 아이폰 앱을 짧은 입력으로 조작한다. research 스킬의 1단계가 쓴다.
+// iPhone 미러링 창을 찍고, 아이폰 앱을 짧은 입력으로 조작한다. research 스킬의 2단계가 쓴다.
 //
 // 사용법: node .claude/skills/research/scripts/mirror.ts <명령> [인자] [--app <이름>]
 //   see <이름> [--wait <ms>]        잠깐 기다린 뒤 창을 찍어 .orch/previews/<앱>/<이름>.jpg 에 저장한다(기본 800ms)

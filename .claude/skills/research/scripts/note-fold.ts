@@ -26,15 +26,15 @@ function inline(text: string): string {
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label: string, url: string) =>
       keep(`<a href="${escape(url)}">${escape(label)}</a>`),
     )
-    .replace(/<?(https?:\/\/[^\s<>|,)]*[^\s<>|,).:;])>?/g, (_, url: string) =>
+    .replace(/<?(https?:\/\/[^\s<>|,)*]*[^\s<>|,)*.:;])>?/g, (_, url: string) =>
       keep(`<a href="${escape(url)}">${escape(url)}</a>`),
     );
-  return (
-    escape(marked)
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      // oxlint-disable-next-line no-control-regex -- 위에서 넣은 자리 표시다
-      .replace(/\u0000(\d+)\u0000/g, (_, index: string) => kept[Number(index)])
-  );
+  let html = escape(marked).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  // 링크 글 안에 코드가 있으면 자리 표시가 겹쳐 있어 남지 않을 때까지 되돌린다
+  while (html.includes("\u0000"))
+    // oxlint-disable-next-line no-control-regex -- 위에서 넣은 자리 표시다
+    html = html.replace(/\u0000(\d+)\u0000/g, (_, index: string) => kept[Number(index)]);
+  return html;
 }
 
 function cells(line: string): string[] {
@@ -63,6 +63,7 @@ function list(lines: string[]): string {
   let at = 0;
   while (at < lines.length) {
     const kind = tag(lines[at]);
+    const number = LIST.exec(lines[at])?.[2];
     const own = depth(lines[at]);
     const items: string[] = [];
     while (at < lines.length && depth(lines[at]) <= own && tag(lines[at]) === kind) {
@@ -71,7 +72,8 @@ function list(lines: string[]): string {
       while (at < lines.length && depth(lines[at]) > own) at += 1;
       items.push(`<li>${text}${at > from ? list(lines.slice(from, at)) : ""}</li>`);
     }
-    out.push(`<${kind}>${items.join("\n")}</${kind}>`);
+    const start = number && number !== "1" ? ` start="${number}"` : "";
+    out.push(`<${kind}${start}>${items.join("\n")}</${kind}>`);
   }
   return out.join("\n");
 }
