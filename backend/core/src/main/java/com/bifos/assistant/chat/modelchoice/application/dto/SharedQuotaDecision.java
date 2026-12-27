@@ -18,6 +18,12 @@ public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model) {
     }
 
 
+    /** 한도를 다 써 자기 구독으로 넘겼는가. */
+    public boolean switched() {
+        return outcome == Outcome.SWITCHED;
+    }
+
+
     public static SharedQuotaDecision kept(ResolvedModelTier model) {
         return new SharedQuotaDecision(Outcome.KEPT, model);
     }

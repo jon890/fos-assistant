@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.port.ModelRunBegin;
@@ -28,14 +29,25 @@ public class ModelExecutionStart {
 
     private final AgentProfileChanges profileChanges;
     private final ObjectProvider<PersonalCredentialFailures> failures;
+    private final SharedQuotaGate quotaGate;
+
+
+    /** 앞서 저장한 것이 없어 하루 한도를 여기서 처음 보는 실행이다. */
+    public <T> StartedModelExecution<T> start(
+        CurrentUser user, Agent agent, StartKind kind, Function<Agent, ResolvedModelTier> resolve, ModelRunBegin<T> begin) {
+        return start(user, agent, kind, null, resolve, begin);
+    }
 
 
     /**
-     * @param kind 실행의 시작 종류. 새로 생기는 자리가 하루 한도를 볼지를 빠뜨리지 못하게 꼭 받는다. 지금은 평가인지만 쓰고, 다 쓴 한도로 막는 일({@link SharedQuotaGate})은 아직 부르지
-     * 않는다
+     * 공용 한도를 다 써 시작하지 못하면 모델을 정하지 못한 것과 같이 {@link ModelResolutionFailure} 로 끝나고 {@code begin} 을 부르지 않는다.
+     *
+     * @param kind 실행의 시작 종류. 새로 생기는 자리가 하루 한도를 볼지를 빠뜨리지 못하게 꼭 받는다
+     * @param quota 질문을 저장하기 전에 {@link SharedQuotaGate#before} 가 낸 결과. 없으면 null 이고 여기서 판정한다
      */
     public <T> StartedModelExecution<T> start(
-        CurrentUser user, Agent agent, StartKind kind, Function<Agent, ResolvedModelTier> resolve, ModelRunBegin<T> begin) {
+        CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision quota, Function<Agent, ResolvedModelTier> resolve,
+        ModelRunBegin<T> begin) {
         return profileChanges.locked(agent.id(), current -> {
             ResolvedModelTier fresh = resolve(() -> {
                 if (!current.isReadableBy(user.id())) {
@@ -44,7 +56,7 @@ public class ModelExecutionStart {
                 if (!current.enabled()) {
                     throw new ApiException(ErrorCode.AGENT_DISABLED, "this agent is disabled");
                 }
-                return resolve.apply(current);
+                return quotaGate.settle(user, current, kind, quota, () -> resolve.apply(current));
             });
             // 실행 줄을 만들기 전에 읽는다. 이 잠금 밖에서 새 토큰이 반영되면 이 실행은 옛 번호를 든다
             String applied = appliedRevision(current.id(), fresh.category());

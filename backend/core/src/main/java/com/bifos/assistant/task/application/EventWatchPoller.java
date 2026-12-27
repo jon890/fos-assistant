@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
@@ -253,12 +254,13 @@ public class EventWatchPoller {
                 });
         } catch (ApiException ex) {
             boolean busy = ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY;
-            // 확인 도중 감지를 끈 것은 실패가 아니다.
-            if (!busy && ex.code() != ErrorCode.EVENT_WATCH_DISABLED) {
+            boolean exhausted = SharedQuotaGate.stopped(ex);
+            // 확인 도중 감지를 끈 것과 하루 한도를 다 쓴 것은 실패가 아니다.
+            if (!busy && !exhausted && ex.code() != ErrorCode.EVENT_WATCH_DISABLED) {
                 warnFirstBlock(target, state, "wake", ex.code());
             }
-            update(target.bindingId(), current -> current.reachable()
-                .checked(now, busy ? EventWatchResult.BUSY : EventWatchResult.BLOCKED, freshCount));
+            EventWatchResult result = busy ? EventWatchResult.BUSY : exhausted ? EventWatchResult.SHARED_QUOTA_EXHAUSTED : EventWatchResult.BLOCKED;
+            update(target.bindingId(), current -> current.reachable().checked(now, result, freshCount));
         }
     }
 

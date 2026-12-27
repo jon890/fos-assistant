@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
@@ -21,6 +23,8 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
 import java.time.Instant;
@@ -28,6 +32,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +45,7 @@ class SharedQuotaGateTest {
 
     private static final CurrentUser USER = new CurrentUser(1L, "member@example.com", "구성원", 10L, UserRole.MEMBER);
     private static final ResolvedModelTier SHARED = new ResolvedModelTier(ModelChoice.of("shared", "shared-deep", null), ModelTier.HIGH);
+    private static final ResolvedModelTier FIRST = new ResolvedModelTier(ModelChoice.of("first-provider", "first-high", null), ModelTier.HIGH, "first");
 
     private final DailyQuotaService quotas = mock(DailyQuotaService.class);
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
@@ -117,6 +123,79 @@ class SharedQuotaGateTest {
 
         when(availability.judge(any(), any(), any(), eq("second"))).thenReturn(CategoryUse.NOT_OFFERED);
         assertThat(decide(StartKind.NEW_REQUEST).model().category()).isEqualTo("first");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = StartKind.class, names = {"CONTINUATION", "PART_OF_RUN", "EVALUATION"})
+    @DisplayName("한도를 보지 않는 시작 종류는 미리 판정하지 않고, 모델을 정하지 못한 새 요청도 시작할 때 실패를 남기게 넘긴다")
+    void skipsEarlyDecision(StartKind kind) {
+        assertThat(gate.before(USER, agent, kind, () -> SHARED)).isNull();
+        assertThat(gate.before(USER, agent, StartKind.NEW_REQUEST, () -> {
+            throw new ApiException(ErrorCode.MODEL_HIDDEN, "hidden");
+        })).isNull();
+        verifyNoInteractions(quotas);
+    }
+
+
+    @Test
+    @DisplayName("공용으로 통과한 요청은 시작하기 전에 한도를 다 써도 공용으로 돈다")
+    void keepsPassedRequestAfterQuotaRunsOut() {
+        used(99);
+        SharedQuotaDecision passed = gate.before(USER, agent, StartKind.NEW_REQUEST, () -> SHARED);
+        used(100);
+
+        assertThat(gate.settle(USER, agent, StartKind.NEW_REQUEST, passed, () -> SHARED)).isEqualTo(SHARED);
+    }
+
+
+    @Test
+    @DisplayName("자기 구독으로 넘긴 요청은 시작할 때 그 구독을 쓸 수 없게 됐으면 공용으로 돌지 않고 한도 소진으로 끝난다")
+    void stopsSwitchedRequestWhoseSubscriptionIsGone() {
+        SharedQuotaDecision switched = gate.before(USER, agent, StartKind.UNATTENDED, () -> SHARED);
+        assertThat(gate.settle(USER, agent, StartKind.UNATTENDED, switched, () -> SHARED)).isEqualTo(FIRST);
+
+        when(availability.rejectedOrExpired(any(), any())).thenReturn(true);
+        assertExhausted(() -> gate.settle(USER, agent, StartKind.UNATTENDED, switched, () -> SHARED));
+        when(availability.rejectedOrExpired(any(), any())).thenReturn(false);
+        when(availability.judge(any(), any(), any(), any())).thenReturn(CategoryUse.NOT_OFFERED);
+        assertExhausted(() -> gate.settle(USER, agent, StartKind.UNATTENDED, switched, () -> SHARED));
+    }
+
+
+    @Test
+    @DisplayName("처음부터 자기 구독이던 요청이 시작할 때 공용으로 바뀌면 한도를 보고, 다 썼으면 다른 구독으로 넘기지 않고 멈춘다")
+    void checksQuotaWhenPersonalTurnsShared() {
+        SharedQuotaDecision personal = gate.before(USER, agent, StartKind.UNATTENDED, () -> FIRST);
+
+        assertExhausted(() -> gate.settle(USER, agent, StartKind.UNATTENDED, personal, () -> SHARED));
+        used(99);
+        assertThat(gate.settle(USER, agent, StartKind.UNATTENDED, personal, () -> SHARED)).isEqualTo(SHARED);
+    }
+
+
+    @Test
+    @DisplayName("받을 때 계정을 정하는 일은 공용으로 돌 에이전트가 하나라도 있으면 한도를 보고, 모든 에이전트가 쓸 수 있는 구독으로만 넘긴다")
+    void acceptsOnlySubscriptionEveryAgentCanUse() {
+        Agent open = mock(Agent.class);
+        AcceptedAccount shared = new AcceptedAccount(null);
+        AcceptedAccount first = new AcceptedAccount("first");
+        when(availability.ownedPrivately(USER, agent)).thenReturn(true);
+
+        assertThat(gate.accept(USER, List.of(agent), first)).as("자기 구독만 쓰는 일은 한도와 상관없다").isEqualTo(first);
+        assertThat(gate.accept(USER, List.of(agent), shared)).isEqualTo(first);
+
+        when(availability.judge(any(), eq(open), any(), any())).thenReturn(CategoryUse.NOT_OFFERED);
+        assertExhausted(() -> gate.accept(USER, List.of(agent, open), shared));
+        assertExhausted(() -> gate.accept(USER, List.of(agent, open), first));
+        used(99);
+        assertThat(gate.accept(USER, List.of(agent, open), first)).isEqualTo(first);
+    }
+
+
+    private static void assertExhausted(ThrowingCallable work) {
+        assertThatThrownBy(work).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED));
     }
 
 
