@@ -6,7 +6,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftPreviewArguments;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import lombok.RequiredArgsConstructor;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import org.springframework.stereotype.Component;

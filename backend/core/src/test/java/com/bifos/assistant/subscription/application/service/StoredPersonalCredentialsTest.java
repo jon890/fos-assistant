@@ -1,5 +1,6 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.service;
 
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;

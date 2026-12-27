@@ -1,5 +1,6 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.support;
 
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import java.time.Instant;
 import java.nio.charset.StandardCharsets;

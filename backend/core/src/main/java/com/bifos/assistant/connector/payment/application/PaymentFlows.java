@@ -1020,8 +1020,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (flow.phase() == PaymentPhase.REAPPROVING) {
                 // 화면을 닫으면 새 승인 카드를 준비하라고 다시 알린다. 카드가 붙었으면 기다림 시각이 그 카드의 만료 시각이라 덮지 않는다
                 if (!flow.reapprovalCard()) {
-                    // 사람이 앞 화면에서 결제할 수 있어, 앞 시도가 결제되지 않았다고 본 기록을 더 쓰지 않는다
-                    seal(locked.first(), flow.unpaid(false), now);
+                    // 사람이 앞 화면에서 결제할 수 있어, 앞 시도가 결제되지 않았다고 본 기록을 지우고 연 때를 남긴다. 새로 승인한 결제는 내역을 다시 확인한 뒤에 보낸다({@link OrderChecks})
+                    seal(locked.first(), flow.viewed(now), now);
                 }
             } else if (flow.phase() == PaymentPhase.REOPENING || flow.phase() == PaymentPhase.LOOKUP && flow.lookup().entry() == PaymentEntry.OPEN) {
                 // 마지막 선택의 앞선 승인은 거둔다. 내역에 주문이 없으면 새로 고르게 한다
@@ -1941,6 +1941,18 @@ public class PaymentFlows implements PaymentFlowHooks {
         var plain = actions.findPlainHandoffs(userId, scope.subtaskId(), tabsOf(choice)).stream()
             .map(row -> new HandedScreen(row.handoff().at(), row.handoff().closedAt(), false));
         return Stream.concat(plain, sheets(userId, scope, choice).stream());
+    }
+
+
+    /** 새로 고르는 동안 사람이 연 앞 결제의 화면이다. 지금 보고 있으면 돌려받지 않은 것으로 보고, 닫았으면 마지막으로 연 때를 돌려받은 때로 본다. 보는 동안에는 내역 확인을 시작하지 않는다. */
+    Optional<HandedScreen> viewedWhileChoosing(Long rootId) {
+        return peek(rootId).filter(root -> root.flow().kind() == PaymentKind.LAST_CHOICE && root.flow().phase() == PaymentPhase.REAPPROVING).flatMap(root -> {
+            Instant viewedAt = root.flow().choice().current().viewedAt();
+            if (continuations.viewed(root.first())) {
+                return Optional.of(new HandedScreen(viewedAt == null ? clock.instant() : viewedAt, null, false));
+            }
+            return Optional.ofNullable(viewedAt).map(at -> new HandedScreen(at, at, false));
+        });
     }
 
 

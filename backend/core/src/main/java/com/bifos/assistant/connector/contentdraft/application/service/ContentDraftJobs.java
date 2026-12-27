@@ -4,8 +4,8 @@ import com.bifos.assistant.connector.contentdraft.application.support.ContentDra
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotInputs;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshotInputs;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobPage;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView;

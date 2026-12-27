@@ -1,5 +1,6 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.service;
 
+import com.bifos.assistant.chat.contentdraft.application.support.ContentDraftReferences;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.attachment.application.dto.DraftAssetPosition;

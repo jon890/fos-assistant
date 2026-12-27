@@ -22,8 +22,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;

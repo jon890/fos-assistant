@@ -2,8 +2,8 @@ package com.bifos.assistant.chat.contentdraft.presentation;
 
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftView;
 import com.bifos.assistant.chat.contentdraft.presentation.ContentDraftDtos.DraftError;
