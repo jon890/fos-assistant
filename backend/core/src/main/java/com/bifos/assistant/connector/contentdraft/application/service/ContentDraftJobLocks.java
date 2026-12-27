@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftLockedJob;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.service;
 
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageSource;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.tool.contentdraft.application.dto;
 
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

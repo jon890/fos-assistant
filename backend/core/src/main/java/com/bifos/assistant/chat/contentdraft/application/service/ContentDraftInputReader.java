@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.service;
 
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftInput;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
