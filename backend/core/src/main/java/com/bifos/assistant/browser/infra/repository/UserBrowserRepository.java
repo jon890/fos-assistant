@@ -14,7 +14,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
 
-    Optional<UserBrowser> findByUserId(Long userId);
+    Optional<UserBrowser> findByUserIdAndSeatNo(Long userId, int seatNo);
+
+
+    /** 그 사람의 첫 자리다. 자리를 일에 배정하기 전까지 한 사람은 이 자리만 쓴다. */
+    default Optional<UserBrowser> findByUserId(Long userId) {
+        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
+    }
 
 
     /** 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다. 자리를 일에 배정하면 여기만 바꾼다. */
