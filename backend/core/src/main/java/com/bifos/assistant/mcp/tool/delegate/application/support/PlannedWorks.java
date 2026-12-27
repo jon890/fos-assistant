@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.delegate.application;
+package com.bifos.assistant.mcp.tool.delegate.application.support;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class PlannedWorks {
+public class PlannedWorks {
     private static final String NOT_FOUND = "일을 찾을 수 없습니다.";
     private static final String NOT_ALLOWED = "work_id 는 대화 답에서 맡긴 일에만 쓴다.";
     private static final String QUEUED_NOTE = "계획을 보이고 실행 대기열에 넣었다. 계획을 짧게 안내하고 답을 마친다.";
@@ -46,7 +46,7 @@ class PlannedWorks {
      *
      * @param createKey 같은 호출을 알아보는 키
      */
-    McpToolResult save(McpCaller caller, PlanRequest request, String createKey) {
+    public McpToolResult save(McpCaller caller, PlanRequest request, String createKey) {
         AgentExecution origin = caller.originExecution();
         List<String> sites = works.kindOf(origin) == WorkOrigin.WORK
             ? request.draft().steps().stream().filter(step -> step.purchaseScope() == PurchaseScope.BUY).flatMap(step -> step.purchaseSites().stream()).toList() : List.of();
@@ -65,7 +65,7 @@ class PlannedWorks {
 
 
     /** 그 일 전체를 그만둔다. 시작하지 않은 계획이면 계획을 접는다. 일을 만드는 실행만 부른다. */
-    McpToolResult stop(McpCaller caller, Long workId) {
+    public McpToolResult stop(McpCaller caller, Long workId) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK) {
             return McpToolResult.failed(new DelegateFailure("NOT_ALLOWED", NOT_ALLOWED), ToolFailureText.alternative(NOT_ALLOWED, "execution_id 로 멈춘다"));

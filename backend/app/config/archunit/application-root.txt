@@ -501,10 +501,8 @@ LoginSubmitWatch
 LoginTabCleanup
 LostRunRelease
 MaintenanceEventLog
-McpAgentListTool
 McpApprovalResumeTool
 McpArtifactTool
-McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
@@ -519,7 +517,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateStatusTools
 McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
@@ -670,7 +667,6 @@ PinnedRunFailures
 PlanPreviewInstructions
 PlanPreviewSetting
 PlanRoomCards
-PlannedWorks
 PlaybookChangeDates
 PlaybookExecutionReads
 PlaybookRoutes
@@ -797,7 +793,6 @@ SimpleAuthEntryOpener
 SimpleAuthJudge
 SimpleAuthScreens
 SimpleAuths
-SingleDelegations
 SiteChanges
 SiteDisplayRefresh
 SiteNotices
@@ -939,7 +934,6 @@ WorkPlanDrafts
 WorkPlanStarts
 WorkPlans
 WorkResultSource
-WorkStates
 WorkSubtaskReads
 WorkTaskCards
 WorkTreeItems

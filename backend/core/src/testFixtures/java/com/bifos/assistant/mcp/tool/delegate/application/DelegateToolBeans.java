@@ -6,6 +6,13 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.support.PlannedWorks;
+import com.bifos.assistant.mcp.tool.delegate.application.support.SingleDelegations;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
@@ -36,13 +43,18 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
     }
 
 
-    public McpDelegateStatusTools status() {
-        return new McpDelegateStatusTools(singles(), plans(), states(), works, views, scheduler, properties);
+    public McpAgentStatusTool status() {
+        return new McpAgentStatusTool(singles(), states(), works, views, properties);
+    }
+
+
+    public McpAgentStopTool stop() {
+        return new McpAgentStopTool(singles(), plans(), works, scheduler, properties);
     }
 
 
     public Object[] all() {
-        return new Object[] {new McpAgentListTool(delegations, capabilities), delegate(), status(), new McpAskAnswerTool(works, replies)};
+        return new Object[] {new McpAgentListTool(delegations, capabilities), delegate(), status(), stop(), new McpAskAnswerTool(works, replies)};
     }
 
 

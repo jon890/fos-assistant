@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.delegate.application;
+package com.bifos.assistant.mcp.tool.delegate.application.support;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 /** 실행 하나를 맡기고, 실행 번호로 상태를 읽고 멈춘다. 일을 만들지 않는 실행의 맡기기와 {@code execution_id} 를 받는 도구가 쓴다. */
 @Component
 @RequiredArgsConstructor
-class SingleDelegations {
+public class SingleDelegations {
     private static final String NOT_FOUND = "실행을 찾을 수 없습니다.";
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
@@ -68,7 +68,7 @@ class SingleDelegations {
      *
      * @param prefix {@code task} 앞에 붙일 원문 안내. 없으면 빈 글이다
      */
-    McpToolResult delegate(McpCaller caller, DelegationKey key, AgentDelegateArguments arguments, String prefix) {
+    public McpToolResult delegate(McpCaller caller, DelegationKey key, AgentDelegateArguments arguments, String prefix) {
         AgentExecution origin = caller.originExecution();
         DelegationResult delegated = delegations.delegate(caller.user(), origin, key, arguments.agentCode(), prefix + arguments.task(), arguments.modelTier());
         if (!delegated.accepted()) {
@@ -91,7 +91,7 @@ class SingleDelegations {
      *
      * @param wait 그 실행이 끝나기를 기다릴 시간. 0 이면 곧바로 답한다. 먼저 살펴보기 트리가 아니면 기다리지 않고 상한은 {@link AgentDelegationService} 가 줄인다
      */
-    McpToolResult status(McpCaller caller, Long executionId, Duration wait) {
+    public McpToolResult status(McpCaller caller, Long executionId, Duration wait) {
         Optional<AgentExecution> found = delegations.status(caller.user(), caller.originExecution(), executionId, wait);
         if (found.isEmpty()) {
             return notFound();
@@ -113,7 +113,7 @@ class SingleDelegations {
      * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 하위 작업의 지금 실행이면 그 하위 작업을 멈춘다. 결제를 보내고 결과를
      * 기다리면 멈추지 않고 실행의 상태와 까닭을, 승인한 작업이 돌면 멈추지 못한 {@code RUNNING} 을 준다. 실행이 끝났어도 결제는 확인하는 중일 수 있어 함께 본다.
      */
-    McpToolResult stop(McpCaller caller, Long executionId) {
+    public McpToolResult stop(McpCaller caller, Long executionId) {
         SubtaskStopResult stopped = delegations.status(caller.user(), caller.originExecution(), executionId)
             .filter(execution -> execution.subtaskId() != null)
             .flatMap(execution -> stopSubtaskOf(caller.user().id(), execution)).orElse(null);
