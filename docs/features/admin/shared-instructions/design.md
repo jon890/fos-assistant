@@ -90,7 +90,7 @@ Java 파일 73개, 85,535자다.
 | `chat/turn/application/dto/TurnIntent.java` | 1,887 | 대화 답 | `SILENT` | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `chat/turn/domain/AskFormat.java` | 1,227 | 대화 답 | 없음 | 아니오 |
 | `context/application/AnswerFormatInstructions.java` | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
-| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `relogin/2.md`(간편인증을 직접 누른다), `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
 | `context/application/CalendarInstructions.java` | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 아니오 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
