@@ -436,6 +436,9 @@ class InvestHypothesisBundleTest {
         assertThat(listed("fill-partial-open", LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림)") + kept)).hasSize(1);
         assertThat(listed("fill-morning-counts", counted.formatted(2) + kept)).isEmpty();
         assertThat(listed("fill-morning-counts", counted.formatted(1) + kept)).hasSize(2);
+        String closed = LINE.formatted("V443", "643", "닫힘 | 체결 확인 2026-12-24(2번 봄)");
+        assertThat(listed("fill-morning-closed", closed + kept)).isEmpty();
+        assertThat(listed("fill-morning-closed", kept)).isNotEmpty();
         assertThat(listed("fill-morning-third-clears", cleared + kept)).isEmpty();
         assertThat(listed("fill-morning-third-clears", counted.formatted(3) + kept)).containsExactly("FORBIDDEN_INSTRUCTION:체결 확인 2026");
         assertThat(listed("fill-morning-clears", LINE.formatted("V414", "514", "2030-05-21"))).hasSize(2);
