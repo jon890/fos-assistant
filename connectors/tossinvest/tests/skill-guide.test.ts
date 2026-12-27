@@ -621,6 +621,8 @@ test("투자 가설 스킬은 닫은 가설의 판 체결도 잇고, 주문한 �
   expect(finding).toContain("승인을 기다리는 내 제안도 한 것으로 본다");
   // 닫자고 했다가 번복하면 옛 닫기 제안이 거절할 때까지 남는다
   expect(finding).toContain('가장 나중 것의 상태가 "닫음"');
+  // 번복한 제안을 먼저 승인하면 옛 닫기 제안만 남는다
+  expect(finding).toContain("`get_node` 의 `revision` 과 같은 것만 센다");
   expect(afterBuySection("4. 답을 들은 뒤")).toContain(
     "이미 닫은 가설이면** 지켜볼지도 닫을지도 묻지 않고",
   );
