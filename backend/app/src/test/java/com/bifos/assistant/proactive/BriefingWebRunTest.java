@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
@@ -241,6 +243,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("example.com 로그인하고 다시 읽어 줘", "[브리핑의 웹 서비스 다시 읽기]", "주소: " + CALENDAR,
             "읽을 것: 오늘과 내일 일정", "browser_login_needed");
+        assertThat(sent.input()).as("누르지 않을 단추의 기준은 브리핑과 같은 글이다")
+            .contains(InstructionTestSupport.sets().current().part(InstructionCatalog.BRIEFING, "web.press"));
         assertThat(sent.instructions()).as("다시 읽기는 보기만 한다").contains(UnattendedInstructions.SECTION);
         assertThat(sent.input()).as("다른 웹 서비스는 주지 않는다").doesNotContain("news.example.org");
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();

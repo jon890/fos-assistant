@@ -42,6 +42,7 @@ import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
@@ -150,7 +151,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         verify(continuations).request(any(), any());
 
         judgeOrdersAs("FOUND");
-        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of(paidLine(now))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
@@ -379,7 +380,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
         judgeOrdersAs("FOUND");
-        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(paidLine(now))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
@@ -685,6 +686,43 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
+    @ParameterizedTest(name = "비었다고 본 근거를 적음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("줄이 없는 내역은 근거가 없거나 판정 모델이 모르겠다고 하면 결제되지 않았다고 보지 않고 결과 모름으로 닫아 내역 확인을 안내한다")
+    void emptyHistoryWithoutProofClosesUnknown(boolean grounded) throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        judgeOrdersAs(grounded ? "UNSURE" : "NONE");
+
+        String reply = flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(),
+            grounded ? report(List.of()) : new PaymentOrderReport(true, List.of()));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(reply).startsWith("결제가 됐는지 확인하지 못했다");
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("시간대 표시가 없던 주문 시각이 결제를 보낸 때와 어긋나면 판정 모델이 같은 주문이라고 해도 완료로 닫지 않고 시각 확인을 안내한다")
+    void unmarkedMismatchedTimeIsNotCompletion() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+
+        String reply = openExpiredAndReport(waiting, "FOUND", new PaymentOrderReport.Line("삼다수 2L 12개", 15900L, 2, now.minus(Duration.ofHours(9)), null,
+            PaymentOrderReport.Source.ORDERS, "주문접수"));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(reply).contains("시간대 표시가 없는 주문 시각이 결제를 보낸 때와 맞지 않아");
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
     @Test
     @DisplayName("판정이 도는 사이 사람이 인증을 마쳤어요를 누르면, 늦게 온 없음 판정으로 다시 누르지 않고 결과 모름으로 닫는다")
     void finishWhileJudgingOrdersDoesNotResubmit() throws Exception {
@@ -895,7 +933,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     private PaymentOrderReport.Line ordered(String product, long amount) {
-        return new PaymentOrderReport.Line(product, amount, 2, now.plusSeconds(5), null, PaymentOrderReport.Source.ORDERS, "주문접수");
+        return new PaymentOrderReport.Line(product, amount, 2, now, null, PaymentOrderReport.Source.ORDERS, "주문접수");
     }
 
 
@@ -944,7 +982,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     private static PaymentOrderReport report(List<PaymentOrderReport.Line> lines) {
-        return new PaymentOrderReport(true, lines);
+        return PaymentReports.read(true, lines);
     }
 
 

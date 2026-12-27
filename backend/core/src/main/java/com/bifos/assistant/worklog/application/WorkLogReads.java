@@ -6,7 +6,7 @@ import com.bifos.assistant.worklog.application.dto.RecordedCall;
 import com.bifos.assistant.worklog.application.dto.SettledWorkLog;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;

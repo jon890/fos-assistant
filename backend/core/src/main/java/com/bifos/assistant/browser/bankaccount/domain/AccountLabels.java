@@ -51,7 +51,7 @@ public final class AccountLabels {
 
 
     /** 한글과 영문만 숫자를 끊는다. 한글 글자로 분류되지만 보이지 않는 채움 글자(U+115F, U+1160)는 끊지 않는다. */
-    private static boolean isLetter(int codePoint) {
+    static boolean isLetter(int codePoint) {
         UnicodeScript script = UnicodeScript.of(codePoint);
         return Character.isLetter(codePoint) && (script == UnicodeScript.HANGUL || script == UnicodeScript.LATIN) && codePoint != 0x115F && codePoint != 0x1160;
     }

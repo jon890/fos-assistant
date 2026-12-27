@@ -39,7 +39,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
+import com.bifos.assistant.usage.subagent.infra.repository.SubagentUsageJobRepository;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import ch.qos.logback.classic.Level;

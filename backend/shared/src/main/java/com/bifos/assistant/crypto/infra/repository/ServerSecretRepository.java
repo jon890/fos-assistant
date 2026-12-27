@@ -1,4 +1,4 @@
-package com.bifos.assistant.crypto.infra;
+package com.bifos.assistant.crypto.infra.repository;
 
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import java.util.List;
