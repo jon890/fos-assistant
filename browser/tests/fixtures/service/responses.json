@@ -26,7 +26,6 @@
           "screen.act",
           "screen.stop",
           "screen.dialog",
-          "screen.entry",
           "screen.stream",
           "login.open",
           "login.reopen",
@@ -82,7 +81,6 @@
           "screen.act",
           "screen.stop",
           "screen.dialog",
-          "screen.entry",
           "screen.stream",
           "login.open",
           "login.reopen",
@@ -400,51 +398,6 @@
     "body": {
       "ok": true,
       "result": { "tabId": "A", "done": 0, "stopped": "taken", "steps": [] }
-    }
-  },
-  "screen.entry": {
-    "status": 200,
-    "body": {
-      "ok": true,
-      "result": {
-        "tabId": "A",
-        "clicked": true,
-        "cut": 0,
-        "closed": 0,
-        "beforeUrl": "https://screen.example/",
-        "document": "1",
-        "target": {
-          "ref": "e2",
-          "kind": "link",
-          "label": "간편인증",
-          "human": true,
-          "state": ""
-        },
-        "afterUrl": "https://screen.example/simple"
-      }
-    }
-  },
-  "screen.entry_refused": {
-    "status": 200,
-    "body": {
-      "ok": true,
-      "result": {
-        "tabId": "A",
-        "clicked": false,
-        "cut": 0,
-        "closed": 0,
-        "beforeUrl": "https://screen.example/",
-        "document": "1",
-        "target": {
-          "ref": "e2",
-          "kind": "link",
-          "label": "간편인증",
-          "human": true,
-          "state": ""
-        },
-        "stopped": "refused",
-        "afterUrl": "https://screen.example/"
-      }
     }
   },
   "screen.stop": { "status": 200, "body": { "ok": true, "result": {} } },

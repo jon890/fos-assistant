@@ -104,14 +104,6 @@ export function checkActionLog(
   if (
     !records.some(
       (row) =>
-        row.op === "screen.entry" && row.steps === 1 && row.site === SITE_HOST,
-    ) ||
-    !records.some((row) => row.op === "screen.entry" && row.steps === 0)
-  )
-    problems.push("여는 항목 기록에 누른 수와 사이트가 없다");
-  if (
-    !records.some(
-      (row) =>
         row.op === "screen.navigate" &&
         ["page_unreachable", "navigation_retryable"].includes(row.code ?? ""),
     )

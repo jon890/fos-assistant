@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,7 +24,7 @@ import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -124,7 +125,8 @@ class PageReadSurrogateTest {
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call)), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES,
+            new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
             new BrowserWorkPages(), new BrowserReadNotices());
     }
 

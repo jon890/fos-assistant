@@ -122,8 +122,6 @@ export function checkBackendCalls(browser: Browser, key: string): void {
 export function checkActing(browser: Browser, key: string): void {
   // 주소로 가기, 누르기, 묶음 조작, 멈춤을 합성 페이지에서 본다(스펙 REQ3). 동작마다 10번 잰 중앙값도 낸다.
   emit(runServiceCheck(browser, key, ["acting-image.mjs"]));
-  // 간편인증 여는 항목 누르기를 합성 페이지에서 본다. 확인한 요소만 누르고, 승인 주소와 다른 사이트로 가는 이동과 새 창을 끊는다.
-  emit(runServiceCheck(browser, key, ["entry-image.mjs"]));
   emit({
     service_after_acts: inside(browser, "service"),
     processes_after_acts: inside(browser, "processes"),

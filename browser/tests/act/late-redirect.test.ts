@@ -16,7 +16,7 @@ import {
 import {
   fetchGuard,
   type NavigationRequest,
-} from "../../service/login/entry.ts";
+} from "../../service/act/document-guard.ts";
 import { gotoThrough } from "../../service/act/navigation.ts";
 import { submittableAddress } from "../../service/page/page-address.ts";
 import { paymentNavigation } from "../../service/payment/payment-navigation.ts";

@@ -169,7 +169,7 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
     expect(closes).toEqual([{ outcome: "DONE" }]);
     await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "간편인증 카드를 마쳤어요",
+      "끝난 것은 아닐 수 있어요",
     );
   });
 
@@ -206,6 +206,27 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     await card.getByRole("button", { name: "인증 요청" }).click();
     await expect(card.getByRole("status")).toContainText("승인해 주세요");
     expect(posts).toEqual([{ phone: "01012345678" }]);
+  });
+
+  await test.step("인증 앱이 스무 개여도 카드가 가로로 넘치지 않고 모두 고를 수 있다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    /** 앱 단추가 줄을 바꾸지 않아 좁은 화면에서 잘리면 깨진다. */
+    const apps = Array.from({ length: 20 }, (_, index) => ({
+      id: `app-${index}`,
+      name: `가짜인증 ${index}`,
+    }));
+    const { card } = await cardWith(page, { ...FORM, apps, fields: [] });
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    await expect(card.getByRole("radio")).toHaveCount(20);
+    await card.locator("label").filter({ hasText: "가짜인증 19" }).click();
+    await expect(
+      card.getByRole("radio", { name: "가짜인증 19" }),
+    ).toBeChecked();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
   });
 
   await test.step("보낸 뒤 화면이 다시 칸과 앱을 물으면 까닭을 알리고 가린 칸만 비운 채 다시 묻는다", async () => {
