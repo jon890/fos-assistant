@@ -450,7 +450,7 @@ components:
           description: 미리 고르려던 포인트가 그 카드와 함께 쓸 수 없어 0원으로 비웠을 때 비운 금액이다. 까닭은 combinations의 그 줄에 있다. 비우지 않았으면 생략한다
         defaultCardChanged:
           type: boolean
-          description: 참이면 우선 카드가 주문서에 없어 비서가 다른 카드를 미리 골랐다. 우선 카드를 골랐거나, 카드를 비웠거나, 비서가 알리지 않았으면 생략한다
+          description: 참이면 우선 카드가 주문서에 없어 비서가 다른 카드를 미리 골랐다. 우선 카드를 골랐거나, 카드를 비웠거나, 사람이 고른 카드로 합계를 다시 읽었거나, 비서가 알리지 않았으면 생략한다. 그래서 값이 없다고 우선 카드라는 뜻은 아니다
     ChoiceCombination:
       type: object
       description: >-
