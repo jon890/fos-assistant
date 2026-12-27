@@ -23,13 +23,10 @@ function isWantedActive(job: Record<string, unknown>): boolean {
   return wantedRecruitment(job) === "active";
 }
 
-function wantedRecruitment(
-  job: Record<string, unknown>,
-): "active" | "closed" | "unknown" {
+function wantedRecruitment(job: Record<string, unknown>): "active" | "unknown" {
   const status = norm(job.status ?? "").toLowerCase();
+  // 목록과 상세에서 확인한 모집 중 값은 active 뿐이다. 다른 값은 종료로 단정하지 않는다.
   if (status === "active") return "active";
-  // 확인한 종료 값만 건너뛴다. 그 밖의 값은 모집이 끝났다고 보지 않는다.
-  if (status === "closed") return "closed";
   return "unknown";
 }
 
@@ -384,10 +381,6 @@ async function fetchWanted(
     if (includeDetail && wantedRecruitment(detail) === "unknown") {
       failedCount++;
       errors.push(`wanted detail ${pid}: 모집 상태를 알 수 없다`);
-      continue;
-    }
-    if (includeDetail && wantedRecruitment(detail) === "closed") {
-      skippedCount++;
       continue;
     }
 

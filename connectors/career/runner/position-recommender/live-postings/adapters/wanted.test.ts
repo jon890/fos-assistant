@@ -288,7 +288,7 @@ test("앞 쪽이 다음을 알려 준 뒤 그 쪽이 비면 읽은 공고는 남
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
-test("상세가 비면 실패로 세고 모집이 끝난 공고만 건너뛴다", async () => {
+test("상세가 비거나 모집 상태를 확인하지 못하면 건너뛰지 않고 실패로 센다", async () => {
   const calls = installFetch(
     () => ({
       data: [listItem(1), listItem(2)],
@@ -320,10 +320,11 @@ test("상세가 비면 실패로 세고 모집이 끝난 공고만 건너뛴다"
   expect(result.diagnostics).toMatchObject({
     status: "partial",
     collectedCount: 0,
-    skippedCount: 1,
-    failedCount: 1,
+    skippedCount: 0,
+    failedCount: 2,
   });
   expect(result.errors?.join(" ")).toContain("상세가 비어");
+  expect(result.errors?.join(" ")).toContain("모집 상태");
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
