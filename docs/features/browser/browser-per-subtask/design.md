@@ -105,7 +105,7 @@
 
 ### 함께 바뀌는 문서
 
-[데이터 스키마](../../../../backend/docs/data-schema.md), [사용자 브라우저](../user-browser/README.md), [잠금](../browser-lock/README.md), [로그인](../in-chat-login/README.md), [로그인 유지](../login-keep/spec.md), [넘겨받은 화면](../handoff-screen/README.md), [함께 보기](../browser-cowork/README.md), [큰 작업 카드](../../agent/multi-task-card/README.md), [계획 미리 보기](../../agent/plan-preview/README.md)를 새 동작으로 바로 고친다. 옛 동작을 함께 적지 않는다. [사용자 브라우저 결정](../../../../browser/docs/adr/ADR-20261007-user-browser.md)의 사용자당 하나와 프로필 재사용, [잠금 결정](../../../../browser/docs/adr/ADR-20261116-browser-lock.md)과 [주인 결정](../../../../browser/docs/adr/ADR-20261208-browser-owner.md)의 가져오기, [화면 하나 결정](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)의 브라우저 수와 화면 넘기기, [서비스 결정](../../../../browser/docs/adr/ADR-20261209-browser-service.md)의 동작 기록 위치는 새 ADR이 부분 대체한다.
+[데이터 스키마](../../../../backend/docs/data-schema.md), [사용자 브라우저](../user-browser/README.md), [잠금](../browser-lock/README.md), [로그인](../in-chat-login/README.md), [로그인 유지](../login-keep/spec.md), [넘겨받은 화면](../handoff-screen/README.md), [함께 보기](../browser-cowork/README.md), [큰 작업 카드](../../agent/multi-task-card/README.md), [계획 미리 보기](../../agent/plan-preview/README.md)를 새 동작으로 바로 고친다. 옛 동작을 함께 적지 않는다. [사용자 브라우저 결정](../../../../browser/docs/adr/ADR-20261007-user-browser.md)의 사용자당 하나와 프로필 재사용, [주인 결정](../../../../browser/docs/adr/ADR-20261208-browser-owner.md)의 가져오기, [화면 하나 결정](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)의 브라우저 수와 화면 넘기기, [서비스 결정](../../../../browser/docs/adr/ADR-20261209-browser-service.md)의 동작 기록 위치는 새 ADR이 부분 대체한다.
 
 ## 검증 전략
 
