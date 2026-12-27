@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
@@ -41,7 +42,8 @@ class OpenWorksInputTest {
         MidTurnSwitch midTurn = new MidTurnSwitch(
             LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(enabled, ModelTier.INSTANT, Duration.ofSeconds(10))),
             new StaticListableBeanFactory().getBeanProvider(MidTurnTestUsers.class));
-        return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks);
+        return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks,
+            new StaticListableBeanFactory().getBeanProvider(WaitingConnectionsSource.class));
     }
 
 
