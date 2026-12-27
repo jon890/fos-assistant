@@ -3,6 +3,8 @@ package com.bifos.assistant.mcp.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -153,6 +155,24 @@ class McpBrowserDialogStepTest {
             new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
+        List.of("T1", "T2", "T3").forEach(tab -> purchase.knows(caller, tab));
+    }
+
+
+    @Test
+    @DisplayName("비서가 방금 연 화면이 띄운 창에는 번호를 주고, 전부터 있던 화면의 창에 막혀 열지 못했으면 주지 않는다")
+    void offersNumberForPageJustOpened() {
+        for (boolean arrived : List.of(false, true)) {
+            PageDialogs dialogs = new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T9", URL, arrived), List.of());
+            when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T9", "", URL)));
+            doThrow(new BrowserNavigationException("dialog_open", "", dialogs)).when(tabs).open(any(), any(), any(), anyBoolean(), any());
+            assertNumber(tools.open(caller, URL), arrived);
+        }
+
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T8", "", URL)));
+        PageDialogs loaded = new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T8", URL), List.of());
+        doReturn(Optional.of(new PageOpened(new BrowserWindow("T8", "", URL), loaded))).when(tabs).open(any(), any(), any(), anyBoolean(), any());
+        assertNumber(tools.open(caller, URL), true);
     }
 
 

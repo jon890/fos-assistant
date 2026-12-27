@@ -67,6 +67,48 @@ class McpBrowserDialogAnswersTest {
         when(answers.answer(any(), any(), any(), any(Boolean.class), any(), any(), any()))
             .thenReturn(new DialogAnswered(DialogAnswerStatus.ANSWERED, CONFIRM, true, PageDialogs.NONE));
         shows(CONFIRM);
+        purchase.knows(caller, "T1");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 누르다 새로 열린 탭의 창은 새 실행이 읽어도 답하지 않고, 창이 사라진 뒤 그 탭을 읽으면 답한다")
+    void refusesUnknownTabAfterPurchasePress() {
+        McpCaller next = caller(7L, execution(5000L));
+        PageDialog opened = new PageDialog("confirm", "진행할까요?", 4L, "T2", URL);
+        purchase.pressesPurchase(caller, page("T1", false, false, "https://shop.example.test/item"));
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T2", "주문서", URL)));
+
+        assertThat(service().answerable(next, opened)).isFalse();
+        assertThat(service().answer(next, 4, true, null, null).status()).isEqualTo(DialogAnswerStatus.HUMAN_ONLY);
+
+        purchase.remember(next, page("T2", false, false));
+        assertThat(service().answerable(next, opened)).as("읽은 뒤").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠 기억이 비었으면 전부터 있던 탭의 창은 답하지 않는다")
+    void refusesTabFromBeforeRestart() {
+        purchase = grant();
+
+        assertThat(service().answerable(caller, CONFIRM)).isFalse();
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 연 탭과 기억이 넘쳐 지워진 탭은 아는 탭으로 세지 않는다")
+    void countsOnlyOwnRememberedTabs() {
+        purchase.knows(caller(8L, execution(40L)), "T1");
+        refusedForHuman();
+
+        purchase.knows(caller, "T1");
+        assertThat(service().answerable(caller, CONFIRM)).isTrue();
+        for (int i = 0; i < 1024; i++) {
+            purchase.knows(caller, "N" + i);
+        }
+        refusedForHuman();
     }
 
 

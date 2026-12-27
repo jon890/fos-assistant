@@ -180,6 +180,13 @@ class ProactiveCheckRun implements CheckTurn {
     }
 
 
+    /** 목록에는 사용자가 연결하지 않은 사이트도 있어 브리핑이 그 이름을 확인하지 못한 서비스로 알릴 수 있다. */
+    @Override
+    public boolean listsPlaybooks() {
+        return check.trigger() != CheckTrigger.BRIEFING;
+    }
+
+
     @Override
     public boolean rollsRoom() {
         return kind.inRoom();

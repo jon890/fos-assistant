@@ -386,6 +386,7 @@ components:
       - lineSummary
       - enabled
       - instruction
+      - reconnectRequired
       properties:
         connectorId:
           type: string
@@ -400,6 +401,9 @@ components:
           type: string
           nullable: true
           description: 그 서비스의 지침이다. 없으면 빈 글이고 지침 칸을 풀지 못했으면 null 이다
+        reconnectRequired:
+          type: boolean
+          description: 권한이 만료돼 다시 연결할 때까지 브리핑이 읽지 못하면 참이다
     BriefingInstructionRequest:
       type: object
       properties:

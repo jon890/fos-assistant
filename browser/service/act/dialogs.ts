@@ -9,7 +9,7 @@ import type { CdpHttp } from "../server/operations.ts";
 
 /**
  * truncated 는 상한을 넘어 글의 뒤가 잘렸는가다.
- * pageUrl 은 창이 뜬 순간 그 탭에 열려 있던 문서의 주소다. 화면 동작이 보는 창에만 있다.
+ * pageUrl 은 창이 뜬 순간 그 탭에 열려 있던 문서의 주소, loader 는 그 문서의 번호다. 화면 동작이 보는 창에만 있다.
  */
 export type Dialog = {
   id: number;
@@ -17,6 +17,7 @@ export type Dialog = {
   message: string;
   truncated?: boolean;
   pageUrl?: string;
+  loader?: string;
 };
 /**
  * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
@@ -26,6 +27,7 @@ export type TabDialog = Dialog & { urls: string[]; framed: boolean };
 type OpenDialog = {
   view: Dialog;
   pageUrl?: string;
+  loader?: string;
   urls: string[];
   framed: boolean;
   defaultPrompt?: string;
@@ -37,7 +39,7 @@ type OpenDialog = {
  * unknown 은 보냈지만 결과를 모른다. changed 와 watched 는 아무것도 보내지 않았거나 Chromium 이 받지 않은 것이다.
  */
 export type AgentAnswer = "answered" | "changed" | "watched" | "unknown";
-type Frame = { parentId?: string; url: string };
+type Frame = { parentId?: string; url: string; loaderId?: string };
 type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
@@ -201,6 +203,7 @@ export class Dialogs {
     // 창을 띄운 프레임이 어느 사이트 안에 있는지 부모로 올라가며 찾는 데 쓴다
     const frames = new Map<string, Frame>();
     let top: string | undefined;
+    let loader: string | undefined;
     const submit = (sending: boolean) => {
       if (this.sending.has(tabId) === sending) return;
       if (sending) this.sending.add(tabId);
@@ -222,6 +225,7 @@ export class Dialogs {
         if (!frame.parentId) {
           frames.clear();
           top = frame.url;
+          loader = frame.loaderId;
           this.arrived(tabId);
         }
         frames.set(frame.id, frame);
@@ -270,6 +274,7 @@ export class Dialogs {
           urls: openedAt(frames, top, params),
           // 주소를 열다 떠나기 확인에 멈추면 탭 목록은 아직 열리지 않은 새 주소를 준다(2026-12-27 실측)
           pageUrl: params.frameId === tabId ? String(params.url) : top,
+          loader,
           framed: params.frameId !== tabId,
           view: {
             id: ++this.serial,
@@ -298,6 +303,7 @@ export class Dialogs {
         // 답이 오는 사이에 이동했으면 사건으로 받은 주소가 더 새것이다
         (tree) => {
           top ??= tree?.frameTree?.frame.url;
+          loader ??= tree?.frameTree?.frame.loaderId;
           const add = (node?: FrameTree) => {
             if (!node) return;
             if (!frames.has(node.frame.id))
@@ -338,6 +344,7 @@ export class Dialogs {
         dialog: open && {
           ...open.view,
           pageUrl: open.pageUrl,
+          loader: open.loader,
           urls: open.urls,
           framed: open.framed,
         },

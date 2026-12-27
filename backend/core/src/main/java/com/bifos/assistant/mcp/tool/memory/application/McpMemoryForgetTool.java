@@ -125,7 +125,6 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
                 + "무엇을 지웠는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
             case UNCHANGED -> done("남길 본문이 지금과 같아 바뀐 것이 없다. 지운 것이 없다.");
             case NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative("지울 기억을 찾지 못했다.", "memory_search 로 지울 기억의 번호를 찾아 다시 부르고, 없으면 사용자에게 되묻는다"));
-            case GROUP -> McpToolResult.failed(ToolFailureText.askUser("그룹 기억은 대화에서 지우지 않는다. /memory 화면에서 그룹 관리자가 지운다고 안내한다."));
             case NOT_READABLE -> McpToolResult.failed(ToolFailureText.askUser("이 에이전트가 지울 수 없는 기억이다. 내용을 말하지 않고 /memory 화면에서 지우라고 안내한다."));
             case SECRET_REFUSED -> done(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(ToolFailureText.askUser("지금은 기억을 고칠 수 없다. 지우지 않았다."));

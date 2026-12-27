@@ -112,8 +112,14 @@ public interface BrowserScreenLink {
      * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
      * @param pageUrl 창이 뜬 순간 그 탭에 열려 있던 문서의 주소. 탭 목록의 주소는 아직 열리지 않은 새 주소일 수 있다. 번호와 함께만 있고, 모르는 앞 이미지면 null 이다. 비서
      * 도구에는 내보내지 않는다
+     * @param arrived 이번에 주소를 열어 도착한 문서가 띄운 창인가. 주소를 연 응답에만 참이 있고, 모르면 거짓이다
      */
-    record PageDialog(String kind, String message, Long number, String tabId, String pageUrl) {
+    record PageDialog(String kind, String message, Long number, String tabId, String pageUrl, boolean arrived) {
+        public PageDialog(String kind, String message, Long number, String tabId, String pageUrl) {
+            this(kind, message, number, tabId, pageUrl, false);
+        }
+
+
         public PageDialog(String kind, String message, Long number, String tabId) {
             this(kind, message, number, tabId, null);
         }

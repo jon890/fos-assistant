@@ -1181,6 +1181,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
+            purchase.knows(caller, opened.get().id());
             actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
             String arrived = opened.get().url();
             try {
@@ -1222,6 +1223,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         } catch (BrowserNavigationException ex) {
             if ("owned_site".equals(ex.code())) {
                 return ownedSites.refusalFor(caller, ex.connectorId());
+            }
+            if (ex.dialogs().open() != null && ex.dialogs().open().arrived()) {
+                // 새 화면은 열렸고 그 화면이 띄운 창에 막혔다. 전부터 있던 화면의 창이면 비서가 연 탭으로 세지 않는다
+                purchase.knows(caller, ex.dialogs().open().tabId());
             }
             if (accountCheck && "page_unreachable".equals(ex.code())) {
                 return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, offered(caller, ex.dialogs()));

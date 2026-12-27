@@ -95,6 +95,8 @@ public class BrowserPurchaseGrant {
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
     /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
     private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
+    /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과 그 사용자다. 여기 없으면 어떻게 열린 탭인지 모른다. */
+    private final Map<String, Long> knownTabs = new LinkedHashMap<>();
 
 
     /**
@@ -296,6 +298,7 @@ public class BrowserPurchaseGrant {
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
         guardedTabs.remove(screen.tabId());
+        knows(caller, screen.tabId());
         guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
@@ -308,6 +311,19 @@ public class BrowserPurchaseGrant {
             lastForgotten = Math.max(lastForgotten, expired);
         }
         rememberAddress(caller.executionId(), screen);
+    }
+
+
+    /** 비서가 도구로 직접 열었거나 화면을 읽은 탭이다. 상한을 넘어 지워진 탭은 다시 모르는 탭이 된다. */
+    public synchronized void knows(McpCaller caller, String tabId) {
+        if (tabId == null) {
+            return;
+        }
+        knownTabs.remove(tabId);
+        knownTabs.put(tabId, caller.user().id());
+        if (knownTabs.size() > 1024) {
+            knownTabs.remove(knownTabs.keySet().iterator().next());
+        }
     }
 
 
@@ -1013,11 +1029,12 @@ public class BrowserPurchaseGrant {
 
     /**
      * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 구매를
-     * 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
+     * 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 탭, 비서가 연 적도 읽은 적도 없어 모르는
+     * 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+            if (caller.user().id().equals(guardedTabs.get(tabId)) || !caller.user().id().equals(knownTabs.get(tabId))) {
                 return true;
             }
         }

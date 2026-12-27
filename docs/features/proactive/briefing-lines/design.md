@@ -100,10 +100,10 @@ backend 가 다시 검사한다. 줄 수와 줄 길이의 상한은 없다(spec 
 | --- | --- |
 | 컬럼 | `connector_connection.briefing_enabled BOOLEAN NOT NULL DEFAULT TRUE`. 버전은 PR1 의 계획이 예약한다. 칸 설명은 `backend/docs/data-schema.md` 의 `connector_connection` 에 PR1 이 더한다 |
 | 쓰기 | 엔티티 저장이 아니라 `UPDATE connector_connection SET briefing_enabled = ? WHERE user_id = ? AND connector_id = ?` 하나다. 연결 확인과 해제가 같은 행을 엔티티로 저장해도 이 칸을 덮지 않게 엔티티의 넣기와 고치기에서 뺀다(rule-68, `event_watch_enabled` 와 같은 방식) |
-| 조회 | `GET /api/v1/briefing` 응답에 `connectors` 를 더한다. 요청자의 `READY` 연결 가운데 카탈로그에 있는 플러그인마다 `{connectorId, title, lineSummary, enabled}` 이고 제목 순이다. `lineSummary` 는 `briefing.tool` 을 선언했을 때 그 도구의 `summary`, 아니면 null 이다. 카탈로그를 읽지 못하면 `connectors` 는 null 이고 켜짐과 시각은 그대로 준다 |
+| 조회 | `GET /api/v1/briefing` 응답에 `connectors` 를 더한다. 요청자의 `READY` 연결과 권한이 만료된 연결 가운데 카탈로그에 있는 플러그인마다 `{connectorId, title, lineSummary, enabled, instruction, reconnectRequired}` 이고 제목 순이다. `reconnectRequired` 는 권한이 만료돼 다시 연결해야 하면 참이다. `lineSummary` 는 `briefing.tool` 을 선언했을 때 그 도구의 `summary`, 아니면 null 이다. 카탈로그를 읽지 못하면 `connectors` 는 null 이고 켜짐과 시각은 그대로 준다 |
 | 바꾸기 | `PUT /api/v1/briefing/connectors/{connectorId}` 본문 `{enabled}`. 요청자의 그 연결 행이 없으면 404 `CONNECTOR_NOT_FOUND` 다. 연결 상태는 보지 않는다. 응답은 `GET` 과 같은 모양이다 |
 
-목록의 기준이 연결 상태 `READY` 하나인 까닭은 spec DECISION9 다. 어느 에이전트에도 붙지 않은 연결도 보이지만 브리핑이 보지 못한다(spec DECISION24).
+목록의 기준이 연결 상태 `READY` 와 권한 만료뿐인 까닭은 spec DECISION9 와 DECISION30 이다. 어느 에이전트에도 붙지 않은 연결도 보이지만 브리핑이 보지 못한다(spec DECISION24).
 브리핑이 꺼져 있어도 두 API 는 그대로 동작한다(spec REQ5). 기존 `PUT /api/v1/briefing` 의 본문은 바뀌지 않고 응답은 `GET` 과 같은 모양(`connectors` 포함)이다.
 
 ### 발화

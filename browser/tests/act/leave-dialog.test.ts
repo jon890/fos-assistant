@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SHOP } from "../support/live-browser.ts";
+import { SHOP, until } from "../support/live-browser.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 
 test(
@@ -99,6 +99,32 @@ test(
           await loaded("기본 화면", tab);
         },
       );
+
+    await t.test(
+      "이번에 연 문서가 띄운 창에만 arrived 를 주고, 전부터 떠 있던 창과 떠나려는 문서의 창에는 주지 않는다",
+      async () => {
+        const arrived = (left: Awaited<ReturnType<typeof go>>) =>
+          (
+            (left.answer.dialog ?? left.answer.result?.dialog) as {
+              arrived?: boolean;
+            }
+          ).arrived;
+        await fresh();
+        await go("");
+        const opened = await go("load-confirm");
+        assert.equal(opened.answer.ok, true, JSON.stringify(opened.answer));
+        // 창보다 응답이 먼저 나갈 수 있다. 그때는 창 없이 연 탭만 알린다
+        if (opened.answer.result!.dialog) assert.equal(arrived(opened), true);
+        await until(async () => (await read()).answer.code === "dialog_open");
+        const again = await go("load-confirm");
+        assert.equal(again.answer.code, "dialog_open");
+        assert.equal(arrived(again), undefined);
+        await fresh();
+        await go("form");
+        await act((await read()).answer, ["쓰기"]);
+        assert.equal(arrived(await go("")), undefined);
+      },
+    );
 
     await t.test("떠나기를 고르면 입력을 버리고 떠난다", async () => {
       const { tab, id } = await stuck("단추");

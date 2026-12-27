@@ -359,6 +359,23 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("주소로 가기의 응답에서 이번에 연 문서가 띄운 창인지 읽고, 그 칸이 없으면 아니라고 본다")
+    void readsWhetherOpenedDocumentShowedDialog() {
+        for (boolean arrived : List.of(true, false)) {
+            var result = JSON.createObjectNode().put("tabId", "A").put("beforeUrl", "about:blank").put("arrivedUrl", "https://screen.example/");
+            var dialog = result.putObject("dialog").put("kind", "confirm").put("message", "저장할까요?").put("id", 7).put("tabId", "A").put("truncated", false);
+            if (arrived) {
+                dialog.put("arrived", true);
+            }
+            service.answerResult("screen.navigate", result);
+
+            assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Navigated)done.value()).dialogs().open().arrived()).isEqualTo(arrived));
+        }
+    }
+
+
+    @Test
     @DisplayName("주소로 가기는 주소와 맡는 사이트, 빈 중계 탭 목록을 보내 간 창과 도착 주소를 받고, 닿지 못해도 다시 보내지 않는다")
     void navigateSendsOnceAndIsNotResent() {
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of()))

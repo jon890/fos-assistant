@@ -6,7 +6,7 @@ type Use = {
   executionId: number;
   memoryId: number;
   title: string;
-  scope: "USER" | "GROUP";
+  scope: "USER";
   toolCallIds?: string[];
 };
 

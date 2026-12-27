@@ -48,6 +48,8 @@ export type DialogView = {
   tabId?: string;
   truncated?: boolean;
   url?: string;
+  /** 이번에 연 주소의 문서가 띄웠다. 주소를 연 응답에만 있다. */
+  arrived?: boolean;
   kind: string;
   message: string;
 };
@@ -75,6 +77,8 @@ export class DialogGuard {
   private leftTabId?: string;
   /** 비서가 읽어도 되는 창이라 번호를 알려도 되는가. */
   private leftMine = false;
+  /** 주소를 열기 전에 그 탭에 있던 문서의 번호다. 모르면 남긴 창을 새 문서의 것으로 보지 않는다. */
+  leaving?: string;
   private tabId?: string;
   private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
@@ -296,6 +300,12 @@ export class DialogGuard {
                     tabId,
                     truncated: !!left.truncated,
                     url: left.pageUrl,
+                    ...(this.leaving &&
+                    left.loader &&
+                    left.loader !== this.leaving &&
+                    tabId === this.tabId
+                      ? { arrived: true }
+                      : {}),
                   }
                 : {}),
               ...view(left),
