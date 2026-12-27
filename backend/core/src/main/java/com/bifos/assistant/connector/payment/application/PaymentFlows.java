@@ -49,6 +49,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
+import com.bifos.assistant.connector.payment.domain.ToldOther;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
@@ -1084,7 +1085,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 주문서 묶음은 주문 내역만 읽으라고 시켰다. 비서가 읽지 않은 결제 내역까지 적어도 찾은 주문을 버리지 않는다
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             // 결제 전에 사용자가 다른 주문이라고 고른 줄은 이번 결제가 아니다. 판정에서만 빼고, 읽었는지와 중복 결제일 수 있는지는 빼기 전의 보고로 본다
-            OrderDoubts.ToldOther told = choice ? doubts.toldOther(subtaskId).orElse(null) : null;
+            ToldOther told = choice ? doubts.toldOther(subtaskId).orElse(null) : null;
             PaymentOrderReport judged = told == null ? read : read.without(told::includes);
             boolean onlyTold = judged.orders().isEmpty() && !read.orders().isEmpty();
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, judged)
@@ -1212,7 +1213,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
      * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
      */
-    private record ReportTarget(String reply, PaymentOrderReport report, PaymentOrderReport read, OrderDoubts.ToldOther told, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
+    private record ReportTarget(String reply, PaymentOrderReport report, PaymentOrderReport read, ToldOther told, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
         Map<String, Object> expected, Long judgeExecutionId) {
 
         static ReportTarget reply(String text) {
