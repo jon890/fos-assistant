@@ -86,8 +86,8 @@ public class ChatArtifact extends CreatedAtEntity {
     private String vaultBody;
 
     /**
-     * 같은 사용자의 같은 보관 요청을 한 건으로 만드는 지문. 대화 번호, 경로, 본문으로 만들고 묶음 안 파일은 묶음 지문과 경로로 만든다. 실행 공간의 파일은 경로 앞에
-     * {@code /workspace/} 를 붙여 대화 폴더의 같은 경로와 나눈다.
+     * 같은 사용자의 같은 보관 요청을 한 건으로 만드는 지문. 대화 번호, 경로, 본문으로 만들고 묶음 안 파일은 묶음 지문과 경로로 만든다. 경로 앞에
+     * 실행 공간의 파일은 {@code /workspace/}, 브라우저가 받은 파일은 {@code /browser/} 를 붙여 대화 폴더의 같은 경로와 나눈다.
      */
     @Column(name = "vault_fingerprint", length = 64)
     @Getter
