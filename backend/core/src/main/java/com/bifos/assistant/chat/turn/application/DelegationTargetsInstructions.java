@@ -1,11 +1,11 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
@@ -82,7 +82,7 @@ class DelegationTargetsInstructions {
 
     private final AgentService agents;
     private final AgentCapabilitiesReader capabilitiesReader;
-    private final DelegatedModelTiers delegatedTiers;
+    private final TurnModels turnModels;
 
 
     /**
@@ -121,7 +121,7 @@ class DelegationTargetsInstructions {
     /** 이 turn 이 맡길 때 고를 수 있는 단계다. 읽지 못하면 비운다. 단계 없이도 맡길 수 있어 맡길 곳은 그대로 넣는다. */
     private OfferedTiers offeredTiers(CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent) {
         try {
-            return delegatedTiers.offeredIn(user, conversation, agent, TurnIntent.followsConversationModel(intent), TurnIntent.tierOf(intent));
+            return turnModels.offered(user, conversation, agent, TurnIntent.modelSource(intent));
         } catch (RuntimeException ex) {
             log.warn("delegated model tiers skipped agentId={} reason={}", agent.id(), ex.getClass().getSimpleName());
             return new OfferedTiers(null, List.of());

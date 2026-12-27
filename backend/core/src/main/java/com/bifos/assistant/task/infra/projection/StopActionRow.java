@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.infra;
+package com.bifos.assistant.task.infra.projection;
 
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
