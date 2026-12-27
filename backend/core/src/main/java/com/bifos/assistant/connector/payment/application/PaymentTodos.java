@@ -285,13 +285,13 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
 
 
     /**
-     * 할 일로 내려간 결제를 지금 이어 갈 수 있는가. 할 일 응답과 누른 요청이 함께 써서, 단추가 보이면 눌렀을 때 시작한다. 비서가 대화에서 직접 하던 결제는 새 답으로 이어 가므로 늘
-     * 이어 갈 수 있다.
+     * 할 일로 내려간 결제를 지금 이어 갈 수 있는가. 할 일 응답과 누른 요청이 함께 써서, 단추가 보이면 눌렀을 때 시작한다. 비서가 대화에서 직접 하던 결제는 새 답으로 이어
+     * 가므로 끝난 일이 없지만, 같은 대화의 다른 결제 화면을 사람이 쥐고 있으면 내역을 읽을 브라우저가 없어 그 화면부터 끝나야 한다.
      */
     private PaymentTodoReadiness readiness(Long rootId, PaymentFlow flow) {
         Long subtaskId = flow.scope().subtaskId();
         if (subtaskId == null) {
-            return PaymentTodoReadiness.READY;
+            return continuations.otherScreenHeld(rootId) ? PaymentTodoReadiness.WORK_WAITING : PaymentTodoReadiness.READY;
         }
         if (subtasks.findById(subtaskId).filter(row -> !row.status().terminal()).isEmpty()) {
             return PaymentTodoReadiness.WORK_ENDED;

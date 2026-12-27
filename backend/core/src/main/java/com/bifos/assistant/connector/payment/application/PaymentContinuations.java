@@ -358,6 +358,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /** 같은 대화의 다른 결제 화면을 사람이 쥐었거나 서버가 확인하는 중인가. 그동안에는 비서가 이 결제의 내역을 읽지 못한다. */
+    boolean otherScreenHeld(Long rootId) {
+        return actions.findById(rootId).filter(this::otherScreenHeld).isPresent();
+    }
+
+
     private boolean otherScreenHeld(ConnectorAction first) {
         return otherRoots(first).anyMatch(other -> codec.open(other).filter(flow -> screenHeld(other, flow)).isPresent());
     }
