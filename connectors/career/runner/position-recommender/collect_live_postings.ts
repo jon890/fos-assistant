@@ -217,14 +217,16 @@ export async function collectLivePostings(
     }
   }
 
-  const eligibility = filterEligiblePostings(
-    collected,
-    new Date(),
-    createPostingEligibilityPolicy({ targetRoleOnly }),
+  const evaluatedAt = new Date();
+  const policy = createPostingEligibilityPolicy({ targetRoleOnly });
+  const eligibility = filterEligiblePostings(collected, evaluatedAt, policy);
+  // 직무 때문에 빠진 공식 공고는 원티드 공고를 지우지 않는다. 마감처럼 지원할 수 없어 빠진 공고는 지운다.
+  const officialEvidence = collected.filter(
+    (posting) =>
+      policy.evaluate(posting, evaluatedAt).rejectionCode !== "not_target_role",
   );
-  // 필터에서 빠질 공식 공고가 원티드 공고까지 지우지 않게, 통과한 공고끼리만 중복을 뺀다.
   const personalFilter = filterExcludedPostings(
-    dedupe(eligibility.eligible),
+    dedupe(eligibility.eligible, officialEvidence),
     exclusions,
   );
   const personalExcludedCount = [

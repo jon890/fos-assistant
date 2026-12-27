@@ -271,10 +271,14 @@ describe("collect_live_postings 인자", () => {
   );
 });
 
-test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고를 지우지 않는다", async () => {
+/** 같은 회사와 제목의 당근 공식 공고와 원티드 공고를 수집해 후보로 남은 소스를 돌려준다. */
+async function collectOverlap(
+  title: string,
+  official: Partial<Posting> = {},
+): Promise<string[]> {
   const base: Omit<Posting, "source" | "discoveryMode" | "url" | "category"> = {
     company: "가온상점",
-    title: "Growth 담당자",
+    title,
     linkType: "direct_posting",
     postingStatus: "open",
     activeEvidence: "test",
@@ -297,6 +301,7 @@ test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고�
       discoveryMode: "official-listing",
       url: "https://example.com/official",
       category: "서버 개발",
+      ...official,
     },
     {
       ...base,
@@ -320,10 +325,21 @@ test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고�
     const pool = JSON.parse(readFileSync(output, "utf8")) as {
       candidates: Array<{ source: string }>;
     };
-    expect(pool.candidates.map((candidate) => candidate.source)).toEqual([
-      "wanted",
-    ]);
+    return pool.candidates.map((candidate) => candidate.source);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+}
+
+test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고를 지우지 않는다", async () => {
+  expect(await collectOverlap("Growth 담당자")).toEqual(["wanted"]);
+});
+
+test("마감이 지난 공식 공고와 겹치는 원티드 공고는 후보로 남기지 않는다", async () => {
+  expect(
+    await collectOverlap("백엔드 개발자", {
+      closesAt: "2000-01-01",
+      daysUntilClose: "-1",
+    }),
+  ).toEqual([]);
 });

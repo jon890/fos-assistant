@@ -21,10 +21,14 @@ const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
   "krafton-careers",
 ]);
 
-export function dedupe(posts: Posting[]): Posting[] {
+/** `evidence` 는 원티드 공고를 뺄 근거를 고르는 공고 목록이다. */
+export function dedupe(
+  posts: Posting[],
+  evidence: Posting[] = posts,
+): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
-    posts.filter(isOfficialWithBody).map(roleKey),
+    evidence.filter(isOfficialWithBody).map(roleKey),
   );
 
   return posts.filter((p) => {
