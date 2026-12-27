@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -59,7 +60,7 @@ public class TaskKnowledgeTestSupportController {
     @PostMapping("/proposals")
     public Map<String, Long> propose(@RequestBody ProposalSeed request) {
         var user = current.require();
-        var result = proposals.submitFromExecution(user, new ProposalRequest(-1L, null, null, request.site(), request.section(), request.content(), true, true));
+        var result = proposals.submitFromExecution(user, new ProposalRequest(-1L, null, null, Set.of(), request.site(), request.section(), request.content(), true, true));
         if (result != ProposalSubmission.STORED && result != ProposalSubmission.STORED_NOT_RETURNED) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "공용 제안을 준비하지 못했다: " + result);
         }

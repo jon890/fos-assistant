@@ -97,21 +97,21 @@ public class BrowserTabControl {
 
     /** 로그인 잠금이 풀리기를 {@link BrowserLoginHold#SETTLE} 까지 기다린다. 풀렸으면 참이다. 화면 작업 안에서 부르지 않는다. */
     public boolean awaitLoginReleased(BrowserKey browserKey) {
-        return loginHold.awaitReleased(browserKey.userId(), BrowserLoginHold.SETTLE);
+        return loginHold.awaitReleased(browserKey, BrowserLoginHold.SETTLE);
     }
 
 
     /** 로그인 진행이 이 사용자의 브라우저를 보호하는지 본다. */
     public boolean loginInProgress(BrowserKey browserKey) {
-        return loginHold.held(browserKey.userId());
+        return loginHold.held(browserKey);
     }
 
 
     /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
     public <T> T withScreenAccess(BrowserKey browserKey, Supplier<T> action) {
         browsers.awaitScreenInputs(browserKey.userId());
-        return loginHold.withScreen(browserKey.userId(), () -> {
-            if (loginHold.held(browserKey.userId())) {
+        return loginHold.withScreen(browserKey, () -> {
+            if (loginHold.held(browserKey)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");
             }
             return action.get();
@@ -368,11 +368,11 @@ public class BrowserTabControl {
             log.warn("browser kept tab list failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        Set<String> guarded = loginHold.guarded(browserKey.userId());
+        Set<String> guarded = loginHold.guarded(browserKey);
         excluded.addAll(guarded);
         Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
         excluded.addAll(roots);
-        if (loginHold.held(browserKey.userId())) {
+        if (loginHold.held(browserKey)) {
             roots.addAll(guarded);
         }
         return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)));
@@ -382,7 +382,7 @@ public class BrowserTabControl {
     /** 그 사용자의 켜져 있는 브라우저다. 화면 동작이 부를 길을 여기서 찾는다. 길이 없거나 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
-        return loginHold.exclusive(browserKey.userId(), () -> repository.findByUserId(browserKey.userId())
+        return loginHold.exclusive(browserKey, () -> repository.findByUserId(browserKey.userId())
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .filter(browser -> runtime.locate(browser.browserRef()))
@@ -418,8 +418,8 @@ public class BrowserTabControl {
 
     private Set<String> busyTabs(BrowserKey browserKey, RunningBrowser running, List<BrowserWindow> pages) {
         Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
-        Set<String> guarded = loginHold.guarded(browserKey.userId());
-        if (loginHold.held(browserKey.userId())) {
+        Set<String> guarded = loginHold.guarded(browserKey);
+        if (loginHold.held(browserKey)) {
             roots.addAll(guarded);
         }
         Set<String> blocked = new HashSet<>(guarded);
@@ -451,7 +451,7 @@ public class BrowserTabControl {
 
 
     private void requireNotHeld(BrowserKey browserKey) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

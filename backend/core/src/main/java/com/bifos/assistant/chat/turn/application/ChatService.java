@@ -26,6 +26,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -51,6 +52,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +70,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>자동 turn 은 알림 줄 저장, 전했다는 표시, 자동 turn 수 증가, 전달 묶음과 첫 시도 저장을 한 트랜잭션에 적는다. 그
  * 시도는 부모 turn 의 실행 줄을 잇고 그 turn 이 끝난 방식으로 닫힌다(ADR-075).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -335,6 +338,20 @@ public class ChatService {
             .reduce((before, last) -> last)
             .filter(last -> last.role() == MessageRole.USER)
             .isPresent();
+    }
+
+
+    /**
+     * 차례를 기다리는 대기 글이 있는가. 판단 중인 글과 멈춘 줄의 글도 센다. 아직 대화의 글이 아니라 {@link #unanswered} 는 세지 않는다. 대기 줄이 깨져 읽지 못하면 무슨 글이 있는지
+     * 몰라 있는 것으로 본다.
+     */
+    public boolean hasPendingMessages(Long conversationId) {
+        try {
+            return !pendingMessages.read(conversationId).items().isEmpty();
+        } catch (UnreadablePendingMessagesException ex) {
+            log.warn("대기 줄을 읽지 못해 대기 글이 있는 것으로 본다 conversationId={}", conversationId, ex);
+            return true;
+        }
     }
 
 

@@ -38,6 +38,7 @@ import com.bifos.assistant.quality.expect.domain.SavedTopicsItem;
 import com.bifos.assistant.quality.expect.domain.SectionsReadItem;
 import com.bifos.assistant.quality.expect.domain.SucceededToolItem;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrderItem;
+import com.bifos.assistant.quality.expect.domain.SyntheticWriteItem;
 import com.bifos.assistant.quality.expect.domain.ToolMinCallsItem;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.util.ArrayList;
@@ -65,7 +66,7 @@ public class ExpectItems {
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),
         ActionDoneItem.handoffClosed(),
         new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
-        new SyntheticOrderItem(), new AnswerCheckItem(), new MeaningItem());
+        new SyntheticOrderItem(), new SyntheticWriteItem(), new AnswerCheckItem(), new MeaningItem());
 
 
     /** 항목이 없는 칸을 묶음에 적으면 판정 없이 통과하고, 한 칸을 둘이 맡으면 두 번 판정한다. 그런 목록으로는 뜨지 않는다. */

@@ -30,12 +30,12 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool("tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
-        Map.entry(McpToolName.MEMORY_READ, tool("tool-memory-read", "도구: 기억 읽기",
+        Map.entry(McpToolName.MEMORY_READ, tool(2, "tool-memory-read", "도구: 기억 읽기",
             "memory_search")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
             "memory_read", "query", "kinds", "id", "nextCursor", "cursor")),
-        Map.entry(McpToolName.MEMORY_REMEMBER, tool("tool-memory-remember", "도구: 기억 남기기",
-            "knowledge_write", "task_knowledge_write", "user_profile_update", "memory_read", "memory_search", "memory_set_kinds", "content",
+        Map.entry(McpToolName.MEMORY_REMEMBER, tool(2, "tool-memory-remember", "도구: 기억 남기기",
+            "account_save", "knowledge_write", "task_knowledge_write", "user_profile_update", "memory_read", "memory_search", "memory_set_kinds", "content",
             "summary", "collection", "memory_id", "kinds", "replaces", "saved", "status", "similar_found", "profile_field", "kinds_updated",
             "already_saved", "unknown")),
         Map.entry(McpToolName.MEMORY_FORGET, tool("tool-memory-forget", "도구: 기억 지우기",
@@ -51,7 +51,9 @@ public final class ToolInstructions {
         Map.entry(McpToolName.USER_PROFILE_READ, tool("tool-user-profile-read", "도구: 프로필 읽기")),
         Map.entry(McpToolName.USER_PROFILE_UPDATE, tool("tool-user-profile-update", "도구: 프로필 바꾸기",
             "tone.formality", "POLITE", "CASUAL", "tone.length", "SHORT", "DETAILED", "place.timezone", "anniversaries_set", "anniversaries_remove",
-            "asked", "isError"))));
+            "asked", "isError")),
+        Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
+            "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
@@ -66,6 +68,11 @@ public final class ToolInstructions {
 
 
     private static InstructionDeclaration tool(String key, String title, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), Set.of(), Set.of(names));
+        return tool(1, key, title, names);
+    }
+
+
+    private static InstructionDeclaration tool(int contract, String key, String title, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names));
     }
 }

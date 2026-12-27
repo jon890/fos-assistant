@@ -73,7 +73,9 @@ export function SiteName({
 }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="min-w-0 font-medium wrap-anywhere">{siteName}</span>
+      <span className="min-w-0 text-base font-medium wrap-anywhere">
+        {siteName}
+      </span>
       {siteName !== site ? (
         <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
           {site}

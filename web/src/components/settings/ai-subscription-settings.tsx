@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { cn } from "cn";
 import { describeError } from "@/components/error-message";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -200,7 +205,7 @@ function SubscriptionCard({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className={cn("flex flex-col gap-3", SETTINGS_CARD)}
     >
       <h2 className="text-base font-medium">{title}</h2>
       {row.howTo ? (
@@ -252,6 +257,7 @@ function SubscriptionCard({
           <div className="mt-2 flex items-center gap-3">
             <Button
               type="submit"
+              className={SETTINGS_BUTTON}
               disabled={saving || removing || confirming || value.trim() === ""}
             >
               {saving ? "저장하는 중" : "저장"}
@@ -264,6 +270,7 @@ function SubscriptionCard({
           <Button
             type="button"
             variant="outline"
+            className={SETTINGS_BUTTON}
             disabled={saving}
             onClick={() => setConfirming(true)}
           >

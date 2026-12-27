@@ -117,7 +117,7 @@ test("원격 화면은 데스크톱은 오른쪽, 휴대폰은 전체에 열리�
     const closes: string[] = [];
     await page.route("**/handoffs/*/close", (route: Route) => {
       closes.push(route.request().url());
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      return route.fulfill({ json: { result: "RESUMED" } });
     });
     await openSavedConversation(page);
     const screen = await openScreen(page);
