@@ -34,7 +34,7 @@ final class EvalSamples {
     /** 모델을 고정했으면 단계는 비운다. 번호가 크면 나중에 시작한 평가다. */
     static QualityRun run(long id, int daysAgo, String tier, PinnedModel model, ItemResult... items) {
         EvalResult result = new EvalResult(tier, List.of(), List.of(items), true, null, model);
-        QualityRun run = QualityRun.startEval(ADMIN.groupId(), QualityRunTrigger.ADMIN, ADMIN.id(), items.length, result,
+        QualityRun run = QualityRun.startEval(ADMIN.groupId(), QualityRunTrigger.ADMIN, items.length, result,
             NOW.minusSeconds(daysAgo * 86_400L));
         ReflectionTestUtils.setField(run, "id", id);
         ReflectionTestUtils.setField(run, "publicId", new UUID(0, id));

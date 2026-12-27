@@ -5,7 +5,6 @@ import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import java.util.function.Function;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,12 +38,12 @@ public final class FakeCdpTargets implements BrowserWindowLink {
     public volatile String navigationDestination;
 
 
-    public List<BrowserWindow> list(URI cdp) {
+    public List<BrowserWindow> list() {
         return new ArrayList<>(pages);
     }
 
 
-    public BrowserWindow create(URI cdp, String url) {
+    public BrowserWindow create(String url) {
         BrowserWindow tab = new BrowserWindow("NEW" + (created.size() + 1), "", url);
         created.add(url);
         pages.add(tab);
@@ -52,12 +51,12 @@ public final class FakeCdpTargets implements BrowserWindowLink {
     }
 
 
-    public void activate(URI cdp, String id) {
+    public void activate(String id) {
         // 앞으로 가져오기는 탭 목록을 바꾸지 않는다
     }
 
 
-    public void close(URI cdp, String id) {
+    public void close(String id) {
         if (!pages.removeIf(page -> page.id().equals(id))) {
             throw new IllegalStateException("cdp close returned status 404");
         }
@@ -70,13 +69,13 @@ public final class FakeCdpTargets implements BrowserWindowLink {
 
     @Override
     public List<BrowserWindow> windows(Target target) {
-        return list(target.cdp()).stream().map(page -> new BrowserWindow(page.id(), page.title(), page.url(), openedBy.getOrDefault(page.id(), page.openerTabId()))).toList();
+        return list().stream().map(page -> new BrowserWindow(page.id(), page.title(), page.url(), openedBy.getOrDefault(page.id(), page.openerTabId()))).toList();
     }
 
 
     @Override
     public boolean close(Target target, String id, String urlHash) {
-        close(target.cdp(), id);
+        close(id);
         return true;
     }
 

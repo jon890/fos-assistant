@@ -65,8 +65,8 @@ export function applyDelegationActivity(
           position === index
             ? {
                 ...entry,
-                // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
-                detail: event.detail || entry.detail,
+                // 끝 사건의 빈 `shownDetail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
+                detail: event.shownDetail || entry.detail,
                 connector: entry.connector ?? event.connector ?? null,
                 calledToolName:
                   event.calledToolName ?? entry.calledToolName ?? undefined,
@@ -85,7 +85,7 @@ export function applyDelegationActivity(
     kind: "tool",
     name,
     connector: event.connector ?? null,
-    detail: event.detail ?? null,
+    detail: event.shownDetail ?? null,
     state: event.phase === "completed" ? completedState(event) : "running",
     pairKey,
     delegated: true,

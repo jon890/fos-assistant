@@ -35,7 +35,14 @@ export type VaultItem = {
   fromWorkspace: boolean;
 };
 
-/** `GET /api/artifact-vault` 의 응답이다. 한 쪽과 용량이다. */
+/** 파일이 있어 고를 수 있는 에이전트다. `key` 를 목록 조건 `agent` 로 돌려준다. */
+export type VaultAgent = {
+  key: string;
+  /** 지운 에이전트면 null 이다 */
+  name: string | null;
+};
+
+/** `GET /api/artifact-vault` 의 응답이다. 한 쪽과 용량, 고를 수 있는 에이전트다. */
 export type VaultList = {
   items: VaultItem[];
   /** 다음 쪽을 읽을 때 `before` 로 줄 값이다. 없으면 null 이다 */
@@ -44,13 +51,20 @@ export type VaultList = {
   quotaBytes: number;
   /** 남은 용량이 파일 하나 상한보다 작다 */
   full: boolean;
+  /** 지금 파일이 있는 에이전트다. 목록 조건과 상관없다 */
+  agents: VaultAgent[];
 };
+
+/** 용량 칸이다. 목록과 여러 개 지우기 응답에 같은 뜻으로 있다. */
+export type VaultUsage = Pick<VaultList, "usedBytes" | "quotaBytes" | "full">;
 
 /** 목록 한 쪽의 조건이다. 빈 값은 보내지 않는다. */
 export type VaultQuery = {
   kind?: VaultKind | null;
   q?: string;
   conversation?: string | null;
+  /** 고른 에이전트의 `key` 다 */
+  agent?: string | null;
   before?: number | null;
   /** 한 쪽의 줄 수다. 비우면 Control Plane 의 기본값이다 */
   limit?: number;
@@ -115,6 +129,7 @@ export function fetchVaultItems(query: VaultQuery = {}): Promise<Response> {
   if (query.kind) params.set("kind", query.kind);
   if (query.q && query.q.trim() !== "") params.set("q", query.q.trim());
   if (query.conversation) params.set("conversation", query.conversation);
+  if (query.agent) params.set("agent", query.agent);
   if (query.before != null) params.set("before", String(query.before));
   if (query.limit != null) params.set("limit", String(query.limit));
   const suffix = params.size > 0 ? `?${params}` : "";
@@ -178,7 +193,7 @@ export function deleteVaultItem(id: number): Promise<Response> {
  * `POST /api/artifact-vault/bulk-delete` 의 응답이다. 이미 없거나 내 것이 아닌 번호도 `deleted` 에 든다.
  * 용량 칸은 지운 뒤의 값이고 목록 응답의 같은 칸과 뜻이 같다.
  */
-export type VaultBulkDeleteResult = Omit<VaultList, "items" | "nextCursor"> & {
+export type VaultBulkDeleteResult = VaultUsage & {
   deleted: number[];
   failed: number[];
 };
@@ -212,17 +227,13 @@ export function vaultArchiveUrl(id: number): string {
   return `/api/artifact-vault/${id}/archive`;
 }
 
-/** 사진 보관본인지 경로의 확장자로 가린다. */
-export function isVaultImage(path: string): boolean {
-  return /\.(png|jpe?g|gif|webp)$/i.test(path);
-}
-
 type S = components["schemas"];
 
 /** 위 화면 타입이 계약의 내 파일 칸을 모두 받는지 타입 검사가 본다 */
 export const VAULT_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["VaultListView"], VaultList>,
   ContractFieldsCovered<S["VaultItemView"], VaultItem>,
+  ContractFieldsCovered<S["VaultAgentView"], VaultAgent>,
   ContractFieldsCovered<S["AutoVaultStatusView"], AutoVaultStatus>,
   ContractFieldsCovered<S["VaultBulkDeleteView"], VaultBulkDeleteResult>,
-] = [{}, {}, {}, {}];
+] = [{}, {}, {}, {}, {}];

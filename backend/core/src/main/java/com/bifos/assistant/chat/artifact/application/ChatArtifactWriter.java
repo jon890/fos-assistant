@@ -3,7 +3,11 @@ package com.bifos.assistant.chat.artifact.application;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
+import com.bifos.assistant.chat.artifact.infra.ArtifactFoundFile;
+import com.bifos.assistant.chat.artifact.infra.repository.ArtifactMakerRows;
 import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
+import com.bifos.assistant.crypto.domain.SealedText;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChatArtifactWriter {
 
     private final ChatArtifactRepository repository;
+    private final ArtifactMakerRows makers;
+    private final Clock clock;
 
 
     /** 그 파일을 가리키는 행 모두에 지운 시각을 적는다. 뜻은 {@link ChatArtifactRepository#markDeleted} 가 적는다. */
@@ -60,31 +66,47 @@ public class ChatArtifactWriter {
 
 
     /**
-     * {@code artifact_write} 가 제목을 받은 그 경로의 묶이지 않은 결과물 행을 이 답에 묶는다.
+     * {@code artifact_write} 가 쓴 그 경로의 묶이지 않은 결과물 행을 이 답에 묶는다. 행을 쓴 뒤 파일이 바뀌었으면 만든 에이전트를
+     * {@code maker} 로 바꾼다.
      *
+     * @param maker 이 turn 이 남긴 HTML 의 에이전트. 가릴 수 없으면 null
      * @return 묶을 행이 있었으면 참. 없으면 부르는 쪽이 새 행을 만든다
      */
     @Transactional
-    public boolean bindTitled(Long conversationId, String path, Long messageId, long byteSize) {
+    public boolean bindWritten(Long conversationId, Long messageId, ArtifactFoundFile file, Long maker) {
         return repository
-            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullOrderByIdDesc(
-                conversationId, path)
-            .map(row -> repository.bindTitled(row.id(), messageId, byteSize) == 1)
+            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullAndDeletedAtIsNullOrderByIdDesc(
+                conversationId, file.path())
+            .map(row -> {
+                if (file.modifiedAt().isAfter(row.createdAt())) {
+                    makers.changeMaker(row.id(), maker, clock.instant());
+                }
+                return repository.bindWritten(row.id(), messageId, file.byteSize()) == 1;
+            })
             .orElse(false);
     }
 
 
     /**
-     * {@code artifact_write} 가 받은 제목·설명의 암호문을 그 경로의 묶이지 않은 결과물 행에 둔다. 없으면 만들고 있으면 바꾼다.
+     * {@code artifact_write} 를 부른 에이전트와 받은 제목·설명의 암호문을 그 경로의 묶이지 않은 결과물 행에 둔다. 없으면 만들고 있으면 바꾼다.
+     *
+     * @param label 암호화한 제목·설명. 받지 않았으면 null 이고 앞에 둔 제목은 그대로 둔다
      */
     @Transactional
-    public void putWrittenTitle(Long conversationId, String path, long byteSize, String meta, Long metaKeyId) {
+    public void putWritten(Long conversationId, String path, long byteSize, Long agentId, SealedText label) {
         repository
-            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullOrderByIdDesc(
+            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullAndDeletedAtIsNullOrderByIdDesc(
                 conversationId, path)
             .ifPresentOrElse(
-                row -> repository.retitle(row.id(), meta, metaKeyId),
-                () -> repository.save(ChatArtifact.titled(conversationId, path, byteSize, meta, metaKeyId)));
+                row -> {
+                    makers.changeMaker(row.id(), agentId, clock.instant());
+                    if (label != null) {
+                        repository.retitle(row.id(), label.content(), label.keyId());
+                    }
+                },
+                () -> repository.save(ChatArtifact
+                    .written(conversationId, path, byteSize, label == null ? null : label.content(), label == null ? null : label.keyId())
+                    .madeBy(agentId)));
     }
 
 

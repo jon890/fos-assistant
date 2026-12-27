@@ -108,7 +108,6 @@ class McpFileSpaceSearchToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("search-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("search-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
@@ -332,7 +331,7 @@ class McpFileSpaceSearchToolTest {
 
 
     private long keep(AppUser owner, Conversation chat, String path, byte[] bytes, String title, String description) {
-        return vault.keep(owner.id(), chat.id(), VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
+        return vault.keep(owner.id(), chat.id(), null, VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
     }
 
 

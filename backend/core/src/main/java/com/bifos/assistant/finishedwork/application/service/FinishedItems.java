@@ -8,7 +8,6 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.approval.application.dto.FinishedApproval;
 import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.finishedwork.application.dto.WriteTurn;
-import com.bifos.assistant.finishedwork.domain.FirstSentence;
 import com.bifos.assistant.finishedwork.domain.WriteAction;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
@@ -67,7 +66,7 @@ final class FinishedItems {
     /**
      * @param roots 실행 번호마다 트리 루트 번호
      * @param attendedRoots 사람이 있는 루트 번호
-     * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답 본문
+     * @param results 끝난 맡긴 일 카드 열쇠마다 결과 답의 첫 문장
      * @param files 끝난 맡긴 일 카드 열쇠마다 결과를 전한 답의 결과물 파일
      * @param turns 쓰기를 한 트리 루트 번호마다 그 답
      */
@@ -167,14 +166,16 @@ final class FinishedItems {
             default -> FinishedState.DROPPED;
         };
         List<FinishedLine> sorted = inner.stream().sorted(Comparator.comparing(FinishedLine::finishedAt)).toList();
-        String result = state == FinishedState.DONE ? FirstSentence.of(results.get(card.key())) : null;
+        // 맡길 때 저장한 이름이다. 작업 보드의 대기와 진행 중 열과 같은 칸을 읽는다(todo-screen 스펙 DECISION26)
+        String title = card.view().title() != null ? card.view().title() : card.view().workTitle();
+        String result = state == FinishedState.DONE ? results.get(card.key()) : null;
         ChatPlace chat = null;
         ConversationFact conversation = conversations.get(card.conversationId());
         if (conversation != null && conversation.liveRoom() && (card.answerExecutionId() != null || card.anchorMessageId() != null)) {
             chat = new ChatPlace(conversation.publicId(), card.answerExecutionId(),
                 card.answerExecutionId() == null ? card.anchorMessageId() : null, card.key());
         }
-        return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), null, card,
+        return item(card.key(), FinishedKind.TASK, state, card.finishedAt(), title, card,
             FinishedDetails.task(result, state == FinishedState.FAILED ? card.errorCode() : null, sorted), chat);
     }
 

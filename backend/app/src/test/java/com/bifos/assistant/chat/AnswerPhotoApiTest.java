@@ -119,7 +119,6 @@ class AnswerPhotoApiTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches()).build();
         String code = "answer-photo-" + UUID.randomUUID().toString().substring(0, 8);
@@ -136,7 +135,6 @@ class AnswerPhotoApiTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        clean();
     }
 
 
@@ -241,10 +239,5 @@ class AnswerPhotoApiTest {
 
     private static CurrentUser current(AppUser user) {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
     }
 }

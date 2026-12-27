@@ -310,7 +310,7 @@ public class BrowserTabControl {
             // 지킬 창을 알 수 없으면 서비스에 보내지 않고 막는다
             return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
         }
-        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        BrowserScreenLink.Target target = browser.target();
         BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             if (assignedTab != null && !since.equals(browser.browser().screenSince())) {
@@ -379,13 +379,14 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자의 켜져 있는 브라우저와 서비스 주소 계산에 쓸 기준 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
+    /** 그 사용자의 켜져 있는 브라우저다. 화면 동작이 부를 길을 여기서 찾는다. 길이 없거나 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
         return loginHold.exclusive(browserKey.userId(), () -> repository.findByUserId(browserKey.userId())
-            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
+            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
-            .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
+            .filter(browser -> runtime.locate(browser.browserRef()))
+            .map(RunningBrowser::new));
     }
 
 

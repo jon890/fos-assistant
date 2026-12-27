@@ -93,6 +93,13 @@ async function expectBackground(
     .toEqual(expected);
 }
 
+/** 부탁 상자 안의 카드다. 바탕과 테두리 없이 위의 얇은 선만 있다(ui-redesign 스펙 DECISION15). */
+async function expectFlat(card: Locator) {
+  await expect(card).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(card).toHaveCSS("border-width", "1px 0px 0px");
+  await expect(card).toHaveCSS("border-radius", "0px");
+}
+
 /** 두 밝기에서 글자가 그려진 바탕과 4.5:1 이상이다(스펙 REQ2). */
 async function expectReadable(page: Page, texts: Locator[]) {
   for (const theme of ["light", "dark"] as const) {
@@ -182,9 +189,10 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
       .boundingBox())!;
     const cardBox = (await card.boundingBox())!;
     expect(cardBox.y).toBeGreaterThan(bubbleBox.y + bubbleBox.height - 1);
+    await expectFlat(card);
   });
 
-  await test.step("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 상자 줄이다", async () => {
+  await test.step("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 줄이다", async () => {
     const input = `작업 과정 알약 검사 ${testInfo.project.name} ${Date.now()}`;
     await script(input, `${input} 답`, [
       { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
@@ -244,7 +252,7 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
         .locator('[data-testid="activity-block"][data-mode="saved"]');
       await expect(saved).toBeVisible();
       await expect(saved).not.toHaveAttribute("data-pill");
-      await expectBackground(page, saved, "--card");
+      await expectFlat(saved);
     } finally {
       for (; paused > 0; paused--) await hermes.releaseLongActivity();
     }
