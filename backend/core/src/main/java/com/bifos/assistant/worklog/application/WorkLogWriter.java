@@ -9,7 +9,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.WorkLogUnavailable;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;

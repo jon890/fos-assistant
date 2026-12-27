@@ -202,6 +202,7 @@ class BriefingCheck implements CheckKind {
 
     @Override
     public void ended(ProactiveCheck check) {
+        finish.received(check, context.held());
         finish.answered(check, noticeSummary);
     }
 

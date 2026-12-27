@@ -279,6 +279,92 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
+    @DisplayName("구매를 preview 없이 summary 와 known 을 채워 맡겨도 첫 호출에 시작하고, 적은 조건과 주문 준비를 맡긴 표지가 남는다")
+    void startsPurchaseWithoutPreview() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var question = messages.saveAndFlush(ChatMessage.fromUser(origin.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), origin.id());
+        ObjectNode arguments = plan(null, purchase(TARGET_CODE, "BUY"), questions(0));
+        arguments.remove(List.of("preview", "questions"));
+
+        JsonNode started = result(call("agent_delegate_steps", arguments, root));
+
+        assertThat(started.path("status").asString()).isEqualTo("WAITING");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(started.path("work_id").asLong())).singleElement().satisfies(row -> {
+            assertThat(row.purchaseScope()).isEqualTo(PurchaseScope.BUY);
+            assertThat(plans.read(row)).hasValueSatisfying(saved -> {
+                assertThat(saved.conditions()).isEqualTo("가족 넷");
+                assertThat(saved.allowsLegacyPurchasePreparation()).isTrue();
+            });
+        });
+    }
+
+
+    @Test
+    @DisplayName("쇼핑몰 둘의 내역을 모으는 일은 preview 와 summary 없이 known 만 적어도 시작하고, 단계 설명은 지시의 첫 줄로 채운다")
+    void startsLookupsWithKnownOnly() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        ArrayNode steps = json.createArrayNode().add(step("a", "첫째 몰 내역")).add(step("b", "둘째 몰 내역"))
+            .add(step("sum", "표로 합치기").set("after", keys("a", "b")));
+        steps.forEach(step -> ((ObjectNode)step).remove("summary"));
+        ObjectNode arguments = plan(null, steps, questions(0));
+        arguments.remove("preview");
+
+        JsonNode started = result(call("agent_delegate_steps", arguments, root));
+
+        assertThat(started.path("status").asString()).isEqualTo("WAITING");
+        var rows = subtasks.findByWorkIdOrderBySeqAsc(started.path("work_id").asLong());
+        assertThat(rows).hasSize(3);
+        assertThat(plans.read(rows.getFirst())).hasValueSatisfying(saved -> {
+            assertThat(saved.conditions()).isEqualTo("가족 넷");
+            assertThat(saved.steps().getFirst().summary()).isEqualTo("첫째 몰 내역 를 한다");
+        });
+    }
+
+
+    @Test
+    @DisplayName("preview 없이 온 계획도 물을 조건이 있거나 계획만 보여 달라고 했으면 시작하지 않는다")
+    void waitsWithoutPreview() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        ObjectNode asking = plan(null, threeSteps(), questions(1));
+        ObjectNode planOnly = plan(null, threeSteps(), questions(0)).put("plan_only", true);
+        asking.remove("preview");
+        planOnly.remove("preview");
+
+        for (ObjectNode arguments : List.of(asking, planOnly)) {
+            JsonNode planned = result(call("agent_delegate_steps", arguments, root));
+
+            assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
+            assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).extracting(DelegatedSubtask::status)
+                .containsOnly(SubtaskStatus.PLANNED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("preview 없이 work_id 와 계획 칸이 함께 오면 계획을 바꾸지 않고, 고치기와 더하기를 어떻게 부르는지 알려 준다")
+    void refusesUnclearWorkId() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        long workId = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(1)), root)).path("work_id").asLong();
+        ObjectNode arguments = plan(workId, json.createArrayNode().add(step("a", "하나만")), questions(0));
+        arguments.remove("preview");
+
+        JsonNode refused = refusal(call("agent_delegate_steps", arguments, root));
+
+        assertThat(refused.path("message").asString()).contains("work_id", "known", "summary", "preview");
+        assertThat(refused.path("next").asString()).contains("preview 를 true 로", "task 에 적는다");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(3);
+    }
+
+
+    @Test
     @DisplayName("질문이 넷인 계획은 아무것도 저장하지 않고 고칠 칸을 담아 거절한다")
     void refusesFourQuestions() throws Exception {
         String root = McpCallSigner.newRoot();

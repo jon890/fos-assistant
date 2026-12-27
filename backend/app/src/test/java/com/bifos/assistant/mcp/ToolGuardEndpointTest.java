@@ -15,10 +15,10 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -322,6 +322,27 @@ class ToolGuardEndpointTest {
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
         assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나거나");
         assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나거나");
+    }
+
+
+    @Test
+    @DisplayName("돈 판단 실행의 내장 도구와 바깥 도구는 도는 동안과 끝난 뒤 모두 거절한다")
+    void moneyJudgeSessionBlocksEveryTool() throws Exception {
+        String root = "money-judge-" + UUID.randomUUID();
+        AgentExecution judge = running(root, null, null);
+        judges.markJudge(judge.id());
+
+        for (String tool : List.of("browser_navigate", "terminal", "delegate_task", "read_file")) {
+            assertBlocked(ask(tool, root, root), "도구를 쓸 수 없다");
+        }
+        for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
+            assertBlocked(askOutward(tool, root, root), "도구를 쓸 수 없다");
+        }
+        assertBlocked(ask("browser_navigate", root, "child-" + UUID.randomUUID()), "도구를 쓸 수 없다");
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", judge.id());
+        assertBlocked(ask("terminal", root, root), "도구를 쓸 수 없다");
+        assertBlocked(askOutward("web_search", root, root), "도구를 쓸 수 없다");
     }
 
 

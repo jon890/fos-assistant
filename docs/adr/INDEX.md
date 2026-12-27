@@ -56,7 +56,7 @@ ADR 은 되돌리기 어려운 기술 결정의 까닭을 남기는 문서다. �
 | Control Plane | [`backend/docs/adr/`](../../backend/docs/adr/INDEX.md) |
 | 화면 | [`web/docs/adr/`](../../web/docs/adr/INDEX.md) |
 | Hermes 에 설치하는 plugin 과 profile 틀 | [`hermes/docs/adr/`](../../hermes/docs/adr/INDEX.md) |
-| 내 브라우저의 이미지와 서비스 | [`browser-image/docs/adr/`](../../browser-image/docs/adr/INDEX.md) |
+| 내 브라우저의 이미지와 서비스 | [`browser/docs/adr/`](../../browser/docs/adr/INDEX.md) |
 | 여러 플러그인에 걸친 플러그인 구조. 선언 형식, 묶음, 공통 검사 | [`connectors/docs/adr/`](../../connectors/docs/adr/INDEX.md) |
 | 플러그인 하나 | 그 플러그인의 `docs/adr/`. [커리어](../../connectors/career/docs/adr/INDEX.md), [Gmail](../../connectors/gmail/docs/adr/INDEX.md), [구글 캘린더](../../connectors/google-calendar/docs/adr/INDEX.md), [토스증권](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
@@ -135,7 +135,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) | 사이트 로그인 정보는 주인의 데이터 key 로 감싸 보관하고, 꺼낼 때마다 값 없이 기록한다 | - | Accepted |
 | [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 모든 시각을 서버 설정 하나의 시간대로 해석하고, 작업마다 시간대를 저장하지 않는다 | 예약 작업, 브리핑, 조용한 시간, 하루의 경계는 모두 `Asia/Seoul` 로 센다. | Accepted |
 | [ADR-20261202 / attachment-inspect-tool](ADR-20261202-attachment-inspect-tool.md) | 사진 원본은 지금 실행에 묶인 plugin 도구가 이미지로 다시 보여 준다 | `fos-ctx` 가 등록한 `attachment_inspect` 도구가 대화의 사진 원본을 읽어 모델에게 이미지로 돌려준다. | Accepted |
-| [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR CI 는 바뀐 경로로 돌릴 job 을 고르고, 판정 job 하나가 모든 검사의 결과와 건너뛴 까닭을 본다 | - | Accepted |
+| [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR 은 바뀐 파일에 걸리는 검사만 돌리고, 결과는 판정 job 하나가 모아 본다 | PR 의 바뀐 경로로 돌릴 검사를 고르고, `required` 하나가 돌린 검사의 성공과 건너뛴 검사의 까닭을 함께 확인한다. | Accepted |
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
 | [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 살펴보기는 한 번 쓰고 지우는 자리에서 돌고, 결과만 기본 대화에 남긴다 | 살펴보기마다 새 점검 자리(`CHECK_RUN` 대화)를 만들어 실행 하나를 돌린다. | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
@@ -156,6 +156,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 구매의 마지막 선택을 한 주문의 결제 권한으로 쓴다 | - | Accepted |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
-| [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | - | Accepted |
+| [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |
 
 <!-- adr-list end -->

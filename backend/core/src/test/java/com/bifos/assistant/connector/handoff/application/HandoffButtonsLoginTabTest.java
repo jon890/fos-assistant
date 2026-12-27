@@ -47,7 +47,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

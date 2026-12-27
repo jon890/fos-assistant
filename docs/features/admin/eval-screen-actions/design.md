@@ -122,7 +122,7 @@
 
 ### 저장: `quality_run.result_json`
 
-새 칸은 없다. 문항 줄(`items[]`)에 `made` 를 더한다. 동작이나 준비가 무엇을 만들거나 바꿀 때마다 바로 적는다(지금 `conversationId` 를 시작 때 적는 것과 같다). 값은 `{kind, id}` 목록이고 `kind` 는 `vault-item`(가져온 내 파일), `workspace-path`(문항이 가져올 작업 폴더 파일 이름), `task-knowledge`(준비한 요령)다. `workspace-path` 는 가져오기에 성공했을 때가 아니라 문항이 시작할 때 실제로 쓸 이름으로 적는다. 실행기는 문항을 돌릴 때마다 고유한 파일 이름을 정해 차례의 글과 `workspace-import` 의 `name` 에 함께 채운다. 확장자는 유지한다. 격리한 평가를 다시 비우더라도 다음 평가가 같은 문항에서 만든 파일은 이름이 달라 남는다. 새 이름을 쓰기 전에 남은 옛 파일은 기존 기록의 이름으로 계속 비운다. 까닭 코드에 `ACTION_FAILED` 를 더하고, 실패 문구는 `failures` 에 "n번째 차례 뒤 동작 <종류>: <까닭>" 으로 적는다. `EvalJudge.isError` 는 까닭이 `ACTION_FAILED` 인 줄도 오류로 센다.
+새 칸은 없다. 문항 줄(`items[]`)에 `made` 를 더한다. 동작이나 준비가 무엇을 만들거나 바꿀 때마다 바로 적는다(지금 `conversationId` 를 시작 때 적는 것과 같다). 값은 `{kind, id}` 목록이고 `kind` 는 `vault-item`(가져온 내 파일), `workspace-path`(문항이 가져올 작업 폴더 파일 이름), `task-knowledge`(준비한 요령), `memory`(준비한 기억. [커리어 문서의 종류 설계](../../memory/career-doc-types/design.md#평가-준비))다. `workspace-path` 는 가져오기에 성공했을 때가 아니라 문항이 시작할 때 실제로 쓸 이름으로 적는다. 실행기는 문항을 돌릴 때마다 고유한 파일 이름을 정해 차례의 글과 `workspace-import` 의 `name` 에 함께 채운다. 확장자는 유지한다. 격리한 평가를 다시 비우더라도 다음 평가가 같은 문항에서 만든 파일은 이름이 달라 남는다. 새 이름을 쓰기 전에 남은 옛 파일은 기존 기록의 이름으로 계속 비운다. 까닭 코드에 `ACTION_FAILED` 를 더하고, 실패 문구는 `failures` 에 "n번째 차례 뒤 동작 <종류>: <까닭>" 으로 적는다. `EvalJudge.isError` 는 까닭이 `ACTION_FAILED` 인 줄도 오류로 센다.
 
 ### 비우기
 
@@ -167,7 +167,7 @@
 | REQ3 | `EvalActionsTest` 가 대상 없음, 둘 이상, 서비스 거절에서 `ACTION_FAILED` 와 실패 문구를 보고, `EvalJudgeTest` 가 그 줄을 오류로 세는지 본다 |
 | REQ4 | 기대 항목별 테스트(`ActionDoneItemTest`, `ActionStateItemTest`, `AskResumedItemTest`)에 칸마다 통과와 미달 사례를 둔다 |
 | REQ5 | `EvalCleanerTest` 통합 테스트가 `made` 의 종류마다 지우거나 되돌리는지, 다시 비우기가 같은 일을 하는지, 배포 뒤 확인의 것은 남는지 본다 |
-| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 쉬는 대화에서 서버가 보낸 사용자 메시지의 글과 답장 연결(`reply` 칸)이 웹의 보통 보내기로 보낸 것과 같은지도 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-retry.spec.ts` 브라우저 테스트(데스크톱, 모바일)로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
+| REQ6 | `ApprovalRetriesTest` 통합 테스트가 세 글 모양과 가려진 글 덧붙임, 답장 대상, 대기 줄 판단, 다시 시도할 수 없는 줄의 409, 남의 줄 404, 확인이 실패하면 대기 글도 되돌려지고 커밋 전에는 turn 이 열리지 않는 것을 본다. 쉬는 대화에서 서버가 보낸 사용자 메시지의 글과 답장 연결(`reply` 칸)이 웹의 보통 보내기로 보낸 것과 같은지도 본다. 웹 node 테스트의 글 사례를 그대로 옮긴다. PR4 는 `approval-retry.spec.ts` 브라우저 테스트로 대화 카드와 보드 진입이 서버 API 를 부르고 지금과 같은 글이 가는지 본다 |
 | REQ7 | 배포 뒤 코디네이터가 PR 마다 고친 묶음을 `run-eval.ts --bundle <id>` 로 돌려 통과를 기능 완료 증거에 남긴다. README 고침은 리뷰가 본다 |
 
 브라우저 차례의 기다림은 평가에서 뺀다(스펙 DECISION4). 지금 `BrowserTurnSeats` 의 자동 테스트가 지키고, 브라우저 잠금 README 는 PR2 에서 그 테스트를 가리키게 고친다.
@@ -201,7 +201,7 @@
 
 | PR | 항목 |
 | --- | --- |
-| 2 | 묶음 읽기(`EvalBundles`)가 `setup.taskKnowledge` 의 `section` 형식과 제목, 본문, 구역 이름 길이를 쓰기 도구 검사(`McpTaskKnowledgeWrites`)와 같은 상수로 본다. 상수는 두 벌을 만들지 않고 가져다 쓴다. `site`, `section` 의 비밀값도 막는다 |
+| 2 | 묶음 읽기(`EvalBundles`)가 `setup.taskKnowledge` 의 `section` 형식과 제목, 본문, 구역 이름 길이를 쓰기 도구 검사(`McpTaskKnowledgeWriteTool`)와 같은 상수로 본다. 상수는 두 벌을 만들지 않고 가져다 쓴다. `site`, `section` 의 비밀값도 막는다 |
 | 2 | 준비 전용 메서드는 같은 열쇠의 줄이 어떤 상태(살아 있음, 보관, 지우기 대기)로든 있으면 만들지 않고 실패를 돌려준다. 쓰기 도구 길처럼 보관 줄을 되살리지 않는다 |
 | 3 | 대기 글 넣기를 나눌 때 줄에 더하는 메서드는 더한 결과(`PendingMessages`)와 판단 표시를 돌려주고 커밋 뒤 메서드가 그것을 받는다. 이어 하기(`enqueueResume`) 길은 지금 모양을 지키고, 그 기존 테스트가 그대로 통과해야 한다 |
 | 3 | `ApprovalRetries.retry` 와 그 컨트롤러에는 `@Transactional` 을 붙이지 않고, 앞 단계(잠금, 대기 줄에 더하기, 확인)를 `TransactionTemplate` 으로 묶는다. 붙이면 커밋 뒤 단계가 커밋 전에 돈다. 검증 전략 REQ6 의 "커밋 전에는 turn 이 열리지 않는다" 테스트가 이 순서를 지킨다 |

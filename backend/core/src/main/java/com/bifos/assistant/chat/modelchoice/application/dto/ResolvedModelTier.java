@@ -22,6 +22,12 @@ public record ResolvedModelTier(ModelChoice choice, ModelTier tier, String categ
         if (evaluation) {
             return QuotaScope.EVALUATION;
         }
+        return scopeOf(category);
+    }
+
+
+    /** 평가가 아닌 일이 그 범주로 돌 때의 구분이다. 받을 때 정한 계정을 적는 자리도 이 값을 쓴다. */
+    public static QuotaScope scopeOf(String category) {
         return category == null ? QuotaScope.SHARED : QuotaScope.PERSONAL;
     }
 }

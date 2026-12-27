@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -16,7 +16,10 @@ import {
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { TooltipButton } from "@/components/ui/tooltip-button";
+import {
+  focusWithoutTooltip,
+  TooltipButton,
+} from "@/components/ui/tooltip-button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { ScreenTransition } from "./screen-transition";
 
@@ -203,6 +206,7 @@ export function AdminShell({
   const pathname = usePathname();
   const wide = useMediaQuery("(min-width: 768px)");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
   // 서랍이 열린 채 넓은 폭이 되면 닫힌 것으로 그린다. 다시 좁혀도 저절로 열리지 않게 넓어진 순간에 닫아 둔다.
   const [seenWide, setSeenWide] = useState(wide);
   if (seenWide !== wide) {
@@ -216,6 +220,7 @@ export function AdminShell({
       <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
           <TooltipButton
+            ref={openerRef}
             label="관리자 메뉴 열기"
             size="icon"
             className="md:hidden"
@@ -237,6 +242,11 @@ export function AdminShell({
         <SheetContent
           side="left"
           closeLabel="관리자 메뉴 닫기"
+          onCloseAutoFocus={(event) => {
+            // 여는 단추가 `SheetTrigger` 가 아니라 Radix 는 초점을 되돌릴 곳을 모른다. 풀이는 열지 않는다.
+            event.preventDefault();
+            focusWithoutTooltip(openerRef.current);
+          }}
           className="gap-0 px-3 py-4 data-[side=left]:w-72 data-[side=left]:sm:max-w-72"
         >
           <SheetTitle className="sr-only">관리자 메뉴</SheetTitle>

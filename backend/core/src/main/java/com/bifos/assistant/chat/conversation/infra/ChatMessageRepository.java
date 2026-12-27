@@ -261,6 +261,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
     boolean existsByConversationId(Long conversationId);
 
 
+    /** 그 줄 뒤에 그 역할이 아닌 줄이 있는가. */
+    boolean existsByConversationIdAndIdGreaterThanAndRoleNot(Long conversationId, Long id, MessageRole role);
+
+
     /** 그 대화에 그 사람이 보낸 그 역할의 메시지가 {@code after} 보다 뒤에 있는가. 기억 지우기의 되돌리기 시간이 쓴다. */
     boolean existsByConversationIdAndRoleAndSenderUserIdAndCreatedAtAfter(
         Long conversationId, MessageRole role, Long senderUserId, Instant after);

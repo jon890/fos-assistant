@@ -11,7 +11,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;

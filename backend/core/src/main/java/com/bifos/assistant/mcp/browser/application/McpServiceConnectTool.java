@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -43,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpServiceConnectTool {
-    public static final String NAME = "service_connect";
+    public static final String NAME = McpToolName.SERVICE_CONNECT.wire();
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final int MAX_CONNECTOR_ID = 64;
     private static final String NOT_DONE = "연결했다고 말하지 않는다.";

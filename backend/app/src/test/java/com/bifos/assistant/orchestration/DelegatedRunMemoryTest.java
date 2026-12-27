@@ -88,7 +88,6 @@ class DelegatedRunMemoryTest extends SubtaskTestSupport {
     @AfterEach
     void finishRuns() {
         finish.countDown();
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
 
 

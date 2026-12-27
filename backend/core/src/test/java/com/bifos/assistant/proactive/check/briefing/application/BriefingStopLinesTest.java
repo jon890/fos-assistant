@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -19,7 +20,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -295,7 +296,7 @@ class BriefingStopLinesTest {
         when(stops.revisit(any(), any(), any(), any())).thenReturn(Map.of());
         CurrentUser user = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
         BriefingResumeRecords records = new BriefingResumeRecords(judge, stops, checks, messages, works, new ServiceTimeProperties("Asia/Seoul"),
-            Clock.systemUTC(), mock(BriefingWebReads.class), mock(WatchResume.class), mock(UnattendedOrigins.class));
+            Clock.systemUTC(), mock(BriefingWebReads.class), mock(WatchResume.class), mock(UnattendedOrigins.class), InstructionTestSupport.sets());
 
         String section = records.sectionOf(user, 4L, List.of(new ResumeRef(8L, "r1")));
 

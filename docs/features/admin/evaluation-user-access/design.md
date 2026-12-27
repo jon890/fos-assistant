@@ -60,7 +60,7 @@
   - 최종 결제 승인: `ProductOffers.decidePurchase` 에서 카드가 이 사용자의 것인지 확인한 뒤, 결정이 `APPROVE` 일 때 `owners.human` 확인과 `approvals.enter` 앞이다.
 - 이미 승인한 뒤에 이어 가는 길(`ConnectorApprovalResume`, 결과 불명 처리)은 막지 않는다. 평가 사용자에게는 승인된 구매와 금융 줄이 생길 수 없어 닿지 않는다.
 - 담당이 고르기를 맡아 주문서 준비를 시작하는 길은 막지 않는다. 담당이 고른 준비는 결제 권한을 만들지 않고, 그 뒤 승인 카드와 최종 결제 승인이 위 판정에 걸린다.
-- 오류 코드는 [Control Plane 공통 계약](../../../../contracts/control-plane/common.yaml)에 있다. 웹은 일반 오류로 표시한다.
+- 오류 코드는 [Control Plane 공통 계약](../../../../contracts/control-plane/common/error.yaml)에 있다. 웹은 일반 오류로 표시한다.
 
 **품질 실행기.** `EvalCards.pressApprovals` 는 문항의 `card` 가 `approve` 일 때 카드마다 위 판정을 먼저 묻는다. 거절될 카드면 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고, 마지막으로 누른 카드(`lastCard`)에도 넣지 않는다. 판정을 묻는 메서드는 `connector` 가 공개하고, 실행기는 카드의 위험도를 직접 해석하지 않는다.
 `reject` 는 지금처럼 누른다. 문항이 끝난 뒤 `EvalCleaner.rejectPending` 이 남은 카드를 거절로 닫는 것도 그대로다.
@@ -112,7 +112,7 @@
 - [사용자 접근 철회 ADR](../../../adr/ADR-059-꺼진-사용자는-control-plane-이-요청마다-막고-웹이-세션을-끊는다.md)은 매 요청 인증과 웹 세션 종료를 정한다.
 - [에이전트 품질 설계](../agent-quality/design.md#평가-전용-사용자)는 평가 사용자 준비와 숨기기를 정한다. [단일 채팅 설계](../../chat/single-chat-ui/design.md)는 기본 비서의 옛 대화를 이어 쓸 때의 평가 사용자 예외를 정한다.
 - [구매 승인 경계 ADR](../../../adr/ADR-20261214-purchase-last-choice.md)은 구매를 사람이 승인하는 경계를 정하고 [구매 설계](../../connectors/purchase-flow/design.md)가 평가 사용자의 승인 거절을 연결한다.
-- [사용자 브라우저 ADR](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md)은 가족과 평가 사용자의 브라우저 동시 수를 따로 세는 결정을 기록한다.
+- [사용자 브라우저 ADR](../../../../browser/docs/adr/ADR-20261007-user-browser.md)은 가족과 평가 사용자의 브라우저 동시 수를 따로 세는 결정을 기록한다.
 
 ## 결정
 

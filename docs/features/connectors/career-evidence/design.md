@@ -43,11 +43,11 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 | 자리 | 무엇 | 원본 |
 | --- | --- | --- |
-| `<작업 폴더>/evidence/` | 근거 루트. 작업 폴더는 `CAREER_WORKSPACE_ROOT`, 없으면 `/workspace/career` 다 | `scripts/plugin-local/workspace.ts` |
+| `<작업 폴더>/evidence/` | 근거 루트. 작업 폴더는 `CAREER_WORKSPACE_ROOT`, 없으면 `/workspace/career` 다 | `runner/plugin-local/workspace.ts` |
 | 그 아래 원본, 읽을 사본, 목록, 지난 버전 | 이름과 형식은 스킬이 정한다(스펙 DECISION8). 목록은 문서 이름, 받은 날, 출처(붙여 넣음, 링크 주소, 첨부 파일 이름)를 갖는다 | `agent-skills/career-evidence/SKILL.md` |
 
 - 새 스킬 `career-evidence` 가 받기, 목록 보이기, 새 버전 묻기, 지우기, 링크 다시 받기, 시작 단계를 갖는다. 다른 스킬(`application-package-writer`, `resume-preparer`, `position-recommender`, `interview-practice`)은 시작할 때 이 스킬의 「필요한 정보」 표를 `skill_view` 로 읽고, 빠진 것만 묻는다.
-- 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `scripts/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
+- 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `runner/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
 - 링크 근거는 모델이 셸에서 받아 사본을 새로 쓴다. 공개 저장소는 공개 주소로 받는다. 비밀값과 비공개 저장소는 다루지 않는다(스펙 범위 밖).
 - 지운다: `package check-sources` 명령, `check_evidence_sources.ts`, `references/evidence-source-freshness.md` 의 git 검사 절, `CAREER_EVIDENCE_DIR` 을 읽는 코드와 테스트. 그 참고 문서는 「링크 근거 다시 받기」 로 바꾼다.
 
@@ -117,7 +117,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 - 비밀값은 넣지 않는다. 설치본은 추적 파일과 빌드한 `dist/` 뿐이고 연결 값은 보관 파일에 있다.
 - 마운트 원본이 배포 산출물만 가리키게 하는 검사는 셋이다.
   - 대시보드 plugin 이 마운트를 만들 때마다 Hermes 쪽 플러그인 root 를 첨부 디렉터리처럼 링크를 따르지 않고 조각마다 열어(`O_NOFOLLOW`) 실제 경로가 Hermes 쪽 묶음 루트 바로 아래의 그 플러그인 디렉터리인지 보고, 그 아래 트리에 링크가 하나라도 있으면 붙이지 않는다. 묶음 루트 자체나 그 위는 붙이지 않고 플러그인 디렉터리 하나만 붙인다.
-  - 묶음 빌더(`connectors/core/bundle/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
+  - 묶음 빌더(`connectors/core/bundle/package.ts`)가 플러그인 디렉터리에 넣는 것을 추적 파일과 `dist/` 로 한정하고, 묶음 검사(`scripts/ci/release/check-connector-package.ts`)가 `.env`, 보관 파일, key 파일, 링크가 없음을 본다.
   - Docker 호스트 쪽 `connector_root` 가 Hermes 쪽 묶음 루트와 같은 디렉터리라는 것은 `skill_root` 와 같은 운영 계약이다. 대시보드는 호스트 경로를 열 수 없어 검사하지 못한다. `fos-home-infra` 의 배포 확인 항목에 「두 경로가 같은 묶음 이미지 내용인지」 를 더한다.
 
 ### 전문 에이전트의 셸

@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
-import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
+import com.bifos.assistant.hermes.infra.client.ProfileModelDefaultsClient;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.error.ApiException;

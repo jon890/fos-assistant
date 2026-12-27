@@ -12,7 +12,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingSchedules;
@@ -37,7 +37,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,14 +99,6 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
         primary = primaries.make(user, newAgent(user));
         room = fixture.room(user, primary, clock.instant().minus(Duration.ofDays(20)));
         answers();
-    }
-
-
-    @AfterEach
-    void clearWorks() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
     }
 
 

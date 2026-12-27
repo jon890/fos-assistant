@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.infra;
 
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.shared.error.ApiException;

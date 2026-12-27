@@ -50,7 +50,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261013 / financial-digest-key-rotation](ADR-20261013-financial-digest-key-rotation.md) | 금융 해시 key 를 바꾸면 이전 key 의 열린 줄이 끝날 때까지 금융을 닫는다 | 이전 key 로 만든 줄 가운데 끝나지 않은 것이 하나라도 있으면 금융의 준비, 승인, 전송을 모두 거절한다. | Accepted |
 | [ADR-20261015 / memory-eval-gate](ADR-20261015-memory-eval-gate.md) | 기억을 고르는 방식은 세 가지로 재고, 나빠지면 CI 를 실패시킨다 | 기억을 고르는 방식을 바꾸기 전에 측정부터 만든다. | Accepted |
 | [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) | 질문과 맞는 기억은 키워드와 의미 점수를 합쳐 Control Plane 이 골라 넣는다 | 사용자가 질문할 때마다 Control Plane 이 관련된 기억 몇 건을 찾아 본문까지 질문 앞에 붙인다. | Accepted |
-| [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) | 기능은 하위 기능과 역할 두 축으로 나누고 관리자 전용 화면은 admin 으로 모은다 | - | Accepted |
+| [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) | 기능 패키지는 하위 기능으로 먼저 나누고 그 안을 역할로 나눈다 | 기능 패키지의 모양은 `<기능>[.<하위 기능>].<역할>` 하나로 맞춘다. | Accepted |
 | [ADR-20261016 / jpa-auditing-base](ADR-20261016-jpa-auditing-base.md) | 저장한 시각은 자동으로 채우고, 일이 일어난 시각은 코드가 직접 넣는다 | 행을 저장하거나 고친 시각은 공통 부모 클래스가 JPA auditing 으로 채운다. | Accepted |
 | [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | 사용자를 끄는 것만으로는 아무것도 지우지 않는다. | Accepted |
 | [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) | 기억의 글은 모두 주인의 데이터 key 로 암호화하고, 같은 글인지는 HMAC 으로 견준다 | 기억의 제목과 본문, 요약을 주인의 데이터 key 로 암호화하고, 평문의 해시도 데이터베이스에 두지 않는다. | Accepted |
@@ -67,7 +67,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 비서 제안은 살펴보기 줄에 암호화해 두고, 숨긴 기록에는 근거 글을 남기지 않는다 | 하루 한 번 도는 살펴보기가 제안 카드를 만들고, 서버는 카드를 그 살펴보기 줄에 사용자 데이터 key 로 암호화해 둔다. | Accepted |
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션은 기준 스냅샷 두 파일로 합치고 그 앞 버전은 쓰지 않는다 | 처음부터 쌓인 마이그레이션을 스키마 한 파일과 공용 playbook 한 파일로 합쳤다. | Accepted |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 계산하고, 늦게 온 호출 기록이 있으면 다시 정산한다 | 금액은 모델 호출마다 단가를 골라 환산해 더하고, 결과를 실행 줄에 저장한다. | Accepted |
-| [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 애노테이션을 붙인 메서드 하나로 등록하고 입력과 결과를 타입으로 만든다 | - | Accepted |
+| [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 클래스 하나로 등록하고 입력과 결과를 타입으로 만든다 | 비서가 부르는 도구는 `McpTool` 을 구현한 클래스로 만들고, 등록부가 생성자로 모두 받는다. | Accepted |
 | [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드를 Gradle 모듈로 먼저 떼고, 다음 기능은 의존이 풀린 뒤에 뗀다 | 최상위 패키지 `shared` 와 `crypto` 를 `core` 에서 떼어 `shared` 모듈 하나에 둔다. | Accepted |
 
 <!-- adr-list end -->

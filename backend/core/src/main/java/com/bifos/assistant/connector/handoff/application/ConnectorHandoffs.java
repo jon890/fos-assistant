@@ -39,7 +39,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;
@@ -71,7 +71,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 플러그인이 사람에게 화면을 넘긴 호출을 판정 줄에 적고, 알림과 대화의 카드를 내고, 같은 플러그인의 다음 호출이 끝나면 닫는다. 연결 넘기기는 같은
  * 도구의 다음 호출이 끝나야 닫는다.
  *
- * <p>흐름은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이, 닫히는 때는
+ * <p>흐름은 {@code browser/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이, 닫히는 때는
  * {@code docs/features/chat/mobile-default-chat/design.md} 의 「넘기기의 상태」 가 갖는다. 사람이 보낸 turn 은 닫지 않는다. 카드의 단추는
  * {@link HandoffButtons} 가 닫는다. 서비스 이름을 모른다.
  */
@@ -280,19 +280,15 @@ public class ConnectorHandoffs {
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
         Map<Long, Long> answers = places.answersOrOriginsOf(open, ConnectorAction::originExecutionId);
-        Set<Long> reopened = reopenedPayments(open);
+        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
+        // 결제 묶음은 connector.payment 가 갖고 여기서는 포트로 읽는다
+        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
+        Set<Long> reopened = hooks == null ? Set.of() : hooks.reopenedPayments(paying);
+        Map<Long, String> showtimes = hooks == null ? Map.of() : hooks.approvedShowtimes(paying);
         return open.stream().map(action -> {
-            HandoffView view = view(action, answers.get(action.originExecutionId()));
+            HandoffView view = view(action, answers.get(action.originExecutionId())).withShowtime(showtimes.get(action.id()));
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
-    }
-
-
-    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
-    private Set<Long> reopenedPayments(List<ConnectorAction> open) {
-        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
-        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 
@@ -322,7 +318,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false);
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null);
         }).toList();
     }
 

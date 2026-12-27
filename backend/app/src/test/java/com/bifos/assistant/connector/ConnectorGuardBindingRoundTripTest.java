@@ -41,11 +41,12 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -164,7 +165,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.delegate(hermes);
         concurrent = new ConnectorConnectionService(connections, bindings, users, bindingService, new ConnectorManifests(hermes), manager,
             new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(hermes, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
-            Mockito.mock(ConnectionOAuth.class), secretStore, clock, Mockito.mock(ConnectorAttachRetries.class));
+            Mockito.mock(ConnectionOAuth.class), secretStore, clock, Mockito.mock(ConnectorAttachRetries.class), new RelayToolStore(connections));
         target = new TransactionTemplate(manager).execute(status -> {
             String email = UUID.randomUUID() + "@example.test";
             var user = users.saveAndFlush(AppUser.of(email, "검사 주인", 1L, UserRole.MEMBER));

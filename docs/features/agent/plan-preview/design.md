@@ -46,7 +46,7 @@ flowchart TD
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 비서가 `agent_delegate_steps` 에 `preview: true` 를 주면 일을 저장하되 줄 상태를 `PLANNED` 로 둔다. 차례 정하기는 `WAITING` 만 고르므로 하위 작업이 돌지 않고, 사용자 실행 한도와 브라우저 차례도 차지하지 않는다. 카드 응답의 일 카드가 `plan` 칸으로 계획을 보인다. 아래 "계획 만들기" |
-| REQ2 | 계획을 보일지는 비서가 도구 설명과 turn 지시를 따라 판단한다(스펙 DECISION28). `preview` 없이 부르면 지금 그대로다. 품질 묶음 `plan-preview` 가 본다 |
+| REQ2 | 계획을 보일지는 비서가 도구 설명과 turn 지시를 따라 판단한다(스펙 DECISION28). `preview` 와 계획 칸이 모두 없으면 바로 맡긴다. 품질 묶음 `plan-preview` 가 본다 |
 | REQ3 | 단계마다 `name` 과 새 칸 `summary`(무엇을 하는지 한 줄)를 받는다. 단계 하나가 줄 하나라 시작한 뒤 큰 작업 카드의 줄과 이름, 순서가 같다. 조건 단계는 줄이 아니라 계획 JSON 의 `questions` 이고 화면이 1번 단계로 그린다. 아래 "계획 저장" |
 | REQ4 | `questions` 는 0~3개, 질문마다 `key`, `label`, `chips`(1~6개)다. 4개 이상이면 도구가 거절한다. 직접 입력은 늘 열린다 |
 | REQ5 | `questions` 가 비면 조건 단계가 없고 "진행하기" 한 번으로 시작 API 를 부른다 |
@@ -139,10 +139,11 @@ stateDiagram-v2
 
 | 인자 | 뜻 |
 | --- | --- |
-| `preview` | 참이면 일을 계획으로 저장하고 시작하지 않는다 |
-| `questions`, `known` | 위 계획 JSON 의 칸. `preview` 가 참일 때만 받는다 |
-| 단계의 `summary` | 단계 한 줄 설명. `preview` 가 참이면 단계마다 필수다 |
-| 단계의 `agent_code` | `preview` 가 참이면 비울 수 있다. 비우면 이 turn 의 에이전트다(아래 "비서가 직접 하던 일") |
+| `preview` | 참이면 일을 계획으로 저장한다. 빠졌거나 거짓이어도 아래 계획 칸에 값이 있으면 참으로 읽는다. 함께 오면 거절하는 칸은 [맡기는 도구](../multi-task-card/design.md#맡기는-도구)가 갖는다 |
+| `plan_only` | 참이면 물을 조건이 없어도 시작하지 않는다. 계획 칸이다 |
+| `questions`, `known` | 위 계획 JSON 의 칸. 계획 칸이다 |
+| 단계의 `summary` | 단계 한 줄 설명. 계획 칸이다. 빠지면 서버가 지시의 첫 줄로 채운다 |
+| 단계의 `agent_code` | 계획이면 비울 수 있다. 비우면 이 turn 의 에이전트다(아래 "비서가 직접 하던 일") |
 
 - 일을 만드는 실행(`WorkOrigin.WORK`)만 받는다. 그 밖은 지금처럼 거절하고 `preview` 를 따로 보지 않는다
 - `preview` 에서 `with_user_message: true` 를 주면 최초 계획을 만든 실행의 사용자 메시지를 시작할 때 기존 TXT 첨부로 넘긴다. 계획을 고칠 때도 그 출처를 쓴다. 계획을 저장하거나 고칠 때는 최초 메시지가 있고 모든 단계의 에이전트가 요청자 소유의 비공개인지 확인한다. 하나라도 맞지 않으면 고칠 방법을 알려 주고 계획을 저장하지 않는다. TXT 는 만들지 않는다. 하위 작업이 실제로 실행될 때 처음 계획을 만든 실행에서 메시지를 찾아 요청자 소유의 비공개 에이전트에게만 넘긴다. 권한이 바뀌거나 원문을 준비하지 못하면 그 하위 작업을 실행하지 않고 보고에 까닭을 남긴다(스펙 DECISION31).
@@ -173,6 +174,8 @@ stateDiagram-v2
 | `replaces` | 같은 거절. 지금 `requeueAsNew` 는 `STOPPED` 가 아닌 줄을 `WAITING` 으로 바꾸므로 `PLANNED` 줄도 시작된다 |
 | `agent_stop` 의 `subtask_id`, 줄 그만두기 API, 일 그만두기 API | 계획 전체를 접는다(`UNSTARTED`). 계획의 한 줄만 그만두는 것은 계획 고치기로 한다 |
 | 맡긴 답의 중지(`stopWorksOfStoppedAnswers`) | 계획 전체를 접는다 |
+
+`preview` 로 계획을 고칠 때는 앞서 맡긴 구매 단계를 그대로 둘 수 있다. 구매를 새로 더하거나 다른 순번으로 옮기면 `PURCHASE_NOT_REPLACEABLE` 로 거절하고, 계획을 접은 뒤 새 계획으로 맡기라고 안내한다.
 
 도구 설명의 "진행 중인 일에 단계를 더하거나 고칠 때는 work_id 를 준다" 에 "시작하지 않은 계획은 preview 로 고친다" 를 더한다.
 
@@ -238,7 +241,7 @@ stateDiagram-v2
 
 | 입구 | 하는 일 |
 | --- | --- |
-| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기(`SubtaskScheduler.stopWork`)와 같다 |
+| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기와 같되, 보낸 결제의 결과가 정해지지 않았으면 멈추지 않고 `PAYMENT_SENT` 나 `PAYMENT_DEFERRED` 로 답한다 |
 | 맡긴 답의 중지, 그만두기 API, `agent_stop` 의 `subtask_id` | 지금 그만두기(`SubtaskScheduler.stop`)가 계획을 만나면 그 일의 모든 줄을 `UNSTARTED` 로 접는다(위 "계획을 지키는 검사"). 지금 `stopOpen` 은 `PLANNED` 를 모르므로 바꾸지 않는다 |
 | 1분 훑기 | 기한이 지난 계획을 접는다(위 "기한") |
 
@@ -252,7 +255,7 @@ stateDiagram-v2
 
 `agent_delegate` 로 바로 맡긴 일은 계획이 없어 주문서를 준비하지 못한다. 그 도구 설명이 구매는 `agent_delegate_steps` 로 맡기라고 안내한다.
 
-하위 작업 안에서 `agent_delegate_steps` 는 지금처럼 거절되므로, 그 하위 작업이 다시 계획을 만들지 않는다. 거절 글에 "하위 작업 안에서는 계획 없이 맡은 일을 한다" 를 더한다.
+하위 작업 안에서 `agent_delegate_steps` 는 지금처럼 거절되므로, 그 하위 작업이 다시 계획을 만들지 않는다. 거절 글에 "하위 작업 안에서는 계획 없이 맡은 일을 한다" 를 더하고, 사람이 없는 실행의 거절과 함께 `agent_delegate` 로 하나씩 맡기라고 알린다.
 
 ### 사람이 없는 실행
 
@@ -274,7 +277,7 @@ stateDiagram-v2
 - 서버의 카드 소비자는 `PLAN` 카드를 뺀다. 완료한 일 목록(`FinishedTaskCards.since`), 그만둔 일 읽기(`StoppedWorkReads`), 카드 그만두기 대상(`DelegatedTaskStop`, `TaskStopTarget`)이 여기 든다. 평가 실행기(`EvalCards`)는 아래 "품질 평가" 대로 다룬다
 - 위 막대의 "맡긴 일 N건" 과 "확인할 일 N건" 은 `PLAN` 카드를 세지 않는다(스펙 DECISION16). 셈은 웹이 한다. `PLAN` 은 계획 보이기를 켠 뒤에만 나오고, 켜는 것은 웹이 그 값을 아는 PR2 다
 
-계약은 [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) 에 카드의 두 칸과 `state` 의 `PLAN`, 시작 API, 보내기와 대기 저장의 `planChoices` 를 더하고 `contracts/changes/` 에 조각을 둔다.
+계약은 [`contracts/control-plane/chat/delegated-work.yaml`](../../../../contracts/control-plane/chat/delegated-work.yaml) 에 카드의 두 칸과 `state` 의 `PLAN`, 시작 API 를, [`chat/turn.yaml`](../../../../contracts/control-plane/chat/turn.yaml) 과 [`chat/mid-turn-message.yaml`](../../../../contracts/control-plane/chat/mid-turn-message.yaml) 에 보내기와 대기 저장의 `planChoices` 를 더하고 `contracts/changes/` 에 조각을 둔다.
 
 ### 품질 평가
 
@@ -310,7 +313,8 @@ stateDiagram-v2
 | 고칠 문서 | 무엇을 | PR |
 | --- | --- | --- |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | 상태 두 값, 칸 셋, 계획 JSON 의 암호화 표 | PR1 |
-| [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) | 시작 API, 카드의 `plan` 과 `conditions`, `planChoices` | PR1 |
+| [`contracts/control-plane/chat/delegated-work.yaml`](../../../../contracts/control-plane/chat/delegated-work.yaml) | 시작 API, 카드의 `plan` 과 `conditions` | PR1 |
+| [`contracts/control-plane/chat/turn.yaml`](../../../../contracts/control-plane/chat/turn.yaml), [`contracts/control-plane/chat/mid-turn-message.yaml`](../../../../contracts/control-plane/chat/mid-turn-message.yaml) | 보내기와 대기 저장의 `planChoices` | PR1 |
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
 | [품질 평가 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" | 차례의 `plan` 칸, 시작하지 않은 계획을 끝난 일로 보기 | PR1 |
 | 이 기능의 [스펙](spec.md) REQ10 | 인수 조건을 "계획 카드 없이 지금 위임이 바로 돈다" 로 개정하고 개정 줄을 단다 | 이 설계 PR |

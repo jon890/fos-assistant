@@ -13,7 +13,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | 「도구가 실패했을 때」 지침 글을 `context.application.ToolFailureInstructions.SECTION` 에 둔다. `ContextAssembler.java` 가 파일 길이 상한(500줄)에 닿아 있어 서비스 개념 목록(`ServiceConceptsInstructions.SECTION`)처럼 따로 둔다. 지금 `TOOL_CALL_INSTRUCTIONS` 는 「# 도구 호출」 과 「# 승인 카드」 두 절을 한 상수에 담으므로, 「승인 카드」 절을 글 그대로 `ApprovalCardInstructions.SECTION` 으로 떼고 「도구 호출」, 「도구가 실패했을 때」, 「승인 카드」 차례로 모든 범위에 넣는다(스펙 REQ1 의 「도구 호출」 아래, DECISION6). 글의 뜻은 아래 「지침 글」 이 갖는다 |
+| REQ1 | 「도구가 실패했을 때」 지침 글의 원본은 DB 이고 선언은 `InstructionCatalog.TOOL_FAILURE` 다([공통 지침 설계](../../admin/shared-instructions/design.md)). 「도구 호출」, 「도구가 실패했을 때」, 「승인 카드」 차례로 모든 범위에 넣는다(스펙 REQ1 의 「도구 호출」 아래, DECISION6). 글의 뜻은 아래 「지침 글」 이 갖는다 |
 | REQ2 | 같은 지침 글이 바로 알릴 실패를 나열한다. 그 실패를 내는 글(승인 대기, 사람 손이 필요한 화면, 결과를 알 수 없는 실행, 결제, 연결 준비 안 됨, 보안·정책 막힘)은 「사용자에게 바로 알린다」 줄을 단다. 사이트의 명시 거절, 같은 화면 지문과 같은 까닭이 반복된 경우, 상한 소진에도 멈춘다. `web_extract` 처럼 서버가 페이지를 직접 읽는 도구만 막힌 것은 명시 거절로 보지 않고 브라우저로 한 번 열어 본다. 브라우저에서도 사이트가 거절하거나 비정상 접근이라고 안내하면 멈춘다. 사람 확인 화면은 사용자에게 넘기고, 마치면 이어 간다 |
 | REQ3 | 모델이 받는 실패 글을 만드는 자리를 Java 와 Python 에 하나씩 둔다. Control Plane MCP 의 실패는 도구 결과(`McpToolService.result`)와 JSON-RPC 오류(`McpRpc.invalidParams`, `McpRpc.error`) 두 길로 만들어지므로 둘 다 이 값만 받게 한다. 인자 오류(`McpRpc.invalidParams`)는 답하기 전에 `isError` 도구 결과로 바뀐다([인자 오류](../../platform/mcp/flow.md#인자-오류)). Java 는 `shared.util.ToolFailureText`, Python 은 `hermes/plugins/fos-ctx/next_step.py` 다. 실패 글은 그 자리의 두 factory(다음 방법, 바로 알림)로만 만든다. 대상 글은 아래 "바꾸는 실패 글" 이 갖는다 |
 | REQ4 | PR2. `LinkPageParts` 가 대표 사진 하나 대신 후보 목록(`og:image`, `og:image:secure_url`, `twitter:image`, JSON-LD `Product.image`)을 차례대로 돌려주고, `LinkImageFetcher.fetchLink` 가 후보마다 지금의 `follow` 와 사진 판정을 거쳐 처음 받아진 사진을 쓴다. 넘기는 때는 스펙 DECISION7 이 갖는다 |
@@ -39,7 +39,7 @@ Hermes 내장 도구의 실패 글도 바꾸지 않는다. Hermes core 를 고�
 
 ### 지침 글
 
-`ToolFailureInstructions.SECTION` 의 뜻이다. 절 본문에는 빈 줄을 두지 않는다. E2E 의 가짜 Hermes 가 지침 제목 뒤 한 문단씩 벗겨 내기 때문이다(`test/e2e/fake-hermes/scenario-fixtures.ts` 의 `MODEL_GUIDE_HEADERS`). 정확한 글은 구현이 정하고 단위 테스트가 아래 뜻의 문장이 든 것을 본다.
+「도구가 실패했을 때」 절(`InstructionCatalog.TOOL_FAILURE`)의 뜻이다. 절 본문에는 빈 줄을 두지 않는다. E2E 의 가짜 Hermes 가 지침 제목 뒤 한 문단씩 벗겨 내기 때문이다(`test/e2e/fake-hermes/scenario-fixtures.ts` 의 `MODEL_GUIDE_HEADERS`). 정확한 글은 구현이 정하고 단위 테스트가 아래 뜻의 문장이 든 것을 본다.
 
 ```text
 # 도구가 실패했을 때
@@ -75,7 +75,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 오류로 끝�
 
 Java 의 `ToolFailureText` 는 글 하나를 감싼 값이고 factory 가 둘이다. `alternative(String failure, String next)` 와 `askUser(String failure)` 다. 생성자는 막는다.
 `McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, `McpRpc.invalidParams` 와 `McpRpc.error` 도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
-실패 결과가 JSON 글인 도구(`McpContentDraftTools`, `McpMediaObservationTools` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
+실패 결과가 JSON 글인 도구(`ContentDraftCalls`, `MediaObservationCalls` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
 판정 글을 상수로 두는 클래스는 상수를 `ToolFailureText` 로 바꾸고 응답에 넣을 때 글을 꺼낸다. 판정 응답의 JSON 모양은 바꾸지 않는다.
 
 Python 의 `next_step.py` 는 `alternative(message, next)` 와 `ask_user(message)` 함수와 두 끝 줄 상수를 갖는다. 각 모듈의 실패 글 상수는 이 함수로 만든다.
@@ -156,7 +156,7 @@ PR2 는 같은 `fetchLink` 를 고치는 「종류를 잘못 적은 사진도 �
 | --- | --- | --- | --- | --- |
 | DECISION1 | 끝 줄을 만드는 자리 | Java 는 `shared.util.ToolFailureText`, Python 은 `fos-ctx/next_step.py`. MCP 결과 함수가 그 값만 받게 해 컴파일로 막는다 | 작성자 | 실패 글이 여러 기능에 흩어져 있어 한 자리에서 꼴을 정해야 빠지는 글이 없다. 문자열 검사만으로는 새 글을 놓친다 |
 | DECISION2 | Control Plane 판정 글의 범위 | 플러그인 호출을 막는 판정 글은 REQ3 대상에 넣는다. 승인한 실행의 복구 안내와 `[승인 대기]` 는 넣지 않는다 | 작성자 | 판정 글은 fos-ctx 가 그대로 모델에게 돌려주는 실패 글이다. 복구 안내는 ADR-092 의 플러그인 어휘이고 스펙 DECISION3 이 그대로 두기로 했다 |
-| DECISION3 | 지침을 둘 자리 | 「승인 카드」 절을 글 그대로 `ApprovalCardInstructions.SECTION` 으로, 새 절을 `ToolFailureInstructions.SECTION` 으로 떼어 「도구 호출」, 「도구가 실패했을 때」, 「승인 카드」 차례로 잇는다 | 작성자 | 스펙 REQ1 이 「도구 호출」 아래를 정했다. 승인 카드 글은 다른 기능이 갖는 뜻이라 섞지 않는다. `ContextAssembler.java` 가 파일 길이 상한(500줄)에 닿아 있어 서비스 개념 목록과 같이 따로 둔다. 모든 범위에 같은 자리라 캐시 앞부분이 그대로 이어진다 |
+| DECISION3 | 지침을 둘 자리 | 「승인 카드」 절과 새 절을 따로 두고 「도구 호출」, 「도구가 실패했을 때」, 「승인 카드」 차례로 잇는다 | 작성자 | 스펙 REQ1 이 「도구 호출」 아래를 정했다. 승인 카드 글은 다른 기능이 갖는 뜻이라 섞지 않는다. 모든 범위에 같은 자리라 캐시 앞부분이 그대로 이어진다 |
 | DECISION4 | 링크 사진 후보에 `og:image:secure_url` 을 넣을지 | 넣는다. `og:image` 바로 뒤 | 작성자 | 지금 `PREVIEW_NAMES` 가 이미 읽는 이름이다. 스펙 REQ4 의 차례(og, twitter, JSON-LD)를 바꾸지 않는다 |
 | DECISION5 | PR2 의 시작 시점 | 머리 바이트 판정 작업이 main 에 들어간 뒤 | 작성자 | 같은 메서드를 고쳐 충돌하고, 후보마다 같은 판정을 써야 한다 |
 | DECISION6 | JSON 실패 결과의 끝 줄 | JSON 에 `next` 칸 하나를 더한다 | 작성자 | 글 끝에 붙이면 JSON 이 깨진다. 칸을 더하는 것은 있던 칸을 바꾸지 않고, 읽는 쪽은 모델뿐이다. 스펙이 막은 것은 프로그램이 읽는 다음 방법 코드이고 이 칸은 사람 말 한 줄이다 |
@@ -167,5 +167,5 @@ PR2 는 같은 `fetchLink` 를 고치는 「종류를 잘못 적은 사진도 �
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION1 | architecture | 새 ADR 은 필요 없다. PR2 가 [ADR-20261120 / link-image-source](../../../adr/ADR-20261120-link-image-source.md) 의 결정 표에서 받는 것 행을 고친다. 보안 경계는 바뀌지 않는다 | `LinkPageParts`, `LinkImageFetcher` |
-| 스펙 DECISION2, DECISION9, DECISION10 | prompt-policy | 필요 없다. 되돌리기 쉬운 지침 글이고 원본이 한 곳이다 | `ToolFailureInstructions.SECTION` |
+| 스펙 DECISION2, DECISION9, DECISION10 | prompt-policy | 필요 없다. 되돌리기 쉬운 지침 글이고 원본이 한 곳이다 | `InstructionCatalog.TOOL_FAILURE` |
 | DECISION1 | code-structure | 필요 없다. 기존 관례(`shared.util` 의 공용 값)를 따른다 | `ToolFailureText`, `next_step.py` |

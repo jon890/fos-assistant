@@ -8,7 +8,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `context` 모듈에 개념 목록 지침 `ServiceConceptsInstructions.SECTION` 을 두고 `ContextAssembler.withResponseInstructions` 가 모든 범위(`CONVERSATION`, `SCHEDULED`, `PROACTIVE`)의 지시문에 넣는다. 대화 turn, 예약 작업, 먼저 살펴보기, 맡긴 실행이 모두 이 메서드를 지난다. 지금의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다 |
+| REQ1 | 개념 목록 지침(`InstructionCatalog.SERVICE_CONCEPTS`, 글은 DB)을 두고 `ContextAssembler.withResponseInstructions` 가 모든 범위(`CONVERSATION`, `SCHEDULED`, `PROACTIVE`)의 지시문에 넣는다. 대화 turn, 예약 작업, 먼저 살펴보기, 맡긴 실행이 모두 이 메서드를 지난다. 지금의 파일 공간 단락(`ArtifactService.FILE_SPACE_RULES`)은 그대로 둔다 |
 | REQ2 | 개념 목록의 모델 단계 줄이 「바꾸지 않고 입력창의 더하기 메뉴를 안내한다」 를 말한다. 모델 단계를 바꾸는 도구는 만들지 않는다 |
 | REQ3 | 개념 목록에서 아직 도구가 없는 개념(예약 작업, 할 일 만들기·끝내기, 기억 지우기)의 줄이 「했다고 말하지 않고 그 화면 링크를 붙인다」 를 말한다. PR2 부터 PR4 가 그 줄을 직접 처리의 말로 바꾼다 |
 | REQ4 | 대화 turn 에는 이미 맡길 수 있는 에이전트 구역(`DelegationTargetsInstructions`)이 `[code] 이름` 을 넣는다. 개념 목록의 에이전트 고르기 줄이 그 code 로 `/new?agent=<code>` 를 만들라고 하고, 구역이 없는 실행은 `agent_list` 로 찾으라고 한다. 두 목록 모두 요청자가 쓸 수 있는 에이전트만 담는다 |
@@ -54,7 +54,7 @@
 
 ### 개념 목록 지침
 
-머리 줄 `# 이 서비스의 기능` 아래에 개념마다 이름, 사용자가 부르는 말, 화면 주소, 할 일을 적는다. 이름과 주소는 첫 줄에 둔다. 갈래가 많은 연결 절차는 그 아래 하위 목록으로 쓴다. 글은 `ServiceConceptsInstructions` 가 갖고, 아래는 PR1 의 뜻이다.
+머리 줄 `# 이 서비스의 기능` 아래에 개념마다 이름, 사용자가 부르는 말, 화면 주소, 할 일을 적는다. 이름과 주소는 첫 줄에 둔다. 갈래가 많은 연결 절차는 그 아래 하위 목록으로 쓴다. 글의 원본은 DB 이고(선언은 `InstructionCatalog.SERVICE_CONCEPTS`), 아래는 PR1 의 뜻이다.
 
 | 개념 | 주소 | PR1 의 할 일 |
 | --- | --- | --- |
@@ -249,7 +249,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
 | REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 그룹 기억의 권한, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
 | REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
-| DECISION18 | 저장소 테스트가 `ServiceConceptsInstructions` 의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
+| DECISION18 | 저장소 테스트가 `instructions/changes/service-concepts/1.md` 의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 
 **평가를 돌리는 때.** 평가는 운영 Control Plane 과 실제 모델을 거친다. 바뀐 지침은 배포한 뒤에야 운영에 있으므로 PR 이 머지되기 전에는 바뀐 지침으로 돌릴 수 없다. 구현자는 실제 provider 와 운영에 닿지 않는다. 그래서 PR 에는 평가 틀과 문항을 넣는다. 머지 전에 코디네이터가 이 브랜치의 문항과 실행기로 지금 운영(바뀌기 전 지침)을 돌려 기준선을 PR 본문에 남기고, 머지·배포 뒤 다시 돌려 기능 완료 증거와 PR 댓글에 남긴다(스펙 DECISION33).
 

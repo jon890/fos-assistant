@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.delegate.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -8,8 +9,7 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
-import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
@@ -18,6 +18,9 @@ import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegatedWork;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.PlanRequest;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.StepsRequest;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkState;
+import com.bifos.assistant.mcp.tool.delegate.application.support.PlannedWorks;
+import com.bifos.assistant.mcp.tool.delegate.application.support.SingleDelegations;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
@@ -49,8 +52,6 @@ import lombok.RequiredArgsConstructor;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpDelegateTools implements VariableTools {
-    public static final String DELEGATE = "agent_delegate";
-    public static final String DELEGATE_STEPS = "agent_delegate_steps";
     /** 계획 카드를 켰을 때 {@code agent_delegate_steps} 의 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
     private static final String STEPS_PLAN_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
 
@@ -68,7 +69,7 @@ public class McpDelegateTools implements VariableTools {
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 실행 하나다. */
-    @McpTool(name = DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
+    @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
     public McpToolResult delegate(McpCaller caller, AgentDelegateArguments arguments) {
         SentTextHandover sent = arguments.handsUserMessage() ? handOver(caller, arguments.agentCode()) : null;
         if (sent != null && !sent.accepted()) {
@@ -85,11 +86,11 @@ public class McpDelegateTools implements VariableTools {
 
 
     /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code work_id} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
-    @McpTool(name = DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
+    @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
     public McpToolResult delegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
         if (arguments.plan()) {
             if (!properties.current().planPreview()) {
-                throw new McpArgumentsRejected();
+                throw arguments.planOff();
             }
             return plans.save(caller, PlanRequest.of(arguments), workKey(keyOf(caller)));
         }
@@ -98,17 +99,17 @@ public class McpDelegateTools implements VariableTools {
 
 
     @Override
-    public ToolVariant variantOf(String tool) {
+    public ToolVariant variantOf(McpToolName tool) {
         DelegationProperties current = properties.current();
         long waitSeconds = current.delegateWaitMax().toSeconds();
         boolean waits = waitSeconds > 0;
         boolean plan = current.planPreview();
         var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
-        if (DELEGATE.equals(tool)) {
-            return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", DELEGATE, TIER,
+        if (tool == McpToolName.AGENT_DELEGATE) {
+            return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), TIER,
                 waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
         }
-        return variant.instructions(files(DELEGATE_STEPS, TIER, waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
+        return variant.instructions(files(tool.wire(), TIER, waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
             .lead(plan ? STEPS_PLAN_LEAD : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
     }
 
@@ -187,6 +188,8 @@ public class McpDelegateTools implements VariableTools {
             case AGENT_UNAVAILABLE, AGENT_DISABLED -> "맡기지 않고 직접 처리하거나 다른 에이전트에 맡긴다";
             case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
             case APPROVED_RUNNING -> "승인한 작업이 끝난 뒤 다시 부른다";
+            case PURCHASE_NOT_REPLACEABLE -> "하던 구매를 바꾸는 것이면 agent_stop 의 subtask_id 로 멈추고, 결과가 STOPPED 나 ALREADY_ENDED 일 때만 work_id 와 replaces 없이 purchase_scope 를 적어 새 일로 맡긴다. "
+                + "APPROVED_RUNNING, PAYMENT_SENT, PAYMENT_DEFERRED 면 새로 맡기지 않고 그 사실을 알린다. 하던 일에 구매를 더하는 것이면 멈추지 않고 새 일로 맡긴다";
             case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
             default -> "고쳐서 다시 부른다";
         };

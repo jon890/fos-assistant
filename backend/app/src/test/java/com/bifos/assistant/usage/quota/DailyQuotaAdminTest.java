@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -82,10 +82,6 @@ class DailyQuotaAdminTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("delete from subagent_usage_job");
-        executions.deleteAll();
-        people.deleteAll();
-        users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));
         member = users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER));
         person = people.save(AllowedPerson.of("member@example.com", "사용자", "member"));

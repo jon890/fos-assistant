@@ -28,8 +28,8 @@ import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.presentation.TaskController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -99,10 +99,9 @@ class TaskRunNowTest extends EventWatchTestSupport {
 
 
     @AfterEach
-    void cleanRuns() throws InterruptedException {
+    void finishRuns() throws InterruptedException {
         answered.countDown();
         awaitIdle();
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 

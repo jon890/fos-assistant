@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.followup.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -29,7 +30,7 @@ public class FollowUpRights {
      */
     private static final Set<String> INTERNAL_TOOLS = Stream.concat(
         McpCaptureJudge.INTERNAL_TOOLS.stream(),
-        Stream.of("mcp__fos_assistant__" + McpFollowUpTools.LIST, "mcp__fos_assistant__" + McpFollowUpTools.DONE)).collect(Collectors.toUnmodifiableSet());
+        Stream.of(McpToolName.FOLLOW_UP_LIST.runName(), McpToolName.FOLLOW_UP_DONE.runName())).collect(Collectors.toUnmodifiableSet());
     private final TurnQuestions turnQuestions;
     private final McpCaptureJudge captureJudge;
     private final AgentExecutionRepository executions;
@@ -62,7 +63,7 @@ public class FollowUpRights {
      *
      * @param userSaid 모델이 사용자가 끝냈다고 한 부분이라며 옮긴 글. 이번 질문에 그대로 있는지만 보고, 무슨 뜻인지는 모델이 판단한다
      */
-    FollowUpRight rightOf(McpCaller caller, @Nullable String userSaid) {
+    public FollowUpRight rightOf(McpCaller caller, @Nullable String userSaid) {
         AgentExecution origin = caller.originExecution();
         if (!conversationRoot(origin)) {
             return FollowUpRight.NOTHING;

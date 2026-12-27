@@ -59,7 +59,7 @@ public class UserBrowserController {
         }
         return browsers.get(user.id())
             .map(this::view)
-            .orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
+            .orElseGet(() -> BrowserView.missing(controlView(user)));
     }
 
 
@@ -72,7 +72,7 @@ public class UserBrowserController {
         CurrentUser user = currentUser.require();
         requireEnabled();
         agentControl.setUser(user, Optional.ofNullable(body).orElse(new AgentControlRequest(null)).required());
-        return browsers.get(user.id()).map(this::view).orElseGet(() -> BrowserView.missing(browsers.idleTimeout(), controlView(user)));
+        return browsers.get(user.id()).map(this::view).orElseGet(() -> BrowserView.missing(controlView(user)));
     }
 
 
@@ -123,7 +123,7 @@ public class UserBrowserController {
 
     private BrowserView view(UserBrowserSnapshot browser) {
         CurrentUser user = currentUser.require();
-        return BrowserView.of(browser, browsers.idleTimeout(), controlView(user), owners.view(user.id()));
+        return BrowserView.of(browser, controlView(user));
     }
 
 

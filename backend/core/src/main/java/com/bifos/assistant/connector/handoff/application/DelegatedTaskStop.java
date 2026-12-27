@@ -135,7 +135,7 @@ public class DelegatedTaskStop implements OpenWorksSource {
     }
 
 
-    /** 카드 열쇠의 종류에 따라 줄 그만두기나 일 그만두기를 부른다. 화면의 두 그만두기 단추와 같은 길이다(설계 DECISION15). */
+    /** 카드 열쇠의 종류에 따라 줄 그만두기나 일 그만두기를 부른다. 화면의 두 그만두기 단추와 같은 길이되, 비서가 글을 보고 멈추는 것이라 보낸 결제의 결과가 정해지지 않은 일은 멈추지 않는다(설계 DECISION15). */
     @Override
     public boolean stop(CurrentUser owner, Long conversationId, String cardKey) {
         if (cardKey == null) {
@@ -147,7 +147,7 @@ public class DelegatedTaskStop implements OpenWorksSource {
             }
             if (cardKey.startsWith(WORK_KEY)) {
                 Long workId = Long.valueOf(cardKey.substring(WORK_KEY.length()));
-                return subtasks.stopWork(owner.id(), conversationId, workId) == SubtaskStopResult.STOPPED;
+                return subtasks.stopWorkByAssistant(owner.id(), conversationId, workId) == SubtaskStopResult.STOPPED;
             }
         } catch (NumberFormatException ex) {
             return false;

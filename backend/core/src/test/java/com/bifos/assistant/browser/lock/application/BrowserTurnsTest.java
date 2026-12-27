@@ -224,6 +224,118 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("카드와 질문을 함께 띄운 뒤 카드의 사람 차지만 끝나면, 3분이 지나도 답할 때까지 자리를 지키고 답하면 그 대화가 이어받는다")
+    void keepsSeatForQuestionAfterCardChargeEnds() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.HOLDING);
+        turns.refresh(USER);
+
+        clock.advance(Duration.ofMinutes(4));
+        turns.refresh(USER);
+
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+        assertThat(turns.request(USER, "turn:3", 10L, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("카드의 사람 차지가 끝난 뒤 지키던 자리는 질문이 닫히면 기다리던 다른 일에 넘긴다")
+    void passesSeatWhenQuestionClosesAfterCardCharge() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.HOLDING);
+        turns.refresh(USER);
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 20L, false);
+        assertThat(turns.usable(USER, "turn:2")).isFalse();
+
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:2")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("카드와 질문을 함께 띄운 뒤 질문만 먼저 닫히면 카드가 끝날 때까지만 자리를 지키고, 카드의 사람 차지가 끝나면 다른 일에 바로 넘긴다")
+    void releasesSeatWhenQuestionClosedBeforeCardCharge() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 20L, false);
+        clock.advance(Duration.ofMinutes(4));
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:2")).as("카드를 사람이 쓰는 동안").isFalse();
+
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.PARKED);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:2")).as("닫힌 질문 때문에 쥐지 않는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("카드의 사람 차지가 끝난 뒤 질문에 답하지 않아도 자리를 끝없이 쥐지 않고, 카드를 띄운 지 30분이 지나면 기다리던 일에 넘긴다")
+    void passesUnansweredSeatAfterCardChargeAtLimit() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.HOLDING);
+        turns.refresh(USER);
+        turns.refresh(USER);
+        clock.advance(Duration.ofMinutes(28));
+        assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
+
+        clock.advance(Duration.ofMinutes(2));
+        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:2")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("카드를 마치고 40분 이어 간 일이 새로 물으면 앞 카드가 아니라 물은 때부터 30분을 세어 자리를 지킨다")
+    void countsNewQuestionFromWhenAskedAfterLongWork() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.ACTIVE);
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:1", 10L, false).granted()).as("카드를 마치고 이어 간다").isTrue();
+        clock.advance(Duration.ofMinutes(40));
+
+        states.put("turn:1", HolderState.HOLDING);
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 20L, false);
+        turns.refresh(USER);
+        Mockito.verify(screens, Mockito.never()).passHeld(anyLong(), any());
+        assertThat(turns.usable(USER, "turn:2")).as("묻자마자").isFalse();
+
+        // 앞에서 기다리던 일은 5분 뒤 포기한다. 상한 직전에 새로 청한 일로 본다
+        clock.advance(Duration.ofMinutes(28));
+        assertThat(turns.request(USER, "turn:3", 30L, false).reason()).as("물은 지 28분 뒤").isEqualTo(BrowserTurnReason.HELD);
+        clock.advance(Duration.ofMinutes(2));
+        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:3")).as("물은 지 30분 뒤").isTrue();
+    }
+
+
+    @Test
     @DisplayName("승인 대기 중인 대화 번호를 돌려주고 5분을 기다린 다른 일은 차례를 포기한다")
     void givesUpAfterFiveMinutesHeld() {
         turns.request(USER, "turn:1", 10L, false);

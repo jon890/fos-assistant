@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.browserguide.domain;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.quality.browserguide.domain.type.BrowserGuideVerdict;
 import java.time.Instant;
@@ -28,11 +29,9 @@ import lombok.NoArgsConstructor;
 public final class BrowserGuideJudge {
 
     /** Control Plane 도구가 Hermes 에서 갖는 이름의 앞머리다. */
-    public static final String TOOL_PREFIX = "mcp__fos_assistant__";
+    public static final String TOOL_PREFIX = McpToolName.RUN_PREFIX;
     /** 중계 도구의 시작 사건 이름이다. 실행 사건의 {@code ExecutionEvent.BRIDGE_TOOL} 과 같다. */
     public static final String BRIDGE_TOOL = "tool_call";
-    /** 공통 요령을 읽는 작업 지식 읽기 도구의 이름이다. */
-    private static final String READ_TOOL = "task_knowledge_read";
 
 
     /**
@@ -83,7 +82,7 @@ public final class BrowserGuideJudge {
 
 
     private static boolean readTool(String name) {
-        return name.equals(TOOL_PREFIX + READ_TOOL) || name.equals(READ_TOOL);
+        return name.equals(McpToolName.TASK_KNOWLEDGE_READ.runName()) || name.equals(McpToolName.TASK_KNOWLEDGE_READ.wire());
     }
 
 

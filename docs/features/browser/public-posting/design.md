@@ -84,7 +84,7 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 | 값 | 두는 곳 | 근거 |
 | --- | --- | --- |
-| 확인한 블로그 글 | 이미 있는 원고 저장의 `draftId` 와 버전 | `McpContentDraftTools`(`backend/core/src/main/java/com/bifos/assistant/mcp/tool/contentdraft/application/McpContentDraftTools.java:38-40`). 쓰기와 읽기는 플러그인 연결 없이 된다. 원고는 30일 뒤 지운다 |
+| 확인한 블로그 글 | 이미 있는 원고 저장의 `draftId` 와 버전 | `McpContentDraftWriteTool`, `McpContentDraftReadTool`(`backend/core/src/main/java/com/bifos/assistant/mcp/tool/contentdraft/application/service/`). 쓰기와 읽기는 플러그인 연결 없이 된다. 원고는 30일 뒤 지운다 |
 | 올릴 블로그, 공개 범위, 확인 전에 있던 같은 제목의 글 주소, 확인 답 | 대화의 답과 사용자의 메시지 | 원고 칸에 없는 값이라 답에 원고 버전과 함께 적는다 |
 | 링크드인의 표와 절마다의 상태 | 작업 폴더의 `runs/linkedin-sync.json` | 스킬 `career-connector`. 승인 상태에 "그만둠" 하나만 더했다 |
 
@@ -94,14 +94,13 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 | 자리 | 지금 | 바꿀 것 |
 | --- | --- | --- |
-| `browser-image/service/agent-tools.ts:68` 의 `PERSON_ACTION` | "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 다음에, 확인이 필요하면 대화로 묻는다고 한다 | 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
-| `backend/core/src/main/resources/browser/write-click-names.txt` | "게시" 는 있고 "발행" 이 없다 | "발행" 을 더한다. `WriteClickNames` 가 읽고, 읽기 전용 범위에만 쓰인다 |
+| `browser/service/tools/agent-tools.ts:68` 의 `PERSON_ACTION` | "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 다음에, 확인이 필요하면 대화로 묻는다고 한다 | 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
 | `playbook/naver-com/PLAYBOOK.md:13` 의 `{#save-draft}` | 발행 단추를 누르지 않는다 | 임시저장만 부탁받은 때의 절로 좁히고 `{#publish}` 를 더한다 |
 | `playbook/naver-com/references/handoff.md:3` | 브라우저를 돌려받고, 발행은 사용자가 직접 한다 | 카드의 "다 했어요" 뒤 이어 가게 하고 발행 문장을 지운다 |
 | `playbook/naver-com/references/flow.md`, `blocks.md` | 임시저장 결과만 다룬다 | 발행 설정과 발행 뒤 확인을 더한다 |
-| `connectors/career/plugin/agent-skills/career-connector/SKILL.md` | 구현했다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 | 없다 |
+| `connectors/career/agent-skills/career-connector/SKILL.md` | 구현했다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 | 없다 |
 
-바꿀 Java 클래스는 없다. `ApprovalCardInstructions` 는 PR #2799 뒤에 글이 달라졌는지만 보고, 위 첫 줄과 어긋날 때만 고친다.
+바꿀 Java 클래스는 없다. 승인 카드 절(`InstructionCatalog.APPROVAL_CARD`)은 PR #2799 뒤에 글이 달라졌는지만 보고, 위 첫 줄과 어긋날 때만 고친다.
 
 공용 작업 지식은 저장소의 사본을 고쳐도 실행에 쓰이지 않는다. 원문을 준비해 [공용 playbook 추가와 수정](../../memory/task-knowledge/README.md#공용-playbook-추가와-수정) 순서로 사용자 승인을 받아 반영한다.
 

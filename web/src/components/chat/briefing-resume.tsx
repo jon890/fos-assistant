@@ -22,6 +22,7 @@ import {
 import type { PendingResult } from "@/lib/pending-messages";
 import { CATALOG_RESUME_KEY } from "@/lib/task-catalog";
 import { ResultTodosProvider } from "./result-todos";
+import { RunWritesProvider } from "./run-writes";
 import { scrollToFlowTodo } from "./todo-entry-focus";
 import type { PendingQueueControl } from "./use-pending-queue";
 import type { MessagePaging } from "./use-message-pages";
@@ -52,7 +53,7 @@ export function useStartedInChat(): StartedInChat {
 
 /**
  * 메시지 목록의 답 줄에 넘기는 값이다. 결과 메시지 아래 할 일 카드(`ResultTodosProvider`), 할 일의 「지금 하기」 뒤 처리, 아침 브리핑의 [이어 하기]
- * (resume-yesterday 설계 「화면(PR2)」), 답 안의 대화 링크가 갈 자리(`AnswerPlaceProvider`)다. 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
+ * (resume-yesterday 설계 「화면(PR2)」), 답 안의 대화 링크가 갈 자리(`AnswerPlaceProvider`), 예약 작업이 한 일의 되돌리기와 다시 읽기(`RunWritesProvider`)다. 메시지 목록의 속성을 늘리지 않으려고 context 로 넘긴다. `resume` 이 없으면 `resume` 속성이 있어도
  * 단추를 그리지 않는다.
  */
 export function AnswerRowContexts({
@@ -61,6 +62,8 @@ export function AnswerRowContexts({
   startedInChat,
   conversationId,
   onOpenPlace,
+  setDraft,
+  retryRunWrites,
   children,
 }: {
   todos: Parameters<typeof ResultTodosProvider>[0]["value"];
@@ -68,6 +71,9 @@ export function AnswerRowContexts({
   startedInChat: StartedInChat;
   conversationId: string | null;
   onOpenPlace(messageId: number): void;
+  /** 이어 쓸 수 없는 대화면 null 이다 */
+  setDraft: Parameters<typeof RunWritesProvider>[0]["setDraft"];
+  retryRunWrites(runId: string): void;
   children: ReactNode;
 }) {
   return (
@@ -78,7 +84,9 @@ export function AnswerRowContexts({
             conversationId={conversationId}
             onOpen={onOpenPlace}
           >
-            {children}
+            <RunWritesProvider setDraft={setDraft} retry={retryRunWrites}>
+              {children}
+            </RunWritesProvider>
           </AnswerPlaceProvider>
         </StartedInChatContext.Provider>
       </BriefingResumeContext.Provider>

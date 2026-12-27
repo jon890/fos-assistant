@@ -2,10 +2,10 @@ package com.bifos.assistant.user.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.notification.infra.repository.PushDeviceRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.user.application.ThemePackService;

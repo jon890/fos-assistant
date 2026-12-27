@@ -29,7 +29,8 @@ public enum ExecutionEventType {
     /**
      * profile 플러그인이 보낸 성공한 모델 왕복 하나다(docs/features/admin/response-time-trends/design.md).
      *
-     * <p>실행 중에 늦게 도착할 수 있어 실시간 사건과 겹치지 않는 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     * <p>실행 중에 늦게 도착할 수 있어 실시간 사건과 겹치지 않는 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리의 사건 목록에는 넣지 않는다.
+     * 실행 트리는 관리자에게만 {@code modelCalls} 로 따로 싣는다.
      */
     MODEL_CALL,
     /** 같은 session 과 턴의 모델 왕복이 끝났다는 표식이다. 그 턴의 고유 응답 수를 함께 적는다. */

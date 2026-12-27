@@ -18,12 +18,14 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -205,6 +207,22 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             .flatMap(subtaskId -> actions.findApprovalIdsOfSubtask(userId, subtaskId).stream())
             .toList();
         return approvals.refusePendingOfTask(userId, approvalIds, true, clock.instant()) < 0;
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockUser(Long userId) {
+        users.findByIdForUpdate(userId);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public SentPayment sentPayment(Collection<Long> subtaskIds) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments == null ? SentPayment.NONE
+            : subtaskIds.stream().map(payments::sentPayment).max(Comparator.naturalOrder()).orElse(SentPayment.NONE);
     }
 
 

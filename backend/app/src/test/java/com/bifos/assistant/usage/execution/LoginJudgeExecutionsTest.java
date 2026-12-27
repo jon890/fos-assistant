@@ -12,7 +12,6 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,12 +34,6 @@ class LoginJudgeExecutionsTest {
 
     @Autowired
     ExecutionEventRepository events;
-
-
-    @BeforeEach
-    void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 
 
     @Test

@@ -1,0 +1,281 @@
+components:
+  schemas:
+    ConnectorToolRisk:
+      type: string
+      enum: [READ, SENSITIVE, WRITE, DESTRUCTIVE, FINANCIAL, PURCHASE]
+    ActionStatusView:
+      type: string
+      enum:
+      - PENDING
+      - EXECUTING
+      - SUCCEEDED
+      - FAILED
+      - UNKNOWN
+      - WAITING
+      - REJECTED
+      - EXPIRED
+    ActionView:
+      type: object
+      required: [actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt, expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, contentDraft, financial, requestedBy, checkout, acknowledgedAt, display, rootExecutionId]
+      properties:
+        actionId:
+          type: string
+          format: uuid
+        connectorId:
+          type: string
+        toolName:
+          type: string
+          nullable: true
+        title:
+          type: string
+        risk:
+          $ref: '#/components/schemas/ConnectorToolRisk'
+        status:
+          $ref: '#/components/schemas/ActionStatusView'
+        argsJson:
+          type: string
+          nullable: true
+        resultText:
+          type: string
+          nullable: true
+        errorCode:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          nullable: true
+          format: date-time
+        grantAllowed:
+          type: boolean
+        hiddenArgs:
+          type: boolean
+        argLabels:
+          type: object
+          additionalProperties:
+            type: string
+        conversationGrantAllowed:
+          type: boolean
+        contentDraft:
+          oneOf:
+          - $ref: '#/components/schemas/ContentDraftActionSummary'
+          - {type: string, nullable: true, enum: [null]}
+        financial:
+          oneOf:
+          - $ref: '#/components/schemas/FinancialActionSummary'
+          - {type: string, nullable: true, enum: [null]}
+        requestedBy:
+          oneOf:
+          - $ref: './agent.yaml#/components/schemas/AgentLabelView'
+          - {type: string, nullable: true, enum: [null]}
+        checkout:
+          $ref: '#/components/schemas/CheckoutActionSummary'
+        acknowledgedAt:
+          type: string
+          nullable: true
+          format: date-time
+        display:
+          $ref: '#/components/schemas/PreparedActionDisplay'
+        rootExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        browserQueue:
+          $ref: '#/components/schemas/ActionBrowserQueueView'
+    BrowserQueueStateView:
+      type: string
+      enum:
+      - QUEUED
+      - GAVE_UP
+      description: QUEUED 는 줄에서 기다리고 차례가 오면 실행한다. GAVE_UP 은 너무 오래 기다려 실행하지 않았고 다시 승인하면 다시 줄에 선다
+    ActionBrowserQueueView:
+      type: object
+      nullable: true
+      description: 승인한 실행이 브라우저 차례를 기다리는 모양이다. 승인 단추의 응답과 승인 줄 목록에 있고 기다리지도 포기하지도 않았으면 null 이다
+      required: [state, ahead]
+      properties:
+        state:
+          $ref: '#/components/schemas/BrowserQueueStateView'
+        ahead:
+          type: integer
+          description: 앞에 선 수. GAVE_UP 이면 0 이다
+    CheckoutActionSummary:
+      type: object
+      nullable: true
+      properties:
+        available:
+          type: boolean
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        store:
+          type: string
+          nullable: true
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        quantity:
+          type: integer
+          nullable: true
+          format: int32
+        itemAmountKrw:
+          type: integer
+          nullable: true
+          format: int64
+        shippingFeeKrw:
+          type: integer
+          nullable: true
+          format: int64
+        expectedTotalKrw:
+          type: integer
+          nullable: true
+          format: int64
+        regionalExtraFee:
+          type: boolean
+          nullable: true
+        url:
+          type: string
+          nullable: true
+    DraftActionStatusView:
+      type: string
+      enum:
+      - PREVIEW_READY
+      - DISPATCHED
+      - SAVING
+      - SUCCEEDED
+      - FAILED
+      - UNKNOWN
+      - STALE
+    ContentDraftActionSummary:
+      type: object
+      required: [snapshotId, draftId, revision, conversationId, status, stage, saveClicked, errorCode, errorReason]
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        draftId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        conversationId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/DraftActionStatusView'
+        stage:
+          type: string
+          nullable: true
+        saveClicked:
+          type: boolean
+        errorCode:
+          type: string
+          nullable: true
+        errorReason:
+          type: string
+          nullable: true
+    FinancialActionSummary:
+      type: object
+      properties:
+        available:
+          type: boolean
+          nullable: true
+        accountSeq:
+          type: string
+          nullable: true
+        operation:
+          type: string
+          nullable: true
+        symbol:
+          type: string
+          nullable: true
+        market:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        side:
+          type: string
+          nullable: true
+        quantity:
+          type: string
+          nullable: true
+        orderAmount:
+          type: string
+          nullable: true
+        price:
+          type: string
+          nullable: true
+        orderType:
+          type: string
+          nullable: true
+        timeInForce:
+          type: string
+          nullable: true
+        orderId:
+          type: string
+          nullable: true
+        normalization:
+          type: array
+          items:
+            $ref: '#/components/schemas/Normalization'
+    Normalization:
+      type: object
+      properties:
+        field:
+          type: string
+          nullable: true
+        before:
+          type: string
+          nullable: true
+        after:
+          type: string
+          nullable: true
+    Notice:
+      type: object
+      properties:
+        tone:
+          type: string
+        text:
+          type: string
+    Option:
+      type: object
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+    PreparedActionDisplay:
+      type: object
+      nullable: true
+      properties:
+        available:
+          type: boolean
+        scope:
+          type: array
+          items:
+            $ref: '#/components/schemas/Row'
+        title:
+          type: string
+          nullable: true
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/Row'
+        notices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notice'
+    Row:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string

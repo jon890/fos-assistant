@@ -14,6 +14,6 @@ Control Plane API 를 저장소 최상위 `contracts/` 의 OpenAPI 스펙으로 
 
 처음 볼 곳은 이렇다.
 
-- 계약: `contracts/control-plane/`, 쓰는 법은 [`contracts/README.md`](../../../../contracts/README.md)
+- 계약: `contracts/control-plane/<영역>/<도메인>.yaml`, 쓰는 법은 [`contracts/README.md`](../../../../contracts/README.md)
 - 변경 조각 검사: `scripts/contracts/changes.ts`
 - 백엔드 대조 테스트: `ContractPathsTest`, `ErrorCodeContractTest`

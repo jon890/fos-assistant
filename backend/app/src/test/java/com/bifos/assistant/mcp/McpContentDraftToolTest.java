@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWriteArguments;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -8,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.testsupport.LogCapture;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.MysqlCase;
@@ -22,21 +22,23 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRevisionRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftReadTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftWriteTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -159,19 +161,19 @@ class McpContentDraftToolTest {
         proxy.start();
         try {
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + proxy.getAddress().getPort() + "/mcp"))
-                .POST(HttpRequest.BodyPublishers.ofString(rpc(McpContentDraftTools.WRITE, args, root, "call_1"))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(rpc(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1"))).build();
             assertThatThrownBy(() -> client.send(request, HttpResponse.BodyHandlers.ofString())).isInstanceOf(IOException.class);
             assertThat(committed.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             proxy.stop(0);
         }
-        var first = data(call(McpContentDraftTools.WRITE, args, root, "call_1"));
+        var first = data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1"));
         var id = first.path("draft").path("draftId").stringValue();
-        assertThat(data(call(McpContentDraftTools.WRITE, args, root, "call_2")).path("draft").path("draftId").stringValue()).isEqualTo(id);
+        assertThat(data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_2")).path("draft").path("draftId").stringValue()).isEqualTo(id);
         var update = json.createObjectNode().put("draftId", id).put("expectedRevision", 1);
         update.set("draft", body("현재"));
-        assertThat(data(call(McpContentDraftTools.WRITE, update, root, "call_3")).path("draft").path("revision").longValue()).isEqualTo(2);
-        var retry = data(call(McpContentDraftTools.WRITE, args, root, "call_4"));
+        assertThat(data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), update, root, "call_3")).path("draft").path("revision").longValue()).isEqualTo(2);
+        var retry = data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_4"));
         assertThat(retry.path("draft").path("title").stringValue()).isEqualTo("현재");
         assertThat(retry.path("draft").path("revision").longValue()).isEqualTo(2);
         assertThat(drafts.count()).isEqualTo(1);
@@ -192,7 +194,7 @@ class McpContentDraftToolTest {
             var pending = List.of(1, 2).stream().map(index -> pool.submit(() -> {
                 ready.countDown();
                 assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
-                return data(call(McpContentDraftTools.WRITE, args, root, "call_1")).path("draft").path("draftId").stringValue();
+                return data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1")).path("draft").path("draftId").stringValue();
             })).toList();
             assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
             start.countDown();
@@ -211,7 +213,7 @@ class McpContentDraftToolTest {
         for (String key : List.of("requestId", "draftId", "expectedRevision", "profile", "conversationId", "userId")) {
             var args = creating();
             args.putNull(key);
-            var response = call(McpContentDraftTools.WRITE, args, root, "call_1");
+            var response = call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1");
             assertThat(McpInvalidParams.is(response)).isTrue();
             assertThat(response.toString()).doesNotContain(MARKER);
         }
@@ -219,7 +221,7 @@ class McpContentDraftToolTest {
             var args = json.createObjectNode().put("draftId", UUID.randomUUID().toString());
             args.set("expectedRevision", revision);
             args.set("draft", body(MARKER));
-            assertThat(McpInvalidParams.is(call(McpContentDraftTools.WRITE, args, root, "call_1"))).isTrue();
+            assertThat(McpInvalidParams.is(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1"))).isTrue();
         }
         assertThat(drafts.count()).isZero();
         assertThat(requests.count()).isZero();
@@ -235,7 +237,7 @@ class McpContentDraftToolTest {
             var update = json.createObjectNode().put("draftId", UUID.randomUUID().toString()).put("expectedRevision", 1);
             update.set("draft", draft);
             for (ObjectNode args : List.of(create, update)) {
-                var response = call(McpContentDraftTools.WRITE, args, root, "call_1");
+                var response = call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1");
                 assertThat(McpInvalidParams.is(response)).as(response.toString()).isTrue();
                 assertThat(response.toString()).doesNotContain(MARKER);
             }
@@ -249,7 +251,7 @@ class McpContentDraftToolTest {
     @DisplayName("완료 origin의 등록 child는 읽고 origin 취소와 현재 agent 철회는 본문과 번호를 차단한다")
     void preservesCompletedChildAndCancellationContract() throws Exception {
         var args = creating();
-        var id = data(call(McpContentDraftTools.WRITE, args, root, "call_1")).path("draft").path("draftId").stringValue();
+        var id = data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, root, "call_1")).path("draft").path("draftId").stringValue();
         var child = "child-" + UUID.randomUUID();
         var registered = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/internal/hermes/session-bindings/subagent"))
             .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
@@ -257,10 +259,10 @@ class McpContentDraftToolTest {
         assertThat(registered.statusCode()).isEqualTo(201);
         jdbc.update("update agent_execution set status='SUCCEEDED' where id=?", origin.id());
         var read = json.createObjectNode().put("draftId", id);
-        assertThat(data(call(McpContentDraftTools.READ, read, child, "call_2")).path("draft").path("draftId").stringValue()).isEqualTo(id);
+        assertThat(data(call(McpToolName.CONTENT_DRAFT_READ.wire(), read, child, "call_2")).path("draft").path("draftId").stringValue()).isEqualTo(id);
         jdbc.update("update agent_execution set status='CANCELLED' where id=?", origin.id());
-        assertContext(call(McpContentDraftTools.READ, read, child, "call_3"));
-        assertContext(call(McpContentDraftTools.WRITE, args, child, "call_4"));
+        assertContext(call(McpToolName.CONTENT_DRAFT_READ.wire(), read, child, "call_3"));
+        assertContext(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), args, child, "call_4"));
         assertThat(drafts.count()).isEqualTo(1);
     }
 
@@ -276,8 +278,10 @@ class McpContentDraftToolTest {
             jdbc.update("update agent set enabled=false where id=?", origin.agentId());
             return result;
         });
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
-        var result = json.valueToTree(tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER))));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var writeTool = new McpContentDraftWriteTool(fake, new ContentDraftInputReader(), calls);
+        var readTool = new McpContentDraftReadTool(fake, calls);
+        var result = json.valueToTree(writeTool.call(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER))));
         assertThat(result.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain(MARKER, "currentRevision");
         assertThat(drafts.count()).isEqualTo(1);
         jdbc.update("update agent set enabled=true where id=?", origin.agentId());
@@ -286,9 +290,9 @@ class McpContentDraftToolTest {
             throw new ContentDraftException(
                 ErrorCode.CONTENT_DRAFT_CONFLICT, 17L);
         });
-        var denied = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
+        var denied = json.valueToTree(readTool.call(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
         assertThat(denied.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("currentRevision", "17");
-        tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER)));
+        writeTool.call(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER)));
         Mockito.verify(fake, Mockito.times(1)).createIdempotent(any(), any(), any(), any());
     }
 
@@ -300,10 +304,11 @@ class McpContentDraftToolTest {
         var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
         var fake = mock(ContentDraftService.class);
         when(fake.read(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var readTool = new McpContentDraftReadTool(fake, calls);
 
-        try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
-            var result = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
+        try (LogCapture logs = LogCapture.of(ContentDraftCalls.class)) {
+            var result = json.valueToTree(readTool.call(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
 
             assertThat(result.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(MARKER);
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
@@ -319,19 +324,19 @@ class McpContentDraftToolTest {
         var repeated = photos(MARKER, "7", "7");
         var create = creating();
         create.set("draft", repeated);
-        assertDuplicate(call(McpContentDraftTools.WRITE, create, root, "call_1"));
+        assertDuplicate(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), create, root, "call_1"));
         assertThat(drafts.count()).isZero();
         assertThat(requests.count()).isZero();
 
-        var id = data(call(McpContentDraftTools.WRITE, creating(), root, "call_2")).path("draft").path("draftId").stringValue();
+        var id = data(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), creating(), root, "call_2")).path("draft").path("draftId").stringValue();
         var update = json.createObjectNode().put("draftId", id).put("expectedRevision", 1);
         update.set("draft", repeated);
-        assertDuplicate(call(McpContentDraftTools.WRITE, update, root, "call_3"));
+        assertDuplicate(call(McpToolName.CONTENT_DRAFT_WRITE.wire(), update, root, "call_3"));
         assertThat(revisions.count()).isEqualTo(1);
 
         // 없는 첨부라 저장되지는 않지만 중복 검사가 아닌 참조 검사에서 멈춘다.
         update.set("draft", photos(MARKER, "7", "8"));
-        var distinct = call(McpContentDraftTools.WRITE, update, root, "call_4");
+        var distinct = call(McpToolName.CONTENT_DRAFT_WRITE.wire(), update, root, "call_4");
         assertThat(distinct.path("result").path("isError").booleanValue()).isTrue();
         assertThat(json.readTree(distinct.path("result").path("content").get(0).path("text").stringValue()).path("code").stringValue())
             .isEqualTo("ATTACHMENT_GONE");
@@ -415,11 +420,12 @@ class McpContentDraftToolTest {
         var fake = mock(ContentDraftService.class);
         when(fake.createIdempotent(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
         when(fake.revise(any(), any(), any(), anyLong(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var writeTool = new McpContentDraftWriteTool(fake, new ContentDraftInputReader(), calls);
         UUID request = UUID.randomUUID();
 
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("retry_exhausted");
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(null, UUID.randomUUID(), 1L, body(MARKER))).toString()).doesNotContain("remaining_attempts", MARKER);
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("retry_exhausted");
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(null, UUID.randomUUID(), 1L, body(MARKER))).toString()).doesNotContain("remaining_attempts", MARKER);
     }
 }

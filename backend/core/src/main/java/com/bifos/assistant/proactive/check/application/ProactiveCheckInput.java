@@ -213,6 +213,10 @@ class ProactiveCheckInput {
         Map<AnnouncedTopic, Announced> findings = new LinkedHashMap<>();
         Map<String, ProactiveCheck> problems = new LinkedHashMap<>();
         for (ProactiveCheck previous : reported) {
+            if (previous.heldForBriefing()) {
+                // 미뤄 두고 아직 어느 브리핑도 받지 않았다. 사용자가 모르는 소식이라 알린 것으로 싣지 않는다
+                continue;
+            }
             CheckReport report = deps.reports().of(previous).orElse(null);
             if (report == null) {
                 continue;

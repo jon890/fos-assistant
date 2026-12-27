@@ -72,6 +72,8 @@ export function describeLastCheck(check: ProactiveCheckLastCheck): string {
       return "지난 보고를 아직 열지 않았어요";
     case "QUIET_HOURS":
       return "조용한 시간이라 건너뛰었어요";
+    case "NOTICE_LIMIT":
+      return "오늘은 충분히 알려 드려서 쉬었어요";
   }
   switch (check.status) {
     case "RUNNING":

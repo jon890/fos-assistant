@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.trace.application;
 
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.trace.application.dto.ModelTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
@@ -7,7 +9,6 @@ import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded
 import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
 import com.bifos.assistant.orchestration.trace.domain.TaskTextArguments;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
@@ -17,7 +18,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
-import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.RunningExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -81,7 +82,7 @@ public class RunTraceIntake {
     private static final String MCP_PREFIX = "mcp__";
 
     /** Control Plane 자신의 MCP 도구가 갖는 등록 이름의 앞부분이다. 플러그인 도구가 아니다. */
-    private static final String CONTROL_PLANE_PREFIX = "mcp__fos_assistant__";
+    private static final String CONTROL_PLANE_PREFIX = McpToolName.RUN_PREFIX;
 
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
@@ -210,7 +211,8 @@ public class RunTraceIntake {
     private void announce(String profileName, ToolTraceRecord record) {
         try {
             events.publishEvent(new PluginCallEnded(
-                profileName, record.rootSessionId(), record.sessionId(), record.toolCallId(), record.failed()));
+                profileName, record.rootSessionId(), record.sessionId(), record.toolCallId(), record.failed(), record.errorType(),
+                record.handedOff()));
         } catch (RuntimeException ex) {
             log.warn("도구 호출의 끝을 알리지 못했다 profile={} reason={}", profileName, ex.getClass().getSimpleName());
         }

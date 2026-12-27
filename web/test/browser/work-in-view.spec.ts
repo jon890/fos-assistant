@@ -6,7 +6,7 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 /**
  * 사람 차례가 된 일 카드가 대화 맨 아래로 옮겨 오고, 원래 자리에 한 줄이 남으며, 진행 중 줄이 최근 동작 세 줄을 보이는지 본다
  * (docs/features/agent/work-in-view/spec.md 의 REQ1, REQ2, REQ3). 카드 목록과 줄 API 는 대역하고 대화와 답은 실제로 저장한다.
- * 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
+ * 휴대폰 폭은 스펙대로 360px 로 줄여 본다. 옮길지와 옮길 자리의 판단은 test/unit/task-card-moved.test.ts 가 본다.
  */
 
 const SHOPPING = {
@@ -54,6 +54,7 @@ async function conversationWithLaterTurns(page: Page) {
   return {
     conversationId,
     delegatedBy: answers[0].executionId as number,
+    lastAnsweredBy: answers[2].executionId as number,
     lastMessageId: messages.at(-1)?.id as number,
     lastQuestion: `일정 알려 줘 ${stamp}`,
   };
@@ -118,11 +119,23 @@ async function routeTasks(
   );
 }
 
-test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있다 @both", async ({
+/** 화면이 앞으로 돌아온 것처럼 알려 바뀐 카드를 곧바로 다시 읽게 한다. 예약한 다시 읽기(1초 뒤)를 기다리지 않는다. */
+async function rereadTasks(page: Page) {
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+}
+
+test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있고, 이미 맨 아래면 옮기지 않는다 @both", async ({
   page,
 }) => {
-  const { conversationId, delegatedBy, lastMessageId, lastQuestion } =
-    await conversationWithLaterTurns(page);
+  const {
+    conversationId,
+    delegatedBy,
+    lastAnsweredBy,
+    lastMessageId,
+    lastQuestion,
+  } = await conversationWithLaterTurns(page);
   const movedAt = new Date().toISOString();
   let cards: unknown[] = [workCard(delegatedBy, "RUNNING")];
   await routeTasks(page, conversationId, () => cards);
@@ -144,6 +157,7 @@ test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로
       movedAfterMessageId: lastMessageId,
     }),
   ];
+  await rereadTasks(page);
   // 카드는 한 곳에만 있고 마지막 메시지 아래로 옮겨 오며, 원래 자리에는 한 줄이 남는다(REQ1, REQ2).
   await expect(movedLine).toHaveCount(1);
   await expect(card).toHaveCount(1);
@@ -184,35 +198,26 @@ test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로
       movedAfterMessageId: lastMessageId,
     }),
   ];
+  await rereadTasks(page);
   await expect(card.getByTestId("task-card-state")).toHaveText("진행 중");
   await expect(movedLine).toHaveCount(1);
   await placedBelow();
-});
 
-test("사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 카드를 옮기지 않는다 @both", async ({
-  page,
-}) => {
-  const created = await page.request.post("/api/chat", {
-    data: { text: `구매 준비 맡겨 줘 ${Date.now()}`, agentCode: "browser" },
-  });
-  const { conversationId } = (await created.json()) as {
-    conversationId: string;
-  };
-  const { messages } = (await (
-    await page.request.get(
-      `/api/chat/conversations/${conversationId}/messages/page`,
-    )
-  ).json()) as { messages: Message[] };
-  const answer = messages.find((message) => message.role === "ASSISTANT")!;
-  await routeTasks(page, conversationId, () => [
-    workCard(answer.executionId as number, "NEEDS_ACTION", {
-      movedAt: new Date().toISOString(),
-      movedAfterMessageId: answer.id,
+  // 사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 옮기지 않는다. 카드는 그 답 아래에 한 장뿐이다.
+  cards = [
+    workCard(lastAnsweredBy, "NEEDS_ACTION", {
+      movedAt,
+      movedAfterMessageId: lastMessageId,
     }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-  await expect(page.getByTestId("task-card")).toHaveCount(1);
-  await expect(page.getByTestId("task-card-moved")).toHaveCount(0);
+  ];
+  await rereadTasks(page);
+  await expect(movedLine).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await expect(card.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(page.locator("[data-moved-card]")).toHaveCount(0);
+  expect((await card.boundingBox())!.y).toBeGreaterThan(
+    (await question.boundingBox())!.y,
+  );
 });
 
 test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄을 보이고, 새 동작이 오면 바꾸며, 끝나면 세 줄을 접는다", async ({
@@ -253,7 +258,7 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
   // 마지막 세 줄만 읽는다.
   expect(asked.every((search) => search === "?last=3")).toBe(true);
 
-  // 조작 수가 바뀌면 다시 읽어 새 동작을 보인다(REQ3).
+  // 조작 수가 바뀌면 다시 읽어 새 동작을 보인다(REQ3). 여기서만 서버가 준 `recheckAt` 의 예약한 다시 읽기를 그대로 기다린다.
   steps = [step("옵션 읽기"), step("가격 비교"), step("장바구니 담기")];
   cards = [workCard(delegatedBy, "RUNNING", {}, { stepCount: 5 })];
   await expect(recent.getByTestId("recent-step")).toHaveText([
@@ -264,6 +269,7 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
 
   // 끝나면 세 줄이 접힌다.
   cards = [workCard(delegatedBy, "SUCCEEDED", {}, { stepCount: 5 })];
+  await rereadTasks(page);
   await expect(recent).toHaveAttribute("data-open", "false");
 });
 
@@ -289,6 +295,7 @@ test("위로 올려 대화 중간을 읽는 동안 위쪽 카드가 맨 아래�
     element.dispatchEvent(new Event("scroll")),
   );
   const before = (await reading.boundingBox())!.y;
+  // 올리자마자 카드가 바뀌면 읽던 자리가 가끔 어긋난다. 사람이 읽는 동안처럼 예약한 다시 읽기(1초 뒤)를 기다린다.
 
   cards = [
     workCard(delegatedBy, "NEEDS_ACTION", {
