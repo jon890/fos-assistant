@@ -312,8 +312,8 @@ class McpWorkWaitTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
         assertThat(result.path("status").asString()).as("실행이 아직 정리 중이라 줄은 돈다").isEqualTo("RUNNING");
-        assertThat(result.path("note").asString()).contains("무엇을 아직 못 했고 왜 묻는지 한 문장", "선택지는 되풀이하지 말고",
-            "카드에서 고르거나 이 대화에 답하면");
+        assertThat(result.path("note").asString()).contains("무엇을 아직 못 했고 왜 묻는지 한 문장",
+            "사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하면 이어 간다", "선택지는 되풀이하지 않는다");
         assertThat(result.path("questions").asString()).contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요)");
         assertThat(result.has("output")).isFalse();
     }
