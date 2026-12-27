@@ -37,7 +37,6 @@ public class AgentAdminController {
             request.apiBaseUrl(),
             request.costMode(),
             request.credentialScope(),
-            request.visibility(),
             request.ownerEmail())));
     }
 
@@ -60,7 +59,6 @@ public class AgentAdminController {
             code,
             new AgentUpdateCommand(
                 request.enabled(),
-                request.visibility(),
                 request.apiBaseUrl(),
                 request.runtime(),
                 admin)));

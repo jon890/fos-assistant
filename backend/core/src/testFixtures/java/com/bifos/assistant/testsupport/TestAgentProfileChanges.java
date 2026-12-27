@@ -18,8 +18,8 @@ public final class TestAgentProfileChanges {
 
     public static AgentProfileChanges passthrough() {
         AgentProfileChanges changes = mock(AgentProfileChanges.class);
-        when(changes.update(anyString(), any(), any())).thenAnswer(invocation -> {
-            Supplier<Agent> update = invocation.getArgument(2);
+        when(changes.update(anyString(), any())).thenAnswer(invocation -> {
+            Supplier<Agent> update = invocation.getArgument(1);
             return update.get();
         });
         return changes;

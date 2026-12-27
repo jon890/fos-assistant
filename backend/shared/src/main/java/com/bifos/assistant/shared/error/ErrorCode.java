@@ -59,16 +59,12 @@ public enum ErrorCode {
     /** 화면이 읽은 판이 지금 판이 아니다. 그 사이에 다른 수정이 있었다(ADR-057). */
     MEMORY_REVISION_CONFLICT(HttpStatus.CONFLICT),
     AGENT_DISABLED(HttpStatus.CONFLICT),
-    /** 다른 요청이 같은 에이전트 설정을 바꾸고 있어 잠금 대기 시간이 지났다. 주인을 바꾸는 동안 시작하려는 그 에이전트의 실행도 이것으로 거절한다. */
+    /** 다른 요청이 같은 에이전트 설정을 바꾸고 있어 잠금 대기 시간이 지났다. */
     AGENT_BUSY(HttpStatus.CONFLICT),
     /** 기본 비서는 지울 수 없다(docs/features/agent/agent-team/spec.md 의 DECISION24). */
     PRIMARY_AGENT_PROTECTED(HttpStatus.CONFLICT),
     /** 기본 비서의 연결은 서버가 붙이고, 화면에서 붙이거나 떼지 않는다(docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」). */
     PRIMARY_AGENT_NO_CONNECTIONS(HttpStatus.CONFLICT),
-    /** 셸이나 파일, 다른 사람의 대화에 닿는 toolset은 그룹 에이전트에 둘 수 없다. */
-    AGENT_TOOLS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
-    /** 연결은 비공개 에이전트에만 붙인다. 남이 주인의 계정으로 외부 서비스를 쓰지 못하게 한다(ADR-20261204 / connector-binding). */
-    AGENT_CONNECTIONS_REQUIRE_PRIVATE(HttpStatus.CONFLICT),
     /**
      * 연결이 붙은 에이전트는 주인을 바꾸지 못한다. 남의 값이 든 profile 이 새 주인에게 넘어가고, 새 주인은 남의 연결이라 떼지도
      * 못한다. 지금 주인이 먼저 뗀다(ADR-20261204 / connector-binding).
@@ -82,7 +78,7 @@ public enum ErrorCode {
      */
     AGENT_SKILL_REQUESTS_SECRETS(HttpStatus.CONFLICT),
     /**
-     * 에이전트의 런타임을 Hermes 가 아닌 것으로 두지 못한다. 관리자 자신이나 평가 전용 사용자가 주인인 비공개 에이전트가 아니거나, 그
+     * 에이전트의 런타임을 Hermes 가 아닌 것으로 두지 못한다. 관리자 자신이나 평가 전용 사용자가 주인인 에이전트가 아니거나, 그
      * 런타임이 서버 설정에서 꺼져 있다(docs/features/platform/runtime-abstraction/spec.md DECISION14, DECISION18). 값은 바뀌지 않았다.
      */
     AGENT_RUNTIME_NOT_ALLOWED(HttpStatus.CONFLICT),

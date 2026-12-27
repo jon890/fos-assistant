@@ -26,7 +26,6 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -323,7 +322,6 @@ class ChatServiceTest {
                 "http://agent-runtime.test/p/" + profileName,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 user.id())));
         }
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -873,7 +871,6 @@ class ChatServiceTest {
             "http://agent-runtime.test/p/dad-shop",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             dad.id()));
         shopping.changeIntroduction(AgentIntroduction.of("쇼핑 담당", "쇼핑 일을 맡아요", null, null));
         agents.save(shopping);

@@ -1,16 +1,16 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.ServiceVersion;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceChecks;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -19,10 +19,10 @@ import java.util.function.Predicate;
  * 메모리의 브라우저 서비스다. 브라우저마다 준비 확인의 답을 테스트가 정하고, 넘긴 열쇠와 지운 열쇠, 탭 정리와 준비 확인 호출을 적는다.
  * 서명과 전송은 {@code browser.service} 의 테스트가 본다.
  */
-public final class FakeBrowserService implements BrowserServiceLink {
+public final class FakeBrowserService implements BrowserServiceChecks, BrowserServiceKeys {
 
     private volatile Function<BrowserRef, ServiceState> states;
-    private volatile BiConsumer<Long, BrowserRef> onTrim = (browserId, browser) -> {
+    private volatile Consumer<BrowserRef> onTrim = browser -> {
     };
     private volatile Consumer<String> onHand = containerId -> {
     };
@@ -73,20 +73,20 @@ public final class FakeBrowserService implements BrowserServiceLink {
     }
 
 
-    public FakeBrowserService onTrim(BiConsumer<Long, BrowserRef> hook) {
+    public FakeBrowserService onTrim(Consumer<BrowserRef> hook) {
         this.onTrim = hook;
         return this;
     }
 
 
-    /** 열쇠를 넘길 때 그 컨테이너 번호로 부른다. 켜기 전에 넘기는지 볼 때 쓴다. */
+    /** 열쇠를 만들 때 그 컨테이너 번호로 부른다. 켜기 전에 넘기는지 볼 때 쓴다. */
     public FakeBrowserService onHand(Consumer<String> hook) {
         this.onHand = hook;
         return this;
     }
 
 
-    /** 서비스 동작을 쓰는 쪽을 정한다. 운영의 지금 목록은 자동만 쓴다. */
+    /** 정한 답을 주고 부른 횟수를 셀 쪽을 정한다. 여기 없는 쪽에는 늘 준비됐다고 답한다. 켤 때의 확인은 늘 정한 답을 준다. */
     public FakeBrowserService using(Set<BrowserUse> uses) {
         this.using = uses;
         return this;
@@ -112,7 +112,7 @@ public final class FakeBrowserService implements BrowserServiceLink {
     }
 
 
-    /** 열쇠 파일을 지운 프로필 키다. */
+    /** 열쇠 파일을 지운 프로필 키다. 이 대역을 쓰는 프로필 저장소가 적는다. */
     public List<String> dropped() {
         return dropped;
     }
@@ -130,29 +130,21 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public void handKey(String profileKey, BrowserRef browser) {
+    public byte[] key(BrowserRef browser) {
         if (handFailure != null) {
             throw handFailure;
         }
         handed.add(browser.value());
         onHand.accept(browser.value());
-    }
-
-
-    @Override
-    public void dropKey(String profileKey) {
-        dropped.add(profileKey);
-    }
-
-
-    @Override
-    public boolean uses(BrowserUse use) {
-        return using.contains(use);
+        return new byte[32];
     }
 
 
     @Override
     public ServiceState state(BrowserRef browser, BrowserUse use, boolean awaitRestart) {
+        if (use != BrowserUse.STARTUP && !using.contains(use)) {
+            return ServiceState.READY;
+        }
         stateCalls.incrementAndGet();
         return states.apply(browser);
     }
@@ -192,14 +184,14 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public void trim(Long browserId, BrowserRef browser) {
+    public void trim(BrowserRef browser) {
         trimmed.add(browser.value());
-        onTrim.accept(browserId, browser);
+        onTrim.accept(browser);
     }
 
 
     @Override
-    public boolean keysPersist() {
+    public boolean persistent() {
         return persistent;
     }
 }

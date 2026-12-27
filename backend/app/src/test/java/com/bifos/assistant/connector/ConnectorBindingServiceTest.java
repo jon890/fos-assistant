@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -73,12 +72,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
@@ -250,7 +243,7 @@ class ConnectorBindingServiceTest {
     void bindInstallsOnceAndLeavesRestartPending() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
 
         AgentConnectionView bound = service.bind(owner, agent.code(), DEMO);
 
@@ -279,7 +272,7 @@ class ConnectorBindingServiceTest {
     void bindWithReloadPendingSchedulesApplyInsteadOfRestart() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
 
@@ -305,7 +298,7 @@ class ConnectorBindingServiceTest {
     void checkBeforeApplyDueDoesNotReinstall() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -330,7 +323,7 @@ class ConnectorBindingServiceTest {
     void applyDueMakesBindingReadyAfterDue() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -359,7 +352,7 @@ class ConnectorBindingServiceTest {
     void applyDueTriesOnceWhenProbeFails() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -385,7 +378,7 @@ class ConnectorBindingServiceTest {
     void applyDueReschedulesWhenReinstallIsPendingAgain() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -409,7 +402,7 @@ class ConnectorBindingServiceTest {
     void applyDueSkipsBindingWaitingForRestart() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
         clearInvocations(connector);
@@ -429,7 +422,7 @@ class ConnectorBindingServiceTest {
     void applyDueClearsScheduleOfDeletedAgentsBinding() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -454,7 +447,7 @@ class ConnectorBindingServiceTest {
     void applyDueClearsScheduleWhenCatalogFails() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -481,8 +474,8 @@ class ConnectorBindingServiceTest {
         CurrentUser admin = user(UserRole.ADMIN, 2L);
         ConnectorConnection firstConnection = connect(first, DEMO, VALUES);
         ConnectorConnection secondConnection = connect(second, DEMO, VALUES);
-        Agent firstAgent = agent(first, AgentVisibility.PRIVATE);
-        Agent secondAgent = agent(second, AgentVisibility.PRIVATE);
+        Agent firstAgent = agent(first);
+        Agent secondAgent = agent(second);
         String firstOwner = "u" + first.id();
         String secondOwner = "u" + second.id();
 
@@ -511,22 +504,18 @@ class ConnectorBindingServiceTest {
 
 
     @Test
-    @DisplayName("남의 비공개 에이전트는 AGENT_NOT_FOUND, 읽을 수 있는 남의 에이전트와 관리자는 FORBIDDEN 이다")
+    @DisplayName("남의 에이전트는 AGENT_NOT_FOUND, 관리자는 FORBIDDEN 이라 붙이지도 떼지도 읽지도 못한다")
     void onlyOwnerManagesConnectionsOfAgent() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser other = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(other, DEMO, VALUES);
         connect(admin, DEMO, VALUES);
-        Agent privateAgent = agent(owner, AgentVisibility.PRIVATE);
-        Agent groupAgent = agent(owner, AgentVisibility.GROUP);
+        Agent privateAgent = agent(owner);
 
         assertCode(() -> service.bind(other, privateAgent.code(), DEMO), ErrorCode.AGENT_NOT_FOUND);
         assertCode(() -> service.unbind(other, privateAgent.code(), DEMO), ErrorCode.AGENT_NOT_FOUND);
         assertCode(() -> service.listForAgent(other, privateAgent.code()), ErrorCode.AGENT_NOT_FOUND);
-        assertCode(() -> service.bind(other, groupAgent.code(), DEMO), ErrorCode.FORBIDDEN);
-        assertCode(() -> service.unbind(other, groupAgent.code(), DEMO), ErrorCode.FORBIDDEN);
-        assertCode(() -> service.listForAgent(other, groupAgent.code()), ErrorCode.FORBIDDEN);
         assertCode(() -> service.bind(admin, privateAgent.code(), DEMO), ErrorCode.FORBIDDEN);
         assertCode(() -> service.unbind(admin, privateAgent.code(), DEMO), ErrorCode.FORBIDDEN);
         assertCode(() -> service.listForAgent(admin, privateAgent.code()), ErrorCode.FORBIDDEN);
@@ -538,14 +527,12 @@ class ConnectorBindingServiceTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트, 옛 커넥터 에이전트, 연결되지 않은 연결은 각자의 오류 코드로 붙지 않는다")
-    void refusesGroupAgentAndUnconnectedConnection() {
+    @DisplayName("연결하지 않았거나 해제한 연결은 CONNECTOR_NOT_CONNECTED 로 붙지 않는다")
+    void refusesUnconnectedConnection() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent groupAgent = agent(owner, AgentVisibility.GROUP);
-        Agent ordinary = agent(owner, AgentVisibility.PRIVATE);
+        Agent ordinary = agent(owner);
 
-        assertCode(() -> service.bind(owner, groupAgent.code(), DEMO), ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE);
         assertCode(() -> service.bind(owner, ordinary.code(), PLAIN), ErrorCode.CONNECTOR_NOT_CONNECTED);
         connectionService.disconnect(owner, DEMO);
         assertCode(() -> service.bind(owner, ordinary.code(), DEMO), ErrorCode.CONNECTOR_NOT_CONNECTED);
@@ -562,56 +549,9 @@ class ConnectorBindingServiceTest {
         ConnectorConnection legacyConnection = ConnectorConnection.pending(owner.id(), DEMO, Instant.now());
         legacyConnection.ready(Instant.now());
         connections.save(legacyConnection);
-        Agent ordinary = agent(owner, AgentVisibility.PRIVATE);
+        Agent ordinary = agent(owner);
 
         assertCode(() -> service.bind(owner, ordinary.code(), DEMO), ErrorCode.CONNECTOR_NOT_CONNECTED);
-    }
-
-
-    /**
-     * 공개 범위 변경이 에이전트 행 잠금을 쥔 동안 붙이기는 기다리고, 그 변경이 커밋한 그룹 공개를 보고 거절된다.
-     *
-     * <p>공개 범위 변경이 그룹에 공개해도 되는지 도구 목록을 읽는 자리에서 멈춘다. 그때 그 변경은 이미 에이전트 행을 잠갔다.
-     */
-    @Test
-    @DisplayName("공개 범위 변경이 에이전트 행을 잠근 동안 붙이기는 기다렸다가 커밋된 그룹 공개를 보고 거절된다")
-    void bindWaitsForVisibilityChangeAndSeesCommittedGroup() throws Exception {
-        CurrentUser owner = user(UserRole.MEMBER, 1L);
-        connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        CountDownLatch locked = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        when(toolsets.readEnabled(anyString(), anyString())).thenAnswer(invocation -> {
-            locked.countDown();
-            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
-            return List.of("web");
-        });
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        try {
-            Future<Agent> changing = pool.submit(() -> lifecycle.changeVisibility(owner, agent.code(), AgentVisibility.GROUP));
-            assertThat(locked.await(10, TimeUnit.SECONDS))
-                .as("공개 범위 변경이 잠금을 쥐었다")
-                .isTrue();
-            Future<AgentConnectionView> binding = pool.submit(() -> service.bind(owner, agent.code(), DEMO));
-            Thread.sleep(300);
-            assertThat(binding.isDone()).as("붙이기가 에이전트 행 잠금을 기다린다").isFalse();
-
-            release.countDown();
-
-            assertThat(changing.get(10, TimeUnit.SECONDS).visibility()).isEqualTo(AgentVisibility.GROUP);
-            assertThatThrownBy(() -> binding.get(10, TimeUnit.SECONDS))
-                .isInstanceOf(ExecutionException.class)
-                .cause()
-                .isInstanceOfSatisfying(
-                    ApiException.class,
-                    ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE));
-            assertThat(bindings.count()).isZero();
-            verify(connector, never())
-                .bindConnector(anyString(), anyString(), anyString(), anyString());
-        } finally {
-            release.countDown();
-            pool.shutdownNow();
-        }
     }
 
 
@@ -620,7 +560,7 @@ class ConnectorBindingServiceTest {
     void dashboardConflictAndProfileRefusalLeaveNoRow() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
 
         doThrow(new ConnectorInstallConflict())
             .when(connector)
@@ -641,7 +581,7 @@ class ConnectorBindingServiceTest {
     void dashboardSandboxRefusalLeavesNoRow() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         doThrow(new ConnectorSandboxUnavailable())
             .when(connector)
             .bindConnector(anyString(), anyString(), anyString(), anyString());
@@ -657,8 +597,8 @@ class ConnectorBindingServiceTest {
     void singleBindingRefusesSecondAgentButNotTheSameAgent() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, SINGLE, VALUES);
-        Agent first = agent(owner, AgentVisibility.PRIVATE);
-        Agent second = agent(owner, AgentVisibility.PRIVATE);
+        Agent first = agent(owner);
+        Agent second = agent(owner);
         service.bind(owner, first.code(), SINGLE);
 
         assertCode(() -> service.bind(owner, second.code(), SINGLE), ErrorCode.CONNECTOR_SINGLE_BINDING);
@@ -683,8 +623,8 @@ class ConnectorBindingServiceTest {
     void singleBindingAllowsSecondAgentAfterUnbind() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, SINGLE, VALUES);
-        Agent first = agent(owner, AgentVisibility.PRIVATE);
-        Agent second = agent(owner, AgentVisibility.PRIVATE);
+        Agent first = agent(owner);
+        Agent second = agent(owner);
         service.bind(owner, first.code(), SINGLE);
 
         service.unbind(owner, first.code(), SINGLE);
@@ -705,8 +645,8 @@ class ConnectorBindingServiceTest {
     void connectorWithoutSingleBindingAttachesToTwoAgents() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, DEMO, VALUES);
-        Agent first = agent(owner, AgentVisibility.PRIVATE);
-        Agent second = agent(owner, AgentVisibility.PRIVATE);
+        Agent first = agent(owner);
+        Agent second = agent(owner);
 
         service.bind(owner, first.code(), DEMO);
         service.bind(owner, second.code(), DEMO);
@@ -724,7 +664,7 @@ class ConnectorBindingServiceTest {
     void otherBindFailureLeavesPendingRow() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         doThrow(new IllegalStateException())
             .when(connector)
             .bindConnector(anyString(), anyString(), anyString(), anyString());
@@ -742,7 +682,7 @@ class ConnectorBindingServiceTest {
     void refusesWhenConnectorSkillNameIsTaken() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, SKILLED, Map.of());
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(skills.list(agent.hermesProfile())).thenReturn(List.of(new HermesSkill("demo-guide", "올린 스킬", true)));
 
         assertCode(() -> service.bind(owner, agent.code(), SKILLED), ErrorCode.SKILL_NAME_TAKEN);
@@ -760,7 +700,7 @@ class ConnectorBindingServiceTest {
     @DisplayName("칸이 없는 커넥터는 빈 값으로 연결되고 그 보관 파일로 붙는다")
     void connectorWithoutFieldsConnectsWithEmptyValuesAndBinds() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
 
         ConnectorConnection connection = connect(owner, PLAIN, Map.of());
 
@@ -776,7 +716,7 @@ class ConnectorBindingServiceTest {
     @DisplayName("사용자 브라우저를 쓰는 커넥터는 연결 등록과 붙이기에 중계 주소를 싣지 않는다")
     void browserConnectorOmitsAddress() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
 
         ConnectorConnection connection = connect(owner, BROWSER, Map.of());
         service.bind(owner, agent.code(), BROWSER);
@@ -800,7 +740,7 @@ class ConnectorBindingServiceTest {
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         CurrentUser owner = user(UserRole.MEMBER, 1L);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         ConnectorConnection connection = connect(owner, BROWSER, Map.of());
         service.bind(owner, agent.code(), BROWSER);
 
@@ -822,7 +762,7 @@ class ConnectorBindingServiceTest {
     void marksRemovedConnectorAndStillUnbinds() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         assertThat(service.listForAgent(owner, agent.code()).connections())
             .extracting(AgentConnectionView::removed).containsExactly(false);
@@ -844,14 +784,13 @@ class ConnectorBindingServiceTest {
 
 
     @Test
-    @DisplayName("에이전트의 연결 목록은 해제하지 않은 내 연결마다 붙었는지를 주고 붙일 수 없는 까닭을 함께 준다")
-    void listsConnectionsOfAgentWithBlockedReason() {
+    @DisplayName("에이전트의 연결 목록은 해제하지 않은 내 연결마다 붙었는지를 주고 붙일 수 있으면 까닭이 없다")
+    void listsConnectionsOfAgent() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         connect(owner, PLAIN, Map.of());
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), PLAIN);
-        Agent groupAgent = agent(owner, AgentVisibility.GROUP);
 
         AgentConnectionsView listed = service.listForAgent(owner, agent.code());
 
@@ -859,8 +798,6 @@ class ConnectorBindingServiceTest {
         assertThat(listed.connections())
             .extracting(AgentConnectionView::connectorId, AgentConnectionView::title, AgentConnectionView::bound)
             .containsExactly(tuple(DEMO, "검사용 메모", false), tuple(PLAIN, "칸 없는 서버", true));
-        assertThat(service.listForAgent(owner, groupAgent.code()).blockedReason())
-            .isEqualTo(AgentConnectionsView.AGENT_NOT_PRIVATE);
     }
 
 
@@ -869,8 +806,8 @@ class ConnectorBindingServiceTest {
     void unbindRemovesRowAndRejectsOnlyThatAgentsPendingActions() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        Agent other = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
+        Agent other = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         service.bind(owner, other.code(), DEMO);
         UUID mine = action(owner, agent, "PENDING");
@@ -894,7 +831,7 @@ class ConnectorBindingServiceTest {
     void unbindFailureKeepsBindingActionsAndRecords() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         UUID pending = action(owner, agent, "PENDING");
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("boom"));
@@ -915,8 +852,8 @@ class ConnectorBindingServiceTest {
     void listsConnectionMissingFromCatalogWithBindingState() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, SKILLED, Map.of());
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        Agent unbound = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
+        Agent unbound = agent(owner);
         service.bind(owner, agent.code(), SKILLED);
         when(connector.readCatalog()).thenReturn(List.of());
 
@@ -932,7 +869,7 @@ class ConnectorBindingServiceTest {
     void unbindRefusesWhileExecuting() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         action(owner, agent, "EXECUTING");
 
@@ -949,7 +886,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         // 재시작한 뒤에는 설치를 다시 보내도 바뀐 것이 없다.
@@ -974,7 +911,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET restart_required_since = ?", Timestamp.from(LONG_AGO));
         Instant shown = shownTo(admin);
@@ -998,7 +935,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         service.bind(owner, agent.code(), DEMO);
@@ -1015,7 +952,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -1040,7 +977,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
@@ -1068,7 +1005,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
 
@@ -1087,7 +1024,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
@@ -1118,7 +1055,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
@@ -1141,7 +1078,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
@@ -1162,7 +1099,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
@@ -1185,7 +1122,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
@@ -1205,7 +1142,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser outsider = user(UserRole.ADMIN, 2L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
 
         assertCode(() -> service.confirmApplied(owner, agent.code(), DEMO, null), ErrorCode.FORBIDDEN);
@@ -1226,7 +1163,6 @@ class ConnectorBindingServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             null));
 
         assertCode(() -> service.confirmApplied(administrator, code, DEMO, null), ErrorCode.AGENT_NOT_FOUND);
@@ -1238,8 +1174,8 @@ class ConnectorBindingServiceTest {
     void disconnectResumesAfterFailingOnSecondBinding() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         ConnectorConnection connection = connect(owner, DEMO, VALUES);
-        Agent first = agent(owner, AgentVisibility.PRIVATE);
-        Agent second = agent(owner, AgentVisibility.PRIVATE);
+        Agent first = agent(owner);
+        Agent second = agent(owner);
         service.bind(owner, first.code(), DEMO);
         service.bind(owner, second.code(), DEMO);
         List<String> unbound = new ArrayList<>();
@@ -1320,7 +1256,7 @@ class ConnectorBindingServiceTest {
     }
 
 
-    private Agent agent(CurrentUser owner, AgentVisibility visibility) {
+    private Agent agent(CurrentUser owner) {
         String code = "bind-" + UUID.randomUUID().toString().substring(0, 13);
         return agents.save(Agent.of(
             code,
@@ -1329,7 +1265,6 @@ class ConnectorBindingServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             owner.id()));
     }
 

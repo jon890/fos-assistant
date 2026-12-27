@@ -5,7 +5,6 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -127,48 +126,35 @@ class UserPurgerTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트는 정리 대상을 뺀 켜진 관리자 가운데 번호가 가장 작은 사람에게 넘기고 비공개 에이전트는 지운 것으로 적는다")
-    void transfersGroupAgentsToSmallestEnabledAdmin() {
-        Member disabledAdmin = member("disabled-admin", UserRole.ADMIN);
-        people.save(disable(disabledAdmin.person()));
+    @DisplayName("정리 대상이 주인인 에이전트를 모두 지운 것으로 적고 다른 사람의 에이전트는 남긴다")
+    void deletesEveryAgentOfTarget() {
         Member target = member("target-admin", UserRole.ADMIN);
         Member admin = member("admin", UserRole.ADMIN);
-        member("later-admin", UserRole.ADMIN);
         schedule(target, NOW.minus(Duration.ofDays(31)));
-        Agent shared = agent(target, AgentVisibility.GROUP, false);
-        Agent own = agent(target, AgentVisibility.PRIVATE, false);
+        Agent first = agent(target, false);
+        Agent second = agent(target, false);
+        Agent others = agent(admin, false);
 
         assertThat(purger.purgeDue(NOW)).isEqualTo(1);
 
-        Agent transferred = agents.findById(shared.id()).orElseThrow();
-        assertThat(transferred.ownerUserId()).isEqualTo(admin.user().id());
-        assertThat(transferred.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(transferred.isDeleted()).isFalse();
-        assertThat(agents.findById(own.id()).orElseThrow().isDeleted()).isTrue();
+        assertThat(agents.findById(first.id()).orElseThrow().isDeleted()).isTrue();
+        assertThat(agents.findById(second.id()).orElseThrow().isDeleted()).isTrue();
+        Agent kept = agents.findById(others.id()).orElseThrow();
+        assertThat(kept.isDeleted()).isFalse();
+        assertThat(kept.ownerUserId()).isEqualTo(admin.user().id());
     }
 
 
     @Test
-    @DisplayName("넘겨받을 켜진 관리자가 없으면 아무것도 지우지 않고 미루며, 관리자를 켜면 간격이 지난 뒤 끝낸다")
-    void defersWithoutAdminAndFinishesAfterAdminIsEnabled() {
+    @DisplayName("켜진 관리자가 없어도 미루지 않고 정리를 끝낸다")
+    void finishesWithoutAdmin() {
         Member target = member("lonely", UserRole.MEMBER);
         schedule(target, NOW.minus(Duration.ofDays(31)));
-        Agent shared = agent(target, AgentVisibility.GROUP, false);
-        long root = vault(target, null);
-        dataKey(target);
+        Agent own = agent(target, false);
 
-        assertThat(purger.purgeDue(NOW)).isZero();
+        assertThat(purger.purgeDue(NOW)).isEqualTo(1);
 
-        assertThat(artifacts.findById(root)).as("넘기기 전에는 아무것도 지우지 않는다").isPresent();
-        assertThat(keys(target)).isEqualTo(1);
-        assertThat(users.findById(target.user().id())).isPresent();
-
-        Member admin = member("new-admin", UserRole.ADMIN);
-        assertThat(purger.purgeDue(NOW.plusSeconds(30))).as("기다리는 간격 안에는 다시 보지 않는다").isZero();
-        assertThat(purger.purgeDue(NOW.plusSeconds(61))).isEqualTo(1);
-
-        assertThat(agents.findById(shared.id()).orElseThrow().ownerUserId()).isEqualTo(admin.user().id());
-        assertThat(artifacts.findById(root)).isEmpty();
+        assertThat(agents.findById(own.id()).orElseThrow().isDeleted()).isTrue();
         assertThat(users.findById(target.user().id())).isEmpty();
     }
 
@@ -201,7 +187,7 @@ class UserPurgerTest {
     void keepsKeyWhenMiddleStepFailsAndFinishesOnRetry() {
         Member target = member("flaky", UserRole.MEMBER);
         schedule(target, NOW.minus(Duration.ofDays(31)));
-        Agent own = agent(target, AgentVisibility.PRIVATE, true);
+        Agent own = agent(target, true);
         long root = vault(target, null);
         dataKey(target);
         doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down")).when(dashboard).deleteProfile(own.hermesProfile());
@@ -257,7 +243,7 @@ class UserPurgerTest {
     void waitsForConversationPurgeBeforeDeletingKey() {
         Member target = member("talker", UserRole.MEMBER);
         schedule(target, NOW.minus(Duration.ofDays(31)));
-        Agent own = agent(target, AgentVisibility.PRIVATE, false);
+        Agent own = agent(target, false);
         Conversation conversation = conversations.saveAndFlush(Conversation.startedBy(target.user().id(), "대화", own.id(), NOW));
         dataKey(target);
 
@@ -301,10 +287,10 @@ class UserPurgerTest {
     }
 
 
-    private Agent agent(Member owner, AgentVisibility visibility, boolean managed) {
+    private Agent agent(Member owner, boolean managed) {
         String code = "upurge-" + UUID.randomUUID().toString().substring(0, 8);
         Agent agent = Agent.of(code, "정리할 사용자의 에이전트", code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, visibility, owner.user().id());
+            CredentialScope.SHARED_HOUSEHOLD, owner.user().id());
         if (managed) {
             agent.markManagedProfile();
         }

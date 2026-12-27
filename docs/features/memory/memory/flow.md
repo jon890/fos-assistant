@@ -186,7 +186,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - 빠진 항목 수는 실행의 `context_omitted_items` 에 남기고 `/memory` 목록의 그 항목에 표시를 단다. 대화 화면에는 끼우지 않는다. 목록의 표시는 `assembleForOwner` 가 collection 을 거르지 않고 조립한 결과로 정한다
 - 공통 답변 지침과 Memory 를 합친 글자 수와 지문을 실행의 `context_chars` 와 `instructions_hash` 에 남긴다. 대화 실행의 공통 지침에는 「최신 정보와 출처」 절이 함께 든다([`answer-quality.md`](../../chat/answer-quality/README.md)). turn 전용 지시와 오늘 날짜 줄은 뺀다. Memory 가 없어도 공통 지침의 길이와 지문이 남으므로 Memory 주입 여부는 지문만으로 판단하지 않는다
 - 본문이나 요약, `retrieval` 을 고치면 고치기 전의 값을 `memory_revision` 에 남기고 버전 번호를 올린다. 지울 때도 마지막 값을 남긴다
-- Memory 목록은 에이전트가 남긴 줄에 남긴 에이전트를 함께 낸다. 이름은 요청자가 그 에이전트를 읽을 수 있을 때만 싣고, 지운 에이전트는 `sourceAgentDeleted` 만 낸다. 볼 수 없는 비공개 에이전트의 이름이 목록으로 새지 않게 하려는 것이다. 판정은 `MemorySources` 가 갖는다
+- Memory 목록은 에이전트가 남긴 줄에 남긴 에이전트를 함께 낸다. 이름은 요청자가 그 에이전트를 읽을 수 있을 때만 싣고, 지운 에이전트는 `sourceAgentDeleted` 만 낸다. 볼 수 없는 에이전트의 이름이 목록으로 새지 않게 하려는 것이다. 판정은 `MemorySources` 가 갖는다
 - 기존 개인 지식에서 들인 항목의 출처 칸(`source_type=brain`, `source_ref`, `source_date`)은 출처 기록으로 보존한다
 
 **제목과 본문**은 모두 `memory` 와 `memory_revision` 에 주인 데이터 key 의 암호문으로 저장한다([ADR-20261103 / memory-encryption](../../../../backend/docs/adr/ADR-20261103-memory-encryption.md)). 엔티티의 `title()`, `content()` 가 처음 부를 때 푼다(`MemoryTexts`).
@@ -272,7 +272,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | `USER` | 주인. 실행을 요청한 사람이 주인일 때만 읽는다 |
 
 - 영역은 그룹의 collection 목록 전부(신원과 개인 지식 포함)에, 목록에서 빠졌어도 요청자가 읽을 수 있는 기억이 있는 collection 을 더한 것이다. 판정은 `MemoryService.accessOf` 하나이고 조립, 기억 도구, 하루 정리가 함께 쓴다
-- 에이전트의 종류, 주인, 공개 범위로 나누지 않는다. 그룹에 공개한 다른 사람의 에이전트를 써도 요청한 사람 자신의 기억을 읽는다
+- 에이전트의 종류로 나누지 않는다. 어느 에이전트를 써도 요청한 사람 자신의 기억을 읽는다
 - 찾지 못한 에이전트와 에이전트가 없는 실행은 아무것도 받지 않는다
 - 작업 지식(`task-knowledge`)은 이 목록에 들지 않는다. 전용 도구로만 읽는다
 - 조립한 기억 글 맨 앞에 그 실행이 받는 영역 목록(`# 받는 기억 영역`, 줄마다 `- key: 이름`)을 둔다. 그룹이 고칠 수 있는 기억 절과 따로 두고 기억 예산에 세지 않는다

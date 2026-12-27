@@ -15,11 +15,8 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
-import com.bifos.assistant.admin.agent.application.dto.AgentUpdateCommand;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
-import com.bifos.assistant.agent.application.dto.ManagedAgent;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -28,15 +25,12 @@ import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.PersonalModelsChanged;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
-import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.hermes.application.dto.ModelProviderCredentialWrite;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
-import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
@@ -156,7 +150,8 @@ class ProviderCredentialReflectorTest {
     private Long owner;
     private Agent first;
     private Agent second;
-    private Agent shared;
+    /** 주인 없이 남은 옛 에이전트다. */
+    private Agent ownerless;
     private Agent someoneElses;
 
 
@@ -169,10 +164,10 @@ class ProviderCredentialReflectorTest {
             modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
         owner = user();
         Long other = user();
-        first = agent(owner, AgentVisibility.PRIVATE);
-        second = agent(owner, AgentVisibility.PRIVATE);
-        shared = agent(owner, AgentVisibility.GROUP);
-        someoneElses = agent(other, AgentVisibility.PRIVATE);
+        first = agent(owner);
+        second = agent(owner);
+        ownerless = agent(null);
+        someoneElses = agent(other);
     }
 
 
@@ -185,8 +180,8 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("넣은 토큰은 주인의 비공개 에이전트에만 원문으로 쓰이고, 공개 에이전트와 다른 사용자의 에이전트에는 지우기만 간다")
-    void writesOnlyToOwnersPrivateAgents(CapturedOutput output) {
+    @DisplayName("넣은 토큰은 주인의 에이전트에만 원문으로 쓰이고, 주인 없는 에이전트와 다른 사용자의 에이전트에는 지우기만 간다")
+    void writesOnlyToOwnersAgents(CapturedOutput output) {
         saveToken(owner);
 
         reflector.reconcileAll();
@@ -194,8 +189,8 @@ class ProviderCredentialReflectorTest {
         String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
         verify(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision);
         verify(profiles).putCredential(second.hermesProfile(), PROVIDER, TOKEN, revision);
-        verify(profiles, never()).putCredential(shared.hermesProfile(), PROVIDER, TOKEN, revision);
-        verify(profiles).deleteCredential(shared.hermesProfile(), PROVIDER);
+        verify(profiles, never()).putCredential(ownerless.hermesProfile(), PROVIDER, TOKEN, revision);
+        verify(profiles).deleteCredential(ownerless.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
         assertThat(output.getAll()).doesNotContain(TOKEN.substring(13));
@@ -259,57 +254,25 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("사용자와 관리자 경로 모두 도는 실행이 있으면 공개 전환을 거절한다")
-    void rejectsAccessChangesWhileRunning() {
-        saveToken(owner);
-        execution(first, ExecutionStatus.RUNNING);
-        AgentUpdateCommand publish = new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null);
-
-        for (Runnable change : List.<Runnable>of(
-            () -> lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP),
-            () -> administration.update(first.code(), publish))) {
-            assertThatThrownBy(change::run)
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.AGENT_BUSY));
-        }
-        verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
-        assertThat(agents.findById(first.id()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("공개 전환과 수동 등록 에이전트 삭제는 사본을 트랜잭션 밖에서 먼저 지운다")
-    void clearsCopiesBeforeAccessChangesAndUnmanagedDeletion() {
-        saveToken(owner);
-        for (Agent original : List.of(first, second, someoneElses)) {
-            doAnswer(call -> {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-                Agent current = agents.findById(original.id()).orElseThrow();
-                assertThat(current.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-                assertThat(current.ownerUserId()).isEqualTo(original.ownerUserId());
-                assertThat(current.isDeleted()).isFalse();
-                return null;
-            }).when(profiles).deleteCredential(original.hermesProfile(), PROVIDER);
-        }
+    @DisplayName("수동 등록 에이전트 삭제는 사본을 트랜잭션 밖에서 먼저 지운다")
+    void clearsCopiesBeforeUnmanagedDeletion() {
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            assertThat(agents.findById(someoneElses.id()).orElseThrow().isDeleted()).isFalse();
+            return null;
+        }).when(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         saveToken(someoneElses.ownerUserId());
 
-        Agent published = lifecycle.changeVisibility(userOf(owner), first.code(), AgentVisibility.GROUP);
-        ManagedAgent publishedByAdmin = administration.update(
-            second.code(), new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
         lifecycle.delete(userOf(someoneElses.ownerUserId()), someoneElses.code());
 
-        assertThat(published.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(publishedByAdmin.visibility()).isEqualTo(AgentVisibility.GROUP.name());
         assertThat(agents.findById(someoneElses.id()).orElseThrow().isDeleted()).isTrue();
-        verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
-        verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
     }
 
 
     @Test
-    @DisplayName("새 비공개 에이전트는 커밋을 마친 행과 지금 토큰으로 사본을 만든다")
-    void writesCredentialAfterPrivateCreationCommits() throws InterruptedException {
+    @DisplayName("새 에이전트는 커밋을 마친 행과 지금 토큰으로 사본을 만든다")
+    void writesCredentialAfterCreationCommits() throws InterruptedException {
         saveToken(owner);
         String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
         doAnswer(call -> {
@@ -318,7 +281,7 @@ class ProviderCredentialReflectorTest {
             return WRITTEN;
         }).when(profiles).putCredential(anyString(), anyString(), anyString(), anyString());
 
-        Agent created = lifecycle.create(userOf(owner), "개인 구독 비서", AgentVisibility.PRIVATE);
+        Agent created = lifecycle.create(userOf(owner), "개인 구독 비서");
         agentIds.add(0, created.id());
         ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
 
@@ -327,58 +290,9 @@ class ProviderCredentialReflectorTest {
     }
 
 
-    @Test
-    @DisplayName("비공개일 때 읽어 둔 에이전트라도 시작 전에 공개됐으면 잠금 안에서 읽은 자격으로 공용 실행 줄을 시작한다")
-    void checksCurrentVisibilityInsideTheExecutionStartLock() {
-        saveToken(owner);
-        CurrentUser user = userOf(owner);
-        ResolvedModelTier personal = new ResolvedModelTier(
-            ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
-        ResolvedModelTier sharedModel = new ResolvedModelTier(ModelChoice.defaults(), null);
-        // 요청이 비공개일 때 에이전트를 읽었고, 실행을 시작하기 전에 공개됐다.
-        lifecycle.changeVisibility(user, first.code(), AgentVisibility.GROUP);
-
-        var started = modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> {
-            if (agent.visibility() == AgentVisibility.GROUP) {
-                return sharedModel;
-            }
-            return personal;
-        }, (agent, model, scope) -> {
-            assertThat(agent.visibility()).isEqualTo(AgentVisibility.GROUP);
-            assertThat(model).isEqualTo(sharedModel);
-            return execution(agent, ExecutionStatus.RUNNING);
-        });
-
-        assertThat(started.model()).isEqualTo(sharedModel);
-        verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
-    }
-
-
     private CurrentUser userOf(Long id) {
         AppUser user = users.findById(id).orElseThrow();
         return new CurrentUser(id, user.email(), "구독", 1L, UserRole.MEMBER);
-    }
-
-
-    @Test
-    @DisplayName("개인 구독 실행 줄이 먼저 생기면 이어 들어온 공개 전환은 토큰을 지우지 않고 거절한다")
-    void refusesPublicationAfterPersonalExecutionStarts() {
-        saveToken(owner);
-        CurrentUser user = userOf(owner);
-        ResolvedModelTier personal = new ResolvedModelTier(
-            ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
-
-        var started = modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> personal, (agent, model, scope) -> {
-            AgentExecution running = execution(agent, ExecutionStatus.RUNNING);
-            assertThatThrownBy(() -> lifecycle.changeVisibility(user, agent.code(), AgentVisibility.GROUP))
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.AGENT_BUSY));
-            return running;
-        });
-
-        assertThat(started.execution().status()).isEqualTo(ExecutionStatus.RUNNING);
-        verify(profiles, never()).deleteCredential(first.hermesProfile(), PROVIDER);
-        assertThat(agents.findById(first.id()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
     }
 
 
@@ -465,7 +379,7 @@ class ProviderCredentialReflectorTest {
         reflector.reconcileAll();
 
         verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
-        verify(profiles).deleteCredential(shared.hermesProfile(), PROVIDER);
+        verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
         verify(profiles, never()).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
         assertThat(store.read(owner).find(PROVIDER)).isEmpty();
@@ -521,7 +435,6 @@ class ProviderCredentialReflectorTest {
 
         verify(profiles).deleteCredential(first.hermesProfile(), PROVIDER);
         verify(profiles).deleteCredential(second.hermesProfile(), PROVIDER);
-        verify(profiles).deleteCredential(shared.hermesProfile(), PROVIDER);
         assertThat(store.read(owner).isEmpty()).isTrue();
     }
 
@@ -531,10 +444,10 @@ class ProviderCredentialReflectorTest {
     void writesDifferentAgentsTogetherUpToTheLimit() throws Exception {
         Long other = someoneElses.ownerUserId();
         for (int added = 0; added < 2; added++) {
-            agent(owner, AgentVisibility.PRIVATE);
+            agent(owner);
         }
         for (int added = 0; added < 3; added++) {
-            agent(other, AgentVisibility.PRIVATE);
+            agent(other);
         }
         saveToken(owner);
         saveToken(other);
@@ -562,7 +475,7 @@ class ProviderCredentialReflectorTest {
         theirs.join();
 
         assertThat(most).hasValue(4);
-        assertThat(written).hasSize(8).doesNotHaveDuplicates().doesNotContain(shared.hermesProfile());
+        assertThat(written).hasSize(8).doesNotHaveDuplicates().doesNotContain(ownerless.hermesProfile());
     }
 
 
@@ -602,7 +515,7 @@ class ProviderCredentialReflectorTest {
         store.markRemoving(owner, PROVIDER);
         reflector.reflectOwner(owner);
 
-        assertThat(seen).containsExactly(CredentialState.REMOVING, CredentialState.REMOVING, CredentialState.REMOVING);
+        assertThat(seen).containsExactly(CredentialState.REMOVING, CredentialState.REMOVING);
         assertThat(store.read(owner).find(PROVIDER)).isEmpty();
     }
 
@@ -747,10 +660,10 @@ class ProviderCredentialReflectorTest {
     }
 
 
-    private Agent agent(Long ownerId, AgentVisibility visibility) {
+    private Agent agent(Long ownerId) {
         String code = "sub-" + UUID.randomUUID().toString().substring(0, 8);
         Agent saved = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, visibility, ownerId));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerId));
         agentIds.add(0, saved.id());
         return saved;
     }

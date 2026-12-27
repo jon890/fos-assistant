@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.application.AgentPurger;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -168,7 +167,6 @@ class AgentPurgerTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
         if (managed) {
             agent.markManagedProfile();
