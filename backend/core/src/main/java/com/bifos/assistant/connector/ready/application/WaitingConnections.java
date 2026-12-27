@@ -105,7 +105,10 @@ class WaitingConnections implements WaitingConnectionsSource, ConnectionResumes 
         if (!resume) {
             return ConnectionResumeStatus.WILL_NOT_RESUME;
         }
-        return possible ? ConnectionResumeStatus.WILL_RESUME : ConnectionResumeStatus.PREPARATION_FAILED;
+        if (!possible) {
+            return ConnectionResumeStatus.PREPARATION_FAILED;
+        }
+        return state == ConnectorReadiness.UNVERIFIED ? ConnectionResumeStatus.WILL_RESUME_AFTER_CHECK : ConnectionResumeStatus.WILL_RESUME;
     }
 
 
@@ -137,7 +140,7 @@ class WaitingConnections implements WaitingConnectionsSource, ConnectionResumes 
     }
 
 
-    /** 아직 쓸 수 없지만 서버가 기다리면 쓸 수 있게 될 수 있는가. {@link ReadyContinuations} 가 기다림을 남겨 두는 상태와 같다. */
+    /** 아직 쓸 수 없지만 준비가 끝나거나 사용자가 다시 확인하면 쓸 수 있게 될 수 있는가. {@link ReadyContinuations} 가 기다림을 남겨 두는 상태와 같다. */
     private static boolean preparing(ConnectorReadiness readiness) {
         return switch (readiness) {
             case PREPARING, UNATTACHED, UNVERIFIED -> true;

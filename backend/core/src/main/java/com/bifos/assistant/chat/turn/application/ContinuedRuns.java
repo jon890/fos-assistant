@@ -66,14 +66,20 @@ public class ContinuedRuns {
 
 
     /**
-     * 그 시각 뒤에 비서가 받은 글이 있고, 사용자가 마지막으로 쓴 글이 답이 끝난 뒤에야 중지로 판단된 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
+     * 그 시각 뒤에 새 차례를 연 글이 있고, 사용자가 마지막으로 쓴 글이 답이 끝난 뒤에야 중지로 판단된 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
      * 모른다.
      */
     @Transactional(readOnly = true)
     public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
         List<ChatMessage> said = typed.since(userId, conversationId, since);
         return !said.isEmpty() && said.getLast().steerState() == SteerState.ALREADY_DONE
-            && said.stream().anyMatch(message -> message.steerState() == null || !message.steerState().unsent());
+            && said.stream().anyMatch(ContinuedRuns::openedTurn);
+    }
+
+
+    /** 새 차례를 연 글인가. 돌던 답에 끼운 글과 비서에게 가지 않은 글은 아니다. 끼우지 못해 다음 차례로 넘긴 글은 그 차례를 연 글이다. */
+    private static boolean openedTurn(ChatMessage message) {
+        return message.steerState() == null || message.steerState() == SteerState.CARRIED_OVER || message.steerState() == SteerState.RESENT;
     }
 
 

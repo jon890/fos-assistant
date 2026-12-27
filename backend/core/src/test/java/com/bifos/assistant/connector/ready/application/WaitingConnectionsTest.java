@@ -110,6 +110,20 @@ class WaitingConnectionsTest {
 
 
     @Test
+    @DisplayName("연결 확인이 실패한 서비스는 다시 기다리되, 사용자가 다시 확인해야 한다는 상태로 답한다")
+    void unverifiedNeedsCheck() {
+        ConnectorAction card = card();
+        tell(card);
+        ready(ConnectorReadiness.UNVERIFIED);
+
+        assertThat(waiting.decide(9L, "gmail", true)).isEqualTo(ConnectionResumeStatus.WILL_RESUME_AFTER_CHECK);
+        waiting.finished(9L, true);
+
+        verify(handoffs).waitAgain(card);
+    }
+
+
+    @Test
     @DisplayName("답하는 사이에 준비가 실패했으면 실패로 답하고 다시 기다리지 않는다. 준비가 끝났으면 그 답 뒤에 이어 가게 받는다")
     void stateChangedWhileAnswering() {
         ConnectorAction card = card();

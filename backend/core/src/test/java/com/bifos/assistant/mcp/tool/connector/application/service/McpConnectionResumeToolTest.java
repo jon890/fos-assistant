@@ -31,6 +31,7 @@ class McpConnectionResumeToolTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "WILL_RESUME,will_resume,false,다시 말해 달라고 하지 않는다",
+        "WILL_RESUME_AFTER_CHECK,will_resume_after_check,false,외부 서비스 연결에서 다시 확인",
         "WILL_NOT_RESUME,will_not_resume,false,이어 가지 않는다",
         "PREPARATION_FAILED,preparation_failed,true,외부 서비스 연결에서 다시 확인",
         "NOT_WAITING,not_waiting,true,저절로 이어 가지 않는다"})

@@ -137,6 +137,13 @@ class ContinuedRunsTest {
         when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(asked, stop), List.of(asked, stop, again), List.of(asked), List.of(stop), List.of());
 
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isTrue();
+        ChatMessage steered = said(44L, ROOM, CLOSED.plusSeconds(1), "서울로");
+        when(steered.steerState()).thenReturn(SteerState.DELIVERED);
+        ChatMessage carried = said(45L, ROOM, CLOSED.plusSeconds(1), "그대로 이어서 해 줘");
+        when(carried.steerState()).thenReturn(SteerState.CARRIED_OVER);
+        when(typed.since(DAD, ROOM, CLOSED.plusMillis(1))).thenReturn(List.of(steered, stop), List.of(carried, stop));
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED.plusMillis(1))).as("카드를 닫을 때 돌던 답에 끼운 글과 그 답의 중지다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED.plusMillis(1))).as("끼우지 못해 다음 차례를 연 글이다").isTrue();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("뒤에 다시 쓴 글이 있다").isFalse();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("중지 글이 없다").isFalse();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드를 닫은 뒤 비서가 받은 글이 없다. 닫을 때 돌던 다른 답의 중지다").isFalse();
