@@ -165,7 +165,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * <p>{@code account} 는 계좌 도구가 받는 사람이 시작한 대화의 답에만 넣는다. 맡긴 실행과 예약 실행은 {@code common} 만 받는다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 2),
+        new InstructionId("memory", 3),
         "기억",
         Set.of("common", "account"),
         Set.of(),
@@ -208,7 +208,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 1),
+        new InstructionId("next-step-habit", 2),
         "이어서 할 일",
         Set.of(),
         Set.of(),
@@ -326,6 +326,33 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of());
 
+    /**
+     * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
+     * 그런 에이전트나 단계가 있을 때만 쓴다. 모델 단계를 고르는 기준은 맡기는 도구의 설명이 갖는다. {@code login} 자리는 구매와 로그인 문장이라 아직 코드가 채운다.
+     */
+    public static final InstructionDeclaration DELEGATION_TARGETS = new InstructionDeclaration(
+        new InstructionId("delegation-targets", 1),
+        "맡길 수 있는 에이전트",
+        Set.of("rules", "detached", "preparing", "tiers", "truncated"),
+        Set.of("login", "tiers", "own"),
+        Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중"));
+
+    /** 사람이 보낸 대화 turn 에 넣는 「단계가 붙은 부탁」 절이다. {@code head} 는 비서의 제안에서 시작한 글의 첫 줄이다. */
+    public static final InstructionDeclaration TASK_STEPS = new InstructionDeclaration(
+        new InstructionId("task-steps", 1),
+        "단계가 붙은 부탁",
+        Set.of("rules"),
+        Set.of("head"),
+        Set.of("이렇게 해 줘"));
+
+    /** 대화 실행에 넣는 「일을 나눠 맡기기」 절이다. {@code purchase} 자리는 구매 문장이라 아직 코드가 채운다. */
+    public static final InstructionDeclaration PLAN_PREVIEW = new InstructionDeclaration(
+        new InstructionId("plan-preview", 1),
+        "일을 나눠 맡기기",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -342,6 +369,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
-            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS), ToolInstructions.all().stream()).toList());
+            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
     }
 }

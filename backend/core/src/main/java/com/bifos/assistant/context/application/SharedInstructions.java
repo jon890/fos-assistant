@@ -64,7 +64,7 @@ public class SharedInstructions {
     public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
-        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, accountGuide, set), set.sourceRef());
+        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, accountGuide, set), set);
     }
 
 

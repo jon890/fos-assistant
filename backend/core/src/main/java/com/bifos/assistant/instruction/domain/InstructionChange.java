@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * 코드와 함께 바뀌는 글의 변경 파일 하나다. 앞 모양 번호의 지금 글에 바꿀 짝을 적용해 새 모양 번호의 글을 만든다. 꼴은 {@code instructions/README.md} 가 갖는다.
  *
- * @param document 변경 파일의 머리와 본문. 새 지시문이면 그 글이다
+ * @param document 변경 파일의 머리와 본문. 새 지시문이면 그 글이다. 새 지시문이 아니면 머리의 보호 문장은 지금 글에 이미 있는 문장에 더할 것이다
  * @param creates 앞 모양 번호가 없는 새 지시문인가
  */
 public record InstructionChange(InstructionDocument document, boolean creates) {
@@ -67,7 +67,9 @@ public record InstructionChange(InstructionDocument document, boolean creates) {
      * <p>보호 문장의 짝은 코드 리뷰를 거친 것이라 확인된 것으로 보고, 머리의 보호 문장과 지키는 것도 함께 바꾼다. 그 짝 없이 이번 변경이 보호 문장을 없애면 거절한다. 앞 글에 이미
      * 없던 보호 문장은 관리자가 확인하고 뺀 것이라 막지 않는다.
      *
-     * @throws IllegalArgumentException "앞" 문장이 꼭 한 번 나오지 않거나 짝의 모양이 틀렸을 때. 메시지에는 몇 번째 짝인지만 적는다
+     * <p>변경 파일의 머리에 {@code guards} 가 있으면 새 글의 보호 문장에 더한다. 그때는 짝이 없어도 된다.
+     *
+     * @throws IllegalArgumentException "앞" 문장이 꼭 한 번 나오지 않거나, 더할 보호 문장이 새 글에 없거나, 짝의 모양이 틀렸을 때. 메시지에는 몇 번째인지만 적는다
      */
     public InstructionDocument apply(InstructionDocument previous, int previousRevision) {
         String body = previous.body();
@@ -89,9 +91,24 @@ public record InstructionChange(InstructionDocument document, boolean creates) {
                 throw new IllegalArgumentException("변경 파일이 guard 로 적지 않은 보호 문장을 바꾼다");
             }
         }
+        addGuards(guards, body);
         Made made = new Made(previous.id().contract() + "@r" + previousRevision, previous.bodyHash(), hash());
         InstructionDocument changed = new InstructionDocument(id(), made, guards, previous.acceptedGuards(), previous.others(), "").withBody(body);
         return document.lead().map(changed::withLead).orElse(changed);
+    }
+
+
+    /** 머리에 적은 보호 문장을 더한다. 이미 보호하는 문장이면 지금 것을 그대로 둔다. */
+    private void addGuards(List<InstructionGuard> guards, String body) {
+        for (int i = 0; i < document.guards().size(); i++) {
+            InstructionGuard added = document.guards().get(i);
+            if (!InstructionGuard.isIn(added.text(), body)) {
+                throw new IllegalArgumentException("변경 파일이 더할 " + (i + 1) + "번째 보호 문장이 지금 글에 없다");
+            }
+            if (guards.stream().noneMatch(guard -> guard.text().equals(added.text()))) {
+                guards.add(added);
+            }
+        }
     }
 
 
@@ -113,7 +130,8 @@ public record InstructionChange(InstructionDocument document, boolean creates) {
             pairs.add(new Pair(matcher.group(2), matcher.group(3) == null ? "" : matcher.group(3), matcher.group(1)));
             end = matcher.end();
         }
-        if (pairs.isEmpty() || end != text.length()) {
+        boolean onlyGuards = text.isEmpty() && !document.guards().isEmpty();
+        if (pairs.isEmpty() && !onlyGuards || end != text.length()) {
             throw new IllegalArgumentException("변경 파일의 짝을 읽지 못했다");
         }
         return pairs;

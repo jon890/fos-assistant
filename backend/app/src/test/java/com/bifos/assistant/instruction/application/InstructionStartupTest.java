@@ -415,7 +415,7 @@ class InstructionStartupTest {
 
         InstructionTestSupport.clear(jdbc);
         InstructionDeclaration now = InstructionCatalog.MEMORY;
-        InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(1), now.title(), Set.of(), now.slots(),
+        InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
             now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked").contains(name)).collect(Collectors.toSet()));
         Image previous = realImage(replaced(now, first));
         previous.start();
