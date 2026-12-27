@@ -34,7 +34,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | 실행 공간 주인 키 | `Agent.sandboxOwner()` | 그룹 공개면 에이전트 키(PR2) |
 | 사람이 없는 실행의 시작과 도구 | `ProactiveCheckReadiness`, `ProactiveCheck`, `EventToolGuard`, `AgentDelegationService` | 쓰기 허용 설정 삭제, 위임과 되묻기, 셸 계열(PR3) |
 | 플러그인 호출 판정 | `ToolPolicyDecision`, `ConnectorPolicyService` | 돈만 승인(PR4), 작업 기록 쓰기(PR5) |
-| 화면 조작 | `BrowserPageActs`, `McpBrowserTabTools`, `browser-image/service/page-read.ts` | 카드 없는 쓰기와 결제, 주문 넘기기(PR4). 쓰기 단계 기록(PR5) |
+| 화면 조작 | `BrowserPageActs`, `McpBrowserTabTools`, `browser/service/page/page-read.ts` | 카드 없는 쓰기와 결제, 주문 넘기기(PR4). 쓰기 단계 기록(PR5) |
 | 작업 기록 | 새 최상위 패키지 `worklog` | 저장, 봉인, 조회, 원문 지우기(PR5) |
 | 비밀값 꺼내기 | `SavedLogins`, `ConnectorCredentials` | 꺼내기 전에 작업 기록을 쓴다(PR5) |
 | 셸 명령 원문 전달 | fos-ctx `tool_guard.py` | 셸 계열 호출의 인자를 판정 질의에 함께 보낸다(PR5) |
@@ -92,7 +92,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 - 자리는 새 테이블이 아니라 `notification` 줄의 `deliver_after` 컬럼 하나다(사용자 결정 2026-12-06). 알림과 수명이 같아 새 테이블이 필요 없다. 이 컬럼이 차 있는 줄은 목록, 읽지 않은 수, 모두 읽음, SSE 사건, 웹 푸시, 기본 대화의 알림 줄 어디에도 나오지 않는다. 웹 푸시와 알림 줄이 모두 알림 저장의 커밋 뒤 사건(`NotificationCreated`)에서 나오므로, 미룬 줄은 그 사건을 내지 않는 것으로 둘을 함께 막는다.
 - `NotificationReleaser` 가 1분마다 `deliver_after` 가 지난 줄을 한 줄씩 새 트랜잭션에서 잠그고 컬럼을 비운 뒤 보통 알림과 같은 사건을 낸다. 서버가 꺼져 있던 동안 지난 줄도 다음 주기에 나간다. 낸 줄은 컬럼이 비어 두 번 나가지 않는다.
 - 알림에 셸 횟수와 실행 기록 링크를 단다. 알림의 갈 곳에 `EXECUTION` 종류를 더하고, 실행 기록 화면이 이미 루트 실행 번호로 주소를 만들고 요청자의 것만 열어 공개 식별자 없이 `target_execution_id` 컬럼에 번호를 둔다(`deliver_after` 와 같은 마이그레이션). 셸 사용 알림과, 셸을 쓴 사건 알림(본문에 횟수 줄), 매일 깨우기 보고(`CheckReport` 의 `shellCalls`, `executionId` 와 답의 마지막 줄)가 이 칸을 쓴다.
-- 밤에 미룬 사건 알림은 바인딩 상태의 `deferred` 에 셸 횟수의 합과 셸을 쓴 마지막 실행의 루트 번호를 함께 두고, 아침 한 건에 합친 횟수를 쓰고 그 실행 기록으로 간다. 셸을 쓴 실행이 여럿이면 링크는 마지막 것 하나다.
+- 조용한 시간의 사건 결과는 알림 없이 다음 아침 브리핑이 받는다([먼저 알리는 횟수와 때](../../proactive/proactive/flow.md#먼저-알리는-횟수와-때)). 밤사이 묶음 알림은 없다.
 - 사용자가 만든 예약 작업도 끝날 때 실행 트리의 셸, 파일, 코드 실행 호출을 센다. 완료나 실패 알림이 생기면 횟수를 붙이고 실행 기록으로 연결한다. 보고가 기본 대화에 남으면 답에도 횟수와 실행 기록 링크를 붙인다. 보고나 실패 알림이 없으면 조용한 시간이 끝난 뒤 셸 사용 알림 한 건을 낸다.
 - 예약 작업보다 늦게 끝난 위임 결과를 전할 때도 원래 예약 작업의 루트 실행을 찾아 그때까지의 셸 호출 수를 보고에 붙인다.
 - 단추로 연 먼저 살펴보기는 사람이 지켜보는 실행이라 셸 사용 알림을 내지 않는다.
@@ -137,7 +137,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 **화면 조작.** 이 PR 이 화면 조작의 카드를 없애고 넘기기 범위를 바꾼다(스펙 "범위" 의 순서 줄). [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr7-화면-조작과-작업-기록) 의 PR7 은 이 PR 뒤에 머지되어 플러그인 결제 화면 판정을 더한다.
 
 - 쓰기 단계와 화면 묶음 조작 도구가 승인 카드 없이 실행된다. 막는 사이트, 사람이 카드로 쓰는 화면, 비밀번호와 인증번호와 카드 칸에 넣지 않는 규칙은 그대로다.
-- `browser-image/service/page-read.ts` 의 사람 몫 판정(`REASONS`)에서 `publish`, `delete`, `account` 를 빼고 돈이 나가는 `payment`(결제, 구매, 주문, 송금, 이체)만 남긴다. 증권 주문 단추를 잡도록 `매수`, `매도` 를 `payment` 에 더한다. 이름과 상관없이 양식 제출 단추를 `publish` 로 넘기던 규칙을 지운다. 양식 제출 단추는 이름이 `payment` 에 걸릴 때만 사람 몫이고, 나머지는 쓰기 요소로 카드 없이 누른다. 계정 탈퇴, 서비스와 구독 해지, 계정 설정 변경은 묻지 않고 누르고 작업 기록에 남긴다(스펙 DECISION29 개정, 사용자 2026-12-03).
+- `browser/service/page/page-read.ts` 의 사람 몫 판정(`REASONS`)에서 `publish`, `delete`, `account` 를 빼고 돈이 나가는 `payment`(결제, 구매, 주문, 송금, 이체)만 남긴다. 증권 주문 단추를 잡도록 `매수`, `매도` 를 `payment` 에 더한다. 이름과 상관없이 양식 제출 단추를 `publish` 로 넘기던 규칙을 지운다. 양식 제출 단추는 이름이 `payment` 에 걸릴 때만 사람 몫이고, 나머지는 쓰기 요소로 카드 없이 누른다. 계정 탈퇴, 서비스와 구독 해지, 계정 설정 변경은 묻지 않고 누르고 작업 기록에 남긴다(스펙 DECISION29 개정, 사용자 2026-12-03).
 - 모델은 일반 사이트의 결제나 증권 주문이라고 보거나 판단하기 어려운 단추에 `handoff_required: true` 를 주고, 서버는 그 표시나 자기 판정이 있으면 누르지 않고 지금의 넘기기 카드를 띄운다. `false` 로 서버 판정을 끄지 못한다.
 
 ### PR5 작업 기록
@@ -227,7 +227,7 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 프로필 처음 나누기의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
 | REQ7 | 터미널 기본 설계의 검증 |
 | REQ8 | MySQL 마이그레이션 테스트와 다시 시도 작업 단위 테스트 |
-| REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `browser-image/service/page-read.ts` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
+| REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `browser/service/page/page-read.ts` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
 | REQ10 | MySQL 마이그레이션 테스트(남은 허락이 거둬지고 거둔 줄은 그대로) |
 | REQ11 | 사람이 시작하지 않은 실행(먼저 살펴보기, 아침 브리핑, 비서 제안, 하루 정리, 예약 작업)과 그것이 맡긴 실행은 승인 방식과 관계없이 플러그인 쓰기를 READ_ONLY_RUN 으로 막고 카드로 제안하게 한다. 읽기는 그대로 쓴다. 사용자가 단추로 연 살펴보기는 승인 방식 none 의 쓰기를 허용한다 |
 | REQ12 | 쓰는 자리마다 통합 테스트(실행 전에 줄이 있고, 기록 실패를 흉내 내면 실행하지 않음). fos-ctx 테스트(셸 계열 질의의 `args` 와 새 서명). Control Plane 의 옛 서명 수락 테스트 |

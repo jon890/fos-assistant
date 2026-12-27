@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
 import com.bifos.assistant.chat.delivery.application.dto.UnattachedDelivery;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

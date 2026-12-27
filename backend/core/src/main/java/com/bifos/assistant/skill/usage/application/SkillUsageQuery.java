@@ -8,7 +8,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.SkillUseCount;
 import com.bifos.assistant.skill.usage.domain.SkillUseOccurrence;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;

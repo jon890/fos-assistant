@@ -193,7 +193,6 @@ describe("Python Gmail 회귀의 HTTP 경계 이관", () => {
       ["POST", "/gmail/drafts"],
       ["GET", "/gmail/messages/m1"],
       ["GET", "/gmail/threads/t1"],
-      ["POST", "/gmail/messages/m1/modify"],
       ["PATCH", "/gmail/labels/Label_1"],
       ["DELETE", "/gmail/settings/filters/f1"],
     ] as const;
@@ -205,6 +204,7 @@ describe("Python Gmail 회귀의 HTTP 경계 이관", () => {
       ["GET", "/token"],
       ["POST", "/gmail/threads/t1"],
       ["POST", "/gmail/messages/m1/trash"],
+      ["POST", "/gmail/messages/m1/modify"],
       ["DELETE", "/gmail/messages/m1"],
     ]) {
       const denied = new FakeGoogle();
@@ -1026,7 +1026,7 @@ describe("조립한 메일 확인과 전송 경계", () => {
     ).toThrow("GMAIL_INVALID_INPUT");
   });
 
-  test("응답 없는 send만 unknown이고 draft와 modify는 unavailable이다", async () => {
+  test("응답 없는 send, draft, modify는 모두 결과 모름이고 send만 코드가 다르다", async () => {
     // 토큰 교환이 먼저 끝나고 쓰기 요청에서 시간 제한에 걸리도록 여유를 둔다.
     const { fake, server } = setup({ timeoutMs: 250 });
     fake.routes.set("POST /gmail/messages/send", async () => {
@@ -1040,7 +1040,12 @@ describe("조립한 메일 확인과 전송 경계", () => {
     fake.on("GET", "/gmail/labels", {
       labels: [{ id: "INBOX", name: "INBOX", type: "system" }],
     });
-    fake.routes.set("POST /gmail/messages/m1/modify", async () => {
+    fake.on(
+      "GET",
+      "/gmail/messages/m1",
+      mail("m1", "body", [{ name: "Subject", value: "hello" }]),
+    );
+    fake.routes.set("POST /gmail/messages/batchModify", async () => {
       await Bun.sleep(1_000);
       return json({});
     });
@@ -1051,13 +1056,14 @@ describe("조립한 메일 확인과 전송 경계", () => {
           subject: "s",
           body: "b",
         });
-        await expectFailure(client, "GMAIL_UNAVAILABLE", "create_draft", {
+        await expectFailure(client, "GMAIL_WRITE_UNKNOWN", "create_draft", {
           to: "a@example.com",
           subject: "s",
           body: "b",
         });
-        await expectFailure(client, "GMAIL_UNAVAILABLE", "modify_labels", {
-          message_id: "m1",
+        await expectFailure(client, "GMAIL_WRITE_UNKNOWN", "modify_labels", {
+          message_ids: "m1",
+          subjects: "hello",
           remove_labels: "INBOX",
         });
       });
@@ -1073,7 +1079,11 @@ describe("조립한 메일 확인과 전송 경계", () => {
     fake.on("GET", "/gmail/profile", { emailAddress: "me" });
     fake.on("GET", "/gmail/labels", { labels });
     fake.on("GET", "/gmail/messages", { messages: [{ id: "m1" }] });
-    fake.on("GET", "/gmail/messages/m1", mail("m1", "body"));
+    fake.on(
+      "GET",
+      "/gmail/messages/m1",
+      mail("m1", "body", [{ name: "Subject", value: "hello" }]),
+    );
     fake.on("GET", "/gmail/messages/orig", {
       id: "orig",
       threadId: "t1",
@@ -1085,7 +1095,7 @@ describe("조립한 메일 확인과 전송 경계", () => {
     });
     fake.on("POST", "/gmail/drafts", { id: "d1", message: { id: "m1" } });
     fake.on("POST", "/gmail/messages/send", { id: "sent" });
-    fake.on("POST", "/gmail/messages/m1/modify", { id: "m1" });
+    fake.on("POST", "/gmail/messages/batchModify", {});
     const cases: Array<[string, Record<string, unknown>, string[]]> = [
       ["get_profile", {}, ["POST /token", "GET /gmail/profile"]],
       ["list_labels", {}, ["POST /token", "GET /gmail/labels"]],
@@ -1125,8 +1135,13 @@ describe("조립한 메일 확인과 전송 경계", () => {
       ],
       [
         "modify_labels",
-        { message_id: "m1", remove_labels: "INBOX" },
-        ["POST /token", "GET /gmail/labels", "POST /gmail/messages/m1/modify"],
+        { message_ids: "m1", subjects: "hello", remove_labels: "INBOX" },
+        [
+          "POST /token",
+          "GET /gmail/messages/m1",
+          "GET /gmail/labels",
+          "POST /gmail/messages/batchModify",
+        ],
       ],
     ];
     try {
@@ -1150,17 +1165,24 @@ describe("조립한 메일 확인과 전송 경계", () => {
 
   test("알 수 없는 라벨은 modify 요청을 쓰기 전에 거절한다", async () => {
     const { fake, server } = setup();
+    fake.on(
+      "GET",
+      "/gmail/messages/m1",
+      mail("m1", "body", [{ name: "Subject", value: "hello" }]),
+    );
     fake.on("GET", "/gmail/labels", {
       labels: [{ id: "INBOX", name: "INBOX", type: "system" }],
     });
     try {
       await withMcp(server, async (client) => {
         await expectFailure(client, "GMAIL_INVALID_INPUT", "modify_labels", {
-          message_id: "m1",
+          message_ids: "m1",
+          subjects: "hello",
           add_labels: "없는 라벨",
         });
       });
-      expect(fake.seen("POST", "/gmail/messages/m1/modify")).toHaveLength(0);
+      expect(fake.seen("GET", "/gmail/labels")).toHaveLength(1);
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(0);
     } finally {
       fake.stop();
     }

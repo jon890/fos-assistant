@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlayRules;
 import com.bifos.assistant.memory.taskknowledge.config.TaskOverlayProperties;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
@@ -46,7 +46,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -195,7 +195,7 @@ class McpTaskOverlayTest {
     @Test
     @DisplayName("쓰기 도구의 스키마 파일이 알리는 overlay 한도는 저장이 보는 설정 값과 같다. 다르면 schemas/task_knowledge_write.json 을 설정에 맞춘다")
     void schemaStatesConfiguredOverlayLimits() {
-        JsonNode overlay = json.valueToTree(registry.find(McpTaskKnowledgeWrites.WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
+        JsonNode overlay = json.valueToTree(registry.find(McpToolName.TASK_KNOWLEDGE_WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
         JsonNode line = overlay.path("items").path("properties");
 
         assertThat(new TaskOverlayProperties(overlay.path("maxItems").asInt(), line.path("about").path("maxLength").asInt(), line.path("text").path("maxLength").asInt()))

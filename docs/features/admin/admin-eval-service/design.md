@@ -87,7 +87,7 @@
 
 ### 읽기 API
 
-모두 관리자만 부른다. 경로는 `/api/v1/admin/quality` 아래다. 계약은 `contracts/control-plane/admin.yaml` 에 먼저 더한다.
+모두 관리자만 부른다. 경로는 `/api/v1/admin/quality` 아래다. 계약은 `contracts/control-plane/admin/quality-overview.yaml` 에 먼저 더한다.
 
 ```text
 GET  evals/overview?days=14&source=OPERATIONS
@@ -148,7 +148,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 | PR | 계약 | 바뀌는 곳 | 테스트 |
 | --- | --- | --- | --- |
-| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. `QualityRunRepository` 에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
+| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin/quality-overview.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. `QualityRunRepository` 에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
 | 1-2 차례와 모델별 비용 저장 | `ItemView` 에 `turns`, `usageByModel`, `cause` | `EvalResult`, `EvalRunner`, `EvalRuns`, `EvalUsageReader`, `ScenarioMeaningJudge`, `EvalObservations`, `EvalView` | 아래 "서버 테스트" |
 | 1-3 탭과 막힌 곳 | 없음 | 이동만 하는 커밋으로 `quality-checks.tsx` 의 칸을 탭마다의 페이지로 나눈다. 다음 커밋이 막힌 곳 화면, `quality-api.ts`, 새 API 의 웹 라우트를 더한다. `admin-shell.tsx` 의 품질 줄에 탭을 더한다 | 아래 "화면 테스트" |
 | 1-4 실행 하나와 문항 하나 | 없음 | 실행 하나, 문항 하나, 도는 중 칸 | 아래 "화면 테스트" |
@@ -170,7 +170,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 화면 테스트
 
 - `admin-quality.spec.ts`: 탭마다 열리고 지금 하던 일(시작, 다시 확인, 모델 고르기, 준비)이 된다. 기간을 바꾸면 목록이 바뀐다. 비용이 비면 "모름" 이다. 기록이 하나도 없는 설치에서 빈 화면 안내가 나온다. 두 폭에서 옆으로 밀리지 않는다.
-- `admin-area.spec.ts`: 품질 줄의 탭과 지금 탭 표시.
+- `web/test/node/admin-area.test.ts`: 품질 줄의 탭과 지금 탭 표시.
 - 단위 테스트: 까닭과 시간, 비용을 글로 바꾸는 함수. "모름", "기록 없음", "비교할 기록 없음" 을 구별한다.
 
 1단계는 화면과 읽기, 평가 기록의 칸만 바꾼다. 로컬 실제 검증은 머지 뒤에 한다. 문항 하나를 실제 모델로 돌려 통과, 규칙 미달, 시간 초과가 화면의 차례와 까닭에 맞게 나오는지 본다.

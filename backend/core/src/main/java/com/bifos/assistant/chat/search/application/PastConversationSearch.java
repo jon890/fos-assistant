@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.search.application.dto.PastSearchQuery;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.chat.search.domain.PastExcerpt;
 import com.bifos.assistant.chat.search.domain.PastLine;
-import com.bifos.assistant.chat.search.infra.PastLines;
+import com.bifos.assistant.chat.search.infra.repository.PastLines;
 import com.bifos.assistant.memory.domain.Bm25;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;

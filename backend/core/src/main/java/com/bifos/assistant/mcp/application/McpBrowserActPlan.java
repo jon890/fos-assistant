@@ -8,7 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -33,7 +33,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +68,8 @@ public class McpBrowserActPlan {
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
     static final String PAGE_WAITING = "page_waiting";
+    /** 접속하지 못한 것이 아니라 다른 이동이나 파일 받기 때문에 이번 이동이 취소됐다. */
+    static final String NAVIGATION_CANCELED = "navigation_canceled";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** 조작하는 도중 사람이 카드로 브라우저를 넘겨받아 멈춘 상태 값이다. */
@@ -85,7 +87,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -141,7 +143,7 @@ public class McpBrowserActPlan {
 
 
     /** 정리 중인 결제 화면이 있을 때만 주소를 열기 전의 화면을 읽는다. 없거나 읽지 못하면 빈 값이다. */
-    Optional<CdpTarget> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
+    Optional<BrowserWindow> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant == null || !grant.guarding(caller.originExecution())) {
             return Optional.empty();
@@ -155,7 +157,7 @@ public class McpBrowserActPlan {
 
 
     /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. {@code before} 는 열기 전의 화면이다. */
-    void paymentTabOpened(McpCaller caller, CdpTarget before, String requested, CdpTarget opened) {
+    void paymentTabOpened(McpCaller caller, BrowserWindow before, String requested, BrowserWindow opened) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant != null) {
             grant.opened(caller.originExecution(), opened.id(), before != null && opened.id().equals(before.id()) ? before.url() : null, requested,
@@ -198,6 +200,26 @@ public class McpBrowserActPlan {
             result.toldDialogs());
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
+    }
+
+
+    /** 맡은 구매의 주문서에서 purchase 없이 단추를 누르려 했다. 화면이 바뀌었다고 답하면 비서가 같은 누르기를 되풀이한다. */
+    static Map<String, Object> purchaseRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "purchase_required",
+            "message", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다."),
+            ToolFailureText.alternative("purchase_required", "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
+                + "확정하지 않는 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
+    }
+
+
+    /** 맡은 구매의 주문서에서 결제 단추를 다른 단계와 묶어 사람에게 넘기려 했다. 사용자가 직접 하겠다고 한 결제를 비서가 제출하지 않게, 그 말을 했는지에 따라 할 일을 나눠 알린다. */
+    static Map<String, Object> handoffAlone(McpBrowserTabDefinitions resources) {
+        return McpToolService.jsonFailure(Map.of("status", "handoff_alone_required",
+            "message", "사용자에게 넘길 결제 단추가 다른 단계와 묶여 있어 아무것도 하지 않았다. 화면이 바뀐 것이 아니다."),
+            ToolFailureText.alternative("handoff_alone_required", "체크 칸과 고르기, 글자 넣기를 handoff_required 없이 먼저 보내고 화면을 다시 읽는다. "
+                + "사용자가 직접 결제하겠다고 했거나 분명하지 않으면 제출하지 않고 넘긴다. "
+                + "결제까지 맡긴 구매이면 handoff_required 를 빼고 결제 단추 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 제출한다. "
+                + "넘길 때는 " + resources.text(BrowserToolText.PAYMENT_SCREEN_HAND)));
     }
 
 
@@ -407,6 +429,12 @@ public class McpBrowserActPlan {
             case PAGE_WAITING -> {
                 // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
+            }
+            case NAVIGATION_CANCELED -> {
+                // 주소의 잘못이 아니다. 지금 화면을 읽고 다시 열 수 있게 그 주소를 막지 않는다
+                return McpToolService.waiting(withDialogs(
+                    Map.of("status", NAVIGATION_CANCELED, "message", resources.text(BrowserToolText.NAVIGATION_CANCELED_MESSAGE)), failure.dialogs()),
+                    ToolFailureText.alternative(NAVIGATION_CANCELED, resources.text(BrowserToolText.NAVIGATION_CANCELED_NEXT)));
             }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
@@ -877,7 +905,7 @@ public class McpBrowserActPlan {
      * @param repeated 탭 렌더러 종료가 연달아 났는가
      */
     Map<String, Object> cdpFailure(McpCaller caller, Throwable error, String done, boolean repeated) {
-        return CdpFailure.crashed(error) ? crashed(caller, done, false, repeated) : unavailable();
+        return ScreenFailure.crashed(error) ? crashed(caller, done, false, repeated) : unavailable();
     }
 
 

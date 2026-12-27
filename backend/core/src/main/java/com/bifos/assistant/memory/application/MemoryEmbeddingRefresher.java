@@ -8,7 +8,7 @@ import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingSource;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingStamp;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
-import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryEmbeddingRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.ArrayList;
 import java.util.Arrays;

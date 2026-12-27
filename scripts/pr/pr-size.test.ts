@@ -537,7 +537,7 @@ test("백엔드는 모듈과 시험을 가리지 않고 기능 패키지로, 나
     [`backend/app/src/test/${java}/chat/ATest.java`, "backend/chat"],
     ["backend/app/src/main/resources/application.yml", "backend"],
     ["web/src/app/page.tsx", "web"],
-    ["browser-image/service/a.ts", "browser-image"],
+    ["browser/service/a.ts", "browser"],
     ["hermes/plugins/a.py", "hermes"],
     ["connectors/gmail/src/a.ts", "connectors"],
     ["docs/prd.md", "docs"],

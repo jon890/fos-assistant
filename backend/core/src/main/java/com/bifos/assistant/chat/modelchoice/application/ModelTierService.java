@@ -352,6 +352,23 @@ public class ModelTierService {
     }
 
 
+    /**
+     * 자기 구독으로 시작한 일을 이을 값이다. {@link #turnChoice} 와 달리 그 범주를 쓸 수 없으면 공용으로 바꾸지 않는다. 거절된 토큰은 보내 보고 토큰 안내를 보인다.
+     *
+     * @throws ApiException 선언을 읽지 못했으면 {@code MODEL_PROVIDER_UNREADABLE}, 그 밖에 쓸 수 없으면 {@code MODEL_CATEGORY_UNAVAILABLE}
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveFollowed(CurrentUser user, Agent agent, CategoryChoice followed) {
+        ModelSetting setting = settings.read(user.groupId());
+        return switch (availability.judge(user, agent, setting, followed.category())) {
+            case USABLE, NOT_AUTHENTICATED -> personal(setting, followed);
+            case UNREADABLE -> throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "the model provider declarations are unreadable");
+            case NO_CREDENTIAL, NOT_OFFERED -> throw new ApiException(
+                ErrorCode.MODEL_CATEGORY_UNAVAILABLE, "the subscription of the followed run cannot be used anymore");
+        };
+    }
+
+
     /** 원래 실행의 provider 에 해당하는 범주에서 판단 단계를 고른다. 쓸 수 없거나 칸이 비었으면 공용으로 돈다. */
     @Transactional(readOnly = true)
     public ResolvedModelTier judgeChoice(CurrentUser user, Agent agent, String originProvider, ModelTier tier) {

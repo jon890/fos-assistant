@@ -4,6 +4,7 @@ import type { ConversationHistory } from "./use-conversation-history";
 import type { ConversationQueue } from "./use-conversation-queue";
 import type { ConversationEvents } from "./use-conversation-events";
 import type { MessageAttachment } from "./message-types";
+import type { SendNotices } from "./composer-types";
 import type { ReplyTarget } from "@/lib/reply";
 import type { PressedText } from "@/lib/pending-messages";
 
@@ -53,7 +54,7 @@ export type ConversationSend = {
     replacementText?: string,
     attachments?: MessageAttachment[],
     reply?: ReplyTarget,
-    onAttachmentsGone?: (ids: number[]) => void,
+    notices?: SendNotices,
     pressed?: PressedText,
   ): Promise<boolean>;
 };

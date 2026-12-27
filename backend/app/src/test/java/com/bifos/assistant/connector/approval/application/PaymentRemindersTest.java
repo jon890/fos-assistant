@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.connector.payment.presentation.PaymentResumeController;
@@ -22,6 +22,7 @@ import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.testsupport.PaymentReports;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -291,7 +292,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         assertThat(lookup.resumed()).isTrue();
         assertThat(paymentTodo().paymentResumable()).as("다시 시작한 동안은 지금 하기를 보이지 않는다").isFalse();
 
-        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), new PaymentOrderReport(true, List.of()));
+        flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), PaymentReports.read(true, List.of()));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.REAPPROVING);
         assertThat(executeApprovedCalls()).as("결제 단추를 다시 누르지 않는다").isEqualTo(paidBefore);
@@ -308,7 +309,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
 
         judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(),
-            new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
+            PaymentReports.read(true, List.of(paidLine(now))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(jdbc.queryForObject("select status from follow_up where payment_action_id = ?", String.class, waiting.paymentRootId()))
@@ -325,7 +326,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         todos.resume(user.id(), paymentTodo().publicId());
 
         String reply = flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(),
-            new PaymentOrderReport(false, List.of()));
+            PaymentReports.read(false, List.of()));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DEFERRED);
         assertThat(reply).contains("새 승인 카드를 띄우지 말고");

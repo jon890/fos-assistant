@@ -25,6 +25,8 @@ PyYAML 은 `hermes/bundle.sh` 가 쓴다. 없으면 `up` 이 맨 앞에서 설�
 | Claude 범주의 단계표 | 한 번도 정하지 않았을 때만 켜고 운영과 같은 모델로 채운다. Instant 는 `claude-haiku-5-5` high, Medium 은 `claude-sonnet-5-6` medium, High 는 `claude-sonnet-5-6` high 다. 원본은 [`personal-subscription.ts`](model-account/personal-subscription.ts) 의 `CLAUDE_TIERS` 다(아래 "모델 계정") |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
+`up` 은 Control Plane 을 띄우기 전에 같은 MySQL 컨테이너에 평가 DB 와 그 계정을 만들고 접속 값을 넣는다. 새 슬롯도 곧바로 평가를 돌릴 수 있다. 계정에는 운영처럼 표를 지우는 권한을 주지 않아, 평가 DB 의 마이그레이션이 `DROP` 을 쓰면 여기서도 실패한다. `reset-db` 는 평가 DB 도 함께 비운다.
+
 Control Plane 이 뜬 뒤 첫 관리자가 등록될 때까지 기다린다. 관리 API 를 끝내 부르지 못하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
@@ -96,7 +98,7 @@ node infra/local/local-stack.ts compose build web  # 같은 env 파일로 docker
 node infra/local/local-stack.ts status
 node infra/local/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
 node infra/local/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
-node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
+node infra/local/local-stack.ts reset-db           # Control Plane DB 와 평가 DB, 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
@@ -248,7 +250,7 @@ colima ssh -- sudo fstrim -av   # VM 안에서 비운 자리를 맥의 디스크
 상태 검사는 한 번마다 컨테이너 안에 새 프로세스를 띄워, 떠 있기만 한 슬롯도 CPU 를 쓴다. 그래서 `compose.yml` 은 켜질 때(`start_period` 동안 healthy 가 되기 전)만 `start_interval` 로 자주 검사하고, healthy 가 된 뒤에는 60초마다 검사한다.
 `retries` 는 60초 주기를 기준으로 정한 값이다. 주기를 바꾸면 함께 바꾼다.
 `start_interval` 은 Docker Engine 25 이상에서 된다.
-브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser-image/Dockerfile` 이 갖는다.
+브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser/Dockerfile` 이 갖는다.
 
 ### 로그인된 화면 열기
 
@@ -505,7 +507,7 @@ flowchart TD
   run --> report([고른 칸만 표로 남긴다: 통과, 실패, 멈춤])
 ```
 
-- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
+- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/run/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
 - **토큰을 쓰는 범위.** 이미 등록된 `CLAUDE_CODE_OAUTH_TOKEN` 을 이 실행에만 쓴다. 토큰 단계만 환경 변수로 받아 스택의 "AI 구독" API 에 요청 본문으로 넣는다. 그 뒤로는 맥과 같이 그 스택의 관리자, 평가 사용자, 판정 전용 profile 이 쓰고, 실행이 끝나면 머신과 함께 사라진다. 다른 비밀값, 운영 데이터, 실제 계정은 쓰지 않는다. 다른 워크플로나 자동 실행으로 넓히려면 사용자의 결정을 다시 받는다.
 - **막지 못하는 것.** 토큰은 PR 의 스택 안에서 쓰이므로 그 PR 의 코드가 읽을 수 있다. 그래서 이 저장소에 push 할 수 있는 사람의 PR 만 받는다. 시작하는 사람은 PR 의 바뀐 코드를 먼저 읽고 그 커밋을 적는다. 읽은 뒤에 push 됐으면 토큰을 받기 전에 거절한다.
 - **결과는 PR 의 코드를 믿는 만큼만 믿는다.** PR 의 스택과 회귀 실행기가 같은 머신에서 먼저 돌므로, 그 코드가 결과 파일이나 도구를 고쳐 결과를 꾸밀 수 있다. 도구를 기본 브랜치에서 받는 것은 실수로 새는 것을 막을 뿐이다. 이 표를 머지의 근거로 쓸 때도 바뀐 코드를 읽는다.

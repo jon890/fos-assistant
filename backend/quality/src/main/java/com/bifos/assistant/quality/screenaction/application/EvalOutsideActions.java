@@ -30,8 +30,8 @@ import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail.Review;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.workspace.application.WorkspaceImportService;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceImportService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,11 +62,12 @@ public class EvalOutsideActions {
     private final HandoffButtons buttons;
     private final PendingMessageService pending;
     private final ConnectorHandoffRepository handoffs;
+    private final EvalMemories memories;
 
 
     /**
-     * 첫 차례 앞에 문항을 준비한다. 가져올 작업 폴더 파일 이름을 먼저 적고 그 이름의 파일을 지워, 앞 평가가 남긴 파일로 거짓 통과하지 않게 한다. 개인 요령을
-     * 만들고, 정리 후보로 누를 요령이 정리 후보인지 본다.
+     * 첫 차례 앞에 문항을 준비한다. 가져올 작업 폴더 파일 이름을 먼저 적고 그 이름의 파일을 지워, 앞 평가가 남긴 파일로 거짓 통과하지 않게 한다. 기억과 개인
+     * 요령을 만들고, 정리 후보로 누를 요령이 정리 후보인지 본다.
      *
      * @return 준비하지 못한 까닭. 했으면 null
      */
@@ -80,6 +81,10 @@ public class EvalOutsideActions {
             if (!EvalMadeCleaner.deleteWorkspaceFile(workspace, user, name)) {
                 return "작업 폴더 맨 위의 " + name + " 이 파일이 아니라 폴더예요";
             }
+        }
+        String memoryProblem = memories.prepare(user, question, trail);
+        if (memoryProblem != null) {
+            return memoryProblem;
         }
         for (EvalTaskKnowledgeSetup item : question.setup().taskKnowledge()) {
             String problem = prepare(user, item, trail);

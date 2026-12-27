@@ -1,14 +1,13 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,11 +23,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.dto.CanonicalDraft;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotView;
@@ -37,8 +34,9 @@ import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftPreviewTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftSaveTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
@@ -89,13 +87,14 @@ class McpContentDraftSnapshotsTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
-        var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
+        var draftCalls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var preview = new McpContentDraftPreviewTool(snapshots, bindings, draftCalls);
+        var save = new McpContentDraftSaveTool(saves, draftCalls);
         controller = new McpController(tools, mock(WorkMembership.class),
             callers,
-            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
+            mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class),
-            mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(drafts, tool), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);
@@ -111,7 +110,7 @@ class McpContentDraftSnapshotsTest {
     void previewUsesSignedOriginAndWrapsSafeView() {
         when(snapshots.preview(OWNER, 41L, DRAFT, 3L, 9L, 31L)).thenReturn(view());
 
-        var result = result(call(McpContentDraftSnapshots.PREVIEW, previewArgs()));
+        var result = result(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), previewArgs()));
 
         assertThat(result.path("isError").booleanValue()).isFalse();
         String text = text(result);
@@ -136,13 +135,13 @@ class McpContentDraftSnapshotsTest {
             previewArgs().put("draftId", DRAFT.toString().toUpperCase()),
             (ObjectNode)previewArgs().without("revision"));
         for (ObjectNode args : previews) {
-            assertThat(error(call(McpContentDraftSnapshots.PREVIEW, args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         List<ObjectNode> savesArgs = List.of(json.createObjectNode(), saveArgs().put("draftId", DRAFT.toString()),
             json.createObjectNode().putNull("snapshotId"), json.createObjectNode().put("snapshotId", "not-a-uuid"),
             json.createObjectNode().put("snapshotId", 5));
         for (ObjectNode args : savesArgs) {
-            assertThat(error(call(McpContentDraftSnapshots.SAVE, args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         verifyNoInteractions(snapshots, saves);
     }
@@ -156,11 +155,11 @@ class McpContentDraftSnapshotsTest {
         when(bindings.soleSnapshotBinding(OWNER, 5L)).thenReturn(9L);
         when(snapshots.preview(OWNER, 41L, DRAFT, 3L, 9L, 31L)).thenReturn(view());
 
-        var chosen = result(call(McpContentDraftSnapshots.PREVIEW, (ObjectNode)previewArgs().without("bindingId")));
+        var chosen = result(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), (ObjectNode)previewArgs().without("bindingId")));
 
         assertThat(chosen.path("isError").booleanValue()).isFalse();
         when(bindings.soleSnapshotBinding(OWNER, 5L)).thenThrow(new ContentDraftBindingChoiceException(ContentDraftBindingChoiceException.MANY));
-        var many = result(call(McpContentDraftSnapshots.PREVIEW, (ObjectNode)previewArgs().without("bindingId")));
+        var many = result(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), (ObjectNode)previewArgs().without("bindingId")));
         assertThat(many.path("isError").booleanValue()).isTrue();
         assertThat(json.readTree(text(many)).path("code").stringValue()).isEqualTo("VALIDATION_FAILED");
         assertThat(json.readTree(text(many)).path("message").stringValue()).isEqualTo(ContentDraftBindingChoiceException.MANY);
@@ -173,8 +172,8 @@ class McpContentDraftSnapshotsTest {
     void blocksBeforeServiceWhenCallerIsNotCurrent() {
         doThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "x")).when(guard).requireCurrent(caller);
 
-        var preview = result(call(McpContentDraftSnapshots.PREVIEW, previewArgs()));
-        var save = result(call(McpContentDraftSnapshots.SAVE, saveArgs()));
+        var preview = result(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), previewArgs()));
+        var save = result(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), saveArgs()));
 
         assertThat(preview.path("isError").booleanValue()).isTrue();
         assertThat(save.path("isError").booleanValue()).isTrue();
@@ -189,7 +188,7 @@ class McpContentDraftSnapshotsTest {
     void retriesSameSnapshotWhenBrowserUnavailable() {
         for (ErrorCode code : List.of(ErrorCode.CONNECTOR_BROWSER_HELD, ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE)) {
             doThrow(new ApiException(code, "browser")).when(saves).save(OWNER, 31L, SNAPSHOT);
-            var response = result(call(McpContentDraftSnapshots.SAVE, saveArgs()));
+            var response = result(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), saveArgs()));
             assertThat(response.path("isError").booleanValue()).isTrue();
             assertThat(text(response)).contains(code.name(), "같은 snapshotId", "다시 부른다");
         }
@@ -206,7 +205,7 @@ class McpContentDraftSnapshotsTest {
             return new ContentDraftSaveRequestView(SNAPSHOT, UUID.randomUUID(), null, ContentDraftJobStatus.PREVIEW_READY);
         });
 
-        var result = result(call(McpContentDraftSnapshots.SAVE, saveArgs()));
+        var result = result(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), saveArgs()));
 
         assertThat(calls).hasValue(1);
         assertThat(result.path("isError").booleanValue()).isTrue();
@@ -221,13 +220,13 @@ class McpContentDraftSnapshotsTest {
         when(saves.save(OWNER, 31L, SNAPSHOT))
             .thenReturn(new ContentDraftSaveRequestView(SNAPSHOT, action, null, ContentDraftJobStatus.PREVIEW_READY));
 
-        String first = text(result(call(McpContentDraftSnapshots.SAVE, saveArgs())));
-        String second = text(result(call(McpContentDraftSnapshots.SAVE, saveArgs())));
+        String first = text(result(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), saveArgs())));
+        String second = text(result(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), saveArgs())));
 
         assertThat(first).isEqualTo(second).contains(action.toString(), "PREVIEW_READY");
         when(snapshots.preview(eq(OWNER), eq(41L), eq(DRAFT), eq(3L), eq(9L), eq(31L)))
             .thenThrow(new ContentDraftException(ErrorCode.CONTENT_DRAFT_STALE, null));
-        var stale = result(call(McpContentDraftSnapshots.PREVIEW, previewArgs()));
+        var stale = result(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), previewArgs()));
         assertThat(stale.path("isError").booleanValue()).isTrue();
         assertThat(text(stale)).isEqualTo("{\"code\":\"CONTENT_DRAFT_STALE\",\"next\":\"다음 방법: currentRevision 으로 다시 읽고 고쳐 부른다\"}");
     }
@@ -237,8 +236,8 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
         var registry = TestToolCatalogs.registry();
-        JsonNode preview = json.valueToTree(registry.find(McpContentDraftSnapshots.PREVIEW).orElseThrow().inputSchema());
-        JsonNode save = json.valueToTree(registry.find(McpContentDraftSnapshots.SAVE).orElseThrow().inputSchema());
+        JsonNode preview = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_PREVIEW).orElseThrow().inputSchema());
+        JsonNode save = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_SAVE).orElseThrow().inputSchema());
 
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
         assertThat(preview.path("required")).hasSize(2);

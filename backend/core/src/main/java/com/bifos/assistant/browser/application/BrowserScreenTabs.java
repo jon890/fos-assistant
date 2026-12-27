@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,7 +17,7 @@ final class BrowserScreenTabs {
      * 넘겨받은 화면이 가짜 페이지를 알아보게 보이는 사이트 주소이고, IP 주소처럼 정하지 못하면 null 이다(docs/features/browser/handoff-screen/design.md 의
      * 「서버의 비서 글(3번)」 5, DECISION7, DECISION10).
      */
-    static Map<String, Object> screen(CdpTarget current, boolean attached) {
+    static Map<String, Object> screen(BrowserWindow current, boolean attached) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("title", Objects.requireNonNullElse(current.title(), ""));
         view.put("url", Objects.requireNonNullElse(current.url(), ""));

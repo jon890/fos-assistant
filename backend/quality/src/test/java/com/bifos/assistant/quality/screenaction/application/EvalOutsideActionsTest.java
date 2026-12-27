@@ -48,8 +48,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.workspace.application.WorkspaceImportService;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceImportService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
 import com.bifos.assistant.workspace.domain.WorkspaceListing;
@@ -83,7 +83,7 @@ class EvalOutsideActionsTest {
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, mock(TaskOverlays.class),
         new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, buttons, pending,
-        handoffs);
+        handoffs, mock(EvalMemories.class));
     private final List<MadeThing> made = new ArrayList<>();
     private final EvalActionTrail trail = new EvalActionTrail();
 

@@ -1,12 +1,12 @@
 package com.bifos.assistant.chat;
 
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftReferences;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.support.ContentDraftReferences;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftBodies;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.testsupport.MysqlCase;
 import org.mockito.AdditionalAnswers;

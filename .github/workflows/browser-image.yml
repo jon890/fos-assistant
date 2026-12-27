@@ -1,17 +1,17 @@
 name: Browser image
 
-# 사용자 브라우저 이미지(browser-image/)를 빌드하고 합성 망에 띄워 CDP, 화면 사진, screencast, 접속 제한, 브라우저 서비스를 확인한다.
-# 프로세스 수 한도(--pids-limit)와 렌더러 상한(--renderer-limit)은 browser-image/entrypoint.ts 의 RENDERER_PROCESS_LIMIT 주석이 근거로 적은 값이다.
+# 사용자 브라우저 이미지(browser/)를 빌드하고 합성 망에 띄워 CDP, 화면 사진, screencast, 접속 제한, 브라우저 서비스를 확인한다.
+# 프로세스 수 한도(--pids-limit)와 렌더러 상한(--renderer-limit)은 browser/entrypoint.ts 의 RENDERER_PROCESS_LIMIT 주석이 근거로 적은 값이다.
 # 이미지는 게시하지 않는다. 운영 이미지는 운영 저장소가 우리 환경의 값을 빌드 인자로 넣어 만든다.
 # 빌드 인자와 망은 운영 값과 겹치지 않는 합성 값이다. 망은 시험용 대역(198.18.0.0/15)을 쓴다.
 # 브라우저 이미지를 바꾼 PR 에서 돌고, 배포판 Chromium 이 바뀌어 깨지는 것을 잡으려고 매주 한 번 main 에서 돈다.
-# 필수 검사가 아니다. main 의 정기 실행이 실패하면 "브라우저 이미지 실패" 라벨 이슈를 남긴다. 판단은 browser-image/docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
+# 필수 검사가 아니다. main 의 정기 실행이 실패하면 "브라우저 이미지 실패" 라벨 이슈를 남긴다. 판단은 browser/docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
 on:
   pull_request:
     paths:
-      - 'browser-image/**'
+      - 'browser/**'
       # 이미지에 들어가지 않는 문서만 바뀌면 돌지 않는다. 순서가 뜻을 바꾸므로 위 줄 뒤에 둔다
-      - '!browser-image/**/*.md'
+      - '!browser/**/*.md'
       - 'backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java'
       - '.github/workflows/browser-image.yml'
   schedule:
@@ -40,26 +40,26 @@ jobs:
             --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 --build-arg BROWSER_PROFILE_DIR=/srv/probe-profile \
             --build-arg BROWSER_CDP_PORT=47311 --build-arg BROWSER_BACKEND_ADDRESS=198.18.100.2 \
             --build-arg "SOURCE_COMMIT=$GITHUB_SHA" \
-            -t browser-image-probe:ci browser-image
+            -t browser-image-probe:ci browser
           label="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' browser-image-probe:ci)"
           [ "$label" = "$GITHUB_SHA" ] || { echo "revision 라벨이 SOURCE_COMMIT 과 다르다: $label" >&2; exit 1; }
       - name: 외부 망 없이 이미지의 Chromium으로 합성 판매처와 세션 격리, 사이트가 띄운 창과 덮인 단추 확인
         run: |
           docker run --rm --network none --entrypoint node \
             --env TEST_CHROMIUM=/usr/bin/chromium \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
-            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/login.test.ts /usr/local/lib/browser-service/probe/tests/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/expander.test.ts /usr/local/lib/browser-service/probe/tests/covered.test.ts /usr/local/lib/browser-service/probe/tests/usage-history.test.ts /usr/local/lib/browser-service/probe/tests/text-pages.test.ts /usr/local/lib/browser-service/probe/tests/reading.test.ts /usr/local/lib/browser-service/probe/tests/pressable.test.ts /usr/local/lib/browser-service/probe/tests/frames.test.ts /usr/local/lib/browser-service/probe/tests/photo.test.ts /usr/local/lib/browser-service/probe/tests/leave-dialog.test.ts /usr/local/lib/browser-service/probe/tests/frame-load.test.ts /usr/local/lib/browser-service/probe/tests/live-browser.test.ts /usr/local/lib/browser-service/probe/tests/late-redirect.test.ts /usr/local/lib/browser-service/probe/tests/shadowed-names.test.ts /usr/local/lib/browser-service/probe/tests/typed-codes.test.ts /usr/local/lib/browser-service/probe/tests/payment-preview.test.ts /usr/local/lib/browser-service/probe/tests/stacked-popup.test.ts /usr/local/lib/browser-service/probe/tests/files.test.ts /usr/local/lib/browser-service/probe/tests/opened-window.test.ts
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/act/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/login/login.test.ts /usr/local/lib/browser-service/probe/tests/act/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/act/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/act/expander.test.ts /usr/local/lib/browser-service/probe/tests/act/covered.test.ts /usr/local/lib/browser-service/probe/tests/act/usage-history.test.ts /usr/local/lib/browser-service/probe/tests/page/text-pages.test.ts /usr/local/lib/browser-service/probe/tests/page/reading.test.ts /usr/local/lib/browser-service/probe/tests/page/pressable.test.ts /usr/local/lib/browser-service/probe/tests/page/frames.test.ts /usr/local/lib/browser-service/probe/tests/page/photo.test.ts /usr/local/lib/browser-service/probe/tests/act/leave-dialog.test.ts /usr/local/lib/browser-service/probe/tests/page/frame-load.test.ts /usr/local/lib/browser-service/probe/tests/support/live-browser.test.ts /usr/local/lib/browser-service/probe/tests/act/late-redirect.test.ts /usr/local/lib/browser-service/probe/tests/page/shadowed-names.test.ts /usr/local/lib/browser-service/probe/tests/page/typed-codes.test.ts /usr/local/lib/browser-service/probe/tests/payment/payment-preview.test.ts /usr/local/lib/browser-service/probe/tests/act/stacked-popup.test.ts /usr/local/lib/browser-service/probe/tests/act/files.test.ts /usr/local/lib/browser-service/probe/tests/act/opened-window.test.ts
       - name: 빌드 인자가 빠지거나 SOURCE_COMMIT 모양이 틀리면 빌드가 멈춘다
         run: |
-          if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser-image >/dev/null 2>&1; then
+          if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser >/dev/null 2>&1; then
             echo "빌드 인자 없이 빌드가 통과했다" >&2
             exit 1
           fi
           if docker build \
             --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 --build-arg BROWSER_PROFILE_DIR=/srv/probe-profile \
             --build-arg BROWSER_CDP_PORT=47311 --build-arg BROWSER_BACKEND_ADDRESS=198.18.100.2 \
-            --build-arg SOURCE_COMMIT=abc123 browser-image >/dev/null 2>&1; then
+            --build-arg SOURCE_COMMIT=abc123 browser >/dev/null 2>&1; then
             echo "모양이 틀린 SOURCE_COMMIT 으로 빌드가 통과했다" >&2
             exit 1
           fi
@@ -68,17 +68,17 @@ jobs:
         run: |
           docker run --rm --init --network none --shm-size 320m --entrypoint node \
             --env TEST_CHROMIUM=/usr/bin/chromium \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
-            --mount "type=bind,src=$GITHUB_WORKSPACE/browser-image/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
-            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/shutdown.test.ts
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/browser/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/server/shutdown.test.ts
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
       - name: 이미지를 띄워 로그인 표시 후보와 브라우저 동작 확인
         run: |
-          npm ci --prefix browser-image --omit=dev --ignore-scripts
-          node browser-image/scripts/probe.ts --image browser-image-probe:ci \
+          npm ci --prefix browser --omit=dev --ignore-scripts
+          node browser/scripts/probe.ts --image browser-image-probe:ci \
             --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
             --profile-dir /srv/probe-profile --pids-limit 512 --renderer-limit 8
 

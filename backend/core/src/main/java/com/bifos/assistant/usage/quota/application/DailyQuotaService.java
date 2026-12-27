@@ -5,7 +5,7 @@ import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
 import com.bifos.assistant.usage.quota.config.DailyQuotaProperties;
 import com.bifos.assistant.usage.quota.domain.SharedDailyCost;
 import com.bifos.assistant.usage.quota.domain.UserDailyLimit;
-import com.bifos.assistant.usage.quota.infra.DailyQuotaRepository;
+import com.bifos.assistant.usage.quota.infra.repository.DailyQuotaRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

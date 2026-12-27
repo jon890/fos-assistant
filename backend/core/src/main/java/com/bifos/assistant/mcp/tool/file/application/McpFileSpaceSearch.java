@@ -1,9 +1,8 @@
 package com.bifos.assistant.mcp.tool.file.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFound;
@@ -27,6 +26,9 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
  * 에이전트가 요청자의 「내 파일」 을 찾아 링크를 받는 MCP 도구다(스펙 workspace REQ19, REQ20, 설계의 「{@code file_space_search} 도구(PR3a)」).
@@ -36,12 +38,11 @@ import lombok.extern.slf4j.Slf4j;
  * 결과를 바깥 글로 감싼다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpFileSpaceSearch {
+public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
     private final RunRetryBudget retries = new RunRetryBudget();
 
-    public static final String NAME = "file_space_search";
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
     static final int LIMIT = 20;
     static final String LINK_PREFIX = "/files?item=";
@@ -56,8 +57,38 @@ public class McpFileSpaceSearch {
     private final ServiceTimeProperties serviceTime;
 
 
-    @McpTool(name = NAME, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult search(McpCaller caller, FileSpaceSearchArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.FILE_SPACE_SEARCH;
+    }
+
+
+    @Override
+    public int order() {
+        return 250;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Search the user file space (my files) by words, kind, or date.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.RETRYABLE);
+    }
+
+
+    @Override
+    public Class<FileSpaceSearchArguments> arguments() {
+        return FileSpaceSearchArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
         if (!allowed(agents, caller)) {
             log.info("file space search refused userId={} executionId={}", userId, caller.executionId());
@@ -76,7 +107,7 @@ public class McpFileSpaceSearch {
                 "file space search failed userId={} executionId={} exceptionClass={}", userId, caller.executionId(),
                 ex.getClass().getSimpleName());
             if (RetryFailure.temporary(ex)) {
-                return RetryFailure.server(retries, caller, NAME, RetryFailure.Status.FILE_UNAVAILABLE);
+                return RetryFailure.server(retries, caller, McpToolName.FILE_SPACE_SEARCH, RetryFailure.Status.FILE_UNAVAILABLE);
             }
             return failed(FileSpaceFailure.Status.UNAVAILABLE, UNAVAILABLE, "잠시 뒤 다시 찾아 달라고 사용자에게 알린다");
         }

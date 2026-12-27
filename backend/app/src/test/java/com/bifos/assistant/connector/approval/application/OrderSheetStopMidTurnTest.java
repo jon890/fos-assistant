@@ -35,6 +35,7 @@ import com.bifos.assistant.runtime.application.dto.SteerOutcome;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
@@ -322,8 +323,8 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         handoffButtons.close(user, conversationId(), sheet.publicId(), HandoffCloseOutcome.DONE);
         PaymentFlow lookup = flowOf(sheet);
         judgeOrdersAs("FOUND");
-        paymentHandoffs.report(user.id(), origin(), lookup.lookup().lookupId(), true,
-            List.of(new PaymentHandoffs.Line("두유", 18900L, 2, lookup.orderSince().plusSeconds(1), null, "ORDERS", "주문접수")));
+        paymentHandoffs.report(user.id(), origin(), lookup.lookup().lookupId(), PaymentReports.handed(true,
+            List.of(new PaymentHandoffs.Line("두유", 18900L, 2, lookup.orderSince(), null, "ORDERS", "주문접수"))));
         assertThat(phaseOf(sheet)).isEqualTo(PaymentPhase.DONE);
 
         assertThat(stop(sheet)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);

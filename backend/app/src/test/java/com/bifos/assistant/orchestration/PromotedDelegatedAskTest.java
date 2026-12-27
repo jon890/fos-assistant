@@ -35,7 +35,7 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.dto.ProactiveCheckEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -111,17 +111,12 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     ApplicationEventPublisher events;
 
     private final CountDownLatch finishDelegations = new CountDownLatch(1);
-    private Long checkId;
 
 
     @AfterEach
     void clean() {
         finishDelegations.countDown();
         subtasks.findAll().stream().filter(row -> !row.status().terminal()).forEach(row -> scheduler.stopSubtask(dad.id(), row.conversationId(), row.workId(), row.id()));
-        if (checkId != null) {
-            checks.deleteById(checkId);
-        }
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
 
 
@@ -362,7 +357,6 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
             scheduler.sweepOnce();
         }
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
-        jdbc.update("DELETE FROM connector_action WHERE conversation_id = ?", origin.conversationId());
     }
 
 
@@ -379,7 +373,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
     private Agent briefingWorker(AgentExecution origin, Agent helper) {
         var check = ProactiveCheck.started(dad.id(), origin.agentId(), origin.conversationId(), CheckTrigger.BRIEFING, true, origin.startedAt());
         check.attachRoot(origin.id(), origin.hermesSessionId());
-        checkId = checks.save(check).id();
+        checks.save(check);
         Agent parent = agents.save(Agent.of("briefing-parent", "정리 담당", "briefing-parent", "http://agent-runtime.test/p/parent",
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
         when(installs.readToolGuard(parent.hermesProfile())).thenReturn(true);

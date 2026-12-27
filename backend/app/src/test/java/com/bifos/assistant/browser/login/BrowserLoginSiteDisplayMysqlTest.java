@@ -2,7 +2,7 @@ package com.bifos.assistant.browser.login;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import java.time.Instant;
