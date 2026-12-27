@@ -35,6 +35,9 @@ export type ActivityItem = {
   name: string;
   /** 플러그인 도구의 서비스 이름과 도구 제목. 그 밖의 항목은 null */
   connector: ConnectorToolName | null;
+  /** 맡은 에이전트가 적은 조작의 목적이다. 있으면 도구 문구 대신 보인다 */
+  purpose?: string;
+  /** 줄 아래에 보일 검색어나 읽은 사이트 이름이다. 서버가 골라 가린 `shownDetail` 만 담고 명령 원문은 담지 않는다 */
   detail: string | null;
   /** `browser_turn_wait` 줄의 기다리는 까닭. 다른 작업이 붙잡았으면 `browser_held` 이고 그 대화의 링크가 붙는다 */
   detailKind?: string;
@@ -65,8 +68,9 @@ export type ActivityState = {
   continuesMessageId?: number | null;
 };
 
-/** 항목이 화면에 보이는 문장이다. 도구는 그리는 때 정해 도는 중과 끝남의 말이 다르다. */
+/** 항목이 화면에 보이는 문장이다. 적은 목적이 있으면 그것이고, 없으면 도구 문구다. 도구 문구는 그리는 때 정해 도는 중과 끝남의 말이 다르다. */
 export function activityLabel(item: ActivityItem): string {
+  if (item.purpose) return item.purpose;
   return item.kind === "tool"
     ? toolLabel(
         shownToolName(item),
@@ -136,7 +140,7 @@ function finish(
           ? (event.toolName ?? "도구")
           : subagentLabel(null, event.goal ?? event.detail),
       connector: kind === "tool" ? (event.connector ?? null) : null,
-      detail: kind === "tool" ? (event.detail ?? null) : null,
+      detail: kind === "tool" ? (event.shownDetail ?? null) : null,
       model: event.model ?? null,
       inputTokens: event.inputTokens ?? null,
       outputTokens: event.outputTokens ?? null,
@@ -159,8 +163,9 @@ function finish(
             item.delegatedAgentName ?? event.delegatedAgentName ?? undefined,
           calledToolName:
             event.calledToolName ?? item.calledToolName ?? undefined,
-          // 끝 사건의 빈 `detail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
-          detail: kind === "tool" ? event.detail || item.detail : item.detail,
+          // 끝 사건의 빈 `shownDetail` 은 시작 사건의 대상(검색어)을 지우지 않는다.
+          detail:
+            kind === "tool" ? event.shownDetail || item.detail : item.detail,
           detailKind: event.detailKind ?? item.detailKind,
           detailConversationId: event.detailKind
             ? (event.detailConversationId ?? null)
@@ -230,7 +235,7 @@ export function applyChatEvent(
           kind: "tool",
           name,
           connector: event.connector ?? null,
-          detail: event.detail ?? null,
+          detail: event.shownDetail ?? null,
           model: null,
           inputTokens: null,
           outputTokens: null,
@@ -330,7 +335,7 @@ export function fromTree(
               delegatedAgentName: event.delegatedAgentName ?? null,
               calledToolName: event.calledToolName ?? null,
               toolCallId: event.toolCallId ?? null,
-              detail: event.detail,
+              shownDetail: event.shownDetail,
               durationMs: event.durationMs,
               failed: event.failed,
               code: event.blocked ? BLOCKED_CODE : null,
@@ -346,7 +351,7 @@ export function fromTree(
             delegatedAgentName: event.delegatedAgentName ?? null,
             toolCallId: event.toolCallId ?? null,
             calledToolName: event.calledToolName ?? null,
-            detail: event.detail,
+            shownDetail: event.shownDetail,
             durationMs: event.durationMs,
             failed: event.failed,
             code: event.blocked ? BLOCKED_CODE : null,

@@ -20,7 +20,7 @@ import {
 import type { ActivityItem } from "./activity-state";
 
 /**
- * 작업 과정의 줄들이다.
+ * 작업 과정의 줄들이다. 비서가 한 일과 맡긴 일의 목록이 함께 쓴다(multi-task-card spec DECISION64).
  *
  * <p>바로 이은 같은 일은 한 줄로 세고, 그 줄을 누르면 개별 줄이 보인다(사용자 요청 2026-12-10).
  * `memoryUses` 를 주면 그 답이 읽은 기억을 `기억을 떠올렸어요` 줄에 붙인다. 묶인 줄에서는 접혀 있는 동안 그 기억 제목을 함께 보인다.
