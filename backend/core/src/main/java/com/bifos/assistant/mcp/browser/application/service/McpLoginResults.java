@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
+import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
 import com.bifos.assistant.mcp.browser.application.support.LoginTrail;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
@@ -42,6 +43,7 @@ public class McpLoginResults {
     private final BrowserTabControl tabs;
     private final BriefingBrowserScope scope;
     private final LoginTrail trail;
+    private final EarlierLoginCards cards;
 
     /** 결과를 적지 못한 까닭이다. 그 실행이 다음에 읽는 화면과 함께 알린다. */
     private final Map<Long, String> notices = Collections.synchronizedMap(new LinkedHashMap<>() {
@@ -72,6 +74,8 @@ public class McpLoginResults {
             if (signedIn) {
                 scope.signedIn(caller);
                 site.ifPresent(each -> progress.signedIn(caller.user(), caller.originExecution(), page.get().id(), each, written));
+                site.ifPresent(each -> cards.signedIn(caller.originExecution(), each));
+                work.flatMap(each -> trail.filled(userId, each)).ifPresent(each -> cards.signedIn(caller.originExecution(), each));
             }
         } catch (RuntimeException ex) {
             log.warn("login result failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());

@@ -4,12 +4,14 @@ import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.connector.action.application.port.PaymentWrappingTabs;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorTabProtectionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     private final ConnectorTabProtectionRepository actions;
     private final Clock clock;
     private final ObjectProvider<PaymentWrappingTabs> paymentWrapping;
+    private final YieldedLoginCards yields;
 
 
     @Override
@@ -39,7 +42,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public BrowserTabProtection protection(long userId, String tab, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)) {
+        return switch (actions.tabProtection(userId, tab, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
+            yielded(userId, scope))) {
             // 승인 카드 없이 넘긴 주문서는 마침 단추로 카드가 닫혀 지키는 줄이 없다. 정리 중이면 그 범위의 팝업 정리가 조작할 탭이다
             case 0 -> wrapping(userId, conversationId, subtaskId).contains(tab) ? BrowserTabProtection.PURCHASE : BrowserTabProtection.FREE;
             case 1 -> BrowserTabProtection.PURCHASE;
@@ -52,7 +56,8 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
     public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
         Long conversationId = scope == null ? null : scope.conversationId();
         Long subtaskId = scope == null ? null : scope.subtaskId();
-        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)
+        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId,
+            yielded(userId, scope))
             .stream()
             .filter(row -> ((Number)row[1]).intValue() != 1)
             .map(row -> (String)row[0])
@@ -61,6 +66,12 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
             kept.removeAll(wrapping(userId, conversationId, subtaskId));
         }
         return kept;
+    }
+
+
+    /** 자리를 내준 로그인 카드다. 받은 답이 그 화면을 읽을 때는 세지 않는다. 범위가 없는 탭 닫기에서는 세어, 앞 카드가 되찾을 화면을 닫지 않는다. */
+    private List<Long> yielded(long userId, BrowserTabScope scope) {
+        return scope == null ? List.of() : yields.ids(userId);
     }
 
 

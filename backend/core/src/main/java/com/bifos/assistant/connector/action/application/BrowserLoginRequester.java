@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
 import com.bifos.assistant.connector.action.application.port.SiteChangeRequests;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -73,6 +74,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final SiteChangeRequests siteChanges;
     private final CardBrowserKeys keys;
     private final LoginCardChoices choices;
+    private final YieldedLoginCards yields;
 
 
     /**
@@ -210,7 +212,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         try {
             return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.SERVICE_CONNECT)
                 .flatMap(tool -> actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, tool).stream())
-                .filter(action -> conversationId.equals(action.conversationId()) && action.handoff().need() == HandoffNeed.LOGIN)
+                .filter(action -> conversationId.equals(action.conversationId()) && action.handoff().need() == HandoffNeed.LOGIN && !yields.yielded(action))
                 .map(ConnectorAction::publicId).findFirst();
         } catch (RuntimeException ex) {
             log.warn("open login card lookup failed kind={}", ex.getClass().getSimpleName());
@@ -225,7 +227,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             // 간편인증 카드가 열린 탭도 같다. 카드가 값을 받는 동안 비서가 그 화면을 다루지 않는다
             return Stream.of(ControlPlaneActions.BROWSER_LOGIN, ControlPlaneActions.BROWSER_SIMPLE_AUTH)
                 .flatMap(tool -> actions.findOpenHandoffsOfTool(userId, ControlPlaneActions.CONNECTOR_ID, tool).stream())
-                .anyMatch(action -> action.handoff().need().signIn() && tabId.equals(action.handoff().tab()));
+                .anyMatch(action -> action.handoff().need().signIn() && tabId.equals(action.handoff().tab()) && !yields.yielded(action));
         } catch (RuntimeException ex) {
             log.warn("open browser login lookup failed kind={}", ex.getClass().getSimpleName());
             return false;
@@ -398,7 +400,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     /** 새 카드를 먼저 저장해 공개 번호를 만든 뒤 앞 카드와 그 카드만 기다리던 작업을 한 트랜잭션에서 옮긴다. */
     private ConnectorAction replaceSameSite(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String guide, ConnectorAction earlier, String site, ServiceConnectArgs connect) {
-        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : connect, BrowserTurnKeys.browser(origin), tabId, site);
+        ServiceConnectArgs args = screenArgs(connect == null ? loginArgs(site) : continued(connect, earlier), BrowserTurnKeys.browser(origin), tabId, site);
         return transactions.execute(status -> {
             String tool = connect == null ? ControlPlaneActions.BROWSER_LOGIN : ControlPlaneActions.SERVICE_CONNECT;
             ConnectorAction replacement = write(user, origin, dedupeKey, tabId, tool, args, guide);
@@ -407,6 +409,13 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             return replacement;
         });
+    }
+
+
+    /** 새 부탁이 바꾸는 카드에 로그인 뒤 이어 갈 일이 있었으면 새 카드가 이어받는다. */
+    private ServiceConnectArgs continued(ServiceConnectArgs connect, ConnectorAction earlier) {
+        boolean waits = !connect.then() && yields.yielded(earlier) && ServiceConnectArgs.of(earlier).map(ServiceConnectArgs::then).orElse(true);
+        return waits ? connect.withThen() : connect;
     }
 
 

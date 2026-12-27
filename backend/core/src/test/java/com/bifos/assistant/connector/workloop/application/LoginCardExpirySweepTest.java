@@ -12,28 +12,29 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
-import java.util.function.Function;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,7 +54,7 @@ class LoginCardExpirySweepTest {
     private final ConnectorHandoffs closer = mock(ConnectorHandoffs.class);
     private final HandoffLogins logins = mock(HandoffLogins.class);
     private final LoginCardExpirySweep sweep = new LoginCardExpirySweep(handoffs, expirations, finishes, turns, human, gate,
-        transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys());
+        transactions, Clock.fixed(NOW, ZoneOffset.UTC), closer, logins, mock(AppUserRepository.class), subtasks, cardKeys(), mock(YieldedLoginCards.class));
 
 
     @Test

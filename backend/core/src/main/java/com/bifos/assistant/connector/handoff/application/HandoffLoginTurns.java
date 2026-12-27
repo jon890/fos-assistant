@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -59,6 +60,7 @@ public class HandoffLoginTurns {
     private final ConnectorCatalogCache catalog;
     private final CardBrowserKeys keys;
     private final CardLoginFinish loginFinish;
+    private final YieldedLoginCards yields;
 
 
     /** 카드에서 확인한 로그인이 그 카드의 사이트인가. 진행 기록으로 보므로 기록을 끝내기 전에 부른다. */
@@ -136,6 +138,8 @@ public class HandoffLoginTurns {
                     return false;
                 }
             }
+            // 새 부탁에 자리를 내준 카드여도 사용자가 쓰면 이 카드가 되찾는다
+            yields.takeBack(handoff.publicId());
             events.publishEvent(new BrowserOwnerChanged(handoff.userId()));
             return true;
         } catch (RuntimeException ex) {
@@ -230,6 +234,12 @@ public class HandoffLoginTurns {
         } catch (RuntimeException ex) {
             log.warn("붙잡은 브라우저 차례 자리를 놓지 못했다 kind={}", ex.getClass().getSimpleName());
         }
+    }
+
+
+    /** 새 부탁의 답이 그 카드의 화면을 쓰는 중인가. 그동안 카드를 읽어도 그 화면을 판단하지 않는다. */
+    boolean yielded(ConnectorAction card) {
+        return yields.yielded(card);
     }
 
 

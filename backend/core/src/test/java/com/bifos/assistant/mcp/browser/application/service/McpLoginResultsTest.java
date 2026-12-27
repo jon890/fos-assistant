@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
 import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +43,7 @@ class McpLoginResultsTest {
     private final LoginProgress progress = mock(LoginProgress.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final McpCaller caller = mock(McpCaller.class, RETURNS_DEEP_STUBS);
-    private final McpLoginResults results = new McpLoginResults(fills, mock(SavedLogins.class), progress, tabs, mock(BriefingBrowserScope.class), new LoginTrail());
+    private final McpLoginResults results = new McpLoginResults(fills, mock(SavedLogins.class), progress, tabs, mock(BriefingBrowserScope.class), new LoginTrail(), mock(EarlierLoginCards.class));
 
 
     @BeforeEach

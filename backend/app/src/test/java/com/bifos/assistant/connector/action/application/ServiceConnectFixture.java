@@ -8,18 +8,19 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
+import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import java.time.Clock;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -42,6 +43,6 @@ public final class ServiceConnectFixture {
             beans.getBean(ConnectorActionBodies.class), tabs, beans.getBean(BrowserLeftTabs.class), pages, beans.getBean(ConnectorSiteOwners.class),
             beans.getBean(ServiceConnectTabs.class), beans.getBean(BrowserLoginRequester.class), beans.getBean(ConnectorActionSignals.class),
             beans.getBean(ConversationNotices.class), beans.getBean(TransactionTemplate.class), beans.getBean(Clock.class),
-            beans.getBean(HandoffOpenings.class));
+            beans.getBean(HandoffOpenings.class), beans.getBean(YieldedLoginCards.class));
     }
 }

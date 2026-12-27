@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
@@ -95,6 +96,7 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
     private final ConversationNotices notices;
     private final CardBrowserKeys keys;
     private final ObjectProvider<HandoffLoginContinuation> continuation;
+    private final YieldedLoginCards yields;
 
 
     @Override
@@ -193,7 +195,8 @@ public class WorkLoopLoginRequests implements SiteChangeRequests {
             throw BrowserLogins.busy();
         }
         return handoffRows.findOpenHandoffsSince(user.id(), current.startedAt()).stream()
-            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN)
+            // 새 부탁에 자리를 내준 카드는 새 카드가 뜬 뒤에 닫는다
+            .filter(action -> action.handoff().need() == HandoffNeed.LOGIN && !yields.yielded(action))
             .filter(action -> {
                 if (action.status() == ActionStatus.EXECUTING || action.status() == ActionStatus.WAITING) {
                     throw BrowserLogins.busy();

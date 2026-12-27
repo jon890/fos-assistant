@@ -336,6 +336,27 @@ public class BrowserTurns {
 
 
     /**
+     * 카드가 붙잡은 자리를 새 열쇠가 물려받는다. 앞 열쇠가 줄에 없어도 자리를 만든다.
+     *
+     * @return 물려받았으면 참. 다른 일이 먼저 쥐었으면 거짓이고 줄은 그대로다
+     */
+    public boolean takeOver(Long userId, String from, String to, Long conversationId) {
+        BrowserTurnLine line = line(userId);
+        boolean taken;
+        synchronized (line) {
+            line.touch(from);
+            line.touch(to);
+            taken = line.takeOver(from, to, conversationId, clock.instant());
+            if (taken) {
+                line.wake();
+            }
+        }
+        flush(userId, line, Optional.empty());
+        return taken;
+    }
+
+
+    /**
      * 카드를 닫기 전에 그 일의 자리를 이어 가기를 기다리는 자리로 표시하고 붙잡은 표를 준다. 표시한 자리는 카드가 닫혀도 {@link #refresh} 가 빼지 않는다. 이어 가는 turn 이
      * {@link #handOver} 나 같은 대화로 받으면 풀리고, 여러 길이 함께 붙잡았으면 모두 {@link #release} 로 놓아야 풀린다. 처리가 죽어도 {@code resume-hold} 가 지나면
      * 풀린다. 그 일이 아직 도는 동안은 이 시간을 세지 않고, 그 일이 브라우저를 다시 받아도 표는 남는다(설계의 「카드를 닫기 전의 표시」).

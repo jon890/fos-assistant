@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.infra;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -24,12 +25,12 @@ public interface ConnectorTabProtectionRepository extends Repository<ConnectorAc
             from ConnectorAction a
             where a.userId = :userId and a.handoff.tab = :tab
                 and ((a.conversationId is not null and a.handoff.need is not null and a.handoff.closedAt is null
-                        and a.handoff.at >= :since)
+                        and a.handoff.at >= :since and a.id not in :yielded)
                     or (a.status = :waiting and a.expiresAt > :now and a.waiting.since >= :since))
             """)
     int tabProtection(@Param("userId") Long userId, @Param("tab") String tab, @Param("since") Instant since,
         @Param("now") Instant now, @Param("waiting") ActionStatus waiting, @Param("agent") String agent,
-        @Param("conversationId") Long conversationId, @Param("subtaskId") Long subtaskId);
+        @Param("conversationId") Long conversationId, @Param("subtaskId") Long subtaskId, @Param("yielded") Collection<Long> yielded);
 
 
     /**
@@ -48,11 +49,11 @@ public interface ConnectorTabProtectionRepository extends Repository<ConnectorAc
             from ConnectorAction a
             where a.userId = :userId and a.handoff.tab is not null
                 and ((a.conversationId is not null and a.handoff.need is not null and a.handoff.closedAt is null
-                        and a.handoff.at >= :since)
+                        and a.handoff.at >= :since and a.id not in :yielded)
                     or (a.status = :waiting and a.expiresAt > :now and a.waiting.since >= :since))
             group by a.handoff.tab
             """)
     List<Object[]> tabProtections(@Param("userId") Long userId, @Param("since") Instant since, @Param("now") Instant now,
         @Param("waiting") ActionStatus waiting, @Param("agent") String agent, @Param("conversationId") Long conversationId,
-        @Param("subtaskId") Long subtaskId);
+        @Param("subtaskId") Long subtaskId, @Param("yielded") Collection<Long> yielded);
 }

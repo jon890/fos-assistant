@@ -56,15 +56,15 @@ class BrowserTurnRequestsTest {
 
 
     @Test
-    @DisplayName("사용자가 새로 부탁한 답이 앞 답의 카드로 막히면 카드를 거두고 차례를 받는다. 이어 가는 답과 하위 작업은 카드를 거두지 않는다")
-    void newRequestWithdrawsEarlierCard() {
+    @DisplayName("사용자가 새로 부탁한 답이 앞 답의 카드로 막히면 그 카드의 자리를 받아 차례를 받는다. 이어 가는 답과 하위 작업은 자리를 받지 않는다")
+    void newRequestTakesEarlierCardSeat() {
         when(turns.request(anyLong(), anyString(), any(), anyBoolean()))
             .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0), BrowserTurnAnswer.GRANTED);
         AgentExecution asked = execution(null);
         when(asked.questionMessageId()).thenReturn(5L);
-        when(cards.withdraw(asked)).thenReturn(true);
+        when(cards.yieldTo(asked)).thenReturn(true);
 
-        assertThat(requests.refusal(asked)).as("거둔 뒤 다시 청해 받는다").isEmpty();
+        assertThat(requests.refusal(asked)).as("자리를 받은 뒤 다시 청해 받는다").isEmpty();
 
         when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
         AgentExecution resumed = execution(null);
@@ -72,13 +72,13 @@ class BrowserTurnRequestsTest {
         when(subtask.questionMessageId()).thenReturn(5L);
         assertThat(requests.refusal(resumed)).contains(BrowserTurnRequests.TURN_HUMAN);
         assertThat(requests.refusal(subtask)).contains(BrowserTurnRequests.SUBTASK_HUMAN);
-        verify(cards, never()).withdraw(resumed);
-        verify(cards, never()).withdraw(subtask);
+        verify(cards, never()).yieldTo(resumed);
+        verify(cards, never()).yieldTo(subtask);
     }
 
 
     @Test
-    @DisplayName("이 답이 띄운 카드나 다른 일이 쓰는 차례로 막혔으면 카드를 거두지 않는다")
+    @DisplayName("이 답이 띄운 카드나 다른 일이 쓰는 차례로 막혔으면 카드의 자리를 받지 않는다")
     void ownCardAndOtherWorkStay() {
         AgentExecution asked = execution(null);
         when(asked.questionMessageId()).thenReturn(5L);
@@ -87,7 +87,7 @@ class BrowserTurnRequestsTest {
 
         assertThat(requests.refusal(asked)).contains(BrowserTurnRequests.TURN_HANDED);
         assertThat(requests.refusal(asked)).contains(BrowserTurnRequests.TURN_BLOCKED);
-        verify(cards, never()).withdraw(any());
+        verify(cards, never()).yieldTo(any());
     }
 
 

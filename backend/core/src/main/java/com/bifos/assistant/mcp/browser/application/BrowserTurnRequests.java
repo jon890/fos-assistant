@@ -78,10 +78,10 @@ public class BrowserTurnRequests {
     }
 
 
-    /** 차례를 청한 답이다. 사용자가 새로 부탁했는데 앞 답이 띄운 로그인 카드가 막으면, 아직 손대지 않은 카드는 거두고 다시 청한다. */
+    /** 차례를 청한 답이다. 사용자가 새로 부탁했는데 앞 답이 띄운 로그인 카드가 막으면, 아직 손대지 않은 카드의 자리를 받아 다시 청한다. */
     public BrowserTurnAnswer request(AgentExecution caller) {
         BrowserTurnAnswer answer = ask(caller);
-        return blockedByCard(caller, answer) && earlierCards.getObject().withdraw(caller) ? ask(caller) : answer;
+        return blockedByCard(caller, answer) && earlierCards.getObject().yieldTo(caller) ? ask(caller) : answer;
     }
 
 

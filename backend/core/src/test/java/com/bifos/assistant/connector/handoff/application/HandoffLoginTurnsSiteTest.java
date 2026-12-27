@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.assistantlogin.application.service.LoginWorks;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
@@ -48,7 +49,7 @@ class HandoffLoginTurnsSiteTest {
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final HandoffLoginTurns turns = new HandoffLoginTurns(mock(AgentExecutionRepository.class), mock(BrowserTurns.class),
         handoffs, mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), mock(LoginWorks.class),
-        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys(), finish);
+        Clock.systemUTC(), mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class), closer, tabs, catalog, cardKeys(), finish, mock(YieldedLoginCards.class));
 
 
     private static ConnectorAction card(String connectorId, String tab) {

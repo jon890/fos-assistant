@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.assistantlogin.application.service.AssistantLogins;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
@@ -88,7 +89,7 @@ class BrowserLoginRequesterTest {
     private final ConnectorActionSignals signals = new ConnectorActionSignals(events, notifications, conversations);
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions,
         Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), assistant, logins, transactions, bodies, connectTabs, pages,
-        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys(), choices);
+        new HandoffOpenings(actions, signals, notifications, conversations), siteChanges, cardKeys(), choices, mock(YieldedLoginCards.class));
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
     private final AgentExecution origin = mock(AgentExecution.class);

@@ -1,29 +1,29 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
-import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
-import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.LoginPages;
-import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import java.time.Instant;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.dto.SiteOwner;
-import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,6 +31,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -76,6 +77,7 @@ class ServiceConnects implements ServiceConnectRequests {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final HandoffOpenings openings;
+    private final YieldedLoginCards yields;
     /** 사용자와 사이트 열쇠를 나눠 거는 고정 잠금이다. 잠금을 지우지 않아 같은 열쇠에 서로 다른 잠금이 함께 쓰이지 않는다. */
     private final ReentrantLock[] locks = IntStream.range(0, LOCK_STRIPES).mapToObj(ignored -> new ReentrantLock()).toArray(ReentrantLock[]::new);
 
@@ -172,13 +174,13 @@ class ServiceConnects implements ServiceConnectRequests {
 
     /**
      * 그 대화에서 이 실행이 다시 쓸 수 있는 같은 대상의 열린 연결 카드다. 다른 대화(예약 작업이 남긴 카드 등)의 카드는 지금 대화에 보이지 않으므로 다시 쓰지
-     * 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
+     * 않는다. 새 부탁에 자리를 내준 카드도 새 화면과 새 코드로 바꿔야 하므로 다시 쓰지 않는다. 인자가 암호문이라 줄을 읽어 대상으로 맞춘다.
      */
     private Optional<ConnectorAction> openCard(CurrentUser user, AgentExecution origin, Predicate<ServiceConnectArgs> sameTarget,
         Predicate<ConnectorAction> sameOwner) {
         return actions.findOpenHandoffsOfTool(user.id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT).stream()
             .filter(action -> Objects.equals(action.conversationId(), origin.conversationId()))
-            .filter(sameOwner)
+            .filter(sameOwner).filter(action -> !yields.yielded(action))
             .filter(action -> ServiceConnectArgs.of(action).filter(sameTarget).isPresent())
             .findFirst();
     }

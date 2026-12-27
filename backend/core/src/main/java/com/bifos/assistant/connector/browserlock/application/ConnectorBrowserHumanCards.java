@@ -1,15 +1,15 @@
 package com.bifos.assistant.connector.browserlock.application;
 
-import com.bifos.assistant.browser.lock.application.dto.HumanCard;
-import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
 import com.bifos.assistant.connector.handoff.application.port.PaymentCardTurns;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,6 +63,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     private final CardBrowserKeys keys;
     private final BackgroundTasks tasks;
     private final ObjectProvider<PaymentCardTurns> payments;
+    private final YieldedLoginCards yields;
 
 
     @Override
@@ -123,7 +125,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
         if (!need.signIn()) {
             return !assistantTurn(card);
         }
-        if (reloggingInTurn(card)) {
+        if (reloggingInTurn(card) || yields.yielded(card, humanActiveAt)) {
             return false;
         }
         if (endedUnconfirmed(card)) {

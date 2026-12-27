@@ -102,6 +102,10 @@ public class HandoffLogins implements LoginCardSignals {
             // 저장한 로그인으로 다시 로그인하는 중이다. 카드는 칸 없이 안내만 보이고 웹이 되풀이해 읽는다
             return relogging();
         }
+        if (turns.yielded(action)) {
+            // 비서가 새 부탁으로 그 화면을 쓰는 중이다. 화면을 열거나 판단하면 비서의 일과 겹친다
+            return logins.finishing(keys.of(action), handoffId);
+        }
         // 판단은 그 넘기기를 낸 실행으로 돈다(설계 「PR8 판단 호출」)
         return logins.view(keys.of(action), handoffId, action.handoff().tab(), action.originExecutionId());
     }

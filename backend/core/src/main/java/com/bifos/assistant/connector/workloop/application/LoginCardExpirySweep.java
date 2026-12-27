@@ -1,20 +1,21 @@
 package com.bifos.assistant.connector.workloop.application;
 
-import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.application.ReloginGate;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.application.port.YieldedLoginCards;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
-import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLogins;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.workloop.application.dto.LoginExpiryResult;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,10 +24,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -57,6 +58,7 @@ public class LoginCardExpirySweep {
     private final AppUserRepository users;
     private final Subtasks subtasks;
     private final CardBrowserKeys keys;
+    private final YieldedLoginCards yields;
 
 
     @EventListener(ApplicationReadyEvent.class)
@@ -121,7 +123,8 @@ public class LoginCardExpirySweep {
                 logins.closeFinished(action.publicId(), action.userId());
                 return false;
             }
-            if (paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
+            // 새 부탁에 자리를 내준 카드는 그 답이 끝날 때까지 닫지 않는다. 내주는 시간에 상한이 있다
+            if (yields.yielded(action) || paymentExecution(action) || protectedScreen(action.userId(), cutoff)) {
                 return false;
             }
             // 막힘 표시를 줄에 적지 못했어도 진행 기록에 남은 표시로 다시 열기를 막는다
