@@ -61,6 +61,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 저장한 계좌의 카드를 실제 도구, DB, 데이터 key, API 로 확인한다. 이름과 번호는 모두 지어낸 것이다. */
 @BackendIntegrationTest
@@ -156,8 +157,9 @@ class AccountCardsTest {
     }
 
 
+    /** 사용자가 저장하거나 고쳐 달라고 한 때다. */
     private McpToolResult save(String typed, String arguments) {
-        return call(McpToolName.ACCOUNT_SAVE, turn(typed, ExecutionStatus.SUCCEEDED), arguments);
+        return call(McpToolName.ACCOUNT_SAVE, turn(typed, ExecutionStatus.SUCCEEDED), ((ObjectNode)JSON.readTree(arguments)).put("asked", true).toString());
     }
 
 

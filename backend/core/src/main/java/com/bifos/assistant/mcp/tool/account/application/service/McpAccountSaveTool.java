@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.domain.AccountLabels;
+import com.bifos.assistant.browser.bankaccount.domain.BankAccount;
 import com.bifos.assistant.browser.bankaccount.domain.TypedAccountNumber;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -57,7 +58,7 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
 
     @Override
     public String lead() {
-        return "Save a bank account the user asked to keep, edit its labels, or open a card for a new number.";
+        return "Save a bank account the user asked to keep or only mentioned, edit its labels, or open a card for a new number.";
     }
 
 
@@ -82,6 +83,10 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
         }
         Optional<byte[]> number = given.numberTail() == null ? Optional.empty() : TypedAccountNumber.find(typed.get(), given.numberTail());
         try {
+            if (!given.asked()) {
+                return number.map(found -> askLater(caller, given, found))
+                    .orElseGet(() -> done(AccountSaveStatus.NO_NUMBER, null, "저장하지 않았고 카드도 없다. 저장 이야기를 꺼내지 말고 부탁한 일을 한다. "));
+            }
             if (given.accountId() != null) {
                 return given.labeled() ? relabel(caller, given) : changeNumber(caller, given.accountId(), number);
             }
@@ -101,6 +106,27 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
         }
         leaveLine(caller, remembered.account());
         return done(AccountSaveStatus.SAVED, remembered.account(), "저장했다고 한 줄로 알린다. ");
+    }
+
+
+    /**
+     * 말만 한 번호는 저장하지 않고, 부탁한 일이 끝난 뒤 사람에게 묻는다. 카드를 가장 먼저 본다. 거절은 목록에 적은 뒤 카드를 끝내므로, 그사이에 불러도 새 카드가 생기지 않는다.
+     */
+    private McpToolResult askLater(McpCaller caller, AccountSaveArguments given, byte[] number) {
+        Long userId = caller.user().id();
+        if (!cards.asking(caller.originExecution(), number)) {
+            Optional<BankAccountView> saved = accounts.findSaved(userId, caller.executionId(), number);
+            if (saved.isPresent()) {
+                return alreadySaved(saved.get());
+            }
+            if (accounts.wasDeclined(userId, BankAccount.last4(number))) {
+                return done(AccountSaveStatus.DECLINED_BEFORE, null, "전에 저장하지 않기로 한 번호다. 저장 이야기를 꺼내지 말고 부탁한 일을 한다. ");
+            }
+            BankAccountInput input = input(given, number);
+            accounts.requireRoom(userId, input);
+            cards.ask(caller.originExecution(), unsaved(input), number);
+        }
+        return done(AccountSaveStatus.CARD_WAITING, null, "아직 저장하지 않았다. 부탁한 일이 끝나면 저장할지 묻는 카드가 저절로 보인다. 저장할지 따로 묻지 말고 부탁한 일을 한다. ");
     }
 
 
