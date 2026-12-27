@@ -20,7 +20,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;

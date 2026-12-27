@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

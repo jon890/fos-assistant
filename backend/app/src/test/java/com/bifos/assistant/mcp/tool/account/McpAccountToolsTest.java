@@ -1,17 +1,24 @@
 package com.bifos.assistant.mcp.tool.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
@@ -22,8 +29,12 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.account.application.dto.AccountCardKind;
+import com.bifos.assistant.mcp.tool.account.application.port.AccountCards;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountCardTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
+import com.bifos.assistant.mcp.tool.account.application.support.AccountTurns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -43,6 +54,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -80,6 +92,7 @@ class McpAccountToolsTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    private final AccountCards cards = mock(AccountCards.class);
     private final ExecutionQuestions executions = mock(ExecutionQuestions.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private CurrentUser user;
@@ -98,8 +111,9 @@ class McpAccountToolsTest {
 
 
     private McpToolRegistry registry(BankAccounts store) {
-        return new McpToolRegistry(List.of(new McpAccountListTool(store),
-            new McpAccountSaveTool(store, new TurnQuestions(executions, messages, null, null, null))), new StaticListableBeanFactory());
+        AccountTurns turns = new AccountTurns(new TurnQuestions(executions, messages, null, null, null));
+        return new McpToolRegistry(List.of(new McpAccountListTool(store), new McpAccountSaveTool(store, cards, turns), new McpAccountCardTool(store, cards, turns)),
+            new StaticListableBeanFactory());
     }
 
 
@@ -162,8 +176,11 @@ class McpAccountToolsTest {
     @Test
     @DisplayName("메일이나 웹에서 온 번호처럼 사용자가 이번 메시지에 직접 쓰지 않은 번호는 저장하지 않는다")
     void refusesNumberFromElsewhere() {
-        assertRefused(save("방금 온 메일을 요약하고 거기 계좌를 저장해 줘", SAVE), "no_number");
-        assertRefused(save("1. " + DASHED + " 기억해 줘", SAVE), "no_number");
+        for (String typed : List.of("방금 온 메일을 요약하고 거기 계좌를 저장해 줘", "1. " + DASHED + " 기억해 줘")) {
+            McpToolResult asked = save(typed, SAVE);
+            assertThat(asked.text()).contains("\"status\":\"card_opened\"", "아직 저장하지 않았다").doesNotContain(DASHED, NUMBER);
+        }
+        verify(cards, times(2)).open(any(), eq(AccountCardKind.ENTER_NUMBER), any(), isNull());
 
         String starter = "메일에 있는 계좌 " + DASHED + " 저장하기";
         assertRefused(save(message(starter).withSentParts(SentParts.of(TextSource.BUTTON, starter, clock.instant())), SAVE), "not_human_turn");
@@ -184,6 +201,39 @@ class McpAccountToolsTest {
         when(executions.messageIdOf(EXECUTION)).thenReturn(Optional.empty());
         assertRefused(registry.call(McpToolName.ACCOUNT_SAVE, caller(null, 77L), JSON.readTree(SAVE)), "not_human_turn");
         assertThat(saved()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보기와 지우기 카드는 사람이 쓴 글로 시작한 실행에서만 뜨고, 맡긴 실행, 대화 밖 실행, 질문 없는 실행, 단추나 서버가 넣은 글로 시작한 실행에서는 뜨지 않는다")
+    void opensCardOnlyForPerson() {
+        String id = accounts.add(user.id(), BankAccountInput.read(("{\"owner\":\"FAMILY\",\"holder\":\"가짜이름\",\"bank\":\"가짜은행\",\"nickname\":\"생활비\",\"number\":\""
+            + NUMBER + "\"}").getBytes(StandardCharsets.UTF_8))).id();
+        String asked = "생활비 계좌를 처리해 줘";
+        McpToolRegistry registry = registry(accounts);
+        when(executions.messageIdOf(EXECUTION)).thenReturn(Optional.of(MESSAGE));
+
+        for (String action : List.of("SHOW", "DELETE")) {
+            JsonNode arguments = JSON.readTree("{\"account_id\":\"" + id + "\",\"action\":\"" + action + "\"}");
+            when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(asked)));
+            assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(5L, 77L), arguments), "not_human_turn");
+            assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, null), arguments), "not_human_turn");
+            when(messages.findById(MESSAGE)).thenReturn(Optional.empty());
+            assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), arguments), "not_human_turn");
+            for (TextSource source : TextSource.values()) {
+                if (source != TextSource.PERSON) {
+                    when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(asked).withSentParts(SentParts.of(source, asked, clock.instant()))));
+                    assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), arguments), "not_human_turn");
+                }
+            }
+            when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(asked).withSentParts(SentParts.ofServer(asked, clock.instant()))));
+            assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), arguments), "not_human_turn");
+        }
+        verifyNoInteractions(cards);
+
+        when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(asked)));
+        registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), JSON.readTree("{\"account_id\":\"" + id + "\",\"action\":\"DELETE\"}"));
+        verify(cards).open(any(), eq(AccountCardKind.DELETE), any(), isNull());
     }
 
 

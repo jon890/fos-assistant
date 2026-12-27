@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.sql.Timestamp;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
@@ -18,7 +19,6 @@ import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
