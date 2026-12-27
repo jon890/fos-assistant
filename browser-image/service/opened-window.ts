@@ -250,7 +250,8 @@ export class OpenedWindows {
   private readonly press: () => Press | undefined;
   private readonly children: Child[] = [];
   private kept?: Child;
-  private missed = false;
+  /** 이 감시가 받지 못한 창이다. */
+  private readonly missed = new Set<string>();
   private done = false;
   private taken = () => false;
 
@@ -337,20 +338,21 @@ export class OpenedWindows {
 
   /** 누르던 탭이 창을 열었는가. */
   get any(): boolean {
-    return this.missed || this.children.length > 0;
+    return this.missed.size > 0 || this.children.length > 0;
   }
 
   /**
-   * 누르던 탭이 연 창 가운데 이 감시가 받지 못한 것을 준다. 감시를 켜는 동안 열려 검사 없이 풀린 창이다.
+   * 누르던 탭이 연 창 가운데 이 감시가 받지 못한 것을 한 번씩만 준다. 감시를 켜는 동안 열려 검사 없이 풀린 창이다.
    * 하나라도 있으면 누르기를 멈추고 어느 창도 남기지 않는다. 닫는 것은 부른 쪽이 한다.
    */
   async strays(ids: string[]): Promise<string[]> {
     const asked = [...ids];
     await this.sync();
     const found = asked.filter(
-      (id) => !this.children.some((child) => child.id === id),
+      (id) =>
+        !this.missed.has(id) && !this.children.some((child) => child.id === id),
     );
-    if (found.length) this.missed = true;
+    for (const id of found) this.missed.add(id);
     return found;
   }
 
@@ -369,7 +371,7 @@ export class OpenedWindows {
     await this.sync();
     this.taken = taken;
     const [child] = this.children;
-    if (this.missed || !child?.press?.ok) return false;
+    if (this.missed.size || !child?.press?.ok) return false;
     const end = performance.now() + ARRIVE_MS;
     const going = () =>
       this.children.length === 1 &&

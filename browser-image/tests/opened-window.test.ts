@@ -218,6 +218,7 @@ test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 �
   await open("B", "A");
   assert.deepEqual(await opened.strays(["B"]), []);
   assert.deepEqual(await opened.strays(["B", "E"]), ["E"]);
+  assert.deepEqual(await opened.strays(["B", "E"]), [], "닫은 창을 또 닫는다");
   assert.equal(opened.any, true);
   assert.equal(await settle(), false);
   assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
