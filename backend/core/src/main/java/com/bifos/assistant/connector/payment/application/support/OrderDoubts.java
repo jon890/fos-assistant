@@ -16,6 +16,9 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +53,8 @@ public class OrderDoubts {
         + "이미 주문됐다고 알린다. 다시 사라고 권하거나 새 구매를 맡기지 않는다.";
     /** 질문에 적을 상품 이름의 길이다. 긴 이름 하나가 다른 주문을 밀어내지 않게 한다. */
     private static final int SHOWN_PRODUCT = 40;
+    /** {@link #key} 의 꼴에서 주문 번호를 꺼낸다. 번호에 나누는 글자가 있어도 앞뒤 칸의 수로 가린다. */
+    private static final Pattern KEY = Pattern.compile("[^|]*\\|(.*)\\|[^|]*\\|[^|]*\\|[^|]*");
     private static final DateTimeFormatter SHOWN_TIME = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA);
     private static final DateTimeFormatter SHOWN_DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREA);
     private final LastChoiceOffers offers;
@@ -90,6 +95,15 @@ public class OrderDoubts {
     /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄이다. */
     public Set<String> otherOrders(Long subtaskId) {
         return otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
+    }
+
+
+    /** 사용자가 다른 주문이라고 고른 줄인가. 결제 뒤에는 결제 내역도 읽으므로, 주문 번호가 같은 결제 내역의 줄도 그 주문으로 본다. 그렇게 고른 것이 없으면 비어 있다. */
+    public Optional<Predicate<PaymentOrderReport.Line>> toldOther(Long subtaskId) {
+        Set<String> keys = subtaskId == null ? Set.of() : otherOrders(subtaskId);
+        Set<String> numbers = keys.stream().map(key -> KEY.matcher(key)).filter(Matcher::matches).map(found -> found.group(1)).collect(Collectors.toSet());
+        return keys.isEmpty() ? Optional.empty() : Optional.of(line -> key(line).filter(keys::contains).isPresent()
+            || line.source() == PaymentOrderReport.Source.PAYMENTS && line.orderKey() != null && numbers.contains(line.orderKey().strip()));
     }
 
 

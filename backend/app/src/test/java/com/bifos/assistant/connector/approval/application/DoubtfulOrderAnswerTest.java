@@ -10,6 +10,7 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt.Answer;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -356,6 +358,52 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         answersDoubt(Answer.SAME);
 
         assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("「컵」", "결제를 2번 제출했다", "이번 주문이라고 답했고", "결제 내역으로 확인한 것은 아니다", "중복 결제가 없는지 봐 달라고"));
+    }
+
+
+    @ParameterizedTest(name = "결제 뒤 내역={0}")
+    @ValueSource(strings = {"고른 주문만", "고른 주문과 다른 상품", "새 주문과 함께", "결제 내역에도 함께"})
+    @DisplayName("다른 주문이라고 고른 주문은 새로 결제한 뒤의 확인에서 이번 결제로 보지 않고, 새 주문이 보일 때만 완료로 닫으며, 어느 때도 다시 결제하거나 새 카드를 열지 않는다")
+    void otherOrderIsNotThisPaymentAfterPaying(String history) {
+        var told = line("one", 18900L);
+        doubtful(told);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        assertThat(pay()).as(refusal).isTrue();
+        int cards = offers.list(user, conversationId()).size();
+        clock.advance(Duration.ofMinutes(1));
+        var fresh = line("new", 18900L);
+        var toldPayment = new PaymentHandoffs.Line("컵", 18900L, 1, told.orderedAt(), null, "PAYMENTS", "CONFIRMED", "one", List.of(), "CHARGE");
+        var unrelated = new PaymentHandoffs.Line("접시", 5000L, 1, told.orderedAt(), null, "ORDERS", "CONFIRMED", "plate", List.of(), "ORDER_TOTAL");
+        judgeRuns.answer("고른 주문과 다른 상품".equals(history) ? "{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}"
+            : "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+
+        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, switch (history) {
+            case "고른 주문만" -> List.of(told);
+            case "고른 주문과 다른 상품" -> List.of(told, unrelated);
+            case "새 주문과 함께" -> List.of(told, fresh);
+            default -> List.of(told, toldPayment, fresh);
+        }, true, true));
+
+        assertThat(flow().phase()).isEqualTo(history.endsWith("함께") ? PaymentPhase.DONE : PaymentPhase.UNKNOWN);
+        assertThat(clicks).as("처음과 새 승인의 한 번씩").hasValue(2);
+        assertThat(pay()).as("다시 결제하지 않는다").isFalse();
+        assertThat(offers.list(user, conversationId())).as("새 카드가 저절로 열리지 않는다").hasSize(cards);
+    }
+
+
+    @Test
+    @DisplayName("이번 주문이 있다고 답한 뒤 시간 제한이 앞 결제를 닫으면, 확인하지 못했다는 알림 대신 답하신 대로 마쳤다고 알린다")
+    void sameAnswerClosesWithMatchingNotice() {
+        doubtful(line("one", 18900L));
+        picksDoubt(Answer.SAME);
+
+        clock.advance(Duration.ofMinutes(12));
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isZero();
+        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).getLast().content()).contains("이미 주문됐다고 답하셔서", "결제 내역으로 확인한 것은 아니에요").doesNotContain("중복");
     }
 
 
