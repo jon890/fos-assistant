@@ -10,8 +10,9 @@ import { join } from "node:path";
  */
 async function buildInto(outdir: string) {
   const proc = Bun.spawn(
-    ["bun", join(import.meta.dir, "../scripts/build.ts"), outdir],
+    ["bun", "run", "../core/bundle/plugin-build.ts", outdir],
     {
+      cwd: join(import.meta.dir, ".."),
       stdout: "pipe",
       stderr: "pipe",
     },

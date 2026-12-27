@@ -15,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 제안 중복과 제안자 집계는 서로 다른 서버 비밀값을 쓴다. */
+/** 제안 중복과 제안자 집계는 서로 다른 서버 비밀값을 쓴다. 비밀값을 바꾸면 이미 저장한 지문과 대조할 수 없다. */
 @Component
 @RequiredArgsConstructor
 class TaskProposalFingerprints {

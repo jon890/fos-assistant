@@ -22,8 +22,10 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchec
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -49,6 +51,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class OrderChecks {
     static final String NOT_ORDERED = "주문 내역에 이 주문이 없다. 주문서를 다시 읽고 앞선 승인 그대로 이어서 제출한다. 다시 승인받지 않는다.";
+    /** 돌려받은 주문서 때문에 앞 승인으로는 제출하지 못하는 구매에서 내역에 주문이 없을 때의 글이다. */
+    static final String HANDED_NOT_ORDERED = "주문 내역에 이 주문이 없다. 주문서를 사람에게 넘겼다가 돌려받아 앞선 승인으로는 제출하지 않는다. "
+        + "넘겨받은 화면에서 결제했는지 아직 묻지 않았으면 ask_user 로 한 번 묻는다. 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다. "
+        + "결제했다고 하면 새 카드를 열지 않고, 답하지 않았거나 모른다고 하면 확인하지 못했다고 알린다. ask_user 의 답은 결제 승인이 아니다.";
+    /** 다시 준비하던 승인이라 이 구매에서 새 카드를 열 수 없을 때의 글이다. 열리지 않을 카드를 두고 사용자에게 묻지 않게 한다. */
+    static final String HANDED_NOT_REOPENABLE = "주문 내역에 이 주문이 없다. 주문서를 사람에게 넘겼다가 돌려받아 앞선 승인으로는 제출하지 않고, 이 구매에서는 다시 승인받을 수도 없다. "
+        + "결제하지 않고 이어서 살지 묻지 않는다. 사용자에게 주문 내역에 이 주문이 없었다고 알리고, 넘겨받은 화면에서 결제하지 않았고 계속 사려면 새로 부탁해 달라고 한다.";
+    /** 사람이 앞 결제 화면을 보는 동안 새 카드를 청했을 때의 글이다. 앞 승인을 거두지 않고 내역 확인도 시작하지 않는다. */
+    static final String SCREEN_IN_USE = "새 카드를 만들지 않았다. 사용자가 앞 결제 화면을 보고 있어 거기서 결제할 수 있다. 결제하지 않고 화면을 돌려받을 때까지 기다린다. "
+        + "돌려받은 뒤 purchase_candidates 를 다시 부른다.";
+    /** 그 구매에서 주문이 없다고 확인하지 못했을 때의 글이다. 앞 승인도 거두지 않아 새 카드가 열리지 않는다. */
+    static final String HANDED_UNCLEAR = "넘겨받은 화면에서 주문이 들어갔는지 내역으로 확인하지 못했다. 결제하지 않고 새 카드를 열지 않는다. "
+        + "사용자에게 주문 내역을 직접 확인해 달라고 하고, 이 구매를 이어 가려면 새로 부탁해야 한다고 알린다.";
+    /** 읽은 줄이 없어 아직 정하지 못했을 때의 글이다. 다시 읽어 주문이 없는 것을 확인하면 새 카드를 열 수 있다. */
+    static final String HANDED_UNREAD = "넘겨받은 화면에서 주문이 들어갔는지 아직 확인하지 못했다. 결제하지 않고 새 카드를 열지 않는다. "
+        + "주문 내역을 한 번 다시 열어 읽고 같은 lookupId 로 payment_orders_report 에 보고한다. 그래도 읽지 못하면 되풀이하지 않고 "
+        + "사용자에게 주문 내역을 직접 확인해 달라고 하고, 이 구매를 이어 가려면 새로 부탁해야 한다고 알린다.";
+    /** 내역에는 없지만 돌려받은 뒤에 사용자가 답한 질문이 없을 때의 글이다. */
+    static final String HANDED_NOT_ANSWERED = "새 카드를 만들지 않았다. 주문 내역에는 이 주문이 없지만, 넘겨받은 화면에서 결제했는지 사용자가 답한 기록이 없다. "
+        + "ask_user 로 결제했는지 한 번 묻고, 결제하지 않았고 이어서 산다고 답했을 때만 purchase_candidates 를 다시 부른다. ask_user 의 답은 결제 승인이 아니다.";
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
@@ -69,6 +91,7 @@ class OrderChecks {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentOrderJudge judge;
+    private final DelegatedAskRepository asks;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
@@ -105,6 +128,52 @@ class OrderChecks {
     }
 
 
+    /**
+     * 돌려받은 주문서 때문에 제출하지 못하는 승인을 거둔다. 제출을 막는 기준({@link #require})은 바꾸지 않고, 사람이 새로 승인할 길만 연다.
+     *
+     * <p>답이 결제하지 않았다는 뜻인지는 비서가 읽는다. 여기서는 마지막으로 돌려받은 뒤에 묻고 답한 질문이 있는지만 본다.
+     *
+     * @return 거두지 않은 까닭이다. 거뒀으면 비어 있다
+     */
+    Optional<String> withdrawHanded(AgentExecution caller) {
+        // 화면을 보는지 묻기 전의 시각이어야, 그 사이에 연 화면이 이 확인보다 나중으로 남는다
+        Instant now = clock.instant();
+        var approved = offers.approved(caller).filter(found -> found.row().actionId() == null).orElse(null);
+        if (approved == null || !sheetReturned(caller, approved)) {
+            return Optional.of(LastChoiceOffers.ALREADY_APPROVED);
+        }
+        var screens = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), approved.choice()).toList();
+        Instant returned = lastReturn(screens);
+        // 돌려받은 때를 모르면 그 뒤에 확인했는지도 알 수 없다
+        if (screens.stream().anyMatch(screen -> screen.returnedAt() == null) || Instant.MAX.equals(returned)) {
+            return Optional.of(LastChoiceOffers.ALREADY_APPROVED);
+        }
+        var check = approved.choice().orderCheck();
+        if (check != null && check.maybeOrdered()) {
+            return Optional.of(HANDED_UNCLEAR);
+        }
+        if (viewingEarlier(caller)) {
+            return Optional.of(SCREEN_IN_USE);
+        }
+        if (check == null || !check.absentSince(returned)) {
+            return Optional.of("새 카드를 만들지 않았다. 먼저 주문 내역을 확인한다.\n" + ask(caller, approved, null, now));
+        }
+        if (asks.findBySubtask(caller.subtaskId()).stream().noneMatch(ask -> ask.getAnsweredAt() != null && ask.getAskedAt().isAfter(returned))) {
+            return Optional.of(HANDED_NOT_ANSWERED);
+        }
+        log.info("돌려받은 주문서의 승인을 거두고 새 카드를 연다 userId={} offerId={}", caller.userId(), approved.row().id());
+        withdraw(caller, approved);
+        return Optional.empty();
+    }
+
+
+    /** 돌려받은 주문서에서 사람이 이미 결제했을 수 있어 이 승인으로는 제출하지 못하는가. */
+    private boolean sheetReturned(AgentExecution caller, ApprovedPurchase approved) {
+        return flows.sheets(caller.userId(), ChoiceSubmissions.scope(caller), approved.choice()).stream()
+            .anyMatch(sheet -> sheet.mayHavePaid(approved.choice(), approved.row().createdAt()));
+    }
+
+
     private static LastChoice.Price price(Order order) {
         return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
     }
@@ -119,24 +188,44 @@ class OrderChecks {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
             // 화면을 보는지 묻기 전의 시각이어야, 그 사이에 연 화면이 이 확인보다 나중으로 남는다
             Instant now = clock.instant();
-            if (offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).filter(screen -> screen.returnedAt() == null).isPresent()) {
+            if (viewingEarlier(caller)) {
                 throw new HandoffOpen();
             }
-            var handed = handedSince(caller, approved.choice());
-            var check = approved.choice().orderCheck();
-            Instant returned = lastReturn(handed);
-            var price = approved.choice().orderPrice(price(order));
-            if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
-                check = OrderCheck.of(UUID.randomUUID(), now, false, price);
-                offers.saveCheck(approved, check);
-            }
-            return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
-                + "browser_page_open 으로 그 사이트의 주문이나 예매 내역을 직접 열어 읽는다. 이 구매를 처음 넘긴 시각은 " + expected(caller, approved, check).orderSince().atZone(serviceTime.zone()).toOffsetDateTime()
-                + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PaymentContinuations.PERIOD_FIRST + "payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
-                + "결제 내역은 읽지 않아도 되고 읽지 않았으면 paymentsReadable 은 false 다. 각 줄에 source, orderKey, product, options, quantity, orderedAt 이나 orderedOn, "
-                + "status(주문이 성립했으면 CONFIRMED, 아니면 보이는 상태), amountKrw 와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. "
-                + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. " + PaymentContinuations.EMPTY_GROUND + "결제와 주문 단추는 누르지 않는다.";
+            return ask(caller, approved, order, now);
         }).orElse(NOTHING_APPROVED));
+    }
+
+
+    /** 새로 고르는 동안 사람이 앞 결제 화면을 지금 보고 있는가. */
+    private boolean viewingEarlier(AgentExecution caller) {
+        return offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).filter(screen -> screen.returnedAt() == null).isPresent();
+    }
+
+
+    /**
+     * 확인을 시작하거나 이미 시작한 확인을 잇는다. 사람이 앞 결제 화면을 보지 않는 것을 부르는 쪽이 먼저 본다.
+     *
+     * @param now 화면을 보는지 묻기 전의 시각
+     */
+    private String ask(AgentExecution caller, ApprovedPurchase approved, Order order, Instant now) {
+        var handed = handedSince(caller, approved.choice());
+        var check = approved.choice().orderCheck();
+        // 가리지 못한 구매는 다시 읽어도 정해지지 않는다. 사용자가 직접 확인하고 새로 부탁한다
+        if (check != null && check.maybeOrdered()) {
+            return HANDED_UNCLEAR;
+        }
+        Instant returned = lastReturn(handed);
+        var price = approved.choice().orderPrice(price(order));
+        if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
+            check = OrderCheck.of(UUID.randomUUID(), now, false, price);
+            offers.saveCheck(approved, check);
+        }
+        return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
+            + "browser_page_open 으로 그 사이트의 주문이나 예매 내역을 직접 열어 읽는다. 이 구매를 처음 넘긴 시각은 " + expected(caller, approved, check).orderSince().atZone(serviceTime.zone()).toOffsetDateTime()
+            + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PaymentContinuations.PERIOD_FIRST + "payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
+            + "결제 내역은 읽지 않아도 되고 읽지 않았으면 paymentsReadable 은 false 다. 각 줄에 source, orderKey, product, options, quantity, orderedAt 이나 orderedOn, "
+            + "status(주문이 성립했으면 CONFIRMED, 아니면 보이는 상태), amountKrw 와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. "
+            + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. " + PaymentContinuations.EMPTY_GROUND + "결제와 주문 단추는 누르지 않는다.";
     }
 
 
@@ -169,7 +258,7 @@ class OrderChecks {
                 case NONE -> {
                     // 확인을 시작한 때를 남긴다. 확인하는 사이나 그 뒤에 다시 넘겼으면 다음 제출이 새 확인을 요구한다
                     offers.saveCheck(approved, OrderCheck.of(lookupId, approved.choice().orderCheck().startedAt(), true, approved.choice().orderCheck().price()));
-                    yield NOT_ORDERED;
+                    yield !sheetReturned(caller, approved) ? NOT_ORDERED : approved.row().actionId() == null ? HANDED_NOT_ORDERED : HANDED_NOT_REOPENABLE;
                 }
                 case FOUND -> {
                     ordered(caller, approved, verdict.line(report));
@@ -177,6 +266,13 @@ class OrderChecks {
                     yield ALREADY_ORDERED;
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
+                    if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
+                        if (undecided(result, report, flow, serviceTime.zone())) {
+                            doubtful(approved);
+                            yield HANDED_UNCLEAR;
+                        }
+                        yield HANDED_UNREAD;
+                    }
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
                     withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
                     String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
@@ -191,11 +287,27 @@ class OrderChecks {
     }
 
 
-    /** 새 카드를 열기 전에 먼저 물어야 한다는 사실을 거두는 카드에 남긴다. 그 뒤에 화면을 다시 읽어도 같은 글을 준다. */
+    /** 이번 주문인지 가리지 못했다는 사실을 카드에 남긴다. 그 뒤에 화면을 다시 읽거나 다시 보고해도 바뀌지 않는다. */
     private ApprovedPurchase doubtful(ApprovedPurchase approved) {
         var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
         offers.saveCheck(marked, marked.choice().orderCheck());
         return marked;
+    }
+
+
+    /**
+     * 이번 주문일 수 있는 줄을 보고도 정하지 못했는가. 줄이 주문 내역이든 결제 내역이든 같다. 줄이 없으면 근거가 모자랄 뿐이라 다시 읽어 정할 수 있다.
+     * 내역을 제대로 읽지 못했으면 이번 주문과 분명히 다른 줄만 있을 때도 다시 읽게 한다.
+     *
+     * @param result 주문이 있다거나 없다고 정하지 못한 결과
+     * @param flow 대조할 주문들
+     */
+    static boolean undecided(PaymentOrderMatch.Result result, PaymentOrderReport report, PaymentFlow flow, ZoneId zone) {
+        return switch (result) {
+            case PAYMENT_FOUND -> true;
+            case UNREADABLE -> PaymentOrderMatch.maybeThis(flow, report, zone);
+            default -> !report.orders().isEmpty();
+        };
     }
 
 
@@ -207,7 +319,7 @@ class OrderChecks {
 
     private Optional<ApprovedPurchase> waiting(AgentExecution caller, UUID lookupId) {
         return offers.approved(caller).filter(approved -> approved.choice().orderCheck() != null && !approved.choice().orderCheck().absent()
-            && approved.choice().orderCheck().lookupId().equals(lookupId));
+            && !approved.choice().orderCheck().maybeOrdered() && approved.choice().orderCheck().lookupId().equals(lookupId));
     }
 
 

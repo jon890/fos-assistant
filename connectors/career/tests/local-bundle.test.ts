@@ -559,6 +559,15 @@ test("공고·공부 실행기는 Backend 값 없이 작업 폴더의 SQLite 를
     { sourceKey: "example-feed", version: 1 },
   ]);
 
+  const interviewSources = await runBundle(
+    home,
+    ["interview-sources", "list"],
+    environment,
+  );
+  expect(JSON.parse(interviewSources.stdout)).toContainEqual(
+    expect.objectContaining({ sourceKey: "toss-tech", enabled: true }),
+  );
+
   // 맥락 문서가 없으면 공부 추천 점검이 어느 파일을 써야 하는지 알리고 1 로 끝난다.
   const doctor = await runBundle(home, ["study", "--doctor"], environment);
   expect(doctor.exitCode).toBe(1);
