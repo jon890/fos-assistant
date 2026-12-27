@@ -17,4 +17,4 @@ covers: `docs/features/browser/browser-single-screen/spec.md`
 - **화면을 내준 일**: 멈춘 단계가 아니라 할 수 있는 데부터 다시 한다. 그 사이 화면이 다른 사이트로 갔을 수 있다(2026-12-08).
 - **일이 끝난 뒤**: 마지막으로 보던 화면 하나만 남기고 나머지 창을 닫는다. 화면을 비우면 사람에게 보여 주려던 페이지까지 사라진다(2026-12-08).
 
-시간은 `application.yml` 의 `assistant.browser-turn` 이 갖는다. 화면을 하나만 두는 까닭은 [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 이 갖는다.
+시간은 `application.yml` 의 `assistant.browser-turn` 이 갖는다. 화면을 하나만 두는 까닭은 [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md) 이 갖는다.
