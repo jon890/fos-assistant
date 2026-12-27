@@ -7,34 +7,39 @@ import {
 } from "@/components/account/account-failure";
 import { useWipeOnLeave } from "@/components/account/use-wipe-on-leave";
 import { Button } from "@/components/ui/button";
-import {
-  readAccountNumber,
-  revealAccountNumber,
-  type SavedAccount,
-} from "@/lib/saved-accounts";
+import { readAccountNumber } from "@/lib/saved-accounts";
 
 const FAILED = "번호를 받지 못했어요. 잠시 뒤 다시 해 주세요.";
+const OTHER_NUMBER =
+  "그사이 저장한 번호가 바뀌어 보이지 않았어요. 설정의 「저장한 계좌」 에서 확인해 주세요.";
 
 /**
  * 「번호 보기」 와 「복사」 다. 받은 번호는 React 상태와 속성에 넣지 않고 화면의 글자로만 둔다. 상태에 두면 화면 상태 도구에 보이고, 지운 뒤에도 앞 상태가 잠시
  * 남는다. 숨기거나 화면을 떠나면 글자를 지우고, 오는 중이던 답은 버린다.
  */
 export function AccountNumber({
-  account,
+  name,
+  last4,
+  reveal: request,
   onFailed,
 }: {
-  account: SavedAccount;
+  /** 단추를 읽어 줄 때 앞에 붙는 이름이다 */
+  name: string;
+  /** 화면에 함께 보인 뒤 네 자리다. 받은 번호가 이것으로 끝나지 않으면 보이지 않는다 */
+  last4: string;
+  /** 번호 전체를 받아 온다 */
+  reveal(signal: AbortSignal): Promise<Response>;
   /** 번호를 받지 못했다. 계좌가 그사이 없어졌을 수 있어 까닭은 카드가 보인다 */
   onFailed(failure: AccountFailure): void;
 }) {
   const shown = useRef<HTMLSpanElement>(null);
-  const request = useRef<AbortController | null>(null);
+  const pending = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<"HIDDEN" | "LOADING" | "SHOWN">("HIDDEN");
   const [notice, setNotice] = useState<string | null>(null);
 
   function hide(element: HTMLElement | null) {
-    request.current?.abort();
-    request.current = null;
+    pending.current?.abort();
+    pending.current = null;
     if (element) element.textContent = "";
     setPhase("HIDDEN");
     setNotice(null);
@@ -43,11 +48,11 @@ export function AccountNumber({
 
   async function reveal() {
     const controller = new AbortController();
-    request.current = controller;
+    pending.current = controller;
     setPhase("LOADING");
     setNotice(null);
     try {
-      const response = await revealAccountNumber(account.id, controller.signal);
+      const response = await request(controller.signal);
       if (!response.ok) {
         const failure = await readAccountFailure(response);
         if (controller.signal.aborted) return;
@@ -57,6 +62,11 @@ export function AccountNumber({
       }
       const number = await readAccountNumber(response);
       if (controller.signal.aborted || !shown.current) return;
+      if (!number.endsWith(last4)) {
+        setPhase("HIDDEN");
+        onFailed({ message: OTHER_NUMBER, unreadable: false });
+        return;
+      }
       shown.current.textContent = number;
       setPhase("SHOWN");
     } catch {
@@ -85,7 +95,7 @@ export function AccountNumber({
       <Button
         size="sm"
         variant="outline"
-        aria-label={`${account.nickname} ${phase === "SHOWN" ? "번호 숨기기" : "번호 보기"}`}
+        aria-label={`${name} ${phase === "SHOWN" ? "번호 숨기기" : "번호 보기"}`}
         // 받는 동안 단추를 잠그면 키보드 초점이 빠져, 잠그지 않고 누른 것만 무시한다
         aria-busy={phase === "LOADING" || undefined}
         onClick={() => {
@@ -103,7 +113,7 @@ export function AccountNumber({
         <Button
           size="sm"
           variant="outline"
-          aria-label={`${account.nickname} 번호 복사`}
+          aria-label={`${name} 번호 복사`}
           onClick={() => void copy()}
         >
           복사
