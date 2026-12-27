@@ -6,7 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import {
   VerifiedClaimsFileSchema,
   VERIFIED_CLAIMS_SCHEMA_VERSION,
@@ -108,8 +108,4 @@ export function writeGroup(
   writeFileSync(temporary, encoded);
   renameSync(temporary, path);
   return { changed: true, path };
-}
-
-export function displayStatePath(path: string, root = process.cwd()): string {
-  return relative(root, resolve(path)).replaceAll("\\", "/");
 }

@@ -69,16 +69,6 @@ public class AgentToolService {
 
 
     /**
-     * 이 에이전트의 셸·파일 도구가 실행 공간에서 도는가(ADR-091). 실행 입력의 파일 공간 규칙을 고르는 데 쓴다.
-     *
-     * <p>Hermes 에서 켜진 도구를 읽지 못하면 실행 공간이 없다고 본다. 이 값 때문에 turn 을 실패시키지 않는다.
-     */
-    public boolean runsInSandbox(Agent agent) {
-        return fileTools(agent).sandboxed();
-    }
-
-
-    /**
      * 켜진 toolset 을 한 번 읽어 실행 공간 여부와 작업 폴더를 읽는 도구({@code file}, {@code terminal})가 켜졌는지를 함께 돌려준다. turn 마다 Hermes
      * 호출을 늘리지 않으려는 것이다(file-space-read 설계 DECISION7).
      *
