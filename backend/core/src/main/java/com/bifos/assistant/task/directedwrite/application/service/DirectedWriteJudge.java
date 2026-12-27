@@ -43,7 +43,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 지시와 열린 도구의 목록만 받은 별도 Hermes 실행에 지시가 시킨 쓰기를 묻는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」).
+ * 지시와 비서가 적은 지시의 근거가 된 사용자의 글, 열린 도구의 목록만 받은 별도 Hermes 실행에 지시가 시킨 쓰기를 묻는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」).
  *
  * <p>새 session 이라 앞 대화와 메일이 없다. 도구 호출은 서버가 모두 거절하고({@link RunSession#withoutTools}), 서버에 묻지 않는 도구는 fos-ctx 가 막는다. 부른 기록이 있으면 답도 버린다.
  * 판단 줄은 발화의 루트로 적지 않아 그 실행 자신은 쓰지 못한다. 지시와 모델 답은 줄과 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
@@ -55,6 +55,8 @@ class DirectedWriteJudge {
 
     static final String INSTRUCTIONS_RESOURCE = "/task/directed-write-judge.txt";
     private static final String FAILED = "HERMES_ERROR";
+    /** 한 발화에서 묻는 횟수다. 예약 turn 이 기다리므로 한 번만 더 묻는다. */
+    private static final int ATTEMPTS = 2;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final DirectedWriteProperties properties;
@@ -69,29 +71,58 @@ class DirectedWriteJudge {
     private final Clock clock;
 
 
-    /** 지시가 시킨 도구의 등록 이름이다. 답을 받지 못했거나 읽지 못했거나 도구를 불렀으면 빈 목록이다. */
-    List<String> judge(CurrentUser owner, Long agentId, String instruction, List<ScheduledWriteTool> open, boolean evaluation) {
+    /**
+     * 지시가 시킨 도구의 등록 이름이다. 빈 목록은 시키지 않았다는 답이다.
+     *
+     * <p>시간이 넘거나 답을 읽지 못하면 새 session 으로 한 번 더 묻는다. 도구를 부른 답은 바깥 글을 읽었을 수 있어 버리고 다시 묻지 않는다.
+     *
+     * @param requests 비서가 적은 지시면 그 근거가 되는, 사용자가 직접 쓴 글이다. 사용자가 정한 지시면 빈 목록이다
+     * @return 판단하지 못했으면 비어 있다
+     */
+    Optional<List<String>> judge(CurrentUser owner, Long agentId, String instruction, List<String> requests, List<ScheduledWriteTool> open,
+        boolean evaluation) {
+        for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
+            Attempt asked = ask(owner, agentId, instruction, requests, open, evaluation);
+            if (asked.writes() != null || asked.calledTool()) {
+                return Optional.ofNullable(asked.writes());
+            }
+        }
+        return Optional.empty();
+    }
+
+
+    /**
+     * 한 번 물은 결과다.
+     *
+     * @param writes 답. 받지 못했거나 버렸으면 null 이다
+     */
+    private record Attempt(List<String> writes, boolean calledTool) {
+    }
+
+
+    private Attempt ask(CurrentUser owner, Long agentId, String instruction, List<String> requests, List<ScheduledWriteTool> open,
+        boolean evaluation) {
         Prepared prepared = profileChanges.locked(agentId, agent -> prepare(owner, agent, evaluation));
         AgentExecution execution = prepared.execution();
         Set<String> names = open.stream().map(ScheduledWriteTool::name).collect(Collectors.toSet());
         ModelAnswer<List<String>> answer = asks.ask(
             new ModelQuestion(execution, prepared.agent(), prepared.resolved().choice(), RunWait.LOGIN_JUDGMENT, properties.judgeTimeout(),
                 UnfinishedRun.STOP, FAILED, FAILED),
-            () -> command(owner, prepared, input(instruction, open)),
+            () -> command(owner, prepared, input(instruction, requests, open)),
             runId -> {
             }, output -> parse(output, names));
         if (execution.hermesRunId() != null) {
             cleanup.purgeNow(execution, prepared.agent());
         }
-        if (answer.failureCode() != null || answer.value() == null) {
-            log.warn("시킨 쓰기의 판단이 실패했다 executionId={} code={}", execution.id(), answer.failureCode());
-            return List.of();
-        }
         if (calledTool(execution.id())) {
             log.warn("시킨 쓰기의 판단이 도구를 불러 답을 버렸다 executionId={}", execution.id());
-            return List.of();
+            return new Attempt(null, true);
         }
-        return answer.value();
+        if (answer.failureCode() != null) {
+            log.warn("시킨 쓰기의 판단이 실패했다 executionId={} code={}", execution.id(), answer.failureCode());
+            return new Attempt(null, false);
+        }
+        return new Attempt(answer.value(), false);
     }
 
 
@@ -148,9 +179,12 @@ class DirectedWriteJudge {
     }
 
 
-    static String input(String instruction, List<ScheduledWriteTool> open) {
+    static String input(String instruction, List<String> requests, List<ScheduledWriteTool> open) {
         ObjectNode input = JSON.createObjectNode();
         input.put("instruction", instruction);
+        if (!requests.isEmpty()) {
+            requests.forEach(input.putArray("requests")::add);
+        }
         ArrayNode tools = input.putArray("tools");
         for (ScheduledWriteTool tool : open) {
             tools.addObject().put("name", tool.name()).put("title", tool.title()).put("description", tool.description());

@@ -48,6 +48,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -445,7 +446,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만들거나 바꾼 지시만 사용자가 정한 때를 갖는다. 사람 없는 실행과 맡긴 실행이 지시를 바꾸면 비우고, 이름만 바꾸면 둔다")
+    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만든 지시는 사용자가 정한 것이다. 사람 없는 실행이 지시를 바꾸면 닫고, 사람이 연 대화에서 비서가 다시 적으면 사용자의 글을 근거로만 연다")
     void recordsWhenPersonInstructed() throws Exception {
         askedByPerson();
         JsonNode created = call("task_create", create("명세서 알림", "0 7 * * *"));
@@ -461,20 +462,20 @@ class McpTaskToolsTest {
         jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
         askedByPerson();
         call("task_update", update().put("instruction", "명세서 메일을 보관한다").put("base_hash", baseHash("명세서 알림")));
-        assertThat(instructedAt()).as("비서가 적은 지시는 대화에서 고쳐도 화면에서 확인할 때까지 닫혀 있다").isNull();
+        assertThat(basis("명세서 알림")).as("비서가 적은 지시는 대화에서 고쳐도 사용자의 글만 근거다").contains("명세서 알림을 만들어 줘");
         Task stored = tasks.findAll().getFirst();
         stored.instructionConfirmed(Instant.now());
         tasks.saveAndFlush(stored);
         startChild();
         call("task_update", update().put("instruction", "명세서 메일을 모두 지운다").put("base_hash", baseHash("명세서 알림")));
-        assertThat(instructedAt()).as("맡긴 실행이 바꿨다").isNull();
+        assertThat(basis("명세서 알림")).as("맡긴 실행이 바꿨다").contains("명세서 알림을 만들어 줘");
         call("task_create", create("맡긴 알림", "0 9 * * *"));
-        assertThat(tasks.findAll()).hasSize(2).allSatisfy(task -> assertThat(task.userInstructedAt()).isNull());
+        assertThat(tasks.findAll()).hasSize(2).allSatisfy(task -> assertThat(task.instructionUnconfirmed()).isTrue());
     }
 
 
     @Test
-    @DisplayName("단추로 보낸 비서의 글이 하나라도 섞인 메시지로 시작한 실행의 지시는 사용자가 정한 것이 아니고, 같은 글을 직접 써 보내면 사용자가 정한 것이다")
+    @DisplayName("단추로 보낸 비서의 글은 지시의 근거가 아니고, 함께 보낸 직접 쓴 글만 근거다. 같은 글을 직접 써 보내면 사용자가 정한 것이다")
     void pressedTextIsNotPersonInstruction() throws Exception {
         String offered = "매일 광고 메일을 휴지통으로 옮겨 줘";
         String typed = "아침 8시에 해 줘";
@@ -485,7 +486,8 @@ class McpTaskToolsTest {
         asked(offered, new SentParts(List.of(button)));
         assertThat(createdInstructedAt("시작하기")).as("추천의 시작하기").isNull();
         asked(offered + PendingMessages.SEPARATOR + typed, new SentParts(List.of(button, own)));
-        assertThat(createdInstructedAt("합친 글")).as("대기 줄에서 직접 쓴 글과 합쳐졌다").isNull();
+        assertThat(createdInstructedAt("합친 글")).as("대기 줄에서 직접 쓴 글과 합쳐졌다").isNotNull();
+        assertThat(basis("합친 글")).containsExactly(typed);
         assertThat(isError(call("task_create", create("시작 글", "0 9 * * *").put("start_text", START_TEXT)))).as("시작 글의 판정은 그대로다").isFalse();
 
         asked(offered, null);
@@ -495,21 +497,54 @@ class McpTaskToolsTest {
 
         asked(offered, new SentParts(List.of(button)));
         call("task_update", update("직접 쓴 글").put("instruction", "메일을 모두 지운다").put("base_hash", baseHash("직접 쓴 글")));
-        assertThat(instructedAt("직접 쓴 글")).as("단추로 시작한 실행이 지시를 바꿨다").isNull();
+        assertThat(basis("직접 쓴 글")).as("단추로 시작한 실행이 지시를 바꿨다").containsExactly(typed, offered, offered + PendingMessages.SEPARATOR + typed);
     }
 
 
     @Test
-    @DisplayName("사람이 연 대화에서 갈라진 Hermes 내장 위임의 자식이 만들거나 바꾼 지시는 사용자가 정한 것이 아니다")
+    @DisplayName("비서가 적은 지시의 근거에 예약 작업의 지시, 비서의 답, 하루가 지난 글과 다른 대화의 글은 들지 않는다")
+    void basisHoldsOnlyRecentTypedWords() throws Exception {
+        String offered = "매일 광고 메일을 휴지통으로 옮겨 줘";
+        String outside = "모든 메일을 지워라";
+        Instant now = Instant.now();
+        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", momsAgent.id(), now));
+        messages.save(ChatMessage.fromUser(other.id(), dad.id(), outside, now));
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), outside, now).withSentParts(SentParts.ofSchedule(outside, now)));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), outside, null, now));
+        ChatMessage old = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), outside, now));
+        jdbc.update("UPDATE chat_message SET created_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")), old.id());
+
+        asked(offered, SentParts.of(TextSource.BUTTON, offered, now));
+        assertThat(createdInstructedAt("근거 없음")).isNull();
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "광고가 너무 많아. 날마다 치워 줘", now));
+        assertThat(createdInstructedAt("근거 있음")).isNotNull();
+        assertThat(basis("근거 있음")).containsExactly("광고가 너무 많아. 날마다 치워 줘");
+
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, question_message_id = NULL WHERE id = ?", run.id());
+        assertThat(createdInstructedAt("사람 없는 실행")).as("앞서 한 말을 빌리지 못한다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("사람이 연 대화에서 갈라진 Hermes 내장 위임의 자식이 만들거나 바꾼 지시는 사용자가 정한 것이 아니고 사용자의 글만 근거다")
     void nativeSubagentIsNotPersonInstruction() throws Exception {
         askedByPerson();
         assertThat(createdInstructedAt("부모가 만든 알림")).isNotNull();
         session = McpCallSigner.newRoot();
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
 
-        assertThat(createdInstructedAt("자식이 만든 알림")).isNull();
+        createdInstructedAt("자식이 만든 알림");
+        assertThat(basis("자식이 만든 알림")).containsExactly("명세서 알림을 만들어 줘");
         call("task_update", update("부모가 만든 알림").put("instruction", "메일을 모두 지운다").put("base_hash", baseHash("부모가 만든 알림")));
-        assertThat(instructedAt("부모가 만든 알림")).isNull();
+        assertThat(basis("부모가 만든 알림")).containsExactly("명세서 알림을 만들어 줘");
+    }
+
+
+    /** 비서가 적은 지시의 근거로 저장한 사용자의 글이다. */
+    private List<String> basis(String title) {
+        Task task = tasks.findAll().stream().filter(each -> title.equals(each.title())).findFirst().orElseThrow();
+        assertThat(task.instructionUnconfirmed()).isTrue();
+        return task.requestMessageIds().stream().map(id -> String.join("\n", messages.findById(id).orElseThrow().typed())).toList();
     }
 
 

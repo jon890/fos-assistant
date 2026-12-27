@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -67,6 +68,22 @@ public class TypedMessages {
         Set<Long> ids = new HashSet<>(openingIds);
         messages.findBySteerExecutionIdInAndSteerState(executionIds, SteerState.DELIVERED).forEach(message -> ids.add(message.id()));
         return List.copyOf(originals(userId, ids).keySet());
+    }
+
+
+    /**
+     * 그 대화에서 사용자가 직접 쓴 최근 메시지의 번호를 보낸 순서로 준다. 비서가 대신 적은 예약 지시의 근거로 쓴다. 단추와 서버가 넣은 글, 비서의 답은 들지 않는다.
+     *
+     * @param since 이 시각 뒤에 보낸 것만 본다
+     * @param limit 뒤에서부터 고르는 수
+     */
+    public List<Long> recent(Long userId, Long conversationId, Instant since, int limit) {
+        if (conversationId == null || own(userId, Set.of(conversationId)).isEmpty()) {
+            return List.of();
+        }
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.USER, PageRequest.of(0, SCAN)).stream()
+            .filter(message -> userId.equals(message.senderUserId()) && message.createdAt().isAfter(since) && !message.typed().isEmpty())
+            .limit(limit).map(ChatMessage::id).sorted().toList();
     }
 
 

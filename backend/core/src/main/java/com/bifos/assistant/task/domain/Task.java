@@ -213,17 +213,19 @@ public class Task extends AuditedEntity {
     @Column(name = "resumed_at")
     private Instant resumedAt;
 
-    /** 사용자가 지금 지시를 정한 때다. 비어 있으면 누가 정했는지 모르는 지시라 이 작업의 발화는 바깥 서비스를 읽기만 한다. */
+    /** 사용자가 지금 지시를 정한 때다. 비서가 적은 지시면 근거가 되는 사용자의 글과 함께 저장한 때다. 비어 있으면 누가 정했는지 모르는 지시라 이 작업의 발화는 바깥 서비스를 읽기만 한다. */
     @Column(name = "user_instructed_at")
     private Instant userInstructedAt;
 
     /**
-     * 비서가 적은 지시를 사용자가 아직 확인하지 않았는가다. {@link #userInstructedAt} 이 비어 있는 까닭을 나눈다. 거짓이면서 비어 있으면 기록이 없는 옛 작업이다.
+     * 비서가 적은 지시를 사용자가 아직 확인하지 않았는가다. 참이면 {@link #requestMessageIds} 의 글이 시킨 쓰기만 열린다. 거짓이면서 {@link #userInstructedAt} 이 비어 있으면 기록이 없는 옛 작업이다.
      */
     @Column(name = "instruction_unconfirmed", nullable = false)
     private boolean instructionUnconfirmed;
 
-    /** 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 모르면 null 이고 빈 목록은 저장하지 않는다. */
+    /**
+     * 지켜보기의 처음 부탁과 그 뒤에 바꾼 조건이 담긴 사용자 메시지 번호다. 보통 작업에서는 비서가 적은 지시의 근거가 되는 사용자의 글이고, 사용자가 지시를 정했으면 비운다. 모르면 null 이고 빈 목록은 저장하지 않는다.
+     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "request_message_ids", columnDefinition = "TEXT")
     @Getter(AccessLevel.NONE)
@@ -552,8 +554,9 @@ public class Task extends AuditedEntity {
      * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
      *
      * @param changed 이번 저장이 지시를 만들거나 바꿨는가
+     * @param requests 비서가 적은 지시의 근거가 되는, 사용자가 직접 쓴 메시지 번호. 없으면 빈 목록이고 그 지시는 읽기만 한다
      */
-    public void instructedBy(InstructionSource source, boolean changed, Instant now) {
+    public void instructedBy(InstructionSource source, boolean changed, List<Long> requests, Instant now) {
         if (kind != TaskKind.TURN || connectorOrigin != null) {
             userInstructedAt = null;
             return;
@@ -566,18 +569,26 @@ public class Task extends AuditedEntity {
                 }
             }
             case MESSAGE -> {
-                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어 화면에서 확인할 때까지 닫아 둔다
-                if (changed && !instructionUnconfirmed) {
+                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어 화면에서 확인할 때까지 사용자의 글을 근거로만 연다
+                if (changed && instructionUnconfirmed) {
+                    writtenByAssistant(requests, now);
+                } else if (changed) {
                     userInstructedAt = micros(Objects.requireNonNull(now, "now"));
                 }
             }
             case ASSISTANT -> {
                 if (changed) {
-                    userInstructedAt = null;
-                    instructionUnconfirmed = true;
+                    writtenByAssistant(requests, now);
                 }
             }
         }
+    }
+
+
+    private void writtenByAssistant(List<Long> requests, Instant now) {
+        instructionUnconfirmed = true;
+        requestMessageIds = requests.isEmpty() ? null : List.copyOf(requests);
+        userInstructedAt = requests.isEmpty() ? null : micros(Objects.requireNonNull(now, "now"));
     }
 
 
@@ -592,6 +603,7 @@ public class Task extends AuditedEntity {
     private void confirmInstruction(Instant now) {
         userInstructedAt = micros(Objects.requireNonNull(now, "now"));
         instructionUnconfirmed = false;
+        requestMessageIds = null;
     }
 
 
