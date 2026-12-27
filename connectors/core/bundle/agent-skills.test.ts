@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentSkillProblems, hostOnlyFindings } from "./agent-skills.ts";
+import { checkBundle } from "./plugin-check-bundle.ts";
 
 const temporary: string[] = [];
 afterEach(async () => {
@@ -76,4 +77,14 @@ test("다른 실행 환경 전용 표현 검사는 실행 환경 문장, 하위 
       "`write_file` 로 결과 파일을 쓴다. `${CLAUDE_PLUGIN_ROOT}` 는 셸이 푼다.",
     ),
   ).toEqual([]);
+});
+
+test("플러그인의 묶음 검사가 비서용 스킬의 문제를 알리고 실패한다", async () => {
+  const root = await plugin({
+    "assistant.json": declared,
+    "for-agents/bad/SKILL.md": "WebFetch 로 읽는다.",
+  });
+  await expect(checkBundle(root, false)).rejects.toThrow(
+    "bad/SKILL.md: 다른 실행 환경 전용 표현이 있다",
+  );
 });

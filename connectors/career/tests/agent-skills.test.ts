@@ -7,7 +7,6 @@ import {
   realpathSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { agentSkillProblems } from "../../core/bundle/agent-skills.ts";
 
 const pluginRoot = join(import.meta.dir, "..");
 const connector = JSON.parse(
@@ -208,10 +207,6 @@ test("비서용 스킬과 그 sandbox_env 는 커리어 Backend 의 주소와 to
       }).toEqual({ file, hit: false });
     }
   }
-});
-
-test("비서용 스킬은 공용 검사를 통과한다", () => {
-  expect(agentSkillProblems(pluginRoot)).toEqual([]);
 });
 
 test("노트북 전용 스킬 디렉터리가 없다", () => {
