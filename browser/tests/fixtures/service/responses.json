@@ -339,7 +339,28 @@
             }
           }
         ],
-        "dialog": { "kind": "confirm", "message": "저장할까요?" }
+        "dialog": {
+          "id": 7,
+          "tabId": "A",
+          "kind": "confirm",
+          "message": "저장할까요?"
+        }
+      }
+    }
+  },
+  "screen.act_answered": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "result": {
+        "tabId": "A",
+        "done": 1,
+        "steps": [],
+        "answered": {
+          "kind": "confirm",
+          "message": "저장할까요?",
+          "accept": true
+        }
       }
     }
   },
@@ -484,8 +505,23 @@
       "ok": false,
       "code": "dialog_open",
       "tabId": "A",
-      "dialog": { "kind": "confirm", "message": "주문을 취소할까요?" }
+      "dialog": {
+        "id": 7,
+        "tabId": "B",
+        "kind": "confirm",
+        "message": "주문을 취소할까요?"
+      }
     }
+  },
+  "dialog_changed": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "dialog_changed" }
+  },
+  "dialog_watched": {
+    "status": 409,
+    "signed": true,
+    "body": { "ok": false, "code": "dialog_watched" }
   },
   "secret_visible": {
     "status": 409,

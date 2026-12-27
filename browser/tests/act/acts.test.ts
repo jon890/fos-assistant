@@ -1084,6 +1084,7 @@ const waitingTab: OpenDialogs = {
   watch: () => () => {},
   dismiss: async () => false,
   reply: async () => false,
+  agentAnswer: async () => "changed",
 };
 
 test("단계를 시작한 뒤 화면이 멈추면 이동을 기다린다고 알려 와도 하지 않았다고 답하지 않는다", async () => {
