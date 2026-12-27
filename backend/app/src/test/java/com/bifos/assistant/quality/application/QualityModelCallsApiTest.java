@@ -12,7 +12,7 @@ import com.bifos.assistant.quality.application.dto.ModelCallNotice;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -50,7 +50,7 @@ class QualityModelCallsApiTest {
     @Autowired
     private AppUserRepository users;
     @Autowired
-    private QualityRunRepository rows;
+    private EvalRunStore rows;
     @Autowired
     private AgentExecutionRepository executions;
     @Autowired
@@ -73,7 +73,7 @@ class QualityModelCallsApiTest {
     void prepare() {
         evaluation = users.save(AppUser.of(profile + "@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER));
         transactions.executeWithoutResult(status -> users.markEvaluation(evaluation.id(), Instant.now()));
-        run = rows.save(QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 0, EvalResult.started(null, List.of()), first));
+        run = rows.save(QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 0, EvalResult.started(null, List.of()), first));
         token = tokens.issue(profile, "model-calls").rawToken();
     }
 
