@@ -113,7 +113,7 @@ public class WorkPlanDrafts {
         } catch (ApiException ex) {
             return refusedAgent(ex);
         }
-        if (ordered.stream().anyMatch(step -> step.purchaseScope() == PurchaseScope.PREPARE || step.purchaseScope() == PurchaseScope.BUY)) {
+        if (ordered.stream().anyMatch(step -> PurchaseScope.orders(step.purchaseScope()))) {
             plan = plan.withPurchasePreparation();
         }
         WorkPlan requested = draft.withUserMessage() ? plan.withOriginalMessage() : plan;

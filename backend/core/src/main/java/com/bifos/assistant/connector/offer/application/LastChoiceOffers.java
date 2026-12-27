@@ -494,8 +494,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     private DelegatedSubtask lockTask(Long userId, Long conversationId, Long taskId) {
         var task = ownedTask(userId, conversationId, taskId);
-        require(task.purchaseQuestionId() != null && (task.purchaseScope() == PurchaseScope.PREPARE || task.purchaseScope() == PurchaseScope.BUY)
-            && task.currentExecutionId() != null);
+        require(task.purchaseQuestionId() != null && PurchaseScope.orders(task.purchaseScope()) && task.currentExecutionId() != null);
         return task;
     }
 

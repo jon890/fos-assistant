@@ -57,6 +57,6 @@ public class PurchaseLoginReach {
         Optional.ofNullable(executions.findSubtaskId(event.originExecutionId())).ifPresent(ids::add);
         return subtasks.findAllById(ids).stream()
             .filter(task -> event.userId().equals(task.userId()))
-            .filter(task -> task.purchaseScope() == PurchaseScope.PREPARE || task.purchaseScope() == PurchaseScope.BUY).findAny().isPresent();
+            .filter(task -> PurchaseScope.orders(task.purchaseScope())).findAny().isPresent();
     }
 }
