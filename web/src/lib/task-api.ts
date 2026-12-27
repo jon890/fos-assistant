@@ -58,3 +58,8 @@ export function deleteTask(id: string): Promise<Response> {
 export function fetchTaskRuns(id: string, limit: number): Promise<Response> {
   return fetch(`${taskPath(id)}/runs?limit=${limit}`, { cache: "no-store" });
 }
+
+/** 발화 하나가 바깥 서비스에 한 일을 부른 순으로 읽는다. */
+export function fetchRunWrites(runId: string): Promise<Response> {
+  return fetch(`/api/tasks/runs/${runId}/writes`, { cache: "no-store" });
+}

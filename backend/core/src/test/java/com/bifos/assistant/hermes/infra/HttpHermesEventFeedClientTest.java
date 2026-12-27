@@ -30,9 +30,21 @@ class HttpHermesEventFeedClientTest {
 
         assertThat(listing.ok()).isTrue();
         assertThat(listing.truncated()).isTrue();
+        assertThat(listing.timedOut()).isFalse();
         assertThat(listing.items()).containsExactly(
             new ConnectorEventListing.Item("m1", Instant.parse("2026-11-05T00:00:00Z"), List.of("INBOX")),
             new ConnectorEventListing.Item("m2", null, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("시간 때문에 끊긴 답은 쪽 상한과 따로 읽는다")
+    void readsTimedOutApartFromPageLimit() {
+        ConnectorEventListing listing = HttpHermesEventFeedClient.read(JSON.readTree("""
+            {"ok": true, "truncated": true, "timed_out": true, "items": []}"""));
+
+        assertThat(listing.truncated()).isTrue();
+        assertThat(listing.timedOut()).isTrue();
     }
 
 

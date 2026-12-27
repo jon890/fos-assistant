@@ -15,7 +15,12 @@ public class SharedMysqlContext implements ApplicationContextInitializer<Configu
     @Override
     public void initialize(ConfigurableApplicationContext context) {
         MysqlTestDatabase database = MysqlTestDatabase.shared();
+        // 운영처럼 평가 DB 는 이름이 다른 DB 하나를 더 쓴다
+        MysqlTestDatabase evalDatabase = MysqlTestDatabase.create();
         TestPropertyValues.of(
+            "assistant.eval-db.url=" + evalDatabase.url(),
+            "assistant.eval-db.username=" + evalDatabase.username(),
+            "assistant.eval-db.password=" + evalDatabase.password(),
             "spring.datasource.url=" + database.url(),
             "spring.datasource.username=" + database.username(),
             "spring.datasource.password=" + database.password(),

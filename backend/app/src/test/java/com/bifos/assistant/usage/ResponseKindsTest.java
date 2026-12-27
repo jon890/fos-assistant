@@ -35,8 +35,6 @@ class ResponseKindsTest {
     @BeforeEach
     void setUp() {
         rows = new ResponseTimeRows(jdbc, PROFILE);
-        rows.clear();
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "rt-kinds@example.com");
         userId = users.save(AppUser.of("rt-kinds@example.com", "종류", 1L, UserRole.ADMIN)).id();
     }
 

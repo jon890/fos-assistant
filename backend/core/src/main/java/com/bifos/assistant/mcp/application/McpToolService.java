@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -37,7 +38,7 @@ public class McpToolService {
 
 
     /** 그 도구를 부를 수 있는 조건이다. */
-    public Set<McpToolRule> rulesOf(String toolName) {
+    public Set<McpToolRule> rulesOf(McpToolName toolName) {
         return catalog.rulesOf(toolName);
     }
 

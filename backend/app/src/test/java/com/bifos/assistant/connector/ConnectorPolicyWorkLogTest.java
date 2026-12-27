@@ -41,7 +41,7 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -56,7 +56,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
@@ -250,8 +250,8 @@ class ConnectorPolicyWorkLogTest {
         assertThat(hooked).as("같은 호출이 다시 와도 줄은 하나다").hasSize(1);
         assertThat(hooked.getFirst().get("result")).isNull();
 
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, false));
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, true));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, false, null, false));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, callId, true, "tool_error", false));
 
         assertThat(resultOf(hooked.getFirst())).isEqualTo("DONE");
     }

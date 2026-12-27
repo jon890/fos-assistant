@@ -216,7 +216,7 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 
 ### 화면 넘기기를 알린다
 
-플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
+플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../browser/docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과에서 두 모양 가운데 하나를 찾는다. 옛 설치 profile 과 바인딩 profile 이 같다.
 
 - 새 모양: 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. 플러그인이 낸다. Hermes 는 이 결과를 `{"result": "<플러그인 글>"}` 로 바꾸므로 바깥 `result` 가 글이면 한 번 더 읽는다
@@ -272,6 +272,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 - 하나라도 받지 못하면 받은 사본을 지우고, 가리킴마다 까닭을 한 줄씩 적은 글로 막는다. 글은 「그림을 만들지 않았다」 로 시작하고 줄마다 다음 방법이나 바로 알림이 붙는다
 - 링크 가리킴을 받으면 응답 머리 `X-Image-Source-Link` 의 받은 주소를 사본과 같은 호출 키로 기억한다. 머리가 없으면 받지 못한 것으로 본다
 - 응답 머리 `X-Image-Source-Found: 1` 이 함께 있으면 그 주소를 찾은 주소로도 기억한다
+- 응답 머리 `X-Image-Source-Preview` 가 `twitter` 나 `json-ld` 면 후보 이름을 같은 호출 키로 기억하고, 그림을 올린 뒤 결과의 `message` 끝에 대표 사진 대신 다른 사진을 썼으니 답에 알리라는 한 줄을 덧붙인다(1.47.0 부터, fos-assistant [도구 실패 뒤 다른 방법 설계](../../../docs/features/agent/tool-fallback/design.md) 의 「링크 사진 후보」). `og` 이거나 머리가 없거나 모르는 값이면 덧붙이지 않는다
 - `transform_tool_result` 는 기억한 링크를 먼저 읽어 그림 올리기의 `source_links` 와 `found_links` 로 넘기고, 그 호출의 사본과 링크를 지운다. 결과 hook 이 돌지 못한 사본은 다음 받기 때 1시간이 지난 것부터 지운다
 - 두 인자가 모두 비면 묻지 않는다. 가리킴 없는 그림 만들기는 이전과 같다
 
@@ -280,7 +281,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `image-source` 로 바꾼 것(`/internal/hermes/image-source`) |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>` |
 | 본문 | JSON `{"_fos_ctx": <도구 이름 image_generate 로 서명한 맥락>, "source": "<가리킴>"}`. 맥락은 MCP 호출의 `_fos_ctx` 와 같다 |
-| 200 | 본문이 원본 바이트이고 `Content-Type` 이 PNG, JPEG, GIF, WebP 가운데 하나다. 20MiB 를 넘으면 받지 못한 것으로 본다. 링크 가리킴이면 `X-Image-Source-Link` 에 Control Plane 이 정해진 꼴로 바꾼 받은 주소가 있다. 비서가 찾은 주소로 받았으면 `X-Image-Source-Found: 1` 이 붙는다 |
+| 200 | 본문이 원본 바이트이고 `Content-Type` 이 PNG, JPEG, GIF, WebP 가운데 하나다. 20MiB 를 넘으면 받지 못한 것으로 본다. 링크 가리킴이면 `X-Image-Source-Link` 에 Control Plane 이 정해진 꼴로 바꾼 받은 주소가 있다. 비서가 찾은 주소로 받았으면 `X-Image-Source-Found: 1` 이 붙는다. 링크가 웹 페이지면 받은 사진 후보의 이름(`og`, `twitter`, `json-ld`)이 `X-Image-Source-Preview` 에 있다 |
 | 422 `IMAGE_SOURCE_UNKNOWN` | 이 대화에 보낸 사진, 링크나 이 대화에서 만든 그림이 아니다. 다음 방법: 맞는 가리킴을 찾아 다시 부르고, 스스로 적은 주소나 `execute_code` 안에서 얻은 주소였으면 `web_search` 나 `web_extract` 를 직접 불러 본문의 사진 주소로 다시 부른다. 없으면 설명만으로 비슷하게 그려 넣지 말고 사진이나 링크를 보내 달라고 먼저 알린다 |
 | 422 `IMAGE_SOURCE_LINK_BLOCKED` | 열 수 없는 주소다(https 아님, 내부망이나 금지 목록, 넘기기 초과). 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |
 | 422 `IMAGE_SOURCE_LINK_NO_IMAGE` | 링크에서 쓸 수 있는 사진을 찾지 못했다(웹 페이지면 Control Plane 이 페이지의 사진 후보를 모두 받아 본 뒤다). 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |
@@ -365,7 +366,7 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 사용자 프로필을 처음 나누는 실행(실행을 풀지 못했으면 그 profile 에서 하루 기억 정리나 프로필 처음 나누기가 도는 동안)만 막는다. 그 실행은 입력으로 받은 글만 보고 답하므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
-**도구 없이 답하는 판단 실행은 안전 목록 도구까지 막는다(1.46.0 부터).** session 이 `scheduled-write-judge-` 로 시작하면 묻지 않고 막는다. 예약 작업의 지시만 보고 [시킨 쓰기](../../../docs/features/proactive/scheduled-write-permission/design.md#시킨-쓰기-읽기)를 고르는 실행이다. 앞머리의 원본은 backend 의 `RunSession` 이고 `test_tool_guard_contract.py` 가 둘을 대조한다.
+**도구 없이 답하는 판단 실행은 안전 목록 도구까지 막는다(1.46.0 부터).** session 이 `scheduled-write-judge-` 로 시작하면 묻지 않고 막는다. 예약 작업의 지시만 보고 [시킨 쓰기](../../../docs/features/proactive/scheduled-write-permission/design.md#시킨-쓰기-읽기)를 고르는 실행이다. 1.48.0 부터 `money-judge-` 로 시작하는 session 도 막는다. 화면 글을 읽고 [구매 단추](../../../docs/features/connectors/money-screen-judgment/spec.md#승인-전의-구매-단추)를 다시 보는 실행이다. 앞머리의 원본은 backend 의 `RunSession` 이고 `test_tool_guard_contract.py` 가 둘을 대조한다.
 
 **코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
@@ -404,7 +405,7 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 **성공한 도구에서도 보내는 예외는 도구 설명 읽기의 이름 목록이다.** 1.31.0 부터다. `tool_describe` 기록에만 `names` 인자의 도구 이름을 `described_tool_names` 로 보낸다. Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 보내고 나머지 글은 버린다. 앞에서부터 10개(Hermes 가 한 번에 받는 수)까지 보낸다. 다른 도구의 기록에는 이 칸이 없다.
 
-**성공한 MCP 도구의 기록에는 사람에게 넘기고 멈췄는지를 `handed_off` 로 보낸다.** 1.41.0 부터다. 플러그인은 연결 거절, 로그인, 보안문자에서 멈추면 오류가 아닌 결과를 내므로 `status` 만으로는 끝난 호출과 구분되지 않는다. 결과의 `status` 가 `HUMAN_ACTION_REQUIRED` 이거나 `handoff` 객체가 있으면 참이고, 로그인 안내(`[다시 로그인]`, `[로그인 카드]`)로 바뀐 결과도 참이다. 결과가 글이 아니거나, 두 글자(`HUMAN_ACTION_REQUIRED`, `handoff`) 가운데 하나가 있는데 65,536자를 넘거나 JSON 으로 풀 수 없으면 칸을 보내지 않는다. 참과 거짓만 보내고 결과 본문은 보내지 않는다. Control Plane 은 이 칸이 거짓일 때만 연결의 [마지막 사용 시각](../../../docs/features/connectors/connector/flow.md#마지막-사용-시각)으로 센다. 칸이 없으면 끝났는지 알 수 없어 세지 않으므로, 이 버전을 올리기 전에는 대화의 사용 시각이 남지 않는다.
+**성공한 MCP 도구의 기록에는 사람에게 넘기고 멈췄는지를 `handed_off` 로 보낸다.** 1.41.0 부터다. 플러그인은 연결 거절, 로그인, 보안문자에서 멈추면 오류가 아닌 결과를 내므로 `status` 만으로는 끝난 호출과 구분되지 않는다. 결과의 `status` 가 `HUMAN_ACTION_REQUIRED` 이거나 `handoff` 객체가 있으면 참이고, 로그인 안내(`[다시 로그인]`, `[로그인 카드]`)로 바뀐 결과도 참이다. 결과가 글이 아니거나, 두 글자(`HUMAN_ACTION_REQUIRED`, `handoff`) 가운데 하나가 있는데 65,536자를 넘거나 JSON 으로 풀 수 없으면 칸을 보내지 않는다. 참과 거짓만 보내고 결과 본문은 보내지 않는다. Control Plane 은 이 칸이 거짓일 때만 연결의 [마지막 사용 시각](../../../docs/features/connectors/connector/flow.md#마지막-사용-시각)으로 센다. 칸이 없으면 끝났는지 알 수 없어 세지 않으므로, 이 버전을 올리기 전에는 대화의 사용 시각이 남지 않는다. 플러그인 쓰기의 작업 기록도 이 칸이 거짓일 때만 완료로 적고, 참이거나 없으면 결과 모름으로 적는다.
 
 **그 밖에 결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 칸에서 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
 

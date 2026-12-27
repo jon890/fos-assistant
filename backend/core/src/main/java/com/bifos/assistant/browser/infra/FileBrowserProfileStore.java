@@ -59,11 +59,11 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     static final List<String> SAVED_PASSWORD_FILES = List.of(
         "Login Data", "Login Data-journal", "Login Data For Account", "Login Data For Account-journal");
 
-    /** 이미지의 시작 스크립트가 읽는 자리다({@code browser-image/entrypoint.ts} 의 {@code SERVICE_DIR}, {@code SERVICE_KEY_FILE}). */
+    /** 이미지의 시작 스크립트가 읽는 자리다({@code browser/entrypoint.ts} 의 {@code SERVICE_DIR}, {@code SERVICE_KEY_FILE}). */
     static final String SERVICE_DIR = ".fos-service";
     static final String SERVICE_KEY_FILE = "key";
     static final String SERVICE_LOG_DIR = "log";
-    /** 서비스 동작 기록의 보관 날수와 파일 이름이다. 이미지의 {@code browser-image/service/action-log.ts} 와 같은 경계다. */
+    /** 서비스 동작 기록의 보관 날수와 파일 이름이다. 이미지의 {@code browser/service/server/action-log.ts} 와 같은 경계다. */
     static final int SERVICE_LOG_KEEP_DAYS = 7;
     private static final Pattern SERVICE_LOG_FILE = Pattern.compile("^actions-(\\d{4}-\\d{2}-\\d{2})-\\d{3,}\\.jsonl$");
 

@@ -6,7 +6,7 @@ import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.time.Instant;
 import org.springframework.context.ApplicationContext;
 import java.time.temporal.ChronoUnit;

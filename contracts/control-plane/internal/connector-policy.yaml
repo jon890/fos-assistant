@@ -1,0 +1,143 @@
+paths:
+  /internal/hermes/connector-handoff:
+    post:
+      tags:
+      - internal
+      operationId: record_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorHandoffResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/connector-handoff
+  /internal/hermes/connector-policy:
+    post:
+      tags:
+      - internal
+      operationId: decide_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectorPolicyResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/connector-policy
+  /internal/hermes/tool-guard:
+    post:
+      tags:
+      - internal
+      operationId: decide
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolGuardResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/tool-guard
+components:
+  schemas:
+    ToolGuardResponse:
+      type: object
+      required: [decision, message]
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+          nullable: true
+          description: 막은 까닭이다. 허용 판정이면 null 이다
+    ConnectorPolicyResponse:
+      type: object
+      required: [decision, message, action_id]
+      properties:
+        decision:
+          type: string
+        message:
+          type: string
+          nullable: true
+        action_id:
+          type: string
+          nullable: true
+          description: 승인 요청을 만든 판정이면 그 승인 번호이고, 승인 요청이 없으면 null 이다
+        payment_context:
+          $ref: '#/components/schemas/PaymentContextBody'
+        credential:
+          type: string
+    PaymentContextBody:
+      type: object
+      required: [v, handed_off_at_ms, final_amount_krw, expected_total_krw, url]
+      properties:
+        v:
+          type: integer
+          format: int32
+        handed_off_at_ms:
+          type: integer
+          format: int64
+        final_amount_krw:
+          type: integer
+          format: int64
+        expected_total_krw:
+          type: integer
+          format: int64
+        url:
+          type: string
+    ConnectorHandoffResponse:
+      type: object
+      description: 로그인 넘기기가 아니면 빈 객체다. 같은 실행 안에서 다시 로그인했으면 relogged, 대화에 로그인 카드를 띄웠으면 login_card 가 참으로 온다
+      properties:
+        relogged:
+          type: boolean
+        login_card:
+          type: boolean

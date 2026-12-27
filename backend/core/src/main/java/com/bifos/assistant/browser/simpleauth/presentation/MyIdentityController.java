@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 「내 프로필」 의 본인 정보 API 다. 요청자 자신의 한 벌만 다룬다. 계약은 {@code contracts/control-plane/platform.yaml} 이 갖는다. 고치는 본문은 바이트로만 읽고 로그와
+ * 「내 프로필」 의 본인 정보 API 다. 요청자 자신의 한 벌만 다룬다. 계약은 {@code contracts/control-plane/platform/identity.yaml} 이 갖는다. 고치는 본문은 바이트로만 읽고 로그와
  * 오류에 넣지 않는다.
  */
 @RestController

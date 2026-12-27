@@ -134,7 +134,7 @@ Control Plane은 시나리오와 묶음 평가가 여는 대화, 별도 의미 �
 - [에이전트 품질 스펙의 실행 경합 결정](../agent-quality/spec.md)은 이미 공통 동작을 정했다. PR1a에서 품질 설계의 시작 API와 잠금 설명을, PR5에서 예약과 건너뜀 설명을 갱신한다. PR1c에서 Hermes 계약과 실행 기록의 모델 호출 설명을 맞춘다.
 - 평가 사용자 인증 계약은 [평가 사용자를 실제 사용자처럼 쓰기 설계](../evaluation-user-access/design.md) 가 갖는다. 구글 로그인만 거절하고 일반 토큰과 웹 세션은 사람처럼 받는다. 시나리오 전용 세션은 두지 않는다.
 - 구매와 금융 승인, 작업 기록, 품질 결과의 접근과 보존은 해당 스펙의 규칙을 적용한다. PR1a에서 `quality_run`의 슬롯 컬럼을 [데이터 스키마](../../../../backend/docs/data-schema.md)에 반영한다.
-- PR6 에서 [흐름 문서의 정의 파일](flow.md#정의-파일) 표에 `task` 단계와 `writes` 기대를 더하고, 관리자 계약(`contracts/control-plane/admin.yaml`)의 단계 `action` 설명에 `task` 를 더한다. [에이전트 도구 기본 열기](../../agent/open-agent-tools/README.md)의 "배포 뒤 확인" 에서 운영 왕복으로 보던 셸 알림, 조용한 시간, 브리핑 쓰기 0건을 이 시나리오로 바꾼다.
+- PR6 에서 [흐름 문서의 정의 파일](flow.md#정의-파일) 표에 `task` 단계와 `writes` 기대를 더하고, 관리자 계약(`contracts/control-plane/admin/scenario-check.yaml`)의 단계 `action` 설명에 `task` 를 더한다. [에이전트 도구 기본 열기](../../agent/open-agent-tools/README.md)의 "배포 뒤 확인" 에서 운영 왕복으로 보던 셸 알림, 조용한 시간, 브리핑 쓰기 0건을 이 시나리오로 바꾼다.
 
 ## 결정
 

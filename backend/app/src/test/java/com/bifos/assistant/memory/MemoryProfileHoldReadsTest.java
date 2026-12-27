@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
 import com.bifos.assistant.memory.profilehold.application.MemoryProfileHolds;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
@@ -28,7 +28,7 @@ import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
 import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -37,19 +37,16 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -111,12 +108,8 @@ class MemoryProfileHoldReadsTest {
     AppUserRepository users;
 
     @Autowired
-    JdbcTemplate jdbc;
-
-    @Autowired
     PlatformTransactionManager transactionManager;
 
-    private final List<Long> userIds = new ArrayList<>();
     private CurrentUser user;
     private Memory always;
     private Memory mixed;
@@ -147,14 +140,6 @@ class MemoryProfileHoldReadsTest {
             plain = create("강아지 산책", "강아지와 아침마다 산책한다", false);
             return null;
         });
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long id : userIds) {
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
-        }
     }
 
 
@@ -353,7 +338,6 @@ class MemoryProfileHoldReadsTest {
     private CurrentUser newUser() {
         String email = "hold-reads-" + UUID.randomUUID() + "@example.test";
         AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
-        userIds.add(saved.id());
         // 그룹 기억이 섞이지 않게 그룹 없는 요청자로 읽는다
         return new CurrentUser(saved.id(), email, "사용자", null, UserRole.MEMBER);
     }

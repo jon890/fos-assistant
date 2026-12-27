@@ -6,7 +6,7 @@ import {
   BODY_PART_MAX_BYTES,
   ID,
 } from "./constants.ts";
-import { codePoints, truncateCodePoints } from "./errors.ts";
+import { codePoints, isDeadline, truncateCodePoints } from "./errors.ts";
 import { plainHtml } from "./html.ts";
 import type {
   AttachmentResponse,
@@ -152,6 +152,7 @@ export interface BodyPartSource {
 /**
  * 본문 조각의 글이다. 큰 메일은 Gmail 이 내용(`body.data`) 대신 따로 받을 번호(`body.attachmentId`)만 주므로,
  * 그때는 상한 안에서 그 조각을 받아 읽는다. 받지 못하면 빈 글이다.
+ * 읽기 상한에 닿아 받지 못했으면 본문이 없는 메일로 보이지 않게 오류로 끝낸다.
  */
 async function partText(
   part: PartResource,
@@ -176,7 +177,8 @@ async function partText(
   try {
     const fetched = await source.fetch(messageId, attachmentId);
     return decodeData(part, fetched?.data, BODY_PART_MAX_BYTES);
-  } catch {
+  } catch (error) {
+    if (isDeadline(error)) throw error;
     return "";
   }
 }

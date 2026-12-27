@@ -18,4 +18,20 @@ public enum QuotaScope {
     public static QuotaScope following(QuotaScope previous, QuotaScope own) {
         return previous == EVALUATION ? EVALUATION : own;
     }
+
+
+    /** 이미 적힌 구분을 읽을 때 쓴다. 구분을 새로 정하는 자리는 {@code ResolvedModelTier} 뿐이다. */
+    public boolean isShared() {
+        return this == SHARED;
+    }
+
+
+    public boolean isPersonal() {
+        return this == PERSONAL;
+    }
+
+
+    public boolean isEvaluation() {
+        return this == EVALUATION;
+    }
 }

@@ -92,6 +92,22 @@ class ConnectorErrorDetailTest {
 
 
     @Test
+    @DisplayName("결과 모름의 선언을 읽지 못하면 코드로 끝난 쓰기를 실패로 확정하지 않는다")
+    void unreadableDeclarationIsNeverCertain() {
+        var declared = ConnectorUnknownErrors.read(JSON.readTree("{\"DEMO_LOST\":null}"));
+        assertThat(declared.certainFailure("DEMO_REJECTED")).isTrue();
+        assertThat(declared.certainFailure("DEMO_LOST")).isFalse();
+        assertThat(ConnectorUnknownErrors.read(JSON.readTree("{}")).certainFailure("DEMO_REJECTED")).as("결과 모름 코드가 없는 플러그인").isTrue();
+        for (String broken : new String[] {"null", "[]", "{\"demo lost\":null}", "{\"DEMO_LOST\":1}"}) {
+            var unread = ConnectorUnknownErrors.read(JSON.readTree(broken)).withUpstreamCodes(JSON.readTree("[\"DEMO_REJECTED\"]"));
+            assertThat(unread.certainFailure("DEMO_REJECTED")).as(broken).isFalse();
+            assertThat(unread.certainFailure("invalid_params")).as("도구가 돌기 전의 인자 거절").isTrue();
+        }
+        assertThat(ConnectorUnknownErrors.read(null).certainFailure("DEMO_REJECTED")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("외부 오류는 크기와 형식을 확인하고 선언한 코드의 값만 저장한다")
     void upstreamRequiresDeclaration() {
         var body = JSON.readTree("""

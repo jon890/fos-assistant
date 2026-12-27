@@ -1,8 +1,8 @@
 package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;

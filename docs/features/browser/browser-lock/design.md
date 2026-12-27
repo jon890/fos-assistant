@@ -9,7 +9,7 @@
 스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 이 문서는 PR1(backend 와 Hermes 도구 안내)과 PR2(web 과 그 API)의 경계와 상세를 갖는다.
 지금 코드에는 탭마다 판정하는 "에이전트가 쥔 탭"과 비서끼리의 차례 줄이 따로 있다. 앞의 것은 [browser-cowork 설계](../browser-cowork/design.md) 의 "PR2 에이전트가 쥔 탭" 이, 뒤의 것은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례" 절이 갖는다.
 이 설계는 그 둘 위에 "브라우저의 주인" 판정 하나를 두고, 비서 일마다 탭 하나를 쓰고 닫게 한다.
-결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md)(화면 하나)이 갖는다.
+결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../../browser/docs/adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)(화면 하나)이 갖는다.
 코드 근거는 이 설계를 쓸 때의 main(브라우저 되살리기 상한 [#1513](https://github.com/jon890/fos-assistant/pull/1513) 이 머지된 뒤)이다. 계획 단계는 그때의 최신 main 으로 이 문서의 클래스와 호출 자리를 다시 맞춘다.
 
 ## 요구사항 연결
@@ -17,7 +17,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 새 부품 `BrowserOwnership` 이 사용자마다 주인(비서, 승인한 실행, 사람, 없음)을 답한다. 원격 화면의 입력은 탭마다가 아니라 주인으로 막는다. PR1 은 주인이 비서나 승인한 실행일 때, PR2 는 사람이 아닐 때 막는다. 아래 "주인 판정", "원격 화면의 입력" |
-| REQ2 | PR2. 화면 사건 `owner` 와 `GET /api/v1/browser` 의 `owner` 로 띠를 그린다. PR1 동안은 지금 띠가 새 주인 판정으로 뜬다. 아래 "PR1 의 화면 호환", "PR2 화면과 API" |
+| REQ2 | PR2. 화면 사건 `owner` 로 띠를 그린다. PR1 동안은 지금 띠가 새 주인 판정으로 뜬다. 아래 "PR1 의 화면 호환", "PR2 화면과 API" |
 | REQ3 | PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 설계는 새 부품 `BrowserWorkTabs` 가 비서 일마다 지금 탭 하나를 기억하고, `browser_tab_open` 이 그 일의 탭에서 주소를 바꾼다. 아래 "비서 일의 탭" |
 | REQ4 | PR1 에서 구현하지 않았다. 탭은 브라우저 화면 하나 스펙의 PR1 이 대신한다(그 스펙의 DECISION13). 설계는 `BrowserWorkTabs` 가 차례를 쥔 동안 생긴 탭을 그 일에 붙여 두고, 일이 끝나면 지킬 탭과 맡아 둔 자리의 탭을 빼고 닫는다. 아래 "탭을 닫는 때" |
 | REQ5 | 열린 브라우저 넘기기 카드가 사람 차지를 만든다. 카드를 띄운 일은 줄의 맡아 둔 자리에 있다가 카드를 마치면 먼저 쥔다. 아래 "주인 판정", "차례 줄의 바뀜" |
@@ -111,7 +111,7 @@ BrowserOwnership.owner(userId) =
 - 지금 로그인 이어 가기의 `handOver(옛 열쇠, 새 열쇠)`. 지금 쥔 쪽, 기다리는 줄, `lapsed` 를 보는 것에 맡아 둔 자리를 더한다. `BrowserTurns.hold` 도 그대로 쓴다.
 - 같은 대화 번호로 청한 새 turn 열쇠. 돌려주기의 글로 열린 turn 이든, 그사이 사람이 보낸 새 글의 turn 이든 같다(스펙 DECISION32).
 
-**사람 차지가 끝나면**: 줄은 `BrowserOwnerChanged` 나 훑기에서 사람 차지가 끝난 것을 보고, 맡아 둔 자리, 승인, 기다리는 비서 일 차례로 쥔 쪽을 고른다. 받을 열쇠가 아직 없는 맡아 둔 자리(이어 가는 turn 이 아직 열리지 않은 대화의 답)는 그 자리 자체가 쥔 쪽이 되어 다른 일은 `OTHER` 로 기다린다. 그 자리는 새 설정 `resume-hold`(3분) 안에 받는 열쇠가 없으면 놓인다. "돌려주는 중" 표시가 없는데 그 일이 끝났거나(`GONE`) 쉬면(`PARKED`, `IDLE`) 3분을 기다리지 않고 줄을 다시 볼 때 바로 놓는다. 답이 도는 중에 주문서 카드를 그만두면 그 답이 끝날 때 놓는 것이 그 예다. `resume-hold` 를 받는 자리는 이어 가는 길로 카드가 닫힌 일뿐이다(돌려주기, 띠와 카드의 "다 했어요", 로그인 끝이 `BrowserTurns.resuming` 으로 알린다. 알리는 때는 아래 "카드를 닫기 전의 표시"). 그 밖에 끝난 일의 자리(가져간 뒤 브라우저 없이 끝난 답, "닫기" 로 끝난 카드)는 사람 차지가 끝날 때 빼고 그 탭을 닫는다. 이어 가는 turn 이 대화가 바쁘거나 배포 중 받지 않기로 늦게 열려도 줄을 오래 막지 않는다. 맡아 둔 자리가 여럿이면 맡은 순서다. 아래 `PARKED` 인 일은 후보로 올리지 않으므로, 사람 차지를 만들지 않는 열린 카드 때문에 올라갔다 내려가기를 되풀이하지 않는다.
+**사람 차지가 끝나면**: 줄은 `BrowserOwnerChanged` 나 훑기에서 사람 차지가 끝난 것을 보고, 맡아 둔 자리, 승인, 기다리는 비서 일 차례로 쥔 쪽을 고른다. 받을 열쇠가 아직 없는 맡아 둔 자리(이어 가는 turn 이 아직 열리지 않은 대화의 답)는 그 자리 자체가 쥔 쪽이 되어 다른 일은 `OTHER` 로 기다린다. 그 자리는 새 설정 `resume-hold`(3분) 안에 받는 열쇠가 없으면 놓인다. 그 일이 답을 기다리는 중(`HOLDING`)이면 3분을 세지 않고 붙잡힌 자리로 되돌린다. "돌려주는 중" 표시가 없는데 그 일이 끝났거나(`GONE`) 쉬면(`PARKED`, `IDLE`) 3분을 기다리지 않고 줄을 다시 볼 때 바로 놓는다. 답이 도는 중에 주문서 카드를 그만두면 그 답이 끝날 때 놓는 것이 그 예다. `resume-hold` 를 받는 자리는 이어 가는 길로 카드가 닫힌 일뿐이다(돌려주기, 띠와 카드의 "다 했어요", 로그인 끝이 `BrowserTurns.resuming` 으로 알린다. 알리는 때는 아래 "카드를 닫기 전의 표시"). 그 밖에 끝난 일의 자리(가져간 뒤 브라우저 없이 끝난 답, "닫기" 로 끝난 카드)는 사람 차지가 끝날 때 빼고 그 탭을 닫는다. 이어 가는 turn 이 대화가 바쁘거나 배포 중 받지 않기로 늦게 열려도 줄을 오래 막지 않는다. 맡아 둔 자리가 여럿이면 맡은 순서다. 아래 `PARKED` 인 일은 후보로 올리지 않으므로, 사람 차지를 만들지 않는 열린 카드 때문에 올라갔다 내려가기를 되풀이하지 않는다.
 
 **사람 차지를 읽는 자리와 깨우기**: 줄을 잠근 채 DB 를 읽지 않도록 사람 차지는 잠금 밖에서 읽고, 잠금 안에서는 메모리의 마지막 판정만 다시 본다.
 예외로 `BrowserTurnSeats.takenOverIn` 은 확인한 일이 그사이 끝나 다른 대화가 차례를 받지 못하도록 줄을 잠근 채 사람 차지를 DB 에 적고 다시 읽는다.
@@ -141,7 +141,7 @@ BrowserOwnership.owner(userId) =
 | --- | --- | --- |
 | `ACTIVE` | 실행 중이거나 곧 실행한다 | 자리를 지킨다 |
 | `HANDED` | 그 일이 띄운 카드가 지금 사람 차지를 만든다. 위 "브라우저 넘기기 카드"(이번 켜기 뒤, 로그인은 10분)이거나, 지금 가져오기(`human_held_at`) 뒤에 생긴 `HUMAN_BROWSER` 넘기기다 | 쥔 쪽이면 맡아 둔 자리로 옮긴다. 맡아 둔 자리를 지킨다 |
-| `PARKED` | 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 가져오기가 풀린 뒤의 `HUMAN_BROWSER`, 10분 지난 로그인 카드, 요청이 갔는지 모른 채 끝난 간편인증 카드, 지난 켜기 때의 카드, 며칠 남은 옛 카드가 여기 든다 | 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 훑기가 다시 넣지 않는다. 탭은 닫지 않는다. 그 카드의 단추로 이어 갈 때만 `BrowserTurns.resuming` 으로 다시 맡는다 |
+| `PARKED` | 그 일이 띄운 카드가 열려 있지만 사람 차지를 만들지 않는다. 가져오기가 풀린 뒤의 `HUMAN_BROWSER`, 10분 지난 로그인 카드, 요청이 갔는지 모른 채 끝난 간편인증 카드, 지난 켜기 때의 카드, 며칠 남은 옛 카드가 여기 든다. 답을 기다리는 질문이나 끝나지 않은 브라우저 승인이 함께 있으면 `PARKED` 가 아니라 `HOLDING` 이다. | 차례 후보로 올리지 않고 맡아 둔 자리에서 뺀다. 훑기가 다시 넣지 않는다. 탭은 닫지 않는다. 그 카드의 단추로 이어 갈 때만 `BrowserTurns.resuming` 으로 다시 맡는다 |
 | `IDLE` | 하위 작업이 질문이나 승인을 기다리며 `PAUSED` 다 | 쥔 쪽이면 놓는다. 그 일의 탭은 닫지 않는다 |
 | `GONE` | 끝났다(답이 끝남, 실패, 중지, 하위 작업의 끝 상태, 승인 실행의 끝, 포기한 브라우저 대기) | 놓고 줄에서 뺀다. 이어 가는 길로 알린 맡아 둔 자리면 `resume-hold` 동안 남는다 |
 
@@ -183,6 +183,7 @@ connector 의 BrowserGiveBackResumer 가 듣는다. 고르는 카드는
   사람 차지를 만드는 열린 브라우저 넘기기 카드(스펙 DECISION31)
 카드마다
   1. 대화의 답 카드(하위 작업이 아닌 카드)이고 그 카드 뒤에 사람이 그 대화에 글을 보냈으면: 이어 가지 않고 MOVED_ON 으로 닫는다
+     로그인 카드는 그 글 뒤에 사람이 카드를 다시 다뤘으면(값을 내거나 "다 했어요" 를 누름) 넘어간 것으로 보지 않는다.
      (스펙 DECISION32. 지금 HandoffButtons.movedOn 처럼 subtaskId 가 빈 카드에만 쓴다. 하위 작업 카드는 스펙 REQ7 대로 2번으로 간다.
      결제 묶음의 카드는 1번과 2번 대신 아래 "결제 카드" 대로 닫는다)
   2. 아니면 그 카드의 "다 했어요" 와 같은 길(HandoffButtons)로 닫는다
@@ -342,7 +343,6 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | API | 바뀌는 것 |
 | --- | --- |
 | 화면 사건(`GET /api/v1/browser/screen`) | 새 사건 `owner`: `{owner: "AGENT" \| "APPROVED" \| "HUMAN" \| "NONE", human: "TAKEN" \| "HANDED" \| null, work: {label, conversationId, handoffId} \| null, more: 숫자}`. `handoffId` 는 `HANDED` 일 때 띠에 보이는 카드다. 아래 "띠의 일 이름". 처음 붙을 때, 탭 확인마다 바뀌었으면, `BrowserOwnerChanged` 를 받으면 보낸다. 옛 `hold` 사건과 `tabs` 의 `agent` 는 한 배포 동안 남겨 오래 열린 옛 웹이 띠를 잃지 않게 하고, 그다음 브라우저 PR 이 지운다. `tabs` 는 [화면 하나 설계](../browser-single-screen/design.md) 의 다음 브라우저 PR 이 지웠고, `hold` 는 웹이 읽지 않게 된 뒤 2026-12-16 에 지웠다 |
-| `GET /api/v1/browser` | 같은 `owner` 객체를 더한다 |
 | 실행의 도구 줄 | `browser_turn_wait` 의 줄에 `detailKind`(`browser_human`, `browser_other`, `browser_held`, `browser_gave_up`)를 더한다. `browser_held` 는 붙잡은 일의 대화 번호(`detailConversationId`)를 함께 싣는다([브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 "PR2 화면과 API"). `BrowserToolSites.record` 가 사유와 함께 적는다. 진행 중 답의 끝 사건에만 싣고 저장하지 않는다. `browser_tab_keep` 줄의 탭 번호는 PR2 에서 구현하지 않았다(브라우저 화면 하나 스펙이 대신한다) |
 | 맡긴 일 카드의 줄 | `progress.browserWait: {reason: "HUMAN" \| "OTHER" \| "HELD", ahead, conversationId}`. `conversationId` 는 `HELD` 일 때 붙잡은 일의 대화이고 열 수 없으면 비어 있다, 시간 지남 줄의 `timedOut: "BROWSER"` |
 | 승인 줄 응답 | `browserQueue: {state: "QUEUED" \| "GAVE_UP", ahead}` |
@@ -404,7 +404,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | REQ10 | 상한과 남은 시간 포기의 단위 테스트(`McpBrowserTurnWaitToolTest`), 하위 작업 시간 지남의 카드 응답 테스트 |
 | REQ11 | 승인 줄 서기 통합 테스트: 차례가 오면 실행, 차례와 실행 사이에 훑기가 놓지 않음, 상한이 지나면 줄 그대로 `GAVE_UP`, 사람이 쥔 동안 `CONNECTOR_BROWSER_HELD`. 두 전이의 호출 자리가 표와 같은지 보는 테스트 |
 
-실제 브라우저 탭 닫기와 중계 4423 은 지금 `browser-image` 검사와 fake CDP 로 본다. 사람의 가져오기와 돌려주기는 묶음 문항이 할 수 없어 PR 마다 사람 계정 왕복 한 번으로 확인하고 까닭을 PR 본문에 적는다.
+실제 브라우저 탭 닫기와 중계 4423 은 지금 브라우저 이미지 검사와 fake CDP 로 본다. 사람의 가져오기와 돌려주기는 묶음 문항이 할 수 없어 PR 마다 사람 계정 왕복 한 번으로 확인하고 까닭을 PR 본문에 적는다.
 
 ## PR 나눔
 
@@ -416,7 +416,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 스펙 DECISION20 의 두 PR 이다. PR 마다 담는 것은 아래와 같다. 탭 부분(REQ3, REQ4 의 `BrowserWorkTabs`, 탭 하나 규칙, `browser_tab_keep`, 일 끝의 탭 닫기, 열어 둔 탭 카드, 닫힌 탭 표시)은 구현하지 않고 브라우저 화면 하나 스펙이 대신한다(그 스펙의 DECISION6, DECISION9, DECISION13).
 
 - **PR1**: `BrowserOwnership` 과 사람 차지가 생기는 두 곳, 화면 입력 막기(비서와 승인 실행), 중계와 도구의 거절 판정, 차례 줄의 맡아 둔 자리와 승인 순서와 사유, 로그인 5분 쥐기 없애기, 가져간 일의 멈춤과 `HUMAN_BROWSER` 적기, 돌려주기 이어 가기와 `handoffId`, 기다림 상한과 포기, 승인 줄 서기, 10분 풀림 없애기, 도구 안내 글. 웹은 대화 패널의 돌려주기 글 보내기를 지우는 한 곳뿐이다
-- **PR2**: 화면 사건 `owner` 와 `GET /browser` 의 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, 띠의 "다 했어요" API, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기"
+- **PR2**: 화면 사건 `owner`(일 이름, 사람 차지의 종류), `BrowserOwnerLabels`, 띠의 "다 했어요" API, `NONE` 의 보기 전용과 띠, 시작 주소 막기, 기다리는 답과 하위 작업 줄과 승인 카드의 글과 단추, 멈춘 일 카드의 "돌려주기"
 
 PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라벨을 붙인다(저장소 규칙의 위험한 PR). PR1 은 크다. 계획은 PR1 안을 "주인 판정과 입력 막기", "차례 줄과 멈춤, 이어 가기", "승인 줄 서기와 포기" 단계로 나눠 커밋한다. 같은 층이라 PR 을 더 나누지 않는다(층으로 나누는 규칙).
 
@@ -438,8 +438,8 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | [대화 안 로그인 설계](../in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" 과 [흐름](../in-chat-login/flow.md) | 로그인 카드가 사람 차지이고 차례 5분이 없어짐, 카드 로그인은 사람의 조작. 중계의 409 는 그대로 | PR1 |
 | [플러그인 도구 정책](../../connectors/connector-policy/flow.md#도구-호출-판정) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |
-| [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
-| 승인 계약(`common.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |
+| [`contracts/control-plane/browser/browser.yaml`](../../../../contracts/control-plane/browser/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
+| 승인 계약(`common/approval.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat/delegated-work.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |
 | 같은 계약과 승인, 카드 계약 | `owner`, `browserWait`, 승인 줄 목록의 `browserQueue`, 새 API `POST /api/v1/handoffs/{handoffId}/finish` | PR2 |
 | 이 기능의 README 와 `flow.md` | 지금 동작 | PR1, PR2 |
 
@@ -447,8 +447,8 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md). [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 거절, 10분 풀림과 [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
-| 이 설계의 DECISION9~DECISION12 | architecture | 구현하지 않았다. [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md) 이 대신한다 | [브라우저 화면 하나 스펙](../browser-single-screen/spec.md) |
+| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../../browser/docs/adr/ADR-20261208-browser-owner.md). [ADR-20261116 / browser-lock](../../../../browser/docs/adr/ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 거절, 10분 풀림과 [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
+| 이 설계의 DECISION9~DECISION12 | architecture | 구현하지 않았다. [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md) 이 대신한다 | [브라우저 화면 하나 스펙](../browser-single-screen/spec.md) |
 | 이 설계의 DECISION5, DECISION6, DECISION8, DECISION14~DECISION18, DECISION20~DECISION23 | architecture | 필요 없음. 위 ADR 안의 부품 자리, 값, 화면 호환의 선택이다 | 이 문서 |
 | 이 설계의 DECISION19 | domain-policy | 필요 없음. 스펙 DECISION31 을 결제 카드에 적용한 사용자 결정이고 되돌릴 때 코드 한 곳만 바뀐다 | 이 문서의 "돌려주기와 이어 가기", [함께 보기 스펙](../browser-cowork/spec.md) 의 고침 줄 |
 

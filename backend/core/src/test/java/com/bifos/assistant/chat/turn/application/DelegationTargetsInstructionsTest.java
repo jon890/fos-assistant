@@ -17,6 +17,9 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
@@ -47,7 +50,8 @@ class DelegationTargetsInstructionsTest {
     private final AgentCapabilitiesReader capabilities = mock(AgentCapabilitiesReader.class);
     private final DelegatedModelTiers delegatedTiers = mock(DelegatedModelTiers.class);
     private final Conversation conversation = mock(Conversation.class);
-    private final DelegationTargetsInstructions instructions = new DelegationTargetsInstructions(agents, capabilities, delegatedTiers);
+    private final DelegationTargetsInstructions instructions = new DelegationTargetsInstructions(agents, capabilities,
+        new TurnModels(mock(ModelTierService.class), delegatedTiers, mock(FollowedModelTiers.class)));
 
 
     @BeforeEach

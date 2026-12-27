@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput
 import com.bifos.assistant.chat.attachment.application.dto.ObservationProvenance;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationStatus;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.security.MessageDigest;

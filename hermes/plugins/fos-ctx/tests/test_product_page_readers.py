@@ -66,6 +66,12 @@ class ProductPageReadersTest(PluginFixture):
 
         yield SimpleNamespace(status_code=status, headers={}, aiter_raw=raw)
 
+    def test_description_uses_photo_address_only_for_a_requested_photo(self):
+        """도구 설명은 보통 때 페이지 주소를, 사용자가 특정 사진을 달라고 한 때만 그 사진 주소를 쓰게 한다."""
+        description = self.tool.SCHEMA["description"]
+        self.assertIn("읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다.", description)
+        self.assertIn("특정 사진(뒷면, 다른 색)을 달라고 했으면 페이지 주소 대신 그 사진의 url 을 link: 뒤에 쓴다.", description)
+
     def test_address_check_calls_the_old_name_when_the_new_one_is_absent(self):
         """새 이름이 없는 버전에서는 주소 안전 검사가 옛 이름의 모듈을 부른다."""
         old = AsyncMock(return_value=True)

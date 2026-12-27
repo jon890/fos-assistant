@@ -1,0 +1,533 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/attachments:
+    post:
+      tags:
+      - chat
+      operationId: upload_1
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/AttachmentView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/attachments
+  /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}:
+    get:
+      tags:
+      - chat
+      operationId: read_11
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 첨부 파일의 본문이다. Content-Type 은 그 첨부의 형식이다. 문서 형식은 Content-Disposition 으로 내려받게 한다
+          headers:
+            Content-Disposition:
+              description: 문서 형식에만 attachment; filename 이다
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}
+    delete:
+      tags:
+      - chat
+      operationId: delete_6
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/chat/conversations/{conversationId}/attachments/{attachmentId}
+  /api/v1/chat/conversations/{conversationId}/files/{path}:
+    get:
+      tags:
+      - chat
+      operationId: read_10
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        x-multi-segment: true
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: If-Modified-Since
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 대화 폴더 안 파일의 본문이다. Content-Type 은 그 파일의 형식이다
+          headers:
+            ETag:
+              description: 파일의 ETag 이다
+              schema:
+                type: string
+            Last-Modified:
+              description: 파일의 수정 시각이다
+              schema:
+                type: string
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: If-None-Match 나 If-Modified-Since 와 같아 본문 없이 답한다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/files/{path}
+  /api/v1/chat/conversations/{conversationId}/live-images:
+    get:
+      tags:
+      - chat
+      operationId: liveImages
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/live-images
+  /api/v1/chat/conversations/{conversationId}/media-observations:
+    get:
+      tags:
+      - chat
+      operationId: list_16
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: afterAssetId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObservationPageResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/media-observations
+  /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}:
+    put:
+      tags:
+      - chat
+      operationId: correct
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/json.yaml#/components/schemas/JsonNode'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaObservationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 관찰 본문을 암호화할 키를 쓸 수 없다(MEDIA_ENCRYPTION_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/chat/conversations/{conversationId}/media-observations/{assetId}
+  /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo:
+    get:
+      tags:
+      - chat
+      operationId: answerPhoto
+      description: 비서 답의 결과 항목 사진 칸(item image)에 적힌 주소의 사진을 서버가 받아 전한다. 그 답에 적힌 주소만 받는다. 휴대폰이 쇼핑몰에 직접 닿지 않게 한다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: url
+        in: query
+        required: true
+        description: 답의 사진 칸에 적힌 https 주소. 화면이 읽은 글자 그대로 보낸다
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 사진 본문이다. Content-Type 은 받은 사진의 형식이다
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다. 404 는 그 답에 없는 주소, 410 은 보이는 기간이 지난 답, 422 는 사진을 받지 못한 것이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo
+components:
+  schemas:
+    Claim:
+      type: object
+      required: [kind, text, confidence, evidence]
+      properties:
+        kind:
+          type: string
+        text:
+          type: string
+        confidence:
+          type: string
+        evidence:
+          type: array
+          items:
+            type: string
+    Coverage:
+      type: object
+      required: [mode, region, frame]
+      properties:
+        mode:
+          type: string
+        region:
+          oneOf:
+          - $ref: '#/components/schemas/Region'
+          - {type: string, nullable: true, enum: [null]}
+        frame:
+          type: integer
+          nullable: true
+          format: int32
+    Evidence:
+      type: object
+      required: [kind, reference]
+      properties:
+        kind:
+          type: string
+          enum:
+          - MODEL_RESULT
+          - USER_CORRECTION
+          - SYNTHETIC_MEASUREMENT
+        reference:
+          type: string
+    MediaObservationInput:
+      type: object
+      required: [status, summary, claims, uncertainties, coverage, evidence, errorCode]
+      properties:
+        status:
+          type: string
+          enum:
+          - NOT_ANALYZED
+          - PROCESSING
+          - SUCCEEDED
+          - PARTIAL
+          - FAILED
+          - NEEDS_REVIEW
+          - UNAVAILABLE
+        summary:
+          type: string
+          nullable: true
+        claims:
+          type: array
+          items:
+            $ref: '#/components/schemas/Claim'
+        uncertainties:
+          type: array
+          items:
+            type: string
+        coverage:
+          oneOf:
+          - $ref: '#/components/schemas/Coverage'
+          - {type: string, nullable: true, enum: [null]}
+        evidence:
+          oneOf:
+          - $ref: '#/components/schemas/Evidence'
+          - {type: string, nullable: true, enum: [null]}
+        errorCode:
+          type: string
+          nullable: true
+    MediaObservationResponse:
+      type: object
+      required: [assetId, ordinal, sourceFingerprint, revision, status, observation, provenance, expiresAt, errorCode, sourceAssurance]
+      properties:
+        assetId:
+          type: string
+        ordinal:
+          type: integer
+          format: int32
+        sourceFingerprint:
+          type: string
+          nullable: true
+        revision:
+          type: integer
+          nullable: true
+          format: int64
+        status:
+          type: string
+          enum:
+          - NOT_ANALYZED
+          - PROCESSING
+          - SUCCEEDED
+          - PARTIAL
+          - FAILED
+          - NEEDS_REVIEW
+          - UNAVAILABLE
+        observation:
+          oneOf:
+          - $ref: '#/components/schemas/MediaObservationInput'
+          - {type: string, nullable: true, enum: [null]}
+        provenance:
+          oneOf:
+          - $ref: '#/components/schemas/ObservationProvenance'
+          - {type: string, nullable: true, enum: [null]}
+        expiresAt:
+          type: string
+          nullable: true
+          format: date-time
+        errorCode:
+          type: string
+          nullable: true
+        sourceAssurance:
+          type: string
+          nullable: true
+    ObservationProvenance:
+      type: object
+      required: [kind, executionId, provider, providerVersion, model, modelVersion, schemaVersion, promptVersion, observedAt]
+      properties:
+        kind:
+          type: string
+          enum:
+          - MODEL_RESULT
+          - USER_CORRECTION
+          - SYNTHETIC_MEASUREMENT
+        executionId:
+          type: integer
+          nullable: true
+          format: int64
+        provider:
+          type: string
+          nullable: true
+        providerVersion:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        modelVersion:
+          type: string
+          nullable: true
+        schemaVersion:
+          type: integer
+          format: int32
+        promptVersion:
+          type: string
+        observedAt:
+          type: string
+          nullable: true
+          format: date-time
+    Region:
+      type: object
+      required: [x, y, width, height]
+      properties:
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+    MediaObservationPageResponse:
+      type: object
+      required: [items, nextAfterAssetId]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaObservationResponse'
+        nextAfterAssetId:
+          type: string
+          nullable: true
+          description: 다음 페이지가 없으면 null 이다
+    ContentDisposition:
+      type: object
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        filename:
+          type: string
+        charset:
+          type: string
+        attachment:
+          type: boolean
+        formData:
+          type: boolean
+        inline:
+          type: boolean
+    HttpMethod: {}
+    MediaType:
+      type: object
+      properties:
+        type:
+          type: string
+        subtype:
+          type: string
+        parameters:
+          type: object
+          additionalProperties:
+            type: string
+        qualityValue:
+          type: number
+          format: double
+        concrete:
+          type: boolean
+        wildcardType:
+          type: boolean
+        wildcardSubtype:
+          type: boolean
+        subtypeSuffix:
+          type: string
+        charset:
+          type: string

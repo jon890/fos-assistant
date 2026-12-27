@@ -25,7 +25,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 ## 새 파일을 둘 자리
 
 `app/` 은 경로와 서버에서 읽는 것만 담고, 화면을 이루는 부품은 `components/` 에 둔다.
-`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다.
+`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다. `components/account/` 는 「내 프로필」 과 대화 카드가 함께 쓰는 저장한 계좌의 양식과 번호 보기다.
 
 **서버에서 데이터를 읽는 화면 경로는 `loading.tsx` 를 함께 둔다.** 옮기는 동안 보일 뼈대다.
 뼈대는 그 화면의 바깥 틀(최대 폭, 제목 자리, 목록이나 표의 줄 높이)을 `page.tsx` 와 같게 둔다.
@@ -60,7 +60,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
 | `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 비서 모습(고를 팩이 둘 이상일 때), 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
-| `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
+| `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)"). 아래에 본인 정보 카드와 저장한 계좌 카드([`docs/features/memory/account-numbers/design.md`](../../docs/features/memory/account-numbers/design.md) 의 "API 와 화면")가 있다 |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
 | `/chat/{id}` | 대화 하나. `{id}` 는 대화의 공개 식별자 |
@@ -246,7 +246,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 ```
 
 메뉴는 "요약", "품질", "비용", "비서", "사용자와 자원" 다섯 줄이다. "품질" 과 "비서", "사용자와 자원" 은 본문 맨 위에 탭이 있고, 탭마다 자기 주소를 그대로 연다. 탭은 화면 전환 밖에 그려 옮겨도 움직이지 않고, 좁은 폭에서는 줄을 바꾼다. 줄과 탭의 순서는 [`docs/features/platform/users/flow.md`](../../docs/features/platform/users/flow.md) "관리자 영역" 의 표와 같고, 목록은 `components/shell/admin-shell.tsx` 가 갖는다.
-「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다.
+「요약」 줄은 `/admin` 과 주소가 같을 때만 골라진다. 좁은 화면의 서랍은 줄을 고르거나 바깥을 누르거나 `Esc` 로 닫힌다. 닫히면 초점이 여는 단추로 돌아온다.
 
 머리의 「관리자」 는 배지다. 색과 부품은 일반 화면과 같은 토큰을 쓴다.
 관리자 메뉴도 줄마다 아이콘을 둔다. 요약 `LayoutDashboard`, 품질 `ShieldCheck`, 비용 `Receipt`, 비서 `Bot`, 사용자와 자원 `Users` 다. 탭에는 아이콘을 두지 않는다.

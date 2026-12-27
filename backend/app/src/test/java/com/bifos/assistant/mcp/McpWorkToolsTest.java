@@ -23,7 +23,7 @@ import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -399,6 +399,36 @@ class McpWorkToolsTest {
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
         assertThat(subtasks.findById(first).orElseThrow().reportText()).isNull();
         assertThat(views.of(user.id(), origin.conversationId())).extracting(WorkSubtaskView::workTitle).containsOnly("운동화 고르기");
+    }
+
+
+    @Test
+    @DisplayName("구매 범위를 적어 하던 하위 작업을 바꾸려 하면 바꾸지 않고 거절하며, 앞 작업을 멈추고 새 구매로 맡기면 구매 범위가 남는다")
+    void refusesReplacingWithPurchase() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 결제까지 해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+        JsonNode created = result(call("agent_delegate_steps", stepsArguments(json.createArrayNode().add(step("sheet", "컵 주문서 준비", "주문서를 연다"))), root));
+        long workId = created.path("work_id").asLong();
+        long subtaskId = created.path("subtasks").get(0).path("subtask_id").asLong();
+
+        for (PurchaseScope scope : PurchaseScope.values()) {
+            var replacing = json.createArrayNode().add(step("buy", "컵 구매", "컵을 산다").put("purchase_scope", scope.name()).put("replaces", subtaskId));
+            JsonNode refused = refusal(call("agent_delegate_steps", stepsArguments(replacing).put("work_id", workId), root));
+            assertThat(refused.path("code").asString()).as(scope.name()).isEqualTo("PURCHASE_NOT_REPLACEABLE");
+            assertThat(refused.toString()).as(scope.name()).contains("agent_stop", "subtask_id", "새 일");
+        }
+        var kept = subtasks.findById(subtaskId).orElseThrow();
+        assertThat(kept.status()).as("거절하면 하던 작업을 그대로 둔다").isNotIn(SubtaskStatus.STOPPED, SubtaskStatus.WAITING);
+        assertThat(kept.editKeys()).isEmpty();
+
+        result(call("agent_stop", json.createObjectNode().put("subtask_id", subtaskId), root));
+        var buying = json.createArrayNode().add(step("buy", "컵 구매", "컵을 산다").put("purchase_scope", "BUY"));
+        long bought = result(call("agent_delegate_steps", stepsArguments(buying), root)).path("work_id").asLong();
+        assertThat(bought).isNotEqualTo(workId);
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(bought)).extracting(DelegatedSubtask::purchaseScope).containsExactly(PurchaseScope.BUY);
     }
 
 

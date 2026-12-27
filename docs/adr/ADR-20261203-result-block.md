@@ -38,5 +38,5 @@
 - Date: 2026-12-03. `focus` 는 2026-12-17 에 더했다
 - **status**: `accepted`
 - 정한 사람: 카드 모양은 사용자
-- 관련 코드: `ResultBlockInstructions`, `AnswerBlocks`, 파서는 `web/src/lib/result-block.ts`
+- 관련 코드: `InstructionCatalog.RESULT_BLOCK`, `AnswerBlocks`, 파서는 `web/src/lib/result-block.ts`
 - 관련 문서: [따뜻한 동반자 스펙의 「정리된 결과의 고르는 기준」](../features/chat/warm-companion/spec.md#정리된-결과의-고르는-기준), [설계](../features/chat/warm-companion/design.md)

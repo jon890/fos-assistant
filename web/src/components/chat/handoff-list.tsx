@@ -118,6 +118,12 @@ export function HandoffCard({
         <p className="text-muted-foreground">
           {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
         </p>
+        {handoff.showtime ? (
+          <p data-testid="handoff-showtime" className="break-words">
+            <span className="text-muted-foreground">고른 회차: </span>
+            {handoff.showtime}
+          </p>
+        ) : null}
         {handoff.authUnconfirmed ? (
           <p data-testid="handoff-check-phone" className="break-words">
             앞서 보낸 인증 요청이 갔는지 확인하지 못했어요. 휴대폰에 인증 요청이

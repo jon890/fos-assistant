@@ -11,9 +11,9 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,11 +26,17 @@ import org.springframework.transaction.annotation.Transactional;
  * 브라우저 차례 줄의 열쇠가 아직 브라우저를 쓰는지 하위 작업 상태, 실행, 열린 넘기기로 답한다(docs/features/browser/browser-lock/design.md 의 「차례
  * 줄의 바뀜」 의 열쇠의 상태).
  *
- * <p>하위 작업은 실행 중, 차례 대기, 브라우저 대기면 쓰는 중이다. 멈췄으면 그 하위 작업의 열린 카드를 보고, 사람 차지를 만드는 카드면 {@code HANDED},
- * 사람 차지를 만들지 않는 카드만 있으면 {@code PARKED}, 카드가 없으면(질문이나 승인을 기다린다) {@code IDLE} 이다. 하위 작업이 아닌 실행은 트리에서
- * 하위 작업 밖의 실행이 돌면 쓰는 중이고, 끝났으면 같은 규칙으로 그 트리의 열린 카드를 보며 카드가 없으면 끝났다. 서비스를 부르지 않고 저장소만 읽어 넘기기와
- * 다시 실행 쪽 빈과 서로 기대지 않는다. 승인한 실행의 열쇠는 그 승인이 줄에서 기다리거나 실행 중이면 쓰는 중이고 아니면 끝났다. 승인 줄은 차례 줄에 기대므로 늦게
- * 받는다.
+ * <p>하위 작업은 실행 중, 차례 대기, 브라우저 대기면 쓰는 중이다. 멈췄으면 아래 순서로 본다.
+ *
+ * <ol>
+ * <li>열린 카드 가운데 사람 차지를 만드는 카드가 있으면 {@code HANDED}
+ * <li>이번 화면에서 띄운 질문이나 브라우저 승인, 결제가 끝나지 않았으면 {@code HOLDING}. 옛 카드가 함께 열려 있어도 같다
+ * <li>옛 카드만 열려 있으면 {@code PARKED}
+ * <li>아무것도 없으면 {@code IDLE}
+ * </ol>
+ *
+ * <p>하위 작업이 아닌 실행은 트리에서 하위 작업 밖의 실행이 돌면 쓰는 중이고, 끝났으면 같은 순서로 그 트리를 보며 아무것도 없으면 끝났다. 서비스를 부르지 않고 저장소만 읽어 넘기기와 다시 실행 쪽 빈과
+ * 서로 기대지 않는다. 승인한 실행의 열쇠는 그 승인이 줄에서 기다리거나 실행 중이면 쓰는 중이고 아니면 끝났다. 승인 줄은 차례 줄에 기대므로 늦게 받는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -118,12 +124,12 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     }
 
 
-    /** 그 일의 열린 카드로 정한다. 사람 차지를 만드는 카드가 있으면 {@code HANDED}, 카드만 있으면 {@code PARKED}, 없으면 {@code none} 이다. */
+    /** 그 일의 열린 카드로 정한다. 사람 차지를 만드는 카드가 있으면 {@code HANDED}, 답을 기다리거나 카드가 없으면 {@code none}, 옛 카드만 있으면 {@code PARKED} 다. */
     private HolderState cardState(List<ConnectorAction> cards, HumanCharge charge, HolderState none) {
-        if (cards.isEmpty()) {
-            return none;
+        if (cards.stream().anyMatch(card -> handed(card, charge))) {
+            return HolderState.HANDED;
         }
-        return cards.stream().anyMatch(card -> handed(card, charge)) ? HolderState.HANDED : HolderState.PARKED;
+        return cards.isEmpty() || none == HolderState.HOLDING ? none : HolderState.PARKED;
     }
 
 

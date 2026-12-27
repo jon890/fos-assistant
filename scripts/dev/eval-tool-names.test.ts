@@ -19,7 +19,7 @@ const FORBIDDEN_KEYS = ["noTools", "lastTurnNoTools", "noFailedTools"];
 
 /** 플러그인 선언(`assistant.json`)과 서버 이름(`.mcp.json`)이 있는 폴더다. 마지막은 다른 저장소가 갖는 플러그인의 선언 사본이다. */
 const PLUGINS = [
-  "connectors/career/plugin",
+  "connectors/career",
   "connectors/github",
   "connectors/gmail",
   "connectors/tossinvest",

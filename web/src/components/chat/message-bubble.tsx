@@ -19,6 +19,7 @@ import type { VersionSlot } from "@/lib/message-versions";
 import { DelegationLines } from "./delegation-lines";
 import { DeliveryRetry } from "./delivery-retry";
 import { SystemMessage } from "./system-message";
+import { RunWritesList } from "./run-writes";
 import { ResultMessage } from "./result-message";
 import { roomResultOf } from "@/lib/room";
 import { isCardOnly } from "./queued-bubbles";
@@ -86,8 +87,12 @@ function MessageBubbleRow({
   userVersion?: VersionSlot;
   answerVersion?: VersionSlot;
   onVersionChange?(slotId: number, index: number): void;
-  /** 선택 카드 값이다(`useListAskCards`). 답할 수 있을 때만 `onAnswer` 를 주고 `answerReplyTo`(지난 카드면 이 답 번호)와 부른다 */
-  onAnswer?(text: string, replyTo: number | null): void;
+  /** 선택 카드 값이다(`useListAskCards`). 답할 수 있을 때만 `onAnswer` 를 주고 `answerReplyTo`(지난 카드면 이 답 번호), 이 답 번호와 부른다 */
+  onAnswer?(
+    text: string,
+    replyTo: number | null,
+    askMessageId: number | null,
+  ): void;
   answerReplyTo?: number | null;
   askReplies?: string[];
   askOpenUntil?: number | null;
@@ -134,7 +139,10 @@ function MessageBubbleRow({
     const target = replyTargetOf(turn, choice);
     if (target && onReply) onReply(target);
   };
-  const canReply = onReply !== undefined && replyTargetOf(turn) !== null;
+  // `[SILENT]` 를 비운 답이다. 답 자리에 한 일 목록만 보이고, 복사하거나 답장할 글이 없다.
+  const writesOnly = turn.runWrites !== undefined && turn.content === "";
+  const canReply =
+    onReply !== undefined && !writesOnly && replyTargetOf(turn) !== null;
   const replyMenu = useReplyMenu({
     onReply: canReply && !streaming ? () => pick() : undefined,
     copyText: turn.content,
@@ -248,10 +256,18 @@ function MessageBubbleRow({
           onAnswer={
             streaming || !onAnswer
               ? undefined
-              : (text) => onAnswer(text, answerReplyTo)
+              : (text) =>
+                  onAnswer(
+                    text,
+                    answerReplyTo,
+                    typeof turn.id === "number" ? turn.id : null,
+                  )
           }
         />
       </div>
+      {turn.runWrites && turn.taskRunId ? (
+        <RunWritesList runId={turn.taskRunId} writes={turn.runWrites} />
+      ) : null}
       <DelegationLines lines={delegations} />
       {/* 알림 줄 없이 온 결과 답의 묶음이 실패하거나 멈췄으면 이 답 아래에 다시 전달 단추를 둔다 */}
       {turn.delivery ? (
@@ -271,7 +287,7 @@ function MessageBubbleRow({
           중지됨
         </p>
       ) : null}
-      {!streaming ? (
+      {!streaming && !writesOnly ? (
         <MessageActions
           content={turn.content}
           latest={latest}
