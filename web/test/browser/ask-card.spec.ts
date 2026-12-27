@@ -10,6 +10,7 @@ import { contrast, readDrawnPair } from "./color.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
 import { openStart, progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
+import { touchProblems } from "./touch-targets.ts";
 
 // 답 글마다 어떤 카드가 되는지와 카드의 글은 test/unit/ask-card-view.test.ts 가 본다. 여기서는 고르고 보내기, 크기와 색, 실패와 다시 열기를 본다.
 
@@ -97,7 +98,7 @@ function optionBoxes(card: Locator) {
     );
 }
 
-/** 누르는 칸이 손가락 화면에서는 44px 이상, 마우스 화면에서는 36px 이상이다. */
+/** 보이는 칸이 손가락 화면에서는 44px 이상, 마우스 화면에서는 36px 이상이다. */
 async function expectTallOptions(card: Locator) {
   const touch = await card
     .page()
@@ -135,6 +136,19 @@ test("마우스로 누르는 1280px 의 칩은 낮은 단추이고 직접 입력
     "dashed",
   );
 
+  await test.step("보이는 높이가 낮아도 누르는 자리는 44px 이고 줄이 바뀌어도 이웃을 덮지 않는다", async () => {
+    // 목록 행 카드까지 두 모양을 함께 잰다.
+    await askWith(page, ASK_ROWS_MULTI_PROBE);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(card).toBeVisible();
+      expect(
+        await touchProblems(page, '[data-testid="ask-card"]'),
+        `${width}px`,
+      ).toEqual([]);
+    }
+  });
+
   await test.step("이름이 길면 칩 안에서 줄을 바꾼다", async () => {
     const label = card.getByTestId("ask-option").last().getByText("비빔밥");
     await label.evaluate((node) => {
@@ -148,7 +162,7 @@ test("마우스로 누르는 1280px 의 칩은 낮은 단추이고 직접 입력
 });
 
 test.describe("360px 의 선택 카드 모양", () => {
-  // 손가락으로 누르는 화면이라야 누르는 자리가 44px 다.
+  // 손가락으로 누르는 화면이라야 보이는 높이도 44px 다.
   test.use({ hasTouch: true, isMobile: true });
 
   test.beforeEach(async ({ page }) => {

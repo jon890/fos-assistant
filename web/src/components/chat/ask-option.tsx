@@ -17,7 +17,8 @@ export const COVER_INPUT =
   "absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default";
 
 /**
- * 선택지 모양마다 감싸는 줄과 한 칸의 모양이다. 마우스로 누르는 화면에서만 위아래 여백과 높이를 줄인다.
+ * 선택지 모양마다 감싸는 줄과 한 칸의 모양이다. 마우스로 누르는 화면에서만 보이는 높이를 줄이고,
+ * 누르는 자리는 `touch-area` 가 44px 로 지킨다. 넓힌 자리가 이웃을 덮지 않게 간격을 8px 아래로 줄이지 않는다.
  * 칩의 모서리는 `rounded-full` 이 아니다. 긴 이름이 여러 줄이 되면 반지름이 높이를 따라 커져 글자가 모서리 밖으로 나간다.
  */
 export const LAYOUT_CLASSES: Record<
@@ -50,7 +51,7 @@ export function optionClass({
   dimmed?: boolean;
 }) {
   return cn(
-    "relative min-h-11 min-w-0 pointer-fine:min-h-9 cursor-pointer border text-sm outline-none transition-colors duration-fast",
+    "touch-area relative min-h-11 min-w-0 pointer-fine:min-h-9 cursor-pointer border text-sm outline-none transition-colors duration-fast",
     "focus-visible:ring-3 focus-visible:ring-ring/50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
     "disabled:cursor-default has-[:disabled]:cursor-default",
     LAYOUT_CLASSES[layout].option,
