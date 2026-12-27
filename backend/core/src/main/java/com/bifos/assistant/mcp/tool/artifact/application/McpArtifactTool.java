@@ -92,7 +92,7 @@ public class McpArtifactTool implements McpTool<ArtifactWriteArguments> {
     private McpToolResult write(McpCaller caller, ArtifactWriteRequest request) {
         CurrentUser user = caller.user();
         try {
-            return McpToolResult.json(artifacts.write(user, request));
+            return McpToolResult.json(artifacts.write(user, caller.originExecution().agentId(), request));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.VALIDATION_FAILED) {
                 if (ex instanceof ArtifactSourceRejectedException rejected) {

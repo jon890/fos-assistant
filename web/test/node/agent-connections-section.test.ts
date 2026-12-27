@@ -107,8 +107,7 @@ async function detail(
       tools: OFF,
       skills: null,
       proactiveCheck: null,
-      initialVisibility: "PRIVATE",
-      canManageAccess: false,
+      canManage: false,
       listHref: "/agents",
       connections: {
         ok: true,
@@ -241,15 +240,6 @@ test("연결 화면의 붙인 에이전트도 첫 설치가 멈췄으면 붙이�
     screen.one("connection-binding").text,
     "연결 쓰는 비서붙이지 못함",
   );
-});
-
-test("그룹에 공개한 에이전트에는 붙이기 단추 대신 까닭을 보인다", async (t) => {
-  const { screen, row, actions } = await detail(t, {
-    initialVisibility: "GROUP",
-  });
-  assert.match(screen.text, /비공개 에이전트에만 붙일 수 있어요\./);
-  assert.ok(row.text.includes(TITLE));
-  assert.deepEqual(actions(), []);
 });
 
 test("없앤 플러그인은 반영 실패 대신 쓸 수 없다고 알리고 떼기만 되며, 떼면 단추가 없다", async (t) => {

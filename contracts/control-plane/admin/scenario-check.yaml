@@ -23,6 +23,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/scenario-runs
     post:
       tags:
@@ -53,6 +59,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: POST /api/v1/admin/quality/scenario-runs
   /api/v1/admin/quality/scenario-runs/{publicId}:
     get:
@@ -75,6 +87,12 @@ paths:
                 $ref: '#/components/schemas/ScenarioRunView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:

@@ -23,7 +23,6 @@ com.bifos.assistant.mcp.infra.AgentTokenRepository 는 저장소이거나 저장
 com.bifos.assistant.mcp.infra.McpPastedTextReadRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.quality.infra.QualityModelCallStore 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
-com.bifos.assistant.quality.infra.QualityRunRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.usage.execution.infra.AgentExecutionRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.usage.execution.infra.ExecutionEventRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.
 com.bifos.assistant.user.infra.AppUserRepository 는 저장소이거나 저장소가 이어받는 쿼리 인터페이스, 그 구현인데 infra.repository 밖에 있다. 같은 기능의 infra.repository 로 옮긴다.

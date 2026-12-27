@@ -140,6 +140,7 @@ CI 의 `quality` job 에서 PR 일 때 체크아웃한 merge 커밋의 첫째 �
 | `assistant.json` 에 `changelog_url` 이 있다 | |
 
 이 테스트는 CI 의 `hermes-python` job 이 돈다. `scripts/ci/select/ci-paths.mjs` 의 `^hermes\/` 와 `^connectors\/` 규칙이 `CHANGELOG.md` 와 정의 파일만 바꾼 PR 도 이미 그 job 으로 보내므로 경로 규칙은 더하지 않는다.
+버전 줄과 바뀐 점만 바꾼 PR 은 그 job 을 건너뛰고 `quality` job 이 이 테스트만 돌린다([ADR-20261202 / ci-job-selection](../../../adr/ADR-20261202-ci-job-selection.md#버전만-바꾼-pr)).
 
 ## 실패와 일관성
 

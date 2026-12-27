@@ -363,7 +363,10 @@
     "GMAIL_WRITE_UNKNOWN": "outcome_unknown",
     "GMAIL_UNAVAILABLE": {
       "category": "unavailable",
-      "recovery": "retry_later"
+      "recovery": "retry_later",
+      "details": [
+        "changed_count"
+      ]
     }
   },
   "use_cases": [

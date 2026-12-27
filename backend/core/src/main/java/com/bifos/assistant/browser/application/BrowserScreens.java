@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -102,8 +103,7 @@ public class BrowserScreens implements AutoCloseable {
             }
             session.start(target, timeout.get(), tabInterval, HEARTBEAT);
         } catch (RuntimeException ex) {
-            String error = ex.getClass().getSimpleName();
-            log.warn("browser screen could not open id={} error={}", browserId, error);
+            log.warn("browser screen could not open id={} error={}", browserId, FailureCause.trace(ex));
             session.close(null);
             throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser screen could not open");
         }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/notice";
 import { describeFailure } from "@/components/error-message";
 import { MyFilePreview } from "@/components/files/my-file-preview";
 import {
+  AgentChoice,
   BulkDeleteDialog,
   ConversationFilter,
   DeleteFileDialog,
@@ -27,10 +28,9 @@ import {
   type ViewerTarget,
 } from "@/components/files/my-files-viewer";
 import {
-  fetchUsage,
+  fetchSummary,
   useLinkedItem,
   useMyFiles,
-  type Usage,
 } from "@/components/files/use-my-files";
 import { useFilesView } from "@/components/files/use-files-view";
 import {
@@ -42,8 +42,11 @@ import {
   bulkDeleteVaultItems,
   deleteVaultItem,
   VAULT_ERRORS,
+  type VaultAgent,
   type VaultBulkDeleteResult,
   type VaultItem,
+  type VaultList,
+  type VaultUsage,
 } from "@/lib/artifact-vault-api";
 import { displayName } from "@/lib/my-files";
 import { afterBulkDelete, type Selection } from "@/lib/my-files-selection";
@@ -54,10 +57,10 @@ const SEARCH_DELAY_MS = 300;
 const LIMIT_NOTICE = "한 번에 100개까지 지울 수 있어요";
 
 /**
- * 「내 파일」 이다(스펙 workspace REQ9~REQ18, REQ22~REQ26, ui-redesign REQ13). 최근 사진 두 줄을 위에, 파일을 그 아래에 둔다.
+ * 「내 파일」 이다(스펙 workspace REQ9~REQ18, REQ22~REQ26, REQ29, ui-redesign REQ13). 최근 사진 두 줄을 위에, 파일을 그 아래에 둔다.
  *
  * <p>「모두 보기」 는 사진만 날짜별 격자로 연다. 사진을 누르면 큰 사진 보기가, 파일 줄을 누르면 미리보기가 열린다.
- * 용량 줄, 검색 칸, 대화 필터, 고르기는 사진과 파일에 함께 적용하고 종류 고르기는 파일에만 적용한다.
+ * 용량 줄, 검색 칸, 에이전트 고르기, 대화 필터, 여러 개 고르기는 사진과 파일에 함께 적용하고 종류 고르기는 파일에만 적용한다.
  * 대화의 「내 파일에서 보기」 는 주소의 `item` 으로 파일 하나를 가리키고, 큰 보기나 미리보기를 연 채 연다.
  * 「선택」 으로 여러 개를 골라 한꺼번에 지운다.
  */
@@ -84,10 +87,20 @@ export function MyFiles() {
   const [selected, setSelected] = useState<Selection>([]);
   const [selectNotice, setSelectNotice] = useState<string | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState(false);
-  const [usage, setUsage] = useState<Usage | null>(null);
-  const condition = { q, conversation: conversation?.id ?? null };
-  const photos = useMyFiles({ kind: "IMAGE", ...condition }, setUsage);
-  const files = useMyFiles({ kind: fileKind, ...condition }, setUsage);
+  const [usage, setUsage] = useState<VaultUsage | null>(null);
+  const [agents, setAgents] = useState<readonly VaultAgent[]>([]);
+  const [agent, setAgent] = useState<string | null>(null);
+  const onPage = useCallback((page: VaultList) => {
+    setUsage(page);
+    setAgents(page.agents);
+    // 고른 에이전트의 파일을 모두 지웠으면 전체로 돌아간다.
+    setAgent((chosen) =>
+      page.agents.some(({ key }) => key === chosen) ? chosen : null,
+    );
+  }, []);
+  const condition = { q, conversation: conversation?.id ?? null, agent };
+  const photos = useMyFiles({ kind: "IMAGE", ...condition }, onPage);
+  const files = useMyFiles({ kind: fileKind, ...condition }, onPage);
   const { photosOnly, linkedId, toolbar, fileSection } = useFilesView(
     params,
     photos.items !== null && files.items !== null,
@@ -183,8 +196,8 @@ export function MyFiles() {
       afterViewerDelete(deleting.id);
       photos.drop([deleting.id]);
       files.drop([deleting.id]);
-      const next = await fetchUsage();
-      if (next) setUsage(next);
+      const next = await fetchSummary();
+      if (next) onPage(next);
       setDeleting(null);
     } catch {
       setDeleteError("지우지 못했어요. 다시 시도해 주세요.");
@@ -205,6 +218,10 @@ export function MyFiles() {
       photos.drop(result.deleted);
       files.drop(result.deleted);
       setUsage(result);
+      if (agents.length > 0) {
+        const next = await fetchSummary();
+        if (next) onPage(next);
+      }
       const left = afterBulkDelete(selected, result.deleted);
       setSelected(left);
       if (result.failed.length > 0)
@@ -240,7 +257,7 @@ export function MyFiles() {
     },
     onDelete: setDeleting,
   };
-  const filtered = q !== "" || conversation !== null;
+  const filtered = q !== "" || conversation !== null || agent !== null;
   // 한 화면의 두 목록이 모두 읽는 중이거나 모두 읽지 못했으면 같은 뼈대나 안내를 두 번 보이지 않는다.
   const sameState =
     !photosOnly &&
@@ -267,7 +284,17 @@ export function MyFiles() {
             }}
           />
         </div>
-        <FileSearch text={text} onText={setText} />
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <FileSearch text={text} onText={setText} />
+          <AgentChoice
+            agents={agents}
+            agent={agent}
+            onAgent={(next) => {
+              clearSelection();
+              setAgent(next);
+            }}
+          />
+        </div>
         {conversation ? (
           <ConversationFilter
             id={conversation.id}

@@ -190,7 +190,7 @@ function SaveResult({ failed, saved }: { failed: boolean; saved: boolean }) {
   if (failed)
     return (
       <p role="alert" className="text-sm text-destructive">
-        그룹 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
+        전체 모델 설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.
       </p>
     );
   return saved ? <Notice variant="success">저장했어요</Notice> : null;
@@ -333,8 +333,8 @@ export function GroupTierSettings({ refreshedCatalog = null }: Props) {
       className="mt-3 grid grid-cols-1 gap-4"
     >
       <p className="text-sm text-muted-foreground">
-        이 그룹 사용자가 어느 모델로 시작하는지와 각 단계가 어떤 모델로 도는지
-        정해요. 저장하면 다음 실행부터 적용돼요.
+        사용자가 어느 모델로 시작하는지와 각 단계가 어떤 모델로 도는지 정해요.
+        저장하면 다음 실행부터 적용돼요.
       </p>
       {needsTierSetup ? (
         <p className="text-sm text-muted-foreground">

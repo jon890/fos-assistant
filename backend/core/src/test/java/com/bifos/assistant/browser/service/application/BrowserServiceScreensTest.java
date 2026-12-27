@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -27,13 +28,13 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Unreachable;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.FakeServiceRoutes;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -58,7 +59,7 @@ class BrowserServiceScreensTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONTAINER = "container-a";
-    private static final Target TARGET = new Target(CONTAINER, URI.create("http://browser-host:9000"));
+    private static final Target TARGET = new Target(new BrowserRef(CONTAINER));
     private static final List<OwnedSite> OWNED = List.of(new OwnedSite("mail.example", "probe"));
     private static final Rules RULES = new Rules(OWNED, Set.of("K1"), Set.of("L1"));
 
@@ -652,7 +653,7 @@ class BrowserServiceScreensTest {
 
 
     private BrowserServiceClient client() {
-        BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), request -> {
             sent.add(request);
             if (unreachable > 0) {
                 unreachable--;

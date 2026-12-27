@@ -279,6 +279,21 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
   assert.deepEqual(JSON.parse(JSON.stringify(retried))[0].init.body, {
     outcome: "RETRY",
   });
+  // 끝난 로그인 카드를 저절로 닫는 마침도 누른 마침과 나눠 그대로 넘긴다.
+  const automatic: unknown[] = [];
+  assert.equal(
+    (
+      await closeHandoff(
+        { outcome: "DONE_AUTO" },
+        { result: "RESUMED" },
+        automatic,
+      )
+    ).status,
+    200,
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(automatic))[0].init.body, {
+    outcome: "DONE_AUTO",
+  });
   // 로그인됐는지 확인하지 못한 카드의 「이대로 이어서 할게요」 도 그대로 넘긴다.
   assert.equal(
     (await closeHandoff({ outcome: "DONE_UNCONFIRMED" }, { result: "RESUMED" }))

@@ -14,7 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 시나리오 한 번({@code kind} {@code SCENARIO})의 {@code quality_run.result_json} 이다. 질문과 답 본문은 담지 않고 단계의 기대와 관측 요약만 둔다.
+ * 시나리오 한 번({@code kind} {@code SCENARIO})의 {@code eval_run.result_json} 이다. 질문과 답 본문은 담지 않고 단계의 기대와 관측 요약만 둔다.
  *
  * @param steps 정의 순서의 단계 결과. 시작할 때 모두 {@code NOT_RUN} 으로 둔다
  * @param cleaned 실행이 만든 것을 모두 지웠으면 참. 거짓인 끝난 줄은 다음 시작과 하루 정리가 다시 비운다
@@ -75,7 +75,7 @@ public record ScenarioResult(
     }
 
 
-    static String write(ScenarioResult result) {
+    public static String write(ScenarioResult result) {
         try {
             return JSON.writeValueAsString(result);
         } catch (JacksonException ex) {
@@ -84,7 +84,7 @@ public record ScenarioResult(
     }
 
 
-    static ScenarioResult read(String json) {
+    public static ScenarioResult read(String json) {
         try {
             return JSON.readValue(json, ScenarioResult.class);
         } catch (JacksonException ex) {

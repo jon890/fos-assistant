@@ -20,7 +20,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceJob;
 import com.bifos.assistant.memory.profilehold.application.MemoryProfileHolds;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold.Segment;
@@ -204,9 +204,9 @@ class MemoryProfileHoldReadsTest {
     void heldMemoryIsNotReplaceable() {
         inTransaction(() -> {
             for (Memory held : List.of(always, mixed, whole, stale, unsplit)) {
-                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null)).as(held.title()).isFalse();
+                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null, null)).as(held.title()).isFalse();
             }
-            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null)).isTrue();
+            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null, null)).isTrue();
             return null;
         });
     }

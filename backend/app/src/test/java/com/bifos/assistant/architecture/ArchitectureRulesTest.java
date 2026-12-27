@@ -20,10 +20,13 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftSaveStart;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.subscription.application.service.ProviderCredentialService;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
@@ -433,6 +436,27 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("user 모듈에 둔 클래스는 user 와 shared 와 같은 모듈만 쓴다")
+    void userModuleUsesOnlyUserAndShared() {
+        assertThat(mainClasses.stream()
+            .anyMatch(type -> ArchitectureRules.IN_USER_MODULE.test(type)
+                && type.getPackageName().startsWith("com.bifos.assistant.subscription")))
+                    .as("user 모듈의 subscription 클래스")
+                    .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(OwnedTextCipher.class)))
+            .as("crypto")
+            .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(ProviderCredentialService.class)))
+            .as("core 의 subscription 서비스")
+            .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(ProviderCredential.class)))
+            .as("user 모듈의 저장 값")
+            .isFalse();
+        ArchitectureRules.USER_MODULE_USES_ONLY_USER_AND_SHARED.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("아래 층이 위 층을 새로 쓰지 않고 presentation 이 infra 를 새로 바로 쓰지 않는다")
     void layerDirection() {
         FreezingArchRule.freeze(ArchitectureRules.LAYER_DIRECTION).check(mainClasses);
@@ -807,7 +831,7 @@ class ArchitectureRulesTest {
             .that().doNotHaveFullyQualifiedName(ModelExecutionStart.class.getName())
             .and().doNotHaveFullyQualifiedName("com.bifos.assistant.chat.nextturn.application.MidTurnJudgeRuns")
             .and().doNotHaveFullyQualifiedName("com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns")
-            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.task.directedwrite.application.DirectedWriteJudge")
+            .and().doNotHaveFullyQualifiedName("com.bifos.assistant.task.directedwrite.application.service.DirectedWriteJudge")
             .should().accessTargetWhere(targetOwner(type(ResolvedModelTier.class)).and(target(name("quotaScope"))))
             .because("새 실행은 ModelExecutionStart 에 시작 종류를 주어 하루 한도를 볼지 정한다. 메서드 참조도 막는다")
             .check(mainClasses);

@@ -101,6 +101,23 @@ export function formatWhen(value: string): string {
   }).format(date);
 }
 
+/**
+ * 부탁 상자의 머리에 적는 보낸 시각이다. 오늘이면 「오늘 18:20」, 지난날이면 「12월 26일 18:20」, 다른 해면 해도 적는다. 날짜는 서비스 시간대로
+ * 가른다.
+ */
+export function formatSentAt(value: string, now = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  const sent = serviceLocalDateTime(date);
+  const today = serviceLocalDateTime(now);
+  const time = sent.slice(11, 16);
+  if (sent.slice(0, 10) === today.slice(0, 10)) return `오늘 ${time}`;
+  const [year, month, day] = sent.slice(0, 10).split("-").map(Number);
+  return sent.slice(0, 4) === today.slice(0, 4)
+    ? `${month}월 ${day}일 ${time}`
+    : `${year}년 ${month}월 ${day}일 ${time}`;
+}
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;

@@ -1098,14 +1098,7 @@ test("단계를 시작한 뒤 화면이 멈추면 이동을 기다린다고 알�
     waitingTab,
   );
   await assert.rejects(
-    service.run(
-      "screen.act",
-      actBody(),
-      "tool",
-      AbortSignal.timeout(900),
-      undefined,
-      900,
-    ),
+    service.run("screen.act", actBody(), "tool", AbortSignal.timeout(900), 900),
     DeadlineExceeded,
   );
   assert.equal(calls.filter((each) => each === "click").length, 1);
@@ -1120,14 +1113,7 @@ test("아무것도 하지 못했다고 답한 조작은 그 뒤에 화면이 풀
     waitingTab,
   );
   await assert.rejects(
-    service.run(
-      "screen.act",
-      actBody(),
-      "tool",
-      AbortSignal.timeout(900),
-      undefined,
-      900,
-    ),
+    service.run("screen.act", actBody(), "tool", AbortSignal.timeout(900), 900),
     { code: "page_waiting" },
   );
   held.resolve();

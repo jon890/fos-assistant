@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import {
   CONNECTOR_REMOVED_NOTICE,
-  PRIVATE_VISIBILITY,
   type AdminAgent,
 } from "@fos/shared/lib/agent.ts";
 
@@ -17,11 +16,7 @@ export function AgentCard({ agent, currentUserId }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h2 className="font-semibold">{agent.name}</h2>
         <div className="flex flex-wrap gap-2">
-          <Badge variant="outline">
-            {agent.visibility === PRIVATE_VISIBILITY ? "나만" : "그룹 공개"}
-          </Badge>
-          {agent.visibility === PRIVATE_VISIBILITY &&
-          agent.ownerUserId !== currentUserId ? (
+          {agent.ownerUserId !== currentUserId ? (
             <Badge variant="outline">다른 사람 것</Badge>
           ) : null}
           <Badge variant={agent.enabled ? "success" : "warning"}>

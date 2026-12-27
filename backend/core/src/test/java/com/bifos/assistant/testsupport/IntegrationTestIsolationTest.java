@@ -1,5 +1,6 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -114,7 +115,7 @@ class IntegrationTestIsolationTest {
         assertThat(recorder.seen()).as("켜 둔 사건 기록 대역이 꺼져야 한다").isEmpty();
         assertThat(browsers.containers()).as("브라우저 대역의 컨테이너가 비워져야 한다").isEmpty();
         assertThatCode(browsers::list).as("브라우저 대역에 넣어 둔 실패가 비워져야 한다").doesNotThrowAnyException();
-        assertThat(browsers.create("profile")).as("컨테이너 번호를 처음부터 세야 한다").isEqualTo("c1");
+        assertThat(browsers.create("profile")).as("컨테이너 번호를 처음부터 세야 한다").isEqualTo(new BrowserRef("c1"));
     }
 
 

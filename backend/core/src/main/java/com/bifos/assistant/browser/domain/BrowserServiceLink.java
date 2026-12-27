@@ -1,8 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
-import java.net.URI;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -13,7 +11,7 @@ import java.util.function.Supplier;
 public interface BrowserServiceLink {
 
     /** 그 컨테이너의 열쇠를 만들어 프로필 폴더에 쓴다. 컨테이너를 켜기 전에 부른다. 쓰지 못하면 던진다. */
-    void handKey(String profileKey, String containerId);
+    void handKey(String profileKey, BrowserRef browser);
 
 
     /** 남은 열쇠 파일을 지운다. 던지지 않는다. 새 이미지는 열쇠를 읽고 지우지만 옛 이미지는 지우지 않아, 준비된 뒤에도 부른다. */
@@ -29,19 +27,19 @@ public interface BrowserServiceLink {
      *
      * @param awaitRestart 닿지 못했을 때 서비스가 다시 뜨기를 기다려 볼지. 켜는 중에는 부르는 쪽이 되풀이하므로 거짓이다
      */
-    ServiceState state(String containerId, URI cdp, BrowserUse use, boolean awaitRestart);
+    ServiceState state(BrowserRef browser, BrowserUse use, boolean awaitRestart);
 
 
     /**
      * 준비 확인을 한 번 불러 이미지가 알린 commit 을 읽는다. 다시 뜨기를 기다리지 않는다. 운영 배포 검사의 조회가 쓴다.
      */
-    ServiceVersion version(String containerId, URI cdp);
+    ServiceVersion version(BrowserRef browser);
 
 
     /**
      * 서비스가 Chromium 에 붙어 화면 동작을 바로 받을 수 있는가. 준비 확인을 한 번 불러 본다. 닿지 못했거나 붙지 않았으면 거짓이다.
      */
-    boolean attached(String containerId, URI cdp);
+    boolean attached(BrowserRef browser);
 
 
     /**
@@ -51,8 +49,8 @@ public interface BrowserServiceLink {
      * @param pause 다시 묻기 전에 그 시간만큼 쉬는 일
      * @return 붙었으면 참. 남은 시간이 다하도록 붙지 않았으면 거짓이다
      */
-    default boolean awaitAttached(String containerId, URI cdp, Supplier<Duration> left, Duration poll, Consumer<Duration> pause) {
-        while (!attached(containerId, cdp)) {
+    default boolean awaitAttached(BrowserRef browser, Supplier<Duration> left, Duration poll, Consumer<Duration> pause) {
+        while (!attached(browser)) {
             Duration remaining = left.get();
             if (remaining.isNegative() || remaining.isZero()) {
                 return false;
@@ -64,11 +62,7 @@ public interface BrowserServiceLink {
 
 
     /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 실패는 종류만 경고 로그에 남기고 던지지 않는다. */
-    void trim(Long browserId, String containerId, URI cdp);
-
-
-    /** 그 프로필 폴더에서 보존 기간이 지난 동작 기록 파일을 지운다. 지우지 못하면 던진다. */
-    void pruneLogs(String profileKey, LocalDate todayUtc);
+    void trim(Long browserId, BrowserRef browser);
 
 
     /** 앞 기동이 넘긴 열쇠를 이번 기동이 다시 만들 수 있는가. 서버 비밀값을 이번에 새로 만들었으면 거짓이고, 그러면 뜰 때 넘긴 표시를 모두 비운다. */

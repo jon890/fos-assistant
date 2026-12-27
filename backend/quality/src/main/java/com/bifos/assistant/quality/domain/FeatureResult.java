@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * {@code quality_run.result_json} 의 기능 하나다. 질문과 답 본문은 담지 않는다.
+ * {@code eval_run.result_json} 의 기능 하나다. 질문과 답 본문은 담지 않는다.
  *
  * @param reasonCode 통과하지 못했거나 건너뛴 까닭의 고정 코드. 통과면 null
  * @param conversationPublicId 실패한 기능의 평가 대화. 통과했거나 30일이 지나면 null
