@@ -160,7 +160,7 @@ test("글자 비교만 늘면 통과하고 파일마다 늘어난 수와 줄 번
   assert.match(output, /^알림: .*\/Old\.java: 1 -> 3 \(\+2\).*줄: 1$/m);
   assert.match(output, /^알림: "status" .*1 늘었다/m);
   assert.match(output, /^알림: .*\/New\.java: 0 -> 1 \(\+1\).*줄: 2$/m);
-  assert.doesNotMatch(output, /실패|이어받았다/);
+  assert.doesNotMatch(output, /실패|이어받아 통과했다/);
 });
 
 test("Map 과 글자 비교가 함께 늘면 Map 때문에 실패하고 글자 비교는 알림으로 보인다", (t) => {
@@ -219,8 +219,12 @@ test("글자 비교도 파일을 나누면 줄어든 수를 이어받아 늘었�
   );
   const { status, output } = repo.check();
   assert.equal(status, 0, output);
-  assert.match(output, /^알림: 늘어난 파일 1개가 .*New\.java/m);
-  assert.doesNotMatch(output, /0 -> 2/);
+  assert.match(
+    output,
+    /^알림:   .*\/New\.java: 0 -> 2 \(\+2\)\. 지금 있는 줄: 1$/m,
+  );
+  assert.match(output, /equals.* 2 늘었지만 .*줄어든 수\(2\)를 이어받아/);
+  assert.doesNotMatch(output, /기준보다 2 늘었다/);
   assert.equal(repo.fix().status, 0);
   assert.deepEqual(repo.baseline().counts, {
     [added]: { literalEquals: 2 },
@@ -313,8 +317,16 @@ test("파일을 나누면 새 파일들이 옛 파일에서 줄어든 수를 이
   assert.equal(passed.status, 0, passed.output);
   assert.match(
     passed.output,
-    /^알림: 늘어난 파일 2개가 .*First\.java, Second\.java/m,
+    /^알림: Map<\?, \?> 가 4 늘었지만 다른 파일에서 줄어든 수\(4\)를 이어받아/m,
   );
+  for (const name of ["First", "Second"])
+    assert.match(
+      passed.output,
+      new RegExp(
+        `^알림:   .*/${name}\\.java: 0 -> 2 \\(\\+2\\)\\. 지금 있는 줄: 1$`,
+        "m",
+      ),
+    );
   repo.write(second, MAPS(3));
   const over = repo.check();
   assert.equal(over.status, 1, "나누며 전체 합이 늘면 실패한다");
@@ -346,7 +358,7 @@ test("코드를 기준에 있던 파일로 모아도 종류마다 전체 합이 
   );
   const passed = repo.check();
   assert.equal(passed.status, 0, passed.output);
-  assert.match(passed.output, /^알림: 늘어난 파일 1개가 .*Other\.java/m);
+  assert.match(passed.output, /^알림:   .*\/Other\.java: 1 -> 3 \(\+2\)/m);
   repo.write(other, MAPS(4));
   const over = repo.check();
   assert.equal(over.status, 1, "모으며 전체 합이 늘면 실패한다");

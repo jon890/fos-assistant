@@ -344,7 +344,7 @@ export function compare(
   noticed: Grown[];
   unexplained: string[];
   loose: string[];
-  inherited: string[];
+  inherited: Grown[];
 } {
   const baseline = relocated(original, current);
   const loose = new Set<string>();
@@ -380,13 +380,7 @@ export function compare(
     noticed: over.filter(({ kind }) => !KINDS[kind].blocks),
     unexplained,
     loose: [...loose],
-    inherited: [
-      ...new Set(
-        totals
-          .filter((item) => item.added <= item.freed)
-          .map(({ file }) => file),
-      ),
-    ],
+    inherited: totals.filter((item) => item.added <= item.freed),
   };
 }
 
@@ -445,18 +439,17 @@ function places(root: string, { file, kind }: Growth): string {
   return `지금 있는 줄: ${[...new Set(lines)].join(", ")}`;
 }
 
-/** 막지 않는 종류가 늘어난 것을 알린다. check-local.ts 가 보이도록 줄마다 `알림:` 으로 시작한다. */
-function printNoticed(root: string, noticed: Grown[]): void {
+/** 막지 않는 늘어난 것을 종류마다 묶어 알린다. check-local.ts 가 보이도록 줄마다 `알림:` 으로 시작한다. */
+function printNotices(
+  root: string,
+  items: Grown[],
+  heading: (item: Grown) => string,
+): void {
   let shown: Kind | undefined;
-  for (const item of noticed) {
-    const { file, kind, limit, now, added, freed } = item;
-    if (kind !== shown) {
-      const less = freed > 0 ? `(줄어든 것은 ${freed})` : "";
-      console.log(
-        `알림: ${KINDS[kind].label} 가 기준보다 ${added} 늘었다${less}. 막지 않는다. ${KINDS[kind].advice}.`,
-      );
-      shown = kind;
-    }
+  for (const item of items) {
+    const { file, kind, limit, now } = item;
+    if (kind !== shown) console.log(`알림: ${heading(item)}`);
+    shown = kind;
     console.log(
       `알림:   ${file}: ${limit} -> ${now} (+${now - limit}). ${places(root, item)}`,
     );
@@ -530,15 +523,21 @@ export function main(args: string[], root = ROOT): number {
       `${file}\n  예외의 까닭이 비어 있다. 바꾸는 외부 JSON 을 적는다.`,
     );
   // check-local.ts 가 통과한 단계에서도 `알림:` 으로 시작하는 줄은 보인다.
-  printNoticed(root, noticed);
+  printNotices(root, noticed, ({ kind, added, freed }) => {
+    const less = freed > 0 ? `(줄어든 것은 ${freed})` : "";
+    return `${KINDS[kind].label} 가 기준보다 ${added} 늘었다${less}. 막지 않는다. ${KINDS[kind].advice}.`;
+  });
   if (loose.length > 0)
     console.log(
       `알림: 기준보다 줄어든 파일이 ${loose.length}개다. 이 PR 에서 기준을 고치지 않아도 된다. 정리가 끝난 뒤 check-untyped-code.ts fix 로 한 번에 낮춘다.`,
     );
-  if (inherited.length > 0)
-    console.log(
-      `알림: 늘어난 파일 ${inherited.length}개가 다른 파일에서 줄어든 수를 이어받았다: ${inherited.map((file) => basename(file)).join(", ")}`,
-    );
+  // 새로 더한 코드도 앞에서 줄어든 수만큼 통과한다. 옮긴 코드인지 리뷰가 가리도록 앞뒤 수와 줄 번호를 보인다.
+  printNotices(
+    root,
+    inherited,
+    ({ kind, added, freed }) =>
+      `${KINDS[kind].label} 가 ${added} 늘었지만 다른 파일에서 줄어든 수(${freed})를 이어받아 통과했다. 옮긴 코드인지 본다.`,
+  );
   if (grown.length + unexplained.length > 0) return 1;
   console.log("타입 없는 Map 이 기준보다 늘지 않았다.");
   return 0;
