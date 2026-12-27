@@ -37,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ChoiceCards {
     /** 금액을 모르는 회차를 고른 답을 비서에게 넘기는 글이다. 새 카드의 승인을 받기 전에는 결제로 이어지지 않는다. */
     private static final String UNPRICED_PICKED = "사람이 이 회차를 골랐다. 결제 승인이 아니다. 일을 처음부터 다시 시작하거나 회차를 다시 묻지 않는다. 자리를 잡거나 결제하지 않고 이 회차의 빈자리와 금액을 읽는다. "
-        + "purchase_candidates 에 이 회차를 후보로, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
+        + "purchase_candidates 에 이 회차를 후보로, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로, 수량을 세는 말을 quantityUnit 으로 다시 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
         + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TextCipher cipher;
@@ -111,7 +111,7 @@ class ChoiceCards {
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), charge(listing, choice, price),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
-            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote());
+            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote(), listing.quantityUnit());
     }
 
 
@@ -125,7 +125,7 @@ class ChoiceCards {
             !priced || terms.combinations().isEmpty() ? null
                 : terms.combinations().stream().map(row -> JSON.convertValue(row, ChoiceCombination.class)).toList(),
             preferred == null ? null : preferred.reason(), preferred == null || !preferred.leaveCardEmpty() ? null : true,
-            preferred == null ? null : preferred.refusedPointsKrw());
+            preferred == null ? null : preferred.refusedPointsKrw(), preferred == null ? null : preferred.cardChanged());
     }
 
 
@@ -235,6 +235,9 @@ class ChoiceCards {
                 + ("BUY".equals(listing.scope()) ? " 보고하기 전에 이번 요청과 기억에서 결제 카드 순서와 포인트 선호를 찾아 도구 설명대로 preferred를 정하고, 읽은 적립은 rewards로 보낸다. 카드나 포인트를 대화로 묻지 않는다. "
                     + "카드와 포인트마다 다른 할인과 합계는 도구 설명대로 combinations로 보낸다. 입력에 card가 있거나 pointsKrw가 0보다 크면 사람이 그 조합의 합계를 물은 것이니 그 카드와 포인트로 읽은 줄을 꼭 넣는다." : "");
             if (!candidate.priced()) {
+                if (listing.quantityUnit() != null) {
+                    data.put("quantityUnit", listing.quantityUnit());
+                }
                 instruction = UNPRICED_PICKED;
             }
         } else {

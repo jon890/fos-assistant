@@ -31,7 +31,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -90,13 +89,6 @@ class BriefingResumeJudgeTest {
         agent = fixture.agent(owner, "비서");
         room = fixture.room(owner, agent, NOW.minus(Duration.ofDays(30)));
         second = 0;
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
-        fixture.cleanup();
     }
 
 

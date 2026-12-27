@@ -150,7 +150,7 @@ public sealed interface TurnIntent {
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      * @param evaluation 품질 평가가 보낸 글이다. 평가용 사용자가 화면에서 직접 보낸 글은 거짓이다
      * @param followedExecutionIds 글이 모두 질문 카드의 답처럼 이미 시작한 일을 이으면 그 원래 실행들이다. 새 요청이 하나라도 있으면 비어 있다
-     * @param answeredCardId 답장 표시 없이 바로 보낸 카드의 답이면 그 카드가 든 답. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때만 답장으로 남긴다. 아니면 null 이다
+     * @param answeredCardId 바로 보낸 글이 열린 질문 카드의 답이면 그 카드가 든 답. 질문 줄의 경계에 남긴다. 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
         String planEdit, Instant firstSentAt, boolean evaluation, List<Long> followedExecutionIds, Long answeredCardId)

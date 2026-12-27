@@ -146,7 +146,7 @@ class McpAccountToolsTest {
         when(origin.id()).thenReturn(EXECUTION);
         when(origin.parentExecutionId()).thenReturn(parent);
         when(origin.conversationId()).thenReturn(conversation);
-        return new McpCaller(user, origin, mock(McpCallContext.class));
+        return new McpCaller(user, origin, mock(McpCallContext.class), false);
     }
 
 

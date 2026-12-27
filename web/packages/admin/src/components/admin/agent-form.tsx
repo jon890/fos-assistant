@@ -69,19 +69,8 @@ export function AgentForm({ ownerEmail, busy, creating, onCreate }: Props) {
             name="credentialScope"
             defaultValue="SHARED_HOUSEHOLD"
           >
-            <option value="SHARED_HOUSEHOLD">그룹 공유</option>
+            <option value="SHARED_HOUSEHOLD">공용</option>
             <option value="DEDICATED">전용</option>
-          </NativeSelect>
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-visibility`}>공개 범위</Label>
-          <NativeSelect
-            id={`${id}-visibility`}
-            name="visibility"
-            defaultValue="PRIVATE"
-          >
-            <option value="PRIVATE">나만</option>
-            <option value="GROUP">그룹 공개</option>
           </NativeSelect>
         </div>
       </div>

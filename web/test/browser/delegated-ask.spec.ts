@@ -284,12 +284,14 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
     /신한카드/,
     `추천 이유 ${CARD_QUESTION.reason}`,
     /국민카드/,
+    "직접 입력",
   ]);
   await expect(categoryOptions.locator("> *")).toHaveText([
     /식비/,
     /생활용품/,
     `추천 이유 ${CATEGORY_QUESTION.reason}`,
     /교통/,
+    "직접 입력",
   ]);
   await expect(card.getByRole("radio", { name: /신한카드/ })).toBeChecked();
   await expect(card.getByRole("checkbox", { name: /식비/ })).toBeChecked();

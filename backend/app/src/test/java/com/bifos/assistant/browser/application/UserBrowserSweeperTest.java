@@ -1,9 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -149,7 +149,7 @@ class UserBrowserSweeperTest {
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(repository.findByUserId(201L).orElseThrow().containerId()).isNull();
+        assertThat(repository.findByUserId(201L).orElseThrow().browserRef()).isNull();
     }
 
 
@@ -204,7 +204,7 @@ class UserBrowserSweeperTest {
     @DisplayName("끄다 실패해 컨테이너가 남은 FAILED 는 다음 점검이 다시 끈다")
     void retriesStopOfFailedBrowserWithContainer() {
         Long id = running(201L);
-        String container = repository.findById(id).orElseThrow().containerId();
+        String container = repository.findById(id).orElseThrow().browserRef().value();
         runtime.failingStops().add(container);
         ageActivity(id, Duration.ofMinutes(11));
         sweeper.sweep();
@@ -225,7 +225,7 @@ class UserBrowserSweeperTest {
         Long second = running(202L);
         ageActivity(first, Duration.ofMinutes(11));
         ageActivity(second, Duration.ofMinutes(11));
-        runtime.failingStops().add(repository.findById(first).orElseThrow().containerId());
+        runtime.failingStops().add(repository.findById(first).orElseThrow().browserRef().value());
 
         sweeper.sweep();
 
@@ -341,7 +341,7 @@ class UserBrowserSweeperTest {
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STARTING);
 
         UserBrowser starting = repository.findById(id).orElseThrow();
-        starting.markRunning("c-late", Instant.now());
+        starting.markRunning(new BrowserRef("c-late"), Instant.now());
         repository.saveAndFlush(starting);
         runtime.plant("c-late", UserBrowserService.profileKey(201L), true);
         sweeper.sweep();
@@ -412,8 +412,8 @@ class UserBrowserSweeperTest {
 
         UserBrowser row = repository.findByUserId(201L).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(row.containerId()).isEqualTo("c1");
-        assertThat(row.serviceContainerId()).isNull();
+        assertThat(row.browserRef().value()).isEqualTo("c1");
+        assertThat(row.controlledRef()).isNull();
     }
 
 
@@ -461,7 +461,7 @@ class UserBrowserSweeperTest {
         UserBrowser failed = repository.findByUserId(201L).orElseThrow();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
-        assertThat(failed.containerId()).isNull();
+        assertThat(failed.browserRef()).isNull();
         assertThat(runtime.calls()).as("종료 코드를 읽은 뒤에 지운다").containsSubsequence("exitCode:c1", "remove:c1");
         assertThat(runtime.calls().indexOf("remove:c1")).isGreaterThan(runtime.calls().indexOf("exitCode:c1"));
         assertThat(runtime.containers()).isEmpty();
@@ -526,22 +526,6 @@ class UserBrowserSweeperTest {
         assertThat(status(201L)).as("다음 점검이 종료 코드를 읽어 처리한다").isEqualTo(UserBrowserStatus.FAILED);
         assertThat(repository.findByUserId(201L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(runtime.removed()).contains("c1");
-    }
-
-
-    @Test
-    @DisplayName("기록 파일 점검은 꺼진 브라우저까지 모든 프로필을 오늘 날짜로 정리하고, 기능이 꺼져 있어도 돌며 한 프로필이 실패해도 다음으로 넘어간다")
-    void prunesServiceLogsOfEveryProfile() {
-        running(201L);
-        service.create(202L);
-        FakeBrowserService link = FakeBrowserService.ready().failPruningWith(new IllegalStateException("cannot list"));
-        Clock later = Clock.fixed(Instant.parse("2026-12-17T00:30:00Z"), ZoneOffset.UTC);
-        UserBrowserSweeper disabled = sweeperWith(service(false), link, later, revivalOf(service));
-
-        disabled.pruneServiceLogs();
-
-        assertThat(link.pruned()).containsExactly(
-            UserBrowserService.profileKey(201L) + "@2026-12-17", UserBrowserService.profileKey(202L) + "@2026-12-17");
     }
 
 

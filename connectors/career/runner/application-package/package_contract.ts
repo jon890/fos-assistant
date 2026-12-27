@@ -6,11 +6,7 @@
 /** 준비 상태 세 줄이 사는 파일. 렌더러가 여기서 읽는다. */
 export const STATUS_FILE = "evidence/status.md";
 
-/** 적합도 표가 사는 파일. */
-export const FIT_FILE = "evidence/fit.md";
-
 export const EVIDENCE_DIRECTORY = "evidence";
-export const REVIEW_DIRECTORY = "review";
 
 /**
  * 제출 문서에 남으면 안 되는 것. 내부 경로, 저장소 안에서만 뜻이 통하는 표시,

@@ -174,7 +174,7 @@ test.afterEach(async ({ page }) => {
 
 test("예약 작업 화면이 하루 합계와 지켜보는 일을 위에 보이고 목록에서 바로 멈추고 다시 켠다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
   const calls = await routeTasks(page);
   await page.goto("/tasks");
 
@@ -195,7 +195,10 @@ test("예약 작업 화면이 하루 합계와 지켜보는 일을 위에 보이
 
   const stop = watches.first().getByRole("button");
   await expect(stop).toHaveText("멈추기");
-  expect((await stop.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  // 손가락으로 누르는 폭은 44px, 넓은 화면은 36px 이다.
+  expect((await stop.boundingBox())!.height).toBe(
+    testInfo.project.name === "mobile" ? 44 : 36,
+  );
   await stop.click();
   await expect(stop).toHaveText("다시 켜기");
   await expect(page.getByTestId("daily-runs")).toContainText("1번을");

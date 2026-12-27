@@ -152,7 +152,6 @@ function SiteChangeCard({
               layout: "rows",
               selected: choice === value,
               dimmed: !open && choice !== value,
-              wide: false,
             })}
             onClick={() => void answer(value)}
           >

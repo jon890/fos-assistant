@@ -225,10 +225,10 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_NOT_MOVED` | `invalid_input` | `recheck`, 세부 `starred_count`, `matched_count` | `trash_messages` 에 별표 메일이 섞였거나 `trash_messages_by_query` 가 옮기지 않고 멈췄다. 아무 메일도 옮기지 않았고 까닭은 `reason` 이다 |
 | `GMAIL_WRITE_UNKNOWN` | `outcome_unknown` | | 초안, 라벨, 필터, 휴지통, 되살리기의 쓰는 요청을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 됐는지 모른다. 토큰을 받거나 대상을 읽다 끝난 실패는 `GMAIL_UNAVAILABLE` 이다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
-| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
+| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
-오류 결과는 코드만 담는다. 대상 수 변경에는 서버가 센 `actual_count` 도 담는다.
-승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+오류 결과는 코드와 위 표의 세부만 담는다. `GMAIL_UNAVAILABLE` 의 `changed_count` 는 메일함을 바꾸기 전에 멈췄을 때만 0 으로 들어가고, 앞선 쓰기가 됐거나 됐는지 모르면 빠진다.
+승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, 세부 값이 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
 외부 호출의 제한 시간은 호출마다 15초(파일 보내기는 40초)이고, 도구마다의 읽기 상한은 [Gmail 의 읽기 상한](../connector-base/design.md#gmail-의-읽기-상한) 이 갖는다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 일시 실패한 읽기만 한 번 더 부르고 쓰기는 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
@@ -341,6 +341,8 @@ flowchart TD
 수가 같아도 검색과 변경 사이에 새 메일이 오면 그 메일은 이번 적용 대상에 들지 않는다.
 
 ## 사건 감지
+
+아래는 현재 조회다. [중요한 메일 설계](../../proactive/mail-watch/design.md#판단과-호출-비용)를 적용하면 별도 검색 선언으로 부탁한 메일을 소셜함과 광고함에서도 찾는다. 메일 글은 목록 확인에서 돌려주지 않고, 판단 실행이 허용된 메일만 직접 읽는다.
 
 `assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 조회 도구는 `search_messages` 이고 검색식은 `in:inbox -category:promotions -category:social after:{since}` 다. 프로모션과 소셜 분류는 검색식이 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
 대시보드는 메일마다 ID, `Date` 머리, 라벨만 Control Plane 에 넘긴다. `search_messages` 가 함께 읽는 제목, 보낸 사람, 요약은 넘기지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.

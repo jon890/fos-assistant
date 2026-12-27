@@ -77,7 +77,7 @@ export function TaskInstruction({
   return (
     <section data-testid="task-instruction-view" className="mb-8">
       <h2 className="mb-2 text-base font-semibold">지금 지시</h2>
-      <div className="rounded-md border border-border px-4 py-3">
+      <div className="rounded-lg border border-border bg-card px-4 py-3">
         {task.instructionUnconfirmed ? (
           <p
             data-testid="task-instruction-source"
