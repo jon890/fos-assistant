@@ -68,15 +68,15 @@ public record ChoicePayment(List<Attempt> attempts) {
 
 
     /**
-     * 완료로 닫을 때 앞 시도들의 결과다. 한 번만 제출했으면 null 이다. 앞 시도마다 결제되지 않은 것을 확인했고 이번에 확인한 결제가 마지막 시도의 것일 때만 결제되지 않았다고 본다.
+     * 완료로 닫을 때 앞 시도들의 결과다. 한 번만 제출했으면 null 이다. 앞 시도마다 결제되지 않은 것을 확인했고 이번에 확인한 결제가 마지막 시도의 것 하나뿐일 때만 결제되지 않았다고 본다.
      *
-     * @param currentPaid 이번에 확인한 결제가 마지막 시도의 것인가
+     * @param onlyCurrent 이번에 확인한 결제가 마지막 시도의 것이고 다른 시도의 것일 수 있는 결제는 보이지 않는가
      */
-    public PaymentSettlement.Earlier earlier(boolean currentPaid) {
+    public PaymentSettlement.Earlier earlier(boolean onlyCurrent) {
         if (attempts.size() < 2) {
             return null;
         }
-        return currentPaid && attempts.subList(0, attempts.size() - 1).stream().allMatch(Attempt::unpaid) ? PaymentSettlement.Earlier.UNPAID : PaymentSettlement.Earlier.UNKNOWN;
+        return onlyCurrent && attempts.subList(0, attempts.size() - 1).stream().allMatch(Attempt::unpaid) ? PaymentSettlement.Earlier.UNPAID : PaymentSettlement.Earlier.UNKNOWN;
     }
 
 
