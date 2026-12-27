@@ -215,15 +215,45 @@ class ArtifactMakersTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트가 쓴 HTML 을 비서가 파일 도구로 고쳐 넣으면 만든 에이전트를 비워 둔다")
+    @DisplayName("맡은 에이전트가 아직 일하는 사이 그 에이전트의 HTML 이 바뀌면 비서가 넣어도 만든 에이전트를 비워 둔다")
     void doesNotTrustUnboundRowOlderThanFile() throws Exception {
         writeByTool(helper, "edited.html", null);
+        Thread.sleep(20);
+        write("edited.html");
+        execution(helper, turnStartedAt.plusSeconds(5), Instant.now());
+
+        Long put = putFiles.putFromFolder(owner.id(), conversation.id(), secretary.id(), "edited.html", null, null, Duration.ofSeconds(5)).item().id();
+
+        assertThat(makerOf(put)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("앞 답에서 맡은 에이전트가 만든 HTML 을 다음 turn 에 비서 혼자 고쳐 넣으면 비서의 파일로 남는다")
+    void recordsCallerWhenOnlyCallerWorkedAfterRow() throws Exception {
+        writeByTool(helper, "edited.html", null);
+        execution(helper, turnStartedAt.plusSeconds(5), Instant.now());
+        recordTurn(secretary);
         Thread.sleep(20);
         write("edited.html");
 
         Long put = putFiles.putFromFolder(owner.id(), conversation.id(), secretary.id(), "edited.html", null, null, Duration.ofSeconds(5)).item().id();
 
-        assertThat(makerOf(put)).isNull();
+        assertThat(makerOf(put)).isEqualTo(secretary.id());
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트가 쓴 HTML 이 같은 turn 에 바뀌어 누가 고쳤는지 모르면 답에 묶을 때 만든 에이전트를 비운다")
+    void clearsMakerOnBindWhenFileChangedAndAnotherAgentWorked() throws Exception {
+        writeByTool(helper, "edited.html", null);
+        Thread.sleep(20);
+        write("edited.html");
+        execution(helper, turnStartedAt.plusSeconds(5), Instant.now());
+
+        recordTurn(secretary);
+
+        assertThat(vaultAutomatically("edited.html")).isNull();
     }
 
 

@@ -36,16 +36,25 @@ public class ArtifactMakers {
 
     /**
      * 보관할 파일을 만든 에이전트다. 그 경로의 가장 새 결과물 행이 지금 내용을 가리키면 그 행의 에이전트이고, 모르는 행이면 null 이다.
-     * 행을 쓴 뒤 파일이 바뀌었으면 누가 고쳤는지 모르므로, 행의 에이전트와 {@code otherwise} 가 같을 때만 그 에이전트다.
+     * 행을 쓴 뒤 파일이 바뀌었으면, 바뀐 때부터 같은 대화에서 다른 에이전트가 일하지 않았을 때만 {@code otherwise} 다.
      *
      * @param otherwise 그 경로의 행이 없을 때의 값. 넣기 도구를 부른 에이전트이고, 자동 보관과 「보관」 단추는 null 이다
      */
     public @Nullable Long ofFile(Long conversationId, String path, @Nullable Long otherwise) {
-        return rows.findFirstByConversationIdAndPathAndVaultUserIdIsNullAndDeletedAtIsNullOrderByIdDesc(conversationId, path)
-            .map(row -> Optional.ofNullable(row.agentId())
-                .filter(agentId -> agentId.equals(otherwise) || describesCurrentFile(row, path)))
-            .orElseGet(() -> Optional.ofNullable(otherwise))
-            .orElse(null);
+        Optional<ChatArtifact> row = rows
+            .findFirstByConversationIdAndPathAndVaultUserIdIsNullAndDeletedAtIsNullOrderByIdDesc(conversationId, path);
+        if (row.isEmpty()) {
+            return otherwise;
+        }
+        Optional<Instant> changedAt = changedAt(conversationId, path);
+        if (changedAt.isEmpty()) {
+            return null;
+        }
+        // 행을 쓴 뒤 파일이 바뀌지 않았을 때만 행이 지금 파일을 가리킨다. 답에 묶였는지는 상관없다.
+        if (!changedAt.get().isAfter(row.get().createdAt())) {
+            return row.get().agentId();
+        }
+        return otherwise != null && workedAlone(conversationId, otherwise, changedAt.get()) ? otherwise : null;
     }
 
 
@@ -58,21 +67,22 @@ public class ArtifactMakers {
             .map(ChatMessage::executionId)
             .flatMap(executions::findById)
             .map(AgentExecution::agentId)
-            .filter(agentId -> running.countOtherAgentsSince(conversationId, agentId, turnStartedAt, ExecutionStatus.RUNNING) == 0)
+            .filter(agentId -> workedAlone(conversationId, agentId, turnStartedAt))
             .orElse(null);
     }
 
 
-    /** 행을 쓴 뒤 파일이 바뀌지 않았을 때만 행이 지금 파일을 가리킨다. 답에 묶였는지는 상관없다. */
-    private boolean describesCurrentFile(ChatArtifact row, String path) {
-        Optional<Path> file = store.resolveInside(row.conversationId(), path);
-        if (file.isEmpty()) {
-            return false;
-        }
+    private boolean workedAlone(Long conversationId, Long agentId, Instant since) {
+        return running.countOtherAgentsSince(conversationId, agentId, since, ExecutionStatus.RUNNING) == 0;
+    }
+
+
+    private Optional<Instant> changedAt(Long conversationId, String path) {
         try {
-            return !Files.getLastModifiedTime(file.get()).toInstant().isAfter(row.createdAt());
+            Optional<Path> file = store.resolveInside(conversationId, path);
+            return file.isEmpty() ? Optional.empty() : Optional.of(Files.getLastModifiedTime(file.get()).toInstant());
         } catch (IOException ex) {
-            return false;
+            return Optional.empty();
         }
     }
 }
