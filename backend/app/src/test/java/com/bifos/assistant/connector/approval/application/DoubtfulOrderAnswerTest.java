@@ -364,7 +364,7 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @ParameterizedTest(name = "결제 뒤 내역={0}")
-    @ValueSource(strings = {"고른 주문만", "날짜만 보이던 고른 주문에 시각이 붙음", "고른 주문의 금액이 다르게 적힘", "번호 없는 고른 주문만", "고른 주문의 결제 내역만 다른 번호로",
+    @ValueSource(strings = {"고른 주문만", "날짜만 보이던 고른 주문에 시각이 붙음", "고른 주문의 금액이 다르게 적힘", "고른 주문의 번호에 하이픈이 붙음", "번호 없는 고른 주문만", "고른 주문의 결제 내역만 다른 번호로",
         "새 주문과 함께", "결제 내역에도 함께", "번호 없는 고른 주문과 새 주문 함께"})
     @DisplayName("첫 결제 뒤의 주문을 다른 주문이라고 골랐으면 새로 결제한 뒤의 확인에서 이번 결제로 보지 않고, 새 주문이 보일 때만 완료로 닫는다")
     void otherOrderIsNotThisPaymentAfterPaying(String history) {
@@ -383,6 +383,7 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
         paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, switch (history) {
             case "고른 주문의 금액이 다르게 적힘" -> List.of(new PaymentHandoffs.Line("컵", 18000L, 1, told.orderedAt(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL"));
+            case "고른 주문의 번호에 하이픈이 붙음" -> List.of(line("O-NE", 18900L));
             case "고른 주문의 결제 내역만 다른 번호로" -> List.of(told, paymentLine(told, "paid-1"));
             case "새 주문과 함께", "번호 없는 고른 주문과 새 주문 함께" -> List.of(told, fresh);
             case "결제 내역에도 함께" -> List.of(told, paymentLine(told, "one"), fresh);
@@ -418,6 +419,25 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         neverPaysAgain(cards);
+    }
+
+
+    @ParameterizedTest(name = "앞 결제가 만료돼 새로 승인함={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("다른 주문이라고 고른 적이 없는 구매는, 내역의 주문에 번호와 시각이 보이지 않아도 전과 같이 완료로 닫는다")
+    void purchaseWithoutOtherOrderClosesAsBefore(boolean again) {
+        if (again) {
+            choosingAgain();
+            approvesAgain();
+        } else {
+            approvedOnTab();
+        }
+        if (!pay()) {
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+            assertThat(pay()).as(refusal).isTrue();
+        }
+
+        foundOrder(new PaymentHandoffs.Line("컵", 18900L, 1, null, null, "ORDERS", "CONFIRMED", null, List.of(), "ORDER_TOTAL"));
     }
 
 

@@ -102,7 +102,7 @@ public class OrderDoubts {
     /** 사용자가 다른 주문이라고 고른 주문들이다. 결제를 보낸 뒤의 확인에 쓴다. 그렇게 고른 것이 없으면 비어 있다. */
     public Optional<ToldOther> toldOther(Long subtaskId) {
         List<AskedOrder> told = subtaskId == null ? List.of() : otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).toList();
-        Set<String> numbers = told.stream().map(AskedOrder::key).filter(Objects::nonNull).map(KEY::matcher).filter(Matcher::matches).map(found -> found.group(1))
+        Set<String> numbers = told.stream().map(AskedOrder::key).filter(Objects::nonNull).map(KEY::matcher).filter(Matcher::matches).map(found -> ToldOther.plain(found.group(1)))
             .collect(Collectors.toSet());
         return told.isEmpty() ? Optional.empty() : Optional.of(new ToldOther(numbers, told.stream().anyMatch(order -> order.key() == null)));
     }
@@ -111,14 +111,21 @@ public class OrderDoubts {
     /**
      * 사용자가 다른 주문이라고 고른 주문들이다. 두 번째 읽을 때는 시각이나 금액이 다르게 적힐 수 있어 주문 번호로만 알아본다.
      *
-     * @param numbers 고른 주문의 번호
+     * @param numbers 고른 주문의 번호. {@link #plain} 의 꼴이다
      * @param numberless 번호가 보이지 않던 주문이 있는가
      */
     public record ToldOther(Set<String> numbers, boolean numberless) {
 
+        /** 번호를 글자와 숫자만 남긴 꼴이다. 목록과 상세가 같은 번호를 하이픈이나 대소문자만 다르게 보일 수 있다. */
+        private static String plain(String number) {
+            String letters = number.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(Locale.ROOT);
+            return letters.isEmpty() ? number.strip() : letters;
+        }
+
+
         /** 고른 주문의 줄인가. 어느 내역의 줄이든 번호가 같으면 그 주문이다. */
         public boolean includes(PaymentOrderReport.Line line) {
-            return line.orderKey() != null && numbers.contains(line.orderKey().strip());
+            return line.orderKey() != null && numbers.contains(plain(line.orderKey()));
         }
 
 
