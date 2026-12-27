@@ -1,9 +1,11 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
-import com.bifos.assistant.mcp.tool.delegate.application.McpAskAnswerTool;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateTools;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountCardTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
@@ -39,11 +41,12 @@ import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
-import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskCreateTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskDeleteTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskListTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskReadTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskStateTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -72,7 +75,6 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskTools;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.time.Duration;
 import java.util.Set;
@@ -85,14 +87,13 @@ import static org.mockito.Mockito.mock;
 /** 실제 도구 서비스의 정의로 만든 도구 목록이다. 정의를 만들 때 부르지 않는 협력 객체는 비워 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestToolCatalogs {
-    private static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
+    static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
 
 
     public static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         var resources = new McpBrowserTabDefinitions();
         return new McpToolCatalog(
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
-            new McpTaskTools(mock(TaskRequests.class), null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources, null), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
@@ -125,12 +126,13 @@ public final class TestToolCatalogs {
             new McpKnowledgeArchiveTool(null, null, null),
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
             new McpFollowUpDoneTool(null, null, null, null, null, null),
-            new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
+            new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
             new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
-            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));
+            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
     }
 
 

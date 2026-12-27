@@ -32,7 +32,7 @@ import com.bifos.assistant.browser.application.service.BrowserDialogAnswers;
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -118,8 +118,8 @@ class McpBrowserDialogStepTest {
         when(scope.access(any())).thenReturn(BrowserScopeAccess.NONE);
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         when(ownedSites.owns(caller)).thenReturn(url -> false);
-        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("T1", "주문", URL)));
-        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "주문", URL), new CdpTarget("T2", "주문서", URL))));
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "주문", URL)));
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "주문", URL), new BrowserWindow("T2", "주문서", URL))));
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());
@@ -222,7 +222,7 @@ class McpBrowserDialogStepTest {
 
         shows(new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T2"), List.of()));
         purchase.visited(caller, "T1", "other.example.test");
-        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("T3", "글", "https://blog.example.test/")));
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T3", "글", "https://blog.example.test/")));
         assertThat(body(tools.read(caller)).at("/open_dialog/dialog").longValue()).as("보통 탭의 창").isEqualTo(3);
         purchase.guard(caller, page("T2", true));
         assertHumanOnly("창이 뜬 탭을 결제 화면으로 읽었다");
@@ -245,7 +245,7 @@ class McpBrowserDialogStepTest {
     @DisplayName("열기, 누르기, 조작이 만난 창에도 읽기와 같은 판정으로 번호를 담고, 구매를 맡긴 일이면 모두 담지 않는다")
     void offersNumberOnEveryResult() {
         when(policy.canStart(execution)).thenReturn(false);
-        when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new CdpTarget("T1", "", URL), OPEN)));
+        when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new BrowserWindow("T1", "", URL), OPEN)));
         assertNumber(tools.open(caller, URL), true);
         when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("dialog_open", "", OPEN));
         assertNumber(tools.open(caller, URL), true);

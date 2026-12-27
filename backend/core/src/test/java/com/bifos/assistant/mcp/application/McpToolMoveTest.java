@@ -4,10 +4,21 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.VariableTools;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskCreateArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskRefArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskUpdateArguments;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceReadArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArguments;
@@ -38,8 +49,10 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeR
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -74,7 +87,7 @@ class McpToolMoveTest {
 
     /** 옮긴 도구의 옛 선언이다. 부르지 않는다. */
     @McpToolBean
-    public static class Before {
+    public static class Before implements VariableTools {
         @McpToolMethod(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
         public McpToolResult filePut(McpCaller caller, FileSpacePutArguments arguments) {
             return null;
@@ -296,6 +309,18 @@ class McpToolMoveTest {
         }
 
 
+        @McpToolMethod(name = McpToolName.TASK_CREATE, order = 312, lead = "Create a scheduled task that runs once or on a cron schedule.", rules = McpToolRule.OPENS_NEW_RUN)
+        public McpToolResult taskCreate(McpCaller caller, TaskCreateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_UPDATE, order = 313, lead = "Update the title, instruction, schedule, or notify setting of a scheduled task.", rules = McpToolRule.OPENS_NEW_RUN)
+        public McpToolResult taskUpdate(McpCaller caller, TaskUpdateArguments arguments) {
+            return null;
+        }
+
+
         @McpToolMethod(name = McpToolName.TASK_SET_STATE, order = 314, lead = "Pause or resume a scheduled task by setting its state.", rules = {McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN})
         public McpToolResult taskSetState(McpCaller caller, TaskStateArguments arguments) {
             return null;
@@ -305,6 +330,80 @@ class McpToolMoveTest {
         @McpToolMethod(name = McpToolName.TASK_DELETE, order = 315, lead = "Delete a scheduled task the user asked to remove.", rules = {McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
         public McpToolResult taskDelete(McpCaller caller, TaskRefArguments arguments) {
             return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentList(McpCaller caller, AgentListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStatus(McpCaller caller, AgentStatusArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStop(McpCaller caller, AgentStopArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+        public McpToolResult agentAskAnswer(McpCaller caller, AgentAskAnswerArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
+        public McpToolResult agentDelegate(McpCaller caller, AgentDelegateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
+        public McpToolResult agentDelegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
+            return null;
+        }
+
+
+        /** 설명을 여러 파일로 잇거나 설정에 따라 달라지는 도구의 옛 정의다. 설정은 {@link TestToolCatalogs#SETTINGS} 다. */
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            DelegationProperties current = TestToolCatalogs.SETTINGS;
+            return switch (tool) {
+                case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
+                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
+                    .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+                case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
+                case AGENT_STOP -> current.planPreview()
+                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
+                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                case AGENT_DELEGATE, AGENT_DELEGATE_STEPS -> delegateVariant(tool, current);
+                default -> ToolVariant.FIXED;
+            };
+        }
+
+
+        private static ToolVariant delegateVariant(McpToolName tool, DelegationProperties current) {
+            long waitSeconds = current.delegateWaitMax().toSeconds();
+            boolean waits = waitSeconds > 0;
+            boolean plan = current.planPreview();
+            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+            if (tool == McpToolName.AGENT_DELEGATE) {
+                return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), "agent_delegate_choice",
+                    waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
+            }
+            return variant.instructions(files(tool.wire(), "agent_delegate_choice", waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
+                .lead(plan ? "Delegate a task split into steps, shown on a work card and started right away." : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
+        }
+
+
+        private static List<String> files(String... names) {
+            return Stream.of(names).filter(name -> !name.isEmpty()).toList();
         }
     }
 }

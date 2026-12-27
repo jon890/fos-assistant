@@ -383,7 +383,7 @@ public class LoginFill {
 
 
     /** 값 바이트를 보낼 문자 배열로 바꾼다. 바꾸는 데 쓴 버퍼는 바로 지운다. 서비스 클라이언트가 문자 배열을 JSON 글로 보낸다. */
-    static char[] chars(byte[] value) {
+    public static char[] chars(byte[] value) {
         CharBuffer buffer = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(value));
         try {
             return Arrays.copyOfRange(buffer.array(), buffer.position(), buffer.limit());

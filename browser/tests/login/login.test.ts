@@ -242,7 +242,7 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
       exclusive: (_, run) => run(),
       snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
       isLogin: () => true,
-      session: async () => ({ session }),
+      session: async () => ({ session, drop: async () => {} }),
     };
     const login = new LoginService(windows);
     const parts = sealedRequest("login.site-display", { ...base, tabId: "T1" });
@@ -287,7 +287,7 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
     isLogin: () => false,
-    session: async () => ({ session }),
+    session: async () => ({ session, drop: async () => {} }),
   });
   const work = sealedRequest("login.site-display", {
     ...base,
@@ -413,7 +413,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [tab] }),
     isLogin: () => false,
-    session: async () => ({ session }),
+    session: async () => ({ session, drop: async () => {} }),
   };
   const service = new LoginService(windows);
   const resume = (originalUrl: string, caller?: string) =>
@@ -1084,7 +1084,7 @@ test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티�
     openings: idleOpenings,
     exclusive: (_, work) => work(),
     temporary: async () => ({ id: "temp" }),
-    session: async () => ({ session }),
+    session: async () => ({ session, drop: async () => {} }),
     closeTemporary: async (id) => calls.push(["close", id]),
   });
   const parts = {

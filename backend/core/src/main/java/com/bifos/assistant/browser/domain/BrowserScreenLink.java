@@ -344,7 +344,7 @@ public interface BrowserScreenLink {
      * 서명이 확인된 실패다.
      *
      * @param code 서비스의 원인 code
-     * @param kind 브라우저 오류의 종류. {@code CdpFailure.Kind} 의 소문자 이름이거나 빈 글
+     * @param kind 브라우저 오류의 종류. {@code ScreenFailure.Kind} 의 소문자 이름이거나 빈 글
      * @param connectorId {@code owned_site} 일 때 일치한 플러그인 번호. 없으면 빈 글
      * @param tabId {@code tab_crashed} 일 때 복구할 탭 번호이거나 {@code dialogs} 를 본 탭 번호. 없으면 빈 글
      * @param dialogs 동작이 만난 창. {@code dialog_open} 이면 닫지 않은 창이 있다

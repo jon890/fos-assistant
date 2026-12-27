@@ -1020,7 +1020,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (flow.phase() == PaymentPhase.REAPPROVING) {
                 // 화면을 닫으면 새 승인 카드를 준비하라고 다시 알린다. 카드가 붙었으면 기다림 시각이 그 카드의 만료 시각이라 덮지 않는다
                 if (!flow.reapprovalCard()) {
-                    seal(locked.first(), flow, now);
+                    // 사람이 앞 화면에서 결제할 수 있어, 새로 승인한 결제를 보내기 전에 내역을 다시 확인하게 한다({@link OrderChecks})
+                    seal(locked.first(), flow.viewed(now), now);
                 }
             } else if (flow.phase() == PaymentPhase.REOPENING || flow.phase() == PaymentPhase.LOOKUP && flow.lookup().entry() == PaymentEntry.OPEN) {
                 // 마지막 선택의 앞선 승인은 거둔다. 내역에 주문이 없으면 새로 고르게 한다
@@ -1098,7 +1099,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
-            boolean twin = PaymentOrderMatch.twin(target.report(), verdict.result(), verdict.matchedLine());
+            boolean twin = PaymentOrderMatch.twin(locked.flow(), target.approvals(), target.report(), verdict.result(), verdict.matchedLine(), verdict.matchedOrder());
             boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
             if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && !twin && result == PaymentOrderMatch.Result.AMBIGUOUS
@@ -1938,6 +1939,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 새로 고르는 동안 사람이 연 앞 결제의 화면이다. 지금 보고 있으면 돌려받지 않은 것으로 보고, 닫았으면 마지막으로 연 때를 돌려받은 때로 본다. 보는 동안에는 내역 확인을 시작하지 않는다. */
+    Optional<HandedScreen> viewedWhileChoosing(Long rootId) {
+        return peek(rootId).filter(root -> root.flow().kind() == PaymentKind.LAST_CHOICE && root.flow().phase() == PaymentPhase.REAPPROVING).flatMap(root -> {
+            Instant viewedAt = root.flow().choice().current().viewedAt();
+            if (continuations.viewed(root.first())) {
+                return Optional.of(new HandedScreen(viewedAt == null ? clock.instant() : viewedAt, null, false));
+            }
+            return Optional.ofNullable(viewedAt).map(at -> new HandedScreen(at, at, false));
+        });
+    }
+
+
     private void close(PaymentRoot locked, PaymentPhase phase, PaymentSettlement settlement, Instant now) {
         boolean done = phase != PaymentPhase.UNKNOWN;
         PaymentFlow flow = locked.flow();
@@ -2102,6 +2115,20 @@ public class PaymentFlows implements PaymentFlowHooks {
         return handoffs.stream()
             .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
+        Map<Long, String> out = new HashMap<>();
+        for (ConnectorAction row : handoffs) {
+            // 보내기 전에 넘긴 주문서는 어느 승인의 것인지 모른다. 짐작하지 않고 결제를 보낸 카드가 있을 때만 싣는다
+            peek(row.paymentRootId()).map(found -> found.flow().choice())
+                .flatMap(choice -> choices.approvedShowtime(row.userId(), choice.current().offerId()))
+                .ifPresent(showtime -> out.put(row.id(), showtime));
+        }
+        return out;
     }
 
 

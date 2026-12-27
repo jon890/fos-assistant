@@ -15,7 +15,7 @@ import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -333,7 +333,7 @@ public class BrowserLoginDriver {
 
 
     /** 그 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 브라우저가 꺼졌으면 아무것도 하지 않는다. */
-    BrowserUsageHandle agentHold(BrowserKey browserKey, String tab) {
+    public BrowserUsageHandle agentHold(BrowserKey browserKey, String tab) {
         return tabs.running(browserKey).map(browser -> agentTabs.hold(browser.browser().id(), tab)).orElse(() -> {
         });
     }
@@ -505,8 +505,8 @@ public class BrowserLoginDriver {
      *
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
-    List<CdpTarget> loginPages(BrowserKey browserKey, String tab) {
-        return loginTabs(browserKey, tab).stream().map(each -> new CdpTarget(each.path("id").asString(""), "", each.path("url").asString(""))).toList();
+    List<BrowserWindow> loginPages(BrowserKey browserKey, String tab) {
+        return loginTabs(browserKey, tab).stream().map(each -> new BrowserWindow(each.path("id").asString(""), "", each.path("url").asString(""))).toList();
     }
 
 
@@ -845,7 +845,7 @@ public class BrowserLoginDriver {
 
 
     /** 그 사용자 브라우저의 서비스에 일을 맡긴다. 브라우저가 꺼졌거나 일이 실패하면 빈 값이다. 화면 글과 주소는 로그에 넣지 않는다. */
-    <T> Optional<T> onService(BrowserKey browserKey, Function<Target, T> work) {
+    public <T> Optional<T> onService(BrowserKey browserKey, Function<Target, T> work) {
         try {
             return reads.with(browserKey, work);
         } catch (RuntimeException ex) {
@@ -855,7 +855,7 @@ public class BrowserLoginDriver {
     }
 
 
-    static boolean https(String url) {
+    public static boolean https(String url) {
         try {
             BrowserTabControl.requireWebAddress(url);
         } catch (IllegalArgumentException ex) {

@@ -49,7 +49,7 @@
 - **조회.** `ServicePlaybooks` 의 사이트 목록과 `find` 는 공통 항목을 `domains` 가 빈 `Playbook` 으로 함께 낸다. 그래서 제안 저장, 제안 검토, 관리자 편집과 이력, 정리 후보, 개인 작업 지식 목록의 제목은 지금 코드를 그대로 탄다. 공통 항목을 빼야 하는 곳은 둘이다. 공통 지침의 "공용 playbook:" 사이트 목록, 그리고 구매 품질의 플러그인별 변경일(`PlaybookChangeDates.since`)이다. `connector` 가 없어 이미 빠진다.
 - **사이트 key 정하기.** `PlaybookFormat.siteKey` 는 입력이 `browser` 와 같으면 그대로 돌려준다. 주소나 호스트 입력은 지금처럼 등록 도메인으로 간다.
 - **관리자 목록.** 목록 응답의 사이트 항목에 `common` 참/거짓을 더하고 공통 항목을 맨 앞에 둔다. 경로 목록은 `PLAYBOOK.md` 하나다.
-- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. 정확한 응답 모양과 값은 [관리자 API](../../../../contracts/control-plane/admin.yaml)와 [기억 API](../../../../contracts/control-plane/memory.yaml)에 있다.
+- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. 정확한 응답 모양과 값은 [관리자 API](../../../../contracts/control-plane/admin/task-knowledge.yaml)와 [기억 API](../../../../contracts/control-plane/memory/task-knowledge.yaml)에 있다.
 
 ### 첫 본문
 
@@ -155,7 +155,7 @@
 
 판정 함수는 한 실행의 도구 사건(시작과 완료) 목록과 읽기 줄 목록을 받아 먼저 읽음, 건너뜀, 판정 불가 가운데 하나를 내는 순수 함수다. 집계와 평가 판정이 이 함수 하나를 부른다.
 
-**API.** `GET /api/v1/admin/quality/browser-guide` 는 관리자에게 모든 그룹을 합친 주별 수치를 돌려준다. 실행을 서비스 시간대의 월요일을 기준으로 묶고, 공통 파일이 처음 들어간 날과 관리자가 저장하거나 되돌린 날을 해당 주에 표시한다. 판정한 실행이 없는 주의 비율은 비어 있다. 정확한 응답 칸과 조회 범위는 [관리자 API](../../../../contracts/control-plane/admin.yaml)에 있다.
+**API.** `GET /api/v1/admin/quality/browser-guide` 는 관리자에게 모든 그룹을 합친 주별 수치를 돌려준다. 실행을 서비스 시간대의 월요일을 기준으로 묶고, 공통 파일이 처음 들어간 날과 관리자가 저장하거나 되돌린 날을 해당 주에 표시한다. 판정한 실행이 없는 주의 비율은 비어 있다. 정확한 응답 칸과 조회 범위는 [관리자 API](../../../../contracts/control-plane/admin/browser-guide.yaml)에 있다.
 
 ### 품질 묶음
 

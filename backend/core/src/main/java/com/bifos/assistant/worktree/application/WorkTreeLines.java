@@ -2,7 +2,7 @@ package com.bifos.assistant.worktree.application;
 
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
-import com.bifos.assistant.shared.contract.chat.TaskCardProgressView;
+import com.bifos.assistant.shared.contract.common.TaskCardProgressView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
 import com.bifos.assistant.worktree.domain.WorkTreeLine;
 import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;

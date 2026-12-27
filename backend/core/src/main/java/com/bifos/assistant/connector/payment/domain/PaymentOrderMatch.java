@@ -11,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -95,7 +94,7 @@ public final class PaymentOrderMatch {
      */
     public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
         Integer matchedOrder, Instant receivedAt, ZoneId zone) {
-        if (twin(report, judged, matchedLine)) {
+        if (twin(flow, approvals, report, judged, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
         if (judged == Result.PAYMENT_FOUND) {
@@ -132,29 +131,48 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * "있다" 로 고른 줄과 가릴 수 없는 다른 주문이 있는가. 같은 내역, 같은 때에 상품과 금액이 같은 줄이다. 주문 번호가 같으면 한 주문이고, 두 줄에 모두 보이는 옵션이나
-     * 수량이 다르면 가릴 수 있는 주문이다. 두 번 결제됐을 수 있어 막은 까닭을 따로 알린다.
+     * "있다" 로 고른 줄과 가릴 수 없는 다른 주문이 있는가. 같은 내역, 같은 때에 상품과 금액이 같은 줄이다. 두 번 결제됐을 수 있어 막은 까닭을 따로 알린다.
+     *
+     * <p>주문 번호가 같으면 한 주문이고, 이미 취소된 주문은 세지 않는다. 고른 줄이 승인한 옵션, 수량과 어긋나지 않고 다른 줄이 승인값, 고른 줄과 모두 분명히 다르면 가릴 수 있는
+     * 주문이다. 고른 줄이 승인과 다르면 판정이 줄을 잘못 골랐을 수 있어 가릴 수 없다고 본다.
+     *
+     * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 모르면 승인값과 대조하지 못해 가릴 수 없다고 본다
      */
-    public static boolean twin(PaymentOrderReport report, Result judged, Integer matchedLine) {
+    public static boolean twin(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine, Integer matchedOrder) {
         var lines = report.orders();
         if (judged != Result.FOUND && judged != Result.PAYMENT_FOUND || !numbered(matchedLine, lines)) {
             return false;
         }
         var matched = lines.get(matchedLine - 1);
+        var items = items(flow, approvals);
+        var approved = numbered(matchedOrder, items) ? items.get(matchedOrder - 1) : null;
+        boolean fits = approved != null && !approved.differs(matched);
+        // 고른 줄에 옵션이나 수량이 보이지 않으면 그 값으로는 다른 줄과 가릴 수 없다
+        var shown = new Item(matched.options(), matched.quantity());
         return IntStream.range(0, lines.size()).filter(index -> index != matchedLine - 1).mapToObj(lines::get)
             .anyMatch(line -> line.source() == matched.source() && line.sameTime(matched) && sameProductStrict(line.product(), matched.product())
-                && Objects.equals(line.amountKrw(), matched.amountKrw()) && !distinct(line.quantity(), matched.quantity())
-                && !distinct(optionSet(line), optionSet(matched)) && (line.orderKey() == null || !line.orderKey().equals(matched.orderKey())));
+                && Objects.equals(line.amountKrw(), matched.amountKrw()) && (line.orderKey() == null || !line.orderKey().equals(matched.orderKey()))
+                && !line.canceled() && !(fits && approved.differs(line) && shown.differs(line)));
     }
 
 
-    private static boolean distinct(Object one, Object other) {
-        return one != null && other != null && !one.equals(other);
+    /** 승인했거나 주문서에서 읽은 옵션과 수량이다. */
+    private record Item(List<String> options, Integer quantity) {
+
+        /** 내역 줄의 옵션이나 수량이 분명히 다른가. 어느 한쪽이 보이지 않으면 다르다고 하지 않는다. */
+        boolean differs(PaymentOrderReport.Line line) {
+            return quantity != null && line.quantity() != null && !quantity.equals(line.quantity()) || !PaymentOptions.maybeSame(options, line.options());
+        }
     }
 
 
-    private static Set<String> optionSet(PaymentOrderReport.Line line) {
-        return line.options() == null ? null : Set.copyOf(line.options());
+    /** 판정에 준 기대 주문과 같은 차례다. */
+    private static List<Item> items(PaymentFlow flow, List<PaymentApproval> approvals) {
+        return switch (flow.kind()) {
+            case AUTH -> approvals.stream().map(approval -> new Item(approval.options(), approval.quantity())).toList();
+            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Item(sheet.options(), sheet.quantity())).toList();
+            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Item(attempt.options(), attempt.quantity())).toList();
+        };
     }
 
 

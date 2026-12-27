@@ -45,4 +45,4 @@
 - **Date**: 2026-12-23
 - **status**: `accepted`
 - **정한 사람**: 사용자(2026-12-22, 2026-12-23)
-- **관련 문서**: [설계](../../../docs/features/browser/assistant-login/design.md), [ADR-20261201 / saved-login](../../../docs/adr/ADR-20261201-saved-login.md)
+- **관련 문서**: [설계](../../../docs/features/browser/assistant-login/design.md), [ADR-20261201 / saved-login](ADR-20261201-saved-login.md)
