@@ -20,7 +20,7 @@ import com.bifos.assistant.followup.application.port.StartedWorkStates;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;

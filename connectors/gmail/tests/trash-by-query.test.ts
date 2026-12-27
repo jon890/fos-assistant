@@ -81,6 +81,22 @@ function failBatch(fake: FakeGoogle, failAt: number, status: number) {
   );
 }
 
+/** 수만 세라는 호출(`0`)은 결과로, 옮기라는 호출이 옮기지 않은 것은 오류로 답한다. */
+function expectNotMoved(
+  result: { [key: string]: unknown },
+  body: unknown,
+  expected: string,
+  fields: Record<string, unknown>,
+) {
+  if (expected === "0") {
+    expect(result.isError).toBeFalsy();
+    expect(body).toEqual({ moved: false, ...fields });
+    return;
+  }
+  expect(result.isError).toBe(true);
+  expect(body).toEqual({ error: { code: "GMAIL_NOT_MOVED", ...fields } });
+}
+
 const batches = (fake: FakeGoogle) =>
   fake.seen("POST", BATCH).map((request) => JSON.parse(request.body));
 
@@ -134,7 +150,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
     ["센 수보다 늘었으면", 3, "2", "count_changed"],
     ["센 수보다 줄었으면", 3, "501", "count_changed"],
   ])(
-    "%s 오류 없이 옮기지 않았다는 것과 지금 수를 답한다",
+    "%s 옮기지 않았다는 것과 지금 수를 답하고, 옮기라는 호출이었으면 오류다",
     async (_, found, expected, reason) => {
       const { fake, server } = setup(mails(found));
       try {
@@ -143,10 +159,8 @@ describe("검색식으로 휴지통에 옮기기", () => {
             query: QUERY,
             expected_count: expected,
           });
-          expect(result.isError).toBeFalsy();
           // 번호와 해시가 없어 옮긴 결과로 착각하지 않는다.
-          expect(body).toEqual({
-            moved: false,
+          expectNotMoved(result, body, expected, {
             reason,
             matched_count: found,
             matched_count_is_minimum: false,
@@ -167,7 +181,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
     ["500", 900, 600, true],
     ["1200", 900, 600, true],
   ])(
-    "센 수가 %s 이고 대상이 %d통이면 오류 없이 상한을 넘었다고 답한다",
+    "센 수가 %s 이고 대상이 %d통이면 상한을 넘었다고 답하고, 옮기라는 호출이었으면 오류다",
     async (expected, found, counted, minimum) => {
       const { fake, server } = setup(mails(found), 200);
       try {
@@ -176,9 +190,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
             query: QUERY,
             expected_count: expected,
           });
-          expect(result.isError).toBeFalsy();
-          expect(body).toEqual({
-            moved: false,
+          expectNotMoved(result, body, expected, {
             reason: "over_limit",
             matched_count: counted,
             matched_count_is_minimum: minimum,
@@ -261,12 +273,11 @@ describe("검색식으로 휴지통에 옮기기", () => {
     const { fake, server } = setup([{ ...mails(1)[0]!, labels: ["STARRED"] }]);
     try {
       await withMcp(server, async (client) => {
-        const { body } = await tool(client, NAME, {
+        const { result, body } = await tool(client, NAME, {
           query: QUERY,
           expected_count: "1",
         });
-        expect(body).toEqual({
-          moved: false,
+        expectNotMoved(result, body, "1", {
           reason: "all_skipped",
           matched_count: 1,
           skipped_count: 1,
@@ -304,7 +315,6 @@ describe("검색식으로 휴지통에 옮기기", () => {
           query: QUERY,
           expected_count: "3",
         });
-        expect(result.isError).toBeFalsy();
         if (moves)
           expect(body).toMatchObject({
             moved: true,
@@ -313,8 +323,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
             message_ids: "m0,m2",
           });
         else
-          expect(body).toEqual({
-            moved: false,
+          expectNotMoved(result, body, "3", {
             reason: "label_scan_limit",
             matched_count: 3,
           });
@@ -402,7 +411,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
     },
   );
 
-  test("첫 묶음을 Gmail 이 거절하면 오류로 끝나고, 답을 모르면 0통과 모르는 수를 돌려준다", async () => {
+  test("첫 묶음을 Gmail 이 거절하면 오류로 끝나고, 답을 모르면 됐는지 모른다는 오류와 확인할 번호를 돌려준다", async () => {
     const refused = setup(mails(3));
     failBatch(refused.fake, 1, 403);
     try {
@@ -431,18 +440,26 @@ describe("검색식으로 휴지통에 옮기기", () => {
     failBatch(unknown.fake, 1, 500);
     try {
       await withMcp(unknown.server, async (client) => {
-        const { body } = await tool(client, NAME, {
+        const { result, body } = await tool(client, NAME, {
           query: QUERY,
           expected_count: "3",
         });
-        expect(body).toMatchObject({
-          complete: false,
-          count: 0,
-          senders: [],
-          sample_subjects: [],
-          unconfirmed_message_ids: "m0,m1,m2",
-          not_moved_count: 0,
+        expect(result.isError).toBe(true);
+        expect(body).toEqual({
+          error: {
+            code: "GMAIL_WRITE_UNKNOWN",
+            unconfirmed_count: 3,
+            unconfirmed_message_ids: "m0,m1,m2",
+            unconfirmed_batch_hash: expect.any(String),
+            not_moved_count: 0,
+          },
         });
+        const restored = await tool(client, "restore_messages", {
+          message_ids: "m0,m1,m2",
+          batch_hash: (body.error as Record<string, unknown>)
+            .unconfirmed_batch_hash,
+        });
+        expect(restored.body).toEqual({ complete: true, count: 3 });
       });
     } finally {
       unknown.fake.stop();

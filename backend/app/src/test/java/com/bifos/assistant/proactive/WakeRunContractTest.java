@@ -12,7 +12,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.proactive.check.application.CheckFeedback;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckRecovery;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -39,7 +39,6 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,19 +91,6 @@ class WakeRunContractTest extends ProactiveTestSupport {
 
     @Autowired
     ApplicationEventPublisher events;
-
-    private final List<Long> scheduledUsers = new ArrayList<>();
-
-
-    @AfterEach
-    void removeSchedules() {
-        for (Long userId : scheduledUsers) {
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", userId);
-            jdbc.update("DELETE FROM task WHERE owner_user_id = ?", userId);
-        }
-        scheduledUsers.clear();
-    }
 
 
     @Test
@@ -172,7 +158,7 @@ class WakeRunContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("깨우기가 끝난 뒤 서버가 다시 떠 같은 예정 시각으로 다시 tick 해도 발화와 살펴보기와 Hermes 실행은 하나다")
     void restartDoesNotFireSameWakeTwice() throws InterruptedException {
-        CurrentUser user = scheduledUser();
+        CurrentUser user = newUser();
         Agent agent = newAgent(user);
         enableDailyWake(user, agent);
         stub().willAnswer(command -> result("completed", nothingNewOutput()));
@@ -194,7 +180,7 @@ class WakeRunContractTest extends ProactiveTestSupport {
     @Test
     @DisplayName("발화만 만들고 열기 전에 서버가 내려가면 다시 뜬 뒤 다음 tick 이 한 번만 연다")
     void queuedWakeOpensOnceAfterRestart() throws InterruptedException {
-        CurrentUser user = scheduledUser();
+        CurrentUser user = newUser();
         Agent agent = newAgent(user);
         enableDailyWake(user, agent);
         stub().willAnswer(command -> result("completed", nothingNewOutput()));
@@ -210,13 +196,6 @@ class WakeRunContractTest extends ProactiveTestSupport {
         assertThat(count("SELECT COUNT(*) FROM task_run WHERE owner_user_id = ?", user.id())).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM proactive_check WHERE user_id = ?", user.id())).isEqualTo(1);
         assertThat(stub().received()).hasSize(1);
-    }
-
-
-    private CurrentUser scheduledUser() {
-        CurrentUser user = newUser();
-        scheduledUsers.add(user.id());
-        return user;
     }
 
 

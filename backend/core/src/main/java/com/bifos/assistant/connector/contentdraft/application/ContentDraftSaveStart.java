@@ -17,7 +17,7 @@ import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotInput;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.contentdraft.application.dto.PreparedContentDraftApproval;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;

@@ -28,7 +28,7 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;

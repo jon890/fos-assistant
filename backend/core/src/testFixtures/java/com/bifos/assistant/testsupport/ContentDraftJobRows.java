@@ -2,7 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftSnapshot;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;

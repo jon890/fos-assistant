@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { GmailError, id } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 import {
   BODY_MAX_CHARS,
   THREAD_BODY_MAX_CHARS,
@@ -38,8 +38,8 @@ export function fetchPart(
   );
 }
 
-export function registerReadTools(register: RegisterTool, gmail: Gmail) {
-  register("get_profile", {}, { readOnlyHint: true }, async () => {
+export function registerReadTools(register: RegisterTool<Gmail>) {
+  register("get_profile", {}, async (_input, gmail) => {
     const value = await gmail.api("/profile");
     return {
       email: value.emailAddress,
@@ -47,7 +47,7 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
       threads_total: value.threadsTotal,
     };
   });
-  register("list_labels", {}, { readOnlyHint: true }, async () => ({
+  register("list_labels", {}, async (_input, gmail) => ({
     labels: (await gmail.labelList()).map((label) => ({
       id: label.id,
       name: label.name,
@@ -61,8 +61,7 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
       max_results: z.number().int().default(10),
       page_token: z.string().default(""),
     },
-    { readOnlyHint: true },
-    async ({ query, max_results, page_token }) => {
+    async ({ query, max_results, page_token }, gmail) => {
       if (max_results < 1 || max_results > 25)
         throw new GmailError("GMAIL_INVALID_INPUT");
       const qs = new URLSearchParams({ maxResults: String(max_results) });
@@ -120,8 +119,7 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
   register(
     "get_message",
     { message_id: z.string().default("") },
-    { readOnlyHint: true },
-    async ({ message_id }) => {
+    async ({ message_id }, gmail) => {
       const messageId = id(message_id);
       const accessToken = await gmail.token();
       const resource = await gmail.api(
@@ -145,8 +143,7 @@ export function registerReadTools(register: RegisterTool, gmail: Gmail) {
   register(
     "get_thread",
     { thread_id: z.string().default("") },
-    { readOnlyHint: true },
-    async ({ thread_id }) => {
+    async ({ thread_id }, gmail) => {
       const threadId = id(thread_id);
       const accessToken = await gmail.token();
       const value = await gmail.api(

@@ -20,8 +20,12 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PublicAddresses {
 
+    /** DNS 이름의 길이 상한이다. 이보다 긴 호스트는 있을 수 없고, 형식 정규식에 넣으면 라벨 수만큼 되부름이 쌓여 {@link StackOverflowError} 가 난다. */
+    private static final int MAX_HOST_CHARS = 253;
+
+
     /**
-     * 이름을 풀기 전의 주소 검사다. https(허락하면 http), 기본 포트, 사용자 정보와 조각 없음, 호스트 형식(IP 글자 금지), 제어 문자 없음을 본다.
+     * 이름을 풀기 전의 주소 검사다. https(허락하면 http), 기본 포트, 사용자 정보와 조각 없음, 호스트 형식과 길이(IP 글자 금지), 제어 문자 없음을 본다.
      *
      * @param allowHttp http 와 포트 80 도 받을지
      * @return 검사한 호스트 이름
@@ -44,6 +48,7 @@ public final class PublicAddresses {
             throw PublicUrlRejectedException.refused("port", host);
         }
         if (host == null
+            || host.length() > MAX_HOST_CHARS
             || host.endsWith(".")
             || host.indexOf(':') >= 0
             || host.matches("[0-9.]+")

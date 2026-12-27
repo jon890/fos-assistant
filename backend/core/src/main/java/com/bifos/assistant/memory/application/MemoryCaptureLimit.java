@@ -6,7 +6,7 @@ import com.bifos.assistant.memory.application.dto.OrganizeScope.Refusal;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Collection;

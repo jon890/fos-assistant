@@ -29,7 +29,7 @@ known 에는 이번 질문의 명시 조건과 사용자가 직접 정한 지속
 사용자가 붙여 넣은 글을 작업의 근거나 원본 파일로 넘겨야 할 때만 with_user_message 를 true 로 둔다.
 단순한 작업 지시와 조건은 task 와 known 에 적는다.
 계획을 고쳐도 최초 요청의 원문을 쓴다.
-이미 시작한 일을 고쳐 달라고 하면 agent_stop 의 work_id 로 그 일을 멈춘 뒤 새 계획을 만든다.
+이미 시작한 일을 고쳐 달라고 하면 agent_stop 의 work_id 로 그 일을 멈추고, 결과가 STOPPED 나 ALREADY_ENDED 일 때만 새 계획을 만든다.
 이미 완료한 외부 조작은 되돌렸다고 말하지 않는다.
 고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다.
 그만두라고 하면 agent_stop 의 work_id 로 접는다.

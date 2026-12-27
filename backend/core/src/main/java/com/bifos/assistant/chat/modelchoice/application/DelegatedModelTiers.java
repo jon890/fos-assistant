@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -60,6 +61,45 @@ public class DelegatedModelTiers {
     }
 
 
+    /** 이어 하기 turn 이 맡길 때 고를 수 있는 단계다. 범주는 원래 실행의 것이다. */
+    @Transactional(readOnly = true)
+    public OfferedTiers offeredIn(CurrentUser user, Conversation conversation, CategoryChoice followed) {
+        ModelSetting setting = settings.read(user.groupId());
+        if (pins.find(conversation.id()).isPresent() || followed.category() != null && setting.personal().get(followed.category()) == null) {
+            return new OfferedTiers(null, List.of());
+        }
+        return offered(setting, followed.category(), followed.tier());
+    }
+
+
+    /** 맡기며 고른 단계가 그 범주에서 비었으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다. 없어진 범주는 {@link ModelTierService#resolveFollowed} 가 거절한다. */
+    public void requireFilled(CurrentUser user, CategoryChoice picked) {
+        ModelSetting setting = settings.read(user.groupId());
+        if (picked.category() == null || setting.personal().containsKey(picked.category())) {
+            requireFilled(setting, picked.category(), picked.tier());
+        }
+    }
+
+
+    private static void requireFilled(ModelSetting setting, String category, ModelTier tier) {
+        if (tiersOf(setting, category).get(tier.ordinal()).isEmpty()) {
+            throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "the model tier picked for the delegated run is empty");
+        }
+    }
+
+
+    /**
+     * 사람이 맡긴 스킬을 받을 때 그 일이 쓸 계정을 정한다. 대화가 고른 범주이고, 지금 바로 시작하면 돌 범주와 같다. 부르는 쪽이 하위 작업 줄에 적어 시작과 결과가 이 계정을 따르게 한다.
+     *
+     * @param agent 스킬을 맡을 에이전트. 그 범주를 쓸 수 없으면 공용이다
+     */
+    @Transactional(readOnly = true)
+    public AcceptedAccount accept(CurrentUser user, Long conversationId, Agent agent) {
+        Conversation conversation = conversations.findById(conversationId).orElse(null);
+        return new AcceptedAccount(runningCategory(user, settings.read(user.groupId()), conversation, agent, null));
+    }
+
+
     /**
      * 비서가 준 단계 이름을 그 일을 맡을 에이전트가 돌 범주에서 찾는다.
      *
@@ -99,9 +139,7 @@ public class DelegatedModelTiers {
         }
         ModelSetting setting = settings.read(user.groupId());
         String category = runningCategory(user, setting, conversation, agent, parentExecutionId);
-        if (tiersOf(setting, category).get(tier.ordinal()).isEmpty()) {
-            throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "the model tier picked for the delegated run is empty");
-        }
+        requireFilled(setting, category, tier);
         return category == null
             ? modelTiers.resolveShared(user, conversation, agent, tier)
             : modelTiers.resolveDelegated(user, conversation, agent, new CategoryChoice(category, tier));

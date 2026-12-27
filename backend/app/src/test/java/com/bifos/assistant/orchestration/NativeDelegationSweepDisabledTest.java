@@ -49,7 +49,7 @@ class NativeDelegationSweepDisabledTest {
     @DisplayName("설정이 꺼져 있으면 기한을 넘은 자식이 있어도 훑기가 아무것도 남기지 않는다")
     void disabledSweepLeavesNothing() throws InterruptedException {
         Instant now = Instant.now();
-        Fixture fixture = Fixture.create(jdbc, users, agents, conversations, executions, now);
+        Fixture fixture = Fixture.create(users, agents, conversations, executions, now);
         AgentExecution origin = fixture.origin(ExecutionStatus.SUCCEEDED);
         NativeResultFixtures.binding(
             jdbc, NativeDelegationSweepTest.PROFILE, fixture.dad().id(), origin.id(), true, now.minusSeconds(61 * 60), null, null, null, null);

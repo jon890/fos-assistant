@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -16,7 +17,7 @@ import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -26,7 +27,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
@@ -110,11 +111,15 @@ public class SubtaskScheduler {
     }
 
 
-    /** 일 이름을 붙여 일 하나를 저장하고 차례를 정한다. 이름이 없으면 null 이다. */
+    /**
+     * 사람이 시킨 일을 받을 때 정한 계정을 적어 저장하고 차례를 정한다.
+     *
+     * @param accepted 그 계정. 비서가 답 안에서 맡긴 일은 null 이다
+     */
     public Long create(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, String workTitle) {
-        Long workId = creation.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle);
+        List<NewSubtask> steps, AcceptedAccount accepted) {
+        Long workId = creation.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, null, accepted);
         schedule(userId);
         return workId;
     }
@@ -409,11 +414,41 @@ public class SubtaskScheduler {
     }
 
 
-    /** {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). */
+    /**
+     * {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). 결제를 보냈고 결과가 정해지지
+     * 않았으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다.
+     */
     public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))
-            .map(row -> stopSubtask(userId, conversationId, row.workId(), subtaskId));
+            .map(this::stopByAssistant);
+    }
+
+
+    /**
+     * {@code agent_stop} 의 {@code execution_id} 가 하위 작업의 지금 실행이면 {@link #stopInConversation} 처럼 그 하위 작업을 멈춘다. 실행만 멈추면 이미 돌던 결제 누르기가
+     * 그 사이 결제를 보낼 수 있다. 하위 작업이 다시 맡긴 실행처럼 지금 실행이 아니면 비어 있다. 그 실행은 결제를 보내지 못한다.
+     */
+    public Optional<SubtaskStopResult> stopCurrentExecution(Long userId, Long subtaskId, Long executionId) {
+        return subtasks.findById(subtaskId)
+            .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.currentExecutionId(), executionId))
+            .map(this::stopByAssistant);
+    }
+
+
+    /**
+     * {@code agent_stop} 의 {@code execution_id} 가 이미 끝난 실행일 때 본다. 하위 작업이 직접 돈 실행이고 그 하위 작업이 보낸 결제의 결과가 정해지지 않았으면 참이다. 하위
+     * 작업이 다시 맡긴 실행은 결제를 보내지 못해 거짓이다.
+     */
+    public boolean paymentSentByEnded(Long userId, Long subtaskId, Long executionId) {
+        boolean nested = executions.findById(executionId).map(AgentExecution::parentExecutionId).flatMap(executions::findById)
+            .filter(parent -> subtaskId.equals(parent.subtaskId())).isPresent();
+        return !nested && store.paymentSent(userId, subtaskId);
+    }
+
+
+    private SubtaskStopResult stopByAssistant(DelegatedSubtask row) {
+        return stopByAssistant(row.userId(), row.workId(), SubtaskOrder.withDependents(owned(row.userId(), row.conversationId(), row.workId()), row.id()), false);
     }
 
 
@@ -425,6 +460,14 @@ public class SubtaskScheduler {
     public SubtaskStopResult stopWork(Long userId, Long conversationId, Long workId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
         return stop(userId, workId, rows.stream().map(DelegatedSubtask::id).collect(Collectors.toCollection(LinkedHashSet::new)), true, false);
+    }
+
+
+    /** 비서가 일 전체를 그만둔다. 결제를 보냈고 결과가 정해지지 않은 줄이 있으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다. 그 밖은 {@link #stopWork} 와 같다. */
+    public SubtaskStopResult stopWorkByAssistant(Long userId, Long conversationId, Long workId) {
+        List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
+        List<Long> targets = rows.stream().map(DelegatedSubtask::id).toList();
+        return stopByAssistant(userId, workId, targets, true);
     }
 
 
@@ -450,15 +493,31 @@ public class SubtaskScheduler {
 
 
     private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole, boolean continueDependents) {
-        List<DelegatedSubtask> rows = subtasks.findAllById(targets);
+        List<DelegatedSubtask> rows = closeStopped(userId, targets);
         List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
-        // 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다
+        return open.isEmpty() ? SubtaskStopResult.ALREADY_ENDED : settleStop(userId, store.stop(userId, workId, open, whole, continueDependents));
+    }
+
+
+    private SubtaskStopResult stopByAssistant(Long userId, Long workId, Collection<Long> targets, boolean whole) {
+        closeStopped(userId, targets);
+        return store.stopByAssistant(userId, workId, targets, whole).map(stopped -> settleStop(userId, stopped)).orElse(SubtaskStopResult.PAYMENT_SENT);
+    }
+
+
+    /** 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다. */
+    private List<DelegatedSubtask> closeStopped(Long userId, Collection<Long> targets) {
+        List<DelegatedSubtask> rows = subtasks.findAllById(targets);
         closeWaits(userId, rows.stream().filter(row -> row.status() == SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
-        StoppedSubtasks stopped = open.isEmpty() ? null : store.stop(userId, workId, open, whole, continueDependents);
-        if (stopped != null && stopped.approvedRunning()) {
+        return rows;
+    }
+
+
+    private SubtaskStopResult settleStop(Long userId, StoppedSubtasks stopped) {
+        if (stopped.approvedRunning()) {
             return SubtaskStopResult.APPROVED_RUNNING;
         }
-        if (stopped == null || stopped.subtaskIds().isEmpty()) {
+        if (stopped.subtaskIds().isEmpty()) {
             return SubtaskStopResult.ALREADY_ENDED;
         }
         cleanUpStopped(userId, stopped);

@@ -11,7 +11,7 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

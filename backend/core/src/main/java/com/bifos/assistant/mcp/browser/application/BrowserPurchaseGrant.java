@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -594,6 +595,20 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 구매용으로 다시 읽은 화면이 앞서 일반 읽기로 읽은 화면 그대로인가. 다시 읽는 동안 알림창을 닫았으면 비서가 그 글을 보지 못해 바뀐 것으로 본다. */
+    public static boolean sameScreen(ScreenRead observed, ScreenRead screen, List<String> refs) {
+        return observed.read().status() == PageReadStatus.OK && observed.dialogs().closed().isEmpty()
+            && sameTargets(observed.read(), screen.read(), refs);
+    }
+
+
+    /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
+    private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
+        return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
+            .filter(now -> Stream.of("kind", "label", "toggle", "checked").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
+    }
+
+
     /** 이 실행이 마지막 선택으로 맡은 구매 화면을 읽었는가. 이 탭의 준비 단계는 읽기 방식만 달라진 같은 번호의 단추를 받는다. */
     public boolean choiceTab(McpCaller caller) {
         return usesChoice(caller) && boundTab(caller);
@@ -692,7 +707,7 @@ public class BrowserPurchaseGrant {
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
         private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
-            "reason", "effect", "delegatable", "free_click", "click_kind", "input_type", "selected", "options", "options_truncated", "expanded");
+            "reason", "effect", "delegatable", "free_click", "input_type", "selected", "options", "options_truncated", "expanded");
         /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
         private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 

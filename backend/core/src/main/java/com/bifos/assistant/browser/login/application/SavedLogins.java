@@ -6,7 +6,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
@@ -22,8 +22,8 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
@@ -182,8 +182,18 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** {@code since} 뒤에 그 사이트의 저장한 로그인으로 로그인을 마쳤는가. 값을 풀지 않고 사이트 기록의 마지막 시각만 본다. */
     public boolean usedSince(Long userId, String site, Instant since) {
-        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().flatMap(row -> row.readHistory().days().stream())
-            .anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    /** {@code since} 뒤에 어느 사이트든 저장한 로그인으로 로그인을 마쳤는가. */
+    public boolean usedSince(Long userId, Instant since) {
+        return repository.findByUserIdOrderBySiteAsc(userId).stream().anyMatch(row -> usedSince(row, since));
+    }
+
+
+    private static boolean usedSince(BrowserSavedLogin row, Instant since) {
+        return row.readHistory().days().stream().anyMatch(day -> day.kind() == SavedLoginEvent.USED && day.lastAt().isAfter(since));
     }
 
 

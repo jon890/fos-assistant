@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -33,6 +34,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -46,7 +48,6 @@ import com.bifos.assistant.orchestration.delegation.application.dto.AgentRun;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -119,6 +120,7 @@ class AgentRunnerSubmitFailureTest {
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any())).thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);
@@ -159,7 +161,8 @@ class AgentRunnerSubmitFailureTest {
             new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null),
-            mock(PersonalRunFailures.class), mock(WorkMembership.class), mock(UnattendedOrigins.class));
+            mock(PersonalRunFailures.class), mock(WorkMembership.class), mock(UnattendedOrigins.class),
+            mock(FollowedModelTiers.class));
     }
 
 

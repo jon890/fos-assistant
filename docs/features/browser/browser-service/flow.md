@@ -36,7 +36,7 @@ flowchart TD
 
 ## 계약
 
-원본은 `browser-image/service/protocol.ts` 다. 응답과 서명의 견본은 `browser-image/tests/fixtures/service/` 에 있고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다.
+원본은 `browser/service/server/protocol.ts` 다. 응답과 서명의 견본은 `browser/tests/fixtures/service/` 에 있고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다.
 
 - 서비스는 기준 포트 번호에 2를 더한 포트에서 연결을 받는다. Control Plane 의 고정 주소에서 온 연결만 받고, loopback 은 시작 스크립트의 살아 있음 확인(`GET /health`)만 받는다.
 - 열쇠 파일은 32바이트의 base64 한 줄이다. 서명 열쇠는 `HMAC-SHA256(컨테이너 열쇠, "auth")` 다.
@@ -46,7 +46,7 @@ flowchart TD
 - 8단계가 중계 대신 쓰는 동작은 `screen.windows`(모든 창과 연 창 관계), `screen.close`(번호와 주소 지문이 맞는 창 닫기), `screen.frame`(브라우저 카드의 작은 그림), `screen.blank`(지금 화면을 빈 화면으로 보내기)다. 카드 그림은 화면 사진과 같은 비밀 칸 판정을 거친다. 계약은 [설계의 "8단계 옛 길 닫기"](design.md#8단계-옛-길-닫기)가 갖는다.
 - 화면을 바꾸는 동작은 `screen.navigate`(주소로 가기), `screen.act`(누르기와 묶음 조작), `screen.stop`(도는 조작 멈추기)이다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 하고, 한 데까지를 `done` 과 `stopped` 로 답한다. 요청과 응답, 판정 순서는 [설계의 "3단계 바꾸는 동작"](design.md#3단계-바꾸는-동작) 이 갖는다. 대상 줄을 만드는 규칙의 견본은 `targets.json` 이다.
 - `screen.entry` 는 간편인증 여는 항목 하나를 대신 누른다. 확인한 요소가 그대로일 때만, 승인 주소와 다른 사이트로 가는 이동과 새 창을 끊는 장치를 켠 채 누른다. Control Plane 의 간편인증 도구가 여는 항목 확인을 지난 뒤 부른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다.
-- 비서 도구 다섯의 정의와 결과 글의 원본은 `browser-image/service/agent-tools.ts` 다. 서비스는 실행 중에 이 파일을 읽지 않는다. 서비스 단위 테스트가 도구마다 쓰는 동작이 위 동작 목록에 있는지 본다. 모양은 [설계의 "4단계 도구 정의"](design.md#4단계-도구-정의) 가 갖는다.
+- 비서 도구 다섯의 정의와 결과 글의 원본은 `browser/service/tools/agent-tools.ts` 다. 서비스는 실행 중에 이 파일을 읽지 않는다. 서비스 단위 테스트가 도구마다 쓰는 동작이 위 동작 목록에 있는지 본다. 모양은 [설계의 "4단계 도구 정의"](design.md#4단계-도구-정의) 가 갖는다.
   - Control Plane 은 원본에서 생성한 `mcp/browser-tools.json` 을 기동할 때 읽는다. `BrowserScreenTools` 의 안전 표가 도구의 공개 여부와 쓰기 판정을 정한다.
 - 요청의 `pluginTabs`, `busyRootTabIds.relay`, `blockedSites` 와 `screen.trim` 의 `onlyOverflow` 는 와도 읽지 않는다. 그룹 차단 목록이 없어져 서비스는 내부 주소 거절과 플러그인이 맡는 사이트만 판정한다.
 - 실패는 `{"ok": false, "code": ..., "kind": ...}` 이고 주소, 화면 글, 예외 메시지를 넣지 않는다.
@@ -64,6 +64,7 @@ flowchart TD
 | `tab_in_use`, `page_changed`, `tab_crashed`, `secret_visible` | 409 | 있음 |
 | `too_large` | 413 | 있음 |
 | `page_unreachable`, `navigation_retryable` | 502 | 있음 |
+| `navigation_canceled` | 409 | 있음 |
 | `site_refused`, `site_refused_screen` | 403 | 있음 |
 
 ## Control Plane 쪽

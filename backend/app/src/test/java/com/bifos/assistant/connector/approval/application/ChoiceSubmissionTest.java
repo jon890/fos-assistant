@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -16,6 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
@@ -30,9 +33,11 @@ import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import com.bifos.assistant.connector.payment.application.PaymentTodos;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
@@ -54,6 +59,10 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -73,6 +82,18 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
+import org.springframework.test.util.AopTestUtils;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
@@ -116,6 +137,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     BrowserScreens browserScreens;
+    @Autowired
+    BrowserTurns turns;
     private CardScreen cardScreen;
     @Autowired
     ProductOffers offers;
@@ -131,6 +154,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     SubtaskWaits waits;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    DelegatedTaskStop taskStop;
+    @Autowired
+    WorkDelegations delegations;
     @Autowired
     BrowserWaitDemand demand;
     @Autowired
@@ -178,6 +207,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private Long subtaskId;
     @Autowired
     AgentExecutionRepository executionRows;
+    @Autowired
+    ExecutionOutputs outputs;
     private AgentExecution caller;
     private UUID id;
     private final AtomicInteger clicks = new AtomicInteger();
@@ -509,7 +540,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         codec.seal(root, sent, now);
         actions.saveAndFlush(root);
-        flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, false));
+        flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), PaymentReports.read(false, List.of(), true, false));
         assertThat(flow().phase().ended()).as("결과가 나왔다").isTrue();
         assertThat(gate.paymentAuthentication(actor, auth)).as("결과가 나온 뒤의 인증은 일반 넘기기다").isFalse();
         assertThat(submissions.handVerification(caller, "OLD")).isFalse();
@@ -822,6 +853,72 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("지난 화면의 인증 카드가 열린 채 다시 준비하던 비서가 묻고 답을 받으면, 보던 화면 그대로 이어 가 한 번만 제출한다")
+    void resumesOnSameScreenAfterQuestion() {
+        askedWhileReopening();
+        answered();
+
+        assertThat(click(order("컵", 0, 18900, true), true)).as("답을 받고 이어 간 실행").isTrue();
+        assertThat(click(order("컵", 0, 18900, true), true)).as("이미 다시 제출한 뒤").isFalse();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("묻고 답을 기다리는 사이 화면을 다른 일에 내줬으면, 답을 받아도 앞선 승인으로 제출하지 않는다")
+    void doesNotSubmitWhenScreenPassedDuringQuestion() {
+        askedWhileReopening();
+        jdbc.update("update user_browser set screen_passed_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
+        answered();
+
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).as("처음 제출 한 번").hasValue(1);
+    }
+
+
+    /** 인증이 만료돼 다시 준비하던 실행이 새로 켠 브라우저의 화면을 맡은 뒤 질문을 띄우고 끝난다. 앞 화면에서 띄운 인증 카드는 열려 있다. */
+    private void askedWhileReopening() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(handoff().handoff().closedAt()).as("앞 화면의 인증 카드").isNull();
+        clock.advance(Duration.ofMinutes(1));
+        Timestamp started = Timestamp.from(clock.instant());
+        jdbc.update("delete from user_browser where user_id = ?", user.id());
+        jdbc.update("insert into user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " values (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", user.id(), "c".repeat(64), started, started, started, started);
+        clock.advance(Duration.ofMinutes(1));
+        takeScreen();
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).as("묻기 전 실행이 맡은 화면").isPresent();
+
+        clock.advance(Duration.ofMinutes(1));
+        jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, status = 'SUCCEEDED' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        turns.refresh(user.id());
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    private void answered() {
+        jdbc.update("update agent_execution set ask_answered_at = ?, status = 'RUNNING' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        turns.refresh(user.id());
+        nextRun();
+        clock.advance(Duration.ofMinutes(1));
+        takeScreen();
+    }
+
+
+    /** 하위 작업이 브라우저 차례를 받고, 지금 화면이 시작된 시각을 읽는다. */
+    private void takeScreen() {
+        assertThat(turns.request(user.id(), BrowserTurnKeys.subtask(subtaskId), conversationId(), true).granted()).isTrue();
+        now = jdbc.queryForObject("select greatest(started_at, coalesce(screen_passed_at, started_at)) from user_browser where user_id = ?", Timestamp.class,
+            user.id()).toInstant();
+    }
+
+
+    @Test
     @DisplayName("클릭 직전 화면이 바뀌면 누르지 않은 시도를 남기고 새 개정에서만 한 번 제출한다")
     void changedBeforeFirstSend() {
         choose(0);
@@ -1048,7 +1145,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("내역 확인 중").contains("이미 사람에게 넘겼다")
             .doesNotContain("사람이 고를 카드");
 
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("결과 모름").contains("이미 사람에게 넘겼다")
             .doesNotContain("사람이 고를 카드");
@@ -1084,7 +1181,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(pay()).as("내역 확인 중").isFalse();
 
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(pay()).as("결과 모름").isFalse();
         assertThat(clicks).hasValue(0);
@@ -1249,7 +1346,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
     private void foundOrder(PaymentHandoffs.Line line) {
         judgeRuns.answer(FOUND_FIRST);
-        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), true, List.of(line), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, List.of(line), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
     }
 
@@ -1429,7 +1526,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             jdbc.update("update delegated_subtask set purchase_question_id = null, purchase_scope = null where id = ?", subtaskId);
         }
 
-        paymentHandoffs.report(user.id(), caller.id(), lookup, true, List.of(), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), lookup, PaymentReports.handed(true, List.of(), true, true));
 
         assertThat(flow().phase()).as("보고를 받아 닫았다").isEqualTo(PaymentPhase.UNKNOWN);
     }
@@ -1613,6 +1710,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("결제 전 확인에서 비었다고 본 근거 없이 줄이 없다고만 보고하면 주문이 없다고 보지 않고 앞선 승인을 거둬 내역 확인을 안내한다")
+    void checkNeedsGroundForEmptyOrders() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+
+        assertThat(paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(checkId()), new PaymentHandoffs.Report(false, List.of(), true, false, List.of())))
+            .contains("확인하지 못해 앞선 승인을 거뒀다", "주문 내역을 직접 확인").doesNotContain("이 주문이 없다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 앞선 거절이 준 번호다. */
     private String checkId() {
         int start = refusal.indexOf("lookupId=") + "lookupId=".length();
@@ -1628,7 +1740,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private String report(String lookup, boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
-        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), false, lines, ordersReadable, false);
+        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), PaymentReports.handed(false, lines, ordersReadable, false));
     }
 
 
@@ -2218,7 +2330,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(reached("example.com")).isEqualTo("PAID");
@@ -2235,7 +2347,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
-        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(line), false, true));
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(line), false, true));
         assertThat(reply).contains("결제는 완료됐고 주문 상세만 확인하지 못했다", "agent_report");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
         assertThat(reached("example.com")).isEqualTo("PAID");
@@ -2254,7 +2366,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = flow().lookup();
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(dated()), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), PaymentReports.read(false, List.of(dated()), false, true)))
             .contains("아직 닫지 않았다", "orderedAt", "같은 lookupId", "지어내지 말고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flow().lookup()).isEqualTo(lookup);
@@ -2262,7 +2374,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(timed), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), PaymentReports.read(false, List.of(timed), false, true)))
             .contains("결제는 완료됐고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
@@ -2277,7 +2389,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 2000, 18900, false), false);
         var lookup = flow().lookup().lookupId();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        var report = new PaymentOrderReport(false, List.of(dated()), false, true);
+        var report = PaymentReports.read(false, List.of(dated()), false, true);
 
         flows.report(user.id(), conversationId(), caller.id(), lookup, report);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
@@ -2285,7 +2397,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(timed), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(timed), false, true)))
             .as("시각을 넣은 늦은 보고는 받지 않고 정해진 결과를 다시 알린다")
             .contains("받지 않았다", "앞서 받은 확인 결과를 바꾸지 않는다", "이번 결제인지 확정하지 못했다고 먼저 알리고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
@@ -2301,10 +2413,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(dated()), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true)))
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true)))
             .contains("결제되지 않았다고 전하지 않는다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
@@ -2320,7 +2433,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(dated()), true, true));
 
         openScreen(handoff().publicId());
         closeScreen();
@@ -2340,7 +2453,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, null, today().minusDays(1),
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(line), false, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(line), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }
 
@@ -2428,7 +2541,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(false, List.of(line), false, true));
+            PaymentReports.read(false, List.of(line), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
 
         clock.advance(Duration.ofMinutes(1));
@@ -2465,7 +2578,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(false, List.of(future), false, true));
+            PaymentReports.read(false, List.of(future), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(clicks).hasValue(1);
     }
@@ -2478,7 +2591,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 2000, 18900, false), false);
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(true, List.of(ordered("컵", 18901L)), true, true));
+            PaymentReports.read(true, List.of(ordered("컵", 18901L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(reached("example.com")).as("결과 모름은 실제 결제가 아니다").isEqualTo("PAY_CARD");
         assertThat(reply).contains("승인한 금액을 넘거나");
@@ -2493,7 +2606,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(ordered("무선 마우스", 29000L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
@@ -2510,7 +2623,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         var untimed = new PaymentHandoffs.Line("컵", 18900L, 1, null, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
-        paymentHandoffs.report(user.id(), caller.id(), lookup, true, List.of(untimed), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), lookup, PaymentReports.handed(true, List.of(untimed), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
@@ -2527,8 +2640,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var paid = new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
-        assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(paid), true, true));
+        assertThat(reply).contains("시간대 표시가 없어 앞선 주문이라고 정할 수 없는", "이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
@@ -2571,9 +2684,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private void end(String status) {
+        jdbc.update("update agent_execution set status = ?, finished_at = ? where id = ?", status, Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = ? where id = ?", status, subtaskId);
+    }
+
+
     private String failedResult() {
-        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
-        jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
+        end("FAILED");
         return views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result();
     }
 
@@ -2589,7 +2707,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return "{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}";
         });
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup,
-            new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+            PaymentReports.read(true, List.of(ordered("무선 마우스", 29000L)), true, true));
         assertThat(reply).contains("받지 않았다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(clicks).hasValue(1);
@@ -2669,7 +2787,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private void empty(UUID lookup) {
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
+    }
+
+
+    @Test
+    @DisplayName("결제되지 않은 것을 확인해 같은 승인으로 이어 갈 때, 비서에게 이어서 다시 결제한다고 알리고 답을 기다리지 않을 질문은 적지 않게 한다")
+    void tellsAssistantPaymentContinues() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+
+        String reply = flows.report(user.id(), conversationId(), caller.id(), expired(), PaymentReports.read(true, List.of(), true, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(reply).contains("서버가 같은 승인으로 이어서 다시 결제하게 한다", "금액이 오르면 사용자에게 다시 확인받는다",
+            "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다", "ask_user 로 묻고 답을 기다린다");
     }
 
 
@@ -2736,13 +2868,247 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var second = expired();
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, PaymentReports.read(true, List.of(), true, true)))
             .as("내역을 보고한 하위 작업이 받는 글").startsWith("결제를 2번 제출했다. ").contains("결제가 됐는지 확인하지 못했다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, PaymentReports.read(true, List.of(), true, true)))
             .as("닫힌 뒤 늦게 보고한 쪽이 받는 글").contains("결제를 2번 제출했다. 이 결제는 결과를 확인하지 못한 채 닫혔다");
         assertThat(failedResult()).as("결과를 전하는 비서가 받는 글").contains("결제를 2번 제출했다. 이미 결제 제출을 시도했다");
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 구매는 결과가 정해질 때까지 비서가 멈추거나 다른 구매로 바꾸지 못한다")
+    void assistantKeepsSentPayment() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true, () -> assistantCannotStop(PaymentPhase.RESUBMITTING));
+        assistantCannotStop(PaymentPhase.HANDED);
+        expired();
+        assistantCannotStop(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "끝난 상태={0}")
+    @ValueSource(strings = {"FAILED", "SUCCEEDED"})
+    @DisplayName("결제를 보낸 하위 작업이 끝났어도 결과가 정해질 때까지 비서가 다른 구매로 바꾸지 못하고, 정해지면 이미 끝났다고 답한다")
+    void assistantKeepsSentPaymentOfEndedSubtask(String ended) {
+        choose(0);
+        click(order("컵", 0, 18900, false), false);
+        end(ended);
+        var nested = conversationRun();
+        jdbc.update("update agent_execution set status = 'FAILED', subtask_id = ?, parent_execution_id = ? where id = ?", subtaskId, caller.id(), nested.id());
+
+        assistantCannotStop(PaymentPhase.LOOKUP);
+        assertThat(stopByExecution(caller.id())).as("결제를 기다리라는 글과 다시 맡기라는 글을 함께 주지 않는다").contains(ended).doesNotContain("다시 맡기거나");
+        assertThat(stopByExecution(nested.id())).as("하위 작업이 다시 맡긴 실행").doesNotContain("결제를 이미 보냈").contains("다시 맡기거나");
+
+        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", caller.id());
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, false));
+        end(ended);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.ALREADY_ENDED);
+        assertThat(scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId)).isEqualTo(SubtaskStopResult.ALREADY_ENDED);
+        assertThat(stopByExecution(caller.id())).doesNotContain("결제를 이미 보냈");
+        assertThat(subtaskStatus()).isEqualTo(ended);
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"하위 작업 번호", "일 번호", "실행 번호", "고쳐 맡기기"})
+    @DisplayName("비서의 멈추기와 고치기가 결제 보내기와 겹쳐도 보낸 결제를 그대로 둔다")
+    void assistantSeesPaymentBeingSent(String way) throws Exception {
+        choose(0);
+        var order = order("컵", 0, 18900, false);
+        var bound = grants.bind(caller, "tab", now, "doc", true).orElseThrow();
+        // 프록시를 벗긴 실제 저장을 테스트의 트랜잭션에서 돌려 커밋하는 때를 정한다
+        PurchaseSubmissions saving = AopTestUtils.getTargetObject(submissions);
+        var saved = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            try {
+                var sending = pool.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
+                    var claim = saving.claim(caller, bound, order);
+                    saved.countDown();
+                    await(commit);
+                    return claim;
+                }));
+                assertThat(saved.await(10, TimeUnit.SECONDS)).as("결제 시도를 저장했다").isTrue();
+                var stopping = pool.submit(() -> keptPayment(way));
+                assertThatThrownBy(() -> stopping.get(700, TimeUnit.MILLISECONDS)).as("저장이 끝나기를 기다린다").isInstanceOf(TimeoutException.class);
+                commit.countDown();
+
+                assertThat(sending.get(10, TimeUnit.SECONDS)).isPresent();
+                assertThat(stopping.get(10, TimeUnit.SECONDS)).as("보낸 결제가 있다고 답한다").isTrue();
+            } finally {
+                commit.countDown();
+            }
+        }
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    /** 비서가 그 길로 멈추거나 고치려 했을 때 보낸 결제가 있다는 답을 받았는가. */
+    private boolean keptPayment(String way) {
+        return switch (way) {
+            case "하위 작업 번호" -> scheduler.stopInConversation(user.id(), conversationId(), subtaskId).orElseThrow() == SubtaskStopResult.PAYMENT_SENT;
+            case "일 번호" -> scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId) == SubtaskStopResult.PAYMENT_SENT;
+            case "실행 번호" -> stopByExecution(caller.id()).contains("결제를 이미 보냈");
+            default -> editPurchase().refusal() == Refusal.APPROVED_RUNNING;
+        };
+    }
+
+
+    private WorkCreated editPurchase() {
+        var step = new WorkStep("again", "다시", profile, "다른 곳에서 산다", List.of(), List.of(), subtaskId, PurchaseScope.BUY);
+        return delegations.create(user, conversationRun(), "edit-" + UUID.randomUUID(), List.of(step), subtaskId, null, Map.of());
+    }
+
+
+    /** 비서가 실행 번호로 멈추기를 부르고 받는 글이다. */
+    private String stopByExecution(Long executionId) {
+        var delegated = mock(AgentDelegationService.class);
+        when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId));
+        when(delegated.stop(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId).map(row -> new DelegationStop(row, false)));
+        return stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
+            new AgentStopArguments(executionId, null, null)).toString();
+    }
+
+
+    private McpDelegateStatusTools stopTool(AgentDelegationService delegated) {
+        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().status();
+    }
+
+
+    private void assistantCannotStop(PaymentPhase phase) {
+        assertThat(flow().phase()).isEqualTo(phase);
+        String before = subtaskStatus();
+        for (String way : List.of("하위 작업 번호", "일 번호", "실행 번호", "고쳐 맡기기")) {
+            assertThat(keptPayment(way)).as("%s, %s", way, phase).isTrue();
+        }
+        assertThat(taskStop.stop(user, conversationId(), "work:" + subtaskId)).as("대화 글, %s", phase).isFalse();
+        assertThat(subtaskStatus()).isEqualTo(before);
+        assertThat(flow().phase()).as("결제 묶음도 그대로다").isEqualTo(phase);
+    }
+
+
+    @ParameterizedTest(name = "멈추기 전에 보냄={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서가 실행 번호로 멈추면 이미 보낸 결제는 보냈다고 알리고, 보내지 않은 결제는 멈춘 뒤에 나가지 않는다")
+    void stopByExecutionTellsSentPayment(boolean sent) {
+        choose(0);
+        if (sent) {
+            click(order("컵", 0, 18900, true), true);
+        }
+        var delegated = mock(AgentDelegationService.class);
+        when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(caller.id()));
+        when(delegated.stop(any(), any(), any())).thenAnswer(call -> {
+            clickWhileStopping();
+            return Optional.of(new DelegationStop(executionRows.findById(caller.id()).orElseThrow(), true));
+        });
+
+        String reply = stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
+        clickWhileStopping();
+
+        assertThat(clicks).hasValue(sent ? 1 : 0);
+        assertThat(reply.contains("결제를 이미 보냈")).isEqualTo(sent);
+        assertThat(subtaskStatus()).isEqualTo(sent ? "RUNNING" : "STOPPED");
+    }
+
+
+    /** 멈추기와 겹쳐 이미 돌던 결제 누르기가 끝난다. 거절되면 결제는 나가지 않는다. */
+    private void clickWhileStopping() {
+        try {
+            click(order("컵", 0, 18900, true), true);
+        } catch (RuntimeException refused) {
+            assertThat(refused).as("멈춘 하위 작업의 거절").isNotInstanceOf(NullPointerException.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 주문인지 묻는 중인 구매는 비서가 멈추지 못하고, 새 카드로 넘어가면 다시 멈춘다")
+    void assistantKeepsPaymentInDoubt() {
+        var late = paidBeforeHandoff();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        assertThat(checked(true, List.of(late))).contains("ask_user 로 한 번 묻는다");
+
+        assistantCannotStop(PaymentPhase.REAPPROVING);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.STOPPED);
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제가 남지 않은 구매는 비서가 지금처럼 멈춘다")
+    void assistantStopsUnsentPayment() {
+        choose(0);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("승인만 받은 구매").contains(SubtaskStopResult.STOPPED);
+
+        buysAgain();
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("내역에 주문이 없는 구매").contains(SubtaskStopResult.STOPPED);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = PaymentPhase.class, names = {"HANDED", "LOOKUP", "UNKNOWN"})
+    @DisplayName("결제를 보낸 구매도 사용자는 카드에서 그만둘 수 있고, 새로 부탁한 구매는 새 카드로 승인해 산다")
+    void userStopsSentPaymentAndBuysAgain(PaymentPhase phase) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        if (phase != PaymentPhase.HANDED) {
+            UUID lookup = expired();
+            if (phase == PaymentPhase.UNKNOWN) {
+                flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(), true, false));
+            }
+        }
+        assertThat(flow().phase()).isEqualTo(phase);
+
+        assertThat(scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("사용자가 그만둔 뒤의 비서").contains(SubtaskStopResult.ALREADY_ENDED);
+
+        clock.advance(Duration.ofMinutes(1));
+        buysAgain();
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, false), false)).as(refusal).isTrue();
+        assertThat(clicks).as("앞 결제 한 번과 새 승인 한 번").hasValue(2);
+    }
+
+
+    /** 같은 대화에서 새 하위 작업으로 구매를 맡겨 새 카드를 연다. */
+    private void buysAgain() {
+        session = conversationRun().hermesSessionId();
+        linkPurchaseQuestion(session, true);
+        subtaskId = inSubtask("RUNNING");
+        caller = withChoice("BUY");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+    }
+
+
+    private String subtaskStatus() {
+        return jdbc.queryForObject("select status from delegated_subtask where id = ?", String.class, subtaskId);
     }
 
 
@@ -2751,7 +3117,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void unreadableDoesNotRetry() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
-        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(false, List.of(), true, false));
+        flows.report(user.id(), conversationId(), caller.id(), expired(), PaymentReports.read(false, List.of(), true, false));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(clicks).hasValue(1);
     }
@@ -3085,7 +3451,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private void reportFound(UUID lookup, PaymentOrderReport.Line line, int matchedOrder, String matchedSite) {
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + matchedOrder + ", \"matchedSite\": "
             + (matchedSite == null ? "null" : "\"" + matchedSite + "\"") + ", \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(line), true, true));
         assertThat(flow().phase()).as("어느 사이트인지와 상관없이 결제는 확인됐다").isEqualTo(PaymentPhase.DONE);
     }
 
@@ -3238,6 +3604,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private long notPaidAgainNotices() {
+        return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
+            .filter(text -> text.endsWith("다시 결제하지 않고 끝냈어요. 주문 내역에는 이 주문이 없었어요.")).count();
+    }
+
+
     /** 인증이 만료돼 다시 준비한 주문서의 금액이 올라 사람의 확인을 기다린다. */
     private void waitForRaisedPrice() {
         choose(0);
@@ -3267,6 +3639,136 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 0, 19400, false), false)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("다시 결제하기 전에 비서가 물었으면 답을 기다리는 동안 10분 제한과 기동 정리가 결제를 닫지 않고, 늦게 답해도 한 번 다시 제출한다")
+    void keepsReopeningWhileQuestionWaits() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("10분 제한").isEqualTo(PaymentPhase.REOPENING);
+        sweep.sweep();
+        assertThat(flow().phase()).as("기동 정리").isEqualTo(PaymentPhase.REOPENING);
+
+        answered();
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 직후").isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 질문에 곧 답했어도 묻기 전에 쓴 시간과 답한 뒤의 준비를 더해 10분이 넘을 때, 답한 때부터 세어 닫지 않고 한 번 다시 제출한다")
+    void countsLimitFromAnswerNotFromReopening() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(3));
+        answered();
+        clock.advance(Duration.ofMinutes(5));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).as("다시 열기 시작한 지 13분, 답한 지 6분").isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 질문에 답한 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫는다")
+    void closesReopeningAfterQuestionEnds() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(12));
+        answered();
+        clock.advance(Duration.ofMinutes(8));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 지 9분").isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(2));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 지 11분").isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(notPaidAgainNotices()).as("사지 않겠다고 답해 다시 결제하지 않은 때도 같다").isEqualTo(1);
+        assertThat(unknownNotices()).isZero();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "사람이 받은 화면={0}")
+    @ValueSource(strings = {"돌려줌", "열려 있음", "다른 하위 작업의 카드"})
+    @DisplayName("주문이 없음을 확인한 뒤 사람이 어떤 화면이든 받았으면, 다시 결제하지 않고 닫을 때 주문이 없었다고 하지 않고 확인하지 못했다고 알린다")
+    void doesNotDenyOrderAfterAnyScreenHanded(String screen) {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(1));
+        if (screen.equals("돌려줌")) {
+            otherScreenReturned();
+        } else {
+            screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+        }
+        if (screen.equals("다른 하위 작업의 카드")) {
+            inSubtask("PAUSED");
+        }
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업이 올린 질문은 이 결제의 10분 제한을 늘리지 않는다")
+    void ignoresQuestionOfOtherSubtask() {
+        askedWhileReopening();
+        // 물은 실행을 다른 하위 작업의 것으로 옮긴다
+        inSubtask("PAUSED");
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 확인하는 중이면 질문이 열려 있어도 10분 제한이 그대로 닫고, 결제 여부를 모른다고 알린다")
+    void questionDoesNotExtendResultLookup() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        expired();
+        jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, status = 'SUCCEEDED' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        clock.advance(Duration.ofMinutes(11));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
+    }
+
+
+    @ParameterizedTest(name = "일을 그만둠={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서의 질문이 남아 있어도 일을 그만뒀거나 선택의 기한이 지났으면 기다리지 않고 10분 제한이 닫는다")
+    void closesReopeningWhenQuestionCannotContinue(boolean stopped) {
+        askedWhileReopening();
+        if (stopped) {
+            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        }
+        clock.advance(Duration.ofMinutes(stopped ? 12 : 31));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(notPaidAgainNotices()).as("결제되지 않은 것을 확인했다").isEqualTo(1);
+        assertThat(unknownNotices()).isZero();
     }
 
 

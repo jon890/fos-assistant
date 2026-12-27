@@ -6,7 +6,7 @@
 
 대조: 2026-12-09 (브라우저 서비스의 Control Plane PR)
 
-기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
+기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261007 / user-browser](../../../../browser/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
 
 ```mermaid
 ---
@@ -74,7 +74,7 @@ flowchart TD
 - 「에이전트가 이 브라우저를 쓰게 하기」 는 기본으로 켜져 있다. 브라우저가 없어도 바꿀 수 있고, 지운 뒤에도 설정이 남는다. 비서의 브라우저 도구는 필요할 때 만들고 켜며, 화면 쓰기는 승인 카드로 묻는다. 스위치와 도구는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 이 갖는다.
 - 기능이 꺼져 있으면 상태 읽기만 되고 쓰기는 503 이다.
 
-결정과 근거는 [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
+결정과 근거는 [ADR-20261007 / user-browser](../../../../browser/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
 
 "내 브라우저" 는 필요할 때 저절로 만들어지고 켜진다. "저장한 로그인" 목록과 브라우저 칸은 "외부 서비스 연결" 화면에 있다([대화로 하는 서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) REQ4, REQ6, DECISION5, DECISION17. 구조는 [설계](../../connectors/chat-service-connection/design.md) 의 "PR1 브라우저 준비", "PR3 연결 관리 화면").
 
@@ -82,15 +82,15 @@ flowchart TD
 
 표의 칸과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
 proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
-이미지의 구성과 Chromium 실행 인자는 이 저장소의 `browser-image/` 가 갖는다. 아래 "브라우저 이미지" 를 본다.
+이미지의 구성과 Chromium 실행 인자는 이 저장소의 `browser/` 가 갖는다. 아래 "브라우저 이미지" 를 본다.
 
 ### 브라우저 이미지
 
-이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md)).
+이미지를 어떻게 만들고 Chromium 을 어떻게 띄울지는 제품 동작이라 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다([ADR-20261207 / browser-image-headful](../../../../browser/docs/adr/ADR-20261207-browser-image-headful.md)).
 
 | 무엇 | 어디 |
 | --- | --- |
-| Dockerfile, 시작 스크립트, 브라우저 서비스, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser-image/` |
+| Dockerfile, 시작 스크립트, 브라우저 서비스, 비밀번호 관리자를 끄는 정책, 실행 인자, 글꼴 | `browser/` |
 | UID/GID, 컨테이너 안의 프로필 경로, CDP 포트, backend 의 고정 IP | 운영 저장소. 빌드 인자로 넘기고 기본값이 없어 빠지면 빌드가 멈춘다 |
 | 빌드한 commit(`SOURCE_COMMIT`) | 운영 저장소가 배포 commit 을 빌드 인자로 넘긴다. 40자리 소문자 16진수가 아니면 빌드가 멈춘다. 이미지는 라벨 `org.opencontainers.image.revision` 과 서비스의 `ready` 응답으로 알린다 |
 | 이미지 태그, 망, 프로필 루트, 자원 값, 동시 수 | 운영 저장소. proxy 정책과 Control Plane 설정 |
@@ -115,14 +115,14 @@ flowchart LR
 - User-Agent 를 덮어쓰지 않는다. Chromium 이 정한 Linux 표기가 그대로 나가고 `navigator.webdriver` 는 `false` 다.
 - 창은 1920x1080 이고 페이지 영역은 탭 줄과 주소 창을 뺀 1919x936 이다. headless 때도 1920x937 이었다.
 - 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
-- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser-image/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
+- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
 - 컨테이너 밖에서는 Chromium 에 직접 연결할 수 없다. 이미지의 상태 검사는 컨테이너 안에서 브라우저 서비스의 `GET /health` 를 부른다.
 - Xvfb 나 Chromium 이 끝나면 모두 끈다. 끌 때는 Chromium 에 CDP `Browser.close` 로 닫기를 요청하고, 프로필을 저장하고 끝난 뒤 서비스와 나머지를 끈다. 연결하지 못하거나 5초 안에 답이 없으면 SIGTERM 을 보내고, 요청부터 8초가 지나도 끝나지 않으면 강제로 끝낸다.
 - Chromium 이 20초 안에 CDP 포트를 열지 못하면 종료 코드 77 로 컨테이너를 끝낸다. 접속의 출발 포트가 CDP 포트와 겹치면 Chromium 은 포트를 열지 못한 채 계속 돌기 때문이다. 켜는 중이면 `start_exited` 이고, 다음에 쓸 때 새 컨테이너를 만든다.
 - 브라우저 서비스는 따로 관리한다. 서비스가 끝나거나 살아 있음 확인에 답하지 않으면 서비스만 다시 띄우고, 10분 안에 3번 죽으면 종료 코드 76 으로 컨테이너를 끝낸다. 서비스의 계약과 기록은 [브라우저 서비스 흐름](../browser-service/flow.md) 이 갖는다.
 - 시작 스크립트는 Chromium 을 띄우기 전에 프로필 폴더의 `.fos-service/key` 를 링크를 따라가지 않고 읽어 지우고, 서비스에 파이프로만 넘긴다. 파일이 없으면 서비스는 모든 동작을 거절할 뿐 다른 자식은 그대로 돈다.
 - 서비스는 같은 프로필 폴더 안의 `.fos-service/log/` 에 동작 기록을 날짜별로 남긴다. "내 브라우저" 를 지우면 프로필 폴더와 함께 지워진다.
-- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser-image/scripts/probe.ts` 로 띄워 외부 CDP 연결 거절, 화면 사진, screencast, 다른 주소의 접속 거절, 확인 창, 브라우저 서비스(서명, 열쇠 파일 지우기, 서비스만 다시 띄우기, 기록, 렌더러 상한만큼 다른 사이트 탭을 연 뒤의 프로세스 수와 서비스 메모리)를 본다.
+- `.github/workflows/browser-image.yml` 이 합성 값으로 빌드하고 `browser/scripts/probe.ts` 로 띄워 외부 CDP 연결 거절, 화면 사진, screencast, 다른 주소의 접속 거절, 확인 창, 브라우저 서비스(서명, 열쇠 파일 지우기, 서비스만 다시 띄우기, 기록, 렌더러 상한만큼 다른 사이트 탭을 연 뒤의 프로세스 수와 서비스 메모리)를 본다.
 
 ### 상태 전이
 
@@ -282,7 +282,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 응답에는 컨테이너 번호와 프로필 키를 싣지 않는다.
 
 원격 화면(`GET /api/v1/browser/screen`)과 입력(`POST /api/v1/browser/screen/input`)은 화면을 넘긴 카드의 번호 `handoffId` 를 반드시 받는다. 없으면 400 이고, 남의 카드이거나 닫힌 카드면 `BROWSER_SCREEN_CLOSED`(409)다.
-`GET /api/v1/browser` 의 `owner` 는 지금 주인과 얇은 줄에 보일 일이다. 모양은 아래 `owner` 사건과 같다.
+`GET /api/v1/browser` 는 연결 화면이 쓰는 칸만 준다. 지금 주인은 화면 SSE 의 `owner` 사건으로만 알린다.
 
 웹에서 브라우저 상태를 바꾸는 라우트(`/api/browser` 아래의 지우기, 화면 열기, 입력과 관리자의 끄기, 지우기)는 Control Plane 을 부르기 전에 출처를 본다.
 세션 쿠키의 SameSite 기본값에만 기대지 않으려는 것이고, 판정은 `web/src/lib/same-origin.ts` 가 갖는다.
@@ -299,7 +299,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
 프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
-Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리 정책 파일이고 `browser-image/password-policy.json` 이 갖는다.
+Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리 정책 파일이고 `browser/password-policy.json` 이 갖는다.
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.
 운영에서 QR 로그인, 끄기, 켜기를 한 번 왕복해 로그인이 남는지 확인한다. 남지 않으면 아이디와 비밀번호, 「로그인 상태 유지」 로 안내를 바꾼다.
@@ -375,7 +375,7 @@ QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그�
 
 로그인 넘기기는 그 답 아래 대화 흐름에 "○○ 로그인이 필요해요" 카드로 뜨고, 사람은 카드에 아이디와 비밀번호를 넣어 대화 안에서 로그인한다. 칸을 알아보지 못하는 화면은 카드의 "화면 열기" 로 원격 화면을 연다. 카드의 단계와 저장은 [로그인 정보 보관과 대화 안 로그인](../in-chat-login/README.md) 이 갖는다.
 
-플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 카드에서 연 원격 화면에서 그 탭을 다룬다.
+플러그인이 사람이 해야 하는 화면에서 멈춰 대화에 화면 넘기기 카드가 생기면([ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md)), 사람은 대화를 떠나지 않고 카드에서 연 원격 화면에서 그 탭을 다룬다.
 대화 옆 할 일 패널은 없다. 묻는 카드, 맡긴 일 카드, 넘기기 카드, 승인 카드는 늘 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 보이고, 카드에 딸린 넘기기와 승인은 그 맡긴 일 카드 안에 보인다. 자리는 [확인할 카드는 대화 흐름에 두기](../../chat/chat-flow-only/README.md) 가 갖는다. 위 막대(넓은 화면은 대화 머리 줄)에는 맡긴 일 한 줄만 있다. 챙기는 할 일과 끝난 일은 메인 내비게이션의 [할 일 화면](../../chat/todo-screen/README.md) 이 보인다.
 결정은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙) 과 [할 일 화면 규칙](../../chat/todo-screen/README.md#정한-규칙), 요구와 결정 표는 [스펙](spec.md) 과 [할 일 화면 스펙](../../chat/todo-screen/spec.md), 구조는 [할 일 화면 설계](../../chat/todo-screen/design.md) 의 "넘기기 원격 화면(PR2)" 과 [넘겨받은 화면 설계](../handoff-screen/design.md) 가 갖는다.
 

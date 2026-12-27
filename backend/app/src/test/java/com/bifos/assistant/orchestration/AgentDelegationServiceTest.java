@@ -20,6 +20,7 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
@@ -28,7 +29,6 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -60,12 +60,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 위임 시작의 제출 대기, 서버 전체 한도, 답 자르기, 같은 호출의 동시 요청, 중지를 고정한다(ADR-20261204 / agent-delegate-tools).
@@ -125,9 +123,6 @@ class AgentDelegationServiceTest {
     ExecutionEventRepository executionEvents;
 
     @Autowired
-    JdbcTemplate jdbc;
-
-    @Autowired
     HermesRunsClient hermes;
 
     @Autowired
@@ -146,8 +141,6 @@ class AgentDelegationServiceTest {
     @Autowired
     ProactiveCheckGuard checkGuard;
 
-    private final List<Long> createdChecks = new ArrayList<>();
-
     private CurrentUser user;
     private AgentExecution origin;
     private String root;
@@ -159,18 +152,9 @@ class AgentDelegationServiceTest {
     }
 
 
-    /** 이 검사의 profile 과 에이전트와 사용자만 지운다. 같은 H2 를 다른 검사 클래스와 함께 쓴다. */
     @BeforeEach
     void setUp() {
         stub().reset();
-        for (String profile : List.of(CHIEF_PROFILE, WORKER, CONNECTOR, OTHER_CONNECTOR)) {
-            jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profile);
-        }
-        for (String code : List.of(WORKER, CONNECTOR, OTHER_CONNECTOR)) {
-            agents.findByCode(code).ifPresent(agents::delete);
-        }
-        users.findByEmail(EMAIL).ifPresent(users::delete);
-        users.findByEmail(OTHER_EMAIL).ifPresent(users::delete);
         AppUser saved = users.save(AppUser.of(EMAIL, "가", 1L, UserRole.MEMBER));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Agent worker = agents.save(Agent.of(
@@ -746,13 +730,6 @@ class AgentDelegationServiceTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
-    }
-
-
     @Test
     @DisplayName("살펴보기 트리에서 판정 plugin 이 없는 에이전트에 맡기면 실행 줄을 만들지 않고 CHECK TARGET 이다")
     void checkTreeRejectsOrdinaryAgentAsCheckTarget() {
@@ -1035,7 +1012,7 @@ class AgentDelegationServiceTest {
             Instant.parse("2026-09-30T00:00:00Z"));
         check.attachRoot(checkTurn.id(), checkTurn.hermesSessionId());
         ending.accept(check);
-        createdChecks.add(checks.save(check).id());
+        checks.save(check);
         return checkTurn;
     }
 

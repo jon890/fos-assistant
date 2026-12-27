@@ -5,12 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -24,8 +23,9 @@ import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -487,6 +487,8 @@ class SavedLoginsTest {
         Instant used = viaProvider.lastUsedAt();
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.minusSeconds(1))).as("간편 로그인으로 끝난 로그인도 그 사이트의 성공이다").isTrue();
         assertThat(savedLogins.usedSince(owner, "coupang.com", used.plusSeconds(60))).isFalse();
+        assertThat(savedLogins.usedSince(owner, used.minusSeconds(1))).as("어느 사이트든 마친 로그인이 있다").isTrue();
+        assertThat(savedLogins.usedSince(owner, used.plusSeconds(60))).isFalse();
         assertThat(savedLogins.usedSince(owner, "wanted.co.kr", used.minusSeconds(1))).as("저장한 로그인이 없는 사이트").isFalse();
         savedLogins.recordValuesUsed(owner, "coupang.com");
         assertThat(repository.findByUserIdAndSite(owner, "coupang.com").orElseThrow().status()).as("REQ39: 그 값으로 로그인이 되면 쓸 수 있음")

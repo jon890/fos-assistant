@@ -71,7 +71,7 @@ class PlannedWorks {
             return McpToolResult.failed(new DelegateFailure("NOT_ALLOWED", NOT_ALLOWED), ToolFailureText.alternative(NOT_ALLOWED, "execution_id 로 멈춘다"));
         }
         try {
-            return McpToolResult.json(new StoppedWork(null, workId, scheduler.stopWork(caller.user().id(), origin.conversationId(), workId)));
+            return McpToolResult.json(new StoppedWork(null, workId, scheduler.stopWorkByAssistant(caller.user().id(), origin.conversationId(), workId)));
         } catch (ApiException ex) {
             return McpToolResult.failed(new DelegateFailure("NOT_FOUND", NOT_FOUND),
                 ToolFailureText.alternative(NOT_FOUND, "agent_status 를 인자 없이 불러 번호를 다시 읽는다"));
@@ -82,10 +82,11 @@ class PlannedWorks {
     private static McpToolResult refusal(WorkCreated created) {
         String next = switch (created.refusal()) {
             case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
-            case ORIGINAL_UNAVAILABLE -> "표시된 까닭과 고칠 방법을 따른다";
+            case ORIGINAL_UNAVAILABLE, PLAN_CLOSED -> "표시된 까닭과 고칠 방법을 따른다";
+            case PURCHASE_NOT_REPLACEABLE -> "agent_stop 의 work_id 로 이 계획을 접고, 결과가 STOPPED 일 때만 work_id 없이 purchase_scope 를 적어 새 계획으로 맡긴다";
             case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
             case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
-            case PLAN_CLOSED, NOT_ALLOWED -> "work_id 없이 다시 부르거나 preview 없이 맡긴다";
+            case NOT_ALLOWED -> "agent_delegate 로 하나씩 맡긴다";
             default -> "고쳐서 다시 부른다";
         };
         return McpToolResult.failed(new DelegateFailure(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));

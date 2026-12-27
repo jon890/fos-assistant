@@ -5,6 +5,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
 import com.bifos.assistant.task.application.TaskAgentRequests;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.agent.domain.Agent;
@@ -32,8 +34,8 @@ import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -240,15 +242,17 @@ class DirectedWriteReaderTest {
     void toolResultTellsWhetherTaskWrites() {
         TaskToolInput rename = new TaskToolInput("광고 메일 정리", null, null, null, null, null);
 
-        assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body())
-            .containsEntry("outside_access", "directed_writes").containsEntry("scheduled_writes", List.of("휴지통으로 옮기기"));
+        var open = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(open.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
+        assertThat(open.scheduledWrites()).containsExactly("휴지통으로 옮기기");
 
         Task written = tasks.findById(task.id()).orElseThrow();
         written.instructedBy(InstructionSource.ASSISTANT, true, NOW);
         tasks.saveAndFlush(written);
-        assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body())
-            .containsEntry("outside_access", "read_only").doesNotContainKey("scheduled_writes")
-            .extractingByKey("message").asString().contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
+        var closed = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(closed.outsideAccess()).isEqualTo(TaskOutsideAccess.READ_ONLY);
+        assertThat(closed.scheduledWrites()).isNull();
+        assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
     }
 
 
@@ -266,8 +270,10 @@ class DirectedWriteReaderTest {
             changed.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
             tasks.saveAndFlush(changed);
 
-            assertThat(requests.update(owner, 0L, task.publicId().toString(), rename, false, true).body()).as(instruction)
-                .containsEntry("outside_access", "read_only").doesNotContainKeys("scheduled_writes", "message");
+            var reply = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+            assertThat(reply.outsideAccess()).as(instruction).isEqualTo(TaskOutsideAccess.READ_ONLY);
+            assertThat(reply.scheduledWrites()).as(instruction).isNull();
+            assertThat(reply.message()).as(instruction).isNull();
             assertThat(reader.read(owner, run.id(), instruction, false)).as(instruction).isEmpty();
         }
         assertThat(stub().judged()).isEmpty();

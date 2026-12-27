@@ -269,7 +269,9 @@ class ChatDeliveryInput {
         boolean fromUnattendedWork = origins.anyFromUnattendedWork(results) || extras.stream().anyMatch(AutoTurnResult::fromUnattendedWork);
         return new DeliveryInput(input.toString(), items, extras.stream().anyMatch(AutoTurnResult::memoryReadOnly), fromUnattendedWork,
             origins.anyViewOnly(results) || extras.stream().anyMatch(AutoTurnResult::viewOnly),
-            !(results.isEmpty() && extras.isEmpty()) && origins.allEvaluation(results) && extras.stream().allMatch(AutoTurnResult::evaluation));
+            !(results.isEmpty() && extras.isEmpty()) && origins.allEvaluation(results) && extras.stream().allMatch(AutoTurnResult::evaluation),
+            !results.isEmpty() ? results.getFirst().treeRootId() : extras.isEmpty() ? null : extras.getFirst().followedExecutionId(),
+            results.isEmpty() && !extras.isEmpty() ? extras.getFirst().accepted() : null);
     }
 
 

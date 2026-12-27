@@ -7,7 +7,7 @@ import lombok.experimental.Accessors;
 /**
  * Control Plane 이 브라우저 서비스에 쓰려는 동작이다. 단계마다 Control Plane PR 이 여기에 더한다.
  *
- * <p>이름과 메서드, 다시 보내도 되는지는 이미지의 {@code browser-image/service/protocol.ts} 가 원본이다. 저장소 테스트
+ * <p>이름과 메서드, 다시 보내도 되는지는 이미지의 {@code browser/service/server/protocol.ts} 가 원본이다. 저장소 테스트
  * {@code test/repo/browser-service-operations.test.ts} 가 이 목록이 그 원본 안에 있는지 본다.
  */
 @Getter
@@ -64,6 +64,8 @@ public enum ServiceOperation {
     LOGIN_KEEP("login.keep", "POST", false),
     LOGIN_FILL("login.fill", "POST", false),
     LOGIN_AUTH("login.auth", "POST", false),
+    /** 비서가 고른 작업 탭의 칸에 저장한 값을 넣는다. 이미 제출했을 수 있어 다시 보내지 않는다. */
+    SECRET_FILL("secret.fill", "POST", false),
     LOGIN_WATCH("login.watch", "GET", false),
     LOGIN_TABS("login.tabs", "POST", true),
     LOGIN_RESUME("login.resume", "POST", false),
@@ -87,7 +89,7 @@ public enum ServiceOperation {
 
 
     public boolean sealedBody() {
-        return method.equals("POST") && (operationName.startsWith("login.") || this == COOKIES_CLEAR);
+        return method.equals("POST") && (operationName.startsWith("login.") || this == SECRET_FILL || this == COOKIES_CLEAR);
     }
 
 
