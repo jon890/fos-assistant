@@ -331,24 +331,27 @@ public class ChatService {
     }
 
 
-    /**
-     * 아직 답하지 않은 사용자 글이 있는가. 차례를 기다리는 대기 글이 있거나, 대화의 마지막 글이 답을 받지 못한 사용자 글이다. 판단 중인 글과 멈춘 줄의 글도 대기 글이다. 실행의 답이
-     * 아닌 알림 줄은 그 글의 답이 아니므로 건너뛴다. 대기 줄이 깨져 읽지 못하면 무슨 글이 있는지 몰라 있는 것으로 본다.
-     */
+    /** 대화의 마지막 글이 답을 받지 못한 사용자 글인가. 실행의 답이 아닌 알림 줄은 그 글의 답이 아니므로 건너뛴다. */
     public boolean unanswered(Long conversationId) {
-        try {
-            if (!pendingMessages.read(conversationId).items().isEmpty()) {
-                return true;
-            }
-        } catch (UnreadablePendingMessagesException ex) {
-            log.warn("대기 줄을 읽지 못해 답하지 않은 글이 있는 것으로 본다 conversationId={}", conversationId, ex);
-            return true;
-        }
         return chatTurnRouting.answerableMessages(conversationId).stream()
             .filter(message -> message.role() != MessageRole.SYSTEM || message.executionId() != null)
             .reduce((before, last) -> last)
             .filter(last -> last.role() == MessageRole.USER)
             .isPresent();
+    }
+
+
+    /**
+     * 차례를 기다리는 대기 글이 있는가. 판단 중인 글과 멈춘 줄의 글도 센다. 아직 대화의 글이 아니라 {@link #unanswered} 는 세지 않는다. 대기 줄이 깨져 읽지 못하면 무슨 글이 있는지
+     * 몰라 있는 것으로 본다.
+     */
+    public boolean hasPendingMessages(Long conversationId) {
+        try {
+            return !pendingMessages.read(conversationId).items().isEmpty();
+        } catch (UnreadablePendingMessagesException ex) {
+            log.warn("대기 줄을 읽지 못해 대기 글이 있는 것으로 본다 conversationId={}", conversationId, ex);
+            return true;
+        }
     }
 
 

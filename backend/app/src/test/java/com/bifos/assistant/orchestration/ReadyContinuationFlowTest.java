@@ -428,6 +428,29 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("답을 받지 못한 마지막 글인지 보는 확인은 대기 글을 세지 않고, 대기 글 확인은 멈춘 글과 판단 중인 글도 센다")
+    void pendingIsNotUnanswered() throws Exception {
+        AgentExecution origin = originTurn();
+        Long room = origin.conversationId();
+        assertThat(chat.unanswered(room)).isFalse();
+        assertThat(chat.hasPendingMessages(room)).isFalse();
+
+        queued(origin, "아니 됐어", true);
+        assertThat(chat.unanswered(room)).as("멈춘 대기 글").isFalse();
+        assertThat(chat.hasPendingMessages(room)).as("멈춘 대기 글").isTrue();
+
+        judged(origin, "아니 됐어", PendingJudgment.JUDGING, origin.id());
+        assertThat(chat.unanswered(room)).as("판단 중인 글").isFalse();
+        assertThat(chat.hasPendingMessages(room)).as("판단 중인 글").isTrue();
+
+        pendingRows.clear(room);
+        messages.save(ChatMessage.fromUser(room, dad.id(), "답을 받지 못한 글", Instant.now()));
+        assertThat(chat.unanswered(room)).isTrue();
+        assertThat(chat.hasPendingMessages(room)).isFalse();
+    }
+
+
+    @Test
     @DisplayName("이어 가는 비서는 카드를 닫은 뒤에 바뀐 조건까지 보낸 순서로 받는다")
     void changedConditionIsPassed() throws Exception {
         AgentExecution origin = originTurn();

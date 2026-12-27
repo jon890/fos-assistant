@@ -171,8 +171,8 @@ public class ReadyContinuations {
      * @return 이어 가도 되면 참
      */
     private boolean endForResume(ConnectorAction action) {
-        if (!chat.unanswered(action.conversationId())) {
-            // 대기 글을 먼저 보고 중지 글을 본다. 판단을 마친 중지 글은 대기 줄에서 빠지며 함께 행으로 남는다
+        if (!chat.hasPendingMessages(action.conversationId()) && !chat.unanswered(action.conversationId())) {
+            // 대기 글을 먼저 본다. 대기 줄에서 빠진 글은 함께 대화의 행으로 남아 뒤의 두 확인이 본다
             HandoffOutcome outcome = stoppedLate(action) ? HandoffOutcome.MOVED_ON : HandoffOutcome.DONE;
             return handoffs.endWaiting(action, outcome) && outcome == HandoffOutcome.DONE;
         }

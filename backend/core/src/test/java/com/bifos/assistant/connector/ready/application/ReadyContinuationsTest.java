@@ -115,6 +115,20 @@ class ReadyContinuationsTest {
 
 
     @Test
+    @DisplayName("차례를 기다리는 대기 글이 있으면 기다림을 그대로 두고 이어 가지 않는다")
+    void pendingMessageKeepsWaiting() {
+        ConnectorAction action = waiting(ConnectorReadiness.USABLE);
+        when(chat.hasPendingMessages(40L)).thenReturn(true);
+
+        continuations.checkAll();
+
+        verify(handoffs, never()).endWaiting(any(), any());
+        verify(notices, never()).post(any(), any());
+        assertThat(action.handoff().outcome()).isEqualTo(HandoffOutcome.AWAITING_READY);
+    }
+
+
+    @Test
     @DisplayName("이어 가기로 정한 답 뒤에 중지로 판단된 글이 있으면 알림 줄 없이 기다림을 끝내고 이어 가지 않는다")
     void lateStopEndsWaiting() {
         ConnectorAction action = waiting(ConnectorReadiness.USABLE);
