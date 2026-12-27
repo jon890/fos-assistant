@@ -457,7 +457,7 @@ public class BriefingSchedules implements FirstSignInListener {
     public BriefingSetting withConnectors(long userId, BriefingSetting schedule) {
         Optional<Task> briefing = transactions.execute(status -> tasks.findFirstByOwnerUserIdAndKind(userId, TaskKind.BRIEFING));
         Optional<Map<String, String>> guides = briefing.map(items::connectorGuides).orElseGet(() -> Optional.of(Map.of()));
-        List<BriefingSetting.Connector> rows = connections.catalog().map(catalog -> connections.ready(userId).stream()
+        List<BriefingSetting.Connector> rows = connections.catalog().map(catalog -> connections.listed(userId).stream()
             .filter(connection -> catalog.containsKey(connection.connectorId()))
             .map(connection -> row(connection, catalog.get(connection.connectorId()),
                 guides.map(found -> found.getOrDefault(connection.connectorId(), "")).orElse(null)))
@@ -478,6 +478,7 @@ public class BriefingSchedules implements FirstSignInListener {
         String summary = manifest.tools().stream()
             .filter(each -> each.name().equals(tool))
             .findFirst().map(ConnectorTool::summary).orElse(null);
-        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled(), instruction);
+        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled(), instruction,
+            connection.reconnectRequired());
     }
 }

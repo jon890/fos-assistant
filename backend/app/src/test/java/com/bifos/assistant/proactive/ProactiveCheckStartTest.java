@@ -18,7 +18,6 @@ import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckReposi
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -180,7 +179,7 @@ class ProactiveCheckStartTest {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
         owner = user("owner");
-        agent = agent(owner, AgentVisibility.PRIVATE);
+        agent = agent(owner);
         when(currentUser.require()).thenReturn(owner);
     }
 
@@ -417,7 +416,7 @@ class ProactiveCheckStartTest {
     }
 
 
-    private Agent agent(CurrentUser user, AgentVisibility visibility) {
+    private Agent agent(CurrentUser user) {
         String code = "start-" + UUID.randomUUID();
         Agent saved = agents.save(Agent.of(
             code,
@@ -426,7 +425,6 @@ class ProactiveCheckStartTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             user.id()));
         createdAgents.add(saved.id());
         return saved;

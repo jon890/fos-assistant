@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -17,7 +18,6 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,7 +52,7 @@ class LoginReadsTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-16T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         elements = new LoginScreens(mock(BrowserLoginDriver.class), reads, service, loginHold);
     }
@@ -168,7 +168,7 @@ class LoginReadsTest {
     @DisplayName("로그인 흐름은 잠금이 지키는 탭만 로그인 용도로 읽고, 결제와 주문서 판정은 늘 작업 탭을 system 으로 읽는다")
     void purposeFollowsGuardAndCaller() {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(), 0));
-        loginHold.guard(OWNER, "LOGIN1");
+        loginHold.guard(BrowserKeys.browser(OWNER), "LOGIN1");
 
         elements.digest(browser(OWNER), "LOGIN1");
         elements.digest(browser(OWNER), "STUCK");

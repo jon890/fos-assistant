@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.tool.memory.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.account.application.service.SecretRefusals;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
@@ -66,6 +67,7 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
     private final MemoryCaptureService memoryCaptures;
     private final McpCaptureJudge judge;
     private final McpSimilarTopics similarTopics;
+    private final SecretRefusals refusals;
 
 
     @Override
@@ -165,8 +167,10 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
             return McpToolResult.failed(heldFailure(refused)).after(MemorySaveStatus.HELD.line());
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
-        return resultOf(remembered, caller.organizing())
-            .after(statusOf(remembered.outcome()).line(remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced()));
+        McpToolResult result = remembered.outcome() == MemoryRememberOutcome.SECRET_REFUSED
+            ? done(refusals.textFor(caller, title, summary, content))
+            : resultOf(remembered, caller.organizing());
+        return result.after(statusOf(remembered.outcome()).line(remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced()));
     }
 
 
@@ -176,7 +180,6 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
             case REMEMBERED -> MemorySaveStatus.CREATED;
             case UPDATED, UPDATED_HELD -> MemorySaveStatus.UPDATED;
             case KINDS_UPDATED -> MemorySaveStatus.KINDS_UPDATED;
-            case KIND_NOT_ALLOWED -> MemorySaveStatus.KIND_NOT_ALLOWED;
             case ALREADY_KNOWN -> MemorySaveStatus.ALREADY_SAVED;
             case ARCHIVED_COPY -> MemorySaveStatus.ARCHIVED_COPY;
             case SUPERSEDED_BEFORE -> MemorySaveStatus.SUPERSEDED_COPY;
@@ -211,7 +214,6 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
             case UPDATED -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case UPDATED_HELD -> done("기존 기억을 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + HELD_NOTICE);
             case KINDS_UPDATED -> done(KINDS_UPDATED);
-            case KIND_NOT_ALLOWED -> McpToolResult.failed(ToolFailureText.askUser("그룹 기억에는 종류를 붙이지 않는다. 바꾸지 않았다."));
             case ALREADY_KNOWN -> done("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다." + replacedText(remembered));
             case ARCHIVED_COPY -> done(ARCHIVED_COPY);
             case SUPERSEDED_BEFORE -> McpToolResult.failed(SUPERSEDED_COPY);

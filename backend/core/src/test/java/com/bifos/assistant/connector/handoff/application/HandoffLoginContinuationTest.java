@@ -61,7 +61,7 @@ class HandoffLoginContinuationTest {
     /** 카드를 띄운 turn 의 루트 실행이다. 이어 간 답이 그 답을 잇는다. */
     private static final Long ORIGIN_ID = 5L;
     private static final UUID CARD = UUID.randomUUID();
-    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, false);
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, BrowserTurnHold.Kind.RESUMING);
 
     private final ConversationAccess access = mock(ConversationAccess.class);
     private final AgentService agents = mock(AgentService.class);
@@ -309,7 +309,7 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 붙잡은 브라우저 자리를 놓고 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
@@ -359,8 +359,8 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("답이 도는 중에 같은 카드를 두 번 누르면 이어 가기를 하나만 미루고, 두 번째가 붙잡은 브라우저 자리는 바로 놓는다")
     void defersSameCardOnce() {
-        BrowserTurnHold second = new BrowserTurnHold("turn:5", 2L, false);
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD), Optional.of(second));
+        BrowserTurnHold second = new BrowserTurnHold("turn:5", 2L, BrowserTurnHold.Kind.RESUMING);
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD), Optional.of(second));
         when(turns.open(OWNER.id(), CONVERSATION_ID))
             .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
             .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))

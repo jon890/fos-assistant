@@ -85,14 +85,11 @@ public class MemoryForgetting {
         Long executionId,
         Long conversationId,
         boolean externalRead) {
-        Optional<Memory> found = memories.findByIdForUpdate(memoryId).filter(memory -> memory.isReadableBy(user.id(), user.groupId()));
+        Optional<Memory> found = memories.findByIdForUpdate(memoryId).filter(memory -> memory.isReadableBy(user.id()));
         if (found.isEmpty() || !topicDocument(found.get())) {
             return MemoryForgetOutcome.NOT_FOUND;
         }
         Memory memory = found.get();
-        if (memory.scope() == MemoryScope.GROUP) {
-            return MemoryForgetOutcome.GROUP;
-        }
         if (!access.allows(memory)) {
             return MemoryForgetOutcome.NOT_READABLE;
         }

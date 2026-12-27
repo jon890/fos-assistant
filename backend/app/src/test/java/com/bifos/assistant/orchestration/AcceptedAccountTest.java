@@ -265,48 +265,36 @@ class AcceptedAccountTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("공유 에이전트의 단계는 구독으로 돌 수 없어 하루 한도를 다 쓴 뒤에는 계획을 시작하지 않고, 시작한 뒤 다 쓰면 끝까지 공용으로 돈다")
-    void planWithSharedAgentIsCheckedOnlyAtStart() {
-        originOn(true);
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
-        String first = held("[내 앞 단계]");
-        Long work = plan(planStep("a", first, CHIEF), planStep("b", "[공유 뒤 단계]", WORKER, "a"));
-        quotas.changeLimit(dad.id(), 0L);
-        assertExhausted(() -> start(work));
-        assertThat(statuses(work)).containsOnly(SubtaskStatus.PLANNED);
-
-        quotas.changeLimit(dad.id(), null);
+    @DisplayName("공용으로 시작한 계획은 도는 동안 하루 한도를 다 써도 남은 단계까지 공용으로 돈다")
+    void startedPlanFinishesOnSharedAfterQuotaRunsOut() {
+        originOn(false);
+        String first = held("[앞 단계]");
+        Long work = plan(planStep("a", first, CHIEF), planStep("b", "[뒤 단계]", WORKER, "a"));
         start(work);
         eventually(() -> submitted(first), "앞 단계가 시작한다");
         quotas.changeLimit(dad.id(), 0L);
         release(first);
 
         eventually(() -> statuses(work).stream().allMatch(SubtaskStatus.SUCCEEDED::equals), "두 단계가 끝난다");
-        assertThat(providersOf("[공유 뒤 단계]")).containsExactly(SHARED_PROVIDER);
+        assertThat(providersOf("[뒤 단계]")).containsExactly(SHARED_PROVIDER);
     }
 
 
     @Test
-    @DisplayName("자기 구독으로 도는 비서가 공유 에이전트에게 맡긴 일은 하루 한도를 다 썼으면 자동으로 다시 하지 않고 까닭과 함께 실패하고, 공용 비서가 맡긴 일은 그대로 돈다")
-    void delegationFromPersonalFailsOnceWhenQuotaIsExhausted() {
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
+    @DisplayName("비서가 맡긴 일은 하루 한도를 다 써도 비서가 도는 계정으로 끝까지 돈다")
+    void delegationFollowsAssistantAccountWhenQuotaIsExhausted() {
         originOn(false);
         AgentExecution shared = origin;
         originOn(true);
         quotas.changeLimit(dad.id(), 0L);
 
-        Long refused = create(origin, step("[구독이 맡긴 일]"));
+        Long own = create(origin, step("[구독이 맡긴 일]"));
         Long kept = create(shared, step("[공용이 맡긴 일]"));
 
-        eventually(() -> row(refused, 0).status() == SubtaskStatus.FAILED, "맡기기가 실패한다");
-        assertThat(row(refused, 0).retryCount()).as("자동으로 다시 하지 않는다").isZero();
-        assertThat(executions.findById(row(refused, 0).currentExecutionId()).orElseThrow().errorCode())
-            .isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED.name());
-        assertThat(providersOf("[구독이 맡긴 일]")).isEmpty();
+        eventually(() -> row(own, 0).status() == SubtaskStatus.SUCCEEDED, "구독으로 도는 비서가 맡긴 일은 끝난다");
+        assertThat(providersOf("[구독이 맡긴 일]")).containsExactly(PERSONAL_PROVIDER);
         eventually(() -> row(kept, 0).status() == SubtaskStatus.SUCCEEDED, "공용 비서가 맡긴 일은 끝난다");
         assertThat(providersOf("[공용이 맡긴 일]")).containsExactly(SHARED_PROVIDER);
-        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)
-            && command.input().contains("오늘 공용 AI 사용량을 다 썼고")), "비서가 까닭을 받는다");
     }
 
 
@@ -370,22 +358,6 @@ class AcceptedAccountTest extends SubtaskTestSupport {
         deliverRemaining();
         assertThat(stub().received().stream().filter(command -> command.input().contains("[목록 없는 시작]")).map(HermesRunCommand::provider))
             .doesNotContain(SHARED_PROVIDER);
-    }
-
-
-    @Test
-    @DisplayName("자기 구독으로 시작한 계획에서 공유 에이전트가 맡은 단계만 공용으로 돌고, 줄에는 같은 계정을 적는다")
-    void sharedAgentStepRunsOnSharedAccount() {
-        originOn(true);
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
-        Long work = plan(planStep("a", "[공유 단계]", WORKER), planStep("b", "[내 단계]", CHIEF));
-
-        start(work);
-
-        assertAccepted(work, true);
-        eventually(() -> statuses(work).stream().allMatch(SubtaskStatus.SUCCEEDED::equals), "두 단계가 끝난다");
-        assertThat(providersOf("[공유 단계]")).containsExactly(SHARED_PROVIDER);
-        assertThat(providersOf("[내 단계]")).containsExactly(PERSONAL_PROVIDER);
     }
 
 

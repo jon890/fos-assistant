@@ -647,7 +647,7 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot followUp(UUID id, String title) {
         Instant now = Instant.EPOCH;
-        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, null, null);
+        return new FollowUpSnapshot(id, ROOM, null, title, null, false, FollowUpStatus.PROPOSED, true, 5L, now, now, null, null, false, false, false, null, null);
     }
 
 
@@ -1166,6 +1166,6 @@ class ScenarioRunnerTest {
 
     private static FollowUpSnapshot card(FollowUpStatus status) {
         Instant now = Instant.now();
-        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, null, null);
+        return new FollowUpSnapshot(CARD, CONVERSATION, null, "보험 서류", null, false, status, true, 5L, now, now, null, null, false, false, false, null, null);
     }
 }

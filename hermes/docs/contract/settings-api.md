@@ -238,13 +238,13 @@ profile 설정 때문에 고칠 수 없는 두 거절(다른 platform 의 목록
 
 | 호출 | 읽는 범위 |
 | --- | --- |
-| `profile` 인자 없음 | 지금 profile 의 `state.db` 에 있는 모든 대화. API, Discord, CLI 를 가리지 않고, 그룹 공개 에이전트로 다른 사용자가 나눈 대화도 들어 있다 |
+| `profile` 인자 없음 | 지금 profile 의 `state.db` 에 있는 모든 대화. API, Discord, CLI 를 가리지 않는다 |
 | `profile` 인자 있음, 기본 profile 에서 부름 | 그 이름의 profile 의 `state.db` 를 읽기 전용으로 연다 |
 | `profile` 인자 있음, 공유 gateway 의 다른 profile 에서 부름 | 자기 profile 이 아니면 거절한다 |
 
 거절은 [_cross_profile_reads_confined](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/session_search_tool.py#L754) 가 판정하고 [_resolve_profile_db](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/session_search_tool.py#L777) 가 한다.
 `kanban`, `subagent`, `tool` 에서 시작한 세션만 목록에서 뺀다.
-다른 사용자의 대화가 섞일 수 있어 이 도구는 관리자 등급이고 켜진 에이전트는 비공개로만 둔다([ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
+다른 사용자의 대화가 섞일 수 있어 이 도구는 관리자 등급이다([ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
 
 #### 스킬 파일과 색인 적용 시점
 

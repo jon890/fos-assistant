@@ -109,7 +109,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public String receive(AgentExecution caller, JsonNode input) {
         List<String> buying = new ArrayList<>();
         String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
+            ChoiceReports.quantity(input), ChoiceReports.quantityUnit(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
             ChoiceReports.differentOrder(input), buying));
         if (buying.isEmpty()) {
             return answer;
@@ -147,7 +147,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, String quantityUnit, LastChoice.Recommendation recommendation,
         List<LastChoice.Comparison> comparisons, boolean differentOrder, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
@@ -208,7 +208,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
-            sheets.getObject().closedNote(caller).orElse(null));
+            sheets.getObject().closedNote(caller).orElse(null), quantityUnit);
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (answered != null) {
@@ -834,6 +834,23 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public boolean freshSelectionLive(Long subtaskId, Long rootId, Instant now) {
         return freshSelection(subtaskId, rootId)
             .filter(row -> row.openAt(now) || row.awaitingCheckout() && now.isBefore(cards.read(row).expiresAt())).isPresent();
+    }
+
+
+    /** 다시 받은 카드를 사람이 보고 있는가. 조건을 읽거나 고른 대로 주문하는 것은 비서 차례라 세지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean freshSelectionWithPerson(Long subtaskId, Long rootId, Instant now) {
+        return freshSelectionLive(subtaskId, rootId, now) && freshSelection(subtaskId, rootId)
+            .map(row -> ChoiceCards.stage(row, cards.read(row), now)).filter(stage -> stage != ChoiceStage.READING && stage != ChoiceStage.CHOSEN).isPresent();
+    }
+
+
+    /** 다시 받았지만 결제에 쓰지 않은 카드를 거둔다. 남겨 두면 주문 내역을 다시 확인한 비서가 새 카드를 열지 못한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseFreshSelection(Long subtaskId, Long rootId) {
+        freshSelection(subtaskId, rootId)
+            .filter(row -> row.status() == OfferStatus.OPEN || row.status() == OfferStatus.EXPIRED || row.status() == OfferStatus.CHOSEN)
+            .ifPresent(cards::release);
     }
 
 

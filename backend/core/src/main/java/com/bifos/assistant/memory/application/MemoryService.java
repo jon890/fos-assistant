@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Memory 를 읽고 쓴다.
  *
- * <p>에이전트의 실행이 받는 항목은 요청자의 범위(USER 의 주인, GROUP 의 같은 그룹)가 정한다. 에이전트마다 영역을 나누지 않아 어느 에이전트든 요청자의
+ * <p>에이전트의 실행이 받는 항목은 요청자가 주인인 개인 기억뿐이다. 에이전트마다 영역을 나누지 않아 어느 에이전트든 요청자의
  * 기억을 신원까지 모든 영역에서 읽는다(ADR-053). 그 판정은 {@link #accessOf} 하나가 갖는다.
  *
  * <p>제목과 본문은 주인 데이터 key 의 암호문으로 저장한다(ADR-20261103 / memory-encryption). 풀지 못한 줄은 실행에 싣지 않는다.
@@ -73,7 +73,7 @@ public class MemoryService {
 
     /** 이 사용자가 볼 수 있는 기억과 개인 지식 문서 제안을 낸다. 받아들인 문서는 문서 API 가 낸다. */
     public List<Memory> readableBy(CurrentUser user) {
-        return memories.findAll(MemoryQueries.listedFor(user.id(), user.groupId()), BY_ID);
+        return memories.findAll(MemoryQueries.listedFor(user.id()), BY_ID);
     }
 
 
@@ -158,7 +158,7 @@ public class MemoryService {
     /**
      * 그 사람이 요청한 에이전트 실행이 받는 collection 이다. 조립, 기억 도구, 카드 저장, 하루 정리가 모두 이 판정을 쓴다.
      *
-     * <p>에이전트의 주인, 공개 범위, 종류로 나누지 않고 요청자의 모든 영역을 낸다(ADR-053). 그룹 목록에서 빠진 영역도 요청자가 볼 수 있는 항목이 남아 있으면
+     * <p>에이전트의 주인과 종류로 나누지 않고 요청자의 모든 영역을 낸다(ADR-053). 그룹 목록에서 빠진 영역도 요청자가 볼 수 있는 항목이 남아 있으면
      * 넣는다. 작업 지식은 전용 도구만 다루므로 넣지 않는다. 찾지 못한 에이전트와 에이전트가 없는 실행은 아무것도 받지 않는다.
      *
      * @param user 실행을 요청한 사용자
@@ -168,7 +168,7 @@ public class MemoryService {
         if (agents.findById(agentId).isEmpty()) {
             return MemoryAccess.none();
         }
-        Set<String> areas = new HashSet<>(memories.findReadableCollections(user.id(), user.groupId()));
+        Set<String> areas = new HashSet<>(memories.findReadableCollections(user.id()));
         collectionsFor(user).forEach(collection -> areas.add(collection.key()));
         return MemoryAccess.of(areas);
     }
@@ -208,12 +208,12 @@ public class MemoryService {
      */
     public Memory bodyFor(CurrentUser user, MemoryAccess access, Long id) {
         Memory memory = requireReadable(user, id);
-        // 늘 넣는 개인 기억도 종류로 찾아지므로 본문을 읽을 수 있어야 한다. 그룹 기억은 지금처럼 색인에 실리는 것만 읽는다
-        if (!readableByTool(memory, access) && !(memory.scope() == MemoryScope.USER && reachable(memory, access))) {
+        // 늘 넣는 개인 기억도 종류로 찾아지므로 본문을 읽을 수 있어야 한다
+        if (!reachable(memory, access)) {
             throw notFound();
         }
         // 가린 기억은 가린 글의 복사본으로 낸다. 실행에서 통째로 빠지는 기억은 없는 항목과 같다
-        return executionReads.forExecution(List.of(memory), access.personalOnly()).stream().findFirst().orElseThrow(MemoryService::notFound);
+        return executionReads.forExecution(List.of(memory), access.organizing()).stream().findFirst().orElseThrow(MemoryService::notFound);
     }
 
 
@@ -228,7 +228,6 @@ public class MemoryService {
             && memory.retrieval() != MemoryRetrieval.ARCHIVE
             && memory.entryType() != MemoryEntryType.SOURCE
             && access.allows(memory)
-            && !(access.personalOnly() && memory.scope() == MemoryScope.GROUP)
             && memory.supersededByMemoryId() == null;
     }
 
@@ -258,22 +257,17 @@ public class MemoryService {
             throw new ApiException(ErrorCode.MEMORY_SCOPE_REQUIRED, "memory scope is required");
         }
         if (MemoryCollection.KNOWLEDGE.key().equals(collection)) {
-            // 개인 지식은 사용자의 문서로만 둔다. 그룹 범위와 일반 기억 항목을 두지 않는다
+            // 개인 지식은 사용자의 문서로만 둔다. 일반 기억 항목을 두지 않는다
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the knowledge collection only holds user documents");
         }
         MemoryPlacement placement = placement(collection, retrieval);
-        if (scope == MemoryScope.GROUP) {
-            requireAdmin(user);
-            return texts.insert(Memory.accepted(
-                scope, null, user.groupId(), title, content, placement, user.id(), clock.instant()));
-        }
-        Memory created = Memory.accepted(scope, user.id(), null, title, content, placement, user.id(), clock.instant());
+        Memory created = Memory.accepted(scope, user.id(), title, content, placement, user.id(), clock.instant());
         // 화면에는 요약 칸이 없다(PR2 전). 이관과 같은 규칙으로 짧은 개인 사실은 본문을 요약으로 둔다
         return texts.insert(created.fillSummary(MemorySummaryRule.summaryOf(created, content, retrieval)));
     }
 
 
-    /** 에이전트가 제안한 개인 항목을 만든다. GROUP 제안은 만들지 않는다. */
+    /** 에이전트가 제안한 개인 항목을 만든다. */
     @Transactional
     public Memory proposeUser(CurrentUser user, String title, String content, Long proposedByExecutionId) {
         Instant now = clock.instant();
@@ -370,9 +364,7 @@ public class MemoryService {
     /** 항목의 이전 버전을 오래된 것부터 낸다. 지운 항목도 버전에 적힌 권한으로 읽는다. */
     public List<MemoryRevision> revisionsOf(CurrentUser user, Long id) {
         return revisions.findByIdMemoryIdOrderByIdRevisionAsc(id).stream()
-            .filter(revision -> revision.scope() == MemoryScope.USER
-                ? user.id().equals(revision.ownerUserId())
-                : user.groupId() != null && user.groupId().equals(revision.groupId()))
+            .filter(revision -> revision.scope() == MemoryScope.USER && user.id().equals(revision.ownerUserId()))
             .toList();
     }
 
@@ -394,10 +386,9 @@ public class MemoryService {
         return executionReads.forExecution(memories.findAll(
             MemoryQueries.injectable(
                 user.id(),
-                access.groupScope(user.groupId()),
                 retrieval,
                 access.unrestricted() ? null : access.collections()),
-            BY_ID).stream().filter(memory -> memory.readable() && access.allows(memory)).toList(), access.personalOnly());
+            BY_ID).stream().filter(memory -> memory.readable() && access.allows(memory)).toList(), access.organizing());
     }
 
 
@@ -422,10 +413,9 @@ public class MemoryService {
      */
     private Memory requireWritableForUpdate(CurrentUser user, Long id) {
         Memory memory = memories.findByIdForUpdate(id).orElseThrow(MemoryService::notFound);
-        if (!memory.isReadableBy(user.id(), user.groupId()) || memory.status() == MemoryStatus.FORGOTTEN) {
+        if (!memory.isReadableBy(user.id()) || memory.status() == MemoryStatus.FORGOTTEN) {
             throw notFound();
         }
-        requireWritable(user, memory);
         return memory;
     }
 
@@ -472,7 +462,7 @@ public class MemoryService {
 
     private Memory requireReadable(CurrentUser user, Long id) {
         Memory memory = memories.findById(id).orElseThrow(MemoryService::notFound);
-        if (!memory.isReadableBy(user.id(), user.groupId()) || memory.status() == MemoryStatus.FORGOTTEN) {
+        if (!memory.isReadableBy(user.id()) || memory.status() == MemoryStatus.FORGOTTEN) {
             throw notFound();
         }
         return memory;
@@ -485,20 +475,6 @@ public class MemoryService {
         }
         MemoryRevisionWriter.requirePlaceable(retrieval);
         return new MemoryPlacement(collection, retrieval);
-    }
-
-
-    private static void requireAdmin(CurrentUser user) {
-        if (!user.isAdmin()) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
-        }
-    }
-
-
-    private static void requireWritable(CurrentUser user, Memory memory) {
-        if (memory.scope() == MemoryScope.GROUP && !user.isAdmin()) {
-            throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
-        }
     }
 
 

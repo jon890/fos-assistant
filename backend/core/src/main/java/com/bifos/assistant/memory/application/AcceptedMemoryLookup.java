@@ -34,7 +34,7 @@ public class AcceptedMemoryLookup {
         }
         return memories.findAllById(ids).stream()
             .filter(MemoryQueries::notTaskKnowledge)
-            .filter(memory -> memory.status() == MemoryStatus.ACCEPTED && memory.isReadableBy(user.id(), user.groupId()))
+            .filter(memory -> memory.status() == MemoryStatus.ACCEPTED && memory.isReadableBy(user.id()))
             .filter(memory -> memory.supersededByMemoryId() == null)
             .collect(Collectors.toMap(Memory::id, Function.identity()));
     }

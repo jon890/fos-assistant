@@ -17,7 +17,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -357,7 +356,6 @@ class ConnectorActionServiceTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
 
         agent = agents.save(agent);
@@ -1465,7 +1463,6 @@ class ConnectorActionServiceTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         bind(other, connections.findByUserIdAndConnectorId(owner.id(), DEMO).orElseThrow(), true);
         String otherRoot = "fos-" + UUID.randomUUID();

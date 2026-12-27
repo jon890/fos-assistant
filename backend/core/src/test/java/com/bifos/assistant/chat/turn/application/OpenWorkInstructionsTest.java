@@ -67,9 +67,9 @@ class OpenWorkInstructionsTest {
     @DisplayName("결과를 전하는 turn 은 그 turn 이 전하는 맡긴 실행 번호를 넘겨 그 카드를 구역에서 빼게 한다")
     void passesDeliveredExecutions() {
         ContextItem delivered = new ContextItem(ContextSource.DELEGATION_RESULT, "execution:42", MemoryScope.USER, 7L,
-            MemorySensitivity.SENSITIVE, ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, List.of(), null, null);
+            MemorySensitivity.SENSITIVE, ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, null, null);
         ContextItem other = new ContextItem(ContextSource.MEMORY_FACTS, "memory:3", MemoryScope.USER, 7L, MemorySensitivity.SENSITIVE,
-            ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, List.of(), null, null);
+            ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, null, null);
         when(section.section(eq(OWNER), eq(Set.of(42L)))).thenReturn("구역");
 
         String result = instructions.appendTo("결과 지시", OWNER,

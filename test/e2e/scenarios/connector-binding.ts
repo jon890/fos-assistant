@@ -376,31 +376,8 @@ export const connectorBindingScenario: Scenario = {
         `쓰기 호출이 승인 카드를 남겼다: ${JSON.stringify(actions)}`,
       );
 
-      step(
-        "연결이 붙은 에이전트를 그룹 공개로 바꾸려 하면 AGENT_CONNECTIONS_REQUIRE_PRIVATE 이고 비공개로 남는다",
-      );
       // 앞 단계의 test-support 대화가 이 에이전트를 잠시 기본 비서로 두었다. 기본 비서면 붙이기 까닭이 PRIMARY_AGENT 라 되돌린다.
       await restorePrimaries(context);
-      const shared = expectStatus(
-        await call(context, `/agents/${agent.code}/visibility`, {
-          method: "PATCH",
-          token: owner,
-          body: { visibility: "GROUP" },
-        }),
-        409,
-        "그룹 공개로 바꾸기",
-      );
-      expectCode(
-        shared,
-        "AGENT_CONNECTIONS_REQUIRE_PRIVATE",
-        "그룹 공개로 바꾸기",
-      );
-      expect(
-        (await connectionsOf(context, owner, agent.code)).blockedReason ===
-          null,
-        "거절된 공개 변경 뒤 에이전트가 비공개가 아니다",
-      );
-
       step("다른 사용자와 관리자는 그 에이전트에 붙이거나 떼지 못한다");
       const path = `/agents/${agent.code}/connections/${DEMO_CONNECTOR.id}`;
       for (const method of ["PUT", "DELETE"]) {

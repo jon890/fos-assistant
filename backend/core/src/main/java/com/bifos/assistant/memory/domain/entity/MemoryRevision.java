@@ -56,9 +56,6 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
     @Column(name = "owner_user_id")
     private Long ownerUserId;
 
-    @Column(name = "group_id")
-    private Long groupId;
-
     @Column(nullable = false, length = 64)
     private String collection;
 
@@ -150,7 +147,6 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
         revision.changeType = changeType;
         revision.scope = memory.scope();
         revision.ownerUserId = memory.ownerUserId();
-        revision.groupId = memory.groupId();
         revision.collection = memory.collection();
         revision.entryType = memory.entryType();
         revision.documentKey = memory.documentKey();
@@ -202,7 +198,7 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
     /** 저장된 글과 key, 주인이다. 원래 기억의 번호로 AAD 를 만든다. */
     public StoredMemoryText stored() {
         return new StoredMemoryText(
-            id.memoryId(), scope, scope == MemoryScope.USER ? ownerUserId : groupId, storedTitle, storedContent, storedSummary, dataKeyId);
+            id.memoryId(), scope, ownerUserId, storedTitle, storedContent, storedSummary, dataKeyId);
     }
 
 

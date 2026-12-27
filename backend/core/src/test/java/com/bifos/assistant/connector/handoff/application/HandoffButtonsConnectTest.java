@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.connector.site.application.dto.ConnectorReadiness;
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
@@ -47,6 +48,7 @@ import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRe
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -89,7 +91,7 @@ class HandoffButtonsConnectTest {
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns,
         mock(SubtaskOfferWaits.class), readyFollowUps, plugins, runs, events,
-        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
+        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), InstructionTestSupport.sets(), mock(ChatService.class));
 
 
     private UUID card() {
@@ -238,12 +240,13 @@ class HandoffButtonsConnectTest {
     }
 
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE_UNCONFIRMED", "DONE_AUTO"})
     @DisplayName("이어서 하기는 로그인 카드에서만 받고 다른 넘기기는 거절한다")
-    void continueUnconfirmedIsOnlyForLogin() {
+    void continueUnconfirmedIsOnlyForLogin(HandoffCloseOutcome outcome) {
         UUID id = card(new ServiceConnectArgs("timetreeapp.com"), HandoffNeed.CAPTCHA, "TAB1");
 
-        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED))
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, outcome))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());

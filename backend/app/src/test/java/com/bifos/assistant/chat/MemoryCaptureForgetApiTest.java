@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -52,7 +51,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -105,9 +103,6 @@ class MemoryCaptureForgetApiTest {
     @Autowired
     AgentExecutionRepository executions;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private MockMvc mvc;
     private CurrentUser dad;
     private Conversation conversation;
@@ -116,14 +111,13 @@ class MemoryCaptureForgetApiTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         ((StubHermesRunsClient)hermes).reset();
         mvc = MockMvcBuilders.standaloneSetup(captureController).setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
         String code = "forget-api-" + UUID.randomUUID().toString().substring(0, 8);
         AppUser dadRow = users.save(AppUser.of(code + "-dad@example.com", "아빠", GROUP, UserRole.MEMBER));
         dad = current(dadRow);
         Agent agent = primaries.make(dadRow, agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dadRow.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dadRow.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "지우기 기록", agent.id(), Instant.now()));
         run = executions.save(AgentExecution.builder()
             .userId(dad.id())
@@ -142,7 +136,6 @@ class MemoryCaptureForgetApiTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        clean();
     }
 
 
@@ -233,16 +226,6 @@ class MemoryCaptureForgetApiTest {
 
     private static void signIn(CurrentUser user) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'forget-api-%'");
-        captures.deleteAll();
-        jdbc.update("DELETE FROM memory_revision");
-        memoryRepository.deleteAll();
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '지우기 기록')");
-        jdbc.update("DELETE FROM agent_execution WHERE profile_name LIKE 'forget-api-%'");
     }
 
 

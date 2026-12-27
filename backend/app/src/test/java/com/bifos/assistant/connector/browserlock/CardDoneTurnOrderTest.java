@@ -141,7 +141,7 @@ class CardDoneTurnOrderTest {
         cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("card-done-turn@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
         origin = executions.save(AgentExecution.builder()
             .userId(owner.id())
@@ -423,6 +423,59 @@ class CardDoneTurnOrderTest {
         background.awaitIdle(Duration.ofSeconds(20));
         assertThat(outcomeOf(card)).isEqualTo("DONE");
         resumedAfter(next);
+    }
+
+
+    @ParameterizedTest(name = "새 답이 {0}")
+    @ValueSource(strings = {"브라우저를 씀", "브라우저를 쓰지 않고 4분을 넘김", "브라우저를 쓰며 4분을 넘김", "브라우저를 쓰다 사람이 가져갔다 돌려줌"})
+    @DisplayName("보안 확인 카드를 둔 채 같은 대화에 보낸 글의 답이 도는 중에 다 했어요를 누르면, 그 답이 끝난 뒤 기다리던 다른 대화의 일보다 카드를 이어 가는 답이 먼저 받는다")
+    void continuationKeepsOrderAfterAnswerOfSameConversation(String next) throws Exception {
+        AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(asking).granted()).isTrue();
+        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
+        browserTurns.refresh(owner.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+        TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
+        AgentExecution answer = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        AgentExecution other = waitingElsewhere();
+        assertThat(finish(card)).isEqualTo(HandoffCloseResult.RESUMED);
+        browserTurns.refresh(owner.id());
+
+        boolean uses = !next.startsWith("브라우저를 쓰지");
+        if (uses) {
+            assertThat(turnRequests.request(answer).granted()).as("같은 대화의 새 답").isTrue();
+        }
+        if (next.endsWith("돌려줌")) {
+            // 카드를 띄운 일은 사람이 마치면 먼저 이어 간다. 순서를 보려는 두 일이 띄운 것이 아니게, 이미 끝난 다른 대화의 카드로 둔다
+            Conversation third = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+            AgentExecution ended = McpCallSigner.running(executions, agents, owner.id(), third.id(), PROFILE, "fos-" + UUID.randomUUID());
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", ended.id());
+            UUID taken = card("CAPTCHA", clock.instant().plusSeconds(1), ended, third);
+            browserTurns.refresh(owner.id());
+            assertThat(turnRequests.request(answer).granted()).as("사람이 쓰는 동안").isFalse();
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?", Timestamp.from(clock.instant()), bytes(taken));
+            browserTurns.refresh(owner.id());
+            assertThat(turnRequests.request(answer).granted()).as("돌려받은 새 답").isTrue();
+        }
+        for (int minute = 0; next.contains("4분") && minute < 4; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            if (uses) {
+                assertThat(turnRequests.request(answer).granted()).as("새 답이 계속 쓴다").isTrue();
+            }
+            browserTurns.refresh(owner.id());
+        }
+        assertThat(turnRequests.request(other).granted()).as("새 답이 도는 동안 다른 대화의 일").isFalse();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", answer.id());
+        chatTurns.close(handle);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        AgentExecution resumed = resumedAfter(other);
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("이어 가는 답보다 먼저인가").isFalse();
+        assertThat(turnRequests.request(resumed).granted()).as("카드를 이어 가는 답").isTrue();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", resumed.id());
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("이어 가는 답이 끝났다").isTrue();
     }
 
 

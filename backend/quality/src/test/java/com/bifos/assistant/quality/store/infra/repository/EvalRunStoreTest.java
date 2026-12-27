@@ -68,7 +68,7 @@ class EvalRunStoreTest {
         QualityRun run = store.save(eval(NOW, item("q1", EvalItemStatus.RUNNING), item("q2", EvalItemStatus.RUNNING)));
         List<Long> before = itemIds();
         ItemResult failed = new ItemResult("b", "q1", EvalItemStatus.FAILED, "RULES", List.of("MISSING_TOOL:task_create"), 1200, NOW, 3L, null,
-            List.of(5L), false).withTurns(List.of(new TurnTrace(1, NOW, 900L, EvalTurnState.STOPPED, EvalTurnStep.JUDGE)));
+            List.of(5L), false).withTurns(List.of(new TurnTrace(1, NOW, 900L, EvalTurnState.STOPPED, EvalTurnStep.JUDGE))).withDefinitionVersion(4);
 
         run.recordEval(run.evalResult().withItem(failed));
         store.save(run);
@@ -77,7 +77,8 @@ class EvalRunStoreTest {
         assertThat(store.findById(run.id()).orElseThrow().evalResult().items()).as("시작한 순서다").containsExactly(failed, item("q2", EvalItemStatus.RUNNING));
         Map<String, Object> row = database.query(jdbc -> jdbc.sql("select * from eval_item where question_key = 'q1'").query().singleRow());
         assertThat(row).containsEntry("status", "FAILED").containsEntry("reason_code", "RULES").containsEntry("elapsed_ms", 1200L)
-            .containsEntry("cause", failed.cause().name()).containsEntry("rule", failed.rule()).containsEntry("stopped_turn", failed.stoppedTurn());
+            .containsEntry("cause", failed.cause().name()).containsEntry("rule", failed.rule()).containsEntry("stopped_turn", failed.stoppedTurn())
+            .containsEntry("definition_version", 4);
     }
 
 
@@ -134,6 +135,38 @@ class EvalRunStoreTest {
         assertThat(store.findRunning(GROUP, QualityRunKind.EVAL).orElseThrow().id()).isEqualTo(recent.id());
         assertThat(store.firstStartedAt()).contains(NOW.minusSeconds(3600));
         assertThat(store.findByPublicId(null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 문항을 여러 번 돌린 결과는 회차마다 한 줄로 적고, 고치면 그 회차의 줄만 바뀌며, 문항의 버전도 회차마다 남는다")
+    void keepsEveryAttempt() {
+        QualityRun run = eval(NOW);
+        run.recordEval(run.evalResult().replaceItems(List.of(item("q1", EvalItemStatus.PASSED).withDefinitionVersion(3), item("q2", EvalItemStatus.PASSED),
+            item("q1", EvalItemStatus.PASSED))));
+        store.save(run);
+        List<Long> before = itemIds();
+
+        List<ItemResult> changed = List.of(run.evalResult().items().get(0), run.evalResult().items().get(1), item("q1", EvalItemStatus.FAILED));
+        run.recordEval(run.evalResult().replaceItems(changed));
+        store.save(run);
+
+        assertThat(itemIds()).isEqualTo(before).hasSize(3);
+        assertThat(store.findById(run.id()).orElseThrow().evalResult().items()).isEqualTo(changed);
+        List<String> stored = database.query(jdbc -> jdbc.sql("select concat(question_key, '/', attempt, '/', status, '/', coalesce(definition_version, 0)) from eval_item"
+            + " order by id").query(String.class).list());
+        assertThat(stored).containsExactly("q1/1/PASSED/3", "q2/1/PASSED/0", "q1/2/FAILED/0");
+    }
+
+
+    @Test
+    @DisplayName("운영만 찾으면 로컬에서 올린 줄은 DB 에서부터 읽지 않는다")
+    void findsOperationsOnly() {
+        QualityRun operations = store.save(eval(NOW));
+        QualityRun local = store.save(QualityRun.uploaded(GROUP, UUID.randomUUID(), null, NOW.plusSeconds(1), NOW.plusSeconds(2), EvalResult.started(null, List.of())));
+
+        assertThat(store.findStartedSince(GROUP, QualityRunKind.EVAL, NOW)).extracting(QualityRun::id).containsExactly(operations.id(), local.id());
+        assertThat(store.findOperationsStartedSince(GROUP, QualityRunKind.EVAL, NOW)).extracting(QualityRun::id).containsExactly(operations.id());
     }
 
 

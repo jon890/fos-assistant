@@ -105,6 +105,12 @@ public interface CheckTurn {
     }
 
 
+    /** 공통 지침에 공용 playbook 의 사이트 목록을 넣을지다. 연결한 서비스만 말해야 하는 아침 브리핑만 거짓이다. */
+    default boolean listsPlaybooks() {
+        return true;
+    }
+
+
     /** 대화방의 날 바뀜 판정을 받고 요약 단락을 입력 앞에 붙일지다. 기본 대화에서 도는 아침 브리핑만 참이다. */
     default boolean rollsRoom() {
         return false;

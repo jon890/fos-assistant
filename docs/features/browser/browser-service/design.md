@@ -42,11 +42,11 @@
 | `browser/` 의 시작 스크립트 | 서비스 프로세스를 띄우고 다시 띄우는 일, 열쇠 파일을 읽어 지우고 서비스에 넘기는 일, 거듭 죽을 때 컨테이너를 끝내는 일 |
 | `browser/` 의 서비스(새 폴더 `service/`) | 요청의 서명 확인, 동작 실행, 자기가 가진 동작의 목록. Chromium 에는 컨테이너 안 loopback CDP 로만 닿는다 |
 | Control Plane 의 `browser` 모듈, 새 하위 기능 `browser.service` | 열쇠 만들기, 서비스 클라이언트(서명, 다시 보내기), 버전 맞추기와 껐다 켜기의 판정 |
-| Control Plane 의 `browser` 모듈, 지금 부품 | 컨테이너 수명(`UserBrowserService`), 되살리기와 상한(`UserBrowserRevival`, `BrowserStrain`), 상태 맞추기(`UserBrowserSweeper`), 프로필 폴더의 파일(`BrowserProfileStore`). 1단계가 여기에 열쇠 파일 쓰기를 더한다 |
+| Control Plane 의 `browser` 모듈, 지금 부품 | 컨테이너 수명(`UserBrowserService`), 되살리기와 상한(`UserBrowserRevival`, `BrowserStrain`), 상태 맞추기(`UserBrowserSweeper`), 프로필 폴더의 파일(`FileBrowserProfileStore`). 1단계가 여기에 열쇠 파일 쓰기를 더한다 |
 | Control Plane 의 `crypto` 패키지 | 서버 비밀값 `browser_service` 의 보관. 지금 `server_secret` 그대로다 |
 | Control Plane 의 `mcp`, `connector` 모듈 | 판정과 실행 기록은 바뀌지 않는다. 브라우저를 켜 두려고 `ensureRunning` 을 직접 부르던 자리(`ConnectorApprovalBrowser`)만 아래 진입점을 부르게 바꾼다 |
 
-- `browser.service` 는 `crypto` 와 `browser` 의 도메인 포트(`BrowserRuntime`, `BrowserProfileStore`)만 쓰고 `mcp`, `connector` 를 모른다. `browser` 루트의 수명 부품(`UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper`)이 `browser.service` 를 부른다. 루트가 하위 기능을 쓰는 것은 지금 `BrowserGateway` 가 실행 카드 하위 기능(`browser.runcard`)을 쓰는 것과 같은 방향이다. 껐다 켜기와 미룰 까닭의 판정은 루트의 `UserBrowserRevival` 에 두어 하위 기능이 루트를 거꾸로 부르지 않게 한다.
+- `browser.service` 는 `crypto` 와 `browser` 의 도메인 타입만 쓰고 `mcp`, `connector` 를 모른다. `browser` 루트의 수명 부품(`UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper`)은 포트 `BrowserHost` 를 부르고, 그 구현 `DockerBrowserHost` 가 `browser.service` 를 부른다. 루트가 하위 기능을 쓰는 것은 지금 `BrowserGateway` 가 실행 카드 하위 기능(`browser.runcard`)을 쓰는 것과 같은 방향이다. 껐다 켜기와 미룰 까닭의 판정은 루트의 `UserBrowserRevival` 에 두어 하위 기능이 루트를 거꾸로 부르지 않게 한다.
 - 서비스를 부르는 쪽은 Control Plane 하나다. 비서 실행(Hermes)과 플러그인에는 서비스의 주소와 열쇠를 주지 않는다.
 - 새 테이블은 없다. 컬럼 하나(`user_browser.service_container_id`)를 더한다. 열쇠는 보관하지 않고 필요할 때 다시 만든다.
 - 새 업무 영역이 아니라 지금 `browser` 가 가진 조작 코드의 실행 자리만 옮기므로 소유 경계의 분리 신호(쓰는 사람, 데이터 수명, 거꾸로 읽기)에 걸리는 것이 없다. 배포 단위가 다른 것은 지금 이미지도 같다.
@@ -92,7 +92,7 @@
 봉인 열쇠 = HMAC-SHA256(컨테이너 열쇠, "seal")   6단계의 로그인 값 암호화가 쓴다
 ```
 
-- **넘기는 순서**: Control Plane 은 컨테이너를 만든 뒤(`BrowserRuntime.create` 가 번호를 준다) 그 프로필 폴더의 `.fos-service/key` 에 컨테이너 열쇠를 쓰고 나서 컨테이너를 켠다. 폴더는 주인만 읽고 쓰며, 파일은 링크를 따라가지 않고 새로 쓴다. `.fos-service` 폴더가 링크이면 쓰지 않고 켜기를 실패로 끝낸다. 지금 `Default` 폴더에 설정 파일을 쓸 때와 같은 검사다. Chromium 이 같은 사용자로 돌아, 브라우저를 벗어난 페이지가 그 폴더를 링크로 바꿔 둘 수 있기 때문이다. `BrowserProfileStore` 에 이 쓰기와 지우기를 더한다.
+- **넘기는 순서**: Control Plane 은 컨테이너를 만든 뒤(`DockerProxyBrowserRuntime.create` 가 번호를 준다) 그 프로필 폴더의 `.fos-service/key` 에 컨테이너 열쇠를 쓰고 나서 컨테이너를 켠다. 폴더는 주인만 읽고 쓰며, 파일은 링크를 따라가지 않고 새로 쓴다. `.fos-service` 폴더가 링크이면 쓰지 않고 켜기를 실패로 끝낸다. 지금 `Default` 폴더에 설정 파일을 쓸 때와 같은 검사다. Chromium 이 같은 사용자로 돌아, 브라우저를 벗어난 페이지가 그 폴더를 링크로 바꿔 둘 수 있기 때문이다. `FileBrowserProfileStore` 가 이 쓰기와 지우기를 맡는다.
 - **넘겼다는 표시**: 켜기가 끝나 줄을 `RUNNING` 으로 둘 때(`markRunning`) 새 컬럼 `user_browser.service_container_id` 에 열쇠를 넘긴 컨테이너 번호를 함께 적는다. `container_id` 와 같으면 이 Control Plane 이 열쇠를 넘긴 컨테이너다. 앞 버전의 Control Plane 은 이 컬럼을 쓰지 않으므로, 되돌린 동안 켠 브라우저는 두 값이 달라 열쇠를 받지 못한 컨테이너로 보인다. 본체와 1:1 인 값이라 컬럼이고, 비어 있을 수 있어 앞 버전과 함께 돈다.
 - **지우는 때**: 시작 스크립트가 Chromium 을 띄우기 전에 읽고 지운다. Control Plane 도 서비스의 준비 응답을 받은 뒤와 브라우저를 끌 때 그 파일이 남아 있으면 지운다. 옛 이미지는 파일을 지우지 않기 때문이다.
 - **켤 때마다 새 열쇠**: 컨테이너 번호는 켤 때마다 새로 생기므로 열쇠도 새로 생긴다. 다른 사용자의 컨테이너와 껐다 켜기 전의 컨테이너는 번호가 달라 열쇠가 다르다.
@@ -157,7 +157,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 ```
 
 - **태그와 commit 을 함께 보는 까닭**: 서버와 브라우저 이미지를 같은 commit 으로 배포한다. 같은 commit 에서 CDP 포트나 backend 주소 같은 빌드 인자만 바뀌면 태그만 바뀌므로 태그도 본다. 기대 commit 이 비어 있으면 둘 다 보지 않는다. 운영 배포가 태그와 commit 을 함께 넣기 전의 설정이다.
-- **켤 때부터 다른 commit 이면**: 새로 켠 브라우저가 이미 다른 commit 을 알리면 지금 태그의 이미지 자체가 기대와 다르다. 껐다 켜도 같은 이미지로 떠서 쓸 때마다 껐다 켜게 되므로, 켜기는 성공으로 두고 그 컨테이너를 기억해 다시 껐다 켜지 않는다(`BrowserImageVersions`). 사용자 요청은 막지 않고, 운영 배포 검사가 `GET /internal/ops/browser-images` 로 어긋남을 알린다. 기억은 프로세스 안에만 있어, 다시 뜬 Control Plane 은 그런 컨테이너를 한 번 더 껐다 켠다.
+- **켤 때부터 다른 commit 이면**: 새로 켠 브라우저가 이미 다른 commit 을 알리면 지금 태그의 이미지 자체가 기대와 다르다. 껐다 켜도 같은 이미지로 떠서 쓸 때마다 껐다 켜게 되므로, 켜기는 성공으로 두고 그 컨테이너를 기억해 다시 껐다 켜지 않는다(`DockerBrowserHost`). 사용자 요청은 막지 않고, 운영 배포 검사가 `GET /internal/ops/browser-images` 로 어긋남을 알린다. 기억은 프로세스 안에만 있어, 다시 뜬 Control Plane 은 그런 컨테이너를 한 번 더 껐다 켠다.
 - **운영 배포 검사의 조회**: `GET /internal/ops/browser-images` 는 받지 않기와 같은 배포 토큰으로 받는다. 켜진 컨테이너마다 태그와 `ready` 한 번의 `commit`, 닿았는지를 돌려주고, 사용자 키와 이름, 프로필 경로, 주소는 담지 않는다. 모양은 [`contracts/control-plane/internal/deploy.yaml`](../../../../contracts/control-plane/internal/deploy.yaml) 이 갖는다.
 
 - **미룰 때 그대로 돌려주는 까닭**: 1단계에서는 도구와 원격 화면이 아직 CDP 중계로 돌아, 열쇠를 받지 못한 브라우저에서도 지금처럼 동작한다. 여기서 실패로 끝내면 사람이 쥔 동안 하던 일이 멈춘다. 서비스 동작으로 옮긴 단계부터는 그 동작의 호출이 닿지 못함으로 실패하므로 진입점이 따로 막지 않아도 된다.
@@ -174,9 +174,9 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 - **사람이 쥐었는지와 넘기기 카드**: 브라우저 잠금 PR1 이 머지돼 있으면 그 주인 판정(`BrowserOwnership` 의 주인이 사람)을 쓴다. 가져오기와 넘기기 카드가 모두 거기 든다. 머지 전이면 `UserBrowser.heldByHuman` 과, `BrowserWaitDemand` 에 열린 넘기기만 묻는 메서드를 더해 판정한다.
 - **껐다 켜기**: `UserBrowserRevival` 의 끄기(`stopIfStill`)와 같은 순서로 한다. 사용자 잠금 안에서 줄을 다시 읽어 같은 컨테이너일 때만 끄므로 호출이 겹쳐도 새 컨테이너는 하나다. 지금 그 끄기는 사람이 쥔 줄과 로그인 중인 줄을 늘 건너뛰고(`revivable`) `BrowserStrain` 의 거절을 본다. 버전 때문에 끌 때는 건너뛰는 조건을 위 표의 미룰 까닭으로 바꿔 받고, `BrowserStrain` 의 거절을 보지 않으며 되살리기로 적지도 않는다. 미룰 까닭은 그 잠금 안에서 한 번 더 본다.
-- **사람이 쥔 브라우저를 껐다 켠 뒤**: 끄기(`halt`)는 늘 사람 잠금을 풀고, 사람 잠금(`heldByHuman`)은 쥔 시각이 이번에 켠 시각 뒤일 때만 참이다. 되살리기의 켜기는 사용자 잠금 밖에서 돈다. 그래서 켜진 뒤에 따로 다시 잡으면 그사이 비서 도구가 끼어들 수 있다. 사람이 쥔 채 화면을 열어 껐다 켜는 경우에는 끈 직후 같은 사용자 잠금 구간에서 `BrowserHumanHold` 에 "사람 잠금 유지" 를 표시하고(`keepOnNextStart`), 켜기(`awaitReady`)가 줄을 `RUNNING` 으로 저장하기 직전에 같은 사용자 잠금 구간(`loginHold.exclusive`) 안에서 아직 `STARTING` 인 줄에 사람 잠금을 켜진 시각으로 적는다(`restoreKept`). 다른 호출이 켜기를 맡아도 같게 되도록 표시는 켜기에 넘기지 않고 `BrowserHumanHold` 가 기억한다. 사람 잠금을 먼저 적고 줄을 저장하므로, 잠금 없이 줄을 읽으며 기다리는 쪽에게도 줄이 `RUNNING` 으로 보이는 순간에 이미 사람이 쥔 상태다. 줄을 먼저 저장하면 두 저장 사이에 기다리던 비서 도구가 끼어든다(CI 에서 그 틈이 드러났다). 줄 저장이 실패하면 적어 둔 시각은 다음 켜기의 시각보다 앞서므로 쥔 것으로 보지 않는다. 껐다 켜는 도중에 들어온 비서 도구 호출은 `RUNNING` 이 되기를 기다린 뒤 사람 잠금으로 거절된다(DECISION13). 다시 켜지 못하면 표시를 지운다.
+- **사람이 쥔 브라우저를 껐다 켠 뒤**: 끄기(`halt`)는 늘 사람 잠금을 풀고, 사람 잠금(`heldByHuman`)은 쥔 시각이 이번에 켠 시각 뒤일 때만 참이다. 되살리기의 켜기는 사용자 잠금 밖에서 돈다. 그래서 켜진 뒤에 따로 다시 잡으면 그사이 비서 도구가 끼어들 수 있다. 사람이 쥔 채 화면을 열어 껐다 켜는 경우에는 끈 직후 같은 사용자 잠금 구간에서 `BrowserHumanHold` 에 "사람 잠금 유지" 를 표시하고(`keepOnNextStart`), 켜기(`UserBrowserService.release`)가 줄을 `RUNNING` 으로 저장하기 직전에 같은 사용자 잠금 구간(`loginHold.exclusive`) 안에서 아직 `STARTING` 인 줄에 사람 잠금을 켜진 시각으로 적는다(`restoreKept`). 다른 호출이 켜기를 맡아도 같게 되도록 표시는 켜기에 넘기지 않고 `BrowserHumanHold` 가 기억한다. 사람 잠금을 먼저 적고 줄을 저장하므로, 잠금 없이 줄을 읽으며 기다리는 쪽에게도 줄이 `RUNNING` 으로 보이는 순간에 이미 사람이 쥔 상태다. 줄을 먼저 저장하면 두 저장 사이에 기다리던 비서 도구가 끼어든다(CI 에서 그 틈이 드러났다). 줄 저장이 실패하면 적어 둔 시각은 다음 켜기의 시각보다 앞서므로 쥔 것으로 보지 않는다. 껐다 켜는 도중에 들어온 비서 도구 호출은 `RUNNING` 이 되기를 기다린 뒤 사람 잠금으로 거절된다(DECISION13). 다시 켜지 못하면 표시를 지운다.
 - **껐다 켠 뒤의 답**: 지금 되살리기와 같다. 그 호출은 "다시 켰다" 를 받고(`BrowserStart.RESTARTED`), 사람의 화면은 새 브라우저에서 열리고, 플러그인의 요청은 새 브라우저에서 이어진다. 다른 일이 쓰던 탭이 사라진 뒤의 답도 지금 되살리기가 만드는 답 그대로다.
-- **새로 켠 브라우저가 맞지 않으면**: 켜기(`awaitReady`)가 서명이 확인된 준비 응답과 동작 목록까지 확인한 뒤에야 줄을 `RUNNING` 으로 두고 `service_container_id` 를 적는다. 켜기 시간 안에 맞는 응답이 없으면 지금 켜기 실패처럼 컨테이너를 지우고 줄을 `FAILED`, 까닭 `service_unready` 로 둔다. 그래서 버전 때문에 껐다 켜기가 되풀이되지 않는다. 이미지를 먼저 배포하지 않으면 브라우저가 켜지지 않으므로, 배포 순서(이미지 다음에 Control Plane)는 1단계부터 지킨다.
+- **새로 켠 브라우저가 맞지 않으면**: 켜기(`BrowserHost.open`)가 서명이 확인된 준비 응답과 동작 목록까지 확인한 뒤에야 `UserBrowserService` 가 줄을 `RUNNING` 으로 두고 `service_container_id` 를 적는다. 켜기 시간 안에 맞는 응답이 없으면 지금 켜기 실패처럼 컨테이너를 지우고 줄을 `FAILED`, 까닭 `service_unready` 로 둔다. 그래서 버전 때문에 껐다 켜기가 되풀이되지 않는다. 이미지를 먼저 배포하지 않으면 브라우저가 켜지지 않으므로, 배포 순서(이미지 다음에 Control Plane)는 1단계부터 지킨다.
 - **1단계를 배포한 직후**: 앞 Control Plane 이 켠 브라우저는 `service_container_id` 가 비어 있어 처음 쓸 때 한 번 껐다 켜진다. 스펙 REQ12 가 적은 동작이다. 이미지에 새 동작이 생기는 다음 단계부터는 서명이 확인된 응답의 동작 목록이 모자라 껐다 켜진다.
 
 ### 켜기와 살아 있음 확인
@@ -189,7 +189,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 | Control Plane 이 CDP 로 복원된 탭을 닫았다 | `startup.trim` 을 부른다. 실패는 경고 로그만 남기고 켜기를 막지 않는다 |
 | 되살리기가 같은 CDP 확인으로 살아 있음을 봤다 | 서명이 확인된 `ready` 의 `chromium` 을 본다. 거짓이면 0.5초 뒤 한 번 더 보고 그때도 거짓이면 되살린다 |
 
-- 켜기와 되살리기는 포트 `BrowserServiceLink` 만 부르고, 열쇠와 서명은 그 구현 `BrowserServiceGate` 가 갖는다. 쓰려는 쪽마다의 동작 목록도 거기 있다.
+- 켜기와 되살리기는 포트 `BrowserHost` 만 부르고, 그 구현이 포트 `BrowserServiceChecks` 로 서비스에 묻는다. 쓰려는 쪽마다의 동작 목록은 `BrowserServiceGate` 에 있고, 열쇠 파일은 `DockerBrowserHost` 가 쓰고 지운다([계약](../browser-runtime/design.md#갖고-있는-곳의-계약)).
 - 켜기 시간이 다 됐을 때 서비스의 마지막 답이 닿지 못함이거나 동작이 모자라면 `service_unready`, 서비스는 답했는데 Chromium 이 답하지 않았으면 지금의 `start_timeout` 이다.
 - 켠 직후의 대기 쿠키 지우기(`BrowserStartupCookies`)는 로그인 값과 함께 6단계에서 옮긴다. 그때까지는 지금처럼 CDP 중계로 한다.
 - 서비스에 닿지 못하는 것만으로는 되살리지 않는다. 서비스는 시작 스크립트가 다시 띄우고, 거듭 죽으면 컨테이너가 끝난다. Control Plane 이 먼저 끄면 스펙 REQ10 의 "서비스만 다시 띄운다" 와 어긋난다.
@@ -330,6 +330,29 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 한 번에 받는 글의 최대(시제품) | 2만 자에서 잘리고 이어 읽음 | 1,914자 |
 | 새 줄과 사라진 줄, 표시가 없는 요소의 번호, 종류, 이름을 더한 답 하나(실제 Chromium) | 재지 않음 | 4,627자에서 5,661자 |
 
+#### 끼운 화면의 사실
+
+`screen.read` 에 `frames: true` 를 주면 서비스는 끼운 화면을 최상위 화면에 합치지 않고 화면마다 `page.frames` 에 따로 준다. 어느 화면을 비서에게 보이고 어느 요소를 누를지는 Control Plane 이 정한다(사용자 결정 2026-12-27). 코드는 `browser/service/page/frames.ts` 의 `readFrames` 다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `frame`, `parent` | 이 화면과 이 화면을 끼운 화면의 번호. 문서가 새로 열리거나 주소가 바뀌면 `frame` 이 달라진다. 최상위 화면이 끼웠으면 `parent` 가 없다 |
+| `url` | 화면의 주소. `data:` 주소에는 문서 전체가 들어 있어 `data:text/html` 처럼 종류만 준다 |
+| `visible` | 지금 보이는가. 확인하지 못했으면 없다. `frame` 이나 `object` 로 끼운 화면과 그 안의 화면은 확인하지 못한다 |
+| `read` | 읽었는가. 거짓이면 `page` 가 없다 |
+| `names` | 이름의 재료. 부모 문서가 붙인 이름과 바로 앞에 보이는 짧은 글이다. 편집 칸과 고르기 칸의 글은 뺀다. 칸 하나만 담은 화면은 칸의 이름이 부모에 있다 |
+| `page` | 최상위 화면의 `page` 에서 `url` 을 뺀 모양. 요소의 번호는 `f<frame>e<요소>` 이고, 입력 칸에는 이름의 재료(`names`: 딸린 글, 안내 글, `name`, `autocomplete`, `inputmode`), 고르기 칸과 라디오에는 `selected` 와 `checked` 가 있다. 요소는 화면마다 50개까지다 |
+
+- **읽는 범위**: 도메인, `https`, 이체, 인증, 키패드, 플러그인이 맡는 사이트인지를 보고 빼지 않는다. 보이는 화면을 20개까지 읽고, 넘는 화면은 `read: false` 로 주소만 준다.
+- **읽지 못하는 화면**: 등록 도메인이 다른 화면은 Chromium 이 다른 렌더러에 두어 최상위 화면의 CDP 세션으로 읽거나 누르지 못한다. `url` 과 `read: false` 만 주고 번호는 없다. `https` 화면이 끼운 `http` 화면은 Chromium 이 열지 않아 `url` 도 비어 있다.
+- **값**: 글자 칸의 값은 종류와 상관없이 주지 않고 `value_present` 로 있는지만 알린다.
+- **누르기**: `screen.act` 에도 `frames: true` 를 주면 `target.ref` 의 화면을 다시 읽어 최상위 화면과 끼운 화면의 문서와 주소, 요소의 번호, 종류, 이름, 켜짐 상태가 읽은 때와 같을 때만 다룬다. 비슷한 요소를 대신 찾지 않는다. 다르면 `page_changed` 나 `stopped: "changed"` 로 돌려준다. 이름이 같은 요소가 여럿이라 `target.rows` 를 줄 때는 단계의 대상이 든 화면들의 요소만 넣는다.
+- **동작의 이름**: 끼운 화면의 요소는 `effect` 가 `locked` 아니면 `write` 다. `search:` 와 `link:` 는 주소를 최상위 탭에서 열기 때문에 주지 않는다. 그 요소는 끼운 화면 안에서 누르기만 한다.
+- **결제 확정**: `payment-confirm` 은 단추가 든 끼운 화면의 양식 제출 한 번과 그 리다이렉트만 보낸다. 최상위 화면의 확정과 같은 규칙이다. 바깥 화면이나 새 창으로 내는 양식은 끊는다.
+- **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
+
+Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
+
 #### 서비스 내부 계약
 
 비서는 화면 하나 설계의 읽기와 사진 도구를 그대로 부른다. 탭 목록은 서비스 내부 동작이며 탭 번호를 비서에게 내보내지 않는다. `BrowserCurrentScreen` 은 서비스가 정한 지금 화면의 번호와 주소를 CDP 로 남아 있는 호출에 넘긴다. 지금 화면을 고르는 규칙은 [화면 하나 설계의 지금 화면](../browser-single-screen/design.md#지금-화면)이 갖는다.
@@ -337,7 +360,7 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기)의 칸을 더한 것 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince?, frames? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기), [끼운 화면의 사실](#끼운-화면의-사실)의 칸을 더한 것 | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
@@ -437,7 +460,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
-| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation?, frames? }`. `frames` 는 [끼운 화면의 사실](#끼운-화면의-사실)로 읽은 요소를 다룰 때 준다 | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.dialog` | `{ tabId, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. 글은 창 글의 앞 500자까지 비교하고, 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
@@ -578,7 +601,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 - **다시 보내기**(DECISION22): `screen.navigate` 와 `screen.act` 는 닿지 못해도 다시 보내지 않는다(스펙 DECISION23). 주소로 가기도 한 번만 통하는 링크를 두 번 열 수 있다. 2026-12-16 개정. 브라우저가 연결 전 일시 장애를 확인한 경우에는 새 도구 호출에서 한 번 다시 시도하도록 안내한다. 브라우저 서비스의 요청 재전송 규칙은 유지한다. `screen.stop` 은 여러 번 받아도 같으므로 한 번 다시 보낸다. 조작 앞의 `screen.read` 는 2단계 그대로 한 번 다시 보낸다.
 - **기동 직후 준비**(DECISION23): 2단계의 Control Plane 을 배포한 직후(2026-12-10) 품질 묶음에서 주소로 가기와 읽기가 성공하지 못해 `agent-browser` 는 2문항 가운데 0, `browser-single-screen` 은 3문항 가운데 1만 통과했다. 26분 뒤 다시 돌리니 모두 통과했다. 그때의 도구 상태 글과 서비스 동작 기록은 받지 못해 원인을 확정하지 못했다. 배포 직후에는 켜져 있던 브라우저가 버전 맞추기로 처음 쓸 때 껐다 켜지므로, 실패한 호출은 새로 켠 브라우저의 첫 호출이었을 수 있다. 지금 구조에서 켜기의 준비 확인이 보지 않는 것은 하나다. `ready` 는 CDP 의 HTTP 주소만 보고, Playwright 연결은 첫 화면 동작이 올 때 5초 마감으로 붙는다. 그래서 아래 둘을 한다.
   - 서비스는 요청을 기다리지 않고 뜨자마자 Playwright 연결을 붙이기 시작하고, 끊기면 스스로 다시 붙인다. `ready` 는 붙어 있는지(`attached`)를 더 답한다.
-  - 켜기(`awaitReady`)는 `startup.trim` 뒤에 `attached` 가 참이 될 때까지 켜기 시간 안에서 기다린다. 끝내 거짓이어도 켜기를 실패로 두지 않고 경고 로그만 남긴다. 원격 화면은 서비스가 붙지 않아도 보이기 때문이다.
+  - 켜기(`BrowserHost.open`)는 `startup.trim` 뒤에 `attached` 가 참이 될 때까지 켜기 시간 안에서 기다린다. 끝내 거짓이어도 켜기를 실패로 두지 않고 경고 로그만 남긴다. 원격 화면은 서비스가 붙지 않아도 보이기 때문이다.
   - 기동 직후라고 동작을 따로 다시 보내지 않는다. 이미지 검사가 컨테이너를 켠 직후 준비 확인이 통과하자마자 주소로 가기와 읽기를 연달아 불러 첫 호출부터 성공하는지 본다. 이 검사가 실패를 재현하면 그 원인을 이 절에 적고 고친다. 이 검사가 통과했는데 배포 뒤 같은 증상이 다시 나오면 그때의 도구 상태와 동작 기록의 code 를 먼저 모은다.
   - 4번 이미지 PR 의 이미지 검사(2026-12-10)에서는 실패가 재현되지 않았다. 컨테이너를 다시 켠 뒤 `attached` 가 참이 되기까지 29ms 였고, 그 직후의 첫 주소로 가기와 읽기가 107ms 에 성공했다.
 
@@ -876,7 +899,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - **실패와 재시도**. 사이트 거절은 `blocked_site`, 탭이나 칸이 달라지면 `page_changed` 로 답한다. Control Plane 은 미제출로 처리해 기존 카드나 직접 하기 경로로 돌린다. 제출 응답을 잃으면 성공이나 저장을 추정하지 않는다. 카드와 작업 기록에는 기존 결과 모름 처리를 쓰고 화면을 다시 읽는다. `login.read`, `login.picture`, `login.tabs`, `login.marked` 만 닿지 못한 때 한 번 새로 봉인하고 서명해 재시도한다. 열기, 누르기, 입력, 제출, 복귀와 쿠키 삭제는 자동으로 다시 보내지 않는다. 연결이 끊기면 감지 식과 구독을 해제하고 같은 흐름과 탭을 확인한 뒤에만 새로 구독한다. 놓친 사건을 복원하려고 단추를 다시 누르지 않는다.
 - **닫기**. 제출 뒤 같은 문서에 칸이 남으면 지금의 서명 대조와 비밀번호 칸 비우기를 지킨다. 간편인증은 끝날 때 보이는 글자 칸과 선택 칸도 비운다. 완료, 취소, 만료와 실패 때 감지를 멈추고 늦게 뜬 팝업까지 확인한다. `LoginTabCleanup` 은 닫힘을 확인하지 못하면 잠금과 지킴을 유지하고 다음 점검에서 다시 확인해 닫는다. 열기 응답을 잃어도 찾도록 `BrowserWindows` 는 열기 전 Control Plane 이 만든 난수 표지를 등록하고 빈 창을 만들 때 그 표지를 쓴다. 창 번호를 기록한 뒤에만 이동을 허용하고 닫힘을 확인하면 짝을 지운다. 주소와 값은 남기지 않는다. 확인이 끝날 때까지 새 입력을 허용하지 않는다. 안쪽 칸에 넣을 때도 최상위에 넣은 표시를 남긴다. Control Plane 재시작 뒤 `LeftLoginTabSweep` 은 열린 로그인과 간편인증의 남은 창 중 새 흐름이 지키지 않는 표시된 창을 정리한다.
 - **끝 확인**. 2026-12-14 로그인 고리 개정 뒤 Control Plane 은 전용 창에서 종료를 판단한다. 이전 서버가 임시 문서를 열어 확인하던 `login.check` 는 8단계에 서버의 필수 목록에서 먼저 빼고 이미지에서 지웠다.
-- **쿠키**. `awaitReady` 는 아직 `STARTING` 이므로 새 컨테이너 번호와 주소를 `clearPending` 에 직접 넘긴다. 복원 탭을 정리한 뒤 `BrowserLoginHold.exclusive` 로 로그인 잠금을 잡고 `markRunning` 전에 대기 줄마다 쿠키를 지운다. 대상은 `LoginSites.cookieDomain` 의 등록 도메인과 함께 지울 서비스 도메인, 그 하위 호스트뿐이다. 서비스는 기본 프로필의 임시 빈 탭에서 이름, 도메인, 경로와 파티션 키로 지우고 키가 불투명한 쿠키는 지금처럼 건너뛴다. 빈 탭은 항상 정리한다. 서명한 성공을 확인한 줄만 대기를 푼다. 실패하면 기동을 실패로 끝낸다. 켜진 중 끊기도 같은 동작을 쓰고 실패하면 대기를 유지하고 중계를 닫고 중지를 시도한다. 대기가 남은 브라우저는 쓰지 못한다.
+- **쿠키**. `UserBrowserService` 는 `BrowserHost.open` 이 돌아온 뒤 아직 `STARTING` 일 때 새 번호를 `clearPending` 에 직접 넘긴다. 복원 탭을 정리한 뒤 `BrowserLoginHold.exclusive` 로 로그인 잠금을 잡고 `markRunning` 전에 대기 줄마다 쿠키를 지운다. 대상은 `LoginSites.cookieDomain` 의 등록 도메인과 함께 지울 서비스 도메인, 그 하위 호스트뿐이다. 서비스는 기본 프로필의 임시 빈 탭에서 이름, 도메인, 경로와 파티션 키로 지우고 키가 불투명한 쿠키는 지금처럼 건너뛴다. 빈 탭은 항상 정리한다. 서명한 성공을 확인한 줄만 대기를 푼다. 실패하면 기동을 실패로 끝낸다. 켜진 중 끊기도 같은 동작을 쓰고 실패하면 대기를 유지하고 중계를 닫고 중지를 시도한다. 대기가 남은 브라우저는 쓰지 못한다.
 - **버전과 배포**. 이미지가 먼저 새 동작을 `ready` 에 알리고 기존 동작과 중계를 유지한다. `BrowserServiceGate` 의 `STARTUP` 과 `AUTOMATION` 에 새 동작을 요구하고 `HUMAN_SCREEN` 은 그대로 둔다. `ServiceOperation` 과 이미지의 이름, 메서드, 재시도 표를 저장소 검사로 대조한다. 전용 창을 열기 전에 버전을 확인한다. 이미 열린 카드의 조회나 제출은 다른 컨테이너에서 이어 가지 않는다. [버전 맞추기](#버전-맞추기)를 미뤘거나 서비스가 닿지 않으면 기존 실패로 끝낸다. 옛 CDP 경로로 값을 보내지 않는다. 되돌릴 때는 Control Plane 을 먼저 되돌린다.
 
 #### 다른 기능과 만나는 곳
@@ -901,7 +924,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 7단계가 끝난 뒤(2026-12-21) 중계를 부르는 곳을 전수로 확인했다.
 
 - **플러그인**: `owner_browser_env` 를 선언한 플러그인이 없다. 커리어의 `retired_owner_browser_env` 만 남았다. 플러그인용 중계 길(`BrowserGateway` 와 그 HTTP, WebSocket 진입점, 대시보드 plugin 의 `owner_browser` 전달)은 쓰는 곳이 없어 지운다.
-- **Control Plane**: `BrowserRuntime.cdpAddress` 가 주는 주소가 이미지의 중계 포트다. 그래서 이미지에서 중계를 빼려면 Control Plane 의 직접 CDP 호출이 하나도 남으면 안 된다. 남은 호출은 아래 표와 같다.
+- **Control Plane**: 브라우저의 주소는 `BrowserHost.locate` 가 찾는다. 이 조사 때 직접 CDP 호출이 쓰던 포트가 이미지의 중계 포트다. 그래서 이미지에서 중계를 빼려면 Control Plane 의 직접 CDP 호출이 하나도 남으면 안 된다. 남은 호출은 아래 표와 같다.
 
 | 남은 직접 CDP 호출 | 쓰는 곳 | 옮기는 동작 |
 | --- | --- | --- |
