@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -129,7 +128,6 @@ class McpMemoryOrganizeWriteTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-organize-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "organize").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -140,17 +138,6 @@ class McpMemoryOrganizeWriteTest {
         check.recordTargetCollections(List.of("core"));
         check.attachRoot(run.id(), null);
         check = checks.save(check);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -589,13 +576,6 @@ class McpMemoryOrganizeWriteTest {
 
     private static String text(JsonNode result) {
         return result.path("content").get(0).path("text").asString();
-    }
-
-
-    private void clear() {
-        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 
