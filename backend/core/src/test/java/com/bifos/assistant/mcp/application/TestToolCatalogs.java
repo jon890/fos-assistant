@@ -4,6 +4,8 @@ import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
 import com.bifos.assistant.mcp.tool.delegate.application.McpAskAnswerTool;
 import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
 import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateTools;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
 import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
 import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
@@ -102,7 +104,7 @@ public final class TestToolCatalogs {
 
     private static List<Object> tools(LiveProperties<DelegationProperties> properties) {
         return new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, new UserProfileReplies()), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null), new McpKnowledgeWriteTool(null, null, null, null), new McpKnowledgeArchiveTool(null, null, null),
+            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, new UserProfileReplies()), new McpAccountListTool(null), new McpAccountSaveTool(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null), new McpKnowledgeWriteTool(null, null, null, null), new McpKnowledgeArchiveTool(null, null, null),
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, null, null, null, null, null, null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpConversationTools(null, null, null), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
