@@ -221,6 +221,62 @@ export class CollectionService {
     return upserted;
   }
 
+  /**
+   * 이번 목록에 없는 활성 원티드 공고를 오늘 남은 횟수만큼 고른다.
+   * 목록을 읽은 수집 명령이 상세를 부른 뒤 `applyWantedDetailResults` 로 반영한다.
+   */
+  async planWantedRecheck(input: {
+    day: string;
+    excludedIdentityHashes: string[];
+    dailyLimit: number;
+  }): Promise<string[]> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const remaining = await this.collections.wantedRecheckRemaining(
+        input.day,
+        input.dailyLimit,
+        tx,
+      );
+      return this.collections.listWantedRecheckIdentities(
+        [...new Set(input.excludedIdentityHashes)],
+        remaining,
+        tx,
+      );
+    });
+  }
+
+  /**
+   * close 는 그 공고만 내리고, active 는 확인 시각을 고친다.
+   * 물어본 공고는 결과가 무엇이든 물어본 시각을 남겨 뒤로 보낸다.
+   * 하루 횟수는 실제로 부른 건수만 더한다.
+   */
+  async applyWantedDetailResults(input: {
+    day: string;
+    endedIdentityHashes: string[];
+    activeIdentityHashes: string[];
+    askedIdentityHashes: string[];
+    attempted: number;
+    confirmedAt: string;
+  }): Promise<void> {
+    const ended = new Set(input.endedIdentityHashes);
+    const active = [...new Set(input.activeIdentityHashes)].filter(
+      (identity) => !ended.has(identity),
+    );
+    await inWriteTransaction(this.db, async (tx) => {
+      await this.collections.markWantedDetailAsked(
+        [...new Set(input.askedIdentityHashes)],
+        input.confirmedAt,
+        tx,
+      );
+      await this.collections.touchWantedLastSeen(active, input.confirmedAt, tx);
+      await this.collections.markIdentitiesNotSeen("wanted", [...ended], tx);
+      await this.collections.recordWantedRecheckUse(
+        input.day,
+        input.attempted,
+        tx,
+      );
+    });
+  }
+
   private async openCompanyTierRun(
     request: CollectionRequest,
     policy: AnalysisPolicy,

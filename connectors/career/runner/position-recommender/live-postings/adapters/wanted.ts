@@ -41,6 +41,16 @@ function wantedRecruitment(
   return "unknown";
 }
 
+class WantedDetailRequestError extends Error {
+  readonly httpStatus: number;
+
+  constructor(pid: number, httpStatus: number) {
+    super(`wanted detail ${pid}: HTTP ${httpStatus}`);
+    this.name = "WantedDetailRequestError";
+    this.httpStatus = httpStatus;
+  }
+}
+
 async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
   const r = await fetchWithRetry(
     `https://www.wanted.co.kr/api/v4/jobs/${pid}`,
@@ -50,9 +60,70 @@ async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
       timeoutMs: 20_000,
     },
   );
-  if (!r.ok) throw new Error(`wanted detail ${pid}: HTTP ${r.status}`);
+  if (!r.ok) throw new WantedDetailRequestError(pid, r.status);
   const data = (await r.json()) as Record<string, unknown>;
   return (data.job as Record<string, unknown>) ?? {};
+}
+
+export type WantedRecheckVerdicts = {
+  active: number[];
+  ended: number[];
+  unknown: number[];
+  notFound: number[];
+  failed: number[];
+  unchecked: number[];
+};
+
+/**
+ * 저장된 공고의 상세를 다시 본다. 429 재시도와 다섯 번 연속 실패는 목록 수집과 같다.
+ * 404 는 마감이 아니고, 요청이 이어서 실패한 것도 아니라 뒤 공고를 계속 본다.
+ */
+export async function recheckWantedDetails(
+  pids: number[],
+): Promise<WantedRecheckVerdicts> {
+  const active: number[] = [];
+  const ended: number[] = [];
+  const unknown: number[] = [];
+  const notFound: number[] = [];
+  const failed: number[] = [];
+  let streak = 0;
+  for (let index = 0; index < pids.length; index++) {
+    const pid = pids[index]!;
+    try {
+      const detail = await wantedDetail(pid);
+      streak = 0;
+      if (Object.keys(detail).length === 0) {
+        unknown.push(pid);
+        continue;
+      }
+      const recruitment = wantedRecruitment(detail);
+      if (recruitment === "ended") ended.push(pid);
+      else if (recruitment === "active") active.push(pid);
+      else unknown.push(pid);
+    } catch (error) {
+      if (
+        error instanceof WantedDetailRequestError &&
+        error.httpStatus === 404
+      ) {
+        notFound.push(pid);
+        streak = 0;
+        continue;
+      }
+      failed.push(pid);
+      streak++;
+      if (streak >= WANTED_DETAIL_FAILURE_LIMIT) {
+        return {
+          active,
+          ended,
+          unknown,
+          notFound,
+          failed,
+          unchecked: pids.slice(index + 1),
+        };
+      }
+    }
+  }
+  return { active, ended, unknown, notFound, failed, unchecked: [] };
 }
 
 export function postingFromWantedDetail(
@@ -167,6 +238,8 @@ interface WantedCollection {
   uncheckedCount: number;
   /** 상세 상태가 close 인 공고 식별자. 저장 단계가 이 공고만 내린다. */
   endedIdentityHashes: string[];
+  /** 목록에서 읽은 공고 식별자. 직무를 건너뛰거나 상세를 멈추기 전에 본 것도 포함한다. */
+  listedIdentityHashes: string[];
   /** 목록의 마지막 쪽까지 읽었고, 상세도 중간에 멈추지 않았다. */
   listComplete: boolean;
   errors: string[];
@@ -355,6 +428,10 @@ async function fetchWanted(
   const read = await readWantedPages(jobGroupId, limit);
   const out: Posting[] = [];
   const errors = [...read.errors];
+  const listedIdentityHashes = read.items.flatMap((item) => {
+    const identity = wantedIdentity(item.id);
+    return identity ? [identity] : [];
+  });
   const endedIdentityHashes: string[] = [];
   let failedCount = read.failedCount;
   let skippedCount = 0;
@@ -443,6 +520,7 @@ async function fetchWanted(
     uncheckedCount,
     listComplete,
     endedIdentityHashes,
+    listedIdentityHashes,
     errors,
   };
 }
@@ -463,6 +541,7 @@ export const wantedAdapter: SourceAdapter = {
       uncheckedCount,
       listComplete,
       endedIdentityHashes,
+      listedIdentityHashes,
       errors,
     } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
@@ -483,6 +562,7 @@ export const wantedAdapter: SourceAdapter = {
         ...(endedIdentityHashes.length > 0 ? { endedIdentityHashes } : {}),
         message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}, complete=${listComplete}`,
       },
+      wantedListedIdentityHashes: listedIdentityHashes,
       errors,
     };
   },

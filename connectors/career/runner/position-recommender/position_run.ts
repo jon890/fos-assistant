@@ -25,9 +25,13 @@ import { companyTierUpdatesInputSchema } from "./company-tier-analysis/schema.ts
 import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
 import { checkExclusions } from "./check_exclusions.ts";
 import { createPositionStore } from "./position-store.ts";
-import { resolveCareerStoreRoot } from "../lib/career-store/database.ts";
+import {
+  openCareerStore,
+  resolveCareerStoreRoot,
+} from "../lib/career-store/database.ts";
 import { careerStoreFailureLine } from "../lib/career-store/errors.ts";
 import { formatSeoulIsoDate } from "../lib/date-format.ts";
+import { recheckStoredWanted } from "./wanted-recheck.ts";
 import {
   prepareCandidateContext,
   type CandidateContextInputs,
@@ -263,7 +267,7 @@ export const defaultOperations: PositionRunOperations = {
     return prepareCandidateContext(paths, resolveCareerStoreRoot(), inputs);
   },
   async collect(paths) {
-    return collectLivePostings({
+    const code = await collectLivePostings({
       jsonOut: paths.postingCandidates,
       source: "all",
       targetRoleOnly: true,
@@ -271,6 +275,11 @@ export const defaultOperations: PositionRunOperations = {
       includeTossArticles: false,
       maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
     });
+    await recheckStoredWanted({
+      poolPath: paths.postingCandidates,
+      db: openCareerStore(),
+    });
+    return code;
   },
   listAnalyzable(postings, candidateContextVersion) {
     return createPositionStore().listAnalyzableCandidateIds(

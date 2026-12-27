@@ -233,6 +233,102 @@ export class CollectionRepository {
     `;
   }
 
+  /** 상세가 active 로 확인된 공고의 확인 시각만 고친다. 제목과 본문은 그대로 둔다. */
+  async touchWantedLastSeen(
+    identityHashes: string[],
+    seenAt: string,
+    tx: DbClient,
+  ): Promise<void> {
+    if (identityHashes.length === 0) return;
+    const storedAt = at(seenAt);
+    await tx.executeRaw`
+      UPDATE positions SET last_seen_at = ${storedAt}
+      WHERE source_key = 'wanted' AND lifecycle = 'active'
+        AND identity_hash IN (${Sql.join(identityHashes)})
+    `;
+  }
+
+  /**
+   * 상세를 물어본 시각만 남긴다. 상태와 확인 시각은 그대로 둔다.
+   * 결과가 무엇이든 다음 차례는 이 시각이 늦은 공고가 뒤로 간다.
+   */
+  async markWantedDetailAsked(
+    identityHashes: string[],
+    askedAt: string,
+    tx: DbClient,
+  ): Promise<void> {
+    if (identityHashes.length === 0) return;
+    const storedAt = at(askedAt);
+    await tx.executeRaw`
+      UPDATE positions SET detail_asked_at = ${storedAt}
+      WHERE source_key = 'wanted'
+        AND identity_hash IN (${Sql.join(identityHashes)})
+    `;
+  }
+
+  /**
+   * 이번 목록에 없고, 아직 활성인 원티드 공고를 물어본 지 오래된 순으로 고른다.
+   * 한 번도 묻지 않은 공고가 앞이다. 식별자가 `wanted:` 와 숫자인 것만 고른다.
+   */
+  async listWantedRecheckIdentities(
+    excludedIdentityHashes: string[],
+    limit: number,
+    tx: DbClient,
+  ): Promise<string[]> {
+    if (limit <= 0) return [];
+    const excluded =
+      excludedIdentityHashes.length === 0
+        ? Sql.empty
+        : Sql.sql`AND identity_hash NOT IN (${Sql.join(excludedIdentityHashes)})`;
+    const rows = await tx.queryRaw<RawRow[]>`
+      SELECT identity_hash FROM positions
+      WHERE source_key = 'wanted' AND lifecycle = 'active'
+        AND identity_hash GLOB 'wanted:[0-9]*'
+        ${excluded}
+      ORDER BY detail_asked_at ASC, last_seen_at ASC, position_id ASC
+      LIMIT ${limit}
+    `;
+    return rows
+      .map((row) => String(row.identity_hash))
+      .filter((identity) => /^wanted:\d+$/.test(identity));
+  }
+
+  /** 서울 날짜 기준으로 오늘 남은 재확인 횟수다. 날짜가 바뀌면 다시 센다. */
+  async wantedRecheckRemaining(
+    day: string,
+    dailyLimit: number,
+    tx: DbClient,
+  ): Promise<number> {
+    const rows = await tx.queryRaw<RawRow[]>`
+      SELECT detail_recheck_day, detail_recheck_used FROM position_sources
+      WHERE source_key = 'wanted'
+    `;
+    const row = rows[0];
+    if (!row || String(row.detail_recheck_day ?? "") !== day) return dailyLimit;
+    return Math.max(0, dailyLimit - number(row.detail_recheck_used));
+  }
+
+  /** 오늘 재확인으로 실제로 부른 건수를 더한다. 확인하지 않은 나머지는 세지 않는다. */
+  async recordWantedRecheckUse(
+    day: string,
+    count: number,
+    tx: DbClient,
+  ): Promise<void> {
+    if (count <= 0) return;
+    await tx.executeRaw`
+      INSERT INTO position_sources
+        (source_key, enabled, detail_recheck_day, detail_recheck_used)
+      VALUES ('wanted', 1, ${day}, ${count})
+      ON CONFLICT(source_key) DO UPDATE SET
+        detail_recheck_used = CASE
+          WHEN position_sources.detail_recheck_day = ${day}
+            THEN position_sources.detail_recheck_used + ${count}
+          ELSE ${count}
+        END,
+        detail_recheck_day = ${day}
+    `;
+  }
+
   async upsertDiagnostics(
     collectionRunId: string,
     diagnostics: SourceDiagnostic[],

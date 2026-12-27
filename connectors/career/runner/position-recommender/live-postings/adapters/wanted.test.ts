@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { judgeCollectionHealth } from "../collection_health.ts";
 import type { AdapterCollectionResult } from "../types.ts";
-import { wantedAdapter } from "./wanted.ts";
+import { recheckWantedDetails, wantedAdapter } from "./wanted.ts";
 
 // 회사와 공고의 내용은 모두 지어냈다.
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
@@ -366,6 +366,11 @@ test("상세가 비거나 확인하지 못한 모집 상태는 실패로 세고,
   expect(result.errors?.join(" ")).not.toContain("jobs/2");
   expect(result.diagnostics.message).toContain("listed=3");
   expect(result.diagnostics.endedIdentityHashes).toEqual(["wanted:2"]);
+  expect(result.wantedListedIdentityHashes).toEqual([
+    "wanted:1",
+    "wanted:2",
+    "wanted:3",
+  ]);
 });
 
 test("상세에 모집 상태가 없으면 건너뛰지 않고 실패로 센다", async () => {
@@ -518,4 +523,36 @@ test("상세가 다섯 번 연속 실패하면 남은 공고는 부르지 않고
   expect(result.diagnostics.message).toContain("listed=8");
   expect(result.diagnostics.message).toContain("unchecked=2");
   expect(result.diagnostics.message).toContain("complete=false");
+  expect(result.wantedListedIdentityHashes).toEqual(
+    Array.from({ length: 8 }, (_, index) => `wanted:${index + 1}`),
+  );
+});
+
+test("저장된 공고의 404 는 마감이 아니고 연속 실패로 세지 않아 뒤 공고를 계속 본다", async () => {
+  const calls = installFetch(
+    () => ({ data: [], next: null }),
+    (id) => {
+      if (id >= 2 && id <= 6) return { status: 404 };
+      return detailBody("백엔드 개발자");
+    },
+  );
+
+  const verdicts = await recheckWantedDetails([1, 2, 3, 4, 5, 6, 7]);
+  expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
+    "https://www.wanted.co.kr/api/v4/jobs/1",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/3",
+    "https://www.wanted.co.kr/api/v4/jobs/4",
+    "https://www.wanted.co.kr/api/v4/jobs/5",
+    "https://www.wanted.co.kr/api/v4/jobs/6",
+    "https://www.wanted.co.kr/api/v4/jobs/7",
+  ]);
+  expect(verdicts).toEqual({
+    active: [1, 7],
+    ended: [],
+    unknown: [],
+    notFound: [2, 3, 4, 5, 6],
+    failed: [],
+    unchecked: [],
+  });
 });
