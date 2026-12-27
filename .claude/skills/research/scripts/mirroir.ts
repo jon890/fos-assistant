@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링 화면의 글자를 읽고 녹화한다. research-pickle 스킬의 1단계가 긴 화면을 글자로 모을 때 쓴다.
+// mirroir-mcp 를 stdio MCP 로 띄워 iPhone 미러링 화면의 글자를 읽고 녹화한다. research 스킬의 1단계가 긴 화면을 글자로 모을 때 쓴다.
 //
-// 사용법: node .claude/skills/research-pickle/scripts/mirroir.ts <명령> [인자] [--app <이름>]
+// 사용법: node .claude/skills/research/scripts/mirroir.ts <명령> [인자] [--app <이름>]
 //   call <도구> <JSON 인자> [<도구> <JSON 인자> ...]
 //       mirroir-mcp 도구를 한 프로세스 안에서 차례로 부르고 글자 응답을 보인다. 이미지는 [image] 로만 표시한다
 //   text <최대 화면 수> (--swipe <x>,<시작 y>,<끝 y> | --scroll <x>,<y>,<dy>) --area <위 y>,<아래 y>
@@ -104,7 +104,7 @@ class Mirroir {
   }
 
   async start(): Promise<void> {
-    await this.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "research-pickle", version: "0" } });
+    await this.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "research", version: "0" } });
     this.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
   }
 
