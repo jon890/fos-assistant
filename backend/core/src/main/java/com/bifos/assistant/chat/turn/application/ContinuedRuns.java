@@ -152,7 +152,7 @@ public class ContinuedRuns {
 
     /**
      * 사용자가 그 시각 뒤 마지막으로 쓴 글이, 그 시각 뒤에 시작한 답을 멈추려 했지만 답이 먼저 끝난 중지 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
-     * 모른다. 그 시각에 이미 돌던 다른 답의 중지는 아니다.
+     * 모른다. 그 시각에 이미 돌던 답이나, 맡긴 결과를 전하는 답처럼 사용자가 직접 쓴 글에 답하지 않은 실행의 중지는 아니다.
      */
     @Transactional(readOnly = true)
     public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
@@ -161,7 +161,8 @@ public class ContinuedRuns {
             return false;
         }
         return Optional.ofNullable(said.getLast().steerExecutionId()).flatMap(executions::findById)
-            .filter(run -> !run.startedAt().isBefore(since)).isPresent();
+            .filter(run -> !run.startedAt().isBefore(since) && run.questionMessageId() != null)
+            .flatMap(run -> messages.findById(run.questionMessageId())).filter(question -> !question.typed().isEmpty()).isPresent();
     }
 
 
