@@ -12,7 +12,12 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/domain/UnattendedInstructions.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/application/service/McpTaskTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/",
+        "backend/core/src/main/resources/mcp/tools/task_create.md",
+        "backend/core/src/main/resources/mcp/tools/task_create_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_update.md",
+        "backend/core/src/main/resources/mcp/tools/task_update_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_write_rules.md",
         "instructions/tool-call.md",
         "instructions/changes/tool-call/",
         "instructions/approval-card.md",

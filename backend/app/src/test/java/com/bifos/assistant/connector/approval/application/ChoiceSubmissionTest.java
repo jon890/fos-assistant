@@ -206,14 +206,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PlatformTransactionManager transactionManager;
     @Autowired
     ExecutionEventRepository events;
-    private Long subtaskId;
+    Long subtaskId;
     @Autowired
     AgentExecutionRepository executionRows;
     @Autowired
     ExecutionOutputs outputs;
-    private AgentExecution caller;
+    AgentExecution caller;
     private UUID id;
-    private final AtomicInteger clicks = new AtomicInteger();
+    final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     private String refusal;
     private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
@@ -258,7 +258,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private PaymentFlow flow() {
+    PaymentFlow flow() {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         return codec.open(root).orElseThrow();
     }
@@ -947,9 +947,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증이 만료돼 다시 준비하던 실행이 새로 켠 브라우저의 화면을 맡은 뒤 질문을 띄우고 끝난다. 앞 화면에서 띄운 인증 카드는 열려 있다. */
-    private void askedWhileReopening() {
+    void askedWhileReopening() {
         choose(0);
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        clock.advance(Duration.ofSeconds(1));
         empty(expired());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(handoff().handoff().closedAt()).as("앞 화면의 인증 카드").isNull();
@@ -1135,14 +1136,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void approvedOnTab() {
+    void approvedOnTab() {
         choose(0);
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
         clock.advance(Duration.ofMinutes(1));
     }
 
 
-    private boolean pay() {
+    boolean pay() {
         return click(order("컵", 0, 18900, false), false);
     }
 
@@ -1441,7 +1442,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증 카드가 남은 탭과 겹치지 않게 다른 탭을 일반 카드로 넘겼다가 돌려받는다. */
-    private void otherScreenReturned() {
+    void otherScreenReturned() {
         screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
         var card = actions.findAll().stream().filter(row -> row.handoff() != null && "other".equals(row.handoff().tab())).findFirst().orElseThrow();
         clock.advance(Duration.ofMinutes(1));
@@ -1496,7 +1497,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증이 만료돼 같은 승인으로 다시 준비하던 일이 로그인 카드를 띄우고, 사람이 그 카드의 화면을 열었다 닫는다. 카드는 열려 있다. */
-    private ConnectorAction loginCardViewedWhileReopening() {
+    ConnectorAction loginCardViewedWhileReopening() {
         approvedOnTab();
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         empty(expired());
@@ -1513,7 +1514,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 로그인 카드의 다 했어요다. */
-    private void loginCardDone(ConnectorAction card) {
+    void loginCardDone(ConnectorAction card) {
         assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
         clock.advance(Duration.ofMinutes(1));
         assertThat(pay()).as("내역을 새로 읽기 전").isFalse();
@@ -1804,7 +1805,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 주문 내역만 읽어 보고한다. */
-    private String checked(boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
+    String checked(boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
         return report(checkId(), ordersReadable, lines);
     }
 
@@ -1836,7 +1837,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 결제로 표시하지 않은 화면을 일반 카드로 넘겼다가 1분 뒤 돌려받는다. */
-    private void plainReturned(HandoffNeed need) {
+    void plainReturned(HandoffNeed need) {
         plainReturned(caller, need);
     }
 
@@ -2841,14 +2842,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private ConnectorAction handoff() {
+    ConnectorAction handoff() {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         return actions.findByPaymentRootIdOrderByIdAsc(root.id()).getLast();
     }
 
 
     /** 그 카드의 원격 화면을 연다. 이미 열려 있으면 바꿔 연다. */
-    private void openScreen(UUID card) {
+    void openScreen(UUID card) {
         if (cardScreen == null) {
             cardScreen = CardScreen.open(browserScreens, user.id(), card);
         } else {
@@ -3687,13 +3688,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private long unknownNotices() {
+    long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
             .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 
-    private long notPaidAgainNotices() {
+    long notPaidAgainNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
             .filter(text -> text.endsWith("다시 결제하지 않고 끝냈어요. 주문 내역에는 이 주문이 없었어요.")).count();
     }
@@ -3843,15 +3844,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest(name = "일을 그만둠={0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("비서의 질문이 남아 있어도 일을 그만뒀거나 선택의 기한이 지났으면 기다리지 않고 10분 제한이 닫는다")
-    void closesReopeningWhenQuestionCannotContinue(boolean stopped) {
+    @Test
+    @DisplayName("비서의 질문이 남아 있어도 선택의 기한이 지났으면 기다리지 않고 닫고, 주문이 없었다고 알린다")
+    void closesReopeningWhenQuestionCannotContinue() {
         askedWhileReopening();
-        if (stopped) {
-            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
-        }
-        clock.advance(Duration.ofMinutes(stopped ? 12 : 31));
+        clock.advance(Duration.ofMinutes(31));
 
         limits.closeOverdue(clock.instant());
 
@@ -3862,7 +3859,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("오른 금액을 받은 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫는다")
+    @DisplayName("오른 금액을 받은 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫고, 결제가 됐는지 확인하지 못했다고 알린다")
     void closesReopeningAfterAcceptedPriceTimesOut() {
         waitForRaisedPrice();
         clock.advance(Duration.ofMinutes(15));
@@ -3878,6 +3875,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
+        assertThat(unknownNotices()).as("오르기 전 금액으로 읽은 내역은 버렸다").isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
     }
 
 
@@ -4012,7 +4011,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private Long conversationId() {
+    Long conversationId() {
         return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
     }
 

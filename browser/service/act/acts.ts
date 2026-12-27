@@ -14,6 +14,7 @@ import {
 } from "../page/frames.ts";
 import { readableAddress } from "../page/page-address.ts";
 import { elementSelector, pageExpression } from "../page/page-read.ts";
+import { STREAM } from "../server/protocol.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
 import {
   locate,
@@ -31,6 +32,35 @@ import {
 } from "./targets.ts";
 
 export { readableAddress };
+
+/** 사이트가 띄운 창 하나에 답하는 단계다. 다른 단계와 섞지 않는다. */
+export interface DialogStep {
+  /** 답할 창의 번호다. 읽기와 조작의 결과가 준다. */
+  dialog: number;
+  accept: boolean;
+  /** prompt 에 넣을 글이다. */
+  text?: string;
+}
+
+/** 창에 답하는 단계 하나만 든 요청이면 그 단계다. 섞였거나 모양이 다르면 null 이고, parseAct 도 이 단계를 받지 않는다. */
+export function parseDialogStep(steps: unknown): DialogStep | null {
+  if (!Array.isArray(steps) || steps.length !== 1) return null;
+  const { action, dialog, accept, text, ...rest } = steps[0] ?? {};
+  if (
+    action !== "dialog" ||
+    !Number.isSafeInteger(dialog) ||
+    dialog < 1 ||
+    typeof accept !== "boolean" ||
+    Object.keys(rest).length
+  )
+    return null;
+  if (
+    text !== undefined &&
+    (typeof text !== "string" || !accept || text.length > STREAM.textChars)
+  )
+    return null;
+  return { dialog, accept, text };
+}
 
 /** 요소 하나를 다루는 기다림 상한이다. 옮기기 전 CDP 명령의 상한과 같다. */
 export const STEP_TIMEOUT_MS = 10_000;

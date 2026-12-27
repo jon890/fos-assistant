@@ -83,6 +83,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
+    /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
+    private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
 
 
     /**
@@ -279,6 +281,8 @@ public class BrowserPurchaseGrant {
 
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
+        guardedTabs.remove(screen.tabId());
+        guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
@@ -286,6 +290,20 @@ public class BrowserPurchaseGrant {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
+        }
+    }
+
+
+    /** 결제나 인증 화면으로 읽은 탭을 기억한다. 모델에 보여 주지 않고 조작 앞뒤에만 읽은 화면도 부른다. 다른 화면으로 바뀐 것은 모델에 보여 줄 때 지운다. */
+    public synchronized void guard(McpCaller caller, ScreenRead screen) {
+        PageRead read = screen.read();
+        if (screen.tabId() == null || !read.paymentScreen() && !read.authenticationRequired()) {
+            return;
+        }
+        guardedTabs.remove(screen.tabId());
+        guardedTabs.put(screen.tabId(), caller.user().id());
+        if (guardedTabs.size() > 1024) {
+            guardedTabs.remove(guardedTabs.keySet().iterator().next());
         }
     }
 
@@ -915,6 +933,20 @@ public class BrowserPurchaseGrant {
         return restrictFreeClick(caller, tabId, url)
             || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId())
             || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.browserKey()).orElse(null));
+    }
+
+
+    /**
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
+     * 판단하지 않는다.
+     */
+    public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
+        synchronized (this) {
+            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+                return true;
+            }
+        }
+        return purchaseRelated(caller, tabId, url);
     }
 
 
