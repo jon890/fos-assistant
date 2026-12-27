@@ -82,7 +82,7 @@ flowchart TD
 - 관련 있다고 판정한 항목만 점수 순으로 내고, 점수가 같으면 번호 오름차순이다. 앞에서 200번째까지만 읽는다. 관련 있는 항목이 없으면 빈 결과이고 성공이다.
 - 결과는 `{items: [{id, title, revision, updatedAt, kinds}], nextCursor}`다. `kinds` 는 그 문서의 종류 key 배열이고 없으면 빈 배열이다. 다음 페이지가 없으면 `nextCursor`는 null이다. 점수와 총건수, 본문, 소유자, 비밀값, 출처 원문의 식별자를 내지 않는다.
 - 후보는 권한 조건을 건 질의 하나로 엔티티를 읽어 앱에서 푼다. 푼 제목과 본문을 점수에 넘긴다. 전체 count 를 읽지 않는다. 검색에만 독립된 읽기 전용 트랜잭션과 2초 제한을 적용한다. 지연·SQL 실패는 호출 실패로 전파되며 HTTP 경계는 내부 원문 없이 500으로 답한다. 빈 검색 결과와 구별된다. 질문 임베딩은 이 트랜잭션 밖에서 먼저 하고, 지연 예산 안에 오지 않거나 실패하면 호출 실패가 아니라 키워드 점수만 쓴다.
-- 서명한 호출의 origin 실행에서 사용자와 에이전트를 정한다. 매 호출마다 요청자가 읽을 수 있는 collection 을 다시 읽고, DB 질의에 사용자·그룹 범위, `ACCEPTED`, `SEARCH`, `SOURCE` 제외, collection 조건을 먼저 건다. 인자나 커서가 권한을 정하지 못한다.
+- 서명한 호출의 origin 실행에서 사용자와 에이전트를 정한다. 매 호출마다 요청자가 읽을 수 있는 collection 을 다시 읽고, DB 질의에 요청한 사용자의 범위, `ACCEPTED`, `SEARCH`, `SOURCE` 제외, collection 조건을 먼저 건다. 인자나 커서가 권한을 정하지 못한다.
 - 커리어 종류가 붙은 문서면 `memory_read` 가 본문 뒤에 지금 종류를 한 줄로 준다. 까닭은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류를 붙이는 도구" 가 갖는다.
 - 검색 후 `memory_read(id)`는 현재 권한을 다시 검사한다. 그 사이 삭제·거절·권한 철회가 있으면 기존의 읽을 수 없다는 응답을 준다. 검색은 본문을 내지 않았으므로 「참고한 기억」에 본문을 읽은 것으로 기록하지 않는다. 본문을 낸 기존 `MEMORY_READ` 기록은 유지한다.
 - 검색 결과와 제목은 `<external-data>`로 감싼다. 일반 이름과 MCP 접두사가 붙은 이름 모두 시작·완료·실패 사건의 detail과 text를 가린다. 로그에는 실행 번호와 결과 개수, 고른 규칙 이름만 남긴다. 도구 설명이 검색 호출 방법을 안내한다.
@@ -614,7 +614,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 
 Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contract/runs-api.md`](../../../../hermes/docs/contract/runs-api.md)).
 
-**Memory 항목의 글은 바꾸지 않는다.** 머리말이 이미 출처를 말하고, 색인의 `[번호]` 가 `memory_read` 의 입력이자 참조다. 그래서 Memory 를 묶음으로 옮겨도 충돌 표시가 붙는 경우를 빼면 `instructions_hash` 가 바뀌지 않는다.
+**Memory 항목의 글은 바꾸지 않는다.** 머리말이 이미 출처를 말하고, 색인의 `[번호]` 가 `memory_read` 의 입력이자 참조다. 그래서 Memory 를 묶음으로 옮겨도 `instructions_hash` 가 바뀌지 않는다.
 **결과 항목에는 출처 머리줄을 붙인다.** 자동 turn 과 사용자가 다시 전달하는 turn(`ChatService.retryDelivery`)이 같은 형식을 쓰고, 머리줄의 칸과 안내는 `ResultHeader` 가 갖는다. 도구의 원래 이름과 승인 줄의 공개 식별자는 싣지 않는다.
 결과를 전하는 지시 끝에 붙이는 글은 `TurnIntent.RESULT_HANDLING_RULES` 가 갖는다. 출처가 다른 내용이 어긋나면 하나를 고르지 않고 두 출처와 시각을 함께 말하게 한다. 어느 쪽을 믿는지의 차례는 `ContextTrust` 의 값 순서이고 그 결정은 ADR-071 이 갖는다.
 
