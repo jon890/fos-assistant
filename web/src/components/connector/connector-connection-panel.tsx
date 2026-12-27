@@ -263,11 +263,16 @@ export function ConnectorConnectionPanel({
       if (fresh.ok) {
         setLoaded({ kind: "ready", connector, connection: fresh.data });
       }
+      // 단추로만 연결했으면 넣은 값이 없어 값을 다시 보라고 하지 않는다.
+      if (
+        buttonOnly &&
+        (result.code === "CONNECTOR_NOT_CONNECTED" ||
+          result.code === "CONNECTOR_CREDENTIAL_REJECTED")
+      )
+        return setError("다시 연결해 주세요.");
       return setError(
         result.code === "CONNECTOR_NOT_CONNECTED"
-          ? buttonOnly
-            ? "다시 연결해 주세요."
-            : "값을 다시 입력해 연결해 주세요."
+          ? "값을 다시 입력해 연결해 주세요."
           : result,
       );
     }

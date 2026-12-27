@@ -250,6 +250,7 @@ test("입력 칸이 없는 플러그인은 단추만 보이고 빈 값으로 연
 });
 
 test("입력 칸이 없는 플러그인의 연결이 끊기면 다시 연결 단추만 보이고 빈 값으로 시작한다", async (t) => {
+  let code = "CONNECTOR_NOT_CONNECTED";
   const { asked, screen } = await openButtonOnly(
     t,
     {
@@ -264,16 +265,15 @@ test("입력 칸이 없는 플러그인의 연결이 끊기면 다시 연결 단
           ? undefined
           : path.endsWith("/oauth/start")
             ? REJECT_START()
-            : Response.json(
-                { code: "CONNECTOR_NOT_CONNECTED" },
-                { status: 409 },
-              ),
+            : Response.json({ code }, { status: 409 }),
     },
   );
   noManualEntry(screen);
   assert.match(screen.text, /Google 연결이 끊겼어요\. 다시 연결해 주세요\./);
-  await screen.click("연결 다시 확인");
-  assert.doesNotMatch(screen.text, /값을 다시 입력해/);
+  for (code of ["CONNECTOR_NOT_CONNECTED", "CONNECTOR_CREDENTIAL_REJECTED"]) {
+    await screen.click("연결 다시 확인");
+    assert.equal(screen.role("alert")[0]!.text, "다시 연결해 주세요.", code);
+  }
   await screen.click("Google 으로 다시 연결");
   assert.deepEqual(asked.at(-1)?.body, { values: {} });
 });
