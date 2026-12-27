@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration;
 
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.CATEGORY;
+import static com.bifos.assistant.testsupport.PersonalAccountChoice.PERSONAL_PROVIDER;
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.SHARED_PROVIDER;
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;

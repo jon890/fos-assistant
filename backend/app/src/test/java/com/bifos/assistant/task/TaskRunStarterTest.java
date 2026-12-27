@@ -315,7 +315,7 @@ class TaskRunStarterTest {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         Agent career = agents.save(Agent.of(
             "career-" + UUID.randomUUID().toString().substring(0, 8), "한도 커리어", "career-profile-" + UUID.randomUUID(),
-            "http://agent-runtime.test/p/career", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE,
+            "http://agent-runtime.test/p/career", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
             fixture.owner().id()));
         doReturn(new SkillList(List.of(new SkillListItem("position-recommender", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skillService).commandList(argThat(agent -> agent != null && career.code().equals(agent.code())));
