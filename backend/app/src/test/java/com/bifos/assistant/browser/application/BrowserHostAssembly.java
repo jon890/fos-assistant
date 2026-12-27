@@ -5,6 +5,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -155,12 +156,12 @@ public final class BrowserHostAssembly {
 
     /** 차례가 끝난 뒤 창을 정리한다. 차례 기록을 거치지 않고 부르려고 패키지 밖에서 연다. */
     void trimWindows(Long userId) {
-        ReflectionTestUtils.invokeMethod(lifecycle, "trim", userId, true);
+        ReflectionTestUtils.invokeMethod(lifecycle, "trim", new BrowserSeat(userId, 1), true);
     }
 
 
     /** 일하는 동안 딸린 창을 상한에 맞춘다. */
     void enforceWindowLimit(Long userId) {
-        ReflectionTestUtils.invokeMethod(lifecycle, "enforceLimit", userId);
+        ReflectionTestUtils.invokeMethod(lifecycle, "enforceLimit", new BrowserSeat(userId, 1));
     }
 }
