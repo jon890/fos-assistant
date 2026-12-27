@@ -20,8 +20,10 @@ import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.task.application.TaskRunRecovery;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.Order;
 
 /** 기동과 따로 평가 DB 에 붙는 것을 본다. */
 class EvalStartupTest {
@@ -42,7 +44,17 @@ class EvalStartupTest {
 
         verifyNoInteractions(background);
         assertThat(database.open()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("앞 확인이 남긴 예약 작업은 평가 DB 없이도, 발화기를 여는 기동 정리보다 먼저 치운다")
+    void archivesLeftTasksBeforeTasksFire() throws NoSuchMethodException {
+        startup(EvalTestDatabase.at("")).archiveLeftTasks();
+
         verify(deployCheckCleaner).archiveLeftTasks();
+        assertThat(EvalStartup.class.getMethod("archiveLeftTasks").getAnnotation(Order.class).value())
+            .isLessThan(TaskRunRecovery.class.getMethod("onReady").getAnnotation(Order.class).value());
     }
 
 

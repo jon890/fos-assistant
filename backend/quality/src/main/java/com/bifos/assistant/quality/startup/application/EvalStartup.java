@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -42,13 +43,20 @@ public class EvalStartup {
     private volatile boolean reported;
 
 
+    /** 앞 서버의 확인이 남긴 예약 작업을 치운다. 발화기는 {@code TaskRunRecovery} 가 끝나면 열리므로 그보다 먼저 돈다. */
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(0)
+    public void archiveLeftTasks() {
+        deployCheckCleaner.archiveLeftTasks();
+    }
+
+
     @EventListener(ApplicationReadyEvent.class)
     void afterStart() {
         if (!database.configured()) {
             log.warn("평가 DB 주소가 없어 평가를 받지 않는다. 비서의 다른 기능은 그대로 돈다");
         }
         legacy.serverStarted();
-        deployCheckCleaner.archiveLeftTasks();
         connectInBackground();
     }
 
