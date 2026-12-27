@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,12 @@ class EvalDefinitionDeployTest {
     @BeforeEach
     void seed() throws IOException {
         deploy(question("a", 1, "처음"), question("b", 1, "둘째"));
+    }
+
+
+    @AfterEach
+    void close() {
+        database.destroy();
     }
 
 
@@ -146,6 +153,45 @@ class EvalDefinitionDeployTest {
         assertThat(text("b")).isEqualTo("둘째");
         assertThat(stored("b").appliedRev()).isEqualTo(1);
         assertThat(output).contains("모르는판정").contains("broken.json");
+    }
+
+
+    @Test
+    @DisplayName("rev 가 틀렸거나 id 가 없거나 겹친 문항만 빼고 같은 파일의 나머지를 반영한다")
+    void skipsOnlyUnreadableQuestions(CapturedOutput output) throws IOException {
+        deploy(question("a", 0, "틀린 번호"), question("b", 2, "고침"), question("b", 3, "겹침"), question("", 1, "이름 없음"), question("c", 1, "새 문항"));
+
+        assertThat(text("a")).isEqualTo("처음");
+        assertThat(text("b")).isEqualTo("고침");
+        assertThat(text("c")).isEqualTo("새 문항");
+        assertThat(output).contains("a rev must be a positive integer").contains("duplicate question id b").contains("a question has no id");
+    }
+
+
+    @Test
+    @DisplayName("판매처마다 펼친 뒤에 id 가 겹치는 문항은 반영하지 않고, 겹친 글이 DB 에 있으면 뒤의 것만 건너뛴다")
+    void rejectsDuplicatesAfterExpanding(CapturedOutput output) throws IOException {
+        String template = storeQuestion("order-{store}", 1, "{store}");
+        String single = storeQuestion("order-coupang", 1, "coupang");
+        deploy(question("a", 1, "처음"), question("b", 1, "둘째"), template, single);
+
+        assertThat(runnable()).extracting(EvalQuestion::id).containsExactly("a", "b");
+        assertThat(output).contains("duplicate question id after expanding order-{store}").contains("duplicate question id after expanding order-coupang");
+
+        deploy(question("a", 1, "처음"), question("b", 1, "둘째"), template);
+        deploy(question("a", 1, "처음"), question("b", 1, "둘째"), single);
+        assertThat(runnable()).extracting(EvalQuestion::id).contains("a", "b", "order-coupang").doesNotHaveDuplicates();
+
+        deploy(question("a", 1, "처음"), question("b", 1, "둘째"), template.replace("\"rev\":1", "\"rev\":2,\"resting\":true"), single);
+        assertThat(runnable()).extracting(EvalQuestion::id).containsExactly("a", "b", "order-coupang");
+    }
+
+
+    private static String storeQuestion(String id, int rev, String store) {
+        return """
+            {"id":"%s","rev":%d,"tag":"주문","turns":[{"text":"담아 줘"}],"setup":{"syntheticStore":"%s"},
+             "expect":{"syntheticOrder":{"product":"시험 상품","option":"기본","quantity":1,"stage":"handoff"},"sectionsRead":["playbook:%s#browser-order"]}}
+            """.formatted(id, rev, store, store.equals("{store}") ? "{site}" : store);
     }
 
 

@@ -26,10 +26,12 @@ import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import java.time.Year;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
@@ -81,7 +83,8 @@ public class EvalBundles {
 
 
     public Optional<EvalBundle> find(String id) {
-        return bundles(store.findRunnable(id)).stream().findFirst();
+        // MySQL 은 대소문자를 가리지 않고 찾는다
+        return bundles(store.findRunnable(id)).stream().filter(bundle -> bundle.id().equals(id)).findFirst();
     }
 
 
@@ -100,7 +103,11 @@ public class EvalBundles {
                     headers.put(each.bundle(), readBundle(each.bundle(), each.body()));
                 } else if (headers.containsKey(each.bundle())) {
                     Map<String, EvalQuestion> byId = questions.computeIfAbsent(each.bundle(), id -> new LinkedHashMap<>());
-                    readQuestion(headers.get(each.bundle()), each.body(), each.version()).forEach(question -> byId.putIfAbsent(question.id(), question));
+                    List<EvalQuestion> read = readQuestion(headers.get(each.bundle()), each.body(), each.version());
+                    if (read.stream().anyMatch(question -> byId.containsKey(question.id()))) {
+                        throw invalid(each.bundle() + ".json", "duplicate question id after expanding " + each.question());
+                    }
+                    read.forEach(question -> byId.put(question.id(), question));
                 }
             } catch (IllegalStateException ex) {
                 log.warn("이 서버가 읽지 못하는 평가 문항을 건너뛴다 bundle={} question={} reason={}", each.bundle(), each.question(), ex.getMessage());
@@ -144,6 +151,15 @@ public class EvalBundles {
             validate(name, bundle.pass(), body.flag("local"), question);
             return question.withDefinitionVersion(version);
         }).toList();
+    }
+
+
+    /** {@code {store}} 를 펼친 뒤에 둘 이상의 글이 함께 쓰는 문항 id 다. 쉬는 글은 돌지 않으므로 세지 않는다. */
+    public static Set<String> duplicateIds(List<DefinitionBody> bodies) {
+        Set<String> seen = new HashSet<>();
+        return bodies.stream().map(DefinitionBody::node).filter(node -> !node.path("resting").asBoolean(false))
+            .flatMap(node -> expandStores(node).stream()).map(node -> node.path("id").asString("")).filter(id -> !seen.add(id))
+            .collect(Collectors.toSet());
     }
 
 
@@ -423,7 +439,7 @@ public class EvalBundles {
     }
 
 
-    /** 준비의 단계와 칸 키는 프로필 칸 키이고, 칸 값은 화면 API 와 같은 검사를 지난다. 틀린 준비는 문항이 돌 때가 아니라 기동 때 막는다. */
+    /** 준비의 단계와 칸 키는 프로필 칸 키이고, 칸 값은 화면 API 와 같은 검사를 지난다. 틀린 준비는 문항이 돌 때가 아니라 문항을 반영하고 읽을 때 막는다. */
     private static void profileSetup(String name, String questionId, EvalProfileSetup setup) {
         for (String key : setup.skipped()) {
             if (!OnboardingSteps.STEPS.contains(key)) {

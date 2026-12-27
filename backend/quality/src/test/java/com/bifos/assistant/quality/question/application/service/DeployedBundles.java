@@ -10,6 +10,7 @@ import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import java.time.Clock;
+import java.util.Set;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 
@@ -40,6 +41,13 @@ public record DeployedBundles(EvalDefinitionStore store, EvalBundles bundles) {
         BundleFiles files = new BundleFiles(new DefaultResourceLoader(), location);
         for (Resource resource : files.list()) {
             BundleFile file = files.read(resource);
+            if (!file.problems().isEmpty()) {
+                throw new IllegalStateException(String.join("\n", file.problems()));
+            }
+            Set<String> duplicates = EvalBundles.duplicateIds(file.questions().stream().map(BundleFile.Entry::body).toList());
+            if (!duplicates.isEmpty()) {
+                throw new IllegalStateException(file.key() + ".json: duplicate question id " + duplicates);
+            }
             EvalBundle bundle = deployed.bundles.readBundle(file.key(), file.bundle().body());
             file.questions().forEach(question -> deployed.bundles.readQuestion(bundle, question.body(), null));
         }

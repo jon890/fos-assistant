@@ -27,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +104,9 @@ class EvalDbMysqlTest {
 
         deploy.apply();
         assertThat(definitions.findAll()).isEqualTo(before);
+        String bundle = bundles.all().getFirst().id();
+        assertThat(bundles.find(bundle)).isPresent();
+        assertThat(bundles.find(bundle.toUpperCase(Locale.ROOT))).as("MySQL 이 대소문자를 가리지 않아도 같은 묶음을 두 이름으로 고르지 않는다").isEmpty();
 
         EvalDefinition first = before.getFirst();
         BundleFile.Entry held = new BundleFile.Entry(first.question(), first.appliedRev() + 1, DefinitionBody.read("{\"b\":1.0,\"a\":[0.10]}"));

@@ -107,7 +107,7 @@ public class EvalQuestionHistory {
         if (text == null && results.isEmpty()) {
             throw new ApiException(ErrorCode.QUALITY_EVAL_NOT_FOUND, "no such eval question");
         }
-        return new EvalQuestionDetail(bundleId, bundle.map(EvalBundle::title).orElse(bundleId), questionId, text, results);
+        return new EvalQuestionDetail(bundleId, bundles.titles().getOrDefault(bundleId, bundleId), questionId, text, results);
     }
 
 

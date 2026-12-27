@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.question.application.service;
 
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -11,6 +12,7 @@ import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -65,19 +67,30 @@ public class EvalDefinitionDeploy {
             // 통과 기준을 몰라 문항도 검사할 수 없다
             return;
         }
+        file.problems().forEach(EvalDefinitionDeploy::rejected);
+        Set<String> duplicates = EvalBundles.duplicateIds(file.questions().stream().map(BundleFile.Entry::body).toList());
         Map<String, EvalDefinition> before = stored.stream().collect(Collectors.toMap(EvalDefinition::question, Function.identity()));
         boolean applied = apply(file.key(), file.bundle(), 0, before.get(""), added);
         for (int index = 0; index < file.questions().size(); index++) {
             BundleFile.Entry entry = file.questions().get(index);
             EvalDefinition definition = before.get(entry.question());
             boolean fresh = definition == null || entry.rev() > definition.appliedRev();
-            if (!fresh || valid(() -> bundles.readQuestion(bundle.get(), entry.body(), null)).isPresent()) {
+            if (!fresh || valid(() -> check(bundle.get(), entry, duplicates)).isPresent()) {
                 applied |= apply(file.key(), entry, index, definition, added);
             }
         }
         if (applied) {
             order(file);
         }
+    }
+
+
+    private List<EvalQuestion> check(EvalBundle bundle, BundleFile.Entry entry, Set<String> duplicates) {
+        List<EvalQuestion> read = bundles.readQuestion(bundle, entry.body(), null);
+        if (!entry.body().flag("resting") && read.stream().anyMatch(question -> duplicates.contains(question.id()))) {
+            throw new IllegalStateException("invalid eval bundle " + bundle.id() + ".json: duplicate question id after expanding " + entry.question());
+        }
+        return read;
     }
 
 
@@ -138,8 +151,13 @@ public class EvalDefinitionDeploy {
         try {
             return Optional.of(check.get());
         } catch (IllegalStateException ex) {
-            log.warn("배포한 평가 문항이 검사에 걸려 반영하지 않는다 reason={}", ex.getMessage());
+            rejected(ex.getMessage());
             return Optional.empty();
         }
+    }
+
+
+    private static void rejected(String reason) {
+        log.warn("배포한 평가 문항이 검사에 걸려 반영하지 않는다 reason={}", reason);
     }
 }
