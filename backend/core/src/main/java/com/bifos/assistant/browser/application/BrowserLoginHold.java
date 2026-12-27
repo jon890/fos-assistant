@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.google.common.collect.MapMaker;
 import com.google.common.util.concurrent.Striped;
@@ -29,6 +30,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>로그인 탭은 {@link #guard} 로 지킨다. 지키는 탭은 에이전트 도구의 목록, 읽기, 사진, 조작과 중계의 닫기에서 빠진다. 에이전트가 쥔 탭과 달리
  * 사람이 원격 화면으로 그 탭에 입력할 수 있다.
+ *
+ * <p>잡는 쪽은 어느 일의 브라우저인지({@link BrowserKey}) 넘긴다. 한 사람의 브라우저가 아직 하나라 안에서는 사용자마다 잠근다. 일마다 잠그면 두 일이 같은 화면을 함께
+ * 건드린다. 자리를 일마다 배정하는 PR 이 이 열쇠를 일로 바꾼다(docs/features/browser/browser-per-subtask/design.md 의 PR 나눔).
  */
 @Slf4j
 @Component
@@ -56,13 +60,14 @@ public class BrowserLoginHold {
 
 
     /** 잠금을 잡고 그 브라우저의 중계 연결을 모두 닫는다. 돌려받은 핸들을 닫으면 놓는다. */
-    public BrowserUsageHandle hold(Long userId, Long browserId) {
-        return hold(userId, browserId, site -> true);
+    public BrowserUsageHandle hold(BrowserKey browserKey, Long browserId) {
+        return hold(browserKey, browserId, site -> true);
     }
 
 
     /** 로그인 탭을 여는 동안 사이트를 확인하기 전에는 모든 사이트를 지킨다. */
-    public BrowserUsageHandle hold(Long userId, Long browserId, Predicate<String> protects) {
+    public BrowserUsageHandle hold(BrowserKey browserKey, Long browserId, Predicate<String> protects) {
+        Long userId = browserKey.userId();
         var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
         Lock lock = screen.writeLock();
         lock.lock();
@@ -76,7 +81,8 @@ public class BrowserLoginHold {
 
 
     /** 화면 작업 동안 같은 사용자의 로그인 시작만 기다리게 한다. 사람의 가져오기는 계속 가능하다. */
-    public <T> T withScreen(Long userId, Supplier<T> action) {
+    public <T> T withScreen(BrowserKey browserKey, Supplier<T> action) {
+        Long userId = browserKey.userId();
         var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
         Lock lock = screen.readLock();
         lock.lock();
@@ -144,6 +150,12 @@ public class BrowserLoginHold {
     public static final Duration SETTLE = Duration.ofSeconds(20);
 
 
+    /** 그 일의 브라우저로 본 {@link #awaitReleased(Long, Duration)} 다. */
+    public boolean awaitReleased(BrowserKey browserKey, Duration max) {
+        return awaitReleased(browserKey.userId(), max);
+    }
+
+
     /**
      * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 화면 작업 잠금을 쥔 채 부르지 않는다(로그인 시작이 그 잠금을 기다린다).
      *
@@ -169,6 +181,12 @@ public class BrowserLoginHold {
     private static final Duration POLL = Duration.ofMillis(100);
 
 
+    /** Control Plane 이 그 일의 브라우저에서 로그인 칸에 넣는 중인가. */
+    public boolean held(BrowserKey browserKey) {
+        return held(browserKey.userId());
+    }
+
+
     /** Control Plane 이 그 사용자의 브라우저에서 로그인 칸에 넣는 중인가. */
     public boolean held(Long userId) {
         return holds.containsKey(userId);
@@ -178,6 +196,12 @@ public class BrowserLoginHold {
     /** 그 사이트의 로그인 탭이 열린 채인지 본다. */
     public boolean held(Long userId, String site) {
         return holds.getOrDefault(userId, List.of()).stream().anyMatch(protects -> protects.test(site));
+    }
+
+
+    /** 그 일의 브라우저로 본 {@link #exclusive(Long, Supplier)} 다. */
+    public <T> T exclusive(BrowserKey browserKey, Supplier<T> action) {
+        return exclusive(browserKey.userId(), action);
     }
 
 
@@ -194,7 +218,8 @@ public class BrowserLoginHold {
 
 
     /** 로그인 탭을 지킨다. 돌려받은 핸들을 닫으면 놓는다. */
-    public BrowserUsageHandle guard(Long userId, String tabId) {
+    public BrowserUsageHandle guard(BrowserKey browserKey, String tabId) {
+        Long userId = browserKey.userId();
         tabs.compute(userId, (id, set) -> {
             Set<String> guarded = set == null ? ConcurrentHashMap.newKeySet() : set;
             guarded.add(tabId);
@@ -209,6 +234,12 @@ public class BrowserLoginHold {
                 });
             }
         };
+    }
+
+
+    /** 그 일의 브라우저에서 지키는 로그인 탭이다. */
+    public Set<String> guarded(BrowserKey browserKey) {
+        return guarded(browserKey.userId());
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -503,9 +504,9 @@ class BrowserReloginTest {
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         when(saved.available()).thenReturn(true);
 
-        when(loginHold.held(OWNER)).thenReturn(true);
+        when(loginHold.held(BrowserKeys.browser(OWNER))).thenReturn(true);
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        when(loginHold.held(OWNER)).thenReturn(false);
+        when(loginHold.held(BrowserKeys.browser(OWNER))).thenReturn(false);
 
         assertThat(gate.enterCard(OWNER)).isTrue();
         assertThat(relogin.attempt(browser(OWNER), STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
