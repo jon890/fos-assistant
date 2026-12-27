@@ -441,7 +441,7 @@ public class CheckoutDrafts {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "purchase choice unavailable");
         }
         // 옛 초안에는 주문서를 읽은 시각이 없어 준비를 시작한 시각을 쓴다.
-        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.screenObservedAt());
+        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.executionId(), draft.screenObservedAt());
         var action = passed ? payments.screenPassed(binding, origin, paymentTool, offer.id(), draft.expiry())
             : evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
                 : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),

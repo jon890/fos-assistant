@@ -196,17 +196,28 @@ public class ConnectorApprovalBrowser {
 
 
     /**
-     * 그 사용자의 브라우저가 {@code since} 전부터 지금까지 켜져 있는가. 이어 가기는 그때 남긴 탭이 있어야 하므로 켜지 않고 묻기만 한다
+     * 그 카드를 만든 일의 브라우저가 {@code since} 전부터 지금까지 켜져 있는가. 이어 가기는 그때 남긴 탭이 있어야 하므로 켜지 않고 묻기만 한다
      * (browser-cowork spec REQ9). 다시 켜진 브라우저에는 그 탭이 없다.
      */
-    public boolean runningSince(Long userId, Instant since) {
-        return browsers.get(userId).filter(browser -> browser.runningSince(since)).isPresent();
+    public boolean runningSince(ConnectorAction card, Instant since) {
+        return browsers.get(keys.of(card)).filter(browser -> browser.runningSince(since)).isPresent();
     }
 
 
     /** 화면을 확인한 뒤 브라우저를 다시 켰거나 다른 일에 화면을 넘겼는가. */
-    public boolean screenPassedSince(Long userId, Instant observedAt) {
-        return browsers.get(userId).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(false);
+    public boolean screenPassedSince(ConnectorAction card, Instant observedAt) {
+        return screenPassedSince(keys.of(card), observedAt);
+    }
+
+
+    /** {@link #screenPassedSince(ConnectorAction, Instant)} 와 같되 카드가 아직 없는 쪽이 화면을 읽은 실행으로 묻는다. 실행을 모르면 넘긴 것으로 본다. */
+    public boolean screenPassedSince(Long userId, Long executionId, Instant observedAt) {
+        return keys.ofExecution(userId, executionId).map(browserKey -> screenPassedSince(browserKey, observedAt)).orElse(true);
+    }
+
+
+    private boolean screenPassedSince(BrowserKey browserKey, Instant observedAt) {
+        return browsers.get(browserKey).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(false);
     }
 
 

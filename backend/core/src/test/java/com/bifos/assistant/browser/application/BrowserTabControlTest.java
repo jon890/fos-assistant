@@ -14,6 +14,7 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -187,7 +188,7 @@ class BrowserTabControlTest {
     void doesNotStartStoppedBrowser() {
         UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
         ReflectionTestUtils.setField(stopped, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(stopped));
+        when(repository.find(argThat(key -> key != null && key.userId().equals(OWNER)))).thenReturn(Optional.of(stopped));
 
         assertThat(control.list(browser(OWNER)).running()).isFalse();
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
@@ -317,7 +318,7 @@ class BrowserTabControlTest {
         assertThat(control.screenshot(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         keptFailure = null;
 
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
+        when(repository.find(argThat(key -> key != null && key.userId().equals(OWNER)))).thenReturn(Optional.empty());
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.BROWSER_STOPPED);
 
         assertThat(screens.calls).isEmpty();
@@ -637,7 +638,7 @@ class BrowserTabControlTest {
         browser.beginStart(NOW);
         browser.markRunning(ref, NOW);
         ReflectionTestUtils.setField(browser, "id", browserId);
-        when(repository.findByUserId(userId)).thenReturn(Optional.of(browser));
+        when(repository.find(argThat(key -> key != null && key.userId().equals(userId)))).thenReturn(Optional.of(browser));
         when(runtime.locate(ref)).thenReturn(true);
     }
 

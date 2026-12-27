@@ -599,7 +599,7 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
         service.touch(BrowserKeys.browser(101L));
 
-        verify(counting, times(1)).findByUserId(101L);
+        verify(counting, times(1)).find(any());
         verify(counting, times(1)).save(any());
     }
 
@@ -650,12 +650,12 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
-        verify(counting, times(1)).findByUserId(101L);
+        verify(counting, times(1)).find(any());
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         verify(counting, times(1)).save(any());
     }
 
@@ -677,15 +677,15 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         clock.set(started.plusSeconds(59));
         service.touch(BrowserKeys.browser(101L));
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
-        verify(counting, times(3)).findByUserId(101L);
+        verify(counting, times(3)).find(any());
     }
 
 

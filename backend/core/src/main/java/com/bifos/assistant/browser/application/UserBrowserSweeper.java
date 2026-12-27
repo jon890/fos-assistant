@@ -159,9 +159,9 @@ public class UserBrowserSweeper {
             return;
         }
         try {
-            service.get(event.userId())
+            service.ofUser(event.userId()).stream()
                 .filter(browser -> browser.status() != UserBrowserStatus.STOPPED)
-                .ifPresent(browser -> service.stopById(browser.id()));
+                .forEach(browser -> service.stopById(browser.id()));
         } catch (RuntimeException ex) {
             log.warn("user browser stop on access removal failed userId={} error={}", event.userId(), name(ex));
         }

@@ -284,7 +284,7 @@ public class ControlPlaneApprovals {
             return new Begun(ConnectorActionDetails.view(saved, Optional.empty()), null, null, null);
         }
         action.beginExecution(now);
-        if (ControlPlaneActions.BROWSER_PAGE_ACT.equals(action.toolName()) && approvalBrowser.screenPassedSince(user.id(), action.createdAt())) {
+        if (ControlPlaneActions.BROWSER_PAGE_ACT.equals(action.toolName()) && approvalBrowser.screenPassedSince(action, action.createdAt())) {
             var stale = ControlPlaneActionOutcome.failed("그사이 다른 작업이 브라우저 화면을 썼어요. 지금 화면을 읽고 다시 준비해 주세요.", "screen_passed");
             return new Begun(record(action, stale, now), null, null, null);
         }

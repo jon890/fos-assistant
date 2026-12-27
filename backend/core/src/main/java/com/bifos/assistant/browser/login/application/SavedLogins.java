@@ -529,15 +529,19 @@ public class SavedLogins implements BrowserStartupCookies {
 
     private void disconnect(Long userId, String site) {
         Instant now = clock.instant();
-        Optional<UserBrowser> browser = browsers.findByUserId(userId);
+        List<UserBrowser> owned = browsers.findByUserIdOrderBySeatNoAsc(userId);
         BrowserSavedLogin saved = change(userId, SavedLoginKind.LOGIN, site, row -> {
             if (loginHold.held(userId, row.site())) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.");
             }
-            row.disconnect(now, browser.isPresent());
+            row.disconnect(now, !owned.isEmpty());
         });
         if (saved.cookieClearPending()) {
-            browser.filter(row -> row.status() == UserBrowserStatus.RUNNING).ifPresent(row -> clearRunningCookies(row, saved));
+            List<UserBrowser> running = owned.stream().filter(row -> row.status() == UserBrowserStatus.RUNNING).toList();
+            if (!running.isEmpty()) {
+                running.forEach(row -> clearRunningCookies(row, saved));
+                markCookiesCleared(saved);
+            }
         }
     }
 
@@ -546,11 +550,10 @@ public class SavedLogins implements BrowserStartupCookies {
         Long userId = browser.userId();
         try {
             cookies.clearRunning(browser, saved.site());
-            markCookiesCleared(saved);
         } catch (RuntimeException ex) {
             loginHold.closeRelays(browser.id());
             try {
-                browserService.getObject().stop(userId);
+                browserService.getObject().stopById(browser.id());
             } catch (RuntimeException stopFailure) {
                 log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} cause={}", userId, FailureCause.trace(stopFailure));
             }

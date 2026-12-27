@@ -108,6 +108,18 @@ public class UserBrowserService {
     }
 
 
+    /** 그 사용자의 모든 브라우저다. 자리 번호 순이다. */
+    public List<UserBrowserSnapshot> ofUser(Long userId) {
+        return browsers.findByUserIdOrderBySeatNoAsc(userId).stream().map(UserBrowserSnapshot::of).toList();
+    }
+
+
+    /** 그 일이 쓰는 브라우저다. */
+    public Optional<UserBrowserSnapshot> get(BrowserKey browserKey) {
+        return browsers.find(browserKey).map(UserBrowserSnapshot::of);
+    }
+
+
     /**
      * 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다.
      *
@@ -211,7 +223,7 @@ public class UserBrowserService {
 
     /** 화면 입력이나 중계 통신이 있었다. 켜져 있을 때만 마지막 활동 시각을 1분에 한 번까지 쓴다. 1분 안이면 DB 를 읽지 않고, 다른 전이와 겹쳐 저장하지 못하면 이번 기록은 버린다. */
     public void touch(BrowserKey browserKey) {
-        activity.touch(browserKey.userId());
+        activity.touch(browserKey);
     }
 
 

@@ -40,7 +40,7 @@ class BrowserLeftTabsTest {
         UserBrowser browser = UserBrowser.create(1L, "profile", NOW);
         browser.beginStart(NOW);
         browser.markRunning(TARGET.browser(), NOW);
-        when(browsers.findByUserId(1L)).thenReturn(Optional.of(browser));
+        when(browsers.find(any())).thenReturn(Optional.of(browser));
         when(runtime.locate(TARGET.browser())).thenReturn(true);
     }
 

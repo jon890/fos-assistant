@@ -118,7 +118,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             }
             boolean writable = !ConnectorManifests.unavailable(offer.connectorId()) && product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
-                && !browsers.screenPassedSince(userId, draft.screenObservedAt())
+                && !browsers.screenPassedSince(userId, draft.executionId(), draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft)
                 && origins.allowsOffer(userId, offer.originExecutionId(), conversationId, draft.executionId());
             var choice = JSON.readTree(offer.choice());

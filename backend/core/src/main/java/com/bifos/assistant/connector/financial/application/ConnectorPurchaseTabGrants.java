@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -45,6 +46,7 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
 
 
     @Override
@@ -58,7 +60,7 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
             Optional<Approved> approved = read.execute(status -> actions
                 .findLatestInScope(userId, scope.conversationId(), ActionStatus.WAITING, scope.subtaskId()).stream().findFirst()
                 .filter(action -> granted(action, tabId))
-                .filter(action -> browsers.findByUserId(userId).map(browser -> browser.screenSince() != null
+                .filter(action -> browsers.find(keys.of(action)).map(browser -> browser.screenSince() != null
                     && action.waiting().since() != null && !browser.screenSince().isAfter(action.waiting().since())).orElse(false))
                 .flatMap(this::approved));
             if (approved == null || approved.isEmpty()) {
