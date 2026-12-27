@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -221,7 +223,7 @@ function RememberedLine({
                 href={link.href}
                 prefetch={false}
                 data-testid="memory-capture-open"
-                className="text-xs text-primary underline"
+                className={cn(LINK_CLASS, "text-xs")}
               >
                 {link.label}
               </Link>

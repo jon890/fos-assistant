@@ -269,8 +269,8 @@ class WorkResponseContractTest {
     void subtaskReadsAndAnswersMatchContract() throws Exception {
         when(reads.result(USER, 10L, 7L, 8L)).thenReturn(new SubtaskResultView(8L, "SUCCEEDED", null));
         when(reads.steps(USER, 10L, 7L, 8L, null)).thenReturn(new SubtaskStepsView(List.of(
-            new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", false, false),
-            new SubtaskStepView(null, null, null, null, true, true)), true));
+            new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", 1200L, false, false),
+            new SubtaskStepView(null, null, null, null, null, true, true)), true));
         when(answers.answer(anyLong(), anyLong(), anyLong(), anyLong(), any())).thenReturn(
             new DelegatedAskView(9L, 8L, 2L, List.of(question()), AskState.ANSWERED, null, List.of(List.of("예")), NOW));
 
