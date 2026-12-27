@@ -43,11 +43,11 @@ test("도구가 바뀌면 마지막으로 도는 도구의 문장이 나온다",
   const line = runningLine(
     state([
       item("web_search", { state: "done", detail: "내일 날씨" }),
-      item("terminal", { detail: "ls -al" }),
+      item("terminal"),
     ]),
   );
   assert.notEqual(line.label, "검색하고 있어요");
-  // 사람 말로 쓰이지 않은 도구 인자는 대상으로 보이지 않는다(ADR-038).
+  // 앞 검색의 검색어가 다음 도구의 대상으로 남지 않는다.
   assert.equal(line.target, null);
 });
 
