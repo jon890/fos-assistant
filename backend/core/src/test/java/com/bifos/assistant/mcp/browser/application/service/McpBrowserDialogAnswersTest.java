@@ -124,6 +124,16 @@ class McpBrowserDialogAnswersTest {
 
 
     @Test
+    @DisplayName("답하려다 창이 사라지고 결제 화면이 보였으면, 이어서 뜬 새 창에도 답하지 않는다")
+    void refusesNextDialogAfterPaymentSeenWhileAnswering() {
+        reads(page("T1", true, false));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.CHANGED);
+        shows(CONFIRM);
+        refusedForHuman();
+    }
+
+
+    @Test
     @DisplayName("서버가 다시 떠 탭의 기억이 없어도 그 브라우저로 구매한 대화의 창은 사람만 답한다")
     void refusesPurchasedConversationAfterRestart() {
         Instant since = Instant.parse("2026-12-27T00:00:00Z");

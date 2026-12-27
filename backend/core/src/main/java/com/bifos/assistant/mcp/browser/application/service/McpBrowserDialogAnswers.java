@@ -51,6 +51,7 @@ public class McpBrowserDialogAnswers {
         }
         // 번호만으로는 어느 탭의 창인지 모른다. 다시 읽어 그 창이 아직 화면을 막고 있는지와 뜬 탭을 함께 본다
         ScreenRead screen = tabs.read(caller.browserKey(), null, sites.get());
+        purchase.guard(caller, screen);
         PageDialog open = screen.dialogs().open();
         DialogAnswerStatus refusal = refusal(screen, open, number);
         if (refusal != null) {
