@@ -73,9 +73,9 @@ function repeatedLabel(
 
 /**
  * 후보 이름의 끝이나 앞에 되풀이한 회차 글을 빼고 영화 이름만 남긴다. 낱말이 우연히 같은 것은 빼지 않고, 어느 쪽인지 알 수 없으면 이름을
- * 남긴다. 회차 글뿐인 이름은 그대로 준다. 서버 `ShowtimeName` 과 같은 규칙이라 함께 고치고, `test/fixtures/showtime-names.json` 으로 맞춘다
+ * 남긴다. 회차 글뿐이면 비어 있다. 서버 `ShowtimeName` 과 같은 규칙이라 함께 고치고, `test/fixtures/showtime-names.json` 으로 맞춘다
  */
-function movieName(title: string, slotGroup: string, slotLabel: string) {
+function withoutShowtime(title: string, slotGroup: string, slotLabel: string) {
   const words = split(title);
   // 이름과 회차 글 사이의 가운뎃점은 견주지 않는다
   const places = [...words.keys()].filter((index) => bare(words[index]));
@@ -97,15 +97,27 @@ function movieName(title: string, slotGroup: string, slotLabel: string) {
       if (atEnd) to -= repeated;
       else from += repeated;
     }
-  if (from >= to || (parts.label.left && parts.group.left))
-    return words.join(" ");
+  if (from >= to) return "";
+  if (parts.label.left && parts.group.left) return words.join(" ");
   return words.slice(places[from], places[to - 1] + 1).join(" ");
 }
 
-/** 단추 글에 이 이름이 이미 들어 있는가. 한 낱말은 상영관과 우연히 같을 수 있어 들어 있다고 보지 않는다 */
-function within(slotLabel: string, name: string): boolean {
+/** 이름이 따로 없는가. 회차 글에 이미 들어 있거나 시각 하나뿐인 이름이다. 그 밖의 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 이름으로 본다 */
+function within(showtime: string, name: string): boolean {
   const words = bareWords(name);
-  return words.length > 1 && includes(bareWords(slotLabel), words);
+  return words.length === 1
+    ? /^\d{1,2}(:\d\d|시)$/.test(words[0])
+    : includes(bareWords(showtime), words);
+}
+
+/** 단추 글에 덧붙일 영화 이름이다. 회차 글뿐이거나 회차 글에 이미 든 이름이면 비어 있다. 서버 `ShowtimeName.of` 와 같다 */
+function nameBesideSlot({
+  title,
+  slotGroup = "",
+  slotLabel = "",
+}: ChoiceCandidate) {
+  const name = withoutShowtime(title, slotGroup, slotLabel);
+  return within(`${slotGroup} ${slotLabel}`, name) ? "" : name;
 }
 
 /** 극장, 날짜, 시각, 상영관이다. 금액이 있어도 비서가 두 값을 넣었으면 결제를 승인하기 전과 뒤에 보인다. 예매가 아니면 없다 */
@@ -115,10 +127,10 @@ export function showtimeText(row: ChoiceCandidate): string | undefined {
     : undefined;
 }
 
-/** 회차 줄과 함께 보일 후보 이름이다. 서버가 넘기기 카드의 회차에 붙이는 이름과 같다 */
+/** 회차 줄과 함께 보일 후보 이름이다. 회차 글뿐이면 후보 이름을 그대로 준다 */
 export function nameBesideShowtime(row: ChoiceCandidate): string {
   return row.slotGroup && row.slotLabel
-    ? movieName(row.title, row.slotGroup, row.slotLabel)
+    ? withoutShowtime(row.title, row.slotGroup, row.slotLabel) || row.title
     : row.title;
 }
 
@@ -131,16 +143,12 @@ export function showtimeTitle(
   return rest.length === 0 && first ? first : "어느 회차로 볼까요?";
 }
 
-/** 묶음 안에 이름이 다른 회차가 있을 때만 단추에 함께 보일 이름을 후보 번호별로 준다. 모두 같은 영화면 비어 있다. 단추 글에 이미 이름이 있는 회차에는 주지 않는다 */
+/** 묶음 안에 이름이 다른 회차가 있을 때만 단추에 함께 보일 이름을 후보 번호별로 준다. 모두 같은 영화면 비어 있다. 이름이 따로 없거나 회차 글에 이미 있는 회차에는 주지 않는다 */
 export function showtimeNames(
   times: readonly ChoiceCandidate[],
 ): ReadonlyMap<string, string> {
-  const names = times.map((row) => ({ row, name: nameBesideShowtime(row) }));
-  return new Set(names.map(({ name }) => name)).size > 1
-    ? new Map(
-        names
-          .filter(({ row, name }) => !within(row.slotLabel ?? "", name))
-          .map(({ row, name }) => [row.id, name]),
-      )
+  const names = times.map((row) => [row.id, nameBesideSlot(row)] as const);
+  return new Set(names.map(([, name]) => name)).size > 1
+    ? new Map(names.filter(([, name]) => name !== ""))
     : new Map();
 }
