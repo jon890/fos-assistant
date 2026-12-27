@@ -740,7 +740,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   }
 });
 
-test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검사도 고르지 않고, 다른 실행은 표시가 있어도 그대로 돈다", () => {
+test("전체 검사는 이미 통과한 커밋의 표시를 받으면 아무 검사도 고르지 않고, push 는 표시가 있어도 그대로 돈다", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-already-passed-"));
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
   const outputs = (event: string, passed: string) => {
@@ -764,20 +764,21 @@ test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검
     );
   };
   try {
-    const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
-      "schedule",
-      "true",
-    );
-    assert.equal(already, "true");
-    assert.deepEqual([...new Set(Object.values(skipped))], ["false"]);
-    // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없다.
-    for (const passed of ["", "false"]) {
-      const full = outputs("schedule", passed);
-      assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
-      for (const job of JOBS) assert.equal(full[job], "true", job);
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
+        event,
+        "true",
+      );
+      assert.equal(already, "true", event);
+      assert.deepEqual([...new Set(Object.values(skipped))], ["false"], event);
+      // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없고, 사람이 시작한 실행은 표시를 찾지 않는다.
+      for (const passed of ["", "false"]) {
+        const full = outputs(event, passed);
+        assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
+        for (const job of JOBS) assert.equal(full[job], "true", job);
+      }
     }
-    for (const event of ["workflow_dispatch", "push"])
-      assert.deepEqual(outputs(event, "true"), outputs(event, ""), event);
+    assert.deepEqual(outputs("push", "true"), outputs("push", ""));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -795,7 +796,15 @@ test("전체 검사를 통과한 main 커밋에만 표시를 남기고, 정기 �
   )!;
   const required = steps("required");
   const save = required.at(-1)!;
-  assert.match(lookup, /if: github\.event_name == 'schedule'\n/);
+  // 사람이 시작한 수동 실행은 skip-passed 의 기본값이 거짓이라 표시를 찾지 않는다.
+  assert.match(
+    lookup,
+    /if: github\.event_name == 'schedule' \|\| inputs\.skip-passed\n/,
+  );
+  assert.match(
+    readFileSync(".github/workflows/ci.yml", "utf8"),
+    /^ {6}skip-passed:\n(?: {8}.*\n)* {8}default: false\n/m,
+  );
   assert.match(lookup, /uses: actions\/cache\/restore@/);
   assert.match(lookup, /lookup-only: true/);
   assert.match(lookup, /continue-on-error: true/);
@@ -2119,7 +2128,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
   assert.match(
     quality,
-    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
+    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name != 'push' && github\.ref == 'refs\/heads\/main'\n +uses: actions\/cache\/save@/,
   );
 });
 
