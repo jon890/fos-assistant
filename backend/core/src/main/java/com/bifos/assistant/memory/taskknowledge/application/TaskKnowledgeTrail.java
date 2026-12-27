@@ -46,8 +46,7 @@ public class TaskKnowledgeTrail {
         if (origin.conversationId() == null || origin.hermesSessionId() == null) {
             return Set.of();
         }
-        return recorded.taskKnowledgeReadsInSession(origin.conversationId(), origin.hermesSessionId()).stream()
-            .filter(TaskKnowledgeReadRow::carried).map(TaskKnowledgeReadRow::ref).collect(Collectors.toSet());
+        return carried(recorded.taskKnowledgeReadsInSession(origin.conversationId(), origin.hermesSessionId()));
     }
 
 
@@ -59,8 +58,7 @@ public class TaskKnowledgeTrail {
         if (before.isEmpty() || origin.conversationId() == null || origin.hermesSessionId() == null) {
             return Set.of();
         }
-        return recorded.taskKnowledgeReadsOfRuns(before, origin.conversationId(), origin.hermesSessionId()).stream()
-            .filter(TaskKnowledgeReadRow::carried).map(TaskKnowledgeReadRow::ref).collect(Collectors.toSet());
+        return carried(recorded.taskKnowledgeReadsOfRuns(before, origin.conversationId(), origin.hermesSessionId()));
     }
 
 
@@ -151,5 +149,11 @@ public class TaskKnowledgeTrail {
 
 
     private record ReadCall(Long executionId, String callId) {
+    }
+
+
+    /** 중지되거나 실패한 실행이 읽은 것을 빼고 참조만 남긴다. */
+    private static Set<String> carried(List<TaskKnowledgeReadRow> rows) {
+        return rows.stream().filter(TaskKnowledgeReadRow::carried).map(TaskKnowledgeReadRow::ref).collect(Collectors.toSet());
     }
 }

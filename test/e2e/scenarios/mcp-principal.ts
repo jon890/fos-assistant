@@ -1,25 +1,19 @@
 /**
- * 같은 GROUP 에이전트를 쓰는 두 사용자가 `memory_read` 로 자기 Memory 에만 닿는지 실제 대화 turn 으로 본다.
+ * `memory_read` 가 대화를 보낸 사용자의 Memory 에만 닿는지 실제 대화 turn 으로 본다.
  *
- * <p>MCP 토큰은 profile 만 증명한다. 두 사용자의 호출이 같은 토큰으로 오므로, 요청자는 서명한 `_fos_ctx` 의 루트
- * session 으로 찾은 도는 실행의 사용자여야 한다(ADR-032). 가짜 Hermes 가 run 마다 그 run 의 session 으로 서명해 부른다.
- *
- * <p>에이전트가 기본 비서가 아닌 대화는 읽기 전용이고(스펙 assistant-hub REQ5), 한 profile 은 한 사람의 기본 비서만 될 수 있다.
- * 그래서 두 사람의 turn 을 한꺼번에 시작하지 못한다. 앞 사람의 실행을 붙잡아 둔 채 기본 비서를 뒷사람으로 옮겨 보내, 뒷사람의
- * 읽기는 두 실행이 함께 도는 동안 일어나게 한다.
+ * <p>MCP 토큰은 profile 만 증명한다. 요청자는 서명한 `_fos_ctx` 의 루트 session 으로 찾은 도는 실행의 사용자여야 한다(ADR-032).
+ * 가짜 Hermes 가 run 마다 그 run 의 session 으로 서명해 부른다. 에이전트는 주인만 쓰므로 한 profile 로 보내는 사용자는 주인 한 명이다.
  */
 import {
   call,
   expect,
   expectStatus,
   fail,
-  restorePrimaries,
   seedConversation,
   step,
   type Context,
   type Scenario,
 } from "../harness.ts";
-import { within } from "../delegation-support.ts";
 import { MEMORY_READ_PROBE } from "../fake-hermes.ts";
 
 export const MCP_PRINCIPAL_PROFILE = "mcp-shared-group";
@@ -38,7 +32,7 @@ type ExecutionView = { id: number };
 
 type Probe = { token: string; memoryId: number };
 
-/** 그 사용자가 GROUP 에이전트와의 대화에 Memory 읽기 검사 글을 보낸다. */
+/** 그 사용자가 자기 에이전트와의 대화에 Memory 읽기 검사 글을 보낸다. */
 async function sendReadProbe(
   context: Context,
   probe: Probe,
@@ -55,51 +49,6 @@ async function sendReadProbe(
   ).json<Turn>();
 }
 
-/**
- * 두 사람이 같은 GROUP 에이전트로 검사 글을 보낸다. 앞 사람의 실행을 붙잡아 두고 뒷사람이 보내므로 뒷사람의 읽기는 두 실행이
- * 함께 도는 동안 일어난다. test-support 대화 만들기가 그 에이전트를 잠시 그 사람의 기본 비서로 둔다.
- */
-async function sendOverlapping(
-  context: Context,
-  first: Probe,
-  second: Probe,
-): Promise<[Turn, Turn]> {
-  const firstConversation = await seedConversation(
-    context,
-    first.token,
-    AGENT_CODE,
-  );
-  context.hermes.holdNextRun();
-  const firstTurn = sendReadProbe(context, first, firstConversation);
-  let released = false;
-  try {
-    await within(
-      context.hermes.waitForHeldRun(),
-      5_000,
-      "가짜 Hermes 가 앞 사람의 실행을 받지 않았다",
-    );
-    await restorePrimaries(context);
-    const secondTurn = await sendReadProbe(
-      context,
-      second,
-      await seedConversation(context, second.token, AGENT_CODE),
-    );
-    released = true;
-    context.hermes.releaseHeldRun();
-    return [await firstTurn, secondTurn];
-  } finally {
-    if (!released) {
-      try {
-        context.hermes.releaseHeldRun();
-      } catch {
-        // 붙잡은 실행이 없으면 놓을 것도 없다. 원래 실패를 가리지 않는다.
-      }
-    }
-    await firstTurn.catch(() => undefined);
-    await restorePrimaries(context);
-  }
-}
-
 async function executionIds(
   context: Context,
   token: string,
@@ -114,27 +63,26 @@ async function executionIds(
 }
 
 export const mcpPrincipalScenario: Scenario = {
-  name: "공유 profile 의 MCP 요청자",
+  name: "profile 의 MCP 요청자",
 
   async run(context) {
-    step("관리자가 GROUP 에이전트를 새 profile 로 등록한다");
+    step("관리자가 자기 에이전트를 새 profile 로 등록한다");
     expectStatus(
       await call(context, "/admin/agents", {
         method: "POST",
         token: context.tokens.dad,
         body: {
           code: AGENT_CODE,
-          name: "MCP shared",
+          name: "MCP principal",
           hermesProfile: MCP_PRINCIPAL_PROFILE,
           apiBaseUrl: `${context.hermesBaseUrl}/p/${MCP_PRINCIPAL_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "GROUP",
-          ownerEmail: null,
+          ownerEmail: "dad@example.com",
         },
       }),
       200,
-      "GROUP 에이전트 등록",
+      "에이전트 등록",
     );
 
     // 에이전트를 등록한 뒤로는 어디서 실패해도 정리한다. 정리가 실패해도 원래 실패를 가리지 않는다.
@@ -153,7 +101,7 @@ export const mcpPrincipalScenario: Scenario = {
           },
         }),
         200,
-        "공유 profile MCP 토큰 발급",
+        "검사 profile MCP 토큰 발급",
       ).json<{ id: number; token: string }>();
       context.hermes.setMemoryReadMcp(
         context.api.replace(/\/api\/v1$/, "") + "/mcp",
@@ -167,8 +115,8 @@ export const mcpPrincipalScenario: Scenario = {
           token: context.tokens.dad,
           body: {
             scope: "USER",
-            title: "아빠 공유 검사",
-            content: "아빠 공유 검사 본문",
+            title: "아빠 요청자 검사",
+            content: "아빠 요청자 검사 본문",
             alwaysInject: false,
           },
         }),
@@ -182,8 +130,8 @@ export const mcpPrincipalScenario: Scenario = {
           token: context.tokens.kid,
           body: {
             scope: "USER",
-            title: "아이 공유 검사",
-            content: "아이 공유 검사 본문",
+            title: "아이 요청자 검사",
+            content: "아이 요청자 검사 본문",
             alwaysInject: false,
           },
         }),
@@ -192,58 +140,40 @@ export const mcpPrincipalScenario: Scenario = {
       ).json<MemoryView>();
       memoryIds.push({ token: context.tokens.kid, id: kidMemory.id });
 
-      step("두 사용자가 겹쳐 같은 에이전트로 보내면 각자 자기 본문만 읽는다");
-      const [dadOwn, kidOwn] = await sendOverlapping(
+      step("주인이 보내면 자기 본문을 읽는다");
+      const conversationId = await seedConversation(
+        context,
+        context.tokens.dad,
+        AGENT_CODE,
+      );
+      const dadOwn = await sendReadProbe(
         context,
         { token: context.tokens.dad, memoryId: dadMemory.id },
-        { token: context.tokens.kid, memoryId: kidMemory.id },
+        conversationId,
       );
       expect(
-        dadOwn.assistantText.includes("아빠 공유 검사 본문") &&
-          !dadOwn.assistantText.includes("아이 공유 검사 본문"),
-        `아빠의 답이 자기 본문만 담지 않는다: ${dadOwn.assistantText}`,
-      );
-      expect(
-        kidOwn.assistantText.includes("아이 공유 검사 본문") &&
-          !kidOwn.assistantText.includes("아빠 공유 검사 본문"),
-        `아이의 답이 자기 본문만 담지 않는다: ${kidOwn.assistantText}`,
+        dadOwn.assistantText.includes("아빠 요청자 검사 본문"),
+        `아빠의 답에 자기 본문이 없다: ${dadOwn.assistantText}`,
       );
 
-      step(
-        "상대의 Memory 번호로 보내면 읽을 수 없다고 답하고 상대 본문이 없다",
-      );
-      const [kidCross, dadCross] = await sendOverlapping(
+      step("남의 Memory 번호로 보내면 읽을 수 없다고 답하고 그 본문이 없다");
+      const dadCross = await sendReadProbe(
         context,
-        { token: context.tokens.kid, memoryId: dadMemory.id },
         { token: context.tokens.dad, memoryId: kidMemory.id },
+        conversationId,
       );
       expect(
-        dadCross.assistantText === NOT_READABLE &&
-          !dadCross.assistantText.includes("아이 공유 검사 본문"),
+        dadCross.assistantText === NOT_READABLE,
         `아빠가 아이의 Memory 를 읽었다: ${dadCross.assistantText}`,
-      );
-      expect(
-        kidCross.assistantText === NOT_READABLE &&
-          !kidCross.assistantText.includes("아빠 공유 검사 본문"),
-        `아이가 아빠의 Memory 를 읽었다: ${kidCross.assistantText}`,
       );
 
       step("사용량 목록에는 자기 turn 의 실행만 보인다");
       const dadTurns = [dadOwn.executionId, dadCross.executionId];
-      const kidTurns = [kidOwn.executionId, kidCross.executionId];
       const dadListed = await executionIds(context, context.tokens.dad);
       const kidListed = await executionIds(context, context.tokens.kid);
       expect(
         dadTurns.every((id) => dadListed.includes(id)),
         `아빠의 실행이 목록에 없다: ${dadListed.join()}`,
-      );
-      expect(
-        kidTurns.every((id) => kidListed.includes(id)),
-        `아이의 실행이 목록에 없다: ${kidListed.join()}`,
-      );
-      expect(
-        kidTurns.every((id) => !dadListed.includes(id)),
-        "아빠의 사용량 목록에 아이 turn 의 실행이 보인다",
       );
       expect(
         dadTurns.every((id) => !kidListed.includes(id)),
@@ -269,7 +199,7 @@ export const mcpPrincipalScenario: Scenario = {
               token: memory.token,
             }),
             200,
-            "공유 profile 검사 Memory 정리",
+            "검사 profile 검사 Memory 정리",
           ),
         );
       }
@@ -282,7 +212,7 @@ export const mcpPrincipalScenario: Scenario = {
               token: context.tokens.dad,
             }),
             200,
-            "공유 profile MCP 토큰 폐기",
+            "검사 profile MCP 토큰 폐기",
           ),
         );
       }
@@ -291,10 +221,10 @@ export const mcpPrincipalScenario: Scenario = {
           await call(context, `/admin/agents/${AGENT_CODE}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+            body: { enabled: false },
           }),
           200,
-          "공유 profile 에이전트 끄기",
+          "검사 profile 에이전트 끄기",
         ),
       );
       // finally 에서 던지면 원래 실패가 사라지므로, 원래 실패가 없을 때만 정리 실패를 알린다.

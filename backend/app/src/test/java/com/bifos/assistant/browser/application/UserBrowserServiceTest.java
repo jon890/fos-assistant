@@ -21,7 +21,8 @@ import static org.mockito.Mockito.verify;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.DockerBrowserHost;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.ServiceState;
@@ -53,15 +54,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -114,6 +120,9 @@ class UserBrowserServiceTest {
     /** 브라우저 서비스 대역이다. 기본은 서비스가 살아 있고 {@link #cdpReady} 가 Chromium 이 답하는지를 정한다. */
     private FakeBrowserService link;
 
+    /** 마지막으로 만든 서비스가 쓰는 곳이다. */
+    private DockerBrowserHost host;
+
     /** 켠 직후 탭 정리가 불렸을 때 그 줄의 상태다. */
     private final List<UserBrowserStatus> trimmed = new CopyOnWriteArrayList<>();
 
@@ -141,14 +150,14 @@ class UserBrowserServiceTest {
 
 
     @Test
-    @DisplayName("만들면 프로필 디렉터리가 생기고 STOPPED 로 저장되며 두 번 만들면 BROWSER_EXISTS 다")
+    @DisplayName("만들면 프로필 디렉터리 없이 STOPPED 로 저장되며 두 번 만들면 BROWSER_EXISTS 다")
     void createsStoppedBrowserOnce() {
         UserBrowserService service = service(true, 2);
 
         UserBrowserSnapshot created = service.create(101L);
 
         assertThat(created.status()).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(profileDirs).containsExactly(UserBrowserService.profileKey(101L));
+        assertThat(profileDirs).as("프로필은 켤 때 만든다").isEmpty();
         assertThat(UserBrowserService.profileKey(101L)).matches("[0-9a-f]{64}");
         assertCode(() -> service.create(101L), ErrorCode.BROWSER_EXISTS);
     }
@@ -251,8 +260,9 @@ class UserBrowserServiceTest {
 
 
     @Test
-    @DisplayName("상한이 차서 만들기나 켜기를 거절당하면 실패로 남기지 않고 꺼진 채로 두며, 자리가 나면 다시 켜진다")
-    void capacityRefusalLeavesBrowserStopped() {
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("상한이 차서 만들기나 켜기를 거절당하면 켜기 실패로 남기거나 경고하지 않고 꺼진 채로 두며, 자리가 나면 다시 켜진다")
+    void capacityRefusalLeavesBrowserStopped(CapturedOutput output) {
         UserBrowserService service = service(true, 2);
         service.create(101L);
         for (String refused : List.of("create", "start")) {
@@ -265,6 +275,7 @@ class UserBrowserServiceTest {
             assertThat(runtime.containers()).as(refused).isEmpty();
             runtime.fullActions().clear();
         }
+        assertThat(output.getAll()).doesNotContain("start failed");
 
         service.start(101L);
 
@@ -450,7 +461,7 @@ class UserBrowserServiceTest {
 
         service.create(101L);
 
-        assertThat(profileCalls).containsExactly("delete", "ensure");
+        assertThat(profileCalls).containsExactly("delete");
     }
 
 
@@ -521,6 +532,7 @@ class UserBrowserServiceTest {
             .delete(any());
         UserBrowserService service = service(true, 2, racing);
         service.create(101L);
+        profileDirs.add(UserBrowserService.profileKey(101L));
 
         assertCode(() -> service.delete(101L), ErrorCode.BROWSER_BUSY);
 
@@ -831,7 +843,8 @@ class UserBrowserServiceTest {
     void startWaitsForServiceToAttach() {
         TestClock clock = fixedClock();
         UserBrowserService service = service(true, 2, repository, clock);
-        service.sleeper = clock::advance;
+        Consumer<Duration> skip = clock::advance;
+        ReflectionTestUtils.setField(host, "pause", skip);
         AtomicInteger asked = new AtomicInteger();
         link.attached(address -> asked.incrementAndGet() >= 2);
         service.create(101L);
@@ -1164,7 +1177,7 @@ class UserBrowserServiceTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null, Duration.ofSeconds(10), 4, null);
-        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
+        FileBrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 beforeEnsure.run();
@@ -1179,12 +1192,16 @@ class UserBrowserServiceTest {
                 profileDirs.remove(profileKey);
             }
         };
+        link.onTrim(browser -> {
+            String profileKey = runtime.containers().get(browser.value()).profileKey();
+            browsers.findAll().stream().filter(row -> row.profileKey().equals(profileKey)).forEach(row -> trimmed.add(row.status()));
+        });
+        LiveProperties<BrowserProperties> settings = LiveProperties.fixed(BrowserProperties.class, properties);
+        host = UserBrowserServiceTestFactory.host(runtime, profiles, link, settings, clock);
         return UserBrowserServiceTestFactory.create(
             browsers,
-            runtime,
-            profiles,
-            link.onTrim((browserId, browser) -> trimmed.add(browsers.findById(browserId).orElseThrow().status())),
-            LiveProperties.fixed(BrowserProperties.class, properties),
+            host,
+            settings,
             clock,
             new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(),
                 new BrowserAgentTabs(), TestBrowserOwners.nobody(),

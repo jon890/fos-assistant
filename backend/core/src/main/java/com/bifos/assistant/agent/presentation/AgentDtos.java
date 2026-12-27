@@ -5,7 +5,6 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentColor;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -60,8 +59,7 @@ public final class AgentDtos {
      *
      * @param acceptsAttachments 이 에이전트의 대화에 사진을 붙일 수 있다. 화면이 이때만 사진 단추를
      * 둔다
-     * @param editable 요청자가 이 에이전트를 관리할 수 있다. 주인과 {@code ADMIN} 이다. 화면이 공개와 삭제를
-     * 보일지 이 값으로 정한다
+     * @param editable 요청자가 이 에이전트를 관리할 수 있다. 주인과 {@code ADMIN} 이다. 화면이 삭제를 보일지 이 값으로 정한다
      * @param ownedByMe 요청자가 이 에이전트의 주인이다
      * @param primary 이 에이전트가 요청자의 기본 비서다. 기본 비서는 지울 수 없어 화면이 지우기 단추를 감춘다
      * @param description 한 줄 소개. 없으면 null
@@ -73,7 +71,6 @@ public final class AgentDtos {
     public record AgentView(
         String code,
         String name,
-        String visibility,
         boolean acceptsAttachments,
         boolean editable,
         boolean ownedByMe,
@@ -88,7 +85,6 @@ public final class AgentDtos {
             return new AgentView(
                 agent.code(),
                 agent.name(),
-                agent.visibility().name(),
                 agent.acceptsAttachments(),
                 editable,
                 ownedByMe,
@@ -131,13 +127,8 @@ public final class AgentDtos {
      * AgentLifecycleService} 가 판정한다.
      *
      * @param name 보이는 이름. 한글이어도 되고 다른 에이전트와 겹쳐도 된다
-     * @param visibility 비어 있으면 {@code PRIVATE}
      */
-    public record CreateOwnAgentRequest(String name, AgentVisibility visibility) {
-    }
-
-    /** 에이전트의 공개 범위를 바꾸는 요청이다. */
-    public record ChangeVisibilityRequest(@NotNull AgentVisibility visibility) {
+    public record CreateOwnAgentRequest(String name) {
     }
 
     /** 도구 하나를 켜거나 끄는 요청이다. */

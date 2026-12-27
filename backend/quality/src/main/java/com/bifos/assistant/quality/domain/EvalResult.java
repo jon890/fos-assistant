@@ -6,7 +6,9 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -80,6 +82,13 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
 
     public EvalResult withItems(UnaryOperator<ItemResult> change) {
         return new EvalResult(tier, bundles, items.stream().map(change).toList(), cleaned, isolatedAt, model, cleanupAbandoned);
+    }
+
+
+    /** {@link #items} 의 자리마다 그 줄이 같은 문항의 몇 번째 회차인지다. 1 부터다. 이 서버가 돌린 평가는 문항마다 한 줄이라 모두 1 이다. */
+    public List<Integer> attempts() {
+        Map<List<String>, Integer> seen = new HashMap<>();
+        return items.stream().map(item -> seen.merge(List.of(item.bundle(), item.question()), 1, Integer::sum)).toList();
     }
 
 

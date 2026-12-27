@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
@@ -22,7 +23,7 @@ import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.ServiceState;
@@ -130,8 +131,7 @@ class UserBrowserRevivalTest {
             return probe.test(address);
         });
         revival = new UserBrowserRevival(
-            service, repository, runtime, link, loginHold, charge, clock, (userId, since) -> false,
-            UserBrowserServiceTestFactory.noVersionCheck(runtime, link));
+            service, repository, UserBrowserServiceTestFactory.host(runtime, link), loginHold, charge, clock, (userId, since) -> false);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
@@ -382,7 +382,7 @@ class UserBrowserRevivalTest {
         refusing.add("c1");
         Long browserId = repository.findByUserId(USER).orElseThrow().id();
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureReachable(USER);
 
             assertThat(reached.restarted()).isFalse();
@@ -589,7 +589,7 @@ class UserBrowserRevivalTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null, Duration.ofSeconds(10), 4, null);
-        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
+        FileBrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 디렉터리를 만들지 않는다

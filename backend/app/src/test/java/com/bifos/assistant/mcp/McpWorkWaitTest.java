@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -124,9 +123,9 @@ class McpWorkWaitTest {
         user = users.save(AppUser.of("work-wait-a@example.com", "가", 1L, UserRole.MEMBER));
         token = tokens.issue(SHARED, "shared").rawToken();
         agents.save(Agent.of(TARGET_CODE, "쇼핑 담당", profileOf(TARGET_CODE), "http://agent-runtime.test/p/" + TARGET_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+            CostMode.API, CredentialScope.DEDICATED, user.id()));
         agents.save(Agent.of(SAME_CODE, "같은 profile", SHARED, "http://agent-runtime.test/p/" + SAME_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+            CostMode.API, CredentialScope.DEDICATED, user.id()));
     }
 
 

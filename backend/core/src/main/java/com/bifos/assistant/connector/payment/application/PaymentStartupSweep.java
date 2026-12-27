@@ -97,7 +97,7 @@ public class PaymentStartupSweep {
 
     /** "지금 하기" 로 다시 시작했다가 끊긴 묶음은 결과 모름 대신 할 일로 돌려 둔다(설계 「실패와 일관성」). */
     private void redefer(PaymentRoot locked, Instant now) {
-        flows.redefer(locked, now);
+        todos.returnInterrupted(locked, PaymentTodos.RESTARTED, now);
         log.info("기동 정리가 다시 시작한 결제 묶음을 할 일로 돌려 둠 rootId={} phase={}", locked.first().id(), locked.flow().phase());
     }
 

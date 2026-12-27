@@ -1,6 +1,5 @@
 package com.bifos.assistant.agent.domain;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -79,20 +78,14 @@ public final class AgentToolPolicy {
         "spotify",
         "discord",
         "session_search");
-    /**
-     * 그룹 공개 에이전트에 켜지 못하는 toolset 이다. 셸 계열은 그룹 공개면 에이전트 전용 공간에서 돌아 여기 없다
-     * ({@link Agent#sandboxOwner()}). 사진 계열은 에이전트 전용 공간에 사진 첨부를 붙이지 않아 남는다(스펙 open-agent-tools DECISION15).
-     */
+    /** 새 profile 의 틀에 켜져 있으면 안 되는 실행 공간 밖의 toolset 이다. */
     // session_search 는 그 profile 의 모든 플랫폼 대화와, `profile` 인자로 다른 profile 의 대화까지 읽는다.
-    private static final Set<String> PRIVATE_ONLY_TOOLSETS = Set.of(
-        "vision",
-        "image_gen",
-        "video_gen",
+    private static final Set<String> UNSAFE_OUTSIDE_SANDBOX = Set.of(
         "browser",
         "computer_use",
         "session_search");
     /**
-     * 사용자별 실행 공간에서 도는 toolset 이다. 주인이 바뀌면 새 주인의 공간으로 다시 저장한다.
+     * 사용자별 실행 공간에서 도는 toolset 이다.
      * 목록은 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
      */
     private static final Set<String> SANDBOX_TOOLSETS = ToolsetGroups.SANDBOXED;
@@ -130,11 +123,6 @@ public final class AgentToolPolicy {
             return Tier.ADMIN;
         }
         throw new IllegalArgumentException("unknown toolset");
-    }
-
-
-    public static boolean requiresPrivate(String name) {
-        return PRIVATE_ONLY_TOOLSETS.contains(name);
     }
 
 
@@ -198,10 +186,6 @@ public final class AgentToolPolicy {
                 result.add(name);
             }
         }
-        if (agent.visibility() == AgentVisibility.GROUP && result.stream().anyMatch(AgentToolPolicy::requiresPrivate)) {
-            throw new ApiException(
-                ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE, "these toolsets require a private agent");
-        }
         result.add(CONTROL_PLANE_MCP);
         if (agent.acceptsAttachments()
             && currentlyEnabled.contains(ATTACHMENT_INSPECTION)) {
@@ -221,8 +205,9 @@ public final class AgentToolPolicy {
     }
 
 
-    public static boolean hasPrivateOnlyToolset(List<String> enabled) {
-        return enabled.stream().anyMatch(AgentToolPolicy::requiresPrivate);
+    /** 새 profile 의 틀에 켜져 있으면 안 되는 도구가 하나라도 켜졌는가. 실행 공간 도구와 실행 공간 밖의 위험한 도구다. */
+    public static boolean hasUnsafeTemplateToolset(List<String> enabled) {
+        return hasSandboxToolset(enabled) || enabled.stream().anyMatch(UNSAFE_OUTSIDE_SANDBOX::contains);
     }
 
 

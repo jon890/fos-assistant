@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.presentation.McpDtos.ToolGuardResponse;
 import com.bifos.assistant.mcp.presentation.ToolGuardController;
 import com.bifos.assistant.orchestration.trace.application.EventToolGuard;
+import com.bifos.assistant.orchestration.trace.application.dto.ToolGuardAnswer;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +48,21 @@ class ToolGuardControllerTest {
         // 판정 실패는 같은 호출을 다시 부르지 않는 다음 방법으로 끝난다(docs/features/agent/tool-fallback/spec.md 의 DECISION10)
         assertThat(ToolFailureCoverageTest.endsWithStep(response.message())).isTrue();
         assertThat(response.message()).endsWith("없으면 잠시 뒤 다시 해 달라고 알린다");
+    }
+
+
+    @Test
+    @DisplayName("허용 답의 모델 단계와 이름을 그대로 돌려준다")
+    void allowCarriesModel() {
+        when(guard.decide(anyString(), anyString(), anyString(), anyString(), anyString(), any()))
+            .thenReturn(ToolGuardAnswer.allow("HIGH", "Sonnet 4.5"));
+
+        ToolGuardResponse response = controller.decide(principal, body());
+
+        assertThat(response.decision()).isEqualTo("allow");
+        assertThat(response.message()).isNull();
+        assertThat(response.modelTier()).isEqualTo("HIGH");
+        assertThat(response.modelLabel()).isEqualTo("Sonnet 4.5");
     }
 
 

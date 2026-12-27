@@ -10,6 +10,7 @@ import {
   evaluateIn,
   frameRef,
   mergeFrames,
+  readFrames,
   type InnerFrame,
 } from "../page/frames.ts";
 import { readableAddress } from "../page/page-address.ts";
@@ -19,7 +20,6 @@ import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
 import {
   locate,
   locateClick,
-  locateExpander,
   locateSame,
   parseTarget,
   screenRows,
@@ -145,13 +145,11 @@ export interface ElementCommand {
   payment?: { url: string; human: boolean };
   clickKey?: string;
   requireClickKey?: boolean;
-  /** 번호가 밀린 펼치기 요소를 다시 집을 차례와 펼침 값이다. */
-  expander?: { ordinal: number; expanded: "true" | "false" };
   /** 누르기 직전인가. 가려진 요소를 화면 가운데로 옮기고, 자기 이름표에 덮인 라디오와 체크 칸은 그 이름표를 집는다. */
   aim?: boolean;
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
-  seen: { document: string; state: TargetState; same: number };
+  seen: { document: string; url?: string; state: TargetState; same: number };
 }
 
 /** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
@@ -172,6 +170,10 @@ export interface ActDriver {
     },
   ): Promise<{ ok?: boolean; cleared?: boolean; destination?: string }>;
   goto(url: string, timeout: number): Promise<void>;
+  /** 끼운 화면의 사실로 읽은 요소의 명령을 그 화면 안의 것으로 바꾼다. 최상위 화면의 요소면 없다. */
+  framed?(
+    command: ElementCommand,
+  ): { command: ElementCommand; frameId: string } | undefined;
 }
 
 function validEffect(step: ActStep, actual: unknown) {
@@ -265,10 +267,7 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
-  click?: Pick<
-    ElementCommand,
-    "clickKey" | "requireClickKey" | "url" | "expander"
-  >,
+  click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -418,32 +417,19 @@ export async function runAct(
     }
     const rows = screenRows(value, publicUrl);
     const match = step.target.clickMatch;
-    // 펼치기 요소 하나를 누르기만 하는 조작은 화면의 다른 곳이 바뀌어도 그 요소를 다시 찾는다. 묶음, 입력, 고르기, 이동에는 쓰지 않는다
-    let expander: ReturnType<typeof locateExpander> = null;
     if (index === 0) {
       allowSite(url, rules);
       // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
-      if (!match && !request.steps.every((each) => firstRow(rows, each))) {
-        if (
-          request.steps.length === 1 &&
-          step.action === "click" &&
-          !step.allowHuman &&
-          !step.effect?.startsWith("payment-")
-        )
-          expander = locateExpander(rows, step.target);
-        if (!expander) refusedChanged(mismatch(rows, request.steps));
-        console.error("브라우저 조작 대상 다시 찾기 step=0 kind=expander");
-      }
+      if (!match && !request.steps.every((each) => firstRow(rows, each)))
+        refusedChanged(mismatch(rows, request.steps));
     }
     const click = match && locateClick(rows, step.target, match);
     if (typeof click === "string") changedClick(click);
     const row = click
       ? click.row
-      : expander
-        ? expander.row
-        : index === 0
-          ? firstRow(rows, step)
-          : locate(rows, step.target);
+      : index === 0
+        ? firstRow(rows, step)
+        : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
@@ -537,18 +523,10 @@ export async function runAct(
         payment ? { url, human: row.human } : undefined,
         click && match
           ? { clickKey: match.key, requireClickKey: click.requireClickKey, url }
-          : expander
-            ? {
-                expander: {
-                  ordinal: expander.ordinal,
-                  expanded: step.target.expanded!,
-                },
-                url,
-              }
-            : drifts(step) && row.clickKey
-              ? // 막이 걷히며 단추가 새로 그려지는 사이 번호가 밀려도, 방금 읽은 식별 근거가 같은 단추 하나면 이어서 누른다
-                { clickKey: row.clickKey, url }
-              : undefined,
+          : drifts(step) && row.clickKey
+            ? // 막이 걷히며 단추가 새로 그려지는 사이 번호가 밀려도, 방금 읽은 식별 근거가 같은 단추 하나면 이어서 누른다
+              { clickKey: row.clickKey, url }
+            : undefined,
       );
     } catch {
       outcome = "failed";
@@ -644,6 +622,7 @@ export function untilExpired(
     insert: guard(driver.insert),
     command: guard(driver.command),
     goto: guard(driver.goto),
+    framed: driver.framed,
   };
 }
 
@@ -657,9 +636,20 @@ export function playwrightDriver(
   signal?: AbortSignal,
   // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 탭(구매를 맡긴 탭)이면 null 을 줘 조작도 합치지 않는다
   merging: SiteRules | null = null,
+  // 화면마다의 사실로 읽은 요소를 다룰 때 그 요소들이 든 화면의 번호다. 0 은 최상위 화면이다. 합칠지는 보지 않고 그 화면들만 읽는다
+  numbers: number[] | null = null,
 ): ActDriver {
   // 마지막으로 읽은 끼워진 화면이다. 번호의 화면 부분으로 그 요소가 든 화면을 찾는다
   let frames: InnerFrame[] = [];
+  // 끼운 화면을 사실로 읽을 때 함께 본 최상위 화면이다
+  let top: { url?: unknown; document?: unknown } = {};
+  // 끼운 화면의 요소를 다루기 직전에 최상위 화면도 그대로인지 본다. 끼운 화면에서는 바깥 주소를 볼 수 없다
+  const topSame = async () => {
+    const now = await evaluate(
+      "({ url: location.href, document: String(performance.timeOrigin) })",
+    ).catch(() => null);
+    return now?.url === top.url && now?.document === top.document;
+  };
   // 비서가 읽을 때 찾은 이름이다. 선택자 엔진은 읽기와 다른 공간에서 돌아 읽기가 돌려준 값을 넘긴다
   let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
@@ -696,8 +686,21 @@ export function playwrightDriver(
       read?.radio && typeof read.checked === "boolean"
         ? read.checked
         : command.seen?.state;
-    const seen = { ...command.seen, document: inner.document, same, state };
-    return { command: { ...command, ref: ref.ref, seen }, inner };
+    const { document, url } = inner;
+    const place = numbers ? { document, url } : { document };
+    const seen = { ...command.seen, ...place, same, state };
+    // 결제 단추가 든 화면의 주소다. 승인한 주문의 최상위 주소는 runAct 와 topSame 이 따로 본다
+    const payment =
+      numbers && command.payment ? { ...command.payment, url } : undefined;
+    return {
+      command: {
+        ...command,
+        ref: ref.ref,
+        seen,
+        ...(payment ? { payment } : {}),
+      },
+      inner,
+    };
   }
   // 주소가 같은 화면이 여럿이어도 선택자 엔진이 문서가 열린 시각까지 맞는 화면에서만 요소를 돌려준다
   async function rootOf(inner: InnerFrame | undefined, selector: string) {
@@ -717,7 +720,8 @@ export function playwrightDriver(
   async function settle(
     command: ElementCommand,
     intent: "click" | "focus",
-    work: (target: Locator) => Promise<void>,
+    timeout: number,
+    work: (target: Locator, timeout: number) => Promise<void>,
   ): Promise<Outcome> {
     const place = placed(command);
     if (!place) return "changed";
@@ -728,7 +732,14 @@ export function playwrightDriver(
     if (!root) return "changed";
     const started = Date.now();
     try {
-      await work(root.locator(selector));
+      const target = root.locator(selector);
+      if (inner && numbers) {
+        // 눌리기를 기다리는 동안 바깥 화면이 바뀔 수 있어, 누를 수 있게 된 뒤에 바깥 화면을 본다
+        if (intent === "click")
+          await target.click({ trial: true, timeout, signal });
+        if (!(await topSame())) return "changed";
+      }
+      await work(target, Math.max(1, timeout - (Date.now() - started)));
       return "ok";
     } catch (error) {
       const ms = Date.now() - started;
@@ -769,6 +780,24 @@ export function playwrightDriver(
       const value = await evaluate(
         pageExpression({ op: "read", acting: true, purchaseAssigned }),
       );
+      if (numbers) {
+        delete value.mergeable;
+        top = { url: value.url, document: value.document };
+        const { frameTree } = await session.send("Page.getFrameTree");
+        frames = (
+          await readFrames(session, frameTree, [], purchaseAssigned, numbers)
+        ).inner;
+        // 다른 화면에 이름이 같은 요소가 있어도 대상을 가리는 데 섞이지 않게 한다
+        if (!numbers.includes(0)) {
+          value.elements = [];
+          value.payment_screen = frames.some(({ payment }) => payment);
+        }
+        for (const { number, rows } of frames)
+          for (const row of rows)
+            value.elements.push({ ...row, ref: `f${number}${row.ref}` });
+        find = typeof value.find === "string" ? value.find : "";
+        return value;
+      }
       if (!merging) {
         delete value.mergeable;
         frames = [];
@@ -781,22 +810,29 @@ export function playwrightDriver(
       return value;
     },
     click: (command, timeout) =>
-      settle({ ...command, aim: true }, "click", (target) =>
-        target.click({ timeout, signal }),
+      settle({ ...command, aim: true }, "click", timeout, (target, left) =>
+        target.click({ timeout: left, signal }),
       ),
     focus: (command, timeout) =>
-      settle(command, "focus", (target) =>
-        target.selectText({ timeout, signal }),
+      settle(command, "focus", timeout, (target, left) =>
+        target.selectText({ timeout: left, signal }),
       ),
     insert: (text) => page.keyboard.insertText(text),
     command: async (command) => {
       const place = placed(command);
+      if (place?.inner && numbers && !(await topSame())) return { ok: false };
       return place
         ? evaluate(
             pageExpression({ ...place.command, purchaseAssigned, find }),
             place.inner,
           )
         : { ok: false };
+    },
+    framed: (command) => {
+      const place = numbers ? placed(command) : null;
+      return place?.inner
+        ? { command: place.command, frameId: place.inner.id }
+        : undefined;
     },
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),

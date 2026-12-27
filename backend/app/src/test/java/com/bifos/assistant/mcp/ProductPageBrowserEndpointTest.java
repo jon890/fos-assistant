@@ -77,6 +77,7 @@ class ProductPageBrowserEndpointTest {
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "상품", null, Instant.now()));
         token = tokens.issue(PROFILE, "검사").rawToken();
         root = McpCallSigner.newRoot();
+        McpCallSigner.agentFor(agents, PROFILE, user.id());
         McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, root);
     }
 

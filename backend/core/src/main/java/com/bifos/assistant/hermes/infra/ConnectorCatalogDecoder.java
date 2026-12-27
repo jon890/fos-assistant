@@ -172,7 +172,7 @@ final class ConnectorCatalogDecoder {
             if (standard) {
                 throw new IllegalStateException("표준 플러그인은 단추 연결을 선언할 수 없다");
             }
-            return readOAuth(declared, fields);
+            return readOAuth(declared, fields, "http".equals(text(item, "transport")));
         } catch (IllegalStateException ex) {
             // 선언 원문은 남기지 않는다. 아래 검사에서 정한 까닭만 출력한다.
             String reason = ex.getMessage() == null ? "비밀 칸 목록의 형식이 틀렸다" : ex.getMessage();
@@ -182,7 +182,7 @@ final class ConnectorCatalogDecoder {
     }
 
 
-    private static ConnectorOAuthDeclaration readOAuth(JsonNode declared, List<ConnectorField> fields) {
+    private static ConnectorOAuthDeclaration readOAuth(JsonNode declared, List<ConnectorField> fields, boolean remote) {
         String provider = text(declared, "provider");
         AppScope scope = switch (provider) {
             case "github" -> AppScope.PLUGIN;
@@ -196,13 +196,18 @@ final class ConnectorCatalogDecoder {
         List<String> keys = names(declared.get("fields"));
         // 공유 Google 앱의 client ID 처럼 단추가 대신하는 칸이 비밀이 아닐 수 있어 선언한 칸이면 받는다.
         List<String> declaredKeys = fields.stream().map(ConnectorField::key).toList();
-        if (keys.isEmpty() || new HashSet<>(keys).size() != keys.size() || !declaredKeys.containsAll(keys)) {
-            throw new IllegalStateException("fields 는 겹치지 않는 선언 칸 목록이어야 한다");
+        // 원격 플러그인은 중계가 토큰을 헤더에 넣어 단추가 대신할 칸이 없다.
+        if (keys.isEmpty() != remote || new HashSet<>(keys).size() != keys.size() || !declaredKeys.containsAll(keys)) {
+            throw new IllegalStateException("fields 는 로컬이면 겹치지 않는 선언 칸 목록이고 원격이면 비어 있어야 한다");
+        }
+        String clientIdField = text(declared, "client_id_field");
+        if (clientIdField != null && !declaredKeys.contains(clientIdField)) {
+            throw new IllegalStateException("client_id_field 는 선언한 칸이어야 한다");
         }
         String settings = https(text(declared, "settings_url"));
         JsonNode install = declared.get("install_settings_url");
         String installSettings = install == null || install.isNull() ? null : https(text(declared, "install_settings_url"));
-        return new ConnectorOAuthDeclaration(provider, scope, keys, settings, installSettings);
+        return new ConnectorOAuthDeclaration(provider, scope, keys, settings, installSettings, clientIdField);
     }
 
 
