@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.tool.knowledge.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
@@ -58,7 +58,7 @@ public class McpKnowledgeTools {
 
 
     /** 새 문서를 만들거나 {@code memory_id} 의 문서를 고친다. */
-    @McpTool(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
+    @McpToolMethod(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
     public McpToolResult write(McpCaller caller, KnowledgeWriteArguments arguments) {
         // 합치기는 새 문서를 만드는 길이다. 하루 정리만 고치기 제안을 옮기려고 번호와 함께 준다
@@ -112,7 +112,7 @@ public class McpKnowledgeTools {
 
 
     /** 문서 하나를 보관한다. */
-    @McpTool(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
+    @McpToolMethod(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
         rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB})
     public McpToolResult archive(McpCaller caller, KnowledgeArchiveArguments arguments) {
         AgentExecution origin = caller.originExecution();

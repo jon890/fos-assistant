@@ -4,7 +4,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.task.config.BriefingWebProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;

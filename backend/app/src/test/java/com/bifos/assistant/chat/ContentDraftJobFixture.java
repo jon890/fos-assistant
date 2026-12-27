@@ -23,7 +23,7 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQue
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;

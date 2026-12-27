@@ -4,7 +4,7 @@ import com.bifos.assistant.followup.application.dto.PaymentTodo;
 import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

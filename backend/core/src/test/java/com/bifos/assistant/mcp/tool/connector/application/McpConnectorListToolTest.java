@@ -11,6 +11,7 @@ import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
@@ -38,7 +39,7 @@ class McpConnectorListToolTest {
             new ConnectorListItem("calendar", "캘린더", true, Attachment.READY, null, null, "/connections/calendar"),
             new ConnectorListItem("mail", "메일", false, Attachment.STOPPED, "까닭", 3, "/connections/mail")));
 
-        McpToolResult result = tool.list(caller);
+        McpToolResult result = tool.call(caller, new NoArguments());
 
         assertThat(result.error()).isFalse();
         assertThat(result.text()).isEqualTo("""
@@ -52,11 +53,11 @@ class McpConnectorListToolTest {
     void failureTellsToGuideConnectionsScreen() {
         when(listing.list(any(), any())).thenThrow(new IllegalStateException("catalog"));
 
-        McpToolResult result = tool.list(caller());
+        McpToolResult result = tool.call(caller(), new NoArguments());
 
         assertThat(result.error()).isTrue();
         assertThat(result.text()).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
-        assertThat(tool.list(caller()).text()).contains("retry_exhausted");
+        assertThat(tool.call(caller(), new NoArguments()).text()).contains("retry_exhausted");
     }
 
 

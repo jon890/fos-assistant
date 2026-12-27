@@ -58,7 +58,7 @@ class McpArtifactToolTest {
     void writesAndIgnoresUnknownField() {
         when(artifacts.write(any(), any())).thenReturn(new ArtifactWriteResult("a.png", 3));
 
-        McpToolResult result = tool.write(caller, arguments(image().put("base64", "x")));
+        McpToolResult result = tool.call(caller, arguments(image().put("base64", "x")));
 
         assertThat(result).isEqualTo(new McpToolResult("{\"path\":\"a.png\",\"byteSize\":3}", false));
         verify(artifacts).write(eq(user), eq(new ArtifactWriteRequest(CONVERSATION, "a.png", null, SOURCE, null, null)));
@@ -84,7 +84,7 @@ class McpArtifactToolTest {
         for (String reason : List.of("scheme", "allowed_host")) {
             doThrow(new ArtifactSourceRejectedException(reason)).when(artifacts).write(any(), any());
             try (var logs = LogCapture.of(McpArtifactTool.class)) {
-                McpToolResult result = tool.write(caller, arguments(image()));
+                McpToolResult result = tool.call(caller, arguments(image()));
 
                 assertThat(result.error()).isTrue();
                 assertThat(result.text()).contains("source_url", "글자 그대로")
@@ -109,7 +109,7 @@ class McpArtifactToolTest {
 
         try (var logs = LogCapture.of(McpArtifactTool.class)) {
             for (int i = 0; i < 3; i++) {
-                assertThat(tool.write(caller, arguments(image())).error()).isTrue();
+                assertThat(tool.call(caller, arguments(image())).error()).isTrue();
             }
             String common = "artifact write failed userId=7 executionId=42 exceptionClass=";
             assertThat(logs.messages(Level.WARN)).containsExactly(
@@ -121,7 +121,7 @@ class McpArtifactToolTest {
 
 
     private void assertReason(ObjectNode body, String reason) {
-        assertThatThrownBy(() -> tool.write(caller, arguments(body))).as(body.toString())
+        assertThatThrownBy(() -> tool.call(caller, arguments(body))).as(body.toString())
             .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.reason()).isEqualTo(reason));
     }
 

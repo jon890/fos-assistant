@@ -15,6 +15,7 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryReadTool.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/service/McpMemorySearchTool.java",
         "instructions/task-knowledge.md",
         "instructions/changes/task-knowledge/"
       ]

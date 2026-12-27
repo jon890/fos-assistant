@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTa
 import com.bifos.assistant.chat.attachment.application.port.AttachmentDraftInvalidation;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
