@@ -2061,6 +2061,29 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "빈 내역의 근거를 적음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("승인한 뒤 주문서를 돌려받은 구매는 줄이 없는 내역의 근거가 모자라면 새 카드를 열지 않고 다시 읽게 하고, 다시 읽어 주문이 없는 것을 확인하면 새 카드를 연다")
+    void emptyOrdersWithoutEnoughGroundAreReadAgain(boolean grounded) {
+        acceptedAfterSheetReturned();
+        answered(clock.instant());
+        refusal = submissions.checkOrders(caller, null);
+        var lookup = checkId();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"본 기간이 이번 결제를 덮는지 모른다\"}");
+        String reply = grounded ? report(lookup, true, List.of())
+            : paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), new PaymentHandoffs.Report(false, List.of(), true, false, List.of()));
+
+        assertThat(reply).contains("새 카드를 열지 않는다", "다시 열어 읽고").doesNotContain("purchase_candidates");
+        assertThat(candidates.receive(caller, cupListing())).as("근거가 모자람").contains("lookupId=" + lookup).doesNotContain("를 표시했다");
+
+        noneJudged();
+        assertThat(report(lookup, true, List.of())).contains("이 주문이 없다");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 금액 확인을 기다리는 사이 대화의 비서가 넘긴 주문서를 돌려받고, 사람이 오른 금액을 수락했다. */
     private void acceptedAfterSheetReturned() {
         approvedOnTab();
