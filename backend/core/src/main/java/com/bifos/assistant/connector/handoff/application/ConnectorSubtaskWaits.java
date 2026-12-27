@@ -209,6 +209,21 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockUser(Long userId) {
+        users.findByIdForUpdate(userId);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean paymentSent(Collection<Long> subtaskIds) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        return payments != null && subtaskIds.stream().anyMatch(payments::sentUnsettled);
+    }
+
+
+    @Override
     @Transactional
     public void dropUnneededConnections(Long userId, Long subtaskId) {
         openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
