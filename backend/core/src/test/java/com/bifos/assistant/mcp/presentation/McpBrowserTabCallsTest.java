@@ -75,6 +75,24 @@ class McpBrowserTabCallsTest {
 
 
     @Test
+    @DisplayName("창에 답하는 단계는 아직 비서에게 주지 않아 모르는 단계로 거절하고 도구에 넘기지 않는다")
+    void refusesDialogStep() {
+        var json = JsonMapper.builder().build();
+        var tools = mock(McpBrowserTabTools.class);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
+
+        for (var step : List.of("{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}", "{\"action\":\"dialog\",\"ref\":\"e1\"}")) {
+            var request = json.readTree("{\"steps\":[" + step + "]}");
+            assertThat(calls.act(caller, json.valueToTree(1), request)).as(step).containsKey("error");
+        }
+        verifyNoInteractions(tools);
+        assertThat(new McpBrowserTabDefinitions().all().toString()).doesNotContain("\"dialog\"", "accept");
+    }
+
+
+    @Test
     @DisplayName("화면 읽기는 찾을 이름을 글자 그대로 넘기고, 빈 이름과 너무 긴 이름, 모르는 인자는 거절한다")
     void readTakesFindAsText() {
         var json = JsonMapper.builder().build();

@@ -32,6 +32,8 @@ public interface BrowserScreenLink {
     String CLEARED = "cleared";
     String TAKEN = "taken";
     String FAILED = "failed";
+    /** 창에 답을 보냈지만 전해졌는지 모른다. 다시 보내지 않는다. */
+    String UNKNOWN = "unknown";
 
 
     /**
@@ -103,8 +105,13 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
+     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고 아니면 null 이다
+     * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
      */
-    record PageDialog(String kind, String message) {
+    record PageDialog(String kind, String message, Long number, String tabId) {
+        public PageDialog(String kind, String message) {
+            this(kind, message, null, null);
+        }
     }
 
     /**
@@ -253,6 +260,26 @@ public interface BrowserScreenLink {
         }
     }
 
+    /**
+     * 사이트가 띄운 창 하나에 답하라는 요청이다.
+     *
+     * @param actId 이 답의 번호. 멈춤({@link #stop})이 이 번호로 간다
+     * @param tabId Control Plane 이 읽은 지금 화면의 탭
+     * @param dialog 답할 창의 번호({@link PageDialog#number()})
+     * @param text {@code prompt} 에 확인으로 답할 때 넣을 글. 없으면 null 이고 사이트의 기본값이 들어간다
+     */
+    record DialogAnswer(String actId, String tabId, long dialog, boolean accept, String text) {
+    }
+
+    /**
+     * 창에 답한 결과다.
+     *
+     * @param dialog 답한 창의 종류와 글. 답을 보내지 않았으면 null 이다
+     * @param stopped {@link #TAKEN} 이면 보내지 않았고 {@link #UNKNOWN} 이면 보냈지만 결과를 모른다. 창이 답을 받았으면 null 이다
+     */
+    record Answered(String tabId, PageDialog dialog, String stopped) {
+    }
+
     /** 문서 한 건의 첫 응답이다. {@code html} 은 200 HTML 일 때만 있다. */
     record Document(String afterUrl, int status, String location, byte[] html, String contentType) {
     }
@@ -315,6 +342,13 @@ public interface BrowserScreenLink {
      * 않는다. 단계가 실제로 됐을 수 있다.
      */
     Reply<Acted> act(Target target, Act act, Rules rules);
+
+
+    /**
+     * 사이트가 띄운 창에 고른 답을 한 번 전한다. 조작과 같은 서비스 동작을 쓴다. 서비스는 번호가 지금 열린 창이고, 읽어도 되는 사이트이며, 사람이 그 탭을 보고 있지
+     * 않을 때만 답한다. 닿지 못해도 다시 보내지 않는다. 답이 전해졌을 수 있다.
+     */
+    Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules);
 
 
     /**

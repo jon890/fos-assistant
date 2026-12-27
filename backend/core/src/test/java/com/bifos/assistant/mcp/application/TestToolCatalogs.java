@@ -39,7 +39,11 @@ import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
-import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskDeleteTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskListTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskReadTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskStateTool;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -69,6 +73,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskTools;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.time.Duration;
 import java.util.Set;
@@ -88,7 +93,7 @@ public final class TestToolCatalogs {
         var resources = new McpBrowserTabDefinitions();
         return new McpToolCatalog(
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
-            new McpTaskTools(mock(TaskRequests.class), null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpTaskTools(mock(TaskRequests.class), null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources, null), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, new ServiceTimeProperties("Asia/Seoul")),
@@ -121,6 +126,7 @@ public final class TestToolCatalogs {
             new McpKnowledgeArchiveTool(null, null, null),
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpBrowserValueFillTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
             new McpFollowUpDoneTool(null, null, null, null, null, null),
+            new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
             new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),

@@ -43,6 +43,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<Act> acts = new CopyOnWriteArrayList<>();
     /** 조작이 받은 판정 목록이다. */
     public final List<Rules> actRules = new CopyOnWriteArrayList<>();
+    /** 받은 창의 답이다. 받은 차례대로 담는다. */
+    public final List<DialogAnswer> dialogAnswers = new CopyOnWriteArrayList<>();
+    /** 창에 답한 결과를 정한다. 기본은 창이 답을 받았다는 답이다. */
+    public volatile Function<DialogAnswer, Reply<Answered>> answering = FakeBrowserScreens::received;
     /** 멈춤을 받은 조작 번호다. */
     public final List<String> stops = new CopyOnWriteArrayList<>();
     /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
@@ -108,6 +112,21 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
+    @Override
+    public Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules) {
+        calls.add("answer");
+        actedBy = target.conversationId();
+        dialogAnswers.add(answer);
+        actRules.add(rules);
+        return answering.apply(answer);
+    }
+
+
+    private static Reply<Answered> received(DialogAnswer answer) {
+        return new Done<>(new Answered(answer.tabId(), new PageDialog("confirm", ""), null));
+    }
+
+
     /** 검사 사이에 기억과 설정을 비운다. */
     public synchronized void reset() {
         calls.clear();
@@ -117,6 +136,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         acts.clear();
         actRules.clear();
         stops.clear();
+        dialogAnswers.clear();
+        answering = FakeBrowserScreens::received;
         navigateAnswer = null;
         actAnswer = null;
         acting = FakeBrowserScreens::allDone;

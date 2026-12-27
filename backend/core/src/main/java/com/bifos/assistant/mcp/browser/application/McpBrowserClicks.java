@@ -77,6 +77,7 @@ public class McpBrowserClicks {
             String clickRef = ref;
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
             ScreenRead seen = tabs.read(caller.browserKey(), null, sites.get());
+            purchase.guard(caller, seen);
             if (seen.connectorId() != null) {
                 return ownedSites.refusalFor(caller, seen.connectorId());
             }
@@ -103,7 +104,7 @@ public class McpBrowserClicks {
                 }
                 // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
                 if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
-                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false);
+                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false, null);
                 }
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
                     && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {

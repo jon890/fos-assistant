@@ -39,10 +39,24 @@ export interface OtherTabs {
   leads?: boolean;
 }
 
-/** 결과에 담는 창이다. 떠나기 확인이 아니면 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
-export type DialogView = { kind: string; message: string };
+/**
+ * 결과에 담는 창이다. 떠나기 확인이 아니면 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다.
+ * id 와 tabId 는 비서가 답할 수 있는 창에만 있다. 답할 창의 번호와 그 창이 뜬 탭이고, 탭은 지금 탭과 다를 수 있다.
+ */
+export type DialogView = {
+  id?: number;
+  tabId?: string;
+  kind: string;
+  message: string;
+};
 
 const view = ({ kind, message }: Dialog): DialogView => ({ kind, message });
+
+/** 비서에게 알리는 창의 글이다. */
+export const described = <T extends Dialog>(dialog: T): T =>
+  dialog.kind === "beforeunload"
+    ? { ...dialog, message: LEAVE_MESSAGE }
+    : dialog;
 
 export class DialogGuard {
   /** 이 동작이 닫은 alert 다. */
@@ -57,6 +71,8 @@ export class DialogGuard {
   left?: Dialog;
   /** 남긴 창이 뜬 탭이다. */
   private leftTabId?: string;
+  /** 비서가 읽어도 되는 창이라 번호를 알려도 되는가. */
+  private leftMine = false;
   private tabId?: string;
   private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
@@ -197,12 +213,9 @@ export class DialogGuard {
         dialog.kind !== "alert" ||
         this.closed.length + this.closing.size >= MAX_ALERTS
       ) {
-        this.leave(
-          id,
-          dialog.kind === "beforeunload"
-            ? { ...dialog, message: LEAVE_MESSAGE }
-            : dialog,
-        );
+        // 먼저 남긴 창이 읽으면 안 되는 창이면 그 번호를 알리지 않는다
+        this.leftMine ||= !this.left;
+        this.leave(id, described(dialog));
         continue;
       }
       this.closing.set(dialog.id, { tabId: id, dialog });
@@ -268,8 +281,18 @@ export class DialogGuard {
 
   /** 응답에 붙이는 선택 칸이다. 창이 없었으면 비어 있다. */
   report(): { dialog?: DialogView; dialogs?: DialogView[] } {
+    const { left, leftTabId: tabId } = this;
+    // alert 는 답이 하나뿐이라 비서가 답하지 않는다
+    const numbered = this.leftMine && left && left.kind !== "alert";
     return {
-      ...(this.left ? { dialog: view(this.left) } : {}),
+      ...(left
+        ? {
+            dialog: {
+              ...(numbered ? { id: left.id, tabId } : {}),
+              ...view(left),
+            },
+          }
+        : {}),
       ...(this.closed.length ? { dialogs: this.closed.map(view) } : {}),
     };
   }

@@ -3,6 +3,7 @@
 계약의 정본은 `hermes/plugins/fos-ctx/README.md` 의 「도구 판정」 이다. Control Plane 은 하루 기억 정리 실행에서만 막는다.
 """
 
+import itertools
 import json
 import os
 import unittest
@@ -71,9 +72,9 @@ class OutwardGuardTest(GuardServerFixture):
 
     def test_judge_session_without_tools_blocks_safe_tools(self):
         """도구 없이 답하는 판단 session 은 안전 목록 도구까지 묻지 않고 막는다."""
-        judge = self.plugin.NO_TOOLS_SESSION_PREFIX + "1"
-        for tool in sorted(self.plugin.SAFE_TOOLS):
-            with self.subTest(tool=tool):
+        judges = [prefix + "1" for prefix in self.plugin.NO_TOOLS_SESSION_PREFIXES]
+        for judge, tool in itertools.product(judges, sorted(self.plugin.SAFE_TOOLS)):
+            with self.subTest(judge=judge, tool=tool):
                 self.assertEqual(self.call(tool, session=judge, args=REMOTE_IMAGE),
                                  {"action": "block", "message": self.plugin.NO_TOOLS_MESSAGE})
         self.assertEqual(self.requests, [])

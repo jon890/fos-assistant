@@ -118,6 +118,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -2580,6 +2581,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
             PaymentReports.read(false, List.of(future), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "주문 내역을 읽음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("같은 때에 똑같은 주문이나 결제가 둘 보이면 완료로 닫지 않고, 한 건을 확인했다는 판정의 글이나 금액 문제가 아니라 중복 결제인지 확인해 달라고 알린다")
+    void twinOrdersTellPossibleDoublePayment(boolean ordersRead) {
+        choose(0);
+        click(order("컵", 0, 18900, false), false);
+        var source = ordersRead ? PaymentOrderReport.Source.ORDERS : PaymentOrderReport.Source.PAYMENTS;
+        var lines = Stream.of("one", "two").map(key -> new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null, source, "CONFIRMED", key, List.of(),
+            ordersRead ? "ORDER_TOTAL" : "CHARGE", true)).toList();
+        judgeRuns.answer("{\"verdict\": \"" + (ordersRead ? "FOUND" : "PAYMENT_FOUND") + "\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"한 건이 맞다\"}");
+
+        String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(ordersRead, lines, ordersRead, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reply).contains("중복 결제가 아닌지").doesNotContain("승인한 금액을 넘거나", "한 건이 맞다");
         assertThat(clicks).hasValue(1);
     }
 
