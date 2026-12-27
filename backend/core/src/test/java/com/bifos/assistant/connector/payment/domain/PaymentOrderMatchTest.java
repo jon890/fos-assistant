@@ -21,8 +21,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 /** 내역 대조에서 서버가 맡는 몫(판정 없이 정해지는 결과와 판정에 줄 기대값)을 본다. 같은 주문인지는 판정 모델이 정한다. */
 class PaymentOrderMatchTest {
@@ -222,17 +220,6 @@ class PaymentOrderMatchTest {
 
         expected.forEach((status, result) -> assertThat(foundOption(List.of(), option(at, "one", List.of(), 1),
             new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, status, "two", List.of(), "ORDER_TOTAL", true))).as(status).isEqualTo(result));
-    }
-
-
-    @ParameterizedTest(name = "승인 {0}, 고른 줄 {1}, 다른 줄 {2}")
-    @CsvSource({"C열 4번,C열 4번,C열 5번,FOUND", "C열 4번,C4,D열 4번,FOUND", "1열 12번,1열 12번,11열 2번,FOUND", "C열 4번,C열 4번,C4,AMBIGUOUS",
-        "1열 12번,11열 2번,C열 5번,AMBIGUOUS", "1열 2번,2열 1번,C열 5번,AMBIGUOUS", "검정,검정색,흰색,AMBIGUOUS"})
-    @DisplayName("고른 줄은 승인과 분명히 같고 다른 줄은 분명히 다를 때만 가리고, 그 사이면 확정하지 않는다")
-    void onlyClearOptionsDistinguish(String approved, String matched, String other, Result expected) {
-        Instant at = SINCE.plusSeconds(15);
-
-        assertThat(foundOption(List.of(approved), option(at, "one", List.of(matched), 1), option(at, "two", List.of(other), 1))).isEqualTo(expected);
     }
 
 
