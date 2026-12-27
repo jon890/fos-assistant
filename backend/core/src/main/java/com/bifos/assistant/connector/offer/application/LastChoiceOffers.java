@@ -714,10 +714,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 확인들이다. 앞선 것부터 준다. */
+    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 선택들이다. 앞선 것부터 준다. */
     @Transactional(readOnly = true)
-    public List<LastChoice.OrderCheck> doubts(Long subtaskId) {
-        return offers.findOfSubtask(subtaskId).stream().flatMap(row -> doubt(row).stream()).toList();
+    public List<LastChoice> doubts(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().filter(row -> doubt(row).isPresent()).map(cards::read).toList();
     }
 
 

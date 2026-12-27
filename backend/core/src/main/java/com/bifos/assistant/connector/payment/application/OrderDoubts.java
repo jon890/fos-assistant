@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.AskedOrder;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
@@ -82,13 +83,27 @@ class OrderDoubts {
 
     /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄이다. */
     Set<String> otherOrders(Long subtaskId) {
-        return otherChecks(subtaskId).flatMap(check -> check.asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
+        return otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
 
-    /** 사용자가 카드에서 다른 주문이라고 고른 확인들이다. */
-    Stream<OrderCheck> otherChecks(Long subtaskId) {
-        return offers.doubts(subtaskId).stream().filter(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent());
+    /** 읽은 주문을 질문에 다 적지 못한 채 다른 주문이라고 고른 선택들이다. 그 뒤의 질문에 모두 적어 답을 받았으면 비어 있다. 그 선택에서 확인해야 했던 화면은 새로 승인해도 다시 확인한다. */
+    List<LastChoice> unshown(Long subtaskId) {
+        List<LastChoice> left = new ArrayList<>();
+        otherChoices(subtaskId).forEach(choice -> {
+            if (!choice.orderCheck().partial()) {
+                left.clear();
+            } else {
+                left.add(choice);
+            }
+        });
+        return left;
+    }
+
+
+    /** 사용자가 카드에서 다른 주문이라고 고른 선택들이다. 앞선 것부터 준다. */
+    Stream<LastChoice> otherChoices(Long subtaskId) {
+        return offers.doubts(subtaskId).stream().filter(choice -> asks.pickedDoubt(subtaskId, choice.orderCheck().lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent());
     }
 
 

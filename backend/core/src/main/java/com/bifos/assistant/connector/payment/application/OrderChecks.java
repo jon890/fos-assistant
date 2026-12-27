@@ -286,14 +286,20 @@ class OrderChecks {
 
     /**
      * 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. 새로 고르는 동안 연 앞 결제의 화면은 새 카드를 언제 승인했든 센다.
+     * 읽은 주문을 질문에 다 적지 못했으면 그때 확인하던 화면도 계속 센다. 새 승인에는 확인 기록이 없어 내역을 다시 확인한다.
      */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        var handed = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
-            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
+        var handed = Stream.concat(Stream.of(choice), doubts.unshown(caller.subtaskId()).stream()).flatMap(each -> returnedSinceChosen(caller, each));
         // 화면을 닫은 뒤의 확인이 애매해 물었고 모두 다른 주문이라고 골랐으면, 그 뒤에 받은 새 승인으로 보낸다. 다시 열었으면 연 때가 그 확인보다 나중이라 다시 확인한다
         var viewed = offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing)
-            .filter(screen -> screen.returnedAt() == null || doubts.otherChecks(caller.subtaskId()).noneMatch(check -> !check.partial() && check.startedAt().isAfter(screen.returnedAt())));
+            .filter(screen -> screen.returnedAt() == null || doubts.otherChoices(caller.subtaskId()).map(LastChoice::orderCheck).noneMatch(check -> !check.partial() && check.startedAt().isAfter(screen.returnedAt())));
         return Stream.concat(handed, viewed.stream()).toList();
+    }
+
+
+    private Stream<HandedScreen> returnedSinceChosen(AgentExecution caller, LastChoice choice) {
+        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
+            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -174,6 +175,34 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
         assertThat(pay()).isFalse();
         assertThat(checked(true, List.of(many))).contains("ask_user 로 한 번 묻는다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞서 보낸 결제가 없어도, 질문에 주문을 다 적지 못했으면 새로 승인한 뒤 내역을 다시 확인하고, 모든 주문을 물은 뒤에만 한 번 결제한다")
+    void partialQuestionChecksAgainWithoutEarlierPayment() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+        var many = IntStream.range(0, 20).mapToObj(index -> line("order-" + index, 18900L)).toList();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        clock.advance(Duration.ofMinutes(1));
+
+        int asked = 0;
+        while (asked < many.size()) {
+            assertThat(checked(true, many)).contains("ask_user 로 한 번 묻는다");
+            asked += submissions.doubtfulOrders(caller).orElseThrow().orders().size();
+            picksDoubt(Answer.OTHER);
+            approvesAgain();
+            clock.advance(Duration.ofMinutes(1));
+            if (asked < many.size()) {
+                assertThat(pay()).as("%d건을 물은 뒤", asked).isFalse();
+            }
+        }
+
+        assertThat(clicks).hasValue(0);
+        assertThat(pay()).as(refusal).isTrue();
         assertThat(clicks).hasValue(1);
     }
 
