@@ -308,11 +308,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 1),
+        new InstructionId("memory-organize", 2),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_search", "memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
