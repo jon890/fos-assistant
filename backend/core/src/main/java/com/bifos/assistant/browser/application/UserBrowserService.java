@@ -313,8 +313,7 @@ public class UserBrowserService {
         }
         return switch (opening) {
             case Opening.Opened(BrowserRef opened) -> release(browser, opened);
-            case Opening.NotOpened(Opening.Reason reason) when reason == Opening.Reason.NO_CAPACITY -> throw noCapacity(browser);
-            case Opening.NotOpened(Opening.Reason reason) -> throw startFailed(browser, failureCode(reason));
+            case Opening.NotOpened(Opening.Reason reason) -> throw notOpened(browser, reason);
         };
     }
 
@@ -339,6 +338,18 @@ public class UserBrowserService {
     }
 
 
+    /** 켜지 못한 까닭마다의 처리다. {@code default} 를 두지 않아 까닭이 늘면 컴파일되지 않는다. */
+    private ApiException notOpened(UserBrowser browser, Opening.Reason reason) {
+        return switch (reason) {
+            case NO_CAPACITY -> noCapacity(browser);
+            case FAILED -> startFailed(browser, BrowserFailureCode.START_FAILED);
+            case EXITED -> startFailed(browser, BrowserFailureCode.START_EXITED);
+            case SERVICE_NOT_READY -> startFailed(browser, BrowserFailureCode.SERVICE_UNREADY);
+            case TIMED_OUT -> startFailed(browser, BrowserFailureCode.START_TIMEOUT);
+        };
+    }
+
+
     /** 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다. */
     private ApiException noCapacity(UserBrowser browser) {
         browser.resetStopped(clock.instant());
@@ -352,16 +363,6 @@ public class UserBrowserService {
         browser.markFailed(failure, clock.instant());
         save(browser);
         return new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser did not start: " + failure);
-    }
-
-
-    private static String failureCode(Opening.Reason reason) {
-        return switch (reason) {
-            case FAILED, NO_CAPACITY -> BrowserFailureCode.START_FAILED;
-            case EXITED -> BrowserFailureCode.START_EXITED;
-            case SERVICE_NOT_READY -> BrowserFailureCode.SERVICE_UNREADY;
-            case TIMED_OUT -> BrowserFailureCode.START_TIMEOUT;
-        };
     }
 
 
