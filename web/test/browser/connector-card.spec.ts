@@ -3,6 +3,7 @@ import {
   CONNECTOR_DEFAULTS,
 } from "./connector-fixture.ts";
 import { expect, test } from "./fixtures.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
 
 const SVG_ICON =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
@@ -405,6 +406,19 @@ test("연결 카드는 두 폭에서 구역과 열을 맞추고 긴 글이 넘�
         expect(box.height).toBeGreaterThanOrEqual(44);
       else expect(box.height).toBe(36);
       expect(box.width).toBeLessThan(cardWidth / 2);
+    }
+    // 넓은 화면에서도 큰 글자 팩의 단추는 다른 팩보다 크다. 높이를 팩의 값에서 계산하지 않으면 깨진다.
+    if (testInfo.project.name === "desktop") {
+      const html = page.locator("html");
+      const pack = await html.getAttribute("data-theme-pack");
+      await html.evaluate(LARGE_TEXT_WAYS["큰 글자 팩"]);
+      await expect(page.getByTestId("connector-action").first()).toHaveCSS(
+        "height",
+        "44px",
+      );
+      await html.evaluate((element, pack) => {
+        element.dataset.themePack = pack!;
+      }, pack);
     }
     // 연결한 카드에는 주 단추가 없고, 연결하지 않은 카드의 주 단추는 연결하기다.
     // 구역 안은 서비스 이름 순이라 카드는 제목으로 고른다.

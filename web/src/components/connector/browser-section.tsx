@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AgentControlSwitch } from "@/components/browser/agent-control-switch";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
@@ -123,7 +124,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
           <div className="space-y-1">
             <Button
               variant="outline"
-              className="touch-area md:h-9"
+              className={COMPACT_BUTTON}
               disabled={!view.exists || moving || busy}
               onClick={() => setConfirming(true)}
             >

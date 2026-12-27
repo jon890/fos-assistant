@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import type {
@@ -76,7 +77,7 @@ export function OAuthConnect({
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
-            className="touch-area md:h-9"
+            className={COMPACT_BUTTON}
             disabled={busy || !canStart}
             loading={starting}
             loadingText={`${name} 으로 가는 중…`}

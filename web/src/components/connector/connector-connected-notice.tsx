@@ -5,6 +5,7 @@ import { CircleCheck } from "lucide-react";
 import { describeError } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { SpecialistStart } from "@/components/connector/specialist-start";
 import { primaryCode, type AgentView } from "@/lib/agent";
 import { fetchChatAgents } from "@/lib/chat-api";
@@ -107,7 +108,7 @@ export function ConnectorConnectedNotice({
           연결은 끝났어요. 연결을 다시 확인하고 붙여 볼 수 있어요.
         </p>
         <Button
-          className="touch-area md:h-9"
+          className={COMPACT_BUTTON}
           onClick={onRetry}
           disabled={busy}
           loading={checking}
