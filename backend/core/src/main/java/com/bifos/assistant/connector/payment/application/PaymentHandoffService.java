@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
+import com.bifos.assistant.connector.payment.application.dto.SheetApproval;
 import com.bifos.assistant.connector.action.application.BrowserHandoffCards;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -119,6 +120,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (refusal.isPresent()) {
                 return new Opened(false, refusal.get());
             }
+            SheetApproval approval = approvalOf(origin, order);
             if (stage == Stage.ORDER_SHEET) {
                 withdrawApproval(origin);
             }
@@ -133,7 +135,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 flows.verifyHanded(row, now);
                 return new Opened(true, HANDED);
             }
-            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
+            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), approval, now);
             // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다
             ConnectorAction handed = actions.findById(row.id()).orElseThrow();
             if (!Objects.equals(handed.paymentRootId(), handed.id())) {
@@ -168,10 +170,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
                 return new HumanStep(refusal.orElse(null), null);
             }
+            SheetApproval approval = approvalOf(origin, order);
             if (origin != null) {
                 withdrawApproval(origin);
             }
-            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
+            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), approval, clock.instant());
             if (origin != null) {
                 noteClosed(actions.findById(row.id()).orElseThrow(), origin, earlier);
             }
@@ -203,6 +206,13 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 넘긴 주문서는 사용자가 직접 결제한다. 남은 승인으로 비서가 나중에 또 결제하지 못하게 넘기는 잠금 안에서 거둔다. 더 사려면 새 카드로 승인받는다. */
     private void withdrawApproval(AgentExecution origin) {
         offers.approved(origin).ifPresent(offers::withdraw);
+    }
+
+
+    /** 넘기는 주문서와 이어진 승인이다. 서버는 상품 이름을 비교하지 않고, 다른 주문이라고 밝힌 비서의 판단을 따른다. */
+    private SheetApproval approvalOf(AgentExecution origin, Order order) {
+        boolean differentOrder = order != null && order.differentOrder();
+        return new SheetApproval(origin == null || differentOrder ? null : offers.lastApproved(origin.subtaskId()).orElse(null), differentOrder);
     }
 
 

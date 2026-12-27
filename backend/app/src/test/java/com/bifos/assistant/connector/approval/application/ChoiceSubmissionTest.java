@@ -493,16 +493,100 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("승인한 예매 회차의 극장, 날짜, 시각, 상영관을 결제 넘기기에 싣는다")
     void handoffCarriesApprovedShowtime() {
+        approveShowtime("14:30 2관");
+        click(order("컵", 0, 18900, true), true);
+        assertThat(handedShowtime()).isEqualTo("합성극장 별관, 화요일 14:30 2관");
+    }
+
+
+    @Test
+    @DisplayName("영화 회차를 승인한 뒤 다른 주문의 주문서를 넘기면 그 카드에 영화 회차를 싣지 않는다")
+    void otherOrderHasNoShowtime() {
+        approveShowtime("14:30 2관");
+        openSheet("팝콘", true);
+        assertThat(handedShowtime()).isNull();
+        assertThat(flow().approvedOffer()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "PREPARE"})
+    @DisplayName("승인한 영화의 주문서를 넘기면 구매를 맡겼든 준비만 맡겼든 그 회차를 싣고, 새 카드가 생겨도 바뀌지 않는다")
+    void approvedSheetKeepsItsShowtime(String scope) {
+        approveShowtime(scope, "14:30 2관");
+        openSheet("컵", false);
+        assertThat(handedShowtime()).isEqualTo("합성극장 별관, 화요일 14:30 2관");
+        assertThat(flow().approvedOffer()).contains(id);
+        assertThat(flow().viewed().checking(PaymentEntry.OPEN).retrying(PaymentPhase.REOPENING).handed(null).approvedOffer()).contains(id);
+    }
+
+
+    @Test
+    @DisplayName("회차를 두 번 골라 승인하면 넘긴 주문서에 마지막으로 승인한 회차를 싣는다")
+    void sheetCarriesLastApprovedShowtime() {
+        approveShowtime("14:30 2관");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> lastChoices.withdraw(lastChoices.approved(caller).orElseThrow()));
+        cardMadeByEarlierRun();
+        // 카드의 중복 방지 키는 만든 실행의 것이라 함께 앞 실행의 것으로 바꾼다
+        jdbc.update("update product_offer set dedupe_key = 'earlier-run' where public_id = ?", id);
+        openShowtime("19:20 3관");
+        choose(0);
+        openSheet("컵", false);
+        assertThat(handedShowtime()).isEqualTo("합성극장 별관, 화요일 19:20 3관");
+    }
+
+
+    @Test
+    @DisplayName("승인한 카드를 읽지 못해도 넘기기 카드는 회차 없이 그대로 뜬다")
+    void unreadableShowtimeKeepsHandoff() {
+        approveShowtime("14:30 2관");
+        openSheet("컵", false);
+        jdbc.update("update product_offer set snapshot = 'broken' where public_id = ?", id);
+        assertThat(handedShowtime()).isNull();
+        assertThat(handoff().handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+    }
+
+
+    private void approveShowtime(String slotLabel) {
+        approveShowtime("BUY", slotLabel);
+    }
+
+
+    /** 처음 띄운 카드를 지우고 회차가 있는 카드를 승인한다. */
+    private void approveShowtime(String scope, String slotLabel) {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
+        caller = withChoice(scope);
+        openShowtime(slotLabel);
+        if ("BUY".equals(scope)) {
+            choose(0);
+            return;
+        }
+        assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.PREPARE);
+    }
+
+
+    private void openShowtime(String slotLabel) {
+        UUID earlier = id;
         id = null;
         var listing = (ObjectNode)cupListing();
-        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", "14:30 2관");
+        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", slotLabel);
         assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
-        id = onlyCard().offerId();
-        choose(0);
-        click(order("컵", 0, 18900, true), true);
-        assertThat(handoffCards.open(user, conversationId())).singleElement()
-            .satisfies(card -> assertThat(card.showtime()).isEqualTo("합성극장 별관, 화요일 14:30 2관"));
+        id = offers.list(user, conversationId()).stream().map(OfferView::offerId).filter(found -> !found.equals(earlier)).findFirst().orElseThrow();
+    }
+
+
+    private void openSheet(String product, boolean differentOrder) {
+        var opened = paymentHandoffs.open(user.id(), caller.id(), "tab", PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
+        assertThat(opened.opened()).as(opened.toString()).isTrue();
+    }
+
+
+    private String handedShowtime() {
+        var cards = handoffCards.open(user, conversationId());
+        assertThat(cards).hasSize(1);
+        return cards.getFirst().showtime();
     }
 
 
