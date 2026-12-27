@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
+import com.bifos.assistant.connector.accountcard.domain.type.AccountCardState;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionActionSummary;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionStartView;
@@ -19,6 +20,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskStopResult;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.finishedwork.domain.type.FinishedKind;
 import com.bifos.assistant.finishedwork.domain.type.FinishedState;
+import com.bifos.assistant.mcp.tool.account.application.dto.AccountCardKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeColumn;
 import com.bifos.assistant.worktree.domain.type.WorkTreeKind;
 import com.bifos.assistant.worktree.domain.type.WorkTreeStepKind;
@@ -84,6 +86,8 @@ class ChatWorkEnumContractTest {
     static Stream<Arguments> shared() {
         return Map.<String, Class<? extends Enum<?>>>ofEntries(
             Map.entry("AskState", AskState.class),
+            Map.entry("AccountCardKind", AccountCardKind.class),
+            Map.entry("AccountCardState", AccountCardState.class),
             Map.entry("WorkPlanState", WorkPlanView.State.class),
             Map.entry("DeliveryStatus", DeliveryStatus.class),
             Map.entry("SubtaskStatus", SubtaskStatus.class),

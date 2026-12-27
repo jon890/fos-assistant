@@ -86,7 +86,7 @@ public final class BankAccountEntries {
      */
     public BankAccount add(AccountOwner owner, String holder, String bank, String nickname, byte[] number) {
         if (accounts.size() >= MAX_ACCOUNTS) {
-            throw new ApiException(ErrorCode.SAVED_ACCOUNT_LIMIT, "계좌는 " + MAX_ACCOUNTS + "개까지 저장할 수 있어요. 하나를 지운 뒤 다시 해 주세요.");
+            throw full();
         }
         requireFree(nickname, null);
         BankAccount added = new BankAccount(newId(), owner, holder, bank, nickname, number.clone());
@@ -151,8 +151,18 @@ public final class BankAccountEntries {
 
     private void requireFree(String nickname, String ownId) {
         if (accounts.stream().anyMatch(account -> !account.id().equals(ownId) && account.sameNickname(nickname))) {
-            throw new ApiException(ErrorCode.SAVED_ACCOUNT_NICKNAME_TAKEN, "같은 별명의 계좌가 이미 있어요. 다른 별명을 적어 주세요.");
+            throw nicknameTaken();
         }
+    }
+
+
+    public static ApiException full() {
+        return new ApiException(ErrorCode.SAVED_ACCOUNT_LIMIT, "계좌는 " + MAX_ACCOUNTS + "개까지 저장할 수 있어요. 하나를 지운 뒤 다시 해 주세요.");
+    }
+
+
+    public static ApiException nicknameTaken() {
+        return new ApiException(ErrorCode.SAVED_ACCOUNT_NICKNAME_TAKEN, "같은 별명의 계좌가 이미 있어요. 다른 별명을 적어 주세요.");
     }
 
 
