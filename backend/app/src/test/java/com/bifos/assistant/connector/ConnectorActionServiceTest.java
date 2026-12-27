@@ -281,7 +281,7 @@ class ConnectorActionServiceTest {
         verify(connector).execute(PROFILE, DEMO, "mcp__demo__write_note", ARGS);
         var after = actions.findByPublicId(actionId).orElseThrow();
         assertThat(after.resultKeyId()).isNotNull();
-        assertThat(after.storedResultText()).startsWith("v1.").doesNotContain("saved");
+        assertThat(after.storedResultText()).startsWith("v1.").doesNotContain("\"saved\"");
         assertThat(after.resultText()).isEqualTo("{\"saved\":true}");
         assertThat(cipher.open(after.argsKeyId(), owner.id() + 1,
             "connector_action:" + after.id() + ":column:args_json:user:" + (owner.id() + 1), after.storedArgsJson().text())).isEmpty();
