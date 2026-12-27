@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.search.infra;
+package com.bifos.assistant.chat.search.infra.repository;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;

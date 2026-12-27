@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTie
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
@@ -34,7 +35,6 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
