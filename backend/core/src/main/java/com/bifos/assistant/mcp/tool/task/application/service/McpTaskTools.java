@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application;
+package com.bifos.assistant.mcp.tool.task.application.service;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 /**
  * 에이전트가 대화에서 요청자의 예약 작업을 만들고 고치는 MCP 도구다(스펙 service-concepts REQ7-REQ10).
  *
- * <p>승인 카드 없이 바로 한다. 언제 어떻게 쓰는지는 도구 설명이 갖는다(스펙 DECISION11). 나머지 예약 작업 도구는 {@code mcp.tool.task} 에 있다.
+ * <p>승인 카드 없이 바로 한다. 언제 어떻게 쓰는지는 도구 설명이 갖는다(스펙 DECISION11). 나머지 예약 작업 도구는 도구마다 클래스가 따로 있다.
  */
 @Service
 @RequiredArgsConstructor
