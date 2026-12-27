@@ -8,6 +8,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
@@ -117,6 +118,16 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(made).isEmpty();
         assertThat(cleaner.clean(user, made)).isTrue();
         assertThat(memories.findById(existing)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("서버가 만든 열쇠의 숫자가 카드 번호 모양이어도 준비하고, 제목이나 본문에 카드 번호가 있으면 거절한다")
+    void preparesKeyThatLooksLikeCardNumber() {
+        String key = "topic-2902525199357c96";
+
+        assertThat(knowledge.prepareForEvaluation(user, key, "평가 주제", "본문 2902525199357").outcome()).isEqualTo(Outcome.SECRET_REFUSED);
+        assertThat(knowledge.prepareForEvaluation(user, key, "평가 주제", "본문").outcome()).isEqualTo(Outcome.CREATED);
     }
 
 

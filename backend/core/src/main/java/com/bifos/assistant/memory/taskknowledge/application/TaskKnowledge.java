@@ -146,7 +146,8 @@ public class TaskKnowledge {
             // 되돌리기 기록 없이 만드는 길이라 사람 계정의 요령을 남기지 않는다
             throw new ApiException(ErrorCode.FORBIDDEN, "only evaluation users prepare task knowledge");
         }
-        if (MemorySecrets.present(documentKey, title, content)) {
+        // 열쇠는 보지 않는다. 주제의 열쇠는 서버가 만든 무작위 글자라 이어진 숫자가 가끔 카드 번호 모양이 된다
+        if (MemorySecrets.present(title, content)) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
         limit.lockWrites(user);
