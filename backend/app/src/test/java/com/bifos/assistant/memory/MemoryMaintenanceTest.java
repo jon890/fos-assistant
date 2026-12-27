@@ -29,7 +29,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;

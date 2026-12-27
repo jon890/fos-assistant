@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `docs/features/browser/assistant-login/spec.md`, `docs/features/browser/assistant-login/design.md`, `browser-image/service/screen-parts.ts`, `browser-image/service/frames.ts`, `browser-image/service/photo-check.ts`
+covers: `docs/features/browser/assistant-login/spec.md`, `docs/features/browser/assistant-login/design.md`, `browser/service/page/screen-parts.ts`, `browser/service/page/frames.ts`, `browser/service/page/photo-check.ts`
 
 로그인 화면도 대화하던 비서가 다른 화면과 같은 방법으로 읽고 다룬다. 서버는 비밀값을 칸에 넣는 일과 안전 경계, 시간과 횟수 상한만 맡는다.
 

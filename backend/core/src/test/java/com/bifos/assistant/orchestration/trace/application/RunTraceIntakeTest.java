@@ -33,7 +33,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
-import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.RunningExecutionRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

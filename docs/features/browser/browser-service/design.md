@@ -6,7 +6,7 @@
 
 2026-12-17 사용자 결정으로 브라우저의 시간대와 언어 순서, 글자 입력 방식을 맞춘다. 네이버 로그인 거부 조사에서 평소 Chrome과 다른 점으로 시간대와 글자 입력 시의 키 사건이 확인됐다.
 
-스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 결정의 이유와 기각한 대안은 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 가 갖는다.
+스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 결정의 이유와 기각한 대안은 [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 가 갖는다.
 이 문서는 1단계(서비스 뼈대, Control Plane 과의 인증, 버전 맞추기, 서비스 기록)부터 6단계(로그인 값 넣기)까지 PR 단위로 정한다. 7단계 이후는 [브라우저 화면 하나 설계](../browser-single-screen/design.md) 와 맞물리는 경계와 순서를 정한다.
 후속 단계는 시작하기 전에 이 문서에 그 단계의 절을 더하고, 더한 부분만 다시 검토받는다.
 
@@ -39,8 +39,8 @@
 
 | 곳 | 갖는 것 |
 | --- | --- |
-| `browser-image/` 의 시작 스크립트 | 서비스 프로세스를 띄우고 다시 띄우는 일, 열쇠 파일을 읽어 지우고 서비스에 넘기는 일, 거듭 죽을 때 컨테이너를 끝내는 일 |
-| `browser-image/` 의 서비스(새 폴더 `service/`) | 요청의 서명 확인, 동작 실행, 동작 기록, 자기가 가진 동작의 목록. Chromium 에는 컨테이너 안 loopback CDP 로만 닿는다 |
+| `browser/` 의 시작 스크립트 | 서비스 프로세스를 띄우고 다시 띄우는 일, 열쇠 파일을 읽어 지우고 서비스에 넘기는 일, 거듭 죽을 때 컨테이너를 끝내는 일 |
+| `browser/` 의 서비스(새 폴더 `service/`) | 요청의 서명 확인, 동작 실행, 동작 기록, 자기가 가진 동작의 목록. Chromium 에는 컨테이너 안 loopback CDP 로만 닿는다 |
 | Control Plane 의 `browser` 모듈, 새 하위 기능 `browser.service` | 열쇠 만들기, 서비스 클라이언트(서명, 다시 보내기), 버전 맞추기와 껐다 켜기의 판정 |
 | Control Plane 의 `browser` 모듈, 지금 부품 | 컨테이너 수명(`UserBrowserService`), 되살리기와 상한(`UserBrowserRevival`, `BrowserStrain`), 상태 맞추기(`UserBrowserSweeper`), 프로필 폴더의 파일(`BrowserProfileStore`). 1단계가 여기에 열쇠 파일 쓰기와 기록 파일 정리를 더한다 |
 | Control Plane 의 `crypto` 패키지 | 서버 비밀값 `browser_service` 의 보관. 지금 `server_secret` 그대로다 |
@@ -72,7 +72,7 @@
 - **끌 때**: Chromium 을 먼저 끄고 기다린 뒤 서비스, 중계, 가상 디스플레이를 끈다. 서비스는 끝날 때 Chromium 에 닫기 명령을 보내지 않고 연결만 끊는다.
 - **프로세스 수**: 서비스는 node 프로세스 하나다. 지금 중계와 같은 `--v8-pool-size=1` 을 주고, 파일 작업에 쓰는 libuv 스레드 수를 환경 변수로 줄인다. 힙 상한(`--max-old-space-size`)을 주어, 새는 메모리가 컨테이너의 메모리 한도를 채워 렌더러를 죽이기 전에 서비스가 먼저 끝나 다시 뜨게 한다. 두 값은 1단계의 이미지 PR 이 측정해 정한다(아래 "검증 전략").
 - **1단계의 의존**: 1단계의 서비스는 node 의 내장 모듈만 쓴다. 준비 확인과 복원된 탭 정리는 loopback CDP 의 HTTP 주소(버전, 탭 목록, 탭 만들기와 닫기)만 부르고 Chromium 에 연결을 유지하지 않는다. 그래서 1단계를 배포해도 Chromium 에 새로 붙어 있는 것이 없고, 비서 도구와 원격 화면, 플러그인이 쓰는 CDP 중계의 동작이 바뀌지 않는다(DECISION12).
-- **Playwright 를 들이는 때**: `playwright-core`(브라우저를 내려받지 않는 패키지)와 `connectOverCDP` 연결은 2단계의 이미지 PR 이 들인다. 그때 `browser-image/` 에 의존 목록과 lockfile 을 두고 이미지 빌드의 앞 단계에서만 설치해 `node_modules` 를 복사한다. 마지막 이미지에 패키지 관리자를 들이지 않는 지금 규칙은 그대로다. 붙어 있는 연결이 지켜야 할 것은 아래 "2단계 이후의 경계" 의 "Playwright 가 붙기 전에 확인할 것" 이 갖는다.
+- **Playwright 를 들이는 때**: `playwright-core`(브라우저를 내려받지 않는 패키지)와 `connectOverCDP` 연결은 2단계의 이미지 PR 이 들인다. 그때 `browser/` 에 의존 목록과 lockfile 을 두고 이미지 빌드의 앞 단계에서만 설치해 `node_modules` 를 복사한다. 마지막 이미지에 패키지 관리자를 들이지 않는 지금 규칙은 그대로다. 붙어 있는 연결이 지켜야 할 것은 아래 "2단계 이후의 경계" 의 "Playwright 가 붙기 전에 확인할 것" 이 갖는다.
 
 ### 주소
 
@@ -243,7 +243,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 - **2단계와 3단계 사이**: 2단계가 끝나면 읽는 동작은 서비스가, 바꾸는 동작은 아직 Control Plane 이 CDP 로 한다. `BrowserCurrentScreen` 은 CDP 를 쓰는 기존 호출에 창 번호를 넘길 때 서비스에 묻는다. 원격 화면이 서비스를 기다리다가 막히는 경우는 아래 [2단계 읽는 동작](#2단계-읽는-동작)의 원격 화면 규칙을 쓴다. 창 번호는 비서 도구에 나가지 않는다. 8단계에서 이 동작을 없앤다.
 - **화면 읽기의 식**: 지금 `PageReadScript` 가 가진 읽기 식을 서비스의 TypeScript 원본으로 옮긴다. 같은 합성 페이지에서 옮기기 전의 결과와 바이트까지 같은지 견본으로 본다(스펙 DECISION28).
 - **3단계의 묶음 조작**: 동작 하나가 단계 전체를 받고, 단계마다 직전에 본 주소와 문서, 대상 줄, 실제로 한 단계 수를 답한다. 사람이 가져가면 Control Plane 이 멈춤 동작을 부른다. 서비스는 바꾸는 동작을 한 번에 하나만 돌린다. 상세는 아래 [3단계 바꾸는 동작](#3단계-바꾸는-동작)이 갖는다.
-- **4단계의 도구 정의**: 원본은 `browser-image/` 의 TypeScript 한 곳이다. Control Plane 은 그 원본에서 만든 정의를 가져가고, 안전 표에 없는 도구는 거절한다. 상세는 아래 [4단계 도구 정의](#4단계-도구-정의)가 갖는다.
+- **4단계의 도구 정의**: 원본은 `browser/` 의 TypeScript 한 곳이다. Control Plane 은 그 원본에서 만든 정의를 가져가고, 안전 표에 없는 도구는 거절한다. 상세는 아래 [4단계 도구 정의](#4단계-도구-정의)가 갖는다.
 - **5단계의 원격 화면**: [5단계 원격 화면](#5단계-원격-화면)에서 연결과 입력을 옮기고 Control Plane 의 원격 화면 전용 CDP 경로를 지운다.
 - **6단계의 로그인**은 [로그인하는 화면](../browser-single-screen/design.md#로그인하는-화면)의 전용 창을 쓴다. [로그인 값 넣기](#6단계-로그인-값-넣기)에서 창 열기부터 닫기까지 옮긴다.
 - **7단계의 플러그인**: 2026-12-17 사용자 결정으로 브라우저를 쓰던 플러그인은 범용 도구와 공용 playbook 으로 전환한다. [원티드](../profile-browser-sync/flow.md#원티드)처럼 사이트 전용 브라우저 코드를 없앤다. 서비스에 별도로 옮길 플러그인 동작이 없으므로 각 플러그인의 전환이 끝나면 8단계로 간다.
@@ -253,7 +253,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 #### 잘린 글 이어 읽기
 
-한 번에 주는 글은 2만 자다. 긴 목록의 뒤쪽을 읽으려고 비서가 정렬이나 조건을 바꾸다가 로그인이 풀리는 일이 있어, 화면을 건드리지 않고 이어 읽게 한다. 코드는 `browser-image/service/text-pages.ts` 다.
+한 번에 주는 글은 2만 자다. 긴 목록의 뒤쪽을 읽으려고 비서가 정렬이나 조건을 바꾸다가 로그인이 풀리는 일이 있어, 화면을 건드리지 않고 이어 읽게 한다. 코드는 `browser/service/page/text-pages.ts` 다.
 
 - **위치**: 글이 잘리면 `page.text_next` 로 다음 위치를 준다. 비서는 그 값을 그대로 `text_from` 에 넣고, Control Plane 이 `textFrom` 으로 넘긴다. 모양이 다른 값은 양쪽이 거절한다. 되도록 줄 끝에서 자른다.
 - **사본에서 자른다**: 남은 시간이나 추천 글의 길이가 바뀌면 지금 글에서 같은 자리를 잘라도 줄이 빠지거나 겹친다. 그래서 처음 읽은 전체 글의 사본에서 이어 자른다. 사본은 서비스의 메모리에만 최근 세 개를 10분 두고 기록에 남기지 않는다. 끼워진 화면의 글을 합친 뒤의 글이다.
@@ -438,6 +438,10 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
     - 앞 누르기가 감시 연결을 아직 쓰면 다음 누르기는 그 연결을 이어 쓰고, 마지막 누르기가 끝날 때 끊는다. 연결이 둘이면 한쪽이 다른 쪽이 멈춰 둔 창을 먼저 풀어 검사를 걸기 전에 요청이 나간다. 끊기를 기다렸다 새로 켜면 그 사이에 열린 창을 받지 못한다.
     - 멈춘 채로 닫은 창은 사라져도 그 창을 연 탭을 누르기가 끝날 때까지 멈춰 둔다(2026-12-27 Chromium 실측). 그래서 쓰기 누르기의 새 창은 이 감시가 닫는다.
     - 감시를 켜는 동안 열려 감시가 받지 못한 창은 검사 없이 풀렸으므로 켠 뒤에 닫고, 누르지 않은 채 `changed` 로 멈춘다. 켜지 못했을 때도 닫는다. 그사이 사람이 넘겨받았으면 사람의 창일 수 있어 닫지 않는다.
+    - 마지막 누르기가 끝나면 자동 붙이기를 끄고, 멈춰 있을 수 있는 창에 새로 붙어 푼 뒤에 끊는다. 끊는 순간에 만들어지던 창은 아무도 풀지 않아 그 창을 연 탭까지 멈춘다(2026-12-27 Chromium 실측). 이미 풀린 것을 아는 창은 건너뛴다. 확인 창이 뜬 탭은 답하지 않아 누르기마다 상한까지 기다리게 하기 때문이다.
+    - 이 마무리는 0.3초까지만 기다린다. 그 안에 풀렸다는 답을 받지 못한 창은 다음 쓰기 누르기의 감시가 켜자마자 다시 푼다. 서비스가 갑자기 죽는 순간에 열린 창은 풀지 못한다.
+    - 누르기가 연 창은 검사를 통과해 남기기 전에는 어느 연결도 풀지 않는다. 그래서 창마다의 상태를 연결이 아니라 브라우저마다 한 자리에 둔다.
+    - 연결이 끊길 때 Chromium 이 멈춘 창을 스스로 푸는 것은 막지 못한다. 그래서 남기지 않을 창은 끊기 전에 닫는다.
     - 감시 연결을 계속 켜 두지 않는다. 연결이 있는 동안에는 모든 새 창이 서비스가 풀어 줄 때까지 멈추므로, 서비스가 멎으면 사람이 연 창도 열리지 않는다.
     - 사람이 넘겨받은 뒤에 열린 창은 붙잡지 않고 남긴다.
   - 연 창을 남기지 못했으면 `stopped` 를 `changed` 로 답한다. 사람이 넘겨받았으면 `taken` 이다. 비서는 멈추고 화면을 다시 읽는다.
@@ -470,7 +474,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
   - 라디오 단추나 체크 칸이 자기 라벨(`label.control` 이 그 칸)에 덮였으면 라벨을 누른다. 라벨 안에 링크나 다른 조작 요소가 있으면 누르지 않고 `cover` 의 역할을 `label` 로 답한다.
   - 그 밖의 것이 덮었으면 누르지 않는다.
 - **번호가 밀린 대상**: 일반 쓰기(`effect: write`)의 누르기는 첫 단계 전에 번호가 밀렸으면 마지막으로 읽은 바로 그 요소만 다시 찾는다(`locateSame`). 읽기 식이 격리된 실행 공간에 요소마다 번호와 이름, 둘레 글을 기억하고, 조작 직전의 읽기가 그것이 그대로인 요소에 앞 번호(`was`)를 붙인다. 이름이 하나뿐이라는 것만으로는 찾지 않는다. 한 상품이 품절되면 다른 상품의 단추가 그 이름의 하나뿐인 단추가 되기 때문이다. 누르기를 기다리는 사이 단추가 새 요소로 다시 그려졌으면 단계 직전에 읽은 식별 근거(`click_key`)가 같은 단추 하나일 때만 이어서 누른다. 추천 글의 링크가 생겼다 없어지거나 막이 걷히며 더보기가 다시 그려지는 화면에서 멈추지 않게 하려는 것이다. 이름이 같은 요소가 여럿이면 화면 전체의 요소 줄을 비교하되, 남은 시간처럼 대상에서 떨어진 이름 셋까지는 달라도 받는다. 승인 카드, 맡긴 구매, 결제의 누르기는 엄격한 비교 그대로다.
-- **재현 화면**: `browser-image/tests/usage-history.ts` 가 고정 띠, 매초 바뀌는 남은 시간, 바뀌는 추천 글, 라벨에 덮인 라디오, 더보기, 불러오는 막을 하나씩 켜는 지어낸 화면이다.
+- **재현 화면**: `browser/tests/act/usage-history.ts` 가 고정 띠, 매초 바뀌는 남은 시간, 바뀌는 추천 글, 라벨에 덮인 라디오, 더보기, 불러오는 막을 하나씩 켜는 지어낸 화면이다.
 - **글자 넣기**: `locator.selectText()` 로 초점을 옮기고 있던 글을 고른 뒤 `page.keyboard.insertText()` 로 넣는다. 지금의 초점 옮기기와 `Input.insertText` 와 같은 결과다. 읽기 전용 칸과 편집할 수 없는 편집기는 지금처럼 하지 않는다.
 - **고르기와 문단 나눔**: 지금 읽기 식의 명령 분기(`select`, `paragraph`)를 격리된 실행 공간에서 그대로 돌린다. 이름이 같은 선택지가 하나일 때만 고르는 규칙과 키 사건 없이 문단만 나누는 입력은 Playwright 에 같은 동작이 없다.
 - **주소로 가기와 `goto`**: `page.goto()` 를 문서가 바뀐 때(`commit`)까지만 기다린다. 지금 `Page.navigate` 뒤에 본 것(오류가 없고 그 이동이 최상위 문서가 됐다)과 같은 때다.
@@ -544,7 +548,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 
 #### 원본의 자리와 모양
 
-원본은 `browser-image/service/agent-tools.ts` 한 파일이다(DECISION27). 계약 원본 `protocol.ts` 와 같은 폴더이고, 같은 규칙으로 값만 담는다. 이미지의 node 가 타입 제거로 바로 읽으므로 enum 을 쓰지 않는다.
+원본은 `browser/service/tools/agent-tools.ts` 한 파일이다(DECISION27). 계약 원본 `browser/service/server/protocol.ts` 와 같은 `browser/service/` 아래이고, 같은 규칙으로 값만 담는다. 이미지의 node 가 타입 제거로 바로 읽으므로 enum 을 쓰지 않는다.
 
 ```text
 tools    목록 순서가 비서에게 보이는 순서다(읽기, 사진, 주소로 가기, 누르기, 묶음 조작)
@@ -681,7 +685,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | Control Plane 의 `BrowserScreens` 와 `BrowserScreenSession` | 요청자와 대상 컨테이너를 확인하고 화면 하나의 수명, 사용 핸들, SSE 전달과 활동 기록을 갖는다. `BrowserOwnership` 과 `BrowserAgentTabs` 로 시작 주소와 매 입력을 판정한다. 서비스가 알려 준 대상 번호는 내부 판정에만 쓴다. 제목, 주소, 딸린 창 여부와 기존 등록 도메인 계산으로 `screen` 사건을 만들고 `hold`, `owner` 사건도 지금처럼 만든다. |
 | 웹 | [공개 화면 계약](../../../../contracts/control-plane/browser.yaml)의 요청, 응답과 SSE 사건을 그대로 쓴다. 대화 카드와 `use-screen-stream.ts` 의 말없는 끊김 복구도 그대로 쓴다. |
 
-- 새 내부 동작은 `screen.stream` 이다. 같은 서비스 포트의 `GET /v1/screen.stream` 에서 WebSocket 하나를 열고 그림과 입력을 같은 화면 세대에 묶는다(DECISION36). 이미지의 `protocol.ts` 에 경로, 메시지 모양, 상한과 `ready` 동작 이름을 둔다. 일반 JSON 동작의 처리기와 나누고, Control Plane 에서는 화면용 포트를 서비스 클라이언트가 구현한다. 요청 서명에서 본문은 빈 바이트다. 서비스 HTTP 서버의 `upgrade` 처리기가 주소, 기존 요청 서명과 `caller=screen` 을 확인한 뒤에만 `ws` 의 `handleUpgrade` 를 부른다. `ws` 는 `noServer` 로 붙이고 `maxPayload` 를 설정하며 압축을 끈다. 이미지 PR 이 `browser-image/package.json` 의 런타임 의존과 `package-lock.json` 을 함께 갱신한다. 기존 `npm ci` 와 `/browser-image` 의 Dependabot 갱신 경로를 쓴다. [WebSocket 규약](https://www.rfc-editor.org/rfc/rfc6455), [ws 서버 문서](https://github.com/websockets/ws/blob/master/doc/ws.md)
+- 새 내부 동작은 `screen.stream` 이다. 같은 서비스 포트의 `GET /v1/screen.stream` 에서 WebSocket 하나를 열고 그림과 입력을 같은 화면 세대에 묶는다(DECISION36). 이미지의 `protocol.ts` 에 경로, 메시지 모양, 상한과 `ready` 동작 이름을 둔다. 일반 JSON 동작의 처리기와 나누고, Control Plane 에서는 화면용 포트를 서비스 클라이언트가 구현한다. 요청 서명에서 본문은 빈 바이트다. 서비스 HTTP 서버의 `upgrade` 처리기가 주소, 기존 요청 서명과 `caller=screen` 을 확인한 뒤에만 `ws` 의 `handleUpgrade` 를 부른다. `ws` 는 `noServer` 로 붙이고 `maxPayload` 를 설정하며 압축을 끈다. 이미지 PR 이 `browser/package.json` 의 런타임 의존과 `package-lock.json` 을 함께 갱신한다. 기존 `npm ci` 와 `/browser` 의 Dependabot 갱신 경로를 쓴다. [WebSocket 규약](https://www.rfc-editor.org/rfc/rfc6455), [ws 서버 문서](https://github.com/websockets/ws/blob/master/doc/ws.md)
 - 열린 연결의 메시지는 양방향으로 인증하고 봉인한다(DECISION37). 입력에 로그인 글이 섞일 수 있고 화면과 확인 창에도 비밀이 보일 수 있다. HKDF-SHA256 의 입력 키는 컨테이너 열쇠, salt 는 서명된 요청에서 한 번만 쓰는 값의 UTF-8 바이트, info 는 이 동작의 버전과 방향이다. 새 연결마다 새 값을 쓴다. 바이너리 메시지는 8바이트 순번(큰 자리부터), JSON 의 UTF-8 바이트를 AES-256-GCM 으로 봉인한 암호문, 16바이트 태그 순서다. 초기화 벡터는 0으로 채운 4바이트와 순번이고, 순번을 추가 인증 데이터에도 넣는다. 각 방향에서 0부터 차례대로 보내고 순번을 소진하기 전에 연결을 닫는다. 확인 실패, 중복과 건너뛴 순번도 연결을 끝낸다. 처음에는 Control Plane 이 봉인한 열기를 보내고 서비스가 봉인한 수락으로 답한다. 서비스는 열기를 확인하기 전에는 Chromium 에 닿지 않고, Control Plane 은 수락과 첫 붙음을 확인한 뒤에만 웹에 전달한다. 서명과 봉인 견본은 이미지와 Java 테스트가 함께 쓴다. [HKDF](https://www.rfc-editor.org/rfc/rfc5869), [AES-GCM](https://csrc.nist.gov/pubs/sp/800/38/d/final)
 
 | 방향 | 메시지 | 처리 |
@@ -792,7 +796,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - `login.auth` 는 `app` 을 누른 뒤 다시 그려진 화면에서 서명이 하나만 맞는 칸을 찾는다. 통신사 등 새 칸이 계획에 없으면 값을 넣지 않는다. 같은 종류는 한 번만 받는다. 휴대폰 앞자리 선택 칸 `phone_prefix` 와 나머지 칸 `phone` 이 있으면 `phone` 값 11자리를 앞 세 자리와 뒤 여덟 자리로 나눈다. 개인정보 동의 선택은 사람이 승인한 경우에만 `consent` 와 `approved: true` 로 지정한다. 앱에서의 최종 승인은 사람이 한다.
 - 간편인증 카드의 `login.auth` 는 응답을 잃거나 `timeout` 이 오면 요청이 갔는지 모른다. 요청 단추를 누르기 시작한 뒤 창이 닫혀도 서비스는 `timeout` 으로 답한다. Control Plane 은 다시 보내지 않고 보내기 직전의 문서를 기준으로 인증 탭을 다시 읽는다. 화면이 넘어갔어도 마쳤다고 보지 않고, 본인 정보를 저장하지 않은 채 인증 탭을 남겨 이어 가는 비서가 읽고 판단한다. 5분이 지나도 모르면 대화에 휴대폰을 확인하라고 알린다. `timeout` 이 아닌 서명한 거절은 보내지 못한 것으로 본다.
 - `login.auth` 의 `purpose` 가 `payment` 이면 승인한 구매의 제출이 연 결제 창에 넣는다. 전용 로그인 창이 아닌 탭만 받고, 칸 종류는 `phone` 과 `birth` 만 받는다. `app`, `entry`, `consent`, `options` 를 주면 거절한다. 값을 넣을 칸을 담은 가장 가까운 창이나 레이어, 양식 안에 비밀번호 칸이나 계획에 없는 글자 칸이 있으면 값을 넣지 않는다. 그 범위 밖의 다른 양식은 보지 않는다. `agree` 로 준 필수 약관의 체크 칸은 값을 넣기 전에 켜고, 켜지지 않으면 넣지 않는다. 로그인 창 표시를 남기지 않아 남은 로그인 창을 닫을 때 결제 창이 함께 닫히지 않는다. 대신 값을 넣기 전에 본인 정보를 넣은 문서라는 표시를 남긴다. 그 문서를 벗어날 때까지 읽기는 입력 칸의 값을 모두 가리고 사진은 `secret_visible` 로 거절한다. 사이트가 칸을 바꾸거나 문서를 다시 써도 표시는 남는다. 화면을 읽지 못하면 다시 읽지 않고 거절한다. 요청 단추를 누르기 전에 거절하면 `page_changed`, 누르는 명령을 보내기 시작한 뒤 창이 닫히거나 응답을 잃으면 `timeout` 이다. `timeout` 은 요청이 갔는지 모르는 것이라 부른 쪽이 다시 보내지 않는다. 값을 넣는 칸은 `autocomplete` 를 꺼, 다른 문서로 갔다가 뒤로 와도 Chromium 이 값을 되살리지 않게 한다. 화면의 글은 그대로 읽어 결제 결과를 확인할 수 있다. 다음은 남는 한계다. 사이트가 휴대폰 번호나 생년월일을 글, 단추 이름, 선택지로 다시 보이면 가리지 못한다. 다음 문서가 칸에 값을 다시 채워도 가리지 못한다. 결제 창이 같은 출처의 `iframe` 이면 표시가 최상위 문서에 남아, `iframe` 만 결과 화면으로 바뀐 뒤에도 사진은 계속 거절된다.
-- `login.open` 은 원래 탭과 주소 `url`, 난수 `opening` 을 받는다. 응답을 잃으면 같은 `opening` 으로 `login.tabs` 에서 찾는다. `login.watch` 연결의 첫 메시지는 `type=open`, `tabId`, `subscription`, `mode`(`human`, `card`, `provider`), `deadlineMs` 와 사람 제출을 받을 때의 `host` 다. 사람 제출 사건(`submitted`)의 `field` 는 비밀번호 칸의 `name`, `id`, `autocomplete`, `inputmode`, `maxlength` 를 합친 SHA-256 이다. `name` 과 `id` 가 없으면 칸의 이름표 글을 쓰고, 그것도 없으면 `field` 를 보내지 않는다. `screen` 은 쿼리와 조각을 뺀 주소와 비밀번호 칸의 이름표, `name`, `id`, `autocomplete` 를 합친 SHA-256 이고(이름표는 화면 요약의 `label` 과 같다), 판단한 화면에서 낸 값인지 비교하는 데 쓴다. 칸의 네 값이 모두 비었으면 `screen` 을 보내지 않는다. 요청과 결과 봉인 견본은 [login.json](../../../../browser-image/tests/fixtures/service/login.json)에 있다.
+- `login.open` 은 원래 탭과 주소 `url`, 난수 `opening` 을 받는다. 응답을 잃으면 같은 `opening` 으로 `login.tabs` 에서 찾는다. `login.watch` 연결의 첫 메시지는 `type=open`, `tabId`, `subscription`, `mode`(`human`, `card`, `provider`), `deadlineMs` 와 사람 제출을 받을 때의 `host` 다. 사람 제출 사건(`submitted`)의 `field` 는 비밀번호 칸의 `name`, `id`, `autocomplete`, `inputmode`, `maxlength` 를 합친 SHA-256 이다. `name` 과 `id` 가 없으면 칸의 이름표 글을 쓰고, 그것도 없으면 `field` 를 보내지 않는다. `screen` 은 쿼리와 조각을 뺀 주소와 비밀번호 칸의 이름표, `name`, `id`, `autocomplete` 를 합친 SHA-256 이고(이름표는 화면 요약의 `label` 과 같다), 판단한 화면에서 낸 값인지 비교하는 데 쓴다. 칸의 네 값이 모두 비었으면 `screen` 을 보내지 않는다. 요청과 결과 봉인 견본은 [login.json](../../../../browser/tests/fixtures/service/login.json)에 있다.
 
 #### 종료, 호환과 배포
 
@@ -867,7 +871,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - **배포 순서**: 이미지가 먼저다. 새 이미지와 앞 Control Plane 은 함께 돈다(REQ13). 새 Control Plane 과 옛 이미지는 함께 돌지 않고, 켜져 있던 브라우저는 껐다 켜지며 새로 켜는 브라우저는 `service_unready` 로 실패한다.
 - **되돌리기**: 1단계의 Control Plane PR 을 되돌리면 앞 Control Plane 이 새 이미지를 CDP 로 쓴다. 남은 열쇠 파일은 없다(시작 스크립트가 지웠다). 이미지 PR 을 되돌리려면 Control Plane PR 을 먼저 되돌린다.
 - **열쇠 파일을 쓴 뒤 켜기가 실패하면**: 켜기 실패의 정리(`removeQuietly`)가 파일도 지운다. 지우지 못해 남아도 다음 켜기가 새 번호의 열쇠로 덮어쓴다. 옛 번호의 열쇠는 그 컨테이너가 지워져 쓸 곳이 없다.
-- **열쇠 파일과 Chromium**: 파일은 Chromium 이 뜨기 전에 지워진다. 그 뒤 열쇠는 시작 스크립트와 서비스의 메모리에만 있다. 브라우저를 벗어난 페이지가 같은 사용자의 프로세스를 들여다보는 것은 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 가 감당하기로 한 범위다.
+- **열쇠 파일과 Chromium**: 파일은 Chromium 이 뜨기 전에 지워진다. 그 뒤 열쇠는 시작 스크립트와 서비스의 메모리에만 있다. 브라우저를 벗어난 페이지가 같은 사용자의 프로세스를 들여다보는 것은 [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 가 감당하기로 한 범위다.
 - **같은 요청의 되풀이**: 한 번만 쓰는 값은 그 요청의 시각에 60초를 더한 때까지 기억한다. 서비스가 다시 뜨면 기억이 사라지지만, 뜬 시각보다 앞선 시각의 요청을 거절하므로 앞 요청이 다시 통하지 않는다. 두 컨테이너의 시계는 같은 호스트의 시계다.
 - **Control Plane 을 배포한 직후 서비스가 다시 뜨는 중인 브라우저**: `service_container_id` 가 맞으므로 닿지 못해도 맞지 않는 것으로 보지 않는다. 그 호출만 닿지 못함으로 끝나고 브라우저는 꺼지지 않는다.
 - **되돌렸다가 다시 배포한 뒤**: 앞 Control Plane 이 켠 브라우저는 `container_id` 만 새 값이라 두 값이 다르다. 다시 배포한 Control Plane 이 처음 쓸 때 껐다 켠다.
@@ -900,12 +904,12 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 - **메모리**: 2026-12-08 운영 조사에서 사용자 브라우저의 렌더러가 메모리 부족으로 죽은 것의 약 80% 가 작은 페이지가 많이 열린 경우였다. 서비스가 같은 컨테이너의 메모리 예산을 쓰므로, 1단계의 이미지 PR 은 이미지 검사로 서비스 프로세스의 메모리(RSS)를 두 상태에서 측정해 본문에 적는다. 뜬 직후와 렌더러 상한만큼 탭을 연 뒤다. Playwright 가 붙는 2단계의 이미지 PR 은 Chromium 에 붙은 뒤의 값을 더해 세 값을 측정한다. 힙 상한은 측정한 가장 큰 힙의 두 배로 둔다. 코디네이터가 측정값을 운영의 메모리 한도와 대조한 뒤 배포한다. 한도 값은 `fos-home-infra` 가 갖는다. 그 뒤에도 동작을 더하는 이미지 PR 마다 다시 측정한다.
 - **힙 판정**: 이미지 검사는 사용 힙이 아니라 GC 뒤에 남은 힙으로 판정한다. 사용 힙에는 치우지 않은 쓰레기가 섞여, 2026-12-24 CI 40회에서 최대값이 51.3~58.8MiB 로 흔들리고 코드와 관계없이 가끔 실패했다. 같은 합성 동작에서 GC 뒤에 남은 힙의 최대는 로컬 4회 34.2~34.5MiB, CI 2회 34.7MiB 와 34.8MiB 였다.
-  - **재는 방법**: `browser-image/scripts/probe-heap.mjs` 가 50ms 마다 사용 힙을 보고, 앞서 남은 힙의 최대보다 4MiB 넘게 크면 GC 한 뒤 다시 잰다. 서비스가 종료될 때까지 잰다.
+  - **재는 방법**: `browser/scripts/probe-heap.mjs` 가 50ms 마다 사용 힙을 보고, 앞서 남은 힙의 최대보다 4MiB 넘게 크면 GC 한 뒤 다시 잰다. 서비스가 종료될 때까지 잰다.
   - **상한의 여유**: 남은 힙의 최대의 두 배가 상한 112MiB 안에 있어야 한다.
   - **새는 메모리**: 남은 힙의 최대가 뜬 직후보다 8MiB 넘게 늘면 실패한다. 새지 않을 때의 증가는 5.6~5.8MiB 다. 요청마다 24KiB 와 32KiB 를 붙잡게 고친 서비스는 8.6MiB 와 10.1MiB 로 늘어 잡혔다.
   - **RSS 와 동작 시간을 읽을 때**: 검사가 GC 를 더 자주 하므로 이미지 검사의 서비스 RSS 는 운영보다 작게, 동작 시간은 길게 나올 수 있다. 조작 검사 뒤 RSS 는 2026-12-24 CI 40회의 중앙값이 185.5MiB 였고 이 방법으로 잰 두 번은 164.5MiB 와 168.4MiB 였다. 조작 세 단계의 중앙값은 앞선 288회가 49.7~84.2ms, 이 방법으로 잰 두 번이 75.5ms 와 111.9ms 였다. 앞 기록이나 운영의 메모리 한도와 대조할 때는 이 차이를 감안한다.
 - **1단계가 지금 동작을 바꾸지 않는 것**: 1단계의 서비스는 Chromium 에 붙어 있지 않다. 이미지 검사가 서비스가 떠 있는 동안 사이트의 확인 창이 CDP 중계 쪽에 그대로 보이는지, 서비스 프로세스를 멈춘 동안 새 탭이 열리는지를 본다. Playwright 가 붙은 뒤의 확인은 위 "Playwright 가 붙기 전에 확인할 것" 이 갖는다.
-- **서비스 대역**: Control Plane 테스트는 서비스의 실제 응답 모양으로 답하는 HTTP 대역을 쓴다. 응답 견본은 `browser-image/` 의 테스트 견본 파일을 원본으로 두고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다. 지금 CI 는 `browser-image/` 만 바뀐 PR 에서 backend 테스트를 돌리지 않으므로(`scripts/ci/select/ci-paths.mjs`), 1번 PR 이 그 견본 폴더가 바뀌면 backend 테스트도 돌게 경로 규칙을 더한다. 동작 이름을 대조하는 저장소 테스트는 늘 도는 node 테스트(`test/repo/`)로 둔다. 대역이 실제와 다른 모양으로 답하면 테스트가 통과해도 운영에서 동작하지 않기 때문이다.
+- **서비스 대역**: Control Plane 테스트는 서비스의 실제 응답 모양으로 답하는 HTTP 대역을 쓴다. 응답 견본은 `browser/` 의 테스트 견본 파일을 원본으로 두고 서비스 테스트와 Control Plane 테스트가 같은 파일을 읽는다. 지금 CI 는 `browser/` 만 바뀐 PR 에서 backend 테스트를 돌리지 않으므로(`scripts/ci/select/ci-paths.mjs`), 1번 PR 이 그 견본 폴더가 바뀌면 backend 테스트도 돌게 경로 규칙을 더한다. 동작 이름을 대조하는 저장소 테스트는 늘 도는 node 테스트(`test/repo/`)로 둔다. 대역이 실제와 다른 모양으로 답하면 테스트가 통과해도 운영에서 동작하지 않기 때문이다.
 - **운영에서 확인할 것**: 브라우저 망에서 Control Plane 이 컨테이너의 서비스 포트에 닿는지, 비서 실행 쪽과 실행 공간은 닿지 않는지를 1단계의 이미지를 배포한 뒤 코디네이터가 확인한다. 방법은 `fos-home-infra` 가 갖는다.
 - **품질 묶음**: 1단계는 사용자에게 보이는 대화 동작을 바꾸지 않아 문항을 더하지 않는다. 배포 뒤 `agent-browser` 묶음을 한 번 돌려 결과가 앞과 같은지 본다.
 
@@ -922,10 +926,10 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 7 | 6단계 로그인 값 넣기(이미지 다음 Control Plane) | REQ8 | 6 |
 | 8 | 8단계 옛 길 닫기(이미지, Control Plane, 이미지의 세 PR) | REQ6, REQ13 | 7과 브라우저 플러그인 전환 |
 
-- **1번**: `browser-image/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/select/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
+- **1번**: `browser/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/select/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
 - **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄이 바뀌고, 열린 넘기기 카드를 답하는 `ConnectorBrowserWaitDemand.handoffOpen` 이 생긴다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
 - **3번 이미지 PR**: Playwright 연결과 창 추적, 내부 동작과 실패 code 를 추가한다. 읽기 식은 TypeScript 원본으로 옮겨 기존과 같은 격리된 실행 공간에서 돌린다. 합성 페이지에서 기존 읽기 식과 같은 입력을 주고 직렬화한 결과를 바이트 단위로 비교한다. 사진의 가림, 임시 문서의 첫 응답과 정리, 서비스 정지나 종료 뒤 열린 창과 부모 관계, 열린 확인 창을 유지한 재연결 실패와 회복을 실제 이미지로 확인한다. 페이지에서 loopback 서비스 동작과 CDP 연결을 열 수 없는지 검사한다. 합성 화면 글, 사진, HTML, 쿼리가 든 주소는 기록에서 찾지 못하고 도구 결과와 같은 사이트 이름은 찾는지, 원격 화면의 목록 조회는 줄을 만들지 않는지 본다. 서비스 연결 전후를 포함해 메모리와 프로세스 수도 다시 잰다.
-- **3번 이미지 빌드와 CI**: `browser-image/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser-image` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.
+- **3번 이미지 빌드와 CI**: `browser/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.
 - **3번 Control Plane PR**: 새 이미지 배포 뒤 합친다. `browser.service` 의 `BrowserServiceScreens` 가 요청과 응답 검증을 맡고, `browser` 는 포트 `BrowserScreenLink` 로 부른다. `ConnectorSiteOwners` 에 목록 조회를 더한다. 비서 도구의 읽기와 사진, 문서 읽기를 서비스로 보내면서 기존 도구용 CDP 읽기와 사진, `BrowserDocumentResponse` 의 임시 문서 처리, 도구 진입점의 선행 탭 조회, `BrowserCurrentScreen` 의 도구용 창 선택과 정리 코드를 지운다. 아직 CDP 로 조작하는 호출이 재사용하는 읽기 식은 TypeScript 원본에서 만든 리소스(`scripts/dev/generate-page-read.ts`)를 커밋한다. 늘 도는 저장소 테스트(`test/repo/browser-read-values.test.ts`)가 그 원본에서 다시 만들어 커밋한 리소스와 바이트로 대조한다. 원격 화면의 중계 목록 경로와 임시 탭을 닫는 로그인 확인은 남은 단계에서 옮긴다.
 
 - **3번 Control Plane 검사**: 서비스 대역으로 사전 차단의 요청 0건, 정상 읽기와 사진의 동작 요청 한 번, 반환 주소 차단과 조회한 플러그인 안내, 중계가 쥔 창의 자손과 지킬 창의 읽기 거절을 본다. 그룹 차단과 플러그인 소유에 함께 걸리는 주소는 `blocked_site` 로 끝나고 연결 카드를 띄우지 않는지, 지킬 창 목록 조회가 실패하면 서비스에 보내지 않는지 확인한다. 읽기 중 사람이 가져간 경우 결과를 폐기하는지와 재시도, 원격 화면의 짧은 마감과 중계 연결도 확인한다. `ready` 는 기존 버전 확인이며 읽기 요청은 별도 탭 목록 호출 없이 한 번이다. 준비 확인을 포함한 전체 시간도 같은 페이지에서 옮기기 전과 후에 각각 10번 재어 중앙값을 PR 에 기록한다. 스펙의 성능 기준과 기존 도구 테스트, 배포 뒤 평가 묶음 비교를 적용한다.
@@ -941,8 +945,8 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
   - **인수 조건**: 스펙 REQ1, REQ2, REQ3 의 인수 조건이다. 옮기기 전의 도구 테스트가 기대값을 바꾸지 않고 서비스 대역 위에서 통과한다. 사전 판정에 걸린 조작은 조작 요청 수가 0 이다. 묶음 조작은 단계 수와 무관하게 읽기 한 번과 조작 한 번이다. 서비스가 성공으로 답해도 단계 직전의 주소가 맡는 사이트이거나 대상 줄이 보낸 것과 다르면 실패로 기록한다. 작업 기록을 하나라도 남기지 못하면 조작 요청을 보내지 않는다. 서명된 거절, 미리 남기다 실패한 경우, 멈춤으로 하지 않은 단계의 줄은 모두 실패로 채워져 확인 중으로 남는 줄이 없다. 묶음 도중 사람이 가져가면 멈춤이 가고 결과는 지금의 "사람이 가져감" 이다. 닿지 못한 조작은 다시 보내지 않는다.
   - **검증**: 서비스 대역의 Control Plane 테스트(위 인수 조건), 대상 줄 견본, 저장소 테스트의 동작 이름 대조다. 주소로 가기, 누르기, 세 단계 묶음 조작을 같은 페이지에서 옮기기 전과 후에 10번씩 재어 중앙값을 PR 본문에 적는다(스펙 REQ4). 배포 뒤 `agent-browser` 와 `browser-single-screen` 품질 묶음을 돌려 옮기기 전의 결과와 비교한다. 누르기와 묶음 조작을 타는 문항이 없으면 `agent-browser` 묶음에 더한다. 실제 마우스 사건으로 누르게 바뀌므로 로그인 없이 되는 사이트 하나에서 누르기와 글자 넣기를 평가 전용 사용자로 한 번 왕복시켜 본다.
   - **위험 라벨**: 작성자가 [리뷰 기준의 위험 라벨 표](../../../code-review.md#위험-라벨마다-더-볼-것)로 고른다.
-- **5번 이미지 PR**: `browser-image/` 만 바꾼다. 원본을 더하는 일은 바로 시작할 수 있다. `screen.ensure` 를 지우는 커밋은 3단계의 Control Plane 을 운영에 배포하고 품질 묶음 결과를 확인한 뒤에 머지한다. 그 확인 전에는 PR 본문에 `머지 보류: 3단계 Control Plane 운영 확인 대기` 줄을 두어 orch 머지 큐가 머지하지 않게 하고, 코디네이터가 확인을 알리면 줄을 넣은 사람이 지운다. 확인이 늦어져 지우는 커밋을 빼고 원본만 먼저 머지하면, 지우기는 5단계의 이미지 PR 이 이어받고 같은 보류 줄을 쓴다.
-  - **담는 것**: 원본 `service/agent-tools.ts`(다섯 도구의 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작, 인자의 상한, 결과 글)와 그 단위 테스트다. 글은 지금 Java 의 글을 그대로 옮긴다. `screen.ensure` 동작과 그 테스트를 지운다. 서비스 응답 견본(`browser-image/tests/fixtures/service/` 의 `responses.json`, `signing.json`)의 준비 응답 동작 목록에도 이 동작이 있으므로 견본을 고치고 서명 값을 다시 만든다. backend 의 테스트(`ServiceFixtures`)가 같은 견본을 읽고, 견본 폴더가 바뀌면 CI 가 backend 테스트도 돌린다.
+- **5번 이미지 PR**: `browser/` 만 바꾼다. 원본을 더하는 일은 바로 시작할 수 있다. `screen.ensure` 를 지우는 커밋은 3단계의 Control Plane 을 운영에 배포하고 품질 묶음 결과를 확인한 뒤에 머지한다. 그 확인 전에는 PR 본문에 `머지 보류: 3단계 Control Plane 운영 확인 대기` 줄을 두어 orch 머지 큐가 머지하지 않게 하고, 코디네이터가 확인을 알리면 줄을 넣은 사람이 지운다. 확인이 늦어져 지우는 커밋을 빼고 원본만 먼저 머지하면, 지우기는 5단계의 이미지 PR 이 이어받고 같은 보류 줄을 쓴다.
+  - **담는 것**: 원본 `service/tools/agent-tools.ts`(다섯 도구의 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작, 인자의 상한, 결과 글)와 그 단위 테스트다. 글은 지금 Java 의 글을 그대로 옮긴다. `screen.ensure` 동작과 그 테스트를 지운다. 서비스 응답 견본(`browser/tests/fixtures/service/` 의 `responses.json`, `signing.json`)의 준비 응답 동작 목록에도 이 동작이 있으므로 견본을 고치고 서명 값을 다시 만든다. backend 의 테스트(`ServiceFixtures`)가 같은 견본을 읽고, 견본 폴더가 바뀌면 CI 가 backend 테스트도 돌린다.
   - **인수 조건**: 원본의 도구 이름이 테스트가 기대하는 이름 목록과 순서까지 같다. 도구마다 쓰는 동작이 서비스의 동작 목록에 있다. 인자 스키마의 상한이 `limits` 의 값이다. 글의 바뀌는 자리가 `{이름}` 꼴이고 닫히지 않은 자리가 없다. `screen.ensure` 를 부르면 없는 동작(`unknown_operation`)으로 답한다. 3단계의 Control Plane 이 쓰는 동작과 요청 칸은 그대로 받는다(REQ13).
   - **검증**: 서비스 단위 테스트(`node --test`)와 지금 이미지 검사다. 새 동작과 연결 변경이 없어 메모리와 프로세스 수는 다시 재지 않는다. 지금 이미지 검사가 그대로 통과하는 것으로 본다.
 - **5번 Control Plane PR**: 이미지 PR 이 머지된 뒤 시작한다. backend 와 저장소 스크립트, 저장소 테스트를 바꾼다. 웹은 고치지 않는다.
@@ -955,7 +959,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
   - **크기**: 운영 코드 줄의 경고 기준을 넘으면 둘로 나눈다. 앞 PR 은 정의(이름, 요지, 설명, 인자)와 안전 표이고, 뒤 PR 은 결과 글이다. 뒤 PR 은 앞 PR 이 더한 생성 스크립트와 만든 파일을 그대로 쓴다.
 - **6번 이미지 PR**: 이 설계가 머지되면 시작한다. 서명과 프레임 봉인, 서비스의 창 추적과 원격 화면 입출력, 동작 기록과 실제 이미지 검사를 담는다. 기존 CDP 중계와 앞 단계 동작을 함께 검사한다. 머지한 이미지는 운영 저장소의 절차로 배포한다.
 - **6번 Control Plane PR**: 이미지 PR 이 머지되면 시작한다. 내부 서비스 연결, 보기 전용 판정과 SSE 전달, 버전 맞추기, 옛 원격 화면 CDP 코드 삭제를 담는다. 이미지가 운영에 배포되고 준비 응답의 `screen.stream` 과 앞 Control Plane 의 호환을 확인하기 전에는 PR 본문에 `머지 보류: 5단계 이미지 운영 확인 대기` 를 둔다. 확인 결과를 코디네이터가 알리면 줄을 넣은 사람이 지운다. 이 PR 의 배포는 이미지 뒤다. 웹 코드는 그대로 쓰고, 위 브라우저 파일을 두 폭에서 확인한다. 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
-- **7번 이미지 PR**. 설계가 머지되면 로그인 동작, 봉인과 조건 검사, 창과 감지의 수명, 쿠키 삭제와 합성 이미지 검사를 넣는다. `login-screen.js` 와 `login-form.js` 의 고정 식을 이미지의 TypeScript 로 옮긴다. 같은 합성 문서에서 옛 식과 새 식의 결과와 요소 번호를 대조한 뒤 그 결과를 PR 에 남긴다. 이때만 옛 리소스를 읽고, 상시 검사는 이미지 원본과 견본만 쓴다. `browser-image/scripts/probe.ts` 와 웹의 `page-read-script.spec.ts`, `payment-keypad.spec.ts`, `login-screen-script.spec.ts`, `login-form-script.spec.ts`, `login-keep-script.spec.ts`, `login-keep-dialog.spec.ts` 가 이미지 원본을 쓰게 바꾼다. 읽기 식과 요약 식의 선택자, 보임과 번호 대조를 이미지 테스트에 먼저 둔다. 앞 Control Plane 의 Java 테스트가 읽는 리소스와 생성 검사는 남긴다.
+- **7번 이미지 PR**. 설계가 머지되면 로그인 동작, 봉인과 조건 검사, 창과 감지의 수명, 쿠키 삭제와 합성 이미지 검사를 넣는다. `login-screen.js` 와 `login-form.js` 의 고정 식을 이미지의 TypeScript 로 옮긴다. 같은 합성 문서에서 옛 식과 새 식의 결과와 요소 번호를 대조한 뒤 그 결과를 PR 에 남긴다. 이때만 옛 리소스를 읽고, 상시 검사는 이미지 원본과 견본만 쓴다. `browser/scripts/probe.ts` 와 웹의 `page-read-script.spec.ts`, `payment-keypad.spec.ts`, `login-screen-script.spec.ts`, `login-form-script.spec.ts`, `login-keep-script.spec.ts`, `login-keep-dialog.spec.ts` 가 이미지 원본을 쓰게 바꾼다. 읽기 식과 요약 식의 선택자, 보임과 번호 대조를 이미지 테스트에 먼저 둔다. 앞 Control Plane 의 Java 테스트가 읽는 리소스와 생성 검사는 남긴다.
 - **7번 Control Plane PR**. 이미지 PR 머지 뒤 포트와 서비스 클라이언트, 잠금과 카드 연결, 기동과 연결 끊기의 쿠키 삭제, 버전 확인과 대역 테스트를 옮긴다. 로그인 전용 CDP 연결과 식 실행, 감지 코드와 옛 식 리소스를 지운다. `LoginScreenScriptTest` 의 선택자 대조와 `LoginJudgeNoSiteRulesTest` 의 식 검사도 이미지에서 이어지는지 확인한다. DECISION34 에 따라 `page-read.js`, `scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`, 이미지 워크플로의 해당 경로를 함께 지운다. 앞 버전이 쓰는 `screen.temporary.open` 은 이미지에 남기고 새 Control Plane 의 호출과 필수 목록에서 뺀다. 플러그인용 중계와 공용 CDP 코드는 8단계에서 정리한다. 새 이미지 배포와 서명한 동작 목록, 앞 Control Plane 의 호환을 확인할 때까지 PR 본문에 `머지 보류: 6단계 이미지 운영 확인 대기` 를 두고 확인 뒤 지운다. 두 PR 의 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
 - **8번**은 [8단계 옛 길 닫기](#8단계-옛-길-닫기)의 배포 순서에 따라 이미지에 동작을 추가하고, Control Plane을 전환한 뒤 이미지에서 중계를 제거한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.
@@ -974,7 +978,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 이 기능의 [스펙](spec.md) | 1단계는 기록 위치와 사람의 화면 열기 조건을 머리의 고침 줄에 적었다. 2단계 설계는 현재 창을 다루는 동작과 동작 기록의 탭 번호 문구를 맞춘다. 3단계 설계는 묶음 조작의 요청 수와 비교하는 곳을 머리의 고침 줄에 적는다. 4단계 설계는 Control Plane 이 원본을 가져가는 방법과 서비스가 실행 중에 정의를 읽지 않는 것을 머리의 고침 줄에 적는다 | 1단계부터 4단계까지의 설계 |
 | [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) | KEK 가 없는 설치의 예외를 가리키는 개정 줄 | 이 PR |
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) 의 REQ10 | 켠 직후 빈 화면 하나만 남기는 일이 서비스의 `startup.trim` 인 것 | 2 |
-| [ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md) 의 "빌드 검사" | 이미지 검사가 더 보는 것 | 1 |
+| [ADR-20261207 / browser-image-headful](../../../../browser/docs/adr/ADR-20261207-browser-image-headful.md) 의 "빌드 검사" | 이미지 검사가 더 보는 것 | 1 |
 | 이 기능의 README 와 `flow.md` | 지금 동작과 서비스 계약(동작, 원인 code, 서명) | 1, 2, 3, 4 |
 | [에이전트의 내 브라우저 조작 흐름](../agent-browser/flow.md) | 주소로 가기, 누르기, 묶음 조작이 서비스 동작인 것과 누르기가 실제 마우스 사건인 것 | 4 |
 | 이 기능의 README 와 `flow.md` | 도구 정의의 원본과 만든 파일, 안전 표. 이미지 PR 은 동작 목록에서 `screen.ensure` 를 지우고 이 설계의 2단계 동작 표에 지운 것을 적는다 | 5 |
@@ -991,19 +995,19 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1, DECISION2, DECISION3 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "인증" 에 2026-12-09 개정 줄과 기각한 대안을 더한다. [ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md) 의 "값을 넘기는 길" 에도 개정 줄을 더한다. DECISION1 의 KEK 가 없는 설치는 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 에 개정 줄을 더한다 | 이 문서의 "열쇠", "인증", "주소" |
-| DECISION4 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "기록" 에 2026-12-09 개정 줄을 더한다 | 이 문서의 "동작 기록" |
+| DECISION1, DECISION2, DECISION3 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 "인증" 에 2026-12-09 개정 줄과 기각한 대안을 더한다. [ADR-20261207 / browser-image-headful](../../../../browser/docs/adr/ADR-20261207-browser-image-headful.md) 의 "값을 넘기는 길" 에도 개정 줄을 더한다. DECISION1 의 KEK 가 없는 설치는 [ADR-20261120 / server-secret](../../../adr/ADR-20261120-server-secret.md) 에 개정 줄을 더한다 | 이 문서의 "열쇠", "인증", "주소" |
+| DECISION4 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 "기록" 에 2026-12-09 개정 줄을 더한다 | 이 문서의 "동작 기록" |
 | DECISION5, DECISION7, DECISION8, DECISION9, DECISION10, DECISION12, DECISION14 | architecture | 필요 없음. 위 ADR 의 "기록", "서비스 장애", "옮기는 방법" 을 구현하는 값과 자리의 선택이고 한 곳의 코드와 설정으로 되돌린다 | 이 문서 |
 | DECISION6, DECISION13 | domain-policy | 필요 없음. 스펙이 범위 절에서 기술 설계로 넘긴 질문의 답과 그 뒤의 잠금이다. 스펙 머리의 고침 줄이 REQ12 와 DECISION14 에서 바뀌는 곳을 가리킨다 | 이 문서의 "버전 맞추기" |
 | DECISION11 | architecture | 필요 없음. 2026-12-17 사용자 결정으로 플러그인 전용 동작을 이식하는 단계를 대체했다 | 이 문서의 "2단계 이후의 경계" |
 | DECISION15 | architecture | 필요 없음. Playwright 연결의 구현 방식이고 기존 인증 경계와 외부 계약을 유지한다 | [Playwright 연결과 이미지 실측](#playwright-연결과-이미지-실측) |
 | DECISION16 | architecture | 필요 없음. 창 관리 코드를 옮기는 순서와 원격 화면이 계속 연결되기 위한 임시 경로를 정한다 | [2단계 읽는 동작](#2단계-읽는-동작) |
-| DECISION17, DECISION21 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "승인한 묶음 조작" 에 2026-12-10 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ3 과 REQ4 에서 바뀌는 곳을 가리킨다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
+| DECISION17, DECISION21 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 "승인한 묶음 조작" 에 2026-12-10 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ3 과 REQ4 에서 바뀌는 곳을 가리킨다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
 | DECISION18, DECISION19, DECISION20, DECISION22, DECISION23, DECISION24, DECISION25 | architecture | 필요 없음. 위 ADR 의 "서비스의 바탕", "승인한 묶음 조작", "서비스 장애" 를 구현하는 동작의 모양과 값이고 한 곳의 코드로 되돌린다 | [3단계 바꾸는 동작](#3단계-바꾸는-동작) |
-| DECISION28, DECISION32 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 "도구 정의" 에 2026-12-12 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ5 와 DECISION7 에서 바뀌는 곳을 가리킨다 | [4단계 도구 정의](#4단계-도구-정의) |
+| DECISION28, DECISION32 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 "도구 정의" 에 2026-12-12 개정 줄을 더한다. 스펙 머리의 고침 줄이 REQ5 와 DECISION7 에서 바뀌는 곳을 가리킨다 | [4단계 도구 정의](#4단계-도구-정의) |
 | DECISION26, DECISION27, DECISION29, DECISION30, DECISION31, DECISION33, DECISION34, DECISION35 | architecture | 필요 없음. 위 ADR 의 "도구 정의"(원본은 TypeScript 한 곳, Control Plane 은 안전 표를 갖고 표에 없는 도구를 거절한다)를 구현하는 파일의 자리와 표의 값이고 한 곳의 코드로 되돌린다 | [4단계 도구 정의](#4단계-도구-정의) |
-| DECISION36, DECISION37, DECISION38, DECISION39, DECISION40 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 2026-12-13 개정 줄에 원격 화면의 전송, 차지 전환, 버전 경계와 확인 창 구독을 연결한다 | [5단계 원격 화면](#5단계-원격-화면) |
-| DECISION41 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md)의 2026-12-13 개정 줄에 로그인 화면 읽기를 포함한 요청과 응답의 봉인 범위를 적었다 | [6단계 로그인 값 넣기](#6단계-로그인-값-넣기) |
+| DECISION36, DECISION37, DECISION38, DECISION39, DECISION40 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 2026-12-13 개정 줄에 원격 화면의 전송, 차지 전환, 버전 경계와 확인 창 구독을 연결한다 | [5단계 원격 화면](#5단계-원격-화면) |
+| DECISION41 | architecture | [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md)의 2026-12-13 개정 줄에 로그인 화면 읽기를 포함한 요청과 응답의 봉인 범위를 적었다 | [6단계 로그인 값 넣기](#6단계-로그인-값-넣기) |
 | DECISION43 | architecture | 필요 없음. 위 ADR 의 범위(Control Plane 이 Chromium 에 직접 연결하는 길을 남기지 않는다)를 구현하는 동작의 모양이고 한 곳의 코드로 되돌린다 | [8단계 옛 길 닫기](#8단계-옛-길-닫기) |
 | DECISION44 | architecture | 필요 없음. DECISION40 의 연결을 쓰는 동작의 모양이고 요청의 `closeAlerts` 칸 하나로 되돌린다 | [사이트가 띄운 창](#사이트가-띄운-창) |
 
@@ -1037,14 +1041,14 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | DECISION24 | 브라우저 수의 가정 | 새 동작과 멈춤은 대상 컨테이너로 부르고 Control Plane 의 새 기억은 브라우저 번호를 열쇠로 쓴다 | 작성자 | 하위 작업마다 브라우저를 따로 쓰는 기능이 3단계 뒤에 스펙을 시작한다. 사용자 하나에 브라우저 하나를 새 코드에 굳히지 않는다 |
 | DECISION25 | `screen.trim` 의 `onlyOverflow` | 칸을 지운다 | 작성자 | 서비스가 받기만 하고 쓰지 않았고, 일 끝이 아닌 맞추기가 이미 넘는 만큼만 닫는다 |
 | DECISION26 | 원본에 넣는 도구의 범위 | 화면을 다루는 다섯 도구(`browser_page_open`, `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_act`)다. 로그인 알림, 간편인증 요청, 차례 기다리기, 서비스 연결은 넣지 않는다 | 작성자 | 스펙의 범위 절이 옮기는 도구의 동작을 주소로 가기, 화면 읽기, 화면 사진, 누르기, 묶음 조작으로 적었다. 나머지 넷은 서비스 동작이 아니라 Control Plane 의 카드와 차례 줄을 다루고, 규칙은 로그인과 서비스 연결의 스펙이 갖는다 |
-| DECISION27 | 원본의 자리와 모양 | `browser-image/service/agent-tools.ts` 한 파일에 값만 담는다. 도구마다 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작을 두고, 인자의 상한과 결과 글을 함께 둔다 | 작성자 | 스펙 DECISION2 가 서비스 쪽 TypeScript 로 정했다. 계약 원본 `protocol.ts` 와 같은 폴더라 이미지 빌드와 서비스 테스트가 이미 그 폴더를 읽는다. 영어 요지는 비서가 보는 설명의 첫 문장이라 설명과 한 곳에 둔다 |
+| DECISION27 | 원본의 자리와 모양 | `browser/service/tools/agent-tools.ts` 한 파일에 값만 담는다. 도구마다 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작을 두고, 인자의 상한과 결과 글을 함께 둔다 | 작성자 | 스펙 DECISION2 가 서비스 쪽 TypeScript 로 정했다. 계약 원본 `browser/service/server/protocol.ts` 와 같은 `browser/service/` 아래라 이미지 빌드와 서비스 테스트가 이미 그 폴더를 읽는다. 영어 요지는 비서가 보는 설명의 첫 문장이라 설명과 한 곳에 둔다 |
 | DECISION28 | Control Plane 이 원본을 가져가는 방법 | 생성 스크립트가 원본에서 만든 JSON 파일을 backend 리소스로 커밋하고, 늘 도는 저장소 테스트가 다시 만든 것과 바이트로 대조한다 | 작성자 | 읽기 식 리소스(`scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`)가 같은 방식으로 돌고 있다. 버린 쪽은 backend 빌드가 node 를 돌려 만드는 것이다. backend 의 빌드와 이미지 빌드, CI 가 node 를 갖춰야 한다. 스펙 REQ5 와 DECISION7 의 "빌드할 때 같은 원본을 가져간다" 는 커밋한 파일이 원본과 다르면 머지되지 않는 것으로 지킨다. 스펙 머리의 고침 줄과 ADR 의 개정 줄에 적는다 |
 | DECISION29 | 원본에 넣는 결과 글의 범위 | 다섯 도구의 결과로 나갈 수 있는 고정 글은 어느 클래스에 있든 모두 넣는다. Control Plane 만 아는 값은 글의 자리로 두고 Control Plane 이 채운다. 상태 값, 결과의 칸 이름, 어느 상태에서 어느 글을 쓰는지는 Control Plane 에 둔다 | 작성자 | 스펙 REQ5 가 결과 글을 원본 한 곳에 둔다고 정했다. 글을 가진 클래스로 범위를 나누면 다섯 도구의 결과 글이 원본과 Java 에 나뉘어 남는다. 어느 글을 쓰는지는 Control Plane 의 판정이라 스펙이 Control Plane 에 남긴 안전 경계다. 실행 중에 다른 부품이 만드는 글은 고정 글이 아니라 대상이 아니다 |
 | DECISION30 | 안전 표의 자리와 값 | `mcp.domain.BrowserScreenTools` 에 도구마다 종류(읽기, 바꾸기), 쓰기 판정을 받는지, 승인이 필요한지를 둔다. 승인이 필요하다고 적은 도구는 도구 전체를 승인받는 길이 생기기 전까지 거절한다 | 작성자 | 그 클래스가 이미 다섯 도구의 이름 목록을 갖고 공통 요령의 판정이 그것을 쓴다. 쓰기 판정은 지금 묶음 조작만 받는 거절(`read_only_run`, `no_conversation`)이고, 표가 가지면 받는 자리 한 곳에서 지켜진다. 승인 값은 지금 쓰는 도구가 없지만 스펙 REQ5 가 표의 값으로 정했다. 뜻 없는 값으로 두지 않으려고 닫힌 쪽으로 거절한다 |
 | DECISION31 | 원본에 있고 안전 표에 없는 도구 | 저장소 테스트가 머지 전에 실패한다. 배포돼도 도구 목록에서 빠지고 부르면 지금 모르는 도구와 같은 "Method not found" 로 거절된다. 기동은 막지 않는다 | 작성자 | 스펙 REQ5 의 인수 조건 그대로다. 새 거절 상태를 만들지 않는다(스펙 REQ1). 기동을 막으면 도구 하나의 빠진 표 값이 비서 전체를 멈춘다. 거절은 지금 이름으로 처리를 찾는 자리에서 해서 요청자나 실행의 종류와 무관하게 같은 답이 나간다 |
 | DECISION32 | 서비스가 원본으로 하는 일 | 실행 중에는 읽지 않는다. 원본이 도구마다 쓰는 서비스 동작을 적고, 서비스 테스트와 저장소 테스트가 그 동작이 서비스와 Control Plane 양쪽에 있는지 본다 | 작성자 | 서비스는 동작 이름으로만 요청을 받고 비서 실행은 서비스를 부르지 않는다(스펙 DECISION2). 서비스가 도구 이름을 알아야 할 판정이 없다. `ready` 에 정의의 지문을 넣어 대조하는 쪽은 버렸다. 이미지를 먼저 배포하는 동안 늘 달라 보이고, 비서가 보는 것은 어차피 Control Plane 의 파일이다 |
 | DECISION33 | 인자의 상한과 인자 모양의 확인 | 상한 값은 원본이 갖는다. 인자 모양의 확인은 Control Plane 의 Java 코드에 남고, 그 상수는 저장소 테스트가 원본과 대조한다 | 작성자 | 인자 확인을 스키마 해석기로 바꾸면 지금의 인자 오류 응답과 조작 목적 인자의 처리(`purpose` 를 먼저 떼어 기록한다)가 달라질 수 있다. 읽기 식의 상한이 같은 방식으로 대조된다 |
-| DECISION34 | 3단계가 미룬 정리를 하는 때 | `screen.ensure` 는 4단계의 이미지 PR 이 지운다. 커밋한 읽기 식 리소스와 그 생성 스크립트는 4단계에서 지우지 않고 6단계에서 지운다 | 작성자 | 3단계의 Control Plane 은 `screen.ensure` 를 부르지 않는다. 읽기 식 리소스는 6단계까지 Control Plane 이 돌리는 로그인 화면 요약 식과 요소 번호 규칙을 대조하는 Java 테스트가 읽는다. 지금 지우면 그 대조가 사라진다. 그 리소스는 이미지 검사 스크립트(`browser-image/scripts/probe.ts`), 화면 쪽 브라우저 테스트(`web/test/browser/page-read-script.spec.ts`), 이미지 워크플로의 경로 규칙도 읽으므로 6단계가 함께 옮긴다. `screen.ensure` 를 지우면 3단계의 Control Plane PR 을 되돌릴 수 없으므로 3단계의 운영 확인 뒤에 머지한다 |
+| DECISION34 | 3단계가 미룬 정리를 하는 때 | `screen.ensure` 는 4단계의 이미지 PR 이 지운다. 커밋한 읽기 식 리소스와 그 생성 스크립트는 4단계에서 지우지 않고 6단계에서 지운다 | 작성자 | 3단계의 Control Plane 은 `screen.ensure` 를 부르지 않는다. 읽기 식 리소스는 6단계까지 Control Plane 이 돌리는 로그인 화면 요약 식과 요소 번호 규칙을 대조하는 Java 테스트가 읽는다. 지금 지우면 그 대조가 사라진다. 그 리소스는 이미지 검사 스크립트(`browser/scripts/probe.ts`), 화면 쪽 브라우저 테스트(`web/test/browser/page-read-script.spec.ts`), 이미지 워크플로의 경로 규칙도 읽으므로 6단계가 함께 옮긴다. `screen.ensure` 를 지우면 3단계의 Control Plane PR 을 되돌릴 수 없으므로 3단계의 운영 확인 뒤에 머지한다 |
 | DECISION35 | 4단계의 배포 순서 | 이미지 PR 을 먼저, Control Plane PR 을 다음에 머지한다. Control Plane PR 은 새 이미지가 운영에 깔리기를 기다리지 않는다 | 작성자 | 스펙 DECISION9 의 순서 그대로다. 새 서비스 동작이 없어 쓰려는 동작의 목록이 바뀌지 않고, Control Plane 이 읽는 것은 자기 jar 안의 파일이다 |
 | DECISION36 | 서비스의 원격 화면 연결 | 컨테이너마다 서명된 WebSocket 하나로 그림, 입력, 제어 메시지를 주고받는다 | 작성자 | 화면과 입력을 한 연결의 세대로 묶는다. 입력마다 별도 HTTP 요청을 열면 탭이 바뀌는 순간의 순서를 두 연결 사이에서 따로 맞춰야 한다 |
 | DECISION37 | 원격 화면 연결의 메시지 보호 | 요청은 기존 HMAC 서명으로 확인하고, 연결의 양방향 메시지는 방향마다 다른 열쇠로 봉인한다 | 작성자 | DECISION3 의 컨테이너 열쇠, 망과 주소 제한을 쓴다. 그 결정에서 화면이 평문이라는 근거는 CDP 중계를 쓰는 경로에 해당하고, 새 원격 화면 연결은 5단계부터 봉인한다. 평문을 유지하면 사람이 로그인 값을 직접 칠 때와 그 값이 그림이나 확인 창에 보일 때 망에 원문이 남는다. 컨테이너마다 TLS 를 쓰면 기존 열쇠를 전달하는 경로에 인증서 발급과 갱신을 더해야 한다. 사람 입력과 화면을 나눠 감추면 글자 이외의 키 입력이나 그림에 나타난 값이 빠질 수 있어 이 연결의 메시지 전체를 봉인한다 |

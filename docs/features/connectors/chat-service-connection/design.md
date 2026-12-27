@@ -484,7 +484,7 @@ PR2 의 사이트 연결에서 첫 화면이 로그인이 아니면 모델이 �
 - 끝나는 때: 비서가 그 사이트에서 `signed_in` 을 알리거나, 사용자가 "그만할래요" 를 누르거나, 열린 카드 없이 일이 끝난 때다. 만료된 카드만 남은 것은 끝난 것으로 보지 않는다. "다시 열기" 로 이어 갈 수 있기 때문이다.
 - 끝나지 않은 채 남으면 마지막으로 넣은 때부터 24시간 뒤에 끝난 것으로 본다. 시도 기록을 두는 기간과 같다.
 - `signed_in` 이 아닌 모든 끝(그만둠, 일이 끝남, 24시간)에서는 가리기를 탭에 남긴다. 가리는 동안 그 도메인의 화면이 열려 있었거나 그 화면을 연 적이 있는 탭과, 그 탭이 연 새 창과 새 탭(거기서 다시 연 것도 같다)은 닫히거나 비서가 그 사이트에서 `signed_in` 을 알릴 때까지, 값이 없는 화면이나 다른 도메인을 거쳐 돌아와도 그 도메인의 화면에서 값이 든 칸을 가린다.
-- 어느 도메인을 가릴지는 Control Plane 이 아래 "넣은 기록" 에서 읽어 읽기 요청마다 붙인다. 가릴 탭의 기억은 브라우저 서비스가 `browser-image/service/windows.ts` 의 장부 파일과 같은 방식으로 파일에 둔다. 탭과 도메인만 적고 값은 적지 않는다. 그래서 브라우저 서비스가 다시 떠도 가리기가 풀리지 않는다.
+- 어느 도메인을 가릴지는 Control Plane 이 아래 "넣은 기록" 에서 읽어 읽기 요청마다 붙인다. 가릴 탭의 기억은 브라우저 서비스가 `browser/service/server/windows.ts` 의 장부 파일과 같은 방식으로 파일에 둔다. 탭과 도메인만 적고 값은 적지 않는다. 그래서 브라우저 서비스가 다시 떠도 가리기가 풀리지 않는다.
 
 **비서가 붙이는 표시.** `browser_page_act` 의 누르기, `browser_secret_fill` 의 `submit_ref`, `browser_handoff` 의 `choices` 와 `submit_ref` 에 `mark` 를 더한다.
 
@@ -671,7 +671,7 @@ PR2 전반은 `InstructionCatalog.SERVICE_CONCEPTS` 와 `service-concepts.json` 
 | DECISION7 | 본인 정보를 두는 곳 | `browser_saved_login` 에 `kind` 와 `identity_sealed` 를 더하고 사람마다 `SIMPLE_AUTH` 줄 하나(`site` 는 `*`). 유일 제약은 `(user_id, kind, site)` | 작성자 | 기록, 스위치, 꺼내기 전 작업 기록, 사용자 정리가 저장한 로그인과 같다. 같은 표에 두면 그 장치를 그대로 쓴다. 새 테이블은 만들지 않는다 |
 | DECISION8 | 맡는 사이트 판정의 자리 | `mcp` 의 브라우저 도구 앞, `connector` 가 구현하는 포트 | 작성자 | 연결 상태와 관리자 정책은 `connector` 가 갖는다. `browser` 에 두면 위 층을 불러야 한다 |
 | DECISION11 | 간편인증 값을 넣는 문서 | 새로 연 창에만 넣는다. 비서가 그 창에서 간편인증 화면을 다시 연다. 승인을 기다리는 동안 그 창을 비서의 도구와 그림에서 가린다. 화면이 바뀌면 창을 그대로 두고 비서가 이어서 보며, 넣은 값과 같은 글은 가린다. 그만두거나 시간이 지나면 칸을 비우고 닫는다 | 작성자. 이어 보기는 사용자 결정 2026-12-26 | 스펙 DECISION87 이 비밀번호와 같은 수준 이상의 보호를 요구한다. 끝났는지는 화면마다 달라 서버 규칙으로 가리지 못한다 |
-| DECISION14 | 간편인증 칸 앞의 화면을 넘는 방법 | 비서가 `browser_page_act` 로 직접 누른다. 서버가 대신 누르는 길은 두지 않는다 | [ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md), 사용자 결정 2026-12-26 | 화면마다 다른 단계를 서버 규칙으로 더할수록 막히는 화면이 늘었다 |
+| DECISION14 | 간편인증 칸 앞의 화면을 넘는 방법 | 비서가 `browser_page_act` 로 직접 누른다. 서버가 대신 누르는 길은 두지 않는다 | [ADR-20261223 / assistant-login-loop](../../../../browser/docs/adr/ADR-20261223-assistant-login-loop.md), 사용자 결정 2026-12-26 | 화면마다 다른 단계를 서버 규칙으로 더할수록 막히는 화면이 늘었다 |
 | DECISION10 | 끼워진 화면의 사진 판정 | 모든 프레임에 붙어 비밀 칸을 보고, 붙지 못한 다른 출처 프레임이 있으면 찍지 않는다 | 작성자 | 스펙의 「다른 스펙의 결정 변경」 이 방법을 설계에 넘겼다. 칸을 볼 수 없는 프레임을 입력 칸이 있는 것으로 보면 목록 없이 닫히는 쪽으로 틀린다 |
 | DECISION13 | 사이트 연결을 먼저 배포 | PR2 전반이 사이트 연결과 연결 주소의 소유 판정을 먼저 내고 후반이 플러그인 연결 카드와 도구 거절을 낸다 | 작성자 | 로그인 카드와 저장값 재시도는 main 에 있어 연결 칸 카드 없이 TimeTree 같은 사이트를 열 수 있다. 플러그인이 맡는 주소는 처음부터 기존 플러그인 길로 보낸다 |
 | DECISION16 | 통신사와 성별을 고르는 방법 | 비서가 정해진 값과 화면의 선택지를 빠짐없이 연결해 적고, 서버가 저장한 값에 맞는 것 하나를 고른다. 빠진 것이 있으면 저장한 값과 상관없이 거절한다 | 작성자 | 사이트마다 선택지 글이 다르다. 일부만 적게 두면 성공과 실패로 값이 드러난다. 비서에게 값을 알려 주거나 서버가 글을 맞춰 보지 않고도 고를 수 있다 |
@@ -685,9 +685,9 @@ PR2 전반은 `InstructionCatalog.SERVICE_CONCEPTS` 와 `service-concepts.json` 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, DECISION10, DECISION11, DECISION12, 설계 DECISION8 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 플러그인이 맡는 사이트로는 브라우저 도구가 가지 않고 Control Plane 이 플러그인으로 보낸다. [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) 와 링크한다 | 플러그인 README 의 「assistant.json」, 이 문서의 「PR2 맡는 사이트」 |
-| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
-| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
-| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
-| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
+| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../../browser/docs/adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
+| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../../browser/docs/adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
+| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../../browser/docs/adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
+| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../../browser/docs/adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
 | 설계 DECISION2, DECISION3, DECISION4, DECISION13 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
 | 스펙 DECISION9, DECISION27, DECISION44 | 필요 없음 | 화면 배치라 스펙과 바뀐 기능 문서가 갖는다 | 스펙 REQ9 부터 REQ11, REQ13 |

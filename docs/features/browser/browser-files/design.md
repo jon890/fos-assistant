@@ -6,7 +6,7 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `browser-image` | 내려받기와 인쇄를 임시 폴더의 파일로 만든다. 조작마다 시킨 대화를 적고, 그 대화가 받은 파일의 정보와 조각만 주고 지운다 |
+| `browser/`(브라우저 이미지) | 내려받기와 인쇄를 임시 폴더의 파일로 만든다. 조작마다 시킨 대화를 적고, 그 대화가 받은 파일의 정보와 조각만 주고 지운다 |
 | `browser` | 화면을 바꾸는 요청에 시킨 대화를 싣는다(`BrowserTabControl`). 서명한 응답을 확인하고 조각을 모은다(`BrowserServiceFiles`, `BrowserReceivedFiles`) |
 | `connector.browserlock` | 브라우저를 쓰는 일에서 시킨 대화를 찾는다(`ConnectorBrowserWorkConversations`) |
 | `mcp.tool.browserfile` | 비서 도구 `browser_file_save`. 권한과 차례를 확인하고 결과의 글을 만든다 |

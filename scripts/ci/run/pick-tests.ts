@@ -35,7 +35,7 @@ export const MAX_REPEAT = 20;
 /** 실제 MySQL 에서 도는 테스트를 고르는 모듈 값이다. 그 테스트는 모듈의 test 태스크에서 빠져 있다. */
 export const MYSQL = "mysql";
 /** 이미지 안의 시작 스크립트와 Xvfb 가 있어야 도는 테스트다. browser-image.yml 이 컨테이너에서 돌린다. */
-export const IMAGE_ONLY = ["shutdown.test.ts"];
+export const IMAGE_ONLY = ["server/shutdown.test.ts"];
 
 // 첫 글자를 좁혀 필터가 옵션(-)으로 읽히지 않게 한다.
 const CLASS_FILTER = /^[A-Za-z0-9_*][A-Za-z0-9_.*$]*$/;
@@ -72,7 +72,9 @@ export function matchFiles(filters: string[], files: string[]): string[] {
     ...new Set(
       filters.flatMap((filter) => {
         const [name, line] = filter.split(":");
-        const exact = files.filter((file) => file === name);
+        const exact = files.filter(
+          (file) => file === name || file.endsWith("/" + name),
+        );
         const found = exact.length
           ? exact
           : files.filter((file) => file.includes(name));
@@ -291,7 +293,7 @@ export function commandFor(plan: Plan, modules: string[], out: string) {
       "--test-reporter-destination=stdout",
       "--test-reporter=junit",
       `--test-reporter-destination=${xml}`,
-      ...plan.targets.map((file) => `browser-image/tests/${file}`),
+      ...plan.targets.map((file) => `browser/tests/${file}`),
     ],
     results: [],
     env: {},
@@ -316,7 +318,7 @@ export function repositorySources(): Sources {
     modules: [...settings.matchAll(/\binclude\(([^)]*)\)/g)].flatMap(
       ([, names]) => [...names.matchAll(/"([^"]+)"/g)].map(([, name]) => name),
     ),
-    serviceTests: files("browser-image/tests", ".test.ts"),
+    serviceTests: files("browser/tests", ".test.ts"),
     specs: files("web/test/browser", ".spec.ts"),
   };
 }
