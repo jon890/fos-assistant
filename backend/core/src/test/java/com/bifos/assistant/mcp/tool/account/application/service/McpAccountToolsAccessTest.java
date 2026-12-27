@@ -72,7 +72,7 @@ class McpAccountToolsAccessTest {
     void setUp() {
         McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
         TestToolCatalogs.answerRules(tools);
-        when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(USER, origin, mock(McpCallContext.class)));
+        when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(USER, origin, mock(McpCallContext.class), false));
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(origin.conversationId()).thenReturn(77L);
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
@@ -122,6 +122,19 @@ class McpAccountToolsAccessTest {
 
         assertThat(call(tool).path("isError").asBoolean()).isTrue();
         verifyNoInteractions(accounts, cards, questions);
+    }
+
+
+    @Test
+    @DisplayName("무인 표시가 없어도 사람이 시작하지 않은 일에서 나온 실행이면 계좌 목록을 읽지 못한다")
+    void refusesListFromUnattendedWork() {
+        when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(USER, origin, mock(McpCallContext.class), true));
+
+        JsonNode answer = call(McpToolName.ACCOUNT_LIST);
+
+        assertThat(answer.path("isError").asBoolean()).isTrue();
+        assertThat(answer.toString()).contains("not_human_turn");
+        verifyNoInteractions(accounts);
     }
 
 

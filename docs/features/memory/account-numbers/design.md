@@ -97,7 +97,9 @@ ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](
 | --- | --- | --- |
 | 사람이 직접 쓴 메시지에 답하는 대화의 루트 실행 | 된다 | 된다 |
 | 그 대화가 맡긴 하위 작업 | 된다 | `not_human_turn` |
+| 사용자가 `/에이전트` 로 직접 맡긴 일 | 된다 | 된다. 사용자가 그 메시지를 직접 썼다 |
 | 예약 작업과 그 작업이 맡긴 일 | 거절(`McpToolRule.ATTENDED_ONLY`) | 거절 |
+| 예약 작업에서 이어졌거나 예약 지시를 다시 시도한 실행 | `not_human_turn` | `not_human_turn` |
 | 아침 브리핑, 먼저 살펴보기, 하루 정리 | 거절(`McpToolRule.NOT_IN_CHECK`) | 거절 |
 | 화면 조작의 합성 평가 | 거절(`McpCallerResolver`) | 거절 |
 
@@ -147,7 +149,7 @@ account_card
 
 | 글 | 가리키는 때 |
 | --- | --- |
-| 공통 지침의 기억 절(`InstructionCatalog.MEMORY`) | 글을 `account` 와 `common` 두 부분으로 나눴다. `account` 는 사람이 시작한 대화의 답에만 넣고, 맡긴 실행과 예약 작업은 `common` 만 받는다. 관리자가 절 끝에 더한 문장은 `common` 에 든다 |
+| 공통 지침의 기억 절(`InstructionCatalog.MEMORY`) | 글을 `account` 와 `common` 두 부분으로 나눴다. `account` 는 사람이 시작한 대화의 답에만 넣고, 맡긴 실행, 예약 작업, 맡긴 일의 결과를 전하는 답은 `common` 만 받는다. 관리자가 절 끝에 더한 문장은 `common` 에 든다 |
 | 기억 쓰기의 거절 글(`SecretRefusals`) | 걸린 것이 계좌번호뿐이고 사용자가 직접 쓴 글에 답하는 실행일 때. 카드 번호, 신분번호, 비밀번호가 하나라도 있으면 지금 글 그대로다. `memory_remember`, `knowledge_write`, `task_knowledge_write` 가 쓴다 |
 | `memory_remember` 의 도구 설명 | 모든 실행이 같은 설명을 받으므로 "사용자가 직접 쓴 메시지에 답하는 대화에서는" 이라는 조건을 붙이고, 맡은 일과 예약 작업에서는 부르지 말라고 적는다 |
 
