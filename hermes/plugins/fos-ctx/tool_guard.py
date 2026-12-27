@@ -56,8 +56,8 @@ GUARD_PATH = "tool-guard"
 CODE_EXEC_CALL_PREFIX = "code-exec:"
 GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는지 확인하지 못해 막았다. remaining_attempts=0",
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
-# terminal 명령에서 이 글자만 서버가 준 모델 값으로 바꾼다. 다른 꼴은 그대로 둔다.
-RUN_MODEL_TOKEN = '"$FOS_RUN_MODEL"'
+# terminal 명령에서 이 글자만 서버가 준 모델 값으로 바꾼다. 앞에 --run-model 과 빈칸 하나가 없는 자리는 그대로 둔다.
+RUN_MODEL_TOKEN = '--run-model "$FOS_RUN_MODEL"'
 # 값에 남기는 글자다. 따옴표, $, 역슬래시, 괄호는 빼서 셸이 실행하지 못하게 한다.
 _RUN_MODEL_VALUE = re.compile(r"[^A-Za-z0-9가-힣 ._:\-]")
 
@@ -103,7 +103,7 @@ def shell_args(args):
 def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_only):
     """안전 목록 밖의 도구 호출을 Control Plane 에 묻는다. 통과면 None, 아니면 글이 든 `block` 이다.
 
-    terminal 명령에 "$FOS_RUN_MODEL" 이 있으면 그 자리만 허용 답의 모델 값으로 바꾼 modify 를 돌려준다.
+    terminal 명령에 --run-model "$FOS_RUN_MODEL" 이 있으면 그 자리만 허용 답의 모델 값으로 바꾼 modify 를 돌려준다.
 
     셸 계열 이름이면 인자 글을 함께 보내고 v2 로 서명한다. Control Plane 이 v2 를 받은 뒤에 배포한다.
     코드 실행(`execute_code`, 상주 kernel) 안의 호출도 session 을 넘기고 `tool_call_id` 는 비운다.
@@ -167,9 +167,10 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
 
 
 def run_model_command(tool_name: str, args, answer: dict):
-    """terminal 명령의 "$FOS_RUN_MODEL" 만 서버가 준 값으로 바꾼다.
+    """terminal 명령의 --run-model "$FOS_RUN_MODEL" 만 서버가 준 값으로 바꾼다.
 
     줄을 더하지 않고 환경 변수로 남기지 않는다. 다른 꼴은 그대로 둔다.
+    heredoc 이나 문자열 안에 이 인자 전체를 그대로 적으면 그것도 바뀐다.
     작업 기록은 Control Plane 이 이 자리를 바꾸기 전에 남긴다.
     """
     if tool_name != "terminal" or not isinstance(args, dict):
@@ -177,7 +178,8 @@ def run_model_command(tool_name: str, args, answer: dict):
     command = args.get("command")
     if not isinstance(command, str) or RUN_MODEL_TOKEN not in command:
         return None
-    return {"action": "modify", "args": {"command": command.replace(RUN_MODEL_TOKEN, _run_model_value(answer))}}
+    replaced = "--run-model " + _run_model_value(answer)
+    return {"action": "modify", "args": {"command": command.replace(RUN_MODEL_TOKEN, replaced)}}
 
 
 def _run_model_value(answer: dict) -> str:

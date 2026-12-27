@@ -1332,12 +1332,36 @@ class ToolGuardTest(GuardServerFixture):
         self.assertNotIn("\n", result["args"]["command"])
         self.assertNotIn("export ", result["args"]["command"])
         logged = json.loads(self.requests[0]["body"]["args"])
-        self.assertIn('"$FOS_RUN_MODEL"', logged["command"])
+        self.assertIn('--run-model "$FOS_RUN_MODEL"', logged["command"])
         self.assertNotIn("HIGH:Sonnet", logged["command"])
-        both = 'node a.js --run-model "$FOS_RUN_MODEL" --also "$FOS_RUN_MODEL"'
-        replaced = self.call("terminal", args={"command": both})
-        self.assertEqual(replaced["args"]["command"],
-                         'node a.js --run-model "HIGH:Sonnet 4.5" --also "HIGH:Sonnet 4.5"')
+
+    def test_run_model_printf_of_quoted_token_is_unchanged(self):
+        """printf 로 인용한 모델 자리만 찍으면 고치지 않는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = """printf '%s' '"$FOS_RUN_MODEL"'"""
+        self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 1)
+
+    def test_run_model_quoted_heredoc_is_unchanged(self):
+        """인용한 heredoc 본문의 같은 글자는 바꾸지 않는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = "cat <<'EOF'\n\"$FOS_RUN_MODEL\"\nEOF"
+        self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 1)
+
+    def test_run_model_also_flag_is_unchanged(self):
+        """--also 뒤의 같은 글자는 바꾸지 않고 정상 호출만 바꾼다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = 'node a.js --run-model "$FOS_RUN_MODEL" --also "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command})
+        self.assertEqual(result["args"]["command"],
+                         'node a.js --run-model "HIGH:Sonnet 4.5" --also "$FOS_RUN_MODEL"')
 
     def test_run_model_value_is_empty_quotes_when_tier_missing(self):
         """모델 단계가 없으면 빈 큰따옴표만 넣고, 이름만 없으면 단계와 콜론을 넣는다."""
@@ -1392,15 +1416,15 @@ class ToolGuardTest(GuardServerFixture):
         self.answer = (200, json.dumps({
             "decision": "allow", "modelTier": "HIGH", "modelLabel": "O'Brien $(echo pwned)\"$x",
         }).encode())
-        result = self.call("terminal", args={"command": 'printf %s "$FOS_RUN_MODEL"'})
+        result = self.call("terminal", args={"command": "printf '%s\\n' prefix --run-model \"$FOS_RUN_MODEL\""})
         command = result["args"]["command"]
-        self.assertEqual(command, 'printf %s "HIGH:OBrien echo pwnedx"')
+        self.assertEqual(command, "printf '%s\\n' prefix --run-model \"HIGH:OBrien echo pwnedx\"")
         self.assertNotIn("$", command)
         printed = subprocess.check_output(["sh", "-c", command], text=True)
-        self.assertEqual(printed, "HIGH:OBrien echo pwnedx")
+        self.assertEqual(printed, "prefix\n--run-model\nHIGH:OBrien echo pwnedx\n")
         followed = subprocess.check_output(
             ["sh", "-c", command + '; printf "<%s>" "$FOS_RUN_MODEL"'], text=True)
-        self.assertEqual(followed, "HIGH:OBrien echo pwnedx<>")
+        self.assertEqual(followed, "prefix\n--run-model\nHIGH:OBrien echo pwnedx\n<>")
 
     def test_terminal_without_run_model_stays_unchanged(self):
         """FOS_RUN_MODEL 이 없는 terminal 명령과 다른 도구는 고치지 않는다."""
