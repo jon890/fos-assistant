@@ -455,6 +455,7 @@ class TaskControllerTest {
 
         view = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
         assertThat(view.path("instructionUnconfirmed").asBoolean()).isTrue();
+        assertThat(view.path("instructionFromRequest").asBoolean()).as("근거가 없으면 경고한다").isFalse();
         view = body(send(put("/api/v1/tasks/{id}", id), unchanged(view, "0 10 1 * *")), 200);
         assertThat(view.path("instructionUnconfirmed").asBoolean()).isTrue();
         assertThat(stored(id).userInstructedAt()).isNull();
@@ -468,8 +469,10 @@ class TaskControllerTest {
         tasks.saveAndFlush(asked);
         view = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
         assertThat(view.path("instructionUnconfirmed").asBoolean()).as("근거가 있는 예약도 확인할 수 있다").isTrue();
+        assertThat(view.path("instructionFromRequest").asBoolean()).as("약하게 안내한다").isTrue();
         view = body(send(put("/api/v1/tasks/{id}", id), confirming(view)), 200);
         assertThat(view.path("instructionUnconfirmed").asBoolean()).isFalse();
+        assertThat(view.path("instructionFromRequest").asBoolean()).isFalse();
         assertThat(stored(id).requestMessageIds()).isEmpty();
     }
 

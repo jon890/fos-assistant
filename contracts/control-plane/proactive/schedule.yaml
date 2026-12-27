@@ -475,6 +475,7 @@ components:
       - createdAt
       - contentHash
       - instructionUnconfirmed
+      - instructionFromRequest
       properties:
         id:
           type: string
@@ -547,6 +548,9 @@ components:
         instructionUnconfirmed:
           type: boolean
           description: 비서가 적은 지시를 사용자가 작업 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업이다. 대화에서 부탁해 만든 작업도 참이다. 참이면 이 작업은 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 하고, 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다. 사용자가 지시를 고치거나 confirmInstruction 으로 확인하면 지시대로 한다
+        instructionFromRequest:
+          type: boolean
+          description: instructionUnconfirmed 가 참인 작업에, 사용자가 대화에서 직접 쓴 글이 근거로 있다. 그 글이 시킨 쓰기는 확인하기 전에도 하므로 화면이 경고하지 않고 약하게 안내한다. 거짓이면 확인하기 전에는 읽기만 한다. instructionUnconfirmed 가 거짓이면 늘 거짓이다
     TaskRunView:
       type: object
       required:

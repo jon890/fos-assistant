@@ -274,6 +274,7 @@ public final class TaskDtos {
      * @param dailyRuns 가장 많이 도는 하루의 횟수. 한 번 도는 작업은 null
      * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
      * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업인가. 사용자가 대화에서 쓴 글을 근거로 이미 열린 작업도 참이다
+     * @param instructionFromRequest {@code instructionUnconfirmed} 인 작업에 사용자가 대화에서 직접 쓴 글이 근거로 있는가. 그 글이 시킨 일은 확인하기 전에도 한다
      */
     public record TaskView(
         UUID id,
@@ -294,12 +295,14 @@ public final class TaskDtos {
         TaskKind kind,
         Integer dailyRuns,
         WatchCheckView lastCheck,
-        boolean instructionUnconfirmed) {
+        boolean instructionUnconfirmed,
+        boolean instructionFromRequest) {
 
         public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
             Agent agent = detail.agent();
             LastSeen seen = detail.lastSeen();
+            DirectedWriteScope scope = DirectedWriteScope.of(task);
             return new TaskView(
                 task.publicId(),
                 task.title(),
@@ -319,7 +322,8 @@ public final class TaskDtos {
                 task.kind(),
                 detail.dailyRuns(),
                 seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()),
-                DirectedWriteScope.of(task).awaitsConfirmation());
+                scope.awaitsConfirmation(),
+                scope.directedByRequest());
         }
     }
 

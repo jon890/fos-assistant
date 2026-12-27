@@ -13,6 +13,7 @@ import type { TaskView } from "@/lib/task";
  *
  * <p>비서가 적은 지시를 사용자가 아직 확인하지 않았으면 확인을 받는다(scheduled-write-permission 설계 「사용자가 정한 지시」). 그때는
  * 마크다운으로 그리지 않고 원문 전체를 보인다. 주석이나 링크 주소처럼 그리면 사라지는 글까지 보고 확인하게 하려는 것이다.
+ * 사용자가 대화에서 직접 쓴 글이 근거로 있으면 부탁한 일은 이미 하므로, 경고하지 않고 작은 글씨로 알린다.
  */
 export function TaskInstruction({
   task,
@@ -59,6 +60,20 @@ export function TaskInstruction({
     }
   }
 
+  const confirmButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="mt-2 text-foreground"
+      loading={confirming}
+      loadingText="확인하는 중"
+      onClick={() => void confirm()}
+    >
+      이대로 하기
+    </Button>
+  );
+
   return (
     <section data-testid="task-instruction-view" className="mb-8">
       <h2 className="mb-2 text-base font-semibold">지금 지시</h2>
@@ -74,7 +89,14 @@ export function TaskInstruction({
           <Markdown density="compact">{task.instruction}</Markdown>
         )}
       </div>
-      {task.instructionUnconfirmed ? (
+      {task.instructionFromRequest ? (
+        <div data-testid="task-instruction-confirm-hint" className="mt-2">
+          <p className="text-xs text-muted-foreground">
+            지시를 확인하면 메일 정리 같은 일도 묻지 않고 해요.
+          </p>
+          {confirmButton}
+        </div>
+      ) : task.instructionUnconfirmed ? (
         <Notice
           variant="warning"
           data-testid="task-instruction-confirm"
@@ -83,21 +105,10 @@ export function TaskInstruction({
           <p>비서가 적은 지시예요. 이대로 할까요?</p>
           <p className="mt-1">
             확인하면 지시에 적힌 일 가운데 되돌릴 수 있는 것은 묻지 않고 해요.
-            그 전에는 대화에서 직접 부탁한 것만 묻지 않고 하고, 부탁한 적이
-            없으면 읽기만 해요. 다르게 하려면 아래에서 지시를 고쳐 저장해
-            주세요.
+            그 전에는 바깥 서비스를 읽기만 해요. 다르게 하려면 아래에서 지시를
+            고쳐 저장해 주세요.
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-2 text-foreground"
-            loading={confirming}
-            loadingText="확인하는 중"
-            onClick={() => void confirm()}
-          >
-            이대로 하기
-          </Button>
+          {confirmButton}
         </Notice>
       ) : confirmed ? (
         <p role="status" className="mt-2 text-sm text-muted-foreground">

@@ -16,6 +16,12 @@ import com.bifos.assistant.task.domain.type.TaskKind;
  */
 public record DirectedWriteScope(boolean openable, boolean directed, boolean awaitsConfirmation) {
 
+    /** 확인하기 전에도 사용자가 직접 쓴 글이 근거라 열려 있는가. 화면은 이때 경고하지 않고 약하게 안내한다. */
+    public boolean directedByRequest() {
+        return directed && awaitsConfirmation;
+    }
+
+
     public static DirectedWriteScope of(Task task) {
         boolean openable = task.kind() == TaskKind.TURN && task.connectorOrigin() == null
             && DelegatedSkillCommand.parse(task.instruction()).isEmpty() && !HiddenCharacters.in(task.instruction());
