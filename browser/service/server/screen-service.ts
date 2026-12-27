@@ -440,8 +440,8 @@ export class ScreenService {
     if (answer) {
       if (!id || id !== body.tabId) throw new ScreenFailure("page_changed");
       // 지금 탭을 막은 창은 다른 탭에 떠 있을 수 있다. 그 탭은 막힌 탭 판정이 안다
-      const asking = [id, windows.blocked.asking(id)].find(
-        (each) => each && this.dialogs.current(each)?.id === answer.dialog,
+      const asking = [id, ...windows.blocked.askingTabs(id)].find(
+        (each) => this.dialogs.current(each)?.id === answer.dialog,
       );
       const dialog = asking && this.dialogs.current(asking);
       if (!asking || !dialog || dialog.kind === "alert")

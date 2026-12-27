@@ -198,7 +198,7 @@ test(
       ["prompt", true, "점심 약속", "점심 약속"],
     ] as const)
       await t.test(
-        `누르다 뜬 ${kind} 에 ${accept ? "확인" : "취소"}으로 답하면 고른 답이 사이트에 가고 다음 읽기와 누르기가 된다`,
+        `누르다 뜬 ${kind} 에 ${accept ? "확인으로" : "취소로"} 답하면 고른 답이 사이트에 가고 다음 읽기와 누르기가 된다`,
         async () => {
           const { tab, dialog } = await stuck(kind);
           assert.deepEqual(dialog, {
