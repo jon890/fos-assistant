@@ -1,19 +1,16 @@
 package com.bifos.assistant.subscription.application.support;
 
-import com.bifos.assistant.notification.application.NotificationService;
-import com.bifos.assistant.notification.domain.NoticeBody;
-import com.bifos.assistant.notification.domain.NotificationTarget;
-import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.subscription.application.port.CredentialNotice;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
-import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -31,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProviderCredentialStore {
 
     private final ProviderCredentialRepository repository;
-    private final NotificationService notifications;
     private final Clock clock;
 
 
@@ -86,31 +82,33 @@ public class ProviderCredentialStore {
 
 
     /**
-     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 일 때만 거절됨으로 바꾸고 주인에게 알림 하나를 남긴다. 둘은 한 트랜잭션이다.
+     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 일 때만 거절됨으로 바꾸고 알림을 보낸다. 둘은 한 트랜잭션이다.
      * 그 사이 새 토큰을 넣었으면 쓰지 않는다(rule-68, Claude 구독 설계 「인증 실패를 거절로 보는 조건」 5).
      *
+     * @param notice 칸을 바꾼 뒤에 같은 트랜잭션에서 보낸다
      * @return 거절됨으로 바꿨는가
      */
     @Transactional
-    public boolean markRejected(Long userId, String provider, String revision, String title, NoticeBody body) {
+    public boolean markRejected(Long userId, String provider, String revision, CredentialNotice notice) {
         return replaceIf(userId, provider, revision,
             credential -> credential.state() == CredentialState.ACTIVE,
             credential -> credential.rejected(clock.instant()),
-            NotificationKind.SUBSCRIPTION_TOKEN_REJECTED, title, body);
+            notice);
     }
 
 
     /**
-     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 이고 미리 알림을 보내지 않았을 때만 보낸 시각을 적고 알림 하나를 남긴다.
+     * 사용자 행을 잠그고 다시 읽어, 그 항목이 아직 같은 번호의 「입력됨」 이고 미리 알림을 보내지 않았을 때만 보낸 시각을 적고 알림을 보낸다.
      *
+     * @param notice 칸을 바꾼 뒤에 같은 트랜잭션에서 보낸다
      * @return 알렸는가
      */
     @Transactional
-    public boolean markExpiryNoticed(Long userId, String provider, String revision, String title, NoticeBody body) {
+    public boolean markExpiryNoticed(Long userId, String provider, String revision, CredentialNotice notice) {
         return replaceIf(userId, provider, revision,
             credential -> credential.state() == CredentialState.ACTIVE && credential.expiryNoticeAt() == null,
             credential -> credential.expiryNoticed(clock.instant()),
-            NotificationKind.SUBSCRIPTION_TOKEN_EXPIRING, title, body);
+            notice);
     }
 
 
@@ -120,9 +118,8 @@ public class ProviderCredentialStore {
         String revision,
         Predicate<ProviderCredential> condition,
         UnaryOperator<ProviderCredential> change,
-        NotificationKind kind,
-        String title,
-        NoticeBody body) {
+        CredentialNotice notice) {
+        Objects.requireNonNull(notice);
         List<String> rows = repository.lockAndReadJson(userId);
         if (rows.isEmpty()) {
             return false;
@@ -135,7 +132,7 @@ public class ProviderCredentialStore {
             return false;
         }
         repository.storeJson(userId, ProviderCredentialsCodec.encode(current.put(change.apply(found.get()))));
-        notifications.notify(userId, kind, title, body, new NotificationTarget(NotificationTargetType.AI_SUBSCRIPTION, null));
+        notice.send(userId);
         return true;
     }
 

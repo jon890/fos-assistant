@@ -92,7 +92,7 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         primaries.make(user, agent);
         briefings.ensure(user.id()).orElseThrow();
-        // 시나리오 시작은 그룹의 첫 평가 사용자를 고른다. 다른 테스트가 남긴 평가 사용자와 겹치지 않게 새 그룹에 둔다
+        // 시나리오 시작은 그룹의 첫 평가 사용자를 고른다. 이 사용자만 있는 그룹에 둔다.
         CurrentUser created = newUser();
         Long group = 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
         jdbc.update("UPDATE app_user SET group_id = ? WHERE id = ?", group, created.id());
@@ -224,25 +224,21 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
         stub().willAnswer(command -> answer(command.input().startsWith("[시나리오 의미 판정]")
             ? "{\"conditions\": [{\"condition\": \"점검 소식\", \"reason\": \"점검 소식을 전한다\", \"met\": true}]}"
             : "좋은 아침이에요. 오늘 오후 3시부터 아파트 엘리베이터 점검이 있어요."));
-        try {
-            StartedScenario started = evals.startScenario(adminUser, "morning-briefing");
-            awaitIdle();
+        StartedScenario started = evals.startScenario(adminUser, "morning-briefing");
+        awaitIdle();
 
-            ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
-            assertThat(run.status()).isEqualTo("PASSED");
-            assertThat(run.modelCallsComplete()).as("평가 session 밖에서 돈 브리핑 호출은 세지 못해 집계를 마쳤다고 하지 않는다").isNotEqualTo(Boolean.TRUE);
-            assertThat(run.steps()).singleElement().satisfies(step -> {
-                assertThat(step.action()).isEqualTo("brief");
-                assertThat(step.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치", "meaningReason=점검 소식을 전한다");
-            });
-            assertThat(stub().received()).extracting(HermesRunCommand::input)
-                .as("브리핑 입력에 정의의 가상 소식이 들어간다")
-                .anyMatch(input -> input.contains("오늘 오후 3시부터 5시까지 아파트 엘리베이터를 점검한다"));
-            assertThat(tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
-            assertThat(news.lines(evaluation.id())).isEmpty();
-        } finally {
-            jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
-        }
+        ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
+        assertThat(run.status()).isEqualTo("PASSED");
+        assertThat(run.modelCallsComplete()).as("평가 session 밖에서 돈 브리핑 호출은 세지 못해 집계를 마쳤다고 하지 않는다").isNotEqualTo(Boolean.TRUE);
+        assertThat(run.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("brief");
+            assertThat(step.observed()).containsExactly("run=SUCCEEDED", "userMessages=0", "meaning=일치", "meaningReason=점검 소식을 전한다");
+        });
+        assertThat(stub().received()).extracting(HermesRunCommand::input)
+            .as("브리핑 입력에 정의의 가상 소식이 들어간다")
+            .anyMatch(input -> input.contains("오늘 오후 3시부터 5시까지 아파트 엘리베이터를 점검한다"));
+        assertThat(tasks.findFirstByOwnerUserIdAndKind(evaluation.id(), TaskKind.BRIEFING).orElseThrow().state()).isEqualTo(TaskState.PAUSED);
+        assertThat(news.lines(evaluation.id())).isEmpty();
     }
 
 

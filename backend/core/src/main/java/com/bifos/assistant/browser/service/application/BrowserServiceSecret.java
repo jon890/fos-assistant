@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import java.security.SecureRandom;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class BrowserServiceSecret {
+public class BrowserServiceSecret implements BrowserServiceKeys {
 
     /** 서버 비밀값의 이름이다. */
     public static final String SECRET_NAME = "browser_service";
@@ -51,6 +53,12 @@ public class BrowserServiceSecret {
             cached = secrets.available() ? stored() : created("memory");
         }
         return cached.clone();
+    }
+
+
+    @Override
+    public byte[] key(BrowserRef browser) {
+        return ServiceKeys.containerKey(secret(), browser.value());
     }
 
 
