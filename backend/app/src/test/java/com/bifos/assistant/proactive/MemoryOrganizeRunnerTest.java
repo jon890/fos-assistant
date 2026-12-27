@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
-import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
