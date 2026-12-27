@@ -134,7 +134,7 @@ flowchart LR
 | `MemoryTopicSimilarity.similarTo` | 묶음은 묶음하고만 비교한다. 습관 문서와 나머지 글은 지금처럼 나눈다 |
 | `MemoryMerges.replaceable` | 새 문서도 묶음일 때만 옛 묶음을 대신한다. 일반 문서와 기억은 묶음을 대신하지 못하고, 대신하지 못한 번호는 지금처럼 결과에 알린다. 하루 정리는 새 묶음을 쓰지 못하고 예약 작업과 살펴보기는 묶음을 받지 않아, 사람이 없는 실행은 묶음을 합치지 못한다 |
 | `MemoryAccess.allows`, `allowsKey` | 예약 작업과 살펴보기는 묶음을 받지도 새로 쓰지도 못한다. "사람이 없는 실행" |
-| `MemoryCaptureLimit.organizeGate` | 하루 정리가 `replaces` 에 묶음만 주면 `LINKED_RECORD` 로 거절한다. 다른 옛 문서나 제안과 함께 주면 `MemoryMerges.replaceable` 이 묶음만 남긴다 |
+| `MemoryCaptureLimit.organizeGate` | 하루 정리가 `replaces` 에 묶음만 주거나, 남은 제안 없이 묶음의 번호를 `memory_id` 로 주면 `LINKED_RECORD` 로 거절한다. 제안을 함께 준 고치기는 `revise` 와 `update` 가 막는다. `replaces` 에 묶음을 다른 옛 문서나 제안과 함께 주면 `MemoryMerges.replaceable` 이 묶음만 남긴다 |
 | `MemorySaveTargets.sameText` | 제목과 본문이 같은 글을 찾을 때도 묶음은 묶음하고만 비교한다. 글이 같은 일반 문서가 있다고 묶음을 저장한 것으로 답하지 않는다 |
 | `KnowledgeDocuments.write`, `revise`, `MemoryCaptureService.update` | 하루 정리는 묶음을 새로 쓰지도 고치지도 못한다. `LINKED_RECORD` 로 거절하고 결과의 첫 줄은 `saved=false status=linked_record` 다. 보관은 된다 |
 | `MemoryLinks.brokenIn`, `fixable` | 묶음을 뺀다. 하루 정리가 연결을 고치며 본문을 다시 쓰지 않는다 |
