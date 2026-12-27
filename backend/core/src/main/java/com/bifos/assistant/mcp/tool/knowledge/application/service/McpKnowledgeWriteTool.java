@@ -67,12 +67,6 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
 
 
     @Override
-    public String lead() {
-        return "Write, update, or merge a personal document of the user in a chosen memory area.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE);
     }

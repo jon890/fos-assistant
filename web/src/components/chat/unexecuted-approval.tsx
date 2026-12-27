@@ -90,7 +90,7 @@ export function UnexecutedApprovalCard({
       data-testid="unexecuted-approval"
       data-action-id={action.actionId}
       data-refusal={action.errorCode ?? undefined}
-      className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm"
+      className="flow-card flex flex-col gap-2 rounded-lg border border-border bg-card p-3 text-sm"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">실행하지 못했어요</Badge>
