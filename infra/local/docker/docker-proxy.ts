@@ -2,6 +2,7 @@
 // compose.yml 이 이 폴더의 파일을 node 컨테이너에 붙여 띄운다. 패키지 의존성은 없다.
 // 컨테이너 경로만 넘기고, 만들기는 로컬 브라우저 이미지와 스택의 망, 프로필 루트 아래 붙이기만 받는다.
 // 슬롯 여럿이 Docker socket 하나를 함께 쓰므로, 목록과 개별 조작은 이 스택의 망에 붙은 컨테이너로 좁힌다.
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import {
   createServer,
   request,
@@ -14,6 +15,8 @@ import { startSandboxProxy } from "./sandbox-proxy.ts";
 const SOCKET = "/var/run/docker.sock";
 /** 시나리오가 정한 요청 막기를 켜고 끄는 경로다. 회귀 실행기가 이 컨테이너 안에서 부른다. */
 const BLOCK_ROUTE = "/request-block";
+/** 모의 가게만 여는 브라우저 붙이기를 켜고 끄는 경로다. 모의 가게의 실행기가 이 컨테이너 안에서 부른다. */
+const STORE_BROWSER_ROUTE = "/store-browser";
 const PORT = Number(process.env.PROXY_PORT ?? "2375");
 const POLICY = {
   imagePrefix: process.env.PROXY_IMAGE_PREFIX ?? "",
@@ -104,6 +107,18 @@ export function withBackendAddress(body: string, address: string): string {
   );
   env.push(`BROWSER_BACKEND_ADDRESS=${address}`);
   parsed.Env = env;
+  return JSON.stringify(parsed);
+}
+
+/**
+ * 시작 스크립트가 이름으로 찾는 `chromium` 앞에 실행기가 준 파일을 읽기 전용으로 붙인다. 이미지는 그대로 둔다.
+ * 그 파일은 원래 Chromium 을 모의 가게만 여는 인자로 띄운다.
+ */
+export function withStoreBrowser(body: string, program: string): string {
+  if (program === "") return body;
+  const parsed = JSON.parse(body) as { HostConfig: { Binds?: string[] } };
+  const { Binds = [] } = parsed.HostConfig;
+  parsed.HostConfig.Binds = [...Binds, `${program}:/usr/local/bin/chromium:ro`];
   return JSON.stringify(parsed);
 }
 
@@ -202,20 +217,24 @@ async function answerBlock(
   }
 }
 
+/** `storeBrowserFile` 은 붙일 파일의 자리를 적어 두는 곳이다. 이 컨테이너가 다시 켜져도 실제 사이트를 여는 브라우저로 돌아가지 않게 한다. */
 export function createProxy(
   socketPath: string,
   policy: CreatePolicy,
   backendAddress: string,
   block: RequestBlock,
+  storeBrowserFile = "/tmp/store-browser",
 ): Server {
+  const storeBrowser = () =>
+    existsSync(storeBrowserFile) ? readFileSync(storeBrowserFile, "utf-8") : "";
   return createServer((incoming, outgoing) => {
     const method = incoming.method ?? "GET";
     const url = incoming.url ?? "/";
-    const blocking =
-      url === BLOCK_ROUTE &&
+    const inside =
+      [BLOCK_ROUTE, STORE_BROWSER_ROUTE].includes(url) &&
       incoming.socket.remoteAddress === "127.0.0.1" &&
       ["PUT", "GET", "DELETE"].includes(method);
-    if (!blocking && !allowed(method, url)) {
+    if (!inside && !allowed(method, url)) {
       outgoing.writeHead(403).end();
       return;
     }
@@ -223,7 +242,16 @@ export function createProxy(
     incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
     incoming.on("end", async () => {
       let body = Buffer.concat(chunks);
-      if (blocking) return void answerBlock(block, method, body, outgoing);
+      if (inside && url === STORE_BROWSER_ROUTE) {
+        if (method === "PUT") {
+          const { program } = JSON.parse(body.toString("utf-8"));
+          writeFileSync(storeBrowserFile, String(program));
+        }
+        if (method === "DELETE") rmSync(storeBrowserFile, { force: true });
+        outgoing.end(JSON.stringify({ program: storeBrowser() }));
+        return;
+      }
+      if (inside) return void answerBlock(block, method, body, outgoing);
       const contentType =
         incoming.headers["content-type"] ?? "application/json";
       if (url.startsWith("/containers/create")) {
@@ -232,7 +260,10 @@ export function createProxy(
           return;
         }
         body = Buffer.from(
-          withBackendAddress(body.toString("utf-8"), backendAddress),
+          withStoreBrowser(
+            withBackendAddress(body.toString("utf-8"), backendAddress),
+            storeBrowser(),
+          ),
         );
         forward(socketPath, method, url, body, contentType, outgoing);
         return;
