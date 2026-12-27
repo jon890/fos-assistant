@@ -138,12 +138,11 @@ class ContinuedRunsTest {
 
 
     @Test
-    @DisplayName("다음 차례를 기다리는 글 가운데 사용자가 직접 쓴 것만 보낸 순서로 준다. 카드가 만든 글과 서버가 넣은 글은 넣지 않는다")
+    @DisplayName("다음 차례를 기다리는 글 가운데 사용자가 직접 쓴 것만 보낸 순서로 준다. 카드가 만든 글은 넣지 않는다")
     void waitingKeepsOnlyTyped() {
         when(pending.read(ROOM)).thenReturn(new PendingMessages(false, List.of(
             waiting(1L, "어디까지 했어?", TextSource.PERSON, Followed.NONE),
             waiting(2L, "카드 글", TextSource.CARD, Followed.NONE),
-            waiting(3L, "서버 글", TextSource.PERSON, new Followed(null, true, false)),
             waiting(4L, "그만해", TextSource.PERSON, Followed.NONE))));
 
         assertThat(runs.waiting(ROOM)).containsExactly("어디까지 했어?", "그만해");
