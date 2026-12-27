@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.delegate.application;
+package com.bifos.assistant.mcp.tool.delegate.application.support;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtask;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
 /** 일의 하위 작업 줄을 모델이 읽을 상태와 다음 행동의 안내로 바꾼다. */
 @Component
 @RequiredArgsConstructor
-class WorkStates {
+public class WorkStates {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
     static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
         + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
@@ -62,7 +62,7 @@ class WorkStates {
     }
 
 
-    List<WorkSubtask> subtasks(List<WorkLine> lines) {
+    public List<WorkSubtask> subtasks(List<WorkLine> lines) {
         return lines.stream().map(this::subtask).toList();
     }
 
@@ -80,7 +80,7 @@ class WorkStates {
 
 
     /** 멈춘 줄이 무엇을 기다리는지다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
-    Optional<String> waitingFor(List<WorkLine> lines) {
+    public Optional<String> waitingFor(List<WorkLine> lines) {
         List<String> waiting = lines.stream().flatMap(line -> switch (line.status()) {
             case PAUSED -> waits.waitingOn(line.subtaskId()).stream();
             case BROWSER_WAIT -> Stream.of(BROWSER_TURN);
@@ -91,7 +91,7 @@ class WorkStates {
 
 
     /** 하위 작업의 실행이 붙기를 제출 대기 시간까지 기다린 뒤의 줄이다. 줄을 서 있으면 기다리지 않는다. */
-    List<WorkLine> attached(McpCaller caller, Long workId) {
+    public List<WorkLine> attached(McpCaller caller, Long workId) {
         Instant deadline = clock.instant().plus(properties.current().submitTimeout());
         while (true) {
             List<WorkLine> lines = views.work(caller.user().id(), caller.originExecution().conversationId(), workId, 0).orElseThrow();
@@ -114,7 +114,7 @@ class WorkStates {
      *
      * @param waited 기다리지 않았으면 null
      */
-    Optional<String> note(Long workId, @Nullable WorkWait waited, List<WorkLine> lines) {
+    public Optional<String> note(Long workId, @Nullable WorkWait waited, List<WorkLine> lines) {
         List<String> notes = new ArrayList<>(noteOf(waited, lines).stream().toList());
         if (waited != null && waited.delivered()) {
             views.remainingPaymentNote(workId).ifPresent(notes::add);

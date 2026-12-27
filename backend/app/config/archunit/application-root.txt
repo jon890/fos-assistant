@@ -681,7 +681,6 @@ PinnedRunFailures
 PlanPreviewInstructions
 PlanPreviewSetting
 PlanRoomCards
-PlannedWorks
 PlaybookChangeDates
 PlaybookExecutionReads
 PlaybookRoutes
@@ -808,7 +807,6 @@ SimpleAuthEntryOpener
 SimpleAuthJudge
 SimpleAuthScreens
 SimpleAuths
-SingleDelegations
 SiteChanges
 SiteDisplayRefresh
 SiteNotices
@@ -954,7 +952,6 @@ WorkPlanDrafts
 WorkPlanStarts
 WorkPlans
 WorkResultSource
-WorkStates
 WorkSubtaskReads
 WorkTaskCards
 WorkTreeItems
