@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 /**
  * 모든 실행에 넣는 공통 지침을 그룹마다 정한다({@code docs/features/admin/shared-instructions/design.md}).
  *
- * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 아래는 아직 옮기지 않은 절의 규칙이다.
+ * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 지금은 모든 절이 그렇다. 아래는 그룹마다 고치는 절의 규칙이고 해당하는 절이 없다.
  *
  * <p>절마다 그룹이 고친 글이 있으면 그 글을, 없으면 코드의 기본값을 쓴다. 고친 절은 {@code group_setting} 의 {@code INSTRUCTION.<열쇠>} 줄이다.
  * 실행을 조립할 때마다 DB 에서 읽고 캐시를 두지 않는다(설계 DECISION3). 줄이 없는 그룹의 글은 기본값 상수를 이어 붙인 글과 글자까지 같다.
