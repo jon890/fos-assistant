@@ -886,6 +886,8 @@ export class ScreenService {
                   writing = false;
                 }
               };
+              // 새 창 감시를 켜기 전에 열린 창도 여기서 닫지 않는다. 멈춘 채로 닫으면 그 창을 연 탭이 누르기가 끝날 때까지 멈춘다
+              const writes = act.steps.some((step) => step.effect === "write");
               const guard = await fetchGuard(
                 session,
                 () =>
@@ -897,7 +899,7 @@ export class ScreenService {
                       return true;
                     }
                     // 쓰기 누르기가 연 창은 opened 가 남기거나 닫는다
-                    return opened !== undefined;
+                    return writes;
                   }),
                 confirmation?.allowed ??
                   (({ url, body, method, ...request }) => {
@@ -927,7 +929,7 @@ export class ScreenService {
               );
               guards.push(guard);
               signal.throwIfAborted();
-              if (act.steps.some((step) => step.effect === "write"))
+              if (writes)
                 opened = await windows.watchOpened(id, () => press, signal);
               signal.throwIfAborted();
             }
