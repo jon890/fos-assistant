@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.userprofile.infra;
+package com.bifos.assistant.memory.userprofile.infra.repository;
 
 import com.bifos.assistant.user.domain.AppUser;
 import jakarta.persistence.LockModeType;

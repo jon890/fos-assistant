@@ -84,7 +84,7 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 | 값 | 두는 곳 | 근거 |
 | --- | --- | --- |
-| 확인한 블로그 글 | 이미 있는 원고 저장의 `draftId` 와 버전 | `McpContentDraftTools`(`backend/core/src/main/java/com/bifos/assistant/mcp/tool/contentdraft/application/McpContentDraftTools.java:38-40`). 쓰기와 읽기는 플러그인 연결 없이 된다. 원고는 30일 뒤 지운다 |
+| 확인한 블로그 글 | 이미 있는 원고 저장의 `draftId` 와 버전 | `McpContentDraftWriteTool`, `McpContentDraftReadTool`(`backend/core/src/main/java/com/bifos/assistant/mcp/tool/contentdraft/application/service/`). 쓰기와 읽기는 플러그인 연결 없이 된다. 원고는 30일 뒤 지운다 |
 | 올릴 블로그, 공개 범위, 확인 전에 있던 같은 제목의 글 주소, 확인 답 | 대화의 답과 사용자의 메시지 | 원고 칸에 없는 값이라 답에 원고 버전과 함께 적는다 |
 | 링크드인의 표와 절마다의 상태 | 작업 폴더의 `runs/linkedin-sync.json` | 스킬 `career-connector`. 승인 상태에 "그만둠" 하나만 더했다 |
 
