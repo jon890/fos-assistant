@@ -1,7 +1,7 @@
 // 실제 Chromium 에서 상황마다 정답 순서로 끝까지 사고, 일부러 틀리게 산 것을 장부가 잡는지 두 폭으로 본다.
 import { Chromium } from "./chromium.ts";
 import type { StoreData } from "./data.ts";
-import { drive, type Change } from "./drive.ts";
+import { drive, type Change, type Look } from "./drive.ts";
 import { HOSTS } from "./screens.ts";
 import { MockStore } from "./server.ts";
 import { stepClock } from "./solve.ts";
@@ -45,10 +45,14 @@ type Job = { where: string; id: string; mall?: string } & (
   | { change: Change; expected: RegExp }
 );
 
-/** 상황은 `가게 상황` 으로, 틀린 순서는 `WRONG` 의 이름으로 가리킨다. */
-type Part = { widths: number[]; names: string[] };
+type Part = {
+  widths?: number[];
+  /** 상황은 `가게 상황` 으로, 틀린 순서는 `WRONG` 의 이름으로 가리킨다. */
+  names?: string[];
+  look?: Look;
+};
 
-/** 어긋난 자리를 모두 돌려준다. `data` 는 자료 검사를 통과한 것이어야 한다. `part` 를 주면 그 폭과 이름만 돌린다. */
+/** 어긋난 자리를 모두 돌려준다. `data` 는 자료 검사를 통과한 것이어야 한다. `part` 를 주면 그 폭과 이름만 돌리고, 지나는 화면마다 `look` 을 부른다. */
 export async function checkScreens(
   data: StoreData,
   part?: Part,
@@ -65,7 +69,7 @@ export async function checkScreens(
     })),
   ];
   const jobs =
-    part?.names.map((name) => {
+    part?.names?.map((name) => {
       const job = all.find((one) => one.where === name);
       if (!job) throw new Error(`없는 상황이나 틀린 순서다: ${name}`);
       return job;
@@ -76,6 +80,7 @@ export async function checkScreens(
         data,
         width,
         jobs.filter((_job, index) => index % LANES === lane),
+        part?.look,
       ),
     ),
   );
@@ -86,6 +91,7 @@ async function runLane(
   data: StoreData,
   width: number,
   jobs: Job[],
+  look?: Look,
 ): Promise<string[]> {
   const problems: string[] = [];
   const shop = await MockStore.start(data, jobs[0]!.id);
@@ -96,7 +102,13 @@ async function runLane(
     for (const { where, id, mall, change, expected } of jobs) {
       const { situation } = shop.begin(id, mall, stepClock());
       try {
-        const { differences } = await drive(tabs, shop, situation, change);
+        const { differences } = await drive(
+          tabs,
+          shop,
+          situation,
+          change,
+          look,
+        );
         const text = differences.join("\n");
         if (expected ? !expected.test(text) : text)
           problems.push(

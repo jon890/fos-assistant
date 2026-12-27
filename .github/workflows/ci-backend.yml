@@ -15,18 +15,19 @@ env:
 jobs:
   # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
   # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
-  # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
+  # 그래서 runner 를 늘린다. app 은 묶음 셋, MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
   # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
   # 판정 이름은 backend 하나다. 측정은 ADR-20261202 / ci-job-selection 의 백엔드 단위 검사 시간 절이 갖는다.
-  # shared, user, core, quality 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  # shared, user, core, quality 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  # app 의 묶음은 여기에 더하지 않는다. core 와 app 의 테스트가 차례로 돌아 이 job 만 8분이 넘었다(2026-12-27).
   backend-unit-core:
-    name: backend-unit-core admin
+    name: backend-unit-core
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       BACKEND_SUITE: unit
       BACKEND_MODULE: core
-      BACKEND_TASKS: ":shared:test :user:test :core:test :quality:test :app:test :admin:test -PtestShard=admin"
+      BACKEND_TASKS: ":shared:test :user:test :core:test :quality:test"
     steps: &backend-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -67,11 +68,12 @@ jobs:
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
-      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
+      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
+      # --parallel: 서로 기다리지 않는 모듈의 컴파일을 함께 돌린다. 오래 도는 test 는 job 마다 하나(:core:test 나 :app:test)라 테스트 JVM 이 크게 늘지 않는다.
       - name: 백엔드 테스트
         if: env.BACKEND_SUITE == 'unit'
         working-directory: backend
-        run: ./gradlew --continue ${{ env.BACKEND_TASKS }}
+        run: ./gradlew --continue --parallel ${{ env.BACKEND_TASKS }}
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
