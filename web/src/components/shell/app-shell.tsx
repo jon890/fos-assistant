@@ -17,6 +17,7 @@ import { AdminShell } from "./admin-shell";
 import { ArchiveTabs } from "./archive-tabs";
 import {
   ChatChromeProvider,
+  createShellSlot,
   IDLE_FLOAT,
   type PresenceFloat,
   type ShellPresence,
@@ -81,7 +82,7 @@ function ShellBody({
   const inSettingsArea = isSettingsArea(pathname, hasSession);
   const appName = useAppName();
   const [title, setTitle] = useState<string | null>(null);
-  const [subtitleSlot, setSubtitleSlot] = useState<HTMLElement | null>(null);
+  const [subtitleSlot] = useState(createShellSlot);
   const [faceLook, setFace] = useState<FaceLook>(STILL_FACE);
   const [presence, setPresence] = useState<ShellPresence>("pending");
   const [float, setFloat] = useState<PresenceFloat>(IDLE_FLOAT);
@@ -142,7 +143,7 @@ function ShellBody({
                   faceLook={faceLook}
                   presence={presence}
                   float={float}
-                  onSubtitleSlot={setSubtitleSlot}
+                  onSubtitleSlot={subtitleSlot.set}
                 />
                 {/* 서버의 첫 그림에는 아직 동작이 붙지 않았다. 폭을 읽은 뒤 준비 상태를 낭독기에도 알린다. */}
                 <NavPendingBody>

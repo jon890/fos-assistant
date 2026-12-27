@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { isAgentMemory } from "@/lib/memory-source";
 import type { Memory } from "./memory-list";
 
-export type MemoryFilter = "ALL" | "USER" | "AGENT";
+export type MemoryFilter = "ALL" | "AGENT";
 
 export const MEMORY_FILTERS: {
   key: MemoryFilter;
@@ -13,11 +13,6 @@ export const MEMORY_FILTERS: {
 }[] = [
   { key: "ALL", label: "전체", empty: "아직 기억이 없어요." },
   {
-    key: "USER",
-    label: "나에 대해",
-    empty: "아직 나에 대해 아는 기억이 없어요.",
-  },
-  {
     key: "AGENT",
     label: "에이전트가 남김",
     empty: "아직 에이전트가 남긴 기억이 없어요.",
@@ -25,12 +20,11 @@ export const MEMORY_FILTERS: {
 ];
 
 export function matchesFilter(memory: Memory, filter: MemoryFilter): boolean {
-  if (filter === "USER") return memory.scope === filter;
   if (filter === "AGENT") return isAgentMemory(memory);
   return true;
 }
 
-/** 받아들인 기억을 범위나 남긴 쪽으로 거른다. */
+/** 받아들인 기억을 남긴 쪽으로 거른다. */
 export function MemoryFilterSelect({
   value,
   onChange,

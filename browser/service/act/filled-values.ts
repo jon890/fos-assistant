@@ -189,7 +189,10 @@ export class FilledValues {
       const page = each as Record<string, unknown>;
       // 찾아 읽거나 일부만 담은 답으로는 이름이 하나뿐인지 알 수 없다
       read ||=
-        Array.isArray(page.elements) && !page.find && !page.elements_truncated;
+        Array.isArray(page.elements) &&
+        above !== "frames" &&
+        !page.find &&
+        !page.elements_truncated;
       return Object.fromEntries(
         Object.entries(each).map(([name, value]) => [
           name,

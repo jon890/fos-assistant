@@ -75,7 +75,6 @@ public final class MemoryViews {
             memory.id(),
             scope(memory.scope()),
             memory.ownerUserId(),
-            memory.groupId(),
             memory.title(),
             memory.readable() ? memory.content() : "",
             memory.alwaysInject(),
@@ -178,7 +177,6 @@ public final class MemoryViews {
     public static MemoryScopeView scope(MemoryScope scope) {
         return switch (scope) {
             case USER -> MemoryScopeView.USER;
-            case GROUP -> MemoryScopeView.GROUP;
             case SERVICE -> throw new IllegalStateException("a service scope memory has no screen view");
         };
     }
@@ -191,7 +189,6 @@ public final class MemoryViews {
         }
         return switch (scope) {
             case USER -> MemoryScope.USER;
-            case GROUP -> MemoryScope.GROUP;
         };
     }
 
@@ -214,11 +211,8 @@ public final class MemoryViews {
     }
 
 
-    /** 그룹 기억, 항상 싣는 항목, 주제 문서 범위 밖의 문서, 나머지(개인 맥락 주제 문서와 남은 제안) 순으로 정한다. */
+    /** 항상 싣는 항목, 주제 문서 범위 밖의 문서, 나머지(개인 맥락 주제 문서와 남은 제안) 순으로 정한다. */
     private static MemoryListKind kindOf(Memory memory) {
-        if (memory.scope() == MemoryScope.GROUP) {
-            return MemoryListKind.GROUP;
-        }
         if (memory.retrieval() == MemoryRetrieval.ALWAYS) {
             return MemoryListKind.ALWAYS;
         }

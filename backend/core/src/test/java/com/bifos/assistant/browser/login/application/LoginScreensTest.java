@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.FakeLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -67,7 +68,7 @@ class LoginScreensTest {
             Map.of(element.n(), new LoginElementPick("F1", element.n(), "a".repeat(64), "b".repeat(36))), Map.of(), Map.of(), Set.of(), Map.of());
         when(reads.read(any(), anyString(), any(), any(), anyString())).thenReturn(screen);
         BrowserLoginHold hold = new BrowserLoginHold();
-        hold.guard(7L, "T1");
+        hold.guard(BrowserKeys.browser(7L), "T1");
         return new LoginScreens(driver, reads, service, hold);
     }
 
@@ -125,7 +126,7 @@ class LoginScreensTest {
             JsonMapper.builder().build().createArrayNode(), Map.of(button.n(), new LoginElementPick("F1", button.n(), "a".repeat(64), "b".repeat(36))),
             Map.of(), Map.of(), Set.of(), Map.of()));
         BrowserLoginHold hold = new BrowserLoginHold();
-        hold.guard(7L, "T1");
+        hold.guard(BrowserKeys.browser(7L), "T1");
         return new LoginScreens(driver, reads, service, hold);
     }
 
