@@ -345,7 +345,7 @@ class MemoryRecallEvalTest {
 
 
     private static ContextItem item(ContextSource source, String ref, ContextBodyMode mode) {
-        return new ContextItem(source, ref, null, null, null, null, null, null, mode, List.of(), null, null);
+        return new ContextItem(source, ref, null, null, null, null, null, null, mode, null, null);
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
@@ -451,7 +452,7 @@ class McpBrowserTabToolsTest {
         assertThat(tabControl.list(browser(mom.id())).tabs()).extracting(BrowserWindow::id).containsExactly("TAB1", "TAB2");
         assertThat(tabControl.read(browser(mom.id()), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
-        try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
+        try (var ignored = loginHold.guard(BrowserKeys.browser(dad.id()), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");
         }
         assertThat(tabControl.current(browser(dad.id()))).get().extracting(BrowserWindow::id).isEqualTo("TAB1");
@@ -467,7 +468,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("로그인 카드가 끝나며 잠금을 곧 놓으면 화면 도구는 login_in_progress 로 거절하지 않고 풀리기를 기다렸다가 이어 간다(2026-12-16 실측의 경합)")
     void waitsForLoginHoldThenContinues() throws Exception {
         turnOn(dad);
-        var held = loginHold.hold(dad.id(), tabControl.running(browser(dad.id())).orElseThrow().browser().id());
+        var held = loginHold.hold(BrowserKeys.browser(dad.id()), tabControl.running(browser(dad.id())).orElseThrow().browser().id());
         Thread release = Thread.ofVirtual().start(() -> {
             try {
                 Thread.sleep(300);

@@ -41,10 +41,10 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 사용자와 그룹에 대해 에이전트가 알아야 할 것 하나다. {@code SERVICE} 범위에는 공용 작업 지식과 비서 지시문도 둔다. 흐름은
+ * 사용자에 대해 에이전트가 알아야 할 것 하나다. {@code SERVICE} 범위에는 공용 작업 지식과 비서 지시문도 둔다. 흐름은
  * {@code docs/features/memory/memory/flow.md} 가 갖는다.
  *
- * <p>{@code USER} 는 {@code ownerUserId} 가, {@code GROUP} 은 {@code groupId} 가 주인이고 {@code SERVICE} 는 주인 칸이 비어 있다. {@code ACCEPTED}
+ * <p>{@code USER} 는 {@code ownerUserId} 가 주인이고 {@code SERVICE} 는 주인 칸이 비어 있다. {@code ACCEPTED}
  * 만 실행에 넣는다. {@code PROPOSED} 는 사람이 아직 보지 않아 사실로 쓰지 않는다.
  *
  * <p>{@code archivable} 칸은 옛 자동 보관 허락 표시라 매핑하지 않는다. 뒤 PR 이 지운다.
@@ -74,9 +74,6 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
     @Column(name = "owner_user_id")
     private Long ownerUserId;
-
-    @Column(name = "group_id")
-    private Long groupId;
 
     @Column(nullable = false, length = 64)
     private String collection;
@@ -117,7 +114,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "summary", columnDefinition = "TEXT")
     private String storedSummary;
 
-    /** 제목과 본문, 요약을 암호화한 데이터 key({@code user_data_key.id}). 비어 있으면 평문이고, 개인과 그룹의 평문 줄은 다음에 고칠 때 암호화한다. */
+    /** 제목과 본문, 요약을 암호화한 데이터 key({@code user_data_key.id}). 비어 있으면 평문이고, 개인의 평문 줄은 다음에 고칠 때 암호화한다. */
     @Column(name = "data_key_id")
     private Long dataKeyId;
 
@@ -232,7 +229,6 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     private Memory(
         MemoryScope scope,
         Long ownerUserId,
-        Long groupId,
         String title,
         String content,
         MemoryPlacement placement,
@@ -241,7 +237,6 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         Instant now) {
         this.scope = scope;
         this.ownerUserId = ownerUserId;
-        this.groupId = groupId;
         this.storedTitle = title;
         this.storedContent = content;
         this.storedSummary = "";
@@ -259,13 +254,12 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     public static Memory accepted(
         MemoryScope scope,
         Long ownerUserId,
-        Long groupId,
         String title,
         String content,
         MemoryPlacement placement,
         Long acceptedByUserId,
         Instant now) {
-        Memory memory = new Memory(scope, ownerUserId, groupId, title, content, placement, MemoryStatus.ACCEPTED, null, now);
+        Memory memory = new Memory(scope, ownerUserId, title, content, placement, MemoryStatus.ACCEPTED, null, now);
         memory.acceptedByUserId = acceptedByUserId;
         memory.acceptedAt = now;
         return memory;
@@ -274,7 +268,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
     /** 사용자가 직접 쓴 문서다. 곧 ACCEPTED 이고 꺼내는 방식은 SEARCH 로 고정한다(ADR-057). */
     public static Memory document(Long ownerUserId, String collection, String documentKey, String title, String content, Instant now) {
-        return accepted(MemoryScope.USER, ownerUserId, null, title, content,
+        return accepted(MemoryScope.USER, ownerUserId, title, content,
             new MemoryPlacement(collection, MemoryRetrieval.SEARCH), ownerUserId, now).asDocument(documentKey);
     }
 
@@ -288,12 +282,12 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     /** 에이전트가 {@code memory_remember} 로 제안한 개인 항목이다(ADR-20261204 / memory-auto-save). */
     public static Memory proposed(
         Long ownerUserId, String title, String content, MemoryPlacement placement, Long proposedByExecutionId, Instant now) {
-        return new Memory(MemoryScope.USER, ownerUserId, null, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
+        return new Memory(MemoryScope.USER, ownerUserId, title, content, placement, MemoryStatus.PROPOSED, proposedByExecutionId, now);
     }
 
 
     public static Memory proposedForService(TaskProposal proposal, String content, String fingerprint, Instant now) {
-        Memory memory = new Memory(MemoryScope.SERVICE, null, null, proposal.section(), content,
+        Memory memory = new Memory(MemoryScope.SERVICE, null, proposal.section(), content,
             new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), MemoryStatus.PROPOSED, null, now).asDocument(null);
         memory.proposalDedupKey = fingerprint;
         memory.taskProposal = proposal;
@@ -318,7 +312,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
         MemoryPlacement placement,
         Long proposedByExecutionId,
         Instant now) {
-        Memory memory = accepted(MemoryScope.USER, ownerUserId, null, title, content, placement, ownerUserId, now);
+        Memory memory = accepted(MemoryScope.USER, ownerUserId, title, content, placement, ownerUserId, now);
         memory.proposedByExecutionId = proposedByExecutionId;
         return memory;
     }
@@ -345,7 +339,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
-    /** 요약은 개인 범위의 주제 문서(사실과 작업 지식 밖의 문서)만 가진다. 그룹 기억, 작업 지식, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
+    /** 요약은 개인 범위의 주제 문서(사실과 작업 지식 밖의 문서)만 가진다. 작업 지식, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;
         boolean summarized = MemoryTopics.topicEntry(entryType, collection);
@@ -460,7 +454,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
 
     /** 저장된 글과 key, 주인이다. 암호화와 풀기가 같은 AAD 를 만든다. */
     public StoredMemoryText stored() {
-        return new StoredMemoryText(id, scope, scope == MemoryScope.USER ? ownerUserId : groupId,
+        return new StoredMemoryText(id, scope, ownerUserId,
             storedTitle, storedContent, storedSummary, dataKeyId);
     }
 
@@ -532,11 +526,9 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
-    /** USER 는 주인만, GROUP 은 같은 그룹의 사용자가 본다. 그룹이 없는 사용자는 GROUP 항목을 보지 못한다. */
-    public boolean isReadableBy(Long userId, Long groupId) {
-        return scope == MemoryScope.USER
-            ? userId != null && Objects.equals(ownerUserId, userId)
-            : scope == MemoryScope.GROUP && groupId != null && Objects.equals(this.groupId, groupId);
+    /** 개인 항목의 주인인가. {@code SERVICE} 항목은 사용자의 기억이 아니라 누구에게도 참이 아니다. */
+    public boolean isReadableBy(Long userId) {
+        return scope == MemoryScope.USER && userId != null && Objects.equals(ownerUserId, userId);
     }
 
 

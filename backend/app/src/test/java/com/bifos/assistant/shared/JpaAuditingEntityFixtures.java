@@ -81,7 +81,7 @@ final class JpaAuditingEntityFixtures {
         ToolPolicyDecision decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
         ConnectorAction action = ConnectorAction.decided(connection, agent.id(), execution, "audit", "audit", decision, false, unique, "f".repeat(64), BUSINESS);
         entityManager.persist(action);
-        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), null, "기억", "본문",
+        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), "기억", "본문",
             MemoryPlacement.core(MemoryRetrieval.SEARCH), user.id(), BUSINESS));
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversation.id(), CheckTrigger.values()[0], false, BUSINESS);
         entityManager.persist(check);

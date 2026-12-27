@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.memory.application.MemoryTexts;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.context.application.dto.ContextSelection;
 import com.bifos.assistant.memory.domain.EmbeddingText;
@@ -133,7 +132,7 @@ class MemoryRelevanceTest {
 
 
     private static RelevanceCandidate candidate(Long id, String title, String body) {
-        return new RelevanceCandidate(id, title, body, MemoryScope.USER, 1L);
+        return new RelevanceCandidate(id, title, body, 1L);
     }
 
 
