@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
@@ -86,8 +87,8 @@ class BrowserScreensTest {
         RecordingScreenSink first = new RecordingScreenSink();
         RecordingScreenSink second = new RecordingScreenSink();
 
-        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), first);
-        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), second);
+        screens.open(1L, new BrowserSeat(201L, 1), CARD, new Target(new BrowserRef("container")), first);
+        screens.open(1L, new BrowserSeat(201L, 1), CARD, new Target(new BrowserRef("container")), second);
 
         assertThat(first.completed).isTrue();
         assertThat(first.data("closed")).containsExactly(Map.of("reason", "replaced"));
@@ -100,7 +101,7 @@ class BrowserScreensTest {
     @Test
     @DisplayName("열린 화면이 없거나 남의 화면만 있으면 입력은 BROWSER_SCREEN_CLOSED 다")
     void rejectsInputWithoutOwnScreen() {
-        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(201L, 1), CARD, new Target(new BrowserRef("container")), new RecordingScreenSink());
         BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, 0, 0);
 
         assertThatThrownBy(() -> screens.input(202L, CARD, reload))
@@ -118,7 +119,7 @@ class BrowserScreensTest {
     void failsWhenAttachFails() {
         remote.failConnect = true;
 
-        assertThatThrownBy(() -> screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), new RecordingScreenSink()))
+        assertThatThrownBy(() -> screens.open(1L, new BrowserSeat(201L, 1), CARD, new Target(new BrowserRef("container")), new RecordingScreenSink()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(screens.isOpen(1L)).isFalse();

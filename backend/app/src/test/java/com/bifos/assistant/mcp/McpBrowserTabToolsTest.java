@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.Map;
@@ -3856,7 +3857,7 @@ class McpBrowserTabToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 
 
@@ -3864,6 +3865,6 @@ class McpBrowserTabToolsTest {
     private void closeHandoffs() {
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE handoff_need = 'HUMAN_STEP' AND handoff_closed_at IS NULL",
             Timestamp.from(Instant.now()));
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 }

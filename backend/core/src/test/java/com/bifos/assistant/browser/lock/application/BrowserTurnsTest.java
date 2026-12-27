@@ -212,7 +212,7 @@ class BrowserTurnsTest {
         seats.release(USER, "turn:1");
         states.put("turn:1", HolderState.HOLDING);
         clock.advance(Duration.ofMinutes(27));
-        turns.humanInput(USER);
+        turns.humanInput(new BrowserSeat(USER, 1));
         clock.advance(Duration.ofMinutes(29));
         turns.request(USER, "turn:2", 20L, false);
         turns.refresh(USER);

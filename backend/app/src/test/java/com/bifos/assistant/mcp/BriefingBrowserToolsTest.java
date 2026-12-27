@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -662,6 +663,6 @@ class BriefingBrowserToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        owners.refreshed(dad.id());
+        owners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 }

@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.port.BrowserApprovedRuns;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
@@ -65,7 +67,7 @@ class BrowserHumanChargeTest {
             // 탭 확인이 카드가 열리기 전의 상태를 읽고 멈춘 사이 카드가 커밋되고, 그 사건이 사람 차지를 읽는다. 사람은 바로 화면에 입력한다
             store(true);
             charge.refresh(USER);
-            charge.humanInput(USER);
+            charge.humanInput(new BrowserSeat(USER, 1));
             return Set.of();
         });
 
@@ -204,6 +206,43 @@ class BrowserHumanChargeTest {
         assertThat(read.seat(2).human()).isTrue();
         verify(stops).stopAll(12L);
         verify(stops, never()).stopAll(11L);
+    }
+
+
+    @Test
+    @DisplayName("한 브라우저의 결제가 도는 동안 그 화면만 보기 전용이고, 다른 브라우저에 입력한 때는 그 브라우저의 카드만 이어 센다")
+    void approvalAndInputStayOnTheirSeat() {
+        BrowserTurns lines = mock(BrowserTurns.class);
+        when(lines.usesSeat(USER, "turn:9", 2)).thenReturn(true);
+        when(lines.usesSeat(USER, "turn:5", 1)).thenReturn(true);
+        ObjectProvider<BrowserTurns> provider = noOtherSeats();
+        when(provider.getObject()).thenReturn(lines);
+        BrowserApprovedRuns paying = new BrowserApprovedRuns() {
+            @Override
+            public boolean running(long userId) {
+                return true;
+            }
+
+
+            @Override
+            public Set<String> works(long userId) {
+                return Set.of("turn:5");
+            }
+        };
+        BrowserHumanCharge two = new BrowserHumanCharge(browsers, cards, paying, mock(BrowserHumanStops.class), clock, provider);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(browser(1, 11L), browser(2, 12L)));
+        store(false);
+
+        assertThat(two.read(USER).seat(1).approved()).as("결제가 도는 자리").isTrue();
+        assertThat(two.read(USER).seat(2).approved()).as("다른 자리").isFalse();
+
+        store(true);
+        two.screenOpened(new BrowserSeat(USER, 1));
+        assertThat(two.screenOpens(new BrowserSeat(USER, 1))).as("결제 중인 화면은 보기 전용으로 열린다").isZero();
+        two.screenOpened(new BrowserSeat(USER, 2));
+        assertThat(two.screenOpens(new BrowserSeat(USER, 2))).isEqualTo(1);
+        assertThat(two.read(USER).seat(1).activeAt()).isNull();
+        assertThat(two.read(USER).seat(2).activeAt()).isEqualTo(clock.instant());
     }
 
 

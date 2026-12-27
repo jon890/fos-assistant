@@ -235,7 +235,7 @@ public class UserBrowserService {
             .filter(row -> runtime.locate(row.browserRef()))
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(browserKey);
-        screens.open(browser.id(), browserKey.userId(), card, new Target(browser.browserRef()), sink);
+        screens.open(browser.id(), browser.seat(), card, new Target(browser.browserRef()), sink);
     }
 
 

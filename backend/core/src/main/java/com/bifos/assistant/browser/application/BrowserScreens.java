@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import java.util.function.Predicate;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
@@ -87,10 +88,11 @@ public class BrowserScreens implements AutoCloseable {
      *
      * @param card 화면을 넘긴 카드의 공개 번호
      */
-    public void open(Long browserId, Long userId, UUID card, Target target, BrowserScreenSink sink) {
+    public void open(Long browserId, BrowserSeat seat, UUID card, Target target, BrowserScreenSink sink) {
+        Long userId = seat.userId();
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId, card), background);
+            new BrowserScreenHold(owners, seat, card), background);
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);

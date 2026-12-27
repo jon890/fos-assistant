@@ -19,11 +19,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -179,6 +177,12 @@ public class BrowserTurns {
     }
 
 
+    /** 그 자리의 차례를 쥔 열쇠다. 아무도 쥐지 않았으면 비어 있다. */
+    Optional<String> holder(BrowserSeat seat) {
+        return lines(seat.userId(), Optional.<String>empty(), seats -> seats.line(seat.no()).filter(line -> line.holder != null).map(line -> line.holder.key));
+    }
+
+
     /** 지금 청하면 설 줄의 자리를 다른 일이 쥐었는가. 그 열쇠가 쥐었거나 빈 자리가 있으면 거짓이다. 줄에 세우지 않는다. */
     public boolean heldByOther(Long userId, String key) {
         return lines(userId, false, seats -> {
@@ -310,18 +314,17 @@ public class BrowserTurns {
     }
 
 
-    void humanInput(Long userId) {
-        BrowserSeatLines seats = lines(userId);
+    void humanInput(BrowserSeat seat) {
+        BrowserSeatLines seats = lines(seat.userId());
         synchronized (seats) {
-            seats.all().forEach(line -> line.lastHumanInput = clock.instant());
+            seats.line(seat.no()).ifPresent(line -> line.lastHumanInput = clock.instant());
         }
     }
 
 
-    /** 사람이 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
-    Optional<Instant> lastHumanInput(Long userId) {
-        return lines(userId, Optional.<Instant>empty(),
-            seats -> seats.all().stream().map(line -> line.lastHumanInput).filter(Objects::nonNull).max(Comparator.naturalOrder()));
+    /** 사람이 그 자리의 원격 화면에 마지막으로 입력한 시각이다. 없으면 빈 값이다. */
+    Optional<Instant> lastHumanInput(BrowserSeat seat) {
+        return lines(seat.userId(), Optional.<Instant>empty(), seats -> seats.line(seat.no()).map(line -> line.lastHumanInput));
     }
 
 

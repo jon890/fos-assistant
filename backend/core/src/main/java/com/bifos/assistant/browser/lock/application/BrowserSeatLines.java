@@ -37,6 +37,11 @@ final class BrowserSeatLines {
     }
 
 
+    Optional<BrowserTurnLine> line(int seatNo) {
+        return Optional.ofNullable(lines.get(seatNo));
+    }
+
+
     List<BrowserTurnLine> all() {
         return List.copyOf(lines.values());
     }

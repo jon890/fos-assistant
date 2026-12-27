@@ -8,6 +8,8 @@ import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import org.springframework.http.MediaType;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.any;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
@@ -266,7 +268,7 @@ class UserBrowserControllerTest {
 
         mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString())).andExpect(status().isOk());
 
-        verify(owners).screenOpened(MEMBER.id());
+        verify(owners).screenOpened(argThat(key -> key.userId().equals(MEMBER.id())));
     }
 
 
@@ -281,7 +283,7 @@ class UserBrowserControllerTest {
 
         mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString()).param("reconnect", "true")).andExpect(status().isOk());
 
-        verify(owners, never()).screenOpened(anyLong());
+        verify(owners, never()).screenOpened(any());
     }
 
 

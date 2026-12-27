@@ -117,7 +117,7 @@ public class BrowserLogins {
 
     /** 카드로 낸 값이 아니라 다른 곳에서 끝난 로그인인지 볼 수 있게 한다. */
     private void watchOthers(LoginEntry entry) {
-        entry.screenInput = () -> steps.screenInput(entry.userId);
+        entry.screenInput = () -> steps.screenInput(entry.browserKey);
         entry.otherLogin = since -> loggedInElsewhere(entry, since);
     }
 

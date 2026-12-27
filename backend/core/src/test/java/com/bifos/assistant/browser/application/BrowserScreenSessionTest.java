@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import static org.mockito.ArgumentMatchers.any;
 import static com.bifos.assistant.browser.application.RecordingScreenSink.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.UUID;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
@@ -73,14 +75,14 @@ class BrowserScreenSessionTest {
     @BeforeEach
     void observeOwner() {
         // 화면이 주인을 갱신하는 동안 대역을 다시 설정하지 않고, 모든 조회가 같은 주인을 보게 한다.
-        when(owners.owner(2L)).thenAnswer(ignored -> currentOwner);
-        when(owners.refreshed(2L)).thenAnswer(ignored -> currentOwner);
-        when(owners.view(2L)).thenAnswer(ignored -> new BrowserOwnerView(currentOwner, null, null, 0));
+        when(owners.owner(any(BrowserSeat.class))).thenAnswer(ignored -> currentOwner);
+        when(owners.refreshed(any(BrowserSeat.class))).thenAnswer(ignored -> currentOwner);
+        when(owners.view(any(BrowserSeat.class))).thenAnswer(ignored -> new BrowserOwnerView(currentOwner, null, null, 0));
     }
 
 
     private void open() {
-        screens.open(1L, 2L, CARD, TARGET, sink);
+        screens.open(1L, new BrowserSeat(2L, 1), CARD, TARGET, sink);
     }
 
 
@@ -107,18 +109,18 @@ class BrowserScreenSessionTest {
                 told.add("닫힘 " + userId + " " + closed.equals(card));
             }
         });
-        screens.open(1L, 2L, card, TARGET, sink);
-        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(2L, 1), card, TARGET, sink);
+        screens.open(1L, new BrowserSeat(2L, 1), card, TARGET, new RecordingScreenSink());
         assertThat(told).containsExactly("열림 2 true", "열림 2 true");
         assertThat(screens.viewing(2L, card)).isTrue();
 
-        screens.open(1L, 2L, null, TARGET, new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(2L, 1), null, TARGET, new RecordingScreenSink());
         assertThat(told).last().isEqualTo("닫힘 2 true");
         assertThat(screens.viewing(2L, card)).isFalse();
         screens.close(1L);
         assertThat(told).hasSize(3);
 
-        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(2L, 1), card, TARGET, new RecordingScreenSink());
         screens.close(1L);
         assertThat(told).last().isEqualTo("닫힘 2 true");
     }
@@ -145,7 +147,7 @@ class BrowserScreenSessionTest {
             }
         });
 
-        assertThatThrownBy(() -> screens.open(1L, 2L, card, TARGET, sink))
+        assertThatThrownBy(() -> screens.open(1L, new BrowserSeat(2L, 1), card, TARGET, sink))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(remote.connected).isNull();
         assertThat(sink.completed).isTrue();
@@ -153,7 +155,7 @@ class BrowserScreenSessionTest {
         assertThat(screens.viewing(2L, card)).isFalse();
 
         failsOpened.set(false);
-        screens.open(1L, 2L, card, TARGET, new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(2L, 1), card, TARGET, new RecordingScreenSink());
         assertThat(screens.viewing(2L, card)).isTrue();
         screens.close(1L);
         assertThat(screens.isOpen(1L)).isFalse();
@@ -171,7 +173,7 @@ class BrowserScreenSessionTest {
         }
         assertThat(remote.messages("input")).hasSize(1);
         assertThat(remote.inputs("resize")).hasSize(1);
-        verify(owners, never()).humanInput(2L);
+        verify(owners, never()).humanInput(new BrowserSeat(2L, 1));
     }
 
 
@@ -189,7 +191,7 @@ class BrowserScreenSessionTest {
         input(Kind.KEY);
         assertThat(remote.inputs("key")).hasSize(1);
         var order = inOrder(owners);
-        order.verify(owners).humanInput(2L);
+        order.verify(owners).humanInput(new BrowserSeat(2L, 1));
         order.verify(owners).finishInput(2L);
     }
 
@@ -211,7 +213,7 @@ class BrowserScreenSessionTest {
             assertThat(size.path("height").asInt()).isEqualTo(900);
         });
         input(Kind.TEXT);
-        verify(owners).humanInput(2L);
+        verify(owners).humanInput(new BrowserSeat(2L, 1));
         assertThat(remote.inputs("text")).hasSize(1);
         assertThat(remote.messages("claim")).extracting(m -> m.path("claimed").asBoolean()).containsExactly(true, false);
     }
@@ -307,7 +309,7 @@ class BrowserScreenSessionTest {
         await(() -> !sink.data("owner").isEmpty());
         assertThat(sink.data("card")).as("사람 차례에는 알리지 않는다").isEmpty();
 
-        when(owners.screenPassed(2L, CARD)).thenReturn(true);
+        when(owners.screenPassed(new BrowserSeat(2L, 1), CARD)).thenReturn(true);
         currentOwner = BrowserOwner.AGENT;
         await(() -> sink.data("owner").size() == 2);
         assertThat(sink.data("card")).containsExactly(Map.of("passed", true));
@@ -375,7 +377,7 @@ class BrowserScreenSessionTest {
             writingFirst.countDown();
             return sink.send("frame", first);
         }).when(slowSink).send("frame", first);
-        screens.open(1L, 2L, CARD, TARGET, slowSink);
+        screens.open(1L, new BrowserSeat(2L, 1), CARD, TARGET, slowSink);
         remote.frame(1, "first");
         assertThat(writingFirst.await(5, TimeUnit.SECONDS)).isTrue();
         for (int i = 0; i < 200; i++) {
@@ -597,7 +599,7 @@ class BrowserScreenSessionTest {
         assertThatThrownBy(() -> taking.get(1, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
         assertThat(sink.data("closed")).isEmpty();
         assertThat(usage.inUse(1L)).isFalse();
-        screens.open(1L, 2L, CARD, TARGET, new RecordingScreenSink());
+        screens.open(1L, new BrowserSeat(2L, 1), CARD, TARGET, new RecordingScreenSink());
         late.run();
         assertThat(screens.isOpen(1L)).isTrue();
         assertThat(remote.messages("input")).hasSize(1);

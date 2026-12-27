@@ -104,7 +104,7 @@ public class HandoffLoginTurns {
         Instant cutoff = now.minus(LOGIN_CARD_LIFETIME);
         if (!card.loginActivityAt().isAfter(cutoff)) {
             // 카드 요청 없이 원격 화면에서 로그인하고 있을 때도 같은 브라우저 회차의 마지막 입력부터 센다.
-            var charge = humanCharge.read(card.userId());
+            var charge = humanCharge.read(card.userId()).seat(turns.seat(keys.of(card)).no());
             if (!charge.human() || charge.activeAt() == null || !charge.activeAt().isAfter(cutoff)
                 || charge.startedAt() == null || card.handoff().at().isBefore(charge.startedAt())) {
                 return false;

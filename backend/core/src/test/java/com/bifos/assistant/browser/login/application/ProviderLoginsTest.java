@@ -831,13 +831,13 @@ class ProviderLoginsTest {
     @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
     void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
         Instant before = Instant.parse("2026-12-25T00:00:00Z");
-        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        when(humans.lastHumanInput(any())).thenReturn(Optional.of(before));
         failedJudges.set(100);
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         failedJudges.set(0);
         if (typedAfter) {
-            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+            when(humans.lastHumanInput(any())).thenReturn(Optional.of(before.plusSeconds(5)));
         }
         // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
@@ -2691,7 +2691,7 @@ class ProviderLoginsTest {
         remembered(LABEL);
         // 방식을 정하고 시도를 센 뒤, 단추를 누르기 전에 사람이 화면을 열었다
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
 
@@ -2712,7 +2712,7 @@ class ProviderLoginsTest {
             .when(saved).record(eq(OWNER), anyString(), any(), any());
         when(saved.lastNeededHuman(eq(OWNER), anyString())).thenAnswer(call -> history.get().lastNeededHuman());
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
         relogin.attempt(browser(OWNER), "STUCK", 45L);
