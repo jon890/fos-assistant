@@ -355,7 +355,7 @@ test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 �
     { kind: "select", label: "기간" },
     link("더보기"),
     link("위로", URL_NOW + "#top"),
-    link("펼치기", "https://usage.example.org/more", { expanded: "false" }),
+    link("켜기", "https://usage.example.org/more", { toggle: true }),
     // 끼워진 화면의 더보기다. 주소가 그 화면의 문서를 가리키지만 최상위 주소와는 다르다
     link("더보기", "https://usage.example.org/frame#", { ref: "f12e3" }),
   ];
