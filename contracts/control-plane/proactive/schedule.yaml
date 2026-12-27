@@ -546,7 +546,7 @@ components:
           description: 고칠 수 있는 내용(이름, 지시, 시각, 대화 방식, 놓친 실행, 알림, 모델 단계, 지켜보기에 저장한 부탁 메시지 번호)의 지문이다. 고칠 때 baseHash 로 돌려보낸다. 실행하거나 멈춰도 바뀌지 않는다
         instructionUnconfirmed:
           type: boolean
-          description: 비서가 적은 지시를 사용자가 아직 확인하지 않았고, 확인하면 바깥 서비스에 쓸 수 있는 작업이다. 참이면 이 작업은 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 하고, 사용자가 지시를 고치거나 confirmInstruction 으로 확인하면 지시대로 한다
+          description: 비서가 적은 지시를 사용자가 아직 확인하지 않았고, 확인하면 바깥 서비스에 쓸 수 있는 작업이다. 참이면 이 작업은 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 하고, 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다. 사용자가 지시를 고치거나 confirmInstruction 으로 확인하면 지시대로 한다
     TaskRunView:
       type: object
       required:

@@ -114,7 +114,7 @@ public class TaskService {
      * 실행인지는 부르는 쪽이 판정한다.
      *
      * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
-     * @param requestMessageIds 비서가 적은 지시의 근거가 되는 사용자 메시지 번호. 부르는 쪽이 확인했다. 없으면 빈 목록
+     * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 부르는 쪽이 확인했다. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
     @Transactional
@@ -254,7 +254,7 @@ public class TaskService {
      * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같되 지켜보기에 저장한 부탁도 바꾼다. 화면에서 고친 조건은 사용자가 보낸 메시지가 아니라 저장한
      * 부탁과 어긋나므로, 부탁을 함께 주지 않으면 지켜보기의 지시문을 바꾸지 못한다(condition-watch 설계 「만들기」).
      *
-     * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록. 보통 작업이면 비서가 적은 지시의 근거가 되는 번호다
+     * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록. 보통 작업이면 대화에서 적은 지시의 근거가 되는 번호다
      * @param source 지시를 저장하는 쪽
      * @throws ApiException 부탁 없이 지켜보기의 지시문을 바꾸면 {@code TASK_WATCH_INSTRUCTION_LOCKED}
      */
@@ -270,7 +270,7 @@ public class TaskService {
      * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글도 바꾼다. 화면의 고치기는 시작 글을 받지 않아 저장된 글을 그대로 둔다.
      *
      * @param startText 새 시작 글. null 이면 지운다
-     * @param requestMessageIds 비서가 적은 지시의 근거가 되는 사용자 메시지 번호. 없으면 빈 목록
+     * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
     @Transactional

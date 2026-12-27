@@ -554,7 +554,7 @@ public class Task extends AuditedEntity {
      * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
      *
      * @param changed 이번 저장이 지시를 만들거나 바꿨는가
-     * @param requests 비서가 적은 지시의 근거가 되는, 사용자가 직접 쓴 메시지 번호. 없으면 빈 목록이고 그 지시는 읽기만 한다
+     * @param requests 대화에서 적은 지시의 근거가 되는, 사용자가 직접 쓴 메시지 번호. 없으면 빈 목록이고 그 지시는 읽기만 한다. 화면에서 적은 지시는 그 글이 근거라 보지 않는다
      */
     public void instructedBy(InstructionSource source, boolean changed, List<Long> requests, Instant now) {
         if (kind != TaskKind.TURN || connectorOrigin != null) {
@@ -569,24 +569,24 @@ public class Task extends AuditedEntity {
                 }
             }
             case MESSAGE -> {
-                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어 화면에서 확인할 때까지 사용자의 글을 근거로만 연다
-                if (changed && instructionUnconfirmed) {
-                    writtenByAssistant(requests, now);
-                } else if (changed) {
-                    userInstructedAt = micros(Objects.requireNonNull(now, "now"));
+                // 사용자의 말로 시작했어도 지시 글은 비서가 옮겨 적는다. 확인은 새로 묻지 않되 사용자의 글을 근거로 남겨 그 글과 대조한다.
+                // 비서가 적은 지시의 일부만 고쳐 달라고 했을 수 있어, 확인을 기다리던 표시는 지우지 않는다
+                if (changed) {
+                    basedOn(requests, now);
+                    instructionUnconfirmed |= requests.isEmpty();
                 }
             }
             case ASSISTANT -> {
                 if (changed) {
-                    writtenByAssistant(requests, now);
+                    basedOn(requests, now);
+                    instructionUnconfirmed = true;
                 }
             }
         }
     }
 
 
-    private void writtenByAssistant(List<Long> requests, Instant now) {
-        instructionUnconfirmed = true;
+    private void basedOn(List<Long> requests, Instant now) {
         requestMessageIds = requests.isEmpty() ? null : List.copyOf(requests);
         userInstructedAt = requests.isEmpty() ? null : micros(Objects.requireNonNull(now, "now"));
     }

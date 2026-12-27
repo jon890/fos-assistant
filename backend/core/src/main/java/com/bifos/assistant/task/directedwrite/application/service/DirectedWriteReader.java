@@ -58,15 +58,19 @@ public class DirectedWriteReader {
      * 그 사용자의 기본 비서에 붙은 도구 가운데 예약 작업에 열어도 된다고 선언한 것이다. 이 서비스의 화면을 막을 수 없으면(설정이 비었거나 호스트 이름이 아닌 값이 있음) 사용자가 정한 지시를 믿을 수 없어 비어 있다.
      */
     public List<ScheduledWriteTool> openTools(CurrentUser user) {
-        if (!ownService.current().known()) {
-            return List.of();
-        }
         try {
-            return primaryAgents.of(user).map(Agent::id).map(connectors::scheduledWriteTools).orElse(List.of());
+            return lookUpTools(user);
         } catch (RuntimeException ex) {
             log.warn("예약 작업에 연 도구를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return List.of();
         }
+    }
+
+
+    private List<ScheduledWriteTool> lookUpTools(CurrentUser user) {
+        return ownService.current().known()
+            ? primaryAgents.of(user).map(Agent::id).map(connectors::scheduledWriteTools).orElse(List.of())
+            : List.of();
     }
 
 
@@ -79,9 +83,9 @@ public class DirectedWriteReader {
      */
     public DirectedWriting read(CurrentUser owner, Long runId, String instruction, boolean evaluation) {
         try {
-            // 비서가 적은 지시의 근거 글을 모두 지웠으면 근거가 없다
+            // 근거 글을 모두 지웠으면 근거가 없다. 도구 목록을 읽지 못한 것은 시키지 않은 것이 아니므로 던진 채 아래에서 받는다
             List<String> requests = transactions.execute(status -> directing(runId, instruction).map(run -> requests(owner, run)).orElse(null));
-            List<ScheduledWriteTool> open = requests == null ? List.of() : openTools(owner);
+            List<ScheduledWriteTool> open = requests == null ? List.of() : lookUpTools(owner);
             if (open.isEmpty()) {
                 return DirectedWriting.NONE;
             }
@@ -107,10 +111,10 @@ public class DirectedWriteReader {
     }
 
 
-    /** 비서가 적은 지시면 근거가 된 사용자의 글, 사용자가 정한 지시면 빈 목록이다. 근거 글을 하나도 읽지 못하면 null 이다. */
+    /** 대화에서 적은 지시면 근거가 된 사용자의 글, 사용자가 화면에서 정한 지시면 빈 목록이다. 근거 글을 하나도 읽지 못하면 null 이다. */
     private List<String> requests(CurrentUser owner, TaskRun run) {
         Task task = tasks.findById(run.taskId()).orElseThrow();
-        if (!task.instructionUnconfirmed()) {
+        if (!task.instructionUnconfirmed() && task.requestMessageIds().isEmpty()) {
             return List.of();
         }
         List<String> said = List.copyOf(typed.originals(owner.id(), task.requestMessageIds()).values());

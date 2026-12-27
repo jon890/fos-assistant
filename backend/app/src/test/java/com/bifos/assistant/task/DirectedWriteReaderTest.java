@@ -62,6 +62,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 발화가 시작한 뒤 지시가 시킨 쓰기를 읽어 줄에 적는 것을 실제 DB 와 가짜 Hermes 로 본다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기
@@ -267,6 +269,42 @@ class DirectedWriteReaderTest {
 
 
     @Test
+    @DisplayName("직접 쓴 글로 시작해 만든 예약도 그 글을 함께 물어, 부탁한 것만 있으면 열고 부탁하지 않은 휴지통이 섞이면 열지 않는다")
+    void messageInstructionIsJudgedWithUserWords() {
+        // 가짜 판단은 판단 글의 규칙대로 지시와 사용자의 글이 모두 휴지통을 바랄 때만 고른다
+        stub().willJudge(command -> {
+            JsonNode input = JsonMapper.builder().build().readTree(command.input());
+            boolean asked = input.path("requests").isEmpty() || input.path("requests").valueStream().anyMatch(said -> said.asString().contains("휴지통"));
+            return input.path("instruction").asString().contains("휴지통") && asked ? ANSWER : "{\"writes\": []}";
+        });
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        ChatMessage summary = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "아침마다 메일을 요약해 줘", NOW.minusSeconds(100)));
+        ChatMessage trash = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "광고 메일은 휴지통에 버려 줘", NOW.minusSeconds(90)));
+
+        written(InstructionSource.MESSAGE, List.of(summary.id()));
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stored()).isEmpty();
+        assertThat(stub().judged()).singleElement().satisfies(sent -> assertThat(sent.input()).contains(INSTRUCTION, "아침마다 메일을 요약해 줘"));
+
+        written(InstructionSource.MESSAGE, List.of(summary.id(), trash.id()));
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(stored()).containsExactly(TRASH);
+        assertThat(tasks.findById(task.id()).orElseThrow().instructionUnconfirmed()).as("확인을 새로 묻지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("플러그인 목록을 읽지 못하면 시키지 않은 것이 아니라 판단하지 못한 것으로 답한다")
+    void unreadableCatalogIsUndecided() {
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
+
+        assertThat(reading()).isEqualTo(DirectedWriting.UNDECIDED);
+        assertThat(stub().judged()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단하는 사이에 지시가 바뀌거나 작업을 멈추면 적지 않는다")
     void dropsAnswerWhenTaskChangedMeanwhile() {
         stub().willJudge(command -> {
@@ -330,8 +368,13 @@ class DirectedWriteReaderTest {
 
 
     private void writtenByAssistant(List<Long> requests) {
+        written(InstructionSource.ASSISTANT, requests);
+    }
+
+
+    private void written(InstructionSource source, List<Long> requests) {
         Task written = tasks.findById(task.id()).orElseThrow();
-        written.instructedBy(InstructionSource.ASSISTANT, true, requests, NOW.minusSeconds(60));
+        written.instructedBy(source, true, requests, NOW.minusSeconds(60));
         tasks.saveAndFlush(written);
     }
 

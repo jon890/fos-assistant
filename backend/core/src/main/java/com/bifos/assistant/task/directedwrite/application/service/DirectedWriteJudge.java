@@ -43,7 +43,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 지시와 비서가 적은 지시의 근거가 된 사용자의 글, 열린 도구의 목록만 받은 별도 Hermes 실행에 지시가 시킨 쓰기를 묻는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」).
+ * 지시와 대화에서 적은 지시의 근거가 된 사용자의 글, 열린 도구의 목록만 받은 별도 Hermes 실행에 지시가 시킨 쓰기를 묻는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기 읽기」).
  *
  * <p>새 session 이라 앞 대화와 메일이 없다. 도구 호출은 서버가 모두 거절하고({@link RunSession#withoutTools}), 서버에 묻지 않는 도구는 fos-ctx 가 막는다. 부른 기록이 있으면 답도 버린다.
  * 판단 줄은 발화의 루트로 적지 않아 그 실행 자신은 쓰지 못한다. 지시와 모델 답은 줄과 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
@@ -76,7 +76,7 @@ class DirectedWriteJudge {
      *
      * <p>시간이 넘거나 답을 읽지 못하면 새 session 으로 한 번 더 묻는다. 도구를 부른 답은 바깥 글을 읽었을 수 있어 버리고 다시 묻지 않는다.
      *
-     * @param requests 비서가 적은 지시면 그 근거가 되는, 사용자가 직접 쓴 글이다. 사용자가 정한 지시면 빈 목록이다
+     * @param requests 대화에서 적은 지시면 그 근거가 되는, 사용자가 직접 쓴 글이다. 사용자가 화면에서 정한 지시면 빈 목록이다
      * @return 판단하지 못했으면 비어 있다
      */
     Optional<List<String>> judge(CurrentUser owner, Long agentId, String instruction, List<String> requests, List<ScheduledWriteTool> open,

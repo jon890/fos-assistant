@@ -32,13 +32,21 @@ class TaskInstructedByTest {
 
 
     @Test
-    @DisplayName("사람의 메시지는 지시를 만들거나 바꿨을 때만 적고, 이름만 바꾸면 비어 있던 것을 채우지 않는다")
+    @DisplayName("사람의 메시지는 지시를 만들거나 바꿨을 때만 사용자의 글을 근거로 적고 확인은 묻지 않으며, 근거가 없으면 열지 않는다")
     void messageFillsOnlyWhenChanged() {
         Task task = task();
         task.instructedBy(InstructionSource.MESSAGE, false, List.of(), FIRST);
         assertThat(task.userInstructedAt()).isNull();
-        task.instructedBy(InstructionSource.MESSAGE, true, List.of(), FIRST);
-        assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+        task.instructedBy(InstructionSource.MESSAGE, true, List.of(7L), FIRST);
+        assertThat(DirectedWriteScope.of(task)).isEqualTo(new DirectedWriteScope(true, true, false));
+        assertThat(task.requestMessageIds()).containsExactly(7L);
+        task.instructedBy(InstructionSource.SCREEN, false, List.of(), LATER);
+        assertThat(task.requestMessageIds()).as("시각만 고친 저장은 근거를 지우지 않는다").containsExactly(7L);
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), LATER);
+        assertThat(task.requestMessageIds()).isEmpty();
+
+        task.instructedBy(InstructionSource.MESSAGE, true, List.of(), LATER);
+        assertThat(DirectedWriteScope.of(task)).isEqualTo(new DirectedWriteScope(true, false, true));
     }
 
 

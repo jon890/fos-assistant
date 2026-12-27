@@ -446,12 +446,14 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만든 지시는 사용자가 정한 것이다. 사람 없는 실행이 지시를 바꾸면 닫고, 사람이 연 대화에서 비서가 다시 적으면 사용자의 글을 근거로만 연다")
+    @DisplayName("사람이 보낸 메시지로 시작한 실행이 만든 지시는 그 글을 근거로 저장하고 확인을 묻지 않는다. 사람 없는 실행이 지시를 바꾸면 닫고, 사람이 연 대화에서 비서가 다시 적으면 사용자의 글을 근거로만 연다")
     void recordsWhenPersonInstructed() throws Exception {
         askedByPerson();
         JsonNode created = call("task_create", create("명세서 알림", "0 7 * * *"));
         assertThat(text(created)).as("연 도구가 없다").contains("\"outside_access\":\"read_only\"").doesNotContain("scheduled_writes");
         assertThat(instructedAt()).isNotNull();
+        assertThat(tasks.findAll().getFirst().instructionUnconfirmed()).isFalse();
+        assertThat(basisTexts(tasks.findAll().getFirst())).containsExactly("명세서 알림을 만들어 줘");
 
         jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, question_message_id = NULL WHERE id = ?", run.id());
         assertThat(isError(call("task_update", update().put("cron", "0 8 * * *")))).isFalse();
@@ -544,6 +546,11 @@ class McpTaskToolsTest {
     private List<String> basis(String title) {
         Task task = tasks.findAll().stream().filter(each -> title.equals(each.title())).findFirst().orElseThrow();
         assertThat(task.instructionUnconfirmed()).isTrue();
+        return basisTexts(task);
+    }
+
+
+    private List<String> basisTexts(Task task) {
         return task.requestMessageIds().stream().map(id -> String.join("\n", messages.findById(id).orElseThrow().typed())).toList();
     }
 
