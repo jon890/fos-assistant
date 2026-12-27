@@ -591,7 +591,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 ## 계약 테스트
 
-`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다.
+`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다. 실제 서비스는 주소가 없는 빈 화면의 읽기를 `blocked_site` 로 거절하므로, 읽을 수 있는지는 화면을 연 뒤에 본다.
 
 | 번호 | 확인하는 것 |
 | --- | --- |
@@ -630,7 +630,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 오른쪽은 업체를 정한 뒤 시험 계정으로 확인할 조건이다. 가짜 업체를 미리 만들지 않는다. 우리가 추측한 업체를 통과할 뿐이다.
 
 - **Docker 구현**은 지금 있는 가짜 프록시와 가짜 서비스(`DockerProxyBrowserRuntimeHttpTest`, `FakeBrowserService` 의 방식)로 계약 테스트를 돈다. 쿠키와 화면을 실제로 보는 1, 9, 10, 11번은 가짜로는 증명되지 않는다. 실제 이미지는 `.github/workflows/browser-image.yml` 이 띄우는 검사에 그 네 가지를 더해 확인한다.
-- **`ProcessBrowserHost`** 는 실제 Chromium 으로 모두 돈다. Java 와 Node, Chromium 이 함께 있어야 하므로 `.github/workflows/browser-image.yml` 에 job 하나를 더하고, 계약과 구현의 경로를 바꾼 PR 에서도 돌게 한다. 거기서는 `TEST_CHROMIUM` 이 없으면 건너뛰지 않고 실패하게 한다. 로컬에서만 건너뛴다. 1, 15, 16, 18번은 하위 테스트가 다시 정의한다. 실제 서비스는 주소가 없는 빈 화면의 읽기를 `blocked_site` 로 거절하므로, 합성 화면을 연 뒤에 읽는다. 이 workflow 는 필수 검사가 아니므로 계약을 고치는 PR 은 결과를 본문에 적는다.
+- **`ProcessBrowserHost`** 는 실제 Chromium 으로 모두 돈다. Java 와 Node, Chromium 이 함께 있어야 하므로 `.github/workflows/browser-image.yml` 에 job 하나를 더하고, 계약과 구현의 경로를 바꾼 PR 에서도 돌게 한다. 거기서는 `TEST_CHROMIUM` 이 없으면 건너뛰지 않고 실패하게 한다. 로컬에서만 건너뛴다. 이 workflow 는 필수 검사가 아니므로 계약을 고치는 PR 은 결과를 본문에 적는다.
 - 화면 동작 자체의 테스트는 지금 `browser/tests/` 가 갖는다. 계약 테스트로 옮기거나 되풀이하지 않는다.
 
 ### 구조 규칙
@@ -673,7 +673,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 은 `BrowserWindow`, `CdpFailure` 는 `ScreenFailure` 로 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
 | 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
-| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
+| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `일부 구현` 으로 바꾼다. `BrowserDriver` 와 판단을 걷어 내는 PR 이 남았다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
 
 일부러 달라지는 것은 다섯이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
 

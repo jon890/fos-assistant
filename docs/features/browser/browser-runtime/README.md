@@ -1,6 +1,6 @@
 # 브라우저 갈아끼우기
 
-상태: 구현됨
+상태: 일부 구현
 
 covers: `docs/features/browser/browser-runtime/spec.md`
 
@@ -33,7 +33,9 @@ covers: `docs/features/browser/browser-runtime/spec.md`
 
 ```bash
 # cwd: backend/
-./gradlew :app:test --tests '*ProcessBrowserHostContractTest'
+./gradlew :app:test --rerun --tests '*ProcessBrowserHostContractTest'
 ```
+
+Gradle 은 `TEST_CHROMIUM` 과 `browser/` 가 바뀐 것을 모른다. `--rerun` 이 없으면 앞에서 건너뛴 결과를 그대로 성공으로 볼 수 있다.
 
 지금 브라우저가 켜지고 꺼지는 동작은 [사용자 브라우저](../user-browser/README.md) 가, 화면을 다루는 서비스는 [브라우저 서비스](../browser-service/README.md) 가 갖는다.
