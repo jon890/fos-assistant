@@ -2,7 +2,6 @@ package com.bifos.assistant.quality.question.application.service;
 
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
-import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -85,12 +84,9 @@ public class EvalDefinitionDeploy {
     }
 
 
-    private List<EvalQuestion> check(EvalBundle bundle, BundleFile.Entry entry, Set<String> duplicates) {
-        List<EvalQuestion> read = bundles.readQuestion(bundle, entry.body(), null);
-        if (!entry.body().flag("resting") && read.stream().anyMatch(question -> duplicates.contains(question.id()))) {
-            throw new IllegalStateException("invalid eval bundle " + bundle.id() + ".json: duplicate question id after expanding " + entry.question());
-        }
-        return read;
+    private BundleFile.Entry check(EvalBundle bundle, BundleFile.Entry entry, Set<String> duplicates) {
+        bundles.checkQuestion(bundle, entry.body(), duplicates);
+        return entry;
     }
 
 
