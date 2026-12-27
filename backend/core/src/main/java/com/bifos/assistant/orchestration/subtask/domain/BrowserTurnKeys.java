@@ -23,7 +23,7 @@ public final class BrowserTurnKeys {
 
     /** 그 실행이 브라우저 차례 줄에 서는 열쇠다. 카드 뒤에 이어 가는 답은 카드를 띄운 일의 열쇠를 그대로 쓴다. */
     public static String of(AgentExecution execution) {
-        return execution.browserWork();
+        return AgentExecution.browserWork(execution);
     }
 
 

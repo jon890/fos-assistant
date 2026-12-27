@@ -358,14 +358,14 @@ public class AgentExecution {
 
 
     /**
-     * 이 실행이 쓰는 브라우저의 일 열쇠다. 하위 작업 안의 실행은 그 하위 작업, 앞 일을 이어 가는 실행은 앞 일, 그 밖에는 자기 트리다
+     * 그 실행이 쓰는 브라우저의 일 열쇠다. 하위 작업 안의 실행은 그 하위 작업, 앞 일을 이어 가는 실행은 앞 일, 그 밖에는 자기 트리다
      * (docs/features/browser/browser-per-subtask/design.md 의 「호출과 소유권」).
      */
-    public String browserWork() {
-        if (subtaskId != null) {
-            return SUBTASK_WORK + subtaskId;
+    public static String browserWork(AgentExecution execution) {
+        if (execution.subtaskId() != null) {
+            return SUBTASK_WORK + execution.subtaskId();
         }
-        return browserWorkKey != null ? browserWorkKey : TURN_WORK + treeRootId();
+        return execution.browserWorkKey() != null ? execution.browserWorkKey() : TURN_WORK + execution.treeRootId();
     }
 
 
