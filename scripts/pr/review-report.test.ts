@@ -73,7 +73,8 @@ const review = (
     head: HEAD,
     scope: "",
     model: "모델",
-    requested: "claude-sonnet-5-6",
+    requested: "claude-opus-5-6",
+    risk: false,
     size: sized(10),
     ...over,
   });
@@ -136,7 +137,7 @@ test("한 번에 본 PR 의 본문은 판단과 건수를 먼저 보이고, 줄�
       "- 둘",
       "- 셋",
       "",
-      mark(HEAD, "claude-sonnet-5-6", [3]),
+      mark(HEAD, "claude-opus-5-6", [3]),
     ),
   );
   const spot = { path: "a.ts", side: "RIGHT", line: 2 };
@@ -185,7 +186,7 @@ test("지적이 없는 PR 의 본문은 머지 가능과 빈 건수만 보인다
       "| --- | --- | --- | --- | --- | --- |",
       "| 이번 지적 | 0 | 0 | 0 | 0 | 0 |",
       "",
-      mark(HEAD, "claude-sonnet-5-6", [3]),
+      mark(HEAD, "claude-opus-5-6", [3]),
     ),
   );
   assert.deepEqual(comments, []);
@@ -235,7 +236,7 @@ test("나눠 본 큰 PR 의 본문은 부분의 요약 대신 한 줄만 쓰고,
       "- 라",
       "- 나",
       "",
-      mark(HEAD, "claude-sonnet-5-6", [3]),
+      mark(HEAD, "claude-opus-5-6", [3]),
     ),
   );
 });
@@ -628,4 +629,22 @@ test("경계 후보가 많으면 폴더를 먼저 보이고 나머지는 개수�
     lines[8],
     /^- 그 밖의 후보 2개는 `node scripts\/pr\/pr-size\.mjs /,
   );
+});
+
+test("위험 라벨이 붙은 채 본 리뷰는 기록에 남고 다음 실행이 읽는다", () => {
+  assert.equal(readMark(review({}, [], { risk: true }).body)?.risk, true);
+  assert.equal(readMark(review({}).body)?.risk, undefined);
+});
+
+test("끝까지 못 본 리뷰는 이번 위험 라벨 대신 앞 리뷰의 기록을 남긴다", () => {
+  const last = { reviewed: BEFORE, requested: "", settled: [] };
+  const risk = (before: object) =>
+    readMark(
+      review({ complete: false }, [], {
+        risk: true,
+        last: { ...last, ...before },
+      }).body,
+    )?.risk;
+  assert.equal(risk({}), undefined);
+  assert.equal(risk({ risk: true }), true);
 });

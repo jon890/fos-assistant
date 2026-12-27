@@ -7,7 +7,7 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -479,7 +479,7 @@ public class ProviderSteps {
         long deadline = deadline(timing.limit());
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
-            Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
+            Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(BrowserWindow::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
                     stage.popups.put(popup, loginHold.guard(entry.userId, popup));
@@ -666,8 +666,8 @@ public class ProviderSteps {
     private LoginTab pick(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         adoptLate(entry);
-        List<CdpTarget> pages = driver.loginPages(entry.browserKey, entry.tab.tab());
-        Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
+        List<BrowserWindow> pages = driver.loginPages(entry.browserKey, entry.tab.tab());
+        Set<String> alive = pages.stream().map(BrowserWindow::id).collect(Collectors.toSet());
         LoginTab picked = picked(entry, pages, alive);
         // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
         if (stage.returned != null && alive.contains(entry.tab.tab()) && !alive.contains(stage.returned.tab())) {
@@ -680,7 +680,7 @@ public class ProviderSteps {
     }
 
 
-    private static LoginTab picked(LoginEntry entry, List<CdpTarget> pages, Set<String> alive) {
+    private static LoginTab picked(LoginEntry entry, List<BrowserWindow> pages, Set<String> alive) {
         ProviderStage stage = entry.provider;
         String newest = stage.popups.keySet().stream().filter(alive::contains).reduce((first, second) -> second).orElse(entry.tab.tab());
         for (LoginTab known : new LoginTab[] {stage.account, stage.returned, entry.tab}) {
@@ -688,7 +688,7 @@ public class ProviderSteps {
                 return known;
             }
         }
-        String url = pages.stream().filter(page -> page.id().equals(newest)).map(CdpTarget::url).findFirst().orElse("");
+        String url = pages.stream().filter(page -> page.id().equals(newest)).map(BrowserWindow::url).findFirst().orElse("");
         return new LoginTab(newest, WebHosts.host(url), () -> {
         }, url);
     }
@@ -747,7 +747,7 @@ public class ProviderSteps {
 
     /** 그 탭에 지금 열린 주소다. 읽지 못하면 빈 글이다. */
     private String urlOf(LoginEntry entry, LoginTab tab) {
-        return driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(tab.tab())).map(CdpTarget::url)
+        return driver.loginPages(entry.browserKey, entry.tab.tab()).stream().filter(page -> page.id().equals(tab.tab())).map(BrowserWindow::url)
             .findFirst().orElse("");
     }
 

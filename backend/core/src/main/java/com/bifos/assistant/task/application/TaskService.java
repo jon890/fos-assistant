@@ -13,7 +13,7 @@ import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;

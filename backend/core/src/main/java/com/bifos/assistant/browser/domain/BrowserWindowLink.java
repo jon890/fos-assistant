@@ -7,7 +7,7 @@ import java.util.List;
 public interface BrowserWindowLink {
 
     /** 임시 탭을 제외한 모든 창과 연 창 관계다. */
-    List<CdpTarget> windows(Target target);
+    List<BrowserWindow> windows(Target target);
 
 
     /** 그 주소였던 창을 닫는다. 이미 사라졌으면 거짓이다. */

@@ -30,7 +30,7 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle;
@@ -212,7 +212,7 @@ class BrowserLoginDriverTest {
                     yield refuse();
                 }
                 String created = "LOGIN" + opened.incrementAndGet();
-                cdp.pages.add(new CdpTarget(created, "", "about:blank"));
+                cdp.pages.add(new BrowserWindow(created, "", "about:blank"));
                 dedicated.add(created);
                 openings.put(String.valueOf(request.get("opening")), created);
                 yield loseOpen ? refuse() : Map.of("tabId", created);
@@ -341,7 +341,7 @@ class BrowserLoginDriverTest {
 
 
     private void stuck(String url, String... kinds) {
-        cdp.pages.add(new CdpTarget("STUCK", "", url));
+        cdp.pages.add(new BrowserWindow("STUCK", "", url));
         history.computeIfAbsent("STUCK", ignored -> new ArrayList<>()).add(url);
         pages.put("STUCK", page(url, kinds));
     }
@@ -814,7 +814,7 @@ class BrowserLoginDriverTest {
         // 다시 뜬 Control Plane 은 잠금을 모른다
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
         assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
-        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+        assertThat(cdp.pages).extracting(BrowserWindow::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(browser(99L), Set.of())).isZero();
     }
 
@@ -827,7 +827,7 @@ class BrowserLoginDriverTest {
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
 
         assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
-        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+        assertThat(cdp.pages).extracting(BrowserWindow::id).containsExactly("STUCK");
         assertThat(cdp.closed).containsExactly("LOGIN1");
     }
 

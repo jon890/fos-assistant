@@ -1,7 +1,7 @@
 package com.bifos.assistant.skill;
 
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_CHARS_PER_FILE;
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_FILES;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_CHARS_PER_FILE;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_FILES;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.DESCRIPTION_TOO_LONG;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.FILE_TOO_LARGE;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.FRONTMATTER_INVALID;

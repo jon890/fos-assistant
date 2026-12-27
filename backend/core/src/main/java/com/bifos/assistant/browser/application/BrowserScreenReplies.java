@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageClick;
@@ -68,8 +68,8 @@ final class BrowserScreenReplies {
     /** 서명된 실패가 Chromium 연결의 끊김이면 되살리기의 끊김 신호로 세도록 그 종류를 담는다. 그 밖은 닿지 못함이다. */
     private static IllegalStateException failure(BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
         return switch (refused.kind()) {
-            case "closed" -> new CdpFailure(CdpFailure.Kind.CLOSED, "");
-            case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
+            case "closed" -> new ScreenFailure(ScreenFailure.Kind.CLOSED, "");
+            case "connect" -> new ScreenFailure(ScreenFailure.Kind.CONNECT, "");
             default -> new IllegalStateException("browser service failed code=" + refused.code());
         };
     }
@@ -207,8 +207,8 @@ final class BrowserScreenReplies {
         return switch (refused.code()) {
             case "tab_crashed" -> new CrashedTabException(refused.tabId());
             default -> switch (refused.kind()) {
-                case "closed" -> new CdpFailure(CdpFailure.Kind.CLOSED, "");
-                case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
+                case "closed" -> new ScreenFailure(ScreenFailure.Kind.CLOSED, "");
+                case "connect" -> new ScreenFailure(ScreenFailure.Kind.CONNECT, "");
                 default -> new IllegalStateException("browser service failed code=" + refused.code());
             };
         };

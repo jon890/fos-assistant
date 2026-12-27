@@ -4,7 +4,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -27,7 +27,7 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -45,6 +45,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
@@ -134,6 +135,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final LoginScreenGuard loginGuard;
+    private final LoginBoundary loginBoundary;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
@@ -282,7 +284,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (access.otherHoldsTurn(caller)) {
             return ScreenTarget.refused(ScreenTarget.Refusal.OTHER_TURN);
         }
-        Optional<String> tab = tabs.current(caller.browserKey()).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
+        Optional<String> tab = tabs.current(caller.browserKey()).map(BrowserWindow::id).filter(id -> "current".equals(requested) || id.equals(requested));
         if (tab.isEmpty()) {
             return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
@@ -339,7 +341,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return ScreenTarget.Refusal.NO_TAB;
         }
         ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites.get());
-        Optional<CdpTarget> page = tabs.current(caller.browserKey());
+        Optional<BrowserWindow> page = tabs.current(caller.browserKey());
         if (screen.read().status() != PageReadStatus.DIALOG_OPEN || !tab.equals(screen.tabId()) || page.isEmpty() || !tab.equals(page.get().id())) {
             return ScreenTarget.Refusal.NO_TAB;
         }
@@ -412,7 +414,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         noteLeftOnLogin(caller, screen, body);
-        body.put("page_text", read.text());
+        body.put("page_text", loginBoundary.pageText(caller, screen));
         body.put("page_text_truncated", read.textTruncated());
         ScreenRead.TextRest rest = screen.textRest();
         if (!rest.next().isEmpty()) {
@@ -750,9 +752,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
         } catch (RuntimeException ex) {
-            log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            log.warn("browser page act tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
             boolean repeated = access.cdpFailed(caller, ex);
-            if (CdpFailure.crashed(ex)) {
+            if (ScreenFailure.crashed(ex)) {
                 tabs.crashed(caller.browserKey(), ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId);
                 return actPlan.crashed(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
             }
@@ -919,7 +921,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             failure.putAll(ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_READ)) : unavailable());
             return null;
         } catch (RuntimeException ex) {
-            log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            log.warn("browser page read tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
             if (ex instanceof CrashedTabException crashed) {
                 tabs.crashed(caller.browserKey(), crashed.tabId());
             }
@@ -1136,7 +1138,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             log.warn("browser tab open tool failed executionId={} kind={}", caller.executionId(), ex.code());
             return unavailable();
         } catch (RuntimeException ex) {
-            log.warn("browser tab open tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
+            log.warn("browser tab open tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
             if (ex instanceof CrashedTabException crashed) {
                 tabs.crashed(caller.browserKey(), crashed.tabId());
                 return cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_NOT_OPENED));

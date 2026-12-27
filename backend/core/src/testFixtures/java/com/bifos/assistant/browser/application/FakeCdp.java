@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import java.net.URI;
@@ -18,7 +18,7 @@ public final class FakeCdp implements BrowserWindowLink {
     public static final String BROWSER = "BROWSER";
 
     /** 탭 목록이 돌려줄 탭이다. */
-    public final List<CdpTarget> pages = new CopyOnWriteArrayList<>();
+    public final List<BrowserWindow> pages = new CopyOnWriteArrayList<>();
     /** 보낸 명령이다. 연결이 닫힌 뒤에 보낸 것은 담지 않는다. */
     public final List<Sent> sent = new CopyOnWriteArrayList<>();
     /** 붙은 탭 번호다. 붙은 차례대로 담는다. */
@@ -55,7 +55,7 @@ public final class FakeCdp implements BrowserWindowLink {
     }
 
 
-    public List<CdpTarget> list(URI cdp) {
+    public List<BrowserWindow> list(URI cdp) {
         if (failList || failOpeners) {
             throw new IllegalStateException("cdp list failed");
         }
@@ -63,8 +63,8 @@ public final class FakeCdp implements BrowserWindowLink {
     }
 
 
-    public CdpTarget create(URI cdp, String url) {
-        CdpTarget created = new CdpTarget("NEW" + pages.size(), "", url);
+    public BrowserWindow create(URI cdp, String url) {
+        BrowserWindow created = new BrowserWindow("NEW" + pages.size(), "", url);
         pages.add(created);
         return created;
     }
@@ -90,8 +90,8 @@ public final class FakeCdp implements BrowserWindowLink {
 
 
     @Override
-    public List<CdpTarget> windows(Target target) {
-        return list(target.cdp()).stream().map(page -> new CdpTarget(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
+    public List<BrowserWindow> windows(Target target) {
+        return list(target.cdp()).stream().map(page -> new BrowserWindow(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
     }
 
 
@@ -107,7 +107,7 @@ public final class FakeCdp implements BrowserWindowLink {
         if (!pages.isEmpty()) {
             String id = pages.getFirst().id();
             blanked.add(id);
-            pages.set(0, new CdpTarget(id, "", "about:blank"));
+            pages.set(0, new BrowserWindow(id, "", "about:blank"));
         }
     }
 
