@@ -27,6 +27,7 @@ type PageValue = {
   elements: Row[];
   elements_truncated: boolean;
   document: string;
+  payment_screen?: boolean;
   mergeable?: boolean;
   frames?: FrameFacts[];
 };
@@ -39,6 +40,8 @@ export interface InnerFrame {
   url: string;
   document: string;
   rows: Record<string, unknown>[];
+  /** 그 화면만 보고 정한 결제 화면인가다. 사실로 읽은 화면에만 있다. */
+  payment?: boolean;
 }
 
 /**
@@ -50,6 +53,7 @@ export interface FrameFacts {
   frame?: number;
   /** 이 화면을 끼운 화면의 번호다. 최상위 화면이 끼웠으면 없다. */
   parent?: number;
+  /** 화면의 주소다. data: 주소에는 문서 전체가 들어 있어 종류만 준다. */
   url: string;
   /** 지금 보이는가. 확인하지 못했으면 없다. */
   visible?: boolean;
@@ -60,6 +64,9 @@ export interface FrameFacts {
   /** 최상위 화면의 읽기에서 주소만 뺀 모양이다. 글자 칸의 값은 없고 값이 있는지만 있다. */
   page?: Omit<PageValue, "mergeable" | "url">;
 }
+
+/** 응답에 넣을 주소다. data: 주소는 종류까지만 남긴다. */
+const shownUrl = (url: string) => /^data:[^;,]{0,80}/i.exec(url)?.[0] ?? url;
 
 /** 사실로 읽는 화면의 수다. 넘는 화면은 주소만 준다. */
 const MAX_READS = 20;
@@ -107,16 +114,16 @@ function sameSite(top: Tree, child: Tree): boolean {
 
 /**
  * 부모 문서에서 끼워진 화면의 요소 자리가 지금 눌리는지 본다. 보이지 않는 화면이면 null 이다. points 는 그 화면 안의 좌표이고, 화면 안에서
- * 굴려야 보이는 요소는 null 이라 끼워진 화면 자체가 눌리는지만 본다.
+ * 굴려야 보이는 요소는 null 이라 끼워진 화면 자체가 눌리는지만 본다. frame 이나 object 로 끼운 화면은 보이는지 판정하지 못해 false 다.
  */
 function outside(
   this: HTMLIFrameElement,
   points: Point[],
-): { blocked: string; at: Point }[] | null {
+): { blocked: string; at: Point }[] | null | false {
   // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
   const parts = SCREEN_PARTS();
+  if (!(this instanceof HTMLIFrameElement)) return false;
   if (
-    !(this instanceof HTMLIFrameElement) ||
     !this.checkVisibility({
       opacityProperty: true,
       visibilityProperty: true,
@@ -142,26 +149,15 @@ function outside(
 
 function ownerNames(this: Element): string[] {
   // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
-  const { dom } = SCREEN_PARTS();
+  const { dom, nearTexts } = SCREEN_PARTS();
   const named = (dom.attr(this, "aria-labelledby") || "")
     .split(/\s+/)
     .map((id: string) => id && document.getElementById(id));
-  const before = dom.get(this, "previousSibling");
-  // 앞이 글자 칸이면 그 칸의 처음 값이 글로 온다
-  const around = [before?.nodeType === 3 && before, dom.previous(this)].filter(
-    (each) =>
-      each &&
-      (each.nodeType === 3 ||
-        !(dom.matches(each, "textarea") || dom.one(each, "textarea"))),
-  );
-  const names = ["title", "aria-label", "name", "id"].map((each) =>
+  const own = ["title", "aria-label", "name", "id"].map((each) =>
     dom.attr(this, each),
   );
-  for (const each of [...around, ...named])
-    names.push(each && (dom.content(each) || "").trim());
-  return [
-    ...new Set<string>(names.filter((each) => each && each.length <= 80)),
-  ];
+  const short = own.filter((each) => each && each.length <= 80);
+  return [...new Set<string>([...short, ...nearTexts(this, named)])];
 }
 const parentSource = (
   work: (...args: never[]) => unknown,
@@ -291,7 +287,8 @@ export async function readFrames(
 ): Promise<{ facts: FrameFacts[]; inner: InnerFrame[] }> {
   const facts: FrameFacts[] = [];
   const inner: InnerFrame[] = [];
-  const read = async (fact: FrameFacts, { frame }: Tree, chain: Link[]) => {
+  const read = async (fact: FrameFacts, tree: Tree, chain: Link[]) => {
+    const { frame } = tree;
     const number = fact.frame!;
     const names = (await onOwner(session, chain[0], ownerSource)) as string[];
     const command = { op: "read", inner: true, facts: true, purchaseAssigned };
@@ -304,14 +301,18 @@ export async function readFrames(
       frame.id,
       pageExpression(command),
     )) as PageValue;
-    if (url !== fact.url) return;
+    if (url !== frameUrl(tree)) return;
     if (!(await placeRows(session, chain, page.elements))) return;
     const { document, elements: rows } = page;
-    // 최상위 화면만 보고 정한 완화다. 남기면 번호가 밀린 요소를 찾아 누른다. 구매로 누를 수 있는지의 표시는 조작이 대조하므로 둔다
-    for (const row of rows)
+    for (const row of rows) {
+      // 최상위 화면만 보고 정한 완화다. 남기면 번호가 밀린 요소를 찾아 누른다. 구매로 누를 수 있는지의 표시는 조작이 대조하므로 둔다
       for (const name of RELAXED) if (name !== "delegatable") delete row[name];
+      // 이름이 붙은 동작(검색, 링크)은 주소를 최상위 탭에서 연다. 끼운 화면의 요소는 그 화면 안에서 누르기만 한다
+      if (row.effect !== "locked") row.effect = "write";
+    }
     const { id, loaderId: loader } = frame;
-    inner.push({ number, id, loader, url, document, rows });
+    const payment = page.payment_screen === true;
+    inner.push({ number, id, loader, url, document, rows, payment });
     page.elements = rows
       .slice(0, limits.MAX_FRAME_ELEMENTS)
       .map(({ at: _at, ...row }) => ({ ...row, ref: `f${number}${row.ref}` }));
@@ -324,17 +325,22 @@ export async function readFrames(
       const { id, loaderId } = tree.frame;
       const number = frameNumber(id, `${loaderId}\n${url}`);
       const chain = [{ id, parent: parent.frame.id }, ...above];
-      const fact: FrameFacts = { frame: number, url, read: false };
+      const fact: FrameFacts = {
+        frame: number,
+        url: shownUrl(url),
+        read: false,
+      };
       if (from) fact.parent = from.frame;
       // 번호가 겹치면 어느 화면의 요소인지 알 수 없다
       const twin = facts.some((each) => each.frame === number);
       if (twin) delete fact.frame;
       facts.push(fact);
       try {
-        fact.visible =
-          from?.visible === false
-            ? false
-            : !!(await fromParent(session, chain[0]));
+        const seen =
+          from?.visible === false ? null : await fromParent(session, chain[0]);
+        // 끼운 화면이 보이는지 모르면 그 안도 모른다. 스스로 숨은 화면은 숨은 것이다
+        if (seen === null) fact.visible = false;
+        else if (seen && (!from || from.visible)) fact.visible = true;
         const wanted = only ? only.includes(number) : inner.length < MAX_READS;
         if (fact.visible && wanted && !twin) await read(fact, tree, chain);
       } catch {
@@ -344,9 +350,10 @@ export async function readFrames(
     }
   };
   await visit(top, []);
-  for (const url of urls) {
+  const shown = urls.map(shownUrl);
+  for (const url of shown) {
     const known = facts.filter((each) => each.url === url).length;
-    if (known < urls.filter((each) => each === url).length)
+    if (known < shown.filter((each) => each === url).length)
       facts.push({ url, read: false });
   }
   return { facts, inner };

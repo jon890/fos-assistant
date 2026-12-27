@@ -974,8 +974,10 @@ export class ScreenService {
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
-                  return confirmation.click(command, () =>
-                    click(command, timeout),
+                  return confirmation.click(
+                    command,
+                    () => click(command, timeout),
+                    driver.framed?.(command),
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";

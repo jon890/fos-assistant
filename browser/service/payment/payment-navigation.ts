@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import type { ElementCommand } from "../act/acts.ts";
 import type { NavigationRequest } from "../act/document-guard.ts";
@@ -77,17 +78,32 @@ function observeSubmission(found, notify) {
   return () => controller.abort();
 }
 
-/** 확정 클릭 하나에 묶인 최상위 양식 POST 한 번과 그 응답에서 이어지는 GET 리다이렉트만 받는다. */
+/**
+ * 끼운 화면의 확정 단추를 누른 뒤 그 화면의 이동 요청이 감시에 잡히기를 기다리는 상한이다. 누르기는 최상위 화면의 이동만 기다려, 끼운 화면의
+ * 양식 요청은 누르기가 끝난 뒤에 시작한다. 기다리지 않으면 감시가 먼저 꺼져 그 요청을 검사하지 못한다.
+ */
+const REQUEST_MS = 1000;
+
+/** 확정 클릭 하나에 묶인 양식 POST 한 번(확정 단추가 든 화면의 것)과 그 응답에서 이어지는 GET 리다이렉트만 받는다. */
 export function paymentNavigation(session: CDPSession, rules: SiteRules) {
   let destination: string | undefined;
   let previous: string | undefined;
+  // 확정 단추가 든 끼운 화면이다. 최상위 화면의 단추면 없다
+  let inside: string | undefined;
+  let requested = Promise.withResolvers<void>();
   return {
-    async click<T>(command: ElementCommand, work: () => Promise<T>) {
+    async click<T>(
+      command: ElementCommand,
+      work: () => Promise<T>,
+      framed?: { command: ElementCommand; frameId: string },
+    ) {
+      inside = framed?.frameId;
+      requested = Promise.withResolvers<void>();
       const { frameTree } = await session.send("Page.getFrameTree");
       const { executionContextId } = await session.send(
         "Page.createIsolatedWorld",
         {
-          frameId: frameTree.frame.id,
+          frameId: inside ?? frameTree.frame.id,
           worldName: "fos-read",
         },
       );
@@ -110,7 +126,7 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
       session.on("Runtime.bindingCalled", submitted);
       try {
         const locate = pageExpression({
-          ...command,
+          ...(framed?.command ?? command),
           op: "locate",
           intent: "click",
         });
@@ -119,7 +135,13 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
           expression: `globalThis.${name} = (${observeSubmission.toString()})(${locate}, globalThis.${name});true`,
         });
         if (exceptionDetails) throw new Error("payment observation failed");
-        return await work();
+        const outcome = await work();
+        if (inside !== undefined && outcome === "ok")
+          await Promise.race([
+            requested.promise,
+            pause(REQUEST_MS, undefined, { ref: false }),
+          ]);
+        return outcome;
       } finally {
         // 보낸 제출의 응답은 누르기보다 늦을 수 있다. 이어지는 리다이렉트를 끊지 않게 previous 는 남긴다
         destination = undefined;
@@ -135,7 +157,9 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
     },
     allowed(request: NavigationRequest) {
       const { top, method, url, requestId, redirectedRequestId } = request;
-      if (!top || !url.startsWith("https://")) return false;
+      const own = inside === undefined ? top : request.frameId === inside;
+      if (own) requested.resolve();
+      if (!own || !url.startsWith("https://")) return false;
       allowSite(url, rules);
       if (redirectedRequestId) {
         if (

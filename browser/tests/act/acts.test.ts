@@ -36,6 +36,7 @@ import {
 } from "../../service/act/targets.ts";
 import { BrowserWindows } from "../../service/server/windows.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
+import { until } from "../support/live-browser.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -3697,6 +3698,55 @@ test(
         "POST " + submit,
       ]);
       assert.equal(sent.length, 2);
+      // 확정 단추가 끼운 화면에 있으면 그 화면의 양식 제출과 리다이렉트만 보내고 바깥 화면은 두고 온다
+      const pane = "https://shop.example.org/pane";
+      await context.route(pane, (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${html}`,
+        }),
+      );
+      const framedAct = async (label: string, effect: string) => {
+        await page.goto(checkout);
+        await page.setContent(
+          `<h1>주문서</h1><iframe src="${pane}" width="600" height="300"></iframe>`,
+        );
+        const { page: seen } = (await service.run(
+          "screen.read",
+          { ...actBody(), frames: true },
+          "tool",
+          signal(),
+        )) as unknown as {
+          page: {
+            url: string;
+            document: string;
+            frames: { page: { elements: Element[] } }[];
+          };
+        };
+        const row = screenRows(seen.frames[0].page, publicUrl).find(
+          (el) => el.label === label,
+        );
+        assert.ok(row, label);
+        return service.run(
+          "screen.act",
+          actBody({
+            documentUrl: seen.url,
+            document: seen.document,
+            frames: true,
+            steps: [{ action: "click", target: targetRow(row), effect }],
+          }),
+          "tool",
+          signal(),
+        );
+      };
+      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 1);
+      await until(async () => page.frames()[1].url() === receipt);
+      assert.deepEqual(sent.slice(2), ["POST " + submit, "GET " + receipt]);
+      assert.equal(page.url(), checkout);
+      // 확정이 아닌 단추가 보낸 양식은 끼운 화면에서도 끊는다
+      await framedAct("혜택 포기", "payment-confirm");
+      assert.equal(sent.length, 4);
+      assert.equal(denied.length, 4);
       const product = "https://shop.example.org/product";
       const root = await browser.newBrowserCDPSession();
       await root.send("Target.setDiscoverTargets", { discover: true });

@@ -24,17 +24,6 @@ export const pageValues = ({
   const facts = command?.facts === true;
   const namesOf = (el, row) => {
     const known = fieldContext(el, row);
-    const before = dom.get(el, "previousSibling");
-    // 앞이 글자 칸이면 그 칸의 처음 값이 글로 온다
-    const around = [before?.nodeType === 3 ? before : null, dom.previous(el)]
-      .filter(
-        (each) =>
-          each &&
-          (each.nodeType === 3 ||
-            !(dom.matches(each, "textarea") || dom.one(each, "textarea"))),
-      )
-      .map((each) => (dom.content(each) || "").trim())
-      .filter((each) => each.length <= 80);
     const own = ["placeholder", "title"].map((each) => dom.attr(el, each));
     const { label, name, id, autocomplete, inputmode, context } = known;
     const names = [
@@ -46,7 +35,7 @@ export const pageValues = ({
       inputmode,
       ...context,
     ];
-    return [...new Set([...names, ...around].filter(Boolean))];
+    return [...new Set([...names, ...parts.nearTexts(el)].filter(Boolean))];
   };
   if (command?.fieldValues === true || inner) {
     // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
