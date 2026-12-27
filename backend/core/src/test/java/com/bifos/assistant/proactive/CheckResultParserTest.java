@@ -446,7 +446,7 @@ class CheckResultParserTest {
         assertThat(result.suggestions().getFirst().id()).isEqualTo("s1");
         assertThat(result.suggestions().getFirst().text()).isEqualTo(new ProposalText("까닭", "Gmail", "할 일", startText));
         assertThat(result.suggestions().get(1).id()).isNull();
-        assertThat(result.suggestions().get(2).text().problem()).hasValue("reason 이 없다.");
+        assertThat(result.suggestions().get(2).text().problem()).hasValueSatisfying(problem -> assertThat(problem.message()).isEqualTo("reason 이 없다."));
     }
 
 
