@@ -48,9 +48,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 브라우저를 켜고 끄고 쓰는 운영 클래스를 {@link BrowserHostServers} 에 붙여 조립한다. 브라우저 실행을 한 계약으로 모으는 PR 이 클래스를 합치거나 이름을
- * 바꾸면 여기만 고친다. 순서를 보는 테스트의 기대값은 고치지 않는다(docs/features/browser/browser-runtime/design.md 의 「PR 나누기」).
+ * 바꾸면 여기만 고친다. 순서를 보는 테스트의 기대값은 고치지 않는다(docs/features/browser/browser-runtime/design.md 의 「PR 나눔」).
  *
- * <p>쉬는 자리는 모두 시계를 그만큼 옮기는 함수로 바꿔 실제로 기다리지 않는다.
+ * <p>쉬는 자리는 시계를 그만큼 옮기는 함수로 바꿔 실제로 기다리지 않는다. 켜는 중에 준비를 되묻는 자리({@code UserBrowserService.awaitReady})만 바꿔 끼울
+ * 자리가 없어 실제로 0.5초를 쉰다. 준비되지 않는 켜기를 보려면 {@code servers.when("c1 ready", ...)} 에서 시계를 {@link #START_TIMEOUT} 만큼 옮긴다.
  */
 public final class BrowserHostAssembly {
 
