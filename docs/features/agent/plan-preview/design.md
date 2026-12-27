@@ -241,7 +241,7 @@ stateDiagram-v2
 
 | 입구 | 하는 일 |
 | --- | --- |
-| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기와 같되, 보낸 결제의 결과가 정해지지 않았으면 멈추지 않고 `PAYMENT_SENT` 로 답한다 |
+| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기와 같되, 보낸 결제의 결과가 정해지지 않았으면 멈추지 않고 `PAYMENT_SENT` 나 `PAYMENT_DEFERRED` 로 답한다 |
 | 맡긴 답의 중지, 그만두기 API, `agent_stop` 의 `subtask_id` | 지금 그만두기(`SubtaskScheduler.stop`)가 계획을 만나면 그 일의 모든 줄을 `UNSTARTED` 로 접는다(위 "계획을 지키는 검사"). 지금 `stopOpen` 은 `PLANNED` 를 모르므로 바꾸지 않는다 |
 | 1분 훑기 | 기한이 지난 계획을 접는다(위 "기한") |
 
