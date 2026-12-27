@@ -65,10 +65,7 @@ describe("다시 보기가 큐에 남는 조건", () => {
     expect(relookStillOpen(upgrade, [row(compared, "MEDIUM")])).toBe(true);
     expect(relookStillOpen(upgrade, [])).toBe(true);
     expect(
-      relookStillOpen(upgrade, [
-        row(compared, "MEDIUM"),
-        row(later, "MEDIUM"),
-      ]),
+      relookStillOpen(upgrade, [row(compared, "MEDIUM"), row(later, "MEDIUM")]),
     ).toBe(true);
     expect(
       relookStillOpen(upgrade, [row(compared, "MEDIUM"), row(later, "HIGH")]),
@@ -81,18 +78,15 @@ describe("다시 보기가 큐에 남는 조건", () => {
     ).toBe(false);
     expect(
       relookStillOpen(
-        { kind: "model_upgrade", analyzedAt: compared },
-        [row(compared, "MEDIUM"), row(later, "MEDIUM")],
-      ),
-    ).toBe(false);
-    expect(
-      relookStillOpen(
-        { kind: "previous_basis", analyzedAt: compared },
+        { kind: "previous_basis", analyzedAt: compared, targetTier: null },
         [row(compared, "MEDIUM")],
       ),
     ).toBe(false);
     expect(
-      relookStillOpen({ kind: "previous_basis", analyzedAt: compared }, []),
+      relookStillOpen(
+        { kind: "previous_basis", analyzedAt: compared, targetTier: null },
+        [],
+      ),
     ).toBe(true);
   });
 });
@@ -162,9 +156,7 @@ describe("다시 볼 공고 고르기", () => {
       0,
     );
     expect(skipped.map((item) => item.positionId)).toEqual(["ok"]);
-    expect(
-      selectRelook([candidate("ok")], 20, 0, 20, 0),
-    ).toEqual([]);
+    expect(selectRelook([candidate("ok")], 20, 0, 20, 0)).toEqual([]);
   });
 
   test("새 공고가 모자라면 남은 자리를 다시 보기가 쓴다", () => {
@@ -225,15 +217,26 @@ describe("서울 날짜와 앞선 실행", () => {
     ).toBe(0);
   });
 
-  test("기준이 아니거나 항목이 아니면 저장된 다시 보기를 읽지 않는다", () => {
+  test("기준이나 목표 단계가 없으면 저장된 다시 보기를 읽지 않는다", () => {
     expect(parseStoredRelook(null)).toBeNull();
     expect(parseStoredRelook("not-json")).toBeNull();
-    expect(parseStoredRelook(JSON.stringify({ basis: "other", items: [] }))).toBeNull();
+    expect(
+      parseStoredRelook(JSON.stringify({ basis: "other", items: [] })),
+    ).toBeNull();
     expect(
       parseStoredRelook(
         JSON.stringify({ basis: "position-preferences", items: [] }),
       ),
-    ).toEqual({ basis: "position-preferences", items: [] });
+    ).toBeNull();
+    expect(
+      parseStoredRelook(
+        JSON.stringify({
+          basis: "position-preferences",
+          items: [],
+          targetTier: null,
+        }),
+      ),
+    ).toEqual({ basis: "position-preferences", items: [], targetTier: null });
   });
 });
 
@@ -273,7 +276,11 @@ describe("다시 보기 계획", () => {
       currentTier: "HIGH",
       newCandidateIds: new Set(["a"]),
     });
-    expect(plan.stored).toEqual({ basis: "position-run-basis", items: [] });
+    expect(plan.stored).toEqual({
+      basis: "position-run-basis",
+      items: [],
+      targetTier: "HIGH",
+    });
     expect(plan.previousBasisCandidateIds.size).toBe(0);
   });
 

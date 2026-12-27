@@ -84,11 +84,10 @@ export function tierMeetsTarget(
  *
  * 이전 기준은 지금 기준 분석이 하나라도 생기면 빠진다.
  * 모델 상향은 그 뒤에 생긴 줄의 단계가 목표 이상일 때만 빠진다.
- * 목표를 적지 않은 예전 목록은 늦은 줄이 생기면 뺀다.
  */
 export function relookStillOpen(
   item: Pick<StoredRelookItem, "kind" | "analyzedAt"> & {
-    targetTier?: string | null;
+    targetTier: string | null;
   },
   currentAnalyses: readonly { analyzedAt: string; tier?: string | null }[],
 ): boolean {
@@ -101,7 +100,6 @@ export function relookStillOpen(
   );
   const arrived = [...newer, ...(sameInstant.length > 1 ? sameInstant : [])];
   if (arrived.length === 0) return true;
-  if (!item.targetTier) return false;
   return !arrived.some((row) => tierMeetsTarget(row.tier, item.targetTier));
 }
 
@@ -148,7 +146,7 @@ export type StoredRelook = {
   basis: RelookBasis;
   items: StoredRelookItem[];
   /** 이 수집의 실행 단계. 모델 상향을 뺄 때 이 값 이상인 분석만 끝난 것으로 본다. */
-  targetTier?: string | null;
+  targetTier: string | null;
 };
 
 export function parseStoredRelook(body: string | null): StoredRelook | null {
@@ -162,11 +160,14 @@ export function parseStoredRelook(body: string | null): StoredRelook | null {
       return null;
     }
     if (!Array.isArray(value.items)) return null;
-    const stored: StoredRelook = { basis: value.basis, items: value.items };
-    if (typeof value.targetTier === "string" || value.targetTier === null) {
-      stored.targetTier = value.targetTier;
+    if (typeof value.targetTier !== "string" && value.targetTier !== null) {
+      return null;
     }
-    return stored;
+    return {
+      basis: value.basis,
+      items: value.items,
+      targetTier: value.targetTier,
+    };
   } catch {
     return null;
   }
@@ -239,6 +240,7 @@ export function buildRelookPlan(input: {
     stored: {
       basis: basis ?? "position-run-basis",
       items: [] as StoredRelookItem[],
+      targetTier: input.currentTier,
     },
     previousBasisCandidateIds: new Set<string>(),
   };
@@ -265,7 +267,8 @@ export function buildRelookPlan(input: {
           row.contextVersion.startsWith(PREFERENCES_BASIS),
       ),
     );
-    if (!current && previous) previousBasisCandidateIds.add(previous.candidateId);
+    if (!current && previous)
+      previousBasisCandidateIds.add(previous.candidateId);
     const source = current ?? previous;
     if (!source) continue;
     const kind = current ? "model_upgrade" : "previous_basis";
