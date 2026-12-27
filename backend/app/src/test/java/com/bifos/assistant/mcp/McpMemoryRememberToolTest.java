@@ -574,6 +574,22 @@ class McpMemoryRememberToolTest {
 
 
     @Test
+    @DisplayName("저장한 계좌의 세 도구만 부른 대화의 기억에는 표시가 없고, 웹까지 읽은 뒤의 기억에는 바깥 글 표시가 붙는다")
+    void marksNothingAfterAccountTools() throws Exception {
+        askedInThisTurn();
+        toolStarted("mcp__fos_assistant__account_list");
+        toolStarted("mcp__fos_assistant__account_save");
+        toolStarted("mcp__fos_assistant__account_card");
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=");
+        assertThat(marks()).isEmpty();
+
+        toolStarted("web_search");
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=");
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
     @DisplayName("예약 작업 목록만 부른 대화의 기억에는 표시가 없고, 작업의 지시문을 읽은 뒤의 기억에는 바깥 글 표시가 붙는다")
     void marksAfterTaskRead() throws Exception {
         askedInThisTurn();

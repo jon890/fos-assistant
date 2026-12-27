@@ -161,13 +161,15 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     /**
      * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     *
+     * <p>{@code account} 는 계좌 도구가 받는 사람이 시작한 대화의 답에만 넣는다. 맡긴 실행과 예약 실행은 {@code common} 만 받는다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 2),
+        new InstructionId("memory", 3),
         "기억",
+        Set.of("common", "account"),
         Set.of(),
-        Set.of(),
-        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+        Set.of("account_save", "account_list", "asked", "memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
 
     /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
     public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(
@@ -325,6 +327,17 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of());
 
     /**
+     * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인 카드를 마치고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
+     * {@code waiting} 은 아직 답하지 않은 글이 있을 때만 붙는다. 이름은 {@code ConnectedTexts} 가 붙이는 자료의 머리다.
+     */
+    public static final InstructionDeclaration LOGIN_CONTINUE = new InstructionDeclaration(
+        new InstructionId("login-continue", 1),
+        "로그인 뒤 이어 갈지 정하기",
+        Set.of("rules", "waiting"),
+        Set.of(),
+        Set.of("[사용자가 쓴 글]", "[카드 조작]", "[아직 답하지 않은 글]", "[사용자가 답을 멈춘 글]"));
+
+    /**
      * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
      * 그런 에이전트나 단계가 있을 때만 쓴다. 모델 단계를 고르는 기준은 맡기는 도구의 설명이 갖는다. {@code login} 자리는 구매와 로그인 문장이라 아직 코드가 채운다.
      */
@@ -368,6 +381,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE), ToolInstructions.all().stream()).toList());
     }
 }

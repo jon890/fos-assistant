@@ -69,7 +69,7 @@ public class BrowserHtmlRead {
     BrowserHtmlResponse readInService(RunningBrowser running, URI page, List<OwnedSite> ownedSites) {
         BrowserScreenLink.Reply<BrowserScreenLink.Document> reply;
         try (BrowserUsageHandle ignored = usage.open(running.browser().id())) {
-            reply = service.document(new BrowserScreenLink.Target(running.browser().containerId(), running.cdp()), page.toString(), ownedSites);
+            reply = service.document(running.target(), page.toString(), ownedSites);
         }
         return switch (reply) {
             case BrowserScreenLink.Refused<BrowserScreenLink.Document> refused -> {

@@ -112,7 +112,7 @@ PR1 은 새 제안을 만들지 않지만 지금 줄은 남는다. 바로 저장
 | 비밀번호, PIN | "비밀번호", "비번", "패스워드", "password", "PIN", "핀번호" 뒤에 구분 표지(`:`, `=`, "는", "은", "이")와 값이 오는 것. "암호" 는 낱말 하나("암호는", "암호:")일 때만 보고 "암호화", "암호화폐" 는 보지 않는다 |
 
 - 전화번호(`01X-XXXX-XXXX`), 주소, 회원번호는 모양이 겹치지 않게 둔다(스펙 DECISION43). 테스트가 이 셋과 "암호화폐 투자 중" 이 걸리지 않음을 지킨다
-- `memory_remember`, `knowledge_write` 의 제목, 요약, 본문과 `memory_forget` 의 남길 제목, 본문, 요약(`remaining_title`, `remaining_content`, `remaining_summary`) 어디서든 찾으면 저장하지 않고 `isError` 없이 `status=secret_refused`(저장 도구는 첫 줄 `saved=false status=secret_refused`)와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다.
+- `memory_remember`, `knowledge_write` 의 제목, 요약, 본문과 `memory_forget` 의 남길 제목, 본문, 요약(`remaining_title`, `remaining_content`, `remaining_summary`) 어디서든 찾으면 저장하지 않고 `isError` 없이 `status=secret_refused`(저장 도구는 첫 줄 `saved=false status=secret_refused`)와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. 저장 도구에서 걸린 것이 계좌번호뿐이고 사용자가 직접 쓴 글에 답하는 실행이면 대신 `account_save` 를 알린다([저장한 계좌 설계](../account-numbers/design.md#기억과의-경계)).
 - 작업 지식 설계의 `task_knowledge_write` 도 개인 항목을 저장하기 전에 같은 검사를 부른다(아래 "다른 기능과의 의존")
 - 지시에도 같은 규칙을 적는다. 코드 검사는 지시를 놓친 경우를 막는 마지막 자리다
 - 화면에서 사람이 쓰는 글은 검사하지 않는다

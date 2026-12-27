@@ -2,7 +2,7 @@
 
 사용자가 GitHub 을 연결한 때부터 에이전트가 이슈와 PR 을 찾고 읽고, 이슈를 등록하거나 PR 에 리뷰를 달며, 할 수 없는 까닭을 안내할 때까지의 흐름이다.
 
-대조: 2026-12-26 (이슈 고치기와 닫기, 라벨 만들기, 리뷰 답글)
+대조: 2026-12-27 (`/feedback`)
 
 기능의 핵심과 문서 자리는 [README](README.md) 가 갖는다. 도구의 인자와 결과, 오류 코드의 조건은 [설계](design.md)의 "도구", "이슈 등록의 순서", "오류" 가 갖는다.
 
@@ -50,6 +50,68 @@ flowchart TD
 | 연결 | 화면, 플러그인 | [등록 칸과 토큰](#등록-칸과-토큰) |
 | 읽기와 쓰기 | 플러그인, Control Plane | [도구와 정책](#도구와-정책) |
 | 지키는 것 | 플러그인 | [권한과 보안](#권한과-보안) |
+
+## 비서의 불편을 이슈로 올리기
+
+사용자가 `/feedback` 을 치거나 비서의 제안에 "응" 이라고 한 때부터 이슈의 링크를 받을 때까지다. 판단은 모두 `feedback` 스킬을 읽은 모델이 하고, 서버와 플러그인은 위의 도구와 정책을 그대로 쓴다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  blocked{비서가 막혀 부탁을 끝내지 못했거나 사용자가 불편하다고 했는가}:::llm
+  offer[답 끝에 이슈로 올릴지 한 번 제안한다]:::hermes
+  yes{올리라고 하는가}:::human
+  none[올리지 않는다. 같은 문제로 다시 제안하지 않는다]:::hermes
+  command[사용자가 /feedback 을 친다]:::web
+  read[Control Plane 이 feedback 스킬을 읽고 따르라는 입력으로 바꾼다]:::cp
+  problem{올릴 문제가 무엇인가}:::llm
+  ask[무엇이 불편했는지 한 번 묻는다]:::hermes
+  private[공개 이슈로 올리지 않고 관리자에게 직접 알리라고 한다]:::hermes
+  search[search_github_issues 로 열린 이슈를 찾는다]:::plugin
+  same{같은 문제의 이슈가 있는가}:::llm
+  comment[add_github_issue_comment 로 댓글을 단다]:::plugin
+  labels[list_github_labels 로 라벨을 본다]:::plugin
+  create[create_github_issue 로 등록한다]:::plugin
+  title{같은 제목의 열린 이슈가 있는가}:::rule
+  answer[제목과 링크를 알린다]:::hermes
+  fail[올렸다고 말하지 않는다. 저장소에 쓸 수 없는 계정이면 관리자에게 직접 알리라고 하고 다시 제안하지 않는다. 그 밖은 오류 코드의 안내를 한다]:::hermes
+
+  blocked -- 그렇다 --> offer --> yes
+  yes -- 아니오 --> none
+  yes -- 응 --> problem
+  command --> read --> problem
+  problem -- 문제가 없다 --> ask --> problem
+  problem -- 보안 문제 --> private
+  problem -- "{repo, query}" --> search --> same
+  same -- "있다. 새로 겪은 것 {repo, number, body}" --> comment --> answer
+  same -- "있다. 더할 것이 없다" --> answer
+  same -- "없다 {repo}" --> labels
+  labels -- "{repo, title, body, labels}" --> create --> title
+  title -- "있다 {created: false, existing}" --> same
+  title -- 없다 --> answer
+  comment -.-> fail
+  create -.-> fail
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef plugin fill:#fce7f3,stroke:#be185d
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+  classDef human fill:#f5f5f4,stroke:#44403c
+```
+
+| 단계 | 맡는 층 | 자세한 곳 |
+| --- | --- | --- |
+| `/feedback` 해석 | 화면, Control Plane | [스킬 커맨드](../../agent/agent-skill/flow.md#스킬-커맨드) |
+| 제안과 문제 고르기, 글 쓰기, 개인 값 빼기 | Hermes 의 모델 | [`feedback` 스킬](../../../../connectors/github/skills/feedback/SKILL.md) |
+| 찾기와 등록, 댓글 | 플러그인 | [도구와 정책](#도구와-정책) |
+
+스킬은 비서가 이 플러그인에 연결돼 있을 때만 설치된다. 연결하지 않은 사람에게는 `/feedback` 이 목록에 없고 비서가 제안하지도 않는다.
+개인 값을 빼는 것은 모델의 판단이고 서버가 막지 않는다. 틀린 글은 사용자가 링크를 보고 고치거나 닫게 한다. GitHub 은 고친 본문의 이전 글을 이력에 남기므로, 개인 값이 올라갔으면 저장소 주인이 그 이슈나 이력을 지워야 한다.
 
 ## 멈춤과 실패
 

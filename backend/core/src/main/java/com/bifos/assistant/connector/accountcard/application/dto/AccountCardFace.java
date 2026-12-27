@@ -55,14 +55,23 @@ public record AccountCardFace(AccountCardKind kind, AccountCardState state, Bank
 
     /** 사람이 카드에 넣은 번호와 이름표다. 넣지 않은 이름표는 띄울 때의 것을 쓴다. 번호는 그대로 담는다. */
     public BankAccountInput filled(BankAccountInput typed) {
-        return BankAccountInput.of(Optional.ofNullable(typed.owner()).orElse(account.owner()), Optional.ofNullable(typed.holder()).orElse(account.holder()),
-            Optional.ofNullable(typed.bank()).orElse(account.bank()), Optional.ofNullable(typed.nickname()).orElse(account.nickname()), typed.number());
+        return labeled(typed, typed.number());
     }
 
 
-    /** 저장할지 묻는 카드의 이름표와 풀어 낸 번호다. */
-    public BankAccountInput toSave(byte[] number) {
-        return BankAccountInput.of(account.owner(), account.holder(), account.bank(), account.nickname(), number);
+    /**
+     * 저장할지 묻는 카드의 이름표와 풀어 낸 번호다.
+     *
+     * @param typed 사람이 고친 이름표. 고치지 않은 칸은 띄울 때의 것을 쓴다. 고치지 않았으면 null
+     */
+    public BankAccountInput toSave(@Nullable BankAccountInput typed, byte[] number) {
+        return typed == null ? BankAccountInput.of(account.owner(), account.holder(), account.bank(), account.nickname(), number) : labeled(typed, number);
+    }
+
+
+    private BankAccountInput labeled(BankAccountInput typed, byte[] number) {
+        return BankAccountInput.of(Optional.ofNullable(typed.owner()).orElse(account.owner()), Optional.ofNullable(typed.holder()).orElse(account.holder()),
+            Optional.ofNullable(typed.bank()).orElse(account.bank()), Optional.ofNullable(typed.nickname()).orElse(account.nickname()), number);
     }
 
 

@@ -23,6 +23,20 @@ export const deadlineError = (stage: string) =>
 export const isDeadline = (error: unknown) =>
   error instanceof GmailError && error.diagnostic?.reason === DEADLINE;
 
+/** 보낸 쓰기의 답을 받지 못해 됐는지 모르는 실패인가. */
+export const isOutcomeUnknown = (error: unknown) =>
+  !(error instanceof GmailError) || error.code.endsWith("_UNKNOWN");
+
+/** 읽기 상한이나 호출 한도로 멈춘 실패에 바뀐 메일이 0통이라고 적는다. 다른 실패는 그대로 둔다. */
+export const withNothingChanged = (error: unknown) =>
+  error instanceof GmailError && error.code === "GMAIL_UNAVAILABLE"
+    ? new GmailError(
+        error.code,
+        { ...error.extra, changed_count: 0 },
+        error.diagnostic,
+      )
+    : error;
+
 const service = "GMAIL";
 
 /** 연결 칸 넘기기(`connection`)를 쓰지 않아 `createConnectorReport` 로 만들지 않는다. */

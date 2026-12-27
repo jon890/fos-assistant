@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,12 +74,6 @@ class MemoryEmbeddingRefresherTest {
     void setUp() {
         MemoryEmbeddingRows.clearAll(jdbc);
         repository.deleteAll();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        MemoryEmbeddingRows.clearAll(jdbc);
     }
 
 

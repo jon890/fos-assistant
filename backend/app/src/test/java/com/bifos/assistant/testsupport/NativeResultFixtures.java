@@ -59,10 +59,4 @@ public final class NativeResultFixtures {
         }, keys);
         return keys.getKey().longValue();
     }
-
-
-    /** 그 profile 의 등록 줄을 지운다. */
-    public static void clear(JdbcTemplate jdbc, String profileName) {
-        jdbc.update("DELETE FROM hermes_session_binding WHERE profile_name = ?", profileName);
-    }
 }
