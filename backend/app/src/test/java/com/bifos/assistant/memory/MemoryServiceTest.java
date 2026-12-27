@@ -17,7 +17,6 @@ import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryChangeType;

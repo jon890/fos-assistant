@@ -33,7 +33,6 @@ import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryEmbeddingRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;

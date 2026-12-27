@@ -5,7 +5,6 @@ import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.infra.MemoryProfileHoldCodec;
 import com.bifos.assistant.memory.profilehold.infra.repository.MemoryProfileHoldRepository;
