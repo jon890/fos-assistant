@@ -60,7 +60,7 @@
 - `document_key` 형식과 본문 상한은 문서 API와 같다. 받아들인 같은 key 문서가 있으면 새 문서 대신 "그 문서를 memory_id 로 고친다" 는 결과 글을 준다. 같은 key 의 새 문서 제안이 이미 있으면 "같은 제안이 이미 있다" 다.
 - 한 답의 저장 수에는 상한을 두지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION19, 사용자 결정 2026-12-10). 멈추기 전의 처음 채우기(`KNOWLEDGE_SEED`) 실행은 상한을 5 로 두었다. 아래 "처음 채우기"
 - 도구 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`HermesRunEventStream` 의 비우기 목록에 더한다).
-- 지시는 기억 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)과 살펴보기 지시(`ProactiveCheckInstructions`)에 개인 지식 단락을 더한다. 목표, 마감, 반복하는 일, 관계, 관심사, 작업 선호(예: 보고서는 표로), 작업 사실(예: 회사 휴가 신청 위치)은 예로만 쓴다(스펙 DECISION3). 새로 알게 된 작업 선호와 작업 사실은 `memory_remember` 보다 `knowledge_write` 로 먼저 남기라고 하고(스펙 DECISION17), 답하기 전에 그 일과 관련된 지식 문서를 `memory_read` 로 읽으라고 한다. 문구는 구현 계획에서 정함.
+- 지시는 기억 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)과 살펴보기 지시(`proactive-check` 지시문)에 개인 지식 단락을 더한다. 목표, 마감, 반복하는 일, 관계, 관심사, 작업 선호(예: 보고서는 표로), 작업 사실(예: 회사 휴가 신청 위치)은 예로만 쓴다(스펙 DECISION3). 새로 알게 된 작업 선호와 작업 사실은 `memory_remember` 보다 `knowledge_write` 로 먼저 남기라고 하고(스펙 DECISION17), 답하기 전에 그 일과 관련된 지식 문서를 `memory_read` 로 읽으라고 한다. 문구는 구현 계획에서 정함.
 
 | 기록 | 언제 | 대화 카드 | 되돌리기 |
 | --- | --- | --- | --- |
