@@ -144,13 +144,18 @@ test("맡긴 일 제목은 결과의 첫 문장, 안에서 한 첫 일, 결과�
   ];
   assert.deepEqual(named.map(itemTitle), [
     result,
-    "가계부 · 지출 기록 수정",
+    "가계부 · 지출 기록 수정 · 했어요",
     "가격 비교",
   ]);
   assert.deepEqual(named.map(rowKindText), ["맡긴 일", "맡긴 일", "맡긴 일"]);
   // 제목으로 올린 문장은 펼친 자리에 되풀이하지 않는다.
   assert.deepEqual(resultLines(named[0]!, when), []);
 
+  // 실패한 일이 그 전에 해낸 쓰기는 한 것으로 읽힌다.
+  assert.equal(
+    itemTitle({ ...named[1]!, state: "FAILED" }),
+    "가계부 · 지출 기록 수정 · 했어요",
+  );
   assert.equal(itemTitle(bare), "쇼핑 담당에게 맡긴 일");
   assert.equal(rowKindText(bare), null);
   assert.match(

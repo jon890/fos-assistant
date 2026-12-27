@@ -390,7 +390,7 @@ export function TaskForm({
       <div>
         <Button
           type="submit"
-          className="md:h-9"
+          className="touch-area md:h-9"
           loading={saving}
           loadingText="저장하는 중"
         >

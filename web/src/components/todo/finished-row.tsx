@@ -30,6 +30,7 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
   const panelId = useId();
   const kind = rowKindText(item);
   const state = rowStateText(item);
+  const more = hasDetail(item);
   return (
     <div
       data-testid="finished-row"
@@ -38,7 +39,7 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
       className="rounded-lg border border-border bg-card text-sm"
     >
       <RowHead
-        more={hasDetail(item)}
+        more={more}
         open={open}
         panelId={panelId}
         onToggle={() => setOpen((value) => !value)}
@@ -54,7 +55,7 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
           </span>
         ) : null}
       </RowHead>
-      {open ? (
+      {open && more ? (
         <div
           id={panelId}
           data-testid="finished-detail"

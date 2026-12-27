@@ -597,9 +597,14 @@ test("보드는 새 알림이 오거나 화면이 다시 보이면 다시 읽어
   assert.match(task.text, /선택했어요/);
   assert.match(task.text, /주문 조회 · 시간 지남/);
 
+  // 펼친 채 단계가 없어지면 빈 칸을 남기지 않는다.
+  server.running = [work("work:88", "TASK", { title, column: "RUNNING" })];
+  await announce("notifications-changed");
+  assert.equal(card("work:88").all("work-detail").length, 0);
+
   server.running = [];
   await announce("notifications-changed");
-  assert.equal(reads("/api/work-tree"), first + 2);
+  assert.equal(reads("/api/work-tree"), first + 3);
   assert.match(column("running").text, /진행 중인 일이 없어요/);
 });
 

@@ -40,6 +40,7 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
   const failed = failedApprovals(item);
   const kind = cardKindText(item);
   const now = cardNowText(item);
+  const more = item.steps.length > 0 || item.chat !== null || item.elsewhere;
   const resumeKey = item.resumeKey ?? null;
   const notice = currentNotice(useResumeNotices().of(item.key), resumeKey);
   return (
@@ -51,7 +52,7 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
       className="rounded-lg border border-border bg-card text-sm"
     >
       <RowHead
-        more={item.steps.length > 0 || item.chat !== null || item.elsewhere}
+        more={more}
         open={open}
         panelId={panelId}
         onToggle={() => setOpen((value) => !value)}
@@ -88,7 +89,7 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
           ))}
         </div>
       ) : null}
-      {open ? (
+      {open && more ? (
         <div
           id={panelId}
           data-testid="work-detail"
