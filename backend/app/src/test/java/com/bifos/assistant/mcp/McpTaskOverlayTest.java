@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -331,6 +332,48 @@ class McpTaskOverlayTest {
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
         assertThat(write(next)).contains("공용 제안을 저장했다");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("승인이나 카드를 마친 뒤 이어 간 실행은 앞 실행이 읽은 제안을 다시 읽지 않고 고친다. 빠지면 로그인을 마친 비서의 첫 저장이 거절된다")
+    void continuedRunKeepsReadsOfPreviousRun() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이라도 앞 실행이 읽은 뒤 제안이 바뀌었으면 다시 읽게 한다. 빠지면 그 사이 바뀐 내용이 사라진다")
+    void continuedRunRereadsChangedProposal() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+        jdbc.update("UPDATE memory SET revision = revision + 1 WHERE id = ?", open().getFirst().id());
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이 아닌 다음 답은 같은 session 이어도 앞 답이 읽은 것으로 고치지 못하고 다시 읽는다")
+    void ordinaryNextRunDoesNotKeepReads() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
     }
 
 
@@ -610,7 +653,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         String pending = "proposal:" + open().getFirst().id() + "@r1";
         read(site(SECTION));
         assertThat(result("failed", null, pending)).contains("1개");
@@ -630,7 +673,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         Long id = open().getFirst().id();
         read(site(SECTION));
 
@@ -1036,6 +1079,18 @@ class McpTaskOverlayTest {
     private void nextRun() {
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    /** 같은 session 의 다음 실행이다. {@code linked} 면 카드를 마친 뒤 앞 실행을 이어 간 실행으로 적는다. */
+    private void continueRun(boolean linked) {
+        Long before = run.id();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = started_at WHERE id = ?", before);
+        run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        if (linked) {
+            questions.continueFrom(run.id(), before);
+        }
     }
 
 
