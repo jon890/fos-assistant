@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import com.bifos.assistant.chat.artifact.infra.repository.ArtifactMakerRows;
 import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class ChatArtifactWriter {
 
     private final ChatArtifactRepository repository;
     private final ArtifactMakerRows makers;
+    private final Clock clock;
 
 
     /** 그 파일을 가리키는 행 모두에 지운 시각을 적는다. 뜻은 {@link ChatArtifactRepository#markDeleted} 가 적는다. */
@@ -89,7 +91,7 @@ public class ChatArtifactWriter {
                 conversationId, path)
             .ifPresentOrElse(
                 row -> {
-                    makers.changeMaker(row.id(), agentId, Instant.now());
+                    makers.changeMaker(row.id(), agentId, clock.instant());
                     if (label != null) {
                         repository.retitle(row.id(), label.content(), label.keyId());
                     }

@@ -941,7 +941,7 @@ class ArtifactTest {
 
 
         FailingOnceWriter(ChatArtifactRepository repository, ChatArtifactWriter delegate) {
-            super(repository, null);
+            super(repository, null, null);
             this.delegate = delegate;
         }
 
