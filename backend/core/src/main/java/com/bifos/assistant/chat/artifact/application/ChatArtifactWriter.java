@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.artifact.application;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
+import com.bifos.assistant.chat.artifact.infra.ArtifactFoundFile;
 import com.bifos.assistant.chat.artifact.infra.repository.ArtifactMakerRows;
 import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
@@ -65,16 +66,23 @@ public class ChatArtifactWriter {
 
 
     /**
-     * {@code artifact_write} 가 쓴 그 경로의 묶이지 않은 결과물 행을 이 답에 묶는다.
+     * {@code artifact_write} 가 쓴 그 경로의 묶이지 않은 결과물 행을 이 답에 묶는다. 행을 쓴 뒤 파일이 바뀌었으면 만든 에이전트를
+     * {@code maker} 로 바꾼다.
      *
+     * @param maker 이 turn 이 남긴 HTML 의 에이전트. 가릴 수 없으면 null
      * @return 묶을 행이 있었으면 참. 없으면 부르는 쪽이 새 행을 만든다
      */
     @Transactional
-    public boolean bindWritten(Long conversationId, String path, Long messageId, long byteSize) {
+    public boolean bindWritten(Long conversationId, Long messageId, ArtifactFoundFile file, Long maker) {
         return repository
-            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullOrderByIdDesc(
-                conversationId, path)
-            .map(row -> repository.bindWritten(row.id(), messageId, byteSize) == 1)
+            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullAndDeletedAtIsNullOrderByIdDesc(
+                conversationId, file.path())
+            .map(row -> {
+                if (file.modifiedAt().isAfter(row.createdAt())) {
+                    makers.changeMaker(row.id(), maker, clock.instant());
+                }
+                return repository.bindWritten(row.id(), messageId, file.byteSize()) == 1;
+            })
             .orElse(false);
     }
 
@@ -87,7 +95,7 @@ public class ChatArtifactWriter {
     @Transactional
     public void putWritten(Long conversationId, String path, long byteSize, Long agentId, SealedText label) {
         repository
-            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullOrderByIdDesc(
+            .findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullAndDeletedAtIsNullOrderByIdDesc(
                 conversationId, path)
             .ifPresentOrElse(
                 row -> {

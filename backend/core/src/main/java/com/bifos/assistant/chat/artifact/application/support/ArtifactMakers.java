@@ -36,13 +36,14 @@ public class ArtifactMakers {
 
     /**
      * 보관할 파일을 만든 에이전트다. 그 경로의 가장 새 결과물 행이 지금 내용을 가리키면 그 행의 에이전트이고, 모르는 행이면 null 이다.
+     * 행을 쓴 뒤 파일이 바뀌었으면 누가 고쳤는지 모르므로, 행의 에이전트와 {@code otherwise} 가 같을 때만 그 에이전트다.
      *
-     * @param otherwise 지금 내용을 가리키는 행이 없을 때의 값. 넣기 도구를 부른 에이전트이고, 자동 보관과 「보관」 단추는 null 이다
+     * @param otherwise 그 경로의 행이 없을 때의 값. 넣기 도구를 부른 에이전트이고, 자동 보관과 「보관」 단추는 null 이다
      */
     public @Nullable Long ofFile(Long conversationId, String path, @Nullable Long otherwise) {
         return rows.findFirstByConversationIdAndPathAndVaultUserIdIsNullAndDeletedAtIsNullOrderByIdDesc(conversationId, path)
-            .filter(row -> describesCurrentFile(row, path))
-            .map(row -> Optional.ofNullable(row.agentId()))
+            .map(row -> Optional.ofNullable(row.agentId())
+                .filter(agentId -> agentId.equals(otherwise) || describesCurrentFile(row, path)))
             .orElseGet(() -> Optional.ofNullable(otherwise))
             .orElse(null);
     }
@@ -62,11 +63,8 @@ public class ArtifactMakers {
     }
 
 
-    /** 답에 묶이지 않은 행은 {@code artifact_write} 가 이번에 쓴 것이다. 묶인 행은 행을 만든 뒤 파일이 바뀌지 않았을 때만 맞다. */
+    /** 행을 쓴 뒤 파일이 바뀌지 않았을 때만 행이 지금 파일을 가리킨다. 답에 묶였는지는 상관없다. */
     private boolean describesCurrentFile(ChatArtifact row, String path) {
-        if (row.messageId() == null) {
-            return true;
-        }
         Optional<Path> file = store.resolveInside(row.conversationId(), path);
         if (file.isEmpty()) {
             return false;

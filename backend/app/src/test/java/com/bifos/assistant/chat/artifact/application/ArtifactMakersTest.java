@@ -201,6 +201,55 @@ class ArtifactMakersTest {
     }
 
 
+    @Test
+    @DisplayName("비서가 도구로 쓴 HTML 을 같은 turn 에 파일 도구로 고쳐도 비서의 파일로 자동 보관된다")
+    void keepsWriterWhenSameAgentEditsFile() throws Exception {
+        writeByTool(secretary, "edited.html", null);
+        Thread.sleep(20);
+        write("edited.html");
+
+        recordTurn(secretary);
+
+        assertThat(vaultAutomatically("edited.html")).isEqualTo(secretary.id());
+    }
+
+
+    @Test
+    @DisplayName("맡은 에이전트가 쓴 HTML 을 비서가 파일 도구로 고쳐 넣으면 만든 에이전트를 비워 둔다")
+    void doesNotTrustUnboundRowOlderThanFile() throws Exception {
+        writeByTool(helper, "edited.html", null);
+        Thread.sleep(20);
+        write("edited.html");
+
+        Long put = putFiles.putFromFolder(owner.id(), conversation.id(), secretary.id(), "edited.html", null, null, Duration.ofSeconds(5)).item().id();
+
+        assertThat(makerOf(put)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("보관 기간이 지나 지운 표시가 있는 경로에 HTML 을 다시 쓰면 지운 파일로 보이지 않고 자동 보관 차례에 든다")
+    void rewritesPathWithExpiredRow() {
+        writeByTool(secretary, "again.html", "처음 제목");
+        jdbc.update("update chat_artifact set deleted_at = ? where conversation_id = ?", Timestamp.from(Instant.now()), conversation.id());
+
+        writeByTool(secretary, "again.html", null);
+        recordTurn(secretary);
+
+        List<Object> deleted = jdbc.query(
+            "select deleted_at from chat_artifact where conversation_id = ? and message_id is not null",
+            (row, index) -> row.getObject(1), conversation.id());
+        assertThat(deleted).hasSize(1).containsOnlyNulls();
+        assertThat(vaultAutomatically("again.html")).isEqualTo(secretary.id());
+    }
+
+
+    private void writeByTool(Agent agent, String path, String title) {
+        CurrentUser user = new CurrentUser(owner.id(), owner.email(), "사용자", 1L, UserRole.MEMBER);
+        writes.write(user, agent.id(), new ArtifactWriteRequest(conversation.publicId(), path, "<h1>글</h1>", null, title, null));
+    }
+
+
     private Long vaultAutomatically(String path) {
         return makerOf(vault.vaultAutomatically(owner.id(), conversation.id(), path).orElseThrow().id());
     }

@@ -142,8 +142,8 @@ public interface ChatArtifactRepository extends JpaRepository<ChatArtifact, Long
         @Param("messageIds") Collection<Long> messageIds, @Param("origins") Collection<VaultOrigin> origins);
 
 
-    /** {@code artifact_write} 가 만든, 아직 답에 묶이지 않은 그 경로의 결과물 행이다. 새것이 먼저다. */
-    Optional<ChatArtifact> findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullOrderByIdDesc(
+    /** {@code artifact_write} 가 만든, 아직 답에 묶이지 않은 그 경로의 결과물 행이다. 새것이 먼저다. 보관 기간이 지나 파일을 지운 행은 뺀다. */
+    Optional<ChatArtifact> findFirstByConversationIdAndPathAndMessageIdIsNullAndVaultUserIdIsNullAndGenerationCallKeyIsNullAndDeletedAtIsNullOrderByIdDesc(
         Long conversationId, String path);
 
 

@@ -249,7 +249,7 @@ public class ArtifactService {
             }
             try {
                 // artifact_write 가 만든 행이 있으면 그 행을 묶는다. 만든 에이전트와 제목이 보관본으로 옮겨진다.
-                if (!writer.bindWritten(conversationId, file.path(), messageId, file.byteSize())) {
+                if (!writer.bindWritten(conversationId, messageId, file, maker)) {
                     artifacts.save(ChatArtifact.of(conversationId, messageId, file.path(), file.byteSize()).madeBy(maker));
                 }
             } catch (RuntimeException ex) {
