@@ -275,12 +275,12 @@ class OrderChecks {
         if (row.actionId() == null) {
             offers.withdraw(approved);
             // 다시 고르고 화면을 돌려받는 사이 기다림 시각이 오래됐다. 그대로 두면 새 카드를 열기 전에 시간 제한이 묶음을 닫아, 새로 승인해도 제출하지 못한다
-            reapproving(caller).flatMap(flows::lock).ifPresent(root -> flows.seal(root.first(), root.flow(), now));
+            reapproving(caller).flatMap(flows::lock).ifPresent(root -> flows.seal(root.first(), root.flow().unpaid(false), now));
             return;
         }
         var locked = flows.lock(row.actionId()).orElseThrow();
         offers.recover(row.userId(), row.publicId(), row.actionId(), now, null, null);
-        flows.seal(locked.first(), locked.flow().reapproving(), now);
+        flows.seal(locked.first(), locked.flow().reapproving().unpaid(false), now);
     }
 
 
