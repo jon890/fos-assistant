@@ -287,6 +287,10 @@ export const LABELS: Record<string, Label> = {
     running: "연결한 서비스를 확인하고 있어요",
     done: "연결한 서비스를 확인했어요",
   },
+  connection_resume: {
+    running: "이어서 할 일을 정하고 있어요",
+    done: "이어서 할 일을 정했어요",
+  },
   browser_tabs: {
     running: "브라우저 탭을 보고 있어요",
     done: "브라우저 탭을 봤어요",
