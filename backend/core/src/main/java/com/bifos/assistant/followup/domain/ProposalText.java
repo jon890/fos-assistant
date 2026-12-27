@@ -18,6 +18,16 @@ import java.util.Optional;
 public record ProposalText(String reason, String source, String offer, String startText) {
 
 
+    /**
+     * 저장할 수 없는 까닭이다.
+     *
+     * @param code 틀린 칸과 까닭의 코드(예: {@code source_too_long}). 글을 가리는 실행 기록에도 이 코드는 남는다
+     * @param message 모델이 고쳐 다시 낼 수 있게 어느 칸인지 적은 글
+     */
+    public record Problem(String code, String message) {
+    }
+
+
     public static final int REASON_MAX = 300;
     public static final int SOURCE_MAX = 40;
     public static final int OFFER_MAX = 200;
@@ -41,8 +51,8 @@ public record ProposalText(String reason, String source, String offer, String st
     }
 
 
-    /** 저장할 수 없는 까닭이다. 모델이 고쳐 다시 낼 수 있게 어느 칸인지 적는다. 저장할 수 있으면 비어 있다. */
-    public Optional<String> problem() {
+    /** 저장할 수 없는 까닭이다. 저장할 수 있으면 비어 있다. */
+    public Optional<Problem> problem() {
         return problem("reason", reason, REASON_MAX)
             .or(() -> problem("source", source, SOURCE_MAX))
             .or(() -> problem("offer", offer, OFFER_MAX))
@@ -50,14 +60,14 @@ public record ProposalText(String reason, String source, String offer, String st
     }
 
 
-    private static Optional<String> problem(String name, String value, int max) {
+    private static Optional<Problem> problem(String name, String value, int max) {
         if (value.isEmpty()) {
-            return Optional.of(name + " 이 없다.");
+            return Optional.of(new Problem(name + "_missing", name + " 이 없다."));
         }
         if (value.codePointCount(0, value.length()) > max) {
-            return Optional.of(name + " 은 " + max + "자까지다.");
+            return Optional.of(new Problem(name + "_too_long", name + " 은 " + max + "자까지다."));
         }
-        return HiddenCharacters.in(value) ? Optional.of(name + " 에 화면에 보이지 않는 문자가 있다.") : Optional.empty();
+        return HiddenCharacters.in(value) ? Optional.of(new Problem(name + "_hidden_characters", name + " 에 화면에 보이지 않는 문자가 있다.")) : Optional.empty();
     }
 
 

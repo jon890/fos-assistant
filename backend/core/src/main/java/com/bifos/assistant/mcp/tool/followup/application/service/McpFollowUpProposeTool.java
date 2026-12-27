@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeRefusal;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -29,8 +30,6 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
     /** 이 도구의 결과를 보고 바로 답을 끝내느라 습관을 남기지 않는 일이 있어, 절을 받은 실행에만 붙인다. 남기라는 지시가 아니라 절에 맞는지 보라는 말이다. */
     private static final String NEXT_STEP_HABIT_CHECK = " 답을 쓰기 전에, 이 할 일이 앞 답에서 끝낸 일에 이어 시킨 것인지 공통 지침의 이어서 할 일 절에 비춰 본다. "
         + "해당하고 아직 남기지 않았으면 그 절대로 하고, 해당하지 않으면 그대로 답한다.";
-    private static final ToolFailureText DUE_AT_FORMAT = ToolFailureText.alternative(
-        "due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다.", "형식에 맞게 고쳐 다시 부른다");
     private final FollowUpRights rights;
     private final FollowUpAgentRequests requests;
     private final FollowUpService followUps;
@@ -86,19 +85,19 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
         String stripped = arguments.title().strip();
         int length = stripped.codePointCount(0, stripped.length());
         if (length < 1 || length > FollowUpService.TITLE_MAX) {
-            return McpToolResult.failed(ToolFailureText.alternative("title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+            return refused("title_length", "title 은 1자부터 200자까지다.", "길이에 맞게 고쳐 다시 부른다");
         }
         Optional<Instant> due = dueAt == null ? Optional.empty() : FollowUpDueAt.parseLenient(dueAt, serviceTime.zone());
         if (dueAt != null && due.isEmpty()) {
-            return McpToolResult.failed(DUE_AT_FORMAT);
+            return refused("due_at_format", "due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다.", "형식에 맞게 고쳐 다시 부른다");
         }
         boolean direct = requested && rights.userDirected(caller);
         // 사용자가 시켰지만 바로 적지 못하는 할 일은 카드 글 없이 받아들일지 묻는다. 사람이 시키지 않은 실행은 시켰다고 해도 스스로 낸 제안이다
         boolean asked = requested && rights.askedBySomeone(caller);
-        Optional<String> problem = asked ? Optional.empty() : text.problem();
+        Optional<ProposalText.Problem> problem = asked ? Optional.empty() : text.problem();
         if (problem.isPresent()) {
-            return McpToolResult.failed(ToolFailureText.alternative(problem.get() + " 스스로 낸 제안에는 reason, source, offer, start_text 가 모두 있어야 한다.",
-                "빠지거나 틀린 칸을 고쳐 다시 부른다. 비서가 할 수 있는 일이 아니면 제안하지 않고 답에 적는다"));
+            return refused(problem.get().code(), problem.get().message() + " 스스로 낸 제안에는 reason, source, offer, start_text 가 모두 있어야 한다.",
+                "빠지거나 틀린 칸을 고쳐 다시 부른다. 비서가 할 수 있는 일이 아니면 제안하지 않고 답에 적는다");
         }
         FollowUpProposalOutcome outcome = save(caller, stripped, due.orElse(null), waiting, direct, asked ? null : text);
         return switch (outcome) {
@@ -114,6 +113,14 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
                 ? "이번 답에서 이미 할 일을 많이 적었다. 더 적지 않았다. 남은 것은 사용자에게 알린다."
                 : "이번 답에서 이미 제안을 많이 냈다. 이 할 일은 더 적지 않았다. 남은 것은 사용자에게 알린다."));
         };
+    }
+
+
+    /**
+     * 인자를 고쳐 다시 부를 거절이다. 이 도구는 인자와 오류 글이 실행 기록에서 가려지므로, 어느 칸이 틀렸는지는 기록에 남는 코드로 알린다. 코드에 값을 넣지 않는다.
+     */
+    private static McpToolResult refused(String code, String message, String next) {
+        return McpToolResult.failed(new FollowUpProposeRefusal(code, message), ToolFailureText.alternative(message, next));
     }
 
 
