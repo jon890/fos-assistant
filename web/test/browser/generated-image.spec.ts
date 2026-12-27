@@ -371,7 +371,7 @@ test("답의 그림은 만든 순서로 보이고 보관하거나 기한이 지�
     );
   });
 
-  await test.step("내 파일 링크가 가리킨 그림은 사진 탭의 큰 보기로 열리고 파일 탭의 HTML 줄에는 작은 그림이 없다", async () => {
+  await test.step("내 파일 링크가 가리킨 그림은 큰 보기로 열리고 그 아래 파일의 HTML 줄에는 작은 그림이 없다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const items = [
       {
@@ -394,7 +394,7 @@ test("답의 그림은 만든 순서로 보이고 보관하거나 기한이 지�
     await page.route(
       (url) => url.pathname === "/api/artifact-vault",
       (route) => {
-        // 사진 탭은 IMAGE, 파일 탭은 FILE 로 읽는다.
+        // 사진 묶음은 IMAGE, 파일 묶음은 FILE 로 읽는다.
         const kind = new URL(route.request().url()).searchParams.get("kind");
         const matched = items.filter((item) =>
           kind === "IMAGE" ? item.kind === "IMAGE" : item.kind !== "IMAGE",
@@ -407,6 +407,7 @@ test("답의 그림은 만든 순서로 보이고 보관하거나 기한이 지�
             usedBytes: 0,
             quotaBytes: 5 * 1024 ** 3,
             full: false,
+            agents: [],
           },
         });
       },
@@ -433,7 +434,6 @@ test("답의 그림은 만든 순서로 보이고 보관하거나 기한이 지�
     await viewer.getByRole("button", { name: "닫기" }).click();
     await expect(page.getByTestId("my-files-photo")).toHaveCount(1);
 
-    await page.getByRole("tab", { name: "파일" }).click();
     const rows = page.getByTestId("my-file");
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0).getByTestId("my-file-thumbnail")).toHaveCount(0);

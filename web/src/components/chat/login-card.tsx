@@ -15,6 +15,7 @@ import { ScreenStage } from "@/components/browser/screen-stage";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
@@ -123,11 +124,11 @@ export function LoginCard({
   };
 
   useEffect(() => {
-    if (jump) card.current?.scrollIntoView({ block: "nearest" });
+    if (jump) showCard(card.current);
   }, [jump]);
 
   useEffect(() => {
-    if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
+    if (jumpFromNotice) showCard(card.current);
   }, [jumpFromNotice]);
 
   useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");
@@ -200,7 +201,7 @@ export function LoginCard({
       face={face}
       style={markStyle}
       title={bandText(state, name, siteName, handoff.connectorTitle).title}
-      notice={sheetNotice(state, login.reenter)}
+      notice={sheetNotice(state, login.reenter, login.clearedNotice)}
       onClose={sheet.close}
     />
   ) : null;
@@ -254,7 +255,7 @@ export function LoginCard({
     );
 
   const head = bandText(state, name, siteName, handoff.connectorTitle);
-  const text = formText(state, login.reenter);
+  const text = formText(state, login.reenter, login.clearedNotice);
   return (
     <ChatCardFrame
       {...frame}
@@ -419,8 +420,8 @@ function bandText(
   };
 }
 
-/** 칸 위에 둘 안내다. 다른 사이트라 넣지 않은 값, 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
-function formText(state: LoginCardState | null, reenter: boolean): FormText {
+/** 서버가 준 카드 상태로 정한 칸 위 안내다. 다른 사이트라 넣지 않은 값, 틀린 값, 넣지 못한 값, 누르지 못한 간편 로그인, 사이트가 받지 않은 로그인, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 둔다. 다른 단계의 안내는 머리 띠와 승인 부분이 보인다. */
+function serverText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
   const refused = refusedText(state);
   if (refused) return { text: refused, tone: "error" };
@@ -444,6 +445,18 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
   )
     return { text, tone: "error" };
   return null;
+}
+
+/** 칸 위에 둘 안내 하나다. 서버가 알린 오류가 먼저이고, 없으면 웹이 넣던 값을 비운 까닭(`cleared`), 그다음이 서버의 다른 안내다. */
+function formText(
+  state: LoginCardState | null,
+  reenter: boolean,
+  cleared: string | null,
+): FormText {
+  const text = serverText(state, reenter);
+  return cleared !== null && text?.tone !== "error"
+    ? { text: cleared, tone: "info" }
+    : text;
 }
 
 /**
@@ -576,13 +589,14 @@ function doneTitle(siteName: string, failed: boolean): string {
   return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
-/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. `formText` 의 오류만 둔다. */
+/** 휴대폰 입력창의 칸 위에 둘 안내다. `formText` 의 오류와, 웹이 넣던 값을 비운 까닭만 둔다. */
 function sheetNotice(
   state: LoginCardState | null,
   reenter: boolean,
-): string | null {
-  const text = formText(state, reenter);
-  return text?.tone === "error" ? text.text : null;
+  cleared: string | null,
+): FormText {
+  const text = formText(state, reenter, cleared);
+  return text?.tone === "error" || text?.text === cleared ? text : null;
 }
 
 /** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */

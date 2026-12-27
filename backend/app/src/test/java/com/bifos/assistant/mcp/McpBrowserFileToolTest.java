@@ -176,6 +176,9 @@ class McpBrowserFileToolTest {
         assertThat(vault.read(dad.id(), item.id()).body()).isEqualTo(PDF);
         assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).containsExactly(item.id());
         assertThat(files.names()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT agent_id FROM chat_artifact WHERE id = ?", Long.class, item.id()))
+            .as("도구를 부른 에이전트가 만든 파일로 남는다")
+            .isEqualTo(agents.findByCode("browser-file-agent").orElseThrow().id());
 
         ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "저장했어요", null, Instant.now()));
         writer.bindPutFiles(conversation.id(), answer.id());

@@ -740,7 +740,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
   }
 });
 
-test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검사도 고르지 않고, 다른 실행은 표시가 있어도 그대로 돈다", () => {
+test("전체 검사는 이미 통과한 커밋의 표시를 받으면 아무 검사도 고르지 않고, push 는 표시가 있어도 그대로 돈다", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-already-passed-"));
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
   const outputs = (event: string, passed: string) => {
@@ -764,20 +764,21 @@ test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검
     );
   };
   try {
-    const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
-      "schedule",
-      "true",
-    );
-    assert.equal(already, "true");
-    assert.deepEqual([...new Set(Object.values(skipped))], ["false"]);
-    // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없다.
-    for (const passed of ["", "false"]) {
-      const full = outputs("schedule", passed);
-      assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
-      for (const job of JOBS) assert.equal(full[job], "true", job);
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
+        event,
+        "true",
+      );
+      assert.equal(already, "true", event);
+      assert.deepEqual([...new Set(Object.values(skipped))], ["false"], event);
+      // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없고, 사람이 시작한 실행은 표시를 찾지 않는다.
+      for (const passed of ["", "false"]) {
+        const full = outputs(event, passed);
+        assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
+        for (const job of JOBS) assert.equal(full[job], "true", job);
+      }
     }
-    for (const event of ["workflow_dispatch", "push"])
-      assert.deepEqual(outputs(event, "true"), outputs(event, ""), event);
+    assert.deepEqual(outputs("push", "true"), outputs("push", ""));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -795,7 +796,15 @@ test("전체 검사를 통과한 main 커밋에만 표시를 남기고, 정기 �
   )!;
   const required = steps("required");
   const save = required.at(-1)!;
-  assert.match(lookup, /if: github\.event_name == 'schedule'\n/);
+  // 사람이 시작한 수동 실행은 skip-passed 의 기본값이 거짓이라 표시를 찾지 않는다.
+  assert.match(
+    lookup,
+    /if: github\.event_name == 'schedule' \|\| inputs\.skip-passed\n/,
+  );
+  assert.match(
+    readFileSync(".github/workflows/ci.yml", "utf8"),
+    /^ {6}skip-passed:\n(?: {8}.*\n)* {8}default: false\n/m,
+  );
   assert.match(lookup, /uses: actions\/cache\/restore@/);
   assert.match(lookup, /lookup-only: true/);
   assert.match(lookup, /continue-on-error: true/);
@@ -905,7 +914,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(
     changes.includes(
-      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "size=\\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"'`,
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)"'`,
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
@@ -1611,10 +1620,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
   assert.deepEqual(
     needs.toSorted(),
-    // size-label 은 라벨만 바꾸고 검사하지 않아 판정이 기다리지 않는다.
-    [...jobs.keys()]
-      .filter((id) => !["required", "size-label"].includes(id))
-      .toSorted(),
+    [...jobs.keys()].filter((id) => id !== "required").toSorted(),
   );
   assert.deepEqual(
     needs.toSorted(),
@@ -1647,6 +1653,37 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
       new RegExp(`${job}: \\$\\{\\{ steps\\.paths\\.outputs\\.${job} \\}\\}`),
       job,
     );
+});
+
+test("백엔드 단위 검사는 모든 모듈과 app 의 모든 묶음을 job 사이에서 빠짐없이 한 번씩 돌린다", () => {
+  const units = [...workflowJobs("ci-backend.yml").values()].filter((job) =>
+    job.includes("BACKEND_SUITE: unit"),
+  );
+  const tasks = units.map((job) => /BACKEND_TASKS: "(.+)"/.exec(job)![1]);
+  const build = readFileSync("backend/build.gradle.kts", "utf8");
+  const packages = /val testShardPackages = mapOf\(([\s\S]*?)\n {4}\)/.exec(
+    build,
+  )![1];
+  const shards = [
+    ...[...packages.matchAll(/"(\w+)" to listOf/g)].map(([, name]) => name),
+    "rest",
+  ].toSorted();
+  const modules = [
+    ...readFileSync("backend/settings.gradle.kts", "utf8").matchAll(
+      /"([a-z]+)"/g,
+    ),
+  ].map(([, name]) => name);
+  assert.ok(modules.includes("core") && modules.includes("app"));
+  // 이름 묶음은 app 과 admin 만 나눈다. 다른 모듈은 어느 job 하나에서 통째로 돈다.
+  for (const module of modules) {
+    const running = tasks.filter((task) =>
+      task.split(" ").includes(`:${module}:test`),
+    );
+    const shard = running.map((task) => /-PtestShard=(\w+)/.exec(task)?.[1]);
+    if (module === "app" || module === "admin")
+      assert.deepEqual(shard.toSorted(), shards, module);
+    else assert.equal(running.length, 1, module);
+  }
 });
 
 test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
@@ -1848,11 +1885,11 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
         );
 });
 
-test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR 코드를 받지 않는 쓰기 job 이 돈다", () => {
+test("PR 크기는 경로 판정 job 이 재고, 라벨만 다는 job 은 따로 두지 않는다", () => {
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const size =
-    changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
+    changes.split(/^ {6}- /m).find((step) => step.includes("pr-size.mjs")) ??
     assert.fail("크기를 재는 단계가 없다");
   // 깊이 2 로 받은 merge 커밋에서 비교하고, D 인 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
   assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
@@ -1860,44 +1897,8 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   assert.match(size, /timeout-minutes: 1\n/);
   assert.match(size, /if: .*github\.event_name == 'pull_request'/);
   assert.doesNotMatch(changes, /: write$/m);
-  const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");
-  assert.doesNotMatch(label, /checkout|secrets\.|^ {8}run:/m);
-  assert.match(label, /pull-requests: write\n {6}issues: write\n/);
-  // 라벨 API 가 한 번 실패해도 CI 실행의 결론은 실패가 되지 않는다.
-  assert.match(label, /^ {8}continue-on-error: true$/m);
-  const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
-    label,
-  )![1];
-  const runs = (grade: string, labeled: string, fork = false) =>
-    new Function(
-      "outputs",
-      "github",
-      "cancelled",
-      "format",
-      `return ${condition
-        .replaceAll("needs.changes.outputs.pr-size-labels", "outputs.labeled")
-        .replaceAll("needs.changes.outputs.pr-size", "outputs.grade")};`,
-    )(
-      { grade, labeled },
-      {
-        repository: "o/r",
-        event: {
-          pull_request: {
-            head: { repo: { full_name: fork ? "f/r" : "o/r" } },
-          },
-        },
-      },
-      () => false,
-      (text: string, value: string) => text.replace("{0}", value),
-    );
-  assert.equal(runs("D", ""), true);
-  assert.equal(runs("B", "size/C"), true);
-  assert.equal(runs("D", "size/D"), false);
-  // 옛 라벨이나 앞 등급이 함께 남아 있으면 돌아서 뗀다.
-  assert.equal(runs("D", "규모:큼,size/D"), true);
-  // 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
-  assert.equal(runs("", "size/A"), false);
-  assert.equal(runs("D", "", true), false);
+  // 라벨은 PR 코드를 받지 않는 claude-review 의 게시 단계가 단다.
+  assert.equal(jobs.has("size-label"), false);
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
 });
 
@@ -2088,7 +2089,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
   assert.match(
     quality,
-    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
+    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name != 'push' && github\.ref == 'refs\/heads\/main'\n +uses: actions\/cache\/save@/,
   );
 });
 

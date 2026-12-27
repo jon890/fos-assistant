@@ -13,6 +13,10 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { runInterviewQuestionSources } from "../interview-question-sources/cli.ts";
 import { validateMorningReadingOutputs } from "../study-topic-recommender/validate_outputs.ts";
+import {
+  restoreCareerWorkspaceEnv,
+  useCareerWorkspaceEnv,
+} from "./career-store/test-support.ts";
 import { firstOptionValue } from "./cli.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "./test-timeouts.ts";
 
@@ -55,15 +59,17 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("CLI 밖에서 호출하는 핵심 함수", () => {
   test("질문 소스 함수는 stdout 대신 데이터를 반환한다", async () => {
-    expect(await runInterviewQuestionSources("validate", [])).toMatchObject({
-      status: "ok",
-    });
-    expect(Array.isArray(await runInterviewQuestionSources("list", []))).toBe(
-      true,
-    );
-    await expect(runInterviewQuestionSources("collect", [])).rejects.toThrow(
-      "collect에는 --output과 --cache-dir가 필요하다.",
-    );
+    useCareerWorkspaceEnv();
+    try {
+      expect(Array.isArray(await runInterviewQuestionSources(["list"]))).toBe(
+        true,
+      );
+      await expect(runInterviewQuestionSources(["collect"])).rejects.toThrow(
+        "collect에는 --output과 --cache-dir가 필요하다.",
+      );
+    } finally {
+      restoreCareerWorkspaceEnv();
+    }
   });
 
   test("산출물 검사 실패는 호출자에게 예외로 전달한다", () => {
@@ -97,17 +103,20 @@ describe("CLI 밖에서 호출하는 핵심 함수", () => {
 
 describe("기존 명령 및 공용 runCli", () => {
   test(
-    "질문 소스의 기본 validate, list, 사용법 오류를 보존하고 import는 실행하지 않는다",
+    "질문 소스의 도움말, list, 사용법 오류를 보존하고 import는 실행하지 않는다",
     () => {
       const script = "interview-question-sources/cli.ts";
-      const result = invoke(script);
-      expect(result.code).toBe(0);
-      expect(result.err).toBe("");
-      expect(JSON.parse(result.out)).toMatchObject({ status: "ok" });
+      const help = invoke(script);
+      expect(help.code).toBe(0);
+      expect(help.err).toBe("");
+      expect(help.out).toStartWith("사용법: interview-sources");
+      expect(invoke(script, ["--help"])).toEqual(help);
       expect(invoke(script, [], true)).toEqual({ code: 0, out: "", err: "" });
-      expect(Array.isArray(JSON.parse(invoke(script, ["list"]).out))).toBe(
-        true,
-      );
+      const listed = invoke(script, ["list"], false, {
+        CAREER_WORKSPACE_ROOT: join(directory, "interview-sources"),
+      });
+      expect(Array.isArray(JSON.parse(listed.out))).toBe(true);
+      expect(invoke(script, ["validate"]).code).toBe(1);
       expect(invoke(script, ["collect"])).toEqual({
         code: 1,
         out: "",

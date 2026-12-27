@@ -222,6 +222,22 @@ class McpFileSpacePutToolTest {
 
 
     @Test
+    @DisplayName("맡긴 일이 넣은 파일에는 대화의 비서가 아니라 도구를 부른 에이전트가 남는다")
+    void recordsCallingAgentNotConversationAgent() throws Exception {
+        jdbc.update("UPDATE conversation SET agent_id = NULL WHERE id = ?", conversation.id());
+        Files.write(sandbox.resolve("work.xlsx"), xlsx(5));
+        Files.write(store.ensureFolder(conversation.id()).resolve("folder.xlsx"), xlsx(6));
+
+        put("/workspace/work.xlsx", null, null);
+        put("folder.xlsx", null, null);
+
+        assertThat(jdbc.queryForList(
+            "SELECT agent_id FROM chat_artifact WHERE conversation_id = ? AND vault_user_id = ?", Long.class, conversation.id(), dad.id()))
+                .containsExactly(momsAgent.id(), momsAgent.id());
+    }
+
+
+    @Test
     @DisplayName("대화 폴더의 파일은 상대 경로와 폴더의 절대 경로로 모두 넣는다")
     void putsConversationFolderFileByRelativeAndAbsolutePath() throws Exception {
         store.write(conversation.id(), "page/index.html", "<h1>보고서</h1>".getBytes(StandardCharsets.UTF_8));

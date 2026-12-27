@@ -85,6 +85,32 @@ describe("커리어 데이터 파일", () => {
     expect(store.all("SELECT topic FROM interview_topic_progress")).toEqual([]);
   });
 
+  test("2단계 실행기가 만든 파일을 열면 기본 면접 출처를 넣고 공부 출처는 그대로 둔다", () => {
+    const root = workspace();
+    mkdirSync(join(root, "state"), { recursive: true });
+    const old = new Database(careerStorePath(root), { create: true });
+    old.exec(SCHEMA_STEPS[0]!);
+    old.exec(SCHEMA_STEPS[1]!);
+    old.exec("PRAGMA user_version = 2");
+    old.exec(
+      `INSERT INTO study_sources (source_key, title, category, adapter, url, enabled, version, created_at, updated_at)
+       VALUES ('naver-d2', '공부 출처', 'techBlog', 'page', 'https://d2.naver.com/home', 0, 3, '', '')`,
+    );
+    old.close();
+
+    const store = openCareerStore({ CAREER_WORKSPACE_ROOT: root });
+    expect(
+      store.get(
+        "SELECT enabled, version FROM study_sources WHERE source_key = 'naver-d2'",
+      ),
+    ).toEqual({ enabled: 0, version: 3 });
+    expect(
+      store.get(
+        "SELECT enabled FROM interview_sources WHERE source_key = 'naver-d2'",
+      ),
+    ).toEqual({ enabled: 1 });
+  });
+
   test("깨진 파일은 덮어쓰지 않고 CAREER_STORE_CORRUPT 로 끝낸다", () => {
     const root = workspace();
     mkdirSync(join(root, "state"), { recursive: true });
