@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.question.infra.repository;
 
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.DefinitionKey;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.domain.StoredBody;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -12,6 +13,8 @@ import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -99,6 +102,29 @@ public class EvalDefinitionStore {
             .query((row, index) -> new StoredBody(DefinitionKind.valueOf(row.getString("kind")), row.getString("bundle_key"),
                 row.getString("question_key"), row.getInt("current_version"), DefinitionBody.read(EvalColumns.json(row, "body"))))
             .list());
+    }
+
+
+    /**
+     * 글의 해시가 같은 문항의 버전이다. 글에 문항 id 가 들어 있어 한 묶음에서 해시가 같으면 같은 문항이다. 같은 글로 되돌린 적이 있으면 나중 버전이다.
+     *
+     * @param hashes 찾을 해시. 비어 있으면 찾지 않는다
+     * @return 묶음과 해시마다의 버전. 없는 것은 들지 않는다
+     */
+    public Map<DefinitionKey, Integer> findQuestionVersions(Collection<String> hashes) {
+        if (hashes.isEmpty()) {
+            return Map.of();
+        }
+        Map<DefinitionKey, Integer> found = new HashMap<>();
+        database.query(jdbc -> jdbc.sql("""
+            select d.bundle_key, v.body_hash, max(v.version) as version
+            from eval_definition d join eval_definition_version v on v.definition_id = d.id
+            where d.kind = 'QUESTION' and v.body_hash in (:hashes)
+            group by d.bundle_key, v.body_hash
+            """).param("hashes", hashes)
+            .query((row, index) -> found.put(new DefinitionKey(row.getString("bundle_key"), row.getString("body_hash")), row.getInt("version")))
+            .list());
+        return found;
     }
 
 

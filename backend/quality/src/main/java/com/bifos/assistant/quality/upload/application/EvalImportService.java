@@ -1,12 +1,17 @@
 package com.bifos.assistant.quality.upload.application;
 
+import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalRunSource;
+import com.bifos.assistant.quality.question.domain.DefinitionKey;
+import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +24,7 @@ import org.springframework.stereotype.Service;
 public class EvalImportService {
 
     private final EvalRunStore runs;
+    private final EvalDefinitionStore definitions;
 
 
     /**
@@ -27,7 +33,7 @@ public class EvalImportService {
      */
     public ImportedEval receive(Long groupId, EvalImport received) {
         QualityRun run = QualityRun.uploaded(groupId, received.externalKey(), received.commitSha(), received.startedAt(), received.finishedAt(),
-            received.result());
+            versioned(received));
         Optional<ImportedEval> before = existing(run);
         if (before.isPresent()) {
             return before.get();
@@ -41,6 +47,15 @@ public class EvalImportService {
     }
 
 
+    /** 문항마다 돌린 글의 버전을 적는다. 맞는 버전이 없으면 비워 둔다. 나중에 그 글이 배포돼도 지난 줄은 고치지 않는다. */
+    private EvalResult versioned(EvalImport received) {
+        Map<DefinitionKey, Integer> versions = definitions.findQuestionVersions(received.definitionHashes().stream().flatMap(Optional::stream).distinct().toList());
+        Iterator<Optional<String>> hashes = received.definitionHashes().iterator();
+        return received.result().withItems(item -> item.withDefinitionVersion(
+            hashes.next().map(hash -> versions.get(new DefinitionKey(item.bundle(), hash))).orElse(null)));
+    }
+
+
     private Optional<ImportedEval> existing(QualityRun run) {
         return runs.findByKey(EvalRunSource.LOCAL, run.externalKey()).map(stored -> {
             if (!same(stored, run)) {
@@ -51,8 +66,14 @@ public class EvalImportService {
     }
 
 
+    /** 버전은 받은 내용이 아니라 받은 때의 문항에서 찾은 값이라 견주지 않는다. 그 사이 글이 배포됐어도 같은 결과다. */
     private static boolean same(QualityRun stored, QualityRun run) {
         return stored.groupId().equals(run.groupId()) && stored.startedAt().equals(run.startedAt()) && stored.finishedAt().equals(run.finishedAt())
-            && Objects.equals(stored.commitSha(), run.commitSha()) && stored.evalResult().equals(run.evalResult());
+            && Objects.equals(stored.commitSha(), run.commitSha()) && withoutVersions(stored).equals(withoutVersions(run));
+    }
+
+
+    private static EvalResult withoutVersions(QualityRun run) {
+        return run.evalResult().withItems(item -> item.withDefinitionVersion(null));
     }
 }

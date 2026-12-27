@@ -14,6 +14,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.DefinitionKey;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -148,6 +150,10 @@ class EvalDbMysqlTest {
         String bundle = bundles.all().getFirst().id();
         assertThat(bundles.find(bundle)).isPresent();
         assertThat(bundles.find(bundle.toUpperCase(Locale.ROOT))).as("MySQL 이 대소문자를 가리지 않아도 같은 묶음을 두 이름으로 고르지 않는다").isEmpty();
+
+        EvalDefinition question = before.stream().filter(each -> !each.question().isEmpty()).findFirst().orElseThrow();
+        assertThat(definitions.findQuestionVersions(List.of(question.currentHash())))
+            .containsExactly(Map.entry(new DefinitionKey(question.bundle(), question.currentHash()), question.currentVersion()));
 
         EvalDefinition first = before.getFirst();
         BundleFile.Entry held = new BundleFile.Entry(first.question(), first.appliedRev() + 1, DefinitionBody.read("{\"b\":1.0,\"a\":[0.10]}"));
