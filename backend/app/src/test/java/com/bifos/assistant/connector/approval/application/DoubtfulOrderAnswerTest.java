@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt.Answer;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -77,13 +78,25 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
     @ParameterizedTest
     @EnumSource(Answer.class)
-    @DisplayName("모르겠다고 골라 끝난 구매는 일이 끝났든 실패했든, 주문 내역을 직접 확인해 달라고 알리라는 사실을 결과에 넣는다")
+    @DisplayName("모르겠다고 골라 끝난 구매의 결과에만 주문 내역을 직접 확인해야 한다는 사실을 더하고, 다른 답의 결과 글은 답하기 전과 똑같다")
     void unsureAnswerIsToldInResult(Answer answer) {
         doubtful(line("one", 18900L));
+        var before = resultFacts();
+
         picksDoubt(answer);
 
-        assertThat(Stream.of(waits.failureResultReason(subtaskId, clock.instant()), waits.paymentFacts(subtaskId, clock.instant())))
-            .allSatisfy(fact -> assertThat(fact.filter(text -> text.contains("주문 내역을 직접 열어")).isPresent()).isEqualTo(answer == Answer.UNSURE));
+        if (answer != Answer.UNSURE) {
+            assertThat(resultFacts()).isEqualTo(before);
+            return;
+        }
+        assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("모르겠다고 답했고", "새로 결제하지 않았다", "확인하지 못했다", "주문 내역을 직접 열어")
+            .doesNotContain("결제되지 않았", "중복"));
+    }
+
+
+    /** 하위 작업이 실패했을 때와 끝났을 때 결과 답이 받는 결제의 사실이다. */
+    private List<String> resultFacts() {
+        return Stream.of(waits.failureResultReason(subtaskId, Instant.EPOCH), waits.paymentFacts(subtaskId, Instant.EPOCH)).map(fact -> fact.orElse("")).toList();
     }
 
 
