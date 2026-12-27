@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.payment.domain;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 /**
@@ -50,6 +53,20 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
 
     public PaymentSettlement(Payer payer, boolean submitted, Long amountKrw) {
         this(payer, submitted, amountKrw, null);
+    }
+
+
+    /**
+     * 주문서를 사람에게 넘긴 결제다. 비서는 결제 단추를 누르지 않으므로, 찾은 주문이 넘긴 뒤에 들어간 것이 분명할 때만 사람이 냈다고 본다. 시각이 보이지 않거나 넘긴 날의 날짜만 보이면
+     * 넘기기 전에 있던 주문일 수 있어 모른다고 둔다.
+     *
+     * @param line 내역에서 이 주문으로 고른 줄. 내역으로 확인하지 않았으면 null
+     */
+    public static PaymentSettlement ofSheet(PaymentOrderReport.Line line, Instant handedAt, ZoneId zone) {
+        // 내역의 시각은 분까지만 보일 수 있다
+        boolean after = line != null && (line.orderedAt() != null ? !line.orderedAt().isBefore(handedAt.truncatedTo(ChronoUnit.MINUTES))
+            : line.orderedOn() != null && line.orderedOn().isAfter(handedAt.atZone(zone).toLocalDate()));
+        return new PaymentSettlement(after ? Payer.PERSON : Payer.UNKNOWN, false, line == null ? null : line.amountKrw());
     }
 
 
