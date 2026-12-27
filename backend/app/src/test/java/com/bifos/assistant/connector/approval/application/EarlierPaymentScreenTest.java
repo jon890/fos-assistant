@@ -1,9 +1,21 @@
 package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.application.BrowserPageActs;
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
@@ -85,10 +97,27 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
 
         assertThat(pay()).isFalse();
         assertThat(refusal).contains("기다린다").doesNotContain("lookupId=");
-        assertThat(submissions.checkOrders(caller, order("컵", 0, 18900, false))).contains("기다린다").doesNotContain("lookupId=");
+        assertThatThrownBy(() -> submissions.checkOrders(caller, order("컵", 0, 18900, false))).isInstanceOf(PurchaseSubmissions.HandoffOpen.class);
         closeScreen();
 
         paysOnlyAfterCheck();
+    }
+
+
+    @Test
+    @DisplayName("내역 확인을 시작하려는 순간에 사람이 앞 결제 화면을 열었으면, 비서에게 내역을 열라고 하지 않고 기다리라고만 답한다")
+    void opensWhileStartingCheck() {
+        var racing = mock(PurchaseSubmissions.class);
+        doThrow(new PurchaseSubmissions.OrdersUnchecked(null)).when(racing).requireReady(any());
+        doThrow(new PurchaseSubmissions.HandoffOpen()).when(racing).checkOrders(any(), any());
+        var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
+            racing, new BrowserToolSites());
+
+        var outcome = gate.unsettled(new McpCaller(user, caller, new McpCallContext("session", "session", "call")), null).orElseThrow();
+
+        assertThat(outcome.refused()).isTrue();
+        assertThat(outcome.body()).containsEntry("status", "purchase_waiting_return");
+        assertThat(outcome.body().get("message").toString()).contains("기다린다").doesNotContain("내역");
     }
 
 

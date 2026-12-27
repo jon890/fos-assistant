@@ -62,8 +62,6 @@ class OrderChecks {
         + "아직 묻지 않았으면 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻고, 답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. "
         + "이미 물었으면 다시 묻지 않는다. 다른 주문이라고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. "
         + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
-    /** 제출을 막을 때({@link HandoffOpen})와 같은 글이다. */
-    static final String VIEWING = "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
     static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
@@ -112,13 +110,17 @@ class OrderChecks {
     }
 
 
-    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
+    /**
+     * 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다.
+     *
+     * @throws HandoffOpen 사람이 앞 결제 화면을 보는 중이면. 확인을 시작하지 않는다
+     */
     String request(AgentExecution caller, Order order) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
             // 화면을 보는지 묻기 전의 시각이어야, 그 사이에 연 화면이 이 확인보다 나중으로 남는다
             Instant now = clock.instant();
             if (offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).filter(screen -> screen.returnedAt() == null).isPresent()) {
-                return VIEWING;
+                throw new HandoffOpen();
             }
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
