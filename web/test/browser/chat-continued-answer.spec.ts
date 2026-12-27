@@ -36,6 +36,28 @@ async function signInAsNewPerson(page: Page, testInfo: TestInfo) {
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
+/**
+ * 저장된 답을 이력에서 읽는다. 답 말풍선은 흘러오는 동안에도 하나라, 말풍선만 보고 읽으면 아직 저장되지 않았을 수 있다.
+ */
+async function savedAnswer(
+  page: Page,
+  roomId: string,
+): Promise<Record<string, unknown>> {
+  let answer: Record<string, unknown> | undefined;
+  await expect
+    .poll(async () => {
+      const history = await page.request.get(
+        `/api/chat/conversations/${roomId}/messages/page`,
+      );
+      answer = (
+        (await history.json()).messages as Record<string, unknown>[]
+      ).findLast((turn) => turn.role === "ASSISTANT");
+      return answer !== undefined;
+    })
+    .toBe(true);
+  return answer!;
+}
+
 test("로그인 뒤 이어 간 답은 내 메시지 없이 앞 답 바로 아래에 머리 줄 없이 붙는다 @both", async ({
   page,
 }, testInfo) => {
@@ -47,6 +69,7 @@ test("로그인 뒤 이어 간 답은 내 메시지 없이 앞 답 바로 아래
   await composer.fill("주문 목록 정리해 줘");
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  await savedAnswer(page, roomId);
 
   await page.route(messagePages(roomId), async (route: Route) => {
     const response = await route.fetch();
@@ -117,12 +140,7 @@ test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 �
   await composer.fill("주문 목록 정리해 줘");
   await composer.press("Enter");
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-  const history = await page.request.get(
-    `/api/chat/conversations/${roomId}/messages/page`,
-  );
-  const answer = (
-    (await history.json()).messages as Record<string, unknown>[]
-  ).findLast((turn) => turn.role === "ASSISTANT")!;
+  const answer = await savedAnswer(page, roomId);
 
   const started = {
     type: "started",
