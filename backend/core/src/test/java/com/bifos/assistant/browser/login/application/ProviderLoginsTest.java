@@ -3597,7 +3597,9 @@ class ProviderLoginsTest {
         "제공자, 아이디와 비밀번호, 같음, 모두", "제공자, 아이디와 비밀번호, 다름, 모두", "제공자, 아이디와 비밀번호, 없음, 카드",
         "제공자, 비밀번호만, 같음, 비밀번호", "제공자, 비밀번호만, 다름, 카드", "제공자, 비밀번호만, 보이지 않음, 카드", "제공자, 비밀번호만, 없음, 카드",
         "제공자, 계정 고르기 뒤 비밀번호, 같음, 비밀번호", "제공자, 계정 고르기 뒤 비밀번호, 다름, 카드",
-        "제공자, 계정 고르기 뒤 비밀번호, 보이지 않음, 카드", "제공자, 계정 고르기 뒤 비밀번호, 없음, 카드"})
+        "제공자, 계정 고르기 뒤 비밀번호, 보이지 않음, 카드", "제공자, 계정 고르기 뒤 비밀번호, 없음, 카드",
+        "사이트, 아이디 다음 비밀번호, 같음, 모두", "제공자, 아이디 다음 비밀번호, 같음, 모두",
+        "제공자에 직접, 아이디 다음 비밀번호, 같음, 모두", "제공자에 직접, 비밀번호만, 같음, 카드"})
     void fillsPasswordOnlyForSavedAccount(String way, String screen, String account, String expected) {
         boolean provider = way.equals("제공자");
         String row = provider ? "momo-id.net" : "example.com";
@@ -3609,7 +3611,13 @@ class ProviderLoginsTest {
         if (!account.equals("없음")) {
             savedValues(row);
         }
-        List<String> kinds = screen.equals("아이디와 비밀번호") ? List.of("username", "password") : List.of("password");
+        List<String> kinds = switch (screen) {
+            case "아이디와 비밀번호" -> List.of("username", "password");
+            case "아이디 다음 비밀번호" -> List.of("username");
+            default -> List.of("password");
+        };
+        // 다른 사이트가 간편 로그인으로 쓰는 서비스에 그 서비스의 주소로 직접 들어갔다
+        when(saved.usedAsProvider(OWNER, "example.com")).thenReturn(way.equals("제공자에 직접"));
         String tab = provider ? POPUP : LOGIN_TAB;
         if (provider) {
             remembered(LABEL);
@@ -3624,6 +3632,11 @@ class ProviderLoginsTest {
             pages.put("STUCK", page(SITE_LOGIN, kinds, List.of()));
         }
         onFormSubmit = () -> {
+            if (typed.size() == 1 && screen.equals("아이디 다음 비밀번호")) {
+                // 아이디를 낸 뒤 같은 창이 그 아이디를 보이며 비밀번호만 묻는다
+                pages.put(tab, page(provider ? ACCOUNT_LOGIN : SITE_LOGIN, List.of("password"), List.of()));
+                return;
+            }
             if (provider) {
                 closePopup(POPUP);
             }
