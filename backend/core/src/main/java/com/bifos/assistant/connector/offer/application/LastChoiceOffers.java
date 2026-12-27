@@ -749,9 +749,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 물을 주문이 적혀 있지 않으면 사람이 고를 것이 없어 묻지 않는다. */
     private Optional<LastChoice.OrderCheck> doubt(ProductOffer row) {
-        return row.lastChoice() && row.status() == OfferStatus.RETRIED ? Optional.ofNullable(cards.read(row).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered)
-            : Optional.empty();
+        return row.lastChoice() && row.status() == OfferStatus.RETRIED
+            ? Optional.ofNullable(cards.read(row).orderCheck()).filter(check -> check.maybeOrdered() && !check.asked().isEmpty()) : Optional.empty();
     }
 
 

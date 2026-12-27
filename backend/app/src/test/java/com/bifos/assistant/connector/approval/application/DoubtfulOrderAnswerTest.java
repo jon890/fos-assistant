@@ -237,6 +237,22 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @Test
+    @DisplayName("애매하다는 기록만 있고 물을 주문이 적혀 있지 않은 카드가 거둬졌으면, 주문이 빈 질문을 하게 하지 않는다")
+    void withdrawnCardWithoutOrdersAsksNothing() {
+        acceptedAfterSheetReturned();
+        noneJudged();
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(checked(true, List.of(seen("컵", 19400L)))).contains("새 카드를 열지 않는다");
+
+        jdbc.update("update product_offer set status = 'RETRIED' where public_id = ?", id);
+
+        assertThat(submissions.doubtfulOrders(caller)).isEmpty();
+        assertThat(submissions.maybeOrdered(caller)).isEmpty();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("이번 주문인지 묻는 동안에는 시간 제한이 결제를 닫지 않고, 늦게 다른 주문이라고 골라도 새 카드를 승인한 뒤 한 번 결제한다")
     void lateAnswerStillPays() {
         doubtful(line("one", 18900L));
