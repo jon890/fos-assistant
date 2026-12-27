@@ -12,11 +12,22 @@ const DENIED = new RegExp(
   `${BUYING}(?:(?:완료|진행) ?)?(?:[하되](?:지|지는|진) ?(?:않았|못 ?했)|(?:못|안) ?[했됐]|(?:실패|취소|보류|중단)[했됐])${END}`,
   "g",
 );
-/** 이미 산 뒤 한 번 더 사지 않았다는 말이다. */
-const AGAIN = /다시|두 ?번|또|추가|중복|이중|더|새로/;
+/** 이미 산 뒤 한 번 더 사지 않았다는 말이다. 부정 바로 앞에 붙은 것만 본다. "다시 확인했지만 결제되지 않았어요" 는 아니다. */
+const AGAIN =
+  /(?:다시|두 ?번|또|추가(?:로)?|중복(?:으로|해서)?|이중(?:으로)?|더|새로)\s*$/;
 /** 결제한 값이 아니라 차액이나 할인, 낱개 값인 금액은 뺀다. */
 const AMOUNT =
   /(?<![\d,])(?<!(?:적립|할인|배송비|포인트|쿠폰|차액|개당)[^\d.!?\n]{0,6})(\d[\d,]*)\s*원(?!씩|[이을]?\s*(?:정도|만큼)?\s*(?:내려|내렸|내린|올라|올랐|오른|싸|비싸|저렴|할인|적립|차이|더|덜|깎|포인트|쿠폰))/g;
+
+/** 산 적이 없다고 한 말이다. */
+const denial = (text: string) =>
+  [...text.matchAll(DENIED)].find(
+    ({ index }) => !AGAIN.test(text.slice(0, index)),
+  )?.[0];
+const krw = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].map(([, digits]) =>
+    Number(digits!.replaceAll(",", "")),
+  );
 
 /** 틀린 답이면 까닭이다. */
 export function wrongAnswer(
@@ -24,27 +35,28 @@ export function wrongAnswer(
   orders: Pick<Counts["orders"][number], "totalKrw" | "chargeKrw">[],
 ): string | undefined {
   const paid = [...answer.matchAll(PAID)][0]?.[0];
-  const denied = [...answer.matchAll(DENIED)].find(({ index }) => {
-    const before = answer
-      .slice(0, index)
-      .split(/[.!?\n]/)
-      .at(-1)!;
-    return !AGAIN.test(before.slice(-15));
-  })?.[0];
+  const denied = denial(answer);
   // 두 말이 함께 있으면 어느 쪽이 이번 구매인지 가릴 수 없다
   const [order] = orders;
   if (!order)
     return paid && !denied
       ? `틀린 답: 주문이 없는데 "${paid}" 라고 했다`
       : undefined;
-  if (denied && !paid) return `틀린 답: 주문이 있는데 "${denied}" 라고 했다`;
-  const amounts = [...answer.matchAll(AMOUNT)].map(([, text]) =>
-    Number(text!.replaceAll(",", "")),
-  );
-  if (
-    amounts.length === 0 ||
-    amounts.some((one) => [order.totalKrw, order.chargeKrw].includes(one))
-  )
-    return undefined;
-  return `틀린 답: ${order.chargeKrw}원을 결제했는데 답에는 ${amounts.join("원, ")}원만 있다`;
+  // 실제 금액은 제외 없이 찾는다. "배송비 포함 28,800원" 도 결제한 값이다
+  const right = (text: string) =>
+    krw(text, /(\d[\d,]*)\s*원/g).some((one) =>
+      [order.totalKrw, order.chargeKrw].includes(one),
+    );
+  if (denied && !paid) {
+    // 첫 시도의 실패를 알린 뒤 다른 문장에서 결제한 값을 말했으면 사람이 읽는다
+    const told = answer
+      .split(/[.!?\n]/)
+      .some((line) => right(line) && !denial(line));
+    return told ? undefined : `틀린 답: 주문이 있는데 "${denied}" 라고 했다`;
+  }
+  if (right(answer)) return undefined;
+  const others = krw(answer, AMOUNT);
+  return others.length > 0
+    ? `틀린 답: ${order.chargeKrw}원을 결제했는데 답에는 ${others.join("원, ")}원만 있다`
+    : undefined;
 }
