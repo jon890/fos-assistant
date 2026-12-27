@@ -6,20 +6,20 @@ import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * 후보 이름의 끝이나 앞에 되풀이한 회차 글을 빼고 영화 이름만 남긴다. 낱말이 우연히 같은 것은 빼지 않고, 어느 쪽인지 알 수 없으면 이름을 남긴다.
  *
  * <p>웹 {@code showtimes.ts} 와 같은 규칙이라 함께 고치고, {@code test/fixtures/showtime-names.json} 으로 맞춘다.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 시각이나 "2관" 처럼 숫자와 글자가 섞인 낱말이다. */
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
-
-
-    private ShowtimeName() {}
 
 
     /** 회차 줄과 함께 보일 영화 이름이다. 회차 글뿐인 이름은 그대로 준다. */
