@@ -295,13 +295,11 @@ public class SavedLoginFill {
 
 
     /**
-     * 비밀번호만 묻는 화면에 넣어도 되는 자리인가. 제공자의 화면은 원래 사이트에서 그 제공자의 단추를 눌러 시작한 간편 로그인의 계정 탭일 때만이다. 직접 들어간
-     * 제공자 화면이면 판단의 답과 상관없이 넣지 않는다(설계 DECISION4).
+     * 비밀번호만 묻는 화면에 넣어도 되는 자리인가. 제공자의 화면은 서버가 그 제공자의 간편 로그인을 시작한 흐름({@link LoginEntry#providerSignInStarted})일 때만이다.
+     * 직접 들어간 제공자 화면이면 판단의 답과 상관없이 넣지 않는다(설계 DECISION4).
      */
     private boolean asksForLogin(LoginEntry entry, String site) {
-        ProviderStage stage = entry.provider;
-        return stage == null ? !savedLogins.usedAsProvider(entry.userId, site)
-            : !stage.sameSite && stage.returned == null && stage.account != null && site.equals(stage.accountSite);
+        return entry.provider == null ? !savedLogins.usedAsProvider(entry.userId, site) : entry.providerSignInStarted(site);
     }
 
 
