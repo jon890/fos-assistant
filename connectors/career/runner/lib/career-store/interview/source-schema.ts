@@ -62,10 +62,18 @@ export function isPublicHttpsUrl(value: string): boolean {
   );
 }
 
-function isYouTubeUrl(value: string): boolean {
-  return (
-    URL.canParse(value) && /(?:^|\.)youtube\.com$/.test(new URL(value).hostname)
+/**
+ * YouTube 채널 첫 화면 주소로 고친다. 채널 주소가 아니면 `null` 이다.
+ * 수집은 저장한 경로 뒤에 `/videos` 를 붙여 열므로 뒤에 붙은 탭 이름과 질의를 뗀다.
+ */
+function youTubeChannelUrl(value: string): string | null {
+  if (!URL.canParse(value)) return null;
+  const { hostname, pathname } = new URL(value);
+  if (!/(?:^|\.)youtube\.com$/.test(hostname)) return null;
+  const channel = /^\/(?:@[^/]+|(?:channel|c|user)\/[^/]+)(?=\/|$)/.exec(
+    pathname,
   );
+  return channel && `https://www.youtube.com${channel[0]}`;
 }
 
 // 거절한 주소에는 로그인 값이 있을 수 있어 문구에 값을 싣지 않는다.
@@ -104,11 +112,12 @@ export const interviewSourceAddSchema = z
         message: "feed 어댑터에는 feedUrl이 필요합니다.",
       });
     }
-    if (source.adapter === "youtube" && !isYouTubeUrl(source.url)) {
+    if (source.adapter === "youtube" && !youTubeChannelUrl(source.url)) {
       context.addIssue({
         code: "custom",
         path: ["url"],
-        message: "youtube 어댑터에는 YouTube 채널 URL이 필요합니다.",
+        message:
+          "youtube 어댑터에는 YouTube 채널 첫 화면 주소(/@이름, /channel/<id>, /c/<이름>, /user/<이름>)가 필요합니다. 재생목록이나 동영상 하나의 주소에서는 후보를 모을 수 없습니다.",
       });
     }
     if (
@@ -131,7 +140,12 @@ export const interviewSourceAddSchema = z
         message: "오픈소스 면접 가이드는 static 어댑터로만 등록합니다.",
       });
     }
-  });
+  })
+  .transform((source) =>
+    source.adapter === "youtube"
+      ? { ...source, url: youTubeChannelUrl(source.url) ?? source.url }
+      : source,
+  );
 
 export type InterviewSource = Omit<
   z.infer<typeof interviewSourceAddSchema>,
