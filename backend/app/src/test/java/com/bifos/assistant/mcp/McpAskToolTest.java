@@ -207,7 +207,7 @@ class McpAskToolTest {
         JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", line.executionId()), sharedToken,
             line.root(), line.root()));
         assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
-        assertThat(status.path("note").asString()).contains("일 카드에서 고르거나 이 대화에 답하면 이어 간다", "선택지는 되풀이하지 않는다");
+        assertThat(status.path("note").asString()).contains("일 카드에서 고르거나 이 대화에 답하기", "답을 받으면 맡긴 그 일을 이어서 한다는 것", "선택지는 되풀이하지 않는다");
         assertThat(status.path("questions").asString()).as("맡은 에이전트가 쓴 묻는 까닭").contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요.");
         assertThat(status.has("output")).as("물은 실행의 정리 글은 결과가 아니다").isFalse();
         JsonNode works = result(call("agent_status", json.createObjectNode(), sharedToken, line.root(), line.root()));

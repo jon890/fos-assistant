@@ -29,8 +29,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkStates {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
-    static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭, 사용자가 할 다음 행동을 사용자에게 말한다. "
+    private static final String RETRY_NEXT = "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
         + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제도 다시 하거나 맡기지 않는다";
+    /** 앞에 {@link WorkResultSource#STOPPED_NOTE} 가 없는 자리에 준다. */
+    static final String FAILED_NEXT = WorkResultSource.NOT_DONE_NOTE + RETRY_NEXT;
     static final String RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
     /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
@@ -42,10 +44,10 @@ public class WorkStates {
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
-    static final String ASKED_NEXT = "답에 두 가지를 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하면 이어 간다. 선택지는 되풀이하지 않는다.";
+    static final String ASKED_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기. (3) 답을 받으면 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
     /** 질문한 줄이 로그인 같은 사람 손도 함께 기다릴 때의 안내다. 답만 해서는 이어 가지 않는다. */
-    private static final String ASKED_AND_WAITING_NEXT = "답에 두 가지를 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. "
-        + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마쳐야 이어 간다. 둘 가운데 하나만 해서는 이어 가지 않는다. 선택지는 되풀이하지 않는다.";
+    private static final String ASKED_AND_WAITING_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. "
+        + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마치기. (3) 둘을 모두 마쳐야 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
     private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. %s "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
@@ -167,7 +169,7 @@ public class WorkStates {
         if (failed.stream().allMatch(WorkLine::paymentClosed)) {
             return CLOSED_PAYMENT_NEXT;
         }
-        String next = WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE + "그 밖에는 " + FAILED_NEXT;
+        String next = WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE + "그 밖에는 " + RETRY_NEXT;
         return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }
 }
