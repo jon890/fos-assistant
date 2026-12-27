@@ -16,9 +16,17 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeResultTool;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments.Outcome;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalReviews;
+import com.bifos.assistant.memory.taskknowledge.application.TaskProposalWriter;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -31,9 +39,10 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -46,12 +55,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 앞 답에서 읽은 공용 작업 지식이 바뀌면 다음 turn 의 입력으로 알리는지 본다(docs/features/memory/task-knowledge/design.md). */
+/** 앞 답에서 읽은 공용 작업 지식이 바뀌면 다음 turn 의 입력으로 알리고, 그대로면 다음 turn 에서도 결과를 적는지 본다(docs/features/memory/task-knowledge/design.md). */
 @BackendIntegrationTest
 class ChangedPlaybookTurnTest {
     private static final String SITE = "oliveyoung";
     private static final String FLOW = "references/flow.md";
     private static final String CHANGED = "그 뒤 바뀌었다";
+    private static final String UNREAD = "읽은 기록이 없어";
     private static final Instant DAY_ONE = Instant.parse("2026-11-11T01:00:00Z");
     private static final Instant DAY_TWO = Instant.parse("2026-11-12T01:00:00Z");
 
@@ -92,6 +102,15 @@ class ChangedPlaybookTurnTest {
     ServicePlaybooks playbooks;
 
     @Autowired
+    McpTaskKnowledgeResultTool results;
+
+    @Autowired
+    TaskProposalWriter writer;
+
+    @Autowired
+    TaskProposalReviews proposals;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -99,7 +118,7 @@ class ChangedPlaybookTurnTest {
 
     private final AtomicInteger answers = new AtomicInteger();
     private List<Map<String, Object>> originals;
-    private AllowedPerson allowed;
+    private final List<AllowedPerson> allowed = new ArrayList<>();
     private CurrentUser dad;
     private Long room;
 
@@ -124,13 +143,19 @@ class ChangedPlaybookTurnTest {
         TestPlaybookData.seed(jdbc);
         TestPlaybookData.seedCommon(jdbc);
         originals = jdbc.queryForList("select id, content, revision, status from memory where scope = 'SERVICE' and collection = 'task-knowledge'");
+        dad = member("dad");
+        room = rooms.findOrCreate(dad).id();
+    }
+
+
+    /** 비서 하나를 가진 사용자다. */
+    private CurrentUser member(String name) {
         String profile = "changed-playbook-" + UUID.randomUUID();
-        allowed = people.save(AllowedPerson.of(profile + "@example.com", "dad", profile));
-        AppUser user = users.save(AppUser.of(profile + "@example.com", "dad", 1L, UserRole.MEMBER));
+        allowed.add(people.save(AllowedPerson.of(profile + "@example.com", name, profile)));
+        AppUser user = users.save(AppUser.of(profile + "@example.com", name, 1L, UserRole.MEMBER));
         agents.save(Agent.of(profile, "비서", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
-        dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        room = rooms.findOrCreate(dad).id();
+        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
 
@@ -138,7 +163,7 @@ class ChangedPlaybookTurnTest {
     void tearDown() {
         originals.forEach(row -> jdbc.update("update memory set content = ?, revision = ?, status = ? where id = ?",
             row.get("content"), row.get("revision"), row.get("status"), row.get("id")));
-        people.delete(allowed);
+        people.deleteAll(allowed);
     }
 
 
@@ -265,6 +290,145 @@ class ChangedPlaybookTurnTest {
         jdbc.update("update memory set status = 'FORGOTTEN', revision = revision + 1 where scope = 'SERVICE' and document_key like 'oliveyoung--file--%'");
 
         assertThat(send("다시 봐 줘").input()).doesNotContain(CHANGED);
+    }
+
+
+    @Test
+    @DisplayName("앞 답에서 읽은 절의 결과를 다음 답에서 다시 읽지 않고 적는다")
+    void recordsResultOfEarlierTurnRead() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        String ref = ref(SITE, FLOW, "screen-flow");
+        jdbc.update("update memory set failure_count = 3 where id = ?", file(SITE, FLOW).id());
+        send("이어서 해 줘");
+
+        assertThat(result(Outcome.FOLLOWED, null, ref)).contains("1개").doesNotContain(UNREAD, "task_knowledge_read");
+        assertThat(failures(FLOW)).as("그대로 끝냈다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("앞 답에서 읽은 뒤 버전이 바뀌면 옛 참조의 결과를 새 버전에 적지 않는다")
+    void ignoresResultOfOldVersion() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        String old = ref(SITE, FLOW, "screen-flow");
+        trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
+        int before = failures(FLOW);
+        edit(SITE, FLOW);
+        send("이어서 해 줘");
+        trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
+
+        assertThat(result(Outcome.FAILED, "내역 화면에 기간 단추가 없다.", old)).contains("0개");
+        assertThat(failures(FLOW)).isEqualTo(before);
+        assertThat(proposals.list(SITE)).isEmpty();
+        assertThat(result(Outcome.FOLLOWED, null, ref(SITE, FLOW, "screen-flow"))).as("새 버전은 읽지 않았다").contains("0개", UNREAD);
+    }
+
+
+    @Test
+    @DisplayName("앞 답에서 읽은 공용 절도 막힌 까닭이 있어야 적고, 그 실행의 막힘을 한 번 적는다")
+    void requiresReasonForEarlierTurnRead() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        String ref = ref(SITE, FLOW, "screen-flow");
+        int before = failures(FLOW);
+        send("이어서 해 줘");
+        trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
+
+        assertThat(result(Outcome.FAILED, null, ref)).contains("reason 이 없다");
+        assertThat(failures(FLOW)).isEqualTo(before);
+        assertThat(result(Outcome.FAILED, "내역 화면에 기간 단추가 없다.", ref, ref)).contains("1개").doesNotContain(UNREAD);
+        assertThat(failures(FLOW)).isEqualTo(before + 1);
+        assertThat(proposals.list(SITE)).singleElement().satisfies(row -> assertThat(row.kind()).isEqualTo("BLOCKED"));
+    }
+
+
+    @Test
+    @DisplayName("다른 대화, 다른 session, 중지되거나 실패한 실행, 하위 에이전트가 앞서 읽은 절의 결과는 적지 않는다")
+    void refusesResultOfReadsNotCarried() {
+        String ref = ref(SITE, FLOW, "screen-flow");
+        Long other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", conversations.findById(room).orElseThrow().agentId(), DAY_ONE)).id();
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        Long reader = lastRun().id();
+        String session = lastRun().hermesSessionId();
+        send("이어서 해 줘");
+
+        jdbc.update("update agent_execution set conversation_id = ? where id = ?", other, reader);
+        assertThat(result(Outcome.FOLLOWED, null, ref)).as("다른 대화").contains("0개", UNREAD);
+        jdbc.update("update agent_execution set conversation_id = ?, hermes_session_id = 'fos-subtask' where id = ?", room, reader);
+        assertThat(result(Outcome.FOLLOWED, null, ref)).as("다른 session").contains("0개", UNREAD);
+        for (String status : List.of("CANCELLED", "FAILED")) {
+            jdbc.update("update agent_execution set hermes_session_id = ?, status = ? where id = ?", session, status, reader);
+            assertThat(result(Outcome.FOLLOWED, null, ref)).as(status).contains("0개", UNREAD);
+        }
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where id = ?", reader);
+        assertThat(result(Outcome.FOLLOWED, null, ref)).as("모두 되돌리면 적는다").contains("1개").doesNotContain(UNREAD);
+
+        readBySubagent(SITE, PlaybookFormat.MAIN, "returns");
+        send("한 번 더");
+        assertThat(result(Outcome.FOLLOWED, null, ref(SITE, PlaybookFormat.MAIN, "returns"))).as("하위 에이전트").contains("0개", UNREAD);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 읽은 절의 결과는 적지 않는다")
+    void refusesResultOfOtherUsersRead() {
+        CurrentUser mom = member("mom");
+        chat.send(mom, rooms.findOrCreate(mom).id(), "주문 내역 봐 줘", null);
+        read(SITE, FLOW, "screen-flow");
+        send("주문 내역 봐 줘");
+
+        assertThat(result(Outcome.FOLLOWED, null, ref(SITE, FLOW, "screen-flow"))).contains("0개", UNREAD);
+    }
+
+
+    @Test
+    @DisplayName("날이 바뀌어 새 session 으로 시작하면 앞 session 에서 읽은 절의 결과는 적지 않는다")
+    void refusesResultAfterDayRollsSession() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        clock.set(DAY_TWO);
+        send("이어서 해 줘");
+
+        assertThat(result(Outcome.FOLLOWED, null, ref(SITE, FLOW, "screen-flow"))).contains("0개", UNREAD);
+    }
+
+
+    @Test
+    @DisplayName("결과를 받지 않은 검토 전 제안은 읽은 답에서만 알리고 다음 답에서 되풀이하지 않는다")
+    void remindsPendingOnlyInReadingTurn() {
+        send("주문 내역 봐 줘");
+        read(SITE, FLOW, "screen-flow");
+        trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
+        writer.submitFromExecution(dad, new ProposalRequest(lastRun().id(), room, null, SITE, "screen-flow", "위쪽 메뉴에서 내역을 연다.", false, false));
+        var pending = proposals.list(SITE).getFirst();
+        trail.read(lastRun().id(), "proposal:" + pending.id(), "r" + pending.revision(), "INLINE", "call-" + UUID.randomUUID());
+        String shared = ref(SITE, FLOW, "screen-flow");
+        assertThat(result(Outcome.FOLLOWED, null, shared)).contains("1개", "proposal:" + pending.id());
+
+        send("이어서 해 줘");
+        assertThat(result(Outcome.FOLLOWED, null, shared)).contains("1개").doesNotContain("proposal:");
+    }
+
+
+    /** 마지막 실행이 결과 도구를 부른다. */
+    private String result(Outcome outcome, String reason, String... refs) {
+        AgentExecution run = lastRun();
+        McpCallContext context = new McpCallContext(run.hermesSessionId(), run.hermesSessionId(), "call-" + UUID.randomUUID());
+        return results.call(new McpCaller(dad, run, context, false), new TaskKnowledgeResultArguments(List.of(refs), outcome, reason)).text();
+    }
+
+
+    private String ref(String site, String path, String section) {
+        PlaybookFile file = file(site, path);
+        return file.ref(section) + "@" + file.version();
+    }
+
+
+    private int failures(String path) {
+        return jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, file(SITE, path).id());
     }
 
 

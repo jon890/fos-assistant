@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { limits } from "../../browser-image/service/read-values.ts";
+import { limits } from "../../browser/service/page/read-values.ts";
 
 const pageReadScript = readFileSync(
   new URL(

@@ -9,7 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -78,6 +80,7 @@ public final class PaymentOrderMatch {
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이고 주문이 성립한 상태여야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
      * <li>"있다" 로 고른 줄에 시간대 표시가 없었으면, 서비스 시간대로 읽은 시각이 결제를 보낸 때와 보고를 받은 때 사이일 때만 받는다. 아니면 애매다</li>
+     * <li>"있다" 로 고른 줄과 가릴 수 없는 다른 주문이 있으면 애매다({@link #twin})</li>
      * <li>"없다" 는 줄이 없는 내역마다 비었다고 본 근거가 있을 때만 받는다. 없으면 읽지 못함이다</li>
      * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 시간대 표시 없이 앞서 보이는 같은 상품의 줄은 금액이 달라도 분명히 앞서야 한다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
      * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
@@ -91,6 +94,9 @@ public final class PaymentOrderMatch {
      */
     public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
         Integer matchedOrder, Instant receivedAt, ZoneId zone) {
+        if (twin(flow, approvals, report, judged, matchedLine, matchedOrder)) {
+            return Result.AMBIGUOUS;
+        }
         if (judged == Result.PAYMENT_FOUND) {
             return matchesPayment(flow, report, matchedLine, matchedOrder, receivedAt) ? Result.PAYMENT_FOUND : Result.AMBIGUOUS;
         }
@@ -121,6 +127,52 @@ public final class PaymentOrderMatch {
         return line.orderedAt() == null || line.timeZoneShown()
             || !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isAfter(receivedAt.truncatedTo(ChronoUnit.MINUTES))
                 && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(sentAt.truncatedTo(ChronoUnit.MINUTES));
+    }
+
+
+    /**
+     * "있다" 로 고른 줄과 가릴 수 없는 다른 주문이 있는가. 같은 내역, 같은 때에 상품과 금액이 같은 줄이다. 두 번 결제됐을 수 있어 막은 까닭을 따로 알린다.
+     *
+     * <p>주문 번호가 같으면 한 주문이고, 이미 취소된 주문은 세지 않는다. 고른 줄이 승인한 옵션, 수량과 어긋나지 않고 다른 줄이 승인값, 고른 줄과 모두 분명히 다르면 가릴 수 있는
+     * 주문이다. 고른 줄이 승인과 다르면 판정이 줄을 잘못 골랐을 수 있어 가릴 수 없다고 본다.
+     *
+     * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 모르면 승인값과 대조하지 못해 가릴 수 없다고 본다
+     */
+    public static boolean twin(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine, Integer matchedOrder) {
+        var lines = report.orders();
+        if (judged != Result.FOUND && judged != Result.PAYMENT_FOUND || !numbered(matchedLine, lines)) {
+            return false;
+        }
+        var matched = lines.get(matchedLine - 1);
+        var items = items(flow, approvals);
+        var approved = numbered(matchedOrder, items) ? items.get(matchedOrder - 1) : null;
+        boolean fits = approved != null && !approved.differs(matched);
+        // 고른 줄에 옵션이나 수량이 보이지 않으면 그 값으로는 다른 줄과 가릴 수 없다
+        var shown = new Item(matched.options(), matched.quantity());
+        return IntStream.range(0, lines.size()).filter(index -> index != matchedLine - 1).mapToObj(lines::get)
+            .anyMatch(line -> line.source() == matched.source() && line.sameTime(matched) && sameProductStrict(line.product(), matched.product())
+                && Objects.equals(line.amountKrw(), matched.amountKrw()) && (line.orderKey() == null || !line.orderKey().equals(matched.orderKey()))
+                && !line.canceled() && !(fits && approved.differs(line) && shown.differs(line)));
+    }
+
+
+    /** 승인했거나 주문서에서 읽은 옵션과 수량이다. */
+    private record Item(List<String> options, Integer quantity) {
+
+        /** 내역 줄의 옵션이나 수량이 분명히 다른가. 어느 한쪽이 보이지 않으면 다르다고 하지 않는다. */
+        boolean differs(PaymentOrderReport.Line line) {
+            return quantity != null && line.quantity() != null && !quantity.equals(line.quantity()) || !PaymentOptions.maybeSame(options, line.options());
+        }
+    }
+
+
+    /** 판정에 준 기대 주문과 같은 차례다. */
+    private static List<Item> items(PaymentFlow flow, List<PaymentApproval> approvals) {
+        return switch (flow.kind()) {
+            case AUTH -> approvals.stream().map(approval -> new Item(approval.options(), approval.quantity())).toList();
+            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Item(sheet.options(), sheet.quantity())).toList();
+            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Item(attempt.options(), attempt.quantity())).toList();
+        };
     }
 
 

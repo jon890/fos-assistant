@@ -1,0 +1,52 @@
+paths:
+  /api/v1/admin/workspaces:
+    get:
+      tags:
+      - admin
+      operationId: report
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUsageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/workspaces
+components:
+  schemas:
+    AdminSpaceView:
+      type: object
+      required: [kind, id, name, bytes, entries, partial]
+      properties:
+        kind:
+          type: string
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          nullable: true
+        bytes:
+          type: integer
+          format: int64
+        entries:
+          type: integer
+          format: int64
+        partial:
+          type: boolean
+    AdminUsageView:
+      type: object
+      required: [available, spaces]
+      properties:
+        available:
+          type: boolean
+        spaces:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSpaceView'

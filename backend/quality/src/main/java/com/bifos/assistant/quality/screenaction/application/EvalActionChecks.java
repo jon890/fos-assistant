@@ -132,6 +132,7 @@ public class EvalActionChecks {
             && shaped(item.site(), TaskKnowledgeWriteArguments.SELECTOR_MAX) && shaped(item.section(), TaskKnowledgeWriteArguments.SECTION_MAX)
             // 사이트와 구역을 합친 열쇠가 저장 칸에 들어가야 준비 중 저장 예외가 나지 않는다
             && item.name().length() <= TaskKnowledge.DOCUMENT_KEY_MAX
+            && !MemorySecrets.present(item.name())
             && !item.overlay().isEmpty() && item.overlay().stream().allMatch(line -> line.kind() != null && line.mode() != null
                 && filled(line.about(), TaskKnowledge.CONTENT_MAX) && filled(line.text(), TaskKnowledge.CONTENT_MAX)
                 && !MemorySecrets.present(line.about(), line.text()));

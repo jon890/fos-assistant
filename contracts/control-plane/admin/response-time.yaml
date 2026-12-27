@@ -1,0 +1,210 @@
+paths:
+  /api/v1/admin/usage/executions/{executionId}/response-time:
+    get:
+      tags:
+      - admin
+      operationId: executionResponseTime
+      description: 요청한 관리자 자신의 실행 하나에서 준비 시간 칸과 session 별 모델 왕복을 읽는다. 다른 사용자의 실행은 404, MEMBER 역할은 403 이다.
+      parameters:
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ExecutionResponseTime'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/usage/executions/{executionId}/response-time
+  /api/v1/admin/usage/response-times:
+    get:
+      tags:
+      - admin
+      operationId: responseTimes
+      description: 요청한 관리자 자신의 사람이 보낸 대화 turn 을 일 종류마다 20건씩 묶어 가장 최근 묶음부터 10개 돌려준다. 단계를 고르면 그 단계로 돈 실행만 다시 묶는다. MEMBER 역할은 거절한다.
+      parameters:
+      - name: tier
+        in: query
+        required: false
+        description: 고른 모델 단계. 없으면 모든 단계다
+        schema:
+          type: string
+      - name: kind
+        in: query
+        required: false
+        description: 한 종류만 읽을 때. 더 보기에 쓴다
+        schema:
+          $ref: '#/components/schemas/ResponseTimeKind'
+      - name: before
+        in: query
+        required: false
+        description: 이 번호보다 앞 묶음부터 읽는다. 앞 응답의 nextBefore 다
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseTimeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/usage/response-times
+components:
+  schemas:
+    ResponseTimeKind:
+      type: string
+      enum: [DELEGATED, BROWSER, TOOL, CHAT]
+    ResponseTimeView:
+      type: object
+      required: [tier, tiers, kinds]
+      properties:
+        tier:
+          type: string
+          nullable: true
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeTierView'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeKindView'
+    ResponseTimeTierView:
+      type: object
+      required: [tier, label]
+      properties:
+        tier:
+          type: string
+        label:
+          type: string
+    ResponseTimeKindView:
+      type: object
+      required: [kind, awaitingResults, bundles, nextBefore]
+      properties:
+        kind:
+          $ref: '#/components/schemas/ResponseTimeKind'
+        awaitingResults:
+          type: integer
+          format: int32
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseTimeBundleView'
+        nextBefore:
+          type: integer
+          format: int32
+          nullable: true
+    ResponseTimeBundleView:
+      type: object
+      required:
+        [number, count, firstDate, lastDate, failed, cancelled, firstDisplay, firstAnswer, completed,
+         prepMedianMs, waitCount, waitMedianMs, roundTrips]
+      properties:
+        number:
+          type: integer
+          format: int32
+        count:
+          type: integer
+          format: int32
+        firstDate:
+          type: string
+          format: date
+          nullable: true
+        lastDate:
+          type: string
+          format: date
+          nullable: true
+        failed:
+          type: integer
+          format: int32
+        cancelled:
+          type: integer
+          format: int32
+        firstDisplay:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        firstAnswer:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        completed:
+          $ref: '#/components/schemas/ResponseTimeMetricView'
+        prepMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        waitCount:
+          type: integer
+          format: int32
+        waitMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        roundTrips:
+          $ref: '#/components/schemas/ResponseTimeRoundTripView'
+    ResponseTimeMetricView:
+      type: object
+      required: [medianMs, p90Ms, count]
+      properties:
+        medianMs:
+          type: integer
+          format: int64
+          nullable: true
+        p90Ms:
+          type: integer
+          format: int64
+          nullable: true
+        count:
+          type: integer
+          format: int32
+    ResponseTimeRoundTripView:
+      type: object
+      required: [perRunMedian, durationMedianMs, cacheReadRatio, missingRuns, cacheUnknownCalls, toolTimeMedianMs, toolTimeUnknownCalls, describeRoundTrips]
+      properties:
+        perRunMedian:
+          type: integer
+          format: int64
+          nullable: true
+        durationMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+        cacheReadRatio:
+          type: number
+          format: double
+          nullable: true
+        missingRuns:
+          type: integer
+          format: int32
+        cacheUnknownCalls:
+          type: integer
+          format: int32
+        toolTimeMedianMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 실행마다 도구 시간을 더한 값의 중앙값. 도구를 부르지 않은 실행은 0 으로 든다. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        toolTimeUnknownCalls:
+          type: integer
+          format: int32
+          nullable: true
+          description: 걸린 시간을 몰라 합에서 뺀 끝난 도구 호출 수. 이 칸이 생기기 전에 집계를 적은 묶음은 null 이다
+        describeRoundTrips:
+          type: integer
+          format: int32
+          nullable: true
+          description: 도구 설명 읽기를 부른 왕복 수. 왕복 보고가 완전한 실행만 세고, 그 수를 알린 왕복이 하나도 없으면 null 이다

@@ -5,12 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -24,8 +23,9 @@ import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -125,6 +125,56 @@ class SavedLoginsTest {
             jdbc.update("DELETE FROM user_browser WHERE user_id = ?", id);
         }
         userIds.clear();
+    }
+
+
+    @Test
+    @DisplayName("비서가 값을 넣은 뒤 결과가 오기 전에 사용자가 값을 바꾸면, 앞 값의 성공이나 거절이 새 값의 상태를 바꾸지 않는다")
+    void resultOfOldValuesDoesNotTouchNewValues() {
+        Long owner = user();
+        savedLogins.save(owner, "example.com", "login.example.com", credentials("old-id", "old-pw"), SavedLoginStatus.UNVERIFIED);
+        Instant filled = savedLogins.valuesSavedAt(owner, "example.com").orElseThrow();
+
+        savedLogins.save(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD), SavedLoginStatus.UNVERIFIED);
+        savedLogins.signedIn(owner, "example.com", "turn:1", filled, false);
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("확인하지 않은 새 값").contains(SavedLoginStatus.UNVERIFIED);
+
+        savedLogins.rejected(owner, "example.com", filled);
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("거절된 것은 앞 값이다").contains(SavedLoginStatus.UNVERIFIED);
+
+        savedLogins.neededPerson(owner, "example.com");
+        assertThat(savedLogins.hint(owner, "example.com", "turn:2").orElseThrow().neededHuman()).as("지난번에 사람 승인이 필요했다").isTrue();
+        savedLogins.signedIn(owner, "example.com", "turn:2", filled, true);
+        assertThat(savedLogins.hint(owner, "example.com", "turn:3").orElseThrow().neededHuman()).as("사람이 승인해 마쳤으면 남는다").isTrue();
+        savedLogins.signedIn(owner, "example.com", "turn:3", filled, false);
+        assertThat(savedLogins.hint(owner, "example.com", "turn:4").orElseThrow().neededHuman()).as("사람 없이 마치면 지운다").isFalse();
+
+        savedLogins.rejected(owner, "example.com", savedLogins.valuesSavedAt(owner, "example.com").orElseThrow());
+        assertThat(savedLogins.valueStatus(owner, "example.com")).as("새 값을 넣었다가 거절되면 다시 확인").contains(SavedLoginStatus.RECHECK);
+    }
+
+
+    @Test
+    @DisplayName("비서에게 알리는 저장한 로그인은 값 없이 상태와 남은 횟수, 기억한 간편 로그인만 있고, 스위치를 끈 사이트는 알리지 않는다")
+    void hintHasNoValuesAndHidesDisabledSite() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", KAKAO);
+        savedLogins.attempt(owner, "naver.com", "turn:1").orElseThrow();
+
+        assertThat(savedLogins.hint(owner, "naver.com", "turn:1")).hasValueSatisfying(hint -> {
+            assertThat(hint.status()).isEqualTo(SavedLoginStatus.READY);
+            assertThat(hint.attemptsLeft()).isEqualTo(2);
+            assertThat(hint.toString()).doesNotContain(USERNAME, PASSWORD);
+        });
+        assertThat(savedLogins.hint(owner, "oliveyoung.co.kr", "turn:1")).hasValueSatisfying(hint -> {
+            assertThat(hint.status()).isNull();
+            assertThat(hint.method()).isEqualTo(KAKAO.label());
+        });
+
+        savedLogins.setEnabled(owner, "naver.com", false);
+        assertThat(savedLogins.hint(owner, "naver.com", "turn:1")).isEmpty();
+        assertThat(savedLogins.valueStatus(owner, "naver.com")).isEmpty();
     }
 
 

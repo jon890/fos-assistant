@@ -1,0 +1,29 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/product-offers:
+    get:
+      tags:
+      - chat
+      operationId: list_13
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../common/product-offer.yaml#/components/schemas/OfferView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/product-offers

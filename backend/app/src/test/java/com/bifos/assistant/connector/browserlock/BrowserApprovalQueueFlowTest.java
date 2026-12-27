@@ -69,7 +69,7 @@ class BrowserApprovalQueueFlowTest {
     private static final Pattern ENTER = Pattern.compile("\\b(approveInTurn|inTurn|approvals\\.enter)\\(");
     private static final Set<String> CALL_SITES = Set.of(
         "connector/approval/application/ConnectorActionService.java",
-        "connector/contentdraft/application/ContentDraftSaveStart.java",
+        "connector/contentdraft/application/service/ContentDraftSaveStart.java",
         "connector/action/application/ControlPlaneApprovals.java",
         "connector/offer/application/ProductOffers.java",
         "connector/handoff/application/CheckoutRelogins.java",

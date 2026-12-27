@@ -1,7 +1,7 @@
 package com.bifos.assistant.subscription.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.subscription.application.ProviderCredentialService;
+import com.bifos.assistant.subscription.application.service.ProviderCredentialService;
 import com.bifos.assistant.subscription.application.dto.AiSubscription;
 import com.bifos.assistant.subscription.presentation.AiSubscriptionDtos.SaveTokenRequest;
 import java.util.List;

@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.bankaccount.application.service;
 
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
+import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsChanged;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
 import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
 import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
@@ -12,7 +13,7 @@ import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
@@ -20,14 +21,18 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -38,7 +43,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용자가 저장한 계좌다(docs/features/memory/account-numbers/design.md 의 「저장」). 번호를 푸는 곳은 여기뿐이다.
+ * 사용자가 저장한 계좌다(docs/features/memory/account-numbers/design.md 의 「저장」). 저장한 번호를 푸는 곳은 여기뿐이다.
  *
  * <p>{@code browser_saved_login} 의 {@link SavedLoginKind#BANK_ACCOUNT} 줄이 사용자마다 하나이고, 계좌 목록의 암호문과 번호를 뺀 요약의 암호문을 함께
  * 바꾼다. 목록은 요약만 푼다. 번호를 풀기 전에 작업 기록을 남기고, 남기지 못하면 풀지 않는다. 줄은 늘 요청자의 번호로 찾아, 다른 사용자의 계좌는 없는 계좌와 같다.
@@ -50,9 +55,14 @@ public class BankAccounts {
 
     private static final String ACCOUNTS = "identity_sealed";
     private static final String SUMMARY = "history.summary";
+    private static final String DECLINED = "history.declined";
+    /** 저장하지 않기로 한 번호를 기억하는 수다. 넘으면 오래된 것부터 잊는다. */
+    private static final int MAX_DECLINED = 20;
     private static final int TRIES = 2;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<BankAccountView>> SUMMARY_TYPE = new TypeReference<>() {
+    };
+    private static final TypeReference<List<String>> DECLINED_TYPE = new TypeReference<>() {
     };
 
     private final BinaryCipher cipher;
@@ -60,6 +70,7 @@ public class BankAccounts {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final BankAccountWorkLogs workLogs;
+    private final ApplicationEventPublisher events;
 
 
     /** 요약 목록이다. 번호를 풀지 않으므로 작업 기록을 남기지 않는다. */
@@ -95,6 +106,110 @@ public class BankAccounts {
         } finally {
             input.wipe();
         }
+    }
+
+
+    /** 요약에서 계좌 하나를 찾는다. 번호를 풀지 않는다. 없으면 {@code SAVED_ACCOUNT_NOT_FOUND} 다. */
+    public BankAccountView get(Long userId, String id) {
+        return readable(userId).stream().filter(account -> account.id().equals(id)).findFirst().orElseThrow(BankAccounts::notFound);
+    }
+
+
+    /** 같은 번호로 저장한 계좌다. 뒤 네 자리가 같은 계좌가 있을 때만 번호를 풀어 견준다. 받은 번호는 그대로 둔다. */
+    public Optional<BankAccountView> findSaved(Long userId, Long executionId, byte[] number) {
+        String last4 = BankAccount.last4(number);
+        if (readable(userId).stream().noneMatch(account -> last4.equals(account.last4()))) {
+            return Optional.empty();
+        }
+        return guarded(userId, () -> {
+            Long workLog = workLogs.comparing(userId, executionId);
+            BankAccountEntries entries = null;
+            boolean done = false;
+            try {
+                Optional<BrowserSavedLogin> row = filled(userId);
+                entries = row.isPresent() ? open(row.get()) : new BankAccountEntries();
+                Optional<BankAccountView> found = entries.findNumber(number).map(BankAccountView::of);
+                done = true;
+                return found;
+            } finally {
+                finish(entries, workLog, done);
+            }
+        });
+    }
+
+
+    /** 뒤 네 자리가 같은 번호를 전에 저장하지 않기로 했는가. */
+    public boolean wasDeclined(Long userId, String last4) {
+        return row(userId).flatMap(row -> declinedOf(row, notesOf(row))).filter(tails -> tails.contains(last4)).isPresent();
+    }
+
+
+    /**
+     * 저장하지 않기로 한 번호의 뒤 네 자리만 적어 다시 묻지 않게 한다. 최근 것부터 {@value #MAX_DECLINED}개를 둔다.
+     *
+     * @throws ApiException 암호화를 쓸 수 없거나 다른 저장과 거듭 부딪쳤을 때
+     */
+    public void decline(Long userId, String last4) {
+        if (!cipher.enabled()) {
+            throw unavailable();
+        }
+        guarded(userId, () -> retrying(() -> transactions.execute(status -> {
+            BrowserSavedLogin row = row(userId).orElseGet(() -> newRow(userId, clock.instant()));
+            AccountNotes notes = notesOf(row);
+            List<String> tails = new ArrayList<>(declinedOf(row, notes).orElse(List.of()));
+            tails.remove(last4);
+            tails.add(last4);
+            String json = withDeclined(row, notes, tails.subList(Math.max(0, tails.size() - MAX_DECLINED), tails.size())).toJson();
+            if (row.hasValues()) {
+                row.storeAccounts(row.identitySealed(), row.contentKeyId(), json, row.savedAt());
+            } else {
+                row.clearAccounts(json);
+            }
+            return null;
+        })));
+    }
+
+
+    /**
+     * 카드를 띄우기 전에 그 이름표로 새 계좌를 더할 수 있는지 본다. 저장할 때 다시 본다.
+     *
+     * @throws ApiException 가득 찼거나, 별명이 겹치거나, 이름표에 번호가 있거나, 저장한 값을 읽지 못할 때
+     */
+    public void requireRoom(Long userId, BankAccountInput input) {
+        List<BankAccountView> saved = readable(userId);
+        if (saved.size() >= BankAccountEntries.MAX_ACCOUNTS) {
+            throw BankAccountEntries.full();
+        }
+        if (input.nickname() != null && saved.stream().anyMatch(account -> BankAccount.sameNickname(account.nickname(), input.nickname()))) {
+            throw BankAccountEntries.nicknameTaken();
+        }
+        AccountLabels.requireNoNumber(input.number(), input.holder(), input.bank(), input.nickname());
+    }
+
+
+    /**
+     * 카드에서 사람이 누른 번호 바꾸기다. 카드에 보인 계좌가 그대로일 때만 바꾸고 받은 번호를 지운다.
+     *
+     * @param shown 카드에 보인 계좌. 그 뒤 바뀌었거나 없어졌으면 {@code SAVED_ACCOUNT_NOT_FOUND} 이고 아무것도 바꾸지 않는다
+     */
+    public BankAccountView replaceNumber(Long userId, Long executionId, BankAccountView shown, byte[] number) {
+        try {
+            requireListed(userId, shown.id());
+            return change(userId, () -> workLogs.editingInChat(userId, executionId),
+                entries -> BankAccountView.of(AccountLabels.requireNoNumber(entries.change(findShown(entries, shown), null, null, null, null, number))));
+        } finally {
+            Arrays.fill(number, (byte)0);
+        }
+    }
+
+
+    /** 카드에서 사람이 누른 지우기다. {@link #replaceNumber} 처럼 카드에 보인 계좌가 그대로일 때만 지운다. */
+    public void deleteShown(Long userId, Long executionId, BankAccountView shown) {
+        requireListed(userId, shown.id());
+        change(userId, () -> workLogs.editingInChat(userId, executionId), entries -> {
+            entries.remove(findShown(entries, shown));
+            return null;
+        });
     }
 
 
@@ -139,10 +254,10 @@ public class BankAccounts {
     }
 
 
-    /** 모두 지운다. 값을 풀지 않으므로 풀 수 없는 값도 지운다. */
+    /** 모두 지운다. 값을 풀지 않으므로 풀 수 없는 값도 지운다. 저장하지 않기로 한 번호는 남긴다. */
     public void deleteAll(Long userId) {
         retrying(() -> transactions.execute(status -> {
-            filled(userId).ifPresent(row -> row.clearAccounts(AccountNotes.empty().toJson()));
+            filled(userId).ifPresent(row -> row.clearAccounts(notesOf(row).withSummary(null).toJson()));
             return null;
         }));
     }
@@ -182,7 +297,7 @@ public class BankAccounts {
         if (!cipher.enabled()) {
             throw unavailable();
         }
-        return guarded(userId, () -> retrying(() -> {
+        T changed = guarded(userId, () -> retrying(() -> {
             Long workLog = filled(userId).isPresent() ? opening.get() : null;
             boolean done = false;
             try {
@@ -193,6 +308,8 @@ public class BankAccounts {
                 finish(null, workLog, done);
             }
         }));
+        events.publishEvent(new BankAccountsChanged(userId));
+        return changed;
     }
 
 
@@ -205,20 +322,32 @@ public class BankAccounts {
             throw new OptimisticLockingFailureException("accounts were saved concurrently");
         }
         BankAccountEntries entries = replaced ? open(found.get()) : new BankAccountEntries();
+        // 뒤 네 자리만 견주면 끝자리가 같은 계좌가 이미 있을 때 새 번호를 놓친다
+        List<byte[]> before = entries.accounts().stream().map(account -> account.number().clone()).toList();
         try {
             T result = edit.apply(entries);
-            BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyAccounts(userId, AccountNotes.empty().toJson(), now)));
-            store(row, entries, now);
+            Set<String> added = entries.accounts().stream().filter(account -> before.stream().noneMatch(number -> Arrays.equals(number, account.number())))
+                .map(BankAccount::last4).collect(Collectors.toSet());
+            BrowserSavedLogin row = found.orElseGet(() -> newRow(userId, now));
+            store(row, entries, added, now);
             return result;
         } finally {
+            before.forEach(number -> Arrays.fill(number, (byte)0));
             entries.wipe();
         }
     }
 
 
-    private void store(BrowserSavedLogin row, BankAccountEntries entries, Instant now) {
+    private BrowserSavedLogin newRow(Long userId, Instant now) {
+        return repository.saveAndFlush(BrowserSavedLogin.emptyAccounts(userId, AccountNotes.empty().toJson(), now));
+    }
+
+
+    /** @param added 이번에 새로 저장한 번호의 뒤 네 자리. 저장하지 않기로 한 번호에서 뺀다 */
+    private void store(BrowserSavedLogin row, BankAccountEntries entries, Set<String> added, Instant now) {
+        AccountNotes notes = forgetDeclined(row, added);
         if (entries.isEmpty()) {
-            row.clearAccounts(AccountNotes.empty().toJson());
+            row.clearAccounts(notes.withSummary(null).toJson());
             return;
         }
         SealedText accounts = seal(row, ACCOUNTS, entries.json());
@@ -226,7 +355,35 @@ public class BankAccounts {
         if (!Objects.equals(accounts.keyId(), summary.keyId())) {
             throw new IllegalStateException("account columns were sealed with different data keys");
         }
-        row.storeAccounts(accounts.content(), accounts.keyId(), new AccountNotes(summary.content()).toJson(), now);
+        row.storeAccounts(accounts.content(), accounts.keyId(), notes.withSummary(summary.content()).toJson(), now);
+    }
+
+
+    private AccountNotes forgetDeclined(BrowserSavedLogin row, Set<String> added) {
+        AccountNotes notes = notesOf(row);
+        return added.isEmpty() ? notes : declinedOf(row, notes).filter(tails -> tails.stream().anyMatch(added::contains))
+            .map(tails -> withDeclined(row, notes, tails.stream().filter(tail -> !added.contains(tail)).toList()))
+            .orElse(notes);
+    }
+
+
+    private AccountNotes withDeclined(BrowserSavedLogin row, AccountNotes notes, List<String> tails) {
+        if (tails.isEmpty()) {
+            return notes.withDeclined(null, null);
+        }
+        SealedText sealed = seal(row, DECLINED, JSON.writeValueAsBytes(tails));
+        return notes.withDeclined(sealed.content(), sealed.keyId());
+    }
+
+
+    private static AccountNotes notesOf(BrowserSavedLogin row) {
+        return AccountNotes.parse(row.history()).orElseGet(AccountNotes::empty);
+    }
+
+
+    /** 저장하지 않기로 한 번호의 뒤 네 자리다. 오래된 것부터 준다. 없거나 풀지 못하면 빈 값이다. */
+    private Optional<List<String>> declinedOf(BrowserSavedLogin row, AccountNotes notes) {
+        return Optional.ofNullable(notes.declined()).flatMap(sealed -> opened(row, DECLINED, notes.declinedKeyId(), sealed, DECLINED_TYPE));
     }
 
 
@@ -270,26 +427,33 @@ public class BankAccounts {
     /** 번호 없는 요약만 푼다. 풀지 못하면 빈 값이다. */
     private Optional<List<BankAccountView>> summary(BrowserSavedLogin row) {
         return AccountNotes.parse(row.history()).map(AccountNotes::summary)
-            .flatMap(sealed -> cipher.openBytes(row.contentKeyId(), row.userId(), SavedLogins.aad(row, SUMMARY), sealed))
-            .flatMap(plain -> {
-                try {
-                    return Optional.of(JSON.readValue(plain, SUMMARY_TYPE));
-                } catch (JacksonException ex) {
-                    return Optional.empty();
-                }
-            });
+            .flatMap(sealed -> opened(row, SUMMARY, row.contentKeyId(), sealed, SUMMARY_TYPE));
+    }
+
+
+    private <T> Optional<T> opened(BrowserSavedLogin row, String column, Long keyId, String sealed, TypeReference<T> type) {
+        return cipher.openBytes(keyId, row.userId(), SavedLogins.aad(row, column), sealed).flatMap(plain -> {
+            try {
+                return Optional.of(JSON.readValue(plain, type));
+            } catch (JacksonException ex) {
+                return Optional.empty();
+            }
+        });
     }
 
 
     /** 없는 계좌면 번호를 풀거나 작업 기록을 남기기 전에 거절한다. */
     private void requireListed(Long userId, String id) {
+        get(userId, id);
+    }
+
+
+    private List<BankAccountView> readable(Long userId) {
         BankAccountsView listed = list(userId);
         if (!listed.readable()) {
             throw listed.available() ? unreadable() : unavailable();
         }
-        if (listed.accounts().stream().noneMatch(account -> account.id().equals(id))) {
-            throw notFound();
-        }
+        return listed.accounts();
     }
 
 
@@ -305,6 +469,15 @@ public class BankAccounts {
 
     private static BankAccount find(BankAccountEntries entries, String id) {
         return entries.find(id).orElseThrow(BankAccounts::notFound);
+    }
+
+
+    private static BankAccount findShown(BankAccountEntries entries, BankAccountView shown) {
+        BankAccount now = find(entries, shown.id());
+        if (!BankAccountView.of(now).equals(shown)) {
+            throw notFound();
+        }
+        return now;
     }
 
 
@@ -351,7 +524,7 @@ public class BankAccounts {
     }
 
 
-    private static ApiException unavailable() {
+    public static ApiException unavailable() {
         return new ApiException(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, "지금은 계좌를 암호화할 수 없어 저장하거나 열지 않았어요. 관리자에게 문의해 주세요.");
     }
 

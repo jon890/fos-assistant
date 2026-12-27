@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
@@ -84,6 +85,18 @@ public class DelegatedModelTiers {
         if (tiersOf(setting, category).get(tier.ordinal()).isEmpty()) {
             throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "the model tier picked for the delegated run is empty");
         }
+    }
+
+
+    /**
+     * 사람이 맡긴 스킬을 받을 때 그 일이 쓸 계정을 정한다. 대화가 고른 범주이고, 지금 바로 시작하면 돌 범주와 같다. 부르는 쪽이 하위 작업 줄에 적어 시작과 결과가 이 계정을 따르게 한다.
+     *
+     * @param agent 스킬을 맡을 에이전트. 그 범주를 쓸 수 없으면 공용이다
+     */
+    @Transactional(readOnly = true)
+    public AcceptedAccount accept(CurrentUser user, Long conversationId, Agent agent) {
+        Conversation conversation = conversations.findById(conversationId).orElse(null);
+        return new AcceptedAccount(runningCategory(user, settings.read(user.groupId()), conversation, agent, null));
     }
 
 

@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -55,6 +56,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -96,6 +99,7 @@ class McpBrowserPageReadTest {
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
+    private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
     private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
 
 
@@ -619,6 +623,8 @@ class McpBrowserPageReadTest {
         assertThat(message(tools.read(caller))).contains("화면을 넘겨 달라고 했으면 notice", "조회만 맡았으면").doesNotContain("browser_handoff");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
+        // 읽기 두 번과 누르기 앞의 읽기
+        verify(purchase, times(3)).guard(eq(caller), argThat(seen -> seen.read().paymentScreen()));
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due,dialog", ""));
         assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");
@@ -675,7 +681,7 @@ class McpBrowserPageReadTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("A1", "", "about:blank")));
 
         List<Map<String, Object>> results = List.of(tools.screenshot(caller),
-            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
+            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false, false, null, MONEY), tools.click(caller, "e1"));
 
         assertThat(results).allSatisfy(result -> {
             assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
@@ -1008,6 +1014,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("주소로 옮기는 중에 이동이 취소되면 접속하지 못했다고 하지 않고, 지금 화면을 먼저 읽으라고 하며, 같은 주소를 다시 열 수 있다")
+    void reportsCanceledNavigation() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        String url = "https://shop.example.com/";
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("navigation_canceled", "", PageDialogs.NONE))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
+
+        var canceled = tools.open(caller, url);
+        assertThat(text(canceled)).contains("navigation_canceled", "이동이 취소됐다", "전달되지 않았을 수 있다", "browser_page_read").doesNotContain("page_unreachable", "unavailable");
+        assertThat(canceled).as("지금 화면을 읽을 수 있어 실패로 답하지 않는다").containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).as("열지 못한 주소를 읽은 사이트로 남기지 않는다").isEmpty();
+        assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
+    }
+
+
+    @Test
     @DisplayName("앞 화면이 제출의 응답을 기다리면 읽기와 열기를 page_waiting 으로 알리고, 다시 제출하지 말라고 하며, 같은 주소를 다시 열 수 있다")
     void reportsWaitingPage() {
         when(startPolicy.canStart(execution)).thenReturn(true);
@@ -1166,7 +1190,8 @@ class McpBrowserPageReadTest {
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices());
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
+            new MoneyPressGate(null, purchase, null, RESOURCES, sites, null));
     }
 
 

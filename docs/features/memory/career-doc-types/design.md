@@ -581,7 +581,7 @@ PR1, PR2, PR3 의 문항은 그 PR 에서 로컬 스택으로 돌린다. 문서�
 - **PR4 만 배포됐을 때.** 평가 묶음만 새 칸을 읽는다.
 - **PR5 만 배포됐을 때.** 새로 만드는 문서가 지금 제목을 써 나머지 스킬이 계속 찾는다.
 - **#2371 과 겹치는 파일.** PR1, PR2, PR4 는 그 PR 이 머지된 main 에서 시작한다.
-  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWrites`
+  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWriteTool`
   - 품질 묶음: `EvalTaskKnowledgeSetup`, `EvalObservations`, `EvalActionChecks`, `ExpectItems`, `ExpectKeys`, `ExpectSource`
   - 문서: [기억 흐름](../memory/flow.md), [MCP 흐름](../../platform/mcp/flow.md), [저장 모델](../../../../backend/docs/data-schema.md), [품질 평가 설계](../../admin/agent-quality/design.md)
 - 플러그인을 바꾸는 PR3, PR5, PR6 은 [바뀐 점 조각](../../../../connectors/README.md#버전과-바뀐-점)을 더한다. PR3, PR5, PR6 모두 `minor` 다.

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.port;
 
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -12,6 +13,10 @@ public interface PaymentSubtaskInputs {
 
     /** 그 하위 작업의 진행 중인 결제 묶음 상태다. 묶음이 없으면 빈 값이다. */
     Optional<State> of(Long subtaskId);
+
+
+    /** 그 하위 작업에서 비서가 보냈고 결과가 아직 정해지지 않은 결제의 상태다. 사람이 직접 결제하는 주문서는 세지 않는다. */
+    SentPayment sentPayment(Long subtaskId);
 
 
     /** 제출한 결제의 결과 확인이나 사람이 마치거나 그만둔 주문서를 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */

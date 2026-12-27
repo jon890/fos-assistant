@@ -17,8 +17,9 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -113,7 +114,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private boolean viewed(ConnectorAction first) {
+    /** 사람이 그 결제 묶음의 열린 화면을 지금 보고 있는가. */
+    boolean viewed(ConnectorAction first) {
         return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
             .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null
                 && screens.getObject().viewing(row.userId(), row.publicId()));
@@ -280,7 +282,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다
                 // 내역에 애매한 주문이 있어 승인을 거뒀으면 "내역에 없다" 는 글로 새 카드를 열게 하지 않는다
-                String text = flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING && choices.maybeOrdered(subtaskId)
+                String text = inDoubt(flow, subtaskId)
                     ? OrderChecks.MAYBE_ORDERED_NEXT : instruction(flow, serviceTime.zone(), handedOver(first, flow));
                 if (text != null && (input == null || !delivered(subtaskId, first))) {
                     input = text;
@@ -289,6 +291,24 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
         }
         return roots.isEmpty() ? Optional.empty() : Optional.of(new State(roots, busy, input, delivered));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public SentPayment sentPayment(Long subtaskId) {
+        // 내역에 주문이 없다고 확인하고 다시 준비하거나 다시 고르는 결제는 결과가 정해진 것이다. 읽은 주문이 이번 주문인지 사람에게 묻는 중이면 아직 정해지지 않았다
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .filter(flow -> flow.kind() != PaymentKind.ORDER_SHEET && !flow.phase().ended())
+            .filter(flow -> !OrderChecks.SENT_BEFORE.contains(flow.phase()) || inDoubt(flow, subtaskId))
+            .map(flow -> flow.phase() == PaymentPhase.DEFERRED ? SentPayment.DEFERRED : SentPayment.CHECKING)
+            .max(Comparator.naturalOrder()).orElse(SentPayment.NONE);
+    }
+
+
+    /** 내역에 이번 주문인지 가릴 수 없는 줄이 있어 새 카드를 열기 전에 사람에게 묻는 중인가. 새 카드가 열리면 아니다. */
+    private boolean inDoubt(PaymentFlow flow, Long subtaskId) {
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING && choices.maybeOrdered(subtaskId);
     }
 
 
