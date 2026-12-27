@@ -115,7 +115,7 @@ public class BrowserHumanCharge {
 
     /** 사람이 카드에서 원격 화면을 열었다. 승인한 실행이 도는 동안은 시각을 남기지 않는다. 오래된 카드의 화면을 열었다고 그 실행이 끊기면 결과를 모르게 된다(browser-cowork 스펙 REQ6). */
     void screenOpened(BrowserSeat seat) {
-        if (!approvedOn(seat, browsers.findByUserIdOrderBySeatNoAsc(seat.userId()).size() <= 1)) {
+        if (!approvedOn(seat, browsers.findByUserIdOrderBySeatNoAsc(seat.userId()).size() <= 1 && !manySeats(seat.userId()))) {
             screenOpens.merge(seat, 1L, Long::sum);
             humanInput(seat);
         }
@@ -216,9 +216,16 @@ public class BrowserHumanCharge {
     }
 
 
+    /** 자리를 둘 이상 열었는가. 방금 연 자리는 아직 켜지 않아 브라우저의 줄이 없을 수 있다. */
+    private boolean manySeats(Long userId) {
+        BrowserTurns opened = turns.getIfAvailable();
+        return opened != null && opened.seatCount(userId) > 1;
+    }
+
+
     /** 켜진 자리마다 판정하고 합친다. 자리가 하나면 그 자리의 판정이다. */
     private HumanCharge chargeOf(Long userId, List<UserBrowser> owned, Map<BrowserSeat, Instant> inputs) {
-        if (owned.size() == 1) {
+        if (owned.size() == 1 && !manySeats(userId)) {
             UserBrowser browser = owned.getFirst();
             return browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser, inputs.get(browser.seat()), true);
         }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserSeatMap;
@@ -16,6 +17,7 @@ import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.function.Predicate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +61,7 @@ public class BrowserTurns implements BrowserSeatMap {
     private final LiveProperties<BrowserTurnProperties> properties;
     private final Clock clock;
     private final BrowserScreenLifecycle screens;
+    private final BrowserSeats allocator;
     private final Map<Long, BrowserSeatLines> lines = new ConcurrentHashMap<>();
 
 
@@ -69,13 +72,23 @@ public class BrowserTurns implements BrowserSeatMap {
      * @param parks 차례가 아니면 실행을 멈췄다가 차례가 오면 다시 실행하는 쪽(하위 작업)인가. 그렇다면 막혔다고 적는다
      */
     public BrowserTurnAnswer request(Long userId, String key, Long conversationId, boolean parks) {
+        BrowserTurnAnswer answer = requestOnce(userId, key, conversationId, parks);
+        // 새 자리는 가장 오래 기다린 일이 먼저 받는다. 이 일이 받지 못했으면 자리가 더 있는지 다시 본다
+        while (!answer.granted() && widen(userId)) {
+            answer = requestOnce(userId, key, conversationId, parks);
+        }
+        return answer;
+    }
+
+
+    private BrowserTurnAnswer requestOnce(Long userId, String key, Long conversationId, boolean parks) {
         Optional<HumanCharge> read = charge.known(userId);
         BrowserSeatLines seats = lines(userId);
         Optional<String> granted;
         BrowserTurnAnswer answer;
         BrowserTurnHolder received = null;
         synchronized (seats) {
-            BrowserTurnLine line = seats.place(key, conversationId, parks);
+            BrowserTurnLine line = seats.place(key, conversationId, parks, humanLines(userId, read));
             Optional<HumanCharge> human = seatCharge(line, BrowserTurnRefresh.current(read, charge.lastKnown(userId)));
             line.touch(key);
             line.remember(key, conversationId);
@@ -186,8 +199,9 @@ public class BrowserTurns implements BrowserSeatMap {
 
     /** 지금 청하면 설 줄의 자리를 다른 일이 쥐었는가. 그 열쇠가 쥐었거나 빈 자리가 있으면 거짓이다. 줄에 세우지 않는다. */
     public boolean heldByOther(Long userId, String key) {
+        Optional<HumanCharge> read = charge.known(userId);
         return lines(userId, false, seats -> {
-            BrowserTurnLine line = seats.place(key, null, false);
+            BrowserTurnLine line = seats.place(key, null, false, humanLines(userId, read));
             return line.holder != null && !line.holds(key);
         });
     }
@@ -353,6 +367,45 @@ public class BrowserTurns implements BrowserSeatMap {
     }
 
 
+    /** 그 사용자에게 연 자리의 수다. */
+    int seatCount(Long userId) {
+        return lines(userId, 1, BrowserSeatLines::count);
+    }
+
+
+    /** 자리마다 사람이 쥐었는지 답한다. 줄을 잠근 채 부른다. 읽지 못했으면 사람이 쥔 것으로 본다. */
+    Predicate<BrowserTurnLine> humanLines(Long userId, Optional<HumanCharge> read) {
+        Optional<HumanCharge> current = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
+        return line -> BrowserTurnRefresh.humanHolds(seatCharge(line, current));
+    }
+
+
+    /**
+     * 새 일이 기다리는데 빈 자리가 없으면 배정기에 물어 자리를 하나 더 열고 가장 오래 기다린 일에 준다. 배정기가 DB 를 읽으므로 줄을 잠그지 않고 묻는다. 둘이 함께 물어 같은
+     * 번호를 받아도 줄은 하나만 생긴다.
+     *
+     * @return 자리를 열었으면 참
+     */
+    private boolean widen(Long userId) {
+        Optional<HumanCharge> read = charge.known(userId);
+        Optional<Integer> next;
+        try {
+            next = lines(userId, Optional.<Set<Integer>>empty(), seats -> seats.crowded(humanLines(userId, read)))
+                .flatMap(opened -> allocator.next(userId, opened));
+        } catch (RuntimeException ex) {
+            log.warn("browser seat count failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return false;
+        }
+        next.ifPresent(seatNo -> {
+            open(userId, seatNo);
+            // 자리가 하나일 때 읽은 판정은 모든 자리의 것으로 읽힌다. 사람이 쥔 첫 자리 때문에 새 자리까지 막지 않게 다시 읽는다
+            charge.refresh(userId);
+            change(userId, seats -> seats.open(seatNo), line -> null);
+        });
+        return next.isPresent();
+    }
+
+
     /** 배정기가 그 사용자에게 준 자리의 줄을 연다. 첫 자리는 처음부터 열려 있다. */
     void open(Long userId, int seatNo) {
         BrowserSeatLines seats = lines(userId);
@@ -364,7 +417,8 @@ public class BrowserTurns implements BrowserSeatMap {
 
     /** 막힌 채 서버가 다시 떴거나 줄에서 빠진 브라우저 대기 하위 작업을 줄 끝에 다시 세운다. 이미 쥐었거나 섰으면 그대로다. 멈춘 순서로 부른다. */
     public void enqueueBlocked(Long userId, String key) {
-        change(userId, seats -> seats.place(key, null, true), line -> {
+        Optional<HumanCharge> read = charge.known(userId);
+        change(userId, seats -> seats.place(key, null, true, humanLines(userId, read)), line -> {
             line.touch(key);
             line.parking.add(key);
             line.blocked.add(key);
@@ -469,6 +523,9 @@ public class BrowserTurns implements BrowserSeatMap {
      */
     public void refresh(Long userId) {
         lines(userId, List.<BrowserTurnLine>of(), BrowserSeatLines::all).forEach(line -> refresh(userId, line));
+        while (widen(userId)) {
+            log.debug("browser seat opened userId={}", userId);
+        }
     }
 
 
@@ -596,7 +653,7 @@ public class BrowserTurns implements BrowserSeatMap {
         Optional<String> granted = Optional.empty();
         BrowserTurnAnswer answer;
         synchronized (seats) {
-            BrowserTurnLine line = seats.place(key, conversationId, false);
+            BrowserTurnLine line = seats.place(key, conversationId, false, humanLines(userId, read));
             Optional<HumanCharge> human = seatCharge(line, BrowserTurnRefresh.current(read, charge.lastKnown(userId)));
             line.touch(key);
             line.remember(key, conversationId);

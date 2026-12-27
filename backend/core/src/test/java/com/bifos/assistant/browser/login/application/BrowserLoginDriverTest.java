@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -389,7 +390,7 @@ class BrowserLoginDriverTest {
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);

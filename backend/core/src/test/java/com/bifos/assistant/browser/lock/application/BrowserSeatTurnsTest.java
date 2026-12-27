@@ -8,6 +8,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
+import com.bifos.assistant.browser.config.BrowserSeatProperties;
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
@@ -19,6 +23,11 @@ import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
+import java.util.function.Supplier;
+import java.util.function.Function;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.BrokenBarrierException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -43,12 +52,16 @@ import org.springframework.context.ApplicationEventPublisher;
 class BrowserSeatTurnsTest {
 
     private static final Long USER = 7L;
+    private static final int SERVER_MAX = 5;
     private final TestClock clock = new TestClock();
     private final BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
     private final BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
+    private final BrowserSeats allocator = mock(BrowserSeats.class);
+    /** 첫 자리만 연 줄을 그 배정기로 만든다. */
+    private Function<BrowserSeats, BrowserTurns> firstSeatOnly;
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
     private BrowserQueuedApprovals approvals;
@@ -65,10 +78,148 @@ class BrowserSeatTurnsTest {
         LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
             new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
                 Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
-        turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
+        firstSeatOnly = seatsBy -> new BrowserTurns(charge, holders, events, properties, clock, screens, seatsBy);
+        turns = firstSeatOnly.apply(allocator);
         seats = new BrowserTurnSeats(turns);
         approvals = new BrowserQueuedApprovals(turns, seats, null, properties, clock);
         turns.open(USER, 2);
+    }
+
+
+    @Test
+    @DisplayName("첫 자리를 다른 일이 쓰고 있으면 새 일에 둘째 자리를 열어 주고, 상한까지 열었으면 기다리게 한다")
+    void opensAnotherSeatWhenCrowded() {
+        turns = firstSeatOnly.apply(counting(2, new AtomicInteger()));
+
+        assertThat(ask("turn:1", 10L).granted()).isTrue();
+        assertThat(turns.seatCount(USER)).as("빈 자리가 있으면 더 열지 않는다").isEqualTo(1);
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(ask("turn:3", 30L).granted()).isFalse();
+
+        assertThat(seatOf("turn:1")).isEqualTo(1);
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+        assertThat(turns.seatCount(USER)).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("상한이 하나이면 지금처럼 둘째 일이 첫 자리의 차례를 기다린다")
+    void keepsOneSeatWhenTheLimitIsOne() {
+        turns = firstSeatOnly.apply(counting(1, new AtomicInteger()));
+
+        ask("turn:1", 10L);
+        assertThat(ask("turn:2", 20L).granted()).isFalse();
+        assertThat(turns.seatCount(USER)).isEqualTo(1);
+
+        finish("turn:1");
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
+    }
+
+
+    @Test
+    @DisplayName("서버 전체가 차서 기다리던 일은 자리가 나면 줄을 점검할 때 먼저 기다린 순서로 새 자리를 받는다")
+    void opensForTheOldestWaiterWhenRoomAppears() {
+        AtomicInteger running = new AtomicInteger(SERVER_MAX);
+        turns = firstSeatOnly.apply(counting(2, running));
+        ask("turn:1", 10L);
+        turns.request(USER, "subtask:2", null, true);
+        clock.advance(Duration.ofSeconds(1));
+        turns.request(USER, "subtask:3", null, true);
+        assertThat(turns.seatCount(USER)).isEqualTo(1);
+
+        running.set(1);
+        turns.refresh(USER);
+
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
+        assertThat(seatOf("subtask:2")).isEqualTo(2);
+        assertThat(turns.usable(USER, "subtask:3")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("차례를 쥔 일이 없어도 사람이 첫 브라우저의 화면을 쥐고 있으면 새 일은 둘째 자리를 받는다")
+    void opensAnotherSeatWhenOnlyAPersonHoldsTheFirst() {
+        turns = firstSeatOnly.apply(counting(2, new AtomicInteger()));
+        HumanCharge first = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:9", 90L)));
+        when(charge.known(USER)).thenReturn(Optional.of(first));
+        when(charge.read(USER)).thenReturn(first);
+        // 자리를 연 뒤 다시 읽으면 자리마다의 판정이 나온다
+        Mockito.doAnswer(call -> {
+            handTo("turn:9", 90L);
+            return null;
+        }).when(charge).refresh(USER);
+
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("한 사람의 일 여덟이 같은 때 청해도 상한만큼만 자리를 열고 그만큼만 차례를 받는다")
+    void concurrentRequestsNeverOpenPastTheLimit() throws Exception {
+        CyclicBarrier together = new CyclicBarrier(2);
+        // 둘이 같은 때 세고 둘 다 남았다고 보는 순간을 만든다
+        turns = firstSeatOnly.apply(counting(2, () -> {
+            meet(together);
+            return 1L;
+        }));
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger received = new AtomicInteger();
+        List<Thread> threads = IntStream.range(0, 8).mapToObj(index -> Thread.ofVirtual().start(() -> {
+            await(start);
+            if (ask("turn:" + index, 100L + index).granted()) {
+                received.incrementAndGet();
+            }
+        })).toList();
+
+        start.countDown();
+        for (Thread thread : threads) {
+            assertThat(thread.join(Duration.ofSeconds(20))).isTrue();
+        }
+
+        assertThat(turns.seatCount(USER)).isEqualTo(2);
+        assertThat(IntStream.range(0, 8).filter(index -> turns.usable(USER, "turn:" + index)).count()).isEqualTo(2);
+        assertThat(received.get()).isLessThanOrEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("어느 자리도 받지 않은 일의 카드는 첫 자리를 쓰는 것으로 본다")
+    void unknownWorkUsesTheFirstSeat() {
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+
+        assertThat(turns.usesSeat(USER, "turn:99", 1)).isTrue();
+        assertThat(turns.usesSeat(USER, "turn:99", 2)).isFalse();
+        assertThat(turns.seat(new BrowserKey(USER, "turn:99"))).isEqualTo(new BrowserSeat(USER, 1));
+    }
+
+
+    private static BrowserSeats counting(int perUser, AtomicInteger running) {
+        return counting(perUser, running::longValue);
+    }
+
+
+    /** 켜진 브라우저의 수를 정해 둔 실제 배정기다. */
+    private static BrowserSeats counting(int perUser, Supplier<Long> running) {
+        UserBrowserRepository browsers = mock(UserBrowserRepository.class);
+        when(browsers.countRunningOfFamily(any(), any())).thenAnswer(call -> running.get());
+        BrowserProperties server = mock(BrowserProperties.class);
+        when(server.maxRunning()).thenReturn(SERVER_MAX);
+        return new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(perUser)),
+            LiveProperties.fixed(BrowserProperties.class, server));
+    }
+
+
+    /** 다른 하나가 올 때까지 잠깐 기다린다. 혼자이면 그냥 지나간다. */
+    private static void meet(CyclicBarrier together) {
+        try {
+            together.await(200, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (BrokenBarrierException | TimeoutException ex) {
+            together.reset();
+        }
     }
 
 

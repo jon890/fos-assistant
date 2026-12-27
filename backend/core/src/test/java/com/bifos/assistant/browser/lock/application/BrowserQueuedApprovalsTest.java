@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -76,7 +77,7 @@ class BrowserQueuedApprovalsTest {
         when(holders.approvalOrigin(USER, ACTION)).thenAnswer(call -> Optional.ofNullable(origin));
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         Mockito.doAnswer(call -> granted.add(call.getArgument(0))).when(events).publishEvent(any(Object.class));
-        turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
+        turns = new BrowserTurns(charge, holders, events, properties, clock, screens, mock(BrowserSeats.class));
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
     }
 

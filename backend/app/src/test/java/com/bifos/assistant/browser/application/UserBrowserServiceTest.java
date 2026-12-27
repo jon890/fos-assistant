@@ -5,6 +5,10 @@ import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
+import java.util.stream.Stream;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.UUID;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -249,6 +253,39 @@ class UserBrowserServiceTest {
 
         assertThat(runtime.removed()).containsExactly("leftover");
         assertThat(runtime.containers()).containsOnlyKeys("other", "c1");
+    }
+
+
+    @Test
+    @DisplayName("두 사람이 같은 때 마지막 한 자리를 켜도 하나만 켜지고 다른 쪽은 자리가 찼다는 답을 받는다")
+    void lastRoomIsGivenOnce() throws Exception {
+        UserBrowserRepository counted = mock(UserBrowserRepository.class, delegatesTo(repository));
+        CountDownLatch bothCounting = new CountDownLatch(2);
+        // 세기와 켜기 시작의 저장을 잠금으로 묶지 않으면 둘이 여기서 만나 둘 다 자리가 남았다고 본다. 묶었으면 먼저 센 쪽이 혼자 기다리다 지나간다
+        doAnswer(call -> {
+            long running = repository.countRunningOfFamily(call.getArgument(0), call.getArgument(1));
+            bothCounting.countDown();
+            bothCounting.await(300, TimeUnit.MILLISECONDS);
+            return running;
+        }).when(counted).countRunningOfFamily(any(), any());
+        UserBrowserService service = service(true, 1, counted);
+        service.create(101L);
+        service.create(102L);
+
+        List<Future<Optional<ErrorCode>>> starts;
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            starts = Stream.of(101L, 102L).map(userId -> pool.submit(() -> {
+                try {
+                    service.start(userId);
+                    return Optional.<ErrorCode>empty();
+                } catch (ApiException ex) {
+                    return Optional.of(ex.code());
+                }
+            })).toList();
+        }
+
+        assertThat(starts).extracting(Future::get).containsExactlyInAnyOrder(Optional.empty(), Optional.of(ErrorCode.BROWSER_CAPACITY));
+        assertThat(runtime.containers()).hasSize(1);
     }
 
 

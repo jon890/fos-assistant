@@ -102,7 +102,13 @@ final class BrowserTurnLine {
 
     /** 새 일이 바로 받을 수 있는 자리인가. */
     boolean free() {
-        return holder == null && !passing && !cleanupPending && reserved.isEmpty() && approvals.isEmpty() && waiting.isEmpty();
+        return idle() && waiting.isEmpty();
+    }
+
+
+    /** 아무도 쥐거나 맡아 두지 않아 기다리는 일이 곧 받을 자리인가. 끝난 일의 창을 정리하는 중이어도 곧 빈다. */
+    boolean idle() {
+        return holder == null && !passing && !cleanupPending && reserved.isEmpty() && approvals.isEmpty();
     }
 
 

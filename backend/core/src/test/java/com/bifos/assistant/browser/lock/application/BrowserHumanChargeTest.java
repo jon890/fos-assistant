@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.application.port.BrowserApprovedRuns;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -54,7 +55,7 @@ class BrowserHumanChargeTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, mock(BrowserScreenLifecycle.class));
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
     }
 
 
@@ -243,6 +244,25 @@ class BrowserHumanChargeTest {
         assertThat(two.screenOpens(new BrowserSeat(USER, 2))).isEqualTo(1);
         assertThat(two.read(USER).seat(1).activeAt()).isNull();
         assertThat(two.read(USER).seat(2).activeAt()).isEqualTo(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("방금 연 둘째 자리는 아직 켜지 않아 브라우저의 줄이 없어도, 첫 자리를 쥔 사람 때문에 막히지 않는다")
+    void newlyOpenedSeatIsNotHeld() {
+        BrowserTurns lines = mock(BrowserTurns.class);
+        when(lines.usesSeat(USER, "turn:9", 1)).thenReturn(true);
+        when(lines.seatCount(USER)).thenReturn(2);
+        ObjectProvider<BrowserTurns> provider = noOtherSeats();
+        when(provider.getObject()).thenReturn(lines);
+        when(provider.getIfAvailable()).thenReturn(lines);
+        BrowserHumanCharge two = new BrowserHumanCharge(browsers, cards, userId -> false, mock(BrowserHumanStops.class), clock, provider);
+        store(true);
+
+        HumanCharge read = two.read(USER);
+
+        assertThat(read.seat(1).human()).isTrue();
+        assertThat(read.seat(2).human()).isFalse();
     }
 
 

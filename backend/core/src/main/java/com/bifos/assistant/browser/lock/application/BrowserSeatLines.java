@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
@@ -63,19 +64,34 @@ final class BrowserSeatLines {
     /**
      * 차례를 청하는 열쇠가 설 줄이다. 자기 자리가 있으면 그 줄이고, 같은 대화의 앞 답이 맡아 둔 자리가 있으면 그 줄이다. 새 일은 빈 자리를 먼저 받고, 없으면 사람이나 확인을
      * 기다리지 않는 줄에 선다. 어디에 서도 받는 순서는 같다({@link #bringOldest}).
+     *
+     * @param human 그 줄의 자리를 사람이 쥐었는가. 줄이 비어 있어도 사람이 쥔 자리는 빈 자리가 아니다
      */
-    BrowserTurnLine place(String key, Long conversationId, boolean parks) {
+    BrowserTurnLine place(String key, Long conversationId, boolean parks, Predicate<BrowserTurnLine> human) {
         return known(key)
             .or(() -> parks ? Optional.empty() : find(line -> line.keepsSeatOf(conversationId)))
-            .or(() -> find(BrowserTurnLine::free))
-            .or(() -> find(line -> line.reserved.isEmpty()))
+            .or(() -> find(line -> line.free() && !human.test(line)))
+            .or(() -> find(line -> line.reserved.isEmpty() && !human.test(line)))
             .orElseGet(() -> lines.get(FIRST_SEAT));
     }
 
 
     /** 승인한 실행이 설 줄이다. 그 승인을 낸 일의 자리에서만 실행한다. */
-    BrowserTurnLine placeApproval(String key, Optional<String> origin) {
-        return known(key).or(() -> origin.flatMap(this::known)).orElseGet(() -> place(key, null, false));
+    BrowserTurnLine placeApproval(String key, Optional<String> origin, Predicate<BrowserTurnLine> human) {
+        return known(key).or(() -> origin.flatMap(this::known)).orElseGet(() -> place(key, null, false, human));
+    }
+
+
+    /**
+     * 자리를 하나 더 열어야 하는가. 자리를 받은 적 없는 새 일이 기다리는데 바로 줄 빈 자리가 없을 때다.
+     *
+     * @return 그렇다면 이미 연 자리의 번호. 아니면 비어 있다
+     */
+    Optional<Set<Integer>> crowded(Predicate<BrowserTurnLine> human) {
+        boolean waiting = lines.values().stream().anyMatch(line -> line.newcomers().findAny().isPresent());
+        // 새 일이 서 있는 줄도 쥔 쪽이 없으면 곧 그 일이 받는다
+        boolean room = lines.values().stream().anyMatch(line -> line.idle() && !human.test(line));
+        return waiting && !room ? Optional.of(Set.copyOf(lines.keySet())) : Optional.empty();
     }
 
 
@@ -95,9 +111,15 @@ final class BrowserSeatLines {
     }
 
 
-    /** 그 일이 그 자리를 쓰는가. 자리가 하나면 모든 일이 그 자리를 쓴다. 어느 자리도 받지 않은 일이면 거짓이다. */
+    /** 그 일이 그 자리를 쓰는가. 어느 자리도 받지 않은 일이면 첫 자리로 본다. 그 일의 화면이 첫 자리의 브라우저로 열리기 때문이다. */
     boolean usesSeat(String key, int seatNo) {
-        return seatOf(key).filter(no -> no == seatNo).isPresent();
+        return of(key).seatNo == seatNo;
+    }
+
+
+    /** 연 자리의 수다. */
+    int count() {
+        return lines.size();
     }
 
 

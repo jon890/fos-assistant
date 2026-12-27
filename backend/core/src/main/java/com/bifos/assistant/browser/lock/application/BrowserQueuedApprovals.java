@@ -93,7 +93,7 @@ public class BrowserQueuedApprovals {
         }
         Optional<String> origin = turns.approvalOrigin(userId, key);
         boolean human = turns.humanNow(userId, origin.orElse(key));
-        BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin), line -> {
+        BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin, turns.humanLines(userId, Optional.empty())), line -> {
             origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
