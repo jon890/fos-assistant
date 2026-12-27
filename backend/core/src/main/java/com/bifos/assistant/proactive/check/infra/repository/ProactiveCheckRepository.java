@@ -147,8 +147,8 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
         Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 
-    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태로 끝난 마지막 것. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
-    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusAndTriggerInOrderByIdDesc(
+    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태로 끝난 마지막 것. 모델 없이 건너뛴 줄은 기억을 보지 않았으므로 뺀다. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
         Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 

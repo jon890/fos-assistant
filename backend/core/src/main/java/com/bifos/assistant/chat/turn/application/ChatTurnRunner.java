@@ -250,12 +250,12 @@ public class ChatTurnRunner {
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
-                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent);
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, quota);
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
                 // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
                 context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
-                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, proactive.check().delegateCodes());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, quota, proactive.check().delegateCodes());
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly,

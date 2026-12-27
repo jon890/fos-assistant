@@ -599,6 +599,20 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("실패, 하루 한도로 건너뜀, 같은 실패가 이어지면 실패를 다시 알리지 않는다")
+    void quotaSkipDoesNotResetRepeatedFailure() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        fire(task, 0, "블록이 없는 답");
+        quotas.changeLimit(user.id(), 0L);
+        assertThat(fire(task, 1, "블록이 없는 답").reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        quotas.changeLimit(user.id(), null);
+
+        assertThat(fire(task, 2, "블록이 없는 답").reason()).isEqualTo(TaskRunReason.FAILED);
+        assertThat(notificationCount(user)).isEqualTo(1);
+    }
+
+
+    @Test
     @DisplayName("확인이 도는 동안 사용자가 멈추면 상태만 남기고 새 소식도 알리지 않는다")
     void pausedWhileRunningStaysSilent() throws Exception {
         Task task = watch(TITLE, HOURLY);

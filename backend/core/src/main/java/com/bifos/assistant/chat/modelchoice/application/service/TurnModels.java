@@ -59,8 +59,15 @@ public class TurnModels {
     }
 
 
-    /** 이 turn 이 맡길 때 고를 수 있는 단계다. {@link #resolve} 와 같은 범주에서 찾는다. */
-    public OfferedTiers offered(CurrentUser user, Conversation conversation, Agent agent, TurnModelSource source) {
+    /**
+     * 이 turn 이 맡길 때 고를 수 있는 단계다. 이 turn 이 실제로 돌 범주에서 찾는다. 맡긴 일은 부모 실행의 범주를 따르기 때문이다.
+     *
+     * @param quota {@link #judgeQuota} 의 결과. 자기 구독으로 넘어갔으면 그 구독의 단계를 준다. 없으면 null 이다
+     */
+    public OfferedTiers offered(CurrentUser user, Conversation conversation, Agent agent, TurnModelSource source, SharedQuotaDecision quota) {
+        if (quota != null && quota.switched()) {
+            return delegatedTiers.offeredIn(user, conversation, new CategoryChoice(quota.model().category(), quota.model().tier()));
+        }
         if (source.accepted() != null) {
             return delegatedTiers.offeredIn(user, conversation,
                 new CategoryChoice(source.accepted().category(), tierOf(user, conversation, agent, source)));

@@ -122,9 +122,9 @@ class ProactiveCheckInput {
                 .append(memorySignal(previous));
         }
         // 사건 실행은 새 항목만 보므로 두 경계에서 뺀다(ADR-20261105 / event-watch).
-        // 앞 살펴보기는 시작할 때 입력을 만들었으므로 그 시작 시각부터 본다. 실패하거나 멈춘 살펴보기는 모델이 결과를 내지 못해 경계를 옮기지 않는다
+        // 앞 살펴보기는 시작할 때 입력을 만들었으므로 그 시작 시각부터 본다. 실패하거나 멈춘 살펴보기는 모델이 결과를 내지 못해 경계를 옮기지 않는다. 모델 없이 건너뛴 살펴보기도 같다
         Instant since = deps.checks()
-            .findFirstByUserIdAndAgentIdAndStatusAndTriggerInOrderByIdDesc(
+            .findFirstByUserIdAndAgentIdAndStatusAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
                 owner.id(), agentId, CheckStatus.SUCCEEDED, CheckTrigger.WAKE_TRIGGERS)
             .map(ProactiveCheck::startedAt)
             .orElse(null);
