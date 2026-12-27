@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.simpleauth.application.dto;
+package com.bifos.assistant.browser.simpleauth.application.service;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -11,13 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * 주소에서 퍼센트로 바뀐 글자를 풀어 읽은 글이다. 원래 글의 자리를 함께 갖고 있어, 푼 글에서 찾은 자리만 원래 글에서 바꿀 수 있다.
- *
- * @param text 푼 글
- * @param from 푼 글자마다 원래 글에서 시작하는 자리
- * @param to 푼 글자마다 원래 글에서 끝나는 자리
  */
-public record ReadableText(String text, int[] from, int[] to) {
-
+final class ReadableText {
 
     private static final Pattern ENCODED = Pattern.compile("(?:%[0-9A-Fa-f]{2})+");
     /** 돌아갈 주소를 담은 주소는 두 번 바뀐다. */
@@ -25,7 +20,22 @@ public record ReadableText(String text, int[] from, int[] to) {
     /** 오래된 국내 사이트는 완성형 글자로 바꾼다. */
     private static final List<Charset> CHARSETS = List.of(StandardCharsets.UTF_8, Charset.forName("MS949"));
 
-    public static ReadableText of(String raw) {
+    /** 푼 글이다. */
+    private final String text;
+    /** 푼 글자마다 원래 글에서 시작하는 자리다. */
+    private final int[] from;
+    /** 푼 글자마다 원래 글에서 끝나는 자리다. */
+    private final int[] to;
+
+
+    private ReadableText(String text, int[] from, int[] to) {
+        this.text = text;
+        this.from = from;
+        this.to = to;
+    }
+
+
+    static ReadableText of(String raw) {
         int[] from = new int[raw.length()];
         int[] to = new int[raw.length()];
         for (int i = 0; i < raw.length(); i++) {
@@ -33,10 +43,21 @@ public record ReadableText(String text, int[] from, int[] to) {
             to[i] = i + 1;
         }
         ReadableText text = new ReadableText(raw, from, to);
-        for (int i = 0; i < MAX_LAYERS && ENCODED.matcher(text.text()).find(); i++) {
+        for (int i = 0; i < MAX_LAYERS && ENCODED.matcher(text.text).find(); i++) {
             text = text.decoded();
         }
         return text;
+    }
+
+
+    String text() {
+        return text;
+    }
+
+
+    /** 푼 글의 자리를 원래 글의 시작과 끝으로 바꾼다. */
+    int[] original(int[] spot) {
+        return new int[] {from[spot[0]], to[spot[1] - 1]};
     }
 
 
