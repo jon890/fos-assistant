@@ -42,6 +42,9 @@ public final class ToolDetailPolicy {
     /** 밖에서 열 수 없는 호스트다. IP 주소와 내부 이름이다. */
     private static final Pattern INTERNAL_HOST = Pattern.compile("[\\d.]+|.*\\.(?:localhost|local|internal)");
 
+    /** 저장할 때 내용을 통째로 가려 남긴 자리 글이다. 덧붙임이 저장되지 않은 줄로 본다. */
+    private static final Pattern WITHHELD_WHOLE = Pattern.compile("\\[[^\\[\\]]*가림[^\\[\\]]*]");
+
 
     /** 이 사람에게 이 도구의 {@code detail} 을 실어도 되는가. 도구 이름이 없으면 싣지 않는다. */
     public static boolean visibleTo(CurrentUser viewer, String toolName, boolean completed) {
@@ -67,10 +70,10 @@ public final class ToolDetailPolicy {
      * 작업 과정 줄에 보여도 되는 덧붙임이다. 보는 사람의 역할과 상관없이 같다. 없으면 null 이다.
      *
      * <p>검색어와 사진 질문은 시작 사건의 것만 쓴다. 끝 사건의 {@code detail} 은 도구 결과일 수 있다. 페이지 읽기는 주소에서 사이트 이름만 꺼내고, 브라우저 도구와
-     * 작업 지식 읽기는 서버가 끝 사건에 적은 글을 쓴다. 모두 개인 식별 값 형식을 가린다.
+     * 작업 지식 읽기는 서버가 끝 사건에 적은 글을 쓴다. 모두 개인 식별 값 형식을 가린다. 저장할 때 통째로 가린 내용은 없는 것으로 본다.
      */
     public static String shown(String toolName, String detail, boolean completed) {
-        if (toolName == null || detail == null || detail.isBlank()) {
+        if (toolName == null || detail == null || detail.isBlank() || WITHHELD_WHOLE.matcher(detail.strip()).matches()) {
             return null;
         }
         if (PAGE_READ_TOOL.equals(toolName)) {

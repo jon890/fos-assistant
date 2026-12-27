@@ -91,6 +91,14 @@ class ToolDetailPolicyTest {
 
 
     @ParameterizedTest
+    @DisplayName("저장할 때 통째로 가린 검색어는 가린 자리 글도 보이지 않는다")
+    @ValueSource(strings = {"[가림]", "[도구 내용 가림: 12자]", "[긴 도구 내용 가림]", "[연결 도구 내용 가림]"})
+    void wholeWithheldQueryShowsNothing(String stored) {
+        assertThat(ToolDetailPolicy.shown("web_search", stored, false)).isNull();
+    }
+
+
+    @ParameterizedTest
     @DisplayName("명령과 파일 경로, 간편인증 판정, 다른 서버의 같은 이름 도구는 작업 과정 줄에 덧붙이지 않는다")
     @NullSource
     @ValueSource(
