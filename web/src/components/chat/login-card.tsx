@@ -454,7 +454,7 @@ function formText(
 ): FormText {
   const text = serverText(state, reenter);
   return cleared !== null && text?.tone !== "error"
-    ? { text: cleared, tone: "info" }
+    ? { text: cleared, tone: "info", announced: true }
     : text;
 }
 

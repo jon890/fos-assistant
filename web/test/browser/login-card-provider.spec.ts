@@ -802,6 +802,8 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
     await show(MOVED);
     await expect(kept).toHaveValue("");
     await expect(text).toHaveText(CLEARED_TEXT);
+    // 오류가 아니지만 화면 읽기 프로그램이 읽는다
+    await expect(text).toHaveRole("status");
     await expect(card.getByRole("alert")).toHaveCount(0);
     expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,

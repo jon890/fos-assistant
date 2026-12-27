@@ -27,8 +27,12 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
-export type FormText = { text: string; tone: "error" | "info" } | null;
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. `announced` 면 오류가 아니어도 화면 읽기 프로그램이 읽는다. */
+export type FormText = {
+  text: string;
+  tone: "error" | "info";
+  announced?: boolean;
+} | null;
 
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면 열기」 로 연다.
@@ -238,8 +242,10 @@ function FormNotice({ text }: { text: FormText }) {
   return (
     <p
       data-testid="login-card-text"
-      // 틀린 값은 바로 알리고, 안내는 고칠 때만 읽힌다
-      role={text.tone === "error" ? "alert" : undefined}
+      // 틀린 값은 바로 알리고, 넣던 값을 비운 까닭은 하던 말이 끝나면 읽힌다. 다른 안내는 고칠 때만 읽힌다
+      role={
+        text.tone === "error" ? "alert" : text.announced ? "status" : undefined
+      }
       className={
         text.tone === "error"
           ? "text-sm font-semibold break-words text-destructive"
