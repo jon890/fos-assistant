@@ -381,11 +381,13 @@ public class ConnectorRelay {
         if (answer.status() == 401) {
             closeQuietly(answer);
             ConnectionAccessToken renewed = oauth.accessToken(target.connectionId(), token.value());
+            if (!read) {
+                // 첫 호출이 실행됐을 수 있다. 토큰을 받지 못했어도 그대로 다시 부르라고 답하지 않는다.
+                return refused(target, id, renewed.failure() == null ? "unconfirmed"
+                    : "unconfirmed_" + tokenReason(renewed.failure()), request.sessionId());
+            }
             if (renewed.failure() != null) {
                 return tokenRefused(target, id, renewed.failure(), request.sessionId());
-            }
-            if (!read) {
-                return refused(target, id, "unconfirmed", request.sessionId());
             }
             answer = sendCall(target, request, RemoteMcpTransport.withBearer(headers, renewed.value()), body, id, relaySession);
         }
@@ -398,7 +400,12 @@ public class ConnectorRelay {
 
 
     private RelayAnswer tokenRefused(Target target, JsonNode id, ConnectorCallError failure, String session) {
-        return refused(target, id, failure == ConnectorCallError.CREDENTIAL_REJECTED ? "reconnect_required" : "unavailable", session);
+        return refused(target, id, tokenReason(failure), session);
+    }
+
+
+    private static String tokenReason(ConnectorCallError failure) {
+        return failure == ConnectorCallError.CREDENTIAL_REJECTED ? "reconnect_required" : "unavailable";
     }
 
 
@@ -503,7 +510,7 @@ public class ConnectorRelay {
         String head = switch (reason) {
             case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
-            case "unconfirmed" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
+            case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
             default -> "연결 값을 받지 못했다";
         };
         String next = switch (reason) {
@@ -512,6 +519,10 @@ public class ConnectorRelay {
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
             case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
             case "unconfirmed" -> "토큰은 새로 받았다. 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다";
+            case "unconfirmed_reconnect_required" -> "다시 부르지 않는다. 사용자에게 실행됐는지 모른다고 알리고, 연결 화면에서 이 연결을 다시 연결해 달라고 한다."
+                + " 연결한 뒤 결과가 바뀌었는지 먼저 읽어 본다";
+            case "unconfirmed_unavailable" -> "바로 다시 부르지 않는다. 잠시 뒤 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다."
+                + " 읽지 못하면 사용자에게 실행됐는지 모른다고 알린다";
             default -> "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
         };
         ObjectNode result = JSON.createObjectNode().put("isError", true);

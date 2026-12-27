@@ -20,8 +20,10 @@ import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -168,13 +170,20 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
      */
     private boolean sharedByManual(ConnectorConnection connection, ConnectorOAuthApp app) {
         String provider = connection.fields().auth().provider();
-        return connections.findByUserId(connection.userId()).stream()
+        List<ConnectorConnection> manuals = connections.findByUserId(connection.userId()).stream()
             .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
                 && !other.fields().auth().usesOAuth())
-            .anyMatch(other -> connectorManifests.find(other.connectorId()).map(ConnectorManifest::oauth)
-                .filter(declared -> provider.equals(declared.provider()) && declared.clientIdField() != null)
-                .filter(declared -> sameApp(other, declared.clientIdField(), app))
-                .isPresent());
+            .toList();
+        if (manuals.isEmpty()) {
+            return false;
+        }
+        // 해제 트랜잭션이 사용자 행을 잠근 채 부른다. 카탈로그는 연결 수와 상관없이 한 번만 읽는다.
+        Map<String, String> clientIdFields = connectorManifests.read().stream()
+            .filter(manifest -> manifest.oauth() != null && provider.equals(manifest.oauth().provider())
+                && manifest.oauth().clientIdField() != null)
+            .collect(Collectors.toMap(ConnectorManifest::id, manifest -> manifest.oauth().clientIdField(), (first, second) -> first));
+        return manuals.stream().anyMatch(other -> clientIdFields.containsKey(other.connectorId())
+            && sameApp(other, clientIdFields.get(other.connectorId()), app));
     }
 
 

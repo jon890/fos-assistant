@@ -260,6 +260,21 @@ class ConnectorRelayOAuthTest {
 
 
     @Test
+    @DisplayName("쓰기 도구가 401 을 받고 갱신도 실패하면, 다시 부르라고만 답하지 않고 실행됐는지 먼저 확인하라고 답한다")
+    void failedRenewalAfterAWriteStaysUnconfirmed() throws Exception {
+        when(oauth.refresh(any(), eq(REMOTE), any(), any())).thenReturn(granted(OLD))
+            .thenReturn(Grant.failed(Outcome.UNAVAILABLE)).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
+
+        String unavailable = errorText(call(owner, "create"));
+        String revoked = errorText(call(owner, "create"));
+
+        assertThat(unavailable).contains("(unconfirmed_unavailable)").contains("먼저 읽어 보고").doesNotContain("토큰은 새로 받았다");
+        assertThat(revoked).contains("(unconfirmed_reconnect_required)").contains("실행됐는지 모른다").contains("다시 연결해 달라고");
+        assertThat(seen).containsExactly("tools/call Bearer " + OLD, "tools/call Bearer " + OLD);
+    }
+
+
+    @Test
     @DisplayName("403 은 본문이 성공 모양이어도 거절로 답하고, 토큰을 새로 받거나 연결 상태를 바꾸지 않는다")
     void forbiddenKeepsTheTokenAndTheConnection() throws Exception {
         callStatus = 403;
