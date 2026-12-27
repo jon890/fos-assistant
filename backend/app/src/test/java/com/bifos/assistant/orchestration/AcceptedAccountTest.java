@@ -214,10 +214,10 @@ class AcceptedAccountTest extends SubtaskTestSupport {
         assertAnsweredOn(SKILL, true);
 
         account.removeSubscription();
-        long lines = messages.count();
         long rows = subtasks.count();
-        assertExhausted(() -> skills.delegate(dad, conversationId, WORKER, "/" + WORKER + " · " + SKILL + " 거절", TextSource.PERSON));
-        assertThat(messages.count()).isEqualTo(lines);
+        assertExhausted(() -> skills.delegate(dad, conversationId, WORKER, "/" + WORKER + " · " + SKILL + " [거절된 스킬]", TextSource.PERSON));
+        // 앞 스킬의 결과 답이 이때 저장될 수 있어 메시지 수로 보지 않는다
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).noneMatch(message -> message.content().contains("[거절된 스킬]"));
         assertThat(subtasks.count()).isEqualTo(rows);
     }
 
