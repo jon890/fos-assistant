@@ -47,6 +47,9 @@ export function buildPostingCandidatePool(
     },
     candidates,
     sourceDiagnostics: diagnostics.sourceDiagnostics,
+    ...(diagnostics.wantedListedIdentityHashes
+      ? { wantedListedIdentityHashes: diagnostics.wantedListedIdentityHashes }
+      : {}),
     filterSummary: { personalExcludedCount },
     errors: [...diagnostics.errors, ...validationErrors],
   });

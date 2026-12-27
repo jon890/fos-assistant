@@ -28,8 +28,6 @@ public enum MemorySaveStatus {
     WRONG_TOOL(false, "wrong_tool"),
     TARGET_NOT_FOUND(false, "target_not_found"),
     NOT_ALLOWED(false, "not_allowed"),
-    /** 종류를 붙일 수 없는 그룹 기억이다. */
-    KIND_NOT_ALLOWED(false, "kind_not_allowed"),
     INVALID_ARGUMENTS(false, "invalid_arguments"),
     KEY_EXISTS(false, "key_exists"),
     KEY_FORGOTTEN(false, "key_forgotten"),

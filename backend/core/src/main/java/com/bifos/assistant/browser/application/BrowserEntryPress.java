@@ -60,7 +60,7 @@ public class BrowserEntryPress {
      * 주소를 이것으로 다시 본다
      */
     public EntryPress press(BrowserKey browserKey, ScreenRead seen, ActTarget target, String site, List<OwnedSite> ownedSites, Predicate<String> inside) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             return EntryPress.TAKEN;
         }
         Optional<RunningBrowser> running = tabs.running(browserKey);
@@ -112,7 +112,7 @@ public class BrowserEntryPress {
                     boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(entered.stopped());
                     yield taken ? unsure ? EntryPress.TAKEN_AFTER : EntryPress.TAKEN : unsure ? EntryPress.UNSURE : EntryPress.NOT_PRESSED;
                 }
-                if (sent.taken() || owners.human(browserKey.userId())) {
+                if (sent.taken() || owners.human(browserKey)) {
                     yield EntryPress.TAKEN_AFTER;
                 }
                 boolean stayed = entered.cut() == 0 && entered.closed() == 0 && inside.test(entered.beforeUrl()) && inside.test(entered.afterUrl());
@@ -137,7 +137,7 @@ public class BrowserEntryPress {
                     background.start("browser-entry-stop", () -> stop(container, actId));
                 }
             })) {
-            if (taken.get() || owners.human(browserKey.userId())) {
+            if (taken.get() || owners.human(browserKey)) {
                 return new Sent(new BrowserScreenLink.Refused<>("page_changed", "", "", ""), true);
             }
             BrowserScreenLink.Reply<Entered> reply = service.entry(container,

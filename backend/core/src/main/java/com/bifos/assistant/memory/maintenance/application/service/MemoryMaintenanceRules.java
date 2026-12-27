@@ -74,7 +74,7 @@ final class MemoryMaintenanceRules {
                 continue;
             }
             String fingerprint = Sha256.hex(
-                memory.scope() + "\u0000" + owner(memory) + "\u0000" + memory.collection() + "\u0000" + memory.title() + "\u0000"
+                memory.scope() + "\u0000" + memory.ownerUserId() + "\u0000" + memory.collection() + "\u0000" + memory.title() + "\u0000"
                     + memory.content());
             byFingerprint.computeIfAbsent(fingerprint, key -> new ArrayList<>()).add(memory);
         }
@@ -94,8 +94,4 @@ final class MemoryMaintenanceRules {
         return proposals;
     }
 
-
-    private static Long owner(Memory memory) {
-        return memory.ownerUserId() != null ? memory.ownerUserId() : memory.groupId();
-    }
 }

@@ -311,11 +311,6 @@ class ChatServiceTest {
     }
 
 
-    private static CurrentUser asAdmin(CurrentUser user) {
-        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), UserRole.ADMIN);
-    }
-
-
     private CurrentUser member(String email, String profileName) {
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
         if (profileName != null) {
@@ -898,8 +893,8 @@ class ChatServiceTest {
         Memory always = memories.create(dad, MemoryScope.USER, "자전거 보관", "자전거는 지하 2층 보관대에 둔다", true);
         Memory fact = memories.create(dad, MemoryScope.USER, "아침 음료", "사실-표식-5208 아침에는 보리차를 마신다", false);
         MemorySummaryRows.summarizeAsContent(memoryTexts, jdbc, fact);
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인에만 오른다
-        Memory indexed = memories.create(asAdmin(dad), MemoryScope.GROUP, "화분 물 주기", "평문-표식-7391 화분은 열흘마다 물을 준다.", false);
+        // 예매와 딸린 기록을 묶은 문서는 요약 구역의 후보가 아니라 색인에만 오른다
+        Memory indexed = memories.createDocument(dad, "core", "linked-record-plant", "화분 물 주기", "평문-표식-7391 화분은 열흘마다 물을 준다.");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
 
         ChatTurn turn = chat.send(dad, null, "주말 계획", "dad");
@@ -930,8 +925,7 @@ class ChatServiceTest {
     @DisplayName("사용자 turn 은 질문과 관련된 기억 줄과 근거를 실행에 남기고 예약 작업 turn 은 남기지 않는다")
     void recordsSearchSourceOnlyForUserTurn() {
         CurrentUser dad = member("dad@example.com", "dad");
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인과 질문 관련 구역의 후보다
-        Memory tires = memories.create(asAdmin(dad), MemoryScope.GROUP, "자동차 관리", "타이어는 작년 11월에 네 짝을 모두 갈았다.", false);
+        Memory tires = memories.createDocument(dad, "core", "tires", "자동차 관리", "타이어는 작년 11월에 네 짝을 모두 갈았다.");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
 
         ChatTurn turn = chat.send(dad, null, "타이어 언제 갈았지", "dad");
@@ -952,7 +946,7 @@ class ChatServiceTest {
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(scheduled.executionId()))
             .extracting(ExecutionContextSource::source)
             .doesNotContain("MEMORY_SEARCH")
-            .contains("MEMORY_INDEX");
+            .contains("MEMORY_FACTS");
     }
 
 

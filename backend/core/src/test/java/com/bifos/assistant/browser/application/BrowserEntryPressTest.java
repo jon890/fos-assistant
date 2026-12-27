@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.EntryPress;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -188,7 +189,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
 
         assertThat(press()).isEqualTo(EntryPress.TAKEN);
 

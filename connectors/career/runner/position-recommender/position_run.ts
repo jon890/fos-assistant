@@ -28,6 +28,7 @@ import { createPositionStore } from "./position-store.ts";
 import { resolveCareerStoreRoot } from "../lib/career-store/database.ts";
 import { careerStoreFailureLine } from "../lib/career-store/errors.ts";
 import { formatSeoulIsoDate } from "../lib/date-format.ts";
+import { recheckStoredWanted } from "./wanted-recheck.ts";
 import {
   prepareCandidateContext,
   type CandidateContextInputs,
@@ -257,21 +258,29 @@ function parsePositionRunArgs(argv: string[]): {
   return { command: command as PositionRunCommand, runDirectory, inputs };
 }
 
+export async function collectPositionCandidates(
+  paths: RunDirectoryPaths,
+  collect = collectLivePostings,
+  recheck = recheckStoredWanted,
+): Promise<number> {
+  const code = await collect({
+    jsonOut: paths.postingCandidates,
+    source: "all",
+    targetRoleOnly: true,
+    wantedLimit: 120,
+    includeTossArticles: false,
+    maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
+  });
+  if (code === 0) await recheck({ poolPath: paths.postingCandidates });
+  return code;
+}
+
 /** 실제 수집과 작업 폴더 저장소를 쓰는 기본 동작이다. 테스트는 수집만 대역으로 바꿔 쓴다. */
 export const defaultOperations: PositionRunOperations = {
   async prepareCandidateContext(paths, inputs) {
     return prepareCandidateContext(paths, resolveCareerStoreRoot(), inputs);
   },
-  async collect(paths) {
-    return collectLivePostings({
-      jsonOut: paths.postingCandidates,
-      source: "all",
-      targetRoleOnly: true,
-      wantedLimit: 120,
-      includeTossArticles: false,
-      maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
-    });
-  },
+  collect: collectPositionCandidates,
   listAnalyzable(postings, candidateContextVersion) {
     return createPositionStore().listAnalyzableCandidateIds(
       postings,

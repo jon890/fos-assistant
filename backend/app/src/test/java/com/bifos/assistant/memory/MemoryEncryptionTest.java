@@ -144,38 +144,33 @@ class MemoryEncryptionTest {
 
 
     /** 직전 이미지가 남긴 것처럼 평문 줄을 넣는다. */
-    private Long insertRow(String scope, Long owner, Long group, String title, String content) {
+    private Long insertRow(String scope, Long owner, String title, String content) {
         jdbc.update(
             """
-                INSERT INTO memory (scope, owner_user_id, group_id, collection, entry_type, title, content,
+                INSERT INTO memory (scope, owner_user_id, collection, entry_type, title, content,
                     retrieval, always_inject, revision, status, created_at, updated_at)
-                VALUES (?, ?, ?, 'core', 'MEMORY', ?, ?, 'SEARCH', FALSE, 1, 'ACCEPTED',
+                VALUES (?, ?, 'core', 'MEMORY', ?, ?, 'SEARCH', FALSE, 1, 'ACCEPTED',
                     CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
                 """,
-            scope, owner, group, title, content);
+            scope, owner, title, content);
         return jdbc.queryForObject("SELECT MAX(id) FROM memory", Long.class);
     }
 
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("옛 key 설정 없이 뜬 서버에서 화면, 그룹, 문서, 제안으로 만든 기억은 제목과 본문이 모두 데이터 key 의 암호문이고 다시 읽으면 원래 글이다")
+    @DisplayName("옛 key 설정 없이 뜬 서버에서 화면, 문서, 제안으로 만든 기억은 제목과 본문이 모두 데이터 key 의 암호문이고 다시 읽으면 원래 글이다")
     void everyCreatePathStoresCiphertext() {
         assertThat(environment.getProperty("assistant.memory.encryption.keys")).isNull();
         assertThat(environment.getProperty("assistant.memory.encryption.active-key-id")).isNull();
         Memory normal = memories.create(ADMIN, MemoryScope.USER, TITLE, FIRST, false);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, TITLE, FIRST, "core", MemoryRetrieval.SEARCH);
         Memory document = memories.createDocument(ADMIN, "core", "doc-1", TITLE, FIRST);
         Memory proposed = memories.proposeUser(ADMIN, TITLE, FIRST, 1L);
 
-        for (Memory memory : List.of(normal, group, document, proposed)) {
+        for (Memory memory : List.of(normal, document, proposed)) {
             assertSealed(memoryRow(memory.id()), TITLE, FIRST);
             assertThat(reread(memory.id())).extracting(Memory::title, Memory::content).containsExactly(TITLE, FIRST);
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM user_data_key WHERE group_id = 1", Long.class))
-            .as("그룹 기억은 그룹 데이터 key 한 줄을 만든다")
-            .isEqualTo(1L);
-        assertThat(memoryRow(group.id()).get("DATA_KEY_ID")).isNotEqualTo(memoryRow(normal.id()).get("DATA_KEY_ID"));
     }
 
 
@@ -224,11 +219,7 @@ class MemoryEncryptionTest {
             "UPDATE memory SET title = ?, content = ? WHERE id = ?",
             swappedRow.get("CONTENT"), swappedRow.get("TITLE"), swapped.id());
         jdbc.update("UPDATE memory SET owner_user_id = 2 WHERE id = ?", moved.id());
-        Memory group = memories.create(
-            ADMIN, MemoryScope.GROUP, "그룹 제목", SECOND, "core", MemoryRetrieval.SEARCH);
-        jdbc.update("UPDATE memory SET group_id = 2 WHERE id = ?", group.id());
 
-        assertThat(repository.findById(group.id()).orElseThrow().readable()).as("다른 그룹으로 옮긴 그룹 기억").isFalse();
         for (Long id : List.of(target.id(), swapped.id(), moved.id())) {
             Memory read = reread(id);
             assertThat(read.readable()).isFalse();
@@ -267,7 +258,7 @@ class MemoryEncryptionTest {
         CurrentUser locked = new CurrentUser(4343L, "locked-merge@example.com", "locked", 43L, UserRole.ADMIN);
         jdbc.update(
             "INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (4343, 'missing-kek', 'v1.x.y', CURRENT_TIMESTAMP(6))");
-        Long plain = insertRow("USER", 4343L, null, "이사 준비", "다음 달 이사");
+        Long plain = insertRow("USER", 4343L, "이사 준비", "다음 달 이사");
         jdbc.update("UPDATE memory SET collection = 'knowledge', entry_type = 'DOCUMENT', document_key = 'moving' WHERE id = ?", plain);
 
         var result = knowledge.write(locked, new KnowledgeWriteRequest(
@@ -287,9 +278,9 @@ class MemoryEncryptionTest {
         jdbc.update(
             "INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (4242, 'missing-kek', 'v1.x.y', CURRENT_TIMESTAMP(6))");
         Long lockedKeyId = jdbc.queryForObject("SELECT id FROM user_data_key WHERE user_id = 4242", Long.class);
-        Long plain = insertRow("USER", 4242L, null, "옮기기 전 제목", "옮기기 전 본문");
+        Long plain = insertRow("USER", 4242L, "옮기기 전 제목", "옮기기 전 본문");
         jdbc.update("UPDATE memory SET collection = 'core' WHERE id = ?", plain);
-        Long sealed = insertRow("USER", 4242L, null, "v1.AAAAAAAAAAAAAAAA.AAAA", "v1.AAAAAAAAAAAAAAAA.AAAA");
+        Long sealed = insertRow("USER", 4242L, "v1.AAAAAAAAAAAAAAAA.AAAA", "v1.AAAAAAAAAAAAAAAA.AAAA");
         jdbc.update("UPDATE memory SET data_key_id = ? WHERE id = ?", lockedKeyId, sealed);
         long before = repository.count();
 
@@ -321,7 +312,7 @@ class MemoryEncryptionTest {
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @DisplayName("평문으로 남은 옛 줄도 목록에 본문이 보이고 고치면 줄과 revision 이 암호문이 되며 받은 collection 의 에이전트에 실린다")
     void plainRowsStayReadableAndSealOnRevision() {
-        Long former = insertRow("USER", ADMIN.id(), null, "옛 제목", FIRST);
+        Long former = insertRow("USER", ADMIN.id(), "옛 제목", FIRST);
 
         assertThat(listOf(ADMIN)).singleElement().satisfies(view -> {
             assertThat(view.title()).isEqualTo("옛 제목");
@@ -368,22 +359,17 @@ class MemoryEncryptionTest {
 
 
     @Test
-    @DisplayName("그룹 기억과 작업 지식 문서는 빈 글 밖의 요약을 받지 않고, 사람이 쓴 개인 문서는 요약을 받는다")
+    @DisplayName("작업 지식 문서는 빈 글 밖의 요약을 받지 않고, 사람이 쓴 개인 문서는 요약을 받는다")
     void onlyUserMemoryHasSummary() {
-        Memory group = Memory.accepted(
-            MemoryScope.GROUP, null, 1L, TITLE, FIRST, MemoryPlacement.core(MemoryRetrieval.SEARCH), 1L,
-            Instant.parse("2026-11-20T00:00:00Z"));
         Memory document = Memory.document(1L, "task-knowledge", "doc", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
         Memory personal = Memory.document(1L, "health", "ankle", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
         personal.revise(personal.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now());
         assertThat(personal.summary()).isEqualTo(SUMMARY);
 
-        assertThatThrownBy(() -> group.revise(group.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
-            .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> document.revise(document.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);
-        group.revise(group.title(), SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
-        assertThat(group.summary()).isEmpty();
+        document.revise(document.title(), SECOND, "", null, MemoryRetrieval.SEARCH, null, Instant.now());
+        assertThat(document.summary()).isEmpty();
     }
 
 

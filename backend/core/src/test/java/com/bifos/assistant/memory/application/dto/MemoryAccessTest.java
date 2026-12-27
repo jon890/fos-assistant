@@ -34,7 +34,7 @@ class MemoryAccessTest {
         assertThat(unattended.allowsKey(null)).isTrue();
         assertThat(unattended.allows("core")).isTrue();
         assertThat(unattended.allows("health")).isFalse();
-        assertThat(unattended.personalOnly()).isFalse();
+        assertThat(unattended.organizing()).isFalse();
     }
 
 
