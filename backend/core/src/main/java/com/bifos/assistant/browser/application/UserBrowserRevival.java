@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
@@ -88,9 +89,9 @@ public class UserBrowserRevival {
      *
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 새로 켠 브라우저가 맞지 않으면 {@code BROWSER_START_FAILED}
      */
-    public ReachableBrowser ensureUsable(Long userId, BrowserUse use) {
-        boolean afterFailure = use == BrowserUse.AUTOMATION && failedByService(userId);
-        ReachableBrowser browser = match(userId, use, browsers.ensureRunning(userId)).browser();
+    public ReachableBrowser ensureUsable(BrowserKey browserKey, BrowserUse use) {
+        boolean afterFailure = use == BrowserUse.AUTOMATION && failedByService(browserKey);
+        ReachableBrowser browser = match(browserKey, use, browsers.ensureRunning(browserKey)).browser();
         return afterFailure ? new ReachableBrowser(browser.endpoint(), true) : browser;
     }
 
@@ -101,14 +102,14 @@ public class UserBrowserRevival {
      *
      * @throws ApiException {@link UserBrowserService#ensureRunning} 의 오류. 다시 켜지 못하면 그 오류를 원인 종류와 함께 로그에 남기고 던진다
      */
-    public ReachableBrowser ensureReachable(Long userId) {
-        boolean afterFailure = failedByService(userId);
+    public ReachableBrowser ensureReachable(BrowserKey browserKey) {
+        boolean afterFailure = failedByService(browserKey);
         BrowserEndpoint started = null;
         ApiException startFailure = null;
         ReachableBrowser unreachable = null;
         try {
-            started = browsers.ensureRunning(userId);
-            Matched matched = match(userId, BrowserUse.AUTOMATION, started);
+            started = browsers.ensureRunning(browserKey);
+            Matched matched = match(browserKey, BrowserUse.AUTOMATION, started);
             if (matched.state() != ServiceState.CHROMIUM_DOWN && matched.state() != ServiceState.UNREACHABLE) {
                 return afterFailure ? new ReachableBrowser(matched.browser().endpoint(), true) : matched.browser();
             }
@@ -121,7 +122,7 @@ public class UserBrowserRevival {
             startFailure = ex;
         }
         // 서비스가 거듭 죽어 끝난 컨테이너는 사람 잠금과 로그인 잠금을 보기 전에 줄을 FAILED 로 두고 다시 켠다
-        Optional<ReachableBrowser> again = restartAfterServiceFailure(userId);
+        Optional<ReachableBrowser> again = restartAfterServiceFailure(browserKey);
         if (again.isPresent()) {
             return again.get();
         }
@@ -129,9 +130,9 @@ public class UserBrowserRevival {
             // 닿지 못함만으로는 끄지 않고 지금 브라우저를 그대로 돌려준다
             return unreachable;
         }
-        Optional<UserBrowser> seen = revivable(userId);
+        Optional<UserBrowser> seen = revivable(browserKey);
         if (seen.isEmpty()) {
-            log.info("user browser revival skipped userId={} reason={}", userId, skipReason(userId));
+            log.info("user browser revival skipped userId={} reason={}", browserKey.userId(), skipReason(browserKey));
             if (startFailure != null) {
                 throw startFailure;
             }
@@ -143,7 +144,7 @@ public class UserBrowserRevival {
         if (located && service.state(silent, BrowserUse.AUTOMATION, false) != ServiceState.CHROMIUM_DOWN) {
             return new ReachableBrowser(new BrowserEndpoint(seen.get().id(), silent), false);
         }
-        return revive(seen.get(), located ? CDP_UNREACHABLE : NO_CDP_ADDRESS);
+        return revive(browserKey, seen.get(), located ? CDP_UNREACHABLE : NO_CDP_ADDRESS);
     }
 
 
@@ -190,15 +191,15 @@ public class UserBrowserRevival {
      *
      * @throws BrowserStrainedException 상한에 걸렸다. 켜지 않는다
      */
-    private boolean failedByService(Long userId) {
-        boolean failed = repository.findByUserId(userId)
+    private boolean failedByService(BrowserKey browserKey) {
+        boolean failed = repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.FAILED)
             .filter(browser -> BrowserFailureCode.SERVICE_FAILED.equals(browser.lastError()))
             .isPresent();
         if (failed) {
-            Optional<BrowserStrain.Refusal> refusal = strain.limitRefusal(userId, clock.instant());
+            Optional<BrowserStrain.Refusal> refusal = strain.limitRefusal(browserKey.userId(), clock.instant());
             if (refusal.isPresent()) {
-                log.warn("user browser restart after service failure refused userId={} reason={}", userId,
+                log.warn("user browser restart after service failure refused userId={} reason={}", browserKey.userId(),
                     refusal.get().name().toLowerCase(Locale.ROOT));
                 throw new BrowserStrainedException(refusal.get());
             }
@@ -208,18 +209,18 @@ public class UserBrowserRevival {
 
 
     /** 켜짐으로 적힌 줄의 컨테이너가 서비스가 거듭 죽어 끝났으면 줄을 고치고 다시 켠다. 그런 컨테이너가 아니면 비어 있다. */
-    private Optional<ReachableBrowser> restartAfterServiceFailure(Long userId) {
+    private Optional<ReachableBrowser> restartAfterServiceFailure(BrowserKey browserKey) {
         try {
-            repository.findByUserId(userId).ifPresent(this::serviceFailed);
+            repository.find(browserKey).ifPresent(this::serviceFailed);
         } catch (RuntimeException ex) {
-            log.warn("user browser exit code unreadable userId={} error={}", userId, ex.getClass().getSimpleName());
+            log.warn("user browser exit code unreadable userId={} error={}", browserKey.userId(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
         // 저장이 겹쳤으면 다른 쪽이 고친 줄을 여기서 다시 읽는다
-        if (!failedByService(userId)) {
+        if (!failedByService(browserKey)) {
             return Optional.empty();
         }
-        return Optional.of(new ReachableBrowser(browsers.ensureRunning(userId), true));
+        return Optional.of(new ReachableBrowser(browsers.ensureRunning(browserKey), true));
     }
 
 
@@ -229,14 +230,14 @@ public class UserBrowserRevival {
      *
      * @return 쓸 브라우저와 준비 확인의 답. 서비스에 묻지 않았으면 답이 없다
      */
-    private Matched match(Long userId, BrowserUse use, BrowserEndpoint started) {
+    private Matched match(BrowserKey browserKey, BrowserUse use, BrowserEndpoint started) {
         ReachableBrowser asIs = new ReachableBrowser(started, false);
         if (!service.uses(use)) {
             return new Matched(asIs, null);
         }
         Optional<UserBrowser> row = runningAt(started);
         if (row.isEmpty()) {
-            return afterConcurrentRestart(userId);
+            return afterConcurrentRestart(browserKey);
         }
         UserBrowser browser = row.get();
         String mismatch;
@@ -256,7 +257,7 @@ public class UserBrowserRevival {
         }
         if (mismatch == null) {
             // 준비 응답을 기다리는 동안에도 다른 호출이 컨테이너를 교체할 수 있다.
-            return runningAt(started).isPresent() ? new Matched(asIs, state) : afterConcurrentRestart(userId);
+            return runningAt(started).isPresent() ? new Matched(asIs, state) : afterConcurrentRestart(browserKey);
         }
         log.info("user browser version mismatch id={} kind={}", browser.id(), mismatch);
         String deferral = deferReason(browser, use);
@@ -265,7 +266,7 @@ public class UserBrowserRevival {
             requireDeferrable(use);
             return new Matched(asIs, null);
         }
-        return new Matched(restartForVersion(browser, use, started), null);
+        return new Matched(restartForVersion(browserKey, browser, use, started), null);
     }
 
 
@@ -275,9 +276,9 @@ public class UserBrowserRevival {
     }
 
 
-    private Matched afterConcurrentRestart(Long userId) {
+    private Matched afterConcurrentRestart(BrowserKey browserKey) {
         // 다른 호출이 아직 끄거나 켜는 중이면 기존 시작 절차에서 기다린다.
-        return new Matched(new ReachableBrowser(browsers.awaitEndpoint(userId), true), null);
+        return new Matched(new ReachableBrowser(browsers.awaitEndpoint(browserKey), true), null);
     }
 
 
@@ -311,12 +312,11 @@ public class UserBrowserRevival {
      * 버전이 맞지 않는 브라우저를 끄고 다시 켠다. 되살리기의 끄기와 같은 순서다. 사용자 잠금 안에서 줄을 다시 읽어 같은 컨테이너일 때만 끄므로
      * 호출이 겹쳐도 새 컨테이너는 하나다. 미룰 까닭도 그 잠금 안에서 한 번 더 본다. 되살리기 상한은 보지 않고 되살리기로 적지도 않는다.
      */
-    private ReachableBrowser restartForVersion(UserBrowser stale, BrowserUse use, BrowserEndpoint started) {
-        Long userId = stale.userId();
+    private ReachableBrowser restartForVersion(BrowserKey browserKey, UserBrowser stale, BrowserUse use, BrowserEndpoint started) {
         for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
             try {
-                boolean kept = loginHold.exclusive(userId, () -> {
-                    Optional<UserBrowser> current = repository.findByUserId(userId)
+                boolean kept = loginHold.exclusive(browserKey, () -> {
+                    Optional<UserBrowser> current = repository.find(browserKey)
                         .filter(browser -> browser.status() == UserBrowserStatus.RUNNING)
                         .filter(browser -> Objects.equals(browser.browserRef(), stale.browserRef()));
                     if (current.isEmpty()) {
@@ -343,7 +343,7 @@ public class UserBrowserRevival {
             }
         }
         try {
-            BrowserEndpoint endpoint = browsers.ensureRunning(userId);
+            BrowserEndpoint endpoint = browsers.ensureRunning(browserKey);
             BrowserRef restarted = repository.findById(endpoint.browserId()).map(UserBrowser::browserRef).orElse(null);
             if (Objects.equals(restarted, stale.browserRef())) {
                 throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser could not be stopped for restart");
@@ -362,15 +362,15 @@ public class UserBrowserRevival {
      *
      * @return 탭 렌더러 종료가 연달아 났으면 참이다. 도구는 새 탭으로 되풀이하지 말고 멈추라고 안내한다
      */
-    public boolean cdpFailed(Long userId, Throwable error) {
+    public boolean cdpFailed(BrowserKey browserKey, Throwable error) {
         Optional<ScreenFailure.Kind> kind = ScreenFailure.kindOf(error);
         if (kind.isEmpty()) {
             return false;
         }
         return switch (kind.get()) {
-            case CRASHED -> strain.crashed(userId, clock.instant());
+            case CRASHED -> strain.crashed(browserKey.userId(), clock.instant());
             case CLOSED, CONNECT -> {
-                strain.dropped(userId, clock.instant());
+                strain.dropped(browserKey.userId(), clock.instant());
                 yield false;
             }
             default -> false;
@@ -379,8 +379,8 @@ public class UserBrowserRevival {
 
 
     /** 되살리지 않은 까닭의 종류다. 줄을 다시 읽으므로 {@link #revivable} 과 시각이 조금 다를 수 있다. */
-    private String skipReason(Long userId) {
-        Optional<UserBrowser> row = repository.findByUserId(userId);
+    private String skipReason(BrowserKey browserKey) {
+        Optional<UserBrowser> row = repository.find(browserKey);
         if (row.isEmpty()) {
             return "no_browser";
         }
@@ -390,26 +390,26 @@ public class UserBrowserRevival {
         if (row.get().browserRef() == null) {
             return "no_container";
         }
-        if (charge.cached(userId).human()) {
+        if (charge.cached(browserKey.userId()).human()) {
             return "human_held";
         }
-        return loginHold.held(userId) ? "login_filling" : "changed";
+        return loginHold.held(browserKey) ? "login_filling" : "changed";
     }
 
 
     /** 켜져 있고 컨테이너가 있으며, 사람이 쥐지 않았고 로그인 칸을 채우는 중이 아닌 줄이다. */
-    private Optional<UserBrowser> revivable(Long userId) {
-        return repository.findByUserId(userId)
+    private Optional<UserBrowser> revivable(BrowserKey browserKey) {
+        return repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
-            .filter(browser -> !charge.cached(userId).human() && !loginHold.held(userId));
+            .filter(browser -> !charge.cached(browserKey.userId()).human() && !loginHold.held(browserKey));
     }
 
 
-    private ReachableBrowser revive(UserBrowser dead, String cause) {
+    private ReachableBrowser revive(BrowserKey browserKey, UserBrowser dead, String cause) {
         log.warn("user browser unreachable, restarting id={} cause={}", dead.id(), cause);
         try {
-            stopIfStill(dead, cause);
-            BrowserEndpoint endpoint = browsers.ensureRunning(dead.userId());
+            stopIfStill(browserKey, dead, cause);
+            BrowserEndpoint endpoint = browsers.ensureRunning(browserKey);
             BrowserRef restarted = repository.findById(endpoint.browserId()).map(UserBrowser::browserRef).orElse(null);
             if (Objects.equals(restarted, dead.browserRef())) {
                 throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser could not be stopped for restart");
@@ -435,11 +435,11 @@ public class UserBrowserRevival {
      *
      * @throws BrowserStrainedException 자원 부족 신호가 쌓여 되살리기를 멈춘 동안이다. 끄지 않는다
      */
-    private void stopIfStill(UserBrowser dead, String cause) {
+    private void stopIfStill(BrowserKey browserKey, UserBrowser dead, String cause) {
         for (int attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
             try {
-                loginHold.exclusive(dead.userId(), () -> {
-                    revivable(dead.userId())
+                loginHold.exclusive(browserKey, () -> {
+                    revivable(browserKey)
                         .filter(browser -> Objects.equals(browser.id(), dead.id()))
                         .filter(browser -> Objects.equals(browser.browserRef(), dead.browserRef()))
                         .ifPresent(browser -> {

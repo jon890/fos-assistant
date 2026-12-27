@@ -96,7 +96,7 @@ public class BrowserDialogAnswers {
         DialogAnswer answer = new DialogAnswer(UUID.randomUUID().toString(), tabId, dialog.number(), accept, text);
         DialogAnswerStatus status = status(send(browserKey, browser, dialog.tabId(), answer, rules.get()));
         settle(line, status);
-        browsers.touch(browserKey.userId());
+        browsers.touch(browserKey);
         boolean sent = status == DialogAnswerStatus.ANSWERED || status == DialogAnswerStatus.UNKNOWN;
         return new DialogAnswered(status, sent ? dialog : null, accept, BrowserScreenLink.PageDialogs.NONE);
     }

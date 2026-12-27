@@ -14,7 +14,6 @@ import com.bifos.assistant.user.application.GroupSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -112,7 +111,7 @@ class BrowserTabControlTest {
         ownerCdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         ownerCdp.pages.add(new BrowserWindow("A2", "뉴스", "https://news.example.com/"));
         otherCdp.pages.add(new BrowserWindow("B1", "남의 은행", "https://bank.example.com/"));
-        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
+        when(revival.ensureUsable(BrowserKeys.browser(OWNER), BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
         agentTabs = new BrowserAgentTabs();
         control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
             keptTabs(), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(screens), revival,
@@ -192,7 +191,7 @@ class BrowserTabControlTest {
 
         assertThat(control.list(browser(OWNER)).running()).isFalse();
         assertThat(control.list(browser(OWNER)).tabs()).isEmpty();
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        verify(revival, never()).ensureUsable(any(), any());
         assertThat(called).isEmpty();
     }
 
@@ -207,8 +206,8 @@ class BrowserTabControlTest {
         when(holds.human(browser(OWNER))).thenReturn(true, false);
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        verify(revival, never()).ensureUsable(anyLong(), any());
-        when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "서비스 준비 실패"));
+        verify(revival, never()).ensureUsable(any(), any());
+        when(revival.ensureUsable(BrowserKeys.browser(OWNER), BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "서비스 준비 실패"));
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(ownerCdp.attached).isEmpty();
@@ -241,7 +240,7 @@ class BrowserTabControlTest {
             "https://exa mple.com/", "")) {
             assertThatThrownBy(() -> BrowserTabControl.requireWebAddress(url)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        verify(revival, never()).ensureUsable(any(), any());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
         BrowserTabControl.requireWebAddress("https://www.example.com./path");
         BrowserTabControl.requireWebAddress("https://example.com/?filter=a|b&q={x}");
@@ -284,7 +283,7 @@ class BrowserTabControlTest {
         assertThat(read.read().elements()).hasSize(2);
         assertThat(screens.calls).as("탭 목록을 따로 묻지 않는다").containsExactly("screen.read");
         assertThat(ownerCdp.attached).as("Control Plane 이 CDP 로 붙지 않는다").isEmpty();
-        verify(browsers).touch(OWNER);
+        verify(browsers).touch(BrowserKeys.browser(OWNER));
     }
 
 
@@ -368,7 +367,7 @@ class BrowserTabControlTest {
         assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(screens.calls).containsExactly("screen.read");
-        verify(browsers, never()).touch(OWNER);
+        verify(browsers, never()).touch(BrowserKeys.browser(OWNER));
     }
 
 
