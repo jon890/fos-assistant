@@ -220,7 +220,7 @@ class McpMediaObservationToolTest {
     @Test
     @DisplayName("도구 이름 순서와 중첩 schema는 기존 도구를 보존한다")
     void exposesSchemasWithoutRemovingOrDuplicatingExistingTools() throws Exception {
-        var list = json.readTree(send("/mcp", token, "{\"id\":1,\"method\":\"tools/list\"}", false)
+        var list = json.readTree(send("/mcp", token, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", false)
             .body())
             .path("result")
             .path("tools");
@@ -324,7 +324,7 @@ class McpMediaObservationToolTest {
             for (String method : List.of("tools/call", "initialize", "tools/list")) {
                 for (String tool : List.of(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), "memory_remember", "agent_list")) {
                     for (String end : List.of("", " invalid}")) {
-                        String body = "{\"id\":37,\"method\":\"" + method + "\",\"params\":{\"name\":\"" + tool
+                        String body = "{\"jsonrpc\":\"2.0\",\"id\":37,\"method\":\"" + method + "\",\"params\":{\"name\":\"" + tool
                             + "\",\"arguments\":{\"observation\":\"" + SECRET + "\"" + end;
                         var response = send("/mcp", token, body, false);
                         assertThat(response.statusCode()).isEqualTo(200);
