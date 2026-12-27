@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat;
 
 import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftImages;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.testsupport.TestHermesProperties;
@@ -39,8 +39,8 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshotInputs;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshotInputs;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.testsupport.ContentDraftJobRows;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;

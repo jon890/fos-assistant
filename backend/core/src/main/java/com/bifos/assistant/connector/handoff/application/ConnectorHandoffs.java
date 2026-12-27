@@ -282,19 +282,15 @@ public class ConnectorHandoffs {
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
         Map<Long, Long> answers = places.answersOrOriginsOf(open, ConnectorAction::originExecutionId);
-        Set<Long> reopened = reopenedPayments(open);
+        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
+        // 결제 묶음은 connector.payment 가 갖고 여기서는 포트로 읽는다
+        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
+        Set<Long> reopened = hooks == null ? Set.of() : hooks.reopenedPayments(paying);
+        Map<Long, String> showtimes = hooks == null ? Map.of() : hooks.approvedShowtimes(paying);
         return open.stream().map(action -> {
-            HandoffView view = view(action, answers.get(action.originExecutionId()));
+            HandoffView view = view(action, answers.get(action.originExecutionId())).withShowtime(showtimes.get(action.id()));
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
-    }
-
-
-    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
-    private Set<Long> reopenedPayments(List<ConnectorAction> open) {
-        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
-        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 
@@ -324,7 +320,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false);
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null);
         }).toList();
     }
 

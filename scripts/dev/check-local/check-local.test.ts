@@ -128,7 +128,7 @@ test("플러그인의 다른 파일만 바뀌면 인자 카탈로그 테스트�
 test("계약이나 변경 조각을 바꾸면 계약 변경 조각 검사가 돈다", () => {
   for (const file of [
     "contracts/control-plane/openapi.yaml",
-    "contracts/control-plane/paths/chat.yaml",
+    "contracts/control-plane/chat/turn.yaml",
     "contracts/changes/chat-card.patch.md",
     "contracts/README.md",
   ]) {

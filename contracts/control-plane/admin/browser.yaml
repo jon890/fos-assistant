@@ -1,0 +1,153 @@
+paths:
+  /api/v1/admin/browsers:
+    get:
+      tags:
+      - admin
+      operationId: list_28
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminBrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/browsers
+  /api/v1/admin/browsers/agent-control:
+    get:
+      tags:
+      - admin
+      operationId: agentControl_1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentControlView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/browsers/agent-control
+    put:
+      tags:
+      - admin
+      operationId: setAgentControl
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAgentControlRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAgentControlView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/browsers/agent-control
+  /api/v1/admin/browsers/{id}:
+    delete:
+      tags:
+      - admin
+      operationId: delete_9
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/admin/browsers/{id}
+  /api/v1/admin/browsers/{id}/stop:
+    post:
+      tags:
+      - admin
+      operationId: stop_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminBrowserView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/browsers/{id}/stop
+components:
+  schemas:
+    AdminAgentControlRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+    AdminAgentControlView:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+    AdminBrowserView:
+      type: object
+      required: [id, userId, userName, status, lastError, startedAt, lastActiveAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        userName:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [STARTING, RUNNING, STOPPING, STOPPED, FAILED]
+        lastError:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastActiveAt:
+          type: string
+          nullable: true
+          format: date-time

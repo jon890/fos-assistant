@@ -351,8 +351,9 @@ class DelegateToolContractTest {
             AgentExecution failed = execution(ExecutionStatus.FAILED);
             when(failed.subtaskId()).thenReturn(11L);
             when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(failed));
-            when(calls.scheduler.paymentSentByEnded(7L, 11L, 5L)).thenReturn(true);
+            when(calls.scheduler.keptByEnded(7L, 11L, 5L)).thenReturn(Optional.of(SubtaskStopResult.PAYMENT_SENT));
         }));
+        all.put("stop: 결제를 할 일로 옮긴 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_DEFERRED)));
         all.put("stop: 멈춘 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.STOPPED)));
         all.put("stop: 승인한 작업이 도는 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.APPROVED_RUNNING)));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {

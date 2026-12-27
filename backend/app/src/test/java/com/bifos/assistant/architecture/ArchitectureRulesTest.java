@@ -18,8 +18,8 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRe
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftSaveStart;
 import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
@@ -912,10 +912,10 @@ class ArchitectureRulesTest {
             "ContentDraftSaveRequestView", "com.bifos.assistant.chat.contentdraft.application.dto",
             "ContentDraftJobView", "com.bifos.assistant.chat.contentdraft.application.dto",
             "ContentDraftJobPage", "com.bifos.assistant.chat.contentdraft.application.dto",
-            "ContentDraftJobs", "com.bifos.assistant.connector.contentdraft.application",
-            "ContentDraftSaveStart", "com.bifos.assistant.connector.contentdraft.application",
-            "ContentDraftSaveTicket", "com.bifos.assistant.connector.contentdraft.application",
-            "ContentDraftJobAuthorizer", "com.bifos.assistant.connector.contentdraft.application",
+            "ContentDraftJobs", "com.bifos.assistant.connector.contentdraft.application.service",
+            "ContentDraftSaveStart", "com.bifos.assistant.connector.contentdraft.application.service",
+            "ContentDraftSaveTicket", "com.bifos.assistant.connector.contentdraft.application.support",
+            "ContentDraftJobAuthorizer", "com.bifos.assistant.connector.contentdraft.application.service",
             "PreparedContentDraftApproval", "com.bifos.assistant.connector.contentdraft.application.dto");
 
 

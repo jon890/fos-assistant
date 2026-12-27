@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.purge.application;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.chat.purge.application.port.ConversationActionPurge;
 import com.bifos.assistant.worklog.application.WorkLogResults;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftCleaner;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.MediaObservationCleaner;
 import com.bifos.assistant.agent.application.AgentService;

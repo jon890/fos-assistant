@@ -77,7 +77,7 @@ class BrowserDialogAnswersTest {
         RunningBrowser browser = new RunningBrowser(row, URI.create("http://browser-host:9000"));
         when(tabs.running(KEY)).thenReturn(Optional.of(browser));
         when(tabs.rules(KEY, browser, null, List.of())).thenReturn(Optional.of(new Rules(List.of(), Set.of("K1"), Set.of())));
-        when(tabs.acting(KEY, browser)).thenReturn(new BrowserScreenLink.Target("c", browser.cdp(), 40L));
+        when(tabs.acting(KEY, browser.target())).thenReturn(new BrowserScreenLink.Target("c", browser.cdp(), 40L));
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {

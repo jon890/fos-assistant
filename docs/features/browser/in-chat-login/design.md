@@ -313,12 +313,14 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 ### PR2 사용 기록
 
-`history` 는 `{"days": [...], "attempts": [...]}` 다(설계 DECISION12).
+`history` 는 `{"days": [...], "attempts": [...], "workAttempts": [...], "needsPerson": true}` 다(설계 DECISION12).
 
 - `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`, `site_rejected`, `silent_return`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
 - 항목 수는 90일 × 종류와 까닭의 쌍 수로 묶여 넘칠 수 없다. 막은 꺼내기가 몰려도 그날 그 까닭의 `count` 만 늘어 사용 기록을 밀어내지 않는다. 그래서 개수로 자르지 않고 90일로만 자른다
 - `attempts` 는 전환 전의 시도 시각이다. 전환 뒤에는 기록하거나 판정에 쓰지 않는다. 날짜별 꺼내기 기록은 유지한다.
-- 아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
+- `workAttempts` 는 한 일이 저장한 비밀번호를 넣은 시도 `{work, at, signedIn}` 이고 24시간 남긴다. `work` 는 [일의 번호](../assistant-login/design.md#일의-번호)라 처음 실행의 번호나 하위 작업의 번호가 들어 있다
+- `needsPerson` 은 지난번에 저장한 비밀번호를 넣고도 사람이 할 단계가 나왔다는 표시다
+- 아이디, 비밀번호, 대화 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
 - 더하기는 그 줄의 `version` 을 조건으로 한 전용 갱신이다. 충돌하면 다시 읽어 한 번 더 한다. 90일이 지난 항목은 더할 때와 지금 점검(`UserBrowserSweeper` 의 주기)에서 뺀다. 값이 없고 스위치가 켜져 있고 기록이 비면 줄을 지운다
 - 사이트 없이 막은 꺼내기(저장한 줄이 없는 사이트)는 기록하지 않는다. 꺼낼 값이 없기 때문이다
 - 사용자 정리가 사용자 줄을 지울 때는 외래 키가 줄과 기록을 함께 지운다. 스펙 REQ15 의 「지워도 남는다」 는 사용자가 저장값을 지울 때의 일이다
@@ -1484,7 +1486,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 
 `RETURNED` 의 값은 저장하지 않는다(설계 DECISION79). 지금 `WRONG` 의 카드 값처럼 진행 기록이 10분 동안 들고 있다가(설계 DECISION7) "다시 해 보기" 에 쓴다. 자동 로그인의 값이 돌아온 경우는 아래 "PR11 자동 로그인의 거부" 다.
 
-**카드 상태의 새 칸.** `LoginCardState` 에 아래를 더한다. 계약(`contracts/control-plane/chat.yaml` 의 카드 응답)을 먼저 고친다.
+**카드 상태의 새 칸.** `LoginCardState` 에 아래를 더한다. 계약(`contracts/control-plane/chat/login-card.yaml` 의 카드 응답)을 먼저 고친다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -1540,7 +1542,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | 다시 로그인에서 그 값으로 끝남 | 저장값을 넣고 제출해 끝난 다시 로그인(`SavedLoginFill.result`)만 `SavedLogins.recordValuesUsed` 로 `UNVERIFIED` 를 `READY` 로 바꾼다. 같은 줄에 기억한 간편 로그인 방식으로 끝난 다시 로그인은 값을 쓰지 않았으므로 `record(USED)` 로 시각만 바꾼다. 저장값을 넣은 다시 로그인이 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받고 사람이 그 단계만 마쳐 끝나면, 카드 값이 없어 저장하지 않고 넣은 줄(`LoginEntry.savedValuesSite`)을 같은 방법으로 바꾼다. 그 사이 카드나 원격 화면에서 새 비밀번호를 받았으면(`LoginEntry.usePassword`) 표시를 지워, 새 값이 수명 10분으로 지워진 뒤 끝나도 저장값을 확인된 것으로 기록하지 않는다 |
 
 쓸 수 있는 줄의 판정("PR9 저장한 방식으로 바로 로그인" 의 "쓸 수 있다")은 `READY` 또는 `UNVERIFIED` 다(스펙 DECISION111). 판정은 값을 꺼내는 `SavedLogins.open` 과 후보를 고르는 `SavedLogins.ready` 두 곳에 있어 둘 다 고친다. 값을 쓰는 엔티티 메서드(`BrowserSavedLogin` 의 새 줄 만들기와 값 바꾸기)는 지금 상태를 `READY` 로 고정하므로 상태를 받는 인자를 더한다. 간편인증 줄의 `SavedIdentities.ready` 는 그 종류만 보므로 바꾸지 않는다. 이 개정 전에 저장한 `READY` 줄은 그대로 둔다(스펙 DECISION121).
-목록 API 는 상태를 그대로 돌려주고, 웹의 `web/src/lib/saved-logins.ts` 가 `UNVERIFIED` 를 "확인 안 됨" 으로 보인다. 계약의 저장 상태 값 목록(`contracts/control-plane/common.yaml`)에 더한다.
+목록 API 는 상태를 그대로 돌려주고, 웹의 `web/src/lib/saved-logins.ts` 가 `UNVERIFIED` 를 "확인 안 됨" 으로 보인다. 계약의 저장 상태 값 목록(`contracts/control-plane/browser/saved-login.yaml`)에 더한다.
 
 #### PR11 저장하는 때
 
@@ -1639,7 +1641,7 @@ PR11a 가 운영 코드 줄 상한을 넘으면 PR11a1(저장 상태 `UNVERIFIED
 
 | 고칠 곳 | 고칠 내용 | PR |
 | --- | --- | --- |
-| `contracts/control-plane/chat.yaml`, `common.yaml` | 카드 상태의 `WORKING`, `REJECTED`, `RETURNED`, `working`, `siteMessage`, `saved`, `retry` 가 받는 단계, 저장 상태 `UNVERIFIED` | PR11a |
+| `contracts/control-plane/chat/login-card.yaml`, `browser/saved-login.yaml` | 카드 상태의 `WORKING`, `REJECTED`, `RETURNED`, `working`, `siteMessage`, `saved`, `retry` 가 받는 단계, 저장 상태 `UNVERIFIED` | PR11a |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `browser_saved_login.status` 의 값 | PR11a |
 | 이 기능의 [README](README.md) 와 [flow.md](flow.md) | 제출하면 접는 카드, 사이트 거부 카드, 확인 안 됨, 휴대폰 입력창 | 각 구현 PR |
 
