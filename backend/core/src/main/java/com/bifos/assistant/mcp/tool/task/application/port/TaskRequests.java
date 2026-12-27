@@ -1,7 +1,8 @@
-package com.bifos.assistant.mcp.application.port;
+package com.bifos.assistant.mcp.tool.task.application.port;
 
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
-import com.bifos.assistant.mcp.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 
 /**
@@ -9,7 +10,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
  * {@code task} 가 갖고 mcp 는 task 를 import 하지 않는다.
  *
  * <p>계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR2 예약 작업 도구」 가 갖는다. 요청자 자신의 일반 예약 작업만
- * 다룬다. 실패는 예외가 아니라 결과의 {@code error} 와 까닭이다.
+ * 다룬다. 실패는 예외가 아니라 {@link TaskToolFailure} 다.
  *
  * @see TaskToolResult
  */
