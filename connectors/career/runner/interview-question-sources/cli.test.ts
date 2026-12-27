@@ -231,6 +231,7 @@ describe("YouTube 출처의 주소", () => {
   test.each([
     ["@이름", "/@example", "/@example"],
     ["한글 @이름", "/@예시", `/${encodeURI("@예시")}`],
+    ["@ 를 퍼센트 표기로 적은 이름", "/%40example/videos", "/@example"],
     ["채널 id", "/channel/UC123", "/channel/UC123"],
     ["c 이름", "/c/example", "/c/example"],
     ["user 이름", "/user/example", "/user/example"],

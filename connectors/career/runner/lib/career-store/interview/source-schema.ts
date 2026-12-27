@@ -71,7 +71,8 @@ function youTubeChannelUrl(value: string): string | null {
   const { hostname, pathname } = new URL(value);
   if (!/(?:^|\.)youtube\.com$/.test(hostname)) return null;
   const channel = /^\/(?:@[^/]+|(?:channel|c|user)\/[^/]+)(?=\/|$)/.exec(
-    pathname,
+    // URL 은 복사한 주소의 `%40` 을 `@` 로 풀지 않는다.
+    pathname.replace(/^\/%40/, "/@"),
   );
   return channel && `https://www.youtube.com${channel[0]}`;
 }
