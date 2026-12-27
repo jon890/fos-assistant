@@ -62,7 +62,10 @@ public class MemoryCapture extends CreatedAtEntity {
     @Column(name = "base_revision")
     private Integer baseRevision;
 
-    /** 기존 제안을 받아들인 기록이면 승인 전 상태({@code PROPOSED})다. 되돌리면 항목을 지우지 않고 제안으로 돌린다. 새 항목과 본문 수정은 null 이다. */
+    /**
+     * 제안을 받아들였거나 하루 정리가 제안을 옮긴 기록이면 {@code PROPOSED} 이고, 그 밖에는 null 이다. {@code CREATED} 를 되돌리면 항목을 지우지 않고 제안으로 돌리고,
+     * {@code UPDATED} 는 이전 판으로 돌린다. 옛 기억까지 합친 {@code CREATED} 는 제안을 옮겼어도 null 이다.
+     */
     @Enumerated(EnumType.STRING)
     @Column(name = "previous_status", length = 20)
     private MemoryStatus previousStatus;
