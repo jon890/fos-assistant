@@ -1,4 +1,8 @@
-import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
+import {
+  missingCareerEvidence,
+  readCareersList,
+  stripCareerHtml,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -615,14 +619,7 @@ function parseTossJobDetail(
 
   let content = deepCollectStringsAny(roots, TOSS_CONTENT_KEYS).join(" ");
   if (!content) {
-    // HTML fallback: strip scripts/styles/tags and keep the visible body text.
-    content = cleanDetail(
-      html
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " "),
-      4000,
-    );
+    content = cleanDetail(stripCareerHtml(html), 4000);
   }
 
   const applyEvidence =

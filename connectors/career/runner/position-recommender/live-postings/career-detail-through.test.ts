@@ -174,6 +174,37 @@ const titleOnlyCases: [
           })
         : undefined,
   ],
+  [
+    "토스",
+    tossAdapter,
+    (url) => {
+      if (url.includes("job-groups")) {
+        return Response.json({
+          success: [
+            {
+              jobs: [
+                {
+                  id: 2,
+                  title: "백엔드 개발자 (계약직)",
+                  content: "Java 개발",
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (url.includes("/posts")) {
+        return Response.json({
+          success: {
+            results: [{ cta: "/career/job-detail?job_id=1" }],
+            next: null,
+          },
+        });
+      }
+      if (url.includes("/job-detail")) return undefined;
+      return new Response("<html></html>");
+    },
+  ],
 ];
 
 for (const [company, adapter, response] of titleOnlyCases) {
