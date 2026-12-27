@@ -29,6 +29,8 @@ public class ArtifactVaultImports {
     /**
      * 동시에 도는 보관의 자리가 없으면 「보관」 단추처럼 기다리지 않고 거절한다.
      *
+     * <p>작업 폴더는 그 사용자의 에이전트들이 함께 써서 누가 만든 파일인지 모른다. 만든 에이전트는 비워 둔다.
+     *
      * @param path 작업 폴더 안의 상대 경로. 읽기와 주인 확인은 부르는 쪽이 한다
      */
     public ArtifactKept importFromWorkspace(Long ownerUserId, String path, byte[] bytes) {
@@ -37,7 +39,7 @@ public class ArtifactVaultImports {
         }
         String normalized = ArtifactReferences.normalize(path);
         String name = normalized == null ? null : normalized.substring(normalized.lastIndexOf('/') + 1);
-        return vault.keep(ownerUserId, null, VaultOrigin.IMPORT_WORKSPACE, path, bytes, name, null, null);
+        return vault.keep(ownerUserId, null, null, VaultOrigin.IMPORT_WORKSPACE, path, bytes, name, null, null);
     }
 
 

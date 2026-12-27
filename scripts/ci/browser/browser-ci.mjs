@@ -262,6 +262,17 @@ export function githubApi(
   };
 }
 
+/** 실패 이슈는 main 의 전체 검사(정기 실행과 수동 실행)에서만 연다. */
+export function requireMainFullCheck(env = process.env) {
+  if (
+    !["schedule", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) ||
+    env.GITHUB_REF !== "refs/heads/main"
+  )
+    throw new Error(
+      "main 의 schedule 과 workflow_dispatch 에서만 실패 이슈를 등록한다",
+    );
+}
+
 async function main() {
   const [command, argument, count] = process.argv.slice(2);
   const context = {
@@ -282,12 +293,7 @@ async function main() {
     return;
   }
   if (command !== "issues") throw new Error("지원하지 않는 명령");
-  if (
-    !["push", "schedule"].includes(process.env.GITHUB_EVENT_NAME) ||
-    process.env.GITHUB_REF !== "refs/heads/main"
-  ) {
-    throw new Error("main push 와 schedule 에서만 실패 이슈를 등록한다");
-  }
+  requireMainFullCheck();
   const failures = await collectJobFailures(jobs, async (filename) =>
     JSON.parse(await readFile(resolve(argument, filename), "utf8")),
   );

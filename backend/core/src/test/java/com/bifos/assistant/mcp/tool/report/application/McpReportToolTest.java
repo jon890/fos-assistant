@@ -96,7 +96,7 @@ class McpReportToolTest {
     @Test
     @DisplayName("모델에게 알리는 칸의 상태와 실패한 보고의 글자 수가 보고 규칙과 같다")
     void announcesReportRules() {
-        McpToolDefinition definition = registry.find(McpToolName.AGENT_REPORT).orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.definition(registry, McpToolName.AGENT_REPORT);
 
         assertThat(definition.inputSchema().properties().get("fields").items().properties().get("state").values()).isEqualTo(SubtaskReport.STATES);
         assertThat(definition.inputSchema().required()).containsExactly("summary");
