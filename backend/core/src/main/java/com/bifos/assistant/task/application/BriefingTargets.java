@@ -291,12 +291,12 @@ class BriefingTargets implements BriefingDelegateGuides {
         for (BoundConnection binding : bindings) {
             ConnectorConnection connection = binding.connection();
             ConnectorManifest manifest = catalog.get(connection.connectorId());
-            // 만료된 연결은 읽지 못하므로 줄, 안내, 지침을 모으지 않는다. 알리는 것은 {@link #reach} 가 고른다
-            if (connection.reconnectRequired()) {
-                continue;
-            }
             if (!connection.briefingEnabled()) {
                 excluded.add(manifest == null ? connection.connectorId() : manifest.title());
+                continue;
+            }
+            // 만료된 연결은 읽지 못하므로 줄, 안내, 지침을 모으지 않는다. 알리는 것은 {@link #reach} 가 고른다
+            if (connection.reconnectRequired()) {
                 continue;
             }
             if (manifest == null) {

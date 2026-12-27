@@ -88,6 +88,7 @@ class BriefingRunTest extends EventWatchTestSupport {
     /** Asia/Seoul 2026-11-03 07:00 이다. */
     private static final Instant SEVEN = Instant.parse("2026-11-02T22:00:00Z");
     private static final String SECOND = "agenda-notes";
+    private static final String RECONNECT_REQUIRED = "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}";
     private static final String BRIEFING = "좋은 아침이에요. 오늘 10시 회의 전에 답장할 메일이 하나 있어요.";
 
     @Autowired
@@ -325,7 +326,7 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("다른 서비스가 켜진 날 끈 서비스의 안내는 입력에 없고 보지 않는 서비스로 적히며, 다시 켜면 안내가 들어간다")
+    @DisplayName("다른 서비스가 켜진 날 끈 서비스의 안내는 입력에 없고 보지 않는 서비스로 적히며, 다시 켜면 안내가 들어간다. 권한이 만료된 서비스를 꺼도 같다")
     void disabledConnectionGuideLeavesInput() throws InterruptedException {
         lineTool("{\"lines\":[]}");
         ConnectorConnection second = ConnectorConnection.pending(user.id(), SECOND, SEVEN);
@@ -358,6 +359,12 @@ class BriefingRunTest extends EventWatchTestSupport {
 
         assertThat(stub().received().getLast().input()).contains("플러그인 브리핑 안내", "새 소식을 읽는다.")
             .doesNotContain("브리핑에서 보지 않는 서비스");
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE id = ?", RECONNECT_REQUIRED,
+            connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow().id());
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+        fire(SEVEN.plusSeconds(2 * 86_400));
+        assertThat(stub().received().getLast().input()).as("만료된 서비스도 끄면 다시 연결하라고 하지 않고 읽지 않게 한다")
+            .contains("브리핑에서 보지 않는 서비스: 메모").doesNotContain("다시 연결해야 하는 서비스: ");
     }
 
 
@@ -495,8 +502,7 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     private void expire() {
-        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE user_id = ?",
-            "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}", user.id());
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE user_id = ?", RECONNECT_REQUIRED, user.id());
     }
 
 
