@@ -89,13 +89,14 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다.
      * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
      * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
+     * @param askMessageId 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호, 아니면 null 이다. 답장이 아닌 답에도 있다. 화면이 그 답을 카드가 있던 부탁에 잇는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
-        Boolean button, @JsonIgnore Long originExecutionId) {
+        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId) {
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
-            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null);
+            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null, null);
         }
 
 
@@ -146,7 +147,18 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      */
     public static SentParts of(TextSource source, Long originExecutionId, String content, Instant sentAt) {
         return source == TextSource.PERSON ? null
-            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), originExecutionId)));
+            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), originExecutionId, null)));
+    }
+
+
+    /**
+     * 대기 줄을 거치지 않고 바로 보낸 질문 카드의 답의 경계다.
+     *
+     * @param askMessageId 답한 카드가 든 답
+     * @param pointed 그 카드를 가리킨 글로도 남기는가. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때다
+     */
+    public static SentParts ofCardAnswer(Long askMessageId, boolean pointed, String content, Instant sentAt) {
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt, pointed ? askMessageId : null, null, null, null, null, null, askMessageId)));
     }
 
 
@@ -299,7 +311,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
-                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId()))
+                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null, scheduled ? true : null,
             newRequest ? true : null));
@@ -319,7 +331,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId()))
+                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
                 .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()),
                 Boolean.TRUE.equals(stored.scheduled()), Boolean.TRUE.equals(stored.newRequest()));
         } catch (JacksonException | DateTimeParseException ex) {
@@ -349,7 +361,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line, Boolean card,
-        Boolean button, Long originExecutionId) {
+        Boolean button, Long originExecutionId, Long askMessageId) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;
