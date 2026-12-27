@@ -173,7 +173,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
 - `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없거나 비었거나 공백뿐이면 `text/html` 에서 태그를 뗀 글을 쓴다. 파일 이름 없는 본문 조각이 내용(`body.data`) 없이 따로 받을 번호(`body.attachmentId`)만 가지고 오면 `users.messages.attachments.get` 으로 그 조각을 받는다. 도구 호출 하나에서 5번까지, 조각 하나는 2MB 까지 받고, 받지 못하면 그 조각은 빈 글이다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
-- `get_message` 에 `body_start` 를 넣으면 본문을 그 글자부터 1,000자만 낸다. 새 메일의 판단 실행이 긴 메일을 나눠 읽는 길이다. `body_complete`, `next_body_start`, `body_unread` 의 뜻과 20쪽 상한은 [긴 메일 나눠 읽기](../../proactive/mail-watch/design.md#긴-메일-나눠-읽기) 가 갖는다. 글 조각을 읽지 못했을 때 HTML 로 바꾸지 않는다. 쪽마다 다른 글을 자르면 사이가 빠지기 때문이다
+- `get_message` 에 `body_start` 를 넣으면 본문을 그 글자부터 1,000자만 낸다. 새 메일의 판단 실행이 긴 메일을 나눠 읽는 길이다. `body_complete`, `next_body_start`, `body_unread` 의 뜻과 20쪽 상한은 [긴 메일 나눠 읽기](../../proactive/mail-watch/design.md#긴-메일-나눠-읽기) 가 갖는다. 파일 이름 없는 글 조각이 여럿이면 모두 이어 낸다. 글 조각을 읽지 못했을 때 HTML 로 바꾸지 않는다. 쪽마다 다른 글을 자르면 사이가 빠지기 때문이다
 - `search_messages` 의 `internal_date` 는 Gmail 이 받은 시각(밀리초 epoch)이고 `date` 는 보낸 쪽이 쓴 `Date` 머리다. Gmail 이 주지 않으면 `internal_date` 는 null 이고 `date` 로 채우지 않는다
 - `get_message` 와 `get_thread` 는 첨부의 번호, 이름, 종류, 크기만 내고 파일 이름이 있는 조각을 받지 않는다. 내용은 `read_attachment` 만 받는다
 - 읽기 도구 넷(`search_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다

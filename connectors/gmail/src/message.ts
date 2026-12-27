@@ -271,19 +271,34 @@ export async function message(
     attachments: found.attachments.map(attachmentSummary),
   };
 }
-/** 나눠 읽을 본문 전체다. 읽지 못한 조각이 있으면 undefined 다. */
+/**
+ * 나눠 읽을 본문 전체다. `message` 와 달리 이름 없는 글 조각을 모두 이어 뒤 조각의 글도 빠뜨리지 않는다.
+ * 같은 글의 다른 꼴(`multipart/alternative`)은 글이 있는 첫 조각만 쓴다.
+ * 읽지 못한 조각이 있으면 undefined 다. 다른 조각으로 바꾸면 쪽마다 다른 글을 잘라 사이가 빠진다.
+ */
 async function wholeBody(
-  found: CollectedParts,
+  part: PartResource | null | undefined,
   messageId: unknown,
   source: BodyPartSource,
-) {
-  const plain = found.plain
-    ? await partText(found.plain, messageId, source)
-    : "";
-  // 글 조각을 읽지 못했을 때 HTML 로 바꾸면 쪽마다 다른 글을 잘라 사이가 빠진다.
-  if (plain === undefined || plain.trim() || !found.html) return plain;
-  const html = await partText(found.html, messageId, source);
-  return html === undefined ? undefined : plainHtml(html);
+): Promise<string | undefined> {
+  if (!part || typeof part !== "object" || part.filename) return "";
+  const mime =
+    typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
+  if (mime === "text/plain") return partText(part, messageId, source);
+  if (mime === "text/html") {
+    const html = await partText(part, messageId, source);
+    return html === undefined ? undefined : plainHtml(html);
+  }
+  if (!mime.startsWith("multipart/") && !mime.startsWith("message/")) return "";
+  const texts: string[] = [];
+  for (const child of part.parts ?? []) {
+    const text = await wholeBody(child, messageId, source);
+    if (text === undefined) return undefined;
+    if (!text.trim()) continue;
+    if (mime === "multipart/alternative") return text;
+    texts.push(text);
+  }
+  return texts.join("\n");
 }
 /**
  * 메일 한 통의 본문을 `start` 번째 글자(코드 포인트)부터 한 쪽만 낸다. 쪽을 차례로 이으면 원래 본문과 같다.
@@ -295,9 +310,7 @@ export async function messageChunk(
   start: number,
   source: BodyPartSource,
 ) {
-  const found: CollectedParts = { attachments: [] };
-  collect(resource?.payload, found);
-  const whole = await wholeBody(found, resource?.id, source);
+  const whole = await wholeBody(resource?.payload, resource?.id, source);
   const points = Array.from(whole ?? "");
   if (whole !== undefined && start > 0 && start >= points.length)
     throw new GmailError("GMAIL_INVALID_INPUT");
@@ -314,7 +327,7 @@ export async function messageChunk(
     body_complete: whole !== undefined && !more,
     next_body_start: more && !unread ? end : null,
     body_unread: unread,
-    attachments: found.attachments.map(attachmentSummary),
+    attachments: attachmentParts(resource).map(attachmentSummary),
   };
 }
 /** Gmail 이 메일을 받은 시각(밀리초 epoch)이다. 보낸 쪽이 쓰는 `Date` 머리와 다르다. 읽지 못하면 null 이다. */

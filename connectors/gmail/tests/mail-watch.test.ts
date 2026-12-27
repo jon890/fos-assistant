@@ -277,6 +277,38 @@ describe("본문을 한 쪽씩 읽는 get_message", () => {
     }
   });
 
+  test("글 조각이 여럿이면 뒤 조각의 글까지 이어 읽고, 같은 글의 HTML 과 이름 있는 첨부는 넣지 않는다", async () => {
+    const { fake, server } = setup();
+    fake.on("GET", "/gmail/messages/m1", {
+      ...mail(),
+      payload: {
+        mimeType: "multipart/mixed",
+        headers: [],
+        parts: [
+          {
+            mimeType: "multipart/alternative",
+            parts: [text("앞의 글"), text("<p>앞의 글</p>", "text/html")],
+          },
+          { ...text("첨부의 글"), filename: "note.txt" },
+          text("오늘 6시까지 회신해 주세요"),
+        ],
+      },
+    });
+    try {
+      await withMcp(server, async (client) => {
+        expect(await readAll(client)).toMatchObject([
+          {
+            body: "앞의 글\n오늘 6시까지 회신해 주세요",
+            body_complete: true,
+            attachments: [{ filename: "note.txt" }],
+          },
+        ]);
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("시작 위치가 음수이거나 상한 밖이면 Gmail 을 부르지 않고, 본문 밖이면 읽은 뒤 거절한다", async () => {
     const { fake, server } = setup();
     fake.on("GET", "/gmail/messages/m1", mail(text("짧은 글")));
