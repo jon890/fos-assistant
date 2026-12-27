@@ -271,6 +271,22 @@ test("실행 기록에서 실제로 쓴 모델 이름을 읽는다", () => {
   assert.equal(modelsUsed(JSON.stringify([init, helped])), "고른 모델");
 });
 
+test("답하는 중에 모델이 바뀌면 답한 모델을 모두 적고, 보조 호출과 만들어 낸 글은 뺀다", () => {
+  const init = { type: "system", subtype: "init", model: "고른 모델" };
+  const answer = (model: string) => ({ type: "assistant", message: { model } });
+  const result = {
+    type: "result",
+    modelUsage: { 보조: {}, "고른 모델": {}, "이어 답한 모델": {} },
+  };
+  const used = (...models: string[]) =>
+    modelsUsed(JSON.stringify([init, ...models.map(answer), result]));
+  assert.equal(used("고른 모델", "고른 모델"), "고른 모델");
+  assert.equal(
+    used("고른 모델", "<synthetic>", "이어 답한 모델"),
+    "고른 모델, 이어 답한 모델",
+  );
+});
+
 test("모델을 부르는 job 에는 쓰기 권한과 명령 실행 도구가 없다", () => {
   assert.doesNotMatch(prepareJob, /: write|CLAUDE_CODE_OAUTH_TOKEN/);
   assert.doesNotMatch(modelJob, /: write/);

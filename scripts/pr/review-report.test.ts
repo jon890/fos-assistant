@@ -635,3 +635,16 @@ test("위험 라벨이 붙은 채 본 리뷰는 기록에 남고 다음 실행�
   assert.equal(readMark(review({}, [], { risk: true }).body)?.risk, true);
   assert.equal(readMark(review({}).body)?.risk, undefined);
 });
+
+test("끝까지 못 본 리뷰는 이번 위험 라벨 대신 앞 리뷰의 기록을 남긴다", () => {
+  const last = { reviewed: BEFORE, requested: "", settled: [] };
+  const risk = (before: object) =>
+    readMark(
+      review({ complete: false }, [], {
+        risk: true,
+        last: { ...last, ...before },
+      }).body,
+    )?.risk;
+  assert.equal(risk({}), undefined);
+  assert.equal(risk({ risk: true }), true);
+});

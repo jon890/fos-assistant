@@ -218,8 +218,9 @@ export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
 }
 
 /**
- * 실행 기록에서 실제로 답한 모델. 결과가 없으면 시작할 때 고른 모델이다.
- * Claude Code 는 짧은 보조 작업에 작은 모델도 부른다. 고른 모델이 답했으면 리뷰한 모델은 그것 하나라 보조 모델은 적지 않는다.
+ * 실행 기록에서 실제로 답한 모델. 답하는 중에 모델이 바뀌었으면 답한 순서대로 모두 적는다.
+ * Claude Code 는 짧은 보조 작업에 작은 모델도 부른다. 그 호출은 사용량에만 있고 답변으로 남지 않아 적지 않는다.
+ * 답변이 기록에 없으면 사용량에서, 그것도 없으면 시작할 때 고른 모델을 읽는다.
  */
 export function modelsUsed(text: string): string {
   const messages = [JSON.parse(text)].flat() as {
@@ -227,7 +228,17 @@ export function modelsUsed(text: string): string {
     subtype?: string;
     model?: string;
     modelUsage?: Record<string, unknown>;
+    message?: { model?: string };
   }[];
+  const answered = new Set(
+    messages.flatMap(({ type, message }) =>
+      // `<synthetic>` 은 모델이 답하지 않고 Claude Code 가 만든 글이다
+      type === "assistant" && message?.model && !message.model.startsWith("<")
+        ? [message.model]
+        : [],
+    ),
+  );
+  if (answered.size > 0) return [...answered].join(", ");
   const used = Object.keys(
     messages.findLast(({ type }) => type === "result")?.modelUsage ?? {},
   );
