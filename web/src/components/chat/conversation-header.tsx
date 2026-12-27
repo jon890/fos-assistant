@@ -77,6 +77,7 @@ function RoomHeader({
           className="absolute top-[calc(0.5rem+var(--presence-drop,0px))] left-0 max-w-[min(20rem,calc(100%-3rem))]"
           align="start"
           look={face}
+          name={assistantName}
           title={assistantName}
           line={line}
           onOpen={float?.onOpen}

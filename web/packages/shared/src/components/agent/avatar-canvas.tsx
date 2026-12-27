@@ -5,6 +5,11 @@ import type { AvatarMood, AvatarMotion } from "../../lib/avatar-look.ts";
 export type AvatarFigureProps = {
   mood: AvatarMood;
   motion: AvatarMotion;
+  /**
+   * 그리는 비서나 에이전트의 이름이다. 이름마다 다른 모습을 그리는 팩만 본다. 이름을 짓기 전이거나 견본이면 비우고,
+   * 그때의 모습은 `src/avatars/name-seed.ts` 가 정한다.
+   */
+  name?: string | null;
   /** 크기다. 놓이는 자리가 정한다 */
   className?: string;
   "data-testid"?: string;
