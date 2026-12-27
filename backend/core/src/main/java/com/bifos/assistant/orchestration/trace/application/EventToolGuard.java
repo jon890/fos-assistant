@@ -215,14 +215,17 @@ public class EventToolGuard {
     }
 
 
-    /** 푼 실행의 모델 단계와 이름을 허용 답에 싣는다. 단계가 없으면 두 칸을 비운다. 부모 실행은 다시 찾지 않는다. */
+    /**
+     * 푼 실행의 모델 단계와 이름을 허용 답에 싣는다. 단계가 없으면 두 칸을 비운다.
+     * 선언은 이미 읽은 목록만 보고, 없으면 저장된 모델 이름을 준다. 부모 실행은 다시 찾지 않는다.
+     */
     private ToolGuardAnswer allow(AgentExecution execution) {
         String tier = execution.modelTier();
         if (tier == null || tier.isBlank()) {
             return ToolGuardAnswer.allow();
         }
         String stored = execution.model();
-        String label = providers.byHermesProvider(execution.provider())
+        String label = providers.cachedByHermesProvider(execution.provider())
             .map(declaration -> declaration.modelLabel(stored))
             .orElse(null);
         if (label == null) {

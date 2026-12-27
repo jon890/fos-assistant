@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.trace.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -52,27 +53,28 @@ class EventToolGuardModelTest {
     void allowCarriesDeclaredModelLabel() {
         ModelProviderDeclaration declaration = mock(ModelProviderDeclaration.class);
         when(declaration.modelLabel("claude-sonnet-4-5")).thenReturn("Sonnet 4.5");
-        when(providers.byHermesProvider("anthropic")).thenReturn(Optional.of(declaration));
+        when(providers.cachedByHermesProvider("anthropic")).thenReturn(Optional.of(declaration));
 
         ToolGuardAnswer answer = guard.decide("profile", "root-1", "root-1", "delegate_task", "call-1", null);
 
         assertThat(answer.allowed()).isTrue();
         assertThat(answer.modelTier()).isEqualTo("HIGH");
         assertThat(answer.modelLabel()).isEqualTo("Sonnet 4.5");
+        verify(providers, never()).byHermesProvider(any());
     }
 
 
     @Test
     @DisplayName("선언이 없거나 이름을 만들지 못하면 저장된 모델 이름을 준다")
     void fallsBackToStoredModelName() {
-        when(providers.byHermesProvider("anthropic")).thenReturn(Optional.empty());
+        when(providers.cachedByHermesProvider("anthropic")).thenReturn(Optional.empty());
 
         assertThat(guard.decide("profile", "root-1", "root-1", "delegate_task", "call-1", null).modelLabel())
             .isEqualTo("claude-sonnet-4-5");
 
         ModelProviderDeclaration declaration = mock(ModelProviderDeclaration.class);
         when(declaration.modelLabel("claude-sonnet-4-5")).thenReturn(null);
-        when(providers.byHermesProvider("anthropic")).thenReturn(Optional.of(declaration));
+        when(providers.cachedByHermesProvider("anthropic")).thenReturn(Optional.of(declaration));
 
         assertThat(guard.decide("profile", "root-1", "root-1", "delegate_task", "call-1", null).modelLabel())
             .isEqualTo("claude-sonnet-4-5");
@@ -101,7 +103,7 @@ class EventToolGuardModelTest {
         when(execution.parentExecutionId()).thenReturn(3L);
         when(bindings.findByProfileNameAndSessionId("profile", "child-1")).thenReturn(Optional.of(binding));
         when(executions.findById(9L)).thenReturn(Optional.of(execution));
-        when(providers.byHermesProvider("anthropic")).thenReturn(Optional.empty());
+        when(providers.cachedByHermesProvider("anthropic")).thenReturn(Optional.empty());
 
         ToolGuardAnswer answer = guard.decide("profile", "root-1", "child-1", "delegate_task", "call-1", null);
 
@@ -129,7 +131,7 @@ class EventToolGuardModelTest {
     @Test
     @DisplayName("허용한 셸의 작업 기록은 요청 인자 그대로이고 답에는 실행의 모델이 있다")
     void shellLogKeepsRequestArgs() {
-        when(providers.byHermesProvider("anthropic")).thenReturn(Optional.empty());
+        when(providers.cachedByHermesProvider("anthropic")).thenReturn(Optional.empty());
         ShellArgs args = new ShellArgs("{\"command\":\"node prepare.js --run-model \\\"$FOS_RUN_MODEL\\\"\"}", null, null);
 
         ToolGuardAnswer answer = guard.decide("profile", "root-1", "root-1", "terminal", "call-1", args);
