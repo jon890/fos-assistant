@@ -10,6 +10,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -74,7 +75,8 @@ class McpCallLogTest {
         ListAppender<ILoggingEvent> appender = capture();
 
         McpCallLog.bind(caller);
-        McpCallLog.rejected(params, McpRpc.invalidParams(null, McpRpc.INVALID_ARGUMENTS));
+        var rejection = McpArgumentsRejected.unknownField("steps[0]", "known");
+        McpCallLog.rejected(params, McpRpc.invalidParams(null, rejection.guide(), rejection.reason()));
 
         assertThat(appender.list).hasSize(1);
         ILoggingEvent event = appender.list.getFirst();
@@ -84,7 +86,7 @@ class McpCallLogTest {
         assertThat(fields).containsEntry("tool_name", "browser_page_read")
             .containsEntry("argument_keys", "purpose,focus")
             .containsEntry("reject_reason", "invalid_arguments");
-        assertThat(event.getFormattedMessage()).contains("10100", "call_aac474be").doesNotContain("가격", "본문", "_fos_ctx");
+        assertThat(event.getFormattedMessage()).contains("10100", "call_aac474be").doesNotContain("가격", "본문", "_fos_ctx", "steps[0]", "known");
     }
 
 
