@@ -108,7 +108,7 @@ export async function navigateDocument(
       // Playwright 진단 첫 줄의 오류 코드만 본다. 그 뒤에 붙는 주소나 호출 기록은 보지 않는다.
       const code =
         error instanceof Error
-          ? /^page\.goto: net::(ERR_[A-Z_]+)\b/.exec(error.message)?.[1]
+          ? /^page\.\w+: net::(ERR_[A-Z_]+)\b/.exec(error.message)?.[1]
           : undefined;
       if (code && TRANSIENT_NETWORK_ERRORS.has(code))
         throw new ScreenFailure("navigation_retryable");

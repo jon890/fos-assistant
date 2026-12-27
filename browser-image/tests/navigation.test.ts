@@ -43,6 +43,18 @@ test("연결이 거부되면 브라우저가 확인한 일시 접속 오류를 �
   );
 });
 
+test("앞 화면에 끊겨 이어서 기다리다 연결이 거부돼도 다시 열 수 있는 일시 접속 오류로 돌려준다", async () => {
+  const refused = new Error(
+    `page.waitForNavigation: net::ERR_CONNECTION_REFUSED at ${URL}`,
+  );
+  const { run } = through(interrupted, refused);
+  const page = { goto: () => run() };
+  await assert.rejects(
+    navigateDocument(page, URL, 1000, new AbortController().signal),
+    { code: "navigation_retryable" },
+  );
+});
+
 test("접근 거절이나 호출 제한을 응답한 화면은 읽을 수 있는 거절로 구분한다", async () => {
   for (const status of [403, 429]) {
     const page = { goto: async () => ({ status: () => status }) as Response };

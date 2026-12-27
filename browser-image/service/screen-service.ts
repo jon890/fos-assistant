@@ -682,7 +682,9 @@ export class ScreenService {
                     own.id = requestId;
                   const mine =
                     top && (redirectedRequestId ?? requestId) === own.id;
-                  if (mine) own.blocked = true;
+                  // 넘어갈 때마다 요청 번호가 새로 붙는다
+                  if (mine)
+                    Object.assign(own, { id: requestId, blocked: true });
                   if (post !== undefined || !readableAddress(url)) return false;
                   allowSite(url, rules(body));
                   if (mine) own.blocked = false;

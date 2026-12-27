@@ -974,3 +974,26 @@ test(
     assert.deepEqual(asked, ["GET /statement"]);
   },
 );
+
+test(
+  "실제 Chromium 에서 여는 주소가 몇 번을 넘어간 뒤에 막히든, 이동이 취소됐다고 답하지 않고 막힌 주소를 요청하지 않는다",
+  live,
+  async (t) => {
+    const { site, timed, fresh, reached } = await shop(t);
+    const location = "http://owned.example.net/pay";
+    site.redirects.set("/once", { status: 302, location });
+    site.redirects.set("/hop", { status: 302, location });
+    const ownedSites = [{ host: "owned.example.net", connectorId: "tester" }];
+    for (const path of ["once", "slow"]) {
+      await fresh();
+      const { answer } = await timed(
+        "screen.navigate",
+        { ...RULES, url: SHOP + path, ownedSites },
+        { caller: "tool" },
+      );
+      assert.equal(answer.code, "page_unreachable", path);
+    }
+    assert.equal(reached("/hop"), 1);
+    assert.equal(reached("/pay"), 0, site.requests.join(", "));
+  },
+);
