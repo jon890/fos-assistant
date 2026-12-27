@@ -47,6 +47,7 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeR
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -359,8 +360,9 @@ class McpToolMoveTest {
             DelegationProperties current = TestToolCatalogs.SETTINGS;
             return switch (tool) {
                 case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"))).build();
-                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end")).build();
+                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
+                    .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
                 case AGENT_STOP -> current.planPreview()
                     ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
