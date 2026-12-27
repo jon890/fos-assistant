@@ -47,7 +47,7 @@ flowchart TD
 
 | 단계 | 맡는 층 | 지금 코드 |
 | --- | --- | --- |
-| 기억할지 정하기 | 비서 | `MemoryInstructions` 와 `memory_remember` 의 설명이 계좌번호를 남기지 말라고 한다 |
+| 기억할지 정하기 | 비서 | `InstructionCatalog.MEMORY` 의 글과 `memory_remember` 의 설명이 계좌번호를 남기지 말라고 한다 |
 | 번호 모양 보기 | Control Plane | `MemorySecrets.present`. 거절 글은 `McpToolService.SECRET_REFUSED` 다 |
 | 칸에 적기 | 비서, 브라우저 서비스 | `browser_page_act` 의 `type`. 번호가 도구 인자에 들어간다 |
 

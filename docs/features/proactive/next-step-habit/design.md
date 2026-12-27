@@ -190,7 +190,7 @@ key 는 문서를 고쳐도 바뀌지 않으므로, 상태가 바뀐 뒤에도 �
 
 | 자리 | 바꾸는 내용 |
 | --- | --- |
-| `MemoryInstructions.WORK_WRAPUP` | 공통 지침에 "이어서 할 일" 절이 있는 실행에서, 끝난 일에 이어 시킨 행동을 한 답이면 답을 쓰기 전에 습관 문서가 지금 색인에 있는지 보고, 없으면 남기게 한다. 끝 문장은 아래처럼 바꾼다. 남긴 기준을 다음에 쓸 상황을 짚으라는 말은 기준을 넓히게 해서 뺐다(스펙 DECISION18) |
+| `InstructionCatalog.WORK_WRAPUP`(글은 DB) | 공통 지침에 "이어서 할 일" 절이 있는 실행에서, 끝난 일에 이어 시킨 행동을 한 답이면 답을 쓰기 전에 습관 문서가 지금 색인에 있는지 보고, 없으면 남기게 한다. 끝 문장은 아래처럼 바꾼다. 남긴 기준을 다음에 쓸 상황을 짚으라는 말은 기준을 넓히게 해서 뺐다(스펙 DECISION18) |
 | `TurnIntent.instructionFor` | 사람이 시작한 일의 결과 답이면 질문을 올린 일이어도 `DELEGATION_RESULTS_INSTRUCTION` 을 준다. 다시 전하는 답은 `DELIVERY_RETRY_INSTRUCTION` 을 그대로 쓰고, 사람이 시작한 일이면 `OWN_RESULT_RULE` 로 바꾸지 않는다 |
 | `TurnIntent.DELEGATION_RESULTS_INSTRUCTION` | "이어서 할 일이 있으면 진행한다" 를 "맡은 요청에 남은 단계가 있으면 진행한다" 로 바꾼다 |
 | `ChildExecutionRunner.ASK_INSTRUCTION` | 하위 실행은 습관을 제안하지도 하지도 않고 결과만 돌려준다는 문장을 더한다 |
@@ -290,7 +290,7 @@ key 는 문서를 고쳐도 바뀌지 않으므로, 상태가 바뀐 뒤에도 �
 - 모델이 `next-step-` 이 아닌 key 로 남기면 제안은 되지만 사람이 없는 실행에서 빠지지 않는다. 새 절이 앞머리를 정하고, 실증에서는 남긴 문서가 모두 이 앞머리를 썼다.
 - 보관한 습관을 다시 배운 뒤 옛 문서를 되살리면 같은 습관이 둘이 된다. 하나라도 멈춤이면 제안하지 않는다.
 - 마이그레이션은 컬럼 둘을 더하는 것뿐이라 앞 버전과 함께 돌아도 된다. `agent_execution.from_unattended_work` 는 빈 값을 허용하고, `delegated_subtask.unattended_edit` 는 `NOT NULL DEFAULT FALSE` 라 앞 버전이 이 칸 없이 줄을 넣어도 기본값이 들어간다. 멈춘 기록이 사라질 틈이 없도록 문서 보호를 먼저 배포한다.
-- 그룹이 "작업 마무리" 절을 고쳐 쓰고 있으면 바뀐 기본값이 바로 들어가지 않는다. 카드와 권하는 말이 함께 나올 수 있을 뿐 습관은 동작한다. 배포 뒤 관리자가 공통 지침 화면에서 기본값이 바뀌었다는 표시를 확인한다.
+- 관리자가 "작업 마무리" 절에서 권하지 않는 조건을 빼면 카드와 권하는 말이 함께 나올 수 있다. 습관은 동작한다. 공통 지침 화면에서 앞 버전으로 되돌린다.
 
 ## 실증 결과
 
@@ -536,5 +536,5 @@ PR 3 의 로컬 실제 검증 칸은 아래와 같다. 가계부 쓰기는 로�
 | --- | --- |
 | 1 | 없음. 그 PR 은 기억 쪽에서 `memory/taskknowledge` 만 고친다 |
 | 2 | `AgentExecution` 과 `SubtaskRunner`. `AgentExecution` 에는 서로 다른 칸을 더하고, `SubtaskRunner` 에서는 재개하는 실행에 물려줄 값을 넘기는 한 자리만 고친다. 기다리지 않고 나중에 머지하는 쪽이 합친다. 테스트는 그 PR 도 고치는 `McpMemoryToolTest` 대신 새 파일에 둔다 |
-| 3 | 없음. 그 PR 은 `MemoryInstructions`, `InstructionSections`, `TurnIntent`, `ChildExecutionRunner` 를 고치지 않는다. 새 품질 묶음은 새 파일이다 |
+| 3 | 없음. 그 PR 은 `next-step-habit` 지시문, `InstructionSections`, `TurnIntent`, `ChildExecutionRunner` 를 고치지 않는다. 새 품질 묶음은 새 파일이다 |
 | 4 | 없음. 구매 문항은 `quality/bundles/next-step-habit.json` 에 둔다. 다만 구매의 완료 답을 만드는 `PaymentContinuations` 를 그 PR 이 바꾸므로 그 머지 뒤의 코드로 확인한다 |

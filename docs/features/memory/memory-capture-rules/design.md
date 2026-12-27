@@ -29,7 +29,7 @@
 | `backend` 의 `memory` | 출처 표시의 저장과 합치기 상속, 비밀값 판정(`MemorySecrets`), 지우기 대기와 확정(`MemoryForgetting`), 합치기와 옛 문서 지우기, 비슷한 주제 찾기, 주제 문서 목록과 이력, 보관과 되살리기, 출처별 지우기, 요약 구역 후보, 하루 정리의 코드 단계 |
 | `backend` 의 `memory.maintenance` | 정비 규칙의 바로 보관(PR3). 모델 실행과 알림 줄은 맡지 않는다. 후보 API 를 지운다 |
 | `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 기록 상한 |
-| `backend` 의 `context` | 공통 지침의 기억 절(`MemoryInstructions`)과 요약 구역 조립(`ContextAssembler`) |
+| `backend` 의 `context` | 공통 지침의 기억 절(`InstructionCatalog.MEMORY`, 글은 DB)과 요약 구역 조립(`ContextAssembler`) |
 | `backend` 의 `proactive` | 먼저 살펴보기 트리에서 기억 쓰기를 막는 판정, 하루 정리 실행기(`MemoryOrganizeRunner`)와 그날의 알림 줄 |
 | `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). |
 | `backend` 의 `chat` | 기억 기록 API 의 되돌리기 가능 여부, 사용자 메시지를 받은 뒤 지우기 대기를 확정하는 호출, 출처 표시의 대화 링크를 푸는 port 구현 |
@@ -177,7 +177,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 > 개정(2026-12-07): [사용자 프로필](../user-profile/design.md) 이 켜진 사용자는 부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사를 기억으로 남기지 않고 `user_profile_update` 로 쓴다. 그 지시 줄은 공통 지침의 "# 기억" 절이 아니라 프로필 구역(`UserProfileInstructions`)에 있어 꺼진 사용자는 옛 글을 받는다. 두 도구 설명에도 같은 한 줄이 있다. 근거는 그 설계의 "기억 저장 기준의 변경" 이 갖는다.
 
-`MemoryInstructions` 의 세 절과 도구 설명(`McpMemoryRemember`, `McpKnowledgeTools`, `McpMemoryForgetTool`)을 새 기준으로 다시 쓴다. 내용의 원본은 스펙 REQ1, REQ4, REQ6 과 DECISION10, DECISION22, DECISION45 다.
+`InstructionCatalog` 의 `MEMORY`, `PERSONAL_KNOWLEDGE`, `WORK_WRAPUP` 세 절의 글과 도구 설명(`McpMemoryRemember`, `McpKnowledgeTools`, `McpMemoryForgetTool`)을 새 기준으로 다시 쓴다. 내용의 원본은 스펙 REQ1, REQ4, REQ6 과 DECISION10, DECISION22, DECISION45 다.
 
 - **남길 것과 자리.** 사실, 취향, 관계, 건강 같은 사용자에 관한 것은 `memory_remember`. 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일은 `knowledge_write`. [작업 지식](../task-knowledge/README.md)의 개인 요령 저장이 들어온 뒤 일의 절차와 작업 사실은 `task_knowledge_write` 로 남긴다(스펙 DECISION21)
 - **긴 문서를 기억할 때.** 남길 내용을 주제별로 나눠 모두 저장한다. 답에 실제로 저장한 항목을 한 줄씩 알린다(스펙 DECISION19)
