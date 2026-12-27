@@ -465,7 +465,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
     /** 대화 하나와 그 자리다. 대화가 없거나 칸이 비었으면 빈 값이다. 자리는 엔티티로 읽지 않는다. */
     @Query("""
-            select new com.bifos.assistant.chat.conversation.domain.EvaluationConversation(c.id, c.purpose, c.evaluationSession)
+            select c.id as id, c.purpose as purpose, c.evaluationSession as session
               from Conversation c
              where c.id = :id and c.evaluationSession is not null
             """)
@@ -487,7 +487,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
     /** 평가 전용 사용자의 지우지 않은 대화 가운데 자리가 있는 것이다. 평가 전용 사용자가 아니면 비어 있다. */
     @Query("""
-            select new com.bifos.assistant.chat.conversation.domain.EvaluationConversation(c.id, c.purpose, c.evaluationSession)
+            select c.id as id, c.purpose as purpose, c.evaluationSession as session
               from Conversation c
              where c.userId = :userId and c.deletedAt is null and c.evaluationSession is not null
                and exists (select 1 from AppUser u where u.id = c.userId and u.evaluation = true)
