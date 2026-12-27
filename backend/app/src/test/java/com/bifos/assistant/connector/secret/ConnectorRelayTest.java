@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.secret;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 
@@ -532,8 +533,8 @@ class ConnectorRelayTest {
 
     private void verifies() {
         var real = new RemoteMcpProbe(transport);
-        when(relayProbe.snapshot(any(), any()))
-            .thenAnswer(call -> real.snapshot(call.getArgument(0), call.getArgument(1)));
+        when(relayProbe.snapshot(any(), any(), isNull()))
+            .thenAnswer(call -> real.snapshot(call.getArgument(0), call.getArgument(1), null));
         when(connector.call(any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
         when(connector.call(any(), any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
         when(connector.bindConnector(any(), any(), any(), any(), any(), anyBoolean(), any()))

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.connection.application.port;
 
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
@@ -30,6 +31,15 @@ public interface ConnectionOAuth {
      * (docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
      */
     Optional<String> runTokenUrl(long connectionId);
+
+
+    /**
+     * 단추로 연결한 원격 플러그인의 요청 헤더에 넣을 access token 이다. 메모리의 토큰이 곧 만료되면 새로 받는다. 서비스가 갱신을 거절하면 연결을
+     * 다시 연결 필요로 바꾸고 알린다. 트랜잭션 밖에서 부른다.
+     *
+     * @param rejected 원격 서버가 401 로 거절한 토큰. 지금 토큰이 그것이면 만료 전이어도 새로 받는다. 처음 부르면 null
+     */
+    ConnectionAccessToken accessToken(long connectionId, String rejected);
 
 
     /**

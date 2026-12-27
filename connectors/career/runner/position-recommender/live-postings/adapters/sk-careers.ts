@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -287,45 +288,44 @@ export const skCareersAdapter: SourceAdapter = {
   name: "sk-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    let rawCount = 0;
+    let listing: ReturnType<typeof readCareersList<SkJob>>;
+    try {
+      const data = await fetchList();
+      if (!data?.success)
+        throw new Error("SK Careers list returned success=false");
+      listing = readCareersList(data.list, data.totalCount);
+    } catch (error) {
+      return failedCareersList("sk-careers", error);
+    }
+    const { rows: jobs, listComplete } = listing;
     let skippedCount = 0;
     let failedCount = 0;
     const postings: Posting[] = [];
 
-    try {
-      const data = await fetchList();
-      if (!data.success)
-        throw new Error("SK Careers list returned success=false");
-      const jobs = data.list ?? [];
-      rawCount = jobs.length;
-      for (const job of jobs) {
+    for (const job of jobs) {
+      try {
+        if (!parseSkPosting(job, "")) {
+          skippedCount++;
+          continue;
+        }
+        let detailHtml = "";
         try {
-          if (!parseSkPosting(job, "")) {
-            skippedCount++;
-            continue;
-          }
-          let detailHtml = "";
-          try {
-            detailHtml = await fetchDetailHtml(norm(job.noticeID));
-          } catch (error) {
-            failedCount++;
-            errors.push(`sk-careers detail ${job.noticeID ?? ""}: ${error}`);
-          }
-          const posting = parseSkPosting(job, detailHtml);
-          if (!posting) continue;
-          if (detailHtml && !posting.mainTasks && !posting.requirements)
-            errors.push(
-              `sk-careers detail ${job.noticeID ?? ""}: 업무와 자격을 찾지 못했다`,
-            );
-          postings.push(posting);
+          detailHtml = await fetchDetailHtml(norm(job.noticeID));
         } catch (error) {
           failedCount++;
-          errors.push(`sk-careers parse ${job.noticeID ?? ""}: ${error}`);
+          errors.push(`sk-careers detail ${job.noticeID ?? ""}: ${error}`);
         }
+        const posting = parseSkPosting(job, detailHtml);
+        if (!posting) continue;
+        if (detailHtml && !posting.mainTasks && !posting.requirements)
+          errors.push(
+            `sk-careers detail ${job.noticeID ?? ""}: 업무와 자격을 찾지 못했다`,
+          );
+        postings.push(posting);
+      } catch (error) {
+        failedCount++;
+        errors.push(`sk-careers parse ${job.noticeID ?? ""}: ${error}`);
       }
-    } catch (error) {
-      failedCount++;
-      errors.push(`sk-careers list failed: ${error}`);
     }
 
     return {
@@ -333,12 +333,13 @@ export const skCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "sk-careers",
         status: failedCount > 0 ? "partial" : "ok",
+        listComplete,
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `sk-careers diagnostics: raw=${rawCount}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`,
+        message: `sk-careers diagnostics: raw=${jobs.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`,
       },
       errors,
     };

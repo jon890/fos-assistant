@@ -110,6 +110,14 @@ public class RemoteMcpTransport {
     }
 
 
+    /** 헤더에 단추 연결의 access token 을 더한다. 토큰은 언제나 이 자리로 가고 선언이 헤더 이름을 정하지 않는다. */
+    public static Map<String, String> withBearer(Map<String, String> headers, String accessToken) {
+        Map<String, String> added = new LinkedHashMap<>(headers);
+        added.put("Authorization", "Bearer " + accessToken);
+        return added;
+    }
+
+
     /**
      * 답에서 그 id 의 JSON-RPC 응답을 찾는다. JSON 과 SSE 를 모두 읽는다. 본문은 다 읽지 않을 수 있고 닫지 않는다.
      *
