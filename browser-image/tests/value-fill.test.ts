@@ -844,12 +844,15 @@ test(
     );
 
     await t.test(
-      "비밀번호를 치는 도중 누가 화면을 조작하면 내지 않고 비우며, 다시 넣을 때는 저장한 계정이 보일 때만 넣는다",
+      "비밀번호를 치는 도중 누가 화면을 조작하면 넣기만 하는 때에도 칸을 비우고 내지 않으며, 다시 넣을 때는 저장한 계정이 보일 때만 넣는다",
       async (t) => {
-        for (const [shown, again] of [
-          ["", "other_account"],
-          [account, "submitted"],
-        ]) {
+        for (const [shown, again, submit] of [
+          ["", "other_account", "다음"],
+          [account, "submitted", "다음"],
+          // 단추를 누르지 않고 넣기만 한다
+          ["", "other_account", undefined],
+          [account, "filled", undefined],
+        ] as const) {
           const s = await site(t, browser);
           s.html.set("/", firstStep);
           s.html.set("/next", secondStep(shown));
@@ -857,7 +860,7 @@ test(
           await s.fill({ username: "아이디", submit: "다음" });
           await s.page.waitForURL(at("/next"));
           s.typing.then = s.acted;
-          const fill = () => s.fill({ password: "비밀번호", submit: "다음" });
+          const fill = () => s.fill({ password: "비밀번호", submit });
           assert.equal((await fill()).status, "page_changed", shown);
           assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
           assert.equal((await fill()).status, again, shown);
@@ -1017,6 +1020,14 @@ test(
               await failed(s);
               s.acted();
             },
+            refused: true,
+          },
+          "비밀번호를 낸 뒤 같은 화면이 다시 물음": {
+            next: secondStep("").replace(
+              "<form",
+              '<form onsubmit="event.preventDefault()"',
+            ),
+            then: async (_, s) => failed(s, "submitted"),
             refused: true,
           },
           "눌렀는지 모르게 실패하고 다시 넣음": {

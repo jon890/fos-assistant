@@ -439,7 +439,7 @@ export async function fill(
   page: LoginPage,
   values: LoginBytes,
   filling: (loaders: string[]) => void = () => {},
-  /** 제출을 누르기 바로 전에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
+  /** 제출을 누르기 바로 전에 부른다. 비서가 넣기만 하면 다 넣은 뒤에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
   submitting: () => void = () => {},
 ) {
   const { purpose } = page.request;
@@ -608,7 +608,8 @@ async function fillSteps(
       alert = await pressForAlert(page, page.find(r.submit), pressing);
     else if (r.submit)
       await page.click(page.find(r.submit), undefined, pressing);
-    else if (!r.assistant) {
+    else if (r.assistant) submitting();
+    else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
       await page.point(last, true);
