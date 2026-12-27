@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
+import { PaymentWatches } from "../../service/payment/payment-watch.ts";
 import { BlockedTab } from "../../service/server/blocked-tab.ts";
 import type { ScreenEvent } from "../../service/server/protocol.ts";
 import { ScreenCdp } from "../../service/stream/stream-cdp.ts";
@@ -96,6 +97,7 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
       pages: async () => ["B", "C"].map((id) => ({ id, url: "about:blank" })),
     },
     hiddenPages: () => new Set(),
+    payments: new PaymentWatches(),
   } as unknown as BrowserWindows;
   const events: ScreenEvent[] = [];
   const session = new ScreenSession(
