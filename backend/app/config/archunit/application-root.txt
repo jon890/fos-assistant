@@ -81,7 +81,6 @@ BrowserAgentTabs
 BrowserApprovalCards
 BrowserApprovalWake
 BrowserCurrentScreen
-BrowserEntryPress
 BrowserGuideReads
 BrowserGuideReport
 BrowserHandoffCards
@@ -504,7 +503,6 @@ LoginJudging
 LoginPages
 LoginReads
 LoginReopens
-LoginScreenGuard
 LoginScreens
 LoginSiteDisplays
 LoginSubmitWatch
@@ -801,9 +799,6 @@ SharedModelPolicy
 SharedQuotaReader
 SignInPolicy
 SimpleAuthAsks
-SimpleAuthEntries
-SimpleAuthEntryCheck
-SimpleAuthEntryOpener
 SimpleAuthJudge
 SimpleAuthScreens
 SimpleAuths

@@ -147,21 +147,6 @@ const LINK_ADDRESS =
 const RESTARTED_NOTICE =
   "「내 브라우저」 가 응답하지 않아 다시 켰다. 열려 있던 화면은 사라졌고 로그인은 남아 있다. 사용자에게도 이렇게 알린다.";
 
-/** 로그인 화면이라 거절할 때의 다음 행동이다. */
-const LOGIN_NEXT =
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
-
-const LOGIN_MESSAGE =
-  "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. " +
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
-
-/** 간편인증 카드 도구가 켜져 있으면 로그인 거절에 덧붙인다. */
-const SIMPLE_AUTH_MESSAGE =
-  "간편인증(민간 인증서 포함)으로 로그인할 화면이면 browser_login_needed 대신 " +
-  "browser_simple_auth_request 를 부른다. 탭이나 앱 단추를 더 누르지 말고 이미 읽은 화면의 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 " +
-  "적는다. 간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 간편인증 항목을 entry 에만 적어 " +
-  "부른다. 서버가 화면에서 직접 하는 카드를 띄운다.";
-
 /** 브리핑의 웹 서비스 하나를 다 읽지 못하고 넘어갈 때의 다음 행동이다. */
 const NEXT_SERVICE = "이 서비스는 그만 읽고 다음 서비스로 가거나 답을 쓴다";
 
@@ -733,17 +718,6 @@ export const texts: Readonly<Record<string, string>> = {
     "결제를 이미 보내고 결과를 확인하는 중이다. 주문 내역을 확인하기 전에는 새 ref 로도 결제나 주문 단추를 다시 누르지 않는다.",
 
   // 로그인 화면
-  "login_screen.message": LOGIN_MESSAGE,
-  "login_screen.simple_auth.message": LOGIN_MESSAGE + " " + SIMPLE_AUTH_MESSAGE,
-  "login_screen.next": LOGIN_NEXT,
-  "login_screen.simple_auth.next":
-    "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + LOGIN_NEXT,
-  "login_check_failed.message":
-    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 " +
-    "알린다.",
-  "login_check_limit.message":
-    "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. " +
-    "로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
   "login_card_waiting.message":
     "이 화면에서 사용자가 로그인 카드나 간편인증을 하는 중이라 누르지 않았다.",
   "login_card_waiting.next":
