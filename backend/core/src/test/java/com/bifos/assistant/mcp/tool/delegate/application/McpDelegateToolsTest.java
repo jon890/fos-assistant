@@ -47,7 +47,7 @@ class McpDelegateToolsTest {
     @Test
     @DisplayName("자동 답이 먼저 받은 실패는 도구에서 까닭을 중복 전달하지 않고 다음 차례에 결과가 온다고 알린다")
     void alreadyDeliveredFailureComesInLaterTurn() {
-        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false);
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, false));
 
         assertThat(delegate()).contains("다음 차례에 따로 온다").doesNotContain("한 번만 다시 맡기거나 직접");
@@ -57,7 +57,7 @@ class McpDelegateToolsTest {
     @Test
     @DisplayName("맡긴 답이 결과를 바로 받으면 결제를 넘긴 일의 남은 결제 안내를 함께 준다")
     void deliveredResultCarriesRemainingPaymentNote() {
-        WorkLine done = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.SUCCEEDED, List.of(), null, "관리비를 냈다", null, false);
+        WorkLine done = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.SUCCEEDED, List.of(), null, "관리비를 냈다", null, false, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(done), true, true, false, true));
         when(views.remainingPaymentNote(1L)).thenReturn(Optional.of("남은 결제 안내"));
 

@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.Collection;
@@ -265,7 +266,8 @@ public class WorkViews {
                 row.currentExecutionId(),
                 lineResult(row, resultMaxChars),
                 asking(row),
-                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent()))
+                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent(),
+                PurchaseScope.orders(row.purchaseScope())))
             .toList();
     }
 

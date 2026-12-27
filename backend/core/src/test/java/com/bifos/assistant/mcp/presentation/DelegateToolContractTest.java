@@ -239,7 +239,7 @@ class DelegateToolContractTest {
             + "\"model_tier\":\"PRO\",\"purchase_scope\":\"BUY\",\"purchase_sites\":[\" example.com \",\"\",3,\"b\",\"c\",\"d\",\"e\",\"f\"]}],\"work_id\":1,\"title\":\" 장보기\\n둘째 줄\",\"with_user_message\":true,\"preview\":false}";
         all.put("steps: 끝남", new Case("agent_delegate_steps", full, calls -> {
             steps(calls, new WorkWait(List.of(line(SubtaskStatus.SUCCEEDED, 5L, "답", null, false),
-                new WorkLine(12L, 1L, "사기", null, SubtaskStatus.FAILED, List.of(11L), 6L, "까닭", null, true)), true, true, false, true));
+                new WorkLine(12L, 1L, "사기", null, SubtaskStatus.FAILED, List.of(11L), 6L, "까닭", null, true, true)), true, true, false, true));
             handsOver(calls, SentTextHandover.passed("원문 "));
             calls.tellsReach();
         }));
@@ -500,7 +500,7 @@ class DelegateToolContractTest {
 
 
     private static WorkLine line(SubtaskStatus status, Long executionId, String result, String asking, boolean paymentClosed) {
-        return new WorkLine(11L, 1L, "찾기", "worker", status, List.of(), executionId, result, asking, paymentClosed);
+        return new WorkLine(11L, 1L, "찾기", "worker", status, List.of(), executionId, result, asking, paymentClosed, paymentClosed);
     }
 
 

@@ -224,6 +224,23 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("구매를 승인했는데 결제 직전에 화면이 바뀌어 멈춘 일은 구매를 맡기라는 안내 없이 까닭을 보고 다시 맡기는 안내를 받는다")
+    void redelegatesPurchaseStoppedByScreenChange() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[컵 구매]"));
+        Long work = create(origin, step("[컵 구매]"));
+        jdbc.update("update delegated_subtask set purchase_scope = 'BUY' where work_id = ?", work);
+
+        release("[컵 구매]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "멈춘 구매의 결과 답이 열린다");
+        assertThat(answers().getFirst().input())
+            .contains("상태: 실패", "다시 맡기기는 1번까지")
+            .doesNotContain("화면이 계속 바뀐 때");
+    }
+
+
+    @Test
     @DisplayName("독립된 일 둘이 함께 끝나면 결과 답이 둘이고 각 입력에 자기 일만 있다")
     void answersEachWorkSeparately() {
         AgentExecution origin = originTurn();
