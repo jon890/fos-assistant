@@ -253,6 +253,34 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("비서에게 돌려주고 닫은 카드를 이어 가지 못해 다시 열면, 끝난 상태로 보이고 다시 눌러도 인증을 또 요청하지 않는다")
+    void reopenedCardDoesNotRequestAgain() {
+        submit(full());
+        auths.end(key, true);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        auths.end(key, true);
+        assertThatThrownBy(this::view).as("다시 마치면 닫힌다").isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("그만둬서 닫은 카드를 다시 열면 앞 기록 없이 새로 준비한다")
+    void reopenedCardAfterStopStartsOver() {
+        submit(full());
+        auths.end(key, false);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.FORM);
+    }
+
+
+    @Test
     @DisplayName("사이트가 간편인증 요청을 받지 않아 끝나도 승인 기다림이 끝났다고 로그인 카드에 알린다")
     void tellsLoginCardsWhenRequestIsRefused() {
         judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");

@@ -111,6 +111,8 @@ public class SimpleAuths {
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 비서에게 창을 돌려주고 닫은 카드의 끝난 기록이다. 비서를 다시 열지 못해 카드가 다시 열리면 되살려, 이미 보낸 인증을 빈 카드에서 또 요청하지 않게 한다. 본인 정보는 지운 뒤다. */
+    private final Map<UUID, Entry> handedBack = new ConcurrentHashMap<>();
     /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
     private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
 
@@ -884,6 +886,9 @@ public class SimpleAuths {
                 end(key, entry);
             }
             closeAgain(entry);
+            if (done && entry.step == Step.DONE) {
+                handedBack.put(key, entry);
+            }
         } finally {
             entry.wipe();
             entry.lock.unlock();
@@ -891,8 +896,12 @@ public class SimpleAuths {
     }
 
 
-    /** 닫은 카드를 다시 열었다. 닫힌 표시를 빼 다음 읽기가 카드를 새로 준비하게 한다. */
+    /** 닫은 카드를 다시 열었다. 닫힌 표시를 빼고, 비서에게 돌려줬던 기록이 있으면 되살린다. 없으면 다음 읽기가 카드를 새로 준비한다. */
     public void reopened(UUID key) {
+        Entry entry = handedBack.remove(key);
+        if (entry != null) {
+            entries.putIfAbsent(key, entry);
+        }
         closed.remove(key);
     }
 
@@ -927,6 +936,7 @@ public class SimpleAuths {
         // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
         freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+        handedBack.keySet().retainAll(closed.keySet());
         refusals.values().removeIf(refusal -> refusal.at().plus(LIFETIME).isBefore(now));
         fresh.values().removeIf(each -> !each.at().plus(FRESH_LIMIT).isAfter(now));
         returns.values().removeIf(returned -> !returned.at().plus(UNCONFIRMED_LIMIT).isAfter(now));
