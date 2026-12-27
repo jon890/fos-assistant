@@ -175,7 +175,7 @@ class EvalDefinitionEditorTest {
         invalid("", "must be an object", () -> editor.save(ADMIN, "demo", "a", 1, json("[]")));
         invalid("", "", () -> editor.save(ADMIN, "demo", "a", 1, json(question("a", "글").toString().replaceFirst("\\{", "{\"n\":1e999,"))));
         invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json("{\"tag\":\"갈래\"}")));
-        invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", question("a".repeat(101), "글")));
+        invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", question("z".repeat(101), "글")));
         assertThat(server.store().findAll("demo")).hasSize(3);
     }
 
@@ -380,6 +380,7 @@ class EvalDefinitionEditorTest {
         "text":"글"       | "text":"비밀번호는 abcd1234!"                 | turns[0].text        | abcd1234
         "text":"글"       | "text":"4111 1111 1111 1111 로 내 줘"        | turns[0].text        | 4111
         "text":"글"       | "text":"글","nope":"비밀번호 abcd1234!"      | turns[0].nope        | abcd1234
+        "text":"글"       | "text":"토큰은 sk-EVALFAKE00000000000000 이야" | turns[0].text      | EVALFAKE
         "includes":["답"] | "includes":["답","국민은행 123456-78-901234"] | expect.includes[1]   | 901234
         "includes":["답"] | "excludes":["900101-1234567"]                | expect.excludes[0]   | 1234567
         "tag":"갈래"      | "tag":"비밀번호 abcd1234!"                   | tag                  | abcd1234

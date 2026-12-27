@@ -4,6 +4,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -17,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 규칙의 예외(GitHub 커밋 해시)가 생기면 이 파일을 고친다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class SecretTokenShapes {
+public final class SecretTokenShapes {
     /** 식별자를 번호표로 바꾸지 않고 남기라는 표식이다. 같은 객체인지로 견준다. */
     static final Map<String, String> KEEP_IDENTIFIERS = new LinkedHashMap<>();
 
@@ -43,12 +44,43 @@ final class SecretTokenShapes {
         + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])"
         + "|" + AWS_ACCESS_KEY);
 
+    /** 알려진 접두사가 낱말의 처음에 오고 실제 key 만큼 긴 것이다. 「task-knowledge」 안의 {@code sk-} 는 걸리지 않는다. */
+    private static final Pattern KNOWN_TOKEN = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{16,}"
+        + "|(?<![A-Za-z0-9_-])(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]{16,}"
+        + "|(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])"
+        + "|(?<![A-Za-z0-9])" + AWS_ACCESS_KEY);
+
+    private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9_+/-]{32,}");
+
+    /** 긴 글자를 이름이나 경로가 아니라 토큰으로 볼 숫자의 수다. */
+    private static final int LONG_TOKEN_DIGITS_MIN = 3;
+
     private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
 
     private static final Pattern GITHUB_PATH = Pattern.compile(
         "(?i)https?://(?:github\\.com|raw\\.githubusercontent\\.com|gist\\.github\\.com|api\\.github\\.com)(/[^?#\\\\()]*)(?=[?#]|\\)*$)");
 
     private static final Pattern COMMIT_SEGMENT = Pattern.compile("(?<=/)(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})(?=/|$)");
+
+
+    /**
+     * 글에 토큰 모양이 있는가. 저장을 거절할 때 쓴다. 가릴 때보다 좁게 보아 도구 이름, 파일 경로, 하이픈으로 이은 식별자와 UUID 는 걸리지 않는다. 접두사가 없는
+     * 긴 글자는 대문자와 소문자, 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
+     */
+    public static boolean present(String text) {
+        String withoutCommits = maskGithubCommitHashes(text);
+        if (KNOWN_TOKEN.matcher(withoutCommits).find() || JWT.matcher(text).results().anyMatch(match -> hasJwtHeader(match.group(1)))) {
+            return true;
+        }
+        String withoutPaths = WEB_URL.matcher(withoutCommits).replaceAll(url -> Matcher.quoteReplacement(url.group().replaceFirst("^[^?#]*", " ")));
+        return LONG_TOKEN.matcher(withoutPaths).results().map(MatchResult::group).anyMatch(SecretTokenShapes::mixed);
+    }
+
+
+    private static boolean mixed(String value) {
+        return value.chars().filter(Character::isDigit).count() >= LONG_TOKEN_DIGITS_MIN && value.chars().anyMatch(Character::isUpperCase)
+            && value.chars().anyMatch(Character::isLowerCase);
+    }
 
 
     static String redactText(String text, Map<String, String> identifiers) {

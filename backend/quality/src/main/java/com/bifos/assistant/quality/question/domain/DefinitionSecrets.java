@@ -1,6 +1,8 @@
 package com.bifos.assistant.quality.question.domain;
 
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.runtime.domain.SecretTokenShapes;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +25,11 @@ public final class DefinitionSecrets {
 
     private static Optional<String> find(String field, JsonNode node) {
         if (node.isValueNode()) {
-            return MemorySecrets.present(node.asString("")) ? Optional.of(field) : Optional.empty();
+            return secret(node.asString("")) ? Optional.of(field) : Optional.empty();
         }
         List<String> texts = new ArrayList<>();
         for (Map.Entry<String, JsonNode> child : children(node)) {
-            if (MemorySecrets.present(child.getKey())) {
+            if (secret(child.getKey())) {
                 return Optional.of(field);
             }
             String name = node.isArray() ? field + "[" + child.getKey() + "]" : (field.isEmpty() ? "" : field + ".") + child.getKey();
@@ -41,6 +43,12 @@ public final class DefinitionSecrets {
         }
         // 이름과 값을 나란한 칸에 나눠 적은 것도 본다
         return MemorySecrets.present(texts.toArray(String[]::new)) ? Optional.of(field) : Optional.empty();
+    }
+
+
+    /** 신분번호와 계좌, 카드, 비밀번호이거나 API 토큰이다. */
+    private static boolean secret(String text) {
+        return MemorySecrets.present(text) || SecretTokenShapes.present(Normalizer.normalize(text, Normalizer.Form.NFKC));
     }
 
 

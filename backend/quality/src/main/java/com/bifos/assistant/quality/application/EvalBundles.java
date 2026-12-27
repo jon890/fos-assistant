@@ -193,7 +193,7 @@ public class EvalBundles {
         ObjectNode node = body.node();
         // 다른 까닭은 적힌 값을 그대로 담을 수 있어 맨 먼저 본다
         DefinitionSecrets.find(node).ifPresent(field -> {
-            throw invalid(name, field, "a value looks like a password, card, account or identity number");
+            throw invalid(name, field, "a value looks like a password, token, card, account or identity number");
         });
         for (String flag : List.of("local", "resting")) {
             try {
