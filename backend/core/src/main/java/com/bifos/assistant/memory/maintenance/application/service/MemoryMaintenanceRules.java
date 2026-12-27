@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.maintenance.application;
+package com.bifos.assistant.memory.maintenance.application.service;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;

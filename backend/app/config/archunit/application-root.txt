@@ -535,9 +535,6 @@ MemoryHeldRevisions
 MemoryItems
 MemoryJobChecks
 MemoryLinks
-MemoryMaintenanceApplier
-MemoryMaintenanceJob
-MemoryMaintenanceRules
 MemoryMaintenanceSchedule
 MemoryMerges
 MemoryOrganizeCheck
@@ -559,7 +556,6 @@ MemoryTexts
 MemoryTopicKeys
 MemoryTopicSimilarity
 MemoryUseService
-MemoryUserPurge
 MemoryVectorCache
 MentionInputs
 MentionLines
