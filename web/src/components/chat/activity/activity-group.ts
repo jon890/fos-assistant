@@ -35,6 +35,9 @@ const SINGLE_TOOLS = new Set([
 /** 묶음 안에서 실패로 세는 상태다. 막힌 줄은 묶음에 넣지 않는다. */
 const GROUP_FAILURES = new Set(["failed", "unfinished", "result-missing"]);
 
+/** 페이지 읽기 종류가 아니면서 페이지를 여는 브라우저 도구다. */
+const PAGE_OPEN_TOOLS = new Set(["browser_page_open", "browser_tab_open"]);
+
 const SHOWN_KINDS = 3;
 
 const SHORT_NAMES: Partial<Record<ToolKindId, string>> = {
@@ -231,8 +234,18 @@ function failurePhrase(items: ActivityItem[]): string | null {
   if (failed === 0) return null;
   const counter = counterFor(items[0]!);
   const particle = counter === "개" ? "는" : "은";
-  const verb = counter === "곳" ? "못 열었어요" : "실패했어요";
+  const verb = opensPage(items[0]!) ? "못 열었어요" : "실패했어요";
   return `${items.length}${counter} 중 ${failed}${counter}${particle} ${verb}`;
+}
+
+/** 페이지를 여는 일인가. 누르기나 검색의 실패는 페이지를 열지 못한 것이 아니다. */
+function opensPage(item: ActivityItem): boolean {
+  if (item.kind !== "tool" || item.purpose) return false;
+  const name = shownToolName(item);
+  return (
+    toolKind(name, item.connector).id === "page" ||
+    PAGE_OPEN_TOOLS.has(bareName(name) ?? "")
+  );
 }
 
 function counterFor(item: ActivityItem): "곳" | "개" | "번" {
