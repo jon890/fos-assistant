@@ -134,8 +134,19 @@ public class ContextAssembler implements OmittedMemories {
      */
     public AssembledContext withResponseInstructions(
         AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
+        return withResponseInstructions(context, user, scope, personStartedAnswer, set, true);
+    }
+
+
+    /**
+     * 공용 playbook 의 사이트 목록을 넣을지까지 고르는 조립이다.
+     *
+     * @param listPlaybooks 사이트 목록을 넣는가. 아침 브리핑만 거짓이다
+     */
+    public AssembledContext withResponseInstructions(
+        AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer, InstructionSet set, boolean listPlaybooks) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer, set);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer, set, listPlaybooks);
         String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();

@@ -398,6 +398,9 @@ class InstructionStartupTest {
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
             .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
             .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "rules"))
+            .contains("알릴 내용이 없는 서비스나 날짜는 제목도 항목도 만들지 않는다.")
+            .doesNotContain("확인하지 못했다고 짧게 적고");
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web.press"))
             .contains("결제, 송금, 매수, 매도, 충전이 되는 단추는 누르지 않는다.",
                 "비밀번호나 개인 정보를 바꾸는 양식의 저장과 변경 단추도 누르지 않는다.",

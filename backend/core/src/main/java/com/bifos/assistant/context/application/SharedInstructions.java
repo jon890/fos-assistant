@@ -61,9 +61,20 @@ public class SharedInstructions {
      * @param chosen 이 실행이 이미 고른 한 벌. null 이면 지금 판이다
      */
     public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, InstructionSet chosen) {
+        return compose(groupId, scope, personStartedAnswer, chosen, true);
+    }
+
+
+    /**
+     * 공용 playbook 의 사이트 목록을 넣을지 고르는 조립이다.
+     *
+     * @param listPlaybooks 「작업 지식」 절 끝에 사이트 목록을 붙이는가. 사용자가 연결하지 않은 사이트도 드는 목록이라, 연결한 서비스만 말해야 하는 아침 브리핑은 거짓이다
+     */
+    public ComposedInstructions compose(
+        Long groupId, InstructionScope scope, boolean personStartedAnswer, InstructionSet chosen, boolean listPlaybooks) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
-        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set), set.sourceRef());
+        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set, listPlaybooks), set.sourceRef());
     }
 
 
@@ -73,11 +84,12 @@ public class SharedInstructions {
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
     String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
-        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope), instructionSets.current());
+        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope), instructionSets.current(), true);
     }
 
 
-    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
+    private String compose(
+        Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, InstructionSet set, boolean listPlaybooks) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
@@ -85,10 +97,13 @@ public class SharedInstructions {
                     ? set.body(section.declaration())
                     : currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
-                    body += "\n" + set.body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: " + playbooks.all().stream()
-                        .filter(playbook -> !playbook.common())
-                        .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
-                        .collect(Collectors.joining("; "));
+                    body += "\n" + set.body(InstructionCatalog.BROWSER_GUIDE);
+                    if (listPlaybooks) {
+                        body += "\n공용 playbook: " + playbooks.all().stream()
+                            .filter(playbook -> !playbook.common())
+                            .map(playbook -> playbook.site() + " (" + String.join(", ", playbook.domains()) + ")")
+                            .collect(Collectors.joining("; "));
+                    }
                 }
                 parts.add(InstructionSections.render(section, body));
             }

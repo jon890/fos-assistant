@@ -227,7 +227,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 2),
+        new InstructionId("briefing", 3),
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),

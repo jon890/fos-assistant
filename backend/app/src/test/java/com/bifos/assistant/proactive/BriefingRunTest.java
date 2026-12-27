@@ -171,6 +171,7 @@ class BriefingRunTest extends EventWatchTestSupport {
             .doesNotContain(primary.code() + ",");
         assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "줄 목록 결과 블록(<result>) 하나에", "# 정리된 결과")
             .doesNotContain("<fos-check-result>");
+        assertThat(sent.instructions()).as("연결하지 않은 사이트가 든 목록은 넣지 않는다").contains("# 작업 지식").doesNotContain("공용 playbook: ");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
         assertThat(check.conversationId()).isEqualTo(room.id());

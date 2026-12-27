@@ -45,11 +45,30 @@ class BriefingInstructionsTest {
 
 
     @Test
+    @DisplayName("브리핑 지시는 알릴 내용이 없는 절을 만들지 않게 하고, 사용자 지침이 시켰을 때만 없다고 쓰게 한다")
+    void briefingSkipsEmptySections() {
+        String rules = BriefingInstructions.briefing(SET, BriefingContext.EMPTY);
+
+        assertThat(rules).contains("알릴 내용이 없는 서비스나 날짜는 제목도 항목도 만들지 않는다", "처럼 시켰을 때만 없다고 쓴다");
+    }
+
+
+    @Test
+    @DisplayName("브리핑 지시는 이름만 아는 서비스를 말하지 않게 하고, 연결한 서비스를 읽지 못했을 때만 알리게 한다")
+    void briefingMentionsOnlyConnectedServices() {
+        String rules = BriefingInstructions.briefing(SET, BriefingContext.EMPTY);
+
+        assertThat(rules).contains("이름만 나오는 다른 서비스는 말하지 않는다", "확인하지 못했다고도, 연결하거나 로그인하라고도 쓰지 않는다",
+            "연결한 서비스를 읽으려다", "답했을 때만 결과 블록 항목 하나에");
+    }
+
+
+    @Test
     @DisplayName("직접 읽다 막힌 서비스는 소식이 없다고 말하지 않고 확인하지 못했다고 적어 조용히 끝내지 않으며, 읽은 메일의 원문과 주소와 번호를 답에 옮기지 않는다")
     void briefingMarksUnreadServiceAndKeepsRawMailOut() {
         String rules = BriefingInstructions.briefing(SET, BriefingContext.EMPTY);
 
-        assertThat(rules).contains("읽지 못한 서비스는 새 소식이나 일정이 없다고 말하지 않는다", "확인하지 못했다고 짧게 적고",
+        assertThat(rules).contains("그 서비스에 새 소식이나 일정이 없다고 말하지 않고", "확인하지 못했다고 한 줄로 적는다",
             "[SILENT] 로 답하지 않는다");
         assertThat(rules).contains("메일 주소, 전화번호, 계좌와 카드와 주문 번호, 집 주소는 답에 옮겨 적지 않고");
     }
