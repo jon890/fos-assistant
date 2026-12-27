@@ -165,7 +165,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - `EvalRunnerTest`: 둘째 차례에서 시간 초과, 승인 카드 실패, 보내기 거절, 규칙 미달이 각각 맞는 차례와 `step` 을 남긴다. 맡긴 일을 기다리던 중에 서버가 다시 뜨면 그 차례가 `STOPPED`, `DELEGATED` 로 남고 `RUNNING` 인 차례가 없다.
 - `EvalUsageReaderTest`: 모델마다의 합을 모두 더하면 채점을 뺀 문항 합계와 같다.
 - `QualityAdminControllerTest`: 관리자가 아니면 403 이다. 다른 그룹의 실행은 404 다. `days` 가 0 이나 91 이면 400 이다.
-- 옛 `result_json` 을 읽어도 실패하지 않는다. `QualityResultConverterTest` 에 새 칸이 없는 JSON 을 둔다.
+- 뒤에 더한 칸이 없는 결과를 읽어도 실패하지 않는다. `EvalResultJsonTest` 에 새 칸이 없는 JSON 을 둔다.
 
 화면 테스트
 
@@ -417,7 +417,7 @@ DELETE checks/{checkId}
 
 | 순서 | 하는 일 | 지금 자리 |
 | --- | --- | --- |
-| 1 | 도는 배포 뒤 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
+| 1 | 평가 전용 사용자에게 남은 예약 작업을 모두 보관 처리한다. 두면 모델 고정 없이 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
 | 2 | 도는 배포 뒤 확인을 닫는다. 끝내지 못한 기능은 `INTERRUPTED` 다. 관리자에게 알린다 | `DeployCheckRuns.interruptRunning` |
 | 3 | 도는 시나리오를 닫는다. 시작한 단계는 끊김, 시작하지 않은 단계는 미실행이다 | `EvalRuns.interruptRunningScenarios` |
 | 4 | 열린 자리의 차례를 끊김으로 바꾼다 | `EvalRuns.interruptRunning` |

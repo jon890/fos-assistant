@@ -183,15 +183,15 @@ public class DeployCheckCleaner {
 
 
     /**
-     * 앞 서버의 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다. 작업은 만든 지 1분 뒤에 발화하므로 평가 DB 에 닿기를 기다리지 않고 서버가 뜰
-     * 때 바로 한다. 그때는 도는 확인이 없어 확인의 작업은 모두 남은 것이다.
+     * 앞 서버의 확인과 평가, 시나리오가 평가 사용자에게 남긴 예약 작업을 모두 보관 처리한다. 두면 모델 고정 없이 발화하고, 되풀이하는 작업은 평가 DB 에 닿을 때까지 계속
+     * 돈다. 그래서 평가 DB 를 기다리지 않고 서버가 뜰 때 바로 한다. 그때는 도는 실행이 없어 모두 남은 것이다. 아침 브리핑은 이 목록에 없다.
      */
     public void archiveLeftTasks() {
         for (CurrentUser evaluation : evaluationUsers.all()) {
             try {
-                archiveTasks(evaluation);
+                tasks.list(evaluation).stream().map(TaskDetail::task).forEach(task -> tasks.archive(evaluation, task.publicId()));
             } catch (RuntimeException ex) {
-                log.warn("끊긴 배포 뒤 확인의 예약 작업을 보관 처리하지 못했다 userId={}", evaluation.id(), ex);
+                log.warn("앞 서버의 평가가 남긴 예약 작업을 보관 처리하지 못했다 userId={}", evaluation.id(), ex);
             }
         }
     }

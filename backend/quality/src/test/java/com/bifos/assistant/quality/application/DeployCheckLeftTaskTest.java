@@ -80,13 +80,13 @@ class DeployCheckLeftTaskTest {
 
 
     @Test
-    @DisplayName("서버가 뜰 때는 평가 DB 를 읽지 않고 모든 평가 사용자의 확인 작업을 보관 처리하며, 한 사람의 실패가 다음 사람을 막지 않는다")
+    @DisplayName("서버가 뜰 때는 평가 DB 를 읽지 않고 평가 사용자의 확인 작업과 문항이 만든 작업을 모두 보관 처리하며, 한 사람의 실패가 다음 사람을 막지 않는다")
     void archivesAtStartWithoutEvalDb() {
         CurrentUser broken = new CurrentUser(1L, "a@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         CurrentUser next = new CurrentUser(2L, "b@quality.invalid", "평가 사용자", 2L, UserRole.MEMBER);
         when(evaluationUsers.all()).thenReturn(List.of(broken, next));
         Task left = task(DeployCheckItems.TASK_TITLE);
-        Task other = task("다른 작업");
+        Task other = task("매일 아침 7시");
         when(tasks.list(broken)).thenThrow(new IllegalStateException("읽지 못했다"));
         when(tasks.list(next)).thenReturn(List.of(new TaskDetail(left, null), new TaskDetail(other, null)));
         UUID leftId = left.publicId();
@@ -95,7 +95,7 @@ class DeployCheckLeftTaskTest {
         cleaner.archiveLeftTasks();
 
         verify(tasks).archive(next, leftId);
-        verify(tasks, never()).archive(any(), eq(otherId));
+        verify(tasks).archive(next, otherId);
         verifyNoInteractions(runs);
     }
 

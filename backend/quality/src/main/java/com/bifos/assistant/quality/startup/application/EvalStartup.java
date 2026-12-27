@@ -43,7 +43,7 @@ public class EvalStartup {
     private volatile boolean reported;
 
 
-    /** 앞 서버의 확인이 남긴 예약 작업을 치운다. 발화기는 {@code TaskRunRecovery} 가 끝나면 열리므로 그보다 먼저 돈다. */
+    /** 앞 서버의 확인과 평가가 남긴 예약 작업을 치운다. 발화기는 {@code TaskRunRecovery} 가 끝나면 열리므로 그보다 먼저 돈다. */
     @EventListener(ApplicationReadyEvent.class)
     @Order(0)
     public void archiveLeftTasks() {
