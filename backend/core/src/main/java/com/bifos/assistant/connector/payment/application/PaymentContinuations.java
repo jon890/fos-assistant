@@ -443,9 +443,10 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 subtasks.requestResume(first.userId(), flow.scope().subtaskId());
                 return;
             }
+            Long continuedFrom = Optional.ofNullable(flow.lookup()).map(PaymentFlow.Lookup::answerExecutionId).orElseGet(() -> handedBy(first));
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                handedBy(first), text, () -> ready(rootId, Reading.of(flow))));
+                continuedFrom, text, () -> ready(rootId, Reading.of(flow))));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());

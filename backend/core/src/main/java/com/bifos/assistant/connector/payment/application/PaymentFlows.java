@@ -1530,7 +1530,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_DONE;
             }
             Set<PaymentOrderReport.Source> sources = EnumSet.of(PaymentOrderReport.Source.ORDERS);
-            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false), executionId);
+            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false, executionId));
             seal(locked.first(), rechecking, now);
             if (rechecking.scope().subtaskId() != null) {
                 after[0] = () -> lookups.request(rootId, sources);
@@ -1542,7 +1542,10 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return viewing ? "사용자가 결제 화면을 보고 있어 주문 내역을 아직 열지 않는다. 화면을 닫으면 주문 내역을 한 번 더 확인한다고 알린다."
                     : "다른 결제 화면을 쓰는 중이라 주문 내역을 아직 열지 않는다. 그 화면을 돌려받으면 주문 내역을 한 번 더 확인한다고 알린다.";
             }
-            after[0] = () -> continuations.ownerChanged(rootId);
+            after[0] = () -> {
+                continuations.ownerChanged(rootId);
+                continuations.resumeHeldLater(conversationId);
+            };
             return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
         });
         if (after[0] != null) {
@@ -2031,7 +2034,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         // 같은 승인으로 다시 준비하던 중이었거나 그 뒤 새로 시작한 읽기면 앞선 승인을 다시 쓰지 않는다
         boolean unused = flow.phase() != PaymentPhase.REOPENING && (flow.lookup() == null || flow.lookup().withinResubmit());
         boolean within = unused && handedAt(locked.first().id(), flow).map(at -> now.isBefore(at.plus(properties.resubmitWithin()))).orElse(false);
-        seal(locked.first(), flow.lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within)), now);
+        Long answerExecutionId = flow.lookup() == null ? null : flow.lookup().answerExecutionId();
+        seal(locked.first(), flow.lookingUp(new PaymentFlow.Lookup(UUID.randomUUID(), sources, entry, now, within, answerExecutionId)), now);
         Long rootId = locked.first().id();
         return () -> lookups.request(rootId, sources);
     }
