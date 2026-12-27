@@ -16,7 +16,7 @@ import lombok.experimental.Accessors;
 /**
  * Hermes profile 이 Control Plane MCP 를 부를 때 쓰는 장기 토큰이다.
  *
- * <p>토큰은 profile 만 증명하고 사용자를 갖지 않는다(ADR-032).
+ * <p>토큰은 profile 만 증명하고 사용자를 갖지 않는다(ADR-032). 원문은 발급 응답에서 한 번만 내고 해시만 저장한다.
  */
 @Entity
 @Table(name = "agent_token")
@@ -31,6 +31,10 @@ public class AgentToken extends CreatedAtEntity {
     @Getter
     private Long id;
 
+    /**
+     * 한 번 묶으면 바꾸지 않는다. 다른 profile 에 쓰려면 새로 발급한다. 바꿔 끼우는 동안 옛 토큰과 새 토큰이 함께 쓰여 유일 제약을 두지 않는다. 비어 있는 줄은 profile 을 묶기
+     * 전에 폐기된 옛 토큰뿐이다.
+     */
     @Column(name = "profile_name", length = 64)
     @Getter
     private String profileName;

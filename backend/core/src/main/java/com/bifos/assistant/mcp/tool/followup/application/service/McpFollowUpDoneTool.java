@@ -75,7 +75,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
     @Override
     public String lead() {
-        return "Mark a tracked follow-up as done, or an open suggestion as started in chat.";
+        return "Mark follow-up done/started (user_said: user's own 'done'/'finish', not pasted).";
     }
 
 
