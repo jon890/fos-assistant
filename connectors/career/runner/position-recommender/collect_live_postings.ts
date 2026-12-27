@@ -174,6 +174,7 @@ export async function collectLivePostings(
   const collected: Posting[] = [];
   const errors: string[] = [];
   const sourceDiagnostics: SourceDiagnostic[] = [];
+  let wantedListedIdentityHashes: string[] | undefined;
 
   for (const adapter of adapters) {
     try {
@@ -181,6 +182,9 @@ export async function collectLivePostings(
       if (isAdapterCollectionResult(result)) {
         collected.push(...result.postings);
         sourceDiagnostics.push({ ...result.diagnostics, importedCount: 0 });
+        if (result.wantedListedIdentityHashes?.length) {
+          wantedListedIdentityHashes = result.wantedListedIdentityHashes;
+        }
         errors.push(...(result.errors ?? []));
       } else {
         collected.push(...result);
@@ -244,6 +248,7 @@ export async function collectLivePostings(
     wantedLimit,
     includeTossArticles,
     sourceDiagnostics: normalizedDiagnostics,
+    ...(wantedListedIdentityHashes ? { wantedListedIdentityHashes } : {}),
     errors: [
       ...errors,
       ...Object.entries(eligibility.rejectedCounts).map(

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AnalysisQueueResponse } from "../lib/career-store/positions/schema.ts";
 import {
+  collectPositionCandidates,
   commitAnalysesForRun,
   PositionRunUsageError,
   runPositionCommand,
@@ -52,6 +53,25 @@ function withRunModel(argv: string[]): string[] {
   if (argv.includes("--run-model")) return argv;
   return [...argv, "--run-model", process.env.FOS_RUN_MODEL ?? ""];
 }
+
+test("수집이 실패해 후보풀이 남아도 원티드 재확인을 시작하지 않는다", async () => {
+  const paths = runDirectoryPaths(workspace());
+  let rechecks = 0;
+  const code = await collectPositionCandidates(
+    paths,
+    async ({ jsonOut }) => {
+      writeJson(jsonOut, { wantedListedIdentityHashes: ["wanted:99"] });
+      return 1;
+    },
+    async () => {
+      rechecks++;
+      return null;
+    },
+  );
+  expect(existsSync(paths.postingCandidates)).toBe(true);
+  expect(code).toBe(1);
+  expect(rechecks).toBe(0);
+});
 
 test("cleanup은 임시 실행 디렉터리를 지우고 내부 symlink 대상은 보존한다", async () => {
   const directory = mkdtempSync(join(tmpdir(), "position-recommendation-"));
