@@ -180,6 +180,33 @@ describe("도구 호출 하나의 읽기 상한", () => {
     }
   });
 
+  test("본문 조각의 재시도 대기가 남은 읽기 시간보다 길면 빈 본문으로 답하지 않고 오류로 끝낸다", async () => {
+    // 토큰과 메일에 28초를 써 조각에는 12초만 남는다. 13초 뒤에 다시 하라는 답은 요청 상한 15초 안이다.
+    const { fake, server, calls } = setup((call) =>
+      call.endsWith("/attachments/part") ? 0 : 14_000,
+    );
+    const part = "/gmail/messages/m1/attachments/part";
+    fake.on("GET", "/gmail/messages/m1", {
+      id: "m1",
+      payload: { mimeType: "text/plain", body: { attachmentId: "part" } },
+    });
+    fake.routes.set(`GET ${part}`, json({}, 429, { "retry-after": "13" }));
+    try {
+      await withMcp(server, (client) =>
+        expectFailure(client, "GMAIL_UNAVAILABLE", "get_message", {
+          message_id: "m1",
+        }),
+      );
+      expect(calls(`GET ${part}`)).toEqual([
+        { call: `GET ${part}`, timeoutMs: 12_000 },
+      ]);
+      expect(fake.seen("GET", part)).toHaveLength(1);
+      expect(diagnostics()).toMatchObject([DEADLINE]);
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("요청 하나가 자기 상한 15초에 끊긴 것은 읽기 상한으로 적지 않는다", async () => {
     const { fake, server } = setup((call) =>
       call === "GET /gmail/profile" ? 15_000 : 0,
