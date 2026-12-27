@@ -111,8 +111,8 @@
 | `connector.secret` | 연결 값의 일회용 표식과 값 받기 경로, 실행 밖 호출에 넣을 값 찾기 |
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소. 승인 줄보다 먼저 생긴다 |
-| `connector.handoff` | 사람에게 화면을 넘긴 호출의 기록, 알림과 카드, 다음 turn 에서 닫기, 비서가 마친 로그인을 기다리던 곳에 전하기 |
-| `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로 대기 옮기기, 사이트 변경 선택 |
+| `connector.handoff` | 사람에게 화면을 넘긴 호출의 기록, 알림과 카드, 다음 turn 에서 닫기 |
+| `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로 대기 옮기기, 사이트 변경 선택, 비서가 마친 로그인을 기다리던 곳에 전하기 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn |
 | `connector.browserlock` | 사람이 브라우저를 쥐게 하는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기 |
 | `connector.accountcard` | 저장한 계좌 카드의 저장, 사람의 답과 만료 |
