@@ -23,7 +23,8 @@ import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
-import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
+import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationReadTool;
+import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
 import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeListTool;
 import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeReadTool;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -56,7 +57,8 @@ class McpWorkTreeCheckTreeTest {
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final McpWorkTreeListTool workTreeList = mock(McpWorkTreeListTool.class);
     private final McpWorkTreeReadTool workTreeRead = mock(McpWorkTreeReadTool.class);
-    private final McpConversationTools pastConversations = mock(McpConversationTools.class);
+    private final McpConversationSearchTool pastSearch = mock(McpConversationSearchTool.class);
+    private final McpConversationReadTool pastRead = mock(McpConversationReadTool.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private McpController controller;
 
@@ -69,7 +71,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastSearch, pastRead, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -107,7 +109,7 @@ class McpWorkTreeCheckTreeTest {
             assertThat(searched.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");
             assertThat(read.path("result").path("content").path(0).path("text").stringValue()).as(trigger.name()).isEqualTo("막힘");
         }
-        verifyNoInteractions(pastConversations);
+        verifyNoInteractions(pastSearch, pastRead);
     }
 
 
