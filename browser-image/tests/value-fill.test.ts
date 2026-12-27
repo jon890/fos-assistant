@@ -348,6 +348,108 @@ test("한 비밀번호가 다른 비밀번호의 앞부분이어도 긴 비밀�
   });
 });
 
+test("화면이 대문자로 바꾸거나 빈칸을 줄이거나 글자 사이를 벌려 보인 비밀번호도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note("my  pw-Two99");
+  for (const shown of [
+    "MY  PW-TWO99",
+    "my pw-Two99",
+    "my\u00a0 pw-Two99",
+    "m y p w - T w o 9 9",
+    "my pw-\u00adTwo\u200b99",
+  ]) {
+    assert.deepEqual(filled.mask({ text: `입력 ${shown} 끝` }), {
+      text: "입력 [가린 값] 끝",
+    });
+    assert.ok(filled.shown(shown), shown);
+  }
+  assert.deepEqual(filled.mask({ text: "my pw-Two98" }), {
+    text: "my pw-Two98",
+  });
+});
+
+test("숫자로만 된 비밀번호는 더 긴 번호나 금액의 일부를 가리지 않고, 사진은 찍지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("1234");
+  const given = { text: "합계 12345원, 1,234원, 91234, 1234.5점, 1234" };
+  assert.equal(
+    filled.mask(given).text,
+    "합계 12345원, 1,234원, 91234, 1234.5점, [가린 값]",
+  );
+  assert.equal(
+    filled.mask({ text: "번호1234입니다." }).text,
+    "번호[가린 값]입니다.",
+  );
+  assert.equal(filled.mask({ text: "값은 1234." }).text, "값은 [가린 값].");
+  // 주소에서 바꿔 적은 글자의 끝 숫자는 이어진 번호가 아니다
+  assert.equal(
+    filled.mask({ url: "https://a.test/%EA%B0%801234" }).url,
+    "https://a.test/%EA%B0%80hidden-value",
+  );
+  const html = Buffer.from("<b>12345원</b> 1234").toString("base64");
+  assert.equal(
+    Buffer.from(
+      filled.mask({ htmlBase64: html }).htmlBase64,
+      "base64",
+    ).toString(),
+    "<b>12345원</b> hidden-value",
+  );
+  // 사진에 담길 글은 떨어진 자리의 숫자가 이어 붙어 오므로 넓게 본다
+  assert.ok(filled.shown("12345"));
+});
+
+test("같은 비밀번호를 두 표기로 담은 주소가 한 화면에 있어도 지금 화면의 주소는 그대로 되돌리고, 링크는 고르지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("p@ss word!12");
+  const url = "https://a.test/p?x=p%40ss%20word!12";
+  const href = "https://a.test/p?x=p@ss+word!12";
+  const masked = filled.mask({ page: { url, elements: [{ href }] } });
+  assert.equal(masked.page.url, masked.page.elements[0].href);
+  assert.deepEqual(filled.restore({ documentUrl: masked.page.url }), {
+    documentUrl: url,
+  });
+  assert.throws(() => filled.restore({ url: masked.page.url }), {
+    code: "page_changed",
+  });
+});
+
+test("가린 이름이 겹쳤으면 화면의 일부만 다시 읽어서는 하나로 정하지 않고, 받은 파일은 나중 것을 고르지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("first-pw-1");
+  filled.note("second-pw-2");
+  const [one, two] = ["first-pw-1", "second-pw-2"].map((label) => ({ label }));
+  const back = () => filled.restore({ label: "[가린 값]" });
+  filled.mask({ elements: [one, two] });
+  filled.mask({ elements: [two], find: "둘째" });
+  assert.throws(back, { code: "page_changed" });
+  filled.mask({ elements: [two], elements_truncated: true });
+  assert.throws(back, { code: "page_changed" });
+  filled.mask({ elements: [two], elements_truncated: false });
+  assert.deepEqual(back(), two);
+
+  const named = (name: string) => filled.mask({ file: { name } });
+  named("영수증-first-pw-1.pdf");
+  const asked = () => filled.restore({ name: "영수증-[가린 값].pdf" }, "file");
+  assert.deepEqual(asked(), { name: "영수증-first-pw-1.pdf" });
+  named("영수증-second-pw-2.pdf");
+  assert.throws(asked, { code: "page_changed" });
+});
+
+test("문서 원문이 비밀번호의 기호를 이름으로 바꿔 적어도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note("a@b!c 1");
+  const read = (html: string) =>
+    Buffer.from(
+      filled.mask({ htmlBase64: Buffer.from(html).toString("base64") })
+        .htmlBase64,
+      "base64",
+    ).toString();
+  assert.equal(
+    read("<p>a&commat;b&excl;c&nbsp;1 A@B!C 1</p>"),
+    "<p>hidden-value hidden-value</p>",
+  );
+});
+
 test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
   const value = "p@s s!~한";
   const filled = new FilledValues();
