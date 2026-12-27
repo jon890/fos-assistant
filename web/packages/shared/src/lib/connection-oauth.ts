@@ -112,11 +112,11 @@ export function isOAuthReason(value: unknown): value is string {
   return typeof value === "string" && REASON_PATTERN.test(value);
 }
 
-/** 돌아온 결과를 연결 화면에 보일 까닭으로 바꾼다. 성공은 null 이다. */
+/** 돌아온 결과를 연결 화면에 보일 까닭으로 바꾼다. 성공은 null 이다. 부르는 쪽이 플러그인 선언을 모르면 `oauth` 에 null 을 준다. */
 export function oauthOutcomeMessage(
   outcome: OAuthOutcome,
   reason: string | null,
-  oauth: ButtonDeclaration | null = null,
+  oauth: ButtonDeclaration | null,
 ): string | null {
   switch (outcome) {
     case "CONNECTED":

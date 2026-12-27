@@ -7,6 +7,7 @@ import {
   loadMounted,
   mount,
   pass,
+  setVisible,
   settle,
   type Asked,
   type Screen,
@@ -201,4 +202,40 @@ test("칸 없이 단추로만 연결하는 플러그인은 앱이 설정되면 �
     assert.equal(screen.tags("a").length, 0);
     assert.match(notices(screen)[0]!.text, /관리자에게 부탁해 주세요\./);
   });
+});
+
+test("단추로만 연결하는 카드는 다시 읽어도 알림 채널을 다시 열지 않고, 실패 알림에 넣은 값을 탓하지 않는다", async (t) => {
+  const opened: { onmessage?: (event: { data: unknown }) => void }[] = [];
+  const original = globalThis.BroadcastChannel;
+  globalThis.BroadcastChannel = class {
+    constructor() {
+      opened.push(this);
+    }
+    close() {}
+  } as unknown as typeof BroadcastChannel;
+  t.after(() => {
+    globalThis.BroadcastChannel = original;
+  });
+  const { asked, screen } = await open(t, () => ({
+    ...FIELDLESS,
+    status: "DISCONNECTED",
+    oauth: { provider: "google", ready: true, fields: [] },
+  }));
+  const before = asked.length;
+  await setVisible(true);
+  assert.equal(asked.length, before + 1);
+  assert.equal(opened.length, 1);
+  await act(() =>
+    opened[0]!.onmessage!({
+      data: {
+        connectorId: "career",
+        outcome: "VERIFY_FAILED",
+        reason: "CONNECTOR_CREDENTIAL_REJECTED",
+      },
+    }),
+  );
+  assert.equal(
+    notices(screen)[0]!.text,
+    "연결을 확인하지 못했어요. 다시 연결해 주세요.",
+  );
 });

@@ -168,18 +168,21 @@ test("결과 검색어는 정한 값만 받는다", () => {
 });
 
 test("실패한 결과마다 까닭을 보이고 성공은 까닭이 없다", () => {
-  assert.equal(oauthOutcomeMessage("CONNECTED", null), null);
-  assert.match(oauthOutcomeMessage("DENIED", null) ?? "", /^연결하지 않았어요/);
+  assert.equal(oauthOutcomeMessage("CONNECTED", null, null), null);
+  assert.match(
+    oauthOutcomeMessage("DENIED", null, null) ?? "",
+    /^연결하지 않았어요/,
+  );
   assert.equal(
-    oauthOutcomeMessage("APP_REJECTED", null),
+    oauthOutcomeMessage("APP_REJECTED", null, null),
     "관리자 설정 문제로 연결하지 못했어요.",
   );
   assert.equal(
-    oauthOutcomeMessage("SCOPE_DENIED", null),
+    oauthOutcomeMessage("SCOPE_DENIED", null, null),
     "요청한 권한을 모두 허락해야 연결돼요.",
   );
   assert.equal(
-    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_UNAVAILABLE"),
+    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_UNAVAILABLE", null),
     "연결을 확인하지 못했어요. 서비스에 닿지 못했어요. 잠시 뒤 다시 해 주세요.",
   );
 });
