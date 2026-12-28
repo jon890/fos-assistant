@@ -24,6 +24,20 @@ components:
             type: integer
             format: int64
           description: 요청자가 올렸지만 보내지 않아 하루가 지나 지운 첨부의 번호다. 그 첨부를 보내려 해 거절한 ATTACHMENT_GONE 에만 있다
+        instructionConfirm:
+          $ref: '#/components/schemas/InstructionConfirmView'
+    InstructionConfirmView:
+      type: object
+      description: 지시문을 저장하기 전에 관리자가 확인할 것이다. INSTRUCTION_CONFIRM_REQUIRED 에만 있다
+      required: [guards]
+      properties:
+        guards: {type: array, items: {$ref: '#/components/schemas/InstructionConfirmGuard'}}
+    InstructionConfirmGuard:
+      type: object
+      required: [text, keeps]
+      properties:
+        text: {type: string, description: 바뀌거나 빠진 보호 문장}
+        keeps: {type: string, description: 그 문장이 지키던 것}
     ErrorCode:
       type: string
       enum:
@@ -140,7 +154,6 @@ components:
       - CONNECTOR_OPERATION_FAILED
       - CONNECTOR_RATE_LIMITED
       - FILE_SEND_TOO_LARGE
-      - FILE_SEND_EXPIRED
       - CONNECTOR_ACTION_NOT_FOUND
       - CONNECTOR_ACTION_NOT_PENDING
       - CONNECTOR_ACTION_NOT_RETRYABLE
@@ -239,6 +252,7 @@ components:
       - SHARED_INSTRUCTION_UNKNOWN
       - SHARED_INSTRUCTION_VERSION_NOT_FOUND
       - SHARED_INSTRUCTION_UNREADABLE
+      - INSTRUCTION_CONFIRM_REQUIRED
       - PROFILE_NOT_READY
       - PROFILE_FIELD_EMPTY
       - PROFILE_FIELD_CHANGED

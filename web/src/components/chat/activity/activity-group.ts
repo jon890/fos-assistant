@@ -27,6 +27,7 @@ const SINGLE_TOOLS = new Set([
   "write_file",
   "artifact_write",
   "file_space_put",
+  "file_space_send",
   "browser_file_save",
   "agent_delegate",
   "delegate_task",

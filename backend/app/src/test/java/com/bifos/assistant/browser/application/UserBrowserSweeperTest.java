@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -241,6 +242,50 @@ class UserBrowserSweeperTest {
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(status(202L)).isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("사람이 38분 만에 답하면 비서가 이어받을 때까지 끄지 않고, 답한 뒤 10분을 더 쓰지 않으면 끈다(2026-12-28 간편인증 창이 사라진 일)")
+    void holdsBrowserAfterPersonAnswers() {
+        Long answered = running(201L);
+        Instant start = Instant.now();
+        AtomicReference<Instant> now = new AtomicReference<>(start);
+        Clock moving = mock(Clock.class);
+        when(moving.instant()).thenAnswer(call -> now.get());
+        UserBrowserSweeper later = new UserBrowserSweeper(
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, this::waiting, event -> {
+            },
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), moving, mock(PlatformTransactionManager.class), revivalOf(service));
+        ageActivity(answered, Duration.ofMinutes(38));
+        waiting.add(201L);
+        later.sweep();
+
+        waiting.remove(201L);
+        now.set(start.plus(Duration.ofMinutes(1)));
+        later.sweep();
+        assertThat(status(201L)).as("답한 직후").isEqualTo(UserBrowserStatus.RUNNING);
+
+        now.set(start.plus(Duration.ofMinutes(11)));
+        later.sweep();
+        assertThat(status(201L)).as("답하고 10분 넘게 쓰지 않음").isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열어 둔 채 기다리다 답하고 화면을 닫아도, 비서가 이어받을 때까지 끄지 않는다")
+    void holdsBrowserAfterRemoteScreenCloses() {
+        Long answered = running(201L);
+        ageActivity(answered, Duration.ofMinutes(38));
+        waiting.add(201L);
+        BrowserUsageHandle screen = usage.open(answered);
+        sweeper.sweep();
+
+        waiting.remove(201L);
+        screen.close();
+        sweeper.sweep();
+
+        assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
     }
 
 

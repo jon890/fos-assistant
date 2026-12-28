@@ -46,12 +46,6 @@ public class McpAccountListTool implements McpTool<NoArguments> {
 
 
     @Override
-    public String lead() {
-        return "List the user's saved bank accounts by nickname and last four digits.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }

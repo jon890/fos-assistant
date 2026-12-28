@@ -103,6 +103,7 @@ test("지금 문장 표의 도구는 모두 종류가 있다", () => {
     "file_space_put",
     "file_space_search",
     "file_space_read",
+    "file_space_send",
     "memory_read",
     "memory_search",
     "memory_remember",

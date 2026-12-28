@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 69.5.1
+  version: 70.0.0
   description: |
+    70.0.0 은 파일을 본인에게 보내는 `POST /api/v1/file-sends` 가 확인 표 대신 `connectorId`, `fileId`, 누를 때마다 새로 만드는 `requestId` 를 받아 바로 보낸다. `POST /api/v1/file-sends/previews` 와 `FileSendPreviewRequest`, `FileSendPreviewView`, 오류 코드 `FILE_SEND_EXPIRED` 를 없앤다
+    69.7.0 은 관리자가 데이터베이스로 옮긴 모든 지시문을 읽고 고치는 `/api/v1/admin/instructions` 와 그 아래 한 지시문, 되돌리기 경로를 더한다. 바뀌거나 빠진 보호 문장을 확인하지 않은 저장은 `INSTRUCTION_CONFIRM_REQUIRED`(409)로 거절하고 오류 응답의 `instructionConfirm` 에 그 문장과 지키던 것을 담는다
+    69.6.0 은 `GET /api/v1/connectors` 의 항목에 함께 연결하면 좋은 플러그인 목록 `companions`(`id`, `title`, `reason`, `connected`)를 더한다.
     69.5.1 은 작업의 `instructionUnconfirmed` 설명을 고친다. 대화에서 부탁해 만든 작업도 작업 화면에서 확인하기 전에는 참이다. 참이면 읽기만 하는 것이 아니라, 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 한다. 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다
     69.5.0 은 예약 작업 응답(`TaskView`)에 `instructionFromRequest` 를 더한다. 확인하지 않은 지시(`instructionUnconfirmed`)에 사용자가 대화에서 직접 쓴 글이 근거로 있는지 알린다
-    69.4.0 은 대화 메시지에 실제 커맨드로 적용한 스킬 이름을 더한다.
-    69.3.1 은 간편인증 카드의 DONE 은 화면이 바뀌었다는 뜻이고 끝났는지는 이어 가는 비서가 확인한다고, saving 은 인증 요청이 나가면 저장한다고 설명을 고친다. 모양은 그대로다.
-    69.3.0 은 서버가 메모리에 둔 설정과 글의 목록 `GET /api/v1/admin/caches` 와 다시 읽게 하는 `POST /api/v1/admin/caches/refresh` 를 더한다. 관리자만 부르고 담은 값과 열쇠는 주지 않는다
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -279,8 +279,6 @@ paths:
     $ref: './connectors/connector.yaml#/paths/~1api~1v1~1connectors~1icons'
   /api/v1/file-sends:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends'
-  /api/v1/file-sends/previews:
-    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1previews'
   /api/v1/file-sends/targets:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
@@ -539,6 +537,12 @@ paths:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid'
   /api/v1/admin/secrets/vapid/regenerate:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid~1regenerate'
+  /api/v1/admin/instructions:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions'
+  /api/v1/admin/instructions/{key}:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}'
+  /api/v1/admin/instructions/{key}/restore:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}~1restore'
   /api/v1/admin/shared-instructions:
     $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions'
   /api/v1/admin/shared-instructions/preview:
