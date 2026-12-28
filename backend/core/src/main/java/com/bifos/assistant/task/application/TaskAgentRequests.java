@@ -227,7 +227,7 @@ public class TaskAgentRequests implements TaskRequests {
         return blocked(found)
             ? new TaskToolFailure(TaskToolStatus.SITE_BLOCKED, "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.")
             : new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 실행에서는 멈춘 예약 작업을 켤 수 없어 켜지 않았다. 다시 부르지 않는다. "
-                + "사용자에게 이 예약 작업은 멈춰 있고, 다시 켜려면 대화에서 켜 달라고 하거나 예약 작업 화면에서 켜면 된다고 알린다.");
+                + "사용자에게 이 예약 작업은 멈춰 있고, 다시 켜려면 새 메시지로 켜 달라고 하거나 예약 작업 화면에서 켜면 된다고 알린다.");
     }
 
 

@@ -253,7 +253,7 @@ class TaskAgentRequestsTest {
 
         assertThat(refused).isInstanceOf(TaskToolFailure.class);
         assertThat(refused.status()).isEqualTo(TaskToolStatus.USER_ONLY);
-        assertThat(((TaskToolFailure)refused).message()).contains("켜지 않았다", "사용자에게", "멈춰 있고", "대화에서 켜 달라고");
+        assertThat(((TaskToolFailure)refused).message()).contains("켜지 않았다", "사용자에게", "멈춰 있고", "새 메시지로 켜 달라고");
         assertThat(stateOf(owner, task)).isEqualTo(TaskState.PAUSED);
         assertThat(only(owner).nextFireAt()).as("다음 시각도 그대로다").isEqualTo(next);
 
