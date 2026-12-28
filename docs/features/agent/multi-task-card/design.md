@@ -158,7 +158,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | `agent_delegate`(지금 것) | `agent_code`, `task`, 선택 `model_tier` | 하위 작업이 하나인 일을 만든다. 돌려주는 값에 `work_id`, `subtask_id`, 상태를 더한다. 시작했으면 `execution_id` 도 준다 |
 | `agent_delegate_steps`(새것) | `steps`(1~8개, 각각 `key`, `name`, `agent_code`, `task`, `after`, 선택 `replaces`, `model_tier`), 선택으로 `work_id` | 일 하나를 만든다. `work_id` 가 있으면 그 일에 더한다. `replaces` 가 있는 단계는 새 줄을 더하지 않고 그 하위 작업을 새 지시로 같은 자리에서 다시 하고, 그 뒤에 이어지는 하위 작업도 끝났어도 함께 다시 한다(스펙 DECISION32). 다시 하는 줄은 줄 선 시각을 새로 적어 그 앞의 실행을 옛 지시의 것으로 보고, 결과 답에는 새 결과만 쓰인다 |
-| `agent_status`(지금 것) | `execution_id` 나 `work_id`, 또는 아무것도 없이 | `work_id` 면 줄마다 번호, 이름, 상태, 끝난 줄의 결과 앞부분을 준다. 인자가 없으면 이 대화에서 마무리하지 않은 일과 그 줄 목록을 준다. 뒤 turn 의 비서가 고칠 일의 번호를 여기서 얻는다 |
+| `agent_status`(지금 것) | `execution_id` 나 `work_id`, 또는 아무것도 없이 | `work_id` 면 줄마다 번호, 이름, 상태, 끝난 줄의 결과 앞부분을 준다. 인자가 없으면 이 대화에서 마무리하지 않은 일과 그 줄 목록을 준다. 뒤 turn 의 비서가 고칠 일의 번호를 여기서 얻는다. 그 대화에서 사용자를 기다리는 카드(`waiting_cards`)와 지금 브라우저를 쓰는 일(`browser_holder`)도 준다([막은 일 알리기](../../browser/browser-lock/README.md#막은-일-알리기)) |
 | `agent_stop`(지금 것) | `execution_id` 나 `subtask_id` | `subtask_id` 면 그 하위 작업과 그 뒤에 이어지는 하위 작업을 그만둔다 |
 
 - 사람의 turn 과 결과 답 자동 turn 의 루트 실행, `/` 스킬 맡기기는 처음부터 일을 만든다. 예약 작업 turn, 예약 작업의 스킬, 아침 브리핑이 맡긴 실행은 질문을 올릴 때 부모 없는 일이 된다(DECISION14). 손자는 부모의 `subtask_id` 를 물려받아 같은 줄로 보인다(스펙 DECISION18)

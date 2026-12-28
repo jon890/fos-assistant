@@ -279,8 +279,6 @@ paths:
     $ref: './connectors/connector.yaml#/paths/~1api~1v1~1connectors~1icons'
   /api/v1/file-sends:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends'
-  /api/v1/file-sends/previews:
-    $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1previews'
   /api/v1/file-sends/targets:
     $ref: './connectors/file-send.yaml#/paths/~1api~1v1~1file-sends~1targets'
   /api/v1/product-offers/{offerId}/cancel:
@@ -539,6 +537,12 @@ paths:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid'
   /api/v1/admin/secrets/vapid/regenerate:
     $ref: './admin/secret.yaml#/paths/~1api~1v1~1admin~1secrets~1vapid~1regenerate'
+  /api/v1/admin/instructions:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions'
+  /api/v1/admin/instructions/{key}:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}'
+  /api/v1/admin/instructions/{key}/restore:
+    $ref: './admin/instruction.yaml#/paths/~1api~1v1~1admin~1instructions~1{key}~1restore'
   /api/v1/admin/shared-instructions:
     $ref: './admin/shared-instruction.yaml#/paths/~1api~1v1~1admin~1shared-instructions'
   /api/v1/admin/shared-instructions/preview:

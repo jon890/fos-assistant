@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.dto.InstructionConfirmation;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.artifact.application.ArtifactService;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
@@ -121,8 +122,8 @@ class CheckKindInputTest extends ProactiveTestSupport {
     @Test
     @DisplayName("저장한 지시문은 다음에 여는 실행이 받고, 그 실행의 공통 지침과 종류의 지시가 같은 판 하나로 기록된다")
     void nextCheckUsesSavedEditionForWholeRun() throws Exception {
-        InstructionVersion before = documents.versions(InstructionCatalog.WATCH).getFirst();
-        documents.save(InstructionCatalog.WATCH, before.body() + "\n\n덧붙인 시험 문장이다.", before.revision(), user.id());
+        InstructionVersion before = documents.history(InstructionCatalog.WATCH).versions().getFirst();
+        documents.save(InstructionCatalog.WATCH, before.body() + "\n\n덧붙인 시험 문장이다.", before.revision(), user.id(), InstructionConfirmation.NONE);
 
         open("watch");
         awaitIdle();

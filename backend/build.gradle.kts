@@ -688,7 +688,7 @@ project(":shared") {
         add("implementation", catalog.caffeine)
     }
     // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
-    val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse") + setOf(
+    val commonModels = setOf("ErrorResponse", "InstructionConfirmView", "InstructionConfirmGuard", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse") + setOf(
         "ActionView", "ConnectorToolRisk", "ActionStatusView", "ActionBrowserQueueView",
         "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
         "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
@@ -734,7 +734,11 @@ project(":shared") {
     )
     contractModels(
         "admin",
-        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView", "TaskKnowledgeCleanupReason"),
+        selectedModels = setOf(
+            "CatalogToolsetView", "EnabledToolsetAgentView", "TaskKnowledgeCleanupReason",
+            "InstructionKind", "InstructionSaveReason",
+            "InstructionListView", "InstructionView", "InstructionDetailView", "InstructionGuardView", "InstructionVersionView",
+        ),
     )
     contractModels("memory")
 
