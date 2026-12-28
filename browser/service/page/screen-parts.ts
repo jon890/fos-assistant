@@ -164,18 +164,7 @@ export const screenParts = () => {
           node,
           "[aria-label],[aria-labelledby],[aria-describedby],[title],[role],[tabindex],[focusable=true],[href],[xlink\\:href]",
         ) &&
-        !dom.attributeNames(node).some((name) => /^on/i.test(name)) &&
-        ![
-          "onclick",
-          "onpointerdown",
-          "onpointerup",
-          "onmousedown",
-          "onmouseup",
-          "onkeydown",
-          "onkeyup",
-          "ontouchstart",
-          "ontouchend",
-        ].some((name) => dom.get(node, name)),
+        !dom.attributeNames(node).some((name) => /^on/i.test(name)),
     );
   const eligibleCustom = (el) => {
     const labels = customNames(el);
