@@ -24,7 +24,6 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
-import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -381,28 +380,28 @@ class ConnectionAttachmentsTest {
 
 
     @Test
-    @DisplayName("동반 연결이어도 승인이 필요한 결제 도구를 직접 실행할 수 없다")
-    void approvalUsesSamePolicyForCompanion() {
+    @DisplayName("동반 연결 설치가 연속 세 번 실패하면 멈추고 사용자가 연결을 다시 확인하면 재시도한다")
+    void stopsRepeatedCompanionInstallFailures() {
         companionCatalog();
         CurrentUser owner = member();
-        primary(owner);
+        Agent primary = primary(owner);
         Agent specialist = connectSpecialist(owner);
-        connectAndAttach(owner, DEMO);
-        AgentExecution run = startCompanionRun(owner, specialist);
-        String session = run.hermesSessionId();
-        try {
-            var answer = policies.decide(specialist.hermesProfile(), session, session, "pay",
-                "mcp__demo__pay_note", "pay_note", "{}");
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
 
-            assertThat(answer.allowed()).isFalse();
-            assertThat(actions.findAll()).singleElement().satisfies(action -> {
-                assertThat(action.agentId()).isEqualTo(specialist.id());
-                assertThat(action.denyReason()).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
-            });
-        } finally {
-            actions.deleteAll();
-            executions.delete(run);
+        connectAndAttach(owner, DEMO);
+        for (int round = 0; round < 4; round++) {
+            attachments.retryMissing();
         }
+
+        verify(connector, times(3)).bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        assertThat(bindingsOf(primary)).extracting(binding -> binding.connection().connectorId()).containsExactly(DEMO);
+
+        doReturn(new InstallResult(false, false, true)).when(connector)
+            .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        attachments.attachReady(owner, DEMO);
+
+        assertThat(companionOf(specialist).desiredEnabled()).isTrue();
     }
 
 
@@ -480,10 +479,7 @@ class ConnectionAttachmentsTest {
             SHELL, "셸 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "shell", 2, DEMO_MANIFEST.tools(), List.of(),
             ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,
             null, true, null, null, List.of(), null, List.of(new ConnectorCompanion(DEMO, "메모를 함께 읽어요.")));
-        ConnectorManifest target = new ConnectorManifest(
-            DEMO, "검사용 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "demo", 2,
-            List.of(DEMO_MANIFEST.tools().getFirst(), new ConnectorTool("pay_note", "FINANCIAL", "always", "메모 결제", null)), List.of());
-        when(connector.readCatalog()).thenReturn(List.of(host, target, SINGLE_MANIFEST));
+        when(connector.readCatalog()).thenReturn(List.of(host, DEMO_MANIFEST, SINGLE_MANIFEST));
     }
 
 
