@@ -311,9 +311,6 @@ export function buildReview(input: Input): {
       left,
     ),
     ...(size?.grade === "D" ? [sizeSection(size)] : []),
-    ...(comments.length > 0
-      ? [`발견사항 ${comments.length}건은 파일별 리뷰 스레드에 있습니다.`]
-      : []),
     ...previousSection(previous),
     ...(outside.length > 0 ? ["### 줄에 달 수 없는 발견사항", ...outside] : []),
     ...(result.strengths.length > 0

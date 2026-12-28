@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -165,8 +169,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     SubtaskWaits waits;
     @Autowired
-    SubtaskScheduler scheduler;
-    @Autowired
     DelegatedTaskStop taskStop;
     @Autowired
     WorkDelegations delegations;
@@ -174,6 +176,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     BrowserWaitDemand demand;
     @Autowired
     WorkViews views;
+    @Autowired
+    WorkStates workStates;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    TrackingBackgroundTasks background;
     @Autowired
     PaymentFlowCodec codec;
     @Autowired
@@ -2402,6 +2410,44 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서"})
+    @DisplayName("결제 화면을 돌려받은 뒤 카드의 기한이 지나면, 상태 안내가 결제 결과를 모른다는 사실과 주문 내역 확인을 알리고 새로 부탁하라고 하지 않는다")
+    void expiredAfterReturnedScreenPointsToOrderHistory(String screen) throws Exception {
+        approvedOnTab();
+        handedAndReturned(screen);
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("결제", "사용자의 다음 행동: 주문 내역에서 이번 결제가 있는지 확인하기", "새 일로 맡기지도 않는다")
+            .doesNotContain("새로 부탁해도 된다", "새 일로 바로 맡긴다");
+    }
+
+
+    @Test
+    @DisplayName("돌려받은 화면의 주문이 내역에 없다고 확인한 뒤 카드의 기한이 지나면, 상태 안내가 다시 찾기와 새로 부탁하기를 알린다")
+    void expiredAfterOrderRuledOutAllowsAskingAgain() throws Exception {
+        approvedOnTab();
+        handedAndReturned("일반 화면");
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다").doesNotContain("주문 내역");
+    }
+
+
+    /** 카드의 기한이 지난 뒤 맡은 실행이 답을 내고 끝났을 때, 비서가 상태 조회에서 받는 안내다. */
+    private String noteAfterExpiry() throws Exception {
+        clock.advance(Duration.ofMinutes(61));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+        scheduler.onDelegationFinished(new DelegationFinished(conversationId(), caller.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        var row = jdbc.queryForMap("select work_id, status from delegated_subtask where id = ?", subtaskId);
+        assertThat(row.get("status")).isEqualTo("PAUSED");
+        var line = workStates.subtasks(views.work(user.id(), conversationId(), ((Number)row.get("work_id")).longValue(), 0).orElseThrow()).getFirst();
+        assertThat(line.status()).isEqualTo(WorkSubtaskStatus.TIMED_OUT);
+        return line.note();
+    }
+
+
     @ParameterizedTest(name = "내역을 보고하기 전에 돌려받음={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("내역 확인을 시작한 뒤 주문서를 다시 넘겨 돌려받았으면, 앞선 내역에 주문이 없고 사용자가 답했어도 새 카드를 열지 않고 내역을 새로 읽게 한다")
@@ -4350,6 +4396,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         limits.closeOverdue(clock.instant());
         assertThat(flow().phase()).as("답한 지 11분").isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(notPaidAgainNotices()).as("사지 않겠다고 답해 다시 결제하지 않은 때도 같다").isEqualTo(1);
+        assertThat(waits.unconfirmedPayment(subtaskId, Instant.EPOCH)).as("결제되지 않은 것을 확인한 결제는 이어 가는 실행에 결과를 모른다고 하지 않는다").isEmpty();
         assertThat(unknownNotices()).isZero();
         assertThat(clicks).hasValue(1);
     }
@@ -4377,6 +4424,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         limits.closeOverdue(clock.instant());
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        if (!screen.equals("다른 하위 작업의 카드")) {
+            assertThat(waits.unconfirmedPayment(subtaskId, Instant.EPOCH).orElseThrow()).as("이어 가는 실행의 안내").contains("다시 결제하거나 구매하지 않는다");
+        }
         assertThat(unknownNotices()).isEqualTo(1);
         assertThat(notPaidAgainNotices()).isZero();
     }

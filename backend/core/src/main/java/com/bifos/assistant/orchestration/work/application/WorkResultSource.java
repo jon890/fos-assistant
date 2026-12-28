@@ -49,19 +49,23 @@ public class WorkResultSource implements AutoTurnResultSource {
     /** 전달 묶음의 항목에 적는 출처 이름이다. 결과 이름은 일 번호다. */
     public static final String SOURCE = "WORK";
 
+    /** 못 한 일의 답에 꼭 들어갈 셋이다. 긴 안내 가운데에 두면 비서가 다음에 할 일을 빠뜨려 안내의 맨 앞에 둔다. */
+    public static final String NOT_DONE_NOTE = "하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일이다. "
+        + "셋째는 값 알려 주기, 다른 방법, 나중에 다시 부탁하기처럼 늘 하나를 적고 할 일이 없다고 쓰지 않는다. 결제나 신청의 결과를 모르면 못 했다고 하지 않고 모른다고 적고, 셋째는 내역 확인이다. ";
+
     /**
      * 담당이 까닭을 들어 멈춘 일을 받은 비서의 다음 행동이다. 어느 까닭인지는 비서가 담당의 글을 읽고 정하고 서버는 글을 검사하지 않는다(설계 「실패한 하위 작업
      * 다시 하기」 의 「까닭을 들어 멈춘 일」). 도구가 바로 주는 결과의 다음 방법도 같은 글을 쓴다.
      */
-    public static final String STOPPED_NOTE = "맡은 에이전트가 멈춘 까닭이 사용자의 답으로 풀리면 임의로 정하거나 못 했다고만 알리지 않는다. 이 대화나 기억에서 사용자가 이미 정했으면 그 답과 멈춘 까닭을 task 에 적어 다시 맡기고, 아니면 까닭을 들어 선택 카드로 묻는 것으로 답을 끝낸다. "
-        + "사용자가 답해도 풀리지 않으면 못 한 것과 까닭을 알린다. 그 밖에 다시 맡길 때도 앞 에이전트가 멈춘 까닭을 task 에 적는다. ";
+    public static final String STOPPED_NOTE = NOT_DONE_NOTE + "멈춘 까닭이 사용자의 답으로 풀리면 이 대화나 기억에 있는 답을 까닭과 함께 task 에 적어 다시 맡기고, 없으면 임의로 정하지 말고 까닭을 들어 선택 카드로 묻는다. "
+        + "서버의 재시도는 네가 새로 맡기는 것과 달라, 결제나 신청이 아닌 일이 일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다. ";
 
     /** 구매를 맡긴 일이 섞인 결과의 글이다. 화면이 바뀌어 멈춘 구매는 여기 들지 않아, 비서가 까닭을 보고 묻거나 다시 맡긴다. */
     private static final String PURCHASE_NOT_PRESSED_NOTE = "바로 결제될 수 있어 구매 단추를 누르지 않은 일이면 알 방법 대신 읽은 값과 확인하지 못한 값, 누르면 바로 결제될 수 있어 누르지 않은 것을 말하고, 사고 싶으면 구매를 맡기면 된다고 알린다. ";
 
     private static final String NOT_PRESSED_NOTE = "구매 단추를 누르지 않은 일이면(바로 결제될 수 있거나 화면이 계속 바뀐 때) 알 방법 대신 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 말하고, 사고 싶으면 구매를 맡기면 된다고 알린다. ";
 
-    private static final String HEADER = "맡긴 일이 모두 끝났다. 결과를 합친 답 하나를 쓴다. 끝났다는 안내 문장 없이 결과부터 쓰고, 하지 못한 일이 있으면 무엇을 못 했는지 말한다. "
+    private static final String HEADER = "맡긴 일이 모두 끝났다. 결과를 합친 답 하나를 쓴다. 끝났다는 안내 문장 없이 결과부터 쓴다. "
         + STOPPED_NOTE
         + "조사에서 찾지 못했다고 한 조건은 답하기 전에 직접 이어서 찾는다. 그래도 없으면 모를 때 돈, 안전, 일정에서 손해를 볼 수 있는 것과 사용자가 콕 집어 물은 것 자체만 알 방법과 함께 한 번 적고, 나머지 조사의 한계는 옮기지 않는다. "
         + "%s구매 맡김이 없어 주문 준비가 거절된 결과(purchase_not_granted)는 사람에게 넘기거나 replaces 로 고쳐 맡기지 않는다. agent_delegate_steps 로 새 구매 계획 카드를 만든다. "
@@ -71,8 +75,8 @@ public class WorkResultSource implements AutoTurnResultSource {
      * 실패한 줄이 있는 결과에 머리 뒤로 붙인다. 못 한 까닭을 받은 비서가 다른 방법을 쓰거나 다시 맡기게 하고, 다시 맡기기 상한을 알린다(설계 「실패한 하위 작업
      * 다시 하기」). 상한은 {@link RedelegationLimit} 이 지킨다.
      */
-    static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
-        + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
+    static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작과 결과를 모르는 결제나 신청은 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 까닭을 적고 방법을 고친 지시로 새 일을 맡긴다. "
+        + "이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 더 맡기지 않는다.";
 
     /** 사용자가 결제를 닫은 줄이 실패했으면 넣는다. 그런 줄만 실패했으면 다시 맡기라는 {@link #FAILED_NOTE} 대신 이것만 보낸다. */
     static final String CLOSED_PAYMENT_NOTE = " 사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다른 방법으로 다시 하거나 새 일로 맡기지 않고, 결제 칸이나 못 한 까닭에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 새 일로 맡길 수 있다.";
@@ -292,6 +296,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
                 input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
+                views.missingReport(row).ifPresent(fact -> input.append("\n보고: ").append(fact));
                 // 결과 글은 화면에 남은 결제 전 주문서만 볼 수 있고, 앞에서 확인한 결제를 빠뜨릴 수 있다. 결제의 사실은 서버가 따로 준다
                 views.paymentFacts(row).ifPresent(fact -> input.append("\n결제: ").append(fact));
             } else if (row.status() == SubtaskStatus.FAILED) {

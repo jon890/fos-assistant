@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
@@ -271,7 +272,7 @@ public class ChatTurnRunner {
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly,
-                intent instanceof TurnIntent.Scheduled scheduled ? scheduled.directedWrites() : List.of()));
+                intent instanceof TurnIntent.Scheduled scheduled ? scheduled.directedWrites() : DirectedWriting.NONE));
             // 예약 작업, 그 결과 답과 다시 전하는 답, 로그인 뒤 이어 가는 답이 모두 여기를 지난다. 먼저 살펴보기는 빼서 하루 정리가 묶음을 읽고 보관하게 둔다
             if (fromUnattendedWork && !proactiveCheck) {
                 context = context.withInstructions(context.instructions() + "\n\n" + UnattendedInstructions.NO_LINKED_RECORDS);

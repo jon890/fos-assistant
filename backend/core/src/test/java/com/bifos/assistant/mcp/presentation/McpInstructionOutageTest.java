@@ -36,7 +36,6 @@ import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.info.BuildProperties;
 import org.springframework.dao.DataAccessResourceFailureException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -72,7 +71,7 @@ class McpInstructionOutageTest {
             new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER), mock(AgentExecution.class), new McpCallContext("root", "root", "call_1")));
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class), mock(LinkedRecordWrites.class),
             mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry, mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class),
-            mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+            mock(PurchaseRequests.class), TestToolCatalogs.server(), sessions, json);
     }
 
 
@@ -109,7 +108,7 @@ class McpInstructionOutageTest {
 
 
     private Object call(String name, String arguments) {
-        return controller.handle(null, session, new McpPrincipal(1L, "profile", "hash"), json.readTree(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}")).getBody();
+        return controller.handle(null, session, new McpPrincipal(1L, "profile", "hash"),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":" + arguments + "}}").getBody();
     }
 }

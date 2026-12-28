@@ -35,9 +35,12 @@ export async function readInstructionResult<T>(
 ): Promise<InstructionResult<T>> {
   try {
     const response = await request;
-    const payload = (await response.json().catch(() => ({}))) as unknown;
-    if (response.ok) return { ok: true, data: payload as T };
-    const { code, message } = payload as { code?: string; message?: string };
+    // 성공 응답의 본문을 읽지 못하면 아래 catch 로 가서 실패가 된다.
+    if (response.ok) return { ok: true, data: (await response.json()) as T };
+    const { code, message } = (await response.json().catch(() => ({}))) as {
+      code?: string;
+      message?: string;
+    };
     const resolved = code ?? "INTERNAL_ERROR";
     return {
       ok: false,

@@ -560,6 +560,7 @@ export const mediaObservationMcpScenario: Scenario = {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
+            jsonrpc: "2.0",
             id: 1,
             method: "tools/call",
             params: { name: LIST, arguments: {} },

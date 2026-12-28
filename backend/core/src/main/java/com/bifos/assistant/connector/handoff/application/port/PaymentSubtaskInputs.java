@@ -53,6 +53,10 @@ public interface PaymentSubtaskInputs {
     Optional<String> paymentFacts(Long subtaskId, Instant since);
 
 
+    /** {@code since} 뒤의 결제 가운데 됐을 수 있지만 결과를 확인하지 못했거나 확인하는 중인 것의 사실이다. 결제되지 않은 것을 확인한 결제는 빠진다. */
+    Optional<String> unconfirmedPayment(Long subtaskId, Instant since);
+
+
     /**
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다

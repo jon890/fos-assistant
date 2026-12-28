@@ -23,6 +23,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -68,7 +70,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
+public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs, UnconfirmedPayments {
 
     private static final DateTimeFormatter CONFIRMED_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     /** 끝냄이나 그만둠으로 닫힌 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
@@ -87,6 +89,10 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     static final String UNKNOWN_RULE = "내역에 비슷한 결제완료 줄이 보여도 이번 결제가 완료됐다고도 안 됐다고도 말하지 않는다. "
         + "이번 결제인지 확정하지 못했다고 먼저 알리고 사용자에게 주문 내역 확인을 부탁한다.";
     private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로, 사용자가 내역의 주문은 다른 주문이라고 답하기 전에는 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
+
+    private static final String SENT_UNCONFIRMED = "이미 결제 제출을 시도했고 결제 결과를 아직 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
+    /** 결제가 됐을 수 있고 결과를 모르는 상태다. 사람이 아직 응답하지 않은 {@code HANDED} 와, 내역에 주문이 없는 것을 확인하고 다시 여는 상태는 들지 않는다. */
+    private static final Set<PaymentPhase> UNCONFIRMED = Set.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP, PaymentPhase.DEFERRED, PaymentPhase.UNKNOWN);
 
     /** 줄이 없다는 보고에 화면에서 본 근거를 함께 적게 한다. 근거가 없으면 서버가 읽지 못한 것으로 본다. */
     static final String EMPTY_GROUND = "줄이 없는 내역은 emptyHistories 에 화면이 보인 글과 본 기간, 조건을 적는다. 적지 않으면 읽지 못한 것으로 본다. ";
@@ -663,7 +669,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             if (flow.kind() != PaymentKind.ORDER_SHEET || flow.phase().closedByUser() || confirmedBefore(flow, startedAt)) {
                 return Optional.empty();
             }
-            return flow.phase() == PaymentPhase.DEFERRED ? Reason.of(lastClosedAt(handed(first)), flow, SHEET_DEFERRED) : sheetReason(first, flow);
+            return flow.phase() == PaymentPhase.DEFERRED ? deferredSheet(first, flow) : sheetReason(first, flow);
         });
     }
 
@@ -696,6 +702,61 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unconfirmedPayment(Long subtaskId, Instant since) {
+        return paymentReason(subtaskId, since, (first, flow) -> UNCONFIRMED.contains(flow.phase()) && !closedUnpaid(flow) ? unconfirmedReason(first, flow) : Optional.empty());
+    }
+
+
+    /** 넘긴 주문서는 까닭이 없으면 내역에서 결제되지 않은 것을 확인한 것이다. 비서가 보낸 결제는 까닭이 없어도 결과를 모른다. */
+    private Optional<Reason> unconfirmedReason(ConnectorAction first, PaymentFlow flow) {
+        if (flow.kind() != PaymentKind.ORDER_SHEET) {
+            return reason(first, flow, true).or(() -> Reason.of(flow.orderSince(), flow, SENT_UNCONFIRMED));
+        }
+        return flow.phase() == PaymentPhase.DEFERRED ? deferredSheet(first, flow) : sheetReason(first, flow);
+    }
+
+
+    private Optional<Reason> deferredSheet(ConnectorAction first, PaymentFlow flow) {
+        return Reason.of(lastClosedAt(handed(first)), flow, SHEET_DEFERRED);
+    }
+
+
+    /** 결과 모름으로 닫혔지만 내역에서 결제되지 않은 것을 확인한 마지막 선택인가. */
+    private static boolean closedUnpaid(PaymentFlow flow) {
+        return flow.phase() == PaymentPhase.UNKNOWN && flow.choice() != null && flow.choice().current().unpaid();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean unconfirmed(Long subtaskId, Instant since) {
+        return paymentReason(subtaskId, since,
+            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN ? reason(first, flow, true) : Optional.empty()).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unknownPayment(DelegatedSubtask subtask, Instant since) {
+        return paymentReason(subtask.id(), since,
+            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN || flow.phase() == PaymentPhase.LOOKUP ? reason(first, flow, true) : Optional.empty())
+                .or(() -> choices.unknownPayment(subtask.userId(), subtask.conversationId(), subtask.id()))
+                .or(() -> sentPayment(subtask.id()) == SentPayment.CHECKING ? Optional.of(SUBMITTED_UNKNOWN) : Optional.empty());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> deferred(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .filter(flow -> flow.phase() == PaymentPhase.DEFERRED)
+            .map(flow -> flow.kind() == PaymentKind.ORDER_SHEET ? SHEET_DEFERRED : SUBMITTED + PaymentFlows.AUTH_DEFERRED_NOTICE)
+            .distinct().reduce((left, right) -> left + " " + right);
     }
 
 

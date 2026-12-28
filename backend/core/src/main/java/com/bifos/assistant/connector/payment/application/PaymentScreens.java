@@ -57,6 +57,15 @@ public class PaymentScreens {
         - `paidKrw`: `COMPLETED` 화면에 보인 이 주문의 결제 금액(원, 정수). 할인이나 쿠폰이 적용된 금액이면 그대로 적는다. 보이지 않으면 null.
         - `quantity`: 화면에 보인 주문 수량. 보이지 않으면 null.
         """;
+    /** 결제를 보낸 탭을 볼 때 {@link #INSTRUCTIONS} 뒤에 잇는다. 넘긴 화면의 판단은 이 글을 받지 않는다. */
+    static final String SENT_INSTRUCTIONS = INSTRUCTIONS + """
+
+        이번 화면은 사람에게 넘긴 화면이 아니라 비서가 결제를 보낸 브라우저의 화면이다. `screen` 에 답 하나를 더 쓴다.
+
+        - `ORDERS`: 이미 한 주문이나 결제의 목록과 상세를 보여 주는 내역 화면이다. `order` 의 주문이 보이지 않아도 된다.
+        - 비밀번호, 인증번호, 보안 키패드, 카드 정보를 넣는 칸이나 앱 승인을 기다린다는 글이 하나라도 있으면 다른 글과 상관없이 `ACTIVE` 다.
+        - 주문 내역인지 결제 중인 화면인지 확실하지 않으면 `UNREADABLE` 이다.
+        """;
     static final String CONFIRM_INSTRUCTIONS = """
         너는 사람이 본인 확인을 마친 결제 화면 한 장을 읽고, 결제를 끝내려면 마지막으로 눌러야 하는 확정 단추가 남았는지 고르는 판정기다. 도구를 부르지 않고 JSON 객체 하나만 답한다. 설명, 머리말, 코드 블록 표시를 붙이지 않는다.
 
@@ -149,7 +158,7 @@ public class PaymentScreens {
             log.info("확정 단추 판단 건너뜀: reason=screen");
             return Optional.empty();
         }
-        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get());
+        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get(), false).flatMap(ModelAnswerJson::object);
         Optional<PaymentConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new PaymentConfirmTarget(ref,
             read.get().screen(List.of(ref)), node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue(),
             node.path("optionsMatch").isBoolean() ? node.path("optionsMatch").booleanValue() : null,
@@ -167,10 +176,19 @@ public class PaymentScreens {
         if (originExecutionId == null || read.status() != PageReadStatus.OK) {
             return Optional.empty();
         }
-        Optional<String> target = ask(userId, originExecutionId, DECLINE_INSTRUCTIONS, Map.of(), read).flatMap(node -> ref(node, read))
+        Optional<String> target = ask(userId, originExecutionId, DECLINE_INSTRUCTIONS, Map.of(), read, false).flatMap(ModelAnswerJson::object).flatMap(node -> ref(node, read))
             .filter(ref -> read.element(ref).map(element -> !Boolean.TRUE.equals(element.get("human_only"))).orElse(false));
         log.info("거절 단추 판단: found={}", target.isPresent());
         return target;
+    }
+
+
+    /** 비서가 결제를 보낸 탭에서 방금 읽은 화면이다. 판단하지 못하면 {@code UNREADABLE} 이다. */
+    public Screen sentScreen(Long userId, Long originExecutionId, Map<String, Object> order, PageRead read) {
+        Screen screen = read.status() != PageReadStatus.OK || originExecutionId == null ? Screen.UNREADABLE
+            : ask(userId, originExecutionId, SENT_INSTRUCTIONS, order, read, true).map(answer -> judgement(answer).screen()).orElse(Screen.UNREADABLE);
+        log.info("보낸 결제의 화면 판단: verdict={}", screen);
+        return screen;
     }
 
 
@@ -196,13 +214,18 @@ public class PaymentScreens {
     }
 
 
-    private Optional<JsonNode> ask(Long userId, Long originExecutionId, String instructions, Map<String, Object> order, PageRead read) {
+    /**
+     * 모델의 답을 글자 그대로 준다.
+     *
+     * @param toolless 사이트 글을 읽고 누르기를 풀지 정하는 판단이라 도구를 모두 거절하는가
+     */
+    private Optional<String> ask(Long userId, Long originExecutionId, String instructions, Map<String, Object> order, PageRead read, boolean toolless) {
         Optional<String> input = fitPage(order, read);
         if (input.isEmpty()) {
             return Optional.empty();
         }
         try {
-            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get())).flatMap(ModelAnswerJson::object);
+            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get(), toolless));
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -268,6 +291,13 @@ public class PaymentScreens {
 
 
     static PaymentJudgement parse(String answer) {
+        // 주문 내역이라는 답은 묻지 않았으므로 판단하지 못한 것으로 본다
+        PaymentJudgement judged = judgement(answer);
+        return judged.screen() == Screen.ORDERS ? PaymentJudgement.of(Screen.UNREADABLE) : judged;
+    }
+
+
+    private static PaymentJudgement judgement(String answer) {
         JsonNode node = ModelAnswerJson.object(answer).orElse(null);
         if (node == null) {
             return PaymentJudgement.of(Screen.UNREADABLE);

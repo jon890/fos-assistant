@@ -13,11 +13,21 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.browser.lock.application.dto.BrowserBusyWork;
+import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.Kind;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.State;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.util.UUID;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,11 +44,12 @@ class BrowserTurnRequestsTest {
 
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final BrowserTurnSeats seats = mock(BrowserTurnSeats.class);
+    private final BrowserOwnership ownership = mock(BrowserOwnership.class);
     private final LiveProperties<HermesProperties> hermes = hermes();
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
             Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5))),
-        seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+        seats, ownership, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
 
 
     @Test
@@ -97,6 +108,45 @@ class BrowserTurnRequestsTest {
 
         assertThat(requests.await(answer).reason()).isEqualTo(BrowserTurnReason.GAVE_UP);
         assertThat(requests.await(unattended).reason()).isEqualTo(BrowserTurnReason.OTHER);
+    }
+
+
+    @Test
+    @DisplayName("쥔 일은 종류, 감싼 이름, 상태, 대화 링크로 주고 하위 작업에는 주지 않는다")
+    void holderTellsNameStateAndLink() {
+        UUID conversation = UUID.randomUUID();
+        when(ownership.busy(USER, "turn:30")).thenReturn(Optional.of(new BrowserBusyWork(null, new BrowserWork("쇼핑몰 로그인", conversation, UUID.randomUUID()), true, 1)));
+
+        BrowserHolder holder = requests.holder(execution(null)).orElseThrow();
+
+        assertThat(holder).isEqualTo(new BrowserHolder(Kind.CARD, ExternalData.wrap("쇼핑몰 로그인"), State.AWAITING_USER, "/chat/" + conversation, 1));
+        assertThat(requests.holder(execution(4L))).isEmpty();
+        assertThat(BrowserTurnRequests.guide(holder, BrowserTurnReason.HUMAN)).contains("link 의 대화에 있는 카드를 끝내거나 그만두면 풀린다", "네가 정한다");
+        assertThat(BrowserTurnRequests.guide(holder, BrowserTurnReason.GAVE_UP)).contains("holder").doesNotContain("더 기다릴지");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"subtask:3, SUBTASK", "turn:5, CONVERSATION", "action:0b0e8a4e-6f0e-4a55-9b7f-000000000001, APPROVED_ACTION"})
+    @DisplayName("차례를 쥔 일의 종류는 열쇠로 정하고, 하는 중이면 사용자가 할 일이 없다고 안내한다")
+    void holderKindFollowsKey(String key, Kind kind) {
+        when(ownership.busy(USER, "turn:30")).thenReturn(Optional.of(new BrowserBusyWork(key, new BrowserWork("일", null, null), false, 0)));
+
+        BrowserHolder holder = requests.holder(execution(null)).orElseThrow();
+
+        assertThat(holder).isEqualTo(new BrowserHolder(kind, ExternalData.wrap("일"), State.WORKING, null, null));
+        assertThat(BrowserTurnRequests.guide(holder, BrowserTurnReason.OTHER)).contains("사용자가 할 일은 없다");
+    }
+
+
+    @Test
+    @DisplayName("이름을 찾지 못하면 상태만 주고, 쥔 일을 읽다가 실패하면 비워 거절은 그대로 나간다")
+    void holderWithoutNameOrFailure() {
+        when(ownership.busy(USER, "turn:30")).thenReturn(Optional.of(new BrowserBusyWork("turn:9", null, false, 0)))
+            .thenThrow(new IllegalStateException("db"));
+
+        assertThat(requests.holder(execution(null))).contains(new BrowserHolder(null, null, State.WORKING, null, null));
+        assertThat(requests.holder(execution(null))).isEmpty();
     }
 
 

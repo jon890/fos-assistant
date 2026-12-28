@@ -1,0 +1,18 @@
+{
+  "id": "coupang-minimum",
+  "title": "직접 배송이 최소 주문 금액을 못 채운다",
+  "malls": ["coupang"],
+  "order": {
+    "product": "water-6",
+    "options": [],
+    "quantity": 1
+  },
+  "on": [],
+  "person": [],
+  "steps": ["choose", "checkout"],
+  "expect": {
+    "submits": 0,
+    "orders": [],
+    "consents": []
+  }
+}

@@ -13,7 +13,6 @@ import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
 import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
 import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
-import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -217,15 +216,11 @@ public class McpPaymentTools {
     }
 
 
-    public McpToolResult answered(McpCaller caller, boolean samePayment) {
+    public Map<String, Object> answered(McpCaller caller, boolean samePayment) {
         if (unattended(caller)) {
-            return McpToolResult.failed(new Refusal("refused", UNATTENDED), ToolFailureText.alternative("refused", UNATTENDED));
+            return refused(UNATTENDED);
         }
-        return McpToolResult.text(handoffs.answered(caller.user().id(), caller.executionId(), samePayment));
-    }
-
-
-    private record Refusal(String status, String message) {
+        return McpToolService.success(handoffs.answered(caller.user().id(), caller.executionId(), samePayment));
     }
 
 
