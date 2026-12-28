@@ -87,9 +87,20 @@ export function CandidateList({
   onPick: (candidate: ChoiceCandidate) => void;
 }) {
   const { quantity } = configuration;
-  const rows = choice.candidates.map((candidate) =>
-    candidateRow(choice, candidate, { quantity, optionIds: [] }),
-  );
+  const rows = choice.candidates.map((candidate) => {
+    // 다시 고르는 단추는 옵션을 비우므로 선택 가능 여부는 후보의 대표 구성으로 본다.
+    const baseline = candidateRow(choice, candidate, {
+      quantity,
+      optionIds: [],
+    });
+    if (
+      candidate.id !== choice.candidateId ||
+      configuration.optionIds.length === 0
+    )
+      return baseline;
+    const selected = candidateRow(choice, candidate, configuration);
+    return { ...selected, reason: baseline.reason };
+  });
   const selectable = rows.filter((row) => !row.reason);
   const priced = selectable.filter(({ candidate }) => !unpriced(candidate));
   const recommendation = priced.find(

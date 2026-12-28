@@ -72,6 +72,8 @@ const showtime = (id: string, slotGroup: string, slotLabel: string) => ({
 test("두 폭에서 추천과 상세를 펼쳐 보고 같은 이름의 후보나 극장의 시간을 바로 고른다 @both", async ({
   page,
 }, testInfo) => {
+  // 두 폭에서 여러 상태를 같은 대화에 차례로 띄우므로 각 화면의 로딩 시간까지 둔다.
+  test.slow();
   const created = await page.request.post("/api/chat", {
     data: { text: "합성 구매 후보", agentCode: "browser" },
   });
@@ -109,10 +111,13 @@ test("두 폭에서 추천과 상세를 펼쳐 보고 같은 이름의 후보나
 
   const card = page.getByTestId("purchase-choice-card");
   const picks = card.getByRole("button", { name: "고르기", exact: true });
+  let opened = false;
   const open = async (overrides: Record<string, unknown>) => {
     cardData = listing(overrides);
-    await page.goto(`/chat/${conversationId}`);
-    await expect(card).toBeVisible();
+    if (opened) await page.reload();
+    else await page.goto(`/chat/${conversationId}`);
+    opened = true;
+    await expect(card).toBeVisible({ timeout: 10000 });
   };
 
   await test.step("추천과 다른 후보의 쿠폰은 바로, 판매처 상세와 조건부 적립은 펼쳐 본다", async () => {
