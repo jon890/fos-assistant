@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.browserlock.application.service;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -79,15 +80,30 @@ public class ConversationWaitingCards implements WaitingCards {
             return Optional.empty();
         }
         Kind kind = row.status() == ActionStatus.UNKNOWN ? Kind.RESULT_CHECK : Kind.APPROVAL;
-        boolean holds = kind == Kind.APPROVAL && BrowserApprovalCards.usesBrowser(card, catalog) && holds(card.userId(), card.originExecutionId(), human);
+        boolean holds = kind == Kind.APPROVAL && holdsApproval(card, human);
         return Optional.of(card(kind, labels.approvalTitle(card), card.createdAt(), holds));
+    }
+
+
+    /** 차례 판정과 같이 지금 화면을 켠 뒤에 만든 승인만 센다. */
+    private boolean holdsApproval(ConnectorAction card, HumanCharge human) {
+        return BrowserApprovalCards.usesBrowser(card, catalog)
+            && keys.ofExecution(card.userId(), card.originExecutionId()).filter(key -> {
+                // 사람 차지와 화면을 켠 시각은 그 일이 쓰는 자리의 것만 본다. 다른 자리의 판정은 섞지 않는다.
+                HumanCharge seat = human.seats().isEmpty() ? human : human.seat(turns.seat(key).no());
+                return !seat.human() && seat.startedAt() != null && !card.createdAt().isBefore(seat.startedAt()) && holdsOwnSeat(key);
+            }).isPresent();
     }
 
 
     /** 그 카드를 띄운 일이 지금 제 자리의 브라우저를 쥐었거나 자리를 맡아 두었는가. */
     private boolean holds(Long userId, Long originExecutionId, HumanCharge human) {
-        return !human.human() && keys.ofExecution(userId, originExecutionId)
-            .filter(key -> turns.blocking(userId, key.work()).filter(key.work()::equals).isPresent()).isPresent();
+        return !human.human() && keys.ofExecution(userId, originExecutionId).filter(this::holdsOwnSeat).isPresent();
+    }
+
+
+    private boolean holdsOwnSeat(BrowserKey key) {
+        return turns.blocking(key.userId(), key.work()).filter(key.work()::equals).isPresent();
     }
 
 

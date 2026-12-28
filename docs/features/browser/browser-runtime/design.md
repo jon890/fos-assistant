@@ -56,9 +56,9 @@
 | --- | --- | --- |
 | `page/page-press.ts` | `expanderOf`, `namesOf`, `IRREVERSIBLE`, `CONTROLS` | 65 |
 | `act/acts.ts`, `act/targets.ts` | `locateExpander` 와 부르는 갈래 | 69 |
-| `page-command.ts`, `page-list.ts`, `frames.ts`, `text-pages.ts` | `expander` 와 `expanded` 칸 | 16 |
+| `page-command.ts`, `page-list.ts`, `frames.ts`, `text-pages.ts` | 목록을 대신 펼치는 `expander` 동작 | 16 |
 
-주변 글까지 같은 단추를 다시 찾는 `clickMatch` 와, 같은 노드임을 확인하는 `locateSame` 은 남았다. 이미지 테스트 `expander.test.ts` 는 이름이 같은 두 요소의 자리가 바뀌면 아무것도 누르지 않는지 본다. 구조까지 똑같은 두 묶음은 자리가 바뀌어도 요소 목록이 같아 아직 막지 못한다. 백엔드의 `ActTarget.expanded` 도 함께 지웠다. 사이즈 목록을 펼치는 상품 화면에서 거절이 되풀이되지 않는지 실제 모델로 3번 확인한다.
+주변 글까지 같은 단추를 다시 찾는 `clickMatch` 와, 같은 노드임을 확인하는 `locateSame` 은 남았다. 펼침 상태도 다시 읽어 지문과 조작 직전 대조에 쓰지만, 목록을 대신 펼치는 `expander` 동작은 없다. 이미지 테스트 `expander.test.ts` 는 이름이 같은 두 요소의 자리가 바뀌면 아무것도 누르지 않는지 본다. 구조까지 똑같은 두 묶음은 자리가 바뀌어도 요소 목록이 같아 아직 막지 못한다. 사이즈 목록을 펼치는 상품 화면에서 거절이 되풀이되지 않는지 실제 모델로 3번 확인한다.
 
 나머지를 첫 PR 에 넣지 못하는 까닭이다.
 

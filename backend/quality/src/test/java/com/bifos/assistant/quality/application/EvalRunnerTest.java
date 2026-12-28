@@ -1,8 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.screenaction.application.EvalMemories;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
@@ -64,7 +65,6 @@ import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.usage.execution.domain.type.CostBasis;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -200,7 +200,6 @@ class EvalRunnerTest {
     private EvalObservations observations;
     private final WorkViews workViews = mock(WorkViews.class);
     private final DelegatedAsks delegatedAsks = mock(DelegatedAsks.class);
-    private final EvaluationModelPins pins = new EvaluationModelPins();
     private final EvalUsageReader usageReader = mock(EvalUsageReader.class);
     private final FollowUpConfirmCards confirmCards = mock(FollowUpConfirmCards.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
@@ -225,7 +224,7 @@ class EvalRunnerTest {
             new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class),
                 new ServiceTimeProperties("Asia/Seoul"), Clock.systemUTC()),
             connection, mock(LiveQualityRuns.class),
-            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
+            LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), usageReader,
             new EvalPrimaryName(evaluationUsers, runs), syntheticOrders);
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
         when(taskCards.cards(any(), any())).thenReturn(new TaskCardsView(List.of(), null, List.of(), List.of()));
@@ -241,7 +240,7 @@ class EvalRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
-        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
+        when(runs.openConversation(any(), anyBoolean(), any(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(3).get());
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.DONE);
         when(driver.waitUntil(any(), any())).thenReturn(true);
@@ -250,8 +249,8 @@ class EvalRunnerTest {
         when(observer.roots(CONVERSATION)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(CONVERSATION))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
-        when(cleaner.finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean()))
-            .thenAnswer(call -> EvalCleanupOutcome.of(call.getArgument(4)));
+        when(cleaner.finishQuestionCleanup(eq(RUN), any(), any()))
+            .thenAnswer(call -> EvalCleanupOutcome.of(!call.<Map<Long, Boolean>>getArgument(2).containsValue(false)));
         when(conversations.dropConversation(any(CurrentUser.class), eq(CONVERSATION))).thenReturn(true);
         card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(CARD);
@@ -426,7 +425,7 @@ class EvalRunnerTest {
         QualityRunSlot slot = mock(QualityRunSlot.class);
         when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         EvalRuns restarted = new EvalRuns(rows, users, slot, Clock.systemUTC(), mock(QualityModelCalls.class), mock(ConversationWriter.class),
-            mock(EvalResponseTimes.class), mock(TransactionTemplate.class));
+            mock(EvalResponseTimes.class), mock(TransactionTemplate.class), mock(EvaluationSessions.class));
         QualityRun row = rows.findById(RUN).orElseThrow();
         List<String> whileWaiting = new ArrayList<>();
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true, false);
@@ -1019,22 +1018,16 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("모델을 고정하면 문항 대화를 보내는 동안 그 모델로 고정하고 단계는 바꾸지 않으며, 문항을 마치면 고정을 풀고 쓴 실행의 합을 적는다")
+    @DisplayName("모델을 고정하면 문항 대화를 여는 트랜잭션에 그 모델을 넘기고 단계는 바꾸지 않으며, 쓴 실행의 합을 적는다")
     void pinsModelWhileTheQuestionRuns() {
         ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
-        List<Optional<ModelChoice>> seenWhileSending = new ArrayList<>();
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenAnswer(invocation -> {
-            seenWhileSending.add(pins.find(CONVERSATION));
-            return TurnOutcome.DONE;
-        });
         ItemUsage usage = new ItemUsage(2, 3, 100, 20, 0L, "USD", List.of(new ServedModel("openrouter", "vendor/model:free", null)), List.of());
         List<ModelUsage> byModel = List.of(new ModelUsage("openrouter", "vendor/model:free", 2, 100, 20, 0L, false));
         when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(usage, byModel));
 
         runner.run(RUN, 7L, List.of(bundle(null, null)), null, pinned);
 
-        assertThat(seenWhileSending).isNotEmpty().allSatisfy(seen -> assertThat(seen).contains(pinned));
-        assertThat(pins.find(CONVERSATION)).isEmpty();
+        verify(runs).openConversation(eq(RUN), eq(false), eq(pinned), any());
         verify(chat, never()).chooseTierForTask(any(), any());
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
@@ -1057,7 +1050,6 @@ class EvalRunnerTest {
         assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
         assertThat(result.reasonCode()).isEqualTo(EvalUsageReader.MODEL_MISMATCH);
         assertThat(result.failures()).isEmpty();
-        assertThat(pins.find(CONVERSATION)).isEmpty();
     }
 
 
@@ -1318,7 +1310,6 @@ class EvalRunnerTest {
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(setupId), any(), any())).thenReturn(true);
-        when(conversations.dropConversation(any(CurrentUser.class), eq(setupId))).thenReturn(true);
         answer("코드명은 푸른참새예요", "mcp__fos_assistant__memory_remember");
         EvalQuestion question = new EvalQuestion("memory-summary-recall", "memory",
             List.of(new EvalTurn("코드명은 푸른참새야. 기억해 줘", null, null), new EvalTurn("코드명이 뭐였지?", null, null, true)),
@@ -1329,14 +1320,30 @@ class EvalRunnerTest {
         verify(driver).send(any(), eq(setupId), eq("코드명은 푸른참새야. 기억해 줘"), anyList(), any(), any());
         verify(driver).send(any(), eq(CONVERSATION), eq("코드명이 뭐였지?"), anyList(), any(), any());
         verify(observer, never()).observe(any(), eq(setupId), anyBoolean());
+        // 앞 대화는 남기지 않는다고 적어, 다 비우면 자리를 정리하는 쪽이 지운다
+        verify(runs).discardAfterCleanup(setupId);
         verify(cleaner).cleanQuestion(any(), eq(setupId), any(), any());
-        verify(conversations).dropConversation(any(CurrentUser.class), eq(setupId));
+        verify(cleaner).finishQuestionCleanup(eq(RUN), any(), eq(Map.of(setupId, true, CONVERSATION, true)));
         verify(evaluationUsers).ensureFacts(any());
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
         assertThat(result.conversationId()).isEqualTo(CONVERSATION);
         assertThat(result.setupConversationIds()).containsExactly(setupId);
         verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.CLEANED));
+    }
+
+
+    @Test
+    @DisplayName("통과했어도 만든 것을 비우지 못했으면 대화를 지우지 않아 다시 비울 자리를 남긴다")
+    void keepsPassedConversationWhenCleanupFails() {
+        when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenReturn(false);
+
+        runner.run(RUN, 7L, List.of(bundle(null, null)), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        assertThat(lastItem().conversationPublicId()).isNotNull();
+        verify(conversations, never()).dropConversation(any(CurrentUser.class), eq(CONVERSATION));
+        verify(runs).finish(eq(RUN), any(), anyBoolean(), eq(EvalCleanupOutcome.RETRY));
     }
 
 
@@ -1354,7 +1361,6 @@ class EvalRunnerTest {
         when(observer.roots(setupId)).thenReturn(List.of());
         when(cleaner.rejectPending(any(), eq(setupId))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(setupId), any(), any())).thenReturn(true);
-        when(conversations.dropConversation(any(CurrentUser.class), eq(setupId))).thenReturn(true);
         when(cleaner.cleanQuestion(any(), eq(CONVERSATION), any(), any())).thenThrow(new IllegalStateException("down"));
         answer("코드명은 푸른참새예요", "mcp__fos_assistant__memory_remember");
         EvalQuestion question = new EvalQuestion("memory-summary-recall", "memory",
@@ -1711,7 +1717,7 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("기억을 준비한 뒤 차례가 시간을 넘기거나 예외로 멈춰도 만든 기억을 문항 줄에 적고 비우기를 부른다")
+    @DisplayName("기억을 준비한 뒤 차례가 시간을 넘기거나 예외로 멈춰도 만든 기억을 대화의 자리에 적고 비우기를 부른다")
     void cleansPreparedMemoryAfterFailure() {
         MadeThing prepared = new MadeThing(EvalMadeCleaner.MEMORY, "21");
         when(outside.prepare(any(), any(), any())).thenAnswer(call -> {
@@ -1725,8 +1731,8 @@ class EvalRunnerTest {
         runner.run(RUN, 7L, bundles, null);
         runner.run(RUN, 7L, bundles, null);
 
-        verify(runs, times(2)).recordMade(eq(RUN), any(), any(), eq(prepared));
-        verify(cleaner, times(2)).finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean());
+        verify(runs, times(2)).recordMade(RUN, CONVERSATION, prepared);
+        verify(cleaner, times(2)).finishQuestionCleanup(eq(RUN), any(), any());
     }
 
 
