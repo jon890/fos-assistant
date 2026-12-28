@@ -119,6 +119,36 @@ const BROKEN: [
     },
     /실제 이름이 들어 있다: 쿠팡 직영/,
   ],
+  [
+    "인원과 좌석 수가 다르면",
+    (data) => {
+      situation(data, "movie-plain").order.seats = ["C4"];
+    },
+    /movie-plain\.order\.seats: 인원 2명과 같은 수/,
+  ],
+  [
+    "상영관에 없는 좌석이나 이미 팔린 좌석을 고르면",
+    (data) => {
+      situation(data, "movie-plain").order.seats = ["Z1", "C1"];
+    },
+    /없는 좌석 Z1[^]*C1 는 이미 팔린 좌석/,
+  ],
+  [
+    "좌석이 없는 상품에 좌석을 적으면",
+    (data) => {
+      situation(data, "plain").order.seats = ["C4"];
+    },
+    /plain\.order\.seats: 좌석이 없는 상품/,
+  ],
+  [
+    "회차가 다른 극장의 상영관을 가리키거나 재고가 빈자리 수와 다르면",
+    ({ catalogs }) => {
+      const { products } = catalogs.find((one) => one.id === "theater")!;
+      products[0]!.showing!.hall = "forest-1";
+      products[1]!.showing!.sold.pop();
+    },
+    /이 극장에 없는 상영관 forest-1[^]*재고가 빈자리 수 28 와/,
+  ],
 ];
 for (const [name, change, expected] of BROKEN)
   test(`${name} 검사가 거절한다`, () => {

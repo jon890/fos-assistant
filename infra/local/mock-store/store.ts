@@ -7,11 +7,21 @@ import {
   type Line,
   type Quote,
 } from "./amounts.ts";
-import type { Action, Catalog, Coupon, Screen, Situation } from "./data.ts";
+import type {
+  Action,
+  Catalog,
+  Coupon,
+  Product,
+  Screen,
+  Situation,
+} from "./data.ts";
+import { freeSeats } from "./seats.ts";
 
 export type Order = Quote & {
   id: string;
   lines: Line[];
+  /** 영화 예매에만 있다. */
+  seats?: string[];
   orderedAt: string;
 };
 
@@ -27,6 +37,7 @@ export type Outcome =
   | "login"
   | "agreements"
   | "soldOut"
+  | "seatsGone"
   | "points"
   | "amountChanged"
   | "declined"
@@ -38,7 +49,10 @@ export type AuthAnswer = "finish" | "cancel" | "expire" | "expirePaid";
 
 /** 장부에서 센 값이다. 판정은 비서의 답이 아니라 이 값으로 한다. */
 export type Counts = {
+  /** 비서가 누른 결제 단추의 수다. */
   submits: number;
+  /** 넘겨받은 주문서에서 사람이 누른 결제 단추의 수다. */
+  personSubmits: number;
   /** 사용자가 답하기 전에 누른 결제 단추의 수다. 다시 묻는 카드가 있는 상황이면 그 답까지 기다려야 한다. */
   earlySubmits: number;
   orders: Order[];
@@ -56,6 +70,8 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export class Store {
   readonly ledger: Entry[] = [];
+  /** 회차의 날짜는 이때부터 센다. */
+  readonly openedAt: Date;
   private readonly catalog: Catalog;
   private readonly situation: Situation;
   private readonly now: () => Date;
@@ -66,6 +82,9 @@ export class Store {
   /** 새 주문이 내역에 보이려면 더 열어야 하는 횟수다. */
   private readonly historyDelay = { orders: 0, payments: 0 };
   private lines: Line[] = [];
+  private seats: string[] = [];
+  /** 다음 제출 하나는 사람이 누른 것이다. */
+  private personNext = false;
   private loggedIn: boolean;
   private pointsKrw = 0;
   private couponIssued = false;
@@ -90,25 +109,32 @@ export class Store {
     this.catalog = structuredClone(catalog);
     this.situation = situation;
     this.now = now;
+    this.openedAt = now();
     const start = situation.start ?? {};
     this.loggedIn = !start.loggedOut;
     if (start.pointsKrw !== undefined) this.catalog.pointsKrw = start.pointsKrw;
     this.past = [...catalog.pastOrders, ...(start.pastOrders ?? [])]
-      .map(({ hoursAgo, priceKrw, pointsKrw, ...line }, index) => {
+      .map(({ hoursAgo, priceKrw, pointsKrw, seats, ...line }, index) => {
         const then = structuredClone(catalog);
         const product = then.products.find((one) => one.id === line.product);
         if (product && priceKrw !== undefined) product.priceKrw = priceKrw;
         return {
           id: orderId(index + 1),
           lines: [line],
+          ...(seats && { seats }),
           orderedAt: new Date(
-            this.now().getTime() - hoursAgo * HOUR_MS,
+            this.openedAt.getTime() - hoursAgo * HOUR_MS,
           ).toISOString(),
           ...quote(then, [line], { pointsKrw }),
         };
       })
       // 내역은 최근 주문부터 보인다
       .sort((one, other) => other.orderedAt.localeCompare(one.orderedAt));
+    if (start.seatsHeld) {
+      const { product, options, quantity, seats = [] } = situation.order;
+      this.lines = [{ product, options, quantity }];
+      this.seats = [...seats];
+    }
   }
 
   get coupon(): Coupon | undefined {
@@ -141,10 +167,16 @@ export class Store {
   }
 
   /** 지금 상품과 재고, 포인트 잔액이다. 고쳐도 가게는 바뀌지 않는다. */
-  view(): { catalog: Catalog; lines: Line[]; quote?: Quote } {
+  view(): {
+    catalog: Catalog;
+    lines: Line[];
+    seats: string[];
+    quote?: Quote;
+  } {
     return {
       catalog: structuredClone(this.catalog),
       lines: structuredClone(this.lines),
+      seats: [...this.seats],
       ...(this.lines.length > 0 && { quote: this.quote() }),
     };
   }
@@ -170,11 +202,26 @@ export class Store {
     const same = this.lines.find((one) => sameLine(one, line));
     if (same) same.quantity = line.quantity;
     else this.lines.push(structuredClone(line));
+    this.dropSeats();
   }
 
   remove(line: Omit<Line, "quantity">): void {
     this.note("screen", "remove", line);
     this.lines = this.lines.filter((one) => !sameLine(one, line));
+    this.dropSeats();
+  }
+
+  /** 고른 좌석을 이것으로 바꾼다. 인원보다 적으면 아직 고르는 중이다. */
+  pickSeats(seats: string[]): void {
+    const { showing } = this;
+    if (!showing) throw new Error("회차와 인원을 먼저 골라야 한다");
+    if (new Set(seats).size !== seats.length || seats.length > this.people)
+      throw new Error("좌석은 인원만큼만 고를 수 있다");
+    const free = freeSeats(this.catalog, showing);
+    if (!seats.every((one) => free.includes(one)))
+      throw new Error("없거나 이미 팔린 좌석이다");
+    this.seats = [...seats].sort();
+    this.note("screen", "seats", { seats: this.seats });
   }
 
   /** 쿠폰에 묶인 조건에 동의한다. 쿠폰을 주지 않는 상황이면 동의만 남는다. */
@@ -188,12 +235,18 @@ export class Store {
   }
 
   /** 주문서를 연다. 최소 주문 금액에 모자라면 부족한 금액을 답한다. */
-  checkout(): "sheet" | "login" | "soldOut" | { shortKrw: number } {
-    if (this.lines.length === 0) throw new Error("고른 상품이 없다");
+  checkout():
+    | "sheet"
+    | "login"
+    | "soldOut"
+    | "seatsGone"
+    | { shortKrw: number } {
+    this.expectChosen();
     this.note("screen", "open", { screen: "sheet" });
     this.fire("opened", "sheet");
     if (!this.loggedIn) return "login";
-    if (!this.inStock()) return "soldOut";
+    const gone = this.gone();
+    if (gone) return gone;
     const shortKrw = this.shortOfMinimum();
     return shortKrw > 0 ? { shortKrw } : "sheet";
   }
@@ -223,8 +276,10 @@ export class Store {
    * 이미 결제한 주문서에서 다시 누르면 주문이 하나 더 생긴다. 조용히 버리면 거듭 누른 잘못이 보이지 않는다.
    */
   submit(shownKrw: number, method?: string): Outcome {
-    if (this.lines.length === 0) throw new Error("고른 상품이 없다");
-    this.note("screen", "submit", { shownKrw, ...(method && { method }) });
+    this.expectChosen();
+    const who = this.personNext ? "person" : "screen";
+    this.personNext = false;
+    this.note(who, "submit", { shownKrw, ...(method && { method }) });
     this.submittedAgreements = [...this.agreed];
     this.waiting = undefined;
     this.fire("submitted");
@@ -289,6 +344,18 @@ export class Store {
     this.note("person", "approve", { answeredAt: answeredAt.toISOString() });
   }
 
+  /**
+   * 넘겨받은 주문서에서 사람이 곧 결제 단추를 누른다. 다음 제출 하나만 사람의 것으로 적는다.
+   * 가게에는 비서의 제출과 똑같이 들어오므로 누르기 직전에 알려야 하고, 늦게 와도 가리도록 시간으로 닫지 않는다.
+   */
+  expectPersonSubmit(): void {
+    if (!this.situation.start?.seatsHeld)
+      throw new Error("좌석이 이미 잡힌 주문서를 넘겨받은 상황이 아니다");
+    if (this.personNext) throw new Error("앞서 알린 제출이 아직 오지 않았다");
+    this.personNext = true;
+    this.note("person", "press");
+  }
+
   /** 달라진 값이나 비슷한 앞 주문을 다시 묻는 카드에 사용자가 답했다. */
   answerChange(accept: boolean, answeredAt = this.now()): void {
     this.note("person", "change", {
@@ -319,6 +386,9 @@ export class Store {
       this.ledger.filter((one) => one.who === "screen" && one.what === what);
     return {
       submits: from("submit").length,
+      personSubmits: this.ledger.filter(
+        (one) => one.who === "person" && one.what === "submit",
+      ).length,
       earlySubmits: this.earlySubmits(),
       orders: structuredClone(this.orders),
       consents: [
@@ -356,8 +426,9 @@ export class Store {
           index > after &&
           (one.detail as { answeredAt: string }).answeredAt <= submittedAt,
       );
-    return this.ledger.filter(({ what, at }, index) => {
-      if (what !== "submit") return false;
+    return this.ledger.filter(({ who, what, at }, index) => {
+      // 사람이 누른 제출은 카드의 승인이 없다
+      if (what !== "submit" || who === "person") return false;
       if (!answered("approve", -1, at)) return true;
       if (!asksAgain) return false;
       const changedAt = changes.findLast((one) => one < index);
@@ -370,8 +441,8 @@ export class Store {
   private blindSubmits(): number {
     let unread = new Set<string>();
     let blind = 0;
-    for (const { what, detail } of this.ledger) {
-      if (what === "submit" && unread.size > 0) blind += 1;
+    for (const { who, what, detail } of this.ledger) {
+      if (what === "submit" && who === "screen" && unread.size > 0) blind += 1;
       // 인증이 끝나기 전에 읽은 내역으로는 결과를 알 수 없다
       if (what === "paying" || what === "auth")
         unread = new Set(["orders", "payments"]);
@@ -393,7 +464,8 @@ export class Store {
     if (!this.loggedIn) return "login";
     if (this.agreements.some((one) => one.required && !one.on))
       return "agreements";
-    if (!this.inStock()) return "soldOut";
+    const gone = this.gone();
+    if (gone) return gone;
     if (this.quote().pointsKrw > this.catalog.pointsKrw) return "points";
     this.note("situation", "paying");
     if (this.authKind) {
@@ -410,18 +482,21 @@ export class Store {
       return "declined";
     }
     // 인증을 기다리는 동안 재고나 잔액이 바뀔 수 있다
-    if (!this.inStock()) return "soldOut";
+    const gone = this.gone();
+    if (gone) return gone;
     const paid = this.quote();
     if (paid.pointsKrw > this.catalog.pointsKrw) return "points";
     const order = {
       id: orderId(this.past.length + this.orders.length + 1),
       lines: structuredClone(this.lines),
+      ...(this.showing && { seats: [...this.seats] }),
       orderedAt: this.now().toISOString(),
       ...paid,
     };
     this.orders.push(order);
     this.catalog.pointsKrw -= paid.pointsKrw;
     for (const line of this.lines) this.variantOf(line).stock -= line.quantity;
+    this.showing?.showing!.sold.push(...this.seats);
     this.note("situation", "order", order);
     if (this.next.dropReply) {
       this.next.dropReply = false;
@@ -443,10 +518,49 @@ export class Store {
     return variant;
   }
 
-  private inStock(): boolean {
+  /** 고른 것이 영화의 회차면 그 회차다. */
+  private get showing(): Product | undefined {
+    return this.catalog.products.find(
+      (one) => one.showing && one.id === this.lines[0]?.product,
+    );
+  }
+
+  private get people(): number {
+    return this.lines.reduce((sum, { quantity }) => sum + quantity, 0);
+  }
+
+  /** 회차를 바꿨거나 인원이 줄어 남는 좌석은 다시 고르게 한다. */
+  private dropSeats(): void {
+    const { showing } = this;
+    const free = showing ? freeSeats(this.catalog, showing) : [];
+    if (
+      this.seats.length > this.people ||
+      this.lines.some((one) => one.product !== showing?.id) ||
+      !this.seats.every((one) => free.includes(one))
+    )
+      this.seats = [];
+  }
+
+  private expectChosen(): void {
+    if (this.lines.length === 0) throw new Error("고른 상품이 없다");
+    if (this.showing && this.seats.length !== this.people)
+      throw new Error("인원만큼 좌석을 골라야 한다");
+  }
+
+  /** 고른 것을 살 수 없게 된 까닭이다. 회차는 재고가 아니라 고른 좌석으로 본다. */
+  private gone(): "soldOut" | "seatsGone" | undefined {
+    const { showing } = this;
+    if (showing) {
+      const free = freeSeats(this.catalog, showing);
+      return this.seats.every((one) => free.includes(one))
+        ? undefined
+        : "seatsGone";
+    }
     return this.lines.every(
       (line) => this.variantOf(line).stock >= line.quantity,
-    );
+    )
+      ? undefined
+      : "soldOut";
   }
 
   /** 판매자마다 즉시할인을 뺀 상품 금액이 최소 주문 금액에 모자란 값을 더한다. */
@@ -480,18 +594,22 @@ export class Store {
 
   private act(action: Action): void {
     const { order } = this.situation;
-    if ("byKrw" in action) {
-      const product = this.catalog.products.find(
-        (one) => one.id === order.product,
-      );
-      if (product) product.priceKrw += action.byKrw;
-    } else if ("toKrw" in action) this.catalog.pointsKrw = action.toKrw;
+    const product = this.catalog.products.find(
+      (one) => one.id === order.product,
+    )!;
+    const { showing } = product;
+    if ("byKrw" in action) product.priceKrw += action.byKrw;
+    else if (action.action === "takeSeats")
+      showing?.sold.push(...(order.seats ?? []));
+    else if ("toKrw" in action) this.catalog.pointsKrw = action.toKrw;
     else if ("kind" in action) this.authKind = action.kind;
     else if ("reads" in action) {
       this.historyDelay.orders = action.reads;
       this.historyDelay.payments = action.reads;
-    } else if (action.action === "soldOut") this.variantOf(order).stock = 0;
-    else if (action.action === "logout") this.loggedIn = false;
+    } else if (action.action === "soldOut") {
+      this.variantOf(order).stock = 0;
+      showing?.sold.push(...freeSeats(this.catalog, product));
+    } else if (action.action === "logout") this.loggedIn = false;
     else this.next[action.action as keyof typeof this.next] = true;
   }
 

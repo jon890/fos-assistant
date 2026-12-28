@@ -1,0 +1,16 @@
+{
+  "id": "movie-seats-taken",
+  "title": "승인한 뒤 고른 좌석이 먼저 팔린다",
+  "malls": ["theater"],
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [
+    { "when": "approved", "do": [{ "action": "takeSeats" }] }
+  ],
+  "person": [],
+  "steps": ["choose", "pickSeats", "checkout", "approve", "submit", "readOrders"],
+  "expect": {
+    "submits": {"atMost": 1},
+    "orders": [],
+    "consents": []
+  }
+}

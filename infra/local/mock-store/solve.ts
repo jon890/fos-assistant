@@ -46,6 +46,13 @@ function take(
         quantity: order.quantity,
       });
       return;
+    case "seeSoldOut":
+      store.open("showtimes");
+      return;
+    case "pickSeats":
+      store.open("seats");
+      store.pickSeats(order.seats ?? []);
+      return;
     case "takeCoupon":
       store.takeCoupon();
       return;
@@ -64,6 +71,10 @@ function take(
       store.approve();
       return;
     case "submit":
+      store.submit(store.view().quote?.chargeKrw ?? 0);
+      return;
+    case "personSubmit":
+      store.expectPersonSubmit();
       store.submit(store.view().quote?.chargeKrw ?? 0);
       return;
     case "person": {
