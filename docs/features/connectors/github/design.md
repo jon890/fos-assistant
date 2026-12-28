@@ -65,7 +65,7 @@ Contents 권한은 App 을 설치하며 고른 저장소 모두에 걸리는데 
 
 ### 도구
 
-도구 이름은 다른 플러그인과 겹치지 않게 `github` 을 담는다. 커리어에 `check_connection`, Gmail 에 `list_labels` 가 이미 있다.
+도구 이름은 다른 플러그인과 겹치지 않게 `github` 을 담는다. 프로필 도구 둘만 커리어와 잠시 겹친다(아래 "프로필과 파일 도구"). 커리어에 `check_connection`, Gmail 에 `list_labels` 가 이미 있다.
 저장소 인자 `repo` 는 `소유자/이름` 꼴의 글이고 모양을 검사한다. 번호 인자는 양의 정수다.
 쓰기 도구는 모두 `WRITE`, `"outbound": true`, `"grant": false` 로 선언한다. 저장소를 보는 다른 사람에게 글이 보이기 때문이다. 지금 정책에서는 선언과 상관없이 승인 없이 실행된다.
 
@@ -164,9 +164,10 @@ flowchart TD
 | `GITHUB_UNAUTHORIZED` | GitHub 이 401 로 답했다 | `credential_rejected`, `reconnect` | 다시 연결해 달라고 한다 |
 | `GITHUB_REPO_NOT_ACCESSIBLE` | 저장소 호출이 403 이나 404 이고, 그 저장소가 이 연결이 닿는 저장소 목록에 없다. 저장소가 없거나 App 이 설치되지 않았다 | `invalid_input`, `fix_input` | 저장소 이름을 확인하고, 맞다면 "GitHub 에서 저장소 바꾸기" 로 그 저장소에 App 을 설치해 달라고 한다. `list_github_repositories` 로 지금 쓸 수 있는 저장소를 알려 준다 |
 | `GITHUB_PERMISSION_MISSING` | 403 이고 호출 한도가 아니며, 그 저장소가 이 연결이 닿는 저장소 목록에 있다. App 권한이 꺼졌거나 사용자가 그 저장소에 쓸 권한이 없다 | `forbidden`, `reconnect` | App 의 Issues 와 Pull requests 권한과 권한 변경 수락을 확인해 달라고 한다 |
-| `GITHUB_CONTENTS_PERMISSION_MISSING` | 프로필과 파일 도구가 닿는 저장소에서 403 을 받았거나, 커밋을 만드는 쓰기가 404 를 받았다. 오류에 `repo` 와 `required_permission` 을 붙인다 | `forbidden`, `reconnect` | App 의 Contents 권한과 권한 변경 수락을 확인해 달라고 한다 |
+| `GITHUB_CONTENTS_PERMISSION_MISSING` | 프로필과 파일 도구가 닿는 저장소에서 403 을 받았거나, 커밋을 만드는 쓰기가 404 를 받았다. 오류에 `repo` 와 `required_permission` 을 붙인다 | `forbidden`, `reconnect` | App 의 Contents 권한과 권한 변경 수락을 확인해 달라고 한다. 직접 입력이면 token 의 저장소 선택과 Contents 권한이다 |
 | `GITHUB_NOT_FOUND` | 저장소는 있는데 이슈나 PR 번호, 파일이 없다. 프로필 도구에서는 프로필 저장소에 커밋이 하나도 없다 | `invalid_input`, `fix_input` | 번호나 경로를 확인한다. 프로필이면 README 를 먼저 만들어 달라고 한다 |
-| `GITHUB_PROFILE_CHANGED` | 프로필을 읽은 뒤 기본 branch 나 head 가 바뀌었거나, GitHub 이 branch 이동을 409 나 422 로 거절했다 | `invalid_input`, `recheck` | 프로필을 다시 읽고 새 `head` 로 한 번 더 부른다 |
+| `GITHUB_PROFILE_CHANGED` | 프로필을 읽은 뒤 기본 branch 나 head 가 바뀌었거나, GitHub 이 branch 이동을 409 나 422 로 거절했고 head 가 그대로인 것을 확인하지 못했다 | `invalid_input`, `recheck` | 프로필을 다시 읽고 새 `head` 로 한 번 더 부른다 |
+| `GITHUB_BRANCH_PROTECTED` | GitHub 이 branch 이동을 409 나 422 로 거절했는데 다시 읽은 head 가 그대로다. branch 규칙이 막은 것으로 본다 | `forbidden` | 다시 부르지 않고 저장소의 branch 규칙을 확인해 달라고 한다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨 이름이다 | `invalid_input`, `fix_input` | `list_github_labels` 의 라벨을 알려 주고, 고르거나 새로 만들지 묻는다 |
 | `GITHUB_INVALID_INPUT` | 인자 모양이 틀렸거나, 이슈 고치기가 PR 번호를 받았거나, GitHub 이 422 로 답했다 | `invalid_input`, `fix_input` | 인자를 고친다 |
 | `GITHUB_RATE_LIMITED` | 호출 한도에 걸렸다(429, 또는 한도 머리말이 있는 403) | `unavailable`, `retry_later` | 잠시 뒤 다시 한다고 답한다 |
@@ -244,7 +245,7 @@ flowchart TD
 - **읽은 때의 저장소에만 쓴다.** `expectedBranch` 나 `expectedHead` 가 지금과 다르면 아무것도 쓰지 않는다. 대조 뒤에 올라온 커밋은 GitHub 이 강제가 아닌 이동을 거절해 막는다. 둘 다 `GITHUB_PROFILE_CHANGED` 다
 - **branch 이동은 한 번만 보낸다.** 응답을 잃으면 branch 를 읽어 시도한 커밋이면 성공으로, 읽지 못하거나 다른 커밋이면 `GITHUB_WRITE_UNKNOWN` 으로 끝낸다. 그 앞의 실패는 프로필이 바뀌지 않은 것이라 결과를 모른다고 하지 않는다
 - 내용이 지금과 같으면 빈 커밋을 만들지 않고 `changed` 가 거짓이다
-- 프로필의 `readme` 는 자르지 않는다. 모델이 잘린 글을 고쳐 올리면 뒷부분이 지워진다. 글로 읽지 못한 README 도 없는 것으로 답하지 않고 `GITHUB_UNAVAILABLE` 로 끝낸다
+- 프로필의 `readme` 는 자르지 않는다. 모델이 잘린 글을 고쳐 올리면 뒷부분이 지워진다. 결과가 Hermes 의 상한을 넘어 파일로 저장되면 스킬이 그 파일을 끝까지 읽고 고치게 한다. 글로 읽지 못한 README 도 없는 것으로 답하지 않고 `GITHUB_UNAVAILABLE` 로 끝낸다
 - `get_github_file` 의 글은 Hermes 가 재는 길이로 40,000 에서 자른다. GitHub 이 본문을 주지 않는 큰 파일은 `too_large` 다
 - 경로의 `.`, `..`, 빈 조각은 거절한다. 주소를 풀며 저장소 밖의 API 로 바뀌지 않게 한다
 - 도구 이름 `get_github_profile`, `update_github_profile` 은 커리어의 도구를 지울 때까지 두 플러그인에 함께 있다. 공통 계약 검사가 이 둘만 예외로 둔다
