@@ -85,7 +85,6 @@ function SendList({ turns }: { turns: Turn[] }) {
         selectedVersions={{}}
         onVersionChange={ignore}
         onOpenArtifact={ignore}
-        skillCommandChips={false}
         onAnswer={(text, _replyTo, askMessageId) => {
           void send(
             [],
