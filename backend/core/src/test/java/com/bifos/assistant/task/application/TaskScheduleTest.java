@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.domain.TaskSchedule;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -47,6 +48,34 @@ class TaskScheduleTest {
             .isEqualTo(Instant.parse("2027-01-31T11:00:00Z"));
         assertThat(TaskSchedule.nextAfter(cron, SEOUL, Instant.parse("2028-02-10T00:00:00Z")))
             .isEqualTo(Instant.parse("2028-02-29T11:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("종료일 당일의 마지막 시각까지 실행하고 다음 날부터는 다음 시각이 없다. 종료일이 없으면 계속된다")
+    void stopsAfterEndDate() {
+        CronExpression cron = TaskSchedule.parseCron("0 9,21 * * *");
+        LocalDate end = LocalDate.parse("2026-10-15");
+        Instant morning = Instant.parse("2026-10-15T00:00:00Z");
+        Instant evening = Instant.parse("2026-10-15T12:00:00Z");
+
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, morning.minusSeconds(1), end)).as("종료일 아침").isEqualTo(morning);
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, morning, end)).as("종료일 저녁").isEqualTo(evening);
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, evening, end)).as("다음 날").isNull();
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, evening, null)).as("종료일 없음").isEqualTo(Instant.parse("2026-10-16T00:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("종료일은 한국 날짜로 센다. UTC 로는 종료일이어도 한국에서 다음 날 새벽이면 실행하지 않고, UTC 로 전날인 종료일 새벽은 실행한다")
+    void countsEndDateInServiceZone() {
+        CronExpression cron = TaskSchedule.parseCron("0 1 * * *");
+        LocalDate end = LocalDate.parse("2026-10-15");
+
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, Instant.parse("2026-10-14T15:00:00Z"), end))
+            .as("한국 15일 1시는 UTC 14일이다").isEqualTo(Instant.parse("2026-10-14T16:00:00Z"));
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, Instant.parse("2026-10-15T00:00:00Z"), end))
+            .as("한국 16일 1시는 UTC 15일이다").isNull();
     }
 
 

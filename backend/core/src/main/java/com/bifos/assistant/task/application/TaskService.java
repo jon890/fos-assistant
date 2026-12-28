@@ -35,6 +35,7 @@ import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -62,6 +63,9 @@ public class TaskService {
 
     /** 발화 기록 한 번에 읽는 상한이다. */
     public static final int MAX_RUNS = 100;
+
+    /** 저장하는 종료일의 끝이다. DB 의 {@code DATE} 가 담는 가장 늦은 날이다. */
+    private static final LocalDate LAST_END_DATE = LocalDate.of(9999, 12, 31);
 
     private static final String NOT_FOUND_MESSAGE = "this task does not exist";
 
@@ -141,7 +145,7 @@ public class TaskService {
             task.presetConversation(conversationId);
         }
         MissedPolicy missed = missedOf(input);
-        task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
+        schedule.applyTo(task);
         task.changeMissedPolicy(missed);
         return detailOf(tasks.save(task), agent);
     }
@@ -162,7 +166,7 @@ public class TaskService {
         requireRepeating(schedule);
         requireDailyRoom(user.id(), null, schedule.cron());
         Task task = Task.watch(user.id(), agent.id(), title(title), instruction, requestMessageIds);
-        task.reschedule(schedule.type(), schedule.cron(), null, schedule.next());
+        schedule.applyTo(task);
         return detailOf(tasks.save(task), agent);
     }
 
@@ -203,7 +207,7 @@ public class TaskService {
 
     private List<String> activeCrons(Long ownerUserId, Long excluded) {
         return tasks.findByOwnerUserIdAndTypeAndStateAndKindNot(ownerUserId, TriggerType.CRON, TaskState.ACTIVE, TaskKind.BRIEFING).stream()
-            .filter(task -> !task.id().equals(excluded))
+            .filter(task -> !task.id().equals(excluded) && !task.ended(clock.instant(), serviceTime.zone()))
             .map(Task::cronExpr)
             .toList();
     }
@@ -221,7 +225,7 @@ public class TaskService {
     /**
      * 작업을 고친다. 작업 수 상한은 보지 않는다.
      *
-     * <p>시각(종류, cron, {@code fireAt})이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
+     * <p>시각(종류, cron, {@code fireAt}, 종료일)이 저장된 값과 다를 때만 시각을 검사하고 다음 예정 시각을 다시 계산한다. 그래서
      * 이미 발화한 {@code ONCE} 작업도 같은 시각을 보내며 이름을 고칠 수 있다. 지시를 바꾸면 사용자가 정한 지시가 아닌 것으로 적는다. 화면은
      * {@link #updateOnScreen} 을 부른다.
      *
@@ -320,7 +324,7 @@ public class TaskService {
                     requireDailyRoom(user.id(), task.id(), schedule.cron());
                 }
             }
-            task.reschedule(schedule.type(), schedule.cron(), schedule.fireAt(), schedule.next());
+            schedule.applyTo(task);
         }
         MissedPolicy missed = watch ? task.missedPolicy() : missedOf(input);
         if (task.missedPolicy() != missed) {
@@ -343,7 +347,7 @@ public class TaskService {
      * 사용자가 다시 켠다. {@code PAUSED} 가 아니면 그대로 돌려준다. 사람이 없는 실행은 부르지 않는다({@link TaskAgentRequests#setPaused}).
      *
      * <p>다음 예정 시각을 지금 뒤의 첫 시각으로 다시 계산한다. 멈춘 동안의 시각은 놓친 발화로 세지 않는다. 이미 지난 {@code ONCE}
-     * 는 다음 예정 시각이 빈 채로 남는다.
+     * 와 종료일이 지난 작업은 다음 예정 시각이 빈 채로 남는다.
      */
     @Transactional
     public TaskDetail resume(CurrentUser user, UUID taskId) {
@@ -450,7 +454,8 @@ public class TaskService {
 
     private TaskDetail detailOf(Task task, Agent agent) {
         Integer daily = task.type() == TriggerType.CRON ? DailyRuns.busiest(List.of(task.cronExpr()), serviceTime.zone(), clock) : null;
-        return new TaskDetail(task, agent, daily, task.kind() == TaskKind.WATCH ? checkRuns.lastSeen(task).orElse(null) : null);
+        return new TaskDetail(task, agent, daily, task.kind() == TaskKind.WATCH ? checkRuns.lastSeen(task).orElse(null) : null,
+            task.ended(clock.instant(), serviceTime.zone()));
     }
 
 
@@ -501,15 +506,31 @@ public class TaskService {
         Schedule schedule = parsed(input);
         if (schedule.type() == TriggerType.ONCE) {
             Instant at = TaskSchedule.onceAt(input.fireAt(), schedule.zone(), now);
-            return new Schedule(TriggerType.ONCE, null, at, schedule.zone(), at);
+            return new Schedule(TriggerType.ONCE, null, at, null, schedule.zone(), at);
         }
         CronExpression cron = TaskSchedule.parseCron(schedule.cron());
         Instant next = TaskSchedule.nextAfter(cron, schedule.zone(), now);
         if (next == null) {
             throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "this cron expression never fires");
         }
+        requireRunBefore(schedule.endDate(), next, schedule.zone(), now);
         TaskSchedule.requireMinInterval(cron, schedule.zone(), now, properties.minInterval());
-        return new Schedule(TriggerType.CRON, schedule.cron(), null, schedule.zone(), next);
+        return new Schedule(TriggerType.CRON, schedule.cron(), null, schedule.endDate(), schedule.zone(), next);
+    }
+
+
+    /** 종료일이 지났거나 그날까지 한 번도 실행되지 않으면 저장하지 않는다. 만들자마자 끝난 작업이 말없이 남지 않게 한다. */
+    private static void requireRunBefore(LocalDate endDate, Instant next, ZoneId zone, Instant now) {
+        if (endDate == null) {
+            return;
+        }
+        Instant end = TaskSchedule.endOf(endDate, zone);
+        if (!now.isBefore(end)) {
+            throw new ApiException(ErrorCode.TASK_END_DATE_PAST, "the end date has already passed");
+        }
+        if (!next.isBefore(end)) {
+            throw new ApiException(ErrorCode.TASK_END_DATE_NO_RUN, "the task never runs before the end date");
+        }
     }
 
 
@@ -520,12 +541,15 @@ public class TaskService {
         }
         ZoneId zone = serviceTime.zone();
         TaskSchedule.requireServiceZone(input.timeZone(), zone);
+        if (input.endDate() != null && (input.type() == TriggerType.ONCE || input.endDate().isAfter(LAST_END_DATE))) {
+            throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "an end date needs CRON and a four digit year");
+        }
         if (input.type() == TriggerType.ONCE) {
             if (input.fireAt() == null) {
                 throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "fireAt is required for ONCE");
             }
             return new Schedule(
-                TriggerType.ONCE, null, input.fireAt().atZone(zone).toInstant(), zone, null);
+                TriggerType.ONCE, null, input.fireAt().atZone(zone).toInstant(), null, zone, null);
         }
         if (input.cron() == null || input.cron().isBlank()) {
             throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "cron is required for CRON");
@@ -536,29 +560,29 @@ public class TaskService {
                 ErrorCode.TASK_SCHEDULE_INVALID,
                 "a cron expression must have at most " + Task.CRON_MAX + " characters");
         }
-        return new Schedule(TriggerType.CRON, cron, null, zone, null);
+        return new Schedule(TriggerType.CRON, cron, null, input.endDate(), zone, null);
     }
 
 
-    /** 요청의 시각이 저장된 시각과 같은지 본다. 종류, cron, {@code fireAt} 을 견준다. */
+    /** 요청의 시각이 저장된 시각과 같은지 본다. 종류, cron, {@code fireAt}, 종료일을 견준다. */
     private boolean sameSchedule(Task task, ScheduleInput input) {
         Schedule requested = parsed(input);
         if (requested.type() != task.type()) {
             return false;
         }
         if (requested.type() == TriggerType.CRON) {
-            return requested.cron().equals(task.cronExpr());
+            return requested.cron().equals(task.cronExpr()) && Objects.equals(requested.endDate(), task.endDate());
         }
         return requested.fireAt().truncatedTo(ChronoUnit.MICROS).equals(task.fireAt());
     }
 
 
-    /** 지금 뒤의 첫 예정 시각이다. 지난 {@code ONCE} 와 다음 시각이 없는 cron 은 null 이다. */
+    /** 지금 뒤의 첫 예정 시각이다. 지난 {@code ONCE} 와 다음 시각이 없는 cron, 종료일이 지난 cron 은 null 이다. */
     private Instant nextOf(Task task, Instant now) {
         if (task.type() == TriggerType.ONCE) {
             return task.fireAt().isAfter(now) ? task.fireAt() : null;
         }
-        return TaskSchedule.nextAfter(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now);
+        return TaskSchedule.nextUntil(TaskSchedule.parseCron(task.cronExpr()), serviceTime.zone(), now, task.endDate());
     }
 
 
@@ -592,6 +616,14 @@ public class TaskService {
      *
      * @param next 다음 예정 시각. 지금과 견주기 전이면 null
      */
-    private record Schedule(TriggerType type, String cron, Instant fireAt, ZoneId zone, Instant next) {
+    private record Schedule(TriggerType type, String cron, Instant fireAt, LocalDate endDate, ZoneId zone, Instant next) {
+
+        void applyTo(Task task) {
+            if (type == TriggerType.CRON) {
+                task.repeatUntil(cron, endDate, next);
+            } else {
+                task.reschedule(type, null, fireAt, next);
+            }
+        }
     }
 }

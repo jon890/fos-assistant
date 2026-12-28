@@ -191,6 +191,10 @@ class McpTaskToolsTest {
         assertThat(McpInvalidParams.is(call("task_update", model))).isTrue();
         assertThat(McpInvalidParams.is(call("task_set_state", state))).isTrue();
 
+        assertThat(McpInvalidParams.is(call("task_create", create("약 먹기", "0 7 * * *").put("end_date", "1월 10일")))).as("날짜 꼴이 아니다").isTrue();
+        ObjectNode onceUntil = json.createObjectNode().put("title", "약 먹기").put("instruction", "알린다").put("fire_at", "2099-01-02T09:00").put("end_date", "2099-01-10");
+        assertThat(McpInvalidParams.is(call("task_create", onceUntil))).as("한 번 도는 작업에는 종료일이 없다").isTrue();
+
         JsonNode invalid = call("task_create", create("틀린 시각", "0 25 * * *"));
         assertThat(isError(invalid)).isTrue();
         assertThat(text(invalid)).contains("invalid_schedule", "하지 않았다");

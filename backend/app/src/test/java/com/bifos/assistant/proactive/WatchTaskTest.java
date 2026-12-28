@@ -311,7 +311,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("지켜보기는 할 일을 남기지 않으므로 시작 글을 함께 주면 만들지도 고치지도 않고 까닭을 알린다")
     void startTextIsRefusedOnWatch() {
         TaskToolResult refused = requests.create(user, origin(),
-            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null), false);
+            new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null, null), false);
         assertThat(refused).isInstanceOf(TaskToolFailure.class);
         assertThat(refused.status()).isEqualTo(TaskToolStatus.START_TEXT_ON_WATCH);
         assertThat(tasks.findAll()).isEmpty();
@@ -989,12 +989,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private static TaskToolInput changed(String instruction, List<String> quotes, List<Long> drops) {
-        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops, null);
+        return new TaskToolInput(null, instruction, null, null, null, null, false, quotes, drops, null, null);
     }
 
 
     private static TaskToolInput dropped(List<Long> drops) {
-        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops, null);
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), drops, null, null);
     }
 
 
@@ -1007,7 +1007,7 @@ class WatchTaskTest extends ProactiveTestSupport {
     private TaskToolInput based(TaskToolInput changes, String title) {
         TaskReadItem read = ((TaskReadReply)requests.read(user, title)).task();
         return new TaskToolInput(changes.title(), changes.instruction(), changes.cron(), changes.fireAt(), changes.notifyPolicy(), changes.startText(),
-            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), read.baseHash());
+            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), read.baseHash(), changes.endDate());
     }
 
 
@@ -1018,12 +1018,12 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private TaskToolResult create(String title, String cron, String... quotes) {
-        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null), false);
+        return requests.create(user, origin(), new TaskToolInput(title, INSTRUCTION, cron, null, null, null, true, List.of(quotes), List.of(), null, null), false);
     }
 
 
     private static TaskToolInput watchInput() {
-        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null);
+        return new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, null, true, List.of(), List.of(), null, null);
     }
 
 

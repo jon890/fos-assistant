@@ -23,6 +23,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -189,11 +191,15 @@ public class Task extends AuditedEntity {
     @Column(name = "fire_at")
     private Instant fireAt;
 
+    /** {@code CRON} 을 끝내는 날. 서비스 시간대로 그날의 마지막 시각까지 발화한다. 끝이 없으면 비어 있고 {@code ONCE} 는 늘 비운다. */
+    @Column(name = "end_date")
+    private LocalDate endDate;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "missed_policy", nullable = false, length = 20)
     private MissedPolicy missedPolicy;
 
-    /** 다음 예정 시각(UTC). 한 번 발화한 {@code ONCE} 와 다음 시각이 없는 작업은 비어 있다. */
+    /** 다음 예정 시각(UTC). 한 번 발화한 {@code ONCE} 와 종료일까지 다 돈 작업, 다음 시각이 없는 작업은 비어 있다. */
     @Column(name = "next_fire_at")
     private Instant nextFireAt;
 
@@ -247,7 +253,32 @@ public class Task extends AuditedEntity {
         this.type = Objects.requireNonNull(type, "type");
         this.cronExpr = type == TriggerType.CRON ? cronExpr : null;
         this.fireAt = type == TriggerType.ONCE ? micros(fireAt) : null;
+        this.endDate = null;
         this.nextFireAt = micros(nextFireAt);
+    }
+
+
+    /**
+     * 되풀이하는 시각을 종료일과 함께 바꾼다.
+     *
+     * @param endDate 되풀이를 끝내는 날. 끝이 없으면 null
+     * @param nextFireAt 종료일까지의 다음 예정 시각. 없으면 null
+     */
+    public void repeatUntil(String cronExpr, LocalDate endDate, Instant nextFireAt) {
+        reschedule(TriggerType.CRON, cronExpr, null, nextFireAt);
+        this.endDate = endDate;
+    }
+
+
+    /** 종료일이 지났거나 종료일까지 남은 예정 시각이 없는가. 멈춰 둔 작업은 다음 예정 시각이 남아 있어도 종료일이 지났으면 끝난 것이다. */
+    public boolean ended(Instant now, ZoneId zone) {
+        return endDate != null && (nextFireAt == null || !now.isBefore(TaskSchedule.endOf(endDate, zone)));
+    }
+
+
+    /** 그 예정 시각의 발화가 종료일까지의 마지막인가. 끝난 뒤에 사람이 누른 「지금 실행」 은 예정 시각의 발화가 아니라 거짓이다. */
+    public boolean lastBeforeEnd(Instant scheduledFor) {
+        return endDate != null && nextFireAt == null && scheduledFor.equals(lastFiredAt);
     }
 
 
@@ -267,7 +298,7 @@ public class Task extends AuditedEntity {
      * 예정 시각 하나를 처리했다고 적고 다음 시각으로 옮긴다.
      *
      * @param lastFired 처리한 예정 시각
-     * @param next 그 뒤의 다음 예정 시각. {@code ONCE} 와 다음 시각이 없는 cron 은 null
+     * @param next 그 뒤의 다음 예정 시각. {@code ONCE} 와 다음 시각이 없는 cron, 종료일까지 다 돈 cron 은 null
      */
     public void advance(Instant lastFired, Instant next) {
         this.lastFiredAt = micros(Objects.requireNonNull(lastFired, "lastFired"));
@@ -342,7 +373,7 @@ public class Task extends AuditedEntity {
      */
     public String contentHash() {
         return Sha256.hex16(Stream.of(
-            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
+            title(), instruction(), type, cronExpr, fireAt, endDate, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
             .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
             .collect(Collectors.joining()));
     }
