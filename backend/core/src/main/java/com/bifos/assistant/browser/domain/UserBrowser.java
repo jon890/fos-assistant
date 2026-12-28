@@ -111,9 +111,15 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** 첫 자리의 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
     public static UserBrowser create(Long userId, String profileKey, Instant now) {
+        return seat(userId, FIRST_SEAT, profileKey, now);
+    }
+
+
+    /** 그 번호의 자리에 두는 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
+    public static UserBrowser seat(Long userId, int seatNo, String profileKey, Instant now) {
         UserBrowser browser = new UserBrowser();
         browser.userId = userId;
-        browser.seatNo = FIRST_SEAT;
+        browser.seatNo = seatNo;
         browser.profileKey = profileKey;
         browser.status = UserBrowserStatus.STOPPED;
         browser.updatedAt = now;

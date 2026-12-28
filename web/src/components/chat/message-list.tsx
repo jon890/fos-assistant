@@ -57,7 +57,6 @@ export function MessageList({
   onVersionChange,
   onAnswer,
   onOpenArtifact,
-  skillCommandChips,
   assistantName = null,
   liveAvatar,
   onRetryDelivery,
@@ -274,7 +273,6 @@ export function MessageList({
                         )}
                         {...cards.rowProps(turn, isLastRegular, answerVersion)}
                         onOpenArtifact={openArtifact}
-                        skillCommandChip={skillCommandChips}
                         onRetryDelivery={retryDelivery}
                         deliveryRetrying={deliveryRetrying}
                         memoryUses={memoryUses.filter(

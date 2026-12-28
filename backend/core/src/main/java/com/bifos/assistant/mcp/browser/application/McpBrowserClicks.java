@@ -49,7 +49,7 @@ public class McpBrowserClicks {
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
     private final BrowserOwnedSites ownedSites;
-    private final LoginScreenGuard loginGuard;
+    private final LoginBoundary loginBoundary;
     private final BrowserPurchaseGrant purchase;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
@@ -65,7 +65,7 @@ public class McpBrowserClicks {
      * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
      * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
      * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 지금 서비스의 사이트 화면에서만 누르고, 링크
-     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
+     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 로그인 화면이어도 누르며, 사용자가 없을 때 인증을 요청하지 않는 것은 지시문이 정한다
      */
     public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -74,7 +74,6 @@ public class McpBrowserClicks {
         }
         PageClick click;
         String tabId = expectedTab;
-        AtomicBoolean oauth = new AtomicBoolean();
         AtomicBoolean outside = new AtomicBoolean();
         AtomicBoolean held = new AtomicBoolean();
         try {
@@ -127,7 +126,7 @@ public class McpBrowserClicks {
                 } else if (purchase.stale(caller, observed, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
-                // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
+                // 결제 인증은 비서가 누르지 않고 결제 넘기기의 인증 단계로 보낸다
                 if (root == null && purchase.paymentAuthentication(caller, seen)) {
                     return McpBrowserActPlan.verificationRequired(resources);
                 }
@@ -135,21 +134,14 @@ public class McpBrowserClicks {
                     toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, seen.read()));
                     return McpBrowserActPlan.paymentRequired(resources, purchase.paymentScreenNext(caller), purchase.checkingOrders(caller).isPresent());
                 }
-                // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
-                // 앱에 넣을 코드가 보이는 화면이면 승인 뒤의 확인을 비서가 누른다. 읽기만 하는 범위에서는 받지 않는다
-                boolean codeClick = root == null && seen.read().codeClickable(List.of(clickRef));
-                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef), codeClick);
+                Optional<Map<String, Object>> login = loginBoundary.heldByCard(caller, target);
                 if (login.isPresent()) {
                     return login.get();
-                }
-                if (root == null && !codeClick && seen.read().authenticationRequired()) {
-                    // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
-                    return identityRequired(caller, seen);
                 }
                 // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다
                 workPages.visit(caller.browserKey(), target, seen.documentUrl());
             }
-            Predicate<String> blocked = LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller))
+            Predicate<String> blocked = ownedSites.owns(caller)
                 .or(url -> purchase.restrictFreeClick(caller, target, url) && marked(held));
             click = acts.click(caller.browserKey(), new PageActScreen(expectedTab, seen, sites.get(), caller.browserTabScope().forActs()), clickRef,
                 root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
@@ -169,7 +161,7 @@ public class McpBrowserClicks {
             }
             return replies.cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_CLICK_FAILED));
         }
-        return result(caller, click, tabId, replies, root, oauth.get(), outside.get(), held.get());
+        return result(caller, click, tabId, replies, root, false, outside.get(), held.get());
     }
 
 
@@ -178,7 +170,7 @@ public class McpBrowserClicks {
         if (purchase.restrictFreeClick(caller, seen.tabId(), seen.documentUrl())) {
             return Optional.of(purchasePage());
         }
-        if (seen.read().authenticationRequired() && !seen.read().codeClickable(List.of(ref))) {
+        if (seen.read().authenticationRequired()) {
             return Optional.of(identityRequired(caller, seen));
         }
         return seen.read().element(ref).filter(element -> !byAddress(element))

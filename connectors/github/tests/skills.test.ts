@@ -38,6 +38,33 @@ test("feedback 이 이름을 적은 도구는 모두 선언에 있고, 두 스�
   expect(read("github")).toContain("`feedback` 스킬");
 });
 
+test("github 이 이름을 적은 도구는 모두 선언에 있고, 선언한 도구와 오류 코드를 빠짐없이 안내한다", () => {
+  const github = read("github");
+  const named = new Set(
+    [...github.matchAll(/`([a-z]+(?:_[a-z]+)*_github_[a-z_]+)`/g)].map(
+      ([, name]) => name!,
+    ),
+  );
+  expect([...named].sort()).toEqual(Object.keys(manifest.tools).sort());
+  for (const code of Object.keys(manifest.errors))
+    expect(github).toContain(`| \`${code}\` |`);
+});
+
+test("프로필은 읽기, 바꿀 줄 보이기, 고치기, 올라간 README 확인의 차례로 하고 커리어의 일은 적지 않는다", () => {
+  const github = read("github");
+  const section = github.split("## 프로필 README")[1]!.split("\n## ")[0]!;
+  const order = [
+    "1. `get_github_profile`",
+    "2. 사용자가 시킨 곳만",
+    "`update_github_profile` 을 한 번 부른다",
+    "`verified` 가 참이면",
+  ].map((step) => section.indexOf(step));
+  expect(order.every((at) => at >= 0)).toBe(true);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  for (const word of ["커리어", "배지", "원고"])
+    expect(github).not.toContain(word);
+});
+
 test("feedback 은 저장소에 쓸 수 없는 계정에 앱 설치 대신 관리자에게 알리라고 하고, 다시 제안하지 않게 한다", () => {
   const line = feedback
     .split("\n")

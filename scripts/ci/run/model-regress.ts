@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// 사람이 시작한 `실제 모델 회귀` workflow(.github/workflows/model-regress.yml)의 단계들이다. CI 만 부른다.
+// `실제 모델 회귀` workflow(.github/workflows/model-regress.yml)에서 스택을 띄워 시나리오를 돌리는 단계들이다. CI 만 부른다.
 // 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기" 가 갖는다.
 //
-//   pull       이 저장소의 열린 PR 이고 head 가 사람이 읽은 커밋인지 보고, 그 커밋으로 고정한다
+// 사람이 PR 하나를 골라 시작한 실행과 main 에 머지된 뒤 저절로 시작한 실행이 같은 단계를 쓴다.
+// 저절로 시작한 실행의 앞뒤(돌릴 시나리오 고르기, 남은 것 적기, 이슈)는 model-regress-main.ts 가 갖는다.
+//
+//   pin        돌릴 커밋을 고정한다. PR 이면 이 저장소의 열린 PR 이고 head 가 사람이 읽은 커밋이어야 하고, 저절로 시작했으면 main 의 커밋이다
 //   scenario   시나리오 이름을 저장소의 목록, 허용 목록과 대조한다
 //   up         스택을 띄운다. 토큰은 없다
 //   token      Claude 구독 토큰을 스택의 "AI 구독" 에 넣는다. 토큰을 받는 유일한 단계다
-//   run        시나리오를 돌린다
+//   run        시나리오를 하나씩 돌린다. 저절로 시작했으면 시간 상한이나 모델 한도에서 멈추고 나머지를 남긴다
 //   report     허용한 칸만 골라 표로 남기고 결론을 종료 코드로 낸다
 //
 // 이 파일은 기본 브랜치의 것이 돈다. PR 이 허용 목록이나 공개할 칸을 바꿔도 그 PR 의 실행에는 쓰이지 않는다.
@@ -32,7 +35,10 @@ export class PublicError extends Error {}
 
 const SHA = /^[0-9a-f]{40}$/;
 
-// ---------- PR 확인 ----------
+/** main 에 머지된 뒤 저절로 시작한 실행인지다. 이벤트 이름은 GitHub 이 정한다. */
+const fromMain = () => process.env.GITHUB_EVENT_NAME === "workflow_run";
+
+// ---------- 커밋 고정 ----------
 
 export type PullView = {
   state?: unknown;
@@ -66,6 +72,14 @@ export function pinnedCommit(
     throw new PublicError(
       "PR 의 지금 커밋이 읽은 커밋과 다르다. 바뀐 코드를 읽고 다시 시작한다",
     );
+  return sha;
+}
+
+/** 저절로 시작한 실행이 돌릴 커밋이다. 다른 브랜치나 포크의 커밋은 받을 길이 없다. */
+export function mainCommit(env: NodeJS.ProcessEnv): string {
+  const sha = env.GITHUB_SHA ?? "";
+  if (env.GITHUB_REF !== "refs/heads/main" || !SHA.test(sha))
+    throw new PublicError("저절로 시작한 실행은 main 의 커밋만 돌린다");
   return sha;
 }
 
@@ -181,6 +195,10 @@ export const FAILURE_KINDS = [
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
 const LIMIT = /\b(?:PROVIDER_BLOCKED|MODEL_QUOTA_EXHAUSTED)\b/;
+/** 한도에 걸린 반복에서는 함께 돌던 문항의 실행과 판정 모델도 실패한다. 이 종류만으로는 답이 틀렸다고 보지 않는다. */
+const BY_LIMIT = ["모델 한도", "실행 실패", "판정 실행 실패"];
+/** 답을 판정하지 못한 실패다. 다시 돌면 통과할 수 있다. */
+const UNJUDGED_KINDS = [...BY_LIMIT, "환경 문제", "못 돌림"];
 
 /** 판정까지 가지 못한 문항의 까닭 코드다(`EvalRunner`, `CheckReason`). 여기 없는 까닭은 답이 기준에 못 미친 것으로 본다. */
 const UNJUDGED: Record<string, FailureKind> = {
@@ -239,6 +257,8 @@ export type PublicResult = {
   outcome: "통과" | "실패" | "멈춤";
   /** 표 밖의 까닭이다. 정해진 글만 담는다 */
   reason?: string;
+  /** 모델 한도에 걸렸을 때만 참이다 */
+  limited?: boolean;
   /** 정한 반복만큼 돌지 않은 문항과 실제 횟수다 */
   missing: string[];
   cells: PublicCell[];
@@ -293,11 +313,10 @@ export function publicResult(
   const limited =
     LIMIT.test(String(raw.stopped?.reason ?? "")) ||
     cells.some((cell) => cell.failures["모델 한도"]);
-  // 한도에 걸린 반복에서는 함께 돌던 문항의 실행과 판정 모델도 실패한다. 판정까지 간 실패와 환경 실패는 한도와 상관없이 실패다
-  const byLimit: string[] = ["모델 한도", "실행 실패", "판정 실행 실패"];
+  // 판정까지 간 실패와 환경 실패는 한도와 상관없이 실패다
   const failed = cells.some((cell) =>
     Object.keys(cell.failures).some(
-      (kind) => !(limited && byLimit.includes(kind)),
+      (kind) => !(limited && BY_LIMIT.includes(kind)),
     ),
   );
   if (limited)
@@ -305,12 +324,14 @@ export function publicResult(
       ? {
           outcome: "실패",
           reason: "떨어진 칸이 있다. 모델 한도에도 걸려 끝까지 돌지 못했다",
+          limited,
           missing,
           cells,
         }
       : {
           outcome: "멈춤",
-          reason: "모델 한도에 걸려 멈췄다",
+          reason: LIMITED,
+          limited,
           missing,
           cells,
         };
@@ -337,6 +358,14 @@ export function stoppedResult(
   return { outcome: "실패", reason: publicStop(reason), missing, cells };
 }
 
+const failureText = (
+  failures: PublicCell["failures"],
+  shown: (kind: FailureKind) => boolean = () => true,
+): string =>
+  FAILURE_KINDS.filter((kind) => failures[kind] && shown(kind))
+    .map((kind) => `${kind} ${failures[kind]}번`)
+    .join(", ");
+
 export function renderPublic(
   result: PublicResult,
   about: { commit: string; scenario: string; repeat: number },
@@ -359,14 +388,111 @@ export function renderPublic(
       "",
       "| 칸 | 통과 | 실패 종류 | 모델 | 걸린 시간(초) |",
       "| --- | --- | --- | --- | --- |",
-      ...result.cells.map((cell) => {
-        const failures = FAILURE_KINDS.filter((kind) => cell.failures[kind])
-          .map((kind) => `${kind} ${cell.failures[kind]}번`)
-          .join(", ");
-        return `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failures || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`;
-      }),
+      ...result.cells.map(
+        (cell) =>
+          `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failureText(cell.failures) || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`,
+      ),
     );
   return lines.join("\n") + "\n";
+}
+
+// ---------- main 에서 저절로 돈 결과 ----------
+
+/** 시나리오를 여럿 돌린 결과다. 기록하는 job 에 이 값만 넘긴다. */
+export type MainResult = {
+  /** 끝까지 확인한 시나리오다. 틀린 것도 다시 돌리지 않으므로 여기 든다 */
+  finished: string[];
+  /** 틀린 시나리오와 이슈에 적을 줄이다 */
+  failures: { scenario: string; lines: string[] }[];
+  /** 답을 판정하지 못해 남긴 시나리오를 이슈에 적을 줄이다 */
+  unjudged: string[];
+  /** 다 돌지 못한 까닭이다. 정해진 글만 담는다 */
+  stopped?: string;
+};
+
+/** 결함이 아니라 다음 실행이 이어서 돌면 되는 멈춤이다. */
+export const isPause = (stopped: string) =>
+  stopped === LIMITED || stopped === overTime("run");
+
+/** 시나리오의 실패를 이슈에 적을 줄이다. 한도에 걸렸으면 한도 때문일 수 있는 실패는 넣지 않는다. */
+function failureLines(result: PublicResult, limited = false): string[] {
+  const shown = (kind: string) => !(limited && BY_LIMIT.includes(kind));
+  return [
+    ...(result.missing.length > 0 && !limited
+      ? [`- 못 돌린 문항: ${result.missing.join(", ")}`]
+      : []),
+    ...result.cells.flatMap((cell) => {
+      const kinds = failureText(cell.failures, shown);
+      return kinds
+        ? [
+            `- ${cell.name}: 통과 ${cell.passed}/${cell.runs}, ${kinds} (${cell.models.join(", ") || "모델 모름"})`,
+          ]
+        : [];
+    }),
+  ];
+}
+
+/**
+ * 돌린 순서대로 끝난 시나리오와 틀린 시나리오를 가른다. `read` 는 다 돈 기록만 돌려주고, 돌지 않았거나 끊긴 시나리오는 undefined 다.
+ * 실패가 답을 판정하지 못한 것뿐이면 끝난 것으로 보지 않는다. 한도가 실행 실패로만 와서 마지막 한두 번이 깨질 때가 있다.
+ */
+export function mainResult(
+  checked: ReadonlyMap<string, CheckedScenario>,
+  read: (scenario: string) => unknown,
+  commit: string,
+  stop?: string,
+): MainResult & { results: [string, PublicResult][] } {
+  const finished: string[] = [];
+  const failures: MainResult["failures"] = [];
+  const unjudged: PublicResult[] = [];
+  const results: [string, PublicResult][] = [];
+  let stopped = stop === undefined ? undefined : publicStop(stop);
+  for (const [scenario, it] of checked) {
+    const record = read(scenario) as { stopped?: unknown } | undefined;
+    if (record === undefined) break;
+    const result = publicResult(record, { ...it, scenario }, commit);
+    results.push([scenario, result]);
+    const kinds = result.cells.flatMap((cell) => Object.keys(cell.failures));
+    const wrong = kinds.some((kind) => !UNJUDGED_KINDS.includes(kind));
+    if (record.stopped) stopped = result.limited ? LIMITED : HALTED;
+    if (wrong || (kinds.length === 0 && !record.stopped)) {
+      finished.push(scenario);
+      if (result.outcome === "실패")
+        failures.push({
+          scenario,
+          lines: failureLines(result, result.limited),
+        });
+    } else unjudged.push(result);
+    if (record.stopped) break;
+  }
+  if (results.length < checked.size) stopped ??= publicStop("");
+  return {
+    finished,
+    failures,
+    // 한도에 걸린 실행에서는 앞 시나리오의 실행 실패도 한도 때문일 수 있다. 환경 문제는 그대로 알린다
+    unjudged: unjudged.flatMap((it) => failureLines(it, stopped === LIMITED)),
+    results,
+    ...(stopped ? { stopped } : {}),
+  };
+}
+
+function renderMain(
+  { finished, failures, stopped, results }: ReturnType<typeof mainResult>,
+  checked: ReadonlyMap<string, CheckedScenario>,
+  commit: string,
+): string {
+  const left = [...checked.keys()].filter((name) => !finished.includes(name));
+  return [
+    `## main 확인: 끝낸 시나리오 ${finished.length}개, 틀린 시나리오 ${failures.length}개, 남은 시나리오 ${left.length}개`,
+    "",
+    `- 커밋: \`${commit}\``,
+    `- 멈춘 까닭: ${stopped ?? "없음"}`,
+    `- 다음 실행이 이어서 돌 시나리오: ${left.join(", ") || "없음"}`,
+    "",
+    ...results.map(([scenario, result]) =>
+      renderPublic(result, { commit, scenario, ...checked.get(scenario)! }),
+    ),
+  ].join("\n");
 }
 
 // ---------- 스택 ----------
@@ -401,6 +527,9 @@ const overTime = (name: keyof typeof STEP_MINUTES) =>
 const NO_ANSWER = "토큰을 저장하지 못했다(스택이 답하지 않음)";
 const NOT_REFLECTED = "저장한 토큰이 스택에 반영되지 않았다";
 const RUNNER_FAILED = "회귀 실행기가 돌지 못했다";
+const LIMITED = "모델 한도에 걸려 멈췄다";
+const HALTED =
+  "회귀 실행기가 멈췄다. 실행이 연이어 실패했거나 환경을 되돌리지 못했다. 모델 한도인지는 확인되지 않았다";
 
 /** 앞 단계가 파일에 남긴 까닭 가운데 정해 둔 글만 돌려준다. PR 의 코드도 그 파일을 고칠 수 있어 그대로 옮기지 않는다. */
 export function publicStop(reason: string): string {
@@ -410,6 +539,8 @@ export function publicStop(reason: string): string {
     NO_ANSWER,
     NOT_REFLECTED,
     RUNNER_FAILED,
+    LIMITED,
+    HALTED,
     ...["", ...STACK_STAGES].flatMap((stage) =>
       ["", "no space left on device"].map((disk) =>
         stackFailure(`${stage} 실패 (exit 1) ${disk}`),
@@ -447,37 +578,47 @@ const workFile = (name: string): string => {
 };
 
 /** 앞 단계가 멈춘 까닭을 남겨 report 가 적게 한다. */
-function stop(reason: string): never {
+const leaveStop = (reason: string) =>
   writeFileSync(workFile("stopped.txt"), reason);
+function stop(reason: string): never {
+  leaveStop(reason);
   throw new PublicError(reason);
 }
 
-/** PR checkout 의 스크립트를 돌린다. 출력은 파일로만 받는다. */
+/** 고정한 커밋의 스크립트를 돌린다. 출력은 파일로만 받는다. `over` 는 시간 상한에 끊겼을 때 참이다. */
 function runTarget(
   name: keyof typeof STEP_MINUTES,
   args: string[],
-): { status: number | null; log: string } {
+  timeout = STEP_MINUTES[name] * 60_000,
+  env: NodeJS.ProcessEnv = {},
+): { status: number | null; log: string; over: boolean } {
   const file = workFile(`${name}.log`);
   const out = openSync(file, "w", 0o600);
   const result = spawnSync(process.execPath, args, {
     cwd: required("MODEL_REGRESS_TARGET"),
-    env: childEnv(process.env),
+    env: { ...childEnv(process.env), ...env },
     stdio: ["ignore", out, out],
-    timeout: STEP_MINUTES[name] * 60_000,
+    timeout,
   });
   closeSync(out);
-  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
-    stop(overTime(name));
-  return { status: result.status, log: readFileSync(file, "utf-8") };
+  return {
+    status: result.status,
+    log: readFileSync(file, "utf-8"),
+    over:
+      (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT",
+  };
 }
 
-const target = () =>
-  checkScenario(
-    required("SCENARIO"),
-    readQualityBundles(required("MODEL_REGRESS_TARGET")),
-  );
+/** 돌릴 시나리오를 도는 순서대로 확인한다. 사람이 시작한 실행은 하나만 받는다. */
+function target(): Map<string, CheckedScenario> {
+  const names = fromMain()
+    ? required("QUEUE").split(" ")
+    : [required("SCENARIO")];
+  const bundles = readQualityBundles(required("MODEL_REGRESS_TARGET"));
+  return new Map(names.map((name) => [name, checkScenario(name, bundles)]));
+}
 
-async function pull(): Promise<void> {
+async function pullCommit(): Promise<string> {
   const number = pullNumber(process.env.PR_NUMBER ?? "");
   const read = process.env.READ_COMMIT ?? "";
   const repository = required("GITHUB_REPOSITORY");
@@ -493,13 +634,13 @@ async function pull(): Promise<void> {
   );
   if (!response.ok)
     throw new PublicError(`PR 을 읽지 못했다 (HTTP ${response.status})`);
-  const sha = pinnedCommit(
-    (await response.json()) as PullView,
-    repository,
-    read,
-  );
+  return pinnedCommit((await response.json()) as PullView, repository, read);
+}
+
+async function pin(): Promise<void> {
+  const sha = fromMain() ? mainCommit(process.env) : await pullCommit();
   appendFileSync(required("GITHUB_OUTPUT"), `sha=${sha}\n`);
-  console.log(`PR ${number} 의 커밋 ${sha} 로 고정했다`);
+  console.log(`커밋 ${sha} 로 고정했다`);
 }
 
 function up(): void {
@@ -510,7 +651,11 @@ function up(): void {
     "ASSISTANT_FIRST_ADMIN_EMAIL=regress@quality.invalid\n",
     { mode: 0o600 },
   );
-  const { status, log } = runTarget("up", ["infra/local/local-stack.ts", "up"]);
+  const { status, log, over } = runTarget("up", [
+    "infra/local/local-stack.ts",
+    "up",
+  ]);
+  if (over) stop(overTime("up"));
   if (status !== 0) stop(stackFailure(log));
   console.log("스택을 띄웠다");
 }
@@ -571,27 +716,49 @@ async function token(): Promise<void> {
   console.log("토큰을 스택에 넣었다");
 }
 
+/** 시나리오마다 결과 자리를 나눈다. 여럿을 돌려도 어느 시나리오의 기록인지 자리로 안다. */
+const resultHome = (scenario: string) =>
+  join(required("FOS_LOCAL_REGRESS_HOME"), scenario);
+
 function run(): void {
-  const scenario = required("SCENARIO");
-  const { status } = runTarget("run", [
-    "scripts/dev/local-regress.ts",
-    "--scenario",
-    scenario,
-  ]);
-  // 1 은 통과하지 못한 칸이 있다는 뜻이다. 결론은 report 가 낸다
-  if (status !== 0 && status !== 1) stop(RUNNER_FAILED);
+  const deadline = Date.now() + STEP_MINUTES.run * 60_000;
+  for (const scenario of target().keys()) {
+    const left = deadline - Date.now();
+    const { status, over } =
+      left <= 0
+        ? { status: null, over: true }
+        : runTarget(
+            "run",
+            ["scripts/dev/local-regress.ts", "--scenario", scenario],
+            left,
+            { FOS_LOCAL_REGRESS_HOME: resultHome(scenario) },
+          );
+    if (over && fromMain()) {
+      // 끝난 시나리오까지만 적고 나머지는 다음 실행이 이어서 돈다
+      leaveStop(overTime("run"));
+      break;
+    }
+    if (over) stop(overTime("run"));
+    // 1 은 통과하지 못한 칸이 있다는 뜻이다. 결론은 report 가 낸다
+    if (status !== 0 && status !== 1) stop(RUNNER_FAILED);
+    // 한도나 연이은 실행 실패로 멈췄으면 다음 시나리오도 같은 까닭으로 실패한다
+    if (readRecord(scenario, FINISHED)?.stopped) break;
+  }
   console.log("시나리오를 돌렸다");
 }
 
-/** 결과 자리의 가장 최근 기록이다. 다 돌지 못했으면 끝난 반복까지의 `progress.json` 을 읽는다. */
-function readRecord(): unknown {
-  const root = required("FOS_LOCAL_REGRESS_HOME");
+const FINISHED = ["result.json"];
+
+/** 그 시나리오의 가장 최근 기록이다. 다 돌지 못한 것도 읽으려면 끝난 반복까지의 `progress.json` 을 함께 준다. */
+function readRecord(
+  scenario: string,
+  files: string[],
+): { stopped?: unknown } | undefined {
+  const root = resultHome(scenario);
   const latest = existsSync(root)
     ? readdirSync(root)
         .sort()
-        .flatMap((dir) =>
-          ["progress.json", "result.json"].map((name) => join(root, dir, name)),
-        )
+        .flatMap((dir) => files.map((name) => join(root, dir, name)))
         .filter((file) => existsSync(file))
         .at(-1)
     : undefined;
@@ -601,32 +768,56 @@ function readRecord(): unknown {
 function report(): number {
   const commit = required("TARGET_SHA");
   if (!SHA.test(commit)) throw new PublicError("커밋이 틀렸다");
-  const scenario = required("SCENARIO");
-  const checked = { ...target(), scenario };
-  const stopped = workFile("stopped.txt");
-  const result: PublicResult = existsSync(stopped)
-    ? stoppedResult(
-        readFileSync(stopped, "utf-8"),
-        readRecord(),
-        checked,
-        commit,
-      )
-    : publicResult(readRecord(), checked, commit);
-  const text = renderPublic(result, {
-    commit,
-    scenario,
-    repeat: checked.repeat,
-  });
-  console.log(text);
-  appendFileSync(required("GITHUB_STEP_SUMMARY"), text);
+  const checked = target();
+  const file = workFile("stopped.txt");
+  const stopped = existsSync(file) ? readFileSync(file, "utf-8") : undefined;
+  if (fromMain()) return reportMain(checked, commit, stopped);
+  const [[scenario, it]] = checked;
+  const about = { ...it, scenario };
+  const record = readRecord(scenario, ["progress.json", ...FINISHED]);
+  const result: PublicResult =
+    stopped === undefined
+      ? publicResult(record, about, commit)
+      : stoppedResult(stopped, record, about, commit);
+  show(renderPublic(result, { commit, scenario, repeat: it.repeat }));
   if (result.outcome === "멈춤")
     console.log("::warning::모델 한도에 걸려 끝까지 돌지 못했다");
   return result.outcome === "실패" ? 1 : 0;
 }
 
+/** 기록하는 job 에 넘길 값도 낸다. 한도와 시간 상한에서 멈춘 것은 실패로 끝내지 않는다. */
+function reportMain(
+  checked: Map<string, CheckedScenario>,
+  commit: string,
+  stop?: string,
+): number {
+  const result = mainResult(
+    checked,
+    (scenario) => readRecord(scenario, FINISHED),
+    commit,
+    stop,
+  );
+  show(renderMain(result, checked, commit));
+  const { finished, failures, unjudged, stopped } = result;
+  const output: MainResult = { finished, failures, unjudged, stopped };
+  appendFileSync(
+    required("GITHUB_OUTPUT"),
+    `result=${JSON.stringify(output)}\n`,
+  );
+  if (stopped) console.log(`::warning::${stopped}`);
+  return failures.length + unjudged.length > 0 || (stopped && !isPause(stopped))
+    ? 1
+    : 0;
+}
+
+function show(text: string): void {
+  console.log(text);
+  appendFileSync(required("GITHUB_STEP_SUMMARY"), text);
+}
+
 if (import.meta.main) {
   const steps: Record<string, () => unknown> = {
-    pull,
+    pin,
     scenario: () => {
       target();
       console.log("시나리오를 확인했다");
@@ -640,7 +831,7 @@ if (import.meta.main) {
     const step = steps[process.argv[2] ?? ""];
     if (!step)
       throw new PublicError(
-        "pull, scenario, up, token, run, report 중 하나를 준다",
+        "pin, scenario, up, token, run, report 중 하나를 준다",
       );
     const code = await step();
     process.exit(typeof code === "number" ? code : 0);

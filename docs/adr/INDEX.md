@@ -150,5 +150,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |
+| [ADR-20261228 / subscription-token-refresh](ADR-20261228-subscription-token-refresh.md) | 갱신하는 구독 토큰은 Control Plane 만 갱신하고, 공용 계정과 다른 provider 이름으로 쓴다 | 단추로 연결한 구독의 갱신 토큰은 Control Plane 만 갖고 갱신하며, Hermes 에는 곧 만료되는 접근 토큰만 우리 이름의 provider 로 준다. | Accepted |
 
 <!-- adr-list end -->

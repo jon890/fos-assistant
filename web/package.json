@@ -15,6 +15,7 @@
     "lint": "cd .. && oxlint",
     "format:check": "cd .. && oxfmt --check --no-error-on-unmatched-pattern '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}' 'web/**/*.{json,jsonc,css,scss,less,html,yml,yaml}'",
     "format:write": "cd .. && oxfmt --no-error-on-unmatched-pattern '**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}' 'web/**/*.{json,jsonc,css,scss,less,html,yml,yaml}'",
+    "pretest:browser": "pnpm generate",
     "test:browser": "node test/browser/run.ts",
     "pretest:browser:pure": "pnpm generate",
     "test:browser:pure": "playwright test --config test/browser/playwright.pure.config.ts",

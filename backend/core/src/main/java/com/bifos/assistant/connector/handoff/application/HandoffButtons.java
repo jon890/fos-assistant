@@ -302,6 +302,7 @@ public class HandoffButtons {
                 }
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
+                    handoffs.releaseSimpleAuth(action);
                     screenNote.ifPresent(note -> notice(conversationId, note));
                 }
                 return didClose;

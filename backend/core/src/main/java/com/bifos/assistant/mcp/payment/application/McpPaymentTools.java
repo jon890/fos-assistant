@@ -55,8 +55,8 @@ public class McpPaymentTools {
     static final String PURCHASE_BLOCKED = "구매 단추를 막은 화면이라 사람에게 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 사용자에게 대신 눌러 달라고 하지 않는다.";
     static final String PURCHASE_NOT_ASKED = "구매 단추를 막은 뒤 사용자가 직접 하겠다고 한 말이 없어 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. "
         + "구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다.";
-    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
-    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
+    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. 결제를 보낸 카드의 단추 이름을 쓴다(웹의 {@code handoffActions}). */
+    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '인증을 마쳤어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
     public static final String REPORT = McpToolName.PAYMENT_ORDERS_REPORT.wire();
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
