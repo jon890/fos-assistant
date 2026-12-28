@@ -87,6 +87,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(briefingStops, never()).collect(any(), any(), any());
@@ -104,6 +105,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         ArgumentCaptor<BriefingContext> context = ArgumentCaptor.forClass(BriefingContext.class);
@@ -121,6 +123,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(false), any());
@@ -136,6 +139,7 @@ class BriefingTargetsTest {
 
         assertThat(targets.start(owner, (checkId, conversationId) -> true, reason -> {
             throw new IllegalStateException(reason.name());
+        }, resetsAt -> {
         })).isTrue();
 
         verify(proactiveChecks).startBriefing(eq(owner), eq("primary"), eq(List.of()), any(), eq(true), any());
