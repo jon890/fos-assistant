@@ -4,8 +4,8 @@
  * 기준은 `docs/features/chat/chat/flow.md` 의 "내가 보낸 글의 모양" 이다. node 테스트가 읽도록 `.ts` 로 둔다.
  */
 
-/** 그릴 때 빈칸으로 돌아오는 글자다. 줄 앞의 빈칸을 마크다운이 지우지 못하게 바꿔 둔다. 보통 글에 오지 않는 유니코드 비문자다. */
-const KEPT_SPACE = "\uFDD0";
+/** 그릴 때 빈칸으로 돌아오는 글자다. 줄 앞의 빈칸을 마크다운이 지우지 못하게 바꿔 둔다. 한국어 글에 오지 않는 오검 문자의 빈칸이다. 공백으로 분류되는 글자라야 바로 뒤의 `**[필수]**` 가 굵게 읽힌다. */
+const KEPT_SPACE = "\u1680";
 /** 그릴 때 사라지는 글자다. 기호 앞에 끼워 마크다운 문법으로 읽히지 않게 한다. */
 const GUARD = "\uFDD1";
 
@@ -32,43 +32,69 @@ const LANGUAGES = new Set(
   ).split(" "),
 );
 
-type Fence = { character: string; length: number };
-
-function fenceCloses(line: string, fence: Fence): boolean {
-  const mark = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-  return (
-    mark !== undefined &&
-    mark[0] === fence.character &&
-    mark.length >= fence.length
-  );
-}
+type FenceBlock = {
+  lines: string[];
+  /** 함께 읽은 뒤 줄의 수다 */
+  used: number;
+  /** 코드로 읽었는가. 아니면 여는 줄을 글자로 두었다 */
+  code: boolean;
+  inside: "list" | "quote" | null;
+};
 
 /**
- * 울타리를 여는 줄을 어떻게 쓸지 정한다. 코드가 아니면 `fence` 가 null 이다.
- * 닫지 않은 물결 셋은 말투로 보고, 내용이 없는 울타리도 글자로 둔다. `used` 는 함께 처리한 뒤 줄의 수다. 언어 이름이 아닌 글이 붙어 있으면 버려지지 않게 코드의 첫 줄로 옮긴다.
+ * 울타리를 여는 줄부터 닫는 줄까지, 닫지 않았으면 그 울타리가 든 인용이나 목록이 끝나는 곳까지 읽는다.
+ * 닫지 않은 물결 셋은 말투로 보고, 내용이 없는 울타리도 글자로 둔다.
+ * 언어 이름이 아닌 글이 붙어 있으면 버려지지 않게 코드의 첫 줄로 옮긴다.
  */
-function openFence(
+function readFence(
   match: RegExpExecArray,
   rest: string[],
-): { lines: string[]; fence: Fence | null; used: number } {
+  inList: boolean,
+): FenceBlock {
   const [line, prefix, mark, tail] = match;
   const info = tail.trim();
-  const fence = { character: mark[0], length: mark.length };
-  const end = rest.findIndex((next) => fenceCloses(next, fence));
-  const body = end < 0 ? rest : rest.slice(0, end);
-  const empty = body.every((next) => next.trim() === "");
+  const width = prefix.length;
+  const inside = prefix.includes(">")
+    ? "quote"
+    : prefix.trim() !== "" || (inList && width > 0)
+      ? "list"
+      : null;
+  const closes = (next: string) => {
+    const end = /^[\s>]*(`{3,}|~{3,})\s*$/.exec(next)?.[1];
+    return end?.[0] === mark[0] && end.length >= mark.length;
+  };
+  const outdented = (next: string) =>
+    next.trim() !== "" && next.search(/\S/) < width;
+  const unquoted = (next: string) => inside === "quote" && !/^\s*>/.test(next);
+
+  let end = rest.findIndex((next) => unquoted(next) || closes(next));
+  const closed = end >= 0 && !unquoted(rest[end]);
+  if (!closed && inside === "list") end = rest.findIndex(outdented);
+  let body = end < 0 ? rest : rest.slice(0, end);
+
   const literal = (text: string) => text.replace(mark, GUARD + mark);
-  if (end < 0 && (mark[0] === "~" || empty))
-    return { lines: [literal(line)], fence: null, used: 0 };
+  const empty = body.every((next) => /^[\s>]*$/.test(next));
+  if (!closed && (mark[0] === "~" || empty))
+    return { lines: [literal(line)], used: 0, code: false, inside };
   if (empty && info === "")
     return {
       lines: [literal(line), literal(rest[end])],
-      fence: null,
       used: end + 1,
+      code: false,
+      inside,
     };
-  if (prefix.trim() === "" && info !== "" && !LANGUAGES.has(info.toLowerCase()))
-    return { lines: [`${prefix}${mark}`, `${prefix}${info}`], fence, used: 0 };
-  return { lines: [line], fence, used: 0 };
+
+  if (closed) body = [...body, rest[end]];
+  const used = body.length;
+  // 목록 안에서 연 울타리의 내용을 들여쓰지 않고 썼어도 닫는 줄까지는 그 코드다.
+  if (closed && inside === "list" && body.some(outdented))
+    body = body.map((next) => " ".repeat(width) + next);
+  const known = info === "" || LANGUAGES.has(info.toLowerCase());
+  const under = prefix.replace(/[-+*]|\d{1,9}[.)]/, (marker) =>
+    " ".repeat(marker.length),
+  );
+  const head = known ? [line] : [`${prefix}${mark}`, `${under}${info}`];
+  return { lines: [...head, ...body], used, code: true, inside };
 }
 
 function keepIndent(line: string): string {
@@ -84,17 +110,11 @@ function keepIndent(line: string): string {
 export function plainMessageSource(source: string): string {
   const lines = source.split(/\r\n?|\n/);
   const result: string[] = [];
-  let fence: Fence | null = null;
   let list = false;
   // 바로 윗줄이 속한 묶음이다. 빈 줄이 오면 없다.
   let above: "list" | "quote" | "table" | "text" | null = null;
 
   for (let index = 0; index < lines.length; index += 1) {
-    if (fence) {
-      result.push(lines[index]);
-      if (fenceCloses(lines[index], fence)) fence = null;
-      continue;
-    }
     const raw = lines[index]
       .replace(BARE_QUOTE, `$1${GUARD}>`)
       .replace(OTHER_RULE, `$1${GUARD}`);
@@ -107,11 +127,11 @@ export function plainMessageSource(source: string): string {
     }
     const opening = FENCE.exec(raw);
     if (opening) {
-      const opened = openFence(opening, lines.slice(index + 1));
-      result.push(...opened.lines);
-      fence = opened.fence;
-      index += opened.used;
-      above = fence ? null : "text";
+      const block = readFence(opening, lines.slice(index + 1), list);
+      result.push(...block.lines);
+      index += block.used;
+      list = block.inside === "list";
+      above = block.code ? null : (block.inside ?? "text");
       continue;
     }
     // 줄 끝 빈칸은 보이지 않는다. 두 칸이면 줄바꿈이 두 번 되므로 지운다.
@@ -157,7 +177,8 @@ export function plainMessageSource(source: string): string {
       result.push(
         list || starts || /^\s*\|/.test(line) ? line : keepIndent(line),
       );
-      above = above === "table" || starts ? "table" : "text";
+      if (above === "table" || starts) above = "table";
+      else above = list ? "list" : "text";
       continue;
     }
     if (
@@ -204,7 +225,8 @@ const DISABLED = [
 ];
 
 const WORD = /[\p{L}\p{N}]/u;
-const SAFE_LINK = /^(?:https?:\/\/|mailto:|tel:)/i;
+/** react-markdown 이 주소를 비우지 않는 링크다. `tel:` 은 비워져 번호가 사라지므로 글자로 둔다. */
+const SAFE_LINK = /^(?:https?:\/\/|mailto:)/i;
 
 /**
  * 강조 기호를 글자로 둘지 본다. `3*4*5`, `네~~그래요~~`, `1234-****-****-5678`, `__init__` 은 강조가 아니다.

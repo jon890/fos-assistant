@@ -226,12 +226,53 @@ test("그리면서 사라질 글자는 쓴 그대로 둔다", () => {
     "```\n```",
     '[안내](https://example.com "설명")',
     "<https://example.com/x>",
+    "홍길동 <hong@example.com>",
+    "[전화](tel:010-0000-0000)",
+    "| 명령 | 뜻 |\n| --- | --- |\n| `cat a | grep b` | 찾기 |",
     "가 | 나\n--- | ---\n1 | 2 | 3",
   ])
     assert.equal(read(text), text);
   assert.equal(draw("# 제목 #"), "<h1>제목 #</h1>");
   assert.match(draw("```ERROR\nx\n```"), /<pre><code>ERROR\nx<\/code>/);
   assert.equal(draw("---"), "<hr/>");
+});
+
+test("목록과 인용 안의 울타리도 글이 사라지지 않고, 그 묶음이 끝나면 코드도 끝난다", () => {
+  const code = (text: string) => new RegExp(`<pre><code>${text}</code></pre>`);
+  assert.match(
+    draw("- ```이 코드 고쳐 줘\n  a = 1\n  ```\n- 다음"),
+    code("이 코드 고쳐 줘\na = 1"),
+  );
+  assert.match(
+    draw("> ```이 코드야\n> a = 1\n> ```"),
+    code("이 코드야\na = 1"),
+  );
+  assert.match(draw("- ```\na = 1\n  b\n```\n끝"), code("a = 1\n  b"));
+  const quoted = draw("> ```\n> 코드\n- 우유\n이거 사다 줘\n  들여쓴 줄");
+  assert.match(quoted, code("코드"));
+  assert.match(
+    quoted,
+    /<li>우유<\/li><\/ul><p>이거 사다 줘\n  들여쓴 줄<\/p>$/,
+  );
+  assert.match(
+    draw("- 가\n  ```\n  코드\n이거 봐 줘"),
+    /<pre><code>코드<\/code>.*<p>이거 봐 줘<\/p>$/,
+  );
+});
+
+test("목록 안에 | 나 물결이 든 줄이 있어도 이어 쓴 글이 항목에 들어가지 않는다", () => {
+  for (const middle of ["  A | B 중에", "  ~~~ 음"])
+    assert.match(
+      draw(`- 비교\n${middle}\n이거 골라 줘`),
+      /<\/ul><p>이거 골라 줘<\/p>$/,
+    );
+});
+
+test("들여쓴 줄의 굵은 글씨도 굵게 보인다", () => {
+  assert.equal(
+    draw("  **[필수]** 신분증"),
+    "<p>  <strong>[필수]</strong> 신분증</p>",
+  );
 });
 
 test("빈 줄을 여러 개 넣은 간격이 남고, 목록 안의 이어진 줄은 끊기지 않는다", () => {
