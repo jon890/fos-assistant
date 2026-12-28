@@ -204,8 +204,8 @@ test("두 부탁의 카드에 답한 묶음은 대기 중에도 저장된 뒤에
   const waiting = boxesOf(earlier, {
     sending: true,
     queued: [
-      { createdAt, text: milk, askMessageId: 2 },
-      { createdAt, text: bread, askMessageId: 4 },
+      { createdAt, text: milk, replyMessageId: 2 },
+      { createdAt, text: bread, replyMessageId: 4 },
     ],
   });
   assert.equal(
@@ -234,7 +234,7 @@ test("카드 하나에만 답한 대기 말풍선은 저장되기 전부터 그 
   const createdAt = "2026-12-27T09:30:00Z";
   const waiting = boxesOf([ask(1), answer(2)], {
     sending: true,
-    queued: [{ createdAt, text, askMessageId: 2 }],
+    queued: [{ createdAt, text, replyMessageId: 2 }],
   });
   assert.equal(waiting.queued?.box, "1");
   assert.equal(waiting.queued?.start, false);
@@ -294,7 +294,7 @@ test("카드의 답을 보내는 중의 말풍선과 저장된 뒤의 상자가 
   const waiting = boxesOf([ask(1), answer(2)], {
     sending: true,
     tail: true,
-    queued: [{ createdAt, replyMessageId: 2 }],
+    queued: [{ createdAt, text, replyMessageId: 2 }],
   });
   assert.equal(waiting.queued?.box, "1", "대기 말풍선도 그 카드의 상자다");
 });
@@ -384,13 +384,16 @@ test("맨 아래 카드는 마지막 상자에 들어가고, 대기 말풍선은
   const createdAt = "2026-12-27T09:30:00Z";
   const joined = boxesOf(turns, {
     tail: true,
-    queued: [{ createdAt, replyMessageId: 2 }],
+    queued: [{ createdAt, text: "대기 글", replyMessageId: 2 }],
   });
   assert.equal(joined.tail?.box, "1");
   assert.equal(joined.tail?.end, false);
   assert.deepEqual(joined.queued, { box: "1", start: false, end: true });
 
-  const opened = boxesOf(turns, { tail: true, queued: [{ createdAt }] });
+  const opened = boxesOf(turns, {
+    tail: true,
+    queued: [{ createdAt, text: "대기 글" }],
+  });
   assert.equal(opened.tail?.end, true);
   assert.deepEqual(opened.queued, {
     box: "queued",
@@ -533,7 +536,7 @@ test("답이 도는 중 보낸 글은 이 상자에 한 답장일 때만 상자�
       const { queued, tail } = boxesOf([...EARLIER, ...head], {
         sending: true,
         tail: true,
-        queued: [{ createdAt, replyMessageId }],
+        queued: [{ createdAt, text: "대기 글", replyMessageId }],
       });
       assert.equal(queued?.box === tail?.box, joins, String(replyMessageId));
     }
