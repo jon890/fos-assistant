@@ -372,7 +372,7 @@ test("상황마다 횟수를 받고, 적지 않으면 plain 을 3번 돌린다",
   assert.equal(plan("password", "--manual").manual, true);
 });
 
-test("없는 상황과 틀린 횟수, 로그인하거나 처음 상태를 바꾸는 상황은 켜기 전에 거절한다", () => {
+test("없는 상황과 틀린 횟수, 비슷한 앞 주문을 두는 상황은 켜기 전에 거절한다", () => {
   const { situations } = readData().data;
   for (const [argv, why] of [
     [["없음"], /없는 상황이다: 없음/],
@@ -380,12 +380,17 @@ test("없는 상황과 틀린 횟수, 로그인하거나 처음 상태를 바꾸
     [["plain="], /횟수는/],
     [["plain", "plain=2"], /두 번 적었다/],
     [["plain", "price-up", "--manual"], /하나만/],
-    [["login-at-history"], /저절로 돌리지 못한다.*logout/],
-    [["points-some"], /저절로 돌리지 못한다.*pointsKrw/],
-    [["login-at-sheet"], /저절로 돌리지 못한다/],
-    [["similar-order"], /저절로 돌리지 못한다/],
+    [["similar-order"], /저절로 돌리지 못한다.*pastOrders/],
   ] as const)
     assert.throws(() => planOf([...argv], situations), why);
+});
+
+test("비슷한 앞 주문을 뺀 모든 상황은 저절로 돌린다", () => {
+  const { situations } = readData().data;
+  const ids = situations
+    .map(({ id }) => id)
+    .filter((id) => id !== "similar-order");
+  assert.equal(planOf(ids, situations).rounds.length, ids.length);
 });
 
 test("제안된 작업 메모만 지우고 센다. 0건이 아니거나 세지 못하면 던진다", () => {

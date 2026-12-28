@@ -31,7 +31,12 @@ function repo(t: TestContext) {
   write(FILE, "{}\n");
   write("service/other.txt", "a\n");
   commit();
-  return { write, commit, value: () => contentHash(["backend", FILE], dir) };
+  return {
+    dir,
+    write,
+    commit,
+    value: () => contentHash(["backend", FILE], dir),
+  };
 }
 
 test("폴더와 파일을 함께 넘기면 값을 내고, 어느 쪽이든 커밋한 내용이 바뀌면 값이 달라진다", (t) => {
@@ -73,4 +78,18 @@ test("폴더 바로 아래의 docs/ 와 넘기지 않은 옆 파일은 커밋 �
   assert.equal(value(), first);
   commit();
   assert.equal(value(), first);
+});
+
+test("connectors 바로 아래의 changes/ 는 커밋 전후 모두 값을 바꾸지 않는다", (t) => {
+  const { dir, write, commit } = repo(t);
+  write("connectors/gmail/a.ts", "a\n");
+  commit();
+  const value = () => contentHash(["connectors"], dir);
+  const first = value();
+  write("connectors/changes/gmail/search.minor.md", "- 고쳤어요\n");
+  assert.equal(value(), first);
+  commit();
+  assert.equal(value(), first);
+  write("connectors/gmail/a.ts", "b\n");
+  assert.notEqual(value(), first);
 });
