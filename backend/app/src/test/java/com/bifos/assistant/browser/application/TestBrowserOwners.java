@@ -42,6 +42,7 @@ public final class TestBrowserOwners {
     public static BrowserHumanCharge noCharge() {
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
         when(charge.cached(anyLong())).thenReturn(HumanCharge.NOBODY);
+        when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         return charge;
     }
 }

@@ -13,7 +13,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
