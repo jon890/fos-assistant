@@ -158,8 +158,10 @@ final class PageReadScript {
             if ("input".equals(kind)) {
                 element.put("input_type", clip(row.path("input_type").asString("text"), 20));
             }
-            if (row.path("file").isObject()) {
-                element.put("file", fileField(row.path("file")));
+            JsonNode file = row.path("file");
+            if (file.isObject()) {
+                List<String> chosen = file.path("chosen").valueStream().limit(MAX_CHOSEN).map(name -> clip(name.asString(""), MAX_LABEL)).toList();
+                element.put("file", new PageFileField(clip(file.path("accept").asString(""), MAX_ACCEPT), file.path("multiple").asBoolean(false), chosen));
             }
             if (row.path("disabled").asBoolean(false)) {
                 element.put("disabled", true);
@@ -300,12 +302,6 @@ final class PageReadScript {
         if (truncated) {
             element.put("options_truncated", true);
         }
-    }
-
-
-    private static PageFileField fileField(JsonNode file) {
-        List<String> chosen = file.path("chosen").valueStream().limit(MAX_CHOSEN).map(name -> clip(name.asString(""), MAX_LABEL)).toList();
-        return new PageFileField(clip(file.path("accept").asString(""), MAX_ACCEPT), file.path("multiple").asBoolean(false), chosen);
     }
 
 

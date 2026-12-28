@@ -53,7 +53,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 실제 HTTP 경계에서 {@code browser_file_upload} 가 요청자의 파일만 지금 화면에 넣고 실패를 숨기지 않는 것을 확인한다. 브라우저 서비스만 대역이다. */
 @BackendIntegrationTest
@@ -146,15 +145,15 @@ class McpBrowserFileUploadToolTest {
         long attached = attach(dad, conversation, "준비물.csv", CSV);
         openForm();
 
-        JsonNode result = upload("e1", "/files?item=" + mine, "attachment:" + attached);
+        Answer result = upload("e1", "/files?item=" + mine, "attachment:" + attached);
 
-        assertThat(isError(result)).as(text(result)).isFalse();
-        JsonNode output = json.readTree(text(result));
-        assertThat(output.path("status").asString()).isEqualTo("uploaded");
-        assertThat(output.path("files").valueStream().map(JsonNode::asString)).containsExactly("모임 안내.pdf", "준비물.csv");
-        assertThat(output.path("site").asString()).isEqualTo("club.example.com");
-        assertThat(output.path("message").asString()).contains("browser_page_read", "제출 단추는 누르지 않았다", "넣자마자 올라갔을 수 있으니", "어느 사이트의 어디에");
-        assertThat(text(result)).doesNotContain("합성 안내문 본문", "공책");
+        assertThat(result.error()).as(result.text()).isFalse();
+        UploadedFiles output = json.readValue(result.text(), UploadedFiles.class);
+        assertThat(output.status()).isEqualTo("uploaded");
+        assertThat(output.files()).containsExactly("모임 안내.pdf", "준비물.csv");
+        assertThat(output.site()).isEqualTo("club.example.com");
+        assertThat(output.message()).contains("browser_page_read", "제출 단추는 누르지 않았다", "넣자마자 올라갔을 수 있으니", "어느 사이트의 어디에");
+        assertThat(result.text()).doesNotContain("합성 안내문 본문", "공책");
         assertThat(files.copies()).extracting(UploadFile::body).containsExactly(PDF, CSV);
         assertThat(files.copies()).extracting(UploadFile::name).containsExactly("모임 안내.pdf", "준비물.csv");
         assertThat(screens.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
@@ -175,12 +174,12 @@ class McpBrowserFileUploadToolTest {
             return new BrowserScreenLink.Done<>(new Acted(done.tabId(), 1, null, done.steps(), null, PageDialogs.NONE, null, null, true));
         };
 
-        JsonNode result = upload("e1", "/files?item=" + mine);
+        Answer result = upload("e1", "/files?item=" + mine);
 
-        assertThat(isError(result)).as(text(result)).isFalse();
-        JsonNode output = json.readTree(text(result));
-        assertThat(output.path("status").asString()).isEqualTo("uploaded");
-        assertThat(output.path("message").asString()).contains("이미 제출되거나 게시됐을 수 있다", "다시 넣거나 제출하지 않는다");
+        assertThat(result.error()).as(result.text()).isFalse();
+        UploadedFiles output = json.readValue(result.text(), UploadedFiles.class);
+        assertThat(output.status()).isEqualTo("uploaded");
+        assertThat(output.message()).contains("이미 제출되거나 게시됐을 수 있다", "다시 넣거나 제출하지 않는다");
     }
 
 
@@ -262,9 +261,9 @@ class McpBrowserFileUploadToolTest {
         for (String link : List.of("/etc/hosts", "/workspace/a.pdf", "file:///a.pdf", "../a.pdf", "https://files.example.com/a.pdf", "attachment:0")) {
             assertThat(refused(link)).as(link).contains("INVALID_FILE");
         }
-        assertThat(McpInvalidParams.is(upload("첫 칸", "/files?item=1"))).isTrue();
-        assertThat(McpInvalidParams.is(upload("e1"))).isTrue();
-        assertThat(McpInvalidParams.is(upload("e1", IntStream.rangeClosed(1, 11).mapToObj(i -> "/files?item=" + i).toArray(String[]::new)))).isTrue();
+        assertThat(upload("첫 칸", "/files?item=1").invalidParams()).isTrue();
+        assertThat(upload("e1").invalidParams()).isTrue();
+        assertThat(upload("e1", IntStream.rangeClosed(1, 11).mapToObj(i -> "/files?item=" + i).toArray(String[]::new)).invalidParams()).isTrue();
         assertNothingSent();
     }
 
@@ -337,7 +336,7 @@ class McpBrowserFileUploadToolTest {
         long mine = keep(dad, "모임 안내.pdf", PDF);
         openForm();
 
-        assertThat(isError(upload("e2", "/files?item=" + mine))).isFalse();
+        assertThat(upload("e2", "/files?item=" + mine).error()).isFalse();
 
         List<String> recorded = jdbc.queryForList("SELECT summary FROM work_log WHERE user_id = ?", String.class, dad.id());
         assertThat(recorded).contains("club.example.com에서 파일을 올렸다").allSatisfy(line -> assertThat(line).doesNotContain("모임 안내"));
@@ -361,8 +360,8 @@ class McpBrowserFileUploadToolTest {
 
     /** 신청서 화면을 열고 비서가 읽는다. */
     private void openForm() throws Exception {
-        JsonNode opened = call("browser_page_open", json.createObjectNode().put("url", "https://club.example.com/apply"));
-        assertThat(isError(opened)).as(text(opened)).isFalse();
+        Answer opened = call("browser_page_open", new OpenArguments("https://club.example.com/apply"));
+        assertThat(opened.error()).as(opened.text()).isFalse();
         cdp.pages.replaceAll(page -> new BrowserWindow(page.id(), "모임 신청", "https://club.example.com/apply"));
         cdp.pageRead = FORM;
         read();
@@ -370,15 +369,15 @@ class McpBrowserFileUploadToolTest {
 
 
     private void read() throws Exception {
-        JsonNode read = call("browser_page_read", json.createObjectNode());
-        assertThat(isError(read)).as(text(read)).isFalse();
+        Answer read = call("browser_page_read", new NoArguments());
+        assertThat(read.error()).as(read.text()).isFalse();
     }
 
 
     private String refused(String... links) throws Exception {
-        JsonNode result = upload("e1", links);
-        assertThat(isError(result)).as(text(result)).isTrue();
-        return text(result);
+        Answer result = upload("e1", links);
+        assertThat(result.error()).as(result.text()).isTrue();
+        return result.text();
     }
 
 
@@ -388,35 +387,47 @@ class McpBrowserFileUploadToolTest {
     }
 
 
-    private JsonNode upload(String ref, String... links) throws Exception {
-        ObjectNode arguments = json.createObjectNode().put("ref", ref);
-        var array = arguments.putArray("files");
-        List.of(links).forEach(array::add);
-        return call("browser_file_upload", arguments);
+    private Answer upload(String ref, String... links) throws Exception {
+        return call("browser_file_upload", new UploadArguments(ref, List.of(links)));
     }
 
 
-    private JsonNode call(String tool, ObjectNode arguments) throws Exception {
-        ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
-        request.putObject("params").put("name", tool).set("arguments", arguments);
+    private Answer call(String tool, Record arguments) throws Exception {
+        String request = json.writeValueAsString(new ToolRequest("2.0", 1, "tools/call", new ToolParams(tool, arguments)));
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(McpCallSigner.withContext(request.toString(), token, root)))
+                .POST(HttpRequest.BodyPublishers.ofString(McpCallSigner.withContext(request, token, root)))
                 .build(),
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body());
+        JsonNode body = json.readTree(response.body());
+        JsonNode result = body.path("result");
+        return new Answer(result.path("isError").asBoolean(), McpInvalidParams.is(body), result.path("content").path(0).path("text").asString());
     }
 
 
-    private static boolean isError(JsonNode result) {
-        return result.path("result").path("isError").asBoolean();
+    private record ToolRequest(String jsonrpc, int id, String method, ToolParams params) {
     }
 
+    private record ToolParams(String name, Record arguments) {
+    }
 
-    private static String text(JsonNode result) {
-        return result.path("result").path("content").path(0).path("text").asString();
+    private record OpenArguments(String url) {
+    }
+
+    private record NoArguments() {
+    }
+
+    private record UploadArguments(String ref, List<String> files) {
+    }
+
+    /** 도구가 비서에게 준 답이다. */
+    private record Answer(boolean error, boolean invalidParams, String text) {
+    }
+
+    /** 파일을 넣은 답의 글이다. */
+    private record UploadedFiles(String status, List<String> files, String site, String message) {
     }
 }
