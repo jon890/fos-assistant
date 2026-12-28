@@ -7,6 +7,8 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.PatternSyntaxException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -105,11 +107,27 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         }
         String version = text(entry, "runtimeVersion");
         String prefix = text(entry, "modelNamePrefix");
+        List<ModelProviderDeclaration.OmittedModel> omitted = new ArrayList<>();
+        for (JsonNode item : entry.path("omittedModels")) {
+            omittedModel(id, text(item, "id"), text(item, "reason")).ifPresent(omitted::add);
+        }
         try {
-            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, text(entry, "modelIdPattern"), prefix);
+            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, text(entry, "modelIdPattern"), prefix, omitted);
         } catch (PatternSyntaxException ex) {
             log.warn("모델 이름 형식을 읽지 못해 모델을 추가할 수 없는 선언으로 본다 id={}", id);
-            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, null, prefix);
+            return new ModelProviderDeclaration.ModelCatalog(read.booleanValue(), version, null, prefix, omitted);
+        }
+    }
+
+
+    /** 목록에서 뺀 모델 하나다. 이름이 없거나 모르는 까닭이면 비어 있고 그 항목만 건너뛴다. */
+    private static Optional<ModelProviderDeclaration.OmittedModel> omittedModel(String id, String model, String reason) {
+        try {
+            return Optional.of(new ModelProviderDeclaration.OmittedModel(
+                Objects.requireNonNull(model), ModelProviderDeclaration.ModelOmission.valueOf(reason)));
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            log.warn("목록에서 뺀 모델 항목을 읽지 못해 건너뛴다 id={} reason={}", id, reason);
+            return Optional.empty();
         }
     }
 

@@ -108,14 +108,37 @@ public record ModelProviderDeclaration(
      * @param runtimeVersion 목록을 읽은 실행 프로그램의 버전. 모르면 null
      * @param idPattern 관리자가 추가하는 모델 이름의 정규식. null 이면 추가할 수 없다. Java 정규식으로 읽히지 않으면 만들 수 없다
      * @param namePrefix 모델 id 에서 떼고 보일 앞머리. null 이면 id 로 이름을 만들지 않는다
+     * @param omitted 목록에서 뺀 모델과 까닭
      */
-    public record ModelCatalog(boolean read, String runtimeVersion, String idPattern, String namePrefix) {
+    public record ModelCatalog(
+        boolean read, String runtimeVersion, String idPattern, String namePrefix, List<OmittedModel> omitted) {
 
         public ModelCatalog {
+            omitted = List.copyOf(omitted);
             if (idPattern != null) {
                 Pattern.compile(idPattern);
             }
         }
+
+
+        /** 뺀 모델이 없는 목록이다. */
+        public ModelCatalog(boolean read, String runtimeVersion, String idPattern, String namePrefix) {
+            this(read, runtimeVersion, idPattern, namePrefix, List.of());
+        }
+    }
+
+    /** 회사의 목록에 있지만 고를 수 있는 모델에서 뺀 모델이다. */
+    public record OmittedModel(String id, ModelOmission reason) {
+    }
+
+    /** 모델을 목록에서 뺀 까닭이다(ChatGPT 와 Grok 구독 연결 설계 「사진 지원」). */
+    public enum ModelOmission {
+        /** 사진을 받지 않는다. */
+        NO_IMAGE_INPUT,
+        /** 그림이나 동영상을 만들고 글로 답하지 않는다. */
+        NO_TEXT_OUTPUT,
+        /** 사진 지원을 확인하지 못했다. 새로 나온 모델일 수 있어 이름으로 추가하는 것은 막지 않는다. */
+        UNKNOWN
     }
 
     /**
@@ -142,6 +165,7 @@ public record ModelProviderDeclaration(
             return value != null && Pattern.compile(pattern).matcher(value).matches();
         }
     }
+
 
     /**
      * 가격표에서 찾을 이름이다(Claude 구독 설계 「비용 기록」).
@@ -194,7 +218,6 @@ public record ModelProviderDeclaration(
         MODEL_REJECTED
     }
 
-
     /**
      * Hermes 실패 글의 패턴 하나와 대화에 보일 안내다.
      *
@@ -242,6 +265,18 @@ public record ModelProviderDeclaration(
     /** 모델 목록을 이번에 읽었는가. 목록 칸을 내지 않는 옛 선언은 파일에 적힌 목록이라 읽은 것으로 본다. */
     public boolean modelsRead() {
         return catalog == null || catalog.read();
+    }
+
+
+    /** 목록에서 뺀 모델이다. 목록 칸을 내지 않는 선언이면 비었다. */
+    public List<OmittedModel> omittedModels() {
+        return catalog == null ? List.of() : catalog.omitted();
+    }
+
+
+    /** 그 모델을 목록에서 뺀 까닭이다. 빼지 않았거나 회사의 목록에 없는 이름이면 비어 있다. */
+    public Optional<ModelOmission> omission(String modelId) {
+        return omittedModels().stream().filter(model -> model.id().equals(modelId)).map(OmittedModel::reason).findFirst();
     }
 
 

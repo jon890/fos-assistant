@@ -309,6 +309,10 @@ public enum ErrorCode {
      * <p>실행 줄에 남는 이름이기도 하다.
      */
     MODEL_PROVIDER_UNREADABLE(HttpStatus.SERVICE_UNAVAILABLE),
+    /** 관리자가 이름으로 추가하려는 모델이 사진을 받지 않는다. 개인 구독의 모델은 모두 사진을 받아야 한다. */
+    MODEL_NO_IMAGE_INPUT(HttpStatus.BAD_REQUEST),
+    /** 관리자가 이름으로 추가하려는 모델이 그림이나 동영상을 만들고 글로 답하지 않는다. */
+    MODEL_NO_TEXT_OUTPUT(HttpStatus.BAD_REQUEST),
     /** 관리자가 그 개인 구독 범주를 켜지 않았거나 선언에 토큰 칸이 없어 토큰을 넣을 수 없다(Claude 구독 스펙 REQ2). */
     SUBSCRIPTION_NOT_OFFERED(HttpStatus.CONFLICT),
     /** 넣은 토큰이 provider 선언의 형식에 맞지 않는다. 저장하지 않는다(Claude 구독 스펙 REQ2). */

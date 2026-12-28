@@ -174,6 +174,25 @@ class HttpHermesModelProviderClientTest {
     }
 
 
+    @Test
+    @DisplayName("목록에서 뺀 모델과 까닭을 읽고, 모르는 까닭이나 이름이 없는 항목만 건너뛴다")
+    void readsOmittedModels() {
+        String omitted = CLAUDE.replace("\"pluginSettings\":{}", "\"modelsRead\":true,\"omittedModels\":["
+            + "{\"id\":\"text-1\",\"reason\":\"NO_IMAGE_INPUT\"},{\"id\":\"image-1\",\"reason\":\"NO_TEXT_OUTPUT\"},"
+            + "{\"id\":\"new-1\",\"reason\":\"UNKNOWN\"},{\"id\":\"other-1\",\"reason\":\"LATER\"},{\"reason\":\"UNKNOWN\"}]");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + omitted + "," + CLAUDE + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers.get(0).omittedModels()).extracting(ModelProviderDeclaration.OmittedModel::id)
+            .containsExactly("text-1", "image-1", "new-1");
+        assertThat(providers.get(0).omission("text-1")).contains(ModelProviderDeclaration.ModelOmission.NO_IMAGE_INPUT);
+        assertThat(providers.get(0).omission("other-1")).isEmpty();
+        assertThat(providers.get(1).omittedModels()).isEmpty();
+    }
+
+
     @ParameterizedTest(name = "{0} 은 {1}")
     @CsvSource({
         "claude-sonnet-5-6, Sonnet 5.6",
