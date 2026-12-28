@@ -20,7 +20,11 @@
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
-남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
+남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 와 [`github/`](github) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다.
+
+서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 비교한다. 검사와 CI 는 그 서버에 접속하지 않는다.
+
+도구 선택이 필요한 원격 플러그인은 `assistant.json` 의 `headers` 에 `X-MCP-Tools` 와 쉼표로 이은 도구 이름을 선언할 수 있다. 인증 헤더는 고정값으로 선언할 수 없다.
 
 ## 디렉터리
 

@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import declared from "../assistant.json";
+import mcp from "../.mcp.json";
+import fixture from "./server-tools.json";
+
+test("공식 서버의 도구 선택과 기본 거절 정책이 선언 목록과 맞는다", () => {
+  expect(mcp.mcpServers.github).toEqual({
+    type: "http",
+    url: "https://api.githubcopilot.com/mcp/",
+  });
+  expect(declared.default_tool_policy).toBe("deny");
+  const names = Object.keys(declared.tools).sort();
+  expect(declared.headers["X-MCP-Tools"].split(",").sort()).toEqual(names);
+  expect(fixture.tools.map((tool) => tool.name).sort()).toEqual(names);
+  for (const name of [
+    "merge_pull_request",
+    "delete_file",
+    "delete_repository",
+    "create_repository",
+    "fork_repository",
+    "actions_run_trigger",
+    "manage_notification_subscription",
+    "list_code_scanning_alerts",
+  ])
+    expect(declared.tools).not.toHaveProperty(name);
+});
+
+test("기존 GitHub 단추 연결로 계정을 확인하고 요청한 쓰기를 작업 기록에 남긴다", () => {
+  expect(declared.oauth).toEqual({ provider: "github" });
+  expect(declared.fields).toEqual([]);
+  expect(declared.verify.tool).toBe("get_me");
+  for (const tool of Object.values(declared.tools)) {
+    if (tool.risk === "WRITE")
+      expect(tool).toMatchObject({ outbound: true, grant: false });
+  }
+});
