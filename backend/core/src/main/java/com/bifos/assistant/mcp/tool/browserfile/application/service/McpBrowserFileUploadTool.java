@@ -74,7 +74,8 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
 
     @Override
     public Set<McpToolRule> rules() {
-        return Set.of(McpToolRule.NOT_IN_CHECK);
+        // 물어볼 사람이 없는 실행에서는 사용자의 파일을 밖으로 내보내지 않는다(browser-files 스펙 REQ17)
+        return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }
 
 

@@ -491,7 +491,7 @@ public class BrowserPageActs {
                     yield new PageActResult(BrowserScreenReplies.notStarted(done) ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, count, tabId);
                 }
                 if (acted.stopped() == null) {
-                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());
+                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId(), BrowserScreenLink.PageDialogs.NONE, null, null, acted.moved());
                 }
                 if (acted.refused() != null) {
                     log.info("browser file upload refused reason={}", acted.refused());

@@ -485,7 +485,7 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("파일 올리기는 사본의 번호만 보내고, 화면이 받지 않은 까닭을 읽는다. 까닭이 없거나 모르거나 다른 멈춤에 붙었으면 닿지 못한 것으로 본다")
+    @DisplayName("파일 올리기는 사본의 번호만 보내고, 화면이 받지 않은 까닭과 넣은 뒤 화면이 옮겨 갔는지를 읽는다. 까닭이 없거나 모르거나 다른 멈춤에 붙었으면 닿지 못한 것으로 본다")
     void actSendsUploadIdsAndReadsRefusal() {
         UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1});
         ActTarget field = new ActTarget("e1", "input", "첨부", false, "", null);
@@ -500,6 +500,12 @@ class BrowserServiceScreensTest {
                 JSON.readTree(reply.formatted("refused", ",\"refused\":\"" + refusal.name().toLowerCase(Locale.ROOT) + "\"")));
             assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
                 done -> assertThat(((Acted)done.value()).refused()).isEqualTo(refusal));
+        }
+        String done = reply.replace("\"done\":0,\"stopped\":\"%s\"%s", "\"done\":1%s");
+        for (boolean moved : List.of(true, false)) {
+            service.answerResult("screen.act", JSON.readTree(done.formatted(moved ? ",\"moved\":true" : "")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                read -> assertThat(((Acted)read.value()).moved()).isEqualTo(moved));
         }
         JsonNode step = service.bodies().getFirst().path("steps").get(0);
         assertThat(step.path("files").toString()).isEqualTo("[\"" + file.id() + "\"]");

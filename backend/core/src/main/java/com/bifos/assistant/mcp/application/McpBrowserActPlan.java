@@ -722,7 +722,7 @@ public class McpBrowserActPlan {
             return Optional.empty();
         }
         BrowserToolText message = switch (result.status()) {
-            case DONE -> BrowserToolText.UPLOAD_DONE_MESSAGE;
+            case DONE -> result.moved() ? BrowserToolText.UPLOAD_MOVED_MESSAGE : BrowserToolText.UPLOAD_DONE_MESSAGE;
             case FILE_TYPE_REFUSED -> BrowserToolText.UPLOAD_TYPE_MESSAGE;
             case FILE_COUNT_REFUSED -> BrowserToolText.UPLOAD_COUNT_MESSAGE;
             case NO_FILE_CHOOSER -> BrowserToolText.UPLOAD_NO_CHOOSER_MESSAGE;

@@ -111,6 +111,7 @@ public enum BrowserToolText {
     ACT_RESULT_MESSAGE("act.result.message"),
     ACT_RESULT_NEXT("act.result.next"),
     UPLOAD_DONE_MESSAGE("upload.done.message"),
+    UPLOAD_MOVED_MESSAGE("upload.moved.message"),
     UPLOAD_TYPE_MESSAGE("upload.type.message"),
     UPLOAD_TYPE_NEXT("upload.type.next"),
     UPLOAD_COUNT_MESSAGE("upload.count.message"),

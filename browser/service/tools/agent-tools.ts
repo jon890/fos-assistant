@@ -621,7 +621,9 @@ export const texts: Readonly<Record<string, string>> = {
   "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
   // 파일 올리기의 결과
   "upload.done.message":
-    "파일을 화면의 칸에 넣었다. browser_page_read 로 화면을 다시 읽어 사이트가 받았는지 확인한다. 사이트가 거절했으면 그 까닭을 읽고 올렸다고 말하지 않는다. 넣기만 했고 제출이나 게시는 하지 않았다. 답에 어떤 파일을 어느 사이트의 어디에 올렸는지 적는다.",
+    "파일을 화면의 칸에 넣었다. browser_page_read 로 화면을 다시 읽어 사이트가 받았는지 확인한다. 사이트가 거절했으면 그 까닭을 읽고 올렸다고 말하지 않는다. 제출 단추는 누르지 않았다. 사이트에 따라 넣자마자 올라갔을 수 있으니 화면에서 확인한다. 답에 어떤 파일을 어느 사이트의 어디에 올렸는지 적는다.",
+  "upload.moved.message":
+    "파일을 화면의 칸에 넣었고, 넣자마자 화면이 양식을 보냈거나 다른 화면으로 옮겨 갔다. 제출 단추는 누르지 않았지만 이미 제출되거나 게시됐을 수 있다. browser_page_read 로 화면을 다시 읽어 확인하고, 이미 올라갔으면 다시 넣거나 제출하지 않는다. 답에 어떤 파일을 어느 사이트의 어디에 올렸는지와 게시까지 됐는지를 본 대로 적는다.",
   "upload.type.message":
     "그 칸이 받지 않는 형식이라 파일을 넣지 않았다. 올렸다고 말하지 않는다.",
   "upload.type.next":
@@ -631,9 +633,9 @@ export const texts: Readonly<Record<string, string>> = {
   "upload.count.next":
     "하나만 필요하면 그 파일만 넣어 다시 부른다. 여러 개가 필요하면 하나를 넣고 화면을 다시 읽어 더 넣을 칸이 생겼는지 본다",
   "upload.no_chooser.message":
-    "그 요소를 눌렀지만 파일을 고르는 창이 열리지 않아 파일을 넣지 않았다. 올렸다고 말하지 않는다.",
+    "그 요소를 눌렀지만 파일을 고르는 창이 열리지 않아 파일을 넣지 않았다. 그 누르기로는 양식을 보내거나 다른 화면으로 옮겨 가지 못하게 막았다. 올렸다고 말하지 않는다.",
   "upload.no_chooser.next":
-    "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 그래도 열리지 않으면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
+    "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 제출이나 게시 단추를 주지 않는다. 그래도 열리지 않으면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
   "upload.not_sent.message":
     "파일을 브라우저로 보내지 못해 화면에서 아무것도 하지 않았다. 올렸다고 말하지 않는다.",
   "upload.not_sent.next":

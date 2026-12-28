@@ -28,6 +28,8 @@ import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -117,6 +119,7 @@ class McpBrowserFileUploadToolTest {
     private Agent agent;
     private String token;
     private String root;
+    private AgentExecution run;
     private Conversation conversation;
 
 
@@ -131,7 +134,7 @@ class McpBrowserFileUploadToolTest {
             CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "올리는 대화", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
-        McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
         judgeRuns.answer("{\"login\": false}");
     }
 
@@ -150,7 +153,7 @@ class McpBrowserFileUploadToolTest {
         assertThat(output.path("status").asString()).isEqualTo("uploaded");
         assertThat(output.path("files").valueStream().map(JsonNode::asString)).containsExactly("모임 안내.pdf", "준비물.csv");
         assertThat(output.path("site").asString()).isEqualTo("club.example.com");
-        assertThat(output.path("message").asString()).contains("browser_page_read", "제출이나 게시는 하지 않았다", "어느 사이트의 어디에");
+        assertThat(output.path("message").asString()).contains("browser_page_read", "제출 단추는 누르지 않았다", "넣자마자 올라갔을 수 있으니", "어느 사이트의 어디에");
         assertThat(text(result)).doesNotContain("합성 안내문 본문", "공책");
         assertThat(files.copies()).extracting(UploadFile::body).containsExactly(PDF, CSV);
         assertThat(files.copies()).extracting(UploadFile::name).containsExactly("모임 안내.pdf", "준비물.csv");
@@ -159,6 +162,47 @@ class McpBrowserFileUploadToolTest {
             assertThat(step.target().ref()).isEqualTo("e1");
             assertThat(step.files()).isEqualTo(files.copies());
         }));
+    }
+
+
+    @Test
+    @DisplayName("넣자마자 화면이 양식을 보냈거나 옮겨 갔으면 이미 게시됐을 수 있다고 알리고 다시 제출하지 말라고 한다")
+    void tellsWhenPageMovedAfterUpload() throws Exception {
+        long mine = keep(dad, "모임 안내.pdf", PDF);
+        openForm();
+        screens.acting = act -> {
+            Acted done = FakeBrowserScreens.stoppedAt(act, 1, null);
+            return new BrowserScreenLink.Done<>(new Acted(done.tabId(), 1, null, done.steps(), null, PageDialogs.NONE, null, null, true));
+        };
+
+        JsonNode result = upload("e1", "/files?item=" + mine);
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        JsonNode output = json.readTree(text(result));
+        assertThat(output.path("status").asString()).isEqualTo("uploaded");
+        assertThat(output.path("message").asString()).contains("이미 제출되거나 게시됐을 수 있다", "다시 넣거나 제출하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("사람이 없는 예약 실행과 그 실행이 맡긴 일에서는 까닭을 알리고 파일을 읽지도 보내지도 않는다")
+    void refusesUnattendedRuns() throws Exception {
+        long mine = keep(dad, "모임 안내.pdf", PDF);
+        openForm();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        String scheduled = root;
+        root = McpCallSigner.newRoot();
+        executions.save(AgentExecution.builder()
+            .userId(dad.id()).agentId(agent.id()).conversationId(conversation.id())
+            .profileName(PROFILE).hermesSessionId(root).parentExecutionId(run.id()).rootExecutionId(run.id())
+            .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(Instant.now()).build());
+        String delegated = root;
+
+        for (String session : List.of(scheduled, delegated)) {
+            root = session;
+            assertThat(refused("/files?item=" + mine)).contains("사람이 없는 예약 실행", "다음 대화에서");
+        }
+        assertNothingSent();
     }
 
 
