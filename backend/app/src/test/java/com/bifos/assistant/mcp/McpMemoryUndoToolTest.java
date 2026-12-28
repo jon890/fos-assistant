@@ -193,7 +193,8 @@ class McpMemoryUndoToolTest {
         assertThat(memoryRepository.findById(merged).orElseThrow().content()).isEqualTo("부산 여행 3박");
 
         Long last = merge("trip-c", "여행 정리", memoryRepository.findById(merged).orElseThrow());
-        assertThat(undo(merged).text()).contains("memory_read 에 id " + last);
+        assertThat(undo(merged).text()).contains("memory_read 에 id " + last, "memory_undo 에 memory_id " + last)
+            .as("합친 문서의 이력에는 앞 문서의 버전이 없다").doesNotContain("이력 보기");
     }
 
 
