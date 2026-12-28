@@ -351,6 +351,8 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 - **결제 확정**: `payment-confirm` 은 단추가 든 끼운 화면의 양식 제출 한 번과 그 리다이렉트만 보낸다. 최상위 화면의 확정과 같은 규칙이다. 바깥 화면이나 새 창으로 내는 양식은 끊는다.
 - **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
 
+- **감시가 끝나는 때**: 끼운 화면의 요소를 누르면 그 화면이 전송을 시작했는지 보고, 시작했으면 끝날 때까지(최대 3초) 문서 요청의 감시를 켜 둔다. Playwright 는 최상위 화면의 이동만 기다려, 그러지 않으면 늦게 시작한 전송이 감시가 꺼진 뒤에 결제 주소로 나간다(2026-12-28 실측).
+
 Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
 
 #### 서비스 내부 계약
@@ -360,7 +362,7 @@ Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화�
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince?, frames? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기), [끼운 화면의 사실](#끼운-화면의-사실)의 칸을 더한 것 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince?, frames? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기), [끼운 화면의 사실](#끼운-화면의-사실)의 칸을 더한 것. `frames` 를 주지 않았고 보이는데 읽지 못한 끼운 화면이 있으면 `unread_frames: [{ reason, count, sites? }]` 를 더한다. 까닭의 뜻은 [합쳐 읽기](../assistant-login/design.md#화면-읽기)가 갖는다 | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
