@@ -8,7 +8,7 @@ import java.util.List;
  * <p>주소는 운영 목록의 값이라 문자열 표현과 로그에 넣지 않는다.
  *
  * @param url 원격 MCP 서버 주소
- * @param headers 원격 요청에 넣을 헤더. 고정값이 없으면 {@code prefix} 뒤에 칸 {@code field} 의 값을 넣는다
+ * @param headers 도구 호출에 넣을 헤더. 값은 {@code prefix} 뒤에 칸 {@code field} 의 값이다
  */
 public record ConnectorRemote(String url, List<Header> headers) {
 
@@ -18,11 +18,7 @@ public record ConnectorRemote(String url, List<Header> headers) {
 
 
     /** 헤더 하나의 틀이다. {@code field} 는 칸 key 다. */
-    public record Header(String name, String prefix, String field, String value) {
-
-        public Header(String name, String prefix, String field) {
-            this(name, prefix, field, null);
-        }
+    public record Header(String name, String prefix, String field) {
     }
 
 

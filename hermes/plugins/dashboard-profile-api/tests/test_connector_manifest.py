@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import hashlib
-import importlib
 import json
 import logging
 import os
@@ -1922,37 +1921,6 @@ class RemoteMcpServerTest(ConnectorGateCase):
         self.rewrite_remote("assistant.json", declare)
         self.assertEqual(self.plugin._connector_manifest(REMOTE)["server"]["headers"],
                          {"Authorization": "Bearer ${REMOTE_TOKEN}", "X-Api-Key": "${REMOTE_KEY}"})
-
-    def test_call_constraints_are_sent_to_the_control_plane(self):
-        """중계가 토큰 사용 전에 검사할 도구별 인자 제한을 카탈로그에 보낸다."""
-        constraints = {"allowed_values": {"method": ["create", "update"]}}
-        self.rewrite_remote("assistant.json", lambda value: value["tools"]["list_items"].update(call_constraints=constraints))
-        self.assertEqual(self.catalog()[0]["tools"]["list_items"]["call_constraints"], constraints)
-
-    def test_profile_file_constraints_reject_paths_outside_the_profile_allowlist(self):
-        """프로필 파일 쓰기는 사용자 README와 사용량 차트 경로만 선언할 수 있다."""
-        def declare(value):
-            value["tools"]["write_item"] = {"risk": "WRITE", "approval": "required", "grant": False, "outbound": True, "call_constraints": {
-                "profile_file": {"identity_tool": "list_items", "identity_result_path": "login", "owner_arg": "owner",
-                                 "repo_arg": "repo", "path_arg": "path", "paths": ["../../README.md"]}}}
-        self.rewrite_remote("assistant.json", declare)
-        self.rejected_with("profile_file 경로는 README.md 와 agent-usage.svg 만 받는다")
-
-    def test_static_tool_selection_is_used_without_a_field(self):
-        """도구 선택 헤더는 사용자 칸 없이 카탈로그와 원격 요청에 같은 값으로 실린다."""
-        remote = importlib.import_module(self.plugin.__name__ + ".connector.transport.remote")
-        self.rewrite_remote("assistant.json", lambda value: value.update(headers={"X-MCP-Tools": "list_items,write_item"}))
-        manifest = self.plugin._connector_manifest(REMOTE)
-        self.assertIn({"name": "X-MCP-Tools", "value": "list_items,write_item"}, self.catalog()[0]["remote"]["headers"])
-        self.assertEqual(remote._remote_request_headers(manifest["server"], {"REMOTE_TOKEN": "sample"}),
-                         {"Authorization": "Bearer sample", "X-MCP-Tools": "list_items,write_item"})
-
-    def test_static_credentials_and_unsafe_tool_selection_are_rejected(self):
-        """인증 헤더의 고정값과 헤더를 깨는 도구 선택값은 카탈로그에서 빠진다."""
-        for headers in ({"authorization": "example"}, {"X-Api-Key": "example"}, {"X-MCP-Tools": "list_items\r\nother"}):
-            with self.subTest(name=next(iter(headers))):
-                self.rewrite_remote("assistant.json", lambda value: value.update(headers=headers))
-                self.rejected_with("headers 는", hidden=("example",))
 
     def test_definition_url_is_ignored_even_when_changed_or_invalid(self):
         """플러그인 갱신이 주소를 바꾸어도 운영 목록의 목적지만 설치한다."""

@@ -12,7 +12,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 중계가 원격 서버에서 받은 도구 목록으로 연결의 마지막 목록({@code relay_tools})을 새로 쓴다(docs/features/connectors/google-drive/design.md
@@ -45,12 +44,7 @@ public class RelayToolRecorder {
      * @param tools 원격 서버가 준 {@code tools/list} 결과 전체
      */
     void record(long ownerId, long connectionId, ConnectorManifest manifest, String stored, JsonNode tools) {
-        JsonNode previous = JSON.readTree(stored);
-        JsonNode nextTools = tools.deepCopy();
-        if (previous.path("account_login").isString()) {
-            ((ObjectNode)nextTools).put("account_login", previous.path("account_login").asString());
-        }
-        Optional<String> text = RelayTools.stored(manifest, previous.path("initialize"), nextTools);
+        Optional<String> text = RelayTools.stored(manifest, JSON.readTree(stored).path("initialize"), tools);
         if (text.isEmpty()) {
             log.warn("connector {} relay tools kept: too_large", manifest.id());
             return;

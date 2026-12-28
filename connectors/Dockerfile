@@ -7,6 +7,7 @@ WORKDIR /src
 COPY connectors/career/package.json connectors/career/bun.lock connectors/career/
 # 실행기(runner/)의 의존성은 플러그인의 postinstall 이 함께 설치하므로 그 lockfile 도 이 층에 둔다.
 COPY connectors/career/runner/package.json connectors/career/runner/bun.lock connectors/career/runner/
+COPY connectors/github/package.json connectors/github/bun.lock connectors/github/
 COPY connectors/gmail/package.json connectors/gmail/bun.lock connectors/gmail/
 COPY connectors/google-calendar/package.json connectors/google-calendar/bun.lock connectors/google-calendar/
 COPY connectors/tossinvest/package.json connectors/tossinvest/bun.lock connectors/tossinvest/
