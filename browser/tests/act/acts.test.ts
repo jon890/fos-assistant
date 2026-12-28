@@ -4164,6 +4164,14 @@ test(
         '<input autocomplete="cc-number" aria-label="비밀 칸">',
         '<input aria-label="문자 인증번호">',
         '<input aria-label="카드번호">',
+        '<input aria-label="결제 비밀 번호">',
+        "<label>비 밀 번 호<input></label>",
+        '<input aria-label="송금 암호">',
+        "<h2>결제 비밀번호 입력</h2><p>여섯 자리를 넣어 주세요.</p><div><input></div>",
+        "<p>문자로 받은 인증번호</p><input>",
+        '<h2>인증번호 입력</h2><input placeholder="6자리" maxlength="6">',
+        "<form><div><span>카드 번호</span><div><input name=card1><input name=card2><input name=card3><input name=card4></div></div></form>",
+        `<div><span>인증번호</span><div>${"123456".replace(/./g, '<input maxlength="1" aria-label="$&번째 자리">')}</div></div>`,
       ]) {
         await page.setContent(field);
         const [row] = ((await driver.read()) as ScreenNow).elements;
@@ -4178,7 +4186,31 @@ test(
           });
           assert.equal(result.done, 0, `${field} ${effect}`);
         }
-        assert.equal(await page.locator("input").inputValue(), "", field);
+        assert.equal(
+          await page.locator("input").first().inputValue(),
+          "",
+          field,
+        );
+      }
+    }),
+);
+
+test(
+  "비밀 칸이 아닌 칸은 둘레에 비밀번호나 인증번호라는 말이 있어도 넣는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  () =>
+    inChromium(async (page, driver) => {
+      for (const field of [
+        "<h2>비밀번호 찾기</h2><label>이름<input></label>",
+        '<h2>비밀번호 찾기</h2><input placeholder="휴대폰 번호">',
+        "<div><input><button>인증번호 받기</button></div>",
+        "<div><span>아이디</span><input><span>비밀번호</span><input type=password></div>",
+        '<input aria-label="암호화폐 이름">',
+      ]) {
+        await page.setContent(field);
+        const [row] = ((await driver.read()) as ScreenNow).elements;
+        assert.equal(row.reason, undefined, field);
+        assert.equal(row.delegatable, true, field);
       }
     }),
 );

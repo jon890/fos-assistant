@@ -14,46 +14,8 @@ export const photoSafe = (screenParts, codes = []) => {
   parts.watchPasswords();
   // 본인 정보를 넣은 결제 창은 칸이 글로 바뀌어도 값이 보일 수 있어 그 문서를 벗어날 때까지 찍지 않는다
   if (parts.identityFilled()) return false;
-  // 값이 글자로 보이지 않는 종류다. 브라우저가 정리한 종류(el.type)로 봐서 모르는 종류는 text 다
-  const UNSEEN = [
-    "password",
-    "hidden",
-    "checkbox",
-    "radio",
-    "button",
-    "submit",
-    "reset",
-    "image",
-    "file",
-    "range",
-    "color",
-  ];
-  const typed = (el) => !UNSEEN.includes(el.type) && parts.visible(el);
   const RESIDENT =
     /(?:주민|외국인)\s*(?:등록)?\s*번호|resident\s*(?:registration)?\s*number/i;
-  // 나눠 넣는 번호의 이름이다. 둘째 칸부터는 칸에 이름표가 없는 때가 많아 가까운 글을 본다
-  const SPLIT =
-    /(?:주민|외국인)\s*(?:등록)?\s*번호|카드\s*번호|card\s*number|resident/i;
-  const CODE = /인증\s*번호|인증\s*코드|verification\s*code/i;
-  const near = (el) => {
-    for (
-      let box = dom.parent(el), depth = 0;
-      box && depth < 5 && !dom.matches(box, "body, form, main");
-      box = dom.parent(box), depth++
-    ) {
-      const fields = Array.from(dom.all(box, "input")).filter(typed);
-      const text = dom.text(box) || "";
-      // 인증번호와 주민등록번호는 한 글자씩 나눈 칸이 여럿이기도 하다
-      const digits = fields.every((field) => field.maxLength === 1);
-      if (fields.length > (digits ? 8 : 4) || text.length > 200) return false;
-      if (
-        SPLIT.test(text) ||
-        ((digits || fields.length === 1) && CODE.test(text))
-      )
-        return true;
-    }
-    return false;
-  };
   // 이름을 알 수 없는 칸이라도 값이 주민등록번호나 카드 번호면 막는다. 카드 번호는 검증 숫자까지 맞을 때다
   const numbered = (value) => {
     const text = value.replace(/[\s-]/g, "");
@@ -70,7 +32,7 @@ export const photoSafe = (screenParts, codes = []) => {
   };
   const secret = (el) => {
     const value = el.value;
-    if (!value || !typed(el)) return false;
+    if (!value || !parts.typed(el)) return false;
     if (
       ["disc", "circle", "square"].includes(
         getComputedStyle(el).webkitTextSecurity,
@@ -91,7 +53,7 @@ export const photoSafe = (screenParts, codes = []) => {
       parts.headings(el).some(parts.secretName) ||
       RESIDENT.test(name) ||
       numbered(value) ||
-      (/^\d{1,8}$/.test(value) && near(el))
+      (/^\d{1,8}$/.test(value) && parts.secretNear(el))
     );
   };
   // 다섯 겹보다 깊은 shadow DOM 은 다 보지 못했으므로 찍지 않는다

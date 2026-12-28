@@ -61,7 +61,9 @@ export const pagePress = ({
     const guarded = protectedTarget(el);
     // 구매를 맡긴 탭에서는 locked 가 주문서와 결제 화면을 치지 않으므로 풀기 전에 다시 본다
     const opened = () => (choosable(el) || usable(el)) && !orderScreen();
-    if (locked || (guarded && !opened())) return "locked";
+    // 제목이나 둘레 글로만 알 수 있는 비밀 칸은 protectedTarget 이 모른다. 승인 카드로도 넣지 못하게 같이 잠근다
+    if (locked || row.reason === "secret" || (guarded && !opened()))
+      return "locked";
     // 비밀번호 칸과 한 양식인 칸과 단추는 모양과 상관없이 쓰기다. 읽기만 하는 범위에서는 누르지 않는다
     if (guarded) return "blocked";
     if (
