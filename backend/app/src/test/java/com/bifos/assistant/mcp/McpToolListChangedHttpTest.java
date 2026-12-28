@@ -30,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 @BackendIntegrationTest
 class McpToolListChangedHttpTest {
 
+    private static final String INITIALIZE = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"client\",\"version\":\"1\"}}}";
     private static final String LIST = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}";
 
     @LocalServerPort
@@ -55,7 +56,7 @@ class McpToolListChangedHttpTest {
     @Test
     @DisplayName("연결하며 처음 읽는 목록과 세션이 없는 요청은 JSON 답을 받는다")
     void connectingListGetsPlainJson() throws Exception {
-        var initialized = send("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}", null);
+        var initialized = send(INITIALIZE, null);
         String session = initialized.headers().firstValue("Mcp-Session-Id").orElseThrow();
 
         for (HttpResponse<String> listed : List.of(send(LIST, session), send(LIST, null))) {
@@ -90,7 +91,7 @@ class McpToolListChangedHttpTest {
     @Test
     @DisplayName("새로 맺은 연결은 목록을 읽은 다음 요청에서 목록 변경 알림을 한 번 받는다")
     void newConnectionIsToldOnceAfterListing() throws Exception {
-        String session = send("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}", null).headers().firstValue("Mcp-Session-Id").orElseThrow();
+        String session = send(INITIALIZE, null).headers().firstValue("Mcp-Session-Id").orElseThrow();
 
         assertThat(contentType(send(LIST, session))).startsWith("application/json");
         assertThat(contentType(send("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ping\"}", session))).startsWith("text/event-stream");

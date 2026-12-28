@@ -130,7 +130,8 @@ class StubModelReader:
         self.read = read
 
     def catalog(self, id_pattern, wait=0):
-        return types.SimpleNamespace(models=self.models, version="2.1.357" if self.models else None, read=self.read)
+        return types.SimpleNamespace(models=self.models, version="2.1.357" if self.models else None, read=self.read,
+                                     omitted=[])
 
 
 class ProfileApiRouteTest(unittest.TestCase):
@@ -260,7 +261,7 @@ class ProfileApiRouteTest(unittest.TestCase):
         cls.profiles.delete_profile = delete_profile
         cls.profiles.NO_BUNDLED_SKILLS_MARKER = ".no-bundled-skills"
         responses.JSONResponse = lambda body, status_code=200, headers=None: types.SimpleNamespace(
-            status_code=status_code, body=body
+            status_code=status_code, body=body, headers=headers or {}
         )
 
         async def original(request, call_next):

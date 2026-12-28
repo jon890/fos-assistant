@@ -442,6 +442,45 @@ class HermesSourceTest(unittest.TestCase):
                       if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "STABLE_SECONDS")
         self.assertGreater(stable, tick / 1e9 + ttl, "Hermes 가 다시 훑기를 그만두기 전에 등록됐다고 답한다")
 
+    def test_subscription_provider_hooks(self):
+        """구독 provider 플러그인이 채우는 훅의 이름과 인자, 등록에 쓰는 칸이 그대로인지 본다."""
+        source = _parse(PLUGIN_DIR.parents[1] / "model-providers/grok-subscription/plugin/__init__.py")
+        file, name = contract.SUBSCRIPTION_PROVIDER_BASE
+        base = next(node for node in self.tree(self.root / file).body if isinstance(node, ast.ClassDef) and node.name == name)
+        hooks = {node.name: node for node in base.body if isinstance(node, ast.FunctionDef)}
+        own = next(node for node in source.body if isinstance(node, ast.ClassDef))
+
+        def arguments(node):
+            return [argument.arg for argument in node.args.args], [argument.arg for argument in node.args.kwonlyargs]
+
+        for hook in (node for node in own.body if isinstance(node, ast.FunctionDef)):
+            self.assertIn(hook.name, hooks, "Hermes 가 부르지 않는 훅이다")
+            self.assertEqual(arguments(hook), arguments(hooks[hook.name]), hook.name)
+        fields = {node.target.id for node in base.body if isinstance(node, ast.AnnAssign)}
+        registered = next(node for node in ast.walk(source) if isinstance(node, ast.Call) and ast.unparse(node.func) == own.name)
+        self.assertEqual({keyword.arg for keyword in registered.keywords} - fields, set())
+        file, answers = contract.SUBSCRIPTION_AUXILIARY_POLICY
+        policy = ast.unparse(self.tree(self.root / file))
+        for answer in answers:
+            self.assertIn(answer, policy, "보조 호출이 훅의 이 답을 보지 않는다")
+
+    def test_subscription_provider_calls(self):
+        """구독 provider 플러그인이 import 하는 Hermes 이름이 모두 선언돼 있고 소스에 그대로 있는지 본다."""
+        source = _parse(PLUGIN_DIR.parents[1] / "model-providers/grok-subscription/plugin/__init__.py")
+        imported = {(node.module, name.name) for node in ast.walk(source) if isinstance(node, ast.ImportFrom)
+                    if node.module != "__future__" for name in node.names}
+        declared = {(file.removesuffix(".py").removesuffix("/__init__").replace("/", "."), name)
+                    for file, name in [*contract.SUBSCRIPTION_PROVIDER_CALLS, contract.SUBSCRIPTION_PROVIDER_BASE]}
+        self.assertEqual(imported, declared)
+        for (file, name), shape in contract.SUBSCRIPTION_PROVIDER_CALLS.items():
+            with self.subTest(name=name):
+                body = self.tree(self.root / file).body
+                if isinstance(shape, contract.Value):
+                    self.assertIn(name, {ast.unparse(node.targets[0]) for node in body if isinstance(node, ast.Assign)})
+                    continue
+                node = next(node for node in body if isinstance(node, ast.FunctionDef) and node.name == name)
+                self.assertIsNone(_accepts(node, shape, method=False))
+
     def assert_identity_follows_definition(self, identity, revisit):
         """기준 버전의 실제 코드로 만든 비교 값이 args, env, url 하나만 달라도 다르고, 같은 정의면 같은지 본다."""
         relative, spec, helpers = contract.LIVE_RELOAD["reconcile_identity"]
