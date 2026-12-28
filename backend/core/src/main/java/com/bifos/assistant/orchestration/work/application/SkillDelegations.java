@@ -1,8 +1,8 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.AcceptedQuota;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
-import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
@@ -152,16 +152,17 @@ public class SkillDelegations {
         // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
         // 줄을 서는 동안 대화의 계정을 바꾸거나 한도를 다 써도 받을 때 정한 계정으로 끝낸다(usage-daily-quota 설계 "스킬 맡기기"). 거절하면 질문도 남기지 않는다
         Long target = conversationId != null ? conversationId : rooms.findOrCreate(user).id();
-        AcceptedAccount accepted = quotaGate.accept(user, List.of(agent), delegatedTiers.accept(user, target, agent));
+        AcceptedQuota accepted = quotaGate.accept(user, List.of(agent), delegatedTiers.accept(user, target, agent));
         SkillDelegationQuestion question = questions.ask(user, target, text, source);
         Long workId;
         try {
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
-                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted);
+                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted.account());
         } catch (RuntimeException ex) {
             questions.withdraw(question);
             throw ex;
         }
+        quotaGate.accepted(user, accepted);
         return new SkillDelegationStarted(question.conversation(), startedExecution(workId));
     }
 

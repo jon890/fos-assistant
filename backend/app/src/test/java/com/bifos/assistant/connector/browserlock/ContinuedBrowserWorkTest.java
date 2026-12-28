@@ -21,9 +21,7 @@ import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +68,6 @@ class ContinuedBrowserWorkTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -103,16 +100,6 @@ class ContinuedBrowserWorkTest {
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?", Timestamp.from(now), bytes(card));
         browserTurns.refresh(owner.id());
         assertThat(turnRequests.request(other).granted()).as("남은 카드가 없다").isTrue();
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 
 

@@ -81,7 +81,7 @@ class StoredEnumNamesTest {
         Map.entry(CheckOutcome.class, List.of("FINDINGS", "NOTHING_NEW", "INVALID_RESULT")),
         Map.entry(
             CheckInvalidReason.class,
-            List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME")),
+            List.of("EMPTY_ANSWER", "NO_BLOCK", "NOT_JSON", "BAD_VERSION", "BAD_OUTCOME", "ALL_DROPPED")),
         Map.entry(FindingKind.class, List.of("NEW", "REFERENCE")),
         Map.entry(FindingReason.class, List.of("NO_SOURCE", "NOT_IN_EVENT")),
         Map.entry(
