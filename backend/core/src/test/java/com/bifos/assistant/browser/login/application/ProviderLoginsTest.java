@@ -3651,18 +3651,21 @@ class ProviderLoginsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("상한 전에 시작한 판단이 늦게 도착하면 같은 화면을 다시 묻지 않고 확인한 단계로 이어 준다")
+    @DisplayName("상한 전에 시작한 판단이 늦게 도착하면 확인한 단계로 이어 가고 복귀 직후와 화면 전환 중에는 한 번 더 본다")
     @CsvSource(delimiter = '|', textBlock = """
-        원래 사이트의 완료 답은 작업을 이어 간다   | example.com   | done     | DONE
-        제공자에서 틀렸다는 답은 그대로 이어 준다 | momo-id.net   | wrong    | WRONG
-        제공자에서 거부했다는 답은 그대로 쓴다    | momo-id.net   | rejected | REJECTED
-        인증번호 단계는 요청 단추를 누르지 않는다 | momo-id.net   | code     | CODE
-        별도 비밀번호는 사람이 화면에서 넣는다    | momo-id.net   | second   | HUMAN
-        제공자만 완료한 답으로는 끝내지 않는다    | momo-id.net   | done     | UNKNOWN
-        다른 주소의 완료 답은 끝으로 받지 않는다  | wrong-id.org  | done     | UNKNOWN
-        늦게 끝난 판단이 실패하면 카드로 이어 준다 | example.com   | failure  | UNKNOWN
+        처음 복귀한 사이트에서 완료를 확인한다     | example.com  | done         | DONE     | 2
+        복귀 물음에서 사람 확인이 필요하면 넘긴다  | example.com  | return-human | HUMAN    | 2
+        이미 복귀한 화면의 완료는 바로 이어 간다   | example.com  | returned     | DONE     | 1
+        화면 전환 중이라는 답은 한 번 더 확인한다 | example.com  | moving       | DONE     | 2
+        제공자에서 틀렸다는 답은 그대로 이어 준다 | momo-id.net  | wrong        | WRONG    | 1
+        제공자에서 거부했다는 답은 그대로 쓴다    | momo-id.net  | rejected     | REJECTED | 1
+        인증번호 단계는 요청 단추를 누르지 않는다 | momo-id.net  | code         | CODE     | 1
+        별도 비밀번호는 사람이 화면에서 넣는다    | momo-id.net  | second       | HUMAN    | 1
+        제공자만 완료한 답으로는 끝내지 않는다    | momo-id.net  | done         | UNKNOWN  | 1
+        다른 주소의 완료 답은 끝으로 받지 않는다  | wrong-id.org | done         | UNKNOWN  | 1
+        늦게 끝난 판단이 실패하면 카드로 이어 준다 | example.com  | failure      | UNKNOWN  | 1
         """)
-    void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected) {
+    void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected, int calls) {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
@@ -3681,19 +3684,33 @@ class ProviderLoginsTest {
             replaceTarget(POPUP, lastUrl);
         }
         String serviceName = site.equals("momo-id.net") ? "provider" : "site";
+        String done = "{\"login\":false,\"service\":\"" + serviceName + "\",\"done\":true}";
         answers.put(lastUrl, switch (stage) {
             case "code" -> "{\"login\":true,\"stage\":\"code\",\"service\":\"provider\",\"code\":0,\"codeRequests\":[1],"
                 + "\"buttons\":[{\"n\":1,\"use\":\"continue\"}],\"auto\":1}";
-            case "done" -> "{\"login\":false,\"service\":\"" + serviceName + "\",\"done\":true}";
+            case "done", "return-human", "returned" -> done;
+            case "moving" -> "{\"login\":false,\"moving\":true,\"service\":\"site\"}";
             case "second" -> "{\"login\":true,\"stage\":\"human\",\"service\":\"provider\",\"secondPasswordScreen\":true}";
             case "failure" -> "{}";
             default -> "{\"login\":true,\"service\":\"" + serviceName + "\",\"stage\":\"" + stage + "\"}";
         });
+        if (stage.equals("return-human")) {
+            answers.put(lastUrl + "#return", "{\"login\":true,\"service\":\"site\",\"stage\":\"human\"}");
+        }
+        if (stage.equals("returned")) {
+            LoginScreenDigest screen = new LoginScreenDigest(lastUrl, "복귀한 화면", pages.get(LOGIN_TAB).origin, List.of(), List.of(), List.of());
+            LoginJudgment judgment = LoginJudgmentReader.read(done, screen).orElseThrow();
+            assertThat(ProviderSteps.seen(entry, LOGIN_TAB, new JudgeSlot.Result(judgment, screen, judgeClock.instant()))).isTrue();
+        }
         AtomicLong elapsed = new AtomicLong();
+        AtomicInteger answersSeen = new AtomicInteger();
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ofSeconds(15), () -> System.nanoTime() + elapsed.get());
         onJudge = screen -> {
             if (screen != null && screen.url.equals(lastUrl)) {
                 elapsed.addAndGet(Duration.ofSeconds(61).toNanos());
+                if (stage.equals("moving") && answersSeen.incrementAndGet() == 2) {
+                    answers.put(lastUrl, done);
+                }
             }
         };
         int presses = service.requests(Action.PRESS).size();
@@ -3701,7 +3718,10 @@ class ProviderLoginsTest {
         Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
 
         assertThat(result.step()).as(scenario).isEqualTo(expected);
-        assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(1);
+        assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(calls);
+        if (calls == 2 || stage.equals("returned")) {
+            assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+        }
         assertThat(service.requests(Action.PRESS)).hasSize(presses);
         assertThat(typed).isEmpty();
     }

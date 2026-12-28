@@ -612,11 +612,12 @@ public class ProviderSteps {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
         }
         ProviderStage stage = entry.provider;
-        if (shown.isEmpty()) {
+        if (needsLastJudgment(entry, shown)) {
             if (entry.taken.getAsBoolean() || entry.screenHeld) {
                 return new Judged(LoginStep.UNKNOWN, null, entry.progress);
             }
             stage.current = pick(entry);
+            shown = Optional.empty();
             if (!entry.ended && !entry.finished && !entry.taken.getAsBoolean() && !entry.screenHeld) {
                 shown = judging.afterProviderDeadline(entry, stage.current.tab());
             }
@@ -649,6 +650,31 @@ public class ProviderSteps {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
         }
         return new Judged(step, null, entry.progress);
+    }
+
+
+    /** 늦게 온 답이 처음 본 복귀 화면의 완료이면 복귀 물음으로 확인한다. 화면이 넘어가는 중이어도 한 번 더 본다. */
+    private boolean needsLastJudgment(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        if (shown.isEmpty()) {
+            return true;
+        }
+        JudgeSlot.Result result = shown.get();
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null) {
+            return false;
+        }
+        return switch (LoginJudgment.statusOf(judgment, true)) {
+            case MOVING -> true;
+            case DONE -> {
+                boolean firstReturn = judgment.flow().service() == LoginJudgment.Service.SITE && onSite(entry, result.digest().host())
+                    && seen(entry, entry.provider.current.tab(), result, driver);
+                if (firstReturn) {
+                    entry.shown = null;
+                }
+                yield firstReturn;
+            }
+            default -> false;
+        };
     }
 
 
