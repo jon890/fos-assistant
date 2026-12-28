@@ -46,7 +46,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EvalDefinitionDetail'
         4XX:
-          description: 요청이 거절됐다. 글이 틀렸으면 400 EVAL_DEFINITION_INVALID 이고 reference 가 칸의 자리(turns[0].text 처럼 적고, 글 전체면 빈 글자), reason 이 까닭이다
+          description: 요청이 거절됐다. 글이 틀렸으면 400 EVAL_DEFINITION_INVALID 이고 reference 가 칸의 자리(turns[0].text 처럼 적고, 글 전체면 빈 글자), reason 이 까닭이다. 담지 못하는 크기의 수가 든 글은 자리 없이 400 VALIDATION_FAILED 다
           content:
             application/json:
               schema:
@@ -109,7 +109,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EvalDefinitionDetail'
         4XX:
-          description: 요청이 거절됐다. 글이 틀렸으면 400 EVAL_DEFINITION_INVALID 이고 reference 가 칸의 자리, reason 이 까닭이다. 읽은 버전이 지금과 다르면 409 EVAL_DEFINITION_CHANGED 다
+          description: 요청이 거절됐다. 글이 틀렸으면 400 EVAL_DEFINITION_INVALID 이고 reference 가 칸의 자리, reason 이 까닭이다. 담지 못하는 크기의 수가 든 글은 자리 없이 400 VALIDATION_FAILED 다. 읽은 버전이 지금과 다르면 409 EVAL_DEFINITION_CHANGED 다
           content:
             application/json:
               schema:

@@ -172,7 +172,7 @@ class EvalDefinitionEditorTest {
 
 
     @Test
-    @DisplayName("글이 객체가 아니거나 담지 못하는 수가 있어도 서버 오류가 아니라 틀린 글로 거절한다")
+    @DisplayName("글이 객체가 아니거나 저장할 수 없는 id 이면 서버 오류가 아니라 틀린 글로 거절한다")
     void rejectsUnstorableBody() {
         invalid("", "must be an object", () -> editor.save(ADMIN, "demo", "a", 1, json("[]")));
         invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json("{\"tag\":\"갈래\"}")));
