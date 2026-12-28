@@ -349,7 +349,7 @@ test(
     });
 
     await t.test(
-      "작은 새 창에 파일 칸을 띄우는 사이트는 단추를 눌러 연 뒤 그 안의 칸에 넣는다",
+      "작은 새 창에 파일 칸을 띄우는 사이트는 버튼을 눌러 연 뒤 그 안의 칸에 넣는다",
       async () => {
         const { tabId } = await open("/popup");
         assert.equal((await upload("파일첨부", [PDF])).refused, "no_chooser");
