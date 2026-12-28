@@ -11,6 +11,7 @@ lombok = "1.18.46"
 archunit = "1.5.1"
 commons-compress = "1.28.0"
 jsvg = "2.2.0"
+mcp-sdk = "2.2.1"
 checkstyle = "14.3.0"
 spotless = "8.10.3"
 eclipse-jdt = "4.35"
@@ -63,6 +64,9 @@ commons-compress = { module = "org.apache.commons:commons-compress", version.ref
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
 
 jsvg = { module = "com.github.weisj:jsvg", version.ref = "jsvg" }
+
+# 공식 MCP Java SDK 의 Jackson 3 묶음이다. 핵심(mcp-core)을 함께 끌어온다
+mcp-json-jackson3 = { module = "io.modelcontextprotocol.sdk:mcp-json-jackson3", version.ref = "mcp-sdk" }
 
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 

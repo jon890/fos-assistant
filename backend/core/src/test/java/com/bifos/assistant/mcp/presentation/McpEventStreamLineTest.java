@@ -27,7 +27,6 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구 결과의 답에 목록 변경 알림을 끼울 때 SSE 한 줄이 깨지지 않는지 본다. */
@@ -46,8 +45,8 @@ class McpEventStreamLineTest {
         McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
         when(fileSpace.call(any(), any())).thenReturn(new McpToolResult(text, false));
 
-        Object answer = controller(sessions, fileSpace).handle(null, "session", new McpPrincipal(1L, "profile", "hash"), json.readTree(
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"link\":\"/files?item=1\",\"_fos_ctx\":{\"sig\":\"signed\"}}}}")).getBody();
+        Object answer = controller(sessions, fileSpace).handle(null, "session", new McpPrincipal(1L, "profile", "hash"),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"file_space_read\",\"arguments\":{\"link\":\"/files?item=1\",\"_fos_ctx\":{\"sig\":\"signed\"}}}}").getBody();
 
         List<String> lines = Arrays.stream(((String)answer).split(PYTHON_LINE_BREAK)).filter(line -> !line.isEmpty()).toList();
         assertThat(lines).hasSize(4).allMatch(line -> line.startsWith("event: ") || line.startsWith("data: "));
@@ -60,7 +59,7 @@ class McpEventStreamLineTest {
             callers(),
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(BuildProperties.class), sessions, json);
+            mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), TestToolCatalogs.server(), sessions, json);
     }
 
 

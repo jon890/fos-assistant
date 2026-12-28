@@ -293,7 +293,16 @@ export function createMcp(state: FakeHermesState) {
         throw new Error(`artifact_write MCP HTTP ${response.status}`);
       return response.json();
     };
-    await request({ jsonrpc: "2.0", id: 1, method: "initialize" });
+    await request({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "fake-hermes", version: "1" },
+      },
+    });
     const notification = await fetch(state.artifactWriteMcp.endpoint, {
       method: "POST",
       headers: {

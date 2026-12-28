@@ -55,7 +55,6 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.mockito.MockingDetails;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -137,13 +136,13 @@ class DelegateToolCalls {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         var controller = new McpController(service, membership, callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(tools), checks,
-            mock(PurchaseCandidates.class), mock(BuildProperties.class), mock(McpToolListSessions.class), JSON);
+            mock(PurchaseCandidates.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), JSON);
 
         ObjectNode given = (ObjectNode)JSON.readTree(arguments);
         given.putObject(McpCallContext.FIELD).put("sig", "signed");
         ObjectNode request = JSON.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", given);
-        JsonNode result = JSON.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "assistant", "hash"), request).getBody());
+        JsonNode result = JSON.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "assistant", "hash"), request.toString()).getBody());
 
         ObjectNode seen = JSON.createObjectNode();
         seen.put("isError", result.at("/result/isError").booleanValue());

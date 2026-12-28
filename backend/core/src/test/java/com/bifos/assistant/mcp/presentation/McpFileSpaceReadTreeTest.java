@@ -43,7 +43,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -75,7 +74,7 @@ class McpFileSpaceReadTreeTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts), checks, mock(PurchaseCandidates.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts), checks, mock(PurchaseCandidates.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -184,7 +183,7 @@ class McpFileSpaceReadTreeTest {
         arguments.putObject(McpCallContext.FIELD).put("sig", "signed");
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", arguments);
-        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request.toString()).getBody());
     }
 
 
@@ -222,7 +221,7 @@ class McpFileSpaceReadTreeTest {
     void neverRepeatsUncertainWrites() {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.call(any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(payments.handoff(any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
         for (var response : List.of(call("artifact_write", json.createObjectNode().put("path", "a.html").put("content", "x")),
