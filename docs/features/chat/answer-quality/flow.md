@@ -52,7 +52,7 @@ flowchart TD
 ## 멈춤과 실패
 
 - 검색하지 못했으면 답 첫머리에 그 사실과 아는 정보의 기준 시점을 밝힌다. 플러그인이나 브라우저로 그 실행에서 확인한 사실에는 "확인하지 못했다" 를 붙이지 않는다.
-- 무료 검색 등급이 429 로 막히면 유료 key 가 있는 서비스를 먼저 쓰고, key 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다.
+- 검색과 본문 읽기는 Exa 로 한다. Exa 의 key 가 있으면 key 로 부르고, key 호출이 실패하거나 무료 등급이 429 로 막히면 그 호출만 다음 무료 서비스로 다시 해 본다.
 - 느린 페이지 하나는 본문 읽기 제한 시간에 실패로 돌아와 다른 출처를 읽게 한다.
 - Hermes 가 스스로 띄운 하위 작업은 이 지침을 받지 않아, 지침이 찾은 주소를 함께 돌려받게 시킨다.
 
@@ -122,7 +122,7 @@ Hermes 가 시스템 지시문에 넣는 날짜는 UTC 라 한국 시간 0시부
 
 ## 검색 서비스
 
-어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 가 갖는다.
+어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 `web` 절이, Hermes 의 동작은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 가 갖는다.
 
 | 후보 | 차이 |
 | --- | --- |
