@@ -1,5 +1,6 @@
-package com.bifos.assistant.connector.oauth.application;
+package com.bifos.assistant.connector.oauth.application.service;
 
+import com.bifos.assistant.connector.oauth.application.support.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;

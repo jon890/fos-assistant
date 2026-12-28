@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.attachment.application;
 
+import static com.bifos.assistant.instruction.domain.InstructionCatalog.PHOTO_INPUT;
+
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
@@ -8,6 +10,8 @@ import com.bifos.assistant.chat.attachment.application.dto.EmbeddedImages;
 import com.bifos.assistant.chat.attachment.application.dto.ExtraImage;
 import com.bifos.assistant.chat.attachment.application.dto.InspectedImage;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.domain.UnsentAttachmentsGoneException;
@@ -67,6 +71,7 @@ public class AttachmentService {
     private final AttachmentCleaner cleaner;
     private final PlatformTransactionManager transactions;
     private final MediaPipelineEvents mediaEvents;
+    private final InstructionSets instructions;
 
 
     /** 보낸 원본만 읽는다. 만료된 파일이 아직 정리되지 않았어도 도구에는 주지 않는다. */
@@ -298,7 +303,7 @@ public class AttachmentService {
         List<ChatAttachment> owned = allOf(conversationId).stream()
             .filter(file -> userId.equals(file.uploadedByUserId()))
             .toList();
-        return DocumentInputSection.of(properties.agentRoot(), conversationId, owned, clock.instant());
+        return DocumentInputSection.of(instructions::current, properties.agentRoot(), conversationId, owned, clock.instant());
     }
 
 
@@ -319,18 +324,19 @@ public class AttachmentService {
      * 이것을 쓰지 않는다.
      */
     public AgentInput agentInput(Long conversationId, List<ChatAttachment> attached, String text) {
-        return agentInput(conversationId, attached, embedded -> text, List.of(), List.of(), Integer.MAX_VALUE);
+        return agentInput(instructions.current(), conversationId, attached, embedded -> text, List.of(), List.of(), Integer.MAX_VALUE);
     }
 
 
     /**
      * 답장으로 집은 사진과 그림({@code extras})을 이번 메시지 사진과 한 예산으로 함께 넣는다. 이름표는 {@code labels} 의 같은 자리다.
      *
+     * @param set 이 실행이 고른 지시문 한 벌
      * @param text 실제로 넣은 {@code extras} 의 이름표를 받아 질문 글을 만든다
      * @param maxImages 그 런타임이 실행 하나에 받는 이미지 수
      */
     public AgentInput agentInput(
-        Long conversationId, List<ChatAttachment> attached, Function<Set<String>, String> text, List<ExtraImage> extras, List<String> labels,
+        InstructionSet set, Long conversationId, List<ChatAttachment> attached, Function<Set<String>, String> text, List<ExtraImage> extras, List<String> labels,
         int maxImages) {
         List<ChatAttachment> all = allOf(conversationId);
         List<ChatAttachment> everySent = all.stream().filter(it -> it.messageId() != null).toList();
@@ -343,7 +349,7 @@ public class AttachmentService {
             throw notAttachable();
         }
         // 문서는 사진과 따로 「[이 대화의 문서 참조]」 구역으로 적는다. 사진 구역 뒤, 사용자가 쓴 글 앞이다
-        String documents = DocumentInputSection.of(properties.agentRoot(), conversationId, all, clock.instant());
+        String documents = DocumentInputSection.of(() -> set, properties.agentRoot(), conversationId, all, clock.instant());
         List<ChatAttachment> sent = everySent.stream().filter(ChatAttachment::isPhoto).toList();
         attached = attached.stream().filter(ChatAttachment::isPhoto).toList();
         if (sent.isEmpty()) {
@@ -388,18 +394,8 @@ public class AttachmentService {
             + directory + "\n"
             + files + "\n"
             + "\n"
-            + PhotoInputGuidance.of(photos, pastIds.size(), toOpen)
-            + "작은 글자·가격·품번을 묻거나 지난 사진을 다시 물으면 attachment_inspect로 원본을 자동 조회한다.\n"
-            + "GIF/WebP는 첫 표시 프레임만 본다. 움직임과 뒤 프레임을 확인했다고 답하지 않는다.\n"
-            + "attachment_id는 위 참조를 쓰며 호출 하나에 한 장을 본다. 큰 원본은 EXIF 표시 원본 좌표"
-            + " region=[x1,y1,x2,y2]로 필요한 영역을 먼저 조회한다. 오른쪽·아래 끝은 제외한다.\n"
-            + "큰 사진의 위치를 모르면 overview=true로 축소 전체 개요를 먼저 보고 원본 region을 고른다."
-            + " overview와 region은 함께 쓰지 않는다. 개요만 보고 작은 글자를 읽었다고 하지 않는다.\n"
-            + "한도 오류는 개요 또는 작은 영역으로 다시 조회한다. 사진마다 최대 3회, 실행 전체 최대 90회다.\n"
-            + "native 이미지가 없거나 만료·삭제·거절이면 보았다고 하지 말고 판독 실패를 알린다."
-            + " 사용자에게 재업로드나 분할 전송을 요구하지 않는다. read_file로 사진을 읽지 않는다.\n"
-            + "파일을 올리거나 고치는 도구에는 위 목록의 원본 파일을 쓴다.\n"
-            + "사용자에게 사진을 가리킬 때는 파일 이름 대신 몇 번째 사진인지로 적는다.\n"
+            + PhotoInputGuidance.of(set, photos, pastIds.size(), toOpen)
+            + set.part(PHOTO_INPUT, "rules") + "\n"
             + "\n"
             + documents + text.apply(labelsOf(picked));
         List<RunImage> hermesImages = Stream.concat(
