@@ -150,7 +150,7 @@ Hermes 의 `openai-codex` 와 `xai-oauth` 는 profile 에 로그인이 없으면
 | `ambient_credentials` | 참. env 만 보고 이 provider 를 스스로 고르지 않게 한다 |
 | `api_mode_for_model` | 늘 `codex_responses` 를 돌려준다. 주 실행과 보조 호출이 같은 방식으로 돈다(`runtime_provider.py:269-301`, `auxiliary_client.py:5049-5055`) |
 | `refresh_runtime_credentials`, `is_stale_credential_error` | [실행 중 만료](#실행-중-만료) |
-| `classify_api_error` | 어떤 실패에서도 다른 로그인으로 바꾸기와 다른 provider 로 넘기기를 끈다. 401, 402, 403, 429 와 아는 글은 직접 나누고, 나머지는 Hermes 의 판단을 받아 넘기기만 끈다 |
+| `classify_api_error` | 어떤 실패에서도 다른 로그인으로 바꾸기와 다른 provider 로 넘기기를 끈다. 401, 402, 403, 429 와 아는 글은 직접 나누고, 나머지는 장애와 연결 실패까지 Hermes 의 판단을 받아 넘기기만 끈다. 글이 짧은 400 만 예외다([보조 호출](#보조-호출)) |
 | `live_context_length` | ChatGPT 만 채운다. 모델의 맥락 길이를 Hermes 는 `openai-codex` 라는 이름일 때만 스스로 찾는다(`model_metadata.py:2072-2092`). Grok 은 목록의 모든 모델에서 `xai-oauth` 와 같은 값이 나와 필요 없다 |
 
 ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주소로 정해져(`client_lifecycle.py:56`, `auth_xai.py:303-341`) 이름을 바꿔도 붙는다. Codex 의 전용 압축은 이름으로 정해져 꺼지고 보통 압축으로 돈다(`agent_init.py:1829-1832`).
@@ -161,7 +161,9 @@ ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주�
 
 `classify_api_error` 훅은 보조 호출에서도 실제 provider 이름으로 불린다(`auxiliary_client.py:4437-4448`, `:7287-7295`). 이 훅이 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 돌려주면 위 길이 모두 멈춘다(`auxiliary_error_policy.py:65-66`, `:83-90`). 이 구분에서 가장 약한 자리라 실측 검사(`hermes/tests/live/grok_subscription/run.py`)로 고정한다. 훅을 빼고 돌리면 401 과 만료된 403 에서 공용 토큰으로 간 요청이 나온다.
 
-실패는 200 스트림 안의 오류로도 온다. 이때는 상태 코드가 없고 Hermes 가 글을 보고 인증 실패로 나눠 공용 로그인으로 넘어간다. 아는 글만 막았을 때 `unauthorized` 에서 공용 요청이 나가는 것을 쟀다. 그래서 글을 늘리지 않고 Hermes 가 스스로 나눈 모든 결과에서 넘기기를 끈다.
+실패는 200 스트림 안의 오류로도 온다. 이때는 상태 코드가 없고 Hermes 가 글을 보고 인증 실패로 나눠 공용 로그인으로 넘어간다. 아는 글만 막았을 때 `unauthorized` 에서 공용 요청이 나가는 것을 쟀다. 그래서 글을 늘리지 않고 Hermes 가 스스로 나눈 모든 결과에서 넘기기를 끈다. 500, 연결 끊김, 시간 초과도 같다. 훅이 답하지 않으면 profile 의 `fallback_providers` 에 적힌 공용 provider 로 나가는 것을 쟀다.
+
+글이 짧은 400 하나만 훅이 답하지 않는다. Hermes 는 이 답을 긴 대화에서만 길이 초과로 보고 대화를 줄여 다시 보내는데, 훅은 대화의 길이를 받지 못한다. 길이에 따라 Hermes 의 답이 갈리면 Hermes 가 정하게 한다. 이 답에서는 profile 틀이 비워 둔 `fallback_providers` 가 넘기기를 막는다.
 
 ### 반대 방향과 하위 에이전트
 
@@ -291,7 +293,7 @@ Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 �
 | 종류 | ChatGPT | Grok |
 | --- | --- | --- |
 | `QUOTA` | `HTTP 429` 와 `usage_limit_reached` | 403 "run out of available resources or do not have an active Grok subscription" |
-| `BILLING` | 402 | `personal-team-blocked:spending-limit`(`error_classifier.py:160`) |
+| `BILLING` | 402 | `personal-team-blocked:spending-limit`(`error_classifier.py:160`). 상태 코드 없이 온 결제 오류는 Hermes 가 붙이는 `Billing or credits exhausted` |
 | `AUTH` | 401 | 401, `unauthenticated:bad-credentials`(`error_classifier.py:1068`) |
 
 Grok 의 403 글은 한도 소진과 구독 없음을 구분하지 않는다(`error_classifier.py:1109`). 실행 중에 이 글이 나오면 `QUOTA` 로 보고 "한도를 다 썼거나 이 구독으로 쓸 수 없어요" 라고 안내한다. 연결은 끊지 않는다.
@@ -332,7 +334,7 @@ Hermes 에서 자기 구독을 쓰는 것은 회사가 직접 발표했다. 가�
 
 | 잴 것 | 틀렸을 때 | Grok 의 결과 |
 | --- | --- | --- |
-| 보조 호출이 401, 402, 403, 429 를 받아도 공용 로그인으로 간 요청이 0건이다 | 개인 구독 실행의 보조 호출에 provider 를 명시하는 길을 찾는다. 막지 못하면 만들지 않는다 | 맞다. 제목과 압축 모두 공용 요청 0건이다. 연결 끊김과 500 에서도 0건이다 |
+| 보조 호출이 401, 402, 403, 429 를 받아도 공용 로그인으로 간 요청이 0건이다 | 개인 구독 실행의 보조 호출에 provider 를 명시하는 길을 찾는다. 막지 못하면 만들지 않는다 | 맞다. 제목과 압축 모두 공용 요청 0건이다. 연결 끊김, 시간 초과, 500 은 `fallback_providers` 에 공용을 넣고도 0건이다 |
 | 주 실행의 401 뒤에 다시 읽기가 `classify_api_error` 와 함께 불린다 | 401 만 훅에서 다르게 답한다 | 맞다. 새 토큰이 있으면 그 토큰으로 이어서 답한다 |
 | gateway 가 도는 중에 `.env` 의 새 토큰을 다시 읽는다. 환경값을 캐시하는 조건은 소스로 확인하지 못했다 | 플러그인이 profile 의 env 파일을 직접 읽는다 | 맞다. 재시작 없이 다음 실행과 도는 실행이 새 토큰을 쓴다. 다른 profile 의 값이 섞이지 않게 파일만 읽는다 |
 | 토큰만 바꾼 `PUT` 이 provider 등록을 잃게 하지 않는다 | 갱신용 `PUT` 에서 플러그인 파일과 설정을 건드리지 않는 길을 나눈다 | 맞다. 세 번 바꾸는 동안 플러그인 폴더와 설정 파일이 바뀌지 않았다 |

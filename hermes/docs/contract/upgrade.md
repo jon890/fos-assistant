@@ -200,6 +200,8 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 보조 호출이 401 을 받으면 실행의 provider 이름이 아니라 **회사 주소**로 공용 provider 를 골라 다시 보낸다 | `agent/auxiliary_client.py`. 훅을 빼고 재면 공용 토큰 요청이 나온다 |
 | provider 의 `classify_api_error` 가 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 답하면 위 길이 멈춘다 | `agent/auxiliary_error_policy.py` |
 | 200 스트림 안의 오류는 상태 코드 없이 훅에 오고, 훅이 답하지 않으면 Hermes 가 글을 보고 인증 실패로 나눠 같은 길로 간다. 그래서 플러그인은 `classify_api_error` 를 provider 이름 없이 불러 그 결과에서도 넘기기를 끈다 | `agent/error_classifier.py`. 훅이 답하지 않던 때 공용 토큰 요청이 나오는 것을 쟀다 |
+| 500, 연결 끊김, 시간 초과에 훅이 답하지 않으면 `fallback_providers` 의 provider 로 넘어간다 | 실측. 훅이 `should_fallback` 을 거짓으로 답하면 0건이다 |
+| 글이 짧은 400 은 대화가 길 때만 길이 초과로 나뉘어 대화를 줄이고 다시 보낸다. 훅은 대화의 길이를 받지 못한다. 그래서 플러그인은 길이에 따라 답이 갈리면 답하지 않는다 | `agent/error_classifier.py` 의 `large_session`. 긴 대화의 실행으로 쟀다 |
 | 실행 중 401 을 받으면 `refresh_runtime_credentials` 를 한 번 부르고 받은 토큰으로 다시 보낸다. 403 은 `is_stale_credential_error` 가 참일 때만 그렇다 | 실측 |
 | `get_env_value_prefer_dotenv` 는 profile 파일에 값이 없으면 프로세스 환경을 본다. 여러 profile 이 한 프로세스에서 돌면 다른 profile 의 값이 나온다 | 실측. 여러 profile 모드가 아닌 프로세스에서 쟀다. 그래서 `hermes_cli/secret_snapshot.py` 의 `current_profile_secret_snapshot` 을 쓴다 |
 | `billing` 으로 나눈 실패만 회사의 글이 실행 결과에 남는다. `auth` 와 `rate_limit` 은 Hermes 의 글로 바뀐다 | 실측 |
