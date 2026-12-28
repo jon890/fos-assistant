@@ -2,6 +2,7 @@ package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
+import com.bifos.assistant.hermes.domain.ConnectorCallConstraints;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,128 @@ final class ConnectorCatalogTools {
         List<ConnectorTool> tools = new ArrayList<>();
         for (Map.Entry<String, JsonNode> entry : declared.properties()) {
             JsonNode policy = entry.getValue();
+            JsonNode declaration = policy.get("call_constraints");
+            ConnectorCallConstraints callConstraints = null;
+            if (declaration != null) {
+                Map<String, List<String>> allowed = new LinkedHashMap<>();
+                Map<String, List<String>> optional = new LinkedHashMap<>();
+                List<ConnectorCallConstraints.ConditionalValue> requiredByMethod = new ArrayList<>();
+                List<String> argumentNames = new ArrayList<>();
+                ConnectorCallConstraints.ProfileFile profile = null;
+                boolean valid = declaration.isObject() && declaration.properties().stream()
+                    .allMatch(item -> List.of("allowed_values", "optional_values", "required_values_by_method", "argument_names", "profile_file").contains(item.getKey()));
+                if (declaration.has("argument_names")) {
+                    JsonNode names = declaration.path("argument_names");
+                    valid &= names.isArray() && !names.isEmpty();
+                    if (names.isArray()) {
+                        for (JsonNode name : names) {
+                            if (!name.isString() || name.asString().isBlank() || !name.asString().equals(name.asString().strip())) {
+                                valid = false;
+                            } else {
+                                argumentNames.add(name.asString());
+                            }
+                        }
+                        valid &= argumentNames.stream().distinct().count() == argumentNames.size();
+                    }
+                }
+                JsonNode values = declaration.path("allowed_values");
+                if (declaration.has("allowed_values")) {
+                    valid &= values.isObject() && !values.isEmpty();
+                    if (values.isObject()) {
+                        for (Map.Entry<String, JsonNode> item : values.properties()) {
+                            List<String> exact = new ArrayList<>();
+                            if (!item.getValue().isArray() || item.getValue().isEmpty()) {
+                                valid = false;
+                            } else {
+                                for (JsonNode value : item.getValue()) {
+                                    if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                        valid = false;
+                                    } else {
+                                        exact.add(value.asString());
+                                    }
+                                }
+                            }
+                            valid &= exact.stream().distinct().count() == exact.size();
+                            allowed.put(item.getKey(), exact);
+                        }
+                    }
+                }
+                if (declaration.has("optional_values")) {
+                    valid &= declaration.path("optional_values").isObject() && !declaration.path("optional_values").isEmpty();
+                    if (declaration.path("optional_values").isObject()) {
+                        for (Map.Entry<String, JsonNode> item : declaration.path("optional_values").properties()) {
+                            List<String> exact = new ArrayList<>();
+                            if (!item.getValue().isArray() || item.getValue().isEmpty()) {
+                                valid = false;
+                            } else {
+                                for (JsonNode value : item.getValue()) {
+                                    if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                        valid = false;
+                                    } else {
+                                        exact.add(value.asString());
+                                    }
+                                }
+                            }
+                            valid &= exact.stream().distinct().count() == exact.size();
+                            optional.put(item.getKey(), exact);
+                        }
+                    }
+                }
+                if (declaration.has("required_values_by_method")) {
+                    valid &= declaration.path("required_values_by_method").isObject() && !declaration.path("required_values_by_method").isEmpty();
+                    if (declaration.path("required_values_by_method").isObject()) {
+                        for (Map.Entry<String, JsonNode> method : declaration.path("required_values_by_method").properties()) {
+                            valid &= !method.getKey().isBlank() && method.getValue().isObject() && !method.getValue().isEmpty();
+                            if (method.getValue().isObject()) {
+                                for (Map.Entry<String, JsonNode> field : method.getValue().properties()) {
+                                    List<String> exact = new ArrayList<>();
+                                    if (!field.getValue().isArray() || field.getValue().isEmpty()) {
+                                        valid = false;
+                                    } else {
+                                        for (JsonNode value : field.getValue()) {
+                                            if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                                valid = false;
+                                            } else {
+                                                exact.add(value.asString());
+                                            }
+                                        }
+                                    }
+                                    valid &= exact.stream().distinct().count() == exact.size();
+                                    requiredByMethod.add(new ConnectorCallConstraints.ConditionalValue(method.getKey(), field.getKey(), exact));
+                                }
+                            }
+                        }
+                    }
+                }
+                JsonNode file = declaration.path("profile_file");
+                if (declaration.has("profile_file")) {
+                    List<String> fields = List.of("identity_tool", "identity_result_path", "owner_arg", "repo_arg", "path_arg", "paths");
+                    valid &= file.isObject() && file.properties().size() == fields.size()
+                        && file.properties().stream().allMatch(item -> fields.contains(item.getKey()));
+                    JsonNode paths = file.path("paths");
+                    if (valid && paths.isArray() && !paths.isEmpty()) {
+                        List<String> exactPaths = new ArrayList<>();
+                        for (JsonNode path : paths) {
+                            if (!path.isString() || !List.of("README.md", "agent-usage.svg").contains(path.asString())) {
+                                valid = false;
+                            } else {
+                                exactPaths.add(path.asString());
+                            }
+                        }
+                        String identityTool = text(file, "identity_tool");
+                        String identityPath = text(file, "identity_result_path");
+                        String owner = text(file, "owner_arg");
+                        String repo = text(file, "repo_arg");
+                        String path = text(file, "path_arg");
+                        valid &= identityTool != null && identityPath != null && owner != null && repo != null && path != null;
+                        profile = new ConnectorCallConstraints.ProfileFile(identityTool, identityPath, owner, repo, path, exactPaths);
+                    } else {
+                        valid = false;
+                    }
+                }
+                valid &= !allowed.isEmpty() || !optional.isEmpty() || !requiredByMethod.isEmpty() || !argumentNames.isEmpty() || profile != null;
+                callConstraints = new ConnectorCallConstraints(valid, allowed, optional, requiredByMethod, argumentNames, profile);
+            }
             tools.add(new ConnectorTool(
                 entry.getKey(),
                 text(policy, "risk"),
@@ -77,7 +200,8 @@ final class ConnectorCatalogTools {
                 secretArguments(policy),
                 ConnectorScheduledWrite.read(policy.get("scheduled_write")),
                 // 읽을 수 없는 선언은 없는 것이 아니라 빈 글이다. 없는 것으로 읽으면 막으라고 한 수식이 나간다. 받는 쪽은 빈 글인 도구의 정책을 읽지 못한 것으로 다룬다.
-                policy.has("formula_free") ? Objects.requireNonNullElse(text(policy, "formula_free"), "").strip() : null));
+                policy.has("formula_free") ? Objects.requireNonNullElse(text(policy, "formula_free"), "").strip() : null,
+                callConstraints));
         }
         return List.copyOf(tools);
     }

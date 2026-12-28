@@ -785,7 +785,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 다른 플러그인과 같은 구조로 `connectors/career/`에 둔다. 로컬 실행기와 사용량 수집기의 소스는 그 안의 `runner/`가 갖는다. 현재 이 플러그인에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(공용 `connectors/core/bundle/agent-skills.ts` 와 `connectors/career/tests/agent-skills.test.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `runner/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `runner/config/`, 공개 질문 은행은 `runner/public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/runner/agent-usage/` 에 있다. 수집기는 Claude Code, Codex, Grok의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
 측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
-`profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
+`profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만든다. 사용자가 묶음을 대화에 붙여 넣으면 비서가 공식 GitHub 연결로 프로필 README 와 `agent-usage.svg` 를 한 커밋에 올릴 수 있다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
 수집기를 인자 없이 실행하면 노트북 현지 날짜별 사용량을 `~/.fos-career/agent-usage/daily.json` 에 쌓는다. 같은 날짜를 다시 재어 Claude Code 또는 Codex 토큰이 줄면 저장해 둔 값을 쓴다.
 
 끝난 달에 Claude Code와 Codex의 기록이 빠진 날은 공통 기록의 하루 평균으로 채운다. Grok만 따로 수집한 날은 그 평균을 낼 때 빼고, Grok 토큰은 관측한 합계를 쓴다. 단가 미상 토큰도 Claude Code와 Codex의 몫만 추정한 뒤 Grok 관측분을 더한다. 에이전트 시간과 실제 작업 시간은 각각 공통 기록의 추정치와 전체 관측 시간 중 큰 값을 쓴다.

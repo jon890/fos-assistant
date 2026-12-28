@@ -1,0 +1,318 @@
+{
+  "tools": [
+    {
+      "name": "get_me",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_issues",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "state": {},
+          "labels": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "search_issues",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {},
+          "owner": {},
+          "repo": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "issue_read",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {},
+          "owner": {},
+          "repo": {},
+          "issue_number": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "list_pull_requests",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "state": {},
+          "head": {},
+          "base": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "pull_request_read",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {},
+          "owner": {},
+          "repo": {},
+          "pullNumber": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "list_label",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "get_file_contents",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "path": {},
+          "ref": {},
+          "sha": {}
+        }
+      }
+    },
+    {
+      "name": "search_code",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "list_commits",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "sha": {},
+          "page": {},
+          "perPage": {}
+        }
+      }
+    },
+    {
+      "name": "get_commit",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "sha": {},
+          "include_diff": {}
+        }
+      }
+    },
+    {
+      "name": "get_job_logs",
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "job_id": {},
+          "run_id": {},
+          "failed_only": {}
+        }
+      }
+    },
+    {
+      "name": "issue_write",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {},
+          "owner": {},
+          "repo": {},
+          "issue_number": {},
+          "title": {},
+          "body": {},
+          "labels": {},
+          "state": {},
+          "state_reason": {}
+        }
+      }
+    },
+    {
+      "name": "add_issue_comment",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "issue_number": {},
+          "body": {}
+        }
+      }
+    },
+    {
+      "name": "label_write",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {},
+          "owner": {},
+          "repo": {},
+          "name": {},
+          "new_name": {},
+          "color": {},
+          "description": {}
+        }
+      }
+    },
+    {
+      "name": "pull_request_review_write",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {},
+          "owner": {},
+          "repo": {},
+          "pullNumber": {},
+          "body": {},
+          "event": {},
+          "commitID": {}
+        },
+        "required": ["method", "owner", "repo", "pullNumber"]
+      }
+    },
+    {
+      "name": "add_comment_to_pending_review",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "pullNumber": {},
+          "path": {},
+          "body": {},
+          "line": {},
+          "side": {},
+          "subjectType": {}
+        }
+      }
+    },
+    {
+      "name": "add_reply_to_pull_request_comment",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "pullNumber": {},
+          "commentId": {},
+          "body": {}
+        }
+      }
+    },
+    {
+      "name": "create_or_update_file",
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {},
+          "repo": {},
+          "path": {},
+          "content": {},
+          "message": {},
+          "branch": {},
+          "sha": {},
+          "allow_symlink_write": {}
+        },
+        "required": ["owner", "repo", "path", "content", "message", "branch"]
+      }
+    }
+  ]
+}

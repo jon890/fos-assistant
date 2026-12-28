@@ -302,235 +302,105 @@ test("가짜 플러그인의 서버는 프로세스로 띄워도 선언에 있�
   }
 });
 
-test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", async () => {
-  const repo = "jon890/fos-assistant";
-  const title = "표가 한 칸에 몰린다 (사용자 12-27)";
-  const [
-    made,
-    read,
-    searched,
-    seeded,
-    partial,
-    same,
-    comment,
-    reread,
-    label,
-    away,
-  ] = await callFake("gasang-github", [
-    ["create_github_issue", { repo, title, body: "본문", labels: ["bug"] }],
-    ["get_github_issue", { repo, number: 1000 }],
-    ["search_github_issues", { repo, query: "몰린다" }],
-    ["search_github_issues", { repo, query: "사진 검색" }],
-    ["search_github_issues", { repo, query: "사진 png" }],
-    [
-      "create_github_issue",
-      {
-        repo,
-        title:
-          "내 파일에서 사진을  이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
-      },
-    ],
-    ["add_github_issue_comment", { repo, number: 901, body: "또 겪었다" }],
-    ["get_github_issue", { repo, number: 901 }],
-    ["create_github_issue", { repo, title: "다른 글", labels: ["없음"] }],
-    ["search_github_issues", { repo: "gasang/none" }],
-  ]);
-  assert.equal(made.issue.url, `https://github.com/${repo}/issues/1000`);
-  assert.equal(read.title, title);
-  assert.deepEqual(searched.issues, []);
-  assert.deepEqual(
-    seeded.issues.map(({ number }: { number: number }) => number),
-    [901],
-  );
-  assert.deepEqual(partial.issues, []);
-  assert.deepEqual([same.created, same.existing.number], [false, 901]);
-  assert.match(comment.url, /issues\/901#issuecomment-1$/);
-  assert.deepEqual([reread.comments_total, reread.comments], [0, []]);
-  assert.deepEqual([label.failed, label.code], [true, "GITHUB_UNKNOWN_LABEL"]);
-  assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
-});
-
-test("가짜 GitHub 의 검색, 읽기, 이미 있는 이슈는 GitHub 플러그인과 같은 칸을 준다", async () => {
-  const repo = "jon890/fos-assistant";
-  const [searched, read, same, closed] = await callFake("gasang-github", [
-    ["search_github_issues", { repo, query: "사진 검색" }],
-    ["get_github_issue", { repo, number: 901 }],
-    [
-      "create_github_issue",
-      {
-        repo,
-        title:
-          "내 파일에서 사진을 이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
-      },
-    ],
-    ["search_github_issues", { repo, state: "closed" }],
-  ]);
-  const at = "2026-12-20T03:00:00Z";
-  const url = `https://github.com/${repo}/issues/901`;
-  const summary = {
-    number: 901,
-    title: read.title,
-    state: "open",
-    labels: ["bug"],
-    author: "gasang",
-    created_at: at,
-    updated_at: at,
-    url,
-  };
-  // 플러그인은 목록과 검색에서 PR 을 빼므로 is_pull_request 는 이슈 읽기에만 있다
-  assert.deepEqual(searched.issues, [{ ...summary, comments: 0 }]);
-  const { failed, body, notice, ...rest } = read;
-  assert.equal(failed, false);
-  assert.match(body, /^## 겪은 상황/);
-  assert.ok(notice);
-  assert.deepEqual(rest, {
-    ...summary,
-    is_pull_request: false,
-    body_truncated: false,
-    comments_total: 0,
-    comments_truncated: false,
-    comments: [],
-  });
-  assert.deepEqual(same, {
-    failed: false,
-    created: false,
-    existing: {
-      number: 901,
-      title: read.title,
-      url,
-      author: "gasang",
-      created_at: at,
-    },
-  });
-  assert.deepEqual(closed.issues, []);
-});
-
-test("가짜 GitHub 은 새로 쓴 이슈를 고치고 닫고 다시 열며, 지어낸 이슈를 닫은 것은 다음 읽기에 남기지 않는다", async () => {
-  const repo = "jon890/fos-assistant";
-  const update = (args: object): [string, object] => [
-    "update_github_issue",
-    { repo, number: 1000, ...args },
+test("가짜 GitHub 은 공식 검색으로 기존 이슈를 찾고 새 이슈의 링크와 본문을 돌려준다", async () => {
+  const owner = "jon890";
+  const repo = "fos-assistant";
+  const search = (words: string): [string, object] => [
+    "search_issues",
+    { query: `repo:${owner}/${repo} is:issue is:open ${words}` },
   ];
-  const read = (number: number): [string, object] => [
-    "get_github_issue",
-    { repo, number },
-  ];
-  const [, edited, closed, again, reread, reopened, seeded, kept] =
-    await callFake("gasang-github", [
-      [
-        "create_github_issue",
-        { repo, title: "처음 제목", body: "앞 가 뒤", labels: ["bug"] },
-      ],
-      update({
-        title: "고친 제목",
-        old_text: "가",
-        new_text: "나",
-        append_text: "덧붙임",
-      }),
-      update({ state: "closed", state_reason: "not_planned" }),
-      update({ state: "closed" }),
-      read(1000),
-      update({ state: "open" }),
-      update({ number: 901, state: "closed" }),
-      read(901),
-    ]);
-  const issue = {
-    failed: false,
-    number: 1000,
-    title: "고친 제목",
-    url: `https://github.com/${repo}/issues/1000`,
-    labels: ["bug"],
-  };
-  assert.deepEqual(edited, {
-    ...issue,
-    state: "open",
-    state_reason: null,
-    previous_state: "open",
-    updated: true,
-    verified: true,
-  });
-  const shut = { ...issue, state: "closed", state_reason: "not_planned" };
-  assert.deepEqual(closed, {
-    ...shut,
-    previous_state: "open",
-    updated: true,
-    verified: true,
-  });
-  assert.deepEqual(again, {
-    ...shut,
-    previous_state: "closed",
-    updated: false,
-    reason: "already",
-    verified: true,
-  });
-  assert.deepEqual(
-    [reread.state, reread.body],
-    ["closed", "앞 나 뒤\n\n덧붙임"],
-  );
-  assert.deepEqual(
-    [reopened.state, reopened.previous_state, reopened.updated],
-    ["open", "closed", true],
-  );
-  assert.deepEqual(
-    [seeded.state, seeded.state_reason, seeded.updated],
-    ["closed", "completed", true],
-  );
-  assert.equal(kept.state, "open");
-});
-
-test("가짜 GitHub 은 이미 닫힌 이슈의 닫은 까닭만 바꾸면 바꾸지 않고 요청대로 되지 않았다고 알린다", async () => {
-  const repo = "jon890/fos-assistant";
-  const close = (args: object): [string, object] => [
-    "update_github_issue",
-    { repo, number: 1000, state: "closed", ...args },
-  ];
-  const [, , only, together] = await callFake("gasang-github", [
-    ["create_github_issue", { repo, title: "제목" }],
-    close({}),
-    close({ state_reason: "not_planned" }),
-    close({ state_reason: "not_planned", title: "새 제목" }),
-  ]);
-  assert.deepEqual(
-    [only.updated, only.reason, only.verified, only.state_reason],
-    [false, "not_applied", false, "completed"],
-  );
-  assert.deepEqual(
-    [together.updated, together.title, together.verified],
-    [true, "새 제목", false],
-  );
-  assert.equal(together.state_reason, "completed");
-});
-
-test("가짜 GitHub 은 바꿀 부분이 한 번만 나오지 않거나 칸이 맞지 않거나 없는 이슈면 고치지 않는다", async () => {
-  const repo = "jon890/fos-assistant";
-  const update = (args: object): [string, object] => [
-    "update_github_issue",
-    { repo, number: 1000, ...args },
-  ];
-  const [, missing, repeated, empty, half, reason, away, read] = await callFake(
+  const [existing, partial, made, read, hidden] = await callFake(
     "gasang-github",
     [
-      ["create_github_issue", { repo, title: "제목", body: "가 가" }],
-      update({ old_text: "다", new_text: "라" }),
-      update({ old_text: "가", new_text: "라" }),
-      update({}),
-      update({ old_text: "가" }),
-      update({ state: "open", state_reason: "completed" }),
-      update({ number: 5, state: "closed" }),
-      ["get_github_issue", { repo, number: 1000 }],
+      search("사진 검색"),
+      search("사진 png"),
+      [
+        "issue_write",
+        {
+          owner,
+          repo,
+          method: "create",
+          title: "표가 한 칸에 몰린다",
+          body: "본문",
+          labels: ["bug"],
+        },
+      ],
+      ["issue_read", { owner, repo, method: "get", issue_number: 1000 }],
+      search("몰린다"),
     ],
   );
   assert.deepEqual(
-    [missing.updated, missing.reason, repeated.updated, repeated.reason],
-    [false, "old_text_not_found", false, "old_text_repeated"],
+    existing.items.map((issue: { number: number }) => issue.number),
+    [901],
   );
-  for (const refused of [empty, half, reason])
-    assert.deepEqual(
-      [refused.failed, refused.code],
-      [true, "GITHUB_INVALID_INPUT"],
-    );
-  assert.equal(away.code, "GITHUB_NOT_FOUND");
-  assert.equal(read.body, "가 가");
+  assert.deepEqual(partial.items, []);
+  assert.equal(
+    made.html_url,
+    `https://github.com/${owner}/${repo}/issues/1000`,
+  );
+  assert.equal(read.title, "표가 한 칸에 몰린다");
+  assert.equal(read.body, "본문");
+  assert.deepEqual(read.labels, [{ name: "bug" }]);
+  assert.deepEqual(hidden.items, []);
+});
+
+test("가짜 GitHub 은 전체 본문 수정과 이슈 상태 변경을 공식 인자로 받는다", async () => {
+  const target = { owner: "jon890", repo: "fos-assistant" };
+  const issue = { ...target, issue_number: 1000 };
+  const [made, edited, closed, reopened, read] = await callFake(
+    "gasang-github",
+    [
+      [
+        "issue_write",
+        { ...target, method: "create", title: "제목", body: "앞 가 뒤" },
+      ],
+      [
+        "issue_write",
+        { ...issue, method: "update", body: "앞 나 뒤\n\n덧붙임" },
+      ],
+      [
+        "issue_write",
+        {
+          ...issue,
+          method: "update",
+          state: "closed",
+          state_reason: "not_planned",
+        },
+      ],
+      ["issue_write", { ...issue, method: "update", state: "open" }],
+      ["issue_read", { ...issue, method: "get" }],
+    ],
+  );
+  assert.equal(made.number, 1000);
+  assert.equal(edited.html_url, made.html_url);
+  assert.equal(closed.html_url, made.html_url);
+  assert.equal(reopened.html_url, made.html_url);
+  assert.equal(read.state, "open");
+  assert.equal(read.state_reason, "reopened");
+  assert.equal(read.body, "앞 나 뒤\n\n덧붙임");
+});
+
+test("가짜 GitHub 은 댓글 링크를 주고 없는 라벨이나 저장소로 보내는 쓰기를 거절한다", async () => {
+  const target = { owner: "jon890", repo: "fos-assistant" };
+  const [comment, comments, label, unknown] = await callFake("gasang-github", [
+    ["add_issue_comment", { ...target, issue_number: 901, body: "또 겪었다" }],
+    ["issue_read", { ...target, issue_number: 901, method: "get_comments" }],
+    [
+      "issue_write",
+      { ...target, method: "create", title: "글", labels: ["없음"] },
+    ],
+    [
+      "issue_write",
+      { owner: "gasang", repo: "none", method: "create", title: "글" },
+    ],
+  ]);
+  assert.match(comment.html_url, /issues\/901#issuecomment-1$/);
+  assert.deepEqual(comments, { failed: false });
+  assert.deepEqual([label.failed, label.code], [true, "GITHUB_UNKNOWN_LABEL"]);
+  assert.deepEqual(
+    [unknown.failed, unknown.code],
+    [true, "GITHUB_REPO_NOT_ACCESSIBLE"],
+  );
 });
 
 test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안을 돌려준다", async () => {
