@@ -1,6 +1,6 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
-import { lateFrames, mergeFrames, readFrames } from "./frames.ts";
+import { lateFrames, mergeFrames, noteShadowed, readFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
@@ -105,8 +105,18 @@ export async function readScreen(
       value.frames = (
         await readFrames(session, frameTree, urls, purchaseAssigned)
       ).facts;
-    } else
-      await mergeFrames(page, session, frameTree, value, rules, maxText, true);
+    } else {
+      const inner = await mergeFrames(
+        page,
+        session,
+        frameTree,
+        value,
+        rules,
+        maxText,
+        true,
+      );
+      await noteShadowed(session, frameTree.frame.id, inner, value);
+    }
     for (const row of value.elements) {
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))

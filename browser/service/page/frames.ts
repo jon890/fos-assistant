@@ -50,7 +50,8 @@ type PageValue = {
  * - other_site: 등록 도메인이 다르다
  * - loading: 아직 뜨는 중이거나 읽는 사이 바뀌었다
  * - limit: 함께 읽는 수를 넘었다
- * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다
+ * - unsupported: 읽지 않는 방식으로 끼웠거나(srcdoc, object, http, 출처를 버린 sandbox), 열지 못했거나, 플러그인이 맡는 사이트다.
+ *   웹 컴포넌트(shadow DOM) 안에 그린 본문도 읽지 못해 여기에 센다
  */
 export interface UnreadFrames {
   reason: (typeof REASONS)[number];
@@ -205,6 +206,40 @@ function shownOwner(
     return null;
   return { src: String(this.src ?? ""), lazy: this.loading === "lazy" };
 }
+/**
+ * 웹 컴포넌트(shadow DOM) 안에 글을 그려 읽기에서 빠진 큰 영역의 수다. 단추나 아이콘 같은 작은 부품은 세지 않는다. 겹친 것은 바깥 하나만
+ * 센다. 닫힌(closed) shadow root 는 알아볼 수 없다.
+ */
+function shadowedAreas(): { count: number } {
+  // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
+  const { dom, visible } = SCREEN_PARTS();
+  const large = (el: Element) => {
+    const { width, height } = dom.box(el);
+    return width * height * 4 >= innerWidth * innerHeight && visible(el);
+  };
+  const written = (root: ShadowRoot): boolean =>
+    Array.from(root.querySelectorAll("*")).some(
+      (el) =>
+        (dom.shadow(el) && written(dom.shadow(el))) ||
+        (!dom.matches(el, "style,script,slot,template") &&
+          visible(el) &&
+          Array.from(dom.get(el, "childNodes") as NodeListOf<Node>).some(
+            (node) => dom.type(node) === 3 && !!dom.content(node).trim(),
+          )),
+    );
+  const hosts = Array.from(document.querySelectorAll("*")).filter(
+    (el) => dom.shadow(el) && large(el) && written(dom.shadow(el)),
+  );
+  const outer = hosts.filter(
+    (el) => !hosts.some((other) => other !== el && dom.contains(other, el)),
+  );
+  return { count: outer.length };
+}
+const SHADOWED = `(() => {
+  const SCREEN_PARTS = ${screenParts.toString()};
+  return (${shadowedAreas.toString()})();
+})()`;
+
 const parentSource = (
   work: (...args: never[]) => unknown,
 ) => `function (points) {
@@ -537,6 +572,29 @@ export async function readFrames(
       facts.push({ url, read: false });
   }
   return { facts, inner };
+}
+
+/** 읽은 화면들에서 웹 컴포넌트 안에 그려 읽지 못한 큰 영역을 unread_frames 에 더한다. */
+export async function noteShadowed(
+  session: CDPSession,
+  frameId: string,
+  inner: InnerFrame[],
+  value: Pick<PageValue, "unread_frames">,
+): Promise<void> {
+  const counts = await Promise.all(
+    [{ session, id: frameId }, ...inner].map((each) =>
+      evaluateIn(each.session, each.id, SHADOWED).then(
+        ({ count }) => Number(count),
+        () => 0,
+      ),
+    ),
+  );
+  const count = counts.reduce((sum, each) => sum + each, 0);
+  if (!count) return;
+  const unread = (value.unread_frames ??= []);
+  const same = unread.find(({ reason }) => reason === "unsupported");
+  if (same) same.count += count;
+  else unread.push({ reason: "unsupported", count });
 }
 
 /**

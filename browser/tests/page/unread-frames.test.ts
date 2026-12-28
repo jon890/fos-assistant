@@ -30,6 +30,9 @@ const ALONE = { "origin-agent-cluster": "?1" };
 
 const frame = (src: string, more = "") =>
   `<iframe src="${src}" style="width:300px;height:120px" ${more}></iframe>`;
+/** 글을 웹 컴포넌트(shadow DOM) 안에 그린 영역이다. */
+const shadowed = (body: string, style = "height:900px") =>
+  `<div style="${style}"><template shadowrootmode="open">${body}</template></div>`;
 const inner = "<p>안쪽 글</p><button>안쪽</button>";
 const PAY = `<h1>결제하기</h1><p>총 12,000원</p><button>결제하기</button>`;
 const ORDER = "<button>주문하기</button>";
@@ -298,6 +301,31 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
         ];
       }),
     ),
+    [
+      "본문을 웹 컴포넌트 안에 그린 화면은 읽지 못했다고 알리고, 끼워진 화면 안도 같다",
+      shadowed(inner) + frame(NEAR) + frame(APART),
+      { [NEAR]: shadowed(inner), [APART]: alone(inner) },
+      ["바깥", "안쪽"],
+      [{ reason: "unsupported", count: 2 }],
+    ],
+    [
+      "겹친 웹 컴포넌트는 하나로 세고, 다른 까닭과 함께 알린다",
+      shadowed(shadowed(inner)) + frame(OTHER),
+      { [OTHER]: inner },
+      ["바깥"],
+      [
+        { reason: "other_site", count: 1, sites: ["pay.example.net"] },
+        { reason: "unsupported", count: 1 },
+      ],
+    ],
+    [
+      "작은 부품이나 바깥의 글을 받아 그리기만 하는 웹 컴포넌트는 알리지 않는다",
+      shadowed("아이콘", "width:80px;height:30px") +
+        `<div style="height:900px"><template shadowrootmode="open"><style>p{color:red}</style><main><slot></slot></main></template><p>본문</p></div>`,
+      {},
+      ["바깥"],
+      [],
+    ],
     [
       "작거나 보이지 않는 화면은 세지 않는다",
       `<iframe src="${OTHER}" width="1" height="1"></iframe>
