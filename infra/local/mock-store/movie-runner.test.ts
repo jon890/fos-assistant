@@ -309,6 +309,8 @@ test("요일과 줄표가 붙어도 날짜를 읽고 점 날짜 앞의 목록 �
     ["12/29 - 14:30", 12, 29],
     ["1/5 - 1관", 1, 5],
     ["1. 12.29 14:30", 12, 29],
+    ["1. 12/29 관람", 12, 29],
+    ["1. 12.29 시작", 12, 29],
   ] as const) {
     assert.deepEqual(datesIn(text), [{ month, day }], text);
   }
@@ -319,7 +321,7 @@ test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽
   assert.deepEqual(datesIn("2027. 1. 5. 1관 14:30"), [
     { year: 2027, month: 1, day: 5 },
   ]);
-  for (const text of ["1. 5. 2명", "1. 5. 2시 30분"]) {
+  for (const text of ["1. 5. 1 관", "1. 5. 2명", "1. 5. 2시 30분"]) {
     assert.deepEqual(datesIn(text), [{ month: 1, day: 5 }], text);
   }
 });
