@@ -8,8 +8,8 @@ import java.util.Optional;
 public interface UnconfirmedPayments {
 
     /**
-     * {@code since} 뒤의 결제 가운데 됐는지 모른 채 닫힌 것이 있는가. 참이면 실행이 답을 냈어도 하위 작업을 성공으로 끝내지 않고, 두 번 결제하지 않게 다시 하지도 않는다. 결제되지
-     * 않은 것을 확인한 결제는 세지 않는다.
+     * {@code since} 뒤의 결제 가운데 됐는지 모른 채 닫힌 것이 있는가. 참이면 실행이 답을 냈어도 하위 작업을 성공으로 끝내지 않고, 두 번 결제하지 않게 다시 하지도 않는다. 결제가
+     * 여럿이면 하나만 몰라도 참이다. 결제되지 않은 것을 내역으로 확인한 주문서는 세지 않는다. 인증 결제와 마지막 선택은 내역에 없던 것을 확인했어도 결과 모름으로 닫혔으면 센다.
      */
     boolean unconfirmed(Long subtaskId, Instant since);
 
