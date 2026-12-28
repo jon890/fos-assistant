@@ -698,7 +698,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 **로그인과 선택 카드.**
 
-- 로그인 카드의 사이트(`login_site`)와 다시 열기 상태(`login_dispatch`), 만료와 교체는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트) 가 갖는다.
+- 로그인 카드의 사이트(`login_site`)와 다시 열기 상태(`login_dispatch`), 만료와 교체는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트) 가 갖는다. 교체한 새 카드의 참조와 참조 없는 옛 `SUPERSEDED` 의 구분은 [업무 순환 설계](../../docs/features/agent/agent-work-loop/design.md) 가 갖는다.
 - 내부 도구 `site_change` 줄은 승인 상태를 만들지 않는다. 인자에는 요청 사이트와 탭, 브라우저 회차, 중단할 줄과 그 실행을, 결과에는 선택 또는 대체 카드를 봉인한다. 접수된 로그인 요청의 `login_dispatch` 는 `PENDING`, `CLAIMED`, `DONE`, `RETRY_REQUEST` 다. 로그인 카드에서는 같은 칸이 `CONFIRMED`, `CLOSING` 과 다시 열기 상태를 갖고 닫힌 뒤에도 남는다.
 - 내부 도구 `account_card` 줄은 저장한 계좌의 카드다([저장한 계좌 설계](../../docs/features/memory/account-numbers/design.md#카드)). `dedupe_key` 와 `args_sha256` 은 번호와 상관없는 임의 값이고, `expires_at` 이 9000년이면 저장할지 묻는 카드를 아직 숨긴 것이다.
 - 되돌릴 때는 접수한 요청을 마치고 새 상태를 읽을 수 있는 서버를 유지한다. 이전 바이너리가 필요하면 백업 뒤 로그인 만료와 무효의 닫힌 결과를 `MOVED_ON`으로, 만료된 하위 작업을 `SKIPPED`로 변환하고 이전 자동 전달 후보에서 생략한 일이 빠지는지 먼저 확인한다. 이 변환은 자동으로 실행하지 않는다.
@@ -709,8 +709,8 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `product_offer_id` 의 시도 집계는 상품 카드의 현재 승인 줄로 결과를 판정하고 앞선 시도는 같은 일에 포함한다.
 - `risk` 와 `approval_mode` 는 정책을 읽지 못했거나, 선언이 없었거나, 연결이 준비되지 않아 거절한 호출이면 비어 있다.
 - 승인 엔진이 켜지기 전에 남은 `NEEDS_APPROVAL` 줄은 `status` 와 `args_json` 이 비어 있어 승인 줄로 다루지 않는다.
-- `result_text` 의 `FAILED`, `UNKNOWN` 줄이 담는 오류 계약의 모양은 [ADR-092](../../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 가 갖는다.
-- 위험도 `PURCHASE` 줄(주문서 채우기)은 결과 판정이 끝낸다. `result_text` 와 `error_code` 는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/flow.md) 의 「주문서 채우기의 결과 판정」 이 갖는다.
+- `result_text` 의 `FAILED`, `UNKNOWN` 줄이 담는 오류 계약의 모양은 [ADR-092](../../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md) 가, 저장하는 모양은 [`ConnectorErrorDetail`](../core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorErrorDetail.java) 과 [`ConnectorUnknownDetail`](../core/src/main/java/com/bifos/assistant/hermes/domain/ConnectorUnknownDetail.java) 의 `toStored` 가 갖는다.
+- 위험도 `PURCHASE` 줄(주문서 채우기)은 결과 판정이 끝낸다. `result_text` 와 `error_code` 는 [플러그인 도구 정책](../../docs/features/connectors/connector-policy/flow.md) 의 「주문서 채우기의 결과 판정」 이 갖는다. 결제 화면을 넘긴 줄의 `result_text` 모양은 [`PaymentHandoffResult`](../core/src/main/java/com/bifos/assistant/connector/approval/application/dto/PaymentHandoffResult.java) 다.
 - `status` `WAITING` 의 칸은 [`ActionWaiting`](../core/src/main/java/com/bifos/assistant/connector/action/domain/ActionWaiting.java) 이 갖는다. 오래 남은 `EXECUTING` 줄은 이어 간 시각, 처음 실행이면 승인 시각부터 세고, 구매는 승인과 줄 생성 중 더 늦은 시각부터 센다. `resume_step` 이 `agent` 인 줄은 `result_text` 에 Control Plane 이 정한 에이전트 안내를 봉인하고, 그 탭의 화면 조작은 카드 없이 돈다([구매 흐름 설계](../../docs/features/connectors/purchase-flow/design.md) "PR1 구매 탭 허락", [browser-cowork 설계](../../docs/features/browser/browser-cowork/design.md) "PR4 이어 가기").
 - 시스템이 실행하지 않고 끝낸 `REJECTED` 줄의 `error_code` 값은 `ConnectorAction` 의 상수가 갖는다. `replaced` 는 `ConnectorApprovalRows.REPLACED` 가 갖는다([작업 트리 설계](../../docs/features/agent/work-tree/design.md) 의 "까닭 코드 나누기(PR1)").
 - `connector_id` 가 `fos-assistant` 인 줄은 플러그인 도구가 아니라 Control Plane 동작의 승인 줄이다([서비스 개념의 정한 규칙](../../docs/features/agent/service-concepts/README.md#정한-규칙)). `hermes_tool` 은 Hermes 가 쓰지 않는 이름이고, 승인하면 profile 이 아니라 Control Plane 이 한 번 실행하며, `result_text` 는 대화에 남길 알림 줄의 글이다.
