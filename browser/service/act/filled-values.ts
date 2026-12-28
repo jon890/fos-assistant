@@ -2,7 +2,14 @@
 // 사이트는 넣은 값을 오류 글이나 주소에 다시 보이기도 한다. 값은 이 서비스의 메모리에만 두고 기록하지 않는다.
 
 import { ScreenFailure } from "../server/sites.ts";
-import { SHORTEST, cover, find, wanted, type Wanted } from "./find-value.ts";
+import {
+  SHORTEST,
+  cover,
+  find,
+  wanted,
+  wantedNumber,
+  type Wanted,
+} from "./find-value.ts";
 import { clip } from "./targets.ts";
 
 /** 넣은 값을 기억하는 시간이다. 로그인을 마치고 그 일이 이어질 때까지다. */
@@ -63,6 +70,17 @@ export class FilledValues {
   note(value: string) {
     if (value.length < SHORTEST) return;
     this.values.set(value, { at: this.now(), value: wanted(value) });
+  }
+  /** 넣은 계좌번호다. 화면이 나눠 적은 것도 가린다. */
+  noteNumber(value: string) {
+    this.values.set(value, { at: this.now(), value: wantedNumber(value) });
+  }
+  /** 그 글이 넣은 계좌번호 하나인가. */
+  isNumber(text: string) {
+    const numbers = this.kept().filter(({ separated }) => separated);
+    const whole = text.trim();
+    const [first] = find(numbers, whole);
+    return first?.[0] === 0 && first[1] === whole.length;
   }
   private kept() {
     for (const [value, { at }] of this.values)

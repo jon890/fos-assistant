@@ -27,6 +27,7 @@ import { filledValues } from "../act/filled-values.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
   type FillRequest,
+  fillsNumber,
   validateFill,
   ValueFills,
 } from "../act/value-fill.ts";
@@ -269,6 +270,8 @@ export class LoginService {
           // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
           if (request.values.password)
             filledValues.note(request.values.password);
+          if (request.values.account_number)
+            filledValues.noteNumber(request.values.account_number);
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }
@@ -390,20 +393,16 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     if (op === "secret.fill") {
-      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
-      if (r.submit || !r.assistant) w.kept(tab.id).release();
+      const request = r as unknown as FillRequest;
+      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다. 계좌번호는 넣기만 하고 내지 않아 판정을 그대로 둔다
+      if (!fillsNumber(request)) w.kept(tab.id).release();
       // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
       check(!dedicated && currentTabId === tab.id);
       const active = await w.session(tab.id, signal);
       check(active);
       return withSession(active, signal, () =>
-        this.fills.run(
-          active,
-          r as unknown as FillRequest,
-          values!,
-          signal,
-          (page, url) =>
-            navigate(page, url, () => w.openings.watch(tab.id, url), true),
+        this.fills.run(active, request, values!, signal, (page, url) =>
+          navigate(page, url, () => w.openings.watch(tab.id, url), true),
         ),
       );
     }

@@ -37,6 +37,8 @@ export type Wanted = {
   first: number;
   last: number;
   digits: boolean;
+  /** 글자 사이에 구분 기호가 끼어도 같은 값인가. */
+  separated?: boolean;
 };
 
 const cases = (letter: string) => [
@@ -85,6 +87,15 @@ export function wanted(value: string): Wanted {
         digits: /^\d+$/.test(value.replace(OUTER_BLANKS, "")),
       };
 }
+
+/** 계좌번호처럼 긴 번호다. 화면이 붙임표나 빈칸을 넣어 보이거나 다른 숫자에 이어 적어도 찾는다. */
+export const wantedNumber = (value: string): Wanted => ({
+  ...wanted(value),
+  digits: false,
+  separated: true,
+});
+const isSeparator = (letter: string) =>
+  isBlank(letter) || /[-+.\u00b7\u2010-\u2015\u2212\uff0d]/.test(letter);
 
 /** 글의 한 자리에서 읽을 수 있는 글자를 모두 준다. bytes 면 바이트를 글자 하나씩으로 적은 문서 원문이다. */
 class Letters {
@@ -356,7 +367,7 @@ export function find(
 }
 
 function one(
-  { tokens, first, last, digits }: Wanted,
+  { tokens, first, last, digits, separated }: Wanted,
   text: string,
   letters: Letters,
   bytes: boolean,
@@ -423,7 +434,8 @@ function one(
         if (
           tokens[count - 1] === "blank"
             ? fits("blank", unit.letter)
-            : blank && !unit.percent && !digits
+            : (blank && !unit.percent && !digits) ||
+              (separated && isSeparator(unit.letter))
         )
           reach(count, unit.end, from);
       }

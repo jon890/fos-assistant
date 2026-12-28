@@ -108,6 +108,12 @@ export async function readScreen(
     } else
       await mergeFrames(page, session, frameTree, value, rules, maxText, true);
     for (const row of value.elements) {
+      // 넣은 계좌번호가 든 칸은 값 대신 채워졌다는 것만 알린다
+      if (filledValues.isNumber(String(row.value ?? ""))) {
+        delete row.value;
+        row.value_withheld = true;
+        row.value_present = true;
+      }
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
         continue;
