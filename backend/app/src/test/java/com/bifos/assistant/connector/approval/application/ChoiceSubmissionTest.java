@@ -2162,7 +2162,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 앞선 거절이 준 번호다. */
-    private String checkId() {
+    String checkId() {
         int start = refusal.indexOf("lookupId=") + "lookupId=".length();
         assertThat(start).as(refusal).isGreaterThan("lookupId=".length());
         return refusal.substring(start, start + 36);
