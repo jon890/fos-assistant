@@ -13,12 +13,9 @@ import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 관리자가 실제 {@link PersonAccessService} 로 사용자를 끄면, 커밋 뒤 리스너가 새 트랜잭션에서 그 사용자의 브라우저를 멈추는지 본다.
@@ -50,23 +47,6 @@ class UserBrowserAccessRevokedTest {
 
     @Autowired
     AppUserRepository users;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-
-    @BeforeEach
-    void setUp() {
-        clean();
-    }
-
-
-    @AfterEach
-    void clean() {
-        jdbc.update("DELETE FROM user_browser");
-        people.findAll().stream().filter(p -> p.email().equals(EMAIL)).forEach(people::delete);
-        users.findAllByNormalizedEmail(EMAIL).forEach(users::delete);
-    }
 
 
     @Test
