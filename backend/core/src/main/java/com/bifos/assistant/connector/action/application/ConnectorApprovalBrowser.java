@@ -206,9 +206,7 @@ public class ConnectorApprovalBrowser {
 
     /** 주문 준비 화면을 확인한 실행과 현재 작업이 같은 브라우저 자리를 보고 있는가. */
     public boolean sameSeat(BrowserKey current, Long originExecutionId) {
-        return keys.ofExecution(current.userId(), originExecutionId).flatMap(browsers::get)
-            .flatMap(origin -> browsers.get(current).filter(browser -> browser.id().equals(origin.id())))
-            .isPresent();
+        return keys.ofExecution(current.userId(), originExecutionId).filter(origin -> browsers.sameSeat(origin, current)).isPresent();
     }
 
 
@@ -225,7 +223,8 @@ public class ConnectorApprovalBrowser {
 
 
     private boolean screenPassedSince(BrowserKey browserKey, Instant observedAt) {
-        return browsers.get(browserKey).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(true);
+        return !browsers.hasAssignedSeat(browserKey)
+            || browsers.get(browserKey).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(false);
     }
 
 

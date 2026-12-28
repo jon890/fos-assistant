@@ -120,8 +120,19 @@ public class UserBrowserService {
 
     /** 승인과 이미 열린 카드는 배정된 자리에서만 브라우저에 접근한다. */
     public void requireAssignedSeat(BrowserKey browserKey) {
-        seatMap.assignedSeat(browserKey)
-            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "browser seat missing"));
+        if (!hasAssignedSeat(browserKey)) {
+            throw new ApiException(ErrorCode.BROWSER_NOT_FOUND, "browser seat missing");
+        }
+    }
+
+
+    public boolean hasAssignedSeat(BrowserKey browserKey) {
+        return seatMap.assignedSeat(browserKey).isPresent();
+    }
+
+
+    public boolean sameSeat(BrowserKey first, BrowserKey second) {
+        return seatMap.assignedSeat(first).filter(seat -> seatMap.assignedSeat(second).filter(seat::equals).isPresent()).isPresent();
     }
 
 
