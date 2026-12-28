@@ -2,6 +2,8 @@ import { expect, test } from "./fixtures.ts";
 import { action } from "./approval-action-fixture.ts";
 import { LARGE_TEXT_WAYS, largeTextProblems } from "./large-text.ts";
 import type { LargeTextWay } from "./large-text.ts";
+import { horizontalOverflow } from "./screens.ts";
+import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
  * 대화의 카드는 고르거나 다음 일을 정하는 데 쓰는 글만 보이고, 글 뒤의 면은 불투명하다
@@ -10,9 +12,8 @@ import type { LargeTextWay } from "./large-text.ts";
 
 const uuid = (index: number) => `0f0e0d0c-0b0a-4908-8706-05040302030${index}`;
 
-test("실행 중인 승인 카드는 확인을 부탁하지 않고, 묶음 제목과 답장 상자, 사이트 변경 카드가 규칙대로 보이며 글자를 키워도 넘치지 않는다 @both", async ({
-  page,
-}) => {
+/** 고친 카드 넷이 모두 있는 대화를 연다. */
+async function openCards(page: Page) {
   const created = await page.request.post("/api/chat", {
     data: { text: `카드 정리 검사 ${Date.now()}`, agentCode: "browser" },
   });
@@ -67,6 +68,26 @@ test("실행 중인 승인 카드는 확인을 부탁하지 않고, 묶음 제�
     }),
   );
   await page.reload();
+}
+
+test("고친 카드는 실제 폭에서 모두 보이고 가로로 넘치지 않는다 @both", async ({
+  page,
+}) => {
+  await openCards(page);
+  for (const id of [
+    "approval-card",
+    "approval-group",
+    "reply-box",
+    "site-change-card",
+  ])
+    await expect(page.getByTestId(id)).toBeVisible();
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("실행 중인 승인 카드는 확인을 부탁하지 않고, 묶음 제목과 답장 상자, 사이트 변경 카드가 규칙대로 보이며 글자를 키워도 넘치지 않는다", async ({
+  page,
+}) => {
+  await openCards(page);
 
   await test.step("실행 중인 승인 카드는 상태 글만 보인다", async () => {
     const card = page.getByTestId("approval-card");
