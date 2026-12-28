@@ -96,7 +96,7 @@ export const postingCandidateSchema = postingSchema
  *
  * - `collectedCount`: 어댑터가 `Posting` 으로 만들어 넘긴 공고 수. 원본 목록 건수가 아니다.
  * - `importedCount`: 그중 공통 생명주기 검사를 통과해 후보풀에 들어간 수. 수집기가 채운다.
- * - `skippedCount`: 대상 역할이나 고용 형태가 아니어서 의도적으로 뺀 수.
+ * - `skippedCount`: 마감, 대상 회사나 근무지가 아님, 중복, 제외 규칙처럼 사실로 뺀 수. 직무와 고용 형태로는 빼지 않는다.
  * - `failedCount`: 요청이나 파싱이 실패해 판단하지 못한 수.
  *
  * 원본 목록 건수처럼 소스마다 다른 값은 `message` 에 적는다.
@@ -104,6 +104,7 @@ export const postingCandidateSchema = postingSchema
  * `endedIdentityHashes` 는 상세로 끝난 것을 확인한 공고 식별자다.
  * 저장은 이 소스의 활성 공고만 내린다. 없으면 내리지 않는다.
  * `listedIdentityHashes` 는 확인한 전체 원본 목록의 공고 식별자다.
+ * 넘긴 공고는 저장이 따로 남기므로, 목록에 있지만 넘기지 못한 공고만 담아도 된다.
  * 이 값이 있으면 저장은 상세 수집 결과와 별개로 목록에서 사라진 공고만 내린다.
  */
 export const sourceDiagnosticSchema = z

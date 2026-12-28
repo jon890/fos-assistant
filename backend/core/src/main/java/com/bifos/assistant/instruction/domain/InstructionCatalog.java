@@ -120,7 +120,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 5),
+        new InstructionId("service-concepts", 6),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
@@ -436,6 +436,40 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of("model_tier")).usedIn(InstructionKind.TOOL, "일을 맡기는 도구를 받은 실행");
 
+    /** 맡긴 일이 끝나 자동 turn 으로 보내는 결과 글이다. {@code stopped} 는 맡기기 도구의 결과 안내도 함께 쓴다. 결제, 구매, 승인의 문장은 코드가 자리에 넣는다. */
+    public static final InstructionDeclaration WORK_RESULT = new InstructionDeclaration(
+        new InstructionId("work-result", 1),
+        "맡긴 일의 결과 답",
+        Set.of("header", "not-done", "stopped", "failed", "site-blocked"),
+        Set.of("stopped", "purchase", "approval", "notes", "count", "not-done", "unknown", "server-retry"),
+        Set.of("task")).usedIn(InstructionKind.RUN, "맡긴 일의 결과를 받는 대화 실행");
+
+    /** 맡기기 도구와 상태를 읽는 도구의 결과에 붙이는 다음 행동 안내다. 결제와 구매의 문장은 코드가 자리에 넣는다. */
+    public static final InstructionDeclaration DELEGATE_RESULT = new InstructionDeclaration(
+        new InstructionId("delegate-result", 1),
+        "맡기기 도구의 결과 안내",
+        Set.of("failed", "failed-after-stopped", "running", "needs-user", "no-result", "later", "asked", "asked-next",
+            "asked-and-waiting-next", "person", "ask-open-subtask", "ask-open-answer", "ask-open-scheduled", "ask-answered", "ask-closed"),
+        Set.of("stopped", "purchase", "next", "no-retry"),
+        Set.of("waiting_for", "questions")).usedIn(InstructionKind.TOOL_RESULT, "일을 맡기고 상태를 읽는 도구의 결과");
+
+    /** 하위 작업의 한 번 시도에 보내는 글에서 서버가 덧붙이는 문장이다. 결제, 승인, 로그인의 문장은 코드가 갖는다. */
+    public static final InstructionDeclaration SUBTASK_INPUT = new InstructionDeclaration(
+        new InstructionId("subtask-input", 1),
+        "하위 작업에 보내는 글",
+        Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "role", "report", "conditions"),
+        Set.of("agent", "cause", "approval", "payment", "conditions", "report-call"),
+        Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "site_refused", "site_blocked", "web_extract",
+            "connection_not_needed", "sensitive")).usedIn(InstructionKind.RUN, "맡긴 실행");
+
+    /** 맡은 에이전트의 실행에 덧붙이는, 사람에게 묻는 규칙이다. */
+    public static final InstructionDeclaration CHILD_ASK = new InstructionDeclaration(
+        new InstructionId("child-ask", 1),
+        "맡은 에이전트의 질문 규칙",
+        Set.of(),
+        Set.of(),
+        Set.of("ask_user")).usedIn(InstructionKind.RUN, "맡긴 실행");
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -454,6 +488,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
-            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, DELEGATION_TIER_RULES), ToolInstructions.all().stream()).toList());
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, DELEGATION_TIER_RULES, WORK_RESULT, DELEGATE_RESULT, SUBTASK_INPUT,
+            CHILD_ASK), ToolInstructions.all().stream()).toList());
     }
 }

@@ -857,6 +857,30 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("도구의 formula_free 는 칸이 없으면 null, 인자 이름이면 그 이름이고 읽을 수 없으면 빈 글이다")
+    @Test
+    void readsFormulaFreeOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"none\",\"outbound\":false";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + write + "},"
+                        + "\"named\":" + write + ",\"formula_free\":\"values\"},"
+                        + "\"nothing\":" + write + ",\"formula_free\":null},"
+                        + "\"listed\":" + write + ",\"formula_free\":[\"values\"]}}"),
+                MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).tools())
+            .extracting(ConnectorTool::name, ConnectorTool::formulaFree)
+            // 읽을 수 없는 선언을 없는 것으로 읽으면 막으라고 한 수식이 나간다.
+            .containsExactly(tuple("absent", null), tuple("named", "values"), tuple("nothing", ""), tuple("listed", ""));
+        server.verify();
+    }
+
+
     @DisplayName("도구의 scheduled_write 는 모양이 맞을 때만 읽고, 칸이 없거나 모르는 값이면 닫힌 것으로 읽는다")
     @Test
     void readsScheduledWriteOfToolPolicies() {

@@ -1211,6 +1211,24 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                     "secret_arguments": names}))
                 self.assertEqual(self.catalog(), [])
 
+    def test_formula_free_reaches_the_catalog_only_where_declared(self):
+        """`formula_free` 는 쓰는 도구에서 받은 인자 이름을 싣고, 틀린 선언은 그 플러그인을 카탈로그에서 뺀다."""
+        write = {"risk": "WRITE", "approval": "none", "outbound": False}
+        self.declare(lambda tools: tools.update(append_rows={**write, "formula_free": "values"}, write_note=write))
+        tools = self.catalog()[0]["tools"]
+        self.assertEqual(tools["append_rows"]["formula_free"], "values")
+        self.assertNotIn("formula_free", tools["write_note"])
+        for label, tool in (
+            ("null", {**write, "formula_free": None}),
+            ("빈 글", {**write, "formula_free": ""}),
+            ("목록", {**write, "formula_free": ["values"]}),
+            ("경로", {**write, "formula_free": "rows[].values"}),
+            ("읽기", {"risk": "READ", "formula_free": "values"}),
+        ):
+            with self.subTest(label):
+                self.declare(lambda tools: tools.update(append_rows=tool))
+                self.assertEqual(self.catalog(), [])
+
     def test_scheduled_write_reaches_the_catalog_only_where_declared(self):
         """`scheduled_write` 는 되돌릴 수 있는 쓰기에서 받아 적은 칸만 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
         trash = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}

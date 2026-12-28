@@ -1172,8 +1172,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);
             var line = verdict.line(target.report());
-            String text = lookupId == null ? searchAgain(locked, result, line, target.report(), now)
-                : lookedUp(locked, result, line, target.report(), target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()),
+            Long approvedKrw = approvedKrw(userId, locked.flow(), line, verdict.matchedOrder());
+            String text = lookupId == null ? searchAgain(locked, result, line, target.report(), approvedKrw, now)
+                : lookedUp(locked, result, line, target.report(), approvedKrw, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()),
                     result == PaymentOrderMatch.Result.AMBIGUOUS
                         ? PaymentOrderMatch.toAsk(locked.flow(), target.approvals(), target.report(), verdict.result(), serviceTime.zone()) : List.of(),
                     now, executionId, after);
@@ -1279,7 +1280,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
-                new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
+                // 합계를 모르고 보낸 시도의 금액은 내역에서 찾을 금액이 아니다
+                flow.choice().current().totalUnread() ? null : new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = (retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving()).unpaid(true);
         seal(first, next, now);
         return retry ? REPORT_PAYING_AGAIN
@@ -1391,21 +1393,23 @@ public class PaymentFlows implements PaymentFlowHooks {
      *
      * @param line 내역에서 이 주문으로 고른 줄. 고르지 않았으면 null
      * @param report 그 줄이 든 내역 보고
+     * @param approvedKrw 그 줄의 금액과 견줄 승인한 금액. 모르면 null
      * @param paidAttempt 내역에서 찾은 결제를 낸 시도의 자리. 찾지 못했거나 가릴 수 없으면 빈 값
      * @param unclear 결과가 애매할 때 이번 결제일 수 있는 내역 줄
      * @param executionId 내역을 보고한 실행
      */
-    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Optional<Integer> paidAttempt,
-        List<PaymentOrderReport.Line> unclear, Instant now, Long executionId, Runnable[] after) {
+    private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Long approvedKrw,
+        Optional<Integer> paidAttempt, List<PaymentOrderReport.Line> unclear, Instant now, Long executionId, Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, PaymentPhase.DONE, settlement(locked, line, report), now);
+            var settlement = settlement(locked, line, report, approvedKrw);
+            close(locked, PaymentPhase.DONE, settlement, now);
             choicePaid(locked, paidAttempt);
-            return REPORT_DONE;
+            return REPORT_DONE + settlement.over();
         }
         if (result == PaymentOrderMatch.Result.PAYMENT_FOUND) {
-            close(locked, PaymentPhase.PAYMENT_CONFIRMED, settlement(locked, line, report), now);
+            close(locked, PaymentPhase.PAYMENT_CONFIRMED, settlement(locked, line, report, approvedKrw), now);
             choicePaid(locked, paidAttempt);
             return REPORT_PAYMENT_CONFIRMED;
         }
@@ -1476,7 +1480,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private String resumedLookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Instant now, Long executionId) {
         PaymentFlow flow = locked.flow();
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, PaymentPhase.DONE, settlement(locked, line, report), now);
+            close(locked, PaymentPhase.DONE, settlement(locked, line, report, null), now);
             return REPORT_DONE;
         }
         if (result != PaymentOrderMatch.Result.NONE) {
@@ -1609,10 +1613,12 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 대화의 "다시 찾기" 결과다. 결과 모름 묶음은 없음일 때만 새 승인 카드로 가고 그 밖은 그대로 둔다. */
-    private String searchAgain(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Instant now) {
+    private String searchAgain(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Long approvedKrw,
+        Instant now) {
         if (result == PaymentOrderMatch.Result.FOUND) {
-            close(locked, PaymentPhase.DONE, settlement(locked, line, report), now);
-            return REPORT_DONE;
+            var settlement = settlement(locked, line, report, approvedKrw);
+            close(locked, PaymentPhase.DONE, settlement, now);
+            return REPORT_DONE + settlement.over();
         }
         if (result == PaymentOrderMatch.Result.NONE) {
             // 대화의 "다시 찾기" 로 다시 연 묶음은 "지금 하기" 의 시도가 아니다. 시간 제한은 할 일로 돌리지 않고 결과 모름으로 닫는다
@@ -2095,7 +2101,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 줄을 남긴다.
      */
     void close(PaymentRoot locked, boolean done, Instant now) {
-        close(locked, done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN, done ? settlement(locked, null, null) : null, now);
+        close(locked, done ? PaymentPhase.DONE : PaymentPhase.UNKNOWN, done ? settlement(locked, null, null, null) : null, now);
     }
 
 
@@ -2113,16 +2119,31 @@ public class PaymentFlows implements PaymentFlowHooks {
      *
      * @param line 내역에서 이 주문으로 고른 줄. 내역으로 확인하지 않았으면 null
      * @param report 그 줄이 든 내역 보고. 내역으로 확인하지 않았으면 null
+     * @param approvedKrw 그 줄의 금액과 견줄 승인한 금액. 모르면 null
      */
-    private PaymentSettlement settlement(PaymentRoot locked, PaymentOrderReport.Line line, PaymentOrderReport report) {
+    private PaymentSettlement settlement(PaymentRoot locked, PaymentOrderReport.Line line, PaymentOrderReport report, Long approvedKrw) {
         var flow = locked.flow();
         Long amount = line == null ? null : line.amountKrw();
         return switch (flow.kind()) {
             case ORDER_SHEET -> PaymentSettlement.ofSheet(line, flow.orderSince(), serviceTime.zone());
-            case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
+            case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount, approvedKrw);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
-                : PaymentSettlement.Payer.UNKNOWN, true, amount, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));
+                : PaymentSettlement.Payer.UNKNOWN, true, amount, approvedKrw, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));
         };
+    }
+
+
+    /**
+     * 내역의 줄과 견줄, 사람이 마지막 선택에서 승인한 금액이다. 카드 청구액이면 청구액끼리 견준다. 다른 결제 묶음이거나 어느 시도의 주문인지 모르면 null 이다.
+     *
+     * @param matchedOrder 판정 모델이 고른 시도의 번호(1부터). 모르면 null
+     */
+    Long approvedKrw(Long userId, PaymentFlow flow, PaymentOrderReport.Line line, Integer matchedOrder) {
+        if (flow.choice() == null || line == null || matchedOrder == null || matchedOrder < 1 || matchedOrder > flow.choice().attempts().size()) {
+            return null;
+        }
+        return choices.choice(userId, flow.choice().attempts().get(matchedOrder - 1).offerId()).map(LastChoice::price)
+            .map(price -> "CHARGE".equals(line.amountKind()) ? price.chargeKrw() : price.orderTotalKrw()).orElse(null);
     }
 
 

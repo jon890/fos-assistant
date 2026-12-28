@@ -351,6 +351,20 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("주문 합계를 모르고 보낸 시도는 금액이 다르다는 까닭으로 주문이 없다고 보지 않고, 찾은 주문의 금액이 더 커도 받는다")
+    void unknownTotalDoesNotRuleOutOrders() {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
+            "합성 상품", "가게", List.of(), 1, 0, null, null, 19900, 19900, false, null, true, null);
+        var flow = PaymentFlow.submitting(SCOPE, attempt);
+        var report = new PaymentOrderReport(true, List.of(new Line("합성 상품", 22900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL")), true, true);
+
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.expected(flow, List.of(), PaymentSites.NONE, ZONE).toString()).doesNotContain("19900");
+    }
+
+
+    @Test
     @DisplayName("주문 내역에서 같은 주문의 취소를 읽었다면 결제 내역의 완료 줄만으로 결제 확인을 끝내지 않는다")
     void cancelledOrderPrecedesPaymentHistory() {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE,
