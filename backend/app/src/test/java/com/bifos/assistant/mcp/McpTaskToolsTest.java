@@ -72,6 +72,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ExtendWith(OutputCaptureExtension.class)
 class McpTaskToolsTest {
     private static final String PROFILE = "mcp-task-tools";
+    private static final String UNATTENDED = "사람이 없는 예약 실행이나 그 실행에서 맡긴 일";
     private static final String START_TEXT = "이번 달 명세서를 정리해 줘";
 
     @LocalServerPort
@@ -379,7 +380,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장을 거절하고 다음 대화를 안내한다")
+    @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장, 계좌 도구를 거절하고 다음 대화를 안내한다")
     void refusesUnattendedTree() throws Exception {
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
         assertUnattended();
@@ -389,17 +390,50 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("사람이 시작하지 않은 일에서 나와 따로 도는 실행도 예약 작업을 지우지 못하고 원고를 임시저장하지 못한다. 사용자가 대화에서 부탁한 실행은 지운다")
+    @DisplayName("사람이 시작하지 않은 일에서 나와 따로 도는 실행과 그 실행이 맡긴 일은 사용자가 부탁해야 하는 도구를 하나도 부르지 못하고 예약 작업도 그대로다")
     void refusesWorkStartedWithoutPerson() throws Exception {
-        askedByPerson();
         call("task_create", create("아침 날씨", "0 7 * * *"));
-
         jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
         assertUnattended();
+        startChild();
+        assertUnattended();
         assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
 
+
+    @Test
+    @DisplayName("사용자가 대화에서 직접 부탁한 실행과 그 실행이 맡긴 일, 거기서 갈라진 Hermes 내장 위임의 자식은 사용자가 부탁해야 하는 도구의 문턱을 지난다")
+    void allowsWorkStartedByPerson() throws Exception {
+        askedByPerson();
         jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", run.id());
+        assertAttended();
+        String parentRoot = root;
+        startChild();
+        assertAttended();
+        root = parentRoot;
+        startNativeChild();
+        assertAttended();
+    }
+
+
+    @Test
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 예약 작업을 지우고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 지우지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 지우지 못한다")
+    void personTypingIntoRunningAnswerDeletesTask() throws Exception {
+        call("task_create", create("아침 날씨", "0 7 * * *"));
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        String text = "아침 날씨 예약 지워 줘";
+        steered(dad.id(), text, SteerState.NOT_DELIVERED, null);
+        steered(dad.id(), text, SteerState.DELIVERED, SentParts.of(TextSource.BUTTON, text, Instant.now()));
+        steered(momsAgent.ownerUserId(), text, SteerState.DELIVERED, null);
+        assertUnattended();
+
+        steered(dad.id(), text, SteerState.DELIVERED, null);
+        startNativeChild();
+        assertUnattended();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+        session = null;
         JsonNode deleted = call("task_delete", update("아침 날씨"));
+
         assertThat(isError(deleted)).as(text(deleted)).isFalse();
         assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ARCHIVED));
     }
@@ -766,13 +800,38 @@ class McpTaskToolsTest {
 
 
     private void assertUnattended() throws Exception {
-        for (JsonNode result : List.of(
-            call("task_delete", json.createObjectNode().put("task", "아침 날씨")),
-            call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))) {
+        for (JsonNode result : attendedOnly("아침 날씨")) {
             assertThat(isError(result)).as(text(result)).isTrue();
-            assertThat(text(result)).contains("사람이 없는", "다음 대화");
+            assertThat(text(result)).contains(UNATTENDED, "다음 대화");
         }
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    /** 문턱만 본다. 없는 작업과 원고, 계좌를 주므로 문턱을 지난 뒤 도구가 저마다의 까닭으로 거절할 수 있다. */
+    private void assertAttended() throws Exception {
+        for (JsonNode result : attendedOnly("없는 작업")) {
+            assertThat(text(result)).doesNotContain(UNATTENDED);
+        }
+    }
+
+
+    /** 사용자가 부탁해야 하는 도구({@code McpToolRule.ATTENDED_ONLY})를 모두 부른 결과다. */
+    private List<JsonNode> attendedOnly(String task) throws Exception {
+        return List.of(
+            call("task_delete", update(task)),
+            call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())),
+            call("connection_resume", json.createObjectNode().put("connector_id", "없는 서비스").put("resume", true)),
+            call("account_list", json.createObjectNode()),
+            call("account_save", json.createObjectNode().put("nickname", "생활비").put("asked", true)),
+            call("account_card", json.createObjectNode().put("account_id", "a1").put("action", "SHOW")));
+    }
+
+
+    /** 이 실행에서 갈라진 Hermes 내장 위임의 자식 session 으로 부르게 한다. */
+    private void startNativeChild() {
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
     }
 
 
