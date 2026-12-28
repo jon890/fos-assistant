@@ -15,7 +15,7 @@
 | REQ4 | `career-evidence` 스킬이 같은 문서인지를 모델 판단으로 정하고 사용자에게 묻는다. 대신하면 이전 버전을 `evidence/` 안 지난 버전 자리로 옮기고 목록에서 뺀다. 링크 근거는 `application-package-writer` 와 `resume-preparer` 가 시작할 때 다시 받고, 실패하면 마지막으로 받은 날을 알린다 |
 | REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 역할 선호는 기억 「커리어: 역할 선호」 에, 보고 싶은 회사는 실행기 `position configure-companies` 로 공고 추천의 회사 선호에 쓴다. 기억 쓰기는 지금의 기억 도구와 저장 규칙([기억의 정한 규칙](../../memory/memory/README.md#정한-규칙))을 쓴다(「시작 단계의 답이 추천에 반영되는 길」) |
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
-| REQ7 | 공고 수집 필터(`live-postings/policy/role.ts`, `keywords.ts`)를 「기술 직무면 통과, 알려진 비기술 직무와 계약직·인턴만 제외」 로 바꾼다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
+| REQ7 | 공고 수집에서 직무와 고용 형태의 낱말 필터를 두지 않는다. 마감, 중복, 대상 회사와 근무지처럼 사실로 정해지는 것만 코드가 거르고, 모델이 공고 목록에서 고른다. 적합 판단은 `position-recommender` 스킬이 이번 요청의 기준과 「커리어: 역할 선호」 기억으로 기준 글 하나를 준비해 실행기에 넘긴 뒤 한다([실행기의 후보자 맥락](../../memory/career-doc-types/design.md#실행기의-후보자-맥락)). 기억 자체는 시작 조건으로 쓰지 않고, 꼭 필요한 조건이 빠졌으면 답 끝 질문 카드로 묻고 다음 사용자 답으로 이어 간다. 명시 조건으로 공개 공고 몇 개를 조사하는 일회성 조회는 `position-recommender` 스킬에서 웹 검색으로 진행하며 개인 맞춤 분석 정책과 실행기를 사용하지 않는다. 판정 기준 문서의 「AI 업무가 없는 백엔드는 제외」 를 지우고, 그 조건은 기존 사용자의 동의를 받아 역할 선호 기억으로 옮긴다(스펙 DECISION30) |
 | REQ8 | 대화 첨부를 문서 네 형식으로 넓힌다. Control Plane 의 `AttachmentStore`, `AttachmentService`, 화면의 첨부 메뉴와 입력창이 바뀐다. 사진 전용 처리(사본, 원본 조회, 이미지 파트)는 사진에만 적용한다(「대화 문서 첨부」) |
 | REQ9 | 대시보드 plugin 이 붙인 플러그인의 설치본을 실행 공간에 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 를 그 자리로 준다(새 ADR [ADR-20261201 / plugin-sandbox-mount](../../../../connectors/docs/adr/ADR-20261201-plugin-sandbox-mount.md)). 커리어 스킬이 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나로 줄인다. 작업 폴더는 사용자별 `/workspace` 아래 기본 자리를 쓴다 |
 | REQ10 | 근거는 사용자별 `/workspace` 아래에 있으므로 지금의 「에이전트 작업 폴더」 화면이 그대로 보이고 지운다. 새 코드는 없다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 파일과 맞춘다 |
@@ -170,7 +170,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. 품질 묶음 `career-evidence` 로 비서가 직접 근거를 읽고 받는 흐름, 근거 없음, 새 버전 대체, 원문 저장, 삭제, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 본다. 문서 업로드는 사람 계정으로 확인한다(스펙 DECISION22) |
 | REQ3 | `agent-skills.test.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
 | REQ6 | MCP 서버 테스트의 GitHub 대역(`/user`, 404, 403) |
-| REQ7 | `role-regression.test.ts` 에 기술 PM, QA, 연구직, 제목만으로 모르는 공고, 영업·마케팅, 계약직·인턴 표본을 더한다 |
+| REQ7 | `posting-order.test.ts` 와 `role-regression.test.ts` 가 「HR 플랫폼 백엔드 개발자」, 인턴, 마케팅 제목도 공고 목록까지 가는지 본다 |
 | REQ8 | Control Plane 통합 테스트(형식 판정, 일반 ZIP 을 `.docx` 로 올린 거절, 남의 대화, 장수와 크기, 입력 구역), 브라우저 테스트(문서 칩, 실행 공간 없는 안내) |
 | REQ9, REQ11 | 대시보드 plugin 테스트(`connector_root` 검사, 마운트와 env, 플러그인 둘 이상 또는 링크가 든 설치본의 경로 검사 실패 때 정책 값이 남아 있어도 마운트와 최종 env 가 빠지고 스킬이 `sandbox_env_missing` 으로 건너뛰어지는지, `connector_root` 가 없는 운영 profile 의 정책 값 호환, 옛 마운트가 남은 경우, 주인 값 없는 떼기). 묶음 검사의 금지 파일 확인. 배포 뒤 두 번째 사용자의 실제 연결 한 번 |
 | REQ10 | 지금의 작업 폴더 테스트로 충분하다. 배포 뒤 묶음 실행에서 근거 파일이 그 사용자 폴더에만 생기는지 본다 |
@@ -205,7 +205,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | PR2 | 대화 문서 첨부(backend, web)와 에이전트 팀의 공용 원문 전달 기능 `with_user_message` | 대화 문서 첨부(REQ8), 공용 원문 전달 기능 |
 | PR3 | 플러그인 설치본 마운트(대시보드 plugin) | REQ9 |
 | PR4 | `start_use_case` 칸, 카탈로그의 `agent_skills` 해석과 전문 에이전트 셸, 시작 단추와 셸 안내(hermes, backend, web) | REQ12, REQ13 |
-| PR5 | GitHub 프로필 저장소와 공고 직무 필터(커리어 플러그인) | REQ6, REQ7 |
+| PR5 | GitHub 프로필 저장소와 공고 직무 범위(커리어 플러그인) | REQ6, REQ7 |
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
 지금 사용자는 PR1 배포 뒤 업무 기록을 공개 링크로 가져온다. 자료가 비공개면 운영이 사본을 그 사용자의 작업 폴더에 한 번 옮긴다(스펙 DECISION26). 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
