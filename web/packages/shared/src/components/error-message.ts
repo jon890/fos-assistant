@@ -1,6 +1,6 @@
 /** 하루 한도를 다 써 거절된 글이다. 대화 화면은 이 글 옆에 자기 구독을 연결하는 길을 함께 보인다(usage-daily-quota 스펙 REQ4). */
 export const SHARED_QUOTA_EXHAUSTED_MESSAGE =
-  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요.";
+  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요. 질문 카드가 있으면 카드의 단추로 답해 이어 갈 수 있어요.";
 
 /** Control Plane 의 오류 코드를 사용자가 행동할 수 있는 문구로 바꾼다. */
 const MESSAGES: Record<string, string> = {
@@ -122,7 +122,7 @@ const MESSAGES: Record<string, string> = {
   PAYMENT_WORK_ENDED:
     "맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요.",
   PAYMENT_WORK_WAITING:
-    "맡긴 일이 다른 확인을 기다리고 있어요. 대화에서 그 확인을 먼저 마쳐 주세요.",
+    "맡긴 일이 아직 기다리는 것이 있어요. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인해 주세요.",
   BROWSER_NOT_FOUND: "브라우저가 없어요. 화면을 다시 열어 주세요.",
   BROWSER_AGENT_CONTROL_OFF: "관리자가 에이전트의 브라우저 조작을 꺼 두었어요.",
   SAVED_LOGIN_NOT_FOUND:

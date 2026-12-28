@@ -57,7 +57,6 @@ import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -98,7 +97,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.assertj.core.groups.Tuple;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -338,7 +336,7 @@ class ConnectorActionServiceTest {
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         recorder.start();
         // 앞선 검사가 읽은 카탈로그가 남지 않게 보관 시간보다 멀리 옮긴다.
@@ -511,14 +509,6 @@ class ConnectorActionServiceTest {
         assertThat(grants().tools()).isEmpty();
         assertThat(recorder.seen())
             .containsExactly(new Seen(new ConnectorActionChanged(CONVERSATION, actionId), false));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
-        deleteRows();
     }
 
 
@@ -2001,13 +1991,10 @@ class ConnectorActionServiceTest {
     }
 
 
-    /** 이 검사가 쓰는 표를 비운다. 컨텍스트를 함께 쓰는 다음 검사에 행을 남기지 않게 검사 뒤에도 부른다. */
-    private void deleteRows() {
-        jdbc.update("DELETE FROM decision_feedback_event");
-        jdbc.update("DELETE FROM connector_action");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
         agents.deleteAll();
         tokens.deleteAll();
         users.deleteAll();

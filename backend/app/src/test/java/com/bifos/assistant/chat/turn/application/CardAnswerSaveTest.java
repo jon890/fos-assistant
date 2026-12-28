@@ -26,7 +26,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,13 +83,6 @@ class CardAnswerSaveTest {
         room = fixture.room(owner, agent, AT.minusSeconds(3600));
         run = fixture.root(owner, agent, room, AT, AT.plusSeconds(1), ExecutionStatus.SUCCEEDED);
         card = messages.save(ChatMessage.fromAssistant(room.id(), STORE, run.id(), AT));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        pendingMessages.change(room.id(), queue -> queue.without(queue.ids()));
-        fixture.cleanup();
     }
 
 

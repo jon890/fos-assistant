@@ -2,6 +2,8 @@ package com.bifos.assistant.chat.attachment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -22,10 +24,11 @@ class PhotoInputGuidanceTest {
     @Test
     @DisplayName("네 장까지는 묶음을 적지 않고, 넘으면 빠뜨리는 사진 없이 네 장씩 순번을 적는다")
     void listsEveryPhotoInStepsOfFour() {
+        InstructionSet set = InstructionTestSupport.sets().current();
         List<Integer> five = IntStream.rangeClosed(11, 15).boxed().toList();
 
-        assertThat(PhotoInputGuidance.of(List.of(), 20, five.subList(0, 4))).doesNotContain("묶음");
-        assertThat(PhotoInputGuidance.of(List.of(), 20, five))
+        assertThat(PhotoInputGuidance.of(set, List.of(), 20, five.subList(0, 4))).doesNotContain("묶음");
+        assertThat(PhotoInputGuidance.of(set, List.of(), 20, five))
             .endsWith("- 묶음 1: 11번째, 12번째, 13번째, 14번째\n- 묶음 2: 15번째\n");
     }
 }

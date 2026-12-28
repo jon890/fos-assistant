@@ -2,7 +2,7 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
+import com.bifos.assistant.connector.oauth.application.support.ConnectorOAuthSigner;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import java.net.URI;

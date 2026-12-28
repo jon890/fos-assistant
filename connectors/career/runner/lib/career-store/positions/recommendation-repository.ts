@@ -15,6 +15,9 @@ export type RecommendationRunRow = {
   pendingCount: number;
   personalExcludedCount: number;
   pendingCandidates: unknown[];
+  previousBasis: unknown[];
+  /** 이번 추천이 저장 권유를 냈으면 1 이다. 이미 낸 적이 있으면 0 이다. */
+  saveNudgeShown: number;
 };
 
 export type RecommendationItemRow = {
@@ -46,6 +49,8 @@ export type StoredRecommendationItem = {
   reason: string;
   details: unknown[];
   nextActions: string[];
+  analyzedModel: string | null;
+  analyzedAt: string;
 };
 
 /**
@@ -71,11 +76,12 @@ export class RecommendationRepository {
       INSERT INTO position_recommendation_runs
         (recommendation_run_id, analysis_run_id, collection_run_id, generated_at,
          analyzed_now_count, reused_count, pending_count, pending_candidates_json,
-         personal_excluded_count)
+         personal_excluded_count, previous_basis_json, save_nudge_shown)
       VALUES (${run.recommendationRunId}, ${run.analysisRunId}, ${run.collectionRunId},
               ${at(run.generatedAt)}, ${run.analyzedNowCount}, ${run.reusedCount},
               ${run.pendingCount}, ${JSON.stringify(run.pendingCandidates)},
-              ${run.personalExcludedCount})
+              ${run.personalExcludedCount}, ${JSON.stringify(run.previousBasis)},
+              ${run.saveNudgeShown})
     `;
     for (const item of items) {
       await tx.executeRaw`
@@ -101,7 +107,7 @@ export class RecommendationRepository {
     const runRows = await client.queryRaw<RawRow[]>`
       SELECT recommendation_run_id, analysis_run_id, collection_run_id, generated_at,
              analyzed_now_count, reused_count, pending_count, pending_candidates_json,
-             personal_excluded_count
+             personal_excluded_count, previous_basis_json, save_nudge_shown
       FROM position_recommendation_runs WHERE ${where}
     `;
     const row = runRows[0];
@@ -111,7 +117,7 @@ export class RecommendationRepository {
     const itemRows = await client.queryRaw<RawRow[]>`
       SELECT ri.rank_number, ri.decision, ri.company_tier, ri.company_tier_source,
              ri.company_tier_assessment_id, pa.fit_score, pa.reason, pa.details_json,
-             pa.next_actions_json, pv.snapshot_json
+             pa.next_actions_json, pa.analyzed_model, pa.analyzed_at, pv.snapshot_json
       FROM position_recommendation_items ri
       JOIN position_analyses pa ON pa.analysis_id = ri.analysis_id
       JOIN position_versions pv ON pv.position_version_id = pa.position_version_id
@@ -132,6 +138,8 @@ export class RecommendationRepository {
       pendingCount: number(row.pending_count),
       personalExcludedCount: number(row.personal_excluded_count),
       pendingCandidates: jsonValue<unknown[]>(row.pending_candidates_json),
+      previousBasis: jsonValue<unknown[]>(row.previous_basis_json ?? "[]"),
+      saveNudgeShown: number(row.save_nudge_shown),
       activeCount: number(activeRows[0]?.active_count ?? 0),
       items: itemRows.map((item) => {
         const posting = jsonValue<PostingCandidate>(item.snapshot_json);
@@ -151,9 +159,35 @@ export class RecommendationRepository {
           reason: String(item.reason),
           details: jsonValue<unknown[]>(item.details_json),
           nextActions: jsonValue<string[]>(item.next_actions_json),
+          analyzedModel:
+            item.analyzed_model === null || item.analyzed_model === undefined
+              ? null
+              : String(item.analyzed_model),
+          analyzedAt: iso(item.analyzed_at),
         };
       }),
     };
+  }
+
+  /** 이미 저장 권유를 낸 추천이 있는지 본다. 이번 줄을 넣기 전에 호출한다. */
+  async hasShownSaveNudge(client: DbClient): Promise<boolean> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT 1 AS shown FROM position_recommendation_runs
+      WHERE save_nudge_shown = 1 LIMIT 1
+    `;
+    return rows.length > 0;
+  }
+
+  /** 이 분석 실행의 추천이 저장 권유를 냈는지 본다. */
+  async isSaveNudgeShown(
+    analysisRunId: string,
+    client: DbClient,
+  ): Promise<boolean> {
+    const rows = await client.queryRaw<RawRow[]>`
+      SELECT save_nudge_shown AS shown FROM position_recommendation_runs
+      WHERE analysis_run_id = ${analysisRunId}
+    `;
+    return number(rows[0]?.shown) === 1;
   }
 
   /**

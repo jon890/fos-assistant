@@ -20,7 +20,10 @@ public class RelayToolStore {
 
     /**
      * 원격 서버에 묻기 전의 목록이 그대로면 받은 목록을 쓴다. 그 사이 다른 요청이 썼으면 어느 쪽이 새것인지 알 수 없어, 두 목록 모두에서 열린
-     * 도구만 남겨 쓴다. 뺀 도구는 겹치지 않은 다음 목록이 되살린다.
+     * 도구만 남겨 쓴다. 뺀 도구는 겹치지 않은 다음 목록이 되살린다. 두 목록의 내용이 같으면 고를 것이 없어 받은 것을 쓴다.
+     *
+     * <p>내용이 그대로여도 새 표식을 넣어 쓴다. 쓰지 않으면 도구가 열렸다 바로 닫혔을 때나 닫힌 목록을 다시 받았을 때, 그 전에 열린 목록을 받은
+     * 늦은 요청이 그 사이에 쓴 일을 알지 못해 닫힌 도구를 연다.
      *
      * <p>주인 행을 잠근 트랜잭션 안에서 부른다. 이 칸을 쓰는 길이 모두 그 잠금을 먼저 잡아, 읽고 비교하고 쓰는 사이 다른 요청이 끼지 않는다.
      * MySQL 의 기본 비교는 대소문자를 가리지 않아 조건부 update 대신 여기서 비교한다. 잠그기 전에 그 트랜잭션에서 다른 것을 읽으면 옛 목록이
@@ -32,14 +35,19 @@ public class RelayToolStore {
      */
     public String save(long connectionId, ConnectorManifest manifest, String before, String received) {
         String current = connections.findRelayTools(connectionId).orElse(null);
+        if (received == null) {
+            if (current != null) {
+                connections.writeRelayTools(connectionId, null);
+            }
+            return null;
+        }
         String next = received;
-        if (received != null && !Objects.equals(current, before)) {
+        if (!Objects.equals(current, before) && !RelayTools.sameContent(current, received)) {
             log.info("connector {} relay tools merged: changed_meanwhile", manifest.id());
             next = RelayTools.agreed(manifest, current, received);
         }
-        if (!Objects.equals(next, current)) {
-            connections.writeRelayTools(connectionId, next);
-        }
-        return next;
+        String marked = RelayTools.marked(next);
+        connections.writeRelayTools(connectionId, marked);
+        return marked;
     }
 }

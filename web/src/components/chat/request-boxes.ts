@@ -41,12 +41,10 @@ export type RequestBoxes = {
 };
 
 /**
- * 대기 말풍선이 상자를 정할 때 보는 값이다. `replyMessageId` 는 답장과 계획 수정도 쓰고, `askMessageId` 는 질문 카드의 답만 쓴다.
+ * 대기 말풍선이 상자를 정할 때 보는 값이다. `replyMessageId` 는 답장과 계획 수정이 쓰고, 서버가 확인한 질문 카드의 답에도 그 카드가 든
+ * 답의 번호로 담긴다.
  */
-type QueuedMark = Pick<QueuedItem, "createdAt" | "replyMessageId"> & {
-  text?: string;
-  askMessageId?: number | null;
-};
+type QueuedMark = Pick<QueuedItem, "text" | "createdAt" | "replyMessageId">;
 
 type Box = {
   key: string;
@@ -188,27 +186,20 @@ function queuedFollows(
 
 /** 한꺼번에 저장될 대기 글을 합친 사용자 줄로 만든다. 구분자는 `sentBubbles` 와 같다 */
 function queuedTurn(items: readonly QueuedMark[]): Turn {
-  const texts = items.map((item) => item.text ?? "");
   return {
     id: "queued",
     role: "USER",
-    content: texts.join(PART_SEPARATOR),
+    content: items.map((item) => item.text).join(PART_SEPARATOR),
     senderName: null,
     createdAt: items[0]?.createdAt,
-    parts: items.map((item, index) => {
-      const text = texts[index] ?? "";
-      return {
-        pendingId: index,
-        length: text.length,
-        sentAt: item.createdAt,
-        ...(item.replyMessageId != null
-          ? { replyMessageId: item.replyMessageId }
-          : {}),
-        ...(typeof item.askMessageId === "number"
-          ? { askMessageId: item.askMessageId }
-          : {}),
-      };
-    }),
+    parts: items.map((item, index) => ({
+      pendingId: index,
+      length: item.text.length,
+      sentAt: item.createdAt,
+      ...(item.replyMessageId != null
+        ? { replyMessageId: item.replyMessageId }
+        : {}),
+    })),
   };
 }
 
