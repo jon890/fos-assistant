@@ -1,8 +1,15 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 65.1.0
+  version: 68.0.0
   description: |
+    68.0.0 은 보내기와 대기 메시지 요청에서 화면이 보내지 않는 `card` 와 `originExecutionId` 를 지운다. 카드를 마친 뒤 이어 가는 일은 서버가 하며, 저장된 메시지의 글 경계 `card` 표시는 그대로 온다.
+    67.1.0 은 `GET /api/v1/chat/model-tiers` 의 `sharedQuota` 에 `whenExhausted` 를 더한다. 오늘 공용 사용량을 다 썼으면 그 에이전트의 새 부탁이 자기 구독으로 이어 가는지(`SWITCH` 와 그 범주 id) 멈추는지(`STOP`)이고, 다 쓰지 않았으면 null 이다
+    67.0.0 은 살펴보기 결과를 받지 못한 까닭(`CheckInvalidReason`)에 비서 제안 카드를 모두 버렸다는 `ALL_DROPPED` 를 더했다.
+    66.0.0 은 알림 종류 `NotificationKind` 에 `SHARED_QUOTA_SWITCHED`(오늘 공용 사용량을 다 써 새 부탁이 자기 구독으로 넘어갔다)를 더한다. 갈 곳은 "AI 구독" 이고 하루에 하나만 온다. 하루 한도로 건너뛴 예약 작업과 아침 브리핑은 있던 종류 `TASK_SKIPPED` 로 하루에 하나만 온다
+    65.4.0 은 관리자 OAuth 앱 줄 `AppView` 에 그 줄을 쓰는 플러그인의 이름 목록 `connectorTitles` 를 더한다. `provider` 에 드라이브와 시트가 쓸 전용 Google 앱인 `google-agent` 가 올 수 있다
+    65.3.0 은 `GET /api/v1/admin/quality/tool-denials` 의 응답에 서버가 거절한 화면 도구 호출을 이유의 정해 둔 코드와 도구 이름으로 센 `browser` 를 더한다.
+    65.2.0 은 구매 카드 `LastChoiceView` 에 `changedShowtime` 을 더한다. 앞 카드에서 고른 예매 회차와 금액이 있는 새 후보의 회차가 다를 때만 오고, 웹은 승인 단추 위에 고른 회차와 새 회차를 함께 보인다
     65.1.0 은 로컬 결과 받기(`POST /internal/eval-imports`)의 문항에 돌린 글의 `rev` 와 해시를 담는 `definition` 을 더하고, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 돈 글의 버전 `definitionVersion` 을 더한다. `evals/overview` 의 모델마다의 `averageElapsedMs` 는 `source=ALL` 이어도 로컬 결과를 넣지 않는다.
     65.0.0 은 사건 확인 결과 `EventWatchResult` 와 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `SHARED_QUOTA_EXHAUSTED`(사용자가 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없다)를 더한다. 예약 작업의 발화 까닭에도 같은 값이 오고, 서버가 오류 코드 `SHARED_QUOTA_EXHAUSTED` 를 내기 시작한다
     64.1.0 은 로컬에서 돌린 평가 결과를 받는 `POST /internal/eval-imports` 와 그 인증값을 그룹마다 하나 두는 `/api/v1/admin/quality/eval-import-token` 을 더한다. 평가(`EvalView`)와 문항의 결과(`EvalQuestionResult`)에 온 곳 `source` 를, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 같은 평가 안의 회차 `attempt` 를 더하고, `evals/overview` 는 `source=ALL` 이면 로컬 결과도 함께 센다. 기본은 운영 결과만이다.
@@ -700,6 +707,14 @@ paths:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
+  /api/v1/admin/quality/eval-definitions:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}/restore:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}~1restore'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}/pending:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}~1pending'
   /api/v1/admin/quality/eval-import-token:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-import-token'
   /api/v1/admin/quality/evals:

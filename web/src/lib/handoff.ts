@@ -68,6 +68,8 @@ export type Handoff = {
   note?: string;
   /** 비서가 보낸 예매 결제에서 사람이 승인한 회차의 상품 이름, 극장, 날짜, 시각, 상영관이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기에는 칸이 없다. */
   showtime?: string;
+  /** 비서가 결제를 이미 보낸 뒤 넘긴 결제 화면이다. 결제 전이라고 안내하지 않는다. 아니면 칸이 없다. */
+  paymentSent?: boolean;
   /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
   /** 이 사이트에 앞서 보낸 간편인증 요청이 갔는지 서버가 모른다. 휴대폰을 먼저 확인하라는 안내를 보인다. 아니면 칸이 없다. */
@@ -169,11 +171,15 @@ export type HandoffAction = {
 /**
  * 카드와 옆 패널이 보일 단추다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 이고(사용자 결정 2026-11-16), 다른 카드는 「다 했어요」 와
  * 「그만할래요」 다(mobile-default-chat spec DECISION3, DECISION14). 결제하지 않고 탭만 닫아도 「결제를 마쳤어요」 를 보내던 것을 막는다.
+ * 비서가 결제를 이미 보낸 결제 카드(`paymentSent`)는 그만둬도 결제가 취소되지 않아 결제 인증 카드의 단추를 쓴다.
  * 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  */
-export function handoffActions(need: HandoffNeed): HandoffAction[] {
+export function handoffActions(
+  need: HandoffNeed,
+  paymentSent = false,
+): HandoffAction[] {
   // 결제 단추를 누른 뒤의 인증이다. 어느 단추든 서버가 같은 주문을 읽어 결과를 정하고 이어 가는 글은 보내지 않는다.
-  if (need === "PAYMENT_AUTH")
+  if (need === "PAYMENT_AUTH" || paymentSent)
     return [
       { label: "인증을 마쳤어요", outcome: "DONE" },
       { label: "인증하지 않을래요", outcome: "STOP" },
@@ -226,10 +232,18 @@ export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
     : null;
 }
 
-/** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. */
-export function handoffDoneHint(need: HandoffNeed): string {
+/** 결제를 보낸 뒤의 카드에 붙이는 안내다. 어느 단추를 눌러도 서버가 내역을 읽어 결과를 정한다. */
+const PAYMENT_CHECKED_BY_ORDERS =
+  "결제 결과는 주문 내역으로 확인해 알려 드려요.";
+
+/** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. 비서가 결제를 이미 보냈으면 결과를 어떻게 확인하는지만 알린다. */
+export function handoffDoneHint(
+  need: HandoffNeed,
+  paymentSent = false,
+): string {
+  if (paymentSent) return PAYMENT_CHECKED_BY_ORDERS;
   if (need === "PAYMENT_AUTH")
-    return "인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. 결제 결과는 주문 내역으로 확인해 알려 드려요.";
+    return `인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. ${PAYMENT_CHECKED_BY_ORDERS}`;
   return need === "PAYMENT"
     ? "결제했으면 「결제했어요」를, 사지 않을 거면 「사지 않을래요」를 눌러 주세요."
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";
@@ -302,6 +316,7 @@ export function safeHandoff(value: unknown): Handoff | null {
     ...(shortText(row.showtime, 604)
       ? { showtime: shortText(row.showtime, 604)! }
       : {}),
+    ...(row.paymentSent === true ? { paymentSent: true } : {}),
     ...(row.reopened === true ? { reopened: true } : {}),
     ...(row.authUnconfirmed === true ? { authUnconfirmed: true } : {}),
     ...(typeof row.originExecutionId === "number"

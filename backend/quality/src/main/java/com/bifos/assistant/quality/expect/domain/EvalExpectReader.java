@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.JsonNode;
@@ -32,7 +33,13 @@ class EvalExpectReader extends ValueDeserializer<EvalExpect> {
 
 
     private <T> EvalExpect read(EvalExpect expect, ExpectKey<T> key, JsonNode node, DeserializationContext context) {
-        T value = context.readTreeAsValue(node, context.constructType(key.type()));
+        T value;
+        try {
+            value = context.readTreeAsValue(node, context.constructType(key.type()));
+        } catch (JacksonException ex) {
+            // 나무에서 따로 읽어 칸의 이름이 자리에 없다
+            throw ex.prependPath(expect, key.name());
+        }
         if (value instanceof List<?> values && values.stream().anyMatch(Objects::isNull)) {
             return context.reportInputMismatch(this, "%s has a null item", key.name());
         }

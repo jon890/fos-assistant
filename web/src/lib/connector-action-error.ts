@@ -6,6 +6,9 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   // 계획 카드의 시작 단추(「조건 보내기」, 「진행하기」)다(plan-preview design 「시작하기」). 화면은 카드를 다시 읽는다.
   PLAN_CHANGED: "계획이 바뀌었어요. 바뀐 계획을 보고 다시 눌러 주세요.",
   PLAN_CLOSED: "시작할 수 없는 계획이에요.",
+  // 계획 카드의 시작은 새로 시키는 일이라 하루 한도를 다 썼으면 거절한다(usage-daily-quota spec DECISION12). 카드는 남는다.
+  SHARED_QUOTA_EXHAUSTED:
+    "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 시작할 수 있어요.",
   CONNECTOR_ACTION_NOT_PENDING: "이미 처리된 요청이에요.",
   CONNECTOR_ACTION_NOT_FOUND: "요청을 찾지 못했어요.",
   // 실행하지 못한 승인의 「다시 시도」 를 서버가 받지 않았다(정책이 막음, 이미 닫음, 그 일이 아직 돎). 카드에는 「닫기」 가 남는다.

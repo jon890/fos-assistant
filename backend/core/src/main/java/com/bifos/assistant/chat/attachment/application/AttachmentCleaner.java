@@ -91,7 +91,7 @@ public class AttachmentCleaner {
 
     /** 잠근 뒤 다시 읽은 행이 아직 보내지 않은 사용자의 첨부이고 하루가 지났는가. 그새 메시지에 묶였으면 지우지 않는다. */
     private static boolean unsentPast(ChatAttachment row, Instant unsentBefore) {
-        return row.messageId() == null && !row.isDraftImageCopy() && !row.createdAt().isAfter(unsentBefore);
+        return row.messageId() == null && !row.isServerCopy() && !row.createdAt().isAfter(unsentBefore);
     }
 
 
