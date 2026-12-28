@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import test, { type TestContext } from "node:test";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, selectors, type Browser, type Page } from "playwright-core";
 import {
   FilledValues,
   filledValues,
@@ -14,7 +14,11 @@ import { openLogin, sealLogin } from "../../service/login/login-codec.ts";
 import { LoginService } from "../../service/login/login-service.ts";
 import { loginWatch } from "../../service/login/login-watch.ts";
 import { StreamCodec } from "../../service/stream/stream-codec.ts";
-import { pageExpression } from "../../service/page/page-read.ts";
+import {
+  pageExpression,
+  selectorEngine,
+} from "../../service/page/page-read.ts";
+import { readScreen } from "../../service/page/screenshot.ts";
 import {
   LOOKS,
   OPERATIONS,
@@ -213,6 +217,15 @@ async function site(t: TestContext, browser: Browser) {
     requests,
     read,
     fill,
+    photo: () =>
+      readScreen(
+        page,
+        probe,
+        page.url(),
+        { ownedSites: [] },
+        { engine: "fosfillphoto" },
+        AbortSignal.timeout(10_000),
+      ),
     /** 로그인 화면 읽기의 답이다. */
     screen: () =>
       call("login.read", {
@@ -419,6 +432,15 @@ test("숫자로만 된 비밀번호는 더 긴 번호나 금액의 일부를 가
   }
   // 사진에 담길 글은 떨어진 자리의 숫자가 이어 붙어 오므로 넓게 본다
   assert.ok(filled.shown("12345"));
+});
+
+test("흔한 낱말이 저장 아이디와 같으면 화면에 있는 그 글자도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note("user");
+  assert.equal(
+    filled.mask({ text: "사용자 user 의 username 입력" }).text,
+    "사용자 [가린 값] 의 [가린 값]name 입력",
+  );
 });
 
 test("같은 비밀번호를 두 표기로 담은 주소가 한 화면에 있어도 지금 화면의 주소는 그대로 되돌리고, 링크는 고르지 않는다", () => {
@@ -955,6 +977,11 @@ test(
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
     t.after(() => browser.close());
+    await selectors.register(
+      "fosfillphoto",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
 
     await t.test(
       "로그인 화면의 모든 자리에 넣은 비밀번호가 보여도 로그인 화면 읽기의 답에 조각이 남지 않는다",
@@ -1144,7 +1171,7 @@ test(
     );
 
     await t.test(
-      "바로 앞 화면에 저장한 아이디를 넣어 제출했으면 계정이 안 보이거나 일부만 보이거나 다른 계정과 함께 보여도 비밀번호를 넣고, 다른 계정만 보이면 넣지 않는다",
+      "바로 앞 화면에 저장한 아이디를 냈더라도 다른 계정이 함께 보이면 비밀번호를 넣지 않는다",
       async (t) => {
         for (const [shown, status] of [
           ["", "submitted"],
@@ -1153,7 +1180,7 @@ test(
             '<a href="mailto:help@example.test">help@example.test</a>',
             "submitted",
           ],
-          [`<b>${account}</b><p>other@example.test</p>`, "submitted"],
+          [`<b>${account}</b><p>other@example.test</p>`, "other_account"],
           ["other@example.test", "other_account"],
           ["ot***@example.test", "other_account"],
           ['<input value="other" readonly>', "other_account"],
@@ -1644,13 +1671,13 @@ test(
     );
 
     await t.test(
-      "넣은 비밀번호를 사이트가 화면에 다시 보여도 로그인 화면 읽기의 답에는 담기지 않는다",
+      "사이트가 저장한 아이디나 비밀번호를 다시 보여도 읽기의 답에서 가리고 화면 사진도 막는다",
       async (t) => {
         const s = await site(t, browser);
         s.html.set("/", form);
         s.html.set(
           "/done",
-          `<title>${password}</title><p>비밀번호 ${password} 가 틀렸어요</p><button>로그인 ${password}</button>
+          `<title>${password}</title><p>계정 ${account} 의 비밀번호 ${password} 가 틀렸어요</p><button>로그인 ${password}</button>
           <input placeholder="${password}"><select aria-label="${password}"><option>${password}</option></select>`,
         );
         await s.page.goto(at("/"));
@@ -1659,7 +1686,29 @@ test(
         const answer = JSON.stringify(await s.screen());
         assert.ok(answer.includes("가 틀렸어요"));
         assert.ok(answer.includes("[가린 값]"));
-        assert.ok(!answer.includes(password), "값이 답에 담겼다");
+        for (const value of [account, password])
+          assert.ok(!answer.includes(value), "값이 답에 담겼다");
+        await assert.rejects(s.photo(), { code: "secret_visible" });
+
+        s.html.set("/account-only", `<p>로그인한 계정 ${account}</p>`);
+        await s.page.goto(at("/account-only"));
+        await assert.rejects(s.photo(), { code: "secret_visible" });
+      },
+    );
+
+    await t.test(
+      "기존 가리기가 보호하지 않는 짧은 저장 아이디는 제출하지 않는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set("/", form);
+        await s.page.goto(at("/"));
+        const answer = await s.fill(whole, {
+          account: "id",
+          values: { username: "id", password },
+        });
+        assert.equal(answer.status, "not_allowed_page");
+        assert.deepEqual(s.posted(), []);
+        assert.equal(await s.page.locator("input[name=id]").inputValue(), "");
       },
     );
 
