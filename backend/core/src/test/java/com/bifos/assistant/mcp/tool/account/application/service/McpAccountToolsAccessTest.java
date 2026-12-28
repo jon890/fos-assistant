@@ -35,7 +35,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +76,7 @@ class McpAccountToolsAccessTest {
         when(origin.conversationId()).thenReturn(77L);
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
-            checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            checks, mock(PurchaseCandidates.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
     }
 
 

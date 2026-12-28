@@ -3485,19 +3485,19 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("브라우저 도구로 페이지를 읽은 뒤에는 같은 질문에 구매 범위를 등록하지 못한다")
-    void browserReadPreventsLatePurchase() throws Exception {
+    @DisplayName("브라우저 도구로 페이지를 읽은 질문도 그 뒤에 구매를 등록하고, 카드를 승인하기 전에는 구매 단추를 누르지 않는다")
+    void registersPurchaseAfterBrowserRead() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
         var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), "컵을 찾아 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
-        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNull();
 
         assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
 
-        assertThat(executions.findById(run.id()).orElseThrow().externalReadAt()).isNotNull();
         var registered = store.locked(dad.id(), now -> purchases.register(dad.id(), conversation.id(), run.id()));
-        assertThat(registered).isEmpty();
+        assertThat(registered).contains(question.id());
+        call("browser_page_act", act("e1", "click", null).put("purchase", true));
+        assertThat(service.acts).as("승인 전에는 누르지 않는다").isEmpty();
     }
 
 

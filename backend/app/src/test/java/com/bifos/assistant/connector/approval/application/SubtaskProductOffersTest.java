@@ -84,6 +84,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -1665,19 +1666,23 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("플러그인 후보 호출을 막아도 같은 질문에 뒤늦게 구매 권한을 등록하지 못한다")
-    void pluginReadPreventsLatePurchase() {
+    @DisplayName("플러그인을 먼저 부른 질문도 그 뒤에 구매를 한 번 등록하고, 등록만으로는 고를 카드나 결제 승인이 생기지 않는다")
+    void registersPurchaseAfterPluginRead() {
         var caller = owners.resolve(profile, session, session);
         jdbc.update("update agent_execution set last_choice = true where id = ?", caller.id());
-        assertThat(caller.externalReadAt()).isNull();
 
         assertThat(showCard(session, UUID.randomUUID().toString(), null)).contains("기본 비서");
 
         assertThat(offerCalls.get()).isZero();
-        assertThat(runs.findById(caller.id()).orElseThrow().externalReadAt()).isNotNull();
-        var registered = tx().execute(status -> purchases.register(user.id(), caller.conversationId(), caller.id()));
-        assertThat(registered).isEmpty();
+        assertThat(registerPurchase(caller)).contains(caller.questionMessageId());
+        assertThat(registerPurchase(caller)).as("한 질문에 한 번").isEmpty();
         assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    private Optional<Long> registerPurchase(AgentExecution caller) {
+        return tx().execute(status -> purchases.register(user.id(), caller.conversationId(), caller.id()));
     }
 
 

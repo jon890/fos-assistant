@@ -8,7 +8,6 @@ import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
@@ -80,7 +79,6 @@ public class McpController {
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
-    private final PurchaseRequests purchases;
     private final BuildProperties buildProperties;
     private final McpToolListSessions sessions;
     private final JsonMapper json;
@@ -273,10 +271,6 @@ public class McpController {
             if (!linkedRecords.only(caller, toolName, arguments)) {
                 return refused(id, toolName, tools.onlyLinkedRecordInResultAnswer());
             }
-        }
-        if (McpBrowserTabCalls.NAMES.contains(toolName.wire()) && toolName != McpToolName.BROWSER_TURN_WAIT
-            && toolName != McpToolName.BROWSER_LOGIN_NEEDED) {
-            purchases.beforeRead(caller.originExecution());
         }
         try {
             Map<String, Object> body = handler.handle(caller, id, McpCallContext.strip(arguments));

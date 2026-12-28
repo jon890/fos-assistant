@@ -36,12 +36,7 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
 
 
     @Modifying
-    @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
-    int markExternalRead(@Param("id") Long id, @Param("now") Instant now);
-
-
-    @Modifying
-    @Query("update AgentExecution e set e.purchaseRegistered = true where e.id = :id and e.lastChoice = true and e.externalReadAt is null and e.purchaseRegistered = false")
+    @Query("update AgentExecution e set e.purchaseRegistered = true where e.id = :id and e.lastChoice = true and e.purchaseRegistered = false")
     int registerPurchase(@Param("id") Long id);
 
 

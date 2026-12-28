@@ -58,7 +58,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
@@ -93,7 +92,7 @@ class McpContentDraftSnapshotsTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class),
-            mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);

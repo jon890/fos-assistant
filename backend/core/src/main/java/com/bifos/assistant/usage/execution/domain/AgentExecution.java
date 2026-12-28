@@ -281,9 +281,6 @@ public class AgentExecution {
     @ColumnDefault("false")
     private boolean lastChoice = LAST_CHOICE_INTAKE;
 
-    @Column(name = "external_read_at", updatable = false)
-    private Instant externalReadAt;
-
     @Column(name = "purchase_registered", nullable = false, updatable = false)
     @ColumnDefault("false")
     private boolean purchaseRegistered;
