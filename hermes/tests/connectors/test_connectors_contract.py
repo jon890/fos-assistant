@@ -514,10 +514,11 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         self.assertEqual(cross_connector_problems(connector_dirs()), [])
 
     def test_bundled_readme_links_survive_manifest_loading(self):
+        """로컬과 원격 플러그인 모두 사용자 안내 링크를 카탈로그에 남긴다."""
         for name in ("gmail", "github"):
             root = CONNECTORS / name
             with self.subTest(connector=name):
-                loaded = self.plugin._load_connector(name, {"root": root, "command": sys.executable, "env": {}})
+                loaded = self.plugin._load_connector(name, loader_entry(root))
                 self.assertEqual(loaded["readme_url"], "https://github.com/jon890/fos-assistant/blob/main/connectors/%s/README.md" % name)
                 self.assertTrue((root / "README.md").is_file())
                 self.assertEqual(loaded["link_kind"], "service")
@@ -692,7 +693,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
     def test_tool_without_english_lead_is_reported(self):
         """설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
         github = CONNECTORS / "github"
-        for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
+        for description in ("이슈를 읽습니다.", "Find records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
                 problems = self.broken_copy(self.edit_declaration(
                     lambda v: v["tools"]["issue_read"].update(description=description)), github)
