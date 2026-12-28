@@ -27,10 +27,10 @@ export function ConnectSubscription({
     const read = () =>
       fetchAiSubscriptions()
         .then((response) =>
-          response.ok ? (response.json() as Promise<AiSubscription[]>) : [],
+          response.ok ? (response.json() as Promise<AiSubscription[]>) : null,
         )
         .then((rows) => {
-          if (!cancelled)
+          if (!cancelled && rows !== null)
             setOpen(
               rows.some(
                 (row) => row.offered && row.credential?.state !== "ACTIVE",
@@ -38,7 +38,7 @@ export function ConnectSubscription({
             );
         })
         .catch(() => {
-          // 읽지 못하면 다시 채워지는 때만 알린다.
+          // 처음부터 읽지 못하면 다시 채워지는 때만 알린다. 다시 읽기의 실패는 보이던 안내를 그대로 둔다.
         });
     // 링크는 새 탭으로 연다. 거기서 연결하고 돌아오면 다시 읽어, 넣을 구독이 없어진 안내를 거둔다.
     const visible = () => {
