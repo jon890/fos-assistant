@@ -53,7 +53,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,7 +98,6 @@ class UserBrowserRevivalTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         refusing.clear();
         probes.set(0);
@@ -135,12 +133,6 @@ class UserBrowserRevivalTest {
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
     }
 
 
