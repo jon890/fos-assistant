@@ -20,12 +20,15 @@ function library(
   refuse: (method: string, path: string) => boolean = () => false,
 ) {
   const files = new Map<string, Version[]>();
+  /** 관리자가 지운 파일의 열쇠다. */
+  const deleted = new Set<string>();
   const admin: Product = async (method, route, sent) => {
     const url = new URL(route, "http://api");
     const path = url.searchParams.get("path")!;
     const site = /playbooks\/([\w-]+)/.exec(url.pathname)![1]!;
     // 네이버의 것은 파일 이름만으로, 다른 가게의 것은 사이트를 붙여 담는다
     const key = site === "naver-shopping" ? path : `${site}/${path}`;
+    if (deleted.has(key)) return { ok: false, status: 404, body: undefined };
     if (!files.has(key))
       files.set(key, [
         {
@@ -55,7 +58,7 @@ function library(
     return { ok: true, status: 200, body: undefined };
   };
   const text = (path: string) => files.get(path)!.at(-1)!.content;
-  return { admin, files, text };
+  return { admin, files, text, deleted };
 }
 
 const MAIN = "PLAYBOOK.md";
@@ -135,6 +138,21 @@ test("앞 실행이 다른 가게에 남긴 주소는 시작할 때 원문으로
     `naver-shopping/${FLOW}`,
   ]);
   await next.restore();
+  assert.equal(text(MAIN), original(MAIN));
+});
+
+test("돌리지 않는 가게의 요령이 지워졌거나 모르는 주소가 있어도 돈다", async () => {
+  const rest = ALL.filter((one) => one.id !== "naver-shopping");
+  const { admin, files, text, deleted } = library();
+  const unknown = "https://new.coupang.com/ 을 연다";
+  files.set(`coupang/${MAIN}`, [{ revision: 4, content: unknown }]);
+  deleted.add(`oliveyoung/${MAIN}`);
+
+  const knowledge = new Knowledge(admin, MALLS, rest);
+  await knowledge.swap();
+  assert.equal(text(`coupang/${MAIN}`), unknown);
+  assert.notEqual(text(MAIN), original(MAIN));
+  await knowledge.restore();
   assert.equal(text(MAIN), original(MAIN));
 });
 

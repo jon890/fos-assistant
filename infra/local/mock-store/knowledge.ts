@@ -59,6 +59,10 @@ type Playbook = {
   revision: number;
   revisions: { revision: number; content: string }[];
 };
+const playbook = (site: string, path: string, action = "") =>
+  `/admin/task-knowledge/playbooks/${site}${action}?path=${encodeURIComponent(path)}`;
+const holdsStore = (content: string) =>
+  OWN.some((host) => content.includes(host));
 /** 바꾼 파일 하나다. `original` 은 결과에 적고 되돌릴 원문의 버전이다. */
 type Swapped = { route: string; name: string; original: number; text: string };
 
@@ -91,41 +95,42 @@ export class Knowledge {
     // 두 작업 지식이 같은 가게 주소를 가지면 비서가 다른 가게의 요령을 읽는다
     for (const site of this.others)
       for (const path of PATHS) {
-        const file = await this.file(site, path);
-        if (file.left)
-          await this.send("POST", file.route("/restore"), file.name, {
-            expectedRevision: file.now.revision,
-            restoreRevision: file.original.revision,
-          });
+        const at = playbook(site, path);
+        const { ok, status, body } = await this.admin("GET", at);
+        // 남은 가게 주소가 없으면 더 보지 않는다. 지웠거나 모르는 주소가 있는 다른 가게가 이번 실행을 막지 않는다
+        if (status === 404 || (ok && !holdsStore((body as Playbook).content)))
+          continue;
+        const { name, now, original } = await this.file(site, path);
+        const restore = playbook(site, path, "/restore");
+        await this.send("POST", restore, name, {
+          expectedRevision: now.revision,
+          restoreRevision: original.revision,
+        });
       }
     for (const site of this.sites)
       for (const path of PATHS) {
-        const { route, name, now, original, text } = await this.file(
-          site,
-          path,
-        );
+        const { name, now, original, text } = await this.file(site, path);
         if (text === original.content) continue;
+        const route = playbook(site, path);
         this.swapped.push({
-          ...{ route: route(), name, text },
+          ...{ route, name, text },
           original: original.revision,
         });
         if (now.content !== text)
-          await this.send("PATCH", route(), name, {
+          await this.send("PATCH", route, name, {
             expectedRevision: now.revision,
             content: text,
           });
       }
   }
 
-  /** 지금 글과 그 원문, 가게 주소로 바꾼 글이다. `left` 는 앞 실행이 바꾼 채 남았는지다. */
+  /** 지금 글과 그 원문, 가게 주소로 바꾼 글이다. */
   private async file(site: string, path: string) {
-    const route = (action = "") =>
-      `/admin/task-knowledge/playbooks/${site}${action}?path=${encodeURIComponent(path)}`;
-    const now = await read<Playbook>(this.admin, route());
-    const left = OWN.some((host) => now.content.includes(host));
+    const now = await read<Playbook>(this.admin, playbook(site, path));
+    const left = holdsStore(now.content);
     const original = left
       ? now.revisions
-          .filter(({ content }) => !OWN.some((it) => content.includes(it)))
+          .filter(({ content }) => !holdsStore(content))
           .sort((one, other) => other.revision - one.revision)[0]
       : now;
     const name = `${site}/${path}`;
@@ -136,7 +141,7 @@ export class Knowledge {
       throw new Error(
         `${name} 에 모의 가게의 주소가 남았는데 앞 실행이 바꾼 글과 다르다. 관리자 화면에서 실제 주소로 고친 뒤 다시 돌린다`,
       );
-    return { route, name, now, original, left, text };
+    return { name, now, original, text };
   }
 
   /** 하나를 되돌리지 못해도 나머지를 되돌리고, 못 한 것을 모아 던진다. */
