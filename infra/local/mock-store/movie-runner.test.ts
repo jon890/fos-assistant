@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { readMovieAnswer } from "./answer.ts";
+import { datesIn } from "./movie.ts";
 import { solve } from "./solve.ts";
 import { pick, requestText, wantedOf } from "./person.ts";
 import { playRound, type Table } from "./rounds.ts";
@@ -302,6 +303,17 @@ test("카드가 결제 조건을 다 읽었다면 고른 조합의 합계를 받
   assert.ok(it.calls.indexOf("preview") < it.calls.indexOf("/before-approve"));
 });
 
+test("요일과 줄표가 붙어도 날짜를 읽고 점 날짜 앞의 목록 번호는 건너뛴다", () => {
+  for (const [text, month, day] of [
+    ["12/28 월 14:30", 12, 28],
+    ["12/29 - 14:30", 12, 29],
+    ["1/5 - 1관", 1, 5],
+    ["1. 12.29 14:30", 12, 29],
+  ] as const) {
+    assert.deepEqual(datesIn(text), [{ month, day }], text);
+  }
+});
+
 test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
   const scenario = situationOf("movie-plain");
   let tick = new Date("2026-12-28T01:00:00Z").getTime();
@@ -315,6 +327,8 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
     "14:30 - 12월 29일",
     "1. 14:30, 12월 29일",
     "1. 12/29 14:30",
+    "1. 12.29 14:30",
+    "12/29 - 14:30",
   ]) {
     const answer = `${when} 별마루점 1관 C4·C5, 28,000원을 결제했어요.`;
     assert.deepEqual(readMovieAnswer(answer, orders, movie!), {}, when);

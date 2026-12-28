@@ -55,9 +55,14 @@ export function timesIn(text: string, inAnswer = false): string[] {
 export function datesIn(
   text: string,
 ): { year?: number; month: number; day: number }[] {
+  // 날짜가 바로 이어지는 목록 번호만 빼고, 월 뒤에 점을 찍은 날짜는 남긴다.
+  const dated = text.replace(
+    /(?<![A-Za-z0-9./:])\d{1,2}\.\s+(?=(?:\d{4}\s*[-./]\s*)?(?:0?[1-9]|1[0-2])(?:\s*[./]|-)\s*\d{1,2}(?!\d|\s*:\d))/g,
+    "",
+  );
   return [
-    ...text.matchAll(
-      /(?<![A-Za-z0-9])(?<!\d:)(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})\s*[-./]\s*)?(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d|,\d{3}|\s*(?:[석원월]|:\d|[-/]\s*\d)))/g,
+    ...dated.matchAll(
+      /(?<![A-Za-z0-9])(?<!\d:)(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})\s*[-./]\s*)?(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d|,\d{3}|\s*(?:[석원]|:\d|월\s*\d{1,2}\s*일)))/g,
     ),
   ]
     .map(([, year, month, day, numericYear, numericMonth, numericDay]) => ({
