@@ -278,7 +278,7 @@ class BrowserOwnershipTest {
         when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(stopped));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock, noOtherSeats());
 
-        assertThat(charge.human(USER)).isFalse();
+        assertThat(charge.read(USER).human()).isFalse();
         verify(asked, never()).holding(anyLong(), any(), any());
     }
 

@@ -59,12 +59,6 @@ public class BrowserHumanCharge {
     private final Map<BrowserSeat, Long> screenOpens = new ConcurrentHashMap<>();
 
 
-    /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 읽지 못하면 런타임 예외다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
-    public boolean human(Long userId) {
-        return load(userId).human();
-    }
-
-
     /** 지금 판정이다. DB 를 읽는다. 읽지 못하면 런타임 예외다. 차례 줄의 훑기가 쓴다. */
     public HumanCharge read(Long userId) {
         return load(userId);
