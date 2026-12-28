@@ -1,0 +1,6 @@
+{
+  "name": "law-search",
+  "version": "0.1.0",
+  "description": "법제처의 법령과 판례를 찾아 읽는 플러그인",
+  "skills": "./skills"
+}

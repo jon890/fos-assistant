@@ -139,11 +139,12 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
         self.assertEqual((oauth["provider"], oauth["app_scope"], oauth["scopes"]),
                          ("google-agent", "shared", REMOTE_OAUTH["scopes"]))
 
-    def without_verify(self, root, **changes):
-        """확인 도구 선언을 뺀 플러그인 디렉터리다."""
+    def without_verify(self, root, drop=(), **changes):
+        """확인 도구 선언과 `drop` 의 칸을 뺀 플러그인 디렉터리다."""
         path = root / "assistant.json"
         value = json.loads(path.read_text(encoding="utf-8"))
-        value.pop("verify")
+        for key in ("verify", *drop):
+            value.pop(key, None)
         value.update(changes)
         path.write_text(json.dumps(value), encoding="utf-8")
         return root
@@ -160,15 +161,15 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
 
     def test_remote_plugin_without_login_may_omit_the_verify_tool(self):
         """칸도 단추도 없는 원격 플러그인은 도구를 선언했으면 `verify` 없이 카탈로그에 오른다. 서버의 도구 목록으로 연결을 확인한다."""
-        self.list_remote(self.without_verify(remote_oauth_connector(self.base / "open"), oauth=None))
+        self.list_remote(self.without_verify(remote_oauth_connector(self.base / "open"), drop=("oauth",)))
         entry = self.catalog()[0]
         self.assertEqual((entry["id"], entry["verify"], entry["fields"], entry["remote"]),
-                         (REMOTE, None, [], {"url": REMOTE_URL, "headers": []}))
+                         (REMOTE, None, [], {"url": "https://mcp.remote.test/mcp", "headers": []}))
 
     def test_wrong_or_unneeded_omission_still_drops_the_plugin(self):
         """원격이어도 `verify` 를 틀리게 적거나 칸과 단추, 도구 선언이 모두 없으면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
         for name, changes in (("null", {"verify": None}), ("no tool", {"verify": {}}), ("bad name", {"verify": {"tool": "a b"}}),
-                              ("no button and no tools", {"oauth": None, "schema": 1, "tools": None})):
+                              ("no button and no tools", {"drop": ("oauth", "tools", "default_tool_policy"), "schema": 1})):
             with self.subTest(name):
                 self.list_remote(self.without_verify(remote_oauth_connector(self.base / name.replace(" ", "-")), **changes))
                 self.assertEqual(self.catalog(), [])

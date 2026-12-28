@@ -58,6 +58,10 @@ KNOWN_SHARED_TOOLS = [
 ]
 
 
+# 서버가 도구의 읽기와 쓰기를 알리는 표시다. Control Plane 의 `RelayTools` 와 같은 목록이다.
+BEHAVIOR_MARKS = {"readOnlyHint", "destructiveHint", "idempotentHint"}
+
+
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """바로 아래 플러그인 디렉터리다.
 
@@ -162,10 +166,18 @@ def loader_entry(root: pathlib.Path) -> dict:
 
 def recorded_tools(root: pathlib.Path) -> dict[str, tuple[bool, set[str], set[str]]]:
     """원격 서버의 도구 목록을 적어 둔 `tests/server-tools.json` 을 `server_tools` 와 같은 모양으로 읽는다. 실제 서버를 부르지 않는다."""
-    return {tool["name"]: (tool.get("annotations", {}).get("readOnlyHint") is True,
+    return {tool["name"]: ((tool.get("annotations") or {}).get("readOnlyHint") is True,
                            set(tool["inputSchema"].get("properties", {})),
                            schema_argument_names(tool["inputSchema"]))
             for tool in read_json(root / "tests/server-tools.json")["tools"]}
+
+
+def unmarked_read_problems(root: pathlib.Path, tools: dict) -> list[str]:
+    """`unmarked_read` 는 읽기인지 쓰기인지 표시가 하나도 없는 서버 도구에만 적는다. 표시가 있으면 Control Plane 이 선언보다 표시를 따른다."""
+    declared = {name for name, spec in tools.items() if spec.get("unmarked_read")}
+    marked = [tool["name"] for tool in read_json(root / "tests/server-tools.json")["tools"]
+              if tool["name"] in declared and BEHAVIOR_MARKS & set(tool.get("annotations") or {})]
+    return ["서버가 읽기나 쓰기 표시를 주는 도구에 unmarked_read 를 적었다: %s" % sorted(marked)] if marked else []
 
 
 def local_server_problems(server: dict, declared: dict, root: pathlib.Path) -> list[str]:
@@ -415,7 +427,10 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
             if set(served) != declared_names:
                 problems.append("서버 도구와 선언이 다르다: 선언에 없는 도구 %s, 서버에 없는 선언 %s" % (
                     sorted(set(served) - declared_names), sorted(declared_names - set(served))))
-            read_declared = {t for t, spec in tools.items() if spec.get("risk") == "READ"}
+            if remote:
+                problems.extend(unmarked_read_problems(root, tools))
+            # 표시가 없는 서버의 도구는 선언이 읽기라고 책임지므로 서버의 읽기 표시와 견주지 않는다.
+            read_declared = {t for t, spec in tools.items() if spec.get("risk") == "READ" and not (remote and spec.get("unmarked_read"))}
             read_served = {t for t, (read_only, _, _) in served.items() if read_only}
             if read_served != read_declared:
                 problems.append("읽기 전용 표시와 READ 선언이 다르다: 서버만 읽기 전용 %s, 선언만 READ %s" % (
@@ -898,16 +913,37 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         remotes = [root for root in connector_dirs() if is_remote(root)]
         self.assertTrue(remotes, "원격 플러그인을 찾지 못했다")
         for source in remotes:
-            writes = [name for name, spec in read_json(source / "assistant.json")["tools"].items() if "formula_free" in spec]
+            declared = read_json(source / "assistant.json")["tools"]
+            first = next(iter(declared))
+            writes = [name for name, spec in declared.items() if "formula_free" in spec]
             with self.subTest(connector=source.name):
                 self.assertEqual(self.broken_copy(lambda root: None, source), [])
                 self.assert_reported(self.broken_copy(self.edit_server(
                     lambda server: server.update(headers={"X-Test": "a"})), source), "type 과 https url 만")
                 self.assert_reported(self.broken_copy(lambda root: (root / "dist").mkdir(), source), "실행 코드가 있다")
                 self.assert_reported(self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"].update(get_missing_rows=v["tools"][writes[0]])), source), "get_missing_rows")
-                self.assert_reported(self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
+                    lambda v: v["tools"].update(get_missing_rows=v["tools"][first])), source), "get_missing_rows")
+                if writes:
+                    self.assert_reported(self.broken_copy(self.edit_declaration(
+                        lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
+
+    def test_unmarked_read_follows_the_recorded_marks(self):
+        """표시 없는 서버의 읽기 도구는 `unmarked_read` 가 있어야 하고, 서버가 표시를 준 도구에는 적을 수 없다."""
+        source = REPO / "connectors/law-search"
+        name = next(iter(read_json(source / "assistant.json")["tools"]))
+
+        def mark(annotations):
+            def change(root):
+                path = root / "tests/server-tools.json"
+                value = read_json(path)
+                next(tool for tool in value["tools"] if tool["name"] == name)["annotations"] = annotations
+                path.write_text(json.dumps(value), encoding="utf-8")
+            return change
+        self.assert_reported(self.broken_copy(self.edit_declaration(
+            lambda v: v["tools"][name].pop("unmarked_read")), source), "읽기 전용 표시와 READ 선언이 다르다")
+        for annotations in ({"readOnlyHint": False}, {"destructiveHint": True}, {"readOnlyHint": True}):
+            with self.subTest(annotations):
+                self.assert_reported(self.broken_copy(mark(annotations), source), "unmarked_read 를 적었다")
 
     def test_python_server_is_reported(self):
         def change(root):

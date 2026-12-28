@@ -23,6 +23,7 @@ const PLUGINS = [
   "connectors/github",
   "connectors/gmail",
   "connectors/google-sheets",
+  "connectors/law-search",
   "connectors/tossinvest",
   "hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology",
 ];

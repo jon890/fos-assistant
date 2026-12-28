@@ -1,0 +1,79 @@
+{
+  "tools": [
+    {
+      "name": "explain_legal_term",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_article",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_article_list",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_attached_form",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_law_info",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_penalties",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_precedent",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_articles_in_law",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_law_name",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {}
+        }
+      }
+    },
+    {
+      "name": "search_precedent",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_situation",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "verify_citations",
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  ]
+}
