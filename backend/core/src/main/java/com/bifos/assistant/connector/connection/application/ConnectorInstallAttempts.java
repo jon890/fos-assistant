@@ -186,7 +186,7 @@ public class ConnectorInstallAttempts {
     }
 
 
-    /** 설치가 실제로 반영된 시도라면 같은 트랜잭션에서 이어서 처리한다. */
+    /** 현재 시도의 바인딩이 남으면 같은 트랜잭션에서 이어서 처리한다. */
     Optional<ResyncOutcome> execute(ConnectorBindingAttempt attempt, Consumer<ConnectorBinding> afterInstall) {
         requireOutsideTransaction();
         ConnectorInstallResult result = installs.execute(attempt);
@@ -220,7 +220,7 @@ public class ConnectorInstallAttempts {
             }
             installs.record(current, attempt, result);
             current.connection().attached();
-            if (afterInstall != null && result.outcome() != ResyncOutcome.CALL_FAILED) {
+            if (afterInstall != null) {
                 afterInstall.accept(current);
             }
             bindings.save(current);
