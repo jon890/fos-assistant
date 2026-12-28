@@ -28,6 +28,6 @@ public class UserBrowserPurge implements UserPurgeParticipant {
 
     @Override
     public void purgeUser(Long userId) {
-        browsers.findByUserId(userId).ifPresent(service::remove);
+        browsers.findByUserIdOrderBySeatNoAsc(userId).forEach(service::remove);
     }
 }

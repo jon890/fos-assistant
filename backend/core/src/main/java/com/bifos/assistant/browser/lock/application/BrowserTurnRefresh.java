@@ -135,6 +135,9 @@ final class BrowserTurnRefresh {
                 if (holder.grantedAt.plus(hold).isAfter(now)) {
                     return;
                 }
+                if (parks) {
+                    line.seats.bringOldest(line);
+                }
                 if (!parks) {
                     line.releaseHolder(now);
                 } else if (!line.waiting.isEmpty()) {
