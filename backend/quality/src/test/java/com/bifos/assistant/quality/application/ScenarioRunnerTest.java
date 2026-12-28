@@ -822,7 +822,7 @@ class ScenarioRunnerTest {
     @DisplayName("평가 계정의 개인 구독 모델로 채점하면 그룹이 숨긴 모델이어도 거절하지 않는다")
     void personalJudgeSkipsHiddenModelCheck() {
         when(modelTiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null, "personal"));
-        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+        doThrow(new IllegalStateException("hidden")).when(modelTiers).requireRunnable(any(), any());
 
         runner.run(RUN, 7L, scenario());
 
@@ -1069,7 +1069,7 @@ class ScenarioRunnerTest {
     @Test
     @DisplayName("그룹이 숨긴 모델이면 판정 실행을 보내지 않고 그 오류 코드로 실행 줄을 실패로 남긴다")
     void hiddenModelIsNotSubmitted() {
-        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "hidden")).when(modelTiers).requireRunnable(any(), any(), any());
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "hidden")).when(modelTiers).requireRunnable(any(), any());
 
         runner.run(RUN, 7L, scenario());
 

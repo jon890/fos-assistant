@@ -43,7 +43,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
@@ -90,7 +90,7 @@ class UserBrowserControllerTest {
     PlatformTransactionManager transactions;
 
     @Autowired
-    GroupSettingStore groupSettings;
+    InstallationSettingStore installationSettings;
 
     private final List<String> containers = new ArrayList<>();
 
@@ -300,7 +300,7 @@ class UserBrowserControllerTest {
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
-        BrowserAgentControl control = new BrowserAgentControl(browsers, users, groupSettings, Clock.systemUTC(), transactions);
+        BrowserAgentControl control = new BrowserAgentControl(browsers, users, installationSettings, Clock.systemUTC(), transactions);
         return MockMvcBuilders.standaloneSetup(
             new UserBrowserController(
                 browsers,

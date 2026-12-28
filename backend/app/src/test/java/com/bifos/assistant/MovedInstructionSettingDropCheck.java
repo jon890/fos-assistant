@@ -10,7 +10,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-/** DB 로 옮긴 절의 그룹 설정 줄만 지우는지 본다. H2 와 MySQL 검사가 같은 줄로 부른다. */
+/** DB 로 옮긴 절의 옛 설정 줄만 지우는지 본다. H2 와 MySQL 검사가 같은 줄로 부른다. 그 표는 뒤 마이그레이션이 지웠으므로 보는 동안만 다시 만든다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MovedInstructionSettingDropCheck {
 
@@ -43,21 +43,19 @@ final class MovedInstructionSettingDropCheck {
 
     private static final List<String> KEPT = List.of("OTHER.MEMORY", "OTHER.CONNECTED_FACTS", "OTHER.TOOL_CALL");
 
-    /** 실제 그룹 번호와 겹치지 않는 값이다. */
-    private static final long GROUP = 7_713_000_001L;
-
 
     static void verify(JdbcTemplate jdbc) {
+        jdbc.execute("CREATE TABLE group_setting (setting_key VARCHAR(64) PRIMARY KEY, setting_value TEXT NOT NULL)");
         for (String key : Stream.concat(MOVED.stream(), KEPT.stream()).toList()) {
-            jdbc.update("INSERT INTO group_setting (group_id, setting_key, setting_value, updated_at) VALUES (?, ?, '{}', CURRENT_TIMESTAMP)", GROUP, key);
+            jdbc.update("INSERT INTO group_setting (setting_key, setting_value) VALUES (?, '{}')", key);
         }
         try {
             FILES.forEach(file -> new ResourceDatabasePopulator(new ClassPathResource(file)).execute(jdbc.getDataSource()));
 
-            assertThat(jdbc.queryForList("SELECT setting_key FROM group_setting WHERE group_id = ?", String.class, GROUP))
+            assertThat(jdbc.queryForList("SELECT setting_key FROM group_setting", String.class))
                 .containsExactlyInAnyOrderElementsOf(KEPT);
         } finally {
-            jdbc.update("DELETE FROM group_setting WHERE group_id = ?", GROUP);
+            jdbc.execute("DROP TABLE group_setting");
         }
     }
 }

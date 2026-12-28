@@ -3,14 +3,14 @@ package com.bifos.assistant.memory.domain;
 import java.util.List;
 
 /**
- * 그룹이 쓰는 collection 하나다(ADR-052).
+ * Memory 의 collection 하나다(ADR-052).
  *
- * <p>화면의 탭과 모델이 저장할 때 고르는 영역의 목록이다. 누가 읽는지는 이 값이 정하지 않고 범위가 정한다. 목록은 {@code group_setting} 의 {@code MEMORY_COLLECTIONS} 줄이 갖고, 줄이 없는 그룹은 {@link #DEFAULTS}
- * 를 쓴다.
+ * <p>화면의 탭과 모델이 저장할 때 고르는 영역의 목록이다. 누가 읽는지는 이 값이 정하지 않고 범위가 정한다. 목록은 {@code installation_setting} 의 {@code MEMORY_COLLECTIONS} 줄이 갖고, 줄이 없으면
+ * {@link #DEFAULTS} 를 쓴다.
  */
 public record MemoryCollection(String key, String displayName) {
 
-    /** 그룹마다 처음부터 두는 collection 이다. 순서가 화면 순서다. */
+    /** 처음부터 두는 collection 이다. 순서가 화면 순서다. */
     public static final List<MemoryCollection> DEFAULTS = List.of(
         new MemoryCollection("core", "기본"),
         new MemoryCollection("career", "커리어"),
@@ -20,7 +20,7 @@ public record MemoryCollection(String key, String displayName) {
         new MemoryCollection("home", "집"),
         new MemoryCollection("identity", "신원"));
 
-    /** 그룹 목록 끝에 늘 붙는 개인 지식 collection 이다. 그룹 설정 줄에 두지 않는다. */
+    /** 목록 끝에 늘 붙는 개인 지식 collection 이다. 설정 줄에 두지 않는다. */
     public static final MemoryCollection KNOWLEDGE = new MemoryCollection("knowledge", "개인 지식");
 
     /** 작업 지식 도구와 전용 화면이 다루는 개인 문서다. */
