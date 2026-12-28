@@ -66,7 +66,7 @@ Control Plane 은 기억 본문의 지문과 실행의 모델 값만 주고 커�
 
 지난 추천이 `analysis_id` 로 분석 줄을 읽으므로 고치지 않고 더한다.
 
-- `SCHEMA_STEPS` 에 단계 하나를 더한다. `position_analyses` 를 `UNIQUE` 없이 다시 만들어 줄을 모두 옮기고 `idx_position_analyses_position` 과 `UNIQUE` 를 대신할 색인을 둔다. `analyzed_model`, `analyzed_model_tier` 를 더하고 `valid_until` 은 값을 남긴 채 비울 수 있게 한다.
+- `SCHEMA_STEPS` 끝에 단계를 하나 더한다. 원티드 상세를 다시 부른 횟수 칸이 4단계이므로, 분석 표를 옮기는 단계는 5단계다. `position_analyses` 를 `UNIQUE` 없이 다시 만들어 줄을 모두 옮기고 `idx_position_analyses_position` 과 `UNIQUE` 를 대신할 색인을 둔다. `analyzed_model`, `analyzed_model_tier` 를 더하고 `valid_until` 은 값을 남긴 채 비울 수 있게 한다.
 - `position_analysis_runs` 에 결과 틀을 만든 모델과 단계를, `position_recommendation_runs` 에 이전 기준 목록의 JSON 과 저장 권유를 냈는지를 더한다.
 - `applyAnalysisResults` 는 지금 기준의 분석이 없으면 넣는다. 있으면 이번 단계가 더 높을 때만 넣고, 아니면 `reused` 로 끝낸다.
 - 높고 낮음은 실행 기록의 `ModelTier` 순서다. 실행기가 순서 목록을 갖고 `test/repo` 테스트가 enum 과 맞춘다. 한쪽 단계를 모르거나 같은 단계에서 모델만 바뀌면 높다고 보지 않는다.
@@ -79,10 +79,12 @@ Control Plane 은 기억 본문의 지문과 실행의 모델 값만 주고 커�
 
 1. `prepare`, `commit-company-tiers`, `commit-analyses` 에 `--run-model "$FOS_RUN_MODEL"` 을 더한다.
 2. `fos-ctx` 는 지금도 `terminal` 호출마다 `tool-guard` 에 묻는다. `EventToolGuard.decide` 가 푼 실행의 `modelTier` 와 읽기 쉬운 모델 이름을 허용 답의 새 칸으로 준다. 이름은 `ModelProviderDeclaration.modelLabel` 로 만들고, 만들지 못하면 저장된 이름이다.
-3. 명령에 `FOS_RUN_MODEL` 이 있으면 `fos-ctx` 가 `modify` 로 앞에 `export FOS_RUN_MODEL=<단계>:<이름>` 줄을 붙인다. 값은 셸 따옴표로 감싸고, 모르면 빈 값을 넣는다. 이 변수에 값을 대입한 명령은 막는다.
-4. 실행기는 인자가 환경 변수와 다르거나 인자가 없으면 거절한다. 둘 다 비었으면 이어 가고 "기록 없음" 으로 저장한다.
+3. 명령에 정확히 `--run-model "$FOS_RUN_MODEL"` 이 있으면 `fos-ctx` 가 그 자리를 `--run-model "<단계>:<이름>"` 으로 바꾼다. 줄을 더하지 않고 환경 변수로 남기지 않는다. 값은 영문, 숫자, 한글, 빈칸, 점, 콜론, 밑줄, 빼기, 빗금만 남기고 큰따옴표로 감싼다. 단계가 없으면 `""` 를 넣는다. `--run-model` 과 빈칸 하나가 없는 자리는 그대로 두고, 그 값은 비어 분석기가 모름으로 기록한다.
+4. 실행기는 그 인자만 본다. 비었거나 바꾸지 않은 값이면 이어 가고 "기록 없음" 으로 저장한다.
 
-작업 기록은 붙이기 전의 명령을 남긴다. 맡긴 실행은 자기 실행 줄의 모델을, Hermes 안의 자식은 물려받은 부모의 모델을 쓴다. 도는 동안 실행 줄에는 요청한 모델이 있고, 대체 모델을 두지 않으므로 그것이 실제 모델이다. 단계 없이 profile 의 기본 모델로 돈 실행은 칸이 비어 "기록 없음" 이다.
+heredoc 이나 문자열 안에 이 인자 전체를 그대로 적으면 그것도 바뀐다. 이 값은 다시 분석할지와 표시에만 쓰므로 그 한계를 받아들인다. 권한이나 비용에는 쓰지 않는다.
+
+작업 기록은 바꾸기 전의 명령을 남긴다. 맡긴 실행은 자기 실행 줄의 모델을, Hermes 안의 자식은 물려받은 부모의 모델을 쓴다. 도는 동안 실행 줄에는 요청한 모델이 있고, 대체 모델을 두지 않으므로 그것이 실제 모델이다. 단계 없이 profile 의 기본 모델로 돈 실행은 칸이 비어 "기록 없음" 이다.
 
 **도중에 바뀔 때.** 결과 틀을 쓰는 명령은 매번 그 모델을 실행 줄에 적는다. `commit-analyses` 는 반영하기 전에 멱등 영수증 밖의 별도 트랜잭션에서 모델을 견준다. 다르면 새 모델을 적고 틀을 비운 뒤, 남은 공고를 다시 판단하라고 알리고 끝낸다. 같으면 반영하고, 반영 트랜잭션이 실행 줄의 모델을 분석에 옮긴다. 이미 반영한 공고는 앞 모델 그대로이고, 끝난 실행은 견주지 않고 앞 결과를 돌려준다.
 
@@ -101,7 +103,7 @@ Control Plane 은 기억 본문의 지문과 실행의 모델 값만 주고 커�
 
 스키마 단계는 옛 줄이 든 파일로 줄 수와 지난 추천의 줄이 그대로인지 본다. 실제 모델 확인은 PR 2 를 머지한 뒤 평가용 계정으로 한다. `위험:보안` 라벨이 붙으면 머지 전에 한다.
 
-- PR 2 시작 전 실측: Hermes v1.0.8 에서 `terminal` 의 `modify` 가 실행에 닿는지, 작업 과정 화면에 붙인 줄이 보이는지.
+- PR 2 시작 전 실측: Hermes v1.0.8 에서 `terminal` 의 `modify` 가 `--run-model` 인자를 바꾸는지.
 - PR 3 시작 전 실측: 시험용 계정에서 `spreadsheets` 권한만으로 파일이 만들어지는지.
 
 확인할 예외:
@@ -141,7 +143,7 @@ Control Plane 은 기억 본문의 지문과 실행의 모델 값만 주고 커�
 | DECISION3 | 대신하는 방법 | 새 줄을 더하고 가장 늦은 줄을 쓴다 | 작성자 | 줄을 고치면 지난 추천의 내용이 바뀐다 |
 | DECISION4 | 모델의 높이 | 실행의 `ModelTier` | 작성자 | 이름으로는 순서를 알 수 없다 |
 | DECISION5 | 유효 기간 | 설정을 없앤다 | 작성자 | 다른 뜻으로 남기면 저장된 값이 잘못 읽힌다 |
-| DECISION6 | 모델을 넘기는 길 | 도구 판정의 답과 셸 변수 | 작성자 | 이미 도는 왕복이다. 새 MCP 도구는 모델이 옮겨 적는 단계를 더한다 |
+| DECISION6 | 모델을 넘기는 길 | 도구 판정의 답으로 `--run-model` 인자를 바꿈 | 작성자 | 이미 도는 왕복이다. 새 MCP 도구는 모델이 옮겨 적는 단계를 더한다 |
 | DECISION7 | 저장한 선호가 없는 사용자 | 추천은 하고 저장을 한 번만 권한다 | 사용자 2026-12-27 | 귀찮지 않게 한다 |
 
 구현 PR 은 [ADR-146](../../../../connectors/career/docs/adr/ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)의 기준 버전과 유효 기간, [커리어 문서 종류](../../memory/career-doc-types/design.md), 내부 계약 `connector-policy.yaml`, `fos-ctx` README, 스킬과 `failures.md` 를 함께 고친다.

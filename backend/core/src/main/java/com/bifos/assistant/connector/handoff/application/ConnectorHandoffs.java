@@ -60,12 +60,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 플러그인이 사람에게 화면을 넘긴 호출을 판정 줄에 적고, 알림과 대화의 카드를 내고, 같은 플러그인의 다음 호출이 끝나면 닫는다. 연결 넘기기는 같은
@@ -126,6 +129,7 @@ public class ConnectorHandoffs {
     private final LoginReopens reopens;
     private final CardBrowserKeys browserKeys;
     private final DelegatedSubtaskRepository subtasks;
+    private final PlatformTransactionManager transactionManager;
 
 
     /**
@@ -504,6 +508,8 @@ public class ConnectorHandoffs {
     /**
      * 서버가 스스로 닫은 카드를 다시 열고 알린다. 사람이 화면을 떠났을 수 있어, 카드를 띄울 때 이미 알렸어도 한 건을 더 낸다.
      *
+     * <p>알림은 다시 연 것을 커밋한 뒤 따로 저장한다. 알림 저장이 실패해도 카드는 열린 채 남는다.
+     *
      * @param outcome 닫을 때 적은 까닭
      * @return 되돌렸으면 참
      */
@@ -512,9 +518,23 @@ public class ConnectorHandoffs {
         if (!giveBack(action, outcome)) {
             return false;
         }
-        // 받은 줄은 닫힌 때의 값일 수 있어 다시 연 줄을 읽어 알린다
-        handoffs.findByPublicId(action.publicId()).ifPresent(card -> openings.renotify(card, notice(card)));
+        runAfterCommit(() -> notifyReopened(action.publicId()));
         return true;
+    }
+
+
+    /** 다시 연 카드를 새 트랜잭션에서 알린다. 저장하지 못하면 로그만 남긴다. */
+    private void notifyReopened(UUID card) {
+        var fresh = new TransactionTemplate(transactionManager);
+        // 커밋한 뒤의 콜백에서 끝난 트랜잭션에 참여하면 알림이 저장되지 않는다
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            // 받은 줄은 닫힌 때의 값이라 다시 읽는다. 줄을 잠가 알림을 저장하기 전에 다른 요청이 닫지 못하게 한다
+            fresh.executeWithoutResult(status -> actionRows.findByPublicIdForUpdate(card)
+                .ifPresent(row -> openings.renotify(row, notice(row))));
+        } catch (RuntimeException ex) {
+            log.warn("다시 연 넘기기를 알리지 못했다 actionId={} kind={}", card, ex.getClass().getSimpleName());
+        }
     }
 
 

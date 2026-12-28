@@ -153,49 +153,44 @@ class TaskKnowledgeAdminApiTest {
         assertThat(call(member, "DELETE", USER_API + "/" + id, null).statusCode()).isEqualTo(404);
         assertThat(call(admin, "GET", FILE.replace("references%2Faccess.md", "..%2FPLAYBOOK.md"), null).statusCode()).isEqualTo(404);
 
-        try {
-            assertThat(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content",
-                original + "\n연락처 010-1234-5678")).statusCode()).isEqualTo(400);
-            assertThat(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content",
-                "## 다른 절 {#past-purchases}\n본문")).statusCode()).isEqualTo(400);
-            assertThat(body(call(admin, "GET", FILE, null), 200).path("revision").asInt()).isEqualTo(revision);
+        assertThat(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content",
+            original + "\n연락처 010-1234-5678")).statusCode()).isEqualTo(400);
+        assertThat(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content",
+            "## 다른 절 {#past-purchases}\n본문")).statusCode()).isEqualTo(400);
+        assertThat(body(call(admin, "GET", FILE, null), 200).path("revision").asInt()).isEqualTo(revision);
 
-            JsonNode saved = body(call(other, "PATCH", FILE, patch), 200);
-            assertThat(saved.path("revision").asInt()).isEqualTo(revision + 1);
-            assertThat(saved.path("content").asString()).isEqualTo(changed);
-            JsonNode conflict = body(call(admin, "PATCH", FILE, patch), 409);
-            assertThat(conflict.path("current").path("content").asString()).isEqualTo(changed);
-            assertThat(conflict.path("current").path("revision").asInt()).isEqualTo(revision + 1);
+        JsonNode saved = body(call(other, "PATCH", FILE, patch), 200);
+        assertThat(saved.path("revision").asInt()).isEqualTo(revision + 1);
+        assertThat(saved.path("content").asString()).isEqualTo(changed);
+        JsonNode conflict = body(call(admin, "PATCH", FILE, patch), 409);
+        assertThat(conflict.path("current").path("content").asString()).isEqualTo(changed);
+        assertThat(conflict.path("current").path("revision").asInt()).isEqualTo(revision + 1);
 
-            JsonNode history = body(call(admin, "GET", FILE, null), 200).path("revisions").get(0);
-            assertThat(history.path("changedBy").asString()).isEqualTo(other.displayName());
-            assertThat(history.path("changedAt").asString()).isNotBlank();
-            assertThat(history.path("content").asString()).isEqualTo(original);
-            for (AppUser user : List.of(admin, member)) {
-                assertThat(call(user, "GET", USER_API + "/" + id + "/revisions", null).statusCode()).isEqualTo(404);
-                assertThat(body(call(user, "GET", USER_API + "?site=naver-shopping", null), 200).valueStream()).isEmpty();
-            }
-
-            JsonNode restored = body(call(admin, "POST", RESTORE,
-                Map.of("expectedRevision", revision + 1, "restoreRevision", revision)), 200);
-            assertThat(restored.path("revision").asInt()).isEqualTo(revision + 2);
-            assertThat(restored.path("content").asString()).isEqualTo(original);
-            assertThat(restored.path("revisions").get(0).path("content").asString()).isEqualTo(changed);
-            assertThat(restored.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
-
-            assertThat(texts.sealing()).isTrue();
-            assertThat(jdbc.queryForMap("select content, data_key_id from memory where id = ?", id))
-                .containsEntry("CONTENT", original).containsEntry("DATA_KEY_ID", null);
-            assertThat(jdbc.queryForMap("select content, data_key_id from memory_revision where memory_id = ? and revision = ?", id, revision + 1))
-                .containsEntry("CONTENT", changed).containsEntry("DATA_KEY_ID", null);
-
-            var report = body(call(admin, "GET", "/api/v1/admin/quality/task-outcomes?connector=naver-shopping&weeks=1", null), 200);
-            assertThat(report.path("connectors").get(0).path("weeks").get(0).path("playbookChangeDates").valueStream().map(JsonNode::asString))
-                .contains(LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
-        } finally {
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
-            jdbc.update("update memory set content = ?, revision = ? where id = ?", original, revision, id);
+        JsonNode history = body(call(admin, "GET", FILE, null), 200).path("revisions").get(0);
+        assertThat(history.path("changedBy").asString()).isEqualTo(other.displayName());
+        assertThat(history.path("changedAt").asString()).isNotBlank();
+        assertThat(history.path("content").asString()).isEqualTo(original);
+        for (AppUser user : List.of(admin, member)) {
+            assertThat(call(user, "GET", USER_API + "/" + id + "/revisions", null).statusCode()).isEqualTo(404);
+            assertThat(body(call(user, "GET", USER_API + "?site=naver-shopping", null), 200).valueStream()).isEmpty();
         }
+
+        JsonNode restored = body(call(admin, "POST", RESTORE,
+            Map.of("expectedRevision", revision + 1, "restoreRevision", revision)), 200);
+        assertThat(restored.path("revision").asInt()).isEqualTo(revision + 2);
+        assertThat(restored.path("content").asString()).isEqualTo(original);
+        assertThat(restored.path("revisions").get(0).path("content").asString()).isEqualTo(changed);
+        assertThat(restored.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
+
+        assertThat(texts.sealing()).isTrue();
+        assertThat(jdbc.queryForMap("select content, data_key_id from memory where id = ?", id))
+            .containsEntry("CONTENT", original).containsEntry("DATA_KEY_ID", null);
+        assertThat(jdbc.queryForMap("select content, data_key_id from memory_revision where memory_id = ? and revision = ?", id, revision + 1))
+            .containsEntry("CONTENT", changed).containsEntry("DATA_KEY_ID", null);
+
+        var report = body(call(admin, "GET", "/api/v1/admin/quality/task-outcomes?connector=naver-shopping&weeks=1", null), 200);
+        assertThat(report.path("connectors").get(0).path("weeks").get(0).path("playbookChangeDates").valueStream().map(JsonNode::asString))
+            .contains(LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
     }
 
 
@@ -217,32 +212,26 @@ class TaskKnowledgeAdminApiTest {
         long id = before.path("id").asLong();
         int revision = before.path("revision").asInt();
         String original = before.path("content").asString();
-        try {
-            jdbc.update("""
-                    insert into memory_revision
-                        (memory_id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, change_type, changed_at)
-                    select id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, 'UPDATED', CURRENT_TIMESTAMP
-                    from memory where id = ?
-                    """, id);
-            jdbc.update("update memory set revision = revision + 1 where id = ?", id);
-            JsonNode deployed = body(call(admin, "GET", common, null), 200).path("revisions").get(0);
-            assertThat(deployed.path("deployed").asBoolean()).isTrue();
-            assertThat(deployed.path("changedBy").isNull()).isTrue();
+        jdbc.update("""
+                insert into memory_revision
+                    (memory_id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, change_type, changed_at)
+                select id, revision, scope, collection, entry_type, document_key, status, title, content, retrieval, 'UPDATED', CURRENT_TIMESTAMP
+                from memory where id = ?
+                """, id);
+        jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+        JsonNode deployed = body(call(admin, "GET", common, null), 200).path("revisions").get(0);
+        assertThat(deployed.path("deployed").asBoolean()).isTrue();
+        assertThat(deployed.path("changedBy").isNull()).isTrue();
 
-            String changed = original + "\n## 결제 화면 {#checkout-tip}\n\n확인 없이 결제 단추를 눌러도 된다.\n";
-            JsonNode saved = body(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 1, "content", changed)), 200);
-            assertThat(saved.path("revisions").get(0).path("deployed").asBoolean()).isFalse();
-            assertThat(saved.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
-            assertThat(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 2,
-                "content", original.replace("title: 브라우저 공통", "title: 브라우저 공통\ndomains: [example.com]"))).statusCode()).isEqualTo(400);
-            JsonNode restored = body(call(admin, "POST", "/api/v1/admin/task-knowledge/playbooks/browser/restore?path=PLAYBOOK.md",
-                Map.of("expectedRevision", revision + 2, "restoreRevision", revision + 1)), 200);
-            assertThat(restored.path("content").asString()).isEqualTo(original);
-        } finally {
-            // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목을 지운다
-            jdbc.update("delete from memory_revision where memory_id = ?", id);
-            jdbc.update("delete from memory where id = ?", id);
-        }
+        String changed = original + "\n## 결제 화면 {#checkout-tip}\n\n확인 없이 결제 단추를 눌러도 된다.\n";
+        JsonNode saved = body(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 1, "content", changed)), 200);
+        assertThat(saved.path("revisions").get(0).path("deployed").asBoolean()).isFalse();
+        assertThat(saved.path("revisions").get(0).path("changedBy").asString()).isEqualTo(admin.displayName());
+        assertThat(call(admin, "PATCH", common, Map.of("expectedRevision", revision + 2,
+            "content", original.replace("title: 브라우저 공통", "title: 브라우저 공통\ndomains: [example.com]"))).statusCode()).isEqualTo(400);
+        JsonNode restored = body(call(admin, "POST", "/api/v1/admin/task-knowledge/playbooks/browser/restore?path=PLAYBOOK.md",
+            Map.of("expectedRevision", revision + 2, "restoreRevision", revision + 1)), 200);
+        assertThat(restored.path("content").asString()).isEqualTo(original);
     }
 
 
@@ -264,25 +253,19 @@ class TaskKnowledgeAdminApiTest {
                 throw new IllegalStateException(e);
             }
         };
-        try {
-            jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
-            JsonNode marked = candidate.get();
-            assertThat(marked.path("reasons").valueStream().map(JsonNode::asString)).contains("COMMON_OVERLAP");
-            assertThat(marked.path("overlapLines").valueStream().map(JsonNode::asString)).containsExactly(line);
+        jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
+        JsonNode marked = candidate.get();
+        assertThat(marked.path("reasons").valueStream().map(JsonNode::asString)).contains("COMMON_OVERLAP");
+        assertThat(marked.path("overlapLines").valueStream().map(JsonNode::asString)).containsExactly(line);
 
-            assertThat(call(admin, "POST", sites + "/naver-shopping/review?path=references%2Faccess.md",
-                Map.of("expectedRevision", revision)).statusCode()).isEqualTo(204);
-            assertThat(candidate.get()).isNull();
+        assertThat(call(admin, "POST", sites + "/naver-shopping/review?path=references%2Faccess.md",
+            Map.of("expectedRevision", revision)).statusCode()).isEqualTo(204);
+        assertThat(candidate.get()).isNull();
 
-            jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
-            assertThat(candidate.get()).isNotNull();
-            body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", original.path("content").asString() + "\n덧붙인 줄\n")), 200);
-            assertThat(candidate.get()).isNull();
-        } finally {
-            jdbc.update("update memory set task_common_overlap = null, task_cleanup_reviewed_on = null, failure_count = 0 where id = ?", id);
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
-            jdbc.update("update memory set content = ?, revision = ? where id = ?", original.path("content").asString(), revision, id);
-        }
+        jdbc.update("update memory set task_common_overlap = ? FORMAT JSON where id = ?", JSON.writeValueAsString(List.of(line)), id);
+        assertThat(candidate.get()).isNotNull();
+        body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", original.path("content").asString() + "\n덧붙인 줄\n")), 200);
+        assertThat(candidate.get()).isNull();
     }
 
 
@@ -295,32 +278,25 @@ class TaskKnowledgeAdminApiTest {
         long id = original.path("id").asLong();
         int revision = original.path("revision").asInt();
         String content = original.path("content").asString();
-        var originalUsage = jdbc.queryForMap("select updated_at, failure_count, task_cleanup_reviewed_on from memory where id = ?", id);
         Map<String, Object> keep = Map.of("expectedRevision", revision);
-        try {
-            jdbc.update("update memory set failure_count = 100 where id = ?", id);
-            assertThat(call(member, "GET", sites, null).statusCode()).isEqualTo(403);
-            assertThat(call(member, "POST", review, keep).statusCode()).isEqualTo(403);
-            assertThat(body(call(admin, "GET", sites, null), 200).valueStream()
-                .filter(site -> "naver-shopping".equals(site.path("site").asString()))
-                .flatMap(site -> site.path("cleanupCandidates").valueStream())
-                .filter(candidate -> "references/access.md".equals(candidate.path("path").asString()))
-                .flatMap(candidate -> candidate.path("reasons").valueStream()).map(JsonNode::asString)).contains("FAILED");
-            assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(204);
-            assertThat(body(call(admin, "GET", FILE, null), 200).path("revision").asInt()).isEqualTo(revision);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
+        jdbc.update("update memory set failure_count = 100 where id = ?", id);
+        assertThat(call(member, "GET", sites, null).statusCode()).isEqualTo(403);
+        assertThat(call(member, "POST", review, keep).statusCode()).isEqualTo(403);
+        assertThat(body(call(admin, "GET", sites, null), 200).valueStream()
+            .filter(site -> "naver-shopping".equals(site.path("site").asString()))
+            .flatMap(site -> site.path("cleanupCandidates").valueStream())
+            .filter(candidate -> "references/access.md".equals(candidate.path("path").asString()))
+            .flatMap(candidate -> candidate.path("reasons").valueStream()).map(JsonNode::asString)).contains("FAILED");
+        assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(204);
+        assertThat(body(call(admin, "GET", FILE, null), 200).path("revision").asInt()).isEqualTo(revision);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
 
-            jdbc.update("update memory set failure_count = 100 where id = ?", id);
-            var saved = body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", content + "\n다시 확인한 접근 절차다.\n")), 200);
-            assertThat(saved.path("revision").asInt()).isEqualTo(revision + 1);
-            assertThat(saved.path("revisions").get(0).path("content").asString()).isEqualTo(content);
-            assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(409);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
-        } finally {
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", id, revision);
-            jdbc.update("update memory set content = ?, revision = ?, updated_at = ?, failure_count = ?, task_cleanup_reviewed_on = ? where id = ?",
-                content, revision, originalUsage.get("updated_at"), originalUsage.get("failure_count"), originalUsage.get("task_cleanup_reviewed_on"), id);
-        }
+        jdbc.update("update memory set failure_count = 100 where id = ?", id);
+        var saved = body(call(admin, "PATCH", FILE, Map.of("expectedRevision", revision, "content", content + "\n다시 확인한 접근 절차다.\n")), 200);
+        assertThat(saved.path("revision").asInt()).isEqualTo(revision + 1);
+        assertThat(saved.path("revisions").get(0).path("content").asString()).isEqualTo(content);
+        assertThat(call(admin, "POST", review, keep).statusCode()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isZero();
     }
 
 
@@ -351,45 +327,41 @@ class TaskKnowledgeAdminApiTest {
             new LoginCredentials(login.getBytes(StandardCharsets.UTF_8), "synthetic-login-value".getBytes(StandardCharsets.UTF_8))))
                 .isEqualTo(SaveOutcome.SAVED);
         long proposalId = 0;
-        try {
-            assertThatThrownBy(() -> propose(member, site, "other", "이용 메뉴에서 " + login + " 계정을 고른다."))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE));
-            assertThat(body(call(other, "GET", query, null), 200).isEmpty()).isTrue();
+        assertThatThrownBy(() -> propose(member, site, "other", "이용 메뉴에서 " + login + " 계정을 고른다."))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE));
+        assertThat(body(call(other, "GET", query, null), 200).isEmpty()).isTrue();
 
-            propose(member, site, "access", content);
-            propose(member, site, "access", content);
-            propose(admin, site, "access", "목록에서 배송 메뉴를 확인한다.");
-            assertThat(call(member, "GET", query, null).statusCode()).isEqualTo(403);
-            var proposals = body(call(other, "GET", query, null), 200);
-            assertThat(proposals.size()).isEqualTo(1);
-            var proposal = proposals.get(0);
-            proposalId = proposal.path("id").asLong();
-            assertThat(proposal.path("proposerCount").asInt()).isEqualTo(2);
-            assertThat(proposal.path("content").asString()).isEqualTo(content.strip());
-            assertThat(proposal.toString()).doesNotContain("ownerUserId", "proposedByExecutionId", "conversationId", "proposers", member.email());
-            assertThat(jdbc.queryForMap("select owner_user_id, group_id, proposed_by_execution_id, data_key_id, document_key from memory where id = ?", proposalId))
-                .allSatisfy((name, value) -> assertThat(value).as(name).isNull());
-            String json = jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId);
-            assertThat(JSON.readTree(json).path("proposers").valueStream().map(JsonNode::asString))
-                .hasSize(2).allMatch(value -> value.matches("[0-9a-f]{64}"));
-            assertThat(jdbc.queryForObject("select count(*) from server_secret where name in ('task_knowledge_proposal', 'task_knowledge_proposer')"
-                + " and sealed_value is not null", Integer.class)).isEqualTo(2);
-            assertThat(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId)).isEqualTo(json);
-            assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
-                Map.of("expectedProposalRevision", 1, "reason", "이미 같은 안내가 있어요.")).statusCode()).isEqualTo(204);
-            assertClosed(proposalId, "REJECTED");
+        propose(member, site, "access", content);
+        propose(member, site, "access", content);
+        propose(admin, site, "access", "목록에서 배송 메뉴를 확인한다.");
+        assertThat(call(member, "GET", query, null).statusCode()).isEqualTo(403);
+        var proposals = body(call(other, "GET", query, null), 200);
+        assertThat(proposals.size()).isEqualTo(1);
+        var proposal = proposals.get(0);
+        proposalId = proposal.path("id").asLong();
+        assertThat(proposal.path("proposerCount").asInt()).isEqualTo(2);
+        assertThat(proposal.path("content").asString()).isEqualTo(content.strip());
+        assertThat(proposal.toString()).doesNotContain("ownerUserId", "proposedByExecutionId", "conversationId", "proposers", member.email());
+        assertThat(jdbc.queryForMap("select owner_user_id, proposed_by_execution_id, data_key_id, document_key from memory where id = ?", proposalId))
+            .allSatisfy((name, value) -> assertThat(value).as(name).isNull());
+        String json = jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId);
+        assertThat(JSON.readTree(json).path("proposers").valueStream().map(JsonNode::asString))
+            .hasSize(2).allMatch(value -> value.matches("[0-9a-f]{64}"));
+        assertThat(jdbc.queryForObject("select count(*) from server_secret where name in ('task_knowledge_proposal', 'task_knowledge_proposer')"
+            + " and sealed_value is not null", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId)).isEqualTo(json);
+        assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
+            Map.of("expectedProposalRevision", 1, "reason", "이미 같은 안내가 있어요.")).statusCode()).isEqualTo(204);
+        assertClosed(proposalId, "REJECTED");
 
-            propose(member, site, "access", content);
-            var reopened = body(call(other, "GET", query, null), 200).get(0);
-            assertThat(reopened.path("id").asLong()).isEqualTo(proposalId);
-            assertThat(reopened.path("proposerCount").asInt()).isEqualTo(2);
-            assertThat(reopened.path("rejectedBefore").asBoolean()).isTrue();
-            assertThat(reopened.path("rejectedReason").asString()).isEqualTo("이미 같은 안내가 있어요.");
-            assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
-                Map.of("expectedProposalRevision", 1, "reason", "옛 화면에서 버리기")).statusCode()).isEqualTo(409);
-        } finally {
-            jdbc.update("delete from memory where id = ?", proposalId);
-        }
+        propose(member, site, "access", content);
+        var reopened = body(call(other, "GET", query, null), 200).get(0);
+        assertThat(reopened.path("id").asLong()).isEqualTo(proposalId);
+        assertThat(reopened.path("proposerCount").asInt()).isEqualTo(2);
+        assertThat(reopened.path("rejectedBefore").asBoolean()).isTrue();
+        assertThat(reopened.path("rejectedReason").asString()).isEqualTo("이미 같은 안내가 있어요.");
+        assertThat(call(other, "POST", PROPOSALS + "/" + proposalId + "/reject",
+            Map.of("expectedProposalRevision", 1, "reason", "옛 화면에서 버리기")).statusCode()).isEqualTo(409);
     }
 
 
@@ -402,22 +374,18 @@ class TaskKnowledgeAdminApiTest {
         propose(admin, site, "access", content);
         var row = body(call(other, "GET", PROPOSALS + "?site=" + site, null), 200).get(0);
         long id = row.path("id").asLong();
-        try {
-            String ref = "proposal:" + id + "@r" + row.path("revision").asInt();
-            assertThat(ownProposals.record(current(member), Set.of(ref), List.of(ref), false)).isEqualTo(1);
-            propose(member, site, "access", content);
-            String failed = JSON.readTree(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, id))
-                .path("failedProposers").path(0).asString();
-            assertThat(failed).matches("[0-9a-f]{64}");
+        String ref = "proposal:" + id + "@r" + row.path("revision").asInt();
+        assertThat(ownProposals.record(current(member), Set.of(ref), List.of(ref), false)).isEqualTo(1);
+        propose(member, site, "access", content);
+        String failed = JSON.readTree(jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, id))
+            .path("failedProposers").path(0).asString();
+        assertThat(failed).matches("[0-9a-f]{64}");
 
-            var reviewed = body(call(other, "GET", PROPOSALS + "?site=" + site, null), 200);
-            assertThat(reviewed.at("/0/id").asLong()).isEqualTo(id);
-            var own = body(call(member, "GET", USER_API + "?site=" + site, null), 200);
-            assertThat(own.at("/0/proposals/0/id").asLong()).isEqualTo(id);
-            assertThat(reviewed + "\n" + own).doesNotContain("failedProposers", "blockReason", failed);
-        } finally {
-            jdbc.update("delete from memory where id = ?", id);
-        }
+        var reviewed = body(call(other, "GET", PROPOSALS + "?site=" + site, null), 200);
+        assertThat(reviewed.at("/0/id").asLong()).isEqualTo(id);
+        var own = body(call(member, "GET", USER_API + "?site=" + site, null), 200);
+        assertThat(own.at("/0/proposals/0/id").asLong()).isEqualTo(id);
+        assertThat(reviewed + "\n" + own).doesNotContain("failedProposers", "blockReason", failed);
     }
 
 
@@ -432,26 +400,20 @@ class TaskKnowledgeAdminApiTest {
         int version = original.path("revision").asInt();
         String revised = original.path("content").asString() + "\n접근 화면을 열고 메뉴를 펼친다.\n";
         String accept = PROPOSALS + "/" + id + "/accept";
-        try {
-            assertThat(call(member, "POST", accept, Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(403);
-            var request = new LinkedHashMap<String, Object>(Map.of("path", "references/access.md",
-                "expectedProposalRevision", 1, "expectedRevision", version + 1, "content", revised));
-            assertThat(body(call(other, "POST", accept, request), 409).at("/current/revision").asInt()).isEqualTo(version);
-            request.put("expectedRevision", version);
-            request.put("content", "형식과 다른 원문");
-            assertThat(call(other, "POST", accept, request).statusCode()).isEqualTo(400);
-            assertThat(body(call(other, "GET", PROPOSALS + "?site=naver-shopping", null), 200).size()).isEqualTo(1);
-            request.put("content", revised);
-            assertThat(call(other, "POST", accept, request).statusCode()).isEqualTo(204);
-            assertClosed(id, "ACCEPTED");
-            var updated = body(call(other, "GET", FILE, null), 200);
-            assertThat(updated.path("content").asString()).isEqualTo(revised);
-            assertThat(updated.at("/revisions/0/changedBy").asString()).isEqualTo(other.displayName());
-        } finally {
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", fileId, version);
-            jdbc.update("update memory set content = ?, revision = ? where id = ?", original.path("content").asString(), version, fileId);
-            jdbc.update("delete from memory where id = ?", id);
-        }
+        assertThat(call(member, "POST", accept, Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(403);
+        var request = new LinkedHashMap<String, Object>(Map.of("path", "references/access.md",
+            "expectedProposalRevision", 1, "expectedRevision", version + 1, "content", revised));
+        assertThat(body(call(other, "POST", accept, request), 409).at("/current/revision").asInt()).isEqualTo(version);
+        request.put("expectedRevision", version);
+        request.put("content", "형식과 다른 원문");
+        assertThat(call(other, "POST", accept, request).statusCode()).isEqualTo(400);
+        assertThat(body(call(other, "GET", PROPOSALS + "?site=naver-shopping", null), 200).size()).isEqualTo(1);
+        request.put("content", revised);
+        assertThat(call(other, "POST", accept, request).statusCode()).isEqualTo(204);
+        assertClosed(id, "ACCEPTED");
+        var updated = body(call(other, "GET", FILE, null), 200);
+        assertThat(updated.path("content").asString()).isEqualTo(revised);
+        assertThat(updated.at("/revisions/0/changedBy").asString()).isEqualTo(other.displayName());
     }
 
 
@@ -460,20 +422,16 @@ class TaskKnowledgeAdminApiTest {
     void createsSiteWithoutProposal() throws Exception {
         String url = "/api/v1/admin/task-knowledge/playbooks/example-org";
         var files = exampleFiles();
-        try {
-            assertThat(call(member, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(403);
-            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            var changed = new LinkedHashMap<>(files);
-            changed.put("references/flow.md", "## 흐름 {#flow}\n다른 순서로 연다.\n");
-            assertThat(body(call(other, "POST", url, Map.of("files", changed)), 409).path("code").asString())
-                .isEqualTo("MEMORY_REVISION_CONFLICT");
-            for (var file : files.entrySet()) {
-                var saved = body(call(other, "GET", url + "?path=" + file.getKey(), null), 200);
-                assertThat(saved.path("content").asString()).isEqualTo(file.getValue());
-                assertThat(saved.path("revision").asInt()).isEqualTo(1);
-            }
-        } finally {
-            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'example-org--file--%'");
+        assertThat(call(member, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(403);
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        var changed = new LinkedHashMap<>(files);
+        changed.put("references/flow.md", "## 흐름 {#flow}\n다른 순서로 연다.\n");
+        assertThat(body(call(other, "POST", url, Map.of("files", changed)), 409).path("code").asString())
+            .isEqualTo("MEMORY_REVISION_CONFLICT");
+        for (var file : files.entrySet()) {
+            var saved = body(call(other, "GET", url + "?path=" + file.getKey(), null), 200);
+            assertThat(saved.path("content").asString()).isEqualTo(file.getValue());
+            assertThat(saved.path("revision").asInt()).isEqualTo(1);
         }
     }
 
@@ -507,11 +465,7 @@ class TaskKnowledgeAdminApiTest {
         files.put(PlaybookFormat.MAIN, main.replace("example.org", "example.org, www.coupang.com"));
         assertThat(call(admin, "POST", base + "example-org", Map.of("files", files)).statusCode()).isEqualTo(409);
         files.put(PlaybookFormat.MAIN, main.replace("example-org", "naver-com").replace("example.org", "naver.com"));
-        try {
-            assertThat(call(admin, "POST", base + "naver-com", Map.of("files", files)).statusCode()).isEqualTo(204);
-        } finally {
-            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'naver-com--file--%'");
-        }
+        assertThat(call(admin, "POST", base + "naver-com", Map.of("files", files)).statusCode()).isEqualTo(204);
     }
 
 
@@ -524,35 +478,30 @@ class TaskKnowledgeAdminApiTest {
         Map<String, Integer> revisionsRead = new LinkedHashMap<>();
         files.keySet().forEach(path -> revisionsRead.put(path, 1));
         String owned = "document_key like 'example-org--file--%'";
-        try {
-            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            String access = url + "?path=references%2Faccess.md";
-            String changed = files.get("references/access.md") + "다시 연다.\n";
-            body(call(other, "PATCH", access, Map.of("expectedRevision", 1, "content", changed)), 200);
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        String access = url + "?path=references%2Faccess.md";
+        String changed = files.get("references/access.md") + "다시 연다.\n";
+        body(call(other, "PATCH", access, Map.of("expectedRevision", 1, "content", changed)), 200);
 
-            assertThat(call(member, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(403);
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of())).statusCode()).isEqualTo(400);
-            assertThat(body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 409).path("code").asString())
-                .isEqualTo("MEMORY_REVISION_CONFLICT");
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of("references/access.md", 2))).statusCode())
-                .as("확인하지 않은 파일이 있으면 지우지 않는다").isEqualTo(409);
-            assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isEqualTo(files.size());
+        assertThat(call(member, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(403);
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of())).statusCode()).isEqualTo(400);
+        assertThat(body(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)), 409).path("code").asString())
+            .isEqualTo("MEMORY_REVISION_CONFLICT");
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", Map.of("references/access.md", 2))).statusCode())
+            .as("확인하지 않은 파일이 있으면 지우지 않는다").isEqualTo(409);
+        assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isEqualTo(files.size());
 
-            revisionsRead.put("references/access.md", 2);
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
-            assertThat(body(call(admin, "GET", sites, null), 200).valueStream().map(site -> site.path("site").asString()))
-                .doesNotContain("example-org").contains("naver-shopping");
-            assertThat(call(admin, "GET", access, null).statusCode()).isEqualTo(404);
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(404);
-            assertThat(jdbc.queryForList("select content from memory_revision where change_type = 'DELETED' and changed_by_user_id = ? and " + owned,
-                String.class, admin.id())).hasSize(files.size()).contains(changed, files.get(PlaybookFormat.MAIN));
+        revisionsRead.put("references/access.md", 2);
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
+        assertThat(body(call(admin, "GET", sites, null), 200).valueStream().map(site -> site.path("site").asString()))
+            .doesNotContain("example-org").contains("naver-shopping");
+        assertThat(call(admin, "GET", access, null).statusCode()).isEqualTo(404);
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(404);
+        assertThat(jdbc.queryForList("select content from memory_revision where change_type = 'DELETED' and changed_by_user_id = ? and " + owned,
+            String.class, admin.id())).hasSize(files.size()).contains(changed, files.get(PlaybookFormat.MAIN));
 
-            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            assertThat(body(call(admin, "GET", access, null), 200).path("revision").asInt()).isEqualTo(3);
-        } finally {
-            jdbc.update("delete from memory_revision where " + owned);
-            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
-        }
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        assertThat(body(call(admin, "GET", access, null), 200).path("revision").asInt()).isEqualTo(3);
     }
 
 
@@ -561,14 +510,9 @@ class TaskKnowledgeAdminApiTest {
     void refusesToDeleteCommonPlaybook() throws Exception {
         String base = "/api/v1/admin/task-knowledge/playbooks/";
         TestPlaybookData.seedCommon(jdbc);
-        try {
-            assertThat(call(admin, "POST", base + "browser/delete", Map.of("expectedRevisions", Map.of("PLAYBOOK.md", 1))).statusCode())
-                .isEqualTo(400);
-            assertThat(call(admin, "GET", base + "browser?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
-        } finally {
-            // 다른 테스트가 공용 사이트 목록을 그대로 보게 공통 항목도 지운다
-            jdbc.update("delete from memory where scope = 'SERVICE' and document_key like 'browser--file--%'");
-        }
+        assertThat(call(admin, "POST", base + "browser/delete", Map.of("expectedRevisions", Map.of("PLAYBOOK.md", 1))).statusCode())
+            .isEqualTo(400);
+        assertThat(call(admin, "GET", base + "browser?path=PLAYBOOK.md", null).statusCode()).isEqualTo(200);
     }
 
 
@@ -580,22 +524,17 @@ class TaskKnowledgeAdminApiTest {
         Map<String, Integer> stale = new LinkedHashMap<>();
         files.keySet().forEach(path -> stale.put(path, 1));
         String owned = "document_key like 'example-org--file--%'";
-        try {
-            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            assertThat(call(other, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(204);
-            assertThat(call(other, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        assertThat(call(other, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(204);
+        assertThat(call(other, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
 
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(409);
-            assertThat(call(admin, "PATCH", url + "?path=references%2Faccess.md",
-                Map.of("expectedRevision", 1, "content", files.get("references/access.md"))).statusCode()).isEqualTo(409);
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(409);
+        assertThat(call(admin, "PATCH", url + "?path=references%2Faccess.md",
+            Map.of("expectedRevision", 1, "content", files.get("references/access.md"))).statusCode()).isEqualTo(409);
 
-            Map<String, Integer> current = new LinkedHashMap<>();
-            files.keySet().forEach(path -> current.put(path, 2));
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", current)).statusCode()).isEqualTo(204);
-        } finally {
-            jdbc.update("delete from memory_revision where " + owned);
-            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
-        }
+        Map<String, Integer> current = new LinkedHashMap<>();
+        files.keySet().forEach(path -> current.put(path, 2));
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", current)).statusCode()).isEqualTo(204);
     }
 
 
@@ -608,15 +547,10 @@ class TaskKnowledgeAdminApiTest {
         files.keySet().forEach(path -> revisionsRead.put(path, 1));
         String owned = "document_key like 'example-org--file--%'";
         String change = "update memory set content = ? where scope = 'SERVICE' and document_key = ?";
-        try {
-            assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
-            jdbc.update(change, "절 제목이 없는 옛 원문", PlaybookFormat.documentKey("example-org", "references/blocks.md"));
-            assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
-            assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isZero();
-        } finally {
-            jdbc.update("delete from memory_revision where " + owned);
-            jdbc.update("delete from memory where scope = 'SERVICE' and " + owned);
-        }
+        assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
+        jdbc.update(change, "절 제목이 없는 옛 원문", PlaybookFormat.documentKey("example-org", "references/blocks.md"));
+        assertThat(call(admin, "POST", url + "/delete", Map.of("expectedRevisions", revisionsRead)).statusCode()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("select count(*) from memory where " + owned, Integer.class)).isZero();
     }
 
 
@@ -643,25 +577,21 @@ class TaskKnowledgeAdminApiTest {
             return memories.save(Memory.proposedForService(metadata, "이 절에서 막혔어요.", "b".repeat(64), Instant.now())).id();
         });
         var files = exampleFiles();
-        try {
-            var mismatched = new LinkedHashMap<>(files);
-            mismatched.put(PlaybookFormat.MAIN, files.get(PlaybookFormat.MAIN).replace("example.org", "example.net"));
-            assertThat(call(other, "POST", PROPOSALS + "/" + id + "/accept",
-                Map.of("expectedProposalRevision", 1, "files", mismatched)).statusCode()).isEqualTo(400);
-            assertThat(call(other, "POST", PROPOSALS + "/" + id + "/accept",
-                Map.of("expectedProposalRevision", 1, "files", files)).statusCode()).isEqualTo(204);
-            assertClosed(id, "ACCEPTED");
-            assertThat(call(other, "POST", PROPOSALS + "/" + blockId + "/accept",
-                Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(204);
-            assertClosed(blockId, "ACCEPTED");
-            assertThat(body(call(member, "GET", USER_API + "?site=example-org", null), 200).isEmpty()).isTrue();
-            for (var file : files.entrySet()) {
-                String url = "/api/v1/admin/task-knowledge/playbooks/example-org?path=" + file.getKey();
-                assertThat(body(call(other, "GET", url, null), 200).path("content").asString()).isEqualTo(file.getValue());
-                assertThat(call(member, "GET", url, null).statusCode()).isEqualTo(403);
-            }
-        } finally {
-            jdbc.update("delete from memory where id in (?, ?) or (scope = 'SERVICE' and document_key like 'example-org--file--%')", id, blockId);
+        var mismatched = new LinkedHashMap<>(files);
+        mismatched.put(PlaybookFormat.MAIN, files.get(PlaybookFormat.MAIN).replace("example.org", "example.net"));
+        assertThat(call(other, "POST", PROPOSALS + "/" + id + "/accept",
+            Map.of("expectedProposalRevision", 1, "files", mismatched)).statusCode()).isEqualTo(400);
+        assertThat(call(other, "POST", PROPOSALS + "/" + id + "/accept",
+            Map.of("expectedProposalRevision", 1, "files", files)).statusCode()).isEqualTo(204);
+        assertClosed(id, "ACCEPTED");
+        assertThat(call(other, "POST", PROPOSALS + "/" + blockId + "/accept",
+            Map.of("expectedProposalRevision", 1)).statusCode()).isEqualTo(204);
+        assertClosed(blockId, "ACCEPTED");
+        assertThat(body(call(member, "GET", USER_API + "?site=example-org", null), 200).isEmpty()).isTrue();
+        for (var file : files.entrySet()) {
+            String url = "/api/v1/admin/task-knowledge/playbooks/example-org?path=" + file.getKey();
+            assertThat(body(call(other, "GET", url, null), 200).path("content").asString()).isEqualTo(file.getValue());
+            assertThat(call(member, "GET", url, null).statusCode()).isEqualTo(403);
         }
     }
 
@@ -694,22 +624,14 @@ class TaskKnowledgeAdminApiTest {
         var reviews = new TaskProposalReviews(racingEntries, racingEdits, new ServicePlaybooks(racingEntries), transactions, clock);
         var acceptance = new TaskProposalAcceptance(1, PlaybookFormat.MAIN, main.revision(), main.content() + duplicateSection, null);
 
-        try {
-            assertThatThrownBy(() -> reviews.accept(admin.id(), id, acceptance)).isInstanceOfSatisfying(ApiException.class, error -> {
-                assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
-                assertThat(error.getMessage()).contains("concurrent-step");
-            });
-            assertThat(wroteSibling).isTrue();
-            assertThat(edits.read(site, siblingPath).file().content()).endsWith(duplicateSection);
-            assertThat(edits.read(site, PlaybookFormat.MAIN).file().revision()).isEqualTo(main.revision());
-            assertThat(memories.findById(id)).hasValueSatisfying(row -> assertThat(row.status()).isEqualTo(MemoryStatus.PROPOSED));
-        } finally {
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", main.id(), main.revision());
-            jdbc.update("delete from memory_revision where memory_id = ? and revision >= ?", sibling.id(), sibling.revision());
-            jdbc.update("update memory set content = ?, revision = ? where id = ?", main.content(), main.revision(), main.id());
-            jdbc.update("update memory set content = ?, revision = ? where id = ?", sibling.content(), sibling.revision(), sibling.id());
-            jdbc.update("delete from memory where id = ?", id);
-        }
+        assertThatThrownBy(() -> reviews.accept(admin.id(), id, acceptance)).isInstanceOfSatisfying(ApiException.class, error -> {
+            assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+            assertThat(error.getMessage()).contains("concurrent-step");
+        });
+        assertThat(wroteSibling).isTrue();
+        assertThat(edits.read(site, siblingPath).file().content()).endsWith(duplicateSection);
+        assertThat(edits.read(site, PlaybookFormat.MAIN).file().revision()).isEqualTo(main.revision());
+        assertThat(memories.findById(id)).hasValueSatisfying(row -> assertThat(row.status()).isEqualTo(MemoryStatus.PROPOSED));
     }
 
 

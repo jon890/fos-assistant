@@ -10,10 +10,9 @@ import java.util.List;
  */
 public record PurgePreview(Long personId, List<Item> items) {
 
-    /** 정리 때 하는 일이다. DELETE 는 지우고 TRANSFER 는 그룹의 관리자에게 넘긴다. */
+    /** 정리 때 하는 일이다. */
     public enum Action {
-        DELETE,
-        TRANSFER
+        DELETE
     }
 
     public record Item(String table, Action action, long rows) {

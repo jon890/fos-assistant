@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -49,7 +51,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,6 +58,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 카드의 「다 했어요」 뒤를 서버가 이어 가는지 실제 DB 로 본다. 화면은 글을 보내지 않는다. 규칙은 {@code docs/features/chat/mobile-default-chat/design.md} 의
@@ -112,6 +116,12 @@ class CardDoneByServerTest {
     @Autowired
     TurnCancellation turns;
 
+    @Autowired
+    NotificationService notifications;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
     private AppUser owner;
     private Agent agent;
     private Conversation conversation;
@@ -120,9 +130,8 @@ class CardDoneByServerTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), Instant.now().minus(Duration.ofHours(2))));
         asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
     }
@@ -316,6 +325,40 @@ class CardDoneByServerTest {
     }
 
 
+    @Test
+    @DisplayName("다시 연 카드의 알림 저장이 실패해도 카드는 열린 채 남는다")
+    void cardStaysOpenWhenReopenNoticeFails() {
+        UUID id = card("LOGIN");
+        ConnectorAction card = actions.findByPublicId(id).orElseThrow();
+        assertThat(handoffs.close(card, false, HandoffOutcome.DONE)).isTrue();
+        // 트랜잭션 프록시를 거치면 stub 을 거는 호출이 MANDATORY 에 걸려 그 안의 spy 에 건다
+        NotificationService spy = AopTestUtils.getUltimateTargetObject(notifications);
+        doThrow(new IllegalStateException("notification not saved")).when(spy)
+            .notify(eq(owner.id()), any(), anyString(), any(), any(), eq(id));
+
+        assertThat(handoffs.giveBackAndNotify(card, HandoffOutcome.DONE)).isTrue();
+
+        assertThat(outcomeOf(id)).isNull();
+        assertThat(jdbc.queryForObject("SELECT handoff_closed_at FROM connector_action WHERE public_id = ?", Timestamp.class, bytes(id))).isNull();
+        assertThat(notices()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("부르는 쪽의 트랜잭션 안에서 카드를 다시 열면 그 트랜잭션이 커밋한 뒤에 알림 한 건을 낸다")
+    void notifiesAfterCallerCommits() {
+        ConnectorAction card = actions.findByPublicId(card("LOGIN")).orElseThrow();
+        assertThat(handoffs.close(card, false, HandoffOutcome.DONE)).isTrue();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(handoffs.giveBackAndNotify(card, HandoffOutcome.DONE)).isTrue();
+            assertThat(notices()).as("커밋 전").isZero();
+        });
+
+        assertThat(notices()).isEqualTo(1);
+    }
+
+
     private Integer notices() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ?", Integer.class, owner.id());
     }
@@ -373,16 +416,5 @@ class CardDoneByServerTest {
 
     private static byte[] bytes(UUID id) {
         return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 }

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.ToolsetCatalogService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -41,9 +40,8 @@ class ToolsetCatalogTest {
             "http://runtime.test/p/count-tools",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             1L);
-        agent.changeAccess(false, AgentVisibility.PRIVATE, 1L);
+        agent.changeEnabled(false);
         when(visibility.hiddenFor(1L)).thenReturn(Set.of("spotify", "discord"));
         when(toolsets.readCatalog())
             .thenReturn(List.of(
@@ -78,7 +76,6 @@ class ToolsetCatalogTest {
             "http://runtime.test/p/count-failure",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             null);
         when(agents.findByDeletedAtIsNullOrderByCodeAsc())
             .thenReturn(List.of(agent));

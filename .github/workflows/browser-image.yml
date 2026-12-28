@@ -4,7 +4,8 @@ name: Browser image
 # 프로세스 수 한도(--pids-limit)와 렌더러 상한(--renderer-limit)은 browser/entrypoint/chromium.ts 의 RENDERER_PROCESS_LIMIT 주석이 근거로 적은 값이다.
 # 이미지는 게시하지 않는다. 운영 이미지는 운영 저장소가 우리 환경의 값을 빌드 인자로 넣어 만든다.
 # 빌드 인자와 망은 운영 값과 겹치지 않는 합성 값이다. 망은 시험용 대역(198.18.0.0/15)을 쓴다.
-# 브라우저 이미지를 바꾼 PR 에서 돌고, 배포판 Chromium 이 바뀌어 깨지는 것을 잡으려고 매주 한 번 main 에서 돈다.
+# 이미지 없이 Chromium 을 자식 프로세스로 띄우는 둘째 구현이 BrowserHost 계약을 지키는지도 본다.
+# 브라우저 이미지나 BrowserHost 의 계약과 구현을 바꾼 PR 에서 돌고, 배포판 Chromium 이 바뀌어 깨지는 것을 잡으려고 매주 한 번 main 에서 돈다.
 # 필수 검사가 아니다. main 의 정기 실행이 실패하면 "브라우저 이미지 실패" 라벨 이슈를 남긴다. 판단은 browser/docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
 on:
   pull_request:
@@ -13,6 +14,12 @@ on:
       # 이미지에 들어가지 않는 문서만 바뀌면 돌지 않는다. 순서가 뜻을 바꾸므로 위 줄 뒤에 둔다
       - '!browser/**/*.md'
       - 'backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java'
+      - 'backend/core/src/main/java/com/bifos/assistant/browser/domain/**'
+      - 'backend/core/src/main/java/com/bifos/assistant/browser/docker/**'
+      - 'backend/core/src/main/java/com/bifos/assistant/browser/service/**'
+      - 'backend/app/src/test/java/com/bifos/assistant/browser/application/*BrowserHost*'
+      - 'backend/app/src/test/java/com/bifos/assistant/browser/application/BrowserProcesses.java'
+      - 'backend/app/src/test/java/com/bifos/assistant/browser/application/OrphanGuard*'
       - '.github/workflows/browser-image.yml'
   schedule:
     # 한국 시간 월요일 05:41.
@@ -49,7 +56,7 @@ jobs:
             --env TEST_CHROMIUM=/usr/bin/chromium \
             --mount "type=bind,src=$GITHUB_WORKSPACE/browser/tests,dst=/usr/local/lib/browser-service/probe/tests,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/browser/service,dst=/usr/local/lib/browser-service/probe/service,readonly" \
-            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/act/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/login/login.test.ts /usr/local/lib/browser-service/probe/tests/act/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/act/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/act/expander.test.ts /usr/local/lib/browser-service/probe/tests/act/covered.test.ts /usr/local/lib/browser-service/probe/tests/act/usage-history.test.ts /usr/local/lib/browser-service/probe/tests/page/text-pages.test.ts /usr/local/lib/browser-service/probe/tests/page/reading.test.ts /usr/local/lib/browser-service/probe/tests/page/pressable.test.ts /usr/local/lib/browser-service/probe/tests/page/frames.test.ts /usr/local/lib/browser-service/probe/tests/page/photo.test.ts /usr/local/lib/browser-service/probe/tests/act/leave-dialog.test.ts /usr/local/lib/browser-service/probe/tests/page/frame-load.test.ts /usr/local/lib/browser-service/probe/tests/support/live-browser.test.ts /usr/local/lib/browser-service/probe/tests/act/late-redirect.test.ts /usr/local/lib/browser-service/probe/tests/page/shadowed-names.test.ts /usr/local/lib/browser-service/probe/tests/page/typed-codes.test.ts /usr/local/lib/browser-service/probe/tests/payment/payment-preview.test.ts /usr/local/lib/browser-service/probe/tests/act/stacked-popup.test.ts /usr/local/lib/browser-service/probe/tests/act/files.test.ts /usr/local/lib/browser-service/probe/tests/act/opened-window.test.ts
+            browser-image-probe:ci --test /usr/local/lib/browser-service/probe/tests/act/acts.test.ts /usr/local/lib/browser-service/probe/tests/synthetic/synthetic-store.test.ts /usr/local/lib/browser-service/probe/tests/synthetic/synthetic-writes.test.ts /usr/local/lib/browser-service/probe/tests/login/login.test.ts /usr/local/lib/browser-service/probe/tests/act/dialogs.test.ts /usr/local/lib/browser-service/probe/tests/act/dialog-tabs.test.ts /usr/local/lib/browser-service/probe/tests/act/expander.test.ts /usr/local/lib/browser-service/probe/tests/act/covered.test.ts /usr/local/lib/browser-service/probe/tests/act/usage-history.test.ts /usr/local/lib/browser-service/probe/tests/page/text-pages.test.ts /usr/local/lib/browser-service/probe/tests/page/reading.test.ts /usr/local/lib/browser-service/probe/tests/page/pressable.test.ts /usr/local/lib/browser-service/probe/tests/page/frames.test.ts /usr/local/lib/browser-service/probe/tests/page/photo.test.ts /usr/local/lib/browser-service/probe/tests/act/leave-dialog.test.ts /usr/local/lib/browser-service/probe/tests/page/frame-load.test.ts /usr/local/lib/browser-service/probe/tests/support/live-browser.test.ts /usr/local/lib/browser-service/probe/tests/act/late-redirect.test.ts /usr/local/lib/browser-service/probe/tests/page/shadowed-names.test.ts /usr/local/lib/browser-service/probe/tests/page/typed-codes.test.ts /usr/local/lib/browser-service/probe/tests/payment/payment-preview.test.ts /usr/local/lib/browser-service/probe/tests/act/stacked-popup.test.ts /usr/local/lib/browser-service/probe/tests/act/files.test.ts /usr/local/lib/browser-service/probe/tests/act/opened-window.test.ts
       - name: 빌드 인자가 빠지거나 SOURCE_COMMIT 모양이 틀리면 빌드가 멈춘다
         run: |
           if docker build --build-arg BROWSER_UID=4321 --build-arg BROWSER_GID=4321 browser >/dev/null 2>&1; then
@@ -82,12 +89,53 @@ jobs:
             --subnet 198.18.100.0/24 --backend-address 198.18.100.2 --cdp-port 47311 --shm-mb 320 \
             --profile-dir /srv/probe-profile --pids-limit 512 --renderer-limit 8
 
+  # 운영 이미지가 아니라 playwright-core 가 정한 판의 Chromium 을 쓴다. 까닭은 docs/features/browser/browser-runtime/design.md 의 「둘째 구현」 이 갖는다.
+  second-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Gradle 캐시를 ci.yml 의 job 과 같은 이름으로 읽는다. 까닭은 ci.yml 의 같은 값 위에 있다.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: ci-gradle
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      # Gradle 의 test 작업이 이 의존성을 요구한다
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .tool-versions
+      - run: bun install --cwd connectors/tossinvest --frozen-lockfile
+      - name: 브라우저 서비스 의존성과 Chromium
+        run: |
+          npm ci --prefix browser --omit=dev --ignore-scripts
+          node browser/node_modules/playwright-core/cli.js install chromium
+          chromium=$(node -p 'require("./browser/node_modules/playwright-core").chromium.executablePath()')
+          test -x "$chromium"
+          echo "TEST_CHROMIUM=$chromium" >> "$GITHUB_ENV"
+      - name: Docker 없이 띄운 브라우저로 BrowserHost 계약 확인
+        env:
+          # Chromium 이 없으면 건너뛰지 않고 실패한다
+          REQUIRE_TEST_CHROMIUM: "1"
+        run: ./backend/gradlew -p backend :app:test --tests '*ProcessBrowserHostContractTest' --tests '*OrphanGuardTest'
+
   # 정기 실행과 수동 실행이 main 에서 실패하면 라벨 붙은 이슈 하나에 모은다. 열린 이슈가 있으면 댓글만 단다.
   # 이슈는 공개된다. 실행 주소만 적는다.
   failure-issue:
-    needs: build-and-probe
+    needs: [build-and-probe, second-host]
     if: >-
-      always() && needs.build-and-probe.result == 'failure' &&
+      always() && contains(needs.*.result, 'failure') &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

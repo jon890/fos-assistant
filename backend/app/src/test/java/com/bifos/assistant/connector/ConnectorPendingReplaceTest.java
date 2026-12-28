@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -29,7 +28,6 @@ import com.bifos.assistant.feedback.application.port.FeedbackConversations;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -45,7 +43,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import java.util.ArrayList;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -60,7 +57,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -140,8 +136,6 @@ class ConnectorPendingReplaceTest {
     @Autowired
     ProactiveCheckRepository checks;
 
-    private final List<Long> createdChecks = new ArrayList<>();
-
     @Autowired
     JdbcTemplate jdbc;
 
@@ -161,7 +155,7 @@ class ConnectorPendingReplaceTest {
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DECLARING));
@@ -175,7 +169,6 @@ class ConnectorPendingReplaceTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         Instant connectedAt = Instant.parse("2026-10-01T00:00:00Z");
         ConnectorConnection pending = ConnectorConnection.pending(owner.id(), DEMO, connectedAt);
@@ -186,12 +179,6 @@ class ConnectorPendingReplaceTest {
         bindings.save(binding);
         conversation = conversations.save(Conversation.startedBy(owner.id(), "앞 카드 닫기", agent.id(), Instant.now()));
         root = startRun();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        deleteRows();
     }
 
 
@@ -308,20 +295,15 @@ class ConnectorPendingReplaceTest {
             .build());
         ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(run.id(), session);
-        createdChecks.add(checks.save(check).id());
+        checks.save(check);
         return session;
     }
 
 
-    /** 이 검사가 쓰는 표를 비운다. 컨텍스트를 함께 쓰는 다음 검사에 행을 남기지 않게 검사 뒤에도 부른다. */
-    private void deleteRows() {
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
-        jdbc.update("DELETE FROM decision_feedback_event");
-        jdbc.update("DELETE FROM connector_action");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         agents.deleteAll();
         tokens.deleteAll();
         users.deleteAll();

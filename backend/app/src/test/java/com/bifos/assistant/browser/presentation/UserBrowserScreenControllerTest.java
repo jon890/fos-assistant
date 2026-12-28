@@ -31,9 +31,10 @@ import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.ContainerView;
+import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -47,7 +48,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +58,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -83,9 +82,6 @@ class UserBrowserScreenControllerTest {
     @Autowired
     UserBrowserRepository repository;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private BrowserScreens screens;
     private UserBrowserService browsers;
@@ -95,7 +91,6 @@ class UserBrowserScreenControllerTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         signIn(OWNER);
         when(cards.find(OWNER.id(), CARD)).thenReturn(Optional.of(BrowserKeys.browser(OWNER.id())));
     }
@@ -106,7 +101,6 @@ class UserBrowserScreenControllerTest {
         if (screens != null) {
             screens.close();
         }
-        jdbc.update("DELETE FROM user_browser");
         SecurityContextHolder.clearContext();
     }
 
@@ -394,7 +388,7 @@ class UserBrowserScreenControllerTest {
 
     private MockMvc mvc(boolean enabled) {
         screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(), new BrowserAgentTabs(), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
-        BrowserRuntime runtime = runtime();
+        DockerProxyBrowserRuntime runtime = runtime();
         browsers = UserBrowserServiceTestFactory.create(
             repository,
             runtime,
@@ -418,8 +412,8 @@ class UserBrowserScreenControllerTest {
 
 
     /** 컨테이너를 늘 켜진 것으로 보는 대역 proxy 다. */
-    private static BrowserRuntime runtime() {
-        return new BrowserRuntime() {
+    private static DockerProxyBrowserRuntime runtime() {
+        return new DockerProxyBrowserRuntime(null, null) {
             @Override
             public BrowserRef create(String profileKey) {
                 return new BrowserRef("c1");
@@ -445,32 +439,20 @@ class UserBrowserScreenControllerTest {
 
 
             @Override
-            public boolean locate(BrowserRef browser) {
-                return true;
+            public Optional<ContainerView> look(BrowserRef browser) {
+                return Optional.of(new ContainerView(null, null, true));
             }
 
 
             @Override
-            public Optional<String> image(BrowserRef browser) {
-                return Optional.empty();
-            }
-
-
-            @Override
-            public OptionalInt exitCode(BrowserRef browser) {
-                return OptionalInt.empty();
-            }
-
-
-            @Override
-            public List<RuntimeContainer> list() {
+            public List<HostedBrowser> list() {
                 return List.of();
             }
         };
     }
 
 
-    private static BrowserProfileStore profiles() {
+    private static FileBrowserProfileStore profiles() {
         return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {

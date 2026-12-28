@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -26,7 +27,7 @@ class BrowserLoginHoldTest {
         BrowserLoginHold hold = new BrowserLoginHold();
         assertThat(hold.awaitReleased(OWNER, Duration.ZERO)).isTrue();
 
-        BrowserUsageHandle held = hold.hold(OWNER, BROWSER);
+        BrowserUsageHandle held = hold.hold(BrowserKeys.browser(OWNER), BROWSER);
         assertThat(hold.awaitReleased(OWNER, Duration.ofMillis(150))).as("상한까지 쥐고 있다").isFalse();
 
         Thread release = Thread.ofVirtual().start(() -> {
@@ -46,8 +47,8 @@ class BrowserLoginHoldTest {
     @DisplayName("겹쳐 잡은 잠금은 모두 놓아야 풀리고, 같은 핸들을 두 번 닫아도 한 번만 센다")
     void countsOverlappingHolds() {
         BrowserLoginHold hold = new BrowserLoginHold();
-        BrowserUsageHandle first = hold.hold(OWNER, BROWSER);
-        BrowserUsageHandle second = hold.hold(OWNER, BROWSER);
+        BrowserUsageHandle first = hold.hold(BrowserKeys.browser(OWNER), BROWSER);
+        BrowserUsageHandle second = hold.hold(BrowserKeys.browser(OWNER), BROWSER);
 
         first.close();
         first.close();
@@ -65,7 +66,7 @@ class BrowserLoginHoldTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             for (int i = 0; i < 2_000; i++) {
-                BrowserUsageHandle old = hold.hold(OWNER, BROWSER);
+                BrowserUsageHandle old = hold.hold(BrowserKeys.browser(OWNER), BROWSER);
                 CyclicBarrier start = new CyclicBarrier(2);
                 Future<?> release = pool.submit(() -> {
                     start.await();
@@ -74,7 +75,7 @@ class BrowserLoginHoldTest {
                 });
                 Future<BrowserUsageHandle> acquire = pool.submit(() -> {
                     start.await();
-                    return hold.hold(OWNER, BROWSER);
+                    return hold.hold(BrowserKeys.browser(OWNER), BROWSER);
                 });
                 release.get(5, TimeUnit.SECONDS);
                 BrowserUsageHandle fresh = acquire.get(5, TimeUnit.SECONDS);
@@ -86,5 +87,24 @@ class BrowserLoginHoldTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+
+    @Test
+    @DisplayName("한 사람의 브라우저가 하나인 동안은 한 일이 로그인을 넣으면 같은 사람의 다른 일도 기다리고, 다른 사람의 일은 기다리지 않는다")
+    void worksOfOneUserShareTheHold() {
+        BrowserLoginHold hold = new BrowserLoginHold();
+
+        BrowserUsageHandle held = hold.hold(BrowserKeys.browser(OWNER, "turn:1"), BROWSER);
+        BrowserUsageHandle guard = hold.guard(BrowserKeys.browser(OWNER, "turn:1"), "LOGIN");
+
+        assertThat(hold.held(BrowserKeys.browser(OWNER, "subtask:2"))).isTrue();
+        assertThat(hold.guarded(BrowserKeys.browser(OWNER, "subtask:2"))).containsExactly("LOGIN");
+        assertThat(hold.held(BrowserKeys.browser(OWNER + 1, "turn:1"))).isFalse();
+
+        guard.close();
+        held.close();
+        assertThat(hold.held(BrowserKeys.browser(OWNER, "subtask:2"))).isFalse();
+        assertThat(hold.guarded(BrowserKeys.browser(OWNER, "subtask:2"))).isEmpty();
     }
 }

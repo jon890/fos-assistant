@@ -26,7 +26,7 @@
 | 무엇 | 소유 | 바뀌는 것 |
 | --- | --- | --- |
 | 색, 둥글기, 그림자 값 | 색과 그림자는 살구 팩 `web/src/themes/packs/apricot.ts`(2026-12-24 에 옮김), 둥글기는 `web/src/app/globals.css`(rule-56) | 값과 그림자 토큰 하나 |
-| 선택 카드의 형식 | Control Plane `AskFormat`(안내)과 `web/src/lib/ask.ts`(파서). ADR-026 대로 두 곳이 같은 형식을 말한다 | 선택지 속성 둘 |
+| 선택 카드의 형식 | Control Plane 의 지시문 `ask-format`(안내. 붙이는 코드는 `AskFormat`)과 `web/src/lib/ask.ts`(파서). ADR-026 대로 두 곳이 같은 형식을 말한다 | 선택지 속성 둘 |
 | 결과 블록의 형식 | Control Plane `InstructionCatalog.RESULT_BLOCK`(안내의 선언. 글은 DB)와 `web/src/lib/result-block.ts`(파서, 새 파일) | 새 블록 |
 | 모양 판정 | 웹의 순수 함수(`askLayout`, `quickAnswer`, `resultLayout`, `approveLabel`) | 새 함수. 에이전트는 모양을 고르지 않는다(스펙 DECISION2, DECISION4) |
 | 승인 줄과 그 요약 | Control Plane 승인 줄 응답(ADR-050). 바뀌지 않는다 | 화면이 이미 받는 칸으로 단추 글을 고른다 |

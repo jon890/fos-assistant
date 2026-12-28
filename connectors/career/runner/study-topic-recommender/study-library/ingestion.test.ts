@@ -101,6 +101,51 @@ afterEach(() => {
 });
 
 describe("study-library ingestion", () => {
+  test("계약에 맞지 않는 항목이 있어도 나머지를 저장하고 뺀 건수와 필드 이름을 알린다", async () => {
+    useCareerWorkspaceEnv();
+    try {
+      const client = new StudyLibraryClient();
+      await client.putSource(feedSource.key, {
+        title: feedSource.title,
+        category: feedSource.category,
+        url: null,
+        feedUrl: feedSource.feedUrl!,
+        adapter: "feed",
+        enabled: true,
+        expectedVersion: 0,
+      });
+      const xml = `<rss><channel>
+        <item><link>https://example.com/untitled</link></item>
+        <item><title>${"가".repeat(501)}</title><link>https://example.com/long</link></item>
+        <item><title>먼 날짜</title><link>https://example.com/far</link><pubDate>Sat, 13 Sep 275760 00:00:00 GMT</pubDate></item>
+        <item><title>긴 날짜 글</title><link>https://example.com/date-text</link><pubDate>${"x".repeat(101)}</pubDate></item>
+      </channel></rss>`;
+
+      const result = await collectAndIngestStudyLibrary({
+        client,
+        sources: [feedSource],
+        mode: "recent",
+        maxItems: 10,
+        timeoutMs: 1000,
+        fetchImpl: async () => response(xml),
+      });
+
+      expect(result.statuses).toEqual([
+        {
+          sourceKey: feedSource.key,
+          status: "ingested",
+          acceptedCount: 3,
+          cursorUpdated: true,
+          reason: "계약에 맞지 않아 뺀 항목 1건 (필드: title)",
+        },
+      ]);
+      const cursor = await client.getSourceCursor(feedSource.key, "recent");
+      expect(cursor.cursor?.lastSeen).toHaveLength(3);
+    } finally {
+      restoreCareerWorkspaceEnv();
+    }
+  });
+
   test("피드가 리다이렉트 끝에 HTML을 반환하면 원인을 남기고 다른 소스는 계속 수집한다", async () => {
     const mock = new MockClient();
     const blogUrl = "https://www.langchain.com/blog";

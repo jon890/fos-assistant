@@ -17,7 +17,6 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -75,7 +74,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -197,25 +195,21 @@ class BriefingBrowserToolsTest {
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
-    private AllowedPerson dadAccess;
-    private final List<AllowedPerson> otherAccess = new ArrayList<>();
     private String token;
     private String root;
     private Conversation conversation;
     private AgentExecution run;
-    private ProactiveCheck check;
 
 
     @BeforeEach
     void setUp() {
-        clean();
         clock.set(NOW);
         dad = users.save(AppUser.of("briefing-web-" + UUID.randomUUID() + "@example.com", "아빠", 4474L, UserRole.MEMBER));
-        dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), PROFILE));
+        people.save(AllowedPerson.of(dad.email(), dad.displayName(), PROFILE));
         token = tokens.issue(PROFILE, "briefing-browser").rawToken();
         Agent agent = agents.save(Agent.of(
             "briefing-browser-agent", "브리핑 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), NOW));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
@@ -227,23 +221,6 @@ class BriefingBrowserToolsTest {
         // 사용자가 에이전트의 브라우저 사용을 켰고 브라우저는 꺼져 있다
         browsers.create(dad.id());
         control.setUser(current(dad), true);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        try {
-            if (check != null) {
-                checks.delete(check);
-            }
-            clean();
-        } finally {
-            if (dadAccess != null) {
-                people.delete(dadAccess);
-            }
-            people.deleteAll(otherAccess);
-            otherAccess.clear();
-        }
     }
 
 
@@ -552,7 +529,7 @@ class BriefingBrowserToolsTest {
     private void briefing(CheckTrigger trigger) {
         ProactiveCheck started = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), trigger, true, NOW);
         started.attachRoot(run.id(), root);
-        check = checks.save(started);
+        checks.save(started);
     }
 
 
@@ -566,7 +543,7 @@ class BriefingBrowserToolsTest {
         for (int i = 0; i < 8; i++) {
             AppUser other = users.save(AppUser.of("briefing-web-other-" + UUID.randomUUID() + "@example.com", "가족", 4474L, UserRole.MEMBER));
             // 허용 목록에 없으면 1분마다 도는 브라우저 정리가 허용이 꺼진 사용자로 보고 끈다. 그러면 자리가 저절로 나 기다림을 보지 못한다
-            otherAccess.add(people.save(AllowedPerson.of(other.email(), other.displayName(), "briefing-other-" + UUID.randomUUID())));
+            people.save(AllowedPerson.of(other.email(), other.displayName(), "briefing-other-" + UUID.randomUUID()));
             browsers.create(other.id());
             try {
                 browsers.start(other.id());
@@ -617,25 +594,6 @@ class BriefingBrowserToolsTest {
             McpToolResultShape.assertCallToolResult(tool, body.path("result"));
         }
         return body;
-    }
-
-
-    private void clean() {
-        actions.deleteAll();
-        jdbc.update("DELETE FROM user_browser");
-        if (dad != null) {
-            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", dad.id());
-            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        }
-        if (dad != null) {
-            jdbc.update("DELETE FROM task WHERE owner_user_id = ?", dad.id());
-        }
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
     }
 
 

@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -45,7 +46,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -137,6 +137,8 @@ class AgentRunnerConnectorContextTest {
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), anyBoolean()))
+            .thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
@@ -252,6 +254,19 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
+    @DisplayName("브리핑이 맡긴 자식은 공용 playbook 의 사이트 목록을 받지 않고, 다른 살펴보기가 맡긴 자식은 받는다")
+    void leavesPlaybookListOutOfBriefingChild() {
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)), Optional.of(check(CheckTrigger.BRIEFING)));
+
+        runTreeChild();
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(true));
+        runTreeChild();
+
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(false));
+    }
+
+
+    @Test
     @DisplayName("아침 8시에 살펴보기가 맡긴 자식은 질문 없이 Memory 를 읽고 지시가 한국 날짜로 끝나며, 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
@@ -327,7 +342,7 @@ class AgentRunnerConnectorContextTest {
 
             runChildOf(10L, false);
 
-            verify(starts).start(any(), any(), eq(expected.getValue()), any(), any());
+            verify(starts).start(any(), any(), eq(expected.getValue()), isNull(), any(), any());
         }
     }
 
@@ -565,7 +580,7 @@ class AgentRunnerConnectorContextTest {
 
     /** 실행 시작이 잠금 안에서 다시 읽는 에이전트다. */
     private static final Agent LOCKED_AGENT = agent();
-    private final ModelExecutionStart starts = spy(new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null));
+    private final ModelExecutionStart starts = spy(new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null, TestSharedQuotaGate.withQuotaLeft()));
 
 
     private static Agent agent() {
@@ -576,8 +591,19 @@ class AgentRunnerConnectorContextTest {
             "http://agent-runtime.test/p/runner",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             1L);
+    }
+
+
+    private void runTreeChild() {
+        runner.run(user, Conversation.startedBy(user.id(), "대화", 2L, Instant.now()), agent(), RunInput.of("일"), 10L, 10L, RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null);
     }
 
 

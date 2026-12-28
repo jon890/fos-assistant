@@ -74,14 +74,14 @@ async function openCard(page: Page, kind: Kind) {
   expect(created.ok()).toBeTruthy();
   const { conversationId, executionId } = await created.json();
   const base = `**/api/chat/conversations/${conversationId}`;
-  const state = gate();
+  let state = gate();
   const answer = gate();
   const failure = gate();
   const older = gate();
   const closes: unknown[] = [];
   let current: object = api === null ? {} : KINDS[kind].state;
   let refusedSubmit = false;
-  let refusedClose = false;
+  let refusedClose: string | null = null;
   // 이어 가기를 미루는 동안이나 다시 연 뒤나 서버 목록에는 열린 카드로 있다
   await page.route(`${base}/handoffs`, (route: Route) =>
     route.fulfill({
@@ -101,10 +101,10 @@ async function openCard(page: Page, kind: Kind) {
   await page.route(`**/handoffs/${ID}/close`, async (route: Route) => {
     closes.push(route.request().postDataJSON());
     if (closes.length === 1) await answer.opened;
-    if (refusedClose)
+    if (refusedClose !== null)
       return route.fulfill({
         status: 409,
-        json: { code: "CONVERSATION_BUSY", message: "busy" },
+        json: { code: refusedClose, message: "refused" },
       });
     return route.fulfill({ json: { result: "RESUMED" } });
   });
@@ -153,12 +153,16 @@ async function openCard(page: Page, kind: Kind) {
     answer: answer.open,
     fail: failure.open,
     loadOlder: older.open,
-    openState: state.open,
+    openState: () => state.open(),
+    /** 다시 그린 카드가 상태를 읽지 못한 채 기다리게 한다. `openState` 가 푼다 */
+    holdState: () => {
+      state = gate();
+    },
     refuseSubmit: () => {
       refusedSubmit = true;
     },
-    refuseClose: () => {
-      refusedClose = true;
+    refuseClose: (code = "CONVERSATION_BUSY") => {
+      refusedClose = code;
     },
     setState: (next: object) => {
       current = next;
@@ -253,6 +257,7 @@ test("다시 열린 로그인 카드는 서버가 다른 단계를 알려도 다
 
 const SUBMIT_FAILED = "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.";
 const CLOSE_REFUSED = "답변이 끝나면 다시 눌러 주세요.";
+const STOP_FAILED = "업데이트 중이에요. 잠시 뒤 다시 해 주세요.";
 const APPROVAL = {
   ...KINDS.간편인증.state,
   step: "APPROVAL",
@@ -378,6 +383,21 @@ for (const kind of ["로그인", "간편인증", "연결"] as const)
         await expect.poll(() => closes.length).toBe(2);
       });
 
+    test(`${kind} 카드의 저절로 보낸 마침이 ${when} 그만두기도 실패하면 앞 까닭 대신 그만두지 못한 까닭을 보이고 다시 누를 수 있다`, async ({
+      page,
+    }) => {
+      const { card, again, closes, refuseClose } = await leaveOpen(page);
+      const stop = card.getByRole("button", { name: "그만할래요" });
+      refuseClose("SERVICE_UPDATING");
+      await stop.click();
+      await expect.poll(() => closes.length).toBe(2);
+      expect(closes[1]).toEqual({ outcome: "STOP" });
+      await expect(card).toContainText(STOP_FAILED);
+      await expect(card).not.toContainText(reason);
+      await expect(again).toBeVisible();
+      await expect(stop).toBeVisible();
+    });
+
     test(`${kind} 카드의 저절로 보낸 마침이 ${when} 새로 고치면 저절로 한 번만 더 보낸다`, async ({
       page,
     }) => {
@@ -394,3 +414,76 @@ for (const kind of ["로그인", "간편인증", "연결"] as const)
       expect(closes).toHaveLength(2);
     });
   }
+
+test("마침이 거절된 로그인 카드에 갔다 와서 상태를 읽기 전에 누른 그만두기가 실패하면, 앞 까닭 대신 그만두지 못한 까닭을 보인다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const opened = await openCard(page, "로그인");
+  const { card, again, closes } = opened;
+  opened.refuseClose();
+  await opened.press();
+  opened.answer();
+  await expect(card).toContainText(CLOSE_REFUSED);
+  opened.holdState();
+  await page.locator('a[href="/todo"]').first().click();
+  await expect(page).toHaveURL(/\/todo$/);
+  await page.goBack();
+  opened.refuseClose("SERVICE_UPDATING");
+  await card.getByRole("button", { name: "그만할래요" }).click();
+  await expect.poll(() => closes.length).toBe(2);
+  opened.openState();
+  await expect(again).toBeVisible();
+  await expect(card).toContainText(STOP_FAILED);
+  await expect(card).not.toContainText(CLOSE_REFUSED);
+});
+
+for (const kind of ["로그인", "간편인증", "연결"] as const)
+  test(`새로 연 ${kind} 카드의 상태를 읽기 전에 누른 그만두기가 실패하면, 끝난 카드여도 저절로 마치지 않고 그만두지 못한 까닭을 보인다`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { card, again, closes, answer, openState, refuseClose } =
+      await openCard(page, kind);
+    await page.goto(page.url().replace(/\?.*$/, ""));
+    refuseClose("SERVICE_UPDATING");
+    answer();
+    await card.getByRole("button", { name: "그만할래요" }).click();
+    await expect.poll(() => closes.length).toBe(1);
+    await expect(card).toContainText(STOP_FAILED);
+    openState();
+    if (kind === "연결")
+      await card.getByRole("button", { name: "연결하기" }).click();
+    await expect(again).toBeVisible();
+    await expect(card).toContainText(STOP_FAILED);
+    await page.clock.runFor(5_000);
+    expect(closes).toEqual([{ outcome: "STOP" }]);
+  });
+
+test("다시 넣어 달라는 로그인 카드는 앞서 실패한 그만두기를 지워, 값을 저장하면 저절로 한 번 마친다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const opened = await openCard(page, "로그인");
+  const { card, closes } = opened;
+  await page.goto(page.url().replace(/\?.*$/, ""));
+  opened.setState({ ...STATE, step: "DONE", notice: "reenter" });
+  opened.refuseClose("SERVICE_UPDATING");
+  opened.answer();
+  await card.getByRole("button", { name: "그만할래요" }).click();
+  await expect.poll(() => closes.length).toBe(1);
+  await expect(card).toContainText(STOP_FAILED);
+  opened.openState();
+  await card.getByRole("button", { name: "네이버 로그인하기" }).click();
+  await card.getByLabel("아이디").fill("user");
+  await card.getByLabel("비밀번호", { exact: true }).fill("not-a-secret");
+  opened.setState(LOGIN_DONE);
+  // 시계를 멈추지 않으면 끝난 상태를 읽고 1.5초 뒤 마침이 저절로 나가, 확인이 늦으면 마침이 거절된 뒤의 카드를 본다
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await card.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(card).toContainText("로그인했어요");
+  await expect(card).not.toContainText(STOP_FAILED);
+  await page.clock.runFor(5_000);
+  await expect.poll(() => closes.length).toBe(2);
+  expect(closes).toEqual([{ outcome: "STOP" }, { outcome: "DONE_AUTO" }]);
+});

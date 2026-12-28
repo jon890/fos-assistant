@@ -1,3 +1,8 @@
+import {
+  missingCareerEvidence,
+  readCareersList,
+  stripCareerHtml,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -17,6 +22,7 @@ import {
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 
 const TOSS_HOST = "https://toss.im";
+const TOSS_JOB_DETAIL_URL = `${TOSS_HOST}/career/job-detail?job_id=`;
 const TOSS_POSTS_API =
   "https://api-public.toss.im/api-public/v3/ipd-thor/api/v1/workspaces/13/posts";
 const TOSS_JOB_GROUPS_API =
@@ -25,8 +31,10 @@ const TOSS_FEED_URLS = [
   "https://toss.im/career/jobs",
   "https://toss.im/career",
 ];
-const TOSS_MAX_POST_PAGES = 5;
+// 2026-12-28(KST) 기사 API를 읽어 20쪽에서 다음 쪽이 없음을 확인했다.
+const TOSS_MAX_POST_PAGES = 40;
 const TOSS_MAX_ARTICLES = 25;
+// 2026-12-28(KST) 기사와 채용 페이지에서 찾은 64건 중 공식 목록과 겹치지 않은 공고는 47건이었다.
 const TOSS_MAX_JOB_DETAILS = 80;
 
 const TOSS_APPLY_EVIDENCE_KEYS = [
@@ -178,28 +186,32 @@ function extractJobDetailIds(text: string): string[] {
   return [...ids];
 }
 
-async function collectTossPostApiJobIds(
-  maxPages = TOSS_MAX_POST_PAGES,
-): Promise<{
-  articleCount: number;
-  ids: string[];
-}> {
+async function collectTossPostApiJobIds() {
   const ids = new Set<string>();
   let articleCount = 0;
-  for (let page = 1; page <= maxPages; page++) {
-    const res = await tossFetch(`${TOSS_POSTS_API}?page=${page}`);
-    if (!res.ok) break;
-    const data = JSON.parse(res.text) as {
-      success?: { results?: unknown[]; next?: string | null };
-    };
-    const results = data.success?.results ?? [];
-    articleCount += results.length;
-    for (const raw of results) {
-      for (const id of extractJobDetailIds(JSON.stringify(raw))) ids.add(id);
+  let listComplete = false;
+  let error: string | undefined;
+  for (let page = 1; page <= TOSS_MAX_POST_PAGES; page++) {
+    try {
+      const data = (await tossJson(`${TOSS_POSTS_API}?page=${page}`)) as {
+        success?: { results?: unknown[]; next?: string | null };
+      } | null;
+      const results = data?.success?.results;
+      if (!Array.isArray(results)) throw new Error("목록 응답의 꼴이 다르다");
+      articleCount += results.length;
+      for (const raw of results) {
+        for (const id of extractJobDetailIds(JSON.stringify(raw))) ids.add(id);
+      }
+      if (!data?.success?.next) {
+        listComplete = true;
+        break;
+      }
+    } catch (cause) {
+      error = `토스 기사 목록 ${page}쪽: ${cause}`;
+      break;
     }
-    if (!data.success?.next) break;
   }
-  return { articleCount, ids: [...ids] };
+  return { articleCount, ids, listComplete, error };
 }
 
 /** Career-article (non job-detail) links under /career, used only to find more CTAs. */
@@ -487,7 +499,6 @@ export function postingFromTossApiJob(
   const id = job.id ?? group.id;
   const title = norm(job.title ?? group.title);
   const content = tossJobDescription(job);
-  if (!id || !title || !content) return { reject: "api_no_content" };
   if (tossHiddenForList(job)) return { reject: "api_hidden" };
 
   const employment = tossEmployment(job);
@@ -500,16 +511,32 @@ export function postingFromTossApiJob(
     return { reject: "contract_intern_freelance" };
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
+  if (!id || !title) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "api_no_content",
+    };
+  }
   const sections = parseTossJDSections(content);
   if (
     targetRoleOnly &&
     !isTargetRoleTitle(title) &&
     !isTargetPostingRole(title, sections.mainTasks)
   ) {
-    return { reject: "not_target_title" };
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_title",
+    };
   }
-  if (targetRoleOnly && !isTargetRole(fullText))
-    return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText)) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_role",
+    };
+  }
 
   const due =
     job.application_deadline ||
@@ -521,7 +548,7 @@ export function postingFromTossApiJob(
       company,
       title,
       employmentType: employment || undefined,
-      url: `${TOSS_HOST}/career/job-detail?job_id=${id}`,
+      url: `${TOSS_JOB_DETAIL_URL}${id}`,
       identityHash: `toss-careers:${id}`,
       linkType: "direct_posting",
       postingStatus: "open",
@@ -551,7 +578,7 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
   const data = (await tossJson(TOSS_JOB_GROUPS_API)) as {
     success?: TossJobGroup[];
   };
-  const groups = data.success ?? [];
+  const { rows: groups } = readCareersList(data?.success);
   const postings: Posting[] = [];
   let totalJobs = 0;
 
@@ -570,6 +597,7 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
     }
   }
 
+  if (totalJobs === 0) throw new Error("목록에 공고가 없다");
   return { postings, totalJobs, rejected };
 }
 
@@ -593,24 +621,14 @@ function parseTossJobDetail(
 
   let content = deepCollectStringsAny(roots, TOSS_CONTENT_KEYS).join(" ");
   if (!content) {
-    // HTML fallback: strip scripts/styles/tags and keep the visible body text.
-    content = cleanDetail(
-      html
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " "),
-      4000,
-    );
+    content = cleanDetail(stripCareerHtml(html), 4000);
   }
-
-  if (!title || !content) return { reject: "no_content" };
 
   const applyEvidence =
     deepHasKeyAny(roots, TOSS_APPLY_EVIDENCE_KEYS) ||
     /지원\s*하기|apply\s*now|"applyType"|requisition|application-form|apply-button/i.test(
       html,
     );
-  if (!applyEvidence) return { reject: "no_apply_evidence" };
 
   const employment = deepFindStringAny(roots, TOSS_EMPLOYMENT_KEYS);
   const company =
@@ -621,6 +639,15 @@ function parseTossJobDetail(
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
 
+  if (!title || !applyEvidence) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : !title
+          ? "no_content"
+          : "no_apply_evidence",
+    };
+  }
   const sections = parseTossJDSections(content);
   const structuredTasks = deepFindStringAny(roots, [
     "responsibilities",
@@ -636,10 +663,19 @@ function parseTossJobDetail(
     !isTargetRoleTitle(title) &&
     !isTargetPostingRole(title, mainTasks)
   ) {
-    return { reject: "not_target_title" };
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_title",
+    };
   }
-  if (targetRoleOnly && !isTargetRole(fullText))
-    return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText)) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_role",
+    };
+  }
 
   const department = deepFindStringAny(roots, TOSS_DEPARTMENT_KEYS);
   const dueRaw = deepFindStringAny(roots, TOSS_DEADLINE_KEYS);
@@ -692,6 +728,7 @@ export const tossAdapter: SourceAdapter = {
     const out: Posting[] = [];
     let apiAccepted = 0;
     let apiTotalJobs = 0;
+    let listingError = "";
 
     // 0. Official listing API. This is the main Toss careers source; it exposes
     // grouped positions and sub-positions such as AI Engineer (Platform/Model/etc).
@@ -703,20 +740,18 @@ export const tossAdapter: SourceAdapter = {
       for (const [reason, count] of Object.entries(api.rejected)) {
         rejected[reason] = (rejected[reason] ?? 0) + count;
       }
-    } catch {
+    } catch (error) {
+      listingError = `토스 공식 공고 목록: ${error}`;
       reject("job_groups_api_http");
     }
 
     // 1. Discovery: the public article API exposes CTA job-detail URLs. The API
     // results themselves are still treated only as discovery articles.
-    try {
-      const api = await collectTossPostApiJobIds();
-      for (const id of api.ids) jobIds.add(id);
-      for (let i = 0; i < api.articleCount; i++)
-        articleUrls.add(`api-public-post:${i + 1}`);
-    } catch {
-      reject("post_api_http");
-    }
+    const postApi = await collectTossPostApiJobIds();
+    for (const id of postApi.ids) jobIds.add(id);
+    for (let i = 0; i < postApi.articleCount; i++)
+      articleUrls.add(`api-public-post:${i + 1}`);
+    if (postApi.error) reject("post_api_http");
 
     // 2. Discovery fallback: pull job-detail CTA ids + career-article links from the HTML feed.
     for (const feed of TOSS_FEED_URLS) {
@@ -747,9 +782,12 @@ export const tossAdapter: SourceAdapter = {
       }
     }
 
-    // 4. Fetch + validate each discovered job-detail page.
-    for (const id of [...jobIds].slice(0, TOSS_MAX_JOB_DETAILS)) {
-      const url = `${TOSS_HOST}/career/job-detail?job_id=${id}`;
+    // 공식 목록에서 공고로 만든 주소는 상세 조회 상한에 넣지 않는다.
+    const listedUrls = new Set(out.map((posting) => posting.url));
+    const detailUrls = [...jobIds]
+      .map((id) => `${TOSS_JOB_DETAIL_URL}${id}`)
+      .filter((url) => !listedUrls.has(url));
+    for (const url of detailUrls.slice(0, TOSS_MAX_JOB_DETAILS)) {
       let res: TossFetchResult;
       try {
         res = await tossFetch(url);
@@ -766,37 +804,50 @@ export const tossAdapter: SourceAdapter = {
       Object.entries(rejected)
         .map(([k, v]) => `${k}=${v}`)
         .join(", ") || "-";
-    const skippedCount = Object.values(rejected).reduce(
-      (sum, count) => sum + count,
-      0,
-    );
+    const unverifiedCount = rejected.detail_unverified ?? 0;
+    const failedCount =
+      (rejected.http ?? 0) +
+      (rejected.post_api_http ?? 0) +
+      (rejected.feed_http ?? 0) +
+      (rejected.job_groups_api_http ?? 0) +
+      unverifiedCount;
+    const skippedCount =
+      Object.values(rejected).reduce((sum, count) => sum + count, 0) -
+      unverifiedCount;
+    const errors = listingError ? [listingError] : [];
+    if (postApi.error) errors.push(postApi.error);
+    if (unverifiedCount > 0)
+      errors.push(
+        `토스: 읽을 본문이 없어 확인하지 못한 공고 ${unverifiedCount}건`,
+      );
     const message =
+      (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
-      `article_candidates=${articleUrls.size}, ` +
-      `job_detail_urls=${jobIds.size}, accepted=${out.length}, rejected={${rejectSummary}}`;
+      `article_candidates=${articleUrls.size}, article_api_complete=${postApi.listComplete}, html_article_candidates=${htmlArticleUrls.length}, ` +
+      `discovered_job_ids=${jobIds.size}, job_detail_urls=${detailUrls.length}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
     return {
       postings: out,
       diagnostics: {
         source: "toss-careers",
+        listComplete:
+          !listingError &&
+          postApi.listComplete &&
+          htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
+          detailUrls.length <= TOSS_MAX_JOB_DETAILS,
         status:
-          rejected.http ||
-          rejected.post_api_http ||
-          rejected.feed_http ||
-          rejected.job_groups_api_http
-            ? "partial"
-            : "ok",
+          listingError && out.length === 0
+            ? "failed"
+            : failedCount > 0
+              ? "partial"
+              : "ok",
         collectedCount: out.length,
         skippedCount,
-        failedCount:
-          (rejected.http ?? 0) +
-          (rejected.post_api_http ?? 0) +
-          (rejected.feed_http ?? 0) +
-          (rejected.job_groups_api_http ?? 0),
+        failedCount,
         discoveryModes: ["official-listing", "official-detail"],
         message,
       },
-      errors: [],
+      errors,
     };
   },
 };

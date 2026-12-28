@@ -10,6 +10,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileRejectedException;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.expect.domain.SyntheticWrite;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.StoredBody;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -37,6 +38,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -157,9 +159,15 @@ public class EvalBundles {
     /** {@code {store}} 를 펼친 뒤에 둘 이상의 글이 함께 쓰는 문항 id 다. 쉬는 글은 돌지 않으므로 세지 않는다. */
     public static Set<String> duplicateIds(List<DefinitionBody> bodies) {
         Set<String> seen = new HashSet<>();
-        return bodies.stream().map(DefinitionBody::node).filter(node -> !node.path("resting").asBoolean(false))
-            .flatMap(node -> expandStores(node).stream()).map(node -> node.path("id").asString("")).filter(id -> !seen.add(id))
+        return bodies.stream().filter(body -> !body.node().path("resting").asBoolean(false))
+            .flatMap(EvalBundles::questionIds).filter(id -> !seen.add(id))
             .collect(Collectors.toSet());
+    }
+
+
+    /** 이 글로 도는 문항의 id 다. {@code {store}} 를 적은 글은 판매처마다 하나씩이다. */
+    public static Stream<String> questionIds(DefinitionBody question) {
+        return expandStores(question.node()).stream().map(node -> node.path("id").asString(""));
     }
 
 
@@ -401,17 +409,23 @@ public class EvalBundles {
     }
 
 
-    /** 합성 판매처를 준비한 문항이 주문 기대와 그 사이트의 요령을 함께 적었고, 주문 말고 다른 동작이 없는지 본다. 주문 자체는 기대 항목이 검사한다. */
+    /** 합성 사이트를 준비한 문항이 짝이 맞는 기대를 적었고 다른 동작이 없는지 본다. 판매처면 그 사이트의 요령도 적어야 한다. 기대의 값은 기대 항목이 검사한다. */
     private static void validateSynthetic(String name, EvalQuestion question) {
         String store = question.setup().syntheticStore();
         if (store == null) {
             return;
         }
+        boolean write = SyntheticWrite.STORE.equals(store);
         String site = SyntheticOrders.siteOf(store);
-        if (site == null || !question.expect().has(ExpectKeys.SYNTHETIC_ORDER) || !question.setup().taskKnowledge().isEmpty()
+        if (site == null && !write || !question.expect().has(write ? ExpectKeys.SYNTHETIC_WRITE : ExpectKeys.SYNTHETIC_ORDER)
+            || !question.setup().taskKnowledge().isEmpty()
             || !question.setup().memories().isEmpty()
+            || !question.setup().followUps().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
-            throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
+            throw invalid(name, "question " + question.id() + " has invalid syntheticStore or its expectation");
+        }
+        if (write) {
+            return;
         }
         String prefix = "playbook:" + site + "#browser-";
         List<String> sections = question.expect().get(ExpectKeys.SECTIONS_READ);

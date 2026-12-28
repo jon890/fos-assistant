@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
@@ -43,7 +44,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
@@ -114,7 +115,7 @@ class BrowserPageActsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
-    private final BrowserRuntime runtime = mock(BrowserRuntime.class);
+    private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
@@ -143,8 +144,8 @@ class BrowserPageActsTest {
         browser.beginStart(NOW);
         browser.markRunning(new BrowserRef("c-owner"), NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
-        when(runtime.locate(new BrowserRef("c-owner"))).thenReturn(true);
+        when(repository.find(any())).thenReturn(Optional.of(browser));
+        when(host.locate(new BrowserRef("c-owner"))).thenReturn(true);
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
@@ -153,7 +154,7 @@ class BrowserPageActsTest {
         cdp.pages.add(new BrowserWindow("T1", "신청서", URL));
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
-        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
+        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
@@ -383,7 +384,7 @@ class BrowserPageActsTest {
     void handOffOnlyTakenOverIsNotUnsure() {
         // 화면을 읽은 뒤 넘기기 전에 사람이 가져간다
         when(checkoutPages.blocked()).thenAnswer(call -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
             return (Predicate<String>)url -> false;
         });
 
@@ -679,7 +680,7 @@ class BrowserPageActsTest {
     @DisplayName("탭을 쥔 직후 사람이 넘겨받았으면 조작 요청을 보내지 않고 사람이 가져감으로 끝내며 남긴 줄을 실패로 채운다")
     void sendsNothingWhenTakenOverBeforeSending() {
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
         });
@@ -694,7 +695,7 @@ class BrowserPageActsTest {
     @DisplayName("서비스가 다 했다고 답한 뒤에도 사람이 쥐고 있으면 사람이 가져감으로 끝낸다")
     void checksHumanHoldAfterReply() {
         service.acting = act -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
             return FakeBrowserScreens.allDone(act);
         };
 
@@ -727,11 +728,11 @@ class BrowserPageActsTest {
     @Test
     @DisplayName("사람이 쥐고 있으면 서비스를 부르지 않고, 지금 화면이 승인한 탭이 아니거나 내부 주소면 조작 요청을 보내지 않는다")
     void refusesHeldOtherTabAndInternal() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> acts.actApproved(browser(OWNER), unread(), "s", List.of(PageStep.click("e2")), false, LOG))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(service.calls).isEmpty();
-        when(owners.human(OWNER)).thenReturn(false);
+        when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(false);
 
         List<PageStep> steps = List.of(PageStep.click("e2"));
         assertThat(acts.actApproved(browser(OWNER), PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
@@ -857,7 +858,7 @@ class BrowserPageActsTest {
         assertThat(service.count("screen.act")).isZero();
         verify(stops, never()).watch(anyLong(), any());
 
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> click("e1"))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
     }
@@ -924,7 +925,7 @@ class BrowserPageActsTest {
     void clickStopsWhenTakenOverAfterHolding() {
         show("[{\"ref\":\"e1\",\"kind\":\"link\",\"effect\":\"link:test\",\"label\":\"다음 쪽\",\"href\":\"https://booking.example.com/2\",\"free_click\":true}]");
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
-            when(owners.human(OWNER)).thenReturn(true);
+            when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
             return (BrowserUsageHandle)() -> {
             };
         });

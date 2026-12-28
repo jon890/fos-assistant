@@ -140,7 +140,7 @@ Control Plane 이 Hermes 를 부르고, Hermes 가 다시 Control Plane 을 부�
 ①을 받을 때마다 Control Plane 이 그 사용자가 허용 목록에서 꺼졌는지 확인한다. 흐름은 [`docs/features/platform/users/README.md`](../users/flow.md#사용자를-껐을-때) 의 "사용자를 껐을 때" 가 갖는다.
 ②도 profile 만 정한다. 어느 사용자의 실행인지는 Control Plane 이 알고 Hermes 에게 알리지 않는다.
 **요청 본문에 사용자를 적게 하면 모델이 그것을 바꿀 수 있다.**
-③도 사용자를 정하지 못한다. GROUP 에이전트는 여러 사용자가 같은 profile 을 쓰고, MCP 연결과 그 토큰은 profile 에 하나다.
+③도 사용자를 정하지 못한다. MCP 연결과 그 토큰은 profile 에 하나다.
 그래서 사용자는 Control Plane 이 이미 기록한 실행에서 꺼낸다. 아래 "MCP 호출의 요청자를 정할 때" 가 그 판정이다.
 
 ## MCP 요청자
@@ -254,6 +254,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되면 바로 끝내고, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
+| `task_suggestion_check` | [맡길 일 카탈로그 설계](../../agent/task-catalog/design.md#받지-못한-제안의-까닭-알리기) 의 "받지 못한 제안의 까닭 알리기". 비서 제안 실행의 카드 초안을 저장하지 않고 검사해, 받지 못할 칸과 까닭을 돌려준다. 그 실행 밖에서는 실패로 답한다 |
 | `conversation_search`, `conversation_read` | [지난 대화 찾기 설계](../../chat/conversation-search/design.md) 의 "인터페이스와 데이터". 요청자 자신의 지난 메시지를 찾고 그 앞뒤를 읽는다. 사용자가 시작한 turn 과 사용자가 등록한 예약 작업의 루트에서 부른 호출만 받고, 맡긴 일의 결과를 전하는 turn 과 살펴보기 트리를 비롯한 나머지는 거절한다. 남의 것, 없는 것, 지운 것은 응답이 같다. 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 검색어와 찾은 글은 실행 기록과 로그에 남기지 않는다 |
 | `account_list`, `account_save`, `account_card` | [저장한 계좌 설계](../../memory/account-numbers/design.md) 의 "비서 도구". 번호를 받거나 돌려주는 칸이 없고, 서버가 사용자가 이번 메시지에 직접 쓴 글에서 번호를 꺼낸다. 번호 바꾸기와 지우기, 말만 한 번호는 카드만 띄운다. `account_save` 와 `account_card` 는 사람이 직접 쓴 메시지에 답하는 루트 실행만, `account_list` 는 그 대화가 맡긴 하위 작업까지 받는다. 사람이 시작하지 않은 일에서 이어진 실행은 셋 다 받지 않는다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
@@ -293,7 +294,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 
 | 기능 | 찾기 | 읽기 | 만들기와 쓰기 | 고치기 | 지우기 |
 | --- | --- | --- | --- | --- | --- |
-| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 비공개 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | `file_space_read` 가 링크로 글 형식 파일의 글을 한 번에 40,000자까지 읽고 이어 읽는다. 쓸 수 있는 에이전트는 찾기와 같다([file-space-read 스펙](../../agent/file-space-read/spec.md)). 맡긴 일의 결과물은 지금처럼 `work_tree_read` 의 `file:<번호>` 로도 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
+| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | `file_space_read` 가 링크로 글 형식 파일의 글을 한 번에 40,000자까지 읽고 이어 읽는다. 쓸 수 있는 에이전트는 찾기와 같다([file-space-read 스펙](../../agent/file-space-read/spec.md)). 맡긴 일의 결과물은 지금처럼 `work_tree_read` 의 `file:<번호>` 로도 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
 | 에이전트 작업 폴더(`/workspace`) | 실행 공간의 셸 | 실행 공간의 셸. Control Plane 은 `file_space_put` 을 받았을 때만 읽기 전용으로 읽는다([ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md)) | 실행 공간의 셸([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) | 실행 공간의 셸 | 실행 공간의 셸. 승인 카드는 없고 fos-ctx 가 Hermes 가 위험하다고 분류한 명령만 막는다 |
 | 대화 결과물(대화 폴더) | 길 없음(정하지 않음) | 길 없음(막음, 폴더를 셸에 붙이지 않는다. [실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)). 예외로 `work_tree_read` 가 맡긴 일의 결과 HTML 을 읽는다 | `artifact_write` | `artifact_write` 로 같은 경로를 덮어쓴다 | 길 없음(정하지 않음). 보관 기간이 지나면 정리하고 사용자는 화면에서 지운다 |
 | 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 실행 입력은 이번 대화의 파일만 알려 주고, 셸로 다른 대화의 첨부를 읽는 것은 막지 않는다([첨부 스펙](../../chat/attachment/spec.md) DECISION5) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다. 보내지 않은 첨부는 올린 지 하루가 지난 뒤 Control Plane 이 지운다([첨부 스펙](../../chat/attachment/spec.md) DECISION6) |
@@ -388,7 +389,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 
 - 인자는 `query`, `kind`(`image`, `document`, `table`), `from`, `to`(`YYYY-MM-DD`, 서비스 시간대, 양 끝 포함)이고 모두 선택이다. 찾는 범위는 "내 파일" 화면의 검색과 같다
 - 최신순 20개와 `more` 를 준다. 파일 본문은 주지 않는다
-- origin 실행의 에이전트가 요청자가 주인인 비공개 에이전트가 아니면 `isError` 와 `NOT_ALLOWED` 다. 사진 첨부와 같은 판정(`Agent.acceptsAttachmentsFrom`)이다
+- origin 실행의 에이전트가 요청자의 것이 아니면 `isError` 와 `NOT_ALLOWED` 다. 사진 첨부와 같은 판정이다
 - 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 제목과 설명이 웹에서 읽은 글일 수 있다
 - 결과 문장은 내용을 `file_space_read` 에 link 를 넘겨 읽으라고 안내한다
 

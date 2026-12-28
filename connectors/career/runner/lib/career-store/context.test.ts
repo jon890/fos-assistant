@@ -5,6 +5,9 @@ import { join } from "node:path";
 import {
   contextDocumentPath,
   contextVersion,
+  isPreferenceFingerprint,
+  memoryBodyFingerprint,
+  preferenceFingerprintVersion,
   readContextDocument,
 } from "./context.ts";
 
@@ -58,6 +61,25 @@ describe("맥락 문서의 기준 버전", () => {
       body: "- 백엔드",
       version: contextVersion("learning-interests", "- 백엔드"),
     });
+  });
+
+  test("본문 지문은 앞 32자와 그 검사 합이고, 순서가 달라도 선호 버전은 같다", () => {
+    // 서버 MemoryFingerprint 가 본문 "본문" 으로 만드는 값과 같다.
+    expect(memoryBodyFingerprint("본문")).toBe(
+      "9118bb57091cfe7374e011b9979c8fc8-25d5abac",
+    );
+    expect(isPreferenceFingerprint(memoryBodyFingerprint("본문"))).toBe(true);
+    expect(
+      isPreferenceFingerprint("9118bb57091cfe7374e011b9979c8fc8-00000000"),
+    ).toBe(false);
+    const first = memoryBodyFingerprint("가");
+    const second = memoryBodyFingerprint("나");
+    expect(preferenceFingerprintVersion([second, first])).toBe(
+      preferenceFingerprintVersion([first, second]),
+    );
+    expect(preferenceFingerprintVersion([first])).not.toBe(
+      preferenceFingerprintVersion([first, second]),
+    );
   });
 
   test("문서가 없거나 비었으면 CANDIDATE_CONTEXT_MISSING 으로 멈춘다", () => {

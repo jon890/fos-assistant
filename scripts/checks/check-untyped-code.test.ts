@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { BASELINE, countUntyped } from "./check-untyped-code.ts";
+import { SIGNATURES, signatureLines } from "./untyped-code/signatures.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const JAVA = "backend/core/src/main/java/com/bifos/assistant";
@@ -24,6 +25,7 @@ function repository(
   t: TestContext,
   sources: Record<string, string>,
   baseline: object,
+  signatures: object = {},
 ) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "untyped-code-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -39,6 +41,10 @@ function repository(
   };
   for (const [file, source] of Object.entries(sources)) write(file, source);
   write(BASELINE, JSON.stringify({ exceptions: {}, counts: {}, ...baseline }));
+  write(
+    SIGNATURES,
+    JSON.stringify({ exceptions: {}, files: {}, ...signatures }),
+  );
   const run = (script: string, args: string[], env = {}) => {
     const result = spawnSync(
       process.execPath,
@@ -53,6 +59,8 @@ function repository(
     run,
     check: () => run("check-untyped-code.ts", ["check"]),
     fix: () => run("check-untyped-code.ts", ["fix"]),
+    fixSignatures: () => run("check-untyped-code.ts", ["fix-signatures"]),
+    signatures: () => JSON.parse(readFileSync(join(root, SIGNATURES), "utf8")),
     baseline: () => JSON.parse(readFileSync(join(root, BASELINE), "utf8")),
   };
 }
@@ -481,4 +489,137 @@ test("quality.ts check 는 백엔드 검사를 건너뛰어도 늘어난 것을 
   repo.write(OLD, "class A {}");
   const passed = run();
   assert.equal(passed.status, 0, passed.output);
+});
+
+test("인자와 반환, 필드, record 의 칸에 쓴 타입 없는 JSON 을 센다", () => {
+  const source = `
+    import tools.jackson.databind.JsonNode;
+    @Import({A.class, B.class})
+    public record View<T>(@Field(type = JsonNode.class) JsonNode body,
+        List<ObjectNode> items) implements Reader<JsonNode> {
+      private static final JsonNode EMPTY = read(JsonNode.class);
+      View { Objects.requireNonNull(body); }
+      interface Port { Optional<JsonNode> read(ArrayNode ids); }
+      private static ObjectNode of(ObjectNode... parts) { return null; }
+      void work() { record Local(JsonNode inner) { JsonNode copy() { return inner; } } }
+    }`;
+  assert.deepEqual(
+    signatureLines(source, false),
+    [4, 5, 6, 8, 8, 9, 9, 10, 10],
+  );
+});
+
+test("지역 변수와 형 변환, 필드의 초기값, 주석은 선언으로 세지 않는다", () => {
+  const source = `
+    /** JsonNode */
+    class A {
+      private final Function<String, String> read = text -> {
+        JsonNode node = json.readTree(text);
+        return ((ObjectNode) node).asString();
+      };
+      private final Port port = new Port() { public JsonNode read() { return null; } };
+      void work() {
+        for (JsonNode one : all) { if (one instanceof ArrayNode list) use(list); }
+        all.forEach((JsonNode one) -> use(one));
+        Map<String, Object> body = Map.of();
+      }
+      int after;
+    }`;
+  assert.deepEqual(signatureLines(source, true), []);
+});
+
+test("Map<String, Object> 선언은 테스트 코드에서만 이 목록이 센다", () => {
+  const source =
+    "class A { Map<String, Object> body(String id) { return x; } }";
+  assert.deepEqual(signatureLines(source, true), [1]);
+  assert.deepEqual(signatureLines(source, false), []);
+});
+
+const NODES = (count: number) =>
+  `class A { ${Array.from({ length: count }, (_, i) => `JsonNode n${i};`).join(" ")} }`;
+
+for (const source of ["main", "test", "testFixtures"])
+  test(`목록에 없는 ${source} 파일에 타입 없는 JSON 이 생기면 고치는 방법과 함께 실패한다`, (t) => {
+    const file = `backend/core/src/${source}/java/New.java`;
+    // 다른 파일에서 줄어든 수를 이어받지 못한다.
+    const repo = repository(
+      t,
+      { [OLD]: NODES(1), [file]: NODES(1) },
+      {},
+      { files: { [OLD]: 5 } },
+    );
+    const { status, output } = repo.check();
+    assert.equal(status, 1);
+    assert.match(output, /New\.java: 0 -> 1\. 지금 있는 줄: 1/);
+    assert.match(output, /record.*\n.*이름 있는 만들기 함수/);
+    assert.equal(repo.fixSignatures().status, 1, "fix 가 수를 올리지 않는다");
+    assert.deepEqual(repo.signatures().files, { [OLD]: 1 });
+  });
+
+test("목록에 있는 파일도 수가 늘면 실패하고 줄면 알린다", (t) => {
+  const files = { [OLD]: 2 };
+  const repo = repository(t, { [OLD]: NODES(3) }, {}, { files });
+  assert.equal(repo.check().status, 1);
+  repo.write(OLD, NODES(1));
+  const { status, output } = repo.check();
+  assert.equal(status, 0, output);
+  assert.match(output, /^알림: .*줄어든 파일이 1개/m);
+});
+
+test("다 없앤 파일이나 지운 파일의 줄이 남으면 실패하고 fix-signatures 가 지운다", (t) => {
+  const gone = `${JAVA}/Gone.java`;
+  const counts = { [OLD]: { literalEquals: 3 } };
+  const repo = repository(
+    t,
+    { [OLD]: "class A {}" },
+    { counts },
+    { files: { [OLD]: 1, [gone]: 1 } },
+  );
+  const { status, output } = repo.check();
+  assert.equal(status, 1);
+  assert.match(output, /줄을 지운다[\s\S]*Old\.java\n.*Gone\.java/);
+  assert.equal(repo.fixSignatures().status, 0);
+  assert.deepEqual(repo.signatures().files, {});
+  assert.deepEqual(repo.baseline().counts, counts, "기준 파일은 그대로 둔다");
+  assert.equal(repo.check().status, 0);
+});
+
+test("이름 그대로 옮긴 파일은 타입 없는 JSON 의 수를 이어받고 이름을 바꾸면 이어받지 못한다", (t) => {
+  const moved = `${JAVA}/task/Old.java`;
+  const repo = repository(
+    t,
+    { [moved]: NODES(2) },
+    {},
+    { files: { [OLD]: 2 } },
+  );
+  const passed = repo.check();
+  assert.equal(passed.status, 0, passed.output);
+  assert.equal(repo.fixSignatures().status, 0);
+  assert.deepEqual(repo.signatures().files, { [moved]: 2 });
+  renameSync(
+    join(repo.root, moved),
+    join(repo.root, `${JAVA}/task/Renamed.java`),
+  );
+  assert.equal(repo.check().status, 1);
+});
+
+test("처음 읽는 파일의 예외는 까닭이 있어야 하고 쓰지 않으면 실패한다", (t) => {
+  const repo = repository(
+    t,
+    { [OLD]: NODES(4) },
+    {},
+    { exceptions: { [OLD]: "바깥 응답을 처음 읽는다" } },
+  );
+  const passed = repo.check();
+  assert.equal(passed.status, 0, passed.output);
+  repo.write(OLD, "class A {}");
+  assert.equal(repo.check().status, 1);
+  repo.write(OLD, NODES(4));
+  repo.write(
+    SIGNATURES,
+    JSON.stringify({ exceptions: { [OLD]: " " }, files: {} }),
+  );
+  const empty = repo.check();
+  assert.equal(empty.status, 1);
+  assert.match(empty.output, /까닭이 비어 있다/);
 });

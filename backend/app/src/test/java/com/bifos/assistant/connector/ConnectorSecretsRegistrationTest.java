@@ -25,7 +25,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.reset;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -64,7 +63,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -149,8 +147,8 @@ class ConnectorSecretsRegistrationTest {
                 null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, REMOTE_SERVER),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
-        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.of(SNAPSHOT));
-        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
         when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.success(MAPPER.readTree("{}")));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
@@ -162,16 +160,6 @@ class ConnectorSecretsRegistrationTest {
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM work_log");
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        users.deleteAll();
     }
 
 
@@ -296,8 +284,8 @@ class ConnectorSecretsRegistrationTest {
 
         service.register(user, REMOTE, Map.of("token", NEW_TOKEN));
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
-        verify(relayProbe).snapshot(manifestOf(REMOTE), eq(Map.of("token", NEW_TOKEN)));
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), SNAPSHOT)).isTrue();
+        verify(relayProbe).snapshot(manifestOf(REMOTE), eq(Map.of("token", NEW_TOKEN)), isNull());
         ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
             eq(false), bound.capture());
@@ -332,7 +320,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, BARE_REMOTE, Map.of());
 
         assertThat(stored(user, BARE_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(manifestOf(BARE_REMOTE), anyMap());
+        verify(relayProbe, never()).snapshot(manifestOf(BARE_REMOTE), anyMap(), isNull());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
     }
@@ -350,7 +338,7 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(stored(user, UNDECLARED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
         assertThat(stored(user, UNDECLARED_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(manifestOf(UNDECLARED_REMOTE), anyMap());
+        verify(relayProbe, never()).snapshot(manifestOf(UNDECLARED_REMOTE), anyMap(), isNull());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
@@ -359,7 +347,7 @@ class ConnectorSecretsRegistrationTest {
     @DisplayName("원격 서버에 값과 함께 붙지 못하면 등록이 실패하고 암호문을 쓰지 않는다")
     void remoteRegistrationFailsWithoutSnapshot() {
         CurrentUser user = user();
-        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.register(user, REMOTE, Map.of("token", TOKEN))).isInstanceOfSatisfying(
             ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
@@ -374,14 +362,14 @@ class ConnectorSecretsRegistrationTest {
         CurrentUser user = user();
         service.register(user, REMOTE, Map.of("token", TOKEN));
         String refreshed = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"search\"}]}}";
-        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.of(refreshed));
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.of(refreshed));
 
         service.check(user, REMOTE);
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
-        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap())).thenReturn(Optional.empty());
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), refreshed)).isTrue();
+        when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.check(user, REMOTE)).isInstanceOf(ApiException.class);
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), refreshed)).isTrue();
     }
 
 
@@ -394,7 +382,7 @@ class ConnectorSecretsRegistrationTest {
 
         service.check(user, REMOTE);
 
-        assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
+        assertThat(RelayTools.sameContent(stored(user, REMOTE).relayTools(), SNAPSHOT)).isTrue();
     }
 
 
@@ -407,7 +395,7 @@ class ConnectorSecretsRegistrationTest {
         long id = stored(user, GUARDED_REMOTE).id();
         String older = relayTools(true);
         String newer = relayTools(false);
-        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap())).thenAnswer(call -> {
+        when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap(), isNull())).thenAnswer(call -> {
             jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", relayIsOlder ? older : newer, id);
             return Optional.of(relayIsOlder ? newer : older);
         }).thenReturn(Optional.of(older));
@@ -585,7 +573,7 @@ class ConnectorSecretsRegistrationTest {
     private Agent agent(CurrentUser owner) {
         String code = "secret-" + UUID.randomUUID().toString().substring(0, 12);
         return agents.save(Agent.of(code, code, "profile-" + code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 

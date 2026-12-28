@@ -38,6 +38,7 @@ const FAKE_GITHUB_TOOLS = [
   "get_github_issue",
   "list_github_labels",
   "create_github_issue",
+  "update_github_issue",
   "add_github_issue_comment",
 ];
 
@@ -166,7 +167,8 @@ export function fakePluginDeclarations(): Record<
       schema: 2,
       id: "gasang-github",
       title: "가상 GitHub",
-      description: "저장소의 이슈를 찾고 읽고, 등록하고 댓글을 답니다.",
+      description:
+        "저장소의 이슈를 찾고 읽고, 등록하고 고치고 닫고 댓글을 답니다.",
       link: "https://github.com/jon890/fos-assistant",
       link_kind: "project",
       fields: [

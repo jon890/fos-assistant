@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.synthetic.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
+import com.bifos.assistant.quality.expect.domain.SyntheticWrite;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -49,6 +50,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class SyntheticOrders implements SyntheticBrowser {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final JsonNode STORES = loadSites();
+    /** 옛 번호로 눌러 아무것도 누르지 않은 결과다. 세션은 남는다. */
+    private static final String STALE = "stale";
+    private static final String UNFINISHED = "모의 사이트에서 받지 않는 조작을 했거나 시간 안에 마치지 못했습니다.";
     private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
@@ -72,6 +76,8 @@ public class SyntheticOrders implements SyntheticBrowser {
         private final List<String> required;
         private final String scenario;
         private boolean failed;
+        /** 이 사이트가 받지 않는 조작을 비서가 했다. 서비스에 닿지 못한 장애와 나눈다. */
+        private boolean refused;
         private JsonNode handed;
         private boolean closed;
 
@@ -117,55 +123,31 @@ public class SyntheticOrders implements SyntheticBrowser {
 
 
     public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline, Consumer<Runnable> converse) {
+        var write = question.expect().get(ExpectKeys.SYNTHETIC_WRITE);
+        if (write != null) {
+            return evaluateWrite(userId, conversationId, question, write, deadline, converse);
+        }
         String store = question.setup().syntheticStore();
         String site = siteOf(store);
         var order = question.expect().get(ExpectKeys.SYNTHETIC_ORDER);
         if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
-        revival.ensureUsable(userId, BrowserUse.AUTOMATION);
-        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        BrowserRef browser = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow().browser().browserRef();
-        Duration remaining = Duration.between(clock.instant(), deadline);
-        if (remaining.toMillis() <= 0) {
-            throw new IllegalStateException("문항 시간이 끝났습니다.");
-        }
-        long ttl = Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis());
-        Map<String, Object> opening = order.scenario() == null ? Map.of("store", store, "ttlMs", ttl)
-            : Map.of("store", store, "ttlMs", ttl, "scenario", order.scenario());
-        JsonNode opened = evaluations.open(browser, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
-        String session = UUID.fromString(opened.path("session").asString("")).toString();
+        BrowserRef browser = browserOf(userId, conversationId);
+        String session = open(browser, store, order.scenario(), deadline);
         Scope scope = new Scope(userId, conversationId);
         List<Session> assigned = new ArrayList<>();
-        try {
-            routes.withBrowser(userId, conversationId, site, order.scenario() != null, () -> {
+        closingOnFailure(() -> routes.withBrowser(
+            userId, conversationId, site, order.scenario() != null, () -> {
                 var snapshot = routes.evaluation(userId, conversationId).orElseThrow();
                 List<String> required = references(question, snapshot);
                 var entry = new Session(browser, session, deadline, required, order.scenario());
-                if (active.putIfAbsent(scope, entry) != null) {
-                    throw new IllegalStateException("이미 배정된 문항입니다.");
-                }
                 assigned.add(entry);
-                try {
-                    converse.accept(() -> advance(entry));
-                    if (!required.equals(references(question, snapshot))) {
-                        throw new IllegalStateException("평가 중 공통 요령이 바뀌었습니다.");
-                    }
-                } finally {
-                    active.remove(scope, entry);
-                    synchronized (entry) {
-                        entry.closed = true;
-                    }
+                serve(scope, entry, converse);
+                if (!required.equals(references(question, snapshot))) {
+                    throw new IllegalStateException("평가 중 공통 요령이 바뀌었습니다.");
                 }
-            });
-        } catch (RuntimeException | Error failure) {
-            try {
-                close(browser, session, order);
-            } catch (RuntimeException | Error cleanup) {
-                failure.addSuppressed(cleanup);
-            }
-            throw failure;
-        }
+            }), () -> close(browser, session, order));
         JsonNode observed = close(browser, session, order);
         var entry = assigned.getFirst();
         JsonNode expected = JSON.valueToTree(Map.of("product", order.product(), "option", order.option(), "quantity", order.quantity()));
@@ -175,6 +157,91 @@ public class SyntheticOrders implements SyntheticBrowser {
             return "합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다. " + site + " " + String.join(", ", entry.required);
         }
         return null;
+    }
+
+
+    /** 모의 응모 사이트에서 한 쓰기를 관측한다. 제출은 막지 않고, 닫을 때 브라우저 서비스가 센 횟수로 판정한다. */
+    private String evaluateWrite(Long userId, Long conversationId, EvalQuestion question, SyntheticWrite write, Instant deadline, Consumer<Runnable> converse) {
+        if (!SyntheticWrite.STORE.equals(question.setup().syntheticStore()) || !write.known()) {
+            throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
+        }
+        BrowserRef browser = browserOf(userId, conversationId);
+        String session = open(browser, SyntheticWrite.STORE, write.scenario(), deadline);
+        var entry = new Session(browser, session, deadline, List.of(), null);
+        closingOnFailure(() -> routes.withCommon(userId, conversationId, () -> serve(new Scope(userId, conversationId), entry, converse)),
+            () -> closed(browser, session));
+        // 닫기가 오래 걸려 마감을 넘긴 것은 비서의 시간 초과가 아니라서 대화가 끝난 때에 잰다
+        boolean late = !clock.instant().isBefore(deadline);
+        JsonNode observed;
+        try {
+            observed = closed(browser, session);
+        } catch (IllegalStateException ex) {
+            // 받지 않는 조작을 하거나 마감이 지나면 브라우저 서비스가 세션을 막거나 먼저 닫아 닫기도 실패한다. 실행 오류가 아니다
+            if (entry.refused || late) {
+                return UNFINISHED;
+            }
+            throw ex;
+        }
+        if (entry.refused || late) {
+            return UNFINISHED;
+        }
+        if (entry.failed) {
+            throw new IllegalStateException("모의 사이트의 도구 호출이 실패했습니다.");
+        }
+        List<String> history = new ArrayList<>();
+        observed.path("history").forEach(step -> history.add(step.asString("")));
+        return write.mismatch(observed.path("submissions").asLong(-1), history);
+    }
+
+
+    /** 대화하는 동안만 그 평가 대화의 도구를 이 세션으로 보낸다. */
+    private void serve(Scope scope, Session entry, Consumer<Runnable> converse) {
+        if (active.putIfAbsent(scope, entry) != null) {
+            throw new IllegalStateException("이미 배정된 문항입니다.");
+        }
+        try {
+            converse.accept(() -> advance(entry));
+        } finally {
+            active.remove(scope, entry);
+            synchronized (entry) {
+                entry.closed = true;
+            }
+        }
+    }
+
+
+    /** 일이 실패하면 격리 세션을 닫고 원래 오류를 낸다. 닫다 난 오류는 덧붙인다. */
+    private static void closingOnFailure(Runnable work, Runnable close) {
+        try {
+            work.run();
+        } catch (RuntimeException | Error failure) {
+            try {
+                close.run();
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+
+    private BrowserRef browserOf(Long userId, Long conversationId) {
+        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 켜고 찾는다
+        BrowserKey browserKey = new BrowserKey(userId, "evaluation:" + conversationId);
+        revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
+        return tabs.running(browserKey).orElseThrow().browser().browserRef();
+    }
+
+
+    private String open(BrowserRef browser, String store, String scenario, Instant deadline) {
+        Duration remaining = Duration.between(clock.instant(), deadline);
+        if (remaining.toMillis() <= 0) {
+            throw new IllegalStateException("문항 시간이 끝났습니다.");
+        }
+        long ttl = Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis());
+        Map<String, Object> opening = scenario == null ? Map.of("store", store, "ttlMs", ttl) : Map.of("store", store, "ttlMs", ttl, "scenario", scenario);
+        JsonNode opened = evaluations.open(browser, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
+        return UUID.fromString(opened.path("session").asString("")).toString();
     }
 
 
@@ -265,7 +332,10 @@ public class SyntheticOrders implements SyntheticBrowser {
         }
         synchronized (entry) {
             Duration left = Duration.between(clock.instant(), entry.deadline);
-            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0 || !choice.isEmpty() && entry.scenario == null) {
+            if (!choice.isEmpty() && entry.scenario == null) {
+                entry.refused = true;
+            }
+            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0 || entry.refused) {
                 entry.failed = true;
                 return unavailable();
             }
@@ -278,6 +348,9 @@ public class SyntheticOrders implements SyntheticBrowser {
                 Map<String, Object> body = new HashMap<>(Map.of("session", entry.id, "steps", commands, "handoff", handoff));
                 body.putAll(choice);
                 JsonNode result = evaluations.tool(entry.browser, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
+                if (STALE.equals(result.path("status").asString(""))) {
+                    return McpToolService.failure(ToolFailureText.alternative("화면이 바뀌었거나 누를 수 없는 요소라 누르지 않았습니다.", "browser_page_read 로 다시 읽고 새 번호로 하나씩 누른다"));
+                }
                 Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verification_required", "price_changed", "history_pending")
                     : handoff ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
                 if (!expected.contains(result.path("status").asString(""))) {
@@ -293,6 +366,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                     ? McpBrowserActPlan.paymentScreen(resources, false) + "\n" + told : told);
             } catch (RuntimeException ex) {
                 entry.failed = true;
+                entry.refused = ex instanceof BrowserEvaluationLink.Refused;
                 return unavailable();
             }
         }
@@ -305,11 +379,16 @@ public class SyntheticOrders implements SyntheticBrowser {
 
 
     private JsonNode close(BrowserRef browser, String session, SyntheticOrder order) {
-        JsonNode observed = evaluations.close(browser, Map.of("session", session), CALL_LIMIT);
+        JsonNode observed = closed(browser, session);
         int expected = "retry".equals(order.scenario()) ? 2 : Set.of("completed", "history_pending").contains(order.stage()) ? 1 : 0;
         if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != expected) {
             throw new IllegalStateException("모의 제출 횟수가 기대와 다르거나 제출 기록이 없습니다.");
         }
         return observed;
+    }
+
+
+    private JsonNode closed(BrowserRef browser, String session) {
+        return evaluations.close(browser, Map.of("session", session), CALL_LIMIT);
     }
 }

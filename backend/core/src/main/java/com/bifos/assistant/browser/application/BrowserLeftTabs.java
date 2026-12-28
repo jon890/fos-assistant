@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class BrowserLeftTabs {
 
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserWindowLink targets;
     private final BrowserTabControl control;
 
@@ -43,7 +43,7 @@ public class BrowserLeftTabs {
      * DECISION5).
      */
     public boolean gone(BrowserKey browserKey, String tab, Instant since) {
-        Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId());
+        Optional<UserBrowser> found = browsers.find(browserKey);
         if (found.isEmpty() || !runningSince(found.get(), since)) {
             return true;
         }
@@ -72,7 +72,7 @@ public class BrowserLeftTabs {
      */
     public Optional<LeftTabUrls> urls(BrowserKey browserKey) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId())
+            Optional<UserBrowser> found = browsers.find(browserKey)
                 .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null);
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isEmpty()) {
@@ -93,7 +93,7 @@ public class BrowserLeftTabs {
      */
     public void close(BrowserKey browserKey, String tab, Instant since) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId()).filter(browser -> runningSince(browser, since));
+            Optional<UserBrowser> found = browsers.find(browserKey).filter(browser -> runningSince(browser, since));
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
                 List<BrowserWindow> pages = targets.windows(endpoint.get());
@@ -111,7 +111,7 @@ public class BrowserLeftTabs {
 
 
     private Optional<Target> target(UserBrowser browser) {
-        return Optional.ofNullable(browser.browserRef()).filter(runtime::locate).map(Target::new);
+        return Optional.ofNullable(browser.browserRef()).filter(host::locate).map(Target::new);
     }
 
 

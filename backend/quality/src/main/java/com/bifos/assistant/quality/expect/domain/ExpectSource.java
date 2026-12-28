@@ -57,6 +57,10 @@ public interface ExpectSource {
     SavedKinds savedKinds();
 
 
+    /** 그 대화에 남은 열린 할 일과 누르지 않은 제안이다. 만든 순서다. */
+    List<FollowUpLeft> followUpsLeft();
+
+
     /** 차례 동작 뒤의 상태다. 동작을 하지 않은 대화면 {@link EvalActionObservation#NONE} 이다. */
     EvalActionObservation actions();
 

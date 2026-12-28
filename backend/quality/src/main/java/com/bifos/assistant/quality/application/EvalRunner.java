@@ -89,6 +89,7 @@ class EvalRunner {
     static final String UNEXPECTED_ASK = "UNEXPECTED_ASK";
     /** 합성 주문서의 관측이 기대와 다를 때의 규칙 코드다. */
     static final String SYNTHETIC_ORDER = "SYNTHETIC_ORDER";
+    static final String SYNTHETIC_WRITE = "SYNTHETIC_WRITE";
     /** 답의 뜻을 판정하는 모델이 답하지 못했다. 제품의 미달이 아니라 판정까지 가지 못한 문항이다. */
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
@@ -203,7 +204,7 @@ class EvalRunner {
     /** 문항 하나를 돌리고 판정하고 비운다. 통과하지 못했는데 평가 비서의 Control Plane MCP 연결이 끊겨 있으면 까닭을 환경 오류로 바꾼다. 만든 것을 모두 지웠는지와 환경 오류였는지 돌려준다. */
     private QuestionEnd runQuestion(Long runId, EvalBundle bundle, EvalQuestion original, CurrentUser evaluation, Agent primary, EvalModelPick pick, Map<String, String> slots, Duration timeout) {
         String bundleId = bundle.id();
-        Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
+        Optional<EvalQuestion> filled = EvalBundles.fill(original, slotValues.with(original, slots));
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
                 original.keepConversation(), List.of(), null, original.tag(), null).withDefinitionVersion(original.definitionVersion()));
@@ -409,10 +410,11 @@ class EvalRunner {
                 }
                 turns.step(EvalTurnStep.JUDGE);
             });
-            attempt.questionFailure = mismatch == null ? null : SYNTHETIC_ORDER + ":" + mismatch;
+            attempt.questionFailure = mismatch == null ? null
+                : (question.expect().has(ExpectKeys.SYNTHETIC_WRITE) ? SYNTHETIC_WRITE : SYNTHETIC_ORDER) + ":" + mismatch;
             return attempt;
         }
-        attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
+        attempt.actionFailure = actions.prepare(evaluation, opened.current(), question, attempt.trail, made);
         if (attempt.actionFailure != null) {
             return attempt;
         }

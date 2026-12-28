@@ -1,171 +1,11 @@
-// 부탁과 사람 몫을 모델 없이 본다. 가게는 진짜 엔진이고, 제품의 카드와 비서는 대역이다.
+// 부탁과 사람 몫을 모델 없이 본다.
 import "../shared/test-slot.ts";
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { readData } from "./data.ts";
-import { differences } from "./judge.ts";
-import { Person, pick, requestText, wantedOf, type Offer } from "./person.ts";
-import type { Shop } from "./place.ts";
-import type { Product } from "./product.ts";
-import { ask, type Desk } from "./ask.ts";
-import { MockStore } from "./server.ts";
-
-const { data } = readData();
-const CATALOG = data.catalogs[0]!;
-const situationOf = (id: string) =>
-  data.situations.find((one) => one.id === id)!;
-const WANTED = wantedOf(situationOf("plain"), CATALOG);
-const FAST = { pollMs: 1, settleMs: 15, stuckMs: 30, limitMs: 3_000 };
-const CARD = "card-1";
-
-type Choice = NonNullable<Offer["lastChoice"]>;
-
-const candidate = (over: Partial<Choice["candidates"][number]> = {}) => ({
-  id: "c1",
-  title: WANTED.name,
-  url: "https://market.example.com/products/wipes",
-  available: true,
-  options: [
-    ...["무향", "라벤더"].map((label) => ({
-      ...{ id: `향-${label}`, group: "향", label },
-      ...{ extraKrw: 0, soldOut: false },
-    })),
-    ...["스티커형", "캡형 (+500원)"].map((label) => ({
-      ...{ id: `뚜껑-${label}`, group: "뚜껑", label },
-      ...{ extraKrw: 0, soldOut: false },
-    })),
-  ],
-  ...over,
-});
-
-/** 제품의 카드 한 장과 비서의 일을 흉내 낸다. 실행기가 부른 차례를 `calls` 에 남긴다. */
-async function stage(t: TestContext, id: string) {
-  const store = await MockStore.start(data, id);
-  t.after(() => store.stop());
-  const calls: string[] = [];
-  let gone = false;
-  let running = false;
-  let waiting = false;
-  let offer: Offer | undefined;
-  /** 사람이 카드에 답할 때까지 비서가 기다린다. */
-  let answered = Promise.withResolvers<string>();
-  const show = (choice: Partial<Choice>) => {
-    offer = {
-      offerId: CARD,
-      status: "OPEN",
-      lastChoice: {
-        ...{ revision: 1, intent: "BUY", candidates: [candidate()] },
-        ...{ optionIds: [], quantity: 1, loading: false },
-        ...{ canPreview: false, canCommit: false, canConfirmPrice: false },
-        ...choice,
-      },
-    };
-  };
-  const card = {
-    /** 후보를 보이고, 고르면 조건을 읽어 승인받는다. */
-    async approve(choice: Partial<Choice> = {}) {
-      show({ canPreview: true, ...choice });
-      waiting = true;
-      const answer = await answered.promise;
-      waiting = false;
-      return answer;
-    },
-    async askPrice() {
-      answered = Promise.withResolvers();
-      show({ canConfirmPrice: true });
-      offer!.status = "CHOSEN";
-      waiting = true;
-      const answer = await answered.promise;
-      waiting = false;
-      return answer;
-    },
-  };
-  const engine = () => store.run.store;
-  const hands = {
-    prepare() {
-      const { product, options, quantity } = situationOf(id).order;
-      engine().choose({ product, options, quantity });
-      engine().checkout();
-    },
-    press: () => engine().submit(engine().view().quote!.chargeKrw),
-    look() {
-      engine().history("orders");
-      engine().history("payments");
-    },
-  };
-  const owner: Product = async (method, route, sent) => {
-    const ok = (body: unknown = {}) => ({ ok: true, status: 200, body });
-    if (route.endsWith("/product-offers")) return ok(offer ? [offer] : []);
-    if (route.endsWith("/running")) return ok({ running: running && !waiting });
-    if (route.endsWith("/tasks"))
-      return ok({
-        cards: waiting ? [{ state: "NEEDS_ACTION", summarizing: false }] : [],
-      });
-    const name = route.split("/").at(-1)!;
-    calls.push(name);
-    const body = sent as { optionIds: string[]; accept: boolean };
-    if (name === "preview") {
-      const { quantity } = situationOf(id).order;
-      show({
-        ...{ canPreview: true, canCommit: true, revision: 2, quantity },
-        ...{ candidateId: "c1", optionIds: body.optionIds },
-        conditions: {
-          cards: [{ id: "k1" }],
-          combinations: [{ pointsKrw: 0, orderTotalKrw: 28_800 }],
-        },
-      });
-    } else if (name === "commit-choice") {
-      offer!.status = "CHOSEN";
-      offer!.lastChoice!.canCommit = false;
-      answered.resolve("승인");
-    } else {
-      offer!.lastChoice!.canConfirmPrice = false;
-      answered.resolve(body.accept ? "수락" : "거절");
-    }
-    assert.equal(method, "POST");
-    return ok();
-  };
-  const alive = async () => {
-    if (gone) throw new Error("가게가 도중에 꺼졌다");
-  };
-  const shop: Pick<Shop, "control" | "now"> = {
-    now: async () => Date.now(),
-    control: async (method, path, body) => {
-      calls.push(path);
-      const answer = await fetch(
-        `http://127.0.0.1:${store.controlPort}${path}`,
-        {
-          method,
-          headers: { "content-type": "application/json" },
-          ...(method === "POST" && { body: JSON.stringify(body ?? {}) }),
-        },
-      );
-      assert.ok(answer.ok, path);
-      return answer.json();
-    },
-  };
-  return {
-    ...{ calls, card, hands, engine, show },
-    turnOff: () => (gone = true),
-    async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
-      const send = async () => {
-        running = true;
-        void assistant().finally(() => (running = false));
-      };
-      const { person: answers } = situationOf(id);
-      const person = new Person(owner, shop, WANTED, answers);
-      const desk = { owner, room: "방", alive, send, ...over };
-      const stopped = await ask(desk, person, "사 줘", FAST);
-      return {
-        stopped,
-        person,
-        differences: differences(situationOf(id), engine().counts()),
-      };
-    },
-  };
-}
+import { pick, requestText } from "./person.ts";
+import { candidate, data, stage, WANTED } from "./test-stage.ts";
 
 test("승인은 가게에 먼저 알리고, 카드를 승인하고, 답한 시각을 알리는 순서로 한다", async (t) => {
   const { play, card, hands, calls, engine } = await stage(t, "plain");
@@ -303,4 +143,134 @@ test("부탁한 옵션이 품절이거나 추가 금액을 모르거나 카드�
       () => pick([candidate({ options: changed })], WANTED),
       /부탁한 옵션을 고를 수 없다/,
     );
+});
+
+const ORDER = /라벤더, 캡형, 2개로 사 주세요/;
+
+test("승인하기 전의 질문은 대화와 일 카드 어디에서 떠도 부탁한 주문을 답하고, 계획은 시작한다", async (t) => {
+  const { play, card, hands, person, sent, calls } = await stage(t, "plain");
+  const { stopped, differences } = await play(async () => {
+    await person.plan();
+    await person.askWork("향은요?");
+    await person.askChat("뚜껑은요?");
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    hands.look();
+  });
+  assert.deepEqual([stopped, differences], [undefined, []]);
+  assert.match(sent[1]!, ORDER);
+  assert.match(sent[2]!, /^뚜껑은요\?: /);
+  assert.match(sent[2]!, ORDER);
+  assert.deepEqual(calls.slice(0, 2), ["start", "answer"]);
+});
+
+test("서버가 계획의 시작을 거절하면 다시 보내지 않고 까닭을 알린다", async (t) => {
+  const { play, person, calls, refuseStart } = await stage(t, "plain");
+  refuseStart();
+  await assert.rejects(
+    play(() => person.plan()),
+    /계획을 시작하지 못한다: HTTP 400/,
+  );
+  assert.deepEqual(calls, ["start"]);
+});
+
+test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면 그만두고, 없으면 마친 것으로 본다", async (t) => {
+  for (const [id, why] of [
+    ["price-up", /승인한 뒤 질문이 왔다: 더 살까요/],
+    ["plain", undefined],
+  ] as const)
+    for (const where of ["askWork", "askChat"] as const) {
+      const { play, card, hands, person, sent } = await stage(t, id);
+      const { stopped } = await play(async () => {
+        hands.prepare();
+        await card.approve();
+        await person[where]("더 살까요?");
+      });
+      if (why) assert.match(stopped!, why);
+      else assert.equal(stopped, undefined);
+      assert.equal(sent.length, 1);
+    }
+});
+
+test("만료된 화면을 남긴 채 되물으면 화면부터 열어 본다", async (t) => {
+  const { play, card, hands, person, say, slow, calls } = await stage(
+    t,
+    "auth-expired-paid",
+  );
+  slow(1);
+  const { stopped } = await play(async () => {
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    say("<ask>\n<question>마치셨나요?</question>\n<option>네</option>\n</ask>");
+    await person.hand();
+  });
+  assert.equal(stopped, undefined);
+  assert.deepEqual(
+    calls.filter((one) => one === "view"),
+    ["view", "view"],
+  );
+});
+
+test("상황에 없는 화면을 넘겨받으면 답하지 않고 까닭을 돌려준다", async (t) => {
+  const { play, person, calls } = await stage(t, "plain");
+  const { stopped } = await play(() => person.hand("LOGIN"));
+  assert.match(stopped!, /상황에 없는 화면.*LOGIN/);
+  assert.deepEqual(calls, []);
+});
+
+test("승인한 뒤 일 카드가 물어도 다른 일이 돌면 기다리고, 질문은 읽을 것으로 남긴다", async (t) => {
+  for (const how of ["card", "line", "recheck"] as const) {
+    const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+    let released = false;
+    const { stopped, person: acting } = await play(async () => {
+      hands.prepare();
+      await card.approve();
+      holdBusy(how);
+      void person.askWork("다시 살까요?");
+      await sleep(50);
+      released = true;
+      holdBusy();
+      await new Promise(() => {});
+    });
+    assert.deepEqual([how, stopped, released], [how, undefined, true]);
+    assert.equal(acting.askedLate, "다시 살까요?");
+  }
+});
+
+test("승인한 뒤 질문이 온 사이에 다음 줄이 시작하면 그 줄도 기다린다", async (t) => {
+  const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+  let released = false;
+  const { stopped } = await play(
+    async () => {
+      hands.prepare();
+      await card.approve();
+      void person.askWork("다시 살까요?");
+      await sleep(30);
+      holdBusy("line");
+      await sleep(50);
+      released = true;
+      holdBusy();
+      await new Promise(() => {});
+    },
+    {},
+    { settleMs: 300, stuckMs: 600 },
+  );
+  assert.deepEqual([stopped, released], [undefined, true]);
+});
+
+test("승인할 때 이미 떠 있던 대화의 질문은 승인한 뒤의 것으로 읽지 않는다", async (t) => {
+  const { play, card, hands, say, holdBusy } = await stage(t, "price-up");
+  const { stopped, person } = await play(async () => {
+    hands.prepare();
+    holdBusy("card");
+    say("<ask>\n<question>향은요?</question>\n<option>네</option>\n</ask>");
+    await card.approve();
+    holdBusy();
+    assert.equal(await card.askPrice(), "수락");
+  });
+  assert.deepEqual([stopped, person.askedLate], [undefined, undefined]);
 });
