@@ -94,7 +94,13 @@ export function useComposerInput({
   }
 
   function pickSkill(name: string) {
-    if (!skillToken || composing.current) return;
+    if (!skillToken) return;
+    if (composing.current) {
+      // 목록은 눌러도 입력칸의 초점을 뺏지 않아 한글 조합이 남는다. 조합 중에 값을 바꾸면 조합하던 글자가 다시 들어올 수 있어
+      // 초점을 뺐다 돌려 조합을 먼저 끝낸다. 이때 온 조합 끝 사건이 `composing` 을 푼다.
+      textareaRef.current?.blur();
+      textareaRef.current?.focus();
+    }
     const next = withSkillCommand(value, skillToken, name);
     if (value === next.value) {
       textareaRef.current?.setSelectionRange(next.caret, next.caret);

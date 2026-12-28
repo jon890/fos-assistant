@@ -124,7 +124,7 @@ export function Composer(props: Props) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!composing.current) void trySend();
+        void trySend();
       }}
       className="mx-auto w-full max-w-3xl"
     >
