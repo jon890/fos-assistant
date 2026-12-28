@@ -6,7 +6,6 @@ import com.bifos.assistant.admin.usage.application.AdminOverviewService;
 import com.bifos.assistant.admin.usage.application.dto.OverviewFailures;
 import com.bifos.assistant.admin.usage.application.dto.OverviewMonthly;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -196,7 +195,7 @@ class AdminOverviewTest {
             String code = "overview-" + UUID.randomUUID().toString().substring(0, 8);
             agent = agents.save(Agent.of(
                 code, "요약 비서", code, "http://agent-runtime.test/p/" + code,
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, saved.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, saved.id()));
         }
         return new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
     }

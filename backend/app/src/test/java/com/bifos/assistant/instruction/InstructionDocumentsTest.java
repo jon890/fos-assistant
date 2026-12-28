@@ -32,7 +32,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,12 +86,6 @@ class InstructionDocumentsTest {
         groupId = NEXT_GROUP.incrementAndGet();
         admin = user("관리자 가");
         second = user("관리자 나");
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", groupId);
     }
 
 
@@ -199,9 +192,12 @@ class InstructionDocumentsTest {
 
         assertThat(saved).extracting(SharedInstructionSection::state, SharedInstructionSection::revision, SharedInstructionSection::body, SharedInstructionSection::defaultBody)
             .containsExactly(SharedInstructionState.MODIFIED, 2L, edited, seeded.body());
+        // 기억 절은 계좌 도구를 말하는 부분을 떼고 모든 실행이 받는 부분만 본다. 끝에 더한 줄은 이 부분에 든다
+        String shown = moved == InstructionSectionKey.MEMORY ? sets.current().part(InstructionCatalog.MEMORY, "common") : edited;
+        assertThat(shown).endsWith("\n관리자가 더한 줄이다.");
         for (InstructionScope scope : InstructionScope.values()) {
             // 딸린 기록 맞추기와 이어서 할 일 절은 사람이 시작한 일의 답에만 든다
-            assertThat(shared.compose(groupId + 500_000, scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + edited)).as(scope.name())
+            assertThat(shared.compose(groupId + 500_000, scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + shown)).as(scope.name())
                 .isEqualTo(seeded.scopes().contains(scope));
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();

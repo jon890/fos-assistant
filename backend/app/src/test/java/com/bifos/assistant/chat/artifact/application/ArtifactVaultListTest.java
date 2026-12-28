@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -203,9 +202,9 @@ class ArtifactVaultListTest {
     @Test
     @DisplayName("파일이 있는 에이전트만 고를 수 있고 고르면 그 에이전트가 만든 파일만 종류와 낱말, 대화와 함께 걸러진다")
     void filtersByAgentTogetherWithOtherConditions() throws Exception {
-        Agent career = agent("나 커리어", dad, AgentVisibility.PRIVATE);
-        Agent finance = agent("가 가계부", dad, AgentVisibility.PRIVATE);
-        agent("파일 없는 비서", dad, AgentVisibility.PRIVATE);
+        Agent career = agent("나 커리어", dad);
+        Agent finance = agent("가 가계부", dad);
+        agent("파일 없는 비서", dad);
         Long resume = madeBy(career, keep(budget, "resume.md", text("이력서"), "이력서", null));
         Long table = madeBy(career, keep(trip, "career.csv", text("회사,날짜"), "지원 표", null));
         Long photo = madeBy(career, keep(budget, "face.png", png(), "증명 사진", null));
@@ -232,8 +231,8 @@ class ArtifactVaultListTest {
     @Test
     @DisplayName("에이전트를 지우면 파일은 남고 행까지 정리된 에이전트와 함께 이름 없는 지운 에이전트 하나로 고른다")
     void groupsDeletedAgentsWithoutName() throws Exception {
-        Agent deleted = agent("지울 비서", dad, AgentVisibility.PRIVATE);
-        Agent purged = agent("정리할 비서", dad, AgentVisibility.PRIVATE);
+        Agent deleted = agent("지울 비서", dad);
+        Agent purged = agent("정리할 비서", dad);
         Long first = madeBy(deleted, keep(budget, "a.txt", text("가"), null, null));
         Long second = madeBy(purged, keep(budget, "b.txt", text("나"), null, null));
         jdbc.update("update agent set deleted_at = ?, enabled = false where id = ?", Timestamp.from(NOW), deleted.id());
@@ -251,12 +250,12 @@ class ArtifactVaultListTest {
     @Test
     @DisplayName("볼 수 없게 된 에이전트는 고를 것에도 응답에도 이름이 없고 그 파일은 전체에서만 보인다")
     void hidesUnreadableAgent() throws Exception {
-        Agent shared = agent("엄마의 비밀 비서", mom, AgentVisibility.GROUP);
-        Long file = madeBy(shared, keep(budget, "a.txt", text("가"), null, null));
+        Agent handed = agent("엄마의 비밀 비서", dad);
+        Long file = madeBy(handed, keep(budget, "a.txt", text("가"), null, null));
         String key = "agent=" + encode(list(dad, "").get("agents").get(0).get("key").asString());
         assertThat(ids(list(dad, key))).containsExactly(file);
 
-        jdbc.update("update agent set visibility = 'PRIVATE' where id = ?", shared.id());
+        jdbc.update("update agent set owner_user_id = ? where id = ?", mom.id(), handed.id());
 
         JsonNode all = list(dad, "");
         assertThat(ids(all)).containsExactly(file);
@@ -266,11 +265,10 @@ class ArtifactVaultListTest {
     }
 
 
-    private Agent agent(String name, AppUser owner, AgentVisibility visibility) {
+    private Agent agent(String name, AppUser owner) {
         String code = "vault-list-" + UUID.randomUUID();
         return agents.save(Agent.of(
-            code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            visibility, owner.id()));
+            code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 

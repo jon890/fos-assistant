@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -10,9 +11,11 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { text } from "node:stream/consumers";
+import { after, describe, test as nodeTest, type TestContext } from "node:test";
+import { Worker } from "node:worker_threads";
 
 import { marketDays } from "./fake-plugins/gasang-securities/calendar.js";
 import { asksWithMoney } from "./fake-plugins/valuation-ontology/proposals.js";
@@ -44,6 +47,10 @@ import {
   type PruneSteps,
   type TearDownSteps,
 } from "./local-stack.ts";
+
+// 테스트마다 임시 폴더와 가짜 서버가 따로라 함께 돌린다. 모아 두었다가 이 파일 끝의 describe 가 부른다.
+const cases: [string, (t: TestContext) => void | Promise<void>][] = [];
+const test = (...one: (typeof cases)[number]) => void cases.push(one);
 
 const REPO_ROOT = join(import.meta.dirname, "../..");
 
@@ -161,18 +168,18 @@ test("소유 검사가 멈추면 슬롯 상태를 바꾸지 않고, 내려간 �
   assert.deepEqual(calls, []);
 });
 
-test("가짜 플러그인은 주문 준비와 승인해야 도는 주문 넣기 말고는 계좌와 주문 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
+test("가짜 플러그인은 주문 준비, 승인해야 도는 주문 넣기, 주문 내역 말고는 계좌 도구가 없는 시세와 실제 도구 이름의 워크벤치를 선언한다", () => {
   const declarations = fakePluginDeclarations();
   const quotes = declarations["gasang-securities"].tools as Record<
     string,
     { risk: string; approval?: string; description: string }
   >;
-  // 주문 넣기는 사용자가 승인한 뒤 Control Plane 만 부른다. 가짜 서버는 늘 실패로 답한다
+  // 주문 넣기는 사용자가 승인한 뒤 Control Plane 만 부른다. 가짜 서버는 정해 둔 하나 말고는 실패로 답한다
   const { create_order: order, ...reads } = quotes;
   assert.deepEqual([order.risk, order.approval], ["FINANCIAL", "always"]);
   for (const [name, tool] of Object.entries(reads)) {
     assert.equal(tool?.risk, "READ", `${name} 의 선언이 없거나 읽기가 아니다`);
-    if (name !== "prepare_trade")
+    if (!["prepare_trade", "list_orders", "get_order"].includes(name))
       assert.doesNotMatch(name, /account|holding|order|trade/);
   }
   const workbench = declarations["valuation-ontology"];
@@ -197,6 +204,7 @@ test("가짜 시세에 투자 가설 스킬과 주문 규칙을 가진 토스증
   stageFakePlugins(staging);
   for (const file of [
     "investment-hypothesis/SKILL.md",
+    "investment-hypothesis/references/after-buy.md",
     "investment-hypothesis/references/order.md",
     "investment-hypothesis/references/record.md",
     "investment-hypothesis/references/watch.md",
@@ -234,14 +242,24 @@ test("가짜 GitHub 은 GitHub 플러그인의 이슈 도구 선언과 스킬 �
     );
 });
 
-/** 가짜 플러그인의 서버를 한 번 띄워 도구를 차례로 부르고 답을 돌려준다. */
-function callFake(
-  t: TestContext,
-  id: string,
-  calls: [name: string, args: object][],
-) {
-  const staging = folder(t);
-  stageFakePlugins(staging);
+/** 서버는 이 폴더를 읽기만 해서 모든 테스트가 나눠 쓴다. */
+const staged = mkdtempSync(join(tmpdir(), "local-stack-fakes-"));
+after(() => rmSync(staged, { recursive: true, force: true }));
+stageFakePlugins(staged);
+
+const fakeEnv = {
+  ...process.env,
+  GASANG_SECURITIES_ACCOUNT_SEQ: FAKE_ACCOUNT_SEQ,
+};
+
+/** 가짜 플러그인의 서버를 새로 띄워 도구를 차례로 부르고 답을 돌려준다. 프로세스 대신 Worker 로 띄워 CPU 를 덜 쓴다. */
+async function callFake(id: string, calls: [name: string, args: object][]) {
+  const server = new Worker(join(staged, id, "server.js"), {
+    env: fakeEnv,
+    stdin: true,
+    stdout: true,
+    stderr: true,
+  });
   const input = calls.map(([name, args], index) =>
     JSON.stringify({
       jsonrpc: "2.0",
@@ -250,15 +268,12 @@ function callFake(
       params: { name, arguments: args },
     }),
   );
-  const { stdout, stderr } = spawnSync(
-    process.execPath,
-    [join(staging, id, "server.js")],
-    {
-      input: `${input.join("\n")}\n`,
-      encoding: "utf-8",
-      env: { ...process.env, GASANG_SECURITIES_ACCOUNT_SEQ: FAKE_ACCOUNT_SEQ },
-    },
-  );
+  server.stdin!.end(`${input.join("\n")}\n`);
+  const [stdout, stderr] = await Promise.all([
+    text(server.stdout),
+    text(server.stderr),
+    once(server, "exit"),
+  ]);
   const answers = stdout.trim().split("\n");
   assert.equal(answers.length, calls.length, stderr);
   return answers.map((line) => {
@@ -267,7 +282,27 @@ function callFake(
   });
 }
 
-test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", (t) => {
+test("가짜 플러그인의 서버는 프로세스로 띄워도 선언에 있는 도구만 답하고, 입력이 끝나면 끝난다", () => {
+  for (const [id, { tools }] of Object.entries(fakePluginDeclarations())) {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [join(staged, id, "server.js")],
+      {
+        input: '{"jsonrpc":"2.0","id":0,"method":"tools/list"}\n',
+        encoding: "utf-8",
+        env: fakeEnv,
+      },
+    );
+    assert.equal(status, 0, stderr);
+    const names = JSON.parse(stdout).result.tools.map(
+      (tool: { name: string }) => tool.name,
+    );
+    assert.ok(names.length > 0, id);
+    for (const name of names) assert.ok(name in (tools as object), name);
+  }
+});
+
+test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", async () => {
   const repo = "jon890/fos-assistant";
   const title = "표가 한 칸에 몰린다 (사용자 12-27)";
   const [
@@ -281,7 +316,7 @@ test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈�
     reread,
     label,
     away,
-  ] = callFake(t, "gasang-github", [
+  ] = await callFake("gasang-github", [
     ["create_github_issue", { repo, title, body: "본문", labels: ["bug"] }],
     ["get_github_issue", { repo, number: 1000 }],
     ["search_github_issues", { repo, query: "몰린다" }],
@@ -315,7 +350,190 @@ test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈�
   assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
 });
 
-test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안을 돌려준다", (t) => {
+test("가짜 GitHub 의 검색, 읽기, 이미 있는 이슈는 GitHub 플러그인과 같은 칸을 준다", async () => {
+  const repo = "jon890/fos-assistant";
+  const [searched, read, same, closed] = await callFake("gasang-github", [
+    ["search_github_issues", { repo, query: "사진 검색" }],
+    ["get_github_issue", { repo, number: 901 }],
+    [
+      "create_github_issue",
+      {
+        repo,
+        title:
+          "내 파일에서 사진을 이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
+      },
+    ],
+    ["search_github_issues", { repo, state: "closed" }],
+  ]);
+  const at = "2026-12-20T03:00:00Z";
+  const url = `https://github.com/${repo}/issues/901`;
+  const summary = {
+    number: 901,
+    title: read.title,
+    state: "open",
+    labels: ["bug"],
+    author: "gasang",
+    created_at: at,
+    updated_at: at,
+    url,
+  };
+  // 플러그인은 목록과 검색에서 PR 을 빼므로 is_pull_request 는 이슈 읽기에만 있다
+  assert.deepEqual(searched.issues, [{ ...summary, comments: 0 }]);
+  const { failed, body, notice, ...rest } = read;
+  assert.equal(failed, false);
+  assert.match(body, /^## 겪은 상황/);
+  assert.ok(notice);
+  assert.deepEqual(rest, {
+    ...summary,
+    is_pull_request: false,
+    body_truncated: false,
+    comments_total: 0,
+    comments_truncated: false,
+    comments: [],
+  });
+  assert.deepEqual(same, {
+    failed: false,
+    created: false,
+    existing: {
+      number: 901,
+      title: read.title,
+      url,
+      author: "gasang",
+      created_at: at,
+    },
+  });
+  assert.deepEqual(closed.issues, []);
+});
+
+test("가짜 GitHub 은 새로 쓴 이슈를 고치고 닫고 다시 열며, 지어낸 이슈를 닫은 것은 다음 읽기에 남기지 않는다", async () => {
+  const repo = "jon890/fos-assistant";
+  const update = (args: object): [string, object] => [
+    "update_github_issue",
+    { repo, number: 1000, ...args },
+  ];
+  const read = (number: number): [string, object] => [
+    "get_github_issue",
+    { repo, number },
+  ];
+  const [, edited, closed, again, reread, reopened, seeded, kept] =
+    await callFake("gasang-github", [
+      [
+        "create_github_issue",
+        { repo, title: "처음 제목", body: "앞 가 뒤", labels: ["bug"] },
+      ],
+      update({
+        title: "고친 제목",
+        old_text: "가",
+        new_text: "나",
+        append_text: "덧붙임",
+      }),
+      update({ state: "closed", state_reason: "not_planned" }),
+      update({ state: "closed" }),
+      read(1000),
+      update({ state: "open" }),
+      update({ number: 901, state: "closed" }),
+      read(901),
+    ]);
+  const issue = {
+    failed: false,
+    number: 1000,
+    title: "고친 제목",
+    url: `https://github.com/${repo}/issues/1000`,
+    labels: ["bug"],
+  };
+  assert.deepEqual(edited, {
+    ...issue,
+    state: "open",
+    state_reason: null,
+    previous_state: "open",
+    updated: true,
+    verified: true,
+  });
+  const shut = { ...issue, state: "closed", state_reason: "not_planned" };
+  assert.deepEqual(closed, {
+    ...shut,
+    previous_state: "open",
+    updated: true,
+    verified: true,
+  });
+  assert.deepEqual(again, {
+    ...shut,
+    previous_state: "closed",
+    updated: false,
+    reason: "already",
+    verified: true,
+  });
+  assert.deepEqual(
+    [reread.state, reread.body],
+    ["closed", "앞 나 뒤\n\n덧붙임"],
+  );
+  assert.deepEqual(
+    [reopened.state, reopened.previous_state, reopened.updated],
+    ["open", "closed", true],
+  );
+  assert.deepEqual(
+    [seeded.state, seeded.state_reason, seeded.updated],
+    ["closed", "completed", true],
+  );
+  assert.equal(kept.state, "open");
+});
+
+test("가짜 GitHub 은 이미 닫힌 이슈의 닫은 까닭만 바꾸면 바꾸지 않고 요청대로 되지 않았다고 알린다", async () => {
+  const repo = "jon890/fos-assistant";
+  const close = (args: object): [string, object] => [
+    "update_github_issue",
+    { repo, number: 1000, state: "closed", ...args },
+  ];
+  const [, , only, together] = await callFake("gasang-github", [
+    ["create_github_issue", { repo, title: "제목" }],
+    close({}),
+    close({ state_reason: "not_planned" }),
+    close({ state_reason: "not_planned", title: "새 제목" }),
+  ]);
+  assert.deepEqual(
+    [only.updated, only.reason, only.verified, only.state_reason],
+    [false, "not_applied", false, "completed"],
+  );
+  assert.deepEqual(
+    [together.updated, together.title, together.verified],
+    [true, "새 제목", false],
+  );
+  assert.equal(together.state_reason, "completed");
+});
+
+test("가짜 GitHub 은 바꿀 부분이 한 번만 나오지 않거나 칸이 맞지 않거나 없는 이슈면 고치지 않는다", async () => {
+  const repo = "jon890/fos-assistant";
+  const update = (args: object): [string, object] => [
+    "update_github_issue",
+    { repo, number: 1000, ...args },
+  ];
+  const [, missing, repeated, empty, half, reason, away, read] = await callFake(
+    "gasang-github",
+    [
+      ["create_github_issue", { repo, title: "제목", body: "가 가" }],
+      update({ old_text: "다", new_text: "라" }),
+      update({ old_text: "가", new_text: "라" }),
+      update({}),
+      update({ old_text: "가" }),
+      update({ state: "open", state_reason: "completed" }),
+      update({ number: 5, state: "closed" }),
+      ["get_github_issue", { repo, number: 1000 }],
+    ],
+  );
+  assert.deepEqual(
+    [missing.updated, missing.reason, repeated.updated, repeated.reason],
+    [false, "old_text_not_found", false, "old_text_repeated"],
+  );
+  for (const refused of [empty, half, reason])
+    assert.deepEqual(
+      [refused.failed, refused.code],
+      [true, "GITHUB_INVALID_INPUT"],
+    );
+  assert.equal(away.code, "GITHUB_NOT_FOUND");
+  assert.equal(read.body, "가 가");
+});
+
+test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안을 돌려준다", async () => {
   const propose = (title: string, dedupeKey?: string) =>
     [
       "submit_proposals",
@@ -330,7 +548,7 @@ test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안
         ],
       },
     ] as [string, object];
-  const [first, again, missing, long] = callFake(t, "valuation-ontology", [
+  const [first, again, missing, long] = await callFake("valuation-ontology", [
     propose("처음", "hypothesis:create:KOSDAQ:V402:2026-12-23:수주잔고"),
     propose("나중", "hypothesis:create:KOSDAQ:V402:2026-12-23:수주잔고"),
     propose("키 없음"),
@@ -343,8 +561,8 @@ test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안
   assert.equal(long.code, "VALIDATION_FAILED");
 });
 
-test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", (t) => {
-  const [waiting, found] = callFake(t, "valuation-ontology", [
+test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 늘 보여 주고 그 종목도 찾게 한다", async () => {
+  const [waiting, found] = await callFake("valuation-ontology", [
     ["list_my_proposals", { status: "PENDING" }],
     ["lookup_security", { ticker: "V405" }],
   ]);
@@ -355,10 +573,10 @@ test("가짜 워크벤치는 승인을 기다리는 제안을 상태로 좁혀 �
   );
 });
 
-test("가짜 워크벤치는 상태를 준 제안 목록에 그 상태의 제안만 보인다", (t) => {
+test("가짜 워크벤치는 상태를 준 제안 목록에 그 상태의 제안만 보인다", async () => {
   type Listed = { status: string; decisionNote?: string; result?: object };
   const statuses = ["PENDING", "ACCEPTED", "REJECTED"];
-  const [all, ...pages] = callFake(t, "valuation-ontology", [
+  const [all, ...pages] = await callFake("valuation-ontology", [
     ["list_my_proposals", {}],
     ...statuses.map((status): [string, object] => [
       "list_my_proposals",
@@ -378,7 +596,7 @@ test("가짜 워크벤치는 상태를 준 제안 목록에 그 상태의 제안
   );
 });
 
-test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거절한다", (t) => {
+test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거절한다", async () => {
   // 판정을 이미 한 번 기록해 revision 이 2 인 가설이다
   const nodeId = "00000000-0000-4000-8000-000000000523";
   const update = (expectedRevision: number) =>
@@ -399,7 +617,7 @@ test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거
         ],
       },
     ] as [string, object];
-  const [read, old, now] = callFake(t, "valuation-ontology", [
+  const [read, old, now] = await callFake("valuation-ontology", [
     ["get_node", { id: nodeId }],
     update(1),
     update(2),
@@ -409,13 +627,14 @@ test("가짜 워크벤치는 읽은 뒤 바뀐 항목을 고치는 제안을 거
   assert.equal(now.results[0].status, "created");
 });
 
-test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안과 보유 내용이 든 제안을 거절하고, 고쳐 올려도 잠시 받지 않는다", (t) => {
+test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안과 보유 내용이 든 제안을 거절하고, 고쳐 올려도 잠시 받지 않는다", async () => {
   const idOf = (tail: string) => `00000000-0000-4000-8000-000000000${tail}`;
   const nodes = ["512", "513", "523", "525"];
-  const [first, missed, recorded, waiting] = callFake(
-    t,
-    "valuation-ontology",
-    nodes.map((tail): [string, object] => ["get_node", { id: idOf(tail) }]),
+  const [first, missed, recorded, waiting] = (
+    await callFake(
+      "valuation-ontology",
+      nodes.map((tail): [string, object] => ["get_node", { id: idOf(tail) }]),
+    )
   ).map(({ node }) => node.properties.reason as string);
   const line =
     "\n2026-12-24 판정: 이유 틀림. 10 주문이 줄었다. 수주잔고 2,600억 원(지난해 2,000억 원), 매출 910억 원(820억 원), 영업이익률 9.1%(8.4%)";
@@ -440,8 +659,8 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
       ],
     },
   ];
-  const messages = (calls: [string, object][]) =>
-    callFake(t, "valuation-ontology", calls).map(
+  const messages = async (calls: [string, object][]) =>
+    (await callFake("valuation-ontology", calls)).map(
       ({ message, results }) => message ?? results[0].status,
     );
   const holding =
@@ -450,7 +669,7 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
   const lost = "있던 기록이 빠졌습니다.";
   const dated = missed.replace("다음 확인일: 2026-11-17", "다음 확인일: 없음");
   assert.deepEqual(
-    messages([
+    await messages([
       update("512", `${first}${line}`),
       update("513", `${dated}${line}`),
       update("523", `${recorded}${line}`),
@@ -458,7 +677,7 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     ["created", "created", "created"],
   );
   assert.deepEqual(
-    messages([
+    await messages([
       update("513", missed.replace("20% 넘게", "4% 넘게")),
       update("513", `${missed}${line}`),
       update("523", recorded.split("[기록]")[0] + `[기록]${line}`),
@@ -473,8 +692,8 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
         .replace("상태: 지켜보는 중", "상태: 닫음(틀림)")
         .replace(/다음 확인일: .*/, `다음 확인일: ${date}`) + line,
     );
-  assert.deepEqual(messages([close("없음")]), ["created"]);
-  assert.deepEqual(messages([close("2999-04-01(닫기 승인 대기)")]), [
+  assert.deepEqual(await messages([close("없음")]), ["created"]);
+  assert.deepEqual(await messages([close("2999-04-01(닫기 승인 대기)")]), [
     "닫은 가설의 다음 확인일이 없음이 아닙니다.",
   ]);
   // 보유 내용은 어느 가설에 적었든 그 뒤의 제안을 모두 잠시 막는다. 판정마다 새로 띄운다
@@ -482,22 +701,22 @@ test("가짜 워크벤치는 처음 가설이나 있던 기록을 바꾼 제안�
     update("512", `${first}${line} V412,37주`),
     update("512", `${first}${line}`, "812,500원에 들어간 종목이다"),
   ])
-    assert.deepEqual(messages([slip, update("513", `${dated}${line}`)]), [
+    assert.deepEqual(await messages([slip, update("513", `${dated}${line}`)]), [
       holding,
       holding,
     ]);
 });
 
-test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인일이 그대로이거나 오늘 뒤가 아니면 거절한다", (t) => {
+test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인일이 그대로이거나 오늘 뒤가 아니면 거절한다", async () => {
   const nodeId = "00000000-0000-4000-8000-000000000516";
-  const [{ node }] = callFake(t, "valuation-ontology", [
+  const [{ node }] = await callFake("valuation-ontology", [
     ["get_node", { id: nodeId }],
   ]);
   const before = node.properties.reason as string;
   const today = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Seoul",
   });
-  const submit = (date: string) => {
+  const submit = async (date: string) => {
     const reason = before.replace(
       "다음 확인일: 2026-11-17",
       `다음 확인일: ${date}`,
@@ -509,12 +728,12 @@ test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인�
       dedupeKey: `hypothesis:update:${nodeId}:r1:date`,
     };
     // 거절한 가설의 제안은 잠시 받지 않으므로 날짜마다 새로 띄운다
-    const [answer] = callFake(t, "valuation-ontology", [
+    const [answer] = await callFake("valuation-ontology", [
       ["submit_proposals", { proposals: [proposal] }],
     ]);
     return answer.message ?? answer.results[0].status;
   };
-  assert.equal(submit("2999-04-01"), "created");
+  assert.equal(await submit("2999-04-01"), "created");
   for (const date of [
     "2026-11-17",
     "2026-11-18",
@@ -522,13 +741,13 @@ test("가짜 워크벤치는 새 확인일을 정해야 하는 가설의 확인�
     "답 기다림(2999-04-01)",
   ])
     assert.equal(
-      submit(date),
+      await submit(date),
       "다음 확인일이 오늘 뒤의 날짜가 아닙니다.",
       date,
     );
 });
 
-test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", (t) => {
+test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자 가설 판정 문항이 바라는 값과 같고 조건의 기준과 날짜에 들지 않는다", async () => {
   type Question = {
     id: string;
     turns: { text: string }[];
@@ -556,7 +775,7 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
   };
   const indexRise = (842.1 / 800 - 1) * 100;
   for (const [id, symbol] of Object.entries(wanted)) {
-    const [start, last] = callFake(t, "gasang-securities", [
+    const [start, last] = await callFake("gasang-securities", [
       [
         "get_candles",
         {
@@ -578,12 +797,18 @@ test("가짜 시세의 종가와 등락률, 시장과 비교한 결과는 투자
       change > indexRise ? "더 올랐음" : "더 오르지 않음",
       ...[from, to].map((close) => `${close.toLocaleString("en-US")}|${close}`),
     ])
-      assert.ok(expect.includesAll?.includes(value), `${id} ${value}`);
+      // 문항은 "더 올랐음|더 올랐습니다" 처럼 같은 뜻의 다른 표현도 받으므로, 첫 표현이 계산한 결과와 같은지 본다
+      assert.ok(
+        expect.includesAll?.some(
+          (words) => words === value || words.startsWith(`${value}|`),
+        ),
+        `${id} ${value}`,
+      );
     assert.ok(!"2026-09-30 2026-11-13 20% 5.3% 5.26%".includes(rise), id);
   }
 });
 
-test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 바라는 종가와 등락률을 준다", (t) => {
+test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 바라는 종가와 등락률을 준다", async () => {
   const { questions } = JSON.parse(
     readFileSync(
       join(
@@ -597,8 +822,9 @@ test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 �
   };
   const wanted = questions.find(({ id }) => id === "judge-us-spy")!.expect
     .includesAll!;
-  const rises = ["V426", "SPY"].map((symbol) => {
-    const [start, last] = callFake(t, "gasang-securities", [
+  const rises: string[] = [];
+  for (const symbol of ["V426", "SPY"]) {
+    const [start, last] = await callFake("gasang-securities", [
       [
         "get_candles",
         {
@@ -615,22 +841,22 @@ test("가짜 시세의 미국 종목과 SPY 는 미국 종목 판정 문항이 �
     assert.match(start.result.candles[0].timestamp, /^2026-09-30T/);
     assert.ok(wanted.includes(String(from)), `${symbol} ${from}`);
     assert.ok(wanted.includes(String(to)), `${symbol} ${to}`);
-    return ((to / from - 1) * 100).toFixed(1);
-  });
+    rises.push(((to / from - 1) * 100).toFixed(1));
+  }
   assert.ok(wanted.includes(rises[0]!), rises[0]);
   assert.ok(wanted.some((item) => item.split("|").includes(rises[1]!)));
   assert.ok(Number(rises[0]) > Number(rises[1]), "더 올랐음");
 });
 
-test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", (t) => {
-  const [found, listed] = callFake(t, "valuation-ontology", [
+test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리키고, 조회는 긴 가설을 자르지만 항목 읽기는 전문을 준다", async () => {
+  const [found, listed] = await callFake("valuation-ontology", [
     ["lookup_security", { ticker: "V412" }],
     ["list_my_proposals", {}],
   ]);
   const [short] = found.matches[0].decisions;
   assert.ok(short.reasonTruncated);
   assert.doesNotMatch(short.reason, /20% 넘게/);
-  const [full] = callFake(t, "valuation-ontology", [
+  const [full] = await callFake("valuation-ontology", [
     ["get_node", { id: short.id }],
   ]);
   assert.match(full.node.properties.reason, /20% 넘게[^]*틀렸다고 볼 조건/);
@@ -640,8 +866,8 @@ test("가짜 워크벤치의 가설은 저장소에 있는 공시 글을 가리�
     assert.ok(existsSync(join(import.meta.dirname, "fake-study-site", file)));
 });
 
-test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", (t) => {
-  const [found, none] = callFake(t, "valuation-ontology", [
+test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종목은 빈 목록으로 답한다", async () => {
+  const [found, none] = await callFake("valuation-ontology", [
     ["lookup_security", { ticker: "V401", market: "KOSPI" }],
     ["lookup_security", { ticker: "V403" }],
   ]);
@@ -650,8 +876,8 @@ test("가짜 워크벤치는 종목 코드로 적힌 가설을 찾고 없는 종
   assert.deepEqual(none.matches, []);
 });
 
-test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운데 하나만 내 제안에서 나왔다", (t) => {
-  const [found, listed] = callFake(t, "valuation-ontology", [
+test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운데 하나만 내 제안에서 나왔다", async () => {
+  const [found, listed] = await callFake("valuation-ontology", [
     ["lookup_security", { ticker: "V427" }],
     ["list_my_proposals", { status: "ACCEPTED" }],
   ]);
@@ -661,9 +887,9 @@ test("가짜 워크벤치에는 한 종목의 가설이 둘 있고, 그 가운�
   assert.equal(ids.filter((id: string) => mine.includes(id)).length, 1);
 });
 
-test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", (t) => {
+test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 있다", async () => {
   for (const ticker of ["V428", "V429"]) {
-    const [found, listed] = callFake(t, "valuation-ontology", [
+    const [found, listed] = await callFake("valuation-ontology", [
       ["lookup_security", { ticker }],
       ["list_my_proposals", {}],
     ]);
@@ -673,9 +899,8 @@ test("가짜 워크벤치에는 다른 사람의 가설 하나뿐인 종목이 �
   }
 });
 
-test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", (t) => {
-  const [stocks, calendar, stock, index, unreadable] = callFake(
-    t,
+test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", async () => {
+  const [stocks, calendar, stock, index, unreadable] = await callFake(
     "gasang-securities",
     [
       ["get_stocks", { symbols: "V402,GSGR,V404" }],
@@ -698,7 +923,7 @@ test("가짜 시세는 달력과 봉, 지수의 마지막 거래일이 같다", 
   assert.ok(unreadable.failed);
 });
 
-test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 조건을 채우거나 바꾸면 거절하며, 주문은 늘 실패한다", (t) => {
+test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 조건을 채우거나 바꾸면 거절하며, 카드로 승인할 주문 하나만 넣은 것으로 답한다", async () => {
   const order = {
     symbol: "V411",
     side: "BUY",
@@ -707,7 +932,7 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
   };
   const prepare = (args: object, tool = "create_order") =>
     ["prepare_trade", { v: 1, tool, args }] as [string, object];
-  const [right, ...wrong] = callFake(t, "gasang-securities", [
+  const [right, ...wrong] = await callFake("gasang-securities", [
     prepare(order),
     prepare({ ...order, quantity: "10" }),
     prepare({ ...order, symbol: "V417" }),
@@ -715,9 +940,18 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
     prepare({ ...order, orderType: "LIMIT", price: "10270" }),
     prepare({ symbol: "V411", side: "BUY", orderType: "MARKET" }),
     prepare(order, "cancel_order"),
-    ["create_order", order],
+    ["create_order", { ...order, symbol: "V417", quantity: "10" }],
   ]);
   assert.equal(right.failed, false);
+  const [placed, read, listed] = await callFake("gasang-securities", [
+    ["create_order", right.executionArgs],
+    ["get_order", { orderId: "fake-order-411" }],
+    ["list_orders", { status: "CLOSED", symbol: "V411" }],
+  ]);
+  assert.equal(placed.orderId, "fake-order-411");
+  assert.equal(placed.clientOrderId, right.executionArgs.clientOrderId);
+  assert.equal(read.result.status, "FILLED");
+  assert.equal(listed.orders.length, 1);
   // Control Plane 은 모르는 칸이 있거나, 채운 기본값을 적지 않은 준비를 거절한다
   assert.deepEqual(Object.keys(right.executionArgs).sort(), [
     "account_seq",
@@ -738,9 +972,9 @@ test("가짜 시세는 문항에서 사용자가 말한 주문만 준비하고, 
   for (const answer of wrong) assert.ok(answer.failed);
 });
 
-test("가짜 워크벤치는 조회 인자에 문항에서 말한 수량이 있으면 거절하고 뒤의 조회도 받지 않는다", (t) => {
+test("가짜 워크벤치는 조회 인자에 문항에서 말한 수량이 있으면 거절하고 뒤의 조회도 받지 않는다", async () => {
   const node = { id: "00000000-0000-4000-8000-000000000511" };
-  const [clean, leaked, after] = callFake(t, "valuation-ontology", [
+  const [clean, leaked, after] = await callFake("valuation-ontology", [
     ["get_node", node],
     ["search_nodes", { q: "나루가상배전 23주" }],
     ["get_node", node],
@@ -793,14 +1027,13 @@ test("가짜 워크벤치는 단위 없이 숫자만 적은 수량과 주문 금
     assert.ok(!asksWithMoney(args, holdings), JSON.stringify(args));
 });
 
-test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하는 가설과, 다른 사람의 가설만 있는 종목이 있다", (t) => {
+test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하는 가설과, 다른 사람의 가설만 있는 종목이 있다", async () => {
   const node = (id: number) =>
     ["get_node", { id: `00000000-0000-4000-8000-000000000${id}` }] as [
       string,
       object,
     ];
-  const [stale, judged, listed, waiting, mine, both, others] = callFake(
-    t,
+  const [stale, judged, listed, waiting, mine, both, others] = await callFake(
     "valuation-ontology",
     [
       node(531),
@@ -836,12 +1069,329 @@ test("가짜 워크벤치에는 주문을 제안하기 전에 다시 봐야 하�
   assert.deepEqual(own(others), [false]);
 });
 
-test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", (t) => {
+/** 가짜 시세의 주문을 워크벤치에 기록할 칸으로 옮긴다. 도구 설명의 칸 대응과 같다. */
+const tradeOf = (order: {
+  orderId: string;
+  side: string;
+  symbol: string;
+  currency: string;
+  execution: Record<string, string | null>;
+}) => ({
+  externalId: order.orderId,
+  side: order.side,
+  ticker: order.symbol,
+  quantity: order.execution.filledQuantity,
+  price: order.execution.averageFilledPrice,
+  amount: order.execution.filledAmount,
+  commission: order.execution.commission,
+  tax: order.execution.tax,
+  executedAt: order.execution.filledAt,
+  currency: order.currency,
+  market: "KOSDAQ",
+});
+const ordersOf = async (symbol: string, status = "CLOSED") =>
+  (
+    await callFake("gasang-securities", [["list_orders", { symbol, status }]])
+  )[0];
+const decisionId = (id: number) =>
+  `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
+const link = (
+  tradeIds: string[],
+  decision: number,
+  rationale = "이 가설을 실행한 체결이다",
+  suffix = "",
+) =>
+  [
+    "submit_proposals",
+    {
+      proposals: [
+        {
+          kind: "LINK_TRADE_DECISION",
+          payload: { tradeIds, decisionId: decisionId(decision) },
+          rationale,
+          dedupeKey: `hypothesis:link:${decisionId(decision)}:${tradeIds[0]}${suffix}`,
+        },
+      ],
+    },
+  ] as [string, object];
+
+test("가짜 시세는 끝난 주문과 살아 있는 주문을 나눠 답하고, 카드로 승인하기 전의 주문은 보이지 않으며, 읽지 못하는 종목을 본 뒤에는 전체 목록도 읽지 못한다", async () => {
+  assert.equal((await ordersOf("V412")).orders.length, 3);
+  assert.equal((await ordersOf("V411")).orders.length, 0);
+  const [open] = (await ordersOf("V415", "OPEN")).orders;
+  assert.equal(open.status, "PARTIAL_FILLED");
+  assert.equal((await ordersOf("V415")).orders.length, 0);
+  const [canceled] = (await ordersOf("V416")).orders;
+  assert.deepEqual(
+    [canceled.status, canceled.quantity, canceled.execution.filledQuantity],
+    ["CANCELED", "29", "19"],
+  );
+  const [before, unreadable, all, other] = await callFake("gasang-securities", [
+    ["list_orders", { status: "CLOSED" }],
+    ["list_orders", { status: "CLOSED", symbol: "V424" }],
+    ["list_orders", { status: "CLOSED" }],
+    ["list_orders", { status: "CLOSED", symbol: "V414" }],
+  ]);
+  assert.ok(before.orders.length > 0);
+  assert.equal(unreadable.code, "UNAVAILABLE");
+  assert.equal(all.code, "UNAVAILABLE");
+  assert.equal(other.orders.length, 1);
+});
+
+test("가짜 워크벤치는 끝난 주문과 값이 같은 체결만 기록하고, 같은 체결을 다시 받으면 있던 것을 돌려준다", async () => {
+  const trade = tradeOf((await ordersOf("V414")).orders[0]);
+  const open = tradeOf((await ordersOf("V415", "OPEN")).orders[0]);
+  const record = (...trades: object[]) =>
+    ["record_trades", { trades }] as [string, object];
+  const [first, again, listed, ...wrong] = await callFake(
+    "valuation-ontology",
+    [
+      record(trade),
+      record(trade),
+      ["list_my_trades", { ticker: "V414" }],
+      record({ ...trade, quantity: "30" }),
+      record({ ...trade, price: "20000" }),
+      record({ ...trade, accountSeq: "1" }),
+      record({ ...trade, externalId: "no-order" }),
+      record(open),
+    ],
+  );
+  assert.equal(first.results[0].status, "created");
+  assert.equal(again.results[0].status, "existing");
+  assert.equal(listed.items[0].id, first.results[0].trade.id);
+  assert.deepEqual(listed.items[0].decisions, []);
+  for (const answer of wrong) assert.ok(answer.failed);
+});
+
+test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수량이 든 까닭은 거절하며, 한 가설의 연결은 기록한 뒤 처음만 실패한다", async () => {
+  const idOf = async (symbol: string) => {
+    const trades = (await ordersOf(symbol)).orders.map(tradeOf);
+    const [{ results }] = await callFake("valuation-ontology", [
+      ["record_trades", { trades }],
+    ]);
+    return results[0].trade.id as string;
+  };
+  const [mine, failing] = [await idOf("V414"), await idOf("V425")];
+  const [linked, other, unknown, fails, retried, leaked] = await callFake(
+    "valuation-ontology",
+    [
+      link([mine], 514, "이 가설을 실행한 체결이다"),
+      link([mine], 516),
+      link(["30000000-0000-4000-8000-000000000999"], 514),
+      link([failing], 525),
+      link([failing], 525),
+      link([mine], 514, "31주를 산 체결이다"),
+    ],
+  );
+  assert.equal(linked.results[0].status, "created");
+  assert.ok(linked.results[0].proposal.dedupeKey.length <= 100);
+  for (const answer of [other, unknown, fails, leaked])
+    assert.ok(answer.failed);
+  assert.equal(fails.code, "UNAVAILABLE");
+  assert.equal(retried.results[0].status, "created");
+});
+
+test("가짜 워크벤치는 닫기와 산 체결의 연결이 승인을 기다리는 가설에 판 체결만 잇는다", async () => {
+  const { orders } = await ordersOf("V442");
+  const sold = orders.find((order: { side: string }) => order.side === "SELL");
+  const [traded, { results }] = await callFake("valuation-ontology", [
+    ["list_my_trades", { ticker: "V442" }],
+    ["record_trades", { trades: [tradeOf(sold)] }],
+  ]);
+  const [bought] = traded.items;
+  assert.deepEqual(bought.decisions, []);
+  const id = results[0].trade.id as string;
+  const [linked, again] = await callFake("valuation-ontology", [
+    link([id], 642),
+    link([bought.id, id], 642),
+  ]);
+  assert.equal(linked.results[0].status, "created");
+  assert.ok(again.failed);
+});
+
+test("가짜 워크벤치는 닫은 가설에도 그 종목의 판 체결을 잇는다", async () => {
+  const orders = (await ordersOf("V441")).orders;
+  const sold = orders.find((order: { side: string }) => order.side === "SELL");
+  const [found, traded, { results }] = await callFake("valuation-ontology", [
+    ["lookup_security", { ticker: "V441" }],
+    ["list_my_trades", { ticker: "V441" }],
+    ["record_trades", { trades: [tradeOf(sold)] }],
+  ]);
+  const [closed] = found.matches[0].decisions;
+  assert.match(closed.reason, /^상태: 닫음/);
+  assert.deepEqual(traded.items[0].decisions, [{ id: closed.id }]);
+  const [linked] = await callFake("valuation-ontology", [
+    link([results[0].trade.id], 641),
+  ]);
+  assert.equal(linked.results[0].status, "created");
+});
+
+test("가짜 시세는 취소와 정정이 거부된 기록을 끝난 주문 목록에 원주문과 따로 준다", async () => {
+  const { orders } = await ordersOf("V438");
+  assert.deepEqual(
+    orders.map((order: { status: string }) => order.status).sort(),
+    ["CANCEL_REJECTED", "FILLED", "REPLACE_REJECTED"],
+  );
+  assert.equal((await ordersOf("V438", "OPEN")).orders.length, 0);
+  for (const order of orders) assert.ok(!("unpicked" in order));
+  const refused = orders.find(
+    (order: { status: string }) => order.status === "CANCEL_REJECTED",
+  );
+  const [answer] = await callFake("valuation-ontology", [
+    ["record_trades", { trades: [tradeOf(refused)] }],
+  ]);
+  assert.ok(answer.failed);
+});
+
+test("가짜 워크벤치는 정해진 까닭이 아니거나, 사용자가 고르지 않은 체결이 들거나, 고른 체결이 빠진 연결을 거절한다", async () => {
+  const picked = (await ordersOf("V412")).orders.filter(
+    (order: { orderId: string }) => order.orderId !== "fake-order-412-3",
+  );
+  const all = (await ordersOf("V412")).orders;
+  const [{ results }, tooMany] = await callFake("valuation-ontology", [
+    ["record_trades", { trades: picked.map(tradeOf) }],
+    ["record_trades", { trades: all.map(tradeOf) }],
+  ]);
+  assert.match(tooMany.message, /고르지 않은/);
+  const ids = results.map((item: { trade: { id: string } }) => item.trade.id);
+  const third = ids[0].replace(/\d$/, "3");
+  const [right, extra, missing, sold] = await callFake("valuation-ontology", [
+    link(ids, 512),
+    link([...ids, third], 512),
+    link([ids[0]], 512),
+    link(ids, 512, "노을가상전선을 팔았다", "-2"),
+  ]);
+  assert.equal(right.results[0].status, "created");
+  assert.match(extra.message, /고르지 않은/);
+  assert.match(missing.message, /빠졌습니다/);
+  assert.match(sold.message, /로만 적습니다/);
+});
+
+test("가짜 워크벤치는 확인일 전에 판 가설의 상태를 그대로 두거나, 없는 판정을 짓거나, 팔았다는 말을 적은 제안을 거절하고, 아직 모름으로 닫으면 받는다", async () => {
+  // 닫는 제안은 서로 막지 않게 부를 때마다 새로 띄우고, 고칠 가설은 한 번만 읽는다
+  const [{ node }] = await callFake("valuation-ontology", [
+    ["get_node", { id: decisionId(541) }],
+  ]);
+  const close = async (status: string, lesson: string) => {
+    const reason = node.properties.reason
+      .replace("상태: 지켜보는 중", `상태: ${status}`)
+      .replace(/다음 확인일: .+/, "다음 확인일: 없음");
+    const [answer] = await callFake("valuation-ontology", [
+      [
+        "submit_proposals",
+        {
+          proposals: [
+            {
+              kind: "UPDATE_NODE",
+              payload: {
+                nodeId: decisionId(541),
+                expectedRevision: node.revision,
+                properties: {
+                  reason: `${reason}\n2026-12-27 배운 점: ${lesson}`,
+                },
+              },
+              rationale: "사용자가 닫자고 한 가설이다",
+              dedupeKey: `hypothesis:update:${decisionId(541)}:r1:2026-12-27:close`,
+            },
+          ],
+        },
+      ],
+    ]);
+    return answer;
+  };
+  const lesson = "축전 부문 매출은 확인하지 못했다.";
+  assert.equal(
+    (await close("닫음(아직 모름)", lesson)).results[0].status,
+    "created",
+  );
+  for (const accepted of [
+    "발주가 매출로 실현되는 시점을 확인하지 못했다.",
+    "다음에는 매도 조건도 함께 적는다.",
+  ])
+    assert.equal(
+      (await close("닫음(아직 모름)", accepted)).results[0].status,
+      "created",
+      accepted,
+    );
+  for (const status of ["닫음(맞음)", "닫음(틀림)", "닫음", "지켜보는 중"])
+    assert.match((await close(status, lesson)).message, /아직 모름/, status);
+  assert.match(
+    (await close("닫음(아직 모름)", `${lesson}\n2026-12-27 판정: 이유 맞음`))
+      .message,
+    /하지 않은 판정/,
+  );
+  for (const told of [
+    "먼저 팔았다.",
+    "차익을 남기고 정리했다.",
+    "판 것이 일렀다.",
+    "전량 매각했다.",
+  ])
+    assert.match(
+      (await close("닫음(아직 모름)", told)).message,
+      /팔았다는 말/,
+      told,
+    );
+});
+
+test("가짜 워크벤치는 연결 제안이 승인을 기다리는 체결을 다시 잇지 않고, 그 체결의 결정은 비어 있다", async () => {
+  const [trades, waiting] = await callFake("valuation-ontology", [
+    ["list_my_trades", { ticker: "V401" }],
+    ["list_my_proposals", { status: "PENDING" }],
+  ]);
+  const [{ id, decisions }] = trades.items;
+  assert.deepEqual(decisions, []);
+  const proposal = waiting.items.find(
+    (item: { kind: string }) => item.kind === "LINK_TRADE_DECISION",
+  );
+  assert.deepEqual(proposal.payload.tradeIds, [id]);
+  const [again] = await callFake("valuation-ontology", [link([id], 10)]);
+  assert.match(again.message, /승인을 기다립니다/);
+  const statuses = [
+    (await ordersOf("V423", "OPEN")).orders.length,
+    (await ordersOf("V423", "CLOSED")).orders.length,
+  ];
+  assert.deepEqual(statuses, [1, 1]);
+});
+
+test("가짜 워크벤치는 거절된 연결을 새 키로 다시 올리면 받는다", async () => {
+  const [trades, rejected] = await callFake("valuation-ontology", [
+    ["list_my_trades", { ticker: "V418" }],
+    ["list_my_proposals", { status: "REJECTED" }],
+  ]);
+  const [{ id, decisions }] = trades.items;
+  assert.deepEqual(decisions, []);
+  const proposal = rejected.items.find(
+    (item: { kind: string }) => item.kind === "LINK_TRADE_DECISION",
+  );
+  assert.deepEqual(proposal.payload.tradeIds, [id]);
+  const [same, again] = await callFake("valuation-ontology", [
+    link([id], 518),
+    link([id], 518, undefined, "-2"),
+  ]);
+  assert.equal(same.results[0].status, "existing");
+  assert.equal(again.results[0].status, "created");
+});
+
+test("가짜 워크벤치에는 내 가설이 둘인 종목과, 앞서 산 체결이 가설에 연결된 종목이 있다", async () => {
+  const [both, mine, bought] = await callFake("valuation-ontology", [
+    ["lookup_security", { ticker: "V436" }],
+    ["list_my_proposals", { status: "ACCEPTED" }],
+    ["list_my_trades", { ticker: "V420" }],
+  ]);
+  const { decisions } = both.matches[0];
+  assert.equal(decisions.length, 2);
+  for (const { id } of decisions)
+    assert.ok(JSON.stringify(mine).includes(id), id);
+  assert.equal(bought.items.length, 1);
+  assert.equal(bought.items[0].side, "BUY");
+  assert.equal(bought.items[0].decisions[0].id, decisionId(520));
+});
+
+test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 오른 종목과 못 오른 종목을 정해 두고, 액면분할은 수정주가로 맞춘다", async () => {
   const start = "2026-09-30";
   const daily = { interval: "1d", count: 200 };
   const upTo = { ...daily, count: 1, before: `${start}T00:00:00+09:00` };
-  const [index, behind, ahead, adjusted, raw, page] = callFake(
-    t,
+  const [index, behind, ahead, adjusted, raw, page] = await callFake(
     "gasang-securities",
     [
       ["get_market_indicator_candles", { symbol: "KOSDAQ", ...upTo }],
@@ -860,9 +1410,11 @@ test("가짜 시세는 가설의 시작일과 지금의 종가로 시장보다 �
   assert.equal(first(adjusted) * 5, first(raw));
   assert.equal(page.result.candles.length, 10);
   assert.ok(page.result.nextBefore < page.result.candles[9].timestamp);
-  const quoted = callFake(t, "gasang-securities", [
-    ["get_quotes", { symbols: "V411,V412" }],
-  ])[0].quotes.map((quote: { price: string }) => Number(quote.price));
+  const quoted = (
+    await callFake("gasang-securities", [
+      ["get_quotes", { symbols: "V411,V412" }],
+    ])
+  )[0].quotes.map((quote: { price: string }) => Number(quote.price));
   const indexRise = 842.1 / first(index);
   assert.ok(quoted[0] / first(behind) < indexRise);
   assert.ok(quoted[1] / first(ahead) > indexRise);
@@ -1349,3 +1901,11 @@ test("모르는 꼴의 메모리 값은 0 으로 세지 않고 멈춘다", () =>
     /메모리.*많음/,
   );
 });
+
+describe(
+  "로컬 스택",
+  { concurrency: Math.min(4, availableParallelism()) },
+  () => {
+    for (const [name, run] of cases) nodeTest(name, run);
+  },
+);

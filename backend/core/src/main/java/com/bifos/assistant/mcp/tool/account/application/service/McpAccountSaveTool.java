@@ -32,8 +32,7 @@ import org.springframework.stereotype.Component;
 /**
  * 계좌를 저장하고 이름표를 고치는 MCP 도구 {@code account_save} 다. 규칙은 docs/features/memory/account-numbers/design.md 의 「비서 도구」 가 갖는다.
  *
- * <p>있는 계좌의 번호는 바꾸지 않고 사람이 누를 카드만 띄운다. 번호는 인자로 받지 않고 결과로 주지 않는다. 사람이 보낸 turn 의 루트 실행만 받고, 번호는 서버가 그 turn 에서 사용자가 직접 쓴 글에서만 꺼낸다. 카드의 화면이 들어올 때까지
- * {@link McpToolRule#OFF} 로 비서에게 주지 않는다.
+ * <p>있는 계좌의 번호는 바꾸지 않고 사람이 누를 카드만 띄운다. 번호는 인자로 받지 않고 결과로 주지 않는다. 사람이 보낸 turn 의 루트 실행만 받고, 번호는 서버가 그 turn 에서 사용자가 직접 쓴 글에서만 꺼낸다.
  */
 @Slf4j
 @Component
@@ -58,13 +57,13 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
 
     @Override
     public String lead() {
-        return "Save a bank account the user asked to keep or only mentioned, edit its labels, or open a card for a new number.";
+        return "Save a bank account the user mentioned, or edit its labels or number.";
     }
 
 
     @Override
     public Set<McpToolRule> rules() {
-        return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF);
+        return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }
 
 

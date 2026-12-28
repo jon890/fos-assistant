@@ -46,6 +46,7 @@ public final class BrowserHostServers implements AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
 
+    private final Path profileRoot;
     private final Path profile;
     private final Path keyFile;
     private final HttpServer service;
@@ -58,6 +59,8 @@ public final class BrowserHostServers implements AutoCloseable {
     private final Set<String> refused = new HashSet<>();
     private final Map<String, Runnable> hooks = new HashMap<>();
     private final Map<String, Function<JsonNode, String>> answers = new HashMap<>();
+    /** 동작마다 마지막 요청이 부른 주소다. */
+    private final Map<String, String> called = new HashMap<>();
     private boolean keySeen;
     private boolean profileSeen;
     private int created;
@@ -71,19 +74,24 @@ public final class BrowserHostServers implements AutoCloseable {
         Integer exit;
         boolean running;
         boolean address = true;
+        /** 프록시가 알리는 망 주소다. */
+        String host = LOOPBACK.getHostAddress();
         boolean chromium = true;
         boolean lacking;
         String commit = "";
         /** 앞으로 이만큼의 준비 확인에는 서명 없이 답해 닿지 못한 것이 된다. */
         int mute;
+        /** 서명해서 모른다고 답할 동작이다. 그 동작이 없는 옛 이미지를 흉내 낸다. */
+        final Set<String> unknown = new HashSet<>();
         /** 앞으로 이만큼의 준비 확인에는 아직 Chromium 에 붙지 않았다고 답한다. */
         int detached;
     }
 
 
     public BrowserHostServers(Path profileRoot, String profileKey) {
+        this.profileRoot = profileRoot;
         profile = profileRoot.resolve(profileKey);
-        keyFile = profile.resolve(".fos-service").resolve("key");
+        keyFile = keyFile(profileKey);
         try {
             service = HttpServer.create(new InetSocketAddress(LOOPBACK, 0), 0);
             proxy = HttpServer.create(new InetSocketAddress(LOOPBACK, 0), 0);
@@ -95,6 +103,18 @@ public final class BrowserHostServers implements AutoCloseable {
         proxy.createContext("/", exchange -> handle(exchange, this::manage));
         service.start();
         proxy.start();
+    }
+
+
+    /** 그 프로필의 열쇠 파일이다. 기록에는 처음 받은 프로필의 것만 적는다. */
+    final Path keyFile(String profileKey) {
+        return profileRoot.resolve(profileKey).resolve(".fos-service").resolve("key");
+    }
+
+
+    /** 그 컨테이너가 켤 때 읽은 열쇠다. */
+    synchronized byte[] key(String id) {
+        return keys.get(id);
     }
 
 
@@ -112,6 +132,12 @@ public final class BrowserHostServers implements AutoCloseable {
     public synchronized List<String> events() {
         observe();
         return List.copyOf(events);
+    }
+
+
+    /** 그 동작의 마지막 요청이 부른 {@code 주소:포트} 다. */
+    synchronized String called(String operation) {
+        return called.get(operation);
     }
 
 
@@ -252,8 +278,9 @@ public final class BrowserHostServers implements AutoCloseable {
         switch (action) {
             case "start" -> {
                 container.running = container.exit == null;
-                if (Files.exists(keyFile)) {
-                    keys.put(id, Base64.getDecoder().decode(Files.readString(keyFile).strip()));
+                Path handed = keyFile(container.profileKey);
+                if (Files.exists(handed)) {
+                    keys.put(id, Base64.getDecoder().decode(Files.readString(handed).strip()));
                 }
             }
             case "stop" -> container.running = false;
@@ -262,7 +289,7 @@ public final class BrowserHostServers implements AutoCloseable {
                 boolean reachable = container.running && container.address;
                 return JSON.writeValueAsString(Map.of("State", Map.of("Status", container.running ? "running" : "exited",
                     "ExitCode", container.exit == null ? 0 : container.exit), "Config", Map.of("Image", container.image),
-                    "NetworkSettings", Map.of("Networks", Map.of(NETWORK, Map.of("IPAddress", reachable ? LOOPBACK.getHostAddress() : "")))));
+                    "NetworkSettings", Map.of("Networks", Map.of(NETWORK, Map.of("IPAddress", reachable ? container.host : "")))));
             }
         }
         return "{}";
@@ -272,6 +299,7 @@ public final class BrowserHostServers implements AutoCloseable {
     private void serve(HttpExchange exchange, byte[] body) throws IOException {
         String operation = exchange.getRequestURI().getPath().substring("/v1/".length());
         String id = keys.entrySet().stream().filter(row -> signed(exchange, body, row.getValue())).map(Map.Entry::getKey).findFirst().orElse("?");
+        called.put(operation, header(exchange, "Host"));
         record(id + " " + operation);
         Container container = containers.get(id);
         if (container == null || !container.running || "ready".equals(operation) && container.mute-- > 0) {
@@ -286,7 +314,8 @@ public final class BrowserHostServers implements AutoCloseable {
                 header(exchange, ServiceSignature.TIME), header(exchange, ServiceSignature.DEADLINE), header(exchange, ServiceSignature.NONCE));
             result = ReflectionTestUtils.invokeMethod(cipher, "seal", JSON.writeValueAsBytes(result), new byte[12], "response");
         }
-        ObjectNode reply = JSON.createObjectNode().put("ok", true).set("result", result);
+        ObjectNode reply = container.unknown.contains(operation) ? JSON.createObjectNode().put("ok", false).put("code", "unknown_operation")
+            : JSON.createObjectNode().put("ok", true).set("result", result);
         byte[] bytes = JSON.writeValueAsBytes(reply);
         exchange.getResponseHeaders().add(ServiceSignature.SIGNATURE,
             ServiceSignature.response(ServiceKeys.authKey(keys.get(id)), header(exchange, ServiceSignature.NONCE), 200, bytes));

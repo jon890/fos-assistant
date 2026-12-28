@@ -14,6 +14,8 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.StepsRequest;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -101,6 +103,40 @@ class DelegateToolContractTest {
             given.setUp().accept(calls);
             assertThat(calls.call(given.tool(), given.arguments())).isEqualTo(expected.get(entry.getKey()));
         }));
+    }
+
+
+    @Test
+    @DisplayName("위임 도구는 두 번째 단계에서 지어낸 칸의 위치를 알려 주고 이름과 값의 자유 글은 숨긴다")
+    void explainsRejectedStepWithoutEchoingPrivateData() {
+        var calls = new DelegateToolCalls();
+        String known = steps(STEP + "," + with(STEP, "\"known\":\"private-value\""));
+        String unreadable = steps(STEP + "," + with(STEP, "\"private name\":\"private-value\""));
+
+        JsonNode knownResult = JSON.readTree(calls.call("agent_delegate_steps", known).path("text").asString());
+        JsonNode hiddenResult = JSON.readTree(calls.call("agent_delegate_steps", unreadable).path("text").asString());
+
+        assertThat(knownResult.path("code").asString()).isEqualTo("invalid_params");
+        assertThat(knownResult.path("reason").asString()).isEqualTo("invalid_arguments");
+        assertThat(knownResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. known");
+        assertThat(hiddenResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. 이름을 알 수 없는 칸");
+        assertThat(knownResult.toString() + hiddenResult).doesNotContain("private-value", "private name");
+    }
+
+
+    @Test
+    @DisplayName("의존 단계에 잘못된 항목을 주면 단계 키와 하위 작업 번호를 안내하고, 안내대로 고친 두 형태를 함께 받는다")
+    void guidesRetryWithStepKeyAndSubtaskNumber() {
+        String second = STEP.replace("\"key\":\"a\"", "\"key\":\"b\"");
+        String invalid = steps(STEP + "," + with(second, "\"after\":[true]"));
+        JsonNode rejected = JSON.readTree(new DelegateToolCalls().call("agent_delegate_steps", invalid).path("text").asString());
+        assertThat(rejected.path("message").asString())
+            .endsWith("\nsteps[1].after[0] 칸은 같은 요청의 단계 키(문자열) 또는 하위 작업 번호(정수)여야 합니다.");
+
+        JsonNode corrected = JSON.readTree(steps(STEP + "," + with(second, "\"after\":[\"a\",11]")));
+        var parsed = StepsRequest.of(new AgentDelegateStepsArguments(corrected)).steps().get(1);
+        assertThat(parsed.afterKeys()).containsExactly("a");
+        assertThat(parsed.afterSubtasks()).containsExactly(11L);
     }
 
 
@@ -239,7 +275,7 @@ class DelegateToolContractTest {
             + "\"model_tier\":\"PRO\",\"purchase_scope\":\"BUY\",\"purchase_sites\":[\" example.com \",\"\",3,\"b\",\"c\",\"d\",\"e\",\"f\"]}],\"work_id\":1,\"title\":\" 장보기\\n둘째 줄\",\"with_user_message\":true,\"preview\":false}";
         all.put("steps: 끝남", new Case("agent_delegate_steps", full, calls -> {
             steps(calls, new WorkWait(List.of(line(SubtaskStatus.SUCCEEDED, 5L, "답", null, false),
-                new WorkLine(12L, 1L, "사기", null, SubtaskStatus.FAILED, List.of(11L), 6L, "까닭", null, true)), true, true, false, true));
+                new WorkLine(12L, 1L, "사기", null, SubtaskStatus.FAILED, List.of(11L), 6L, "까닭", null, true, true, false)), true, true, false, true));
             handsOver(calls, SentTextHandover.passed("원문 "));
             calls.tellsReach();
         }));
@@ -500,7 +536,7 @@ class DelegateToolContractTest {
 
 
     private static WorkLine line(SubtaskStatus status, Long executionId, String result, String asking, boolean paymentClosed) {
-        return new WorkLine(11L, 1L, "찾기", "worker", status, List.of(), executionId, result, asking, paymentClosed);
+        return new WorkLine(11L, 1L, "찾기", "worker", status, List.of(), executionId, result, asking, paymentClosed, paymentClosed, false);
     }
 
 

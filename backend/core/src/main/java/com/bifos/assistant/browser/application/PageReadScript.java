@@ -201,11 +201,6 @@ final class PageReadScript {
             if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind) || row.path("radio").asBoolean(false)) {
                 remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);
             }
-            // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다
-            String expanded = row.path(PageRead.EXPANDED).asString("");
-            if (("button".equals(kind) || "link".equals(kind)) && ("true".equals(expanded) || "false".equals(expanded))) {
-                element.put(PageRead.EXPANDED, expanded);
-            }
             if (!href.isEmpty() && allowed.test(href) && !sameDocument(href, value.path("url").asString(""))) {
                 element.put(PageRead.DESTINATION, href);
             }

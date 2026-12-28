@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -50,7 +51,6 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,7 +87,6 @@ import tools.jackson.databind.json.JsonMapper;
 class BrowserLoginDriverTest {
 
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
     /** 값을 받은 사이트다. */
     private static final String SITE = "naver.com";
@@ -154,7 +153,7 @@ class BrowserLoginDriverTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         return tabs;
     }
 
@@ -841,7 +840,7 @@ class BrowserLoginDriverTest {
         List<BrowserUsageHandle> handles = new ArrayList<>();
         service.handler = (action, request) -> {
             if (action == Action.MARKED) {
-                handles.add(restartedHold.hold(OWNER, 11L));
+                handles.add(restartedHold.hold(BrowserKeys.browser(OWNER), 11L));
             }
             return serve(action, request);
         };

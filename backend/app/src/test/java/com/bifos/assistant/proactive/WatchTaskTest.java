@@ -73,6 +73,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -107,6 +108,9 @@ class WatchTaskTest extends ProactiveTestSupport {
     private static final String ASK = "가상극장 토요일 저녁 표가 나오면 알려 줘. 나오면 가운데 두 자리를 예매하려 한다";
     private static final String INSTRUCTION = "가상극장 예매 화면에서 토요일 저녁 회차를 본다. 나오면 가운데 두 자리를 예매하려 한다";
     private static final String HOURLY = "0 * * * *";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     TaskAgentRequests requests;
@@ -173,6 +177,22 @@ class WatchTaskTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 지켜보기는 살펴보기를 열지 않고 새 까닭으로 회차를 건너뛰며, 작업은 켜진 채 다음 시각을 기다린다")
+    void skipsWhenSharedQuotaIsExhausted() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        quotas.changeLimit(user.id(), 0L);
+
+        TaskRun run = fire(task, 0, result("표가 없다", false, null, null));
+
+        assertThat(run.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(run.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(run.proactiveCheckId()).isNull();
+        assertThat(state(task)).isEqualTo(TaskState.ACTIVE);
+        assertThat(stub().received()).isEmpty();
     }
 
 
@@ -575,6 +595,20 @@ class WatchTaskTest extends ProactiveTestSupport {
         fire(task, 3, result("표가 없다", false, null, null));
         fire(task, 4, "블록이 없는 답");
         assertThat(notificationCount(user)).as("성공한 뒤의 실패는 다시 알린다").isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("실패, 하루 한도로 건너뜀, 같은 실패가 이어지면 실패를 다시 알리지 않는다")
+    void quotaSkipDoesNotResetRepeatedFailure() throws Exception {
+        Task task = watch(TITLE, HOURLY);
+        fire(task, 0, "블록이 없는 답");
+        quotas.changeLimit(user.id(), 0L);
+        assertThat(fire(task, 1, "블록이 없는 답").reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        quotas.changeLimit(user.id(), null);
+
+        assertThat(fire(task, 2, "블록이 없는 답").reason()).isEqualTo(TaskRunReason.FAILED);
+        assertThat(notificationCount(user)).isEqualTo(1);
     }
 
 

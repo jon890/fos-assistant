@@ -124,7 +124,7 @@
 - **Hermes 내장 memory 도구를 에이전트에 주지 않는다.**
   기억에 닿는 길을 Control Plane 하나로 둔다.
   근거는 [ADR-003](../backend/docs/adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) 에 있다.
-- **그룹 기억과 그룹 문서를 비서가 쓰지 않는다.** 다른 가족의 대화에도 들어가므로 사람만 쓴다.
+- **여럿이 함께 쓰는 기억을 두지 않는다.** 기억은 주인만 보고 고친다.
   근거는 [기억의 정한 규칙](features/memory/memory/README.md#정한-규칙) 에 있다.
 - **비밀값을 데이터베이스에 원문으로 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 두고, KEK 는 운영 서버의 파일에 둔다. profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽에 있다([ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md), [`code-architecture.md`](code-architecture.md) 의 「비밀값을 두는 곳」).
 - **대화를 담는 별도의 작업 영역을 두지 않는다.** 그 자리는 에이전트가 갖는다.

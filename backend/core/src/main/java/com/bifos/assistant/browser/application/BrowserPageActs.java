@@ -213,7 +213,7 @@ public class BrowserPageActs {
             }
             PageActResult result = run(browserKey, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
                 expectedUrl == null && purchaseScope == null);
-            browsers.touch(browserKey.userId());
+            browsers.touch(browserKey);
             return result;
         }
     }
@@ -244,7 +244,7 @@ public class BrowserPageActs {
         if (result.status() != PageActStatus.DONE) {
             return result;
         }
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             // 넘기기만 하는 호출은 브라우저에 보낸 조작이 없어 됐을 수 있는 일도 없다
             return new PageActResult(sending.isEmpty() ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
@@ -511,7 +511,7 @@ public class BrowserPageActs {
                     background.start("browser-act-stop", () -> stop(target, actId));
                 }
             })) {
-            if (taken.get() || owners.human(browserKey.userId())) {
+            if (taken.get() || owners.human(browserKey)) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
             BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
@@ -636,10 +636,10 @@ public class BrowserPageActs {
             }
             Sent sent = exchange(browserKey, browser, seen, rules.get(), List.of(step));
             PageClick.Status status = BrowserScreenReplies.clicked(sent, seen, step, view.ownedSites(), owned);
-            if (status == PageClick.Status.CLICKED && owners.human(browserKey.userId())) {
+            if (status == PageClick.Status.CLICKED && owners.human(browserKey)) {
                 status = PageClick.Status.TAKEN_OVER;
             }
-            browsers.touch(browserKey.userId());
+            browsers.touch(browserKey);
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
                 && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),
@@ -665,7 +665,7 @@ public class BrowserPageActs {
 
 
     private void requireNotHeld(BrowserKey browserKey) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

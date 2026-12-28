@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.BrowserUse;
@@ -60,6 +61,7 @@ public class ConnectorApprovalBrowser {
     private final BrowserQueuedApprovals queue;
     private final Clock clock;
     private final UserBrowserRevival revival;
+    private final CardBrowserKeys keys;
 
 
     /**
@@ -80,13 +82,14 @@ public class ConnectorApprovalBrowser {
         if (waiting.isEmpty() || !usesBrowser(waiting.get().connectorId())) {
             return false;
         }
+        BrowserKey browserKey = keys.of(waiting.get());
         // 돈이 걸린 승인이 사람의 조작과 엉키지 않게 승인을 쓰지 않는다. 줄은 기다림 그대로라 사람이 카드를 마친 뒤 다시 승인한다
         if (owners.human(user.id())) {
             throw new ApiException(
                 ErrorCode.CONNECTOR_BROWSER_HELD, "the user browser is held by the person for this approval");
         }
         try {
-            revival.ensureUsable(user.id(), BrowserUse.AUTOMATION);
+            revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
         } catch (ApiException ex) {
             if (!UNAVAILABLE.contains(ex.code())) {
                 throw ex;
@@ -97,7 +100,7 @@ public class ConnectorApprovalBrowser {
             log.warn("browser unavailable for approval actionId={} kind={}", actionId, ex.getClass().getSimpleName());
             throw unavailable(ex);
         }
-        browsers.touch(user.id());
+        browsers.touch(browserKey);
         return true;
     }
 

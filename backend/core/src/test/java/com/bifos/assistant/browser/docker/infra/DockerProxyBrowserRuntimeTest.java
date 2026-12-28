@@ -9,14 +9,17 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.HostedBrowser;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.response.DefaultResponseCreator;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,9 +38,22 @@ class DockerProxyBrowserRuntimeTest {
 
     private static final String BASE = "https://browser-proxy.example.test";
     private static final String KEY = "0123456789abcdef".repeat(4);
+    private static final BrowserRef ABC = new BrowserRef("abc");
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private MockRestServiceServer server;
+    private final DockerServiceRoutes routes = new DockerServiceRoutes(new BrowserServiceKeys() {
+        @Override
+        public byte[] key(BrowserRef browser) {
+            return browser.value().getBytes(StandardCharsets.UTF_8);
+        }
+
+
+        @Override
+        public boolean persistent() {
+            return true;
+        }
+    });
     private DockerProxyBrowserRuntime runtime;
 
 
@@ -66,7 +83,7 @@ class DockerProxyBrowserRuntimeTest {
                     Duration.ofMinutes(30),
                     Duration.ofMinutes(30),
                     null, Duration.ofSeconds(10), 4, null)),
-            builder);
+            routes, builder);
     }
 
 
@@ -132,7 +149,7 @@ class DockerProxyBrowserRuntimeTest {
             })
             .andRespond(withSuccess("{\"Id\":\"abc123\",\"Warnings\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(runtime.create(KEY)).isEqualTo("abc123");
+        assertThat(runtime.create(KEY)).isEqualTo(new BrowserRef("abc123"));
         server.verify();
     }
 
@@ -152,10 +169,10 @@ class DockerProxyBrowserRuntimeTest {
                          {"Id":"a2","State":"exited","Labels":{"fos-browser":"1"}}]
                         """.formatted(KEY), MediaType.APPLICATION_JSON));
 
-        List<RuntimeContainer> containers = runtime.list();
+        List<HostedBrowser> containers = runtime.list();
 
         assertThat(containers)
-            .containsExactly(new RuntimeContainer("a1", KEY, true), new RuntimeContainer("a2", null, false));
+            .containsExactly(new HostedBrowser(new BrowserRef("a1"), KEY, true), new HostedBrowser(new BrowserRef("a2"), null, false));
     }
 
 
@@ -172,9 +189,9 @@ class DockerProxyBrowserRuntimeTest {
             .andExpect(method(HttpMethod.DELETE))
             .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        runtime.start("abc");
-        runtime.stop("abc");
-        runtime.remove("abc");
+        runtime.start(ABC);
+        runtime.stop(ABC);
+        runtime.remove(ABC);
         server.verify();
     }
 
@@ -196,8 +213,40 @@ class DockerProxyBrowserRuntimeTest {
 
 
     @Test
-    @DisplayName("CDP 주소는 브라우저 망의 IP 와 CDP 포트이고 컨테이너가 없으면 비어 있다")
-    void readsCdpAddressFromBrowserNetwork() {
+    @DisplayName("만들기나 켜기를 reason 이 capacity 인 403 으로 거절하면 상한 오류로 알려 기다릴 수 있게 한다")
+    void reportsCapacityRefusal() {
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"capacity\",\"message\":\"x\"}"));
+        server.expect(requestTo(BASE + "/containers/abc/start")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"capacity\"}"));
+
+        assertThatThrownBy(() -> runtime.create(KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_CAPACITY));
+        assertThatThrownBy(() -> runtime.start(new BrowserRef("abc")))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_CAPACITY));
+    }
+
+
+    @Test
+    @DisplayName("reason 이 없거나 다른 403 과, 403 이 아닌 거절은 상한이 아니라 켜기 실패로 다룬다")
+    void otherRefusalsAreNotCapacity() {
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"message\":\"policy\"}"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"policy\"}"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "not json"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.CONFLICT, "{\"reason\":\"capacity\"}"));
+
+        for (int call = 0; call < 4; call++) {
+            assertThatThrownBy(() -> runtime.create(KEY)).isExactlyInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
+    private static DefaultResponseCreator refused(HttpStatus status, String body) {
+        return withStatus(status).body(body).contentType(MediaType.APPLICATION_JSON);
+    }
+
+
+    @Test
+    @DisplayName("찾은 길은 브라우저 망의 IP 와 기준 포트에서 둘 뒤인 서비스 포트이고 컨테이너가 없으면 비어 있다")
+    void locatesServiceOnBrowserNetwork() {
         server.expect(requestTo(BASE + "/containers/abc/json"))
             .andRespond(withSuccess("""
                         {"NetworkSettings":{"Networks":{"other":{"IPAddress":"198.51.100.9"},
@@ -205,8 +254,56 @@ class DockerProxyBrowserRuntimeTest {
                         """, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/containers/gone/json")).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        assertThat(runtime.cdpAddress("abc")).contains(URI.create("http://192.0.2.10:9999"));
-        assertThat(runtime.cdpAddress("gone")).isEqualTo(Optional.empty());
+        assertThat(routes.route(ABC)).as("찾기 전").isEmpty();
+        assertThat(runtime.locate(ABC)).isTrue();
+        assertThat(runtime.locate(new BrowserRef("gone"))).isFalse();
+        assertThat(routes.route(ABC)).hasValueSatisfying(route -> {
+            assertThat(route.http()).isEqualTo(URI.create("http://192.0.2.10:10001"));
+            assertThat(route.stream()).isEqualTo(URI.create("ws://192.0.2.10:10001"));
+            assertThat(route.key()).asString(StandardCharsets.UTF_8).isEqualTo("abc");
+            assertThat(route.toString()).doesNotContain("192.0.2.10", "abc");
+        });
+        assertThat(routes.route(new BrowserRef("gone"))).isEmpty();
+        // 길을 꺼낼 때는 proxy 에 묻지 않는다
+        server.verify();
+    }
+
+
+    @Test
+    @DisplayName("다시 찾으면 바뀐 주소로 고쳐 쓰고, 컨테이너가 없거나 망에 주소가 없으면 보관한 길을 지운다")
+    void keepsLatestRouteAndForgetsLostOnes() {
+        String at = "{\"NetworkSettings\":{\"Networks\":{\"example-browser\":{\"IPAddress\":\"%s\"}}}}";
+        for (String ip : List.of("192.0.2.10", "192.0.2.11", "", "192.0.2.12")) {
+            server.expect(requestTo(BASE + "/containers/abc/json")).andRespond(withSuccess(at.formatted(ip), MediaType.APPLICATION_JSON));
+        }
+        server.expect(requestTo(BASE + "/containers/abc/json")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThat(runtime.locate(ABC)).isTrue();
+        assertThat(runtime.locate(ABC)).isTrue();
+        assertThat(routes.route(ABC)).hasValueSatisfying(route -> assertThat(route.http().getHost()).isEqualTo("192.0.2.11"));
+        assertThat(runtime.locate(ABC)).as("주소 없음").isFalse();
+        assertThat(routes.route(ABC)).isEmpty();
+        assertThat(runtime.locate(ABC)).isTrue();
+        assertThat(runtime.locate(ABC)).as("컨테이너 없음").isFalse();
+        assertThat(routes.route(ABC)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("컨테이너를 지우면 길을 지우고, 지우기나 다시 찾기가 실패하면 보관한 길을 남긴다")
+    void forgetsRouteOnlyWhenRemoved() {
+        server.expect(requestTo(BASE + "/containers/abc/json")).andRespond(
+            withSuccess("{\"NetworkSettings\":{\"Networks\":{\"example-browser\":{\"IPAddress\":\"192.0.2.10\"}}}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/containers/abc/json")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        server.expect(requestTo(BASE + "/containers/abc?force=1")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        server.expect(requestTo(BASE + "/containers/abc?force=1")).andRespond(withStatus(HttpStatus.NO_CONTENT));
+        runtime.locate(ABC);
+
+        assertThatThrownBy(() -> runtime.locate(ABC)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> runtime.remove(ABC)).isInstanceOf(IllegalStateException.class);
+        assertThat(routes.route(ABC)).as("실패").isPresent();
+        runtime.remove(ABC);
+        assertThat(routes.route(ABC)).as("지움").isEmpty();
     }
 
 
@@ -221,8 +318,8 @@ class DockerProxyBrowserRuntimeTest {
                 withSuccess("{\"State\":{\"Status\":\"running\",\"ExitCode\":0}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/containers/gone/json")).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
-        assertThat(runtime.exitCode("done")).isEqualTo(OptionalInt.of(21));
-        assertThat(runtime.exitCode("live")).isEqualTo(OptionalInt.empty());
-        assertThat(runtime.exitCode("gone")).isEqualTo(OptionalInt.empty());
+        assertThat(runtime.exitCode(new BrowserRef("done"))).isEqualTo(OptionalInt.of(21));
+        assertThat(runtime.exitCode(new BrowserRef("live"))).isEqualTo(OptionalInt.empty());
+        assertThat(runtime.exitCode(new BrowserRef("gone"))).isEqualTo(OptionalInt.empty());
     }
 }

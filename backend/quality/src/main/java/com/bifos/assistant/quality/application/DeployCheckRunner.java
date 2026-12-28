@@ -22,8 +22,8 @@ import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.TaskService;
@@ -95,14 +95,14 @@ class DeployCheckRunner {
     private final EvaluationModelPins pins;
     private final EvalCards cards;
     private final PinnedRunFailures modelFailures;
-    private final BackgroundTasks background;
+    private final LiveQualityRuns live;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
 
 
     /** 확인 줄 하나를 요청 밖에서 돌린다. 줄은 {@link DeployCheckRuns#open} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId) {
-        background.start("deploy-check-" + runId, () -> run(runId, evaluationUserId));
+        live.start("deploy-check-" + runId, () -> run(runId, evaluationUserId));
     }
 
 

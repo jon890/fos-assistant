@@ -154,7 +154,7 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | Control Plane `HandoffNeed` | `BOT_CHECK("bot_check")`, `UNEXPECTED_PAGE("unexpected_page")`. `connector_action.handoff_need`(`VARCHAR(20)`)에 그대로 들어가 마이그레이션이 없다 |
 | Control Plane `HandoffNeed.title()` | 위 카드 제목. 알림 제목도 같다 |
 | fos-ctx `handoff.py` 의 `NEEDS` | 두 낱말을 더한다. 버전 1.8.0 |
-| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TEXT` 에 두 값. 카드, 패널, "다 했어요" 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
+| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TITLE` 에 두 값. 카드, 패널, "다 했어요" 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
 
 모르는 낱말은 지금처럼 fos-ctx 가 보내지 않고 Control Plane 이 받지 않으며 웹이 버린다.
 

@@ -3,8 +3,10 @@ package com.bifos.assistant.orchestration.subtask.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.Collection;
@@ -70,7 +72,14 @@ public class WorkViews {
     private final SubtaskReportProperties reportProperties;
     private final DelegatedAsks asks;
     private final SubtaskWaits waits;
+    private final BlockedPurchases blockedPurchases;
     private final Clock clock;
+
+
+    /** 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했는가. 사 달라고 맡긴 줄은 까닭을 보고 다시 맡길 수 있어 들지 않는다. */
+    public boolean purchaseBlocked(DelegatedSubtask row) {
+        return row.status() == SubtaskStatus.FAILED && row.purchaseScope() != PurchaseScope.BUY && blockedPurchases.leftBy(row.id());
+    }
 
 
     /**
@@ -266,7 +275,9 @@ public class WorkViews {
                 row.currentExecutionId(),
                 lineResult(row, resultMaxChars),
                 asking(row),
-                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent()))
+                resultMaxChars > 0 && row.status() == SubtaskStatus.FAILED && endedPayment(row).isPresent(),
+                PurchaseScope.orders(row.purchaseScope()),
+                purchaseBlocked(row)))
             .toList();
     }
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
@@ -24,7 +26,6 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -230,6 +231,12 @@ class ChatServiceTest {
     ExecutionQuestions executionQuestions;
 
     @Autowired
+    ContinuedRuns continuedRuns;
+
+    @Autowired
+    TaskKnowledgeTrail knowledgeTrail;
+
+    @Autowired
     MemoryTexts memoryTexts;
 
     @Autowired
@@ -303,11 +310,6 @@ class ChatServiceTest {
     }
 
 
-    private static CurrentUser asAdmin(CurrentUser user) {
-        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), UserRole.ADMIN);
-    }
-
-
     private CurrentUser member(String email, String profileName) {
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
         if (profileName != null) {
@@ -318,7 +320,6 @@ class ChatServiceTest {
                 "http://agent-runtime.test/p/" + profileName,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 user.id())));
         }
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -555,6 +556,49 @@ class ChatServiceTest {
 
 
     @Test
+    @DisplayName("로그인 카드를 마치고 이어 간 실행은 질문이 있든 없든 앞 실행이 읽은 작업 지식을 이어받고, 다른 질문과 다른 사용자의 실행 것은 받지 않는다")
+    void continuationCarriesKnowledgeReadsOfItsOwnRequest() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+        knowledgeTrail.read(asked.executionId(), "proposal:1", "r1", "INLINE", "call-1");
+
+        AgentExecution linked = continueFrom(dad, asked);
+        assertThat(continuedRuns.before(linked)).as("같은 질문을 이은 실행").containsExactly(asked.executionId());
+        assertThat(knowledgeTrail.readsCarriedFrom(linked, continuedRuns.before(linked))).containsExactly("proposal:1@r1");
+
+        ChatTurn other = chat.send(dad, asked.conversationId(), "다른 일도 해 줘", "dad");
+        assertThat(continuedRuns.before(executions.findById(other.executionId()).orElseThrow())).as("다른 질문").isEmpty();
+
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", asked.executionId());
+        AgentExecution unasked = continueFrom(dad, asked);
+        assertThat(knowledgeTrail.readsCarriedFrom(unasked, continuedRuns.before(unasked))).as("질문 없이 이어 간 실행").containsExactly("proposal:1@r1");
+
+        jdbc.update("update agent_execution set user_id = ? where id = ?", member("mom@example.com", "mom").id(), asked.executionId());
+        assertThat(continuedRuns.before(unasked)).as("다른 사용자의 실행").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 실행이 앞 실행으로 적혀 있어도 이어받지 않는다")
+    void continuationIgnoresRunOfAnotherConversation() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn first = chat.send(dad, null, "주문해 줘", "dad");
+        ChatTurn second = chat.send(dad, null, "일정 알려 줘", "dad");
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", second.executionId());
+        executionQuestions.continueFrom(second.executionId(), first.executionId());
+        AgentExecution continued = executions.findById(second.executionId()).orElseThrow();
+        assertThat(continuedRuns.before(continued)).as("같은 대화면 이어받는다").containsExactly(first.executionId());
+
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", continued.agentId(), Instant.now()));
+        jdbc.update("update agent_execution set conversation_id = ? where id = ?", elsewhere.id(), first.executionId());
+
+        assertThat(continuedRuns.before(continued)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("카드를 그만둔 뒤의 마무리 답은 질문을 잇지 않고, 그만둔 실행으로 앞 실행을 남긴다")
     void stopReplyIsMarkedAsStopped() {
         CurrentUser dad = member("dad@example.com", "dad");
@@ -568,6 +612,24 @@ class ChatServiceTest {
         assertThat(closing.questionMessageId()).isNull();
         assertThat(executionQuestions.stopped(closing.id())).isTrue();
         assertThat(executionQuestions.continuedFrom(closing.id())).contains(asked.executionId());
+    }
+
+
+    @Test
+    @DisplayName("카드를 마치고 이어 가는 답은 카드를 띄운 답이 쓰던 브라우저의 열쇠를 그대로 쓰고, 여러 번 이어 가도 첫 답의 열쇠다")
+    void continuationKeepsBrowserOfTheAnswerThatOpenedTheCard() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        AgentExecution next = continueFrom(dad, asked);
+        chat.runContinuation(dad, asked.conversationId(), null, "인증을 마쳤어요. 이어 가세요", next.id(), event -> {
+        });
+        AgentExecution last = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+
+        assertThat(last.id()).isNotEqualTo(next.id());
+        assertThat(AgentExecution.browserWork(next)).isEqualTo("turn:" + asked.executionId());
+        assertThat(AgentExecution.browserWork(last)).isEqualTo("turn:" + asked.executionId());
     }
 
 
@@ -684,24 +746,20 @@ class ChatServiceTest {
         CurrentUser mom = member("mom@example.com", "mom");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         clock.set(Instant.parse("2026-11-18T03:00:00Z"));
-        try {
-            ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
-            openFollowUp(dad, "병원 예약하기");
-            openFollowUp(mom, "엄마의 할 일");
-            ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        openFollowUp(dad, "병원 예약하기");
+        openFollowUp(mom, "엄마의 할 일");
+        ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
 
-            List<HermesRunCommand> received = stub().received();
-            assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
-            String instructions = received.get(1).instructions();
-            assertThat(instructions)
-                .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
-                .doesNotContain("엄마의 할 일")
-                .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
-            assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
-                .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
-        } finally {
-            jdbc.update("DELETE FROM follow_up");
-        }
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
+        String instructions = received.get(1).instructions();
+        assertThat(instructions)
+            .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
+            .doesNotContain("엄마의 할 일")
+            .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
+            .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
     }
 
 
@@ -825,7 +883,6 @@ class ChatServiceTest {
             "http://agent-runtime.test/p/dad-shop",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             dad.id()));
         shopping.changeIntroduction(AgentIntroduction.of("쇼핑 담당", "쇼핑 일을 맡아요", null, null));
         agents.save(shopping);
@@ -847,8 +904,8 @@ class ChatServiceTest {
         Memory always = memories.create(dad, MemoryScope.USER, "자전거 보관", "자전거는 지하 2층 보관대에 둔다", true);
         Memory fact = memories.create(dad, MemoryScope.USER, "아침 음료", "사실-표식-5208 아침에는 보리차를 마신다", false);
         MemorySummaryRows.summarizeAsContent(memoryTexts, jdbc, fact);
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인에만 오른다
-        Memory indexed = memories.create(asAdmin(dad), MemoryScope.GROUP, "화분 물 주기", "평문-표식-7391 화분은 열흘마다 물을 준다.", false);
+        // 예매와 딸린 기록을 묶은 문서는 요약 구역의 후보가 아니라 색인에만 오른다
+        Memory indexed = memories.createDocument(dad, "core", "linked-record-plant", "화분 물 주기", "평문-표식-7391 화분은 열흘마다 물을 준다.");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
 
         ChatTurn turn = chat.send(dad, null, "주말 계획", "dad");
@@ -879,8 +936,7 @@ class ChatServiceTest {
     @DisplayName("사용자 turn 은 질문과 관련된 기억 줄과 근거를 실행에 남기고 예약 작업 turn 은 남기지 않는다")
     void recordsSearchSourceOnlyForUserTurn() {
         CurrentUser dad = member("dad@example.com", "dad");
-        // 그룹 기억은 요약 구역의 후보가 아니라 색인과 질문 관련 구역의 후보다
-        Memory tires = memories.create(asAdmin(dad), MemoryScope.GROUP, "자동차 관리", "타이어는 작년 11월에 네 짝을 모두 갈았다.", false);
+        Memory tires = memories.createDocument(dad, "core", "tires", "자동차 관리", "타이어는 작년 11월에 네 짝을 모두 갈았다.");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
 
         ChatTurn turn = chat.send(dad, null, "타이어 언제 갈았지", "dad");
@@ -901,7 +957,7 @@ class ChatServiceTest {
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(scheduled.executionId()))
             .extracting(ExecutionContextSource::source)
             .doesNotContain("MEMORY_SEARCH")
-            .contains("MEMORY_INDEX");
+            .contains("MEMORY_FACTS");
     }
 
 

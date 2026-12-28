@@ -96,8 +96,6 @@ class InstructionLockMysqlTest {
     void tearDown() throws InterruptedException {
         other.shutdownNow();
         other.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS);
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", userId);
-        jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
     }
 
 

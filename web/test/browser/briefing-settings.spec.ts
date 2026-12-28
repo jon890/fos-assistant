@@ -17,6 +17,7 @@ type Setting = {
     lineSummary: string | null;
     enabled: boolean;
     instruction?: string | null;
+    reconnectRequired?: boolean;
   }>;
   webServices?: unknown[] | null;
 };
@@ -29,6 +30,7 @@ async function fakeBriefing(page: Page, initial: Setting) {
     ...initial,
     connectors: initial.connectors?.map((row) => ({
       instruction: "",
+      reconnectRequired: false,
       ...row,
     })),
   };
@@ -274,7 +276,13 @@ test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위�
         lineSummary: null,
         enabled: true,
       },
-      { connectorId: "mail", title: "메일", lineSummary: null, enabled: true },
+      {
+        connectorId: "mail",
+        title: "메일",
+        lineSummary: null,
+        enabled: true,
+        reconnectRequired: true,
+      },
     ];
     await fakeBriefing(page, { ...DEFAULT, enabled: false, connectors });
     const notesCanRespond = Promise.withResolvers<void>();
@@ -300,6 +308,11 @@ test("브리핑 알림 시각 안내, 지침의 글자 한도, 서비스 스위�
     const mail = page.getByRole("switch", { name: "메일", exact: true });
     await expect(page.getByText("새 메모를 알려줘요")).toBeVisible();
     await expect(mail).toBeChecked();
+    const expired = page.getByText("권한이 만료돼 읽지 못하고 있어요");
+    await expect(expired).toHaveCount(1);
+    await expect(
+      page.getByRole("listitem").filter({ has: mail }).filter({ has: expired }),
+    ).toBeVisible();
     await page.getByLabel("시각(한국 시간)").fill("09:30");
 
     await notes.click();

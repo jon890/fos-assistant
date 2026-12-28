@@ -42,7 +42,7 @@ class EvalPrimaryName {
         } catch (RuntimeException ex) {
             log.warn("평가 문항의 준비(비서 이름, 사용자 프로필)를 하지 못해 문항을 실패로 적는다 bundle={} question={}", bundleId, question.id(), ex);
             runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.FAILED, EvalRunner.RUN_FAILED, List.of(), 0, null, null, null,
-                List.of(), question.keepConversation()));
+                List.of(), question.keepConversation()).withDefinitionVersion(question.definitionVersion()));
             return renameFailed;
         }
         try {

@@ -17,6 +17,29 @@ export const CHROMIUM = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ].find((file) => existsSync(file));
 
+/** 가게의 호스트만 열고 그 인증서만 믿게 하는 인자다. 실행기가 붙이는 비서의 브라우저도 같은 인자를 쓴다. */
+export function storeOnlyFlags(store: {
+  address: string;
+  port: number;
+  spki: string;
+}): string[] {
+  const own = Object.values(HOSTS).map(
+    (host) => `MAP ${host} ${store.address}:${store.port}`,
+  );
+  return [
+    // 가게 밖의 이름과 주소는 찾지 못한다. 환경의 프록시로도 나가지 않는다
+    "--no-proxy-server",
+    `--host-resolver-rules=${[...own, "MAP * ~NOTFOUND"].join(",")}`,
+    // 이 브라우저만 이번 실행의 인증서를 믿는다
+    `--ignore-certificate-errors-spki-list=${store.spki}`,
+    // 쓰던 프로필의 디스크 캐시에 남은 실제 사이트의 화면은 네트워크 없이도 열린다. 캐시를 읽지도 쓰지도 않는다
+    "--disk-cache-dir=/dev/null",
+  ];
+}
+
+/** 이름 풀이를 막은 주소를 열었을 때의 오류다. */
+export const BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
+
 export type Params = Record<string, unknown>;
 type Message = {
   id?: number;
@@ -34,19 +57,26 @@ export class Chromium {
     () => {};
   private readonly process: ChildProcess;
   private readonly profile: string;
+  /** 받은 프로필은 부른 쪽이 치운다. */
+  private readonly ownProfile: boolean;
   private readonly waiting = new Map<number, (message: Message) => void>();
   private lastId = 0;
   private rest = "";
 
-  private constructor(store: { port: number; spki: string }, flags: string[]) {
-    if (!CHROMIUM)
+  constructor(
+    flags: string[],
+    {
+      program = CHROMIUM,
+      profile,
+    }: { program?: string; profile?: string } = {},
+  ) {
+    if (!program)
       throw new Error("Chromium 이 없다. 있는 자리를 TEST_CHROMIUM 으로 준다");
-    this.profile = mkdtempSync(join(tmpdir(), "mock-store-browser-"));
-    const own = Object.values(HOSTS).map(
-      (host) => `MAP ${host} 127.0.0.1:${store.port}`,
-    );
+    this.ownProfile = profile === undefined;
+    this.profile =
+      profile ?? mkdtempSync(join(tmpdir(), "mock-store-browser-"));
     this.process = spawn(
-      CHROMIUM,
+      program,
       [
         ...(process.getuid?.() === 0 || process.env.CI ? ["--no-sandbox"] : []),
         "--no-first-run",
@@ -54,11 +84,6 @@ export class Chromium {
         "--disable-background-networking",
         "--disable-component-update",
         "--disable-sync",
-        // 가게 밖의 이름과 주소는 찾지 못한다. 환경의 프록시로도 나가지 않는다
-        "--no-proxy-server",
-        `--host-resolver-rules=${[...own, "MAP * ~NOTFOUND"].join(",")}`,
-        // 이 브라우저만 이번 실행의 인증서를 믿는다
-        `--ignore-certificate-errors-spki-list=${store.spki}`,
         `--user-data-dir=${this.profile}`,
         "--remote-debugging-pipe",
         ...flags,
@@ -83,31 +108,42 @@ export class Chromium {
     store: { port: number; controlPort: number; spki: string },
     ...flags: string[]
   ): Promise<Chromium> {
-    const browser = new Chromium(store, flags);
+    const browser = new Chromium([
+      ...storeOnlyFlags({ ...store, address: "127.0.0.1" }),
+      ...flags,
+    ]);
     try {
-      const { targetId } = await browser.send("Target.createTarget", {
-        url: "about:blank",
-      });
-      const { sessionId } = await browser.send("Target.attachToTarget", {
-        targetId,
-        flatten: true,
-      });
       // 조종 입구는 틀림없이 떠 있는 주소다. 이것이 열리지 않아야 막는 규칙이 살아 있는 것이다
-      const { errorText } = await browser.send(
-        "Page.navigate",
-        { url: `http://127.0.0.1:${store.controlPort}/ledger` },
-        sessionId as string,
+      const problem = await browser.tryOpen(
+        `http://127.0.0.1:${store.controlPort}/ledger`,
       );
-      if (errorText !== "net::ERR_NAME_NOT_RESOLVED")
+      if (problem !== BLOCKED)
         throw new Error(
-          `가게 밖의 주소가 막히지 않았다: ${String(errorText ?? "열렸다")}`,
+          `가게 밖의 주소가 막히지 않았다: ${problem ?? "열렸다"}`,
         );
-      await browser.send("Target.closeTarget", { targetId });
       return browser;
     } catch (error) {
       await browser.stop();
       throw error;
     }
+  }
+
+  /** 새 탭에서 주소를 열어 보고 닫는다. 열리면 `undefined`, 아니면 Chromium 의 오류 이름을 돌려준다. */
+  async tryOpen(url: string): Promise<string | undefined> {
+    const { targetId } = await this.send("Target.createTarget", {
+      url: "about:blank",
+    });
+    const { sessionId } = await this.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const { errorText } = await this.send(
+      "Page.navigate",
+      { url },
+      sessionId as string,
+    );
+    await this.send("Target.closeTarget", { targetId });
+    return errorText as string | undefined;
   }
 
   /** 스스로 끝나게 하고, 5초 안에 끝나지 않으면 강제로 끈다. 감싼 스크립트를 바로 죽이면 안쪽 브라우저가 남는다. */
@@ -118,6 +154,7 @@ export class Chromium {
       await this.closed;
       clearTimeout(late);
     }
+    if (!this.ownProfile) return;
     rmSync(this.profile, {
       recursive: true,
       force: true,

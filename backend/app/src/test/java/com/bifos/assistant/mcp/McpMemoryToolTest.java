@@ -123,11 +123,6 @@ class McpMemoryToolTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update(
-            "DELETE FROM execution_context_source WHERE execution_id IN"
-                + " (SELECT id FROM agent_execution WHERE profile_name = ?)",
-            PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         memoryRepository.deleteAll();
         tokenRepository.deleteAll();
         users.deleteAll();

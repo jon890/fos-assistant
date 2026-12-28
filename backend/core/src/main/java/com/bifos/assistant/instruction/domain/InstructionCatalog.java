@@ -72,7 +72,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 모든 실행에 넣는 「승인 카드」 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다. */
     public static final InstructionDeclaration APPROVAL_CARD = new InstructionDeclaration(
-        new InstructionId("approval-card", 1),
+        new InstructionId("approval-card", 2),
         "승인 카드",
         Set.of(),
         Set.of(),
@@ -119,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 3),
+        new InstructionId("service-concepts", 4),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -141,7 +141,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 1),
+        new InstructionId("verify-before-answer", 2),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
@@ -161,13 +161,15 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     /**
      * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     *
+     * <p>{@code account} 는 계좌 도구가 받는 사람이 시작한 대화의 답에만 넣는다. 맡긴 실행과 예약 실행은 {@code common} 만 받는다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 2),
+        new InstructionId("memory", 3),
         "기억",
+        Set.of("common", "account"),
         Set.of(),
-        Set.of(),
-        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+        Set.of("account_save", "account_list", "asked", "memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
 
     /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
     public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(
@@ -227,9 +229,9 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 2),
+        new InstructionId("briefing", 3),
         "아침 브리핑",
-        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
+        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
         Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
 
@@ -325,6 +327,17 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of());
 
     /**
+     * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인 카드를 마치고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
+     * {@code waiting} 은 아직 답하지 않은 글이 있을 때만 붙는다. 이름은 {@code ConnectedTexts} 가 붙이는 자료의 머리다.
+     */
+    public static final InstructionDeclaration LOGIN_CONTINUE = new InstructionDeclaration(
+        new InstructionId("login-continue", 1),
+        "로그인 뒤 이어 갈지 정하기",
+        Set.of("rules", "waiting"),
+        Set.of(),
+        Set.of("[사용자가 쓴 글]", "[카드 조작]", "[아직 답하지 않은 글]", "[사용자가 답을 멈춘 글]"));
+
+    /**
      * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
      * 그런 에이전트나 단계가 있을 때만 쓴다. 모델 단계를 고르는 기준은 맡기는 도구의 설명이 갖는다. {@code login} 자리는 구매와 로그인 문장이라 아직 코드가 채운다.
      */
@@ -351,6 +364,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("purchase"),
         Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
 
+    /**
+     * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
+     */
+    public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
+        new InstructionId("task-write-rules", 1),
+        "예약 작업의 지시문 쓰는 법",
+        Set.of(),
+        Set.of("start-text-max"),
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -368,6 +391,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
     }
 }

@@ -1,5 +1,5 @@
 import { ExternalLink, Plug } from "lucide-react";
-import { CardDescription, CardTitle } from "../ui/card.tsx";
+import { CardDescription } from "../ui/card.tsx";
 import {
   connectorIconSrc,
   connectorAppearanceLinkHref,
@@ -160,25 +160,24 @@ export function ConnectorVersion({
   );
 }
 
-/** 상세 화면의 머리다. 아이콘, 이름, 설명, 버전, 링크를 한 묶음으로 그린다. 버전은 접지 않고 이름 아래에 보인다. */
+/** 상세 화면의 머리다. 아이콘, 설명, 버전, 링크를 한 묶음으로 그린다. 이름은 화면 제목이 이미 말하므로 다시 적지 않고, 버전은 접지 않고 보인다. */
 export function ConnectorHeading({
   connector,
   title,
 }: {
-  connector: ConnectorSummary | null | undefined;
+  connector: ConnectorSummary;
   title: string;
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <ConnectorIcon icon={connector?.icon} />
+      <ConnectorIcon icon={connector.icon} />
       <div className="min-w-0 space-y-1 break-words">
-        <CardTitle>{title}</CardTitle>
-        {connector?.description ? (
+        {connector.description ? (
           <CardDescription>{connector.description}</CardDescription>
         ) : null}
-        <ConnectorVersion version={connector?.version} />
-        {connectorAppearanceLinkHref(connector?.link) ||
-        connectorAppearanceLinkHref(connector?.readmeUrl) ? (
+        <ConnectorVersion version={connector.version} />
+        {connectorAppearanceLinkHref(connector.link) ||
+        connectorAppearanceLinkHref(connector.readmeUrl) ? (
           <ConnectorDetailsFold>
             <ConnectorLinks connector={connector} title={title} />
           </ConnectorDetailsFold>

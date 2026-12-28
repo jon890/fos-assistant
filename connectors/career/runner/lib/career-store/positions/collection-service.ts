@@ -1,5 +1,6 @@
 import type { PostingCandidate } from "./posting-candidate.ts";
 import type { CareerDatabase } from "../database.ts";
+import { formatSeoulIsoDate } from "../../date-format.ts";
 import {
   companyKey,
   positionContentHash,
@@ -32,6 +33,11 @@ import {
   DEFAULT_ANALYSIS_CONTRACT_VERSION,
 } from "./run-rules.ts";
 import { AnalysisQueueView } from "./analysis-queue-view.ts";
+
+type WantedRecheckScope = {
+  excludedIdentityHashes: string[];
+  dailyLimit: number;
+};
 
 /** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
 function isSkippedCompany(
@@ -197,14 +203,99 @@ export class CollectionService {
       request.pool.collectedAt,
       tx,
     );
+    const positionIds = upserted.map((entry) => entry.positionId);
+    // 상세 마감을 먼저 반영해 목록 누락과 구분한다.
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      const ended = diagnostic.endedIdentityHashes ?? [];
+      if (ended.length === 0) continue;
+      await this.collections.markIdentitiesNotSeen(
+        diagnostic.source,
+        ended,
+        request.pool.collectedAt,
+        tx,
+      );
+    }
     await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
-        .filter((diagnostic) => diagnostic.status === "ok")
+        .filter(
+          (diagnostic) =>
+            diagnostic.status === "ok" &&
+            diagnostic.listComplete !== false &&
+            diagnostic.listedIdentityHashes === undefined,
+        )
         .map((diagnostic) => diagnostic.source),
-      upserted.map((entry) => entry.positionId),
+      { positionIds },
       tx,
     );
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      if (
+        diagnostic.status !== "failed" &&
+        diagnostic.listedIdentityHashes?.length
+      ) {
+        await this.collections.markMissingPositionsNotSeen(
+          [diagnostic.source],
+          { positionIds, identityHashes: diagnostic.listedIdentityHashes },
+          tx,
+        );
+      }
+    }
     return upserted;
+  }
+
+  /** 이번 목록에 없는 공고 한 건과 상세를 부를 횟수를 함께 확보한다. */
+  async reserveWantedRecheck(
+    input: WantedRecheckScope,
+    askedAt: string,
+  ): Promise<string | undefined> {
+    const day = formatSeoulIsoDate(askedAt);
+    return inWriteTransaction(this.db, async (tx) => {
+      const [identity] = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        1,
+        tx,
+      );
+      if (!identity) return undefined;
+      const reserved = await this.collections.reserveWantedRecheck(
+        day,
+        identity,
+        askedAt,
+        input.dailyLimit,
+        tx,
+      );
+      return reserved ? identity : undefined;
+    });
+  }
+
+  async countRemainingWantedRechecks(
+    input: WantedRecheckScope,
+    now: string,
+  ): Promise<number> {
+    const day = formatSeoulIsoDate(now);
+    return inWriteTransaction(this.db, async (tx) => {
+      const remaining = await this.collections.wantedRecheckRemaining(
+        day,
+        input.dailyLimit,
+        tx,
+      );
+      const identities = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        remaining,
+        tx,
+      );
+      return identities.length;
+    });
+  }
+
+  async applyWantedDetailResult(
+    identity: string,
+    askedAt: string,
+    result: "active" | "ended",
+  ): Promise<void> {
+    await inWriteTransaction(this.db, (tx) =>
+      this.collections.applyWantedDetailResult(identity, askedAt, result, tx),
+    );
   }
 
   private async openCompanyTierRun(

@@ -14,7 +14,8 @@ public interface BrowserServiceTransport {
     Optional<ServiceResponse> send(ServiceRequest request);
 
 
-    default BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
-        throw new UnsupportedOperationException("screen stream unavailable");
+    /** 화면이나 로그인 감시의 연결을 연다. 던지지 않는다. */
+    default BrowserRemoteScreen.Connection connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+        return new BrowserRemoteScreen.Unsupported();
     }
 }

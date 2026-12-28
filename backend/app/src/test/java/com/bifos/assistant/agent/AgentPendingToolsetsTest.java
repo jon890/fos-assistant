@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentPendingToolsets;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -82,11 +81,6 @@ class AgentPendingToolsetsTest {
     @BeforeEach
     void setUp() {
         reset(toolsets);
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE group_id = ?)", GROUP);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", GROUP);
-        // 다른 검사가 남긴 기다리는 줄이 이 검사의 차례에 섞이지 않게 한다.
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
         owner = users.save(AppUser.of("pending-owner@example.com", "지윤", GROUP, UserRole.MEMBER));
         admin = users.save(AppUser.of("pending-admin@example.com", "관리자", GROUP, UserRole.ADMIN));
         agent = agents.save(Agent.of(
@@ -96,7 +90,6 @@ class AgentPendingToolsetsTest {
             "http://listener.test/p/" + PROFILE,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         pending.mark(agent.id(), List.of("image_gen"));
     }
@@ -279,42 +272,9 @@ class AgentPendingToolsetsTest {
 
 
     @Test
-    @DisplayName("그룹에 공개한 에이전트의 「그림 만들기」 는 Hermes 가 답하지 않아도 켜지 않고 더 기다리지 않는다")
-    void dropsPendingForGroupAgent() {
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
-        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenThrow(new IllegalStateException("Hermes 응답 없음"));
-
-        pending.attemptAll();
-
-        assertThat(waiting()).isEmpty();
-        verify(toolsets, never()).readEnabled(anyString(), anyString());
-        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
-        assertThat(agents.findIdsWithPendingDefaultToolsets(0L, PageRequest.of(0, 10))).doesNotContain(agent.id());
-    }
-
-
-    @Test
-    @DisplayName("그룹에 공개한 에이전트는 기다리는 셸 계열만 에이전트 전용 공간에 켜고 사진 계열은 버린다")
-    void enablesShellToolsetsForGroupAgentInAgentSpace() {
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
-        jdbc.update("UPDATE agent SET pending_default_toolsets = 'terminal,file,code_execution,image_gen' WHERE id = ?", agent.id());
-        when(toolsets.readEnabled(anyString(), eq(PROFILE)))
-            .thenReturn(List.of("web"))
-            .thenReturn(List.of("web", "terminal", "file", "code_execution"));
-
-        pending.attemptAll();
-
-        verify(toolsets)
-            .writeApiServerInSandbox(
-                PROFILE, List.of("web", "terminal", "file", "code_execution", "fos-assistant"), "a" + agent.id());
-        assertThat(waiting()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("주인 없는 그룹 공개 에이전트도 기다리는 셸 계열을 에이전트 전용 공간에 켠다")
-    void enablesShellToolsetsForOwnerlessGroupAgent() {
-        jdbc.update("UPDATE agent SET visibility = 'GROUP', owner_user_id = NULL WHERE id = ?", agent.id());
+    @DisplayName("주인 없는 옛 에이전트도 기다리는 셸 계열을 에이전트 전용 공간에 켠다")
+    void enablesShellToolsetsForOwnerlessAgent() {
+        jdbc.update("UPDATE agent SET owner_user_id = NULL WHERE id = ?", agent.id());
         jdbc.update("UPDATE agent SET pending_default_toolsets = 'terminal' WHERE id = ?", agent.id());
         when(toolsets.readEnabled(anyString(), eq(PROFILE)))
             .thenReturn(List.of())

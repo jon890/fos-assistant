@@ -1,7 +1,7 @@
 # table|scope|fixture_key|user|conversation|agent|근거와 예외
 # user 칸은 사용자 정리(ADR-20261101 / user-purge) 뒤 대화 정리와 에이전트 정리까지 끝난 상태다.
 # KEEP는 근거가 있는 보존이고 GAP는 사용자 결정 전의 알려진 공백이다.
-agent|AGENT|id|DELETE|KEEP|DELETE|owner_user_id로 사용자에 속한다. 지연 정리는 에이전트 행을 지운다. 표 하나에 기대값 하나라 user 칸은 fixture 의 비공개 에이전트 기준이다. 그룹 공개 에이전트는 지우지 않고 관리자에게 넘기며 UserPurgerTest 가 확인한다.
+agent|AGENT|id|DELETE|KEEP|DELETE|owner_user_id로 사용자에 속한다. 지연 정리는 에이전트 행을 지운다.
 agent_connector_binding|AGENT|id|DELETE|KEEP|DELETE|agent_id FK로 에이전트에 속한다. ConnectorAgentPurge가 지운다.
 agent_execution|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id와 conversation_id에 속한다. 사용량 원장은 남기고 output_text와 그 key(output_key_id), 중간 안내 progress_line 과 그 key(progress_key_id), 작업 이름 task_title 과 그 key(task_title_key_id), 맡은 실행의 질문과 답 ask_text 와 그 key(ask_key_id)를 비우며 질문 메시지 번호(question_message_id)를 끊는다.
 agent_token|AGENT|id|KEEP|KEEP|KEEP|profile_name으로 profile에 속한다. 운영 등록 profile은 에이전트 삭제 후에도 남기는 계약이다.
@@ -32,14 +32,13 @@ group_setting|GLOBAL|group_id|KEEP|KEEP|KEEP|group_id로 나눈 그룹 공용 �
 hermes_session_binding|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id와 origin_execution_id에 속한다. session 소유권 참조는 실행 기록과 함께 남기고, 대화 purge는 내장 위임 결과의 goal_preview와 result_text와 그 key(result_key_id)만 비운다. 사용자 정리는 대화 정리를 거친다.
 knowledge_seed|USER|user_id|DELETE|KEEP|KEEP|user_id 가 기본 키이자 FK(ON DELETE CASCADE)다(ADR-20261203 / personal-knowledge). 처음 채우기의 일회성 작업 상태라 사용자 정리가 줄을 지운다. proactive_check_id 는 FK 가 없어 대화와 에이전트 정리가 건드리지 않는다.
 media_observation|CONVERSATION|id|DELETE|DELETE|KEEP|attachment_id FK와 conversation_id에 속한다. 대화 purge가 관찰 본문을 지운다.
-memory|USER|id|DELETE|KEEP|KEEP|owner_user_id 또는 group_id에 속한다. 개인 기억을 넣어 검사하며 대화 삭제가 승인된 기억을 지우지 않는다.
+memory|USER|id|DELETE|KEEP|KEEP|owner_user_id에 속한다. 개인 기억을 넣어 검사하며 대화 삭제가 승인된 기억을 지우지 않는다.
 memory_capture|CONVERSATION|id|KEEP|KEEP|KEEP|user_id와 conversation_id에 속한다. 기억 항목 삭제 뒤에도 기억한 기록을 남기는 계약이다.
-memory_revision|USER|memory_id|DELETE|KEEP|KEEP|memory_id와 owner_user_id 또는 group_id에 속한다. 기억 변경·삭제 이력은 별도로 보존한다.
+memory_revision|USER|memory_id|DELETE|KEEP|KEEP|memory_id와 owner_user_id에 속한다. 기억 변경·삭제 이력은 별도로 보존한다.
 notification|USER|id|DELETE|KEEP|KEEP|user_id FK에 속한다. 대상은 공개 식별자이며 NotificationCleaner가 기간이 지난 행을 지운다.
 product_offer|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id에 FK 없이 속한다. 카드 원문에 지난 구매가가 있어 ProductOfferPurge가 사용자 정리와 대화 정리에서 지운다. 에이전트를 가리키지 않는다.
 proactive_check|AGENT|id|DELETE|SCRUB|DELETE|user_id, agent_id와 conversation_id에 속한다. 사용자가 대화를 지우면 CheckReports가 보고(report_json)와 그 key(report_key_id)를 지우고 상태와 셈은 남긴다. 정리기가 지운 점검 자리(CHECK_RUN)의 보고는 다음 살펴보기가 읽으므로 암호문으로 남고, 사용자 정리와 에이전트 정리가 줄째 지운다.
-quality_model_call|GLOBAL|quality_run_id|KEEP|KEEP|KEEP|그룹 품질 실행의 임시 집계다. 호출 본문 없이 순번만 두며 품질 실행이 끝날 때 비운다.
-quality_run|GLOBAL|id|KEEP|KEEP|KEEP|그룹의 확인 기록이다. 지우지 않는다. requested_by_user_id 는 FK ON DELETE SET NULL 로 사용자를 지우면 비워지고, fixture 는 그 칸을 비워 둔다.
+quality_model_call|GLOBAL|execution_id|KEEP|KEEP|KEEP|평가 DB 에 있는 그룹 평가의 임시 집계다. 호출 본문 없이 순번만 두며 평가가 끝날 때 비운다.
 result_delivery|CONVERSATION|id|KEEP|KEEP|KEEP|conversation_id에 속한다. 결과 본문 없이 전달 상태, 시도 횟수, 항목의 출처와 결과 식별자, 마지막 시도의 상태와 실행 참조만 보존한다.
 server_secret|GLOBAL|name|KEEP|KEEP|KEEP|서버 비밀값이다. 사용자에 속하지 않고 KEK 로 감싼 값을 둔다(ADR-20261120 / server-secret).
 subagent_usage_job|CONVERSATION|id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 본문 없이 자식 사용량 원장을 보존한다.

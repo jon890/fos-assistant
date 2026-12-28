@@ -12,6 +12,7 @@ import {
   PREFIX,
 } from "./legacy-fixture.ts";
 import type { AnalysisQueueResponse } from "./schema.ts";
+import { CollectionService } from "./collection-service.ts";
 import { PositionStore } from "./store.ts";
 
 afterEach(cleanupCareerWorkspaces);
@@ -62,6 +63,15 @@ function collection(
   change(body.pool.candidates);
   body.candidateOrder = body.pool.candidates.map((item) => String(item.id));
   return body;
+}
+
+function sourceDiagnostics(
+  body: CollectionBody,
+): Array<Record<string, unknown>> {
+  const pool = body.pool as CollectionBody["pool"] & {
+    sourceDiagnostics: Array<Record<string, unknown>>;
+  };
+  return pool.sourceDiagnostics;
 }
 
 /** 기록의 수집이 담은 공고를 모두 목록 순서대로 고른 것이다. */
@@ -236,6 +246,287 @@ describe("공고 추천 저장 모듈", () => {
       reusedCount: 2,
       pendingCount: 0,
     });
+  });
+
+  test("상한에서 끊긴 수집은 어제 활성 공고를 내리지 않고, 목록을 끝까지 읽으면 빠진 공고를 내린다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+      "collect:run-a",
+    );
+
+    const truncated = collection(
+      "run-b",
+      "2026-09-18T00:00:00.000Z",
+      (candidates) => {
+        candidates.pop();
+      },
+    );
+    const truncatedDiagnostic = sourceDiagnostics(truncated)[0]!;
+    truncatedDiagnostic.listComplete = false;
+    truncatedDiagnostic.collectedCount = 1;
+    truncatedDiagnostic.importedCount = 1;
+    await store.saveCollection(truncated, "collect:run-b");
+
+    const afterCap = await db.queryRaw<
+      Array<{ identity_hash: string; lifecycle: string }>
+    >`SELECT identity_hash, lifecycle FROM positions ORDER BY identity_hash`;
+    expect(afterCap).toEqual([
+      { identity_hash: "wanted-identity-1", lifecycle: "active" },
+      { identity_hash: "wanted-identity-2", lifecycle: "active" },
+    ]);
+
+    const finished = collection(
+      "run-c",
+      "2026-09-19T00:00:00.000Z",
+      (candidates) => {
+        candidates.pop();
+      },
+    );
+    const finishedDiagnostic = sourceDiagnostics(finished)[0]!;
+    finishedDiagnostic.collectedCount = 1;
+    finishedDiagnostic.importedCount = 1;
+    await store.saveCollection(finished, "collect:run-c");
+
+    const afterFull = await db.queryRaw<
+      Array<{ identity_hash: string; lifecycle: string }>
+    >`SELECT identity_hash, lifecycle FROM positions ORDER BY identity_hash`;
+    expect(afterFull).toEqual([
+      { identity_hash: "wanted-identity-1", lifecycle: "active" },
+      { identity_hash: "wanted-identity-2", lifecycle: "not_seen" },
+    ]);
+  });
+
+  test("목록을 끝까지 읽지 않아도 상세가 close 인 공고만 내리고, 목록에 없는 공고는 둔다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+      "collect:run-a",
+    );
+
+    const truncated = collection(
+      "run-b",
+      "2026-09-18T00:00:00.000Z",
+      (candidates) => {
+        candidates.length = 0;
+      },
+    );
+    const truncatedDiagnostic = sourceDiagnostics(truncated)[0]!;
+    truncatedDiagnostic.listComplete = false;
+    truncatedDiagnostic.collectedCount = 0;
+    truncatedDiagnostic.importedCount = 0;
+    truncatedDiagnostic.endedIdentityHashes = ["wanted-identity-1"];
+    await store.saveCollection(truncated, "collect:run-b");
+
+    const rows = await db.queryRaw<
+      Array<{ identity_hash: string; lifecycle: string }>
+    >`SELECT identity_hash, lifecycle FROM positions ORDER BY identity_hash`;
+    expect(rows).toEqual([
+      { identity_hash: "wanted-identity-1", lifecycle: "not_seen" },
+      { identity_hash: "wanted-identity-2", lifecycle: "active" },
+    ]);
+  });
+
+  test("다른 소스도 상세 마감은 오래된 후보풀로 되살리지 않고 목록 누락과 새 목록은 되살린다", async () => {
+    const { store, db } = setup();
+    const naverCollection = (runId: string, collectedAt: string, count = 2) => {
+      const body = collection(runId, collectedAt, (candidates) => {
+        candidates.splice(count);
+        for (const [index, candidate] of candidates.entries()) {
+          candidate.source = "naver-careers";
+          candidate.id = `naver-careers:candidate-${index + 1}`;
+          candidate.identityHash = `naver-identity-${index + 1}`;
+        }
+      });
+      Object.assign(body.pool, { configuredSources: ["naver-careers"] });
+      Object.assign(sourceDiagnostics(body)[0]!, {
+        source: "naver-careers",
+        collectedCount: count,
+        importedCount: count,
+      });
+      return body;
+    };
+    const positions = () =>
+      db.all(
+        "SELECT lifecycle, detail_asked_at FROM positions ORDER BY identity_hash",
+      );
+    const closedAt = "2026-09-17T02:00:00.000Z";
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      naverCollection("naver-first", "2026-09-17T00:00:00.000Z"),
+      "collect:naver-first",
+    );
+
+    const olderPool = naverCollection(
+      "naver-older",
+      "2026-09-17T01:00:00.000Z",
+    );
+    const closedPool = naverCollection("naver-closed", closedAt, 0);
+    sourceDiagnostics(closedPool)[0]!.endedIdentityHashes = [
+      "naver-identity-1",
+    ];
+    await store.saveCollection(closedPool, "collect:naver-closed");
+    expect(positions()).toEqual([
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "not_seen", detail_asked_at: null },
+    ]);
+
+    await store.saveCollection(olderPool, "collect:naver-older");
+    expect(positions()).toEqual([
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "active", detail_asked_at: null },
+    ]);
+
+    await store.saveCollection(
+      naverCollection("naver-newer", "2026-09-17T03:00:00.000Z"),
+      "collect:naver-newer",
+    );
+    expect(positions().map((position) => position.lifecycle)).toEqual([
+      "active",
+      "active",
+    ]);
+  });
+
+  test("전체 목록에 남은 공고도 상세 마감이 확인되면 내리고 이전 수집으로 되살리지 않는다", async () => {
+    const { store, db } = setup();
+    const first = collection(
+      "listed-first",
+      "2026-09-17T00:00:00.000Z",
+      (candidates) => {
+        for (const number of [3, 4]) {
+          candidates.push({
+            ...candidates[0],
+            id: `wanted:candidate-${number}`,
+            identityHash: `wanted-identity-${number}`,
+            url: `https://example.com/jobs/${number}`,
+          });
+        }
+      },
+    );
+    Object.assign(sourceDiagnostics(first)[0]!, {
+      collectedCount: 4,
+      importedCount: 4,
+    });
+    await store.saveCollection(first, "collect:listed-first");
+
+    const closedAt = "2026-09-17T02:00:00.000Z";
+    const closed = collection("listed-closed", closedAt, (candidates) => {
+      candidates.length = 0;
+    });
+    Object.assign(sourceDiagnostics(closed)[0]!, {
+      listComplete: false,
+      collectedCount: 0,
+      importedCount: 0,
+      listedIdentityHashes: ["wanted-identity-1", "wanted-identity-2"],
+      endedIdentityHashes: ["wanted-identity-1", "wanted-identity-3"],
+    });
+    await store.saveCollection(closed, "collect:listed-closed");
+
+    const positions = () =>
+      db.all(
+        "SELECT lifecycle, detail_asked_at FROM positions ORDER BY identity_hash",
+      );
+    const expected = [
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "active", detail_asked_at: null },
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "not_seen", detail_asked_at: null },
+    ];
+    expect(positions()).toEqual(expected);
+
+    const older = collection("listed-older", "2026-09-17T01:00:00.000Z");
+    sourceDiagnostics(older)[0]!.listComplete = false;
+    await store.saveCollection(older, "collect:listed-older");
+    expect(positions()).toEqual(expected);
+  });
+
+  test("상세 마감 전에 모은 후보풀이 나중에 저장돼도 공고를 되살리지 않고 새 목록은 되살린다", async () => {
+    const { store, db } = setup();
+    const service = new CollectionService(db);
+    const wantedCollection = (runId: string, collectedAt: string) =>
+      collection(runId, collectedAt, (candidates) => {
+        candidates[0]!.identityHash = "wanted:1";
+      });
+    const position = () =>
+      db.get(
+        "SELECT lifecycle, last_seen_at FROM positions WHERE identity_hash = 'wanted:1'",
+      );
+    const firstSeenAt = "2026-09-17T00:00:00.000Z";
+    const askedAt = "2026-09-17T02:00:00.000Z";
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      wantedCollection("run-a", firstSeenAt),
+      "collect:run-a",
+    );
+
+    const olderPool = wantedCollection("run-b", "2026-09-17T01:00:00.000Z");
+    expect(
+      await service.reserveWantedRecheck(
+        { dailyLimit: 1, excludedIdentityHashes: [] },
+        askedAt,
+      ),
+    ).toBe("wanted:1");
+    await service.applyWantedDetailResult("wanted:1", askedAt, "ended");
+    await store.saveCollection(olderPool, "collect:run-b");
+    expect(position()).toEqual({
+      lifecycle: "not_seen",
+      last_seen_at: firstSeenAt,
+    });
+
+    const seenAgainAt = "2026-09-17T03:00:00.000Z";
+    await store.saveCollection(
+      wantedCollection("run-c", seenAgainAt),
+      "collect:run-c",
+    );
+    expect(position()).toEqual({
+      lifecycle: "active",
+      last_seen_at: seenAgainAt,
+    });
+  });
+
+  test("상세 마감 없이 목록에서 빠진 공고는 늦게 저장된 목록에 있으면 되살아난다", async () => {
+    const { store, db } = setup();
+    const wanted = (candidates: Array<Record<string, unknown>>) => {
+      candidates[0]!.identityHash = "wanted:1";
+    };
+    const position = () =>
+      db.get(
+        "SELECT lifecycle, detail_asked_at FROM positions WHERE identity_hash = 'wanted:1'",
+      );
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      collection("run-a", "2026-09-17T00:00:00.000Z", wanted),
+      "collect:run-a",
+    );
+
+    const latePool = collection("run-b", "2026-09-17T01:00:00.000Z", wanted);
+    const service = new CollectionService(db);
+    const askedAt = "2026-09-17T02:00:00.000Z";
+    expect(
+      await service.reserveWantedRecheck(
+        { dailyLimit: 1, excludedIdentityHashes: [] },
+        askedAt,
+      ),
+    ).toBe("wanted:1");
+    expect(position()).toEqual({
+      lifecycle: "active",
+      detail_asked_at: askedAt,
+    });
+    const withoutWanted = collection(
+      "run-c",
+      "2026-09-17T03:00:00.000Z",
+      (candidates) => candidates.shift(),
+    );
+    await store.saveCollection(withoutWanted, "collect:run-c");
+    expect(position()).toEqual({
+      lifecycle: "not_seen",
+      detail_asked_at: null,
+    });
+
+    await store.saveCollection(latePool, "collect:run-b");
+    expect(position()).toEqual({ lifecycle: "active", detail_asked_at: null });
   });
 
   test("본문이 바뀐 공고만 다시 분석 큐에 든다", async () => {

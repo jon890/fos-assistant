@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
@@ -26,6 +29,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -51,6 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +73,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>자동 turn 은 알림 줄 저장, 전했다는 표시, 자동 turn 수 증가, 전달 묶음과 첫 시도 저장을 한 트랜잭션에 적는다. 그
  * 시도는 부모 turn 의 실행 줄을 잇고 그 turn 이 끝난 방식으로 닫힌다(ADR-075).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -98,6 +104,7 @@ public class ChatService {
     private final PlanEditTargets planEditTargets;
     private final CardAnswerOrigins cardAnswers;
     private final FollowedModelTiers followedTiers;
+    private final TurnModels turnModels;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -257,6 +264,19 @@ public class ChatService {
     }
 
 
+    /**
+     * 예약 작업의 지시를 판단하거나 무엇이든 저장하기 전에 하루 한도를 판정한다. 결과를 {@link TurnIntent.Scheduled} 에 실어 {@link #runScheduledTurn} 에 넘긴다.
+     *
+     * @throws ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
+     */
+    public SharedQuotaDecision judgeScheduledQuota(CurrentUser owner, Long conversationId, ModelTier tier, boolean evaluation) {
+        Routed routed = chatTurnRouting.route(owner, conversationId, "", null, List.of());
+        TurnIntent.Scheduled probe = new TurnIntent.Scheduled("", tier, null, true, evaluation);
+        return turnModels.judgeQuota(owner, routed.conversation(), routed.agent(),
+            evaluation ? StartKind.EVALUATION : TurnIntent.startKind(probe), TurnIntent.modelSource(probe));
+    }
+
+
     /** 예약 작업 종류를 turn 에 넘겨 결과 답의 표시를 정한다. */
     public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String instruction,
         TurnIntent.Scheduled scheduled, Consumer<ChatEvent> onEvent) {
@@ -335,6 +355,20 @@ public class ChatService {
             .reduce((before, last) -> last)
             .filter(last -> last.role() == MessageRole.USER)
             .isPresent();
+    }
+
+
+    /**
+     * 차례를 기다리는 대기 글이 있는가. 판단 중인 글과 멈춘 줄의 글도 센다. 아직 대화의 글이 아니라 {@link #unanswered} 는 세지 않는다. 대기 줄이 깨져 읽지 못하면 무슨 글이 있는지
+     * 몰라 있는 것으로 본다.
+     */
+    public boolean hasPendingMessages(Long conversationId) {
+        try {
+            return !pendingMessages.read(conversationId).items().isEmpty();
+        } catch (UnreadablePendingMessagesException ex) {
+            log.warn("대기 줄을 읽지 못해 대기 글이 있는 것으로 본다 conversationId={}", conversationId, ex);
+            return true;
+        }
     }
 
 

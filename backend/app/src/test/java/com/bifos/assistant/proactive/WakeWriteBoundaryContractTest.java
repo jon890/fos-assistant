@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -192,7 +191,7 @@ class WakeWriteBoundaryContractTest {
         // 예약 작업은 요청자의 기본 비서로 돈다.
         String primaryCode = "wake-chief-" + UUID.randomUUID().toString().substring(0, 8);
         Agent primary = primaries.make(owner, agents.save(Agent.of(primaryCode, "기본 비서", primaryCode, "http://runtime.test/p/" + primaryCode,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id())));
         Task briefing = Task.briefing(owner.id(), agent.id(), "아침 브리핑");
         briefing.edit(agent.id(), "아침 브리핑", "일정이 있으면 바로 메모에 적어 줘", briefing.conversationMode(), briefing.notifyPolicy());
         briefing.reschedule(TriggerType.CRON, "0 7 * * *", null, null);

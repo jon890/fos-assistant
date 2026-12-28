@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -83,7 +82,7 @@ class SubagentUsageSchedulingTest {
         executions.deleteAll();
         Agent agent = agents.findByCode("scheduling-test").orElseGet(() -> agents.save(Agent.of(
             "scheduling-test", "시각 검사", "scheduling-test", "http://runtime", CostMode.API,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, 4501L)));
+            CredentialScope.SHARED_HOUSEHOLD, 4501L)));
         Instant finished = TICK.minusSeconds(5).plusMillis(13);
         parent = executions.save(AgentExecution.builder()
             .userId(4501L).agentId(agent.id()).profileName(agent.hermesProfile())
