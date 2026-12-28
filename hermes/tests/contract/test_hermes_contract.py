@@ -837,6 +837,28 @@ class HermesSourceTest(unittest.TestCase):
         self.assertTrue(readers, "%s 를 읽는 미들웨어가 없다" % flag)
         self.assertLess(max(readers), seams[0], "%s 를 읽는 미들웨어가 토큰 판정보다 먼저 돈다" % flag)
 
+    def test_inline_call_next_points(self):
+        """미들웨어의 `call_next` 에서 안쪽 앱을 꺼내 응답을 모을 수 있다. 바뀌면 새 profile 의 틀 쓰기 같은 뒤처리가 돌지 않는다."""
+        relative, register, middleware = contract.INLINE_MIDDLEWARE
+        function = next(node for node in self.tree(self.root / relative).body
+                        if isinstance(node, ast.FunctionDef) and node.name == register)
+        registered = [ast.unparse(call.args[0]) for call in ast.walk(function)
+                      if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                      and call.func.attr == "add_middleware"]
+        self.assertEqual([middleware], registered)
+
+        relative, name, attributes = contract.INLINE_NEXT
+        tree = self.tree(self.root / relative)
+        self.assertTrue(any(isinstance(node, ast.ClassDef) and node.name == middleware for node in tree.body))
+        definition = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
+        init = next(node for node in definition.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
+        assigned = {}
+        for node in ast.walk(init):
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple):
+                assigned.update((target.attr, value.id) for target, value in zip(node.targets[0].elts, node.value.elts))
+        parameters = [arg.arg for arg in init.args.args][1:]
+        self.assertEqual(parameters[:len(attributes)], [assigned.get(attribute) for attribute in attributes])
+
     def test_state_flag_is_read(self):
         flag, files = contract.STATE_FLAG
         for relative in files:

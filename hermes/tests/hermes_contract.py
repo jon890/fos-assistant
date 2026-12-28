@@ -95,6 +95,8 @@ SYMBOLS = {
     ("hermes_cli.dashboard_auth.token_auth", "token_auth_middleware"): Call(positional=2, is_async=True, exact=True),
     ("hermes_cli.dashboard_auth.token_auth", "authenticate_token"): Call(
         positional=1, returns="tuple[Optional[TokenPrincipal], Optional[str]]"),
+    # 응답을 본 뒤 되돌리거나 바꾸는 요청은 보내기를 모으는 함수로 바꾼 `call_next` 를 만들어 안쪽 앱을 부른다(inline_response.py).
+    ("hermes_cli.inline_http_middleware", "_InlineNext"): Call(positional=4),
     ("hermes_cli.plugins", "PluginContext.register_dashboard_auth_provider"): Call(positional=1),
     ("plugins.dashboard_auth.drain", "assess_secret_strength"): Call(positional=1),
     # profile
@@ -250,6 +252,11 @@ NATIVE_FAILURE_SHAPE = ("tools/results.py", "shape_failure_error", "_FAILED_STAT
 # 모듈 머리에서 한 번만 import 하게 바뀌면 plugin 이 감싼 것이 쓰이지 않고 토큰 경로가 모두 닫힌다.
 # 이 import 를 하는 미들웨어는 `token_authenticated` 를 읽는 미들웨어보다 바깥(나중 등록)이어야 한다.
 PER_REQUEST_IMPORT = ("hermes_cli/web_server.py", "hermes_cli.dashboard_auth.token_auth", "token_auth_middleware")
+
+# 위 미들웨어를 등록하는 함수와 그 class 다. class 가 바뀌면 `call_next` 의 모양과 응답을 보내는 때가 달라진다.
+INLINE_MIDDLEWARE = ("hermes_cli/web_server.py", "_http_middleware", "InlineHTTPMiddleware")
+# plugin 이 받은 `call_next` 에서 꺼내 새 `_InlineNext` 에 넘기는 속성이다. 생성자가 같은 순서로 넣어야 한다.
+INLINE_NEXT = ("hermes_cli/inline_http_middleware.py", "_InlineNext", ("_app", "_scope", "_receive"))
 
 # plugin 이 토큰 요청에 다는 `request.state` 칸이다. 대시보드의 쿠키 검사가 이 칸을 보고 넘어가야 한다.
 STATE_FLAG = ("token_authenticated", ("hermes_cli/dashboard_auth/middleware.py", "hermes_cli/web_server.py"))
