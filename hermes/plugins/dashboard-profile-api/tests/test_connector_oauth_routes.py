@@ -97,8 +97,8 @@ class ConnectorOAuthRoutesTest(ProfileApiRouteTest):
         response = self.request("/api/connector-oauth/" + action, "POST", token="valid", full_response=True, body=body)
         return response.status_code, response.body
 
-    def use_google(self):
-        self.declare_oauth(self.demo, oauth={"provider": "google", "scopes": GOOGLE_SCOPES, "fields": ["token"],
+    def use_google(self, provider="google"):
+        self.declare_oauth(self.demo, oauth={"provider": provider, "scopes": GOOGLE_SCOPES, "fields": ["token"],
                                              "token_env": "DEMO_TOKEN_URL"})
         # declare_oauth 는 같은 env 를 다시 넣으므로 서버 env 는 그대로다.
 
@@ -259,6 +259,22 @@ class ConnectorOAuthRoutesTest(ProfileApiRouteTest):
         self.fake.responses[("POST", "/google/revoke")] = (200, {})
         self.assertEqual(self.oauth("revoke", **self.app(refresh_token=REFRESH))[1], {"outcome": "ok"})
         self.assertEqual(self.fake.form(), {"token": REFRESH})
+
+    def test_dedicated_google_app_exchanges_refreshes_and_revokes_like_google(self):
+        """`google-agent` 를 적은 플러그인은 요청에 온 앱 자격으로 `google` 과 같은 주소에서 교환하고 갱신하고 취소하며, 비밀은 로그에 없다."""
+        self.use_google("google-agent")
+        self.fake.responses[("POST", "/google/token")] = (200, {
+            "access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3600, "scope": " ".join(GOOGLE_SCOPES)})
+        self.fake.responses[("POST", "/google/revoke")] = (200, {})
+        with collected_logs() as logs:
+            self.assertEqual(self.exchange()[1]["outcome"], "ok")
+            self.assertEqual(self.oauth("refresh", **self.app(refresh_token=REFRESH))[1]["outcome"], "ok")
+            self.assertEqual(self.oauth("revoke", **self.app(refresh_token=REFRESH))[1], {"outcome": "ok"})
+        self.assertEqual([request["path"] for request in self.fake.requests],
+                         ["/google/token", "/google/token", "/google/revoke"])
+        self.assertEqual((self.fake.form(0)["client_id"], self.fake.form(0)["client_secret"]), (CLIENT_ID, CLIENT_SECRET))
+        for secret in (CLIENT_SECRET, REFRESH, ACCESS):
+            self.assertNotIn(secret, "\n".join(logs))
 
     def test_discard_revokes_one_github_token_and_never_calls_google(self):
         """GitHub discard 는 그 access token 하나만 취소하고, Google discard 는 서비스를 부르지 않는다. 파일은 없다."""

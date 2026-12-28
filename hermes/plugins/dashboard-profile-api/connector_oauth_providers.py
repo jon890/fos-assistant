@@ -12,6 +12,24 @@ from .connector_schema import ENV_NAME_RE
 # 실행기가 자기 일에 쓰는 env 앞머리다. 플러그인 env 이름으로 받지 않는다(connector_launcher.py 의 LAUNCHER_ENV_PREFIX).
 _LAUNCHER_PREFIX = "FOS_ASSISTANT_CONNECTOR_VAULT_"
 
+_GOOGLE = {
+    # 같은 이름을 적은 플러그인이 앱 하나를 함께 쓴다.
+    "app_scope": "shared",
+    "accepts_scopes": True,
+    "install_url": None,
+    "installations_url": None,
+    "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token_url": "https://oauth2.googleapis.com/token",
+    "revoke_url": "https://oauth2.googleapis.com/revoke",
+    "refresh_rotates": False,
+    "grant_errors": frozenset({"invalid_grant"}),
+    "app_errors": frozenset({"invalid_client", "unauthorized_client", "redirect_uri_mismatch"}),
+    # 직접 입력한 연결이 같은 앱을 쓰는지 볼 칸 key 다. 앱의 허락 전체를 거두기 전에 비교한다.
+    "client_id_field": "client_id",
+    "settings_url": "https://myaccount.google.com/permissions",
+    "install_settings_url": None,
+}
+
 PROVIDERS: dict[str, dict] = {
     "github": {
         # 앱을 플러그인마다 하나씩 등록한다(스펙 DECISION9). 권한은 앱 등록이 정해 scope 를 받지 않는다.
@@ -33,23 +51,10 @@ PROVIDERS: dict[str, dict] = {
         "settings_url": "https://github.com/settings/apps/authorizations",
         "install_settings_url": "https://github.com/settings/installations",
     },
-    "google": {
-        # 모든 Google 플러그인이 앱 하나를 함께 쓴다.
-        "app_scope": "shared",
-        "accepts_scopes": True,
-        "install_url": None,
-        "installations_url": None,
-        "authorize_url": "https://accounts.google.com/o/oauth2/v2/auth",
-        "token_url": "https://oauth2.googleapis.com/token",
-        "revoke_url": "https://oauth2.googleapis.com/revoke",
-        "refresh_rotates": False,
-        "grant_errors": frozenset({"invalid_grant"}),
-        "app_errors": frozenset({"invalid_client", "unauthorized_client", "redirect_uri_mismatch"}),
-        # 직접 입력한 연결이 같은 앱을 쓰는지 볼 칸 key 다. 앱의 허락 전체를 거두기 전에 비교한다.
-        "client_id_field": "client_id",
-        "settings_url": "https://myaccount.google.com/permissions",
-        "install_settings_url": None,
-    },
+    # Gmail 과 캘린더가 쓰는 앱이다.
+    "google": _GOOGLE,
+    # 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 앱이다. 주소는 같고 관리자가 등록하는 앱과 그 저장만 따로다.
+    "google-agent": _GOOGLE,
 }
 
 

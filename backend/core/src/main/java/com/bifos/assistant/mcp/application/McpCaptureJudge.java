@@ -56,6 +56,8 @@ public class McpCaptureJudge {
      * 바깥 글을 읽은 대화가 되어 표시가 붙는다. {@code tool_search} 와 {@code tool_describe} 는 도구 정의만 읽는다. 실행을 중계하는 {@code tool_call} 은 넣지 않는다.
      * 작업의 지시문을 돌려주는 {@code task_read} 도 넣지 않는다. 바깥 글을 읽은 실행이 그 글을 지시문에 옮겨 두었을 수 있다.
      *
+     * <p>{@code task_suggestion_check} 는 서버가 정한 칸 이름과 까닭만 돌려줘 넣는다.
+     *
      * <p>저장한 계좌의 세 도구는 넣는다. 요청자가 저장한 이름표와 뒤 네 자리만 돌려주고, 이름표는 사람이 직접 쓴 메시지에 답하는 실행과 사람의 화면에서만 바뀐다.
      */
     public static final Set<String> INTERNAL_TOOLS = Set.of(
@@ -82,6 +84,7 @@ public class McpCaptureJudge {
         McpToolName.TASK_UPDATE.runName(),
         McpToolName.TASK_SET_STATE.runName(),
         McpToolName.TASK_DELETE.runName(),
+        McpToolName.TASK_SUGGESTION_CHECK.runName(),
         McpToolName.AGENT_DELEGATE.runName(),
         McpToolName.AGENT_REPORT.runName(),
         McpToolName.ARTIFACT_WRITE.runName(),

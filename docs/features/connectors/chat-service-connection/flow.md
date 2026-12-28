@@ -16,7 +16,7 @@ flowchart TD
   known{작업 지식에 로그인 화면까지 가는 길이 있는가}:::hermes
   walk[비서가 그 길을 끝까지 가서 browser_login_needed 를 부른다]:::hermes
   walkcard[코드와 함께 로그인 카드를 띄우고 사용자가 로그인을 마친다]:::web
-  call[비서가 service_connect 를 url 이나 connector_id 로 부른다]:::hermes
+  calls[비서가 service_connect 를 url 이나 connector_id 로 부른다]:::hermes
   owned{그 주소나 번호를 플러그인이 맡는가}:::cp
   ready{연결이 이미 READY 인가}:::cp
   already[알림 줄로 이미 연결돼 있다고 알린다]:::cp
@@ -38,17 +38,17 @@ flowchart TD
 
   ask --> known
   known -- 플러그인이 아니고 길이 있음 --> walk --> walkcard --> cont
-  known -- 플러그인이거나 길이 없음 --> call --> owned
+  known -- 플러그인이거나 길이 없음 --> calls --> owned
   owned -- 예 --> ready
   ready -- 예 --> already
   ready -- 아니오 --> conncard --> done
   owned -- 아니오 --> open --> login
   login -- 예 --> logincard --> done
-  login -- 아니오 --> notlogin --> call
+  login -- 아니오 --> notlogin --> calls
   login -- 판단 실패 --> unjudged
   unjudged -- 로그인 화면이면 browser_login_needed --> logincard
   unjudged -- 이미 로그인된 화면 --> inside
-  unjudged -- 둘 다 아니면 한 번만 다시 --> call
+  unjudged -- 둘 다 아니면 한 번만 다시 --> calls
   done --> usable
   usable -- 쓸 수 있거나 사이트 로그인 --> cont
   usable -- 준비 중 --> notice
