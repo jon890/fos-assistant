@@ -91,7 +91,7 @@ flowchart TD
 
 ## 도구와 정책
 
-MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` 의 `max_results` 와 `read_attachment` 의 번호와 자리 셋(정수)을 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
+MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` 의 `max_results`, `get_message` 의 `body_start` 와 `read_attachment` 의 번호와 자리 셋(정수)을 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
 
 | 도구 | 위험도 | 승인 | 상시 허락 | 카드 제목 | 하는 일 |
 | --- | --- | --- | --- | --- | --- |
@@ -175,6 +175,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
 - `get_message` 의 `body` 는 `text/plain` 부분을 먼저 쓰고, 없거나 비었거나 공백뿐이면 `text/html` 에서 태그를 뗀 글을 쓴다. 파일 이름 없는 본문 조각이 내용(`body.data`) 없이 따로 받을 번호(`body.attachmentId`)만 가지고 오면 `users.messages.attachments.get` 으로 그 조각을 받는다. 도구 호출 하나에서 5번까지, 조각 하나는 2MB 까지 받고, 받지 못하면 그 조각은 빈 글이다. 20,000자에서 자르고 잘랐으면 `body_truncated` 가 참이다. HTML 의 `script`, `style`, `head`, `title`, `template`, `noscript` 안의 글은 버린다. `</head>` 를 닫지 않은 메일은 `<body>` 에서 본문이 시작한다고 읽되, 다른 숨김 태그 안의 `<body>` 는 숨김을 풀지 않는다. 머리 값은 1,000자, 첨부 목록은 50개, 첨부 이름은 255자에서 자른다. Gmail 의 응답이 10MB 를 넘으면 `GMAIL_UNAVAILABLE` 이다. `get_thread` 는 메일마다 5,000자, 메일 20개까지다
+- `get_message` 에 `body_start` 를 넣으면 본문을 그 글자부터 1,000자만 낸다. 새 메일의 판단 실행이 긴 메일을 나눠 읽는 길이다. `body_complete`, `next_body_start`, `body_unread` 의 뜻과 20쪽 상한은 [긴 메일 나눠 읽기](../../proactive/mail-watch/design.md#긴-메일-나눠-읽기) 가 갖는다. 파일 이름 없는 글 조각이 여럿이면 일정(`text/calendar`)까지 모두 이어 낸다. 같은 글의 다른 꼴(`multipart/alternative`)은 모두 읽어 읽을 글이 가장 많은 꼴을 쓴다. 이때 링크 주소, 공백, 보이지 않는 글자는 세지 않는다. 글 꼴에 안내만 있고 내용은 HTML 에만 있는 메일이 있기 때문이다. 글 조각을 읽지 못했을 때 HTML 로 바꾸지 않는다. 쪽마다 다른 글을 자르면 사이가 빠지기 때문이다
+- `search_messages` 의 `internal_date` 는 Gmail 이 받은 시각(밀리초 epoch)이고 `date` 는 보낸 쪽이 쓴 `Date` 머리다. Gmail 이 주지 않으면 `internal_date` 는 null 이고 `date` 로 채우지 않는다
 - `get_message` 와 `get_thread` 는 첨부의 번호, 이름, 종류, 크기만 내고 파일 이름이 있는 조각을 받지 않는다. 내용은 `read_attachment` 만 받는다
 - 읽기 도구 넷(`search_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
@@ -227,8 +229,15 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
 | `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
-오류 결과는 코드와 위 표의 세부만 담는다. `GMAIL_UNAVAILABLE` 의 `changed_count` 는 메일함을 바꾸기 전에 멈췄을 때만 0 으로 들어가고, 앞선 쓰기가 됐거나 됐는지 모르면 빠진다.
-승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, 세부 값이 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+오류가 싣는 칸은 가는 길에 따라 다르다.
+
+| 길 | 싣는 칸 |
+| --- | --- |
+| 도구 결과. 에이전트가 도구를 직접 부를 때 | 코드와 도구가 붙인 칸 전부. 위 표의 세부에 더해 `GMAIL_NOT_MOVED` 의 `reason`, `starred_subjects`, `matched_count_is_minimum` 같은 나머지 칸, 다시 보내고도 실패한 읽기의 `reason`, `remaining_attempts`, `retry_after_seconds`, 휴지통 도구의 `GMAIL_WRITE_UNKNOWN` 이 싣는 번호와 수 |
+| 승인 실행이 에이전트에 옮기는 것 | 공통 어휘, 코드, 복구 어휘와 위 표의 세부. 세부는 `details` 에 선언한 정수와 boolean 만이다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 도구가 붙인 나머지 칸은 가지 않는다 |
+
+일반 403 인 `GMAIL_FORBIDDEN` 은 어느 길에서도 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+`changed_count` 는 메일함을 바꾸기 전에 멈췄을 때만 0 으로 들어가고, 앞선 쓰기가 됐거나 됐는지 모르면 빠진다. 도구가 모르는 예외로 멈춰도 `GMAIL_UNAVAILABLE` 이고 같은 규칙을 따른다. 이때 예외의 종류만 진단 줄에 남기고 예외의 글은 남기지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
 외부 호출의 제한 시간은 호출마다 15초(파일 보내기는 40초)이고, 도구마다의 읽기 상한은 [Gmail 의 읽기 상한](../connector-base/design.md#gmail-의-읽기-상한) 이 갖는다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 일시 실패한 읽기만 한 번 더 부르고 쓰기는 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
@@ -342,11 +351,11 @@ flowchart TD
 
 ## 사건 감지
 
-아래는 현재 조회다. [중요한 메일 설계](../../proactive/mail-watch/design.md#판단과-호출-비용)를 적용하면 별도 검색 선언으로 부탁한 메일을 소셜함과 광고함에서도 찾는다. 메일 글은 목록 확인에서 돌려주지 않고, 판단 실행이 허용된 메일만 직접 읽는다.
+아래는 현재 조회다. 부탁한 메일을 소셜함과 광고함에서도 찾는 검색(`requested_args`)과 끝 시각, 보낸 사람 조건(`terms`)은 선언만 있고 아직 부르지 않는다. [중요한 메일 설계](../../proactive/mail-watch/design.md#판단과-호출-비용)의 감지가 쓴다. 메일 글은 목록 확인에서 돌려주지 않고, 판단 실행이 허용된 메일만 직접 읽는다.
 
 `assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 조회 도구는 `search_messages` 이고 검색식은 `in:inbox -category:promotions -category:social after:{since}` 다. 프로모션과 소셜 분류는 검색식이 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
-대시보드는 메일마다 ID, `Date` 머리, 라벨만 Control Plane 에 넘긴다. `search_messages` 가 함께 읽는 제목, 보낸 사람, 요약은 넘기지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.
-흐름은 [먼저 살펴보기](../../proactive/proactive/flow.md) 의 "사건 감지" 가 갖는다. 도구 코드는 바꾸지 않았다.
+대시보드는 메일마다 ID, Gmail 이 받은 시각(`internal_date`), 라벨만 Control Plane 에 넘긴다. `search_messages` 가 함께 읽는 제목, 보낸 사람, 요약은 넘기지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.
+흐름은 [먼저 살펴보기](../../proactive/proactive/flow.md) 의 "사건 감지" 가 갖는다.
 
 ## 보안
 
