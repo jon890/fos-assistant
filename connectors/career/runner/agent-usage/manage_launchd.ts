@@ -8,7 +8,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { staleCollectionWarning } from "./collection_status.ts";
-import { resolveUsageFilePath } from "./usage_file.ts";
+import { resolveUsageFilePath, USAGE_FILE_ENV } from "./usage_file.ts";
 
 export const LAUNCHD_LABEL = "com.fos-assistant.career.agent-usage";
 
@@ -22,7 +22,7 @@ export type LaunchdDeps = {
   uid: number;
   repoRoot: string;
   bunPath: string;
-  usageFile?: string;
+  environment?: Record<string, string | undefined>;
   now?: Date;
   run: (command: string, args: string[]) => { status: number; stdout: string };
   write: (line: string) => void;
@@ -77,22 +77,33 @@ function escapeXml(value: string): string {
 export function stableBunPath(executable: string): string {
   const toolDir = dirname(dirname(dirname(executable)));
   const owner = dirname(toolDir);
-  if (basename(toolDir) === "bun" && basename(owner) === "installs")
-    return join(toolDir, "latest", "bin", "bun");
-  if (basename(owner) === "Cellar")
-    return join(dirname(owner), "opt", basename(toolDir), "bin", "bun");
-  return executable;
+  const stable =
+    basename(toolDir) === "bun" && basename(owner) === "installs"
+      ? join(toolDir, "latest", "bin", "bun")
+      : basename(owner) === "Cellar"
+        ? join(dirname(owner), "opt", basename(toolDir), "bin", "bun")
+        : executable;
+  return existsSync(stable) ? stable : executable;
 }
 
 export function renderPlist(
   template: string,
   values: { bunPath: string; repoRoot: string; logDir: string },
+  environment: Record<string, string | undefined> = {},
 ): string {
   for (const [name, value] of Object.entries(values)) {
     if (!isAbsolute(value))
       throw new Error(`${name} 는 절대 경로여야 한다: ${value}`);
   }
+  const collectorEnv = ["GROK_HOME", USAGE_FILE_ENV]
+    .filter((key) => environment[key]?.trim())
+    .map(
+      (key) =>
+        `    <key>${key}</key>\n    <string>${escapeXml(environment[key]!)}</string>\n`,
+    )
+    .join("");
   const rendered = template
+    .replace("{{COLLECTOR_ENV}}\n", () => collectorEnv)
     .replaceAll("{{BUN_PATH}}", () => escapeXml(values.bunPath))
     .replaceAll("{{REPO_ROOT}}", () => escapeXml(values.repoRoot))
     .replaceAll("{{LOG_DIR}}", () => escapeXml(values.logDir));
@@ -139,15 +150,21 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       write(usage);
       return 0;
     case "install": {
+      const environment = { ...deps.environment };
+      if (environment[USAGE_FILE_ENV]?.trim())
+        environment[USAGE_FILE_ENV] = resolveUsageFilePath(environment, home);
+      const grokHome = environment.GROK_HOME;
+      if (grokHome && !grokHome.startsWith("~"))
+        environment.GROK_HOME = resolve(grokHome);
       const template = readFileSync(
         join(import.meta.dir, "launchd", "agent-usage.plist.template"),
         "utf8",
       );
-      const plist = renderPlist(template, {
-        bunPath: stableBunPath(deps.bunPath),
-        repoRoot,
-        logDir,
-      });
+      const plist = renderPlist(
+        template,
+        { bunPath: stableBunPath(deps.bunPath), repoRoot, logDir },
+        environment,
+      );
       if (dryRun) {
         write(`쓸 파일: ${plistPath}`);
         write(`실행할 명령: launchctl bootout ${target}`);
@@ -194,8 +211,26 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       } else {
         write(`CLEANUP_PERIOD ${cleanupDays}일`);
       }
+      const installedEnv = existsSync(plistPath)
+        ? run("plutil", [
+            "-extract",
+            `EnvironmentVariables.${USAGE_FILE_ENV}`,
+            "raw",
+            "-o",
+            "-",
+            plistPath,
+          ])
+        : undefined;
+      const environment = installedEnv
+        ? {
+            [USAGE_FILE_ENV]:
+              installedEnv.status === 0
+                ? installedEnv.stdout.trim()
+                : undefined,
+          }
+        : (deps.environment ?? {});
       const warning = staleCollectionWarning(
-        deps.usageFile ?? resolveUsageFilePath({}, home),
+        resolveUsageFilePath(environment, home),
         deps.now ?? new Date(),
       );
       if (warning) write(warning);
@@ -219,10 +254,7 @@ if (import.meta.main) {
     uid: process.getuid?.() ?? 0,
     repoRoot: resolve(import.meta.dir, "../../../.."),
     bunPath: process.execPath,
-    usageFile:
-      process.argv[2] === "status"
-        ? resolveUsageFilePath(process.env, homedir())
-        : undefined,
+    environment: process.env,
     run: (command, args) => {
       const result = Bun.spawnSync([command, ...args]);
       return { status: result.exitCode ?? 1, stdout: result.stdout.toString() };
