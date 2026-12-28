@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 
 // 실행에 넣는 스킬 본문, 서버와 Hermes 테스트가 읽는 계약 문서와 커넥터 README 는 제품의 입력이라 문서로 보지 않는다.
 const PRODUCT_INPUT =
-  /^(?:connectors|playbook|plugin-changes|contracts)\/|^hermes\/docs\/contract\/|\/skills\//;
+  /^(?:connectors|playbook|contracts)\/|^hermes\/docs\/contract\/|\/skills\//;
 const DOCS =
   /^(?:docs|backend\/docs|web\/docs|hermes\/docs)\/.*\.(?:md|json|svg|png)$|(?:^|\/)(?:README(?:\.en)?|AGENTS|CLAUDE)\.md$/;
 
