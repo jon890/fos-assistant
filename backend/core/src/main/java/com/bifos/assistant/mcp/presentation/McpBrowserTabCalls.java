@@ -3,15 +3,13 @@ package com.bifos.assistant.mcp.presentation;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
-import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
-import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
-import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.presentation.McpController.ToolHandler;
 import jakarta.annotation.PostConstruct;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
@@ -29,7 +27,6 @@ import java.util.UUID;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,11 +36,18 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.type.LogicalType;
 
 /**
- * 「내 브라우저」 탭 도구의 인자 모양을 확인하고 {@link McpBrowserTabTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자
+ * 「내 브라우저」 탭 도구의 인자 모양을 확인하고 {@link McpBrowserTabTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 인자
  * 오류다. 값의 뜻(목록에 있는 탭인지, 공개 웹 주소인지)은 도구 결과의 실패로 답한다.
  *
  * <p>열기, 읽기, 누르기, 조작은 선택 인자 {@code purpose} 를 받는다. 다른 인자를 확인하기 전에 떼어 그 호출의 조작 목적으로 {@link ToolPurposes} 에
@@ -113,16 +117,9 @@ public class McpBrowserTabCalls {
     }
 
 
-    /** {@link #SCREEN_ANSWERS} 의 답을 비서에게 주기 전에 경계를 지나게 한다. 도구마다 따로 가리지 않는다. 인자 오류는 그대로다. */
-    Map<String, Object> guarded(McpCaller caller, Map<String, Object> body) {
-        if (!(body.get("result") instanceof Map<?, ?> result)) {
-            return body;
-        }
-        Map<String, Object> guarded = new LinkedHashMap<>(body);
-        Map<String, Object> answer = new LinkedHashMap<>();
-        result.forEach((key, value) -> answer.put(String.valueOf(key), value));
-        guarded.put("result", boundary.withoutIdentity(caller, answer));
-        return guarded;
+    /** {@link #SCREEN_ANSWERS} 의 결과를 비서에게 주기 전에 경계를 지나게 한다. 도구마다 따로 가리지 않는다. */
+    Map<String, Object> guarded(McpCaller caller, Map<String, Object> result) {
+        return boundary.withoutIdentity(caller, result);
     }
 
 
@@ -136,12 +133,12 @@ public class McpBrowserTabCalls {
      * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
      * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
      */
-    Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> loginNeeded(McpCaller caller, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
-            return response(id, loginNeeded.notify(caller, null, null));
+            return loginNeeded.notify(caller, null, null);
         }
         if (!arguments.isObject()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
@@ -149,10 +146,10 @@ public class McpBrowserTabCalls {
         boolean onlyKnown = arguments.propertyNames().stream().allMatch(name -> McpBrowserLoginNeededTool.MESSAGE.equals(name)
             || McpBrowserLoginNeededTool.URL.equals(name) || McpBrowserLoginNeededTool.ACCOUNT.equals(name));
         if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
-        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
-            account == null ? null : account.asString().strip()));
+        return loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
+            account == null ? null : account.asString().strip());
     }
 
 
@@ -162,9 +159,12 @@ public class McpBrowserTabCalls {
     }
 
 
-    Map<String, Object> simpleAuth(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return McpBrowserSimpleAuthRequestTool.callOf(arguments).map(call -> response(id, simpleAuth.request(caller, call)))
-            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    Map<String, Object> simpleAuth(McpCaller caller, JsonNode arguments) {
+        if (McpBrowserSimpleAuthRequestTool.missingApp(arguments)) {
+            return McpBrowserSimpleAuthRequestTool.askApp();
+        }
+        return McpBrowserSimpleAuthRequestTool.callOf(arguments).map(call -> simpleAuth.request(caller, call))
+            .orElseThrow(McpArgumentsRejected::new);
     }
 
 
@@ -174,32 +174,32 @@ public class McpBrowserTabCalls {
     }
 
 
-    Map<String, Object> turnWait(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> turnWait(McpCaller caller, JsonNode arguments) {
         if (arguments != null && !arguments.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
-        return response(id, turnWait.await(caller));
+        return turnWait.await(caller);
     }
 
 
-    Map<String, Object> open(McpCaller caller, JsonNode id, JsonNode arguments) {
-        return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::url).map(url -> response(id, tools.open(caller, url)))
-            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+    Map<String, Object> open(McpCaller caller, JsonNode arguments) {
+        return withoutPurpose(caller, arguments).flatMap(McpBrowserTabCalls::url).map(url -> tools.open(caller, url))
+            .orElseThrow(McpArgumentsRejected::new);
     }
 
 
-    Map<String, Object> connect(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> connect(McpCaller caller, JsonNode arguments) {
         return Optional.ofNullable(arguments).flatMap(McpServiceConnectTool::requestOf)
-            .map(request -> response(id, connects.connect(caller, request))).orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+            .map(request -> connects.connect(caller, request)).orElseThrow(McpArgumentsRejected::new);
     }
 
 
-    Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> read(McpCaller caller, JsonNode arguments) {
         return withoutPurpose(caller, arguments).filter(args -> args.isEmpty() || args.size() == 1 && (findable(args.get("find")) || continuable(args.get("text_from"))))
-            .map(args -> response(id, isolated(caller) ? synthetic.invoke(caller, List.of(), false)
+            .map(args -> isolated(caller) ? synthetic.invoke(caller, List.of(), false)
                 : args.isEmpty() ? tools.read(caller)
-                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString())))
-            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+                    : args.has("find") ? tools.find(caller, args.get("find").asString().strip()) : tools.readOn(caller, args.get("text_from").asString()))
+            .orElseThrow(McpArgumentsRejected::new);
     }
 
 
@@ -215,31 +215,40 @@ public class McpBrowserTabCalls {
     }
 
 
-    Map<String, Object> screenshot(McpCaller caller, JsonNode id, JsonNode arguments) {
+    Map<String, Object> screenshot(McpCaller caller, JsonNode arguments) {
         if (arguments != null && (!arguments.isObject() || !arguments.isEmpty())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
-        return response(id, tools.screenshot(caller));
+        return tools.screenshot(caller);
     }
 
 
-    Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
+    Map<String, Object> click(McpCaller caller, JsonNode given) {
         return withoutPurpose(caller, given).filter(args -> args.size() == 2 && REF.matcher(args.path("ref").asString("")).matches()
             && args.path("purchase_button").isBoolean())
-            .map(args -> response(id, isolated(caller)
+            .map(args -> isolated(caller)
                 ? synthetic.invoke(caller, List.of(PageStep.click(args.path("ref").asString())), false)
                 : args.path("purchase_button").asBoolean() ? tools.purchaseClick(caller, args.path("ref").asString())
-                    : tools.click(caller, args.path("ref").asString())))
-            .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+                    : tools.click(caller, args.path("ref").asString()))
+            .orElseThrow(McpArgumentsRejected::new);
     }
 
 
-    Map<String, Object> act(McpCaller caller, JsonNode id, JsonNode given) {
+    Map<String, Object> act(McpCaller caller, JsonNode given) {
         Optional<JsonNode> rest = withoutPurpose(caller, given);
         if (rest.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         JsonNode arguments = rest.get();
+        if (arguments.path("steps").valueStream().anyMatch(step -> "dialog".equals(step.path("action").asString("")))) {
+            // 창에 답하는 단계 하나와 선택 money 만 받는다. 다른 단계나 구매, 넘기기 인자와 섞이면 인자 오류다
+            JsonNode effect = arguments.get(MONEY);
+            MoneyPress press = effect == null ? null : press(effect).orElse(null);
+            boolean alone = arguments.path("steps").size() == 1 && arguments.size() == (effect == null ? 1 : 2) && (effect == null || press != null);
+            return DialogStep.read(arguments.path("steps").path(0).toString()).filter(step -> alone && !isolated(caller))
+                .map(step -> tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press))
+                .orElseThrow(McpArgumentsRejected::new);
+        }
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
@@ -254,31 +263,63 @@ public class McpBrowserTabCalls {
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
             || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
                 + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1) + (money == null ? 0 : 1)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         boolean stop = handoff != null && handoff.asBoolean();
         if (reason != null && !stop) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
         // 결제 묶음으로 넘길 것이면 넘기는 까닭을 적지 않았어도 주문 요약을 받는다. 결제 쪽 거절이 주문 요약을 더해 다시 넘기라고 안내한다
         if (sheet != null && !payment && !MoneyPressGate.handsMoney(steps.get(), stop, press)) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         if (submission != null) {
             if (stop || purchase == null || !purchase.asBoolean()) {
-                return invalidParams(id, INVALID_ARGUMENTS);
+                throw new McpArgumentsRejected();
             }
-            return order(submission, steps.get()).map(observed -> response(id, isolated(caller)
-                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed, press)))
-                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+            return order(submission, steps.get()).map(observed -> isolated(caller)
+                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed, press))
+                .orElseThrow(McpArgumentsRejected::new);
         }
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
-            return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get(), press));
+            if (stop) {
+                throw new McpArgumentsRejected();
+            }
+            return tools.purchase(caller, steps.get(), press);
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
-            : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press));
+        return isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
+            : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press);
+    }
+
+
+    /** 창에 답하는 단계다. 적힌 타입 그대로만 받고 모르는 칸이 있으면 받지 않는다. */
+    private record DialogStep(String action, Long dialog, Boolean accept, String text) {
+
+
+        private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+            .withCoercionConfig(LogicalType.Textual, text -> Stream.of(CoercionInputShape.Integer, CoercionInputShape.Float, CoercionInputShape.Boolean)
+                .forEach(shape -> text.setCoercion(shape, CoercionAction.Fail)))
+            .build();
+
+        /** 번호와 고른 답이 없거나 맞지 않으면 빈 값이다. 글은 확인으로 답할 때만 받는다. */
+        static Optional<DialogStep> read(String json) {
+            try {
+                return Optional.of(JSON.readValue(json, DialogStep.class)).filter(DialogStep::valid);
+            } catch (JacksonException ex) {
+                return Optional.empty();
+            }
+        }
+
+
+        private boolean valid() {
+            return dialog != null && dialog > 0 && accept != null
+                && (text == null || accept && !text.isEmpty() && text.length() <= McpBrowserTabTools.MAX_DIALOG);
+        }
     }
 
 
@@ -369,7 +410,7 @@ public class McpBrowserTabCalls {
 
     /**
      * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?, option?}} 다. 글자 넣기만 {@code text} 를,
-     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다.
+     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다. 창에 답하는 단계는 {@link DialogStep} 가 받는다.
      */
     static Optional<List<PageStep>> steps(JsonNode value) {
         if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {

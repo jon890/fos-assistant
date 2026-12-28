@@ -85,6 +85,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `shared/error` | 오류 코드와 응답 형태. 돌려준 `ApiException` 은 `ApiExceptionLog` 가 5xx 를 ERROR 와 원인 요약(`FailureCause`: 예외 사슬의 클래스, HTTP 상태, 첫 앱 프레임. 메시지는 넣지 않는다)으로, 4xx 를 INFO 로 남긴다 |
 | `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다. `quality` 의 설정은 `quality.config.QualityLivePropertiesConfig` 가 맡는다 |
 | `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
+| `shared/cache` | DB 의 설정과 글을 메모리에 두고 다시 읽게 하는 공통 캐시. 아래 「DB 의 값을 메모리에 두기」 를 본다 |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
 | `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값과, 도구를 부르는 쪽과 실행 기록을 읽는 쪽이 함께 쓰는 비서 도구의 이름(`McpToolName`) |
 | `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
@@ -277,6 +278,35 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 처리는 `shared/error` 의 `GlobalExceptionHandler` 가 갖는다.
 요청 본문의 형식 오류는 이 규칙에 걸리지 않고 Control Plane 에서 500 이다. 본문의 대화 식별자는 web 서버 라우트가 먼저 검사해 400 으로 막는다.
 
+## DB 의 값을 메모리에 두기
+
+관리자가 화면에서 고치고 실행마다 읽는 설정과 글은 `shared.cache` 의 캐시에 둔다. 기능마다 캐시를 따로 만들지 않고 `@Cacheable` 도 쓰지 않는다.
+
+서비스의 생성자에서 `RefreshableCaches.create(이름, 읽는 함수)` 로 만든다. 부르는 쪽은 셋만 안다.
+
+- `get(열쇠)`: 담은 값을 준다. 없으면 DB 를 읽어 담는다. 없는 값도 담도록 읽는 함수가 빈 `Optional` 이나 빈 목록을 준다. JPA 엔티티는 담지 않는다.
+- `changing(열쇠)`: 그 값을 고치는 트랜잭션 안에서 부른다. 커밋된 뒤에만 비우고, 되돌리면 그대로 둔다. 부른 뒤 그 트랜잭션의 읽기는 늘 DB 를 읽는다. 트랜잭션이 없으면 저장한 뒤에 부른다.
+- 이름: 관리자 API 의 목록과 다시 읽기가 쓴다. 겹치면 서버가 뜨지 않는다.
+
+**커밋 전의 DB 를 본 읽기는 담지 못한다.** MySQL 의 트랜잭션은 처음 읽은 때의 DB 를 끝까지 보므로, 캐시를 읽은 때가 아니라 트랜잭션이 시작한 때의 변경 번호로 견준다. 시작한 때는 `RefreshableCaches` 가 트랜잭션 관리자의 listener 로 적는다. 시작한 때를 모르는 읽기(`NOT_SUPPORTED`)는 값을 주되 담지 않는다.
+
+| 이름 | 담는 것 | 고치는 곳 |
+| --- | --- | --- |
+| `group-settings` | 그룹마다 `group_setting` 의 모든 줄 | `GroupSettingStore` |
+| `playbooks` | 해석한 공용 playbook 의 목록. 마지막으로 쓴 날은 없다 | `ServicePlaybookEdits` |
+| `server-secrets` | 푼 서버 비밀값. 시간이 지나도 비우지 않는다(`createWithoutExpiry`) | `DatabaseServerSecrets` |
+| `instructions` | 지시문 한 벌. 값은 `InstructionSets` 가 갖고 실행마다 판 번호를 확인한다. 다시 읽기만 등록한다 | `InstructionStore` |
+
+**다시 읽기**는 관리자 API(`GET /api/v1/admin/caches`, `POST /api/v1/admin/caches/refresh`)로 한다. 이름, 담은 수, 마지막으로 다시 읽게 한 때만 보이고 담은 값과 열쇠는 보이지 않는다. SQL 로 줄을 직접 고쳤을 때 부른다.
+
+**서버는 한 대로 본다.** 배포도 두 대를 겹쳐 띄우지 않는다([무중단 배포 스펙](../../docs/features/platform/zero-downtime-deploy/spec.md) 의 DECISION1). 배포 전 확인처럼 두 프로세스가 잠깐 함께 돌아도 옛 값이 계속 남지 않도록, 담은 지 5분(`RefreshableCaches.MAX_AGE`)이 지난 값은 다시 읽는다. 서버 비밀값은 만료를 두지 않기로 한 결정([서버 비밀값 설계](../../docs/features/platform/secret-store/design.md) 의 DECISION5)을 따라 이 시간을 두지 않는다.
+
+**아래는 담지 않는다.** 옛 값을 잠깐이라도 쓰면 안 되는 것이라 늘 DB 를 읽는다.
+
+- 사용자의 권한과 로그인 허용. 끈 사람이 계속 들어오거나 관리자 권한이 남는다.
+- 결제와 승인의 상태. 이미 쓴 승인이나 취소한 승인으로 다시 진행할 수 있다.
+- 하루 한도의 남은 양. 겹친 요청이 한도를 넘긴다.
+
 ## JPA 생성 시각
 
 순수 저장 시각은 `shared.domain.CreatedAtEntity`와 `AuditedEntity`의 JPA auditing으로 기록한다.
@@ -387,7 +417,9 @@ class UserExecutionLimitBackgroundTest { ... }
 
 컨텍스트와 H2 DB 를 앞뒤 검사와 함께 쓴다.
 
-- **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
+- **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@BeforeEach` 와 `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
+  [정리용 삭제 검사](../../test/repo/test-database-cleanup.test.ts) 가 같은 파일 안의 삭제를 막고, 리스너가 돌지 않는 테스트만 까닭과 함께 예외로 둔다.
+  다른 클래스의 도우미를 거친 삭제와 저장소의 `deleteAll()` 은 검사가 잡지 못해 리뷰가 본다.
   `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
   컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
   평가 DB 처럼 비서 DB 가 아닌 것은 `ExtraTestDatabase` 빈으로 두면 함께 되돌린다.
@@ -407,7 +439,9 @@ class UserExecutionLimitBackgroundTest { ... }
   고정 code 를 쓰는 검사가 검사 트랜잭션 안에서 지우고 다시 넣으면, Hibernate 가 넣기를 먼저 내보내 유일 제약에 걸린다. 지운 뒤 `flush()` 한다.
 - **기반의 spy 는 `verify(...)` 의 matcher 사이에서 부르지 않는다.** Mockito 가 그 호출을 matcher 를 쓰는 호출로 읽는다. 값을 먼저 지역 변수로 받는다.
 - **검사가 바꾼 static 상태는 `@BeforeEach` 에서 되돌린다.**
-- **운영 빈이 JVM 메모리에 두는 캐시는 다음 검사에 남는다.** 보관 시간을 test profile 에서 짧게 두거나, 그 캐시가 시험 시계를 쓰게 해 검사가 시간을 옮긴다. 검사가 private 필드를 바꿔 비우지 않는다.
+- **`shared.cache` 의 캐시는 `IntegrationTestIsolation` 이 검사마다 비운다.** `instructions` 는 판 번호를 스스로 확인하고 다시 읽기가 비싸 뺀다.
+  검사 안에서 서비스가 한 번 읽은 뒤 SQL 이나 저장소로 줄을 바로 고치면 `CacheTestSupport.clear` 를 부른다.
+- **그 밖에 운영 빈이 JVM 메모리에 두는 캐시는 다음 검사에 남는다.** 보관 시간을 test profile 에서 짧게 두거나, 그 캐시가 시험 시계를 쓰게 해 검사가 시간을 옮긴다. 검사가 private 필드를 바꿔 비우지 않는다.
   - 플러그인 카탈로그 캐시는 카탈로그 하나를 열쇠 없이 들고 있어 실제 시각으로 판정한다. 시험 시계를 쓰면 시계를 과거로 멈추는 검사에서 앞 검사의 카탈로그가 보관 시간 안으로 들어온다. test profile 의 보관 시간과 실패 기억 시간을 1ms 로 두고, 지나가게 하려는 검사는 2ms 를 기다린다.
   - 스킬 커맨드 캐시는 `Clock` 빈을 받아 검사에서 `TestClock` 을 쓴다. 열쇠가 에이전트 번호이고 검사마다 에이전트를 새로 만들어, 시계를 과거로 멈춰도 앞 검사의 목록을 받지 않는다.
 

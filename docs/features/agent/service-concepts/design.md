@@ -114,7 +114,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | `task_read` | `task` | 그 작업 하나를 `task` 칸에 주고 목록의 칸에 `instruction`(지시문)과 `base_hash`(지문)를 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
 | `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
 | `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
-| `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
+| `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다. 사람이 없는 실행은 멈춘 작업을 켜지 못하고 `user_only` 를 받는다([예약 작업 흐름](../../proactive/schedule/flow.md#작업)) |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
 `task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 읽거나 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
@@ -163,9 +163,9 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | --- | --- |
 | `task_list`, `task_read` | 읽기라 늘 받는다 |
 | `task_delete` | 사용자의 요청이 필요한 도구라 거절하며 승인 카드도 만들지 않는다(DECISION32) |
-| `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 하루 정리와 그 하위 실행만 거절한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "하루 정리의 플러그인 쓰기"). 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
+| `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 하루 정리와 그 하위 실행만 거절한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "하루 정리의 플러그인 쓰기"). 살펴보기는 `task_set_state` 로 멈추기만 하고 멈춘 작업을 켜지는 못한다([예약 작업 흐름](../../proactive/schedule/flow.md#작업)). 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
 
-예약 작업 지우기와 원고 임시저장은 현재 실행과 트리 루트를 모두 검사해 사람이 없는 실행이면 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
+예약 작업 지우기와 원고 임시저장은 사람이 시작하지 않은 일에서 나온 실행이면 거절한다. 멈춘 작업을 켤 때와 같은 판정을 쓴다([예약 작업 흐름](../../proactive/schedule/flow.md#작업)). 다만 원고 임시저장은 바깥 서비스에 쓰므로, 무인 실행에서는 도는 중에 사용자가 쓴 글이 들어가도 거절한다. 사람이 대화에서 맡긴 일은 허용한다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
 
 ## PR3 할 일과 기억 도구
 

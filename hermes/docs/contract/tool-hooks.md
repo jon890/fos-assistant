@@ -78,7 +78,7 @@ Control Plane 의 평가 환경 오류 판정(`McpConnectionLiveness`, [`docs/fe
 | 동작 | 값 | 근거 |
 | --- | --- | --- |
 | `url` 로 붙은 원격 MCP 연결은 keepalive 가 기본으로 돈다 | 180초. 도구 호출이 도는 동안은 그 차례를 건너뛴다 | [`_wait_for_lifecycle_event`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L450-L518), [기본값](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/models.py#L78-L86) |
-| 서버가 `ping` 에 -32601 을 주고 `tools` capability 를 알리면 그 연결의 keepalive 를 `tools/list` 로 바꾼다 | Control Plane 은 `ping` 을 모르는 메서드로 답한다 | [`_keepalive_probe`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L330-L373) |
+| 서버가 `ping` 에 -32601 을 주고 `tools` capability 를 알리면 그 연결의 keepalive 를 `tools/list` 로 바꾼다 | Control Plane 은 `ping` 에 빈 결과로 답하므로 keepalive 가 `ping` 으로 남는다. 공식 MCP SDK 로 바꾸기 전에는 -32601 로 답해 `tools/list` 로 바뀌었다 | [`_keepalive_probe`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L330-L373) |
 | keepalive 가 실패하면 다시 연결하고, 5번 실패하면 쉬게 두고(parked) 그 서버의 도구를 등록에서 뺀다 | 300초 뒤 다시 시도하고, 실패할 때마다 간격을 두 배로 늘려 3600초까지 간다 | [`_park`](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/connection.py#L552-L610) |
 
 Control Plane 은 MCP session 을 저장하지 않는다. `Mcp-Session-Id` 는 [도구 목록을 다시 읽으라고 알린 연결인지](mcp-connectors.md#도구-정의의-갱신) 보는 데만 쓰고 모르는 값도 받는다. 그래서 Control Plane 이 다시 떠도 Hermes 는 다시 연결하지 않고, 그 사이 keepalive 가 실패한 경우에만 다시 연결한다.

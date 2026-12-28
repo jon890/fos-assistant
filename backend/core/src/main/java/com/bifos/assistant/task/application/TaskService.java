@@ -98,14 +98,14 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
-        return create(user, input, conversationId, null, InstructionSource.ASSISTANT);
+        return create(user, input, conversationId, null, List.of(), InstructionSource.ASSISTANT);
     }
 
 
     /** 사용자가 작업 화면에서 만든다. 지시를 사용자가 정한 것으로 적는다. */
     @Transactional
     public TaskDetail createOnScreen(CurrentUser user, TaskInput input) {
-        return create(user, input, null, null, InstructionSource.SCREEN);
+        return create(user, input, null, null, List.of(), InstructionSource.SCREEN);
     }
 
 
@@ -114,15 +114,18 @@ public class TaskService {
      * 실행인지는 부르는 쪽이 판정한다.
      *
      * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
+     * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 부르는 쪽이 확인했다. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
     @Transactional
-    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText, InstructionSource source) {
-        return create(user, input, null, startText, source);
+    public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText, List<Long> requestMessageIds,
+        InstructionSource source) {
+        return create(user, input, null, startText, requestMessageIds, source);
     }
 
 
-    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, InstructionSource source) {
+    private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, List<Long> requestMessageIds,
+        InstructionSource source) {
         requireVisible(input.instruction());
         Instant now = clock.instant();
         lockForNewTask(user);
@@ -133,7 +136,7 @@ public class TaskService {
             user.id(), agent.id(), title(input.title()), input.instruction(), modeOf(input), notifyOf(input));
         task.chooseModelTier(input.modelTier());
         task.changeStartText(startText);
-        task.instructedBy(source, true, now);
+        task.instructedBy(source, true, requestMessageIds, now);
         if (conversationId != null) {
             task.presetConversation(conversationId);
         }
@@ -251,7 +254,7 @@ public class TaskService {
      * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같되 지켜보기에 저장한 부탁도 바꾼다. 화면에서 고친 조건은 사용자가 보낸 메시지가 아니라 저장한
      * 부탁과 어긋나므로, 부탁을 함께 주지 않으면 지켜보기의 지시문을 바꾸지 못한다(condition-watch 설계 「만들기」).
      *
-     * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록
+     * @param requestMessageIds 새로 저장할 부탁 메시지 번호 전부. 부르는 쪽이 확인했다. 부탁을 바꾸지 않으면 빈 목록. 보통 작업이면 대화에서 적은 지시의 근거가 되는 번호다
      * @param source 지시를 저장하는 쪽
      * @throws ApiException 부탁 없이 지켜보기의 지시문을 바꾸면 {@code TASK_WATCH_INSTRUCTION_LOCKED}
      */
@@ -267,12 +270,13 @@ public class TaskService {
      * {@link #update(CurrentUser, UUID, TaskInput, String)} 와 같고 할 일의 시작 글도 바꾼다. 화면의 고치기는 시작 글을 받지 않아 저장된 글을 그대로 둔다.
      *
      * @param startText 새 시작 글. null 이면 지운다
+     * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
     @Transactional
     public TaskDetail updateWithStartText(CurrentUser user, UUID taskId, TaskInput input, String baseHash, String startText,
-        InstructionSource source) {
-        return edit(user, taskId, input, baseHash, List.of(), source, task -> task.changeStartText(startText));
+        List<Long> requestMessageIds, InstructionSource source) {
+        return edit(user, taskId, input, baseHash, requestMessageIds, source, task -> task.changeStartText(startText));
     }
 
 
@@ -301,7 +305,7 @@ public class TaskService {
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
-        task.instructedBy(source, instructionChanged, now);
+        task.instructedBy(source, instructionChanged, requestMessageIds, now);
         more.accept(task);
         // 고친 글이 평문으로 flush 되기 전에 바로 암호화한다. 같은 트랜잭션이다.
         contents.seal(task);
@@ -336,37 +340,22 @@ public class TaskService {
 
 
     /**
-     * 다시 켠다. {@code PAUSED} 가 아니면 그대로 돌려준다.
+     * 사용자가 다시 켠다. {@code PAUSED} 가 아니면 그대로 돌려준다. 사람이 없는 실행은 부르지 않는다({@link TaskAgentRequests#setPaused}).
      *
      * <p>다음 예정 시각을 지금 뒤의 첫 시각으로 다시 계산한다. 멈춘 동안의 시각은 놓친 발화로 세지 않는다. 이미 지난 {@code ONCE}
      * 는 다음 예정 시각이 빈 채로 남는다.
      */
     @Transactional
     public TaskDetail resume(CurrentUser user, UUID taskId) {
-        return resume(user, taskId, false);
-    }
-
-
-    /**
-     * {@link #resume(CurrentUser, UUID)} 와 같되 사용자가 없는 실행이면 사이트가 막아 멈춘 지켜보기를 켜지 않는다. 그 사이트에 다시 갈지는 사용자만 정한다. 다시 켠 시각도
-     * 사용자가 켰을 때만 적는다.
-     *
-     * @param unattended 부른 것이 사용자가 없는 실행인가
-     */
-    @Transactional
-    public TaskDetail resume(CurrentUser user, UUID taskId, boolean unattended) {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
-        if (unattended && checkRuns.blocked(task)) {
-            throw new ApiException(ErrorCode.TASK_WATCH_BLOCKED, "only the user can restart a watch that a site blocked");
-        }
         if (task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED) {
             requireDailyRoom(user.id(), task.id(), task.cronExpr());
         }
         if (task.resume()) {
             task.moveNext(nextOf(task, now));
-            if (task.kind() == TaskKind.WATCH && !unattended) {
+            if (task.kind() == TaskKind.WATCH) {
                 task.markResumed(now);
             }
         }

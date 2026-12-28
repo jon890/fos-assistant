@@ -1,11 +1,13 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +62,7 @@ class PlaybookRoutesTest {
             List<String> keys = invocation.getArgument(0);
             return files.stream().filter(file -> keys.contains(file.documentKey())).toList();
         });
-        var source = new ServicePlaybooks(repository);
+        var source = new ServicePlaybooks(repository, new RefreshableCaches(Clock.systemUTC()));
 
         assertThat(source.all()).extracting(Playbook::site).containsExactly("store");
         assertThat(source.find("blog")).isPresent();

@@ -15,7 +15,7 @@
 | --- | --- |
 | REQ1 | 「도구가 실패했을 때」 지침 글의 원본은 DB 이고 선언은 `InstructionCatalog.TOOL_FAILURE` 다([공통 지침 설계](../../admin/shared-instructions/design.md)). 「도구 호출」, 「도구가 실패했을 때」, 「승인 카드」 차례로 모든 범위에 넣는다(스펙 REQ1 의 「도구 호출」 아래, DECISION6). 글의 뜻은 아래 「지침 글」 이 갖는다 |
 | REQ2 | 같은 지침 글이 바로 알릴 실패를 나열한다. 그 실패를 내는 글(승인 대기, 사람 손이 필요한 화면, 결과를 알 수 없는 실행, 결제, 연결 준비 안 됨, 보안·정책 막힘)은 「사용자에게 바로 알린다」 줄을 단다. 사이트의 명시 거절, 같은 화면 지문과 같은 까닭이 반복된 경우, 상한 소진에도 멈춘다. `web_extract` 처럼 서버가 페이지를 직접 읽는 도구만 막힌 것은 명시 거절로 보지 않고 브라우저로 한 번 열어 본다. 브라우저에서도 사이트가 거절하거나 비정상 접근이라고 안내하면 멈춘다. 사람 확인 화면은 사용자에게 넘기고, 마치면 이어 간다 |
-| REQ3 | 모델이 받는 실패 글을 만드는 자리를 Java 와 Python 에 하나씩 둔다. Control Plane MCP 의 실패는 도구 결과(`McpToolService.result`)와 JSON-RPC 오류(`McpRpc.invalidParams`, `McpRpc.error`) 두 길로 만들어지므로 둘 다 이 값만 받게 한다. 인자 오류(`McpRpc.invalidParams`)는 답하기 전에 `isError` 도구 결과로 바뀐다([인자 오류](../../platform/mcp/flow.md#인자-오류)). Java 는 `shared.util.ToolFailureText`, Python 은 `hermes/plugins/fos-ctx/next_step.py` 다. 실패 글은 그 자리의 두 factory(다음 방법, 바로 알림)로만 만든다. 대상 글은 아래 "바꾸는 실패 글" 이 갖는다 |
+| REQ3 | 모델이 받는 실패 글을 만드는 자리를 Java 와 Python 에 하나씩 둔다. Control Plane MCP 의 실패는 도구 결과(`McpToolService.result`)와 인자 오류(`McpToolService.rejectedArguments`), JSON-RPC 오류(`McpController` 의 없는 도구) 세 자리에서 만들어지므로 모두 이 값만 쓰게 한다. 인자 오류는 `isError` 도구 결과로 답한다([인자 오류](../../platform/mcp/flow.md#인자-오류)). Java 는 `shared.util.ToolFailureText`, Python 은 `hermes/plugins/fos-ctx/next_step.py` 다. 실패 글은 그 자리의 두 factory(다음 방법, 바로 알림)로만 만든다. 대상 글은 아래 "바꾸는 실패 글" 이 갖는다 |
 | REQ4 | PR2. `LinkPageParts` 가 대표 사진 하나 대신 후보 목록(`og:image`, `og:image:secure_url`, `twitter:image`, JSON-LD `Product.image`)을 차례대로 돌려주고, `LinkImageFetcher.fetchLink` 가 후보마다 지금의 `follow` 와 사진 판정을 거쳐 처음 받아진 사진을 쓴다. 넘기는 때는 스펙 DECISION7 이 갖는다 |
 | REQ5 | 지침 글이 「다 해 보고도 못 했으면 해 본 것을 한 줄 적고 묻는다」 와 「결과가 처음 뜻과 달라졌으면 한 줄 알린다」 를 말한다. PR2 에서 대표 사진이 아닌 후보를 쓰면 모델이 그것을 알 수 있게 Control Plane 이 받기 응답에 쓴 후보를 알리고 fos-ctx 가 `image_generate` 결과에 한 줄 덧붙인다(아래 「링크 사진 후보」). 화면은 바꾸지 않는다. 작업 과정 블록은 지금 도구 사건으로 실패를 보인다 |
 | REQ6 | 배포 뒤 확인은 아래 「검증 전략」 의 배포 뒤 항목이다. 결과는 기능 파일 [`tool-fallback.md`](README.md) 에 적는다 |
@@ -27,7 +27,7 @@
 | --- | --- |
 | `context` | 지침 글과 그것을 모든 실행의 `instructions` 에 넣는 일. 서비스 개념 목록을 넣는 자리와 같다 |
 | `shared.util` | 실패 글 끝 줄의 꼴(`ToolFailureText`). 다른 기능에 의존하지 않는다. `mcp` 와 `connector`, `orchestration` 이 모두 쓰므로 층 순서상 아래인 `shared` 에 둔다(rule-3). PR1 이 [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 `shared/util` 설명에 이 값을 더한다 |
-| `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `mcp.presentation` 의 `McpRpc` 가 만든다 |
+| `mcp` | Control Plane MCP 도구의 실패 결과. 도구 결과는 `McpToolService.result`, 인자 오류는 `McpToolService.rejectedArguments` 가 만든다 |
 | `connector.approval`, `mcp.presentation`, `orchestration` | 플러그인 도구 호출을 막는 판정 글(`ConnectorPolicyService`, `ConnectorApprovalReply`, `ConnectorFinancialIntake`, `ConnectorFinancialProducer`, `ToolGuardController`, `EventToolGuard`). fos-ctx 가 그 글을 그대로 모델에게 돌려주므로 REQ3 의 대상이다 |
 | `hermes/plugins/fos-ctx` | fos-ctx 가 직접 쓰는 실패 글과 Control Plane 판정 글의 전달. 글의 끝 줄은 `next_step.py` 가 만든다 |
 | `shared.net`, `chat.artifact.infra` | PR2. 링크 사진의 후보 찾기(`LinkPageParts`)와 받기(`LinkImageFetcher`). 대화에 있는 주소인지 보는 판정(`LinkImageService`)은 그대로다 |
@@ -74,7 +74,7 @@ mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 오류로 끝�
 | 바로 알림 | `사용자에게 바로 알린다.` | 스펙 REQ2 의 실패. 지금 글의 안내(예: 「외부 서비스 연결에서 연결을 확인하라고 알린다」)는 앞에 그대로 둔다 |
 
 Java 의 `ToolFailureText` 는 글 하나를 감싼 값이고 factory 가 둘이다. `alternative(String failure, String next)` 와 `askUser(String failure)` 다. 생성자는 막는다.
-`McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, `McpRpc.invalidParams` 와 `McpRpc.error` 도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
+`McpToolService.result(String, boolean)` 을 `success(String)` 와 `failure(ToolFailureText)` 로 나누고, 인자 오류(`McpArgumentsRejected`)도 `ToolFailureText` 를 받게 한다. 그러면 두 길 모두 끝 줄 없는 실패가 컴파일되지 않는다. 결과 모양(`content`, `isError`, JSON-RPC `error`)은 그대로다. JSON-RPC 오류 가운데 모델에게 가지 않는 것(파싱 실패 `-32700`, 인증 실패)은 대상이 아니다.
 실패 결과가 JSON 글인 도구(`ContentDraftCalls`, `MediaObservationCalls` 의 `{"code": …}`)는 글 끝에 줄을 붙이면 JSON 이 깨진다. 그 JSON 에 같은 끝 줄 글을 담은 `next` 칸 하나를 더한다. 칸을 더할 뿐 있던 칸은 그대로이고 읽는 쪽은 모델뿐이다. 그 도구의 결과 계약 문서([`content-draft.md`](../../chat/content-draft/README.md), [`attachment.md`](../../chat/attachment/README.md))에 칸을 함께 적는다.
 판정 글을 상수로 두는 클래스는 상수를 `ToolFailureText` 로 바꾸고 응답에 넣을 때 글을 꺼낸다. 판정 응답의 JSON 모양은 바꾸지 않는다.
 
@@ -103,7 +103,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `ConnectorApprovalReply` | 대화 없는 실행의 승인 필요(`APPROVAL_WITHOUT_CONVERSATION_MESSAGE`) | 바로 알림 |
 | `ToolGuardController`, `EventToolGuard` | 판정 실패, 사건 살펴보기와 사람 없는 실행의 막힘 | 판정 실패는 다음 방법(DECISION10). 사건 살펴보기는 지금 글대로 다음 방법: 붙은 플러그인의 읽기 도구로 살펴본다. 나머지는 바로 알림 |
 | `McpMemoryRemember` | 거절, 개수, collection, 고칠 기억 없음, 확인 필요, 암호화 불가, 입력 길이 | 고칠 기억 없음은 다음 방법: `memory_search` 로 번호를 다시 찾아 그 번호로 고친다. 새로 남기라고 하지 않는다. collection 은 collection 없이 다시. 입력 길이는 줄여 다시. 거절, 개수, 확인 필요, 암호화 불가는 바로 알림 |
-| `McpRpc` 를 부르는 `mcp.presentation` 경로(`McpController`, 원고 입력 읽기)과 인자 오류를 던지는 도구(`McpArtifactTool`) | 인자, 확장자, 경로, 크기 오류와 검색 다시 시작 | 인자 오류는 다음 방법: 인자를 고쳐 다시. 검색 다시 시작은 지금 글의 안내를 다음 방법으로 |
+| 인자를 읽는 `mcp.presentation` 경로(`McpController`, 원고 입력 읽기)과 인자 오류를 던지는 도구(`McpArtifactTool`) | 인자, 확장자, 경로, 크기 오류와 검색 다시 시작 | 인자 오류는 다음 방법: 인자를 고쳐 다시. 검색 다시 시작은 지금 글의 안내를 다음 방법으로 |
 | `McpFinancialLimitTools`, `ConnectorApprovalResume` | 금융 상한 변경의 실패 상태(`unavailable`, `above_maximum`, `no_financial_connection`, `closed`), 승인 이어 가기의 이어 가지 못한 글 | 모두 바로 알림(결제 상한, 승인, 사람 손이 필요한 화면). 상한 변경은 결과 JSON 에 `next` 칸을 더하고 `isError` 는 그대로 둔다. 이어 가기의 「이미 이어 가는 중」 은 실패가 아니라 그대로 둔다 |
 | `McpToolService` 와 나머지 `mcp.application` 도구 | 기억 읽기, 결과물 저장, 할 일 제안, 원고, 파일 공간, 예약 작업 | 입력 형식의 실패는 다음 방법: 인자를 고쳐 다시. 권한·없는 대상·거절·개수 상한은 바로 알림. 저장 실패처럼 서버 쪽 실패는 다음 방법(DECISION10) |
 
@@ -141,7 +141,7 @@ PR2 는 같은 `fetchLink` 를 고치는 「종류를 잘못 적은 사진도 �
 | 요구사항 | 경계 | 확인 |
 | --- | --- | --- |
 | REQ1, REQ2, REQ5 | `context` 단위 테스트 | 모든 범위의 `instructions` 에 지침 글이 「도구 호출」 과 「승인 카드」 사이에 들고, `<external-data>` 밖의 글만 따르라는 문장, 대안 횟수, 상한 있는 재시도, 같은 서버 연속 두 번, 바로 알릴 실패, 보안 막힘, 해 본 것 한 줄, 결과가 달라질 때의 문장이 든다 |
-| REQ3 | 컴파일과 backend 단위 테스트 | `McpToolService.failure` 와 `McpRpc` 가 `ToolFailureText` 만 받아 끝 줄 없는 실패가 컴파일되지 않는다. JSON 실패 결과에 `next` 칸이 있다. 판정 글 상수를 모아 두 끝 줄 가운데 하나로 끝나는지 보는 테스트 하나 |
+| REQ3 | 컴파일과 backend 단위 테스트 | `McpToolService.failure` 와 `McpArgumentsRejected` 가 `ToolFailureText` 만 받아 끝 줄 없는 실패가 컴파일되지 않는다. JSON 실패 결과에 `next` 칸이 있다. 판정 글 상수를 모아 두 끝 줄 가운데 하나로 끝나는지 보는 테스트 하나 |
 | REQ3 | fos-ctx 단위 테스트 | fos-ctx 모듈의 실패 글 상수와 `LINK_REASONS` 값을 모아 두 끝 줄 가운데 하나로 끝나는지 보는 테스트 하나. 사용자에게 넘기라고만 하는 글이 없다 |
 | REQ4 | `LinkPageParts`, `LinkImageFetcher` 단위 테스트 | 후보 목록의 차례와 JSON-LD 의 세 꼴(글, 배열, 객체). 첫 후보가 사진이 아니고 둘째가 사진인 페이지에서 둘째를 받는다. 막힌 후보 뒤의 후보를 받는다. 넘기기 횟수를 넘으면 남은 후보를 보지 않는다 |
 | REQ5(PR2) | 받기 경로 통합 테스트와 fos-ctx 단위 테스트 | 둘째 후보로 받으면 후보 이름 머리가 오고, fos-ctx 가 결과에 한 줄을 덧붙인다. `og` 면 덧붙이지 않는다 |

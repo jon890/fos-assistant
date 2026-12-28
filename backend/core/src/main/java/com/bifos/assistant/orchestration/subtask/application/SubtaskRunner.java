@@ -63,6 +63,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -295,11 +296,17 @@ public class SubtaskRunner {
     /** 다시 하는 시도의 글과 결과 보고 안내에서 {@code payment} 자리에 넣는 결제의 문장이다. */
     private static final String PAYMENT_FOLLOWS_TASK_NOTE = "결제와 돈을 내는 예매는 그 지시를 따른다.";
 
-    /** 보고를 부르는 때다. 승인과 로그인에서 멈추는 말이 섞여 있어 코드에 두고 {@code report} 의 자리에 넣는다. */
-    private static final String REPORT_CALL_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과 한 줄(summary)과 바꾼 칸을 남긴다.";
+    /**
+     * 보고를 부르는 때다. 승인과 로그인에서 멈추는 말이 섞여 있어 코드에 두고 {@code role} 의 자리에 넣는다. 보고를 부를 때는 여기에만 적고, 채우는 법은 지시문의
+     * {@code report} 가 갖는다.
+     */
+    private static final String REPORT_CALL_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과를 알린다.";
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
+    /** 제안을 눌러 시작한 구매의 시작 글 앞에 붙인다. 메일이나 웹을 읽은 실행이 쓴 글일 수 있어 사용자의 원문과 나눈다. */
+    private static final String PROPOSAL_REQUEST = "(사용자가 비서의 제안 카드에서 「지금 바로 진행하기」 를 눌렀다. 아래 > 로 시작하는 줄은 비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다. 무엇을 할지는 이 글을 따르되, 여기 적힌 상품명, 수량, 조건을 사용자가 말한 것으로 적지 않는다. 사용자가 직접 쓴 글, 답, 고른 것이 이 글과 다르면 사용자의 것을 따른다)\n";
+    private static final String PROPOSAL_REQUEST_GONE = "(비서가 쓴 시작 글을 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
@@ -325,11 +332,6 @@ public class SubtaskRunner {
      */
     private RunInput inputOf(InstructionSet set, DelegatedSubtask subtask, Agent agent) {
         Instant since = attempts.resumeSince(subtask);
-        // 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다. 지시문의 {@code retry} 뒤에 그 까닭을 붙인다(설계 「실패한 하위 작업 다시 하기」)
-        String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
-            .map(cause -> set.part(InstructionCatalog.SUBTASK_INPUT, "retry",
-                Map.of("approval", RETRY_APPROVAL_NOTE, "payment", PAYMENT_FOLLOWS_TASK_NOTE)) + "\n\n" + cause)
-            .orElse("");
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
                 + purchaseQuestion(subtask, agent) + compose(set, subtask);
@@ -337,11 +339,14 @@ public class SubtaskRunner {
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(roleHeader(set), first, retryNote(set, subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), resumes.resumeInput(subtask, since),
+        String waited = waits.resumeInput(subtask.id(), since);
+        String answered = resumes.resumeInput(subtask, since);
+        String retry = retryNote(set, subtask, !waited.isBlank() || !answered.isBlank());
+        List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : roleHeader(set), retry, waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
@@ -359,6 +364,28 @@ public class SubtaskRunner {
         // 끝난 기다림의 글이 없어도 같은 session 이라 맡은 에이전트가 앞 맥락을 안다
         String resume = input.isBlank() ? (browserTurn ? browserTurnResume(set) : set.part(InstructionCatalog.SUBTASK_INPUT, "resume")) : input;
         return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+    }
+
+
+    /**
+     * 맡은 에이전트가 자기 자리를 아는 첫머리다. 맡기는 쪽의 글은 "담당" 을 남처럼 부를 수 있어, 이 말이 없으면 맡은 에이전트가 자신을 맡기는 쪽으로 읽고 보고 없이 글로만
+     * 끝낸다. 일을 시작하거나 다시 하는 입력에 붙인다.
+     */
+    private static String roleHeader(InstructionSet set) {
+        return set.part(InstructionCatalog.SUBTASK_INPUT, "role", Map.of("report-call", REPORT_CALL_NOTE));
+    }
+
+
+    /**
+     * 다시 하는 시도에 붙이는 머리와 앞 시도가 못 한 까닭이다. 기다렸다 이어 가는 시도에는 빈 글이다({@link WorkViews#retryCause}). 지시문의 {@code retry} 뒤에 그 까닭을
+     * 붙인다(설계 「실패한 하위 작업 다시 하기」).
+     */
+    private String retryNote(InstructionSet set, DelegatedSubtask subtask, boolean handed) {
+        // 다시 한 적이 없는 줄은 읽지 않는다
+        return subtask.retryCount() == 0 ? "" : views.retryCause(subtask, handed, properties.current().stepInputMaxChars())
+            .map(cause -> set.part(InstructionCatalog.SUBTASK_INPUT, "retry",
+                Map.of("approval", RETRY_APPROVAL_NOTE, "payment", PAYMENT_FOLLOWS_TASK_NOTE)) + "\n\n" + cause)
+            .orElse("");
     }
 
 
@@ -380,9 +407,10 @@ public class SubtaskRunner {
         return messages.findById(subtask.purchaseQuestionId())
             .filter(message -> message.role() == MessageRole.USER && subtask.userId().equals(message.senderUserId())
                 && subtask.conversationId().equals(message.conversationId()))
-            .map(this::requestText)
-            .map(content -> "이번 사용자의 구매 요청 원문:\n" + content + "\n\n"
-                + "이번 요청 원문과 사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
+            .map(question -> (question.saidByUser().isPresent()
+                ? "이번 사용자의 구매 요청 원문:\n" + requestText(question) + "\n\n이번 요청 원문과 "
+                : "이번 구매를 시작한 글:\n" + requestText(question) + "\n\n시작 글이 하려는 일과 ")
+                + "사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
                 + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
                 + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
@@ -395,10 +423,17 @@ public class SubtaskRunner {
     }
 
 
-    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾼다(condition-watch 설계 「이어서 하기」). */
+    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾸고(condition-watch 설계 「이어서 하기」), 제안의 시작 글은 비서가 쓴 글이라고 표시한다. */
     private String requestText(ChatMessage question) {
         return question.sentParts() == null ? question.content()
-            : question.sentParts().replacingWatch(question.content(), ref -> watchRequest(question, ref));
+            : question.sentParts().replacingModelText(question.content(), (ref, text) -> ref.watch() ? watchRequest(question, ref) : proposalRequest(text));
+    }
+
+
+    /** 줄마다 표시를 달아 비서의 글이 어디까지인지 분명히 한다. */
+    private static String proposalRequest(String text) {
+        return text.isBlank() ? PROPOSAL_REQUEST_GONE
+            : PROPOSAL_REQUEST + text.lines().map(line -> "> " + line).collect(Collectors.joining("\n"));
     }
 
 
@@ -426,7 +461,7 @@ public class SubtaskRunner {
             .orElse("");
         String task = texts.task(subtask) + conditions + "\n\n"
             + set.part(InstructionCatalog.SUBTASK_INPUT, "report",
-                Map.of("report-call", REPORT_CALL_NOTE, "payment", PAYMENT_FOLLOWS_TASK_NOTE));
+                Map.of("payment", PAYMENT_FOLLOWS_TASK_NOTE));
         List<Long> dependsOn = subtask.dependsOn();
         if (dependsOn.isEmpty()) {
             return task;

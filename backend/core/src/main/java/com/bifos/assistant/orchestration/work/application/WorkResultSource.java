@@ -61,7 +61,13 @@ public class WorkResultSource implements AutoTurnResultSource {
     private static final String PURCHASE_NOT_GRANTED_NOTE = "구매 맡김이 없어 주문 준비가 거절된 결과(purchase_not_granted)는 사람에게 넘기거나 replaces 로 고쳐 맡기지 않는다. agent_delegate_steps 로 새 구매 계획 카드를 만든다. ";
 
     /** 실패한 줄의 글에서 {@code approval} 자리에 넣는 승인의 문장이다. */
-    private static final String APPROVAL_NOT_RETRIED_NOTE = "승인을 거절했거나 기한이 지난 동작은 다시 시도하거나 맡기지 않는다.";
+    private static final String APPROVAL_NOT_RETRIED_NOTE = "승인을 거절했거나 기한이 지난 동작과 결과를 모르는 결제나 신청은 다시 시도하거나 맡기지 않는다.";
+
+    /** 못 한 일의 답에 넣을 셋 뒤의 {@code unknown} 자리에 넣는 결제의 문장이다. */
+    private static final String UNKNOWN_RESULT_NOTE = "결제나 신청의 결과를 모르면 못 했다고 하지 않고 모른다고 적고, 셋째는 내역 확인이다.";
+
+    /** 멈춘 일의 다음 행동에서 {@code server-retry} 자리에 넣는 결제의 문장이다. */
+    private static final String SERVER_RETRY_NOTE = "서버의 재시도는 네가 새로 맡기는 것과 달라, 결제나 신청이 아닌 일이 일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다.";
 
     /**
      * 사용자가 결제를 닫은 줄이 실패했으면 넣는다. 그런 줄만 실패했으면 다시 맡기라는 안내(지시문 {@code work-result} 의 {@code failed}) 대신 이것만 보낸다. 그 안내는
@@ -96,12 +102,18 @@ public class WorkResultSource implements AutoTurnResultSource {
     private final InstructionSets instructions;
 
 
+    /** 못 한 일의 답에 꼭 들어갈 셋이다. 긴 안내 가운데에 두면 비서가 다음에 할 일을 빠뜨려 안내의 맨 앞에 둔다. */
+    public static String notDoneNote(InstructionSet set) {
+        return set.part(InstructionCatalog.WORK_RESULT, "not-done", Map.of("unknown", UNKNOWN_RESULT_NOTE));
+    }
+
+
     /**
      * 담당이 까닭을 들어 멈춘 일을 받은 비서의 다음 행동이다. 어느 까닭인지는 비서가 담당의 글을 읽고 정하고 서버는 글을 검사하지 않는다(설계 「실패한 하위 작업
      * 다시 하기」 의 「까닭을 들어 멈춘 일」). 도구가 바로 주는 결과의 다음 방법도 같은 글을 쓴다.
      */
     public static String stoppedNote(InstructionSet set) {
-        return set.part(InstructionCatalog.WORK_RESULT, "stopped");
+        return set.part(InstructionCatalog.WORK_RESULT, "stopped", Map.of("not-done", notDoneNote(set), "server-retry", SERVER_RETRY_NOTE));
     }
 
 
@@ -293,6 +305,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
                 input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
+                views.missingReport(row).ifPresent(fact -> input.append("\n보고: ").append(fact));
                 // 결과 글은 화면에 남은 결제 전 주문서만 볼 수 있고, 앞에서 확인한 결제를 빠뜨릴 수 있다. 결제의 사실은 서버가 따로 준다
                 views.paymentFacts(row).ifPresent(fact -> input.append("\n결제: ").append(fact));
             } else if (row.status() == SubtaskStatus.FAILED) {

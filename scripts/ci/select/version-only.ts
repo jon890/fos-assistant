@@ -22,7 +22,7 @@ export type Reader = {
 const CATALOG = "test/resources/connector-argument-catalog.json";
 const CONTRACT = "contracts/control-plane/openapi.yaml";
 const FRAGMENT =
-  /^(?:contracts\/changes|plugin-changes\/[a-z0-9-]+)\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/;
+  /^(?:contracts\/changes|connectors\/changes\/[a-z0-9-]+)\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/;
 const MANIFEST = ".claude-plugin/plugin.json";
 const PLUGIN_FILE =
   /^connectors\/([a-z0-9-]+)\/(\.claude-plugin\/plugin\.json|\.codex-plugin\/plugin\.json|plugin\.json|package\.json|src\/server\.ts|CHANGELOG\.md)$/;
@@ -77,19 +77,37 @@ function onlyInserted(before: string, after: string): boolean {
   return old.slice(head).every((line, at) => line === now[head + added + at]);
 }
 
-/** 계약은 `info.version` 값과 설명 맨 위의 기록 줄만 바뀌었는지. */
+/** 설명 줄의 앞과 바로 아래의 기록 줄, 그 뒤로 나눈다. */
+function contractParts(text: string) {
+  const lines = text.split("\n");
+  const at = lines.indexOf(CONTRACT_DESCRIPTION);
+  if (at < 0) return undefined;
+  let end = at + 1;
+  while (end < lines.length && CONTRACT_RECORD.test(lines[end])) end++;
+  return {
+    head: lines.slice(0, at),
+    records: lines.slice(at + 1, end),
+    rest: lines.slice(end).join("\n"),
+  };
+}
+
+/**
+ * 계약은 `info.version` 값과 설명 맨 위의 기록 줄만 바뀌었는지. 새 기록은 위에 더하고, 옛 기록은 아래에서부터 지울 수 있다.
+ * 버전 PR 이 최근 기록만 남기기 때문이다. 있던 버전의 기록을 고친 것은 버전 PR 이 아니다.
+ */
 function onlyContractVersion(before: string, after: string): boolean {
-  const old = before.split("\n");
-  const now = after.split("\n");
-  const at = old.indexOf(CONTRACT_DESCRIPTION);
-  const added = now.length - old.length;
-  if (at < 0 || added < 1 || now[at] !== CONTRACT_DESCRIPTION) return false;
-  const records = now.splice(at + 1, added);
+  const old = contractParts(before);
+  const now = contractParts(after);
+  if (!old || !now || old.rest !== now.rest) return false;
+  const version = (record: string) => record.trim().split(" ")[0];
+  const known = new Set(old.records.map(version));
+  const kept = now.records.findIndex((record) => known.has(version(record)));
+  const added = kept < 0 ? now.records.length : kept;
   return (
-    records.every((line) => CONTRACT_RECORD.test(line)) &&
+    added > 0 &&
+    now.records.slice(added).every((line, at) => line === old.records[at]) &&
     // 버전 줄은 info 안, 설명보다 위에 있다.
-    old.slice(at).join("\n") === now.slice(at).join("\n") &&
-    onlyVersionLine(old.slice(0, at), now.slice(0, at), CONTRACT_VERSION)
+    onlyVersionLine(old.head, now.head, CONTRACT_VERSION)
   );
 }
 

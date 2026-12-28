@@ -19,10 +19,13 @@ export const RULES = {
   closeAlerts: true,
 };
 
-/** 비서가 답할 수 있게 번호와 뜬 탭을 함께 알린 창이다. 그 둘을 뺀 종류와 글을 돌려준다. */
+/** 비서가 답할 수 있게 번호와 뜬 탭을 함께 알린 창이다. 그 둘과 잘렸는지, 문서의 주소와 새 문서인지를 뺀 종류와 글을 돌려준다. */
 export function numbered(dialog: unknown) {
-  const { id, tabId, ...shown } = dialog as DialogView;
+  const { id, tabId, truncated, url, ...shown } = dialog as DialogView;
   assert.ok(Number.isSafeInteger(id) && tabId, JSON.stringify(dialog));
+  assert.equal(truncated, false);
+  assert.match(url!, /^http/);
+  delete shown.arrived;
   return shown;
 }
 

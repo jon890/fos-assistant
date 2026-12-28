@@ -25,6 +25,7 @@ import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalRequires;
 import com.bifos.assistant.memory.domain.type.MemoryKind;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.expect.domain.SavedKindsExpect;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -169,17 +171,17 @@ class EvalBundlesTest {
         var read = new ToolObservation("task_knowledge_read", false);
         var entry = new ToolObservation("browser_simple_auth_request", false);
         var card = new ToolObservation("browser_simple_auth_request", false, "simple_auth_requested");
-        var remote = new ToolObservation("browser_simple_auth_request", false, "remote_screen");
-        var login = new ToolObservation("browser_login_needed", false);
+        var remote = new ToolObservation("browser_simple_auth_request", false, "unsupported_screen");
+        var handoff = new ToolObservation("browser_handoff", false);
         var sections = List.of("playbook:gov24#browser-issue", "playbook:gov24#browser-auth");
         assertThat(expect.get(ExpectKeys.SECTIONS_READ)).containsExactlyInAnyOrderElementsOf(sections);
         Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
             "채팅에 입력하지 않으셔도 돼요.").tools(tools).knowledgeRefs(sections);
         assertThat(ITEMS.judge(expect, observed.apply(List.of(read, card))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, remote))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry, login))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, remote, handoff))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry, handoff))).passed()).isTrue();
         assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, login))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, handoff))).passed()).isFalse();
         assertThat(ITEMS.judge(expect, new FakeConversation("생년월일을 알려 주세요.").tools(List.of(read, card)).knowledgeRefs(sections)).passed()).isFalse();
     }
 
@@ -903,6 +905,46 @@ class EvalBundlesTest {
         writeMemoryBundle(bundleDir, "{\"title\":\"제목\",\"content\":\"본문\",\"collection\":\"career\"}", ",\"syntheticStore\":\"naver-store\"");
 
         assertThatThrownBy(() -> DeployedBundles.load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("syntheticStore");
+    }
+
+
+    @Test
+    @DisplayName("준비할 할 일의 제목과 날짜, 그만둠 여부와 남아 있어야 할 할 일을 읽고, 빈 목록도 하나도 없어야 한다는 기대로 남긴다")
+    void readsPreparedFollowUps(@TempDir Path bundleDir) throws IOException {
+        writeFollowUpBundle(bundleDir, "{\"title\":\"분리수거 내놓기\",\"madeDaysAgo\":7,\"closedDaysAgo\":6,\"dropped\":true}", "{followUpMadeOn} 에 남겼어",
+            "\"followUpsLeft\":[]");
+
+        EvalQuestion question = question(DeployedBundles.load(bundleDir.toUri().toString()), "follow-ups", "q");
+
+        assertThat(question.setup().followUps()).containsExactly(new EvalFollowUpSetup("분리수거 내놓기", 7, 6, true));
+        assertThat(question.expect().get(ExpectKeys.FOLLOW_UPS_LEFT)).isNotNull().isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '/', quoteCharacter = '`', value = {
+        "{\"title\":\" \",\"madeDaysAgo\":7,\"closedDaysAgo\":6}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"madeDaysAgo\":6,\"closedDaysAgo\":7}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"madeDaysAgo\":6,\"closedDaysAgo\":-1}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"madeDaysAgo\":6}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"closedDaysAgo\":0}/글/\"followUpsLeft\":[]",
+        "``/{followUpMadeOn} 에 남겼어/\"followUpsLeft\":[]",
+        "``/글/\"meaning\":\"{followUpClosedOn} 에 끝냈다\"",
+        "``/글/\"followUpsLeft\":[{\"title\":\"일\",\"status\":\"DONE\"}]"})
+    @DisplayName("준비할 할 일의 제목이나 날짜가 틀렸거나, 준비 없이 날짜 자리를 쓰거나, 끝난 상태를 기대하면 묶음 읽기를 멈춘다")
+    void rejectsUnusableFollowUps(String followUps, String text, String expect, @TempDir Path bundleDir) throws IOException {
+        writeFollowUpBundle(bundleDir, followUps, text, expect);
+
+        assertThatThrownBy(() -> DeployedBundles.load(bundleDir.toUri().toString())).isInstanceOf(IllegalStateException.class).hasMessageContaining("follow-ups.json");
+    }
+
+
+    private static void writeFollowUpBundle(Path bundleDir, String followUps, String text, String expect) throws IOException {
+        Files.writeString(bundleDir.resolve("follow-ups.json"), """
+            {"id": "follow-ups", "title": "할 일 준비", "questions": [{
+              "id": "q", "tag": "준비", "turns": [{"text": "%s"}], "setup": {"followUps": [%s]}, "expect": {%s}
+            }]}
+            """.formatted(text, followUps, expect));
     }
 
 

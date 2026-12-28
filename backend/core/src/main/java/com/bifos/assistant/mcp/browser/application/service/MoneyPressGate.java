@@ -126,6 +126,23 @@ public class MoneyPressGate {
     }
 
 
+    /**
+     * 창에 답하기 전에 인자만으로 거절할 까닭이다. 고른 답으로 돈이 나가거나 구매가 확정된다고 비서가 적었으면 누르기처럼 사람에게 넘긴다. 취소도 같게 본다. 창에는
+     * 누를 단추가 없어 다시 판단하는 모델을 부르지 않는다.
+     */
+    public Optional<Map<String, Object>> dialogRefusal(McpCaller caller, MoneyPress money) {
+        if (money == null) {
+            return Optional.of(refused("money_required", BrowserToolText.MONEY_REQUIRED_MESSAGE, BrowserToolText.MONEY_REQUIRED_NEXT));
+        }
+        if (money.kind() == Kind.NONE && !money.purchaseButton()) {
+            return Optional.empty();
+        }
+        String kind = money.kind() == Kind.TRANSFER ? "transfer" : "payment";
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_dialog:" + kind);
+        return Optional.of(refused(kind + "_handoff_required", BrowserToolText.MONEY_DIALOG_MESSAGE, BrowserToolText.MONEY_DIALOG_NEXT));
+    }
+
+
     /** 서버가 누르지 않고 사람에게 넘기는 단추인가. 누르지 않으므로 판단하지 않는다. */
     private static boolean personOnly(MoneyPressAsk ask) {
         return ask.screen().read().element(ask.pressed().getFirst().ref())
@@ -167,6 +184,7 @@ public class MoneyPressGate {
             // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
             sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
             blockedScreens.allow(caller, before.tabId());
+            purchase.pressesPurchase(caller, after);
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());

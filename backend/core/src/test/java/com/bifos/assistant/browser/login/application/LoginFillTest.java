@@ -42,6 +42,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -83,6 +85,7 @@ class LoginFillTest {
         when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
         when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), anyString(), any(), anyString())).thenAnswer(ignored -> screen());
+        when(reads.paymentScreen(any(), anyString())).thenReturn(Optional.of(false));
         service.handler = (action, request) -> Map.of("submitted", true);
     }
 
@@ -461,5 +464,90 @@ class LoginFillTest {
         assertThat(answered.getValue().getAsBoolean()).as("창이 아닌 글").isFalse();
         texts = List.of(text("이벤트 안내", true), text("맞지 않아요", true));
         assertThat(answered.getValue().getAsBoolean()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("저장한 아이디의 화면에만 넣으라고 하면, 판단이 고른 계정 글이 같을 때만 서비스를 부르고 다르거나 고르지 않았으면 넣지 않는다")
+    void fillsOnlyShownAccount() {
+        String only = "{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2%s}";
+        String picked = String.format(only, ",\"signedOutAccount\":0");
+        elements = credentials().subList(1, 3);
+
+        texts = List.of(text("other@example.com", false));
+        assertThat(fill.fill(shown(picked), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+        texts = List.of(text(USER, false));
+        assertThat(fill.fill(shown(String.format(only, "")), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+
+        assertThat(fill.fill(shown(picked), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isTrue();
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("판단한 뒤 화면의 계정이 바뀌었으면 비밀번호 칸이 그대로여도 넣지 않는다")
+    void refusesWhenAccountChangedAfterJudgment() {
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2,\"signedOutAccount\":0}");
+        texts = List.of(text("other@example.com", false));
+
+        assertThat(fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 고른 자리의 계정이 바뀌었으면 저장한 아이디가 화면의 다른 자리에 남아 있어도 넣지 않는다")
+    void refusesWhenAccountRemainsElsewhere() {
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2,\"signedOutAccount\":0}");
+        texts = List.of(text("other@example.com", false), text(USER, false));
+
+        assertThat(fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "바뀐 화면이 {0}")
+    @DisplayName("비밀번호를 넣는 도중 화면이 바뀌어 칸을 다시 골랐을 때, 바뀐 화면이 결제 화면이거나 칸이 끼워진 화면에 있거나 결제인지 읽지 못했으면 다시 넣지 않는다")
+    @CsvSource({"그대로인 로그인 화면, false, 0, 2", "결제 화면, true, 0, 1", "결제인지 읽지 못한 화면, , 0, 1", "칸이 끼워진 화면에 있음, false, 1, 1"})
+    void checksChangedScreenBeforePasswordOnlyRetry(String where, Boolean payment, int frame, int fills) {
+        String answer = "{\"login\":true,\"stage\":\"credentials\",\"passwordField\":%d,\"submit\":%d,\"signedOutAccount\":0}";
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown(String.format(answer, 1, 2));
+        AtomicInteger attempts = new AtomicInteger();
+        service.handler = (action, request) -> {
+            if (attempts.getAndIncrement() > 0) {
+                return Map.of("submitted", true);
+            }
+            when(reads.paymentScreen(any(), anyString())).thenReturn(Optional.ofNullable(payment));
+            if (frame > 0) {
+                elements = List.of();
+                inners = List.of(new Inner("INNER", "https://id.example.com/form", credentials().subList(1, 3)));
+            }
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        int offset = frame * LoginScreenDigest.FRAME_STEP;
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest digest = call.getArgument(1);
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(String.format(answer, offset + 1, offset + 2), digest).orElseThrow(), digest, Instant.now()));
+        });
+
+        boolean submitted = fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted();
+
+        verify(judging).again(any(), any(), any(), any());
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).as(where).hasSize(fills);
+        assertThat(submitted).isEqualTo(fills == 2);
+    }
+
+
+    private static LoginValues password() {
+        return new LoginValues(Map.of("password", SECRET.getBytes(StandardCharsets.UTF_8)));
     }
 }

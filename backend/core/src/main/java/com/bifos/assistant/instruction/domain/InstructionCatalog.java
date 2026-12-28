@@ -83,11 +83,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 1),
+        new InstructionId("relogin", 2),
         "다시 로그인",
         Set.of(),
         Set.of(),
-        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "browser_page_click", "handoff_required", "browser_simple_auth_request", "entry", "tool_search", "tool_describe"));
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
 
     /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
     public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());
@@ -310,11 +310,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 2),
+        new InstructionId("memory-organize", 3),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "ids", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「아직 보지 않은 문서」", "「앞 실행이 본 문서」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
@@ -427,28 +427,36 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("start-text-max"),
         Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
 
+    /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
+    public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(
+        new InstructionId("delegation-tier-rules", 1),
+        "맡길 때 모델 단계 고르는 법",
+        Set.of(),
+        Set.of(),
+        Set.of("model_tier"));
+
     /** 맡긴 일이 끝나 자동 turn 으로 보내는 결과 글이다. {@code stopped} 는 맡기기 도구의 결과 안내도 함께 쓴다. 결제, 구매, 승인의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration WORK_RESULT = new InstructionDeclaration(
         new InstructionId("work-result", 1),
         "맡긴 일의 결과 답",
-        Set.of("header", "stopped", "failed", "site-blocked"),
-        Set.of("stopped", "purchase", "approval", "notes", "count"),
+        Set.of("header", "not-done", "stopped", "failed", "site-blocked"),
+        Set.of("stopped", "purchase", "approval", "notes", "count", "not-done", "unknown", "server-retry"),
         Set.of("task"));
 
     /** 맡기기 도구와 상태를 읽는 도구의 결과에 붙이는 다음 행동 안내다. 결제와 구매의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration DELEGATE_RESULT = new InstructionDeclaration(
         new InstructionId("delegate-result", 1),
         "맡기기 도구의 결과 안내",
-        Set.of("failed", "failed-after-stopped", "running", "needs-user", "no-result", "later", "asked",
-            "ask-open-subtask", "ask-open-answer", "ask-open-scheduled", "ask-answered", "ask-closed"),
-        Set.of("stopped", "purchase", "next"),
-        Set.of("waiting_for"));
+        Set.of("failed", "failed-after-stopped", "running", "needs-user", "no-result", "later", "asked", "asked-next",
+            "asked-and-waiting-next", "person", "ask-open-subtask", "ask-open-answer", "ask-open-scheduled", "ask-answered", "ask-closed"),
+        Set.of("stopped", "purchase", "next", "no-retry"),
+        Set.of("waiting_for", "questions"));
 
     /** 하위 작업의 한 번 시도에 보내는 글에서 서버가 덧붙이는 문장이다. 결제, 승인, 로그인의 문장은 코드가 갖는다. */
     public static final InstructionDeclaration SUBTASK_INPUT = new InstructionDeclaration(
         new InstructionId("subtask-input", 1),
         "하위 작업에 보내는 글",
-        Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "report", "conditions"),
+        Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "role", "report", "conditions"),
         Set.of("agent", "cause", "approval", "payment", "conditions", "report-call"),
         Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "site_refused", "site_blocked", "web_extract",
             "connection_not_needed", "sensitive"));
@@ -479,6 +487,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
-            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, WORK_RESULT, DELEGATE_RESULT, SUBTASK_INPUT, CHILD_ASK), ToolInstructions.all().stream()).toList());
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, DELEGATION_TIER_RULES, WORK_RESULT, DELEGATE_RESULT, SUBTASK_INPUT,
+            CHILD_ASK), ToolInstructions.all().stream()).toList());
     }
 }

@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.port.LoginCardBlocks;
@@ -72,6 +73,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -79,6 +81,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -113,6 +116,8 @@ class ProviderLoginsTest {
     private static final String SITE_NEXT = "https://www.shop.example.com/next";
     /** 판단 대역이 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_PICK = "https://accounts.momo-id.net/pick";
+    /** 전에 고른 계정을 서버가 스스로 누르는 계정 고르기 화면이다. */
+    private static final String ACCOUNT_CHOICE = "https://accounts.momo-id.net/choose";
     private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
     /** 판단 대역이 인증번호 요청 단추를 스스로 누를 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
@@ -192,8 +197,16 @@ class ProviderLoginsTest {
     private final Map<String, String> answers = new ConcurrentHashMap<>();
     /** 판단 실행이 받은 입력이다. */
     private final List<String> judgeInputs = new ArrayList<>();
+    private Consumer<Page> onJudge = ignored -> {
+    };
     /** 계정 사이트 승인 화면의 안내 글이다. */
     private String approvalText = "앱에서 승인해 주세요";
+    /** 비밀번호만 묻는 화면이 보이는 계정 글이다. null 이면 계정을 보이지 않는다. */
+    private String accountText;
+    /** 화면 읽기가 주는 결제 화면 표시다. null 이면 읽기를 거절한다. */
+    private Boolean paymentScreen = false;
+    /** 화면 읽기가 답하는 탭이다. null 이면 가장 새 탭이다. */
+    private String readTab;
     private LoginCards cards;
     private ProviderSteps steps;
     private ProviderLogins providers;
@@ -241,6 +254,9 @@ class ProviderLoginsTest {
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
+        when(screens.read(any(), any())).thenAnswer(call -> paymentScreen == null ? new BrowserScreenLink.Refused<>("tab_in_use", "", "", "")
+            : new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(readTab != null ? readTab : cdp.pages.getLast().id(), List.of(), SITE_LOGIN, SITE_LOGIN,
+                SITE_LOGIN, JSON.valueToTree(Map.of("payment_screen", paymentScreen)), null)));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         SiteDisplayRefresh displays = mock(SiteDisplayRefresh.class);
         when(displays.start(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(null));
@@ -254,6 +270,7 @@ class ProviderLoginsTest {
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
+            onJudge.accept(judged);
             if (judged != null && !judged.url.contains("shop.example.com") && failedJudges.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
                 return Optional.empty();
             }
@@ -264,7 +281,7 @@ class ProviderLoginsTest {
                 return Optional.of(answers.get(judged.url));
             }
             return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
+        }), cards, JudgeDoubles.NOW, new AccountPicks(JudgeDoubles.userMacs(), saved, elements), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(JudgeDoubles.lateSaves(saved), driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
         steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging, humans);
@@ -418,7 +435,7 @@ class ProviderLoginsTest {
         int password = page.kinds.indexOf("password");
         return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
             + (password < 0 ? "null" : password) + ", \"submit\": " + (page.kinds.isEmpty() ? "null" : page.kinds.size() + page.providers.size())
-            + ", \"providers\": [" + String.join(", ", found) + "]}";
+            + ", \"signedOutAccount\": " + (username < 0 && password >= 0 ? "0" : "null") + ", \"providers\": [" + String.join(", ", found) + "]}";
     }
 
 
@@ -544,7 +561,8 @@ class ProviderLoginsTest {
         form.put("fields", fields);
         Map<String, Object> digest = new HashMap<>(ids);
         digest.put("elements", screen ? elements(page) : List.of());
-        digest.put("texts", screen && approval(page) ? List.of(Map.of("n", 0, "text", approvalText, "within", -1)) : List.of());
+        String text = approval(page) ? approvalText : page.kinds.equals(List.of("password")) ? accountText : null;
+        digest.put("texts", screen && text != null ? List.of(Map.of("n", 0, "text", text, "within", -1)) : List.of());
         if (screen) {
             judged = page;
         }
@@ -3579,6 +3597,425 @@ class ProviderLoginsTest {
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0} 로그인, {1}, 저장한 계정 {2}: {3}")
+    @DisplayName("다시 로그인은 아이디 칸이 있으면 저장한 값을 모두 넣고, 비밀번호만 물으면 화면의 계정이 저장한 아이디와 같을 때만 비밀번호를 넣고, 아니면 카드로 묻는다")
+    @CsvSource({
+        "사이트, 아이디와 비밀번호, 같음, 모두", "사이트, 아이디와 비밀번호, 다름, 모두", "사이트, 아이디와 비밀번호, 없음, 카드",
+        "사이트, 비밀번호만, 같음, 비밀번호", "사이트, 비밀번호만, 다름, 카드", "사이트, 비밀번호만, 보이지 않음, 카드", "사이트, 비밀번호만, 없음, 카드",
+        "제공자, 아이디와 비밀번호, 같음, 모두", "제공자, 아이디와 비밀번호, 다름, 모두", "제공자, 아이디와 비밀번호, 없음, 카드",
+        "제공자, 비밀번호만, 같음, 비밀번호", "제공자, 비밀번호만, 다름, 카드", "제공자, 비밀번호만, 보이지 않음, 카드", "제공자, 비밀번호만, 없음, 카드",
+        "제공자, 계정 고르기 뒤 비밀번호, 같음, 비밀번호", "제공자, 계정 고르기 뒤 비밀번호, 다름, 카드",
+        "제공자, 계정 고르기 뒤 비밀번호, 보이지 않음, 카드", "제공자, 계정 고르기 뒤 비밀번호, 없음, 카드",
+        "사이트, 아이디 다음 비밀번호, 같음, 모두", "제공자, 아이디 다음 비밀번호, 같음, 모두",
+        "제공자에 직접, 아이디 다음 비밀번호, 같음, 모두", "제공자에 직접, 비밀번호만, 같음, 카드"})
+    void fillsPasswordOnlyForSavedAccount(String way, String screen, String account, String expected) {
+        boolean provider = way.equals("제공자");
+        String row = provider ? "momo-id.net" : "example.com";
+        accountText = switch (account) {
+            case "다름" -> "other@example.net";
+            case "보이지 않음" -> null;
+            default -> USER;
+        };
+        if (!account.equals("없음")) {
+            savedValues(row);
+        }
+        List<String> kinds = switch (screen) {
+            case "아이디와 비밀번호" -> List.of("username", "password");
+            case "아이디 다음 비밀번호" -> List.of("username");
+            default -> List.of("password");
+        };
+        // 다른 사이트가 간편 로그인으로 쓰는 서비스에 그 서비스의 주소로 직접 들어갔다
+        when(saved.usedAsProvider(OWNER, "example.com")).thenReturn(way.equals("제공자에 직접"));
+        String tab = provider ? POPUP : LOGIN_TAB;
+        if (provider) {
+            remembered(LABEL);
+            Page asks = page(ACCOUNT_LOGIN, kinds, List.of());
+            onProviderPress = () -> openPopup(POPUP, asks);
+            if (screen.startsWith("계정 고르기")) {
+                opensAccountChoice();
+            }
+        } else {
+            when(saved.available()).thenReturn(true);
+            rows.put("example.com", new ReloginOrder.Row(true, !account.equals("없음"), LoginMethod.site(), 0));
+            pages.put("STUCK", page(SITE_LOGIN, kinds, List.of()));
+        }
+        onFormSubmit = () -> {
+            if (typed.size() == 1 && screen.equals("아이디 다음 비밀번호")) {
+                // 아이디를 낸 뒤 같은 창이 그 아이디를 보이며 비밀번호만 묻는다
+                pages.put(tab, page(provider ? ACCOUNT_LOGIN : SITE_LOGIN, List.of("password"), List.of()));
+                return;
+            }
+            if (provider) {
+                closePopup(POPUP);
+            }
+            loginTabReturns();
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(typed).isEqualTo(switch (expected) {
+            case "모두" -> List.of(tab + ":" + USER, tab + ":" + SECRET);
+            case "비밀번호" -> List.of(tab + ":" + SECRET);
+            default -> List.of();
+        });
+        assertThat(result.done()).isEqualTo(!expected.equals("카드"));
+        if (expected.equals("카드")) {
+            verify(saved, never()).open(OWNER, row, Set.of("password"));
+        }
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @ParameterizedTest(name = "{0} 로그인, {1}")
+    @DisplayName("비밀번호만 묻는 로그인 탭이 결제 화면이거나, 읽지 못했거나, 다른 탭이 읽혔으면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    @CsvSource({"사이트, 결제 화면", "사이트, 읽지 못함", "사이트, 다른 탭", "제공자, 결제 화면", "제공자, 읽지 못함", "제공자, 다른 탭"})
+    void paymentScreenIsNotFilled(String way, String read) {
+        boolean provider = way.equals("제공자");
+        paymentScreen = read.equals("읽지 못함") ? null : read.equals("결제 화면");
+        readTab = read.equals("다른 탭") ? "STUCK" : null;
+        accountText = USER;
+        savedValues(provider ? "momo-id.net" : "example.com");
+        if (provider) {
+            remembered(LABEL);
+            onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+        } else {
+            when(saved.available()).thenReturn(true);
+            rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+            pages.put("STUCK", page(SITE_LOGIN, List.of("password"), List.of()));
+        }
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    @ParameterizedTest(name = "{0}, 계정 {1}, 제출 뒤 {2}: {3}")
+    @DisplayName("사람이 카드에서 제공자의 계정을 고른 뒤에도 비밀번호만 묻고 그 계정이 저장한 아이디와 같으면 저장한 비밀번호를 한 번만 넣고, 다르거나 보이지 않거나 아이디부터 묻거나 결제 화면이면 카드로 묻는다")
+    @CsvSource({"비밀번호만, 같음, 로그인됨, 넣음", "비밀번호만, 같음, 틀림, 한 번만", "비밀번호만, 다름, 로그인됨, 카드", "비밀번호만, 보이지 않음, 로그인됨, 카드",
+        "아이디와 비밀번호, 같음, 로그인됨, 카드", "비밀번호만인 결제 화면, 같음, 로그인됨, 카드"})
+    void personPicksAccountOnCard(String screen, String account, String after, String expected) {
+        savedValues("momo-id.net");
+        when(saved.available()).thenReturn(true);
+        accountText = account.equals("같음") ? USER : account.equals("다름") ? "other@example.net" : null;
+        paymentScreen = screen.contains("결제");
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0]}");
+        List<String> kinds = screen.startsWith("아이디") ? List.of("username", "password") : List.of("password");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, kinds, List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
+        onFormSubmit = () -> {
+            if (after.equals("틀림")) {
+                answers.put(ACCOUNT_LOGIN, "{\"login\": true, \"stage\": \"wrong\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                return;
+            }
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState choice = choose(LABEL);
+        assertThat(choice.accounts()).as("계정은 사람이 고른다").hasSize(1);
+        assertThat(typed).isEmpty();
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.action(browser(OWNER), KEY, "STUCK", choice.accounts().getFirst().id()));
+
+        assertThat(typed).isEqualTo(expected.equals("카드") ? List.of() : List.of(POPUP + ":" + SECRET));
+        if (expected.equals("넣음")) {
+            assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        } else {
+            assertThat(card.step()).isNotEqualTo(LoginStep.DONE);
+        }
+        verify(saved, times(expected.equals("카드") ? 0 : 1)).open(OWNER, "momo-id.net", Set.of("password"));
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @Test
+    @DisplayName("사람이 계정을 고른 뒤 비밀번호만 묻던 화면이 넣기 직전에 아이디부터 묻는 화면으로 바뀌면 저장한 값을 넣지 않고 카드로 묻는다")
+    void screenAskingUsernameBeforeFillIsNotFilled() {
+        savedValues("momo-id.net");
+        when(saved.available()).thenReturn(true);
+        accountText = USER;
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0]}");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
+        // 시도를 세는 것은 고리가 넣기로 정한 뒤, 넣는 함수가 화면을 다시 읽기 전이다
+        doAnswer(call -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()))).when(saved).markAttempt(OWNER, "momo-id.net");
+        LoginCardState choice = choose(LABEL);
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.action(browser(OWNER), KEY, "STUCK", choice.accounts().getFirst().id()));
+
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        assertThat(card.step()).as("넣지 않은 화면을 카드로 묻는다").isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("계정 고르기 뒤 제공자에 넣은 비밀번호가 틀렸으면 다시 넣지 않고, 추가 인증이 나오면 사람에게 넘긴다")
+    void providerPasswordIsFilledOnce() {
+        for (String after : List.of("틀림", "추가 인증")) {
+            typed.clear();
+            remembered(LABEL);
+            savedValues("momo-id.net");
+            accountText = USER;
+            answers.remove(ACCOUNT_LOGIN);
+            opensAccountChoice();
+            onFormSubmit = () -> {
+                if (after.equals("틀림")) {
+                    answers.put(ACCOUNT_LOGIN, "{\"login\": true, \"stage\": \"wrong\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+                }
+                pages.put(POPUP, page(ACCOUNT_LOGIN, after.equals("틀림") ? List.of("password") : List.of(), List.of()));
+            };
+
+            Relogin result = relogin.attempt(browser(OWNER), "STUCK", after.equals("틀림") ? 45L : 46L);
+
+            assertThat(typed).as(after).containsExactly(POPUP + ":" + SECRET);
+            assertThat(providerPresses()).as("간편 로그인 단추와 계정을 한 번씩 누른다").isEqualTo(after.equals("틀림") ? 2 : 4);
+            assertThat(result.done()).as(after).isFalse();
+            relogin.discard(browser(OWNER), result);
+        }
+    }
+
+
+    @Test
+    @DisplayName("계정 고르기 뒤 비밀번호를 묻는 화면이 제공자의 도메인이 아니면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    void providerPasswordStaysOnProviderDomain() {
+        remembered(LABEL);
+        savedValues("momo-id.net");
+        accountText = USER;
+        onProviderPress = () -> openPopup(POPUP, page(WRONG_LOGIN, List.of("password"), List.of()));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    /** 저장값을 제출한 직후 전체 기다림을 넘기고, 마지막에 볼 화면을 준비한다. */
+    private Relogin reloginPastDeadline(String lastUrl) {
+        AtomicLong elapsed = new AtomicLong();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ofSeconds(15), () -> System.nanoTime() + elapsed.get());
+        remembered(LABEL);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> {
+            if (lastUrl.equals(ACCOUNT_LOGIN)) {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            } else {
+                closePopup(POPUP);
+                loginTabReturnsTo(lastUrl);
+            }
+            elapsed.addAndGet(Duration.ofSeconds(61).toNanos());
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        assertThat(judgeInputs.getLast()).contains(lastUrl).contains("\"submitted\":true");
+        return result;
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트에 로그인하는 제공자에 직접 들어간 화면이 비밀번호만 물으면, 판단이 로그인 화면이라고 답하고 계정이 같아도 저장한 값을 풀지 않고 카드로 묻는다")
+    void directProviderScreenIsNotFilled() {
+        when(saved.available()).thenReturn(true);
+        when(saved.usedAsProvider(OWNER, "example.com")).thenReturn(true);
+        savedValues("example.com");
+        accountText = USER;
+        rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+        pages.put("STUCK", page(SITE_LOGIN, List.of("password"), List.of()));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    /** 그 줄에 아이디 {@link #USER} 와 비밀번호 {@link #SECRET} 을 저장해 둔다. */
+    private void savedValues(String site) {
+        when(saved.target(OWNER, site)).thenReturn(Optional.of(new SavedLoginTarget("accounts." + site, 0, null)));
+        when(saved.open(eq(OWNER), eq(site), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    /** 간편 로그인 단추가 전에 고른 계정이 있는 계정 고르기 창을 열고, 서버가 그 계정을 누르면 같은 창이 비밀번호만 묻게 한다. */
+    private void opensAccountChoice() {
+        List<String> chosen = JudgeDoubles.accountPicks().macs(OWNER, List.of("모모 계정")).orElseThrow();
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).withAccount(chosen)));
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0], "
+            + "\"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
+    }
+
+
+    @Test
+    @DisplayName("저장한 비밀번호를 제출한 뒤 시간 상한에 닿아도 마지막 화면에서 로그인 완료를 확인하면 카드 없이 이어 간다")
+    void reloginCompletesAtDeadline() {
+        Relogin result = reloginPastDeadline(SITE_HOME);
+
+        assertThat(result.done()).isTrue();
+        assertThat(result.tab()).isNull();
+        assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+        verify(saved).recordValuesUsed(OWNER, "momo-id.net");
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("시간 상한 뒤에도 마지막 화면에 비밀번호 칸이 남으면 비밀번호를 다시 넣지 않고 카드에 이어 준다")
+    void reloginDoesNotFillAgainAtDeadline() {
+        Relogin result = reloginPastDeadline(ACCOUNT_LOGIN);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
+        verify(saved, never()).recordValuesUsed(OWNER, "momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("시간 상한 뒤 마지막 화면을 판단하지 못하면 카드에 이어 준다")
+    void reloginOpensCardWhenDeadlineJudgmentFails() {
+        Relogin result = reloginPastDeadline(SITE_BROKEN);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
+        verify(saved, never()).recordValuesUsed(OWNER, "momo-id.net");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("상한 전에 시작한 판단이 늦게 도착하면 확인한 단계로 이어 가고 복귀 직후와 화면 전환 중에는 한 번 더 본다")
+    @CsvSource(delimiter = '|', textBlock = """
+        처음 복귀한 사이트에서 완료를 확인한다     | example.com  | done         | DONE     | 2
+        복귀 물음에서 사람 확인이 필요하면 넘긴다  | example.com  | return-human | HUMAN    | 2
+        이미 복귀한 화면의 완료는 바로 이어 간다   | example.com  | returned     | DONE     | 1
+        화면 전환 중이라는 답은 한 번 더 확인한다 | example.com  | moving       | DONE     | 2
+        제공자에서 틀렸다는 답은 그대로 이어 준다 | momo-id.net  | wrong        | WRONG    | 1
+        제공자에서 거부했다는 답은 그대로 쓴다    | momo-id.net  | rejected     | REJECTED | 1
+        인증번호 단계는 요청 단추를 누르지 않는다 | momo-id.net  | code         | CODE     | 1
+        별도 비밀번호는 사람이 화면에서 넣는다    | momo-id.net  | second       | HUMAN    | 1
+        제공자만 완료한 답으로는 끝내지 않는다    | momo-id.net  | done         | UNKNOWN  | 1
+        다른 주소의 완료 답은 끝으로 받지 않는다  | wrong-id.org | done         | UNKNOWN  | 1
+        늦게 끝난 판단이 실패하면 카드로 이어 준다 | example.com  | failure      | UNKNOWN  | 1
+        """)
+    void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected, int calls) {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        String lastUrl = "https://" + site + "/last";
+        List<String> kinds = switch (stage) {
+            case "wrong" -> List.of("username", "password");
+            case "code" -> List.of("code");
+            case "second" -> List.of("password");
+            default -> List.of();
+        };
+        if (site.equals("example.com")) {
+            closePopup(POPUP);
+            loginTabReturnsTo(lastUrl);
+        } else {
+            pages.put(POPUP, page(lastUrl, kinds, List.of()));
+            replaceTarget(POPUP, lastUrl);
+        }
+        String serviceName = site.equals("momo-id.net") ? "provider" : "site";
+        String done = "{\"login\":false,\"service\":\"" + serviceName + "\",\"done\":true}";
+        answers.put(lastUrl, switch (stage) {
+            case "code" -> "{\"login\":true,\"stage\":\"code\",\"service\":\"provider\",\"code\":0,\"codeRequests\":[1],"
+                + "\"buttons\":[{\"n\":1,\"use\":\"continue\"}],\"auto\":1}";
+            case "done", "return-human", "returned" -> done;
+            case "moving" -> "{\"login\":false,\"moving\":true,\"service\":\"site\"}";
+            case "second" -> "{\"login\":true,\"stage\":\"human\",\"service\":\"provider\",\"secondPasswordScreen\":true}";
+            case "failure" -> "{}";
+            default -> "{\"login\":true,\"service\":\"" + serviceName + "\",\"stage\":\"" + stage + "\"}";
+        });
+        if (stage.equals("return-human")) {
+            answers.put(lastUrl + "#return", "{\"login\":true,\"service\":\"site\",\"stage\":\"human\"}");
+        }
+        if (stage.equals("returned")) {
+            LoginScreenDigest screen = new LoginScreenDigest(lastUrl, "복귀한 화면", pages.get(LOGIN_TAB).origin, List.of(), List.of(), List.of());
+            LoginJudgment judgment = LoginJudgmentReader.read(done, screen).orElseThrow();
+            assertThat(ProviderSteps.seen(entry, LOGIN_TAB, new JudgeSlot.Result(judgment, screen, judgeClock.instant()))).isTrue();
+        }
+        AtomicLong elapsed = new AtomicLong();
+        AtomicInteger answersSeen = new AtomicInteger();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ofSeconds(15), () -> System.nanoTime() + elapsed.get());
+        onJudge = screen -> {
+            if (screen != null && screen.url.equals(lastUrl)) {
+                elapsed.addAndGet(Duration.ofSeconds(61).toNanos());
+                if (stage.equals("moving") && answersSeen.incrementAndGet() == 2) {
+                    answers.put(lastUrl, done);
+                }
+            }
+        };
+        int presses = service.requests(Action.PRESS).size();
+
+        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+
+        assertThat(result.step()).as(scenario).isEqualTo(expected);
+        assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(calls);
+        if (calls == 2 || stage.equals("returned")) {
+            assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+        }
+        assertThat(service.requests(Action.PRESS)).hasSize(presses);
+        assertThat(typed).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("시간 상한 뒤 더 진행할 수 없으면 판단을 부르지 않는다")
+    @CsvSource(delimiter = '|', textBlock = """
+        사람이 화면을 열었다 | taken
+        사용자가 로그인을 그만뒀다 | ended
+        팝업의 화면을 읽을 수 없다 | unreadable
+        """)
+    void skipsDeadlineJudgmentWithoutAvailableScreen(String scenario, String state) {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        switch (state) {
+            case "taken" -> entry.taken = () -> true;
+            case "ended" -> entry.ended = true;
+            case "unreadable" -> pages.remove(POPUP);
+            default -> throw new IllegalArgumentException(state);
+        }
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ZERO);
+        int calls = judgeInputs.size();
+
+        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+
+        assertThat(result.step()).as(scenario).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(judgeInputs).hasSize(calls);
     }
 
 

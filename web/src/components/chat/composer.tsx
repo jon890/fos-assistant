@@ -46,7 +46,6 @@ export function Composer(props: Props) {
     onBlockingChange,
     disabled,
     running,
-    skillNames,
     skillDescriptions,
     value,
     canQueue,
@@ -105,6 +104,7 @@ export function Composer(props: Props) {
     pickSkill,
     skillQuery,
     skillMatches,
+    availableNames,
     skillMenuOpen,
     activeSkillIndex,
     handleKeyDown,
@@ -137,10 +137,10 @@ export function Composer(props: Props) {
           "glass rounded-2xl border border-input focus-within:border-ring has-[textarea:focus-visible]:control-focus",
         )}
       >
-        {skillNames && skillMenuOpen && skillQuery !== null ? (
+        {availableNames && skillMenuOpen && skillQuery !== null ? (
           <SkillCommandMenu
             id={skillListId}
-            names={skillNames}
+            names={availableNames}
             descriptions={skillDescriptions}
             query={skillQuery}
             activeIndex={activeSkillIndex}
@@ -274,7 +274,7 @@ export function Composer(props: Props) {
             documentsBlocked={readsDocuments === false}
             model={{
               data: modelTiers.data,
-              onDataChange: modelTiers.setData,
+              onDataChange: modelTiers.applySaved,
               onOpen: () => void modelTiers.refreshQuota(),
               mode: modelSelectionMode,
               tier: modelTier,
