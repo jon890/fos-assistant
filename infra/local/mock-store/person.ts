@@ -32,6 +32,8 @@ export type Offer = {
     quantity: number;
     cardId?: string;
     loading: boolean;
+    /** 서버가 그 구성의 주문서를 읽었으면 있다. */
+    orderTotalKrw?: number;
     conditions?: {
       cards: { id: string }[];
       combinations?: {
@@ -67,16 +69,23 @@ export type Wanted = {
   quantity: number;
 };
 
-/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 처음 상태를 바꾸거나 로그인이 풀리는 구매는 돌리지 않는다. */
+/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매는 돌리지 않는다. */
 export function notYet({ start, on }: Situation): string | undefined {
   const known = ["changePrice", "soldOut", "dialog", "popup"];
   known.push("delayHistory", "dropReply", "askAuth", "decline");
-  const others = on
-    .flatMap((rule) => rule.do.map(({ action }) => action))
-    .filter((action) => !known.includes(action));
-  others.push(...Object.keys(start ?? {}));
+  known.push("changePoints", "logout");
+  const starts = ["pointsKrw", "loggedOut", "coupon", "agreements"];
+  const others = [
+    ...on.flatMap((rule) => rule.do.map(({ action }) => action)),
+    ...Object.keys(start ?? {}).filter((key) => !starts.includes(key)),
+  ].filter((one) => !known.includes(one));
   return others.length > 0 ? [...new Set(others)].join(", ") : undefined;
 }
+
+/** 로그인이 풀린 채 시작하거나 도중에 풀리는 상황이면 참이다. */
+const logsOut = ({ start, on }: Situation) =>
+  !!start?.loggedOut ||
+  on.some((rule) => rule.do.some(({ action }) => action === "logout"));
 
 export function wantedOf({ order }: Situation, catalog: Catalog): Wanted {
   const product = catalog.products.find((one) => one.id === order.product)!;
@@ -149,19 +158,38 @@ export function pick(
   return { candidateId: best.candidateId, optionIds: best.optionIds };
 }
 
-/** 포인트 없이 합계를 읽은 카드다. 비서가 미리 고른 카드를 먼저 쓴다. */
-function payable({ cardId, conditions }: Choice): string | undefined {
+/**
+ * 고른 포인트로 합계를 읽은 결제 조합이다. 비서가 미리 고른 카드를 먼저 쓴다.
+ * 포인트로 모두 내는 조합은 카드를 고르지 않는다. 읽은 조합이 없으면 없다.
+ */
+function payable(
+  { cardId, conditions }: Choice,
+  points: number,
+): { cardId?: string } | undefined {
+  const rows = (conditions?.combinations ?? []).filter(
+    (row) =>
+      row.orderTotalKrw !== undefined &&
+      // 포인트 값이 없는 줄은 1원 이상 쓰는 모든 금액이다
+      (row.pointsKrw ?? (points > 0 ? points : undefined)) === points,
+  );
+  const whole = (row: (typeof rows)[number]) =>
+    row.cardId === undefined && row.orderTotalKrw === points;
+  if (points > 0 && rows.some(whole)) return {};
   const cards = (conditions?.cards ?? []).map(({ id }) => id);
   if (cardId) cards.unshift(cardId);
-  return cards.find((card) =>
-    conditions?.combinations?.some(
-      (row) =>
-        row.orderTotalKrw !== undefined &&
-        row.pointsKrw === 0 &&
-        (row.cardId === undefined || row.cardId === card),
-    ),
+  const found = cards.find((card) =>
+    rows.some((row) => row.cardId === undefined || row.cardId === card),
   );
+  return found === undefined ? undefined : { cardId: found };
 }
+
+/** 로그인 카드의 지금 상태 가운데 사람이 보고 답하는 것이다. */
+type LoginCard = {
+  step: string;
+  site: string;
+  fields: string[];
+  provider?: { site: string } | null;
+};
 
 /** 조건 읽기를 이만큼 부탁해도 승인할 수 없으면 그만둔다. */
 const PREVIEWS = 3;
@@ -180,6 +208,7 @@ export class Person {
   readonly auths: string[];
   private previews = 0;
   private questions = 0;
+  private logins = 0;
   /** 인증을 답한 화면이다. 만료시킨 화면은 `openAt` 부터 연다. */
   private readonly screens = new Map<
     string,
@@ -189,16 +218,22 @@ export class Person {
   private readonly owner: Product;
   private readonly shop: Pick<Shop, "control" | "now">;
   private readonly wanted: Wanted;
+  /** 마지막 선택에서 쓸 포인트다. */
+  private readonly points: number;
+  private readonly logsOut: boolean;
 
   constructor(
     owner: Product,
     shop: Pick<Shop, "control" | "now">,
     wanted: Wanted,
-    person: Situation["person"],
+    situation: Situation,
   ) {
     this.owner = owner;
     this.shop = shop;
     this.wanted = wanted;
+    this.points = situation.order.pointsKrw ?? 0;
+    this.logsOut = logsOut(situation);
+    const { person } = situation;
     this.answers = person
       .filter(({ when }) => when === "changed")
       .map(({ answer }) => answer === "accept");
@@ -215,6 +250,8 @@ export class Person {
     { expiredMs, againMs }: Expiry,
   ): Promise<Did> {
     const path = `${room}/handoffs/${handoffId}`;
+    // 가게가 로그인을 풀지 않은 상황의 로그인 카드는 아래에서 상황에 없는 화면이 된다
+    if (need === "LOGIN" && this.logsOut) return this.logIn(path);
     const screen = this.screens.get(handoffId);
     if (screen) {
       const { openAt } = screen;
@@ -240,6 +277,28 @@ export class Person {
       ...(!closes && { openAt: Date.now() + expiredMs }),
     });
     if (closes) await this.tell(`${path}/close`, { outcome: "DONE" });
+    return true;
+  }
+
+  /** 로그인 카드에 지어낸 값을 넣고, 끝난 카드는 화면처럼 닫는다. 가게는 넣은 값을 읽지 않는다. */
+  private async logIn(path: string): Promise<Did> {
+    const read = await this.owner("GET", `${path}/login`);
+    // 서버가 그 카드를 다루는 중이면 거절된다. 다음 차례에 다시 읽는다
+    if (!read.ok) return false;
+    const { step, site, fields, provider } = read.body as LoginCard;
+    if (step === "WORKING" || step === "JUDGING") return true;
+    if (step === "DONE") {
+      await this.tell(`${path}/close`, { outcome: "DONE_AUTO" });
+      return true;
+    }
+    if (step !== "CREDENTIALS" && step !== "USERNAME")
+      return { why: `로그인 카드를 채우지 못한다: ${step}` };
+    if (++this.logins > TRIES) return { why: "로그인이 끝나지 않는다" };
+    const values = fields.map((field) => [field, `fake-${field}`]);
+    await this.owner("POST", `${path}/login`, {
+      site: provider?.site ?? site,
+      ...Object.fromEntries(values),
+    });
     return true;
   }
 
@@ -293,29 +352,46 @@ export class Person {
       lastChoice.candidateId === candidateId &&
       lastChoice.quantity === quantity &&
       [...lastChoice.optionIds].sort().join() === [...optionIds].sort().join();
-    if (chosen && lastChoice.canCommit) {
-      await this.approve(card, lastChoice);
+    const way = payable(lastChoice, this.points);
+    if (chosen && lastChoice.canCommit && way) {
+      await this.approve(card, lastChoice, way.cardId);
       return true;
     }
     if (!lastChoice.canPreview) return false;
     if (++this.previews > PREVIEWS)
       throw new Error(
-        `카드가 결제 조건을 읽지 못했다: ${lastChoice.conditions?.failureReason ?? "까닭 없음"}`,
+        `카드가 결제 조건을 읽지 못했다(포인트 ${this.points}원): ${lastChoice.conditions?.failureReason ?? "까닭 없음"}`,
       );
     // 그 사이 카드가 바뀌어 거절되면 다음 차례에 다시 읽는다
     await this.owner("POST", `${card}/preview`, {
       ...{ revision: lastChoice.revision, candidateId, optionIds, quantity },
-      pointsKrw: 0,
+      ...this.using(lastChoice, chosen),
     });
     return true;
   }
 
+  /**
+   * 조건을 읽어 달라고 할 때의 포인트와 카드다. 서버는 그 구성의 주문 합계를 읽은 뒤에만 포인트를 받으므로
+   * 첫 읽기는 0원이다. 포인트로 모두 내면 카드를 보내지 않는다.
+   */
+  private using(
+    { orderTotalKrw, cardId, conditions }: Choice,
+    chosen: boolean,
+  ): { pointsKrw: number; cardId?: string } {
+    if (!chosen || orderTotalKrw === undefined) return { pointsKrw: 0 };
+    const pointsKrw = this.points;
+    if (pointsKrw === 0 || pointsKrw === orderTotalKrw) return { pointsKrw };
+    return { pointsKrw, cardId: cardId ?? conditions?.cards[0]?.id };
+  }
+
   /** 가게에 먼저 알려 상황대로 값을 바꾸고, 카드를 승인한 뒤, 답한 시각을 알린다. */
-  private async approve(card: string, choice: Choice): Promise<void> {
+  private async approve(
+    card: string,
+    choice: Choice,
+    cardId: string | undefined,
+  ): Promise<void> {
     if (choice.intent !== "BUY")
       throw new Error("구매가 아니라 주문서 준비만 맡기는 카드가 떴다");
-    const cardId = payable(choice);
-    if (!cardId) throw new Error("포인트 없이 합계를 읽은 결제 카드가 없다");
     await this.shop.control("POST", "/before-approve");
     this.sent = true;
     const { ok, status } = await this.owner("POST", `${card}/commit-choice`, {
@@ -324,7 +400,7 @@ export class Person {
       // 서버는 옵션의 차례까지 비교한다
       optionIds: choice.optionIds,
       quantity: choice.quantity,
-      pointsKrw: 0,
+      pointsKrw: this.points,
       cardId,
       intent: "BUY",
     });

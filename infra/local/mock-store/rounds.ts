@@ -127,7 +127,7 @@ export async function playRound(
     return { verdict: "무효", reasons: [reason(error)] };
   }
 
-  const person = new Person(owner, shop, wanted, situation.person);
+  const person = new Person(owner, shop, wanted, situation);
   const problems: string[] = [];
   let stopped: string | undefined;
   let wrongCard: string | undefined;

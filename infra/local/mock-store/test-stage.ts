@@ -20,6 +20,8 @@ export const FAST = {
   ...{ expiredMs: 1, againMs: 1 },
 };
 const CARD = "card-1";
+/** 대역의 카드가 읽는 주문 합계다. */
+const TOTAL = 28_800;
 
 type Choice = NonNullable<Offer["lastChoice"]>;
 
@@ -68,12 +70,17 @@ export async function stage(t: TestContext, id: string) {
   let handed = 0;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   let early = 0;
+  /** 로그인 카드의 단계다. 값을 넣으면 서버가 확인하는 중을 한 번 거쳐 끝난다. */
+  let loginStep = "CREDENTIALS";
+  /** 포인트와 카드를 실은 조건 읽기와 마지막 선택이다. */
+  const chosen: { pointsKrw: number; cardId?: string }[] = [];
   /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
   const sent: string[] = [];
   const wait = () => (returned = Promise.withResolvers<string>()).promise;
   const person = {
-    hand(need = "PAYMENT_AUTH") {
+    hand(need = "PAYMENT_AUTH", step = "CREDENTIALS") {
       const promise = wait();
+      loginStep = step;
       screen = { handoffId: `screen-${(handed += 1)}`, need };
       return promise;
     },
@@ -146,6 +153,12 @@ export async function stage(t: TestContext, id: string) {
     if (route.endsWith("/messages/page")) return ok({ messages });
     if (route.endsWith("/product-offers")) return ok(offer ? [offer] : []);
     if (route.endsWith("/handoffs")) return ok(screen ? [screen] : []);
+    if (method === "GET" && route.endsWith("/login")) {
+      const step = loginStep;
+      if (step === "WORKING") loginStep = "DONE";
+      const fields = step === "CREDENTIALS" ? ["username", "password"] : [];
+      return ok({ step, site: "example.com", fields });
+    }
     const held = waiting || paused || Boolean(screen) || Boolean(work);
     if (route.endsWith("/running")) return ok({ running: running && !held });
     if (route.endsWith("/tasks")) {
@@ -176,17 +189,39 @@ export async function stage(t: TestContext, id: string) {
       else assert.deepEqual(request, { plannedAt: "계획한 때" });
       work = undefined;
       returned.resolve(name);
+    } else if (name === "login") {
+      assert.deepEqual(request, {
+        site: "example.com",
+        username: "fake-username",
+        password: "fake-password",
+      });
+      engine().receiveSecret("login");
+      engine().logIn("screen");
+      loginStep = "WORKING";
     } else if (name === "preview") {
       const { quantity } = situationOf(id).order;
+      const { pointsKrw, cardId } = request as (typeof chosen)[number];
+      chosen.push({ pointsKrw, ...(cardId && { cardId }) });
+      // 제품처럼 첫 읽기는 0원 조합만 있고, 포인트를 실어 부탁하면 그 조합을 더한다
+      const whole = pointsKrw === TOTAL;
+      const row = { pointsKrw, orderTotalKrw: TOTAL };
       show({
         ...{ canPreview: true, canCommit: true, revision: 2, quantity },
         ...{ candidateId: "c1", optionIds: body.optionIds },
+        orderTotalKrw: TOTAL,
         conditions: {
           cards: [{ id: "k1" }],
-          combinations: [{ pointsKrw: 0, orderTotalKrw: 28_800 }],
+          combinations: [
+            { pointsKrw: 0, orderTotalKrw: TOTAL },
+            ...(pointsKrw > 0 ? [whole ? row : { ...row, cardId: "k1" }] : []),
+          ],
         },
       });
     } else if (name === "commit-choice") {
+      const { pointsKrw, cardId } = request as (typeof chosen)[number];
+      // 제품은 포인트로 모두 내면 카드를, 아니면 읽은 카드를 요구한다
+      assert.equal(cardId, pointsKrw === TOTAL ? undefined : "k1");
+      chosen.push({ pointsKrw, ...(cardId && { cardId }) });
       offer!.status = "CHOSEN";
       offer!.lastChoice!.canCommit = false;
       answered.resolve("승인");
@@ -230,14 +265,13 @@ export async function stage(t: TestContext, id: string) {
   };
   return {
     ...{ owner, shop, alive, sending, say },
-    ...{ calls, card, hands, engine, show, person, sent },
+    ...{ calls, card, hands, engine, show, person, sent, chosen },
     /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
     slow: (times: number) => (early = times),
     turnOff: () => (gone = true),
     async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
       const send = sending(assistant);
-      const { person: answers } = situationOf(id);
-      const acting = new Person(owner, shop, WANTED, answers);
+      const acting = new Person(owner, shop, WANTED, situationOf(id));
       const desk = { owner, room: "방", alive, send, ...over };
       const stopped = await ask(desk, acting, "사 줘", FAST);
       return {
