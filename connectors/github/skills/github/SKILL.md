@@ -65,7 +65,8 @@ description: GitHub 저장소의 이슈와 PR 을 찾고 읽고, 첨부를 바�
 
 프로필은 연결한 계정과 이름이 같은 저장소의 README 다. 도구가 저장소를 정하므로 사용자에게 주소를 묻지 않는다.
 
-1. `get_github_profile` 로 지금 `readme` 와 `branch`, `head` 를 읽는다. `readme` 가 null 이면 README 가 아직 없는 것이다
+1. `get_github_profile` 로 지금 `readme` 와 `branch`, `head` 를 읽는다. `readme` 가 null 이면 맨 위 폴더에 `README.md` 가 없는 것이다. 새로 만들기 전에 `get_github_file` 로 `readme.md` 가 있는지 보고, 있으면 만들지 않고 그 사실을 알린다
+   - 결과가 길어 미리보기와 저장된 파일로 왔으면 그 파일을 끝까지 읽는다. README 전체를 읽지 못했으면 고치지 않고 알린다
 2. 사용자가 시킨 곳만 고친 README 전체를 만들고, 바꿀 줄의 전과 뒤를 대화에 보인다
 3. 따로 확인받지 않고 같은 차례에 `update_github_profile` 을 한 번 부른다. `readme` 에는 README 전체를, `expectedBranch` 와 `expectedHead` 에는 1번의 값을 그대로 준다. `chart` 는 사용자가 준 SVG 가 있을 때만 준다
 4. 결과를 확인해 전한다. `verified` 가 참이면 올라간 README 가 보낸 글과 같다. 바뀐 것과 프로필 링크(`url`)를 답한다. 거짓이면 올라갔지만 다시 읽어 확인하지 못한 것이니 `get_github_profile` 로 읽어 비교한다. `changed` 가 거짓이면 이미 같은 내용이라 바꾸지 않은 것이다
@@ -110,10 +111,11 @@ README 를 읽지 않고 새로 써서 덮지 않는다. 사용자가 말하지 
 | `GITHUB_UNAUTHORIZED` | "외부 서비스 연결" 에서 GitHub 을 다시 연결해 달라고 한다 |
 | `GITHUB_REPO_NOT_ACCESSIBLE` | 그 저장소에 GitHub 앱이 설치되지 않았거나 저장소 이름이 틀렸다고 말한다. 오류에 `repo` 가 있으면 그 저장소다. 이름을 확인하고, 맞다면 "외부 서비스 연결" 의 "GitHub 에서 저장소 바꾸기" 로 그 저장소에 앱을 설치해 달라고 한다. `list_github_repositories` 로 지금 쓸 수 있는 저장소를 알려 준다 (token 연결: token 이 그 저장소를 고르고 있는지 확인해 달라고 한다) |
 | `GITHUB_PERMISSION_MISSING` | GitHub 앱의 Issues 와 Pull requests 권한을 켜고 권한 변경 요청을 받아들였는지, 사용자가 그 저장소에 쓸 수 있는지 확인해 달라고 한다 (token 연결: token 의 저장소 선택과 Issues, Pull requests 권한을 확인해 달라고 한다) |
-| `GITHUB_CONTENTS_PERMISSION_MISSING` | GitHub 앱에 파일을 다룰 Contents 권한이 없다고 말한다. GitHub 앱의 Contents 권한을 Read and write 로 켜고, 앱을 설치한 계정이 권한 변경 요청을 받아들여 달라고 한다. 바뀐 것은 없다 (token 연결: token 의 Contents 권한을 Read and write 로 바꿔 달라고 한다) |
+| `GITHUB_CONTENTS_PERMISSION_MISSING` | GitHub 앱에 파일을 다룰 Contents 권한이 없다고 말한다. GitHub 앱의 Contents 권한을 Read and write 로 켜고, 앱을 설치한 계정이 권한 변경 요청을 받아들여 달라고 한다. 바뀐 것은 없다 (token 연결: token 이 오류의 `repo` 저장소를 고르고 있는지와 token 의 Contents 가 Read and write 인지 확인해 달라고 한다) |
 | `GITHUB_NOT_FOUND` | 그 번호의 이슈나 PR 이 없다고 말하고 번호를 확인한다. 파일이면 경로와 `ref` 를 확인한다. 프로필이면 프로필 저장소에 커밋이 하나도 없는 것이니 GitHub 에서 README 를 먼저 만들어 달라고 한다 |
 | `GITHUB_PULL_REQUEST_CHANGED` | 읽은 뒤 PR 에 새 커밋이 올라와 리뷰를 올리지 않았다. 바뀐 내용을 다시 읽고 새 `head_sha` 로 올린다 |
 | `GITHUB_PROFILE_CHANGED` | 읽은 뒤 프로필 저장소가 바뀌어 고치지 않았다. `get_github_profile` 로 다시 읽고, 새 README 에 바꿀 줄을 다시 맞춰 새 `branch` 와 `head` 로 한 번 더 부른다. 또 같은 오류면 멈추고 알린다 |
+| `GITHUB_BRANCH_PROTECTED` | 프로필 저장소의 기본 branch 규칙이 커밋을 막아 고치지 못했다. 다시 부르지 않고, GitHub 에서 오류의 `repo` 저장소의 branch 규칙을 확인해 달라고 한다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨이라 아무것도 바꾸지 않았다고 말한다. `list_github_labels` 의 라벨을 알려 주고, 고르거나 새로 만들지 묻는다 |
 | `GITHUB_INVALID_INPUT` | 인자를 확인해 고친다. 저장소는 `소유자/이름` 꼴이고 제목은 256자까지다. 리뷰라면 줄 댓글이 diff 밖을 가리키지 않는지 본다. 이슈 고치기라면 PR 번호이거나 고친 본문이 65,536자를 넘는다. 프로필이라면 README 나 차트가 비었거나 65,536바이트를 넘는다 |
 | `GITHUB_RATE_LIMITED` | GitHub 호출 한도에 걸렸다. 잠시 뒤 다시 한다고 답한다 |

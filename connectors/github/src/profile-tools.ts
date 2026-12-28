@@ -163,22 +163,29 @@ function chartArg(value: string | undefined) {
 /**
  * branch 를 시도한 커밋으로 한 번만 옮긴다. 강제로 옮기지 않는다. 응답을 잃으면 다시 보내지 않고 branch 를 읽어, 그 커밋이면 올라간 것으로 본다.
  * 읽지 못하거나 다른 커밋이면 그 위에 다른 커밋이 올라왔을 수도 있어 결과를 모른다고 끝낸다.
+ * 거절당했는데 branch 가 그대로면 다른 커밋이 아니라 branch 규칙이 막은 것이라, 다시 읽고 고치라고 하지 않는다.
  */
 async function moveBranch(call: GithubCall, profile: Profile, commit: string) {
-  const { repo, refPath } = profile;
+  const { repo, refPath, head } = profile;
+  const current = () => headOf(call, repo, refPath).catch(() => undefined);
   try {
     await contents(call, "PATCH", repo, `/git/refs/${refPath}`, {
       body: { sha: commit, force: false },
       conflictCode: "GITHUB_PROFILE_CHANGED",
     });
   } catch (error) {
-    if (!(error instanceof GithubError) || !error.outcomeUnknown) throw error;
-    const current = await headOf(call, repo, refPath).catch(() => undefined);
-    if (current !== commit)
+    if (!(error instanceof GithubError)) throw error;
+    if (error.code === "GITHUB_PROFILE_CHANGED" && (await current()) === head)
+      throw new GithubError("GITHUB_BRANCH_PROTECTED", error.diagnostic, {
+        detail: { repo },
+      });
+    if (!error.outcomeUnknown) throw error;
+    const found = await current();
+    if (found !== commit)
       throw new GithubError("GITHUB_WRITE_UNKNOWN", {
         ...error.diagnostic,
         stage: "profile_recheck",
-        reason: current ? "other_commit" : "unreadable",
+        reason: found ? "other_commit" : "unreadable",
       });
   }
 }

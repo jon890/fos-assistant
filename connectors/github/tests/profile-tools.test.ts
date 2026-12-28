@@ -136,8 +136,8 @@ describe("프로필 읽기", () => {
     );
   });
 
-  test("큰 README 도 자르지 않고 모두 돌려준다", async () => {
-    const long = "가".repeat(60_000);
+  test("큰 README 도 자르지 않고 앞의 BOM 까지 모두 돌려준다", async () => {
+    const long = `\ufeff${"가".repeat(60_000)}`;
     await run(
       tokenServer,
       (fake) => {
@@ -385,8 +385,11 @@ describe("프로필 고치기", () => {
       await run(
         tokenServer,
         (fake) => {
-          profile(fake);
-          fake.on("PATCH", MOVE, {}, status);
+          const state = profile(fake);
+          fake.handle("PATCH", MOVE, () => {
+            state.head = OTHER;
+            return json({}, status);
+          });
         },
         async (client, fake) => {
           await expectFailure(
@@ -402,6 +405,47 @@ describe("프로필 고치기", () => {
       );
     },
   );
+
+  test("branch 이동이 거절됐는데 head 가 그대로면 다시 읽으라고 하지 않고 GITHUB_BRANCH_PROTECTED 다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        profile(fake);
+        fake.on("PATCH", MOVE, {}, 422);
+      },
+      async (client, fake) => {
+        const { result, body } = await tool(
+          client,
+          "update_github_profile",
+          update,
+        );
+        expect(result.isError).toBe(true);
+        expect(body).toEqual({
+          error: { code: "GITHUB_BRANCH_PROTECTED", repo: PROFILE },
+        });
+        expect(fake.seen("PATCH", MOVE)).toHaveLength(1);
+      },
+    );
+  });
+
+  test("GitHub 이 준 SHA 의 모양이 다르면 그 값으로 쓰지 않는다", async () => {
+    await run(
+      tokenServer,
+      (fake) => {
+        profile(fake);
+        fake.on("POST", `${BASE}/git/commits`, { sha: "main" }, 201);
+      },
+      async (client, fake) => {
+        await expectFailure(
+          client,
+          "GITHUB_UNAVAILABLE",
+          "update_github_profile",
+          update,
+        );
+        expect(fake.seen("PATCH")).toHaveLength(0);
+      },
+    );
+  });
 
   test("지금과 같은 내용이면 커밋을 만들지 않고 changed 가 거짓이다", async () => {
     await run(
@@ -642,6 +686,7 @@ describe("글 파일 읽기", () => {
 
   test.each<[string, unknown, string]>([
     ["글이 아닌 파일", file(new Uint8Array([137, 80, 78, 71, 0])), "binary"],
+    ["NUL 이 든 파일", file("text\0"), "binary"],
     ["UTF-8 이 아닌 파일", file(new Uint8Array([0xc3, 0x28])), "binary"],
     ["폴더", [{ type: "file", name: "a.md" }], "directory"],
     [
