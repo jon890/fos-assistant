@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
+import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -319,13 +320,13 @@ public class ProductOffers {
         var own = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
         boolean approving = decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE;
-        Long executionId = null;
+        CheckoutDraft approvalDraft = null;
         if (approving) {
             // 평가 전용 사용자는 브라우저의 주인과 관계없이 결제를 승인할 수 없다
             spendGuard.requireHuman(user.id());
-            executionId = drafts.read(own)
+            approvalDraft = drafts.read(own)
                 .filter(draft -> origins.allowsOffer(user.id(), own.originExecutionId(), own.conversationId(), draft.executionId()))
-                .orElseThrow(CheckoutDrafts::unavailable).executionId();
+                .orElseThrow(CheckoutDrafts::unavailable);
         }
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
@@ -338,9 +339,14 @@ public class ProductOffers {
             }
             throw CheckoutDrafts.unavailable();
         }
+        // 같은 개정의 완료된 결정은 화면을 다시 쓰지 않고 지금 결과만 돌려준다
+        if (approving && approvalDraft.ended() && decision.revision() == approvalDraft.revision() && approvalDraft.sheet() != null) {
+            requireLiveSubtask(own);
+            return viewOf(user, offerId);
+        }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
         if (approving) {
-            if (browsers.held(user.id(), executionId)) {
+            if (browsers.held(user.id(), approvalDraft.executionId())) {
                 throw CheckoutDrafts.unavailable();
             }
             // 결제 승인과 실행은 원래 자리의 차례를 받은 뒤에만 진행한다

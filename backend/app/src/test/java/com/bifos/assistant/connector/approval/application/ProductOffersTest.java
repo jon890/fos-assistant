@@ -577,7 +577,7 @@ class ProductOffersTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("최종 승인 전에는 실행 줄이 없고 claim HTTP는 승인과 증거가 일치할 때만 한 번 허용한다")
+    @DisplayName("결제 실행 권한은 한 번만 받고 사람이 인증 화면을 쥔 상태에서 승인을 다시 보내면 같은 시도를 반환한다")
     void finalPurchaseApprovesOneAttempt() throws Exception {
         var ready = prepareFinalPurchase();
         var card = ready.purchaseApproval();
@@ -610,6 +610,9 @@ class ProductOffersTest extends ProductOfferTestBase {
         }
         assertThat(replies).extracting(HttpResponse::statusCode).containsExactly(409, 409, 200, 409);
         assertThat(JSON.readTree(replies.get(2).body()).path("allowed").asBoolean()).isTrue();
+        startStoredBrowser();
+        var origin = owners.resolve(profile, session, session);
+        assertThat(browserOwners.human(BrowserTurnKeys.browser(origin))).isTrue();
         assertThat(offers.decidePurchase(user, ready.offerId(), approve(card)).actionId()).isEqualTo(action.publicId());
         verify(hermes).executeApproved(anyString(), anyString(), anyString(), any());
         assertThat(action.status()).isEqualTo(ActionStatus.WAITING);
@@ -980,12 +983,7 @@ class ProductOffersTest extends ProductOfferTestBase {
     @DisplayName("사람이 브라우저를 쥔 채 평가 전용 사용자가 보낸 최종 결제 승인도 EVALUATION_SPEND_FORBIDDEN 이고, 그만두기는 그대로 받는다")
     void evaluationUserApprovalIsRefusedWhileHumanHoldsBrowser() throws Exception {
         var ready = prepareFinalPurchase();
-        tx().executeWithoutResult(status -> {
-            var browser = UserBrowser.create(user.id(), "eval-spend-" + user.id(), now);
-            browser.beginStart(now);
-            browser.markRunning(new BrowserRef("eval-spend-container"), now);
-            browsers.saveAndFlush(browser);
-        });
+        startStoredBrowser();
         long origin = owners.resolve(profile, session, session).treeRootId();
         tx().executeWithoutResult(status -> jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool,"
             + " risk, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
@@ -1005,6 +1003,16 @@ class ProductOffersTest extends ProductOfferTestBase {
         background.awaitIdle(Duration.ofSeconds(10));
         assertThat(actions.findByPublicId(stopped.actionId()).orElseThrow().status()).isNotEqualTo(ActionStatus.EXECUTING);
         verify(hermes, never()).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    private void startStoredBrowser() {
+        tx().executeWithoutResult(status -> {
+            var browser = UserBrowser.create(user.id(), "purchase-" + user.id(), now);
+            browser.beginStart(now);
+            browser.markRunning(new BrowserRef("purchase-test"), now);
+            browsers.saveAndFlush(browser);
+        });
     }
 
 
