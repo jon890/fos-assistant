@@ -41,7 +41,9 @@ import org.mockito.ArgumentCaptor;
 class LoginEntranceTest {
 
     private static final Long OWNER = 7L;
-    private static final String PRESS = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+    private static final String PRESS = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
+    /** 원래 사이트의 화면인지 알 수 없다고 답하며 같은 단추를 고른 판단이다. */
+    private static final String PRESS_ELSEWHERE = PRESS.replace("\"service\": \"site\"", "\"service\": null");
     private static final String FIELDS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 1}";
     private static final LoginScreenDigest AD = page("https://m.example.com/", 1, new LoginScreenDigest.Element(2, "button", "", "", "닫기"));
     /** 안내 창을 닫아 같은 문서의 번호가 당겨진 첫 화면이다. */
@@ -188,10 +190,10 @@ class LoginEntranceTest {
 
 
     @Test
-    @DisplayName("입구를 눌러 다른 등록 도메인의 화면으로 갔으면, 그 화면에 이어 가기 단추가 있어도 더 누르지 않고 로그인 탭을 닫는다")
+    @DisplayName("입구를 눌러 나온 화면을 판단이 카드의 사이트로 보지 않으면, 그 화면에 이어 가기 단추가 있어도 더 누르지 않고 로그인 탭을 닫는다")
     void doesNotPressOutsideSite() {
         screens.addAll(List.of(HOME, page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "계속"))));
-        answers.addAll(List.of(PRESS, PRESS, PRESS));
+        answers.addAll(List.of(PRESS, PRESS_ELSEWHERE, PRESS_ELSEWHERE));
 
         assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
 
@@ -201,7 +203,7 @@ class LoginEntranceTest {
 
 
     @Test
-    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, 약관 동의가 든 단추는 누르지 않는다")
+    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, 판단이 동의하는 단추라고 답하면 누르지 않고 카드로 넘긴다")
     void closesAdButNotConsent() {
         screens.addAll(List.of(page("https://m.example.com/", 1, new LoginScreenDigest.Element(2, "button", "", "", "광고 닫기")), HOME, LOGIN));
         answers.addAll(List.of(PRESS, PRESS, FIELDS));
@@ -210,14 +212,14 @@ class LoginEntranceTest {
 
         screens.clear();
         screens.add(page("https://m.example.com/", 7, new LoginScreenDigest.Element(2, "button", "", "", "약관 동의하고 닫기")));
-        answers.add(PRESS);
-        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+        answers.add(PRESS.replace("\"continue\"", "\"consent\""));
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.FAILED);
         verify(elements, times(2)).attempt(any(), any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("저장한 로그인이 광고를 닫은 뒤 다른 등록 도메인의 화면으로 갔으면, 그 화면의 입구는 누르지 않는다")
+    @DisplayName("저장한 로그인이 광고를 닫은 뒤 나온 화면을 판단이 카드의 사이트로 보지 않으면, 그 화면의 입구는 누르지 않는다")
     void savedLoginDoesNotPressOutsideSite() {
         LoginEntry entry = new LoginEntry(browser(OWNER), clock.instant());
         entry.site = "example.com";
@@ -225,7 +227,7 @@ class LoginEntranceTest {
         entry.savedSiteLogin = true;
         entry.loginRequested = true;
         entry.tab = tab;
-        answers.addAll(List.of(PRESS, PRESS));
+        answers.addAll(List.of(PRESS, PRESS_ELSEWHERE));
         screens.add(HOME);
         assertThat(judging.autoPress(entry, tab, judging.now(entry, HOME).orElseThrow())).isEqualTo(AutoPressResult.PRESSED);
         LoginScreenDigest outside = page("https://login.other.net/", 2, new LoginScreenDigest.Element(2, "button", "", "", "로그인"));

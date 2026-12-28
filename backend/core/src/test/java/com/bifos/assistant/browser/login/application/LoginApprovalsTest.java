@@ -497,7 +497,7 @@ class LoginApprovalsTest {
         doReturn(PressOutcome.UNKNOWN).when(elements).attempt(any(), any(), any(), any());
         when(driver.settle(eq(browser(OWNER)), eq(tab), any())).thenReturn(new Judged(LoginStep.CODE, form("https://nid.naver.com/2fa", 8, "code"), submitted()));
         screenShows(codeDigest(8), "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3], "
-            + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+            + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}");
 
         CardFollows.unfold(logins, OWNER, key, approvals.action(browser(OWNER), key, STUCK, card.codeRequests().getFirst().id()));
         now = now.plusSeconds(1);

@@ -95,6 +95,22 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("입력 칸이 새로 생겼는지는 칸의 수와 이름으로만 보고, 이름에 든 낱말과 바뀌는 안내 글은 보지 않는다")
+    void newInputIgnoresWords() {
+        Element plain = new Element(3, "input", "text", "", "메모", "", "memo", "", 0, "", false);
+        Element search = new Element(4, "input", "text", "", "추천 검색어");
+        Element rotated = new Element(4, "input", "text", "", "다른 추천");
+
+        assertThat(digest(1, "", USERNAME, plain).hasNewInput(digest(1, "", USERNAME))).isTrue();
+        assertThat(digest(1, "", USERNAME, rotated).hasNewInput(digest(1, "", USERNAME, search))).isFalse();
+        assertThat(digest(1, "", USERNAME).hasNewInput(digest(1, "", USERNAME, PASSWORD))).isFalse();
+        assertThat(digest(1, "", rotated).formPrint()).isEqualTo(digest(1, "", search).formPrint());
+        assertThat(digest(1, "", rotated).keepsInputs(digest(1, "", search), List.of(4))).as("고른 칸은 라벨까지 본다").isFalse();
+        assertThat(digest(1, "", rotated).keepsInputs(digest(1, "", search), List.of())).isTrue();
+    }
+
+
+    @Test
     @DisplayName("서명이 같은 요소는 다른 번호의 새 문서에서도 하나로 찾는다")
     void signatureFindsTheSameElement() {
         LoginScreenDigest stuck = digest(1, "", USERNAME, PASSWORD);

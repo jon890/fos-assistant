@@ -103,14 +103,14 @@ public class LoginEntrance {
 
 
     /**
-     * 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 카드의 사이트를 벗어난 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다.
+     * 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 판단이 카드의 사이트라고 답하지 않은 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다.
      *
      * @param enough 입구가 남아 있어도 더 누르지 않고 멈출 화면인가
      */
     private static Optional<JudgeSlot.Result> walk(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver,
         Supplier<Optional<JudgeSlot.Result>> judge, Predicate<JudgeSlot.Result> enough) {
         Optional<JudgeSlot.Result> shown = judge.get();
-        for (int i = 0; i < MAX_PRESSES && more(shown) && shown.filter(enough).isEmpty() && LoginSites.belongs(shown.get().digest().host(), entry.site); i++) {
+        for (int i = 0; i < MAX_PRESSES && more(shown) && shown.filter(enough).isEmpty(); i++) {
             if (!moving(shown) && judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
                 return shown;
             }

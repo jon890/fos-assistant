@@ -226,7 +226,7 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("동의 낱말이나 경계로 누르지 못한 원래 사이트의 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
+    @DisplayName("경계로 누르지 못한 원래 사이트의 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskGoesToEnd() {
         String answer = "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2, \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
         BrowserLoginDriver refused = mock(BrowserLoginDriver.class);
@@ -330,7 +330,7 @@ class LoginJudgingTest {
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
         doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginJudging judging = judging(elements,
-            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}");
+            "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}");
         LoginEntry entry = entry(true);
 
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
@@ -363,7 +363,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("인증번호 요청은 누른 뒤 새 문서가 열려도 다시 제출하기 전에는 스스로 누르지 않고, 제출하기 전에도 누르지 않는다")
     void codeRequestIsPressedOncePerSubmit() {
-        String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
         LoginScreens elements = JudgeDoubles.screens();
         doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
         LoginJudging judging = judging(elements, answer);
@@ -386,7 +386,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("비서의 다시 로그인 중 사람이 카드의 화면을 열었거나, 사람이 원격 화면을 쥐었거나, 쓸 수 없는 단추이거나, 다른 호스트로 가는 링크면 판단이 골라도 누르지 않는다")
     void autoPressBoundaries() {
-        String answer = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        String answer = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
         LoginEntry screen = entry(true);
         screen.screenHeld = true;
         LoginEntry opened = entry(true);
@@ -410,43 +410,40 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("판단이 동의 화면을 인증번호나 사람 할 일로 잘못 보고 허용 단추를 이어 가기로 골라도 동의 낱말이 든 단추는 누르지 않는다")
-    void misjudgedConsentIsNotPressed() {
-        LoginScreenDigest.Element field = new LoginScreenDigest.Element(1, "input", "text", "", "인증번호");
-        LoginScreenDigest labeled = new LoginScreenDigest("https://login.example.com/consent", "확인", 5, List.of(),
-            List.of(field, new LoginScreenDigest.Element(2, "button", "", "", "동의하고 계속")), List.of());
-        LoginScreenDigest inside = new LoginScreenDigest("https://login.example.com/consent", "확인", 5,
-            List.of(new LoginScreenDigest.Text(0, "이용약관에 동의합니다", 2)), List.of(field, new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
-        for (LoginScreenDigest digest : List.of(labeled, inside)) {
-            for (String stage : List.of("\"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]", "\"stage\": \"human\"")) {
-                LoginScreens elements = JudgeDoubles.screens();
-                when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
-
-                judging(elements, "{\"login\": true, " + stage + ", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
-                    .card(entry(true), "T1", form(), true);
-
-                verify(elements, never()).attempt(any(), any(), any(), any());
-            }
+    @DisplayName("판단이 동의 화면이나 동의하는 단추라고 답하면 단추의 글이 \"계속\" 이어도 누르지 않는다")
+    void judgedConsentIsNotPressed() {
+        for (String answer : List.of("\"stage\": \"consent\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}]",
+            "\"stage\": \"human\", \"consent\": {\"items\": [0], \"allow\": 2}, \"buttons\": [{\"n\": 2, \"use\": \"continue\"}]",
+            "\"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"consent\"}]")) {
+            assertThat(presses("https://login.example.com/welcome", "계속", answer + ", \"service\": \"site\"")).as(answer).isZero();
         }
     }
 
 
     @Test
-    @DisplayName("동의 화면을 계정 고르기로 잘못 보면 전에 고른 계정이 든 단추라도 동의 낱말이 있으면 누르지 않고, 같은 화면에 동의 낱말이 없으면 누른다")
+    @DisplayName("비밀번호 변경을 권하는 화면에서 판단이 이어 가기로 고른 \"개인정보 보호를 위해 다음에 변경\" 은 글에 든 낱말과 상관없이 누른다")
+    void postponesPasswordChange() {
+        assertThat(presses("https://login.example.com/change", "개인정보 보호를 위해 다음에 변경",
+            "\"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\"")).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("전에 고른 계정이 든 단추는 누르고, 판단이 그 화면에서 동의 안내를 함께 고르면 누르지 않는다")
     void rememberedAccountWithConsentIsNotPressed() {
-        for (String line : List.of("이용약관에 동의합니다", "최근 사용한 계정")) {
+        for (String consent : List.of("null", "{\"items\": [1], \"allow\": 2}")) {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
-                List.of(new LoginScreenDigest.Text(0, "김철수", 2), new LoginScreenDigest.Text(1, line, 2)),
+                List.of(new LoginScreenDigest.Text(0, "김철수", 2), new LoginScreenDigest.Text(1, "이용약관에 동의합니다", 2)),
                 List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of())));
             doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
             List<String> inputs = new ArrayList<>();
 
-            rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
-                + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
+            rememberingJudging(elements, inputs, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"consent\": " + consent
+                + ", \"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
 
             assertThat(inputs).singleElement().satisfies(input -> assertThat(input).as("전에 고른 계정과 맞는 단추다").contains("\"rememberedAccount\":2"));
-            verify(elements, times(line.contains("동의") ? 0 : 1)).attempt(any(), any(), any(), any());
+            verify(elements, times(consent.equals("null") ? 1 : 0)).attempt(any(), any(), any(), any());
         }
     }
 
@@ -543,30 +540,27 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("제공자 화면의 \"계속\" 은 판단이 골라도 누르지 않고 카드로 묻는다. 판단이 원래 사이트 화면이라고 잘못 답해도 도메인이 다르면 같고, 원래 사이트의 \"계속\" 은 누른다")
-    void providerContinueIsAsked() {
+    @DisplayName("\"계속\" 은 판단이 원래 사이트의 화면이라고 답할 때만 누르고, 제공자의 화면이거나 어느 서비스인지 모른다고 답하면 카드로 묻는다. 화면의 도메인은 다시 보지 않는다")
+    void continueFollowsJudgedService() {
         String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2, \"service\": ";
-        LoginScreenDigest provider = new LoginScreenDigest("https://accounts.idp-example.com/share", "확인", 5,
-            List.of(new LoginScreenDigest.Text(0, "이름과 이메일을 shop-example.com 과 공유합니다")), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
-        LoginScreenDigest site = new LoginScreenDigest("https://www.shop-example.com/welcome", "확인", 5, List.of(),
-            List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
-        for (String service : List.of("\"provider\"", "\"site\"", "null")) {
-            LoginScreens elements = JudgeDoubles.screens();
-            when(elements.digest(browser(7L), "ACC1")).thenReturn(Optional.of(provider));
-            LoginEntry entry = providerEntry();
+        for (String url : List.of("https://www.shop-example.com/welcome", "https://accounts.idp-example.com/welcome")) {
+            String tab = url.contains("idp") ? "ACC1" : "T1";
+            LoginScreenDigest screen = new LoginScreenDigest(url, "확인", 5, List.of(), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")),
+                List.of());
+            for (String service : List.of("\"provider\"", "\"site\"", "null")) {
+                LoginScreens elements = JudgeDoubles.screens();
+                when(elements.digest(browser(7L), tab)).thenReturn(Optional.of(screen));
+                doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
+                LoginEntry entry = providerEntry();
+                if (tab.equals("T1")) {
+                    entry.provider.returned = entry.tab;
+                }
 
-            judging(elements, human + service + "}").card(entry, "ACC1", form(), true);
+                judging(elements, human + service + "}").card(entry, tab, form(), true);
 
-            verify(elements, never()).attempt(any(), any(), any(), any());
+                verify(elements, times(service.contains("site") ? 1 : 0)).attempt(any(), any(), any(), any());
+            }
         }
-
-        LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(site));
-        doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
-        LoginEntry returned = providerEntry();
-        returned.provider.returned = returned.tab;
-        judging(elements, human + "\"site\"}").card(returned, "T1", form(), true);
-        verify(elements).attempt(eq(browser(7L)), any(), any(), argThat(element -> element.n() == 2));
     }
 
 
@@ -593,7 +587,7 @@ class LoginJudgingTest {
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             doReturn(PressOutcome.PRESSED).when(elements).attempt(any(), any(), any(), any());
             judging(elements, "{\"login\":true,\"stage\":\"code\",\"code\":1,\"codeRequests\":[2],"
-                + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"auto\":2}").card(entry, "T1", form(), true);
+                + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"service\": \"site\", \"auto\":2}").card(entry, "T1", form(), true);
             verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).attempt(any(), any(), any(), any());
         }
     }
@@ -602,7 +596,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("인증번호 화면의 이어 가기 단추는 판단이 요청으로 적지 않았어도 요청으로 보아, 같은 문서에 글자 칸이 없거나 다른 사이트 화면이면 누르지 않는다")
     void codeAutoNeedsFieldAndSameSite() {
-        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
         for (LoginScreenDigest digest : List.of(codeScreen(false), codeScreen(true, "https://verify.other.net/code", 5))) {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(digest));
@@ -654,7 +648,7 @@ class LoginJudgingTest {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(codeScreen(true)));
             String answer = "{\"login\": true, " + stage + ", \"consent\": {\"items\": [0], \"allow\": 3}, "
-                + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}, {\"n\": 3, \"use\": \"continue\"}], \"auto\": 2}";
+                + "\"buttons\": [{\"n\": 2, \"use\": \"continue\"}, {\"n\": 3, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
 
             assertThat(judging(elements, answer).card(entry(true), "T1", form(), true).step()).isIn(LoginStep.CONSENT, LoginStep.ACCOUNT);
 
@@ -1654,13 +1648,13 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("로그인 입구 링크는 같은 등록 도메인의 다른 호스트로 가도 누르고, 다른 등록 도메인이거나 동의 낱말이 있으면 누르지 않는다")
-    void pressesEntranceWithinSite() {
-        String entrance = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+    @DisplayName("판단이 고른 로그인 입구 링크는 다른 등록 도메인으로 가도 누르고, 쓸 수 없는 링크면 누르지 않는다")
+    void pressesJudgedEntranceLink() {
+        String entrance = "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": \"site\", \"auto\": 2}";
         Map<LoginScreenDigest.Element, Integer> presses = Map.of(
             new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "member.example.com", false, 0), 1,
-            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "login.other.net", false, 0), 0,
-            new LoginScreenDigest.Element(2, "button", "", "", "약관에 동의하고 로그인", "", "", "", -1, "", false, 0), 0);
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "login.other.net", false, 0), 1,
+            new LoginScreenDigest.Element(2, "a", "", "", "로그인", "", "", "", -1, "member.example.com", true, 0), 0);
         presses.forEach((element, times) -> {
             LoginScreens elements = JudgeDoubles.screens();
             when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest("https://login.example.com/", "첫 화면", 5, List.of(),
@@ -1677,27 +1671,31 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("로그인 입구를 가린 창의 '광고 닫기' 는 누르고, '혜택 소식 받기' 와 '쿠폰 받기' 처럼 받겠다는 단추는 판단이 골라도 누르지 않는다")
-    void pressesOnlyClosingNotice() {
-        assertThat(entrancePresses("https://login.example.com/", "광고 닫기")).isEqualTo(1);
-        assertThat(entrancePresses("https://login.example.com/", "혜택 소식 받기")).isZero();
-        assertThat(entrancePresses("https://login.example.com/", "쿠폰 받기")).isZero();
+    @DisplayName("로그인 입구를 가린 창의 단추는 판단이 이어 가기로 답하면 누르고 동의로 답하면 누르지 않는다")
+    void pressesNoticeByJudgedUse() {
+        String notice = "\"stage\": \"credentials\", \"service\": \"site\", \"buttons\": [{\"n\": 2, \"use\": ";
+
+        assertThat(presses("https://login.example.com/", "광고 닫기", notice + "\"continue\"}]")).isEqualTo(1);
+        assertThat(presses("https://login.example.com/", "혜택 소식 받기", notice + "\"consent\"}]")).isZero();
     }
 
 
     @Test
-    @DisplayName("카드가 읽은 화면이 카드의 사이트와 다른 등록 도메인이면, 판단이 로그인 입구를 골라도 누르지 않는다")
-    void doesNotPressEntranceOutsideSite() {
-        assertThat(entrancePresses("https://login.example.com/", "로그인")).isEqualTo(1);
-        assertThat(entrancePresses("https://login.other.net/", "로그인")).isZero();
+    @DisplayName("로그인 입구는 판단이 카드의 사이트 화면이라고 답할 때만 누르고 화면의 도메인은 다시 보지 않는다")
+    void pressesEntranceByJudgedService() {
+        String entrance = "\"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"service\": ";
+
+        assertThat(presses("https://login.other.net/", "로그인", entrance + "\"site\"")).isEqualTo(1);
+        assertThat(presses("https://login.other.net/", "로그인", entrance + "null")).isZero();
+        assertThat(presses("https://login.example.com/", "로그인", entrance + "\"provider\"")).isZero();
     }
 
 
-    /** 그 주소의 화면에 입구 단추 하나만 있고 판단이 그 단추를 골랐을 때 카드 읽기가 누른 횟수다. */
-    private static long entrancePresses(String url, String label) {
+    /** 그 주소의 화면에 단추 2번 하나만 있고 판단이 그 단추를 스스로 누를 단추로 골랐을 때 카드 읽기가 누른 횟수다. */
+    private static long presses(String url, String label, String answer) {
         LoginScreens elements = JudgeDoubles.screens();
-        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest(url, "첫 화면", 5, List.of(),
-            List.of(new LoginScreenDigest.Element(2, "button", "", "", label)), List.of())));
+        when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(new LoginScreenDigest(url, "화면", 5,
+            List.of(new LoginScreenDigest.Text(0, "안내")), List.of(new LoginScreenDigest.Element(2, "button", "", "", label)), List.of())));
         AtomicInteger presses = new AtomicInteger();
         doAnswer(call -> {
             presses.incrementAndGet();
@@ -1705,8 +1703,7 @@ class LoginJudgingTest {
         }).when(elements).attempt(any(), any(), any(), any());
         LoginEntry entry = entry(false);
         entry.site = "example.com";
-        judging(elements, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}")
-            .card(entry, "T1", form(), true);
+        judging(elements, "{\"login\": true, " + answer + ", \"auto\": 2}").card(entry, "T1", form(), true);
         return presses.get();
     }
 }

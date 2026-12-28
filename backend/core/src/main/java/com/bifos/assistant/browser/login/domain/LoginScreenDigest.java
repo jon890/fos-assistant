@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -37,9 +38,6 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     public static final String MASK = "[입력한 값]";
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> TYPED_INPUTS = Set.of("", "text", "email", "tel", "number", "password");
-    private static final Set<String> LOGIN_TYPES = Set.of("password", "number", "tel");
-    private static final Pattern LOGIN_AUTOCOMPLETE = Pattern.compile("username|one-time-code|current-password|new-password", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LOGIN_WORDS = Pattern.compile("otp|code|passw|userid|username|login|인증|비밀번호|아이디", Pattern.CASE_INSENSITIVE);
     private static final Set<String> BUTTON_INPUTS = Set.of("submit", "button", "image");
     /** 끼워진 화면 요소의 번호에 더하는 단위다. 판단 답은 번호만 고르므로 번호가 요약 전체에서 하나여야 한다. {@code n / FRAME_STEP} 이 화면 번호다. */
     public static final int FRAME_STEP = 1_000_000;
@@ -310,28 +308,31 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
-    /**
-     * 앞서 본 화면에 없던 로그인에 쓰는 칸이 있는가. 로그인에 쓰는 칸은 {@link #loginInput} 이 정하고, 검색창과 뉴스레터 칸은 세지 않는다.
-     */
-    public boolean hasNewLoginInput(LoginScreenDigest before) {
-        Map<String, Long> earlier = counts(before.elements.stream().filter(LoginScreenDigest::loginInput).toList());
-        return counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()).entrySet().stream()
-            .anyMatch(each -> each.getValue() > earlier.getOrDefault(each.getKey(), 0L));
+    /** 앞서 본 화면에 없던 입력 칸이 있는가. 무엇에 쓰는 칸인지는 보지 않는다. 새 칸이 로그인에 쓰이는지는 다시 하는 판단이 정한다. */
+    public boolean hasNewInput(LoginScreenDigest before) {
+        Map<String, Long> earlier = before.inputs();
+        return inputs().entrySet().stream().anyMatch(each -> each.getValue() > earlier.getOrDefault(each.getKey(), 0L));
     }
 
 
     /**
-     * 앞서 본 화면에서 고른 칸이 지금도 있는가. 고른 칸이 없으면 앞서 본 화면의 로그인에 쓰는 칸을 본다. 앞서 본 화면에 그런 칸이 없으면 참이다.
+     * 앞서 본 화면에서 고른 칸이 지금도 있는가. 고른 칸이 없으면 앞서 본 화면의 입력 칸을 모두 본다. 앞서 본 화면에 입력 칸이 없으면 참이다.
      *
      * @param chosen 앞서 본 화면의 요소 번호다. 입력 칸이 아닌 번호는 뺀다
      */
     public boolean keepsInputs(LoginScreenDigest before, List<Integer> chosen) {
         List<Element> wanted = before.elements.stream().filter(element -> typedInput(element) && chosen.contains(element.n())).toList();
         if (wanted.isEmpty()) {
-            wanted = before.elements.stream().filter(LoginScreenDigest::loginInput).toList();
+            return covers(inputs(), before.inputs());
         }
-        Map<String, Long> current = counts(elements.stream().filter(LoginScreenDigest::typedInput).toList());
-        return counts(wanted).entrySet().stream().allMatch(each -> current.getOrDefault(each.getKey(), 0L) >= each.getValue());
+        // 고른 칸은 이름과 id 가 없어도 다른 칸으로 바뀐 것을 알도록 라벨까지 본다
+        return covers(counts(elements.stream().filter(LoginScreenDigest::typedInput).toList(), LoginScreenDigest::labeledKey),
+            counts(wanted, LoginScreenDigest::labeledKey));
+    }
+
+
+    private static boolean covers(Map<String, Long> current, Map<String, Long> wanted) {
+        return wanted.entrySet().stream().allMatch(each -> current.getOrDefault(each.getKey(), 0L) >= each.getValue());
     }
 
 
@@ -357,26 +358,35 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
-    private static boolean loginInput(Element element) {
-        return typedInput(element) && (LOGIN_TYPES.contains(element.type()) || LOGIN_AUTOCOMPLETE.matcher(element.autocomplete()).find()
-            || LOGIN_WORDS.matcher(element.name() + " " + element.id() + " " + element.label()).find());
+    /** 이 화면의 입력 칸마다의 수다. */
+    private Map<String, Long> inputs() {
+        return counts(elements.stream().filter(LoginScreenDigest::typedInput).toList(), LoginScreenDigest::inputKey);
     }
 
 
-    /** 안내 글이 바뀌어도 같은 칸이도록 이름, id, 라벨(숫자 제외) 차례로 먼저 있는 것으로 칸을 구분한다. */
-    private static Map<String, Long> counts(List<Element> inputs) {
-        return inputs.stream().collect(Collectors.groupingBy(element -> element.type() + "|" + element.frame() + "|" + (!element.name().isEmpty()
-            ? "name:" + element.name()
-            : !element.id().isEmpty() ? "id:" + element.id() : "label:" + element.label().replaceAll("\\d", "")), Collectors.counting()));
+    private static Map<String, Long> counts(List<Element> inputs, Function<Element, String> key) {
+        return inputs.stream().collect(Collectors.groupingBy(key, Collectors.counting()));
+    }
+
+
+    /** 이름이나 id 로 칸을 구분한다. 둘 다 없으면 종류가 같은 칸끼리 센다. 검색창처럼 안내 글이 계속 바뀌는 칸을 새 칸으로 세지 않으려고 라벨은 보지 않는다. */
+    private static String inputKey(Element element) {
+        return element.type() + "|" + element.frame() + "|" + (!element.name().isEmpty() ? "name:" + element.name() : "id:" + element.id());
+    }
+
+
+    /** {@link #inputKey} 에 더해, 이름과 id 가 모두 없는 칸은 숫자를 뺀 라벨로 구분한다. */
+    private static String labeledKey(Element element) {
+        return element.name().isEmpty() && element.id().isEmpty() ? inputKey(element) + "label:" + element.label().replaceAll("\\d", "") : inputKey(element);
     }
 
 
     /**
-     * 화면의 글과 광고가 바뀌어도 그대로인 열쇠다. 주소, 문서 시각, 로그인에 쓰는 칸({@link #loginInput})만 본다. 지문이 계속 바뀌는 화면이 판단해도 될 만큼
+     * 화면의 글과 광고가 바뀌어도 그대로인 열쇠다. 주소, 문서 시각, 입력 칸만 본다. 지문이 계속 바뀌는 화면이 판단해도 될 만큼
      * 그려졌는지 정할 때 쓴다.
      */
     public String formPrint() {
-        return url + "\n" + timeOrigin + "\n" + new TreeMap<>(counts(elements.stream().filter(LoginScreenDigest::loginInput).toList()));
+        return url + "\n" + timeOrigin + "\n" + new TreeMap<>(inputs());
     }
 
 

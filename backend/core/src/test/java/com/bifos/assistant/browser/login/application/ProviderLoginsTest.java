@@ -2831,7 +2831,7 @@ class ProviderLoginsTest {
         Page home = page(SITE_LOGIN, List.of(), List.of());
         home.tab = "로그인";
         pages.put(LOGIN_TAB, home);
-        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"auto\": " + TAB_N + "}");
+        answers.put(SITE_LOGIN, "{\"login\": true, \"stage\": \"credentials\", \"buttons\": [{\"n\": " + TAB_N + ", \"use\": \"continue\"}], \"service\": \"site\", \"auto\": " + TAB_N + "}");
         onProviderPress = () -> {
             pages.put(LOGIN_TAB, page(SITE_LOGIN + "/member", List.of("username", "password"), List.of(LABEL)));
             onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
