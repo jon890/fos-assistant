@@ -268,7 +268,7 @@ Java 파일 32개, 30,105자다.
 | `agent_ask_answer.md` | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
 | `instructions/changes/tool-agent-delegate/1.md`(옮김) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
-| `instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 31 | 일부 문장: 승인, 결제 |
+| `instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
 | `instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |
 | `agent_report.md` | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `agent_status.md` | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
