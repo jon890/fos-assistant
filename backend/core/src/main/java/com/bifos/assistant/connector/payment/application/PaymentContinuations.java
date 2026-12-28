@@ -484,8 +484,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 // 정리는 한 번만 시킨다. 그 실행이 끝나면 서버가 화면을 판단해 완료나 내역 읽기로 넘긴다
                 busy = true;
             } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
-                && choices.freshSelection(subtaskId, first.id()).isPresent()) {
-                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
+                && choices.freshSelection(subtaskId, first.id()).isPresent() && !(flow.resumed() && doubts.awaitsRecheck(subtaskId))) {
+                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다. 바뀐 답 뒤에 내역을 새로 확인할 할 일은 하위 작업이 끝나면 이어 갈 수 없어 붙잡는다
                 continue;
             } else if (input == null || delivered) {
                 // 아직 시키지 않은 묶음이 있으면 그것부터 시킨다. 보고 없이 끝난 일은 다시 시키지 않고 시간 제한이 닫는다

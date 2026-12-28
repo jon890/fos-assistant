@@ -334,7 +334,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         answersDoubt(caller, again);
         AgentExecution answered = executions.findById(currentRun()).orElseThrow();
         assertThat(candidates.receive(answered, JSON.readTree(LISTING))).as("답이 바뀌어도 바로 열지 않는다").contains("새 카드를 만들지 않았다");
-        endRun("SUCCEEDED", null);
+        if (again == OrderDoubt.Answer.OTHER) {
+            endRun("SUCCEEDED", null);
+            assertThat(subtaskStatus()).as("내역을 새로 확인할 일이 남아 끝내지 않는다").isEqualTo("PAUSED");
+        } else {
+            endRun("FAILED", "HERMES_UNAVAILABLE");
+        }
         AgentExecution rechecking = returnedAndResumed();
         String reply = reportsAbsent(rechecking);
 
@@ -389,11 +394,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 시간이 지나 할 일로 돌아온 결제를 사용자가 다시 이어 간다. 비서가 내역을 읽을 차례다. */
+    /** 할 일로 돌아온 결제를 사용자가 다시 이어 간다. 비서가 내역을 읽을 차례다. */
     private AgentExecution returnedAndResumed() throws Exception {
         clock.advance(Duration.ofMinutes(11));
         limits.closeOverdue(clock.instant());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(todo().paymentResumable()).as("지금 하기가 보인다. 맡긴 일은 %s", subtaskStatus()).isTrue();
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         resume();
         allowPurchase();
@@ -410,7 +416,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     /**
-     * 새 카드를 승인한 뒤 넘긴 화면을 돌려받아 확인한 내역이 애매하고, 사용자가 물음에 답했다.
+     * 새 카드를 승인한 뒤 넘긴 화면을 돌려받아 확인한 내역이 애매해 사용자가 물음에 답했고, 그 답을 받은 실행이 실패해 결제가 할 일로 돌아왔다.
      *
      * @return 그 확인을 시작한 때
      */
@@ -426,8 +432,9 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         unsureJudged();
         assertThat(checkedOrders(caller, List.of(seen(started)))).contains("ask_user 로 한 번 묻는다");
         answersDoubt(caller, answer);
-        endRun("SUCCEEDED", null);
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        // 답을 전하고 끝난 일은 이어 가지 않는다. 전하지 못하고 실패한 일만 할 일로 돌아온다
+        endRun("FAILED", "HERMES_UNAVAILABLE");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
         return started;
     }
 

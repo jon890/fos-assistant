@@ -188,6 +188,12 @@ public class OrderDoubts {
     }
 
 
+    /** 이번 주문이라고 했다가 다른 주문이라고 바꿔, 내역을 새로 확인해야 이어 갈 수 있는가. */
+    public boolean awaitsRecheck(Long subtaskId) {
+        return offers.doubtful(subtaskId).filter(check -> changed(subtaskId, check)).isPresent();
+    }
+
+
     private boolean changed(Long subtaskId, OrderCheck check) {
         return offers.disputes(subtaskId).containsKey(check.lookupId()) && picked(subtaskId, check, OrderDoubt.Answer.OTHER);
     }
