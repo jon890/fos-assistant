@@ -206,7 +206,7 @@ export const RULES = [
   ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
-  // 실제 서버 이미지의 파비콘 변환 검사는 backend-mysql 1/2 job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend job 하나가 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local\/check-local-actions\.ts$/, ["hermes"]],
