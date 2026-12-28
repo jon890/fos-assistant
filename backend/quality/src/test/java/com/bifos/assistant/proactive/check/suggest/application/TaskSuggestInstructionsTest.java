@@ -32,7 +32,7 @@ class TaskSuggestInstructionsTest {
         SuggestionBlock.Read read = SuggestionBlock.read(RULES, Set.of("life"));
 
         assertThat(read.invalid()).isNull();
-        assertThat(read.dropped()).isEmpty();
+        assertThat(read.checked()).allSatisfy(checked -> assertThat(checked.problems()).isEmpty());
         assertThat(read.cards()).singleElement().satisfies(card -> {
             assertThat(card.evidence()).isNotBlank();
             assertThat(card.readIds()).isNotEmpty();
@@ -49,7 +49,7 @@ class TaskSuggestInstructionsTest {
 
         SuggestionBlock.Read read = SuggestionBlock.read("<task-suggestions>{\"cards\": [" + example + "]}</task-suggestions>", Set.of("life"));
 
-        assertThat(read.dropped()).isEmpty();
+        assertThat(read.checked()).allSatisfy(checked -> assertThat(checked.problems()).isEmpty());
         assertThat(read.cards()).singleElement().satisfies(card -> {
             assertThat(card.asks()).hasSize(3);
             assertThat(card.title()).endsWith("둘까요?");
