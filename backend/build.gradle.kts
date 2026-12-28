@@ -684,6 +684,8 @@ project(":shared") {
         // 계약(contracts/)을 읽어 경로와 오류 코드를 코드와 대조한다. 운영 코드는 계약을 읽지 않는다.
         add("testFixturesApi", catalog.swagger.parser)
         add("testFixturesImplementation", catalog.openapi.request.validator)
+        // DB 의 값을 메모리에 두는 공통 캐시(shared.cache)가 쓴다.
+        add("implementation", catalog.caffeine)
     }
     // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
     val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse") + setOf(

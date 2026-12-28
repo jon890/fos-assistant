@@ -19,7 +19,7 @@ public final class ServerSecretsTestSupport {
     /** 모든 줄을 지우고 캐시를 비운다. 저장소가 없는 작은 컨텍스트에서는 아무것도 하지 않는다 */
     public static void reset(ApplicationContext context) {
         context.getBeanProvider(ServerSecretRepository.class).ifAvailable(ServerSecretRepository::deleteAllInBatch);
-        context.getBeanProvider(DatabaseServerSecrets.class).ifAvailable(DatabaseServerSecrets::invalidateAll);
+        CacheTestSupport.clear(context);
     }
 
 
