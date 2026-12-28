@@ -267,6 +267,31 @@ class LoginEntranceTest {
     }
 
 
+    @Test
+    @DisplayName("광고 뒤 안내창의 간편 로그인을 보인 카드에서 다시 요청해 첫 화면이 다시 열리면, 광고만 닫고 안내창까지 돌아가며 그 뒤에는 로그인하기를 다시 누르지 않는다")
+    void reentersToNoticeBehindAd() {
+        String notice = PRESS.substring(0, PRESS.lastIndexOf('}')) + ", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]}";
+        LoginEntry entry = new LoginEntry(browser(OWNER), clock.instant());
+        entry.site = "example.com";
+        entry.judgeOrigin = 31L;
+        entry.loginRequested = true;
+        entry.tab = tab;
+        entry.entranceLeft = true;
+        screens.addAll(List.of(AD, signupNotice(1)));
+        answers.addAll(List.of(PRESS, notice));
+
+        LoginEntrance.reenter(entry, judging, driver);
+
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        assertThat(screens).as("안내창에 멈춰 있다").hasSize(1);
+        assertThat(answers).as("두 화면을 모두 판단했다").isEmpty();
+        answers.add(notice);
+        JudgeSlot.Result shown = judging.now(entry, signupNotice(2)).orElseThrow();
+        assertThat(judging.autoPress(entry, tab, shown)).isEqualTo(AutoPressResult.NONE);
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고 같은 입구를 또 누르지 않으며, 다시 열지 못하면 로그인 탭을 닫는다")
     @CsvSource({"다른 등록 도메인으로 감, https://login.other.net/, OPENED, true", "눌러도 그대로임, https://m.example.com/, OPENED, true",

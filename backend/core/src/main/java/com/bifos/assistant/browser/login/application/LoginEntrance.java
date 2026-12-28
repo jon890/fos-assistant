@@ -84,11 +84,20 @@ public class LoginEntrance {
 
     /**
      * 입구를 눌러 들어온 카드의 로그인 탭을 처음 주소로 다시 열었으면 로그인 화면까지 다시 들어간다. 처음 주소는 입구만 있는 화면이라, 들어가지 않으면 다시 넣을 칸이
-     * 없어 받은 값을 버린다. 입구로 들어오지 않은 카드면 아무것도 하지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 없어 받은 값을 버린다. 들어가지 못해 간편 로그인을 보인 카드면 광고 같은 앞 화면을 지나 그 단추가 보이는 화면까지만 간다. 입구로 들어오지 않은 카드면 아무것도
+     * 하지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
     static void reenter(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver) {
         if (entry.entered) {
             walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()), result -> false);
+        } else if (entry.entranceLeft) {
+            // 앞 화면의 닫기 단추와 로그인 링크도 입구라, 다시 들어가는 동안만 누를 수 있게 한다
+            entry.entranceLeft = false;
+            try {
+                walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()), result -> offers(result, entry.site));
+            } finally {
+                entry.entranceLeft = true;
+            }
         }
     }
 
