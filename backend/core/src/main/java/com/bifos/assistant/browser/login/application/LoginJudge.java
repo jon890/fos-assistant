@@ -136,7 +136,7 @@ public class LoginJudge {
         String failure = null;
         String dropped = "";
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions(ask), input));
+            Optional<String> answer = runs.run(LoginJudgeRun.screen(ask.userId(), ask.originExecutionId(), ask.child(), instructions(ask), input));
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (ask.providerReturned()) {

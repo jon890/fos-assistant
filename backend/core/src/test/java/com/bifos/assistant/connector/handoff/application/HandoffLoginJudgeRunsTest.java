@@ -21,8 +21,10 @@ import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -43,6 +45,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -50,6 +53,8 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -72,10 +77,11 @@ class HandoffLoginJudgeRunsTest {
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
+    private final ModelProviderDeclarations providers = mock(ModelProviderDeclarations.class);
     private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, profileChanges, users, modelTiers, judges,
         new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class),
         TestModelAskRuns.of(runtimes, limiter, recorder), purge,
-        new LoginJudgeProperties(ModelTier.INSTANT));
+        new LoginJudgeProperties(ModelTier.INSTANT), providers);
     private final Agent agent = mock(Agent.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final AgentExecution judge = mock(AgentExecution.class);
@@ -127,6 +133,36 @@ class HandoffLoginJudgeRunsTest {
         assertThat(command.getValue().provider()).isEqualTo("personal-provider");
         assertThat(command.getValue().model()).isEqualTo("personal-fast");
         verify(modelTiers, never()).requireRunnable(any(), any(), any());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "지원하는 모델의 로그인 화면 판단은 중간 강도로 보내고 기록한다, true, true, medium",
+        "지원하지 않는 모델의 로그인 화면 판단은 설정 강도로 보낸다, true, false, high",
+        "같은 모델이어도 로그인 화면 판단이 아니면 설정 강도로 보낸다, false, true, high"
+    })
+    void screenEffortFollowsModelSupport(String scenario, boolean loginScreen, boolean supportsMedium, String expectedEffort) {
+        ModelChoice configured = ModelChoice.of("personal-provider", "personal-fast", "high");
+        ModelChoice expected = ModelChoice.of(configured.provider(), configured.model(), expectedEffort);
+        ModelProviderDeclaration declaration = mock(ModelProviderDeclaration.class);
+        when(providers.cachedByHermesProvider(configured.provider())).thenReturn(Optional.of(declaration));
+        when(declaration.model(configured.model())).thenReturn(Optional.of(new ModelProviderDeclaration.Model(configured.model(), "빠른 모델",
+            supportsMedium ? List.of("medium", "high") : List.of("high"))));
+        when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq(configured.provider()), eq(ModelTier.INSTANT)))
+            .thenReturn(new ResolvedModelTier(configured, ModelTier.INSTANT, "personal"));
+        when(recorder.startJudgment(any(), eq(agent), eq(expected), eq(ModelTier.INSTANT), anyString(), any(), eq(origin), any())).thenReturn(judge);
+        RunResult result = mock(RunResult.class);
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("{}");
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+
+        LoginJudgeRun run = loginScreen ? LoginJudgeRun.screen(USER, ORIGIN, true, "지시문", "화면 요약") : request(true);
+        assertThat(runs.run(run)).as(scenario).contains("{}");
+        ArgumentCaptor<RunCommand> command = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(command.capture());
+        assertThat(command.getValue().reasoningEffort()).isEqualTo(expectedEffort);
+        verify(recorder).complete(judge, agent, result, expected);
     }
 
 
