@@ -741,7 +741,12 @@ async function service(t: TestContext) {
       const { result } = await call("screen.read", RULES);
       return result?.page?.text.includes(text) && result;
     });
-  const press = async (seen: Result, label: string, framed = true) => {
+  const press = async (
+    seen: Result,
+    label: string,
+    framed = true,
+    step: object = { effect: "write" },
+  ) => {
     const row = seen.page.elements.find((each) => each.label === label)!;
     assert.equal(/^f\d+e\d+$/.test(row.ref), framed, label);
     const answer = await call("screen.act", {
@@ -753,7 +758,7 @@ async function service(t: TestContext) {
       steps: [
         {
           action: "click",
-          effect: "write",
+          ...step,
           target: {
             ref: row.ref,
             kind: row.kind,
@@ -765,6 +770,7 @@ async function service(t: TestContext) {
       ],
     });
     assert.equal(answer.result?.done, 1, JSON.stringify(answer));
+    return answer.result as unknown as { loading?: true };
   };
   const paid = () => site.requests.filter((each) => each.includes("/payment"));
   const asked = (line: string) =>
@@ -834,7 +840,7 @@ for (const framed of [true, false])
     `끼워진 화면의 보호가 최상위 화면과 같다: ${framed ? "끼워진 화면" : "최상위 화면"}의 단추`,
     { skip, timeout: 90_000 },
     async (t) => {
-      const { pages, enter, look, press, paid, asked, refused } =
+      const { pages, site, enter, look, press, paid, asked, refused } =
         await service(t);
       const body = framed ? "안쪽 본문" : "본문";
       const urls = {
@@ -848,6 +854,9 @@ for (const framed of [true, false])
           body: `${TRIED}<script>fetch('/c.txt').then((r)=>r.text()).then(()=>{${TRY}})</script>`,
         },
         "ads.example.net/c.txt": { body: "", wait: 1_200 },
+        // 누르기에 답한 뒤에 보낸다
+        "ads.example.net/d": { body: `${TRIED}<script src="/d.js"></script>` },
+        "ads.example.net/d.js": { headers: SCRIPT, body: TRY, wait: 4_500 },
         "ads.example.net/save": {
           body: `<form method="post" action="/kept"></form><script src="/save.js"></script>`,
         },
@@ -866,13 +875,14 @@ for (const framed of [true, false])
       const hosts = ["ads.example.net", near];
       const buttons = hosts
         .flatMap((host, at) =>
-          ["a", "b", "c", "save"].flatMap((name) => [
+          ["a", "b", "c", "d", "save"].flatMap((name) => [
             `<button onclick="const f=document.createElement('iframe');f.src='https://${host}/${name}';document.body.append(f)">새로 ${name}${at}</button>`,
             `<button onclick="document.getElementById('blank').src='https://${host}/${name}'">옮겨 ${name}${at}</button>`,
           ]),
         )
         .join("");
       const all = `<iframe id="blank" name="blank" width="200" height="60"></iframe>${buttons}
+        <button onclick="fetch('/count',{method:'POST'})">세기</button>
         <form method="post" action="/next" target="blank" onsubmit="this.action='/payment/approve';${STAYED}"><button>바로</button></form>`;
       pages.set("www.example.com/admin", {
         body: framed
@@ -891,7 +901,18 @@ for (const framed of [true, false])
       );
       for (const label of [...labels, "바로"]) {
         await enter();
-        await press(await look(body), label, framed);
+        const { loading } = await press(await look(body), label, framed);
+        assert.equal(loading, undefined, label);
+        await refused(label);
+      }
+      // 답한 뒤에도 이어서 보고, 그동안 읽기와 다음 조작이 된다
+      for (const label of ["새로 d0", "옮겨 d1"]) {
+        await enter();
+        const { loading } = await press(await look(body), label, framed);
+        assert.equal(loading, true, label);
+        await press(await look(body), "세기", framed);
+        await asked("POST /count");
+        assert.ok(!site.requests.includes("GET /stayed"), label);
         await refused(label);
       }
       // 늦게 시작해도 일반 저장은 그대로 간다
@@ -903,6 +924,40 @@ for (const framed of [true, false])
       }
     },
   );
+
+test(
+  "누른 뒤의 감시를 이어 가는 동안에도 승인받은 전송은 나간다",
+  { skip, timeout: 60_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, asked } = await service(t);
+    const spawn = `const f=document.createElement('iframe');f.src='https://ads.example.net/wait';document.body.append(f)`;
+    pages.set("www.example.com/admin", {
+      body: `<p>본문</p><button onclick="${spawn}">띄우기</button>
+        <button onclick="${spawn};document.forms[0].innerHTML='<button>결제하기</button>'">주문서 띄우기</button>
+        <form method="post" action="/payment/approve"></form>
+        <form method="post" action="/save"><button>글 등록</button></form>`,
+    });
+    pages.set("ads.example.net/wait", {
+      body: `<p>안쪽</p><script src="/wait.js"></script>`,
+    });
+    pages.set("ads.example.net/wait.js", {
+      headers: SCRIPT,
+      body: "",
+      wait: 8_000,
+    });
+    for (const [first, label, sent, effect] of [
+      ["띄우기", "글 등록", "POST /save", "approved"],
+      ["주문서 띄우기", "결제하기", "POST /payment/approve", "payment-confirm"],
+    ] as const) {
+      site.requests.length = 0;
+      await enter();
+      const { loading } = await press(await look("본문"), first, false);
+      assert.equal(loading, true);
+      await press(await look("본문"), label, false, { effect });
+      await asked(sent);
+    }
+  },
+);
 
 test(
   "끼워진 화면의 보호가 최상위 화면과 같고, 되풀이해도 그대로다",
@@ -970,9 +1025,9 @@ test(
     await enter();
     await asked("GET /hung");
     const seen = await look("본문");
-    const at = performance.now();
-    await press(seen, "저장");
-    assert.ok(performance.now() - at < 2_500);
+    // 멈춘 화면을 기다렸으면 끝나지 않은 화면이 있다고 답한다
+    const { loading } = await press(seen, "저장");
+    assert.equal(loading, undefined);
     await asked("POST /save");
     assert.equal(
       site.requests.filter((each) => each === "POST /save").length,

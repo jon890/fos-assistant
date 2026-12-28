@@ -11,121 +11,10 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { within } from "../page/photo-check.ts";
 import type { ScreenCdp } from "../stream/stream-cdp.ts";
+import { FollowedFrames, type Judge, KeptFrames } from "./followed-frames.ts";
 
 /** 그 화면에 검사를 건다. 걸지 못하면 던진다. */
 type Cover = (own: CDPSession) => Promise<void>;
-
-/** 끝나기를 기다리는 요청의 종류다. 문서는 이동으로 따로 보고, 계속 열어 두는 연결과 그림은 기다리지 않는다. */
-export const ASKED = ["XHR", "Fetch", "Script"];
-
-/** 누르기가 옮긴 화면 하나다. */
-interface Followed {
-  /** 볼 것이 있는 문서인가. 빈 화면은 기다리지 않는다. */
-  counts: boolean;
-  loading: boolean;
-  /** 끝나지 않은 요청이다. */
-  busy: Set<string>;
-  /** 마지막으로 움직인 때다. */
-  at: number;
-}
-
-/**
- * 누르기 하나가 띄우거나 옮긴 끼워진 화면이다. 다 뜬 문서도 스스로 다시 옮겨 갈 수 있어 화면마다 조용해질 때까지 지켜본다.
- * 렌더러가 어디든 이동은 Page.frameRequestedNavigation 으로 시작해, 내려받기나 끊긴 이동도 Page.frameStoppedLoading 으로
- * 끝난다(2026-12-28 실측).
- */
-export class FollowedFrames {
-  private readonly top: string;
-  private readonly frames = new Map<string, Followed>();
-  private open = true;
-  private left = false;
-
-  constructor(top: string) {
-    this.top = top;
-  }
-
-  /** 화면을 더 받지 않는다. 화면이 스스로 띄우는 광고까지 기다리지 않게 한다. 지켜보는 화면이 끼운 화면은 받는다. */
-  close(): void {
-    this.open = false;
-  }
-
-  /** 아직 뜨거나 요청을 기다리거나 quiet(ms) 안에 움직인 화면이 있는가. 최상위 문서가 옮겨 갔으면 거짓이다. */
-  moving(quiet: number): boolean {
-    const since = performance.now() - quiet;
-    return (
-      !this.left &&
-      [...this.frames.values()].some(
-        ({ loading, busy, at }) => loading || busy.size > 0 || at > since,
-      )
-    );
-  }
-
-  event(method: string, params: Record<string, unknown>): void {
-    const id = String(params.frameId);
-    const request = String(params.requestId);
-    switch (method) {
-      case "Page.frameAttached":
-        if (this.frames.has(String(params.parentFrameId))) this.add(id);
-        break;
-      case "Page.frameRequestedNavigation": {
-        const frame = params.disposition === "currentTab" && this.frame(id);
-        if (!frame) break;
-        frame.counts = params.url !== "about:blank";
-        if (frame.counts) frame.at = performance.now();
-        break;
-      }
-      case "Page.frameStartedLoading": {
-        const frame = this.frame(id);
-        if (frame) frame.loading = frame.counts;
-        break;
-      }
-      case "Page.frameStoppedLoading": {
-        const frame = this.frames.get(id);
-        if (!frame?.loading) break;
-        frame.loading = false;
-        frame.at = performance.now();
-        break;
-      }
-      case "Page.frameNavigated": {
-        const { id: moved } = params.frame as { id: string };
-        if (moved === this.top) this.left = true;
-        // 앞 문서의 요청은 끝을 알려 오지 않을 수 있다
-        this.frames.get(moved)?.busy.clear();
-        break;
-      }
-      case "Page.frameDetached":
-        // 렌더러만 옮긴 화면(swap)은 그대로 있다
-        if (params.reason === "remove") this.frames.delete(id);
-        break;
-      case "Network.requestWillBeSent":
-        if (ASKED.includes(String(params.type)))
-          this.frames.get(id)?.busy.add(request);
-        break;
-      case "Network.loadingFinished":
-      case "Network.loadingFailed":
-        for (const frame of this.frames.values())
-          if (frame.busy.delete(request)) frame.at = performance.now();
-    }
-  }
-
-  private frame(id: string): Followed | undefined {
-    return (
-      this.frames.get(id) ??
-      (this.open && id !== this.top ? this.add(id) : undefined)
-    );
-  }
-
-  private add(id: string): Followed {
-    const frame = {
-      counts: true,
-      loading: false,
-      busy: new Set<string>(),
-      at: -Infinity,
-    };
-    this.frames.set(id, frame);
-    return frame;
-  }
-}
 
 /** 세션이 따로인 화면 하나다. */
 interface Apart {
@@ -139,6 +28,8 @@ interface Apart {
 }
 
 export class ApartFrames {
+  /** 답한 뒤에도 끝나지 않아 판정을 이어 가는 화면이다. 연결이 끊겨도 탭과 함께 남는다. */
+  readonly kept: KeptFrames;
   private readonly cdp: ScreenCdp;
   private readonly frames = new Map<string, Apart>();
   private cover?: Cover;
@@ -147,14 +38,17 @@ export class ApartFrames {
   /** 아직 답하지 않은 물음이다. 창의 것은 빈 이름에 둔다. */
   private readonly asking = new Map<string, Promise<unknown>>();
 
-  constructor(cdp: ScreenCdp, lost: () => void) {
+  constructor(cdp: ScreenCdp, lost: () => void, kept = new KeptFrames()) {
     this.cdp = cdp;
+    this.kept = kept;
     cdp.lost = () => {
       this.frames.clear();
+      kept.lost();
       lost();
     };
     cdp.event = (method, params, session) => {
       this.followed?.event(method, params);
+      kept.event(method, params, this.top);
       const id = String(params.sessionId);
       if (method === "Target.attachedToTarget") {
         const send = (name: string, more?: object) =>
@@ -203,9 +97,22 @@ export class ApartFrames {
     await within(this.settled());
   }
 
-  /** 지금부터 끼워진 화면이 시작하는 이동을 지켜본다. 앞의 것은 그만둔다. */
-  follow(): FollowedFrames {
-    return (this.followed = new FollowedFrames(this.top));
+  /** 지금부터 끼워진 화면이 시작하는 이동을 지켜본다. 앞의 것은 끝나지 않은 화면만 이어 간다. */
+  follow(judge: Judge, sending: boolean, asks: boolean): FollowedFrames {
+    this.keep();
+    return (this.followed = new FollowedFrames(this.top, judge, sending, asks));
+  }
+
+  /** 지켜보던 누르기를 마친다. 끝나지 않은 화면은 답한 뒤에도 이어서 본다. */
+  keep(): void {
+    if (this.followed) this.kept.take(this.followed);
+    this.followed = undefined;
+  }
+
+  /** 사람이 넘겨받았거나 승인받은 단추를 누른다. 지켜보던 화면을 모두 놓아준다. */
+  release(): void {
+    this.followed = undefined;
+    this.kept.release();
   }
 
   /**

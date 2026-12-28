@@ -390,6 +390,8 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     if (op === "secret.fill") {
+      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+      if (r.submit || !r.assistant) w.kept(tab.id).release();
       // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
       check(!dedicated && currentTabId === tab.id);
       const active = await w.session(tab.id, signal);

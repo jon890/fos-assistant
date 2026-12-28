@@ -26,6 +26,7 @@ import {
 } from "../act/navigation.ts";
 import { LOOKS, MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
+  type ElementCommand,
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
   parseAct,
@@ -35,11 +36,12 @@ import {
   runAct,
   untilExpired,
 } from "../act/acts.ts";
+import type { ApartFrames } from "../act/apart-frames.ts";
 import {
-  type ApartFrames,
   ASKED,
   type FollowedFrames,
-} from "../act/apart-frames.ts";
+  type Judge,
+} from "../act/followed-frames.ts";
 import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
 import { parseEntry, runEntry } from "../login/entry.ts";
 import {
@@ -132,10 +134,8 @@ function rules(body: Record<string, unknown>): SiteRules {
   };
 }
 
-/** 누른 뒤 끼워진 화면을 기다리는 상한이다. 아래의 기다림이 모두 이 안에서 끝난다. */
+/** 누른 뒤 끼워진 화면을 기다리는 상한이다. 아래의 기다림이 모두 이 안에서 끝난다. 끝나지 않은 화면은 답한 뒤에도 이어서 감시한다. */
 const AFTER_MS = 3_000;
-/** 누르기가 띄우거나 옮긴 끼워진 화면이 잠잠하다고 보는 시간이다. */
-const QUIET_MS = 300;
 /** 끼워진 화면을 누른 뒤 그 화면이 이동이나 요청을 시작하기를 기다리는 시간이다. */
 const FRAMED_SETTLE_MS = 100;
 /** 끼워진 화면을 누른 뒤 진행 중인 요청이 끝나기를 기다리는 상한이다. */
@@ -983,6 +983,7 @@ export class ScreenService {
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
+            let apart: ApartFrames | undefined;
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -1012,6 +1013,25 @@ export class ScreenService {
                   if (!/Download is starting/.test(String(error))) throw error;
                 }),
               );
+            // 앞 누르기에 답한 뒤에도 감시를 이어 가는 화면이다
+            const kept = windows.kept(id);
+            if (act?.steps.some((step) => step.effect === "approved")) {
+              // 승인받은 단추가 든 화면의 전송은 막지 않는다. 다른 화면은 이어서 본다
+              const taking = (command: ElementCommand) => {
+                const frame = driver.framed?.(command)?.frameId;
+                if (frame) kept.release(frame);
+                else kept.renew();
+              };
+              const { click, command } = driver;
+              driver.click = (target, timeout) => {
+                taking(target);
+                return click(target, timeout);
+              };
+              driver.command = (operation) => {
+                if (operation.op === "select") taking(operation);
+                return command(operation);
+              };
+            }
             if (
               act?.steps.some(
                 (step) => step.effect && step.effect !== "approved",
@@ -1030,15 +1050,41 @@ export class ScreenService {
               // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
               const written = new Set<string>();
 
+              const judge: Judge = (
+                { url, body, method, ...request },
+                sending,
+              ) => {
+                allowSite(url, siteRules);
+                if (method === "POST" || body !== undefined) {
+                  if (
+                    !(
+                      sending || written.has(request.redirectedRequestId ?? "")
+                    ) ||
+                    method !== "POST" ||
+                    !submittableAddress(url)
+                  )
+                    return false;
+                  written.add(request.requestId);
+                  return true;
+                }
+                // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
+                return (
+                  method === "GET" &&
+                  (dismissing ? submittableAddress(url) : readableAddress(url))
+                );
+              };
+
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 const framed = frameRef(command.ref) !== null;
                 try {
-                  await apart.ready();
+                  await frames.ready();
                 } catch {
                   return "changed";
                 }
-                await apart.answers(ANSWER_MS);
+                await frames.answers(ANSWER_MS);
+                // 승인받은 결제와 맡긴 구매가 보내는 것은 앞 누르기의 판정으로 막지 않는다
+                if (confirmation || delegated) frames.release();
                 if (confirmation)
                   return confirmation.click(
                     command,
@@ -1050,7 +1096,9 @@ export class ScreenService {
                 writing = command.effect === "write";
                 const pressed = { ok: false };
                 press = writing ? pressed : undefined;
-                const followed = apart.follow();
+                if (writing && framed)
+                  kept.renew(driver.framed?.(command)?.frameId);
+                const followed = frames.follow(judge, writing, framed);
                 const until = waiting();
 
                 try {
@@ -1059,7 +1107,7 @@ export class ScreenService {
                         session,
                         signal,
                         () => click(command, timeout),
-                        { apart, until },
+                        { apart: frames, until },
                       )
                     : click(command, timeout));
                   pressed.ok = outcome === "ok";
@@ -1085,7 +1133,7 @@ export class ScreenService {
                 until: number,
               ) => {
                 if (delegated) return;
-                await apart.answers(
+                await frames.answers(
                   Math.min(TOLD_MS, until - performance.now()),
                 );
                 followed.close();
@@ -1093,7 +1141,7 @@ export class ScreenService {
                   !signal.aborted &&
                   !dialogs.left &&
                   performance.now() < until &&
-                  followed.moving(QUIET_MS)
+                  followed.moving
                 )
                   await pause(10);
               };
@@ -1104,20 +1152,21 @@ export class ScreenService {
                   return command(operation);
                 const framed = frameRef(operation.ref) !== null;
                 try {
-                  await apart.ready();
+                  await frames.ready();
                 } catch {
                   return { ok: false };
                 }
-                await apart.answers(ANSWER_MS);
+                await frames.answers(ANSWER_MS);
                 writing = true;
-                const followed = apart.follow();
+                if (framed) kept.renew(driver.framed?.(operation)?.frameId);
+                const followed = frames.follow(judge, true, framed);
                 const until = waiting();
                 try {
                   const chosen = await withSelectionNavigation(
                     session,
                     signal,
                     () => command(operation),
-                    framed ? { apart, until } : undefined,
+                    framed ? { apart: frames, until } : undefined,
                   );
                   await framesSettled(followed, until());
                   return chosen;
@@ -1126,7 +1175,7 @@ export class ScreenService {
                 }
               };
               const writes = act.steps.some((step) => step.effect === "write");
-              const apart = await windows.apartFrames(id);
+              const frames = (apart = await windows.apartFrames(id));
               signal.throwIfAborted();
               const guard = await fetchGuard(
                 session,
@@ -1143,29 +1192,10 @@ export class ScreenService {
                     return writes;
                   }),
                 confirmation?.allowed ??
-                  (({ url, body, method, ...request }) => {
-                    allowSite(url, siteRules);
-                    if (delegated) return method === "GET" || method === "POST";
-                    if (method === "POST" || body !== undefined) {
-                      const sending =
-                        writing ||
-                        written.has(request.redirectedRequestId ?? "");
-                      if (
-                        !sending ||
-                        method !== "POST" ||
-                        !submittableAddress(url)
-                      )
-                        return false;
-                      written.add(request.requestId);
-                      return true;
-                    }
-                    // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
-                    return (
-                      method === "GET" &&
-                      (dismissing
-                        ? submittableAddress(url)
-                        : readableAddress(url))
-                    );
+                  ((request) => {
+                    if (!delegated) return judge(request, writing);
+                    allowSite(request.url, siteRules);
+                    return ["GET", "POST"].includes(request.method);
                   }),
               );
               guards.push(guard);
@@ -1173,7 +1203,7 @@ export class ScreenService {
               // 세션이 따로인 화면이 보내는 문서 요청은 창의 세션에 오지 않는다. 사이트와 상관없이 모두 같은 판정을 켠다. 누르는 동안 새로
               // 뜨는 화면도 켠 뒤에 돈다. 켜지 못하면 누르지 않는다
               try {
-                await guard.cover(apart);
+                await guard.cover(frames);
               } catch {
                 signal.throwIfAborted();
                 throw new ScreenFailure("page_changed");
@@ -1227,6 +1257,10 @@ export class ScreenService {
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
             if (delegated || opened)
               await Promise.all(guards.map((guard) => guard.stop()));
+            // 끝나지 않은 화면은 답한 뒤에도 이어서 본다. 사람이 넘겨받았으면 그만둔다
+            if (this.taken(actId)) apart?.release();
+            else apart?.keep();
+            const loading = act !== null && kept.loading;
             // 창이 열렸다는 사건이 감시를 켠 뒤에 늦게 왔을 수 있다
             if (opened) await shutStrays(opened);
             if (openedTabId && !dialogs.left) {
@@ -1261,6 +1295,7 @@ export class ScreenService {
               ...(stopped ? { stopped } : {}),
               ...result,
               ...(openedTabId ? { openedTabId } : {}),
+              ...(loading ? { loading } : {}),
             };
           } catch (error) {
             if (signal.aborted) throw new DeadlineExceeded();
