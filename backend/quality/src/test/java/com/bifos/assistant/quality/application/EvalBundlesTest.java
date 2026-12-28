@@ -926,6 +926,8 @@ class EvalBundlesTest {
         "{\"title\":\" \",\"madeDaysAgo\":7,\"closedDaysAgo\":6}/글/\"followUpsLeft\":[]",
         "{\"title\":\"일\",\"madeDaysAgo\":6,\"closedDaysAgo\":7}/글/\"followUpsLeft\":[]",
         "{\"title\":\"일\",\"madeDaysAgo\":6,\"closedDaysAgo\":-1}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"madeDaysAgo\":6}/글/\"followUpsLeft\":[]",
+        "{\"title\":\"일\",\"closedDaysAgo\":0}/글/\"followUpsLeft\":[]",
         "``/{followUpMadeOn} 에 남겼어/\"followUpsLeft\":[]",
         "``/글/\"meaning\":\"{followUpClosedOn} 에 끝냈다\"",
         "``/글/\"followUpsLeft\":[{\"title\":\"일\",\"status\":\"DONE\"}]"})

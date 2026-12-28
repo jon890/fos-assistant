@@ -136,7 +136,8 @@ public class EvalActionChecks {
 
     /** 닫은 날은 남긴 날보다 앞설 수 없다. */
     private static boolean followUp(EvalFollowUpSetup item) {
-        return filled(item.title(), FollowUpService.TITLE_MAX) && item.closedDaysAgo() >= 0 && item.closedDaysAgo() <= item.madeDaysAgo()
+        return filled(item.title(), FollowUpService.TITLE_MAX) && item.madeDaysAgo() != null && item.closedDaysAgo() != null
+            && item.closedDaysAgo() >= 0 && item.closedDaysAgo() <= item.madeDaysAgo()
             && !MemorySecrets.present(item.title());
     }
 
