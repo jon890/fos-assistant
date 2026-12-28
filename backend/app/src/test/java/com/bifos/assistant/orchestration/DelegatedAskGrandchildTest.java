@@ -538,6 +538,30 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("첫 실행이 오류로 끝난 부모를 다시 할 때, 그 사이 답을 받아 이어 간 손자의 결과를 처음 지시와 못 한 까닭과 함께 받는다")
+    void retriedFirstRunReceivesGrandchildResult() throws Exception {
+        AgentExecution origin = originTurn();
+        String mark = held("[첫 실행이 실패할 부모]");
+        failing.add(mark);
+        Long workId = create(origin, step(mark));
+        AgentExecution parent = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parent, "[손자13]");
+        stub().willAnswer(command -> result(command.sessionId(), "completed",
+            asked.hermesSessionId().equals(command.sessionId()) ? "국민카드 내역만 골랐다" : "마지막 답"));
+
+        answer(origin, workId, asked.id(), "국민카드");
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자가 먼저 이어 가고 부모가 다시 해 끝난다");
+        assertThat(runsIn(asked.hermesSessionId())).as("손자는 한 번만 이어 간다").hasSize(2);
+        List<HermesRunCommand> parentRuns = runsIn(parent.hermesSessionId());
+        assertThat(parentRuns).hasSize(2);
+        assertThat(parentRuns.getLast().input()).contains(mark, RETRY_HEADER, "오류 코드 FAILED")
+            .containsSubsequence("맡긴 실행(도우미)이 답을 받아 이어 간 결과", "국민카드 내역만 골랐다");
+    }
+
+
     /** 부모의 첫 시도만 실패로 끝난다. 다시 하는 시도와 손자는 표지의 문이 열리면 답한다. */
     private void failFirstRun(String mark) {
         stub().willAnswer(command -> {
