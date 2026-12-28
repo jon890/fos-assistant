@@ -40,7 +40,7 @@ public record ClosedPayment(@Nullable String product, @Nullable String site, @Nu
     /**
      * 닫은 구매를 맡은 일이다.
      *
-     * @param purchaseOnly 구매 범위로 맡겨 결제 한 건만 하는 일인가. 거짓이면 함께 부탁한 다른 상품을 이어 갈 수 있다
+     * @param purchaseOnly 구매 범위로 맡긴 일인가. 거짓이면 함께 부탁한 다른 상품을 이어 갈 수 있다
      */
     public record ClosedWork(String name, boolean purchaseOnly) {
     }
