@@ -106,6 +106,14 @@ export const photoSafe = (screenParts, codes = []) => {
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
   // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 줄표나 빈칸 없이 이어진 번호는 앞 여섯
   // 자리 바로 뒤에서 글이 갈릴 때만 번호로 본다. 달력의 날짜 칸(9, 10, 11, …)을 이으면 번호 모양이 되기 때문이다
+  // 한 글자씩 나눠 적은 열세 자리는 야구 점수표처럼 한 자리 숫자가 이어진 표일 수 있다. 검증 숫자가 맞거나 이 문서에 주민등록번호라는
+  // 말이 있을 때만 번호로 본다. 끼워진 화면에서는 그 말이 바깥 문서에 있을 수 있어 늘 번호로 본다
+  let labelled;
+  const spelledResident = (digits, root) =>
+    parts.residentChecked(digits) ||
+    (labelled ??=
+      window !== window.top || RESIDENT.test(document.body?.innerText ?? "")) ||
+    RESIDENT.test(root.textContent ?? "");
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -160,12 +168,17 @@ export const photoSafe = (screenParts, codes = []) => {
           let at = 0;
           let shown = false;
           let split = to - from > 13;
+          let spelled = !split;
           for (const piece of pieces) {
             split ||= at === from + 6;
-            shown ||= at < to && at + piece.length > from && seen(piece.node);
+            const within = at < to && at + piece.length > from;
+            if (within && piece.length > 1) spelled = false;
+            shown ||= within && seen(piece.node);
             at += piece.length;
           }
-          if (split && shown) return true;
+          if (!split || !shown) continue;
+          if (!spelled || spelledResident(text.slice(from, to), root))
+            return true;
         }
         if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
       }
