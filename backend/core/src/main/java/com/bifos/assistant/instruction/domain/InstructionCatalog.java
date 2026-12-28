@@ -142,7 +142,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 2),
+        new InstructionId("verify-before-answer", 3),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
