@@ -20,13 +20,33 @@ export function partlyRead(choice: Pick<LastChoice, "conditions">): boolean {
   return choice.conditions?.ready === false;
 }
 
-/** 맡긴 뒤의 금액이 주문 합계가 아닐 수 있는가. 금액이 바뀌었으면 서버가 합계를 읽지 못했다고 알린 때만 그렇다 */
+/** 맡긴 뒤의 금액이 주문 합계가 아닐 수 있는가. 금액이 바뀌었으면 승인할 때 조건을 다 읽었는지와 상관없이 서버가 알린 값을 따른다 */
 export function totalUnread(
   choice: Pick<LastChoice, "conditions" | "change">,
 ): boolean {
+  return choice.change === undefined
+    ? partlyRead(choice)
+    : choice.change.totalUnread === true;
+}
+
+/** 바뀐 금액의 전과 뒤를 적은 글이다. 읽은 주문 합계만 "주문 합계" 라고 한다. 다 읽지 못한 채 승인한 앞 금액은 뒤에 합계를 읽었어도 "읽은 금액" 이다 */
+export function changedTotals(
+  choice: Pick<LastChoice, "conditions" | "change">,
+): string | null {
+  const change = choice.change;
+  if (change === undefined) return null;
+  const unread = totalUnread(choice);
+  const before = unread || partlyRead(choice) ? "읽은 금액" : "주문 합계";
+  const after = unread || !partlyRead(choice) ? "" : "주문 합계 ";
+  return `${before} ${won(change.previousTotalKrw)} → ${after}${won(change.orderTotalKrw)}`;
+}
+
+/** 오른 금액이 주문 합계를 읽은 것이 아닐 때의 안내다. 승인할 때 배송비를 읽었으면 그 배송비를 더한 금액이라고 알린다 */
+export function changeWarning(choice: LastChoice): string | null {
+  if (choice.change === undefined || !totalUnread(choice)) return null;
   return (
-    partlyRead(choice) &&
-    (choice.change === undefined || choice.change.totalUnread === true)
+    shippingWarning(choice) ??
+    "주문 합계를 읽지 못해 승인할 때 확인한 조건으로 계산했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요."
   );
 }
 

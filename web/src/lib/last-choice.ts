@@ -50,6 +50,8 @@ export {
   partlyBuyable,
   partlyRead,
   pointsOver,
+  changedTotals,
+  changeWarning,
   shippingWarning,
   totalUnread,
 } from "./last-choice/commit.ts";

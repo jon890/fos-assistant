@@ -416,7 +416,7 @@ components:
           format: int64
         totalUnread:
           type: boolean
-          description: 바뀐 금액이 주문 합계를 읽지 못한 화면에서 상품 금액으로 셈한 것인지다. 참일 때만 배송비가 더 나올 수 있다고 안내한다. 없으면 거짓이고, 화면에서 읽은 주문 합계다
+          description: 바뀐 금액이 주문 합계를 읽지 못한 화면에서 상품 금액으로 셈한 것인지다. 참일 때만 이 금액보다 더 나올 수 있다고 안내한다. 없으면 거짓이고, 화면에서 읽은 주문 합계다
     ChoiceStage:
       type: string
       enum: [CANDIDATES, OPTIONS, READING, READY, CHOSEN, PRICE, DECLINED, EXPIRED, CLOSED]

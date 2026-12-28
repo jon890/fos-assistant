@@ -15,13 +15,14 @@ import type { ProductOffer } from "@/lib/product-offer";
 import {
   chargeOf,
   commitBlocked,
+  changedTotals,
+  changeWarning,
   commitLabel,
   missingOptionText,
   needsOptionStep,
   totalUnread,
   prefilledOptions,
   selectableOption,
-  shippingWarning,
   shownTotal,
   showtimeTitle,
   unpriced,
@@ -779,10 +780,9 @@ function ChosenSummary({
   const change = choice.change;
   if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
-      `${totalUnread(choice) ? "읽은 금액" : "주문 합계"} ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
+      `${changedTotals(choice)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
     );
-  const warning =
-    stage === "PRICE" && totalUnread(choice) ? shippingWarning(choice) : null;
+  const warning = stage === "PRICE" ? changeWarning(choice) : null;
   if (warning !== null) lines.push(warning);
   if (lines.length === 0 && !confirm) return null;
   return (

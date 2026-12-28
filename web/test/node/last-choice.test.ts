@@ -16,6 +16,8 @@ import {
   cardWarning,
   partlyBuyable,
   partlyRead,
+  changedTotals,
+  changeWarning,
   shippingWarning,
   totalUnread,
   pointsLimit,
@@ -432,6 +434,28 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
     totalUnread(read({}, { change: { ...change, totalUnread: true } })),
     true,
   );
+  const readTotal = read({}, { change });
+  assert.equal(
+    changedTotals(readTotal),
+    "읽은 금액 17,000원 → 주문 합계 18,000원",
+  );
+  assert.equal(changeWarning(readTotal), null);
+  const unreadTotal = { ...change, totalUnread: true };
+  assert.equal(
+    changedTotals(read({}, { change: unreadTotal })),
+    "읽은 금액 17,000원 → 18,000원",
+  );
+  assert.equal(changeWarning(read({}, { change: unreadTotal })), unknown);
+  // 조건을 다 읽고 승인했어도 서버가 알린 값을 따른다.
+  assert.equal(
+    changedTotals(parsed({ change })),
+    "주문 합계 17,000원 → 18,000원",
+  );
+  assert.equal(changeWarning(parsed({ change })), null);
+  const counted = parsed({ change: unreadTotal });
+  assert.equal(totalUnread(counted), true);
+  assert.equal(changedTotals(counted), "읽은 금액 17,000원 → 18,000원");
+  assert.match(changeWarning(counted) ?? "", /^주문 합계를 읽지 못해/);
   assert.equal(discountOf(read({}), none), undefined);
   assert.equal(discountOf(read({ discountKrw: 1000 }), none), 1000);
   const known = read({
