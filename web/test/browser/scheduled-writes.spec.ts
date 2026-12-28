@@ -214,6 +214,11 @@ test("비서가 적은 지시는 원문 전체를 보이고 부탁한 글이 근
         ...(await response.json()),
         instructionUnconfirmed: true,
         instructionFromRequest,
+        writeTarget: {
+          id: "sheet-made-up-1",
+          tab: "기록",
+          title: "가상 장부",
+        },
       },
     });
   });
@@ -225,6 +230,12 @@ test("비서가 적은 지시는 원문 전체를 보이고 부탁한 글이 근
     "직접 부탁한 일 가운데 되돌릴 수 있는 것은 묻지 않고 해요. 확인하면 지시에 적힌 다른 일도 그렇게 해요.",
   );
   await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("task-write-target")).toContainText(
+    "가상 장부 · 기록 탭",
+  );
+  await expect(page.getByTestId("task-write-target")).toContainText(
+    "sheet-made-up-1",
+  );
   await expect(page.getByTestId("task-instruction-source")).toHaveText(
     instruction,
     { useInnerText: true },
