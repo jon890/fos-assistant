@@ -29,7 +29,7 @@
   "failures": [
     {"kind": "QUOTA", "pattern": "out of available resources|active Grok subscription", "notice": "Grok 구독의 한도를 다 썼거나 이 구독으로 쓸 수 없어요. 한도가 다시 채워진 뒤에 써 주세요."},
     {"kind": "QUOTA", "pattern": "HTTP 429|Grok 구독 rate-limited every one|Grok 구독 is rate-limiting requests", "notice": "Grok 구독의 한도를 다 썼거나 요청이 몰렸어요. 잠시 뒤 다시 보내 주세요."},
-    {"kind": "BILLING", "pattern": "personal-team-blocked:spending-limit|HTTP 402", "notice": "Grok 결제 상태를 확인해 주세요."},
+    {"kind": "BILLING", "pattern": "personal-team-blocked:spending-limit|HTTP 402|Billing or credits exhausted", "notice": "Grok 결제 상태를 확인해 주세요."},
     {"kind": "MODEL_REJECTED", "pattern": "Model '[^']*' isn't available on Grok 구독", "notice": "이 모델을 지금 쓸 수 없어요. 관리자에게 알려 주세요."},
     {"kind": "AUTH", "pattern": "HTTP 401|unauthenticated:bad-credentials|Grok 구독 rejected your sign-in", "notice": "Grok 구독의 연결이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 연결해 주세요."},
     {"kind": "OVERLOAD", "pattern": "Grok 구독 (?:reported it was overloaded|returned a server error)", "notice": "Grok 이 지금 붐벼요. 잠시 뒤 다시 보내 주세요."},

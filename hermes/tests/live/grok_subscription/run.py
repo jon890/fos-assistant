@@ -58,11 +58,12 @@ def shared_login():
                "last_refresh": "2026-12-28T00:00:00Z", "auth_mode": "chatgpt"} for name in SHARED}}
 
 
-def write_home(home):
+def write_home(home, fallback=()):
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text(yaml.safe_dump({
-        "model": {"provider": "openai-codex", "default": "gpt-5.5"}, "fallback_providers": [],
-        "platform_toolsets": {"api_server": ["no_mcp"]}, "model_catalog": {"enabled": False},
+        "model": {"provider": "openai-codex", "default": "gpt-5.5"}, "fallback_providers": list(fallback),
+        # 장애 뒤에 몇 분까지 되풀이하는 기다림을 끈다. 그 앞의 재시도와 넘기기는 그대로 돈다.
+        "agent": {"auto_recovery_cycles": 0}, "platform_toolsets": {"api_server": ["no_mcp"]}, "model_catalog": {"enabled": False},
         "auxiliary": {"title_generation": {"enabled": False}}}))
     # 기동 중 모델과 플러그인 목록을 최신화하는 외부 조회를 막는다.
     (home / "cache").mkdir()
@@ -96,9 +97,10 @@ class Gateway:
             time.sleep(0.1)
         raise AssertionError("gateway 응답 대기 시간 초과")
 
-    def run(self, profile, provider=PROVIDER, model=MODEL):
+    def run(self, profile, provider=PROVIDER, model=MODEL, history=()):
         url = f"/p/{profile}/v1/runs"
-        run_id = self.call(url, {"input": "fixture request", "provider": provider, "model": model})["run_id"]
+        run_id = self.call(url, {"input": "fixture request", "provider": provider, "model": model,
+                                "conversation_history": list(history)})["run_id"]
         return self.wait(lambda: self.call(f"{url}/{run_id}"),
                          lambda it: it["status"] in {"completed", "failed", "cancelled"}, 60)
 
@@ -159,10 +161,13 @@ def failure_kind(result):
 
 # 토큰이 끝났다는 답이다. 주 실행은 토큰을 한 번 다시 읽는다.
 REJECTED = ("401", "403-expired", "stream-expired")
+# 공용으로 넘기는 설정이다. 운영의 profile 은 비워 두지만, 여기서는 플러그인만으로 막는지 보려고 채운다.
+FALLBACK = [{"provider": provider, "model": model} for provider, (model, _) in SHARED.items()]
 # 회사의 답마다 실행의 실패 글이 나뉘어야 하는 종류다.
 KINDS = {"401": "AUTH", "402": "BILLING", "403": "AUTH", "403-quota": "QUOTA", "403-spending": "BILLING", "403-expired": "AUTH",
          "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "QUOTA", "stream-401": "AUTH",
-         "stream-expired": "AUTH", "stream-429": "QUOTA"}
+         "stream-expired": "AUTH", "stream-429": "QUOTA", "stream-404": "MODEL_REJECTED", "stream-billing": "BILLING", "500": "OVERLOAD",
+         "drop": "CONNECT_FAILED", "400": None}
 
 
 class Measured:
@@ -176,13 +181,13 @@ class Measured:
         print(f"| {row} | {name} | {'통과' if passed else '틀림'} | {detail} |", flush=True)
 
 
-def auxiliary(directory, runtime, task):
+def auxiliary(directory, runtime, task, timeout=20):
     """그 profile 에서 보조 호출을 한 번 일으킨다. 답이 왔는지 답한다."""
     from agent.auxiliary_client import call_llm
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     token = set_hermes_home_override(str(directory))
     try:
-        call_llm(task, main_runtime=runtime, messages=[{"role": "user", "content": "fixture"}], timeout=20)
+        call_llm(task, main_runtime=runtime, messages=[{"role": "user", "content": "fixture"}], timeout=timeout)
         return True
     except Exception:
         return False
@@ -207,7 +212,7 @@ def measure_auxiliary(measured, server, directory, token):
             for task in TASKS:
                 forget_unhealthy()
                 with seen(server) as calls:
-                    answered = auxiliary(directory, runtime, task)
+                    answered = auxiliary(directory, runtime, task, 1 if failure == "slow" else 20)
                 personal = [call for call in calls if call.token == token]
                 shared = used_shared(calls)
                 passed = answered is (failure is None) and bool(personal) and not shared and len(personal) == len(calls)
@@ -259,7 +264,7 @@ def measure_login(measured, server, login, token):
     measured.add("경로", "갱신", refreshed == ["REFRESHED", "RELOGIN", "UNSUPPORTED", "UNAVAILABLE"], ", ".join(refreshed))
     expected = {None: "SUCCESS", "401": "AUTH", "402": "UNSUPPORTED", "403": "UNSUPPORTED", "403-quota": "UNSUPPORTED",
                 "403-expired": "AUTH", "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "UNSUPPORTED",
-                "stream-401": "AUTH", "stream-expired": "AUTH", "stream-429": "UNAVAILABLE",
+                "stream-401": "AUTH", "stream-expired": "AUTH", "stream-404": "MODEL_REJECTED", "stream-429": "QUOTA", "400": "MODEL_REJECTED",
                 "stream-billing": "UNAVAILABLE",
                 "drop": "UNAVAILABLE", "500": "UNAVAILABLE"}
     for failure, outcome in expected.items():
@@ -304,12 +309,14 @@ def check(root, server, measured):
         issued.add(token)
         return answer["changed"]
 
-    failing = [name for name in FAILURES if name not in (*REJECTED, "500", "drop", "stream-billing")]
-    names = ["main", *(f"{turn}-{name}" for turn in ("renew", "same") for name in REJECTED), "missing", "shared",
+    # 주 실행은 답을 몇 분 기다리므로 `slow` 는 제한 시간을 줄 수 있는 보조 호출로만 잰다.
+    failing = [name for name in FAILURES if name not in (*REJECTED, "slow")]
+    names = ["main", *(f"{turn}-{name}" for turn in ("renew", "same") for name in REJECTED), "missing", "shared", "long",
              *(f"fail-{name}" for name in failing)]
     for profile in names:
         directory = home / "profiles" / profile
-        write_home(directory)
+        # 짧은 400 은 플러그인이 Hermes 에 맡기므로 운영처럼 비운다.
+        write_home(directory, () if profile in ("missing", "shared", "long", "fail-400") else FALLBACK)
         (directory / api.MANAGED_MARKER).touch()
         put(profile, jwt(profile), "first")
     missing = home / "profiles/missing/.env"
@@ -326,9 +333,9 @@ def check(root, server, measured):
     forget_unhealthy()
 
     with gateway(root) as live:
-        def attempt(profile, provider=PROVIDER, model=MODEL):
+        def attempt(profile, provider=PROVIDER, model=MODEL, history=()):
             with seen(server) as calls:
-                result = live.run(profile, provider, model)
+                result = live.run(profile, provider, model, history)
             return result, calls
 
         def personal_only(calls, *allowed):
@@ -383,6 +390,15 @@ def check(root, server, measured):
             result, calls = attempt(profile)
             passed = result["status"] == "failed" and personal_only(calls, tokens[profile]) and failure_kind(result) == KINDS[failure]
             measured.add(1, f"주 실행 {failure}", passed, f"요청 {len(calls)}건, {failure_kind(result)}" + ("" if passed else f" {result}"))
+        # 긴 대화의 짧은 400 은 길이 초과다. 대화를 줄여 다시 보내고, 그사이의 요약도 개인 토큰으로만 간다.
+        server.failing[tokens["long"]] = "400"
+        history = [{"role": role, "content": f"{turn} " + "fixture word " * 1700} for turn in range(20) for role in ("user", "assistant")]
+        server.hooks.append(lambda call: len(call.body) < 500_000 and server.failing.pop(tokens["long"], None))
+        result, calls = attempt("long", history=history)
+        server.hooks.pop()
+        measured.add(1, "긴 대화의 짧은 400 뒤에 줄여서 다시 보낸다",
+                     result["status"] == "completed" and personal_only(calls, tokens["long"]) and len(calls) > 1,
+                     f"{result['status']}, 요청 크기 {[len(call.body) for call in calls]}")
         result, calls = attempt("missing")
         measured.add(1, "개인 토큰이 없으면 요청 없이 실패한다",
                      result["status"] == "failed" and not calls and failure_kind(result) == "CONNECT_FAILED",

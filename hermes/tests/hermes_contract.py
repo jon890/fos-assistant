@@ -154,7 +154,8 @@ SUBSCRIPTION_PROVIDER_CALLS = {
     ("hermes_cli/secret_snapshot.py", "current_profile_secret_snapshot"): Call(),
     ("hermes_cli/auth_constants.py", "DEFAULT_XAI_OAUTH_BASE_URL"): Value(),
     ("providers/__init__.py", "register_provider"): Call(positional=1),
-    ("agent/error_classifier.py", "classify_api_error"): Call(positional=1, keywords=("model",), returns="ClassifiedError"),
+    ("agent/error_classifier.py", "classify_api_error"): Call(
+        positional=1, keywords=("model", "approx_tokens"), returns="ClassifiedError"),
 }
 # 훅의 답을 읽는 자리다. 보조 호출이 다른 로그인으로 넘어갈지를 이 함수들이 훅의 답으로 정한다.
 SUBSCRIPTION_AUXILIARY_POLICY = ("agent/auxiliary_error_policy.py", ("should_rotate_credential", "should_fallback"))

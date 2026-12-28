@@ -19,6 +19,8 @@ EXPIRED = "bad-credentials"
 # 한도를 다 썼을 때와 구독이 없을 때 같은 글이 온다. 스트림 안의 오류로 오면 상태 코드가 없다.
 REFUSED = ("out of available resources", "active grok subscription")
 SPENDING_LIMIT = "personal-team-blocked:spending-limit"
+# 어느 모델에서도 긴 대화로 보는 토큰 수다.
+LONG_CONVERSATION = 10**9
 
 
 def _token() -> str:
@@ -47,13 +49,17 @@ def _classify(error, *, status_code, error_code, message, body, model):
         return {"reason": "rate_limit", **stay}
     if status_code in (401, 403) or EXPIRED in text:
         return {"reason": "auth", "retryable": False, **stay}
-    # 200 스트림 안의 오류는 상태 코드가 없고 글도 정해져 있지 않다. Hermes 가 스스로 나눈 결과를 받아 넘기기만 끈다.
-    # provider 이름을 주지 않아 이 훅을 다시 부르지 않는다.
+    # 그 밖은 까닭을 몰라도 넘기지 않는다. 200 스트림 안의 오류는 상태 코드가 없고 글도 정해져 있지 않다. Hermes 가 스스로
+    # 나눈 결과를 받아 넘기기만 끈다. provider 이름을 주지 않아 이 훅을 다시 부르지 않는다.
     from agent.error_classifier import classify_api_error
 
     found = classify_api_error(error, model=model or "")
-    if not (found.should_rotate_credential or found.should_fallback):
-        return None
+    if status_code is not None:
+        # 글이 짧은 400 은 긴 대화에서만 길이 초과다. 훅은 대화의 길이를 받지 못해, 길이에 따라 답이 갈리면 Hermes 가 정하게 한다.
+        # 이 답만 넘기기를 끄지 못하고 profile 의 빈 `fallback_providers` 가 막는다. 연결 끊김은 넘기지 않는 쪽이 먼저라 여기 들지 않는다.
+        longer = classify_api_error(error, model=model or "", approx_tokens=LONG_CONVERSATION)
+        if longer.should_compress and not found.should_compress:
+            return None
     return {"reason": found.reason, "retryable": found.retryable, "should_compress": found.should_compress,
             "error_context": found.error_context, **stay}
 
