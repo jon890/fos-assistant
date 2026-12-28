@@ -154,7 +154,7 @@ public class EvalImportReader {
         turns.forEach(this::turn);
         // 버전은 저장할 때 해시로 찾아 채운다. 찾지 못했다고 지금 버전으로 채우면 돌지 않은 글의 결과가 된다
         return new ItemResult(item.bundle(), item.question(), item.status(), item.reasonCode(), failures(item), item.elapsedMs(), item.startedAt(),
-            null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel, null);
+            null, null, null, false, null, null, null, item.usage(), null, turns, usageByModel, null);
     }
 
 

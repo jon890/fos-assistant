@@ -23,7 +23,7 @@ import com.bifos.assistant.quality.screenaction.domain.EvalActionObservation;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
@@ -87,7 +87,7 @@ public class EvalActions {
 
 
     /**
-     * 첫 차례 앞에 문항을 준비한다(설계 「문항 준비」). 이 문항의 동작과 준비가 대화 밖에 만든 것은 {@code made} 로 바로 문항 줄에 적는다. 닫힌 할 일은 문항의 첫 대화에
+     * 첫 차례 앞에 문항을 준비한다(설계 「문항 준비」). 이 문항의 동작과 준비가 대화 밖에 만든 것은 {@code made} 로 바로 대화의 자리에 적는다. 닫힌 할 일은 문항의 첫 대화에
      * 붙여 만들어, 대화 비우기가 다른 할 일과 함께 지운다.
      *
      * @param conversationId 문항의 첫 대화
