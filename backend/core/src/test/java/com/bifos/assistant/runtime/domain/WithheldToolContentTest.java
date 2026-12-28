@@ -37,6 +37,7 @@ class WithheldToolContentTest {
     void withholdsSuggestionDraft(String name) {
         assertThat(WithheldToolContent.remembers(name)).isTrue();
         assertThat(WithheldToolContent.withholdsErrorText(name)).isTrue();
+        assertThat(ToolDetailRedactor.redactFailedArguments("{\"cards\":[{\"title\":\"합성제안제목\"}]}", name)).doesNotContain("합성제안제목");
         assertThat(WithheldToolContent.remembers("my_task_suggestion_check")).isFalse();
     }
 }

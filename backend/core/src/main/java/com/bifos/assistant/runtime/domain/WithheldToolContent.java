@@ -79,7 +79,6 @@ public final class WithheldToolContent {
     /** 예약 작업을 읽는 도구다. 인자에 작업 이름이, 결과에 지시문과 시작 글, 저장한 부탁이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<McpToolName> TASK_READ_TOOLS = List.of(McpToolName.TASK_LIST, McpToolName.TASK_READ);
 
-
     /** 비서 제안의 카드 초안을 검사하는 도구다. 인자에 기억과 메일에서 고른 제안의 글이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<McpToolName> SUGGESTION_TOOLS = List.of(McpToolName.TASK_SUGGESTION_CHECK);
 
