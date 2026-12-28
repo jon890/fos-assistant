@@ -389,6 +389,162 @@ export const screenParts = () => {
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
 
+  // 선택을 표시하며 단추를 다시 그려도 같은 인증 문서에서 두 선택지의 원래 이름을 기억한다.
+  const choiceMark = "data-fos-gender-choices";
+  const validChoiceLabels = (labels) =>
+    Array.isArray(labels) &&
+    labels.length === 2 &&
+    labels.every(
+      (label) =>
+        typeof label === "string" && label.length > 0 && label.length <= 80,
+    );
+  const choiceLabels = (() => {
+    const recorded = performance.getEntriesByName(choiceMark).at(-1)?.detail;
+    if (validChoiceLabels(recorded)) return recorded;
+    try {
+      const saved = document.documentElement.getAttribute(choiceMark);
+      const labels = saved && saved.length <= 1000 ? JSON.parse(saved) : null;
+      return validChoiceLabels(labels) ? labels : [];
+    } catch {
+      return [];
+    }
+  })();
+  const markChoices = (labels) => {
+    if (!validChoiceLabels(labels)) return;
+    performance.mark(choiceMark, { detail: labels });
+    document.documentElement.setAttribute(choiceMark, JSON.stringify(labels));
+  };
+  const choiceSelector =
+    "button, input[type=button], input[type=radio], [role=button], [role=radio], [role=option], select";
+  const choiceNames = (el) => {
+    if (el instanceof HTMLSelectElement)
+      return Array.from(el.options)
+        .filter((option) => option.value !== "")
+        .map((option) => option.text.trim());
+    return [
+      dom.text(el),
+      dom.attr(el, "aria-label"),
+      dom.attr(el, "title"),
+      el instanceof HTMLInputElement && el.type === "button" ? el.value : "",
+      ...Array.from(el.labels ?? [], (label) => dom.text(label)),
+      // 아이콘만 있는 단추는 옆 문단이 이름이다
+      dom.text(el)?.trim() ? "" : caption(el),
+    ]
+      .filter(Boolean)
+      .map((name) => name.trim())
+      .filter(Boolean);
+  };
+  const escaped = (value) =>
+    Array.from(value, (char) =>
+      "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char,
+    ).join("");
+  const choiceWord = (name) =>
+    `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`;
+  /**
+   * 글이 두 선택지 가운데 하나인지 보는 기준을 함께 보이는 글(texts)로 정한다. 서버의 ChoiceNames 와 같게 둔다.
+   *
+   * 이름이 같거나 독립된 낱말로 든 글이 선택지다. "남구" 와 "여권 발급" 은 "남", "여" 가 아니다. 사이트가 선택 표시를 띄어쓰기 없이 붙이면 그
+   * 이름만 찾지 못해 남은 한쪽만 달라 보인다. 그때는 찾지 못한 이름이 든 글도 선택지로 본다. 두 이름을 모두 찾지 못했을 때는 다른 낱말에 흔히
+   * 드는 한 글자 이름을 넓게 찾지 않는다.
+   */
+  const choiceMatcher = (texts) => {
+    const line = (text) => text.replace(/\s+/g, " ");
+    const words = choiceLabels.map(
+      (name) => new RegExp(choiceWord(name), "iu"),
+    );
+    const clear = words.map((word) =>
+      texts.some((text) => word.test(line(text))),
+    );
+    const loose = choiceLabels.map((name, index) =>
+      !clear[index] && (clear.includes(true) || Array.from(name).length > 1)
+        ? new RegExp(escaped(name), "iu")
+        : null,
+    );
+    return (text, index) =>
+      words[index].test(line(text)) ||
+      (loose[index]?.test(line(text)) === true &&
+        !words.some((word) => word.test(line(text))));
+  };
+  let shownControls;
+  // 단추와 라디오는 화면에 보이는 것끼리, 고르기 칸은 그 칸의 선택지끼리 기준을 정한다
+  const matcherOf = (el) =>
+    el instanceof HTMLSelectElement
+      ? choiceMatcher(choiceNames(el))
+      : (shownControls ??= choiceMatcher(
+          Array.from(document.querySelectorAll(choiceSelector))
+            .filter(
+              (each) => !(each instanceof HTMLSelectElement) && visible(each),
+            )
+            .flatMap(choiceNames),
+        ));
+  const privateChoice = (el, label = "") => {
+    if (!choiceLabels.length || !dom.matches(el, choiceSelector)) return false;
+    const names = choiceNames(el);
+    const is = matcherOf(el);
+    // 고르기 칸은 두 이름이 모두 있을 때만 가린다. 지역 목록에 "남구" 나 "남" 만 있으면 그대로 준다
+    return el instanceof HTMLSelectElement
+      ? choiceLabels.every((_, index) => names.some((text) => is(text, index)))
+      : [...names, label].some((text) =>
+          choiceLabels.some((_, index) => is(text, index)),
+        );
+  };
+  // 이름이 그대로인 두 선택지의 이름만 읽을 수 있다. 켜짐과 누를 수 있는지는 따로 가린다.
+  const shownChoiceNames = (el, label) => {
+    if (!privateChoice(el, label)) return [];
+    if (el instanceof HTMLSelectElement) {
+      const options = choiceNames(el).filter(Boolean);
+      return options.length === 2 &&
+        choiceLabels.every((name) => options.includes(name))
+        ? options
+        : [];
+    }
+    if (!choiceLabels.includes(label)) return [];
+    const peers = Array.from(document.querySelectorAll(choiceSelector)).filter(
+      (each) => !(each instanceof HTMLSelectElement) && visible(each),
+    );
+    // 두 선택지에서 제 이름을 뺀 나머지다. 한쪽에만 선택 표시가 붙었으면 다르고, 그때 이름을 주면 남은 쪽으로 고른 쪽을 안다
+    const rests = choiceLabels.map((name) => {
+      const found = peers.filter((each) => choiceNames(each)[0] === name);
+      return found.length === 1
+        ? JSON.stringify(
+            choiceNames(found[0]).map((text) => text.split(name).join("")),
+          )
+        : null;
+    });
+    return rests[0] !== null && rests[0] === rests[1] ? [label] : [];
+  };
+  const choicePattern = () => {
+    const names = new Set(choiceLabels);
+    for (const el of document.querySelectorAll(choiceSelector)) {
+      if (!privateChoice(el)) continue;
+      const is = matcherOf(el);
+      for (const name of choiceNames(el)) {
+        if (choiceLabels.some((_, index) => is(name, index))) names.add(name);
+      }
+    }
+    const sorted = [...names].sort((a, b) => b.length - a.length);
+    const any = (list) =>
+      `(?:(?:${list.map((name) => escaped(name).replace(/\s+/g, "\\s+")).join("|")})\\s*)+`;
+    const long = sorted.filter((name) => Array.from(name).length > 1);
+    // 선택 표시는 이름 앞뒤의 줄바꿈도 바꾼다. 이어진 이름과 그 사이의 공백을 한 덩어리로 가려야 어느 쪽에 붙었는지 남지 않는다
+    const patterns = [
+      `(?<![\\p{L}\\p{N}])${any(sorted)}(?![\\p{L}\\p{N}])`,
+      ...(long.length ? [any(long)] : []),
+    ];
+    return new RegExp(`\\s*(?:${patterns.join("|")})`, "giu");
+  };
+  let privateText;
+  const maskedChoices = (text) =>
+    !choiceLabels.length
+      ? text
+      : text
+          .replace((privateText ??= choicePattern()), " [가린 선택지] ")
+          .trim();
+  const insidePrivateChoice = (el) => {
+    const control = dom.closest(el, choiceSelector);
+    return control && privateChoice(control);
+  };
+
   // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
   // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
   const passwords = () =>
@@ -822,6 +978,11 @@ export const screenParts = () => {
     secretField,
     fieldName,
     identityFilled,
+    markChoices,
+    privateChoice,
+    shownChoiceNames,
+    insidePrivateChoice,
+    maskedChoices,
     watchPasswords,
     wasPassword,
     codeName,

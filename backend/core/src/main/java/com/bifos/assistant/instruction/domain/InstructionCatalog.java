@@ -84,7 +84,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 3),
+        new InstructionId("relogin", 4),
         "다시 로그인",
         Set.of(),
         Set.of(),

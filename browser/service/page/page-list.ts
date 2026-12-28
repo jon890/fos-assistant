@@ -198,7 +198,13 @@ export const pageList = ({
       !find
     )
       continue;
-    const label = customLabel ?? labelOf(el, kind);
+    const originalLabel = customLabel ?? labelOf(el, kind);
+    const privateChoice = parts.privateChoice(el, originalLabel);
+    const choiceNames = privateChoice
+      ? parts.shownChoiceNames(el, originalLabel)
+      : [];
+    const label =
+      privateChoice && !choiceNames.length ? "가린 선택지" : originalLabel;
     if (!custom && (kind === "button" || kind === "link")) {
       const shape = shapeOf(kind, label);
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
@@ -329,18 +335,32 @@ export const pageList = ({
       !(kind === "editor" && parts.secretName(label))
     )
       row.delegatable = true;
+    if (privateChoice) {
+      delete row.delegatable;
+      delete row.disabled;
+      delete row.readonly;
+      // 고른 쪽만 펼침 값이 달라지는 사이트가 있다
+      delete row.expanded;
+      row.value_withheld = true;
+      row.human_only = true;
+      delete row.href;
+    }
     if (toggleOf(el, kind)) {
       row.toggle = true;
       // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
       if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio")
         row.radio = true;
       const checked = checkedOf(el);
-      if (checked !== null) row.checked = checked;
+      if (row.radio && parts.identityFilled()) row.value_withheld = true;
+      else if (checked !== null && !privateChoice) row.checked = checked;
     }
-    if (kind === "select") {
+    if (kind === "select" && privateChoice && choiceNames.length)
+      row.options = choiceNames;
+    if (kind === "select" && !privateChoice) {
       const chosen =
         el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-      if (chosen) row.selected = clip(chosen.label || chosen.text);
+      if (parts.identityFilled()) row.value_withheld = true;
+      else if (chosen) row.selected = clip(chosen.label || chosen.text);
       const names = [];
       for (const option of el.options) {
         // 꺼진 선택지와 꺼진 묶음(optgroup) 안의 선택지는 사람이 고를 수 없어 돌려주지 않는다
@@ -355,8 +375,9 @@ export const pageList = ({
       row.options = names;
     }
     if (!custom && freeOf(el, kind, row)) row.free_click = true;
-    row.effect = effectOf(el, row);
+    if (!privateChoice) row.effect = effectOf(el, row);
     if (
+      !privateChoice &&
       kind === "button" &&
       label &&
       label.length < MAX_LABEL - 1 &&

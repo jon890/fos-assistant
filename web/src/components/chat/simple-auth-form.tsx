@@ -134,6 +134,7 @@ const FIELD_INPUT: Record<
 > = {
   name: { autoComplete: "name" },
   birth: { autoComplete: "bday", inputMode: "numeric" },
+  gender: { autoComplete: "off" },
   gender_digit: { autoComplete: "off", inputMode: "numeric" },
   // 브라우저가 비밀번호로 저장하자고 제안하지 않게 한다
   rrn_back: { autoComplete: "new-password", inputMode: "numeric" },
@@ -167,7 +168,11 @@ function FieldInput({
         <option value="">고르기</option>
         {field.options.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {field.kind === "gender"
+              ? option === "MALE"
+                ? "남성"
+                : "여성"
+              : option}
           </option>
         ))}
       </select>
