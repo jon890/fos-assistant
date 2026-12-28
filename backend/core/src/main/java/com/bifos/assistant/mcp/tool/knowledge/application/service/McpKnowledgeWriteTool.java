@@ -177,8 +177,8 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
                 + replacedText(result) + (result.assignedKey() == null ? ""
                     : " 다른 영역의 문서도 그 document_key 를 써서 새 문서의 document_key 는 " + result.assignedKey() + " 이다. 이 문서를 가리킬 때 [["
                         + result.assignedKey() + "]] 를 쓴다."));
-            case UPDATED -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서는 고쳤다는 것만 한 문장으로 알리고, 바뀐 내용을 다시 길게 옮기지 않는다.");
-            case UPDATED_HELD -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서는 고쳤다는 것만 한 문장으로 알리고, 바뀐 내용을 다시 길게 옮기지 않는다." + McpMemoryRemember.HELD_NOTICE);
+            case UPDATED -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다.");
+            case UPDATED_HELD -> done("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 사용자 화면에 「기억을 고쳤어요」 와 바뀐 곳이 보인다. 답에서 고쳤다고 짧게 알리고 바뀐 본문을 길게 옮기지 않는다. 다른 지침이 알리라고 한 것은 그대로 알린다." + McpMemoryRemember.HELD_NOTICE);
             case KINDS_UPDATED -> done(McpMemoryRemember.KINDS_UPDATED);
             case ALREADY_KNOWN -> done("이미 같은 내용이 저장돼 있다. 새로 남기지 않았다.");
             case ARCHIVED_COPY -> done(McpMemoryRemember.ARCHIVED_COPY);

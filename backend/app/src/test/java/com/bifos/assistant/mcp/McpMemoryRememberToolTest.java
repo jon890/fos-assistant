@@ -261,7 +261,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode result = call(arguments.deepCopy().put("change_note", " 좋아하는 과일을\n배로 바꿨어요 "));
 
-        assertThat(text(result)).startsWith("saved=true status=updated").contains("바뀐 내용을 다시 길게 옮기지 않는다").doesNotContain("배로 바꿨어요");
+        assertThat(text(result)).startsWith("saved=true status=updated").contains("바뀐 본문을 길게 옮기지 않는다").doesNotContain("배로 바꿨어요");
         assertThat(captureService.capturesOf(currentDad(), conversation.id())).extracting(CapturedMemory::changeNote)
             .containsExactly(null, "좋아하는 과일을 배로 바꿨어요");
     }

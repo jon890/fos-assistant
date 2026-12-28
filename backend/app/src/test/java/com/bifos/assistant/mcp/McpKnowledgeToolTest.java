@@ -226,6 +226,16 @@ class McpKnowledgeToolTest {
 
 
     @Test
+    @DisplayName("change_note 가 null 이면 주지 않은 것으로 보고 저장한다")
+    void acceptsNullChangeNote() throws Exception {
+        asked("이사 날짜를 기억해 줘");
+
+        assertThat(text(call("knowledge_write", write("moving", "이사 준비", "15일에 이사한다").putNull("change_note")))).startsWith("saved=true status=created");
+        assertThat(only().content()).isEqualTo("15일에 이사한다");
+    }
+
+
+    @Test
     @DisplayName("비밀값이 든 지식 문서는 쓰지 않고 실패가 아닌 결과로 까닭을 알린다")
     void refusesSecretInKnowledge() throws Exception {
         asked("회사 포털 로그인 정보 적어 둬");

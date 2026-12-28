@@ -31,7 +31,7 @@ public record KnowledgeWriteArguments(
     @ToolField(asGiven = true, nulls = Nulls.REJECTED) @Nullable String collection,
     @ToolField(value = MemoryKindArguments.DESCRIPTION, minItems = 1, maxItems = MemoryKindArguments.MAX, uniqueItems = true) @Nullable List<MemoryKind> kinds,
     @ToolField(minItems = 1, maxItems = REPLACES_MAX, uniqueItems = true) @Nullable List<Long> replaces,
-    @ToolField(name = "change_note", maxLength = MemoryChangeNote.MAX, asGiven = true, nulls = Nulls.REJECTED) @Nullable String changeNote,
+    @ToolField(name = "change_note", maxLength = MemoryChangeNote.MAX, asGiven = true) @Nullable String changeNote,
     @ToolField(name = "propose_only", hidden = true, nulls = Nulls.REJECTED) @Nullable Boolean proposeOnly) {
 
 
