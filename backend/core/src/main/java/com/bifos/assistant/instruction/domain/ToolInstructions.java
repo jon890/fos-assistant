@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -30,6 +31,8 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool(2, "tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "path", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
+        Map.entry(McpToolName.FILE_SPACE_SEND, tool("tool-file-space-send", "도구: 내 파일을 내 메일로 보내기",
+            "file_space_search", "link", "connector_id", "connections", "confirmed", "name", "address", "isError")),
         Map.entry(McpToolName.MEMORY_READ, tool(3, "tool-memory-read", "도구: 기억 읽기",
             "memory_search", "ids")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
@@ -134,6 +137,10 @@ public final class ToolInstructions {
             "ref", "followed", "failed", "overlay", "pending", "proposal", "reason")),
         Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
             "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
+
+    static {
+        DECLARATIONS.replaceAll((tool, declaration) -> declaration.usedIn(InstructionKind.TOOL, "이 도구를 받은 실행"));
+    }
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */

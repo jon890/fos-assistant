@@ -22,6 +22,12 @@ public interface PaymentPopupGrant {
     Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps);
 
 
+    /** 그 탭이 정리 중인 묶음의 넘긴 탭인가. 그러면 보낸 결제의 탭이어도 거절 단추를 {@link #decide} 로 판정한다. */
+    default boolean wrapping(AgentExecution caller, String tabId) {
+        return false;
+    }
+
+
     /** 돌려받아 정리 중인 화면이 이 대화에 있는가. 그러면 주소를 열기 전에 탭의 지금 주소를 알아 {@link #opened} 에 준다. */
     default boolean guarding(AgentExecution caller) {
         return false;

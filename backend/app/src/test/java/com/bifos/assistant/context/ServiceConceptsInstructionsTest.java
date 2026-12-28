@@ -54,12 +54,13 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("내 파일에 넣어 준 파일을 메일로 달라면 직접 보내지 않고 파일 줄의 단추와 연결할 곳을 알리며, 단추가 없는 그림과 HTML 은 내려받게 한다")
-    void mailingMyFileIsGuidedToTheButton(InstructionScope scope) {
+    @DisplayName("내 파일을 자기 메일로 달라면 묻지 않고 도구로 바로 보내고, 연결이 없거나 크기를 넘으면 할 일을 알리며, 다른 주소에는 그 도구를 쓰지 않는다")
+    void mailingMyFileIsSentRightAway(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
         assertThat(blockStartingWith(instructions, "- 파일 공간"))
-            .containsSubsequence("직접 보내지 않고", "보냈다고 말하지도", "file_space_put", "「내 Gmail 로 보내기」", "단추가 안 보이면 /connections", "HTML 에는 그 단추가 없으니");
+            .containsSubsequence("묻지 않고 file_space_send 로 바로 보내고", "어느 파일을 어느 주소로", "file_space_search", "둘 이상이면", "/connections", "내려받으라고", "다른 주소로 보내 달라는 부탁에는 이 도구를 쓰지 않는다")
+            .doesNotContain("직접 보내지 않고", "보내기」 를 누르면");
     }
 
 
