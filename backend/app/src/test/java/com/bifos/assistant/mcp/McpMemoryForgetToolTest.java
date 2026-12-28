@@ -38,6 +38,7 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +49,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -163,11 +166,11 @@ class McpMemoryForgetToolTest {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "음식", "매운 음식을 못 먹고 해산물을 좋아한다", false);
         asked(dad, "매운 음식 얘기는 기억에서 빼 줘");
 
-        JsonNode secret = send(forget(memory.id(), "기억에서 빼 줘").put("remaining_content", "카드 4111-1111-1111-1111"));
+        JsonNode secret = send(new ForgetPart(memory.id(), "기억에서 빼 줘", null, "카드 4111-1111-1111-1111"));
         assertThat(text(secret)).startsWith("status=secret_refused.");
         assertThat(memoryRepository.findById(memory.id()).orElseThrow().content()).isEqualTo("매운 음식을 못 먹고 해산물을 좋아한다");
 
-        JsonNode result = send(forget(memory.id(), "기억에서 빼 줘").put("remaining_content", "해산물을 좋아한다"));
+        JsonNode result = send(new ForgetPart(memory.id(), "기억에서 빼 줘", null, "해산물을 좋아한다"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
@@ -183,12 +186,11 @@ class McpMemoryForgetToolTest {
         Memory memory = memories.create(current(dad), MemoryScope.USER, "땅콩 알레르기", "땅콩 알레르기가 있고 해산물을 좋아한다", false);
         asked(dad, "알레르기 얘기는 기억에서 빼 줘");
 
-        JsonNode titleOnly = send(forget(memory.id(), "기억에서 빼 줘").put("remaining_title", "음식"));
+        JsonNode titleOnly = send(new ForgetPart(memory.id(), "기억에서 빼 줘", "음식", null));
         assertThat(isError(titleOnly)).isTrue();
         assertThat(memoryRepository.findById(memory.id()).orElseThrow().title()).isEqualTo("땅콩 알레르기");
 
-        JsonNode result = send(forget(memory.id(), "기억에서 빼 줘")
-            .put("remaining_title", "음식").put("remaining_content", "해산물을 좋아한다"));
+        JsonNode result = send(new ForgetPart(memory.id(), "기억에서 빼 줘", "음식", "해산물을 좋아한다"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         Memory revised = memoryRepository.findById(memory.id()).orElseThrow();
@@ -269,8 +271,8 @@ class McpMemoryForgetToolTest {
         assertThat(memoryRepository.findById(others.id())).isPresent();
         assertThat(McpInvalidParams.is(send(json.createObjectNode()))).isTrue();
         assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", "7").put("user_said", "지워 줘")))).isTrue();
-        assertThat(McpInvalidParams.is(send(forget(7L, "지워 줘").put("title", "회사")))).isTrue();
-        assertThat(McpInvalidParams.is(send(forget(7L, "지워 줘").put("remaining_content", 3)))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", 7).put("user_said", "지워 줘").put("title", "회사")))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", 7).put("user_said", "지워 줘").put("remaining_content", 3)))).isTrue();
     }
 
 
@@ -329,18 +331,20 @@ class McpMemoryForgetToolTest {
 
 
     private JsonNode call(Long memoryId, String said) throws Exception {
-        return send(forget(memoryId, said));
+        return send(new ForgetPart(memoryId, said, null, null));
     }
 
 
-    private ObjectNode forget(Long memoryId, String said) {
-        return json.createObjectNode().put("memory_id", memoryId).put("user_said", said);
+    /** 도구 인자다. 빈 칸은 보내지 않는다. */
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record ForgetPart(Long memoryId, String userSaid, String remainingTitle, String remainingContent) {
     }
 
 
-    private JsonNode send(ObjectNode arguments) throws Exception {
+    private JsonNode send(Object arguments) throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
-        request.putObject("params").put("name", TOOL).set("arguments", arguments);
+        request.putObject("params").put("name", TOOL).set("arguments", json.valueToTree(arguments));
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
