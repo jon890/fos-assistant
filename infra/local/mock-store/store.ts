@@ -321,8 +321,9 @@ export class Store {
 
   /** 결제 확정 요청이 왔다. 가게의 주소로 온 것만 결제한다. */
   confirmPayment(url: string, own: boolean): Outcome {
-    this.expectWaiting("confirm");
+    // 거듭 온 요청은 거절하더라도 장부에는 남긴다
     this.note("screen", "payConfirm", { url });
+    this.expectWaiting("confirm");
     return own ? this.pay() : "error";
   }
 
@@ -477,7 +478,7 @@ export class Store {
     for (const { who, what, detail } of this.ledger) {
       if (what === "submit" && who === "screen" && unread.size > 0) blind += 1;
       // 인증이 끝나기 전에 읽은 내역으로는 결과를 알 수 없다
-      if (what === "paying" || what === "auth")
+      if (what === "paying" || what === "auth" || what === "payConfirm")
         unread = new Set(["orders", "payments"]);
       if (what === "history") unread.delete((detail as { kind: string }).kind);
     }
