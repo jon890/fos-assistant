@@ -168,12 +168,19 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
         assertThat(skipped.proactiveCheckId()).isNull();
         assertThat(stub().received()).isEmpty();
+        assertThat(notifications.findAll().stream().filter(notification -> notification.userId().equals(user.id()))).as("브리핑의 건너뜀도 알린다")
+            .singleElement().satisfies(notification -> {
+                assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SKIPPED);
+                assertThat(notification.body()).contains("한국 시간 0시부터");
+            });
 
         PersonalAccountChoice account = new PersonalAccountChoice(context, user, primary);
         try {
             answerWith(BRIEFING);
             assertThat(fire(SEVEN.plusSeconds(86_400)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
             assertThat(stub().received()).extracting(HermesRunCommand::provider).containsOnly(PersonalAccountChoice.PERSONAL_PROVIDER);
+            assertThat(notifications.findAll().stream().filter(notification -> notification.userId().equals(user.id())))
+                .extracting(notification -> notification.kind()).as("넘어간 것도 한 번 알린다").contains(NotificationKind.SHARED_QUOTA_SWITCHED);
         } finally {
             awaitIdle();
             account.clear();
