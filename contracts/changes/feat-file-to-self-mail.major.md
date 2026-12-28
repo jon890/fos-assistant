@@ -1,0 +1,1 @@
+파일을 본인에게 보내는 `POST /api/v1/file-sends` 가 확인 표 대신 `connectorId`, `fileId`, 누를 때마다 새로 만드는 `requestId` 를 받아 바로 보낸다. `POST /api/v1/file-sends/previews` 와 `FileSendPreviewRequest`, `FileSendPreviewView`, 오류 코드 `FILE_SEND_EXPIRED` 를 없앤다

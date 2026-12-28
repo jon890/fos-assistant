@@ -45,7 +45,7 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
     static final int LIMIT = 20;
-    static final String LINK_PREFIX = "/files?item=";
+    public static final String LINK_PREFIX = "/files?item=";
     static final String NOT_ALLOWED = "여러 사람이 함께 쓰는 에이전트라서 사용자의 파일 공간을 찾을 수 없다. 사용자 혼자 쓰는 에이전트에서만 찾을 수 있다. "
         + "찾았다고 말하지 않는다.";
     static final String UNAVAILABLE = "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다.";
@@ -116,7 +116,7 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
     /**
      * origin 실행의 에이전트가 요청자가 주인인 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
      */
-    static boolean allowed(AgentService agents, McpCaller caller) {
+    public static boolean allowed(AgentService agents, McpCaller caller) {
         Long userId = caller.user().id();
         return Optional.ofNullable(caller.originExecution().agentId())
             .flatMap(agents::findById)

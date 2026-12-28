@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -25,11 +26,11 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.filesend.application.dto.FileSent;
+import com.bifos.assistant.connector.filesend.application.support.FileSendOnce;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.domain.ConnectorFileSend;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
-import com.bifos.assistant.shared.contract.connectors.FileSendPreviewView;
-import com.bifos.assistant.shared.contract.connectors.FileSendResultView;
 import com.bifos.assistant.shared.contract.connectors.FileSendTargetView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -39,7 +40,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +56,8 @@ class FileSendsTest {
     private static final long FILE = 31L;
     private static final String NOTES = "demo-notes";
     private static final String ADDRESS = "member@example.com";
+    private static final String PRESS = "press-1";
+    private static final FileSent SENT = new FileSent(true, ADDRESS, "확인서.pdf");
     private static final Instant NOW = Instant.parse("2026-12-26T00:00:00Z");
     private static final Instant REVISION = Instant.parse("2026-12-25T00:00:00Z");
 
@@ -69,7 +74,7 @@ class FileSendsTest {
     private final ConnectorManifest manifest = mock(ConnectorManifest.class);
     private final byte[] body = {1, 2, 3};
     private final FileSends sends = new FileSends(
-        connections, manifests, catalog, verifier, limiter, vault, finder, new FileSendTickets(clock), events);
+        connections, manifests, catalog, verifier, limiter, vault, finder, new FileSendOnce(clock), events);
 
 
     @BeforeEach
@@ -98,7 +103,7 @@ class FileSendsTest {
 
 
     @Test
-    @DisplayName("파일 보내기를 선언한 플러그인을 연결한 사용자에게만 보내기 단추를 준다")
+    @DisplayName("파일 보내기를 선언한 플러그인을 연결한 사용자에게만 보내기 단추를 준다. 비서에게는 목록을 읽지 못한 것을 연결이 없다고 하지 않는다")
     void targetsNeedReadyConnectionAndDeclaration() {
         assertThat(sends.targets(USER)).containsExactly(new FileSendTargetView(NOTES, "내 메모로 보내기", 3L));
 
@@ -108,103 +113,130 @@ class FileSendsTest {
 
         when(catalog.manifests()).thenThrow(new IllegalStateException("catalog"));
         assertThat(sends.targets(USER)).as("플러그인 목록을 읽지 못해도 대화 화면은 열린다").isEmpty();
+        assertThatThrownBy(() -> sends.knownTargets(USER)).isInstanceOf(IllegalStateException.class);
     }
 
 
     @Test
-    @DisplayName("확인 창에는 본인 주소와 파일 이름, 크기를 보이고 아직 보내지 않는다")
-    void previewShowsAddressAndFileWithoutSending() {
-        FileSendPreviewView preview = preview();
+    @DisplayName("같은 누르기가 되풀이되면 한 번만 보내고 앞선 결과를 주며, 새로 누르면 다시 보낸다")
+    void repeatedRequestSendsOnce() {
+        assertThat(send(PRESS)).isEqualTo(SENT);
+        assertThat(send(PRESS)).isEqualTo(SENT);
 
-        assertThat(preview.address()).isEqualTo(ADDRESS);
-        assertThat(preview.fileName()).isEqualTo("확인서.pdf");
-        assertThat(preview.byteSize()).isEqualTo(3L);
-        verifyNotSent();
-    }
-
-
-    @Test
-    @DisplayName("확인한 파일을 한 번 보내고, 같은 확인으로 다시 누르면 보내지 않는다")
-    void ticketSendsOnce() {
-        UUID ticket = preview().ticket();
-
-        assertThat(sends.send(USER, ticket)).isEqualTo(new FileSendResultView(true, ADDRESS));
-        assertCode(() -> sends.send(USER, ticket), ErrorCode.FILE_SEND_EXPIRED);
-
-        verify(verifier, times(1)).sendFile(connection, manifest, ADDRESS, "확인서.pdf", "application/pdf", body);
+        verifySent(1);
         verify(events).publishEvent(new ConnectionUsed(5L, REVISION));
+
+        send("press-2");
+        verifySent(2);
     }
 
 
     @Test
-    @DisplayName("남의 파일은 확인 창을 열 수 없고, 남의 확인으로 보낼 수도 없다")
-    void otherUsersFileAndTicketAreRefused() {
-        assertCode(() -> sends.preview(OTHER, NOTES, FILE), ErrorCode.ARTIFACT_NOT_FOUND);
-        UUID ticket = preview().ticket();
-        assertCode(() -> sends.send(OTHER, ticket), ErrorCode.FILE_SEND_EXPIRED);
-        verifyNotSent();
+    @DisplayName("보내는 중에 같은 요청이 겹쳐 오면 기다렸다가 같은 결과를 받고 한 번만 보낸다")
+    void overlappingRequestWaitsForTheSameResult() throws Exception {
+        CountDownLatch sending = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(call -> {
+            sending.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
 
-        assertThat(sends.send(USER, ticket).confirmed()).as("남이 눌러도 본인의 확인은 남는다").isTrue();
+        CompletableFuture<FileSent> first = CompletableFuture.supplyAsync(() -> send(PRESS));
+        assertThat(sending.await(5, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<FileSent> second = CompletableFuture.supplyAsync(() -> send(PRESS));
+        release.countDown();
+
+        assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(SENT);
+        assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo(SENT);
+        verifySent(1);
     }
 
 
     @Test
-    @DisplayName("보냈는지 모르면 보냈다고 하지 않고 다시 보내지도 않는다")
-    void unknownOutcomeIsNotReportedAsSent() {
+    @DisplayName("남의 파일과 지운 파일은 같은 없음으로 거절하고 주소도 읽지 않는다")
+    void otherUsersFileIsRefusedLikeMissing() {
+        assertCode(() -> sends.send(OTHER, NOTES, FILE, PRESS), ErrorCode.ARTIFACT_NOT_FOUND);
+        verify(verifier, never()).ownAddress(any(), any());
+        verifySent(0);
+    }
+
+
+    @Test
+    @DisplayName("보냈는지 모르면 보냈다고 하지 않고, 같은 요청이 다시 와도 다시 보내지 않는다")
+    void unknownOutcomeIsNotReportedAsSentNorRetried() {
         doThrow(new ConnectorExecutionUnknown()).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
-        UUID ticket = preview().ticket();
 
-        assertThat(sends.send(USER, ticket)).isEqualTo(new FileSendResultView(false, ADDRESS));
+        assertThat(send(PRESS)).isEqualTo(new FileSent(false, ADDRESS, "확인서.pdf"));
+        assertThat(send(PRESS).confirmed()).isFalse();
+        verifySent(1);
 
-        verify(verifier, times(1)).sendFile(any(), any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("broken answer")).when(verifier).sendFile(any(), any(), any(), any(), any(), any());
+        assertThat(send("press-2").confirmed()).as("보내기를 시작한 뒤의 알 수 없는 실패도 모르는 것이다").isFalse();
         verifyNoInteractions(events);
     }
 
 
     @Test
-    @DisplayName("확인한 뒤 연결한 계정이 바뀌거나 5분이 지나면 보내지 않고 다시 확인하게 한다")
-    void changedAccountOrExpiredTicketIsRefused() {
-        UUID changed = preview().ticket();
+    @DisplayName("계정이 바뀌었으면 보내기 직전에 읽은 새 본인 주소로만 보낸다")
+    void sendsToTheAddressReadRightBeforeSending() {
+        send(PRESS);
         when(verifier.ownAddress(connection, manifest)).thenReturn("another@example.com");
-        assertCode(() -> sends.send(USER, changed), ErrorCode.FILE_SEND_EXPIRED);
 
-        UUID late = preview().ticket();
-        when(clock.instant()).thenReturn(NOW.plus(Duration.ofMinutes(5)));
-        assertCode(() -> sends.send(USER, late), ErrorCode.FILE_SEND_EXPIRED);
-        verifyNotSent();
+        assertThat(send("press-2").address()).isEqualTo("another@example.com");
+
+        verify(verifier).sendFile(connection, manifest, "another@example.com", "확인서.pdf", "application/pdf", body);
     }
 
 
     @Test
-    @DisplayName("서버가 주소를 확인한 뒤 보내기 전에 계정이 바뀌면 플러그인의 거절을 보냈다고 하지 않는다")
+    @DisplayName("주소를 읽은 뒤 계정이 바뀌면 플러그인의 거절을 보냈다고 하지 않고, 보내지 않은 것이 분명하니 다시 부르면 보낸다")
     void accountChangedAfterCheckIsNotSent() {
-        doThrow(new ApiException(ErrorCode.CONNECTOR_FORBIDDEN, "changed"))
+        doThrow(new ApiException(ErrorCode.CONNECTOR_FORBIDDEN, "changed")).doNothing()
             .when(verifier).sendFile(any(), any(), eq(ADDRESS), any(), any(), any());
-        UUID ticket = preview().ticket();
 
-        assertCode(() -> sends.send(USER, ticket), ErrorCode.CONNECTOR_FORBIDDEN);
-
+        assertCode(() -> send(PRESS), ErrorCode.CONNECTOR_FORBIDDEN);
         verifyNoInteractions(events);
+
+        assertThat(send(PRESS)).isEqualTo(SENT);
     }
 
 
     @Test
-    @DisplayName("크기 상한을 넘는 파일과 여러 파일 묶음, 끊긴 연결은 보내기 전에 거절한다")
+    @DisplayName("하루가 지난 보내기는 잊는다")
+    void forgetsAfterADay() {
+        send(PRESS);
+        when(clock.instant()).thenReturn(NOW.plus(Duration.ofDays(1)).minusSeconds(1));
+        send(PRESS);
+        verifySent(1);
+
+        when(clock.instant()).thenReturn(NOW.plus(Duration.ofDays(1)));
+        send(PRESS);
+        verifySent(2);
+    }
+
+
+    @Test
+    @DisplayName("상한과 같은 크기는 보내고, 넘는 파일과 여러 파일 묶음, 끊긴 연결은 보내기 전에 거절한다")
     void refusesBeforeSending() {
         when(manifest.fileSend()).thenReturn(new ConnectorFileSend("내 메모로 보내기", 2, "email"));
-        assertCode(this::preview, ErrorCode.FILE_SEND_TOO_LARGE);
+        assertCode(() -> send(PRESS), ErrorCode.FILE_SEND_TOO_LARGE);
         vaulted(2);
-        assertCode(this::preview, ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> send(PRESS), ErrorCode.VALIDATION_FAILED);
         vaulted(1);
         when(connection.status()).thenReturn(ConnectionStatus.DISCONNECTED);
-        assertCode(this::preview, ErrorCode.CONNECTOR_NOT_FOUND);
+        assertCode(() -> send(PRESS), ErrorCode.CONNECTOR_NOT_FOUND);
         verify(verifier, never()).ownAddress(any(), any());
-        verifyNotSent();
+        verifySent(0);
+
+        when(connection.status()).thenReturn(ConnectionStatus.READY);
+        when(manifest.fileSend()).thenReturn(new ConnectorFileSend("내 메모로 보내기", 3, "email"));
+        assertThat(send(PRESS)).as("상한과 같은 크기").isEqualTo(SENT);
     }
 
 
-    private FileSendPreviewView preview() {
-        return sends.preview(USER, NOTES, FILE);
+    private FileSent send(String attempt) {
+        return sends.send(USER, NOTES, FILE, attempt);
     }
 
 
@@ -214,8 +246,8 @@ class FileSendsTest {
     }
 
 
-    private void verifyNotSent() {
-        verify(verifier, never()).sendFile(any(), any(), any(), any(), any(), any());
+    private void verifySent(int times) {
+        verify(verifier, times(times)).sendFile(any(), any(), any(), any(), any(), any());
     }
 
 
