@@ -1692,6 +1692,21 @@ test("다른 후보를 살펴보는 동안 결제 단추가 사라지고 고른 
   await expect(commit).toHaveText("9,900원 구매 진행");
 });
 
+/** 주문서까지만 맡긴 일에서 주문서를 열지 못해 상품 금액만 읽은 카드다 */
+const partlyPrepared = (overrides: Record<string, unknown> = {}) =>
+  ready({
+    intent: "PREPARE",
+    conditions: {
+      cardsSupported: false,
+      cards: [],
+      ready: false,
+      failureReason: "주문서를 열지 못했어요.",
+    },
+    orderTotalKrw: 17000,
+    chargeKrw: 17000,
+    ...overrides,
+  });
+
 /** 포인트 2,000원과 합성카드를 비서가 미리 고른 마지막 카드다 */
 const REASON = "기억한 카드와 포인트로 골랐어요";
 const defaults = (
@@ -1823,6 +1838,67 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         await expect(
           card.getByTestId("purchase-choice-card-option"),
         ).toHaveCount(0);
+      },
+    },
+    {
+      name: "주문서까지만 맡긴 일에서 합계를 읽지 못했으면 읽은 금액으로 준비를 맡기고, 주문서를 열지 못할 때 할 일을 알린다",
+      offers: [offer(partlyPrepared())],
+      check: async (card) => {
+        await expect(
+          card.getByTestId("purchase-choice-order-total"),
+        ).toContainText("17,000원");
+        await expect(card.getByTestId("purchase-choice-partly")).toHaveText(
+          /^주문서를 열지 못했어요\. 모르는 값이 있어도 주문서 준비를 맡길 수 있어요\. .*비서가 누르지 않아요.*직접 주문/,
+        );
+        await expect(card.getByTestId("purchase-choice-notice")).toContainText(
+          "결제하지 않아요",
+        );
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveCount(
+          0,
+        );
+        const commit = card.getByTestId("purchase-choice-commit");
+        await expect(commit).toHaveText("주문서 준비");
+        await expect(commit).toBeEnabled();
+      },
+    },
+    {
+      name: "주문서까지만 맡긴 일에서 금액을 하나도 읽지 못했으면 단추를 끄고 사용자가 할 일을 알린다",
+      offers: [
+        offer(
+          partlyPrepared({
+            orderTotalKrw: undefined,
+            chargeKrw: undefined,
+            canCommit: false,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+          "주문서를 열지 못했어요. 결제 조건을 다시 읽거나 상품 화면에서 직접 주문해 주세요.",
+        );
+        await expect(
+          card.getByRole("button", { name: "결제 조건 다시 읽기" }),
+        ).toBeEnabled();
+      },
+    },
+    {
+      name: "합계를 읽지 못한 채 주문서 준비를 맡긴 뒤에도 주문서를 열지 못할 때 할 일이 남는다",
+      offers: [
+        offer(
+          partlyPrepared({
+            stage: "CHOSEN",
+            canCommit: false,
+            canPreview: false,
+            committed: true,
+          }),
+          { status: "CHOSEN" },
+        ),
+      ],
+      check: async (card) => {
+        await expect(card.getByTestId("purchase-choice-summary")).toContainText(
+          /주문서 준비를 맡겼어요\. 결제하지 않아요\..*직접 주문/,
+        );
       },
     },
     {
