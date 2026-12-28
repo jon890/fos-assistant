@@ -23,8 +23,14 @@ flowchart TD
   fits{메일로 보낼 수 있는 크기인가}:::rule
   large[까닭과 내려받으라는 안내를 보인다. 보내기 단추는 없다]:::web
   button[파일 줄에서 보내기를 누른다]:::web
-  confirm{확인 창의 주소와 파일이 맞는가}:::web
-  mail[연결한 본인 주소로 한 번 보낸다]:::cp
+  say[이미 받은 파일을 내 메일로 보내 달라고 한다]:::web
+  pick{어느 파일인지 분명하고 본인에게 보내는가}:::llm
+  other[어느 파일인지 묻거나 메일 보내기 규칙을 따른다]:::hermes
+  send[file_space_send 를 부른다]:::hermes
+  can{본인 파일이고 연결과 크기가 맞는가}:::rule
+  next[보내지 않은 까닭과 연결하기나 내려받기를 알린다]:::cp
+  mail[방금 읽은 본인 주소로 한 번 보낸다]:::cp
+  told[어느 파일을 어느 주소로 보냈는지 보인다]:::web
   unknown[보냈는지 확인하지 못했다고 알린다]:::cp
 
   ask --> press --> save --> want
@@ -35,9 +41,13 @@ flowchart TD
   latest -- 아니오 --> fail
   vault -- 용량이 찼거나 저장 실패 --> fail
   card --> fits
-  fits -- 예 --> button --> confirm
+  fits -- 예 --> button --> can
   fits -- 아니오 --> large
-  confirm -- 보내기 --> mail
+  say --> pick
+  pick -- "{link}" --> send --> can
+  pick -- 아니오 --> other
+  can -- 예 --> mail --> told
+  can -- 아니오 --> next
   mail -- 응답을 확인하지 못함 --> unknown
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
@@ -54,7 +64,7 @@ flowchart TD
 | 이 대화가 받은 파일인지 확인 | Control Plane 과 브라우저 서비스 | 설계의 "파일을 받은 대화" |
 | 형식과 크기 확인, 암호화 | Control Plane | 설계의 "저장" |
 | 파일 줄과 내려받기 | 화면 | 설계의 "화면" |
-| 본인에게 보내기 | 화면, Control Plane 과 플러그인 | 설계의 "본인에게 보내기" |
+| 본인에게 보내기 | 화면이나 비서, Control Plane 과 플러그인 | 설계의 "본인에게 보내기" |
 
 ## 실패
 
@@ -63,5 +73,6 @@ flowchart TD
 - 아직 받는 중이면 다시 누르지 않고 도구를 다시 부르게 한다.
 - 받지 않는 형식과 너무 큰 파일은 옮기지 않고 임시 파일을 지운다.
 - 용량이 찼거나 잠깐 저장할 수 없으면 임시 파일을 남긴다. 10분 안에 사용자가 용량을 비우면 다시 저장할 수 있다.
-- 확인 표가 만료했거나 이미 썼거나 연결한 계정이 바뀌었으면 보내지 않고 다시 확인하게 한다.
+- 보내는 사이에 연결한 계정이 바뀌었으면 보내지 않고 연결을 확인하게 한다.
+- 같은 누르기나 한 답 안의 같은 호출이 되풀이되면 다시 보내지 않고 처음 결과를 준다. 보냈는지 모를 때도 같다.
 - 브라우저가 꺼져 있으면 켜지 않는다. 끌 때 임시 파일도 사라져 받은 파일이 없다고 답한다.
