@@ -418,7 +418,7 @@ class OrderChecks {
      */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice, LastChoice.Price price) {
         var earlier = offers.earlierChoices(caller.subtaskId());
-        var told = doubts.otherChoices(caller.subtaskId()).map(LastChoice::orderCheck).filter(check -> !check.partial()).map(OrderCheck::startedAt).toList();
+        var told = doubts.answeredChecks(caller.subtaskId());
         Predicate<HandedScreen> untold = screen -> screen.returnedAt() == null || told.stream().noneMatch(at -> at.isAfter(screen.returnedAt()));
         // 앞 카드에서 넘긴 화면은 그 뒤에 같은 금액으로 내역을 확인했거나 위의 답을 받았을 때만 잊는다
         var unchecked = earlier.stream().flatMap(each -> returnedSinceChosen(caller, each.choice()))

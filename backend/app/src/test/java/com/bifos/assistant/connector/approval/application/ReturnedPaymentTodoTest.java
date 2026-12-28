@@ -300,21 +300,14 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     @DisplayName("이번 주문인지 모르겠다고 답해 할 일로 돌아온 구매는, 그 뒤에 시작한 확인에서 주문이 없는 것으로 정해졌을 때만 새 카드를 열고, 새로 승인한 뒤에도 내역을 다시 확인한 뒤 한 번 결제한다")
     void laterAbsentLookupReopensUnsurePurchase(boolean later) throws Exception {
         deferred(true);
-        Instant asked = unsure();
-        clock.advance(Duration.ofMinutes(11));
-        limits.closeOverdue(clock.instant());
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
-        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
-        resume();
-        allowPurchase();
-        AgentExecution caller = executions.findById(currentRun()).orElseThrow();
+        Instant asked = doubted(OrderDoubt.Answer.UNSURE);
+        AgentExecution caller = returnedAndResumed();
         if (!later) {
             lookupStartedAt(asked.minusSeconds(1));
         }
 
-        flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
+        reportsAbsent(caller);
 
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         if (!later) {
             assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("새 카드를 만들지 않았다", "주문 내역을 직접 봐 달라고");
             return;
@@ -326,12 +319,60 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "다시 물었을 때의 답={0}")
+    @EnumSource(OrderDoubt.Answer.class)
+    @DisplayName("이번 주문이 있다고 답한 구매는 나중 확인에서 주문이 없다고 나와도 새 카드를 열지 않고 다시 묻고, 답이 바뀐 뒤의 새 확인에서도 없을 때만 새 카드를 연다")
+    void absentLookupAsksAgainWhenAnsweredSame(OrderDoubt.Answer again) throws Exception {
+        String disputed = "답과 확인 결과가 다르다고 알리고";
+        deferred(true);
+        doubted(OrderDoubt.Answer.SAME);
+        AgentExecution caller = returnedAndResumed();
+
+        assertThat(reportsAbsent(caller)).contains(disputed).doesNotContain("이미 주문됐다고 알리고 이 구매를 끝낸다");
+        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).as("다시 묻기 전").contains("새 카드를 만들지 않았다", disputed);
+
+        answersDoubt(caller, again);
+        AgentExecution answered = executions.findById(currentRun()).orElseThrow();
+        assertThat(candidates.receive(answered, JSON.readTree(LISTING))).as("답이 바뀌어도 바로 열지 않는다").contains("새 카드를 만들지 않았다");
+        endRun("SUCCEEDED", null);
+        AgentExecution rechecking = returnedAndResumed();
+        String reply = reportsAbsent(rechecking);
+
+        if (again == OrderDoubt.Answer.SAME) {
+            assertThat(reply).as("또 다르면 또 묻는다").contains(disputed);
+            assertThat(candidates.receive(rechecking, JSON.readTree(LISTING))).contains("새 카드를 만들지 않았다");
+        } else {
+            assertThat(candidates.receive(rechecking, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+        }
+    }
+
+
+    /** 시간이 지나 할 일로 돌아온 결제를 사용자가 다시 이어 간다. 비서가 내역을 읽을 차례다. */
+    private AgentExecution returnedAndResumed() throws Exception {
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
+        resume();
+        allowPurchase();
+        return executions.findById(currentRun()).orElseThrow();
+    }
+
+
+    /** 두 내역에 주문이 없다고 보고하고 비서가 받는 답을 돌려준다. */
+    private String reportsAbsent(AgentExecution caller) {
+        String reply = flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        return reply;
+    }
+
+
     /**
-     * 새 카드를 승인한 뒤 넘긴 화면을 돌려받아 확인한 내역이 애매하고, 사용자가 모르겠다고 골랐다.
+     * 새 카드를 승인한 뒤 넘긴 화면을 돌려받아 확인한 내역이 애매하고, 사용자가 물음에 답했다.
      *
      * @return 그 확인을 시작한 때
      */
-    private Instant unsure() throws Exception {
+    private Instant doubted(OrderDoubt.Answer answer) throws Exception {
         AgentExecution caller = chosenAgain();
         clock.advance(Duration.ofMinutes(1));
         screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
@@ -343,16 +384,24 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         var line = new PaymentHandoffs.Line("컵", 18900L, 1, started, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
         assertThat(checkedOrders(caller, List.of(line))).contains("ask_user 로 한 번 묻는다");
+        answersDoubt(caller, answer);
+        endRun("SUCCEEDED", null);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        return started;
+    }
+
+
+    /** 비서가 이번 주문인지 묻고 사용자가 카드에서 고른다. 답을 받은 새 실행이 돈다. */
+    private void answersDoubt(AgentExecution caller, OrderDoubt.Answer answer) throws Exception {
         var doubt = submissions.doubtfulOrders(caller).orElseThrow();
         Boolean opened = new TransactionTemplate(transactionManager)
             .execute(status -> askOpening.open(caller.id(), ORDER_QUESTION.doubting(OrderDoubt.asked(0, doubt.checkId()), doubt.orders())));
         assertThat(opened).isTrue();
         endRun("SUCCEEDED", null);
-        askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(OrderDoubt.Answer.UNSURE.label())));
+        askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(answer.label())));
         background.awaitIdle(Duration.ofSeconds(20));
-        endRun("SUCCEEDED", null);
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
-        return started;
+        assertThat(currentRun()).as("답을 받고 이어 가는 실행").isNotEqualTo(caller.id());
+        allowPurchase();
     }
 
 

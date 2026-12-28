@@ -1106,7 +1106,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             // 결제 전에 사용자가 다른 주문이라고 고른 줄은 이번 결제가 아니다. 판정에서만 빼고, 읽었는지와 중복 결제일 수 있는지는 빼기 전의 보고로 본다
             ToldOther told = choice ? doubts.toldOther(subtaskId).orElse(null) : null;
-            PaymentOrderReport judged = told == null ? read : read.without(told::includes);
+            PaymentOrderReport judged = told == null || doubts.recheckingChangedAnswer(subtaskId, locked.flow().lookup().startedAt()) ? read : read.without(told::includes);
             boolean onlyTold = judged.orders().isEmpty() && !read.orders().isEmpty();
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, judged)
                 .or(() -> onlyTold ? Optional.of(PaymentOrderMatch.Result.AMBIGUOUS) : Optional.empty());
@@ -1136,7 +1136,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             boolean found = result == PaymentOrderMatch.Result.FOUND || result == PaymentOrderMatch.Result.PAYMENT_FOUND;
             boolean maybeTold = target.told() != null && found && !target.told().apartFrom(verdict.line(target.report()), locked.flow().choice().current().sentAt());
-            boolean toldNone = target.told() != null && result == PaymentOrderMatch.Result.NONE;
+            boolean toldNone = target.told() != null && result == PaymentOrderMatch.Result.NONE && !doubts.recheckingChangedAnswer(subtaskId, locked.flow().lookup().startedAt());
             if (maybeTold || toldNone) {
                 // 사용자가 잘못 골랐으면 그 주문이 이번 결제다. 그 줄이 보이지 않아도 없다고 보고 다시 결제하는 길로 가지 않는다
                 result = PaymentOrderMatch.Result.AMBIGUOUS;
@@ -1261,8 +1261,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             close(locked, false, now);
             return flow.submitCountFact() + REPORT_UNKNOWN;
         }
-        choices.ordersAbsent(flow.scope().subtaskId(), lookup.startedAt());
-        boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
+        doubts.ordersAbsent(flow.scope().subtaskId(), lookup.startedAt());
+        // 이번 주문인지 묻던 것이 풀리지 않았으면 다시 준비하지도, 새 카드를 열라고 하지도 않는다
+        var doubt = doubts.next(flow.scope().subtaskId());
+        boolean retry = doubt.isEmpty() && lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
         if (!retry && !awaitingChoice(locked, now)) {
             // 고르지 않고 시간이 지난 앞 카드가 남아 있으면 새 카드를 열지 못한다
@@ -1274,7 +1276,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var next = (retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving()).unpaid(true);
         seal(first, next, now);
         return retry ? REPORT_PAYING_AGAIN
-            : PaymentContinuations.instruction(next, serviceTime.zone());
+            : doubt.orElseGet(() -> PaymentContinuations.instruction(next, serviceTime.zone()));
     }
 
 

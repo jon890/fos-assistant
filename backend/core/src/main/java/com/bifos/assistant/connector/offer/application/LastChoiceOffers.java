@@ -51,6 +51,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -87,6 +88,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private static final String CHECKED = "orders_checked";
     /** 이번 주문인지 가리지 못해 거둔 카드에, 그 뒤에 시작한 내역 확인에서 주문이 없는 것으로 정해졌다고 남긴다. 값은 그 확인을 시작한 때다. */
     private static final String ABSENT_LATER = "orders_absent_at";
+    /** 그 확인에서 주문이 없다고 나왔지만 사용자가 이번 주문이라고 답해 둔 카드에 남긴다. 값은 그렇게 답한 질문의 번호다. */
+    private static final String DISPUTED = "orders_disputed_ask";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -770,21 +773,45 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private Optional<ProductOffer> openDoubt(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast())
-            .filter(row -> doubt(row).isPresent() && !JsonMapper.shared().readTree(row.choice()).has(ABSENT_LATER));
+            .filter(row -> doubt(row).isPresent() && note(row, ABSENT_LATER).isEmpty());
     }
 
 
     /**
-     * 보낸 결제의 내역 확인에서 주문이 없는 것으로 정해졌다. 이번 주문인지 가리지 못해 거둔 카드가 남아 있으면 그 물음을 풀어 새 카드를 열 수 있게 한다. 사용자 줄을 잠근 쪽에서 부른다.
+     * 이번 주문인지 가리지 못해 거둔 카드의 물음을 푼다. 새 카드를 열 수 있게 된다. 풀어도 되는지는 답을 아는 {@code OrderDoubts} 가 정하고, 사용자 줄을 잠근 쪽에서 부른다.
      *
-     * @param startedAt 그 확인을 시작한 때. 가리지 못한 확인보다 먼저 시작했으면 늦게 끝났어도 풀지 않는다
+     * @param startedAt 주문이 없는 것으로 정해진 확인을 시작한 때
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ordersAbsent(Long subtaskId, Instant startedAt) {
-        openDoubt(subtaskId).filter(row -> doubt(row).filter(check -> startedAt.isAfter(check.startedAt())).isPresent()).ifPresent(row -> {
-            var ended = (ObjectNode)JsonMapper.shared().readTree(row.choice());
-            row.noteAfterRetry(ended.put(ABSENT_LATER, startedAt.toString()).toString());
-        });
+    public void settleDoubt(Long subtaskId, Instant startedAt) {
+        openDoubt(subtaskId).ifPresent(row -> row.noteAfterRetry(noted(row, ABSENT_LATER, startedAt.toString())));
+    }
+
+
+    /** 이번 주문이라는 답과 그 뒤의 확인이 다르다고 남긴다. 물음은 풀지 않는다. {@link #settleDoubt} 와 같은 쪽에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void disputeDoubt(Long subtaskId, Long askId) {
+        openDoubt(subtaskId).ifPresent(row -> row.noteAfterRetry(noted(row, DISPUTED, askId.toString())));
+    }
+
+
+    /** 이 일에서 이번 주문이라는 답과 그 뒤의 확인이 달랐던 확인의 번호와, 그렇게 답한 질문의 번호다. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> disputes(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().filter(row -> doubt(row).isPresent() && note(row, DISPUTED).isPresent())
+            .collect(Collectors.toMap(row -> doubt(row).orElseThrow().lookupId(), row -> Long.valueOf(note(row, DISPUTED).orElseThrow())));
+    }
+
+
+    /** 거둔 카드에 남은 값이다. 없으면 비어 있다. */
+    private static Optional<String> note(ProductOffer row, String key) {
+        return Optional.ofNullable(JsonMapper.shared().readTree(row.choice()).path(key).asString(null));
+    }
+
+
+    /** 거둔 카드의 JSON 에 값을 더한 글이다. */
+    private static String noted(ProductOffer row, String key, String value) {
+        return ((ObjectNode)JsonMapper.shared().readTree(row.choice())).put(key, value).toString();
     }
 
 
