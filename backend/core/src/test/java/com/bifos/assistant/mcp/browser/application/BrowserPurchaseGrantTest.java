@@ -413,7 +413,7 @@ class BrowserPurchaseGrantTest {
 
 
     private static ScreenRead rest(ScreenRead seen, ScreenRead.TextRest rest) {
-        return new ScreenRead(seen.tabId(), seen.read(), null, seen.documentUrl(), seen.documentOpened(), null, PageDialogs.NONE, rest);
+        return new ScreenRead(seen.tabId(), seen.read(), null, seen.documentUrl(), seen.documentOpened(), null, PageDialogs.NONE, rest, List.of());
     }
 
 

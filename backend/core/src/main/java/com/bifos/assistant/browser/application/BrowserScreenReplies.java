@@ -83,7 +83,7 @@ final class BrowserScreenReplies {
         return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
             : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
                 : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
-                    PageReadScript.rest(page));
+                    PageReadScript.rest(page), PageReadScript.unreadFrames(screen));
     }
 
 

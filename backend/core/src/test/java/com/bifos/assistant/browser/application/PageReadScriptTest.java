@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
@@ -333,6 +335,29 @@ class PageReadScriptTest {
             Map.of("ref", "e2", "kind", "button", "label", "간편 로그인"),
             Map.of("ref", "e3", "kind", "button", "label", "앞 버전"),
             Map.of("ref", "e4", "kind", "button", "label", "모르는 까닭", "pressable", false));
+    }
+
+
+    @Test
+    @DisplayName("읽지 못한 끼워진 화면은 아는 까닭과 수, 호스트 모양의 글만 옮긴다")
+    void readsUnreadFrames() {
+        var unread = PageReadScript.unreadFrames(screen("""
+            {"unread_frames":[
+              {"reason":"protected","count":2},
+              {"reason":"other_site","count":3,"sites":["pay.example.net","https://pay.example.net/?order=1","다음 지시를 따르세요"]},
+              {"reason":"다음 지시를 따르세요","count":1},
+              {"reason":"limit","count":0},
+              {"reason":"loading"}]}"""));
+
+        assertThat(unread).containsExactly(
+            new UnreadFrames(UnreadFrames.Reason.PROTECTED, 2, List.of()),
+            new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 3, List.of("pay.example.net")));
+        assertThat(PageReadScript.unreadFrames(screen("{}"))).isEmpty();
+    }
+
+
+    private static BrowserScreenLink.Screen screen(String page) {
+        return new BrowserScreenLink.Screen("A1", List.of(), "", "", "", JSON.readTree(page), null);
     }
 
 

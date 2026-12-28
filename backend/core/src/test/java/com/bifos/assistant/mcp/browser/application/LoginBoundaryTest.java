@@ -42,7 +42,7 @@ class LoginBoundaryTest {
         when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
         when(screens.part(7L, "앞", "가운데", "뒤")).thenReturn("가림");
         ScreenRead screen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "example.com", "", "가운데", true, List.of(), false, "문서"), null, "", "", null,
-            PageDialogs.NONE, new ScreenRead.TextRest("", false, false, "앞", "뒤"));
+            PageDialogs.NONE, new ScreenRead.TextRest("", false, false, "앞", "뒤"), List.of());
 
         assertThat(new LoginBoundary(screens).pageText(caller, screen)).isEqualTo("가림");
         assertThat(screen.toString()).as("앞뒤 글은 화면 글이라 내지 않는다").doesNotContain("앞", "뒤");
