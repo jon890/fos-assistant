@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -58,15 +57,11 @@ function SharedAgents({ status }: { status: WorkspaceStatus }) {
       <p>내 에이전트들이 함께 쓰는 공간이에요</p>
       <ul aria-label="함께 쓰는 에이전트" className="flex flex-wrap gap-2">
         {status.agents.map((agent) => (
-          <li key={agent.code} className="flex gap-1 text-foreground">
+          <li key={agent.code} className="text-foreground">
             {agent.name}
-            {agent.shared ? <Badge variant="info">그룹 공개</Badge> : null}
           </li>
         ))}
       </ul>
-      {status.agents.some((agent) => agent.shared) ? (
-        <p>다른 사람이 이 에이전트를 쓰면 그 파일도 여기 생겨요</p>
-      ) : null}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 들어와도 된다고 정한 사람이다.
+ * 들어와도 된다고 정한 사람이다. 이 표가 로그인의 유일한 근거라 비어 있으면 아무도 들어오지 못한다. 넣는 절차는 비공개 저장소가 갖는다.
  *
  * <p>실제로 들어온 적이 있는 사람은 {@code app_user} 가 갖는다. 허용한 시점에는 그 행이 아직 없으므로
  * 둘을 외래 키로 잇지 않고 메일 주소로만 잇는다.
@@ -40,17 +40,21 @@ public class AllowedPerson extends AuditedEntity {
     @Column(name = "display_name", nullable = false, length = 100)
     private String displayName;
 
+    /** 두 사람이 같은 profile 을 쓰면 격리가 깨지므로 유일하다. */
     @Column(name = "hermes_profile", nullable = false, unique = true, length = 64)
     private String hermesProfile;
 
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
-    /** 비면 로그인한 기록이 없다. */
+    /** 웹 로그인 성공만 적는다. 비면 로그인한 기록이 없다. */
     @Column(name = "last_login_at", updatable = false)
     private Instant lastLoginAt;
 
-    /** 정리를 예약한 시각이다. 비면 예약이 없다. */
+    /**
+     * 정리를 예약한 시각이다. 비면 예약이 없다. 꺼진 사람에게만 적고 다시 켜면 비운다. 30일이 지나면 정리 작업이 사용자 데이터를 지우고, 이 칸을 비운 채 꺼진 줄을 남긴다
+     * (ADR-20261101 / user-purge).
+     */
     @Column(name = "purge_scheduled_at")
     private Instant purgeScheduledAt;
 

@@ -1,6 +1,7 @@
 # 사건 감지형 살펴보기 기술 설계
 
 스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
+메일이 살펴보기 turn 을 여는 이 구조는 목록을 조회한 뒤 작은 모델이 해당 메일만 읽어 판단하는 구조로 바꾼다. [중요한 메일 기술 설계](../mail-watch/design.md)
 새 신뢰 경계(실행 밖의 메일 목록 조회)의 결정과 근거는 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 가 갖는다.
 
 ## 지금 구조
@@ -30,14 +31,14 @@
 | REQ1 | `task` 의 `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 켜진 바인딩을 차례로 본다. 목록 조회는 대시보드 plugin 의 새 경로 `POST /api/connectors/<id>/events` 이고 모델을 부르지 않는다. 결과는 바인딩 줄의 `event_watch_state` 컬럼 하나에 덮어쓴다. 새 항목이 없으면 `proactive_check` 줄도 실행 줄도 만들지 않고, 하루 실행 수도 세지 않는다 |
 | REQ2 | 확인 지점은 마지막으로 결과를 다 쓴 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(기본 30분) 앞부터 받고, 그 겹치는 구간에서 이미 본 식별자(`seen`)를 뺀다. 보낸 사람이 쓰는 메일의 `Date` 머리는 지점으로 쓰지 않는다. 미래 날짜 하나가 지점을 밀어 뒤의 메일을 모두 놓치게 하기 때문이다. 상태는 바인딩 줄에 있어 서버를 다시 띄워도 같은 값을 읽는다 |
 | REQ3 | 플러그인 선언 `event_watch.query` 가 분류를 빼는 검색식(`-category:promotions -category:social`)을 갖고, `skip_labels` 가 같은 분류의 라벨을 갖는다. plugin 이 결과에서 그 라벨이 붙은 항목을 한 번 더 뺀다. 남은 항목이 없으면 REQ1 의 「새 항목 없음」 이다 |
-| REQ4 | 새 항목이 있으면 `ProactiveCheckService.startEvent` 가 계기 `EVENT` 로 살펴보기를 연다. (PR3) 메인 에이전트에서도 열린다. 입력에 「새 사건」 절(원천 이름, 새 항목 수, 식별자와 원문 링크 20개까지)을 `<external-data>` 로 감싸 싣고, 지시에 사건 실행 규칙(`EVENT_RULES`)을 더한다. 분야 지침 스킬은 읽게 하지 않고 준비 판정에서도 보지 않는다. 지점과 `seen` 은 `startEvent` 의 `beforeRun` 으로 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 모델은 붙은 플러그인의 읽기 도구로 내용을 읽는다. 플러그인 도구 판정과 읽기 경계는 지금의 살펴보기 트리 그대로이고, (PR3) 그 밖의 도구 판정은 아래 「사건 실행의 도구 판정」 이다 |
+| REQ4 | 새 항목이 있으면 `ProactiveCheckService.startEvent` 가 계기 `EVENT` 로 살펴보기를 연다. (PR3) 메인 에이전트에서도 열린다. 입력에 「새 사건」 절(원천 이름, 새 항목 수, 식별자와 원문 링크 20개까지)을 `<external-data>` 로 감싸 싣고, 지시에 사건 실행 규칙(`proactive-check` 지시문의 `event-rules`)을 더한다. 분야 지침 스킬은 읽게 하지 않고 준비 판정에서도 보지 않는다. 지점과 `seen` 은 `startEvent` 의 `beforeRun` 으로 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 모델은 붙은 플러그인의 읽기 도구로 내용을 읽는다. 플러그인 도구 판정과 읽기 경계는 지금의 살펴보기 트리 그대로이고, (PR3) 그 밖의 도구 판정은 아래 「사건 실행의 도구 판정」 이다 |
 | REQ5 | (PR2) 결과 블록에 새 칸을 두지 않는다. 알릴 메일은 「새로 알릴 것」 으로 판정된 `findings` 가운데 `topicKey` 가 입력의 식별자인 것이다. 사건 실행에서는 입력 밖 식별자의 발견을 새 까닭 `NOT_IN_EVENT` 의 「참고」 로 내린다(`FindingJudgement.withinEvent`). 그래서 답에 보이는 「새로 알릴 것」 과 알림의 수가 같고, 침묵 판정도 같은 수로 한다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알림은 없다. 발견 상한이 5개라 한 실행이 알리는 메일도 5통까지이고 나머지 수는 `summary` 에 쓴다. 하나 이상이면 실행이 끝난 뒤 `EventCheckEnded` 사건을 받은 `EventWatchNotices` 가 알림 `EVENT_CHECK_REPORTED` 한 건(「새 메일 N건 중 M건 확인이 필요해요」, 제목 없음)을 점검 대화로 만든다. 답에 보일 메일 목록과 까닭, 원문 링크는 지시가 `findings` 한 칸씩 쓰게 하고 지금의 `CheckAnswerRenderer` 가 그린다. 제안은 지금의 `suggestions` 저장과 상한을 그대로 쓴다 |
 | REQ6 | (PR2) 실행이 끝난 시각이 받는 사람의 조용한 시간이면 알림을 만들지 않고 결과를 다음 아침 브리핑에 넘긴다([먼저 알리는 횟수와 때](flow.md#먼저-알리는-횟수와-때)). 다시 연결 알림은 조용한 시간에 내지 않고, 끝난 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
 | REQ7 | 상태의 `day`(서비스 시간대의 날짜)와 `runs` 로 바인딩마다 하루 사건 실행 수를 센다. 상한 `max-runs-per-day`(기본 12)에 닿으면 그날은 목록을 조회하지 않고 지점을 옮기지 않으며 마지막 결과를 `DAILY_LIMIT` 으로 적는다. 다음 날 첫 확인은 옮기지 않은 지점에서 받아 쌓인 메일을 함께 본다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)도 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. `TaskFiring` 도 같은 합으로 본다. 화면의 「오늘 상한 도달」 은 PR2 다 |
 | REQ8 | 사건 실행은 승인 방식 none 의 플러그인 읽기와 쓰기를 받는다. 승인이 필요한 쓰기는 거절한다 |
 | REQ9 | 준비 판정은 설정 꺼짐만 보고 실행 중 도구와 권한은 EventToolGuard 및 도구별 판정이 지킨다. 셸 기록과 판정 plugin 확인은 유지한다 |
 | REQ10 | 기본은 꺼짐(`event_watch_enabled = false`)이다. 켜려면 그 에이전트에 붙은 연결의 바인딩과 연결이 `READY` 이고, manifest 가 `event_watch` 를 선언했고, 그 조회 도구의 선언이 `READ` 이고 승인 `none` 이어야 한다(살펴보기 트리가 승인 없이 부를 수 있는 도구). 같은 연결의 바인딩을 모두 잠근 뒤 다른 바인딩이 켜져 있으면 거절한다. (PR3) 켜기 조건에서 toolset 과 분야 지침 스킬을 뺐고, 판정 plugin 이 없으면 `TOOL_GUARD_MISSING` 으로 막는다 |
-| REQ13 | (PR3) 시작 전 점검(`ProactiveCheckReadiness.check`)에서 `SKILL_MISSING` 을 지운다. 입력의 첫 줄(`WakeCheck.OPENING`)은 스킬을 읽으라고 하지 않고, 스킬이 주던 공통 지침은 `ProactiveCheckInstructions.COMMON_RULES` 로 옮긴다. 커리어 분야에만 있던 규칙(영역 `study`·`position`·`trend`, 공고 마감 확인, 이력서 원문을 검색어에 넣지 않음)은 일반 원칙(영역은 모델이 정한 짧은 이름, 마감과 낡음은 모델이 원문과 지금 시각을 견줘 정함, 개인 이력 원문을 검색어에 넣지 않음)으로 바꿔 싣는다. 화면의 스킬 까닭 문구를 지운다 |
+| REQ13 | (PR3) 시작 전 점검(`ProactiveCheckReadiness.check`)에서 `SKILL_MISSING` 을 지운다. 입력의 첫 줄(`proactive-check` 지시문의 `opening`)은 스킬을 읽으라고 하지 않고, 스킬이 주던 공통 지침은 `proactive-check` 지시문으로 옮긴다. 커리어 분야에만 있던 규칙(영역 `study`·`position`·`trend`, 공고 마감 확인, 이력서 원문을 검색어에 넣지 않음)은 일반 원칙(영역은 모델이 정한 짧은 이름, 마감과 낡음은 모델이 원문과 지금 시각을 견줘 정함, 개인 이력 원문을 검색어에 넣지 않음)으로 바꿔 싣는다. 화면의 스킬 까닭 문구를 지운다 |
 | REQ11 | 조회가 실패하면 지점을 둔다. `credential_rejected` 와 `forbidden` 만 `failures` 를 늘린다. 동시 호출 한도나 Hermes 장애의 `unavailable` 은 다시 연결할 일이 아니라서다. (PR2) `failure-threshold`(기본 4, 한 시간)에 처음 닿을 때 알림 `EVENT_WATCH_FAILED`(「Gmail 다시 연결이 필요해요」) 한 건을 외부 서비스 연결 화면으로 낸다. 알림 표시는 상태의 `failureNotified` 다. 성공하면 `failures` 와 알림 표시를 비운다. 상태 응답의 `failing` 으로 화면이 다시 연결하라고 보인다 |
 | REQ12 | `startEvent` 가 `USER_BUSY` 나 `CONVERSATION_BUSY` 로 거절되면 지점과 `seen` 을 옮기지 않고 결과를 `BUSY` 로 적는다. 다음 15분에 같은 메일을 다시 받는다. 읽지 않은 보고의 건너뛰기는 `SCHEDULED` 만 하므로 `EVENT` 는 받지 않는다. 거꾸로 사건 실행이 남긴 보고도 매일 깨우기의 건너뛰기 판정에서 뺀다(매일 깨우기를 바꾸지 않는다). 점검 대화는 `CheckConversations.findOrCreate` 가 없으면 새로 만든다 |
 
@@ -126,7 +127,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 그 밖은 모두 묻는다. `delegate_task`, `terminal`, `process_manage`, 파일 도구 넷, `execute_code`, `manage_connections`(원격 커넥터 실행과 계정 인가), `browser_*`, `cronjob_manage`, `session_search`, `clarify`, 생성 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 이 등록한 도구가 여기 든다. 안전 목록을 두는 까닭은 Hermes 를 올려 생긴 새 도구도 묻게 하기 위해서다. 그 대신 보통 대화에서도 이 도구들은 호출마다 Control Plane 을 한 번 부른다.
 
-**질의와 답.** `POST /internal/hermes/tool-guard`, 인증은 `connector-policy` 와 같은 profile 토큰이다. 주소는 `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것이라 운영 환경 값을 더하지 않는다. 본문은 `{v, root_session_id, session_id, tool_call_id, hermes_tool, sig}` 이고 서명할 글은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 줄바꿈으로 잇는다. 답은 `connector-policy` 와 같은 `{"decision": "allow" | "block", "message"}` 다. 제한 시간은 `POLICY_TIMEOUT` 이고 한 번만 부른다.
+**질의와 답.** `POST /internal/hermes/tool-guard`, 인증은 `connector-policy` 와 같은 profile 토큰이다. 주소는 `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것이라 운영 환경 값을 더하지 않는다. 본문은 `{v, root_session_id, session_id, tool_call_id, hermes_tool, sig}` 이고 서명할 글은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 줄바꿈으로 잇는다. 답의 정본은 fos-ctx README 의 "도구 판정"이다. `allow` 는 `modelTier` 와 `modelLabel` 을 더 가질 수 있다. 제한 시간은 `POLICY_TIMEOUT` 이고 한 번만 부른다.
 
 **hook 이 막는 경우.** Control Plane 이 `allow` 로 답하지 않았다(404 만 예외, 아래 「실패와 일관성」 의 배포 순서), 주소나 토큰이 없다, tool_call_id 가 없다, 무엇이든 예외가 났다. 예외는 hook 안에서 잡아 정해 둔 글로 막는다. callback 예외도 Hermes 가 막지만 그때는 예외 본문 일부가 모델에게 간다. 새 Control Plane 은 이 경로에서 404 를 내지 않는다. 판정 중의 어떤 예외든 200 의 `block` 으로 답하고, 본문을 읽지 못하거나 서명이 틀리면 다른 거절과 같은 `TOOL_GUARD_REJECTED`(403)다.
 
@@ -192,7 +193,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 - **(PR3) 판정은 Control Plane 이 살아 있어야 통과한다.** 안전 목록 밖의 도구는 보통 대화에서도 Control Plane 이 답하지 않으면 막힌다. Control Plane 없이는 대화도 시작되지 않으므로 받아들인다. Hermes 의 다른 플랫폼 대화도 같다
 - **(PR3) 배포 순서는 지금처럼 plugin 먼저다.** 새 `fos-ctx` 가 옛 Control Plane 에 물으면 경로가 없어 404 다. 옛 Control Plane 은 사건 실행을 읽기 경계의 toolset 으로만 열므로 404 는 판정 전과 같게 통과시킨다(rule-66). 그다음 배포에서 이 예외를 뺀다. 그 밖의 실패는 막는다. 옛 대시보드는 `tool_guard` 를 내지 않아 새 Control Plane 이 사건 실행을 열지 않는다. 대시보드를 올린 뒤에는 연결 확인이 각 profile 의 `fos-ctx` 를 새 묶음으로 바꾸고 재시작 대기를 거친 뒤에야 `tool_guard` 가 참이 된다
-- **(PR3) 사건 실행에서 막힌 호출은 도구 오류 결과다.** run 을 실패로 바꾸지 않는다. 모델은 그 결과를 읽고 붙은 플러그인의 읽기 도구로 이어 간다. 도구 호출 상한(`max-tool-calls`)은 막힌 호출도 센다. 메인 에이전트의 성격 글이 셸을 쓰라고 해도 상한을 덜 쓰도록, 사건 실행 규칙(`EVENT_RULES`)이 쓸 수 있는 도구를 적는다
+- **(PR3) 사건 실행에서 막힌 호출은 도구 오류 결과다.** run 을 실패로 바꾸지 않는다. 모델은 그 결과를 읽고 붙은 플러그인의 읽기 도구로 이어 간다. 도구 호출 상한(`max-tool-calls`)은 막힌 호출도 센다. 메인 에이전트의 성격 글이 셸을 쓰라고 해도 상한을 덜 쓰도록, 사건 실행 규칙(`proactive-check` 지시문의 `event-rules`)이 쓸 수 있는 도구를 적는다
 - **(PR3) 판정 plugin 을 불러오지 못하면 막지 못한다.** 설치 파일이 묶음과 같아도 Hermes 가 plugin 을 import 하지 못하면 hook 없이 나간다. `tool_guard` 는 파일만 본다. 배포 뒤 확인 항목에 hook 로그를 넣는다
 - **(PR3) 옛 Control Plane 의 404 통과는 다음 배포에서 뺀다.** 이 PR 의 Control Plane 이 운영에 올라간 뒤의 다음 fos-ctx 변경에서 `tool_guard.py` 의 404 분기를 지운다. [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 의 「다음 단계」 가 이 일을 갖는다
 

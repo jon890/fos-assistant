@@ -56,12 +56,6 @@ public class McpUserProfileUpdateTool implements McpTool<UserProfileUpdateArgume
 
 
     @Override
-    public String lead() {
-        return "Update user profile fields when the user states a change about themselves.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY);
     }

@@ -12,19 +12,10 @@ components:
         reasoningEffort:
           type: string
           nullable: true
-    ServedModel:
-      type: object
-      required: [provider, model, reasoningEffort]
-      properties:
-        provider:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        reasoningEffort:
-          type: string
-          nullable: true
+    EvalRunSource:
+      type: string
+      description: 결과가 온 곳. OPERATIONS 는 이 서버가 돌린 것, LOCAL 은 개발자가 로컬에서 돌려 올린 것이다. 올린 결과에는 같은 문항이 회차마다 한 줄씩 차례로 있을 수 있다
+      enum: [OPERATIONS, LOCAL]
     QualityRunTrigger:
       type: string
       enum: [PIPELINE, ADMIN]
@@ -61,7 +52,7 @@ components:
           format: double
     ExecutionEventView:
       type: object
-      required: [sequence, eventType, toolName, subagentName, hermesSessionId, durationMs, failed, detail, model, inputTokens, outputTokens, occurredAt, subagentUsageStatus, connector, delegatedAgentName, errorType, errorSummary, toolCallId, calledToolName, blocked]
+      required: [sequence, eventType, toolName, subagentName, hermesSessionId, durationMs, failed, detail, model, inputTokens, outputTokens, occurredAt, subagentUsageStatus, connector, delegatedAgentName, errorType, errorSummary, toolCallId, calledToolName, blocked, shownDetail]
       properties:
         sequence:
           type: integer
@@ -124,6 +115,10 @@ components:
           nullable: true
         blocked:
           type: boolean
+        shownDetail:
+          type: string
+          nullable: true
+          description: 작업 과정 줄에 붙일 덧붙임이다. 검색어와 읽은 사이트 이름처럼 보여도 되는 값만 가려서 주고 역할과 상관없이 같다. 도구 사건이 아니거나 없으면 null 이다
     ExecutionNode:
       type: object
       required: [truncated, executionId, agentCode, agentName, status, provider, providerLabel, model, reasoningEffort, reasoningEffortSource, modelTier, inputTokens, cachedInputTokens, outputTokens, totalTokens, estimatedCostMicros, latencyMs, requestReceivedAt, submittedAt, firstDeltaAt, startedAt, finishedAt, contextSources, modelCalls, modelCallsMissing, events, children, delegated]

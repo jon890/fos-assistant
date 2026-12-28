@@ -1,7 +1,6 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -19,8 +18,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -36,7 +33,6 @@ public final class FinishedWorkFixture {
     private final ConversationRepository conversations;
     private final AgentExecutionRepository executions;
     private final ChatMessageRepository messages;
-    private final List<Long> created = new ArrayList<>();
 
 
     public FinishedWorkFixture(JdbcTemplate jdbc, AppUserRepository users, AgentRepository agents, ConversationRepository conversations,
@@ -53,7 +49,6 @@ public final class FinishedWorkFixture {
     public CurrentUser user() {
         String email = "finished-work-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        created.add(user.id());
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
@@ -61,7 +56,7 @@ public final class FinishedWorkFixture {
     public Agent agent(CurrentUser owner, String name) {
         String code = "finished-" + UUID.randomUUID().toString().substring(0, 8);
         return agents.save(Agent.of(code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 
@@ -100,6 +95,12 @@ public final class FinishedWorkFixture {
             .rootExecutionId(parent.treeRootId())
             .delegationKey("task-" + UUID.randomUUID());
         return executions.save(builder.build());
+    }
+
+
+    /** 맡길 때 모델이 준 일의 이름을 적는다. */
+    public void title(AgentExecution execution, String title) {
+        jdbc.update("UPDATE agent_execution SET task_title = ? WHERE id = ?", title, execution.id());
     }
 
 
@@ -248,25 +249,6 @@ public final class FinishedWorkFixture {
             execution.id(), kind, summary, sourceKey, Timestamp.from(occurredAt), result,
             resultAt == null ? null : Timestamp.from(resultAt));
         return publicId;
-    }
-
-
-    public void cleanup() {
-        for (Long userId : created) {
-            jdbc.update("DELETE FROM work_log WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM connector_action WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM chat_artifact WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", userId);
-            jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
-        }
-        created.clear();
     }
 
 

@@ -109,8 +109,8 @@ async function fakeWorkspaceRoutes(page: Page, state: FakeWorkspace) {
         exists: true,
         runningExecutions: state.runningExecutions ?? 0,
         agents: [
-          { code: "writer", name: "글쓰기 도우미", shared: false },
-          { code: "family", name: "가족 비서", shared: true },
+          { code: "writer", name: "글쓰기 도우미" },
+          { code: "family", name: "가족 비서" },
         ],
       }),
   );
@@ -202,8 +202,7 @@ test("작업 폴더를 열어 미리 보고 위로 돌아가며 읽지 못하면
       .getByRole("link", { name: "보관함" })
       .click();
 
-    // 「내 파일」 은 처음 보일 탭을 주소의 `view` 로 정한다(스펙 workspace REQ22).
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(page).toHaveURL(/\/files$/);
     await expect(
       page.getByRole("heading", { name: "파일 공간", level: 1 }),
     ).toBeVisible();
@@ -214,12 +213,7 @@ test("작업 폴더를 열어 미리 보고 위로 돌아가며 읽지 못하면
     ).toBeVisible();
     const agents = page.getByRole("list", { name: "함께 쓰는 에이전트" });
     await expect(agents).toContainText("글쓰기 도우미");
-    await expect(
-      agents.getByRole("listitem").filter({ hasText: "가족 비서" }),
-    ).toContainText("그룹 공개");
-    await expect(
-      page.getByText("다른 사람이 이 에이전트를 쓰면 그 파일도 여기 생겨요"),
-    ).toBeVisible();
+    await expect(agents).toContainText("가족 비서");
     // 상태의 deletable 이 거짓이면 지우기를 그리지 않는다. 목록이 그려진 뒤에 센다.
     await expect(entryRow(page, "a.txt")).toBeVisible();
     await expect(

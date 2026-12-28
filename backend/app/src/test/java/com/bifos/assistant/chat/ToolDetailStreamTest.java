@@ -24,7 +24,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -300,6 +299,8 @@ class ToolDetailStreamTest {
 
         assertThat(toolEvent(events, "terminal").path("detail").asString()).isEqualTo(COMMAND);
         assertThat(toolEvent(events, "web_search").path("detail").asString()).isEqualTo(QUERY);
+        assertThat(toolEvent(events, "terminal").hasNonNull("shownDetail")).as("작업 과정 줄의 덧붙임에는 명령 원문이 없다").isFalse();
+        assertThat(toolEvent(events, "web_search").path("shownDetail").asString()).isEqualTo(QUERY);
         assertThat(storedDetails(events)).containsExactly(COMMAND, QUERY);
     }
 
@@ -477,7 +478,6 @@ class ToolDetailStreamTest {
             "http://agent-runtime.test/p/" + name,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id())));
         CurrentUser current = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), role);
         when(currentUser.require()).thenReturn(current);

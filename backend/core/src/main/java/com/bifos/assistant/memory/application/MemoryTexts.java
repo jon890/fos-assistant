@@ -9,7 +9,6 @@ import com.bifos.assistant.memory.domain.MemoryTextOpener;
 import com.bifos.assistant.memory.domain.SealedMemoryText;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -25,7 +24,7 @@ import org.springframework.stereotype.Component;
 /**
  * 기억과 revision 의 제목과 본문을 주인 데이터 key 로 암호화하고 푼다(ADR-20261103 / memory-encryption).
  *
- * <p>{@code USER} 는 주인 사용자의 데이터 key, {@code GROUP} 은 그 그룹의 데이터 key 다. AAD 는
+ * <p>주인 사용자의 데이터 key 로 감싼다. AAD 는
  * {@code memory:<기억 번호>:<title, content, summary 가운데 하나>:<범위>:<주인 번호>} 이다. 암호문을 다른 기억이나 다른 컬럼, 다른 주인의 줄로 옮기면
  * 풀리지 않는다.
  *
@@ -146,13 +145,12 @@ public class MemoryTexts implements MemoryTextOpener {
     /**
      * 임베딩 지문이다. 모델 이름과 임베딩한 글이 같으면 같은 값이다. 모델을 바꾸면 모든 지문이 달라진다.
      *
-     * @param scope 기억의 범위. 주인 key 를 고른다
-     * @param ownerId {@code USER} 면 주인 사용자 번호, {@code GROUP} 이면 그룹 번호
+     * @param ownerId 주인 사용자 번호
      * @return 주인 데이터 key 를 풀지 못하면 빈 값이다. 그 기억은 벡터를 쓰지 않는다
      */
-    public Optional<byte[]> embeddingFingerprint(MemoryScope scope, Long ownerId, String model, String text) {
+    public Optional<byte[]> embeddingFingerprint(Long ownerId, String model, String text) {
         String message = model + "\n" + text;
-        KeyOwner owner = scope == MemoryScope.GROUP ? KeyOwner.group(ownerId) : KeyOwner.user(ownerId);
+        KeyOwner owner = KeyOwner.user(ownerId);
         try {
             return Optional.of(cipher.mac(owner, "memory:embedding", message)
                 .orElseGet(() -> EmbeddingText.plainFingerprint(model, text)));
@@ -181,7 +179,7 @@ public class MemoryTexts implements MemoryTextOpener {
 
 
     private static KeyOwner owner(StoredMemoryText stored) {
-        return stored.scope() == MemoryScope.GROUP ? KeyOwner.group(stored.ownerId()) : KeyOwner.user(stored.ownerId());
+        return KeyOwner.user(stored.ownerId());
     }
 
 

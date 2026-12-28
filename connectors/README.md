@@ -44,12 +44,24 @@ connectors/<id>/
 
 `assistant.json` 의 `id` 와 `plugin.json` 의 `name` 이 같고, 그 값은 디렉터리 이름이거나 디렉터리 이름 앞에 `fos-` 를 붙인 것이다. MCP 서버 이름과 `dist/<id>-mcp.js`, `tests/<id>.test.ts` 의 `<id>` 는 디렉터리 이름을 쓴다.
 
-빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/bundle/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. 실행 파일을 여럿 만드는 플러그인만 공용 빌더를 부르고 `distBuilds` 를 내보내는 빌드 스크립트를 둔다. 예는 [`career/scripts/build.ts`](career/scripts/build.ts) 다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/bundle/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
 
 ```json
 "build": "bun run ../core/bundle/plugin-build.ts",
 "check:bundle": "bun run build && bun run ../core/bundle/plugin-check-bundle.ts"
 ```
+
+MCP 서버 말고 실행 파일을 더 만드는 플러그인은 `package.json` 의 `extraBundles` 에 선언한다. 빌드 스크립트는 두지 않는다. 예는 [`career/package.json`](career/package.json) 이다.
+
+```json
+"extraBundles": [
+  { "name": "career-local.js", "entry": "runner/plugin-local/main.ts", "dependencies": "runner" }
+]
+```
+
+- `name` 은 `dist/` 에 만들 파일 이름, `entry` 는 시작 소스, `dependencies` 는 의존성을 찾을 폴더다. 세 칸을 모두 적고 다른 칸은 두지 않는다. 경로는 플러그인 root 기준이고 밖을 가리키지 못한다
+- `dependencies` 폴더의 `package.json` 이 선언한 패키지는 그 폴더에 설치한 것으로 묶는다
+- 만들 파일의 경로를 루트 `.gitignore` 에 더한다. 이름이 `-local.js` 로 끝나지 않으면 `Dockerfile.dockerignore` 에도 더한다
 
 ### 가장 작은 플러그인에서 시작하기
 
@@ -230,6 +242,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 ```
 
 - `path` 는 plugin 안의 링크 없는 디렉터리다. 파일, 앞머리, 상한 규칙은 위 스킬과 같고 `scripts/` 는 복사하지 않는다. `plugin.json` 의 스킬과 이름이 겹치면 카탈로그에서 빠진다
+- `check:bundle` 이 [`agent-skills.ts`](core/bundle/agent-skills.ts) 로 선언한 폴더의 스킬을 모두 읽는다. `SKILL.md` 가 없는 폴더와 다른 실행 환경에서만 쓰는 도구 이름이나 문장이 있으면 실패한다. 플러그인 하나에만 맞는 금지어는 그 플러그인의 테스트에 둔다
 - `sandbox_env` 는 선택이다. 키는 스킬 이름(앞머리 `name`, 없으면 디렉터리 이름)이고, 값은 그 스킬이 셸에서 실행기를 부를 때 필요한 env 이름이다. 운영 정책 `profiles[*].env` 가 받는 이름(`sandbox.py` 의 `SANDBOX_ALLOWED_ENV`)만 쓸 수 있다. 새 이름이 필요하면 그 목록을 넓히는 PR 을 먼저 머지하고 운영 정책에 값을 넣은 뒤 플러그인에서 선언한다. 목록 밖 이름을 선언하면 그 플러그인이 카탈로그에서 빠진다
 - 요구 env 가 없는 스킬은 붙이면 늘 설치된다. 요구 env 가 있는 스킬은 그 에이전트의 API 도구에 `terminal` 이 있고, 셸 설정이 docker 실행 공간이며, 셸 설정의 `docker_env` 가 그 이름을 모두 넘길 때만 설치된다. 설치본 마운트를 설정하면 대시보드가 연결한 플러그인의 설치본을 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 로 그 경로를 준다. 스킬 본문은 그 경로에서 실행기를 찾는다. 비밀값은 별도 보관 파일에 두며 그 파일은 셸에 붙이지 않는다
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
@@ -291,7 +304,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | 기본 이미지 | `.tool-versions` 의 Bun 과 같은 태그의 `oven/bun:<버전>-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
 | 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다. 묶음 안 자리는 저장소의 `connectors/` 와 달리 옮기기 전 자리 그대로다. 운영 배포가 이 자리를 읽으므로 `package.ts`의 `BUNDLE_DIR`로 따로 둔다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
-| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 공용 `plugin-build.ts`가 entry 하나를 만드는 것이 기본이다. 실행 파일이 둘인 커리어만 자기 빌드 스크립트 [`career/scripts/build.ts`](career/scripts/build.ts)를 두고, 묶음 빌더는 그 파일이 내보내는 `distBuilds`(없으면 `buildBundle(outdir)` 하나)를 쓴다 |
+| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 공용 `plugin-build.ts`의 `distBuilds`가 정한다. MCP entry 하나가 기본이고, `package.json`의 `extraBundles`가 선언한 파일을 더한다 |
 | 파일 권한 | 소스 git mode `100644`는 `0644`, `100755`는 `0755`. git 없는 context는 실행 비트 유무로 같은 두 권한으로 정규화. 생성 entry는 추적 mode가 있으면 보존하고 없으면 `0644` |
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
@@ -301,7 +314,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 ### 포함하는 파일
 
-`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
+`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `package.json`의 `extraBundles`가 선언한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
 플러그인 root 의 `docs/` 는 저장소 문서라 묶지 않는다. `package.ts` 의 `DOCS_DIR` 이 빌드와 검증에서 빼고, `Dockerfile.dockerignore` 도 context 에 넣지 않는다.
 `runner/` 도 소스는 묶지 않고 그것으로 만든 `dist/` 파일만 넣는다. 실행기의 의존성은 플러그인 `package.json` 의 `postinstall` 이 함께 설치하고, `runner/` 가 없는 설치본에서는 건너뛴다.
@@ -514,7 +527,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `fields[].pattern` | 있으면 Control Plane 과 대시보드가 모두 검사한다 |
 | `fields[].guide` | 선택. 사람이 그 값을 서비스에서 만드는 방법 `{url, text}`. `url` 은 만드는 화면의 `https://` 주소, `text` 는 고를 권한과 범위의 200자 안 짧은 글이다. 대화의 연결 카드가 "만드는 방법" 으로 보인다. 틀리면 Control Plane 이 그 칸의 방법만 버린다 |
 | `fields[].options` | 선택지 칸. `tool` 을 불러 결과의 `items` 배열에서 `value`, `label` 칸을 꺼낸다. `auto_select_single` 이 참이면 하나뿐일 때 화면이 고른다 |
-| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다 |
+| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다. 칸이나 단추로 연결하는 원격 플러그인은 인자 없이 부를 읽기 도구가 없으면 `verify` 를 적지 않는다. 그러면 원격 서버의 도구 목록을 받는 것으로 연결을 확인한다. 로그인 없이 목록을 주는 서버면 값이나 토큰이 쓰이는지는 첫 도구 호출에서야 안다 |
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
 | `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](docs/adr/ADR-20261007-connector-owner-attachments.md)) |
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |
@@ -529,7 +542,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
-| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github` 나 `google` 이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 받지 않는다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
+| `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github`, `google`, `google-agent` 가운데 하나다. `google-agent` 는 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 전용 Google 앱이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 `provider` 와 `scopes` 만 받는다. 토큰은 Control Plane 이 `Authorization: Bearer` 로 넣으므로 `fields` 와 `token_env` 를 적거나 `Authorization` 헤더를 함께 선언하면 틀린 선언이다. 이런 플러그인은 단추로만 연결한다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
 
 - `options.tool` 과 `verify.tool` 은 `.mcp.json` 서버의 도구 가운데 `readOnlyHint: true` 인 것만 된다. 대시보드가 도구를 부를 때 `tools/list` 로 확인한다. manifest 를 읽을 때는 도구 이름의 형식만 본다. 카탈로그는 요청마다 읽으므로 읽을 때마다 MCP 서버를 띄우지 않는다

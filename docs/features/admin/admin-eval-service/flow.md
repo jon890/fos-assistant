@@ -2,9 +2,9 @@
 
 관리자가 막힌 곳을 보고, 문항을 고치고, 평가를 돌려 결과를 읽기까지의 길이다. 지금 흐름과 바꿀 흐름을 함께 둔다.
 
-대조: 2026-12-26 (main 847f906f9)
+대조: 2026-12-27 (main abbe609d4)
 
-1단계는 구현했다. 2단계부터는 아직 구현하지 않았다. 요구는 [스펙](spec.md), 계약과 PR 나눔은 [설계](design.md) 가 갖는다.
+1단계와, 2단계 가운데 평가 결과를 평가 DB 에 저장하는 것과 문항을 평가 DB 에서 읽는 것까지 구현했다. 로컬 결과를 받아 화면에 "로컬" 로 표시하고, 막힌 곳의 합계에 함께 셀지 고르는 것까지 있다. 로컬 결과를 보내는 스크립트는 다음 PR 이 만든다. 문항을 화면에서 고치는 것부터는 아직 구현하지 않았다. 요구는 [스펙](spec.md), 계약과 PR 나눔은 [설계](design.md) 가 갖는다.
 
 색은 층이다. 파랑은 화면, 초록은 비서 서버, 노랑은 Hermes 와 그 안의 모델, 회색 점선은 아직 만들지 않은 것이다. 마름모는 판단하는 자리이고 보라는 서버 규칙, 주황은 모델, 회색 실선은 사람이다.
 
@@ -103,15 +103,15 @@ config:
 ---
 flowchart TD
   edit[1 관리자가 화면에서 문항을 고친다]:::future
-  pr[2 개발 PR 이 문항과 rev 를 고친다]:::future
+  pr[2 개발 PR 이 문항과 rev 를 고친다]:::human
   check{3 서버가 아는 문항의 모양인가}:::rule
   same{4 읽은 뒤 다른 사람이 저장했는가}:::rule
   newer{5 파일의 rev 가 반영한 것보다 큰가}:::rule
   touched{6 화면에서 따로 고쳤는가}:::rule
-  version[7 새 버전으로 저장한다]:::future
-  wait[8 PR 의 글을 기다리게 둔다]:::future
+  version[7 새 버전으로 저장한다]:::cp
+  wait[8 PR 의 글을 기다리게 둔다]:::cp
   choose{9 어느 글을 쓸지 고른다}:::human
-  next[10 다음 평가가 새 버전으로 돈다]:::future
+  next[10 다음 평가가 새 버전으로 돈다]:::cp
 
   edit --> check
   check -- "틀림 {칸, 까닭}" --> edit
@@ -127,6 +127,7 @@ flowchart TD
   choose -- "화면의 글" --> next
   version --> next
 
+  classDef cp fill:#dcfce7,stroke:#15803d
   classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef human fill:#f5f5f4,stroke:#44403c
@@ -137,6 +138,8 @@ flowchart TD
 | 1, 3, 4 화면에서 고치기 | 화면, 평가 DB 를 쓰는 서버 | [저장할 때 확인하는 것](design.md#저장할-때-확인하는-것) |
 | 2, 5, 6, 8, 9 PR 로 고치기 | CI, 평가 DB 를 쓰는 서버, 사람 | [개발 PR 의 문항이 들어가는 길](design.md#개발-pr-의-문항이-들어가는-길) |
 | 7, 10 버전과 다음 평가 | 평가 DB 를 쓰는 서버 | [평가 DB](design.md#평가-db) |
+
+파일의 글이 들어가는 길(2, 5~8, 10)까지 구현했다. 화면에서 고치기(1, 3, 4)와 기다리는 글을 고르기(9)는 2-4 가 만든다.
 
 ## 3단계 뒤 평가 한 번의 흐름
 

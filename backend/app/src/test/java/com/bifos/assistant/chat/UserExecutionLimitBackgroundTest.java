@@ -1,12 +1,12 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -155,10 +155,10 @@ class UserExecutionLimitBackgroundTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", agent.id(), Instant.now()));
         starters = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             starterProperties,
             agentService,
             conversations,

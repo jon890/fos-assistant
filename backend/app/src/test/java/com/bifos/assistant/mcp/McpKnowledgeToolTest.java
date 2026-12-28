@@ -64,7 +64,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.StreamSupport;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -158,25 +157,12 @@ class McpKnowledgeToolTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-knowledge-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "knowledge").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(dad.id(), "지식 검사 대화", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -325,7 +311,6 @@ class McpKnowledgeToolTest {
         String text = text(call("memory_read", json.createObjectNode().put("id", moving.id())));
 
         assertThat(text).contains("가리키는 문서:", "- [[budget-2027-01]] 번호 " + budget.id() + ": 1월 예산", "- [[school]] 없음");
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", kid.id());
     }
 
 
@@ -466,30 +451,25 @@ class McpKnowledgeToolTest {
         var outcome = json.createObjectNode().put("outcome", "failed");
         outcome.put("reason", "내역 화면에 절이 말한 메뉴가 없다.").putArray("refs").add(first).add(second);
 
-        try {
-            call("task_knowledge_result", outcome);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
-            assertThat(text(call("task_knowledge_read", selector))).contains(first);
-            assertThat(text(call("task_knowledge_read", selector.put("section", "returns")))).contains(second);
-            taskTrail.visitHost(run.id(), "www.coupang.com");
-            call("task_knowledge_result", outcome);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
-            assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
-                .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
-            assertThat(proposals.list("coupang")).allSatisfy(row -> assertThat(row.content()).isEqualTo("내역 화면에 절이 말한 메뉴가 없다."));
+        call("task_knowledge_result", outcome);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
+        assertThat(text(call("task_knowledge_read", selector))).contains(first);
+        assertThat(text(call("task_knowledge_read", selector.put("section", "returns")))).contains(second);
+        taskTrail.visitHost(run.id(), "www.coupang.com");
+        call("task_knowledge_result", outcome);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
+        assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
+            .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
+        assertThat(proposals.list("coupang")).allSatisfy(row -> assertThat(row.content()).isEqualTo("내역 화면에 절이 말한 메뉴가 없다."));
 
-            jdbc.update("update memory set revision = revision + 1 where id = ?", id);
-            for (var row : proposals.list("coupang")) {
-                jdbc.update("delete from memory where id = ?", row.id());
-            }
-            call("task_knowledge_result", outcome);
-            assertThat(proposals.list("coupang")).isEmpty();
-            call("task_knowledge_result", outcome.put("outcome", "followed"));
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
-        } finally {
-            jdbc.update("update memory set revision = ?, failure_count = ? where id = ?", revision, failures, id);
-            proposals.list("coupang").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+        jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+        for (var row : proposals.list("coupang")) {
+            jdbc.update("delete from memory where id = ?", row.id());
         }
+        call("task_knowledge_result", outcome);
+        assertThat(proposals.list("coupang")).isEmpty();
+        call("task_knowledge_result", outcome.put("outcome", "followed"));
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
     }
 
 
@@ -678,36 +658,30 @@ class McpKnowledgeToolTest {
     @Test
     @DisplayName("작업 지식 목록의 출처 표시는 요청자 대화방이면 그 공개 번호를 conversationId 로 내고 다른 사용자 대화면 링크 없이 낸다")
     void taskKnowledgeProvenanceLinksToOwnRoom() throws Exception {
-        var allowed = allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "provenance-tip-owner"));
+        allowedPeople.save(AllowedPerson.of(dad.email(), dad.displayName(), "provenance-tip-owner"));
         AppUser other = users.save(AppUser.of("tip-provenance-other-" + UUID.randomUUID() + "@example.com", "다른 사용자", dad.groupId(), UserRole.ADMIN));
         Conversation room = conversations.save(Conversation.startedForRoom(dad.id(), "대화방", run.agentId(), Instant.now()));
-        try {
-            String roomRoot = McpCallSigner.newRoot();
-            AgentExecution roomRun = McpCallSigner.running(executions, agents, dad.id(), room.id(), PROFILE, roomRoot);
-            events.save(ExecutionEvent.builder().executionId(roomRun.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
-                .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
-            callFrom(roomRoot, "task_knowledge_write", json.createObjectNode().put("topic", "메일 정리").put("title", "메일 정리").put("content", "받은편지함을 연다"));
-            // 사람이 묻지 않은 실행이라 바깥 글 표시와 함께 묻지 않은 실행 표시도 남는다. 둘 다 같은 대화방에서 왔다.
-            assertThat(only().provenance().marks()).extracting(Mark::kind).contains(Kind.EXTERNAL);
+        String roomRoot = McpCallSigner.newRoot();
+        AgentExecution roomRun = McpCallSigner.running(executions, agents, dad.id(), room.id(), PROFILE, roomRoot);
+        events.save(ExecutionEvent.builder().executionId(roomRun.id()).sequence(1000).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName("mcp__gmail__read_message").occurredAt(Instant.now()).build());
+        callFrom(roomRoot, "task_knowledge_write", json.createObjectNode().put("topic", "메일 정리").put("title", "메일 정리").put("content", "받은편지함을 연다"));
+        // 사람이 묻지 않은 실행이라 바깥 글 표시와 함께 묻지 않은 실행 표시도 남는다. 둘 다 같은 대화방에서 왔다.
+        assertThat(only().provenance().marks()).extracting(Mark::kind).contains(Kind.EXTERNAL);
 
-            JsonNode marks = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
-            assertThat(marks.valueStream().map(mark -> mark.path("kind").asString())).contains("EXTERNAL");
-            assertThat(marks.valueStream()).allSatisfy(mark -> {
-                assertThat(mark.path("conversationId").asString()).isEqualTo(room.publicId().toString());
-                assertThat(mark.path("executionId").isNull()).isTrue();
-            });
+        JsonNode marks = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
+        assertThat(marks.valueStream().map(mark -> mark.path("kind").asString())).contains("EXTERNAL");
+        assertThat(marks.valueStream()).allSatisfy(mark -> {
+            assertThat(mark.path("conversationId").asString()).isEqualTo(room.publicId().toString());
+            assertThat(mark.path("executionId").isNull()).isTrue();
+        });
 
-            jdbc.update("update conversation set user_id = ? where id = ?", other.id(), room.id());
-            JsonNode foreign = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
-            assertThat(foreign.valueStream()).isNotEmpty().allSatisfy(mark -> {
-                assertThat(mark.path("conversationId").isNull()).isTrue();
-                assertThat(mark.path("executionId").isNull()).isTrue();
-            });
-        } finally {
-            jdbc.update("DELETE FROM conversation WHERE id = ?", room.id());
-            allowedPeople.delete(allowed);
-            users.delete(other);
-        }
+        jdbc.update("update conversation set user_id = ? where id = ?", other.id(), room.id());
+        JsonNode foreign = body(userRequest(dad, "GET", TASK_KNOWLEDGE, null)).at("/0/items/0/provenance");
+        assertThat(foreign.valueStream()).isNotEmpty().allSatisfy(mark -> {
+            assertThat(mark.path("conversationId").isNull()).isTrue();
+            assertThat(mark.path("executionId").isNull()).isTrue();
+        });
     }
 
 
@@ -801,10 +775,4 @@ class McpKnowledgeToolTest {
         return result.path("content").get(0).path("text").asString();
     }
 
-
-    private void clear() {
-        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 }

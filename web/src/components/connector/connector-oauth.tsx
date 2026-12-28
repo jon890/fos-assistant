@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import type {
@@ -10,7 +11,9 @@ import type {
   ConnectorField,
 } from "@/lib/connection";
 import {
+  oauthButtonOnly,
   oauthOutcomeMessage,
+  oauthSetupMessage,
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
@@ -38,6 +41,7 @@ function External({
 
 /**
  * 단추 연결 자리다(스펙 REQ3, REQ7). 앱이 설정돼 있으면 단추를, 아니면 관리자에게만 서버 비밀값 안내를 보인다.
+ * 단추로만 연결하는 플러그인은 앱이 없으면 연결할 길이 없어, 지금 연결할 수 없는 까닭을 관리자가 아닌 사용자에게도 보인다.
  * 단추 밖 칸은 이 위에, 단추가 대신하는 칸은 아래 「직접 입력」 에 접어 둔다. 그 배치는 연결 화면이 한다.
  */
 export function OAuthConnect({
@@ -62,17 +66,22 @@ export function OAuthConnect({
 }) {
   const name = providerName(oauth.provider);
   const reconnect = status !== "DISCONNECTED" && auth.method === "oauth";
+  // 앱이 없고 직접 입력도 없으면 사용자가 다시 연결할 수 없다. 그때는 다시 연결하라고 하지 않는다.
+  const blocked = !oauth.ready && oauthButtonOnly(oauth);
   return (
     <div className="space-y-3" data-testid="oauth-connect">
       {auth.reconnectRequired ? (
         <Notice variant="warning" role="status">
-          {`${name} 연결이 끊겼어요. 다시 연결해 주세요.`}
+          {blocked
+            ? `${name} 연결이 끊겼어요.`
+            : `${name} 연결이 끊겼어요. 다시 연결해 주세요.`}
         </Notice>
       ) : null}
       {oauth.ready ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
+            className={COMPACT_BUTTON}
             disabled={busy || !canStart}
             loading={starting}
             loadingText={`${name} 으로 가는 중…`}
@@ -88,10 +97,16 @@ export function OAuthConnect({
         </div>
       ) : admin ? (
         <Notice variant="info" role="status">
-          {`서버 비밀값에서 ${name} 앱을 설정하면 단추로 연결할 수 있어요. `}
+          {blocked
+            ? `${name} 앱이 아직 설정되지 않아 연결할 수 없어요. 서버 비밀값에서 앱을 설정해 주세요. `
+            : `서버 비밀값에서 ${name} 앱을 설정하면 단추로 연결할 수 있어요. `}
           <Link href="/admin/secrets" className={LINK}>
             서버 비밀값 열기
           </Link>
+        </Notice>
+      ) : blocked ? (
+        <Notice variant="info" role="status">
+          {oauthSetupMessage(oauth.provider)}
         </Notice>
       ) : null}
     </div>
@@ -154,6 +169,7 @@ export function OAuthResultNotice({
   outcome,
   reason,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -161,11 +177,12 @@ export function OAuthResultNotice({
   outcome: OAuthOutcome;
   reason: string | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
 }) {
-  const message = oauthOutcomeMessage(outcome, reason);
+  const message = oauthOutcomeMessage(outcome, reason, oauth);
   if (message === null) {
     return (
       <Notice variant="success" role="status" data-testid="oauth-result">
@@ -197,6 +214,7 @@ export function OAuthNotices({
   returned,
   revoke,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -204,6 +222,7 @@ export function OAuthNotices({
   returned: { outcome: OAuthOutcome; reason: string | null } | null;
   revoke: ConnectionOAuthRevoke | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
@@ -215,6 +234,7 @@ export function OAuthNotices({
           outcome={returned.outcome}
           reason={returned.reason}
           provider={provider}
+          oauth={oauth}
           canRetry={canRetry}
           busy={busy}
           onRetry={onRetry}

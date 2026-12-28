@@ -17,6 +17,7 @@ import { workElapsedText } from "@/lib/work-report";
 import { DeliveryRetry } from "./delivery-retry";
 import { useMinuteClock, type TaskCardActions } from "./task-card";
 import { WorkConditions } from "./work-conditions";
+import { StateLabel } from "./state-label";
 import { TaskCardMenu } from "./task-card-menu";
 import { WorkSubtaskRow } from "./work-subtask-row";
 
@@ -70,7 +71,7 @@ export function WorkCardView({
       data-work-card="true"
       data-flow-todo={active ? "true" : undefined}
       className={cn(
-        "mt-2 rounded-lg border border-border text-sm",
+        "flow-card mt-2 rounded-lg border border-border text-sm",
         // 접히는 높이와 함께 여백도 움직여 카드가 한 번에 줄어든다.
         "transition-[padding] duration-slow ease-out",
         rowsShown ? "bg-card p-3" : "px-3 py-2",
@@ -202,9 +203,14 @@ function WorkCardHead({
       <span aria-hidden="true" className="text-muted-foreground">
         ·
       </span>
-      <span data-testid="task-card-state" className="shrink-0 font-medium">
+      <StateLabel
+        testId="task-card-state"
+        state={card.state}
+        partial={card.partial}
+        className="shrink-0 font-medium"
+      >
         {workStateText(card)}
-      </span>
+      </StateLabel>
       <span aria-hidden="true" className="text-muted-foreground">
         ·
       </span>

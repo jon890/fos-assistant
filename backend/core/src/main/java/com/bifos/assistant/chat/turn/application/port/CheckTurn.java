@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.port;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import java.util.List;
@@ -18,7 +19,7 @@ public interface CheckTurn {
 
 
     /**
-     * 이 살펴보기의 글을 만든 지시문 한 벌이다. 공통 지침도 같은 한 벌로 만들어 실행 기록의 판이 하나가 된다. 글을 아직 DB 로 옮기지 않은 종류는 null 이다
+     * 이 살펴보기의 글을 만든 지시문 한 벌이다. 공통 지침도 같은 한 벌로 만들어 실행 기록의 판이 하나가 된다. null 이면 공통 지침을 지금 판으로 만든다
      * (ADR-20261226 / instructions-in-db).
      */
     default InstructionSet instructionSet() {
@@ -52,6 +53,12 @@ public interface CheckTurn {
 
     /** 품질 평가가 연 살펴보기인가. 참이면 하루 한도에서 뺀다. 빠뜨리면 평가가 한도에 들므로 기본값을 두지 않는다. */
     boolean evaluation();
+
+
+    /** 살펴보기를 열기 전에 본 하루 한도의 판정이다. null 이면 turn 이 판정한다. */
+    default SharedQuotaDecision quota() {
+        return null;
+    }
 
 
     /** 이번 살펴보기를 새 session 으로 시작할지다. */
@@ -94,6 +101,12 @@ public interface CheckTurn {
 
     /** 실행 입력에 "작업 폴더" 단락을 넣을지다. 하루 정리, 프로필 처음 나누기, 비서 제안은 거짓이다. */
     default boolean readsWorkFolder() {
+        return true;
+    }
+
+
+    /** 공통 지침에 공용 playbook 의 사이트 목록을 넣을지다. 연결한 서비스만 말해야 하는 아침 브리핑만 거짓이다. */
+    default boolean listsPlaybooks() {
         return true;
     }
 

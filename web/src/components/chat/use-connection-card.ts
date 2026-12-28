@@ -5,6 +5,7 @@ import { registerConnection } from "@/lib/connection";
 import {
   CARD_OAUTH_CHANNEL,
   oauthOutcomeMessage,
+  oauthFailureMessage,
   rememberCardOAuth,
   safeCardOAuthResult,
   startOAuth,
@@ -14,6 +15,7 @@ import {
   startConnection,
   type ConnectionCard,
 } from "@/lib/handoff-connection";
+import { useAutoFinish, type FinishEnd } from "./use-auto-finish";
 
 /** 저장한 뒤 「연결했어요」 를 보이고 카드를 닫기까지의 틈이다. */
 const DONE_DELAY_MS = 1200;
@@ -30,22 +32,20 @@ export function useConnectionCard(
   conversationId: string,
   handoffId: string,
   expanded: boolean,
-  onFinished: () => void,
-  /** 거짓이면 저장을 알아채도 저절로 닫지 않는다. 앞선 닫기가 실패해 오류를 보이는 동안 닫기를 되풀이하지 않게 한다 */
-  autoClose = true,
+  onFinished: () => Promise<FinishEnd>,
+  /** 사람이 새로 저장하거나 연결을 시작했을 때 부른다 */
+  onActed?: () => void,
 ) {
   const [card, setCard] = useState<ConnectionCard | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [finished, setFinished] = useState(false);
-  const finishing = useRef(false);
-  const finishedRef = useRef(onFinished);
-  const autoCloseRef = useRef(autoClose);
-  useEffect(() => {
-    finishedRef.current = onFinished;
-    autoCloseRef.current = autoClose;
-  }, [onFinished, autoClose]);
+  const finish = useAutoFinish(
+    handoffId,
+    card === null ? null : card.saved ? "DONE" : "OPEN",
+    DONE_DELAY_MS,
+    onFinished,
+  );
 
   /** 다시 읽은 결과를 받는다. 저장을 마쳤으면 참이다. */
   const accept = useCallback(
@@ -55,12 +55,6 @@ export function useConnectionCard(
         return false;
       }
       setCard(result.data);
-      if (result.data.saved && !finishing.current) {
-        finishing.current = true;
-        setFinished(true);
-        if (autoCloseRef.current)
-          window.setTimeout(() => finishedRef.current(), DONE_DELAY_MS);
-      }
       return result.data.saved;
     },
     [],
@@ -78,6 +72,11 @@ export function useConnectionCard(
 
   // 단추 연결의 새 창이 결과를 알리거나 이 창이 다시 보이면 다시 읽는다. 알림이 오지 않아도 끝을 놓치지 않게 한다
   const connectorId = card?.connectorId;
+  // 카드를 읽을 때마다 새 객체라 의존성에 두면 알림 채널을 닫았다 다시 열어 그사이 온 알림을 놓친다
+  const oauth = useRef<ConnectionCard["oauth"]>(null);
+  useEffect(() => {
+    oauth.current = card?.oauth ?? null;
+  }, [card]);
   useEffect(() => {
     if (!connectorId) return;
     const channel =
@@ -89,7 +88,10 @@ export function useConnectionCard(
         const result = safeCardOAuthResult(event.data);
         if (!result || result.connectorId !== connectorId) return;
         if (result.outcome === "CONNECTED") void refresh();
-        else setFailure(oauthOutcomeMessage(result.outcome, result.reason));
+        else
+          setFailure(
+            oauthOutcomeMessage(result.outcome, result.reason, oauth.current),
+          );
       };
     const visible = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -106,6 +108,7 @@ export function useConnectionCard(
     if (!card) return;
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const sent = Object.fromEntries(
       Object.entries(values).filter(([, value]) => value.trim() !== ""),
     );
@@ -121,12 +124,13 @@ export function useConnectionCard(
     if (!card) return;
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const popup = window.open("", "_blank");
     const result = await startOAuth(card.connectorId, values);
     setBusy(false);
     if (!result.ok) {
       popup?.close();
-      return setFailure(result.message);
+      return setFailure(oauthFailureMessage(card.oauth, result));
     }
     if (popup) {
       rememberCardOAuth(card.connectorId);
@@ -144,6 +148,7 @@ export function useConnectionCard(
   const begin = async () => {
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const result = await startConnection(conversationId, handoffId);
     setBusy(false);
     if (!result.ok) return setFailure(result.message);
@@ -152,10 +157,12 @@ export function useConnectionCard(
   };
 
   /** 연결 화면에서 마쳤다고 누른 때다. 아직이면 알린다. */
-  const recheck = () =>
+  const recheck = () => {
+    onActed?.();
     void refresh().then((saved) => {
       if (!saved) setFailure(NOT_YET);
     });
+  };
 
   return {
     card,
@@ -163,7 +170,7 @@ export function useConnectionCard(
     setValues,
     busy,
     failure,
-    finished,
+    finish,
     save,
     connect,
     begin,

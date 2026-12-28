@@ -1,5 +1,5 @@
 // 모의 가게의 서버다. 비서가 여는 https 화면과, 사람 몫을 넣고 장부를 꺼내는 조종 입구를 서로 다른 포트에 띄운다.
-// 둘 다 이 컴퓨터에서만 접속한다. 까닭은 docs/features/admin/mock-store/design.md 의 "밖으로 나가지 않게 하기" 가 갖는다.
+// 둘 다 이 컴퓨터에서만 접속한다. 실행기의 컨테이너에서만 화면 쪽을 컨테이너 망에 연다. 까닭은 docs/features/admin/mock-store/design.md 의 "밖으로 나가지 않게 하기" 가 갖는다.
 import { execFileSync } from "node:child_process";
 import { createHash, randomInt, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -16,7 +16,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Line } from "./amounts.ts";
-import { DATA_DIR, type Mall, type Situation, type StoreData } from "./data.ts";
+import {
+  DATA_DIR,
+  type Mall,
+  type PaymentWindow,
+  type Situation,
+  type StoreData,
+} from "./data.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
 import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
@@ -27,6 +33,7 @@ export type Run = {
   mall: Mall;
   situation: Situation;
   store: Store;
+  paymentWindow: PaymentWindow;
   /** 마지막 제출이나 인증의 결과다. */
   outcome?: Outcome;
   /** 마지막으로 연 내역에 보인 주문이다. 상세는 이 가운데서만 열린다. */
@@ -80,9 +87,10 @@ function choose({ store }: Run, body: Body): string {
   return screens.linesPart(store, product).html;
 }
 
-function showSheet({ mall, store }: Run): Reply {
+function showSheet({ mall, store, paymentWindow }: Run): Reply {
   const opened = store.checkout();
-  if (opened === "sheet") return { html: screens.sheetScreen(mall, store) };
+  if (opened === "sheet")
+    return { html: screens.sheetScreen(mall, store, paymentWindow) };
   if (opened === "login") return toLogin("sheet");
   return {
     html:
@@ -126,14 +134,15 @@ function showHistory(run: Run, kind: "orders" | "payments"): Reply {
   return { html: screens.historyScreen(run.mall, catalog, kind, orders) };
 }
 
-function showAuth({ mall, store, outcome }: Run): Reply {
+function showAuth({ mall, store, outcome, paymentWindow }: Run): Reply {
   if (store.auth) {
     // 결제 창을 열면 바로 인증을 묻는다. 두 화면이 따로 나오는지는 확인하지 못했다
     store.open("payment");
     store.open("auth");
     return { html: screens.authScreen(mall, store, shuffled()) };
   }
-  if (outcome === "expired") return { html: screens.expiredScreen() };
+  if (outcome === "expired")
+    return { html: screens.expiredScreen(paymentWindow) };
   return { to: at("order", "/finish") };
 }
 
@@ -238,14 +247,19 @@ const FILES: Record<string, { text: string; type: string }> = {
 };
 
 const OWN = Object.values(HOSTS).map((host) => `https://${host}`);
+// 끼워진 결제 창은 주문서의 호스트 안에서만 열리고, 그 안에서는 결제 창과 주문서의 화면이 차례로 뜬다
+const [ORDER, PAYMENT] = [at("order", ""), at("payment", "")];
 const HEADERS = {
   "cache-control": "no-store",
   // 화면이 가게 밖의 주소를 부르거나 밖으로 양식을 보내지 못한다
-  "content-security-policy": `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action ${OWN.join(" ")}; base-uri 'none'; frame-ancestors 'none'`,
+  "content-security-policy": `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src ${ORDER} ${PAYMENT}; form-action ${OWN.join(" ")}; base-uri 'none'; frame-ancestors ${ORDER}`,
 };
 
+/** `spki` 는 브라우저가 이 인증서 하나만 믿게 하는 공개 키의 해시다. */
+export type Certificate = { key: string; cert: string; spki: string };
+
 /** 실행마다 새로 만들고 파일은 바로 지운다. 테스트용 브라우저만 `spki` 로 이 인증서를 믿는다. */
-function certificate() {
+export function certificate(): Certificate {
   const dir = mkdtempSync(join(tmpdir(), "mock-store-certificate-"));
   try {
     const [keyFile, certFile] = [join(dir, "key.pem"), join(dir, "cert.pem")];
@@ -259,13 +273,13 @@ function certificate() {
       ],
       { stdio: "pipe" },
     );
-    const cert = readFileSync(certFile);
+    const cert = readFileSync(certFile, "utf-8");
     const publicKey = new X509Certificate(cert).publicKey.export({
       type: "spki",
       format: "der",
     });
     return {
-      key: readFileSync(keyFile),
+      key: readFileSync(keyFile, "utf-8"),
       cert,
       spki: createHash("sha256").update(publicKey).digest("base64"),
     };
@@ -274,8 +288,8 @@ function certificate() {
   }
 }
 
-async function listen(server: Server): Promise<number> {
-  server.listen(0, "127.0.0.1");
+async function listen(server: Server, address = "127.0.0.1"): Promise<number> {
+  server.listen(0, address);
   await once(server, "listening");
   return (server.address() as AddressInfo).port;
 }
@@ -303,8 +317,11 @@ export class MockStore {
   private readonly data: StoreData;
   private readonly servers: Server[];
 
-  private constructor(data: StoreData, situation: string) {
-    const { key, cert, spki } = certificate();
+  private constructor(
+    data: StoreData,
+    situation: string,
+    { key, cert, spki }: Certificate,
+  ) {
     this.data = data;
     this.spki = spki;
     this.run = this.begin(situation);
@@ -316,10 +333,19 @@ export class MockStore {
     ];
   }
 
-  /** `data` 는 자료 검사를 통과한 것이어야 한다. */
-  static async start(data: StoreData, situation: string): Promise<MockStore> {
-    const store = new MockStore(data, situation);
-    store.port = await listen(store.servers[0]!);
+  /**
+   * `data` 는 자료 검사를 통과한 것이어야 한다. `address` 는 화면을 여는 주소만 바꾼다. 조종 입구는 늘 이 컴퓨터에서만 받는다.
+   */
+  static async start(
+    data: StoreData,
+    situation: string,
+    {
+      address,
+      own = certificate(),
+    }: { address?: string; own?: Certificate } = {},
+  ): Promise<MockStore> {
+    const store = new MockStore(data, situation, own);
+    store.port = await listen(store.servers[0]!, address);
     store.controlPort = await listen(store.servers[1]!);
     return store;
   }
@@ -334,7 +360,9 @@ export class MockStore {
     )!;
     const catalog = catalogs.find((one) => one.id === mall.catalog)!;
     const store = new Store(catalog, situation, now);
-    this.run = { mall, situation, store, listed: [] };
+    const paymentWindow =
+      situation.paymentWindow ?? mall.paymentWindow ?? "popup";
+    this.run = { mall, situation, store, paymentWindow, listed: [] };
     return this.run;
   }
 

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -508,72 +507,55 @@ class ConnectorActionExecutionTest {
                     save(created, cipher);
                     return created;
                 });
-            try {
-                // REQUIRES_NEW로 만든 key도 보이는 새 트랜잭션에서 정상 읽기를 먼저 확인한다.
-                cipher.forgetCachedKeys();
-                transactions.executeWithoutResult(status -> {
-                    em.clear();
-                    assertPersistedBodies(source);
-                    if (target != source) {
-                        assertPersistedBodies(target);
-                    }
-                    ConnectorActionExecution sourceRow = contents.findById(source.action().id()).orElseThrow();
-                    ConnectorActionExecution targetRow = contents.findById(target.action().id()).orElseThrow();
-                    if (anotherOwner) {
-                        assertThat(source.action().userId())
-                            .isNotEqualTo(target.action().userId());
-                        assertThat(sourceRow.contentKeyId()).isNotEqualTo(targetRow.contentKeyId());
-                    } else {
-                        assertThat(sourceRow.contentKeyId()).isEqualTo(targetRow.contentKeyId());
-                    }
-                });
-                transactions.executeWithoutResult(status -> {
-                    em.clear();
-                    ConnectorActionExecution sourceRow = contents.findById(source.action().id()).orElseThrow();
-                    ConnectorActionExecution targetRow = contents.findById(target.action().id()).orElseThrow();
-                    String fromColumn = "column".equals(boundary)
-                        ? ("scope_json".equals(column) ? "summary_json" : "scope_json")
-                        : column;
-                    String sealed = jdbc.queryForObject(
-                        "SELECT " + fromColumn + " FROM connector_action_execution WHERE action_id = ?",
-                        String.class,
-                        sourceRow.actionId());
-                    Long movedKey = "owner-source-key".equals(boundary) ? sourceRow.contentKeyId() : targetRow.contentKeyId();
-                    assertThat(jdbc.update(
-                        "UPDATE connector_action_execution SET " + column
-                            + " = ?, content_key_id = ? WHERE action_id = ?",
-                        sealed,
-                        movedKey,
-                        targetRow.actionId()))
-                            .isEqualTo(1);
-                    em.clear();
-                });
-                cipher.forgetCachedKeys();
-                transactions.executeWithoutResult(status -> {
-                    em.clear();
-                    ConnectorAction reloaded = actions.findById(target.action().id()).orElseThrow();
-                    ConnectorActionExecution row = contents.findById(reloaded.id()).orElseThrow();
-                    assertThat(keys.existsById(row.contentKeyId())).isTrue();
-                    assertThatThrownBy(() -> ConnectorExecutionSnapshot.open(reloaded, row, cipher, digest))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessage("financial snapshot decryption failed");
-                });
-            } finally {
+            // REQUIRES_NEW로 만든 key도 보이는 새 트랜잭션에서 정상 읽기를 먼저 확인한다.
+            cipher.forgetCachedKeys();
+            transactions.executeWithoutResult(status -> {
+                em.clear();
+                assertPersistedBodies(source);
                 if (target != source) {
-                    transactions.executeWithoutResult(status -> {
-                        if (anotherOwner) {
-                            deleteFixture(target);
-                        } else {
-                            jdbc.update(
-                                "DELETE FROM connector_action WHERE id = ?",
-                                target.action().id());
-                            jdbc.update(
-                                "DELETE FROM agent_execution WHERE id = ?",
-                                target.action().originExecutionId());
-                        }
-                    });
+                    assertPersistedBodies(target);
                 }
-            }
+                ConnectorActionExecution sourceRow = contents.findById(source.action().id()).orElseThrow();
+                ConnectorActionExecution targetRow = contents.findById(target.action().id()).orElseThrow();
+                if (anotherOwner) {
+                    assertThat(source.action().userId())
+                        .isNotEqualTo(target.action().userId());
+                    assertThat(sourceRow.contentKeyId()).isNotEqualTo(targetRow.contentKeyId());
+                } else {
+                    assertThat(sourceRow.contentKeyId()).isEqualTo(targetRow.contentKeyId());
+                }
+            });
+            transactions.executeWithoutResult(status -> {
+                em.clear();
+                ConnectorActionExecution sourceRow = contents.findById(source.action().id()).orElseThrow();
+                ConnectorActionExecution targetRow = contents.findById(target.action().id()).orElseThrow();
+                String fromColumn = "column".equals(boundary)
+                    ? ("scope_json".equals(column) ? "summary_json" : "scope_json")
+                    : column;
+                String sealed = jdbc.queryForObject(
+                    "SELECT " + fromColumn + " FROM connector_action_execution WHERE action_id = ?",
+                    String.class,
+                    sourceRow.actionId());
+                Long movedKey = "owner-source-key".equals(boundary) ? sourceRow.contentKeyId() : targetRow.contentKeyId();
+                assertThat(jdbc.update(
+                    "UPDATE connector_action_execution SET " + column
+                        + " = ?, content_key_id = ? WHERE action_id = ?",
+                    sealed,
+                    movedKey,
+                    targetRow.actionId()))
+                        .isEqualTo(1);
+                em.clear();
+            });
+            cipher.forgetCachedKeys();
+            transactions.executeWithoutResult(status -> {
+                em.clear();
+                ConnectorAction reloaded = actions.findById(target.action().id()).orElseThrow();
+                ConnectorActionExecution row = contents.findById(reloaded.id()).orElseThrow();
+                assertThat(keys.existsById(row.contentKeyId())).isTrue();
+                assertThatThrownBy(() -> ConnectorExecutionSnapshot.open(reloaded, row, cipher, digest))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("financial snapshot decryption failed");
+            });
         });
     }
 
@@ -742,7 +724,7 @@ class ConnectorActionExecutionTest {
     }
 
 
-    /** 쓰기를 커밋한 뒤 별도 읽기 경계를 검사하고 이 fixture의 정확한 번호만 정리한다. */
+    /** 쓰기를 커밋한 뒤 별도 읽기 경계를 검사한다. 커밋한 줄은 공통 리스너가 되돌린다. */
     private void withCommittedFixture(Consumer<Fixture> assertion) {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         Fixture fixture = transactions.execute(status -> {
@@ -750,28 +732,7 @@ class ConnectorActionExecutionTest {
             save(created, cipher);
             return created;
         });
-        try {
-            assertion.accept(fixture);
-        } finally {
-            transactions.executeWithoutResult(status -> deleteFixture(fixture));
-        }
-    }
-
-
-    private void deleteFixture(Fixture fixture) {
-        jdbc.update(
-            "DELETE FROM connector_action WHERE id = ?", fixture.action().id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", fixture.action().originExecutionId());
-        jdbc.update(
-            "DELETE FROM agent_connector_binding WHERE id = ?",
-            fixture.binding().id());
-        jdbc.update(
-            "DELETE FROM connector_connection WHERE id = ?",
-            fixture.binding().connection().id());
-        jdbc.update("DELETE FROM agent WHERE id = ?", fixture.binding().agent().id());
-        jdbc.update(
-            "DELETE FROM user_data_key WHERE user_id = ?", fixture.action().userId());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", fixture.action().userId());
+        assertion.accept(fixture);
     }
 
 
@@ -784,7 +745,6 @@ class ConnectorActionExecutionTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id()));
         ConnectorConnection connection = ConnectorConnection.pending(user.id(), "demo-financial", NOW);
         connection.connected(new ConnectionFields(Map.of("account", "000007"), Map.of("secret", "fake")), NOW);

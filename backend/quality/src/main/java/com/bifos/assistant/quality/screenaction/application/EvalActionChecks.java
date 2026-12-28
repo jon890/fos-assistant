@@ -3,26 +3,30 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
+import com.bifos.assistant.quality.expect.domain.SlotNames;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
  * 묶음을 읽을 때 차례 동작과 문항 준비의 칸을 검사한다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」, 「문항 준비」).
- * 틀리면 묶음 읽기와 같은 문구의 {@link IllegalStateException} 으로 기동을 멈춘다.
+ * 틀리면 묶음 읽기와 같은 문구의 {@link IllegalStateException} 을 던지고, 부른 쪽이 그 문항만 반영하지 않거나 건너뛴다.
  */
 @Component
 public class EvalActionChecks {
@@ -44,7 +48,7 @@ public class EvalActionChecks {
 
 
     /**
-     * 차례 동작의 칸이 종류에 맞는다. 틀린 동작은 문항이 돌 때가 아니라 기동 때 막는다.
+     * 차례 동작의 칸이 종류에 맞는다. 틀린 동작은 문항이 돌 때가 아니라 문항을 반영하고 읽을 때 막는다.
      *
      * @param name 묶음 파일 이름
      */
@@ -117,6 +121,29 @@ public class EvalActionChecks {
                 throw invalid(name, "question " + question.id() + " prepares a memory that the memory tool would refuse or repeats a title");
             }
         }
+        for (EvalFollowUpSetup item : question.setup().followUps()) {
+            if (!followUp(item)) {
+                throw invalid(name, "question " + question.id() + " prepares a follow-up with an unusable title or days");
+            }
+        }
+        // 준비가 없으면 자리가 비어 문항이 조용히 건너뛰어진다
+        if (question.setup().followUps().isEmpty() && Stream.concat(question.turns().stream().map(EvalTurn::text),
+            Stream.of(Objects.toString(question.expect()))).anyMatch(EvalActionChecks::usesFollowUpDay)) {
+            throw invalid(name, "question " + question.id() + " uses a follow-up day without setup.followUps");
+        }
+    }
+
+
+    /** 닫은 날은 남긴 날보다 앞설 수 없다. */
+    private static boolean followUp(EvalFollowUpSetup item) {
+        return filled(item.title(), FollowUpService.TITLE_MAX) && item.madeDaysAgo() != null && item.closedDaysAgo() != null
+            && item.closedDaysAgo() >= 0 && item.closedDaysAgo() <= item.madeDaysAgo()
+            && !MemorySecrets.present(item.title());
+    }
+
+
+    private static boolean usesFollowUpDay(String text) {
+        return text.contains("{" + SlotNames.FOLLOW_UP_MADE_ON + "}") || text.contains("{" + SlotNames.FOLLOW_UP_CLOSED_ON + "}");
     }
 
 

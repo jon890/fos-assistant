@@ -627,7 +627,7 @@ public class McpBrowserActPlan {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment}), 화면 읽기가 결제
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment} 이거나 누르기의 결과를 결제나 송금으로 적음), 화면 읽기가 결제
      * 화면으로 본 곳에서 넘겼다. 단추 이름으로는 정하지 않는다(사용자 결정 2026-12-15)
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
@@ -662,7 +662,7 @@ public class McpBrowserActPlan {
      * @param shown 덮은 요소의 번호를 비서가 읽은 화면에 맞추는 것({@link BrowserPurchaseGrant#shown})
      */
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
+        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, Runnable acted) {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
@@ -673,6 +673,9 @@ public class McpBrowserActPlan {
         }
         PageActResult result = acts.act(caller.browserKey(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
+        if (result.done() > 0) {
+            acted.run();
+        }
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));

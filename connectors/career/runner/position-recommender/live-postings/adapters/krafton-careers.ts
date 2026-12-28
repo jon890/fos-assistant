@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -84,19 +85,6 @@ async function fetchJson(
   };
 }
 
-function htmlText(content: string, limit = 6000): string {
-  // Greenhouse content는 엔티티로 인코딩된 HTML이라 cleanDetail이 &lt;→< 로 되돌린 뒤
-  // 태그를 제거한다. script/style 잔재도 함께 정리한다.
-  const decoded = cleanDetail(content, content.length);
-  return cleanDetail(
-    decoded
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-    limit,
-  );
-}
-
 function section(
   text: string,
   start: string,
@@ -131,7 +119,8 @@ export function parseKraftonJob(job: GreenhouseJob): Posting | null {
   const dept = norm(job.departments?.map((d) => d.name).join(", "));
   if (isNonTargetTitle(title) || !isTargetRole(`${title} ${dept}`)) return null;
 
-  const text = htmlText(job.content);
+  // Greenhouse content는 엔티티로 인코딩된 HTML이다. 한 번에 정리해야 본문의 꺾쇠가 남는다.
+  const text = cleanDetail(job.content, 6000);
   const fullText = `${title} ${dept} ${text}`;
 
   const deadline = norm(job.application_deadline ?? "");
@@ -179,13 +168,19 @@ export const kraftonCareersAdapter: SourceAdapter = {
   name: "krafton-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchJson(LISTING_URL);
-    if (!listing.ok)
-      errors.push(`krafton-careers listing: HTTP ${listing.status}`);
-    const jobs =
-      listing.ok && listing.data && typeof listing.data === "object"
-        ? ((listing.data as { jobs?: GreenhouseJob[] }).jobs ?? [])
-        : [];
+    let listing: ReturnType<typeof readCareersList<GreenhouseJob>>;
+    try {
+      const response = await fetchJson(LISTING_URL);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = response.data as {
+        jobs?: GreenhouseJob[];
+        meta?: { total?: number };
+      } | null;
+      listing = readCareersList(data?.jobs, data?.meta?.total);
+    } catch (error) {
+      return failedCareersList("krafton-careers", error);
+    }
+    const { rows: jobs, listComplete } = listing;
     const postings: Posting[] = [];
     let skippedCount = 0;
     for (const job of jobs) {
@@ -201,10 +196,11 @@ export const kraftonCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "krafton-careers",
-        status: listing.ok ? "ok" : "failed",
+        status: errors.length > 0 ? "partial" : "ok",
+        listComplete,
         collectedCount: postings.length,
         skippedCount,
-        failedCount: listing.ok ? 0 : 1,
+        failedCount: errors.length,
         discoveryModes: ["official-listing"],
         message: `krafton-careers diagnostics: listing_jobs=${jobs.length}, accepted=${postings.length}, skipped=${skippedCount}`,
       },

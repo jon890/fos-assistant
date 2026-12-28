@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -136,7 +135,7 @@ class McpBrowserFileToolTest {
         token = tokens.issue(PROFILE, "browser-file").rawToken();
         Agent agent = agents.save(Agent.of(
             "browser-file-agent", "파일 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
@@ -148,12 +147,6 @@ class McpBrowserFileToolTest {
         if (conversation != null) {
             rows.deleteAll(rows.findAll().stream().filter(row -> conversation.id().equals(row.conversationId())).toList());
         }
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
     }
 
 
@@ -176,6 +169,9 @@ class McpBrowserFileToolTest {
         assertThat(vault.read(dad.id(), item.id()).body()).isEqualTo(PDF);
         assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).containsExactly(item.id());
         assertThat(files.names()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT agent_id FROM chat_artifact WHERE id = ?", Long.class, item.id()))
+            .as("도구를 부른 에이전트가 만든 파일로 남는다")
+            .isEqualTo(agents.findByCode("browser-file-agent").orElseThrow().id());
 
         ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "저장했어요", null, Instant.now()));
         writer.bindPutFiles(conversation.id(), answer.id());

@@ -132,9 +132,8 @@ test("설정을 예전 값으로 되돌리는 요청도 반영한다", async () 
   ).toEqual(["a"]);
 
   const policy = (dailyAnalysisLimit: number) => ({
-    schemaVersion: 3,
+    schemaVersion: 4,
     dailyAnalysisLimit,
-    staleAfterDays: 30,
     defaultCompanyTier: 3,
     dailyCompanyTierLimit: 5,
     companyTierStaleAfterDays: 90,

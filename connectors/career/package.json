@@ -1,15 +1,22 @@
 {
   "name": "fos-career",
-  "version": "0.23.11",
+  "version": "0.26.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bun run scripts/build.ts",
+    "build": "bun run ../core/bundle/plugin-build.ts",
     "postinstall": "[ ! -d runner ] || bun install --cwd runner --frozen-lockfile",
     "typecheck": "tsc --noEmit",
     "test": "bun run build && bun test ./tests",
     "check:bundle": "bun run build && bun run ../core/bundle/plugin-check-bundle.ts"
   },
+  "extraBundles": [
+    {
+      "name": "career-local.js",
+      "entry": "runner/plugin-local/main.ts",
+      "dependencies": "runner"
+    }
+  ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "4.6.7"

@@ -123,4 +123,13 @@ class BrowserTurnRequestsTest {
         when(live.current()).thenReturn(limits);
         return live;
     }
+
+
+    @Test
+    @DisplayName("다른 일이 확인을 기다리며 브라우저를 쥐었으면, 대화의 비서에게 앞서 본 상태 대신 지금 무엇을 기다리는지 다시 읽고 말하게 한다")
+    void heldTurnAsksToReadCurrentState() {
+        assertThat(BrowserTurnRequests.text(BrowserTurnReason.HELD, false)).contains("browser_turn_wait", "agent_status", "앞서 본 상태는 바뀌었을 수 있다");
+        assertThat(BrowserTurnRequests.text(BrowserTurnReason.HELD, true)).as("하위 작업은 다른 일의 상태를 말하지 않는다").doesNotContain("agent_status");
+        assertThat(BrowserTurnRequests.text(BrowserTurnReason.OTHER, false)).as("사람을 기다리지 않는 일").doesNotContain("agent_status");
+    }
 }

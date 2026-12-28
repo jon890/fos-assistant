@@ -9,7 +9,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -97,7 +96,6 @@ class ExecutionTreeServiceTest {
                 "http://127.0.0.1:1/p/tree-dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 OWNER_ID)));
     }
 
@@ -106,18 +104,6 @@ class ExecutionTreeServiceTest {
     void tearDown() {
         serviceLogger().detachAppender(logs);
         logs.stop();
-        deleteOwnRows();
-    }
-
-
-    /** 데이터베이스를 함께 쓰는 다른 테스트의 줄은 건드리지 않고 이 테스트가 만든 줄만 지운다. */
-    private void deleteOwnRows() {
-        jdbc.update(
-            "delete from execution_event where execution_id in (select id from agent_execution where user_id in (?, ?))",
-            OWNER_ID, STRANGER_ID);
-        jdbc.update("delete from agent_execution where user_id in (?, ?)", OWNER_ID, STRANGER_ID);
-        List.of("tree-dad", "tree-career", "tree-gone")
-            .forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
     }
 
 
@@ -218,7 +204,7 @@ class ExecutionTreeServiceTest {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
                 "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
+                CredentialScope.SHARED_HOUSEHOLD, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T01:00:00Z");
         timedEvent(root, 1, ExecutionEventType.TOOL_STARTED, "mcp__fos__agent_delegate", at);
@@ -254,7 +240,7 @@ class ExecutionTreeServiceTest {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
                 "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
+                CredentialScope.SHARED_HOUSEHOLD, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T02:00:00Z");
         String delegate = "mcp__fos__agent_delegate";
@@ -291,7 +277,6 @@ class ExecutionTreeServiceTest {
             "http://127.0.0.1:1/p/tree-gone",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             OWNER_ID));
         AgentExecution child = executions.save(AgentExecution.builder()
             .userId(OWNER_ID)
@@ -445,6 +430,8 @@ class ExecutionTreeServiceTest {
         assertThat(tree.root().events())
             .extracting(ExecutionEventView::detail)
             .containsExactly("python3 run.py", "제주 날씨", "숙소를 찾는다");
+        assertThat(tree.root().events()).extracting(ExecutionEventView::shownDetail).as("작업 과정 줄에는 관리자에게도 명령 원문을 보이지 않는다")
+            .containsExactly(null, "제주 날씨", null);
     }
 
 

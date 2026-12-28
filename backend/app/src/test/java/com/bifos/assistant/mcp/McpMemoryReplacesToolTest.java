@@ -46,7 +46,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,7 +125,6 @@ class McpMemoryReplacesToolTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-replaces-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("mcp-replaces-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         dadToken = tokens.issue(PROFILE, "memory-replaces").rawToken();
@@ -134,23 +132,6 @@ class McpMemoryReplacesToolTest {
         conversation = conversations.save(Conversation.startedBy(dad.id(), "합치기 검사 대화", agent.id(), Instant.now()));
         dadRoot = McpCallSigner.newRoot();
         dadRun = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, dadRoot);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (AppUser user : List.of(dad, mom)) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
-        }
-        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -202,7 +183,6 @@ class McpMemoryReplacesToolTest {
     void skipsIrreplaceableIds() throws Exception {
         Memory mine = fact("내 운동 메모", "수영을 배운다");
         Memory others = memoryService.create(currentMom(), MemoryScope.USER, "엄마 운동 메모", "요가를 한다", false);
-        Memory group = memoryService.create(currentDad(), MemoryScope.GROUP, "합치기 그룹 기억", "가족 산책은 일요일이다", false);
         Memory task = fact("운동 작업 요령", "무릎이 아프다");
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", task.id());
         Memory proposed = memoryService.proposeUser(currentDad(), "제안 운동 메모", "달리기를 한다", 1L);
@@ -211,15 +191,15 @@ class McpMemoryReplacesToolTest {
         long missing = 987_654_321L;
         askedInThisTurn();
 
-        JsonNode result = call(merge("운동", "수영을 배운다", mine.id(), others.id(), group.id(), task.id(), proposed.id(),
+        JsonNode result = call(merge("운동", "수영을 배운다", mine.id(), others.id(), task.id(), proposed.id(),
             superseded.id(), missing));
 
         assertThat(result.path("isError").asBoolean()).isFalse();
         assertThat(text(result)).contains("옛 기억(번호 " + mine.id() + ")을 대신했다.")
-            .contains(" not_replaced=" + others.id() + "," + group.id() + "," + task.id() + "," + proposed.id() + ","
+            .contains(" not_replaced=" + others.id() + "," + task.id() + "," + proposed.id() + ","
                 + superseded.id() + "," + missing + "\n");
         assertThat(reread(mine.id()).status()).isEqualTo(MemoryStatus.FORGOTTEN);
-        for (Memory untouched : List.of(others, group, task, proposed)) {
+        for (Memory untouched : List.of(others, task, proposed)) {
             assertThat(reread(untouched.id()).status()).isNotEqualTo(MemoryStatus.FORGOTTEN);
         }
         assertThat(MemorySupersedeRows.supersededBy(jdbc, superseded.id())).as("이미 대체된 기억은 덮지 않는다").isEqualTo(mine.id());
@@ -349,14 +329,6 @@ class McpMemoryReplacesToolTest {
     private void askedInThisTurn() {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
         questions.link(dadRun.id(), question.id());
-    }
-
-
-    private void clear() {
-        jdbc.update(
-            "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)",
-            PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

@@ -12,8 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { buildBundle } from "./plugin-build.ts";
+import { distBuilds } from "./plugin-build.ts";
 
 export const BUN_VERSION = "1.4.5";
 // 묶음 안에서 플러그인을 두는 자리다. 운영 배포가 이 자리를 읽으므로 저장소의 디렉터리를 옮겨도 바꾸지 않는다.
@@ -21,7 +20,7 @@ export const BUNDLE_DIR = "hermes/connectors";
 // 플러그인 root 의 docs/ 는 그 플러그인의 ADR 같은 저장소 문서다. 설치본에 넣지 않아 문서만 고쳐도 묶음이 바뀌지 않는다.
 export const DOCS_DIR = "docs";
 // 플러그인 root 의 runner/ 는 사용자 노트북에서도 도는 실행기의 소스다. 자기 package.json 과 lockfile 을 갖는다.
-// 설치본에는 플러그인의 scripts/build.ts 가 이 소스로 만든 dist/ 파일만 넣는다.
+// 설치본에는 플러그인의 package.json 이 선언한 대로 이 소스로 만든 dist/ 파일만 넣는다.
 const RUNNER_DIR = "runner";
 const REPOSITORY_ONLY_DIRS = [DOCS_DIR, RUNNER_DIR];
 // connectors/ 바로 아래의 이 디렉터리는 플러그인이 함께 쓰는 코드다. 플러그인으로 읽지 않는다.
@@ -41,7 +40,6 @@ type Manifest = {
 type File = { name: string; mode: Mode };
 // 묶음에 넣을 플러그인 하나다. id 는 assistant.json 의 id 이고 묶음 안 자리 BUNDLE_DIR/<id>/ 를 정한다.
 type Source = { dir: string; entry: string };
-type Builder = (outdir: string) => Promise<void>;
 
 function requireValue(value: unknown, code: string): asserts value {
   if (!value) throw new Error(code);
@@ -206,32 +204,6 @@ async function connectors(root: string) {
   return result;
 }
 
-// dist 에 만들 파일과 빌드 함수다. 플러그인에 scripts/build.ts 가 없으면 공용 빌더(plugin-build.ts)가
-// MCP entry 하나를 만든다. 있으면 그 파일이 distBuilds 를 내보낼 때 그 목록을 쓰고, 없으면 buildBundle 하나가
-// MCP entry 만 만든다. entry 는 목록에 반드시 있어야 한다.
-async function distBuilds(dir: string, entry: string) {
-  const filename = entry.slice("dist/".length);
-  const script = join(dir, "scripts/build.ts");
-  let builds: Record<string, Builder>;
-  if (await Bun.file(script).exists()) {
-    const module = await import(pathToFileURL(script).href);
-    builds = module.distBuilds ?? { [filename]: module.buildBundle };
-  } else {
-    builds = { [filename]: (outdir) => buildBundle(dir, outdir) };
-  }
-  requireValue(
-    builds !== null &&
-      typeof builds === "object" &&
-      filename in builds &&
-      Object.entries(builds).every(
-        ([name, build]) =>
-          /^[a-z0-9][a-z0-9.-]*\.js$/.test(name) && typeof build === "function",
-      ),
-    "INVALID_BUILD_DEFINITION",
-  );
-  return builds;
-}
-
 function git(root: string, args: string[]) {
   return execFileSync("git", ["-C", root, ...args], {
     maxBuffer: 32 * 1024 * 1024,
@@ -290,7 +262,7 @@ export async function buildPackage(
   try {
     for (const [id, { dir, entry }] of Object.entries(entries)) {
       await directory(join(dir, "node_modules"));
-      const builds = await distBuilds(dir, entry);
+      const builds = await distBuilds(dir);
       const generated = Object.keys(builds).map((name) => `dist/${name}`);
       let sourceFiles = (
         await walk(
@@ -402,7 +374,7 @@ export async function verifyPackage(
     sameKeys(connector, ["entry", "files", "modes"]);
     requireValue(connector.entry === entry, "INVALID_CONNECTOR_ENTRY");
     const tracked = inventory(dir);
-    const generated = Object.keys(await distBuilds(dir, entry)).map(
+    const generated = Object.keys(await distBuilds(dir)).map(
       (name) => `dist/${name}`,
     );
     const names = [...new Set([...tracked.keys(), ...generated])];

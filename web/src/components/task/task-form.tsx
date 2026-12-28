@@ -203,7 +203,7 @@ export function TaskForm({
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
     >
       {error ? (
         <Notice variant="error" role="alert">
@@ -388,7 +388,12 @@ export function TaskForm({
         </>
       )}
       <div>
-        <Button type="submit" loading={saving} loadingText="저장하는 중">
+        <Button
+          type="submit"
+          className="touch-area md:h-9"
+          loading={saving}
+          loadingText="저장하는 중"
+        >
           저장
         </Button>
       </div>

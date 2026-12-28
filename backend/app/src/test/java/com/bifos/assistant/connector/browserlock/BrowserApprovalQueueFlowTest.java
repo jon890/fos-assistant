@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -13,7 +12,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -49,7 +47,6 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -91,9 +88,6 @@ class BrowserApprovalQueueFlowTest {
     BrowserTurns browserTurns;
 
     @Autowired
-    TurnCancellation turns;
-
-    @Autowired
     AppUserRepository users;
 
     @Autowired
@@ -132,7 +126,7 @@ class BrowserApprovalQueueFlowTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         String code = "browser-queue-" + UUID.randomUUID();
         chief = agents.save(Agent.of(code, "비서", code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         root = executions.save(AgentExecution.builder()
             .userId(dad.id())
@@ -143,13 +137,6 @@ class BrowserApprovalQueueFlowTest {
             .status(ExecutionStatus.SUCCEEDED)
             .startedAt(Instant.now())
             .build());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        awaitIdle();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 
@@ -270,17 +257,6 @@ class BrowserApprovalQueueFlowTest {
             }
             if (System.nanoTime() > deadline) {
                 fail("승인이 %s 안에 돌지 않았다", WAIT_LIMIT);
-            }
-            sleep();
-        }
-    }
-
-
-    private void awaitIdle() {
-        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
-        while (turns.markOf(conversation.id()).running()) {
-            if (System.nanoTime() > deadline) {
-                fail("turn 이 %s 안에 끝나지 않았다", WAIT_LIMIT);
             }
             sleep();
         }

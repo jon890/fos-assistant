@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.simpleauth.presentation;
 
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.browser.simpleauth.application.dto.MyIdentityView;
 import com.bifos.assistant.browser.simpleauth.presentation.dto.MyIdentitySwitchRequest;
@@ -26,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MyIdentityController {
 
-    /** 고치는 본문의 바이트 상한이다. 여섯 칸의 상한과 JSON 의 이스케이프를 담는다. */
+    /** 고치는 본문의 바이트 상한이다. 일곱 칸의 상한과 JSON 의 이스케이프를 담는다. */
     private static final int MAX_BODY = 8 * 1024;
 
     private final SavedIdentities identities;
@@ -47,7 +46,7 @@ public class MyIdentityController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "identity body is invalid");
         }
         try {
-            identities.edit(userId, SimpleAuthValues.read(body));
+            identities.edit(userId, body);
         } finally {
             Arrays.fill(body, (byte)0);
         }

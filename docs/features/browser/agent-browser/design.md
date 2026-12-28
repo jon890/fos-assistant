@@ -231,6 +231,7 @@
 | `human_check`, `captcha`, `identity`, `unknown_screen`, `no_progress`, `user_asked` | 사람 확인, 그림 글자, 본인 인증, 진행할 수 없는 화면, 여러 번 해도 진척 없음, 사용자가 넘기라고 함 | 지금 탭으로 Control Plane 넘기기 카드(`BOT_CHECK`, `CAPTCHA`, `DEVICE_CHECK`, `UNEXPECTED_PAGE`)를 띄우고 `message` 를 넘겨받은 화면의 한 줄에 둔다 |
 
 - 대화가 없거나 사람이 지켜보지 않는 실행은 거절한다. 지금 탭이 없으면 넘기지 않는다
+- 구매 단추를 확인하다 막은 화면은 `unknown_screen`, `no_progress` 로 넘기지 않는다([구매 단추 다시 보기](../../connectors/money-screen-judgment/design.md)). 사람이 대신 누르면 모르는 사이 결제될 수 있어서다. 막은 실행의 결과를 받아 답하는 실행에도 적용한다. 막은 그대로인 것이 확실할 때만 거절한다. 그 뒤 그 탭에서 조작이 하나라도 성공했거나, 다른 주소로 갔거나, 사람이 어느 카드로든 브라우저를 받아 갔거나, 새 질문으로 연 차례이면 넘긴다. 맡긴 일의 결과를 전하는 차례는 그 사이 사용자가 다른 말을 했어도 같은 부탁으로 본다. 사람이 승인한 구매를 이어 가는 탭도 넘긴다. 기록은 탭마다 하나를 메모리에 둔다. 막은 화면을 `user_asked` 로 넘기는 것과 `browser_page_act` 의 넘기기는 막은 뒤 그 대화에 사용자가 글을 보냈거나, 막힌 일의 질문 카드에서 직접 하겠다고 골랐을 때만 받는다. 고른 답의 뜻은 판단 모델이 정하고(`TakeoverJudge`), 모르거나 실패하면 받지 않는다. 결제 화면을 넘기는 것은 그대로다. 글의 뜻은 서버가 해석하지 않는다. 사람 확인, 본인 인증과 확인 창이 뜬 화면은 그대로 넘긴다
 - 사이트의 확인 창이 떠 있어 읽지 못하는 화면은 `unknown_screen` 으로 넘긴다. 맡긴 구매와 이어진 화면이면 넘기지 않고 사용자가 "내 브라우저" 에서 답하게 한다([사이트가 띄운 창](../browser-service/design.md#사이트가-띄운-창))
 - 같은 실행, 탭, 종류는 두 번까지 넘긴다. 열린 카드가 있으면 그 카드를 가리키고, 세 번째는 멈췄다고 알리라는 거절이다. 확인 창 때문에 멈췄으면 "내 브라우저" 에서 답하라는 안내도 함께 준다
 - 그 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르면 넘기되, 결과 글과 카드에 휴대폰을 먼저 확인하라는 안내를 붙인다([간편인증 설계](../../connectors/chat-service-connection/design.md) 의 "앞 요청이 갔는지 모를 때의 다시 부탁")
@@ -278,7 +279,7 @@
 - MCP 도구가 그 호출의 사이트를 `runtime` 의 `BrowserToolSites` 에 실행 번호(`McpCaller.executionId`)와 호출 번호(`McpCallContext.toolCallId`)로 적는다. 호출 번호는 모델 쪽이 만들어 실행끼리 겹칠 수 있어 실행 번호와 함께 찾는다. 받는 쪽은 자기 실행 번호(대화 turn 의 실행, 맡긴 실행)로 찾는다. 맞는 것이 없으면 사이트 없이 남는다. 읽기, 사진, 화면 조작은 읽은 화면의 사이트, 열기는 연 주소의 호스트, 닫기는 고른 탭의 호스트를 셋까지 쉼표로 잇는다. 목록 도구와 공개 웹 주소가 아닌 열기는 적지 않는다.
 - 사건 스트림(`HermesRunEventStream`)은 지금처럼 브라우저 도구의 `text` 와 `detail` 을 버린다. 그 뒤 실행 사건을 받는 두 곳(대화의 `ChatRunEvents`, 맡긴 실행의 `ChildRunEvents`)이 사건을 기록하고 화면에 보내기 전에 `BrowserToolSites.withSite` 를 거쳐, 끝 사건이면 같은 `tool_call_id` 의 사이트를 `detail` 로 둔다. 시작 사건은 도구가 돌기 전이라 사이트가 없다. 다른 MCP 서버의 같은 이름 도구는 이 표에 적히지 않으므로 `detail` 이 비어 있다.
 - `BrowserToolSites` 는 프로세스 안의 표이고 최근 1000건만 둔다. Control Plane 을 한 대만 띄운다는 전제다([첨부 기능](../../chat/attachment/flow.md) 의 "결과물 파일" 의 잠금과 같다). 재시작 사이에 끝난 호출은 사이트 없이 남는다.
-- `ToolDetailPolicy` 가 브라우저 도구의 `detail` 을 `MEMBER` 역할에게도 보인다. 그 `detail` 은 서버가 적은 호스트 이름뿐이다. 화면(`isReadableDetail`)은 도구 줄 아래와 실행 기록 줄 끝에 사이트를 보인다.
+- `ToolDetailPolicy` 가 브라우저 도구의 `detail` 을 `MEMBER` 역할에게도 보인다. 그 `detail` 은 서버가 적은 호스트 이름뿐이다. 대화의 작업 과정은 도구 줄 아래에 `shownDetail` 로, 실행 기록 화면은 줄 끝에 `detail`(`isReadableDetail`)로 사이트를 보인다.
 - 전체 주소, 쿼리, 화면 본문, 입력값은 이 경로에 들어가지 않는다. 호스트는 `BlockedSites.host` 가 꺼낸 소문자 이름이다.
 
 ### 빈 화면

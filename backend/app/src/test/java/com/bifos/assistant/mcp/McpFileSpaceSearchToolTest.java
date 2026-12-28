@@ -4,7 +4,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -108,18 +107,17 @@ class McpFileSpaceSearchToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("search-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("search-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
-        // 검사 클래스들이 H2 하나를 함께 써서 앞 검사가 만든 에이전트가 남는다. 남았으면 주인과 공개 범위를 이 검사의 것으로 되돌린다.
+        // 검사 클래스들이 H2 하나를 함께 써서 앞 검사가 만든 에이전트가 남는다. 남았으면 주인을 이 검사의 것으로 되돌린다.
         agent = agents.findAll().stream()
             .filter(found -> PROFILE.equals(found.hermesProfile()))
             .findFirst()
             .orElseGet(() -> agents.save(Agent.of(
                 PROFILE, "아빠의 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
-        jdbc.update("UPDATE agent SET visibility = 'PRIVATE', owner_user_id = ? WHERE id = ?", dad.id(), agent.id());
+                CredentialScope.SHARED_HOUSEHOLD, dad.id())));
+        jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", dad.id(), agent.id());
         dadChat = conversations.save(Conversation.startedBy(dad.id(), "고양이 돌보기", agent.id(), Instant.now()));
         momChat = conversations.save(Conversation.startedBy(mom.id(), "엄마의 대화", agent.id(), Instant.now()));
         token = tokens.issue(PROFILE, "search").rawToken();
@@ -232,10 +230,10 @@ class McpFileSpaceSearchToolTest {
 
 
     @Test
-    @DisplayName("그룹에 공개한 에이전트에서는 찾지 못하고 결과에 파일 없이 쓸 수 없다는 까닭이 온다")
-    void refusesGroupAgent() throws Exception {
+    @DisplayName("주인이 다른 에이전트에서는 찾지 못하고 결과에 파일 없이 쓸 수 없다는 까닭이 온다")
+    void refusesOthersAgent() throws Exception {
         keep(dad, dadChat, "cat.png", png(), "고양이 그림", null);
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
+        jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", mom.id(), agent.id());
 
         JsonNode result = search(json.createObjectNode().put("query", "고양이"));
 
@@ -332,7 +330,7 @@ class McpFileSpaceSearchToolTest {
 
 
     private long keep(AppUser owner, Conversation chat, String path, byte[] bytes, String title, String description) {
-        return vault.keep(owner.id(), chat.id(), VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
+        return vault.keep(owner.id(), chat.id(), null, VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
     }
 
 

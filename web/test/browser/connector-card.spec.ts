@@ -3,6 +3,7 @@ import {
   CONNECTOR_DEFAULTS,
 } from "./connector-fixture.ts";
 import { expect, test } from "./fixtures.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
 
 const SVG_ICON =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
@@ -190,7 +191,7 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
     await opened.close();
   });
 
-  await test.step("상세 화면 머리에 아이콘과 링크가 보인다", async () => {
+  await test.step("상세 화면 머리에 아이콘과 링크가 보이고 이름은 화면 제목에만 있다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await listConnectors(page, [rich]);
     await page.route("**/api/connections/rich-card", (route) =>
@@ -212,6 +213,9 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
       "src",
       SVG_ICON,
     );
+    await expect(
+      page.getByRole("main").getByText("검사용 rich-card", { exact: true }),
+    ).toHaveCount(1);
     await page.getByTestId("connector-details").locator("summary").click();
     await expect(page.getByTestId("connector-link")).toHaveAttribute(
       "href",
@@ -226,7 +230,7 @@ test("연결 카드는 아이콘과 링크가 맞을 때만 그리고 빈 본문
 
 test("연결 카드는 두 폭에서 구역과 열을 맞추고 긴 글이 넘치거나 겹치지 않는다 @both", async ({
   page,
-}) => {
+}, testInfo) => {
   await test.step("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거나 밀어내지 않는다", async () => {
     const description =
       "네이버 블로그에 쓴 글을 읽고, 새 글의 초안을 임시 저장하고, 저장한 초안을 다시 고쳐 쓰는 플러그인이에요. ".repeat(
@@ -390,6 +394,32 @@ test("연결 카드는 두 폭에서 구역과 열을 맞추고 긴 글이 넘�
         expectedColumns,
       );
     }
+    // 손가락으로 누르는 폭은 44px 이상, 넓은 화면은 36px 이고 폭은 글자만큼이다(ui-redesign 설계 PR 11c).
+    for (const id of ["connector-action", "connector-disconnect"]) {
+      const button = page.getByTestId(id).first();
+      const box = (await button.boundingBox())!;
+      const cardWidth = (await page
+        .getByTestId("connector-card")
+        .first()
+        .boundingBox())!.width;
+      if (testInfo.project.name === "mobile")
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      else expect(box.height).toBe(36);
+      expect(box.width).toBeLessThan(cardWidth / 2);
+    }
+    // 넓은 화면에서도 큰 글자 팩의 단추는 다른 팩보다 크다. 높이를 팩의 값에서 계산하지 않으면 깨진다.
+    if (testInfo.project.name === "desktop") {
+      const html = page.locator("html");
+      const pack = await html.getAttribute("data-theme-pack");
+      await html.evaluate(LARGE_TEXT_WAYS["큰 글자 팩"]);
+      await expect(page.getByTestId("connector-action").first()).toHaveCSS(
+        "height",
+        "44px",
+      );
+      await html.evaluate((element, pack) => {
+        element.dataset.themePack = pack!;
+      }, pack);
+    }
     // 연결한 카드에는 주 단추가 없고, 연결하지 않은 카드의 주 단추는 연결하기다.
     // 구역 안은 서비스 이름 순이라 카드는 제목으로 고른다.
     await expect(
@@ -534,7 +564,7 @@ test("연결 카드는 두 폭에서 구역과 열을 맞추고 긴 글이 넘�
 test("연결 목록의 탭과 상세의 버전, 바뀐 점은 있는 것만 보인다", async ({
   page,
 }) => {
-  await test.step("항목이 없는 등급은 구역과 탭을 그리지 않는다", async () => {
+  await test.step("항목이 없는 등급은 구역을 그리지 않고, 구역이 하나면 옮길 탭도 없다", async () => {
     await listConnectors(page, [connector("trial-a"), connector("trial-b")]);
     await page.goto("/connections");
     await expect(
@@ -543,7 +573,7 @@ test("연결 목록의 탭과 상세의 버전, 바뀐 점은 있는 것만 보�
     await expect(
       page.getByRole("region", { name: "안정", exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByTestId("connector-tier-tab")).toHaveText(["실험"]);
+    await expect(page.getByTestId("connector-tier-tab")).toHaveCount(0);
   });
 
   await test.step("직접 만든 서비스만 카드에 서비스 열기가 보이고, 잘 아는 서비스의 링크는 자세히 안에 둔다", async () => {
@@ -593,7 +623,7 @@ test("연결 목록의 탭과 상세의 버전, 바뀐 점은 있는 것만 보�
     );
   });
 
-  await test.step("연결 화면은 이름 아래 버전과 최근 바뀐 점, 전체 기록 링크를 보인다", async () => {
+  await test.step("연결 화면은 설명 아래 버전과 최근 바뀐 점, 전체 기록 링크를 보인다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await openConnection(
       page,

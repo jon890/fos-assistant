@@ -7,7 +7,6 @@ import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTo
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -220,7 +219,6 @@ class ConnectorBindingLookupTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
         return agents.save(agent);
     }

@@ -195,12 +195,13 @@ components:
       properties:
         outcome:
           type: string
-          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
+          description: RETRY 는 하위 작업의 막힌 주문서 준비 넘기기만 받는다. DONE_UNCONFIRMED 는 로그인됐는지 확인하지 못한 로그인 카드를 사람이 그대로 이어 가게 하는 값이고, DONE_AUTO 는 로그인이 끝난 카드를 사람이 누르지 않아도 화면이 닫는 값이다. 둘 다 로그인 넘기기만 받는다. 그 밖의 넘기기는 VALIDATION_FAILED 로 거절한다
           enum:
           - DONE
           - STOP
           - RETRY
           - DONE_UNCONFIRMED
+          - DONE_AUTO
     HandoffViewRequest:
       type: object
       required: [state]
@@ -212,22 +213,18 @@ components:
           - FOLDED
     HandoffCloseView:
       type: object
-      required: [result, siteName]
+      required: [result]
       properties:
         result:
           type: string
+          description: 닫은 결과다. RESUMED 면 서버가 이어 간다. 카드를 띄운 답이 아직 돌면 그 답이 끝날 때 카드를 닫고 이어 간다
           enum:
-          - CONTINUE
           - RESUMED
           - CONNECTED
           - STOPPED
           - UNAVAILABLE
           - CHECKING
           - ALREADY_CLOSED
-        siteName:
-          type: string
-          nullable: true
-          description: CONTINUE일 때 이어 가는 메시지에 쓰는 등록 도메인 또는 플러그인 이름
     HandoffView:
       type: object
       required: [handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide, siteName]

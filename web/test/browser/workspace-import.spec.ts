@@ -54,7 +54,7 @@ async function fakeRoutes(
         deletable: true,
         exists: true,
         runningExecutions: 0,
-        agents: [{ code: "writer", name: "글쓰기 도우미", shared: false }],
+        agents: [{ code: "writer", name: "글쓰기 도우미" }],
       }),
   );
   await page.route(

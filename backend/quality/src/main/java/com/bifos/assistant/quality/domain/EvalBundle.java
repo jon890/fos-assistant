@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 평가 묶음 파일 하나다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
+ * 평가 묶음 하나다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」). 새 묶음은 파일을 더해 만들고 실행기를 고치지 않는다.
  *
  * @param id 묶음 id. 파일 이름과 같다
  * @param title 화면에 보일 이름
@@ -32,6 +32,11 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         timeoutMinutes = timeoutMinutes == null ? DEFAULT_TIMEOUT_MINUTES : timeoutMinutes;
         pass = pass == null ? new PassRule(PassRule.RATIO, DEFAULT_RATIO) : pass;
         questions = questions == null ? List.of() : List.copyOf(questions);
+    }
+
+
+    public EvalBundle withQuestions(List<EvalQuestion> read) {
+        return new EvalBundle(id, title, timeoutMinutes, pass, read);
     }
 
 
@@ -57,6 +62,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
+
     /**
      * 문항 하나다.
      *
@@ -66,15 +72,28 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param primaryName 문항 동안 평가 사용자의 기본 비서에게 붙일 이름. 실행기가 문항 앞에서 바꾸고 끝나면 기본 이름으로 되돌린다
      * (docs/features/chat/agent-avatar/design.md 의 「품질 묶음」). 없으면 null
      * @param setup 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태. 없으면 {@link EvalSetup#NONE}
+     * @param definitionVersion 평가 DB 에서 읽은 글의 버전. 결과에 함께 적는다. DB 에서 읽지 않았으면 null
      */
     public record EvalQuestion(
         String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName,
-        EvalSetup setup) {
+        EvalSetup setup, Integer definitionVersion) {
 
         public EvalQuestion {
             turns = turns == null ? List.of() : List.copyOf(turns);
             expect = expect == null ? EvalExpect.NONE : expect;
             setup = setup == null ? EvalSetup.NONE : setup;
+        }
+
+
+        public EvalQuestion(
+            String id, String tag, List<EvalTurn> turns, EvalExpect expect, boolean keepConversation, EvalRequires requires, String primaryName,
+            EvalSetup setup) {
+            this(id, tag, turns, expect, keepConversation, requires, primaryName, setup, null);
+        }
+
+
+        public EvalQuestion withDefinitionVersion(Integer version) {
+            return new EvalQuestion(id, tag, turns, expect, keepConversation, requires, primaryName, setup, version);
         }
 
 
@@ -100,17 +119,22 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
-
     /**
      * 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」).
      *
      * @param userProfile 사용자 프로필의 준비. 없으면 켜진 빈 프로필로 돈다
-     * @param syntheticStore 합성 판매처 자료의 이름. 합성 주문 기대와 함께 적는다
+     * @param syntheticStore 합성 판매처나 모의 응모 사이트의 이름. 합성 주문이나 합성 쓰기 기대와 함께 적는다
      * @param taskKnowledge 문항 앞에 만들 개인 요령. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      * @param memories 문항 앞에 만들 기억. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
+     * @param followUps 문항 앞에 첫 대화에 만들 닫힌 할 일. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      */
     public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore,
-        List<EvalMemorySetup> memories) {
+        List<EvalMemorySetup> memories, List<EvalFollowUpSetup> followUps) {
+
+        public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore, List<EvalMemorySetup> memories) {
+            this(userProfile, taskKnowledge, syntheticStore, memories, null);
+        }
+
 
         public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
             this(userProfile, taskKnowledge, null, null);
@@ -123,6 +147,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public EvalSetup {
             taskKnowledge = taskKnowledge == null ? List.of() : List.copyOf(taskKnowledge);
             memories = memories == null ? List.of() : List.copyOf(memories);
+            followUps = followUps == null ? List.of() : List.copyOf(followUps);
         }
 
 

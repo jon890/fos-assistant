@@ -32,7 +32,7 @@ export function MovedCardLine({
       data-task-key={taskCardKey(card)}
       onClick={() => onGo(card)}
       className={cn(
-        "touch-area mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "flow-card touch-area mt-2 flex w-full min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
       )}
     >
       <ListChecks

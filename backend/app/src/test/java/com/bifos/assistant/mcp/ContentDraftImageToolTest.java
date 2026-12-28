@@ -23,7 +23,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +86,7 @@ class ContentDraftImageToolTest {
     void prepare() {
         AppUser owner = users.save(AppUser.of(UUID.randomUUID() + "@example.test", "그림 주인", 1L, UserRole.MEMBER));
         people.save(AllowedPerson.of(owner.email(), "그림 주인", PROFILE));
-        var agent = McpCallSigner.agentFor(agents, PROFILE);
+        var agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedBy(owner.id(), "그림 글", agent.id(), Instant.now()));
         token = tokens.issue(PROFILE, "그림 원고 검사").rawToken();
         root = McpCallSigner.newRoot();
@@ -99,8 +98,6 @@ class ContentDraftImageToolTest {
     @AfterEach
     void cleanup() {
         store.deleteFolder(conversation.id());
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

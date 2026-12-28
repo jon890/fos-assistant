@@ -38,12 +38,6 @@ public class McpFollowUpListTool implements McpTool<NoArguments> {
 
 
     @Override
-    public String lead() {
-        return "List the follow-ups currently tracked for the user.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

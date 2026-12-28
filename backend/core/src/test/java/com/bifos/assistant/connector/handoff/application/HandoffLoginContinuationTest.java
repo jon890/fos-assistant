@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
@@ -32,6 +31,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest.GiveBack;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -49,7 +49,9 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.context.ApplicationEventPublisher;
 
 class HandoffLoginContinuationTest {
 
@@ -58,10 +60,10 @@ class HandoffLoginContinuationTest {
     private static final Long AGENT_ID = 4L;
     /** 카드를 띄운 turn 의 루트 실행이다. 이어 간 답이 그 답을 잇는다. */
     private static final Long ORIGIN_ID = 5L;
-    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, false);
+    private static final UUID CARD = UUID.randomUUID();
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, BrowserTurnHold.Kind.RESUMING);
 
     private final ConversationAccess access = mock(ConversationAccess.class);
-    private final ConversationEntry entry = mock(ConversationEntry.class);
     private final AgentService agents = mock(AgentService.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final ChatService chat = mock(ChatService.class);
@@ -74,7 +76,7 @@ class HandoffLoginContinuationTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, entry, agents, turns, chat, events, notices, tasks, intake, loginTurns);
+        access, agents, turns, chat, events, notices, tasks, intake, loginTurns, mock(ApplicationEventPublisher.class));
 
 
     @BeforeEach
@@ -148,7 +150,7 @@ class HandoffLoginContinuationTest {
 
         task.getValue().run();
 
-        String notice = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
+        String notice = "작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
         verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), notice));
         verify(notices).post(CONVERSATION_ID, notice);
         verify(turns).close(handle);
@@ -156,7 +158,25 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("다시 연 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 카드에서 다시 열라고 알리며, 실행이 생긴 뒤의 실패는 되돌리지 않는다")
+    @DisplayName("연결 카드처럼 실패 글을 따로 준 이어 가기가 실패하면 로그인 글 대신 그 글을 화면과 대화에 한 번 남긴다")
+    void failureUsesGivenNotice() {
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed")).when(chat)
+            .runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
+
+        continuation.resume(login(HandoffNeed.CONNECTION).withFailedNotice("Gmail 일을 이어 가지 못했어요."));
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+        task.getValue().run();
+
+        verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), "Gmail 일을 이어 가지 못했어요."));
+        verify(notices).post(CONVERSATION_ID, "Gmail 일을 이어 가지 못했어요.");
+        verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("닫은 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 다시 누르라고 알리며, 실행이 생긴 뒤에 실패하면 되돌리지 않고 따로 준 실패 글을 남긴다")
     void givesCardBackOnlyBeforeExecutionStarts() {
         for (boolean started : List.of(false, true)) {
             clearInvocations(tasks, notices);
@@ -169,14 +189,14 @@ class HandoffLoginContinuationTest {
                 throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed");
             }).when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
 
-            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "다시 연 글", close, notStarted));
+            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "이어 갈 글", close, CARD, new GiveBack(notStarted, "다시 눌러 주세요."))
+                .withFailedNotice("Gmail 일을 이어 가지 못했어요."));
             ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
             verify(tasks).start(anyString(), task.capture());
             task.getValue().run();
 
             verify(notStarted, times(started ? 0 : 1)).run();
-            verify(notices).post(CONVERSATION_ID, started ? "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요."
-                : "로그인을 다시 열지 못했어요. 로그인 카드에서 다시 열어 주세요.");
+            verify(notices).post(CONVERSATION_ID, started ? "Gmail 일을 이어 가지 못했어요." : "다시 눌러 주세요.");
         }
     }
 
@@ -289,7 +309,7 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 붙잡은 브라우저 자리를 놓고 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
@@ -333,6 +353,52 @@ class HandoffLoginContinuationTest {
         verify(otherClose).getAsBoolean();
         assertThat(continuation.conversations()).isEmpty();
         verifyNoInteractions(announce);
+    }
+
+
+    @Test
+    @DisplayName("답이 도는 중에 같은 카드를 두 번 누르면 이어 가기를 하나만 미루고, 두 번째가 붙잡은 브라우저 자리는 바로 놓는다")
+    void defersSameCardOnce() {
+        BrowserTurnHold second = new BrowserTurnHold("turn:5", 2L, BrowserTurnHold.Kind.RESUMING);
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD), Optional.of(second));
+        when(turns.open(OWNER.id(), CONVERSATION_ID))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
+            .thenReturn(handle);
+        when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
+        when(close.getAsBoolean()).thenReturn(true);
+        LoginContinuationRequest pressed = new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "이어서", close, CARD, null);
+        Runnable announce = mock(Runnable.class);
+
+        assertThat(continuation.resumeWhenIdle(pressed, announce)).isTrue();
+        assertThat(continuation.resumeWhenIdle(pressed, announce)).as("이미 이어 가기로 했다고 답한다").isTrue();
+        verify(loginTurns).release(OWNER.id(), second);
+        verify(loginTurns, never()).release(OWNER.id(), HOLD);
+
+        assertThat(continuation.start(CONVERSATION_ID)).isTrue();
+        assertThat(continuation.start(CONVERSATION_ID)).as("두 번째 이어 가기는 없다").isFalse();
+        verify(close).getAsBoolean();
+        verify(tasks).start(anyString(), any());
+        verifyNoInteractions(announce);
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫은 뒤 이어 가는 일을 맡기지 못하면 브라우저 자리를 놓기 전에 카드를 되돌린다")
+    void givesCardBackBeforeReleasingSeat() {
+        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new IllegalStateException("shutdown")).when(tasks).start(anyString(), any());
+        Runnable reopen = mock(Runnable.class);
+
+        assertThatThrownBy(() -> continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "이어서", close, CARD,
+            new GiveBack(reopen, "다시 눌러 주세요.")))).isInstanceOf(IllegalStateException.class);
+
+        var order = inOrder(reopen, loginTurns, turns);
+        order.verify(reopen).run();
+        order.verify(loginTurns).release(OWNER.id(), HOLD);
+        order.verify(turns).close(handle);
+        assertThat(admissions).as("배포 입장권").hasValue(0);
     }
 
 

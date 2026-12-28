@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { AVATAR_FIGURES } from "@/avatars/generated/avatar-figures";
 import { AVATAR_PACKS } from "@/avatars/generated/avatar-packs";
 import { AvatarPicker } from "@/components/settings/avatar-picker";
+import { SETTINGS_BUTTON } from "@/components/settings/settings-style";
 import { useAppearance } from "@/components/shell/appearance";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -51,7 +52,11 @@ export function AppearanceSettings() {
             </Notice>
           ) : null}
           {previous === null ? null : (
-            <Button variant="outline" onClick={() => choosePack(previous)}>
+            <Button
+              variant="outline"
+              className={SETTINGS_BUTTON}
+              onClick={() => choosePack(previous)}
+            >
               되돌리기
             </Button>
           )}
@@ -158,7 +163,8 @@ function BrightnessPicker() {
             <label
               key={option.value}
               className={cn(
-                "relative flex min-h-(--control-height) cursor-pointer items-center gap-1 rounded-md border bg-card px-control-x-md text-sm has-focus-visible:control-focus",
+                "relative flex h-(--control-height) cursor-pointer items-center gap-1 rounded-md border bg-card px-control-x-md text-sm has-focus-visible:control-focus",
+                SETTINGS_BUTTON,
                 checked ? "border-primary font-medium" : "border-border",
               )}
             >

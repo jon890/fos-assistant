@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.dto.TurnModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -149,7 +150,7 @@ public sealed interface TurnIntent {
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      * @param evaluation 품질 평가가 보낸 글이다. 평가용 사용자가 화면에서 직접 보낸 글은 거짓이다
      * @param followedExecutionIds 글이 모두 질문 카드의 답처럼 이미 시작한 일을 이으면 그 원래 실행들이다. 새 요청이 하나라도 있으면 비어 있다
-     * @param answeredCardId 답장 표시 없이 바로 보낸 카드의 답이면 그 카드가 든 답. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때만 답장으로 남긴다. 아니면 null 이다
+     * @param answeredCardId 바로 보낸 글이 열린 질문 카드의 답이면 그 카드가 든 답. 질문 줄의 경계에 남긴다. 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
         String planEdit, Instant firstSentAt, boolean evaluation, List<Long> followedExecutionIds, Long answeredCardId)
@@ -278,8 +279,10 @@ public sealed interface TurnIntent {
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
      * @param evaluation 품질 평가가 연 예약 turn 이다
      * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기 도구의 등록 이름. 비면 바깥 서비스를 보기만 한다
+     * @param quota 발화를 열며 본 하루 한도의 판정. 없으면 null 이고 turn 이 판정한다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites)
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites,
+        SharedQuotaDecision quota)
         implements
             TurnIntent {
         public Scheduled {
@@ -288,7 +291,7 @@ public sealed interface TurnIntent {
 
 
         public Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) {
-            this(notice, tier, inputSuffix, userTask, evaluation, List.of());
+            this(notice, tier, inputSuffix, userTask, evaluation, List.of(), null);
         }
 
 
@@ -371,6 +374,16 @@ public sealed interface TurnIntent {
             case LoginContinuation ignored -> StartKind.CONTINUATION;
             case Scheduled ignored -> StartKind.UNATTENDED;
             case ProactiveCheck proactive -> proactive.check().startedByPerson() ? StartKind.NEW_REQUEST : StartKind.UNATTENDED;
+        };
+    }
+
+
+    /** 이 turn 을 열기 전에 이미 본 하루 한도의 판정이다. 없으면 null 이다. */
+    static SharedQuotaDecision quota(TurnIntent intent) {
+        return switch (intent) {
+            case Scheduled scheduled -> scheduled.quota();
+            case ProactiveCheck proactive -> proactive.check().quota();
+            default -> null;
         };
     }
 

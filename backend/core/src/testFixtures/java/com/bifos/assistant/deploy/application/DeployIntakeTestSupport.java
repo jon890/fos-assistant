@@ -33,12 +33,11 @@ public final class DeployIntakeTestSupport {
 
 
     /**
-     * 앞 검사들이 남긴 도는 실행 줄과 진행 중인 확인을 끝난 것으로 닫는다. 끊길 일은 설치 전체를 세므로, 남은 줄이 있으면 받지 않기 검사가
+     * 앞 검사들이 남긴 도는 실행 줄을 끝난 것으로 닫는다. 평가 DB 의 줄은 그 줄을 만든 검사가 치운다. 끊길 일은 설치 전체를 세므로, 남은 줄이 있으면 받지 않기 검사가
      * 끊길 일 없음을 볼 수 없다. 한 검사 JVM 안의 검사는 차례로 돌아 지금 도는 다른 검사의 줄을 건드리지 않는다.
      */
     public static void settleLeftoverWork(JdbcTemplate jdbc) {
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE status = 'RUNNING'");
-        jdbc.update("UPDATE quality_run SET status = 'FAILED' WHERE status = 'RUNNING'");
     }
 
 

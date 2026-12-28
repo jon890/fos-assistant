@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.organize.application;
 
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceJob;
 import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;

@@ -12,8 +12,6 @@ public enum MemoryForgetOutcome {
     UNCHANGED,
     /** 요청자의 쓰는 중 주제 문서가 아니다. 없거나, 남의 것이거나, 이미 지우기 대기다. */
     NOT_FOUND,
-    /** 그룹 기억이다. 비서는 지우지 않고 {@code /memory} 에서 관리자가 지운다. */
-    GROUP,
     /** 그 실행이 받지 않는 기억 영역의 문서다. 내용을 말하지 않고 {@code /memory} 를 안내한다. */
     NOT_READABLE,
     /** 남길 본문이나 요약에 비밀값이 있어 고치지 않았다. */

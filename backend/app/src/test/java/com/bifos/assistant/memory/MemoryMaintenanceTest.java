@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceJob;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
@@ -188,22 +188,6 @@ class MemoryMaintenanceTest {
         assertThat(appliedOf(dad, older)).extracting(FeedbackEvent::reasonCode).containsExactly("ARCHIVE");
         assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(appliedOf(dad, newer)).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("그룹 기억은 같은 규칙에 걸려도 보관하지 않고 관리자에게 사건도 남기지 않는다")
-    void skipsGroupMemory() {
-        Memory shared = memoryService.create(
-            dad, MemoryScope.GROUP, "정비 테스트 그룹", "오래된 그룹 상태", "core", MemoryRetrieval.SEARCH);
-        jdbc.update("UPDATE memory SET created_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofDays(100))), shared.id());
-        marked(dad, shared, FeedbackEventType.MARKED_WRONG);
-
-        job.runFor(now, owners());
-
-        assertThat(memories.findById(shared.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
-        assertThat(appliedOf(dad, shared)).isEmpty();
-        assertThat(appliedOf(mom, shared)).isEmpty();
     }
 
 

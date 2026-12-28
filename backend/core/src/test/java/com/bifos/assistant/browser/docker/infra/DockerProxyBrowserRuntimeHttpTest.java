@@ -4,8 +4,10 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.BufferedInputStream;
@@ -45,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 class DockerProxyBrowserRuntimeHttpTest {
 
     private static final String KEY = "0123456789abcdef".repeat(4);
+    private static final BrowserRef CREATED = new BrowserRef("created");
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
 
@@ -52,15 +55,17 @@ class DockerProxyBrowserRuntimeHttpTest {
     @DisplayName("운영 HTTP 생성자는 Docker proxy 에 고정 길이 요청을 보내고 응답을 읽는다")
     void sendsFixedLengthRequestsToProxy() throws Exception {
         try (ProxyServer proxy = new ProxyServer(6)) {
+            DockerServiceRoutes routes = routes();
             DockerProxyBrowserRuntime runtime = new DockerProxyBrowserRuntime(
-                LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + proxy.port())));
+                LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + proxy.port())), routes);
 
-            assertThat(runtime.create(KEY)).isEqualTo("created");
-            runtime.start("created");
-            runtime.stop("created");
-            runtime.remove("created");
-            assertThat(runtime.cdpAddress("created").map(Object::toString)).contains("http://192.0.2.10:9999");
-            assertThat(runtime.list()).containsExactly(new RuntimeContainer("listed", KEY, true));
+            assertThat(runtime.create(KEY)).isEqualTo(CREATED);
+            runtime.start(CREATED);
+            runtime.stop(CREATED);
+            runtime.remove(CREATED);
+            assertThat(runtime.locate(CREATED)).isTrue();
+            assertThat(routes.route(CREATED).map(route -> route.http().toString())).contains("http://192.0.2.10:10001");
+            assertThat(runtime.list()).containsExactly(new HostedBrowser(new BrowserRef("listed"), KEY, true));
 
             List<Request> requests = proxy.requests();
             assertThat(requests)
@@ -94,10 +99,10 @@ class DockerProxyBrowserRuntimeHttpTest {
 
 
     private static Stream<Arguments> calls() {
-        return Stream.of(call("create", runtime -> runtime.create(KEY)), call("start", runtime -> runtime.start("created")),
-            call("stop", runtime -> runtime.stop("created")), call("remove", runtime -> runtime.remove("created")),
-            call("inspect", runtime -> runtime.cdpAddress("created")), call("inspect", runtime -> runtime.image("created")),
-            call("inspect", runtime -> runtime.exitCode("created")), call("list", DockerProxyBrowserRuntime::list));
+        return Stream.of(call("create", runtime -> runtime.create(KEY)), call("start", runtime -> runtime.start(CREATED)),
+            call("stop", runtime -> runtime.stop(CREATED)), call("remove", runtime -> runtime.remove(CREATED)),
+            call("inspect", runtime -> runtime.locate(CREATED)), call("inspect", runtime -> runtime.image(CREATED)),
+            call("inspect", runtime -> runtime.exitCode(CREATED)), call("list", DockerProxyBrowserRuntime::list));
     }
 
 
@@ -115,7 +120,7 @@ class DockerProxyBrowserRuntimeHttpTest {
             closed = server.getLocalPort();
         }
         DockerProxyBrowserRuntime runtime = new DockerProxyBrowserRuntime(
-            LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + closed)));
+            LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + closed)), routes());
 
         assertThatThrownBy(() -> request.accept(runtime)).isInstanceOfSatisfying(ApiException.class, ex -> {
             assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
@@ -152,7 +157,7 @@ class DockerProxyBrowserRuntimeHttpTest {
         factory.setReadTimeout(Duration.ofMillis(300));
         DockerProxyBrowserRuntime runtime = new DockerProxyBrowserRuntime(
             LiveProperties.fixed(BrowserProperties.class, properties("http://127.0.0.1:" + proxy.port())),
-            RestClient.builder().requestFactory(new BufferingClientHttpRequestFactory(factory)));
+            routes(), RestClient.builder().requestFactory(new BufferingClientHttpRequestFactory(factory)));
 
         assertThatThrownBy(() -> request.accept(runtime)).isInstanceOfSatisfying(ApiException.class, ex -> {
             assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_UNAVAILABLE);
@@ -163,6 +168,11 @@ class DockerProxyBrowserRuntimeHttpTest {
         if (!List.of("inspect", "list").contains(action)) {
             assertThat(proxy.received()).isEqualTo(1);
         }
+    }
+
+
+    private static DockerServiceRoutes routes() {
+        return new DockerServiceRoutes(FakeBrowserService.ready());
     }
 
 

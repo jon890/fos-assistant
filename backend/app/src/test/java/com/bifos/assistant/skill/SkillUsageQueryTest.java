@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -144,7 +143,6 @@ class SkillUsageQueryTest {
             "http://agent-runtime.test/p/family",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             dad.id()));
         dadFirst = conversations.save(Conversation.startedBy(dad.id(), "장보기 첫째", agent.id(), Instant.now()));
         dadSecond = conversations.save(Conversation.startedBy(dad.id(), "장보기 둘째", agent.id(), Instant.now()));
@@ -219,18 +217,6 @@ class SkillUsageQueryTest {
             .containsExactly(
                 tuple("shopping", new SkillUsageSummary(3, T3)),
                 tuple("unused", new SkillUsageSummary(0, null)));
-    }
-
-
-    @Test
-    @DisplayName("편집자가 아닌 사용자의 스킬 목록에는 합계가 없다")
-    void nonEditorSkillListHasNoTotals() {
-        SkillList list = skills.list(kid, AGENT_CODE);
-
-        assertThat(list.editable()).isFalse();
-        assertThat(list.skills())
-            .isNotEmpty()
-            .allSatisfy(item -> assertThat(item.usage()).isNull());
     }
 
 

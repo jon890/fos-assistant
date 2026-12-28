@@ -6,7 +6,7 @@ import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreati
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.testsupport.MysqlCase;
 import tools.jackson.databind.node.ObjectNode;
-import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import org.springframework.dao.DataAccessResourceFailureException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

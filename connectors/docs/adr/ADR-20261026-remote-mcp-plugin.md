@@ -17,13 +17,14 @@
 - **연결 길**: Hermes 는 Control Plane 의 중계로 붙고, Control Plane 이 판정한 도구 호출에만 값을 넣는다. 까닭은 [ADR-20261202 / connector-secrets](ADR-20261202-connector-secrets.md) 가 갖는다.
 - **redirect**: 우리가 직접 부르는 호출은 따라가지 않는다. Hermes 에는 다른 곳으로 옮겨 갈 때 헤더를 지우라는 설정을 준다.
 - **응답 크기**: 압축한 응답을 받지 않고 본문과 이벤트 하나마다 상한을 둔다. 압축을 풀며 상한을 넘기는 일을 막는다.
-- **인증**: 사용자가 넣는 토큰만 받는다. 원격 MCP 의 OAuth 로그인은 넣지 않는다.
+- **인증**: 사용자가 넣는 토큰과 단추 연결을 받는다. 원격 서버가 알리는 로그인 주소는 따르지 않는다.
+- **단추 연결의 토큰**: Control Plane 이 받고 갱신해 `Authorization: Bearer` 로만 넣는다([ADR-20261120 / connector-oauth](ADR-20261120-connector-oauth.md)).
 - **플러그인 파일**: 운영자가 받아 둔 것만 읽는다. 실행 중에 marketplace 에서 내려받지 않는다.
 
 ## 고르지 않은 방법
 
 - **사용자가 주소를 넣는다**: 운영 서버에서 내부망을 부르는 길이 된다.
-- **원격 MCP 의 OAuth 를 지원한다**: 갱신 토큰을 profile 마다 맞추는 방법이 Hermes core 를 고치지 않고는 없었다.
+- **Hermes 가 원격 MCP 의 OAuth 로그인을 한다**: 갱신 토큰을 profile 마다 맞추는 방법이 Hermes core 를 고치지 않고는 없었다. 중계가 토큰을 넣으면 Hermes 는 토큰을 모른다.
 - **로컬 중계 프로그램으로 감싼다**: 실행 파일 의존이 늘고 토큰이 프로세스 인자나 env 로 한 번 더 건너간다.
 - **marketplace 에서 받는다**: 운영자가 읽지 않은 스킬과 위험도 선언이 들어온다.
 
@@ -31,11 +32,11 @@
 
 - 원격 서버가 도구를 바꿔도 이 저장소의 검사는 모른다. 그 플러그인의 소유자가 확인한다.
 - `http://` 주소는 운영자가 믿은 내부망이어야 한다. 그 판단은 운영 저장소가 갖는다.
-- OAuth 로 붙어야 하는 서비스가 생기면 인증을 다시 정한다.
+- 단추로 붙는 서비스는 제공자 표에 있는 것만이다.
 
 ## 기록
 
-- **날짜**: 2026-10-26
+- **날짜**: 2026-10-26. 단추 연결은 2026-12-26 에 더했다
 - **status**: `accepted`
 - **정한 사람**: 사용자가 금융 워크벤치를 이 방식으로 옮기기로 했다. 세부를 정한 사람은 원문에 없음
 - **관련 코드**: [`ConnectorRelay`](../../../backend/core/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorRelay.java), [`connector_manifest_io.py`](../../../hermes/plugins/dashboard-profile-api/connector_manifest_io.py)

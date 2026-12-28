@@ -17,7 +17,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 - 조립: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`
 - 남기는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryRemember.java`, 지식 문서는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java`
 - 대화에 보이는 기록: `backend/core/src/main/java/com/bifos/assistant/chat/turn/presentation/MemoryCaptureController.java`
-- 정비 루프: `backend/core/src/main/java/com/bifos/assistant/memory/maintenance/application/MemoryMaintenanceJob.java`
+- 정비 루프: `backend/core/src/main/java/com/bifos/assistant/memory/maintenance/application/service/MemoryMaintenanceJob.java`
 - 기억 화면: `web/src/components/memory/`
 
 ## 정한 규칙
@@ -28,8 +28,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 
 - **사람에 관한 사실만 남긴다**: 선호, 상황, 결정을 남기고 커밋 번호나 파일 경로, 진행 상태 같은 작업 기록은 남기지 않는다. 기준 없이 쌓은 기억이 작업 기록으로 가득 찬 일이 있었다(2026-09-17).
 - **승인 없이 저장한다**: 비서가 남기는 개인 기억은 바로 저장하고 어디서 알았는지 표시한다. 결정은 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 가 갖는다(2026-12-04 사용자 결정).
-- **범위를 꼭 정한다**: 개인(`USER`)과 그룹(`GROUP`) 가운데 하나이고 기본값이 없다. 정하지 않으면 거절한다. 모르는 사이 가족에게 보이지 않게 한다(2026-09-17).
-- **그룹 기억과 그룹 문서는 사람만 쓴다**: 다른 가족의 실행에도 들어가, 비서가 잘못 판단한 한 줄이 모두의 답을 틀리게 한다(2026-09-17).
+- **기억은 한 사람의 것이다**: 주인만 보고 고친다. 관리자도 다른 사람의 기억을 보지 못하고, 함께 쓰는 기억은 두지 않는다. 비서는 가족도 보게 기억해 달라는 말에 이 사람의 기억으로만 남는다고 알린다(2026-12-27 사용자 결정).
 - **개인 문서는 비서도 고친다**: 사람이 쓴 문서와 가져온 문서도 같다(2026-12-14 사용자 결정).
 - **확인하고 저장할 때는 카드로 묻는다**: 확인이 필요한 플러그인 스킬은 저장할 내용을 보이고 질문 카드로 묻는다. Control Plane 은 어느 플러그인이 왜 묻는지 모른다(2026-12-04 사용자 결정).
 
@@ -39,7 +38,6 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 - **비서가 읽는 것**: 어느 에이전트든 요청한 사람의 기억을 모든 영역에서 읽는다([ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)).
 - **참고한 기억**: 비서가 본문을 읽은 기억만 그 답의 작업 과정에 보인다. 늘 넣는 요약까지 보이면 답마다 같은 목록이 길게 나온다(2026-11-21 사용자 결정). 「쓴」 이 아니라 「참고한」 이라고 적는다. 읽었어도 답에 쓰지 않은 것이 섞인다(2026-10-08).
 - **맡긴 일이 남긴 기억**: 그 결과를 받은 비서의 답 아래에 보인다. 사용자는 기본 대화에서 이야기하므로, 맡은 에이전트의 실행에만 두면 보지 못한다(2026-12-01 사용자 결정).
-- **그룹 기억은 요약 구역에 넣지 않는다**: 개인 사실이 그룹 사실에 밀려 빠지지 않게 한다. 매번 넣을 그룹 기억은 관리자가 늘 넣기를 켠다(2026-10-08).
 
 **고치기와 정비**
 
@@ -47,7 +45,6 @@ covers: `backend/core/src/main/java/com/bifos/assistant/memory/`, `web/src/compo
 - **단추는 신호만 남긴다**: 「관련 없음」 과 「틀림」 을 눌러도 기억은 바뀌지 않는다. 한 번 누른 것이 그 기억을 밀어내지 않게 한다(2026-10-15 사용자 결정).
 - **쓰이지 않는 기억은 규칙으로 보관한다**: 오래 쓰이지 않고 나쁜 신호가 쌓인 개인 기억을 사람 확인 없이 보관한다. 정비 규칙이 글을 고쳐 쓰지는 않는다(2026-12-04 사용자 결정).
 - **사람이 되살린 것은 다시 보관하지 않는다**: 되살린 뒤 고치면 다시 대상이 된다(2026-12-04).
-- **그룹 기억은 정비하지 않는다**: 비서가 다루는 것은 개인 기억뿐이고 그룹 기억은 관리자가 다룬다(2026-12-04).
 - **처리한 것은 모두 사건으로 남긴다**: `decision_feedback_event` 에 남기고 되돌릴 수 있게 한다. 제목과 본문은 적지 않는다(2026-10-15).
 
 자세한 조건과 값은 [흐름 문서](flow.md) 가 갖는다.

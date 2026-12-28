@@ -6,8 +6,10 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
+| [산 뒤까지 챙기기](after-purchase/README.md) | 설계까지 | [스펙](after-purchase/spec.md), [설계](after-purchase/design.md) |
 | [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 일부 구현 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
 | [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 일부 구현 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
+| [공고 분석을 날마다 이어 쓰고 표로 내보내기](career-analysis-carry/README.md) | 일부 구현 | [스펙](career-analysis-carry/spec.md), [설계](career-analysis-carry/design.md) |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
 | [연결하기 전과 뒤에 할 수 있는 일과 비밀값 보관 설명](connection-explain/README.md) | 구현됨 | [스펙](connection-explain/spec.md), [설계](connection-explain/design.md) |
@@ -22,6 +24,7 @@
 | [GitHub 플러그인](github/README.md) | 구현됨 | [스펙](github/spec.md), [설계](github/design.md) |
 | [Gmail 플러그인](gmail-connector/README.md) | 구현됨 | 없음 |
 | [구글 드라이브 연결](google-drive/README.md) | 일부 구현 | [스펙](google-drive/spec.md), [설계](google-drive/design.md) |
+| [구글 시트 연결](google-sheets/README.md) | 일부 구현 | [스펙](google-sheets/spec.md), [설계](google-sheets/design.md) |
 | [투자 가설을 가상으로 실험하고 주문 제안으로 넘기기](invest-hypothesis/README.md) | 일부 구현 | [스펙](invest-hypothesis/spec.md), [설계](invest-hypothesis/design.md) |
 | [투자 자료를 찾아 온톨로지에 제안으로 남기고 새 후보 찾기](invest-study/README.md) | 일부 구현 | [스펙](invest-study/spec.md), [설계](invest-study/design.md) |
 | [결제 화면은 비서가 판단하기](money-screen-judgment/README.md) | 일부 구현 | [스펙](money-screen-judgment/spec.md), [설계](money-screen-judgment/design.md) |

@@ -1,7 +1,20 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { cn } from "cn";
 import { describeError } from "@/components/error-message";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,32 +32,70 @@ import {
   fetchAiSubscriptions,
   removeAiSubscriptionToken,
   saveAiSubscriptionToken,
+  subscriptionStatus,
   type AiSubscription,
+  type SubscriptionStatus,
 } from "@/lib/ai-subscription";
-import { SERVICE_TIME_ZONE } from "@/lib/service-time";
 
 type ErrorPayload = { code?: string; message?: string };
 
-const STATE_LABELS = {
-  ACTIVE: "입력됨",
-  REJECTED: "다시 넣어 주세요",
-  REMOVING: "지우는 중",
-} as const;
+const DOT_COLOR: Record<SubscriptionStatus["tone"], string> = {
+  on: "bg-success",
+  warning: "bg-warning",
+  off: "bg-muted-foreground",
+};
 
-const SAVED_DAY = new Intl.DateTimeFormat("ko-KR", {
-  dateStyle: "long",
-  timeZone: SERVICE_TIME_ZONE,
-});
+/** 표식의 그림과 색이다. 회사 로고가 아니라 우리가 그린 그림이다. */
+type Mark = { path: string; className: string };
+
+/** provider 를 모를 때 쓰는 공통 표식이다. */
+const COMMON_MARK: Mark = {
+  path: "M12 4v16M4 12h16M7 7l10 10M17 7L7 17",
+  className: "bg-agent-slate-soft text-agent-slate",
+};
+
+/** provider 이름은 그림을 고르는 데만 쓴다. 동작은 응답이 준 값으로만 정한다. */
+const MARKS = new Map<string, Mark>([
+  [
+    "claude-subscription",
+    {
+      path: "M4 7h16M4 12h11M4 17h7",
+      className: "bg-agent-orange-soft text-agent-orange",
+    },
+  ],
+]);
 
 async function errorOf(response: Response): Promise<ErrorPayload> {
   return (await response.json().catch(() => ({}))) as ErrorPayload;
 }
 
 /**
+ * 지운 뒤의 줄을 서버에서 다시 읽는다. 답하는 중인 에이전트가 있으면 사본이 남아 한동안 「지우는 중」 이다. 다시 읽지 못하면 다 지워졌는지 알 수
+ * 없으므로 「지우는 중」 으로 둔다.
+ */
+async function afterRemoval(
+  row: AiSubscription,
+): Promise<AiSubscription | null> {
+  try {
+    const response = await fetchAiSubscriptions();
+    if (response.ok) {
+      const rows = (await response.json()) as AiSubscription[];
+      return rows.find((next) => next.provider === row.provider) ?? null;
+    }
+  } catch {
+    // 지우기는 이미 성공했다. 아래에서 「지우는 중」 으로 둔다.
+  }
+  return {
+    ...row,
+    credential: row.credential && { ...row.credential, state: "REMOVING" },
+  };
+}
+
+/**
  * 설정의 「AI 구독」 이다(docs/features/admin/claude-subscription/spec.md 의 REQ2, REQ3).
  *
- * <p>관리자가 켠 개인 구독마다 토큰을 넣고 바꾸고 지운다. 이름과 만드는 방법, 안내는 응답이 주는 그대로 보인다.
- * 관리자가 끈 구독에 남은 토큰은 지우기만 된다. 토큰 원문은 다시 보이지 않는다.
+ * <p>관리자가 켠 개인 구독마다 카드 한 장으로 상태를 보이고, 단추를 눌러 펼친 자리에서 토큰을 넣고 바꾸고 지운다. 이름과 만드는 방법, 안내는
+ * 응답이 주는 그대로 보인다. 관리자가 끈 구독에 남은 토큰은 지우기만 된다. 토큰 원문은 다시 보이지 않는다.
  */
 export function AiSubscriptionSettings() {
   const [rows, setRows] = useState<AiSubscription[] | null>(null);
@@ -94,9 +145,7 @@ export function AiSubscriptionSettings() {
     <div className="w-full">
       <h1 className="text-xl font-semibold">AI 구독</h1>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        내 구독 토큰을 넣고 입력창의 더하기 메뉴에 있는 「모델」 에서 고르면 내
-        에이전트와의 대화에서 그 구독으로 답을 받을 수 있어요. 내 구독으로 받은
-        답은 오늘 공용 사용량에 들지 않아요.
+        내 구독을 연결하면 내 비서가 그 구독으로 답해요.
       </p>
       {error ? (
         <Notice variant="error" role="alert" className="mb-3">
@@ -114,7 +163,7 @@ export function AiSubscriptionSettings() {
           지금 넣을 수 있는 AI 구독이 없어요.
         </p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
           {rows.map((row) => (
             <SubscriptionCard
               key={row.provider}
@@ -135,8 +184,11 @@ function SubscriptionCard({
   row: AiSubscription;
   onChange(next: AiSubscription | null): void;
 }) {
-  const inputId = useId();
-  const hintId = useId();
+  const panelId = useId();
+  const [now] = useState(() => new Date());
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
   const [value, setValue] = useState("");
   const [formatError, setFormatError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,11 +197,25 @@ function SubscriptionCard({
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const title = row.name ?? "이전에 넣은 구독";
+  const status = subscriptionStatus(row, now);
+  const busy = saving || removing || confirming;
+
+  // 저장하거나 끊으면 누른 단추가 접히며 사라진다. 초점이 문서 처음으로 튀지 않게 카드의 단추로 옮긴다.
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    toggleRef.current?.focus();
+  }, [busy]);
+
+  function collapse() {
+    setOpen(false);
+    refocus.current = true;
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // 저장과 지우기는 서로를 잠근다. 겹치면 지운 뒤에 저장이 토큰을 되살리거나 화면이 실제와 달라진다.
-    if (saving || removing || confirming || value.trim() === "") return;
+    if (busy || value.trim() === "") return;
     setSaving(true);
     setFormatError(null);
     setError(null);
@@ -165,6 +231,7 @@ function SubscriptionCard({
       }
       setValue("");
       onChange((await response.json()) as AiSubscription);
+      collapse();
     } catch {
       setError("토큰을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
@@ -183,130 +250,298 @@ function SubscriptionCard({
         setRemoveError(
           describeError(
             payload.code ?? "INTERNAL_ERROR",
-            "토큰을 지우지 못했어요.",
+            "연결을 끊지 못했어요.",
           ),
         );
         return;
       }
+      const next = await afterRemoval(row);
       setConfirming(false);
-      onChange(row.offered ? { ...row, credential: null } : null);
+      collapse();
+      onChange(next);
     } catch {
-      setRemoveError("토큰을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      setRemoveError("연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setRemoving(false);
     }
   }
 
-  return (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+  const disconnect = row.credential ? (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn(SETTINGS_BUTTON, !row.offered && "w-full sm:w-auto")}
+      disabled={saving}
+      onClick={() => setConfirming(true)}
     >
-      <h2 className="text-base font-medium">{title}</h2>
-      {row.howTo ? (
-        <p className="text-sm text-muted-foreground">{row.howTo}</p>
-      ) : null}
-      {row.notices.length > 0 ? (
-        <ul className="list-disc pl-5 text-sm text-muted-foreground">
-          {row.notices.map((notice) => (
-            <li key={notice}>{notice}</li>
-          ))}
-        </ul>
-      ) : null}
-      {row.credential ? (
-        <CredentialSummary credential={row.credential} />
-      ) : null}
-      {!row.offered ? (
-        <p className="text-sm text-muted-foreground">
-          관리자가 이 구독을 꺼 두었어요. 넣어 둔 토큰은 지울 수 있어요.
+      연결 끊기
+    </Button>
+  ) : null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <section aria-label={title} className={SETTINGS_CARD}>
+        <div className="flex flex-wrap items-center gap-3">
+          <SubscriptionMark provider={row.provider} />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-semibold">{title}</h2>
+            <StatusLine status={status} />
+          </div>
+          {row.offered ? (
+            <PanelToggle
+              ref={toggleRef}
+              row={row}
+              open={open}
+              panelId={panelId}
+              disabled={saving}
+              onToggle={() => setOpen((current) => !current)}
+            />
+          ) : (
+            disconnect
+          )}
+        </div>
+        {!row.offered ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            관리자가 이 구독을 꺼 두었어요. 연결을 끊는 것만 할 수 있어요.
+          </p>
+        ) : null}
+        {row.offered && open ? (
+          <div
+            id={panelId}
+            className="mt-4 flex flex-col gap-3 border-t border-border pt-4"
+          >
+            {error ? (
+              <Notice variant="error" role="alert">
+                {error}
+              </Notice>
+            ) : null}
+            <TokenForm
+              row={row}
+              value={value}
+              formatError={formatError}
+              saving={saving}
+              locked={busy}
+              onValue={setValue}
+              onSubmit={(event) => void save(event)}
+            >
+              {disconnect}
+            </TokenForm>
+            <TokenGuide
+              howTo={row.howTo}
+              notices={row.credential ? row.notices : []}
+            />
+          </div>
+        ) : null}
+        {confirming ? (
+          <RemoveTokenDialog
+            removing={removing}
+            error={removeError}
+            onCancel={() => {
+              setConfirming(false);
+              setRemoveError(null);
+            }}
+            onConfirm={() => void remove()}
+          />
+        ) : null}
+      </section>
+      {status.tone === "on" ? (
+        <p className="px-4 text-sm text-muted-foreground">
+          입력창의 더하기 메뉴에 있는 「모델」 에서 고르면 이 구독으로 답해요.
+          오늘 공용 사용량에는 들지 않아요.
         </p>
       ) : null}
-      {error ? (
-        <Notice variant="error" role="alert">
-          {error}
-        </Notice>
-      ) : null}
-      {row.offered ? (
-        <form
-          onSubmit={(event) => void save(event)}
-          className="flex flex-col gap-1.5"
-        >
-          <Label htmlFor={inputId}>
-            {row.credential ? "새 토큰으로 바꾸기" : "토큰"}
-          </Label>
-          <Input
-            id={inputId}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            aria-invalid={formatError ? true : undefined}
-            aria-describedby={formatError ? hintId : undefined}
-            onChange={(event) => setValue(event.target.value)}
-          />
-          {formatError ? (
-            <p id={hintId} className="text-sm text-destructive">
-              {formatError}
-            </p>
-          ) : null}
-          <div className="mt-2 flex items-center gap-3">
-            <Button
-              type="submit"
-              disabled={saving || removing || confirming || value.trim() === ""}
-            >
-              {saving ? "저장하는 중" : "저장"}
-            </Button>
-          </div>
-        </form>
-      ) : null}
-      {row.credential ? (
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={() => setConfirming(true)}
-          >
-            토큰 지우기
-          </Button>
-        </div>
-      ) : null}
-      {confirming ? (
-        <RemoveTokenDialog
-          removing={removing}
-          error={removeError}
-          onCancel={() => {
-            setConfirming(false);
-            setRemoveError(null);
-          }}
-          onConfirm={() => void remove()}
-        />
-      ) : null}
-    </section>
+    </div>
   );
 }
 
-function CredentialSummary({
-  credential,
+/** 토큰을 넣거나 바꾸는 폼이다. 접었다 펴도 넣던 값이 남게 상태는 카드가 갖는다. `children` 은 저장 옆의 단추다. */
+function TokenForm({
+  row,
+  value,
+  formatError,
+  saving,
+  locked,
+  onValue,
+  onSubmit,
+  children,
 }: {
-  credential: NonNullable<AiSubscription["credential"]>;
+  row: AiSubscription;
+  value: string;
+  formatError: string | null;
+  saving: boolean;
+  locked: boolean;
+  onValue(value: string): void;
+  onSubmit(event: FormEvent<HTMLFormElement>): void;
+  children: ReactNode;
 }) {
+  const inputId = useId();
+  const hintId = useId();
   return (
-    <dl
-      className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"
-      data-testid="ai-subscription-credential"
-    >
-      <dt className="text-muted-foreground">상태</dt>
-      <dd>{STATE_LABELS[credential.state]}</dd>
-      {credential.prefix ? (
-        <>
-          <dt className="text-muted-foreground">앞부분</dt>
-          <dd className="font-mono">{credential.prefix}…</dd>
-        </>
+    <form onSubmit={onSubmit} className="flex flex-col gap-1.5">
+      <Label htmlFor={inputId}>
+        {row.credential ? "새 토큰으로 바꾸기" : "토큰"}
+      </Label>
+      <Input
+        id={inputId}
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="여기에 토큰을 붙여 넣어 주세요"
+        value={value}
+        aria-invalid={formatError ? true : undefined}
+        aria-describedby={formatError ? hintId : undefined}
+        onChange={(event) => onValue(event.target.value)}
+      />
+      {formatError ? (
+        <p id={hintId} className="text-sm text-destructive">
+          {formatError}
+        </p>
       ) : null}
-      <dt className="text-muted-foreground">넣은 날</dt>
-      <dd>{SAVED_DAY.format(new Date(credential.savedAt))}</dd>
-    </dl>
+      {row.credential?.prefix ? (
+        <p className="text-sm text-muted-foreground">
+          지금 토큰은{" "}
+          <span className="font-mono">{row.credential.prefix}…</span> 로
+          시작해요.
+        </p>
+      ) : null}
+      {/* 처음 넣을 때는 돈이 드는 안내를 놓치지 않게 저장 단추 바로 위에 펼쳐 둔다. */}
+      {row.credential ? null : <Notices notices={row.notices} />}
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          className={SETTINGS_BUTTON}
+          disabled={locked || value.trim() === ""}
+        >
+          {saving ? "저장하는 중" : "저장"}
+        </Button>
+        {children}
+      </div>
+    </form>
+  );
+}
+
+function SubscriptionMark({ provider }: { provider: string }) {
+  const mark = MARKS.get(provider) ?? COMMON_MARK;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-12 shrink-0 place-items-center rounded-md",
+        mark.className,
+      )}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="size-6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={mark.path} />
+      </svg>
+    </span>
+  );
+}
+
+function StatusLine({ status }: { status: SubscriptionStatus }) {
+  return (
+    <p
+      data-testid="ai-subscription-status"
+      className={cn(
+        "flex items-center gap-1.5 text-sm",
+        status.tone === "warning" ? "text-warning" : "text-muted-foreground",
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn("size-2 shrink-0 rounded-full", DOT_COLOR[status.tone])}
+      />
+      {status.text}
+    </p>
+  );
+}
+
+/** 카드의 단추다. 토큰을 넣어야 하는 카드만 강조한다. */
+function PanelToggle({
+  ref,
+  row,
+  open,
+  panelId,
+  disabled,
+  onToggle,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  row: AiSubscription;
+  open: boolean;
+  panelId: string;
+  disabled: boolean;
+  onToggle(): void;
+}) {
+  const rejected = row.credential?.state === "REJECTED";
+  const needsToken = row.credential === null || rejected;
+  const label = rejected ? "다시 연결" : needsToken ? "연결" : "관리";
+  return (
+    <Button
+      ref={ref}
+      type="button"
+      variant={needsToken && !open ? "default" : "outline"}
+      className={cn("w-full sm:w-auto", SETTINGS_BUTTON)}
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      {open ? "닫기" : label}
+    </Button>
+  );
+}
+
+/** 눌렀을 때만 보이는 만드는 방법이다. 보일 글이 없으면 단추도 없다. */
+function TokenGuide({
+  howTo,
+  notices,
+}: {
+  howTo: string | null;
+  notices: readonly string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+  if (!howTo && notices.length === 0) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="-ml-control-x-sm"
+        aria-expanded={open}
+        aria-controls={open ? contentId : undefined}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {open ? "만드는 방법 접기" : "토큰 만드는 방법"}
+      </Button>
+      {open ? (
+        <div id={contentId} className="flex flex-col gap-2">
+          {howTo ? (
+            <p className="text-sm text-muted-foreground">{howTo}</p>
+          ) : null}
+          <Notices notices={notices} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Notices({ notices }: { notices: readonly string[] }) {
+  if (notices.length === 0) return null;
+  return (
+    <ul className="list-disc pl-5 text-sm text-muted-foreground">
+      {notices.map((notice) => (
+        <li key={notice}>{notice}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -330,10 +565,10 @@ function RemoveTokenDialog({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>토큰을 지울까요?</AlertDialogTitle>
+          <AlertDialogTitle>연결을 끊을까요?</AlertDialogTitle>
           <AlertDialogDescription>
-            지우면 이 구독을 고른 대화는 토큰을 다시 넣거나 다른 범주를 고를
-            때까지 답하지 않아요.
+            넣어 둔 토큰을 지워요. 이 구독을 고른 대화는 다시 연결하거나 다른
+            범주를 고를 때까지 답하지 않아요.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
@@ -350,10 +585,10 @@ function RemoveTokenDialog({
           <Button
             variant="destructive"
             loading={removing}
-            loadingText="지우는 중"
+            loadingText="끊는 중"
             onClick={onConfirm}
           >
-            지우기
+            연결 끊기
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

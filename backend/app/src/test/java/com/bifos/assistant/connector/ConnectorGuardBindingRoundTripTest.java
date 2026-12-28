@@ -1,12 +1,12 @@
 package com.bifos.assistant.connector;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -79,6 +79,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -169,7 +170,7 @@ class ConnectorGuardBindingRoundTripTest {
             var user = users.saveAndFlush(AppUser.of(email, "검사 주인", 1L, UserRole.MEMBER));
             people.saveAndFlush(AllowedPerson.of(email, "검사 주인", "alice"));
             var agent = agents.saveAndFlush(Agent.of("guard-" + UUID.randomUUID(), "검사", "alice", "http://localhost",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id()));
             var connection = ConnectorConnection.pending(user.id(), CONNECTOR, NOW);
             connection.connected(new ConnectionFields(Map.of("scope", "000007"), Map.of()), NOW);
             connection.ready(NOW);
@@ -183,21 +184,10 @@ class ConnectorGuardBindingRoundTripTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        try {
-            if (remote != null) {
-                remote.resetObservations();
-                remote.resetPlugin();
-                remote.assertNoRelayFailure();
-            }
-        } finally {
-            // 되돌림 단언이 실패해도 이 검사의 행은 지운다.
-            if (target != null) {
-                bindings.deleteById(target.bindingId());
-                connections.deleteById(target.connectionId());
-                agents.deleteById(target.agentId());
-                jdbc.update("delete from allowed_person where email = ?", target.user().email());
-                users.deleteById(target.user().id());
-            }
+        if (remote != null) {
+            remote.resetObservations();
+            remote.resetPlugin();
+            remote.assertNoRelayFailure();
         }
     }
 
@@ -303,7 +293,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.release.set(new CountDownLatch(1));
         var result = new ConnectorInstallResult(null, failure ? ResyncOutcome.CALL_FAILED : ResyncOutcome.READY, null);
         var recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access,
-            new TransactionTemplate(manager), new ConnectorExecutionGuard());
+            new TransactionTemplate(manager), new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         try (var pool = Executors.newSingleThreadExecutor()) {
             var first = pool.submit(() -> attempts.execute(previous));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();

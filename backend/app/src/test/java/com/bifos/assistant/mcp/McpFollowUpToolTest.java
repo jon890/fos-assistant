@@ -99,7 +99,6 @@ class McpFollowUpToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         String email = "mcp-follow-up-" + UUID.randomUUID() + "@example.com";
         dad = users.save(AppUser.of(email, "아빠", 1L, UserRole.ADMIN));
         createdUsers.add(dad.id());
@@ -113,12 +112,7 @@ class McpFollowUpToolTest {
 
     @AfterEach
     void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
         createdUsers.clear();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 
@@ -230,7 +224,7 @@ class McpFollowUpToolTest {
 
         for (JsonNode result : List.of(blank, tooLong)) {
             assertThat(result.path("isError").asBoolean()).as("결과: %s", result).isTrue();
-            assertThat(text(result)).isEqualTo("title 은 1자부터 200자까지다.\n다음 방법: 길이에 맞게 고쳐 다시 부른다");
+            assertThat(text(result)).contains("\"code\":\"title_length\"", "title 은 1자부터 200자까지다.", "다음 방법: 길이에 맞게 고쳐 다시 부른다");
         }
         assertThat(rows()).isEmpty();
     }
@@ -246,22 +240,22 @@ class McpFollowUpToolTest {
     }
 
 
-    @ParameterizedTest(name = "{0} 이 틀리면 {2}")
+    @ParameterizedTest(name = "{0} 이 틀리면 {3}")
     @DisplayName("스스로 낸 제안의 까닭, 출처, 할 일, 시작 글이 빠지거나 길거나 보이지 않는 문자가 있으면 어느 칸인지 알리는 도구 오류이고 줄이 생기지 않는다")
     @CsvSource({
-        "reason, '', reason 이 없다.",
-        "source, , source 이 없다.",
-        "offer, LONG, offer 은 200자까지다.",
-        "start_text, LONG, start_text 은 300자까지다.",
-        "start_text, HIDDEN, start_text 에 화면에 보이지 않는 문자가 있다."
+        "reason, '', reason_missing, reason 이 없다.",
+        "source, , source_missing, source 이 없다.",
+        "offer, LONG, offer_too_long, offer 은 200자까지다.",
+        "start_text, LONG, start_text_too_long, start_text 은 300자까지다.",
+        "start_text, HIDDEN, start_text_hidden_characters, start_text 에 화면에 보이지 않는 문자가 있다."
     })
-    void rejectsIncompleteProposalText(String field, String value, String problem) throws Exception {
+    void rejectsIncompleteProposalText(String field, String value, String code, String problem) throws Exception {
         String given = "LONG".equals(value) ? "가".repeat(301) : "HIDDEN".equals(value) ? "알려 줘\u200B" : value;
 
         JsonNode result = propose(arguments().put(field, given));
 
         assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(text(result)).startsWith(problem).contains("reason, source, offer, start_text");
+        assertThat(text(result)).contains("\"code\":\"" + code + "\"", problem, "reason, source, offer, start_text");
         assertThat(rows()).isEmpty();
     }
 
@@ -289,7 +283,7 @@ class McpFollowUpToolTest {
         JsonNode result = propose(arguments().put("due_at", "다음 주"));
 
         assertThat(result.path("isError").asBoolean()).isTrue();
-        assertThat(text(result)).startsWith("due_at 은");
+        assertThat(text(result)).contains("\"code\":\"due_at_format\"", "due_at 은");
         assertThat(rows()).isEmpty();
     }
 

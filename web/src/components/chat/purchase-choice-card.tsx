@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
@@ -43,7 +44,7 @@ import {
 } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
 import { ConsentLines } from "./purchase-choice-benefit";
-import { UnreadShowtime } from "./purchase-choice-showtimes";
+import { ChangedShowtime, UnreadShowtime } from "./purchase-choice-showtimes";
 import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
@@ -485,6 +486,7 @@ function ReadyStep({
           이 결제수단으로 합계 읽기
         </Button>
       ) : null}
+      <ChangedShowtime change={choice.changedShowtime} />
       <CommitButton
         choice={choice}
         pick={pick}
@@ -608,7 +610,7 @@ function OptionPicker({
             href={candidate.url}
             target="_blank"
             rel="noreferrer noopener"
-            className="underline underline-offset-2"
+            className={LINK_CLASS}
           >
             상품 화면
           </a>

@@ -8,7 +8,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -94,7 +93,7 @@ class McpContentDraftSnapshotsTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class),
-            mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);
@@ -121,7 +120,7 @@ class McpContentDraftSnapshotsTest {
 
 
     @Test
-    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 그 밖의 모양은 인자 오류 고정 문구다")
+    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 틀린 칸을 주면 고칠 방법과 함께 거절한다")
     void rejectsUnknownNullAndMistypedArguments() {
         List<ObjectNode> previews = List.of(
             previewArgs().put("ownerUserId", 7),
@@ -135,13 +134,15 @@ class McpContentDraftSnapshotsTest {
             previewArgs().put("draftId", DRAFT.toString().toUpperCase()),
             (ObjectNode)previewArgs().without("revision"));
         for (ObjectNode args : previews) {
-            assertThat(error(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), args))).as(args.toString()).startsWith("인자 형식이 올바르지 않습니다.\n")
+                .endsWith("\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         List<ObjectNode> savesArgs = List.of(json.createObjectNode(), saveArgs().put("draftId", DRAFT.toString()),
             json.createObjectNode().putNull("snapshotId"), json.createObjectNode().put("snapshotId", "not-a-uuid"),
             json.createObjectNode().put("snapshotId", 5));
         for (ObjectNode args : savesArgs) {
-            assertThat(error(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), args))).as(args.toString()).startsWith("인자 형식이 올바르지 않습니다.\n")
+                .endsWith("\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         verifyNoInteractions(snapshots, saves);
     }
@@ -236,8 +237,8 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
         var registry = TestToolCatalogs.registry();
-        JsonNode preview = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_PREVIEW).orElseThrow().inputSchema());
-        JsonNode save = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_SAVE).orElseThrow().inputSchema());
+        JsonNode preview = json.valueToTree(TestToolCatalogs.definition(registry, McpToolName.CONTENT_DRAFT_PREVIEW).inputSchema());
+        JsonNode save = json.valueToTree(TestToolCatalogs.definition(registry, McpToolName.CONTENT_DRAFT_SAVE).inputSchema());
 
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
         assertThat(preview.path("required")).hasSize(2);

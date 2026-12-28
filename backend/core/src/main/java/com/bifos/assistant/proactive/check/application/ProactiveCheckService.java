@@ -1,5 +1,9 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.proactive.check.watch.application.WatchChecks;
 import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestChecks;
@@ -14,7 +18,7 @@ import com.bifos.assistant.chat.conversation.application.CheckConversations;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.chat.purge.application.CheckRunSpots;
+import com.bifos.assistant.chat.purge.application.service.CheckRunSpots;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
@@ -22,6 +26,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.proactive.check.application.dto.CheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.CheckStatusView;
@@ -60,6 +65,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ProactiveCheckService {
 
+    private final InstructionSets instructions;
     private final AgentService agents;
     private final ProactiveCheckReadiness readiness;
     private final CheckConversations checkConversations;
@@ -91,6 +97,8 @@ public class ProactiveCheckService {
     private final TaskSuggestChecks taskSuggests;
     private final WatchChecks watches;
     private final MemoryJobChecks memoryJobs;
+    private final SharedQuotaGate quotaGate;
+    private final ModelTierService modelTiers;
 
 
     /**
@@ -136,7 +144,7 @@ public class ProactiveCheckService {
     private void wake(CurrentUser user, String agentCode, CheckTrigger trigger, boolean evaluation, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.check(agent));
-        open(user, agent, new WakeCheck(user, agent.id(), trigger, deps()), evaluation, beforeRun);
+        open(user, agent, new WakeCheck(instructions.current(), user, agent.id(), trigger, deps()), evaluation, beforeRun);
     }
 
 
@@ -150,7 +158,7 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, new EventCheck(user, agent.id(), batch, deps()), false, beforeRun);
+        open(user, agent, new EventCheck(instructions.current(), user, agent.id(), batch, deps()), false, beforeRun);
     }
 
 
@@ -232,23 +240,50 @@ public class ProactiveCheckService {
 
     private void open(CurrentUser user, Agent agent, CheckKind kind, boolean evaluation, Consumer<ProactiveCheck> beforeRun) {
         if (kind.inRoom()) {
-            launch(user, agent, kind, evaluation, beforeRun, rooms.findOrCreate(user));
+            Conversation room = rooms.findOrCreate(user);
+            launch(user, agent, kind, evaluation, judgeQuota(user, room, agent, kind, evaluation), beforeRun, room);
             return;
         }
         if (kind.trigger().speaksFirst() && !evaluation && checkConversations.talking(turns.conversationsOf(user.id()))) {
             // 사용자의 대화가 도는 동안에는 먼저 살펴보지 않는다. 매일 깨우기는 다음 tick 에, 사건 감지는 다음 확인에 다시 본다
             throw new ApiException(ErrorCode.CONVERSATION_BUSY, "a conversation of this user is running");
         }
+        // 자리를 만들기 전에 본다. 거절된 살펴보기는 아무것도 저장하지 않고, 건너뛴 까닭을 줄로 남기는 계기만 그 줄을 남긴다
+        SharedQuotaDecision quota;
+        boolean exhausted = false;
+        try {
+            quota = judgeQuota(user, null, agent, kind, evaluation);
+        } catch (ApiException ex) {
+            if (!SharedQuotaGate.stopped(ex) || !kind.trigger().recordsQuotaSkip()) {
+                throw ex;
+            }
+            quota = null;
+            exhausted = true;
+        }
+        SharedQuotaDecision judged = quota;
+        CheckSkippedReason quotaSkip = exhausted ? CheckSkippedReason.SHARED_QUOTA_EXHAUSTED : null;
         // 살펴보기마다 새 점검 자리에서 돈다. 겹친 시작 판정과 살펴보기 줄 저장은 같은 사용자, 에이전트 잠금 안에서 한다
         checkConversations.openSpot(user, agent, () -> kind.busy(user.id(), () -> runningCheck(user.id(), agent.id())), spot -> {
             CheckSkippedReason skipped = kind.trigger() == CheckTrigger.SCHEDULED ? skippedReason(user.id(), agent.id(), evaluation) : null;
-            if (skipped != null) {
-                skip(skipped, user, agent, spot, beforeRun);
+            if (skipped != null || quotaSkip != null) {
+                skip(skipped != null ? skipped : quotaSkip, user, agent, kind.trigger(), spot, beforeRun);
             } else {
-                launch(user, agent, kind, evaluation, beforeRun, spot);
+                launch(user, agent, kind, evaluation, judged, beforeRun, spot);
             }
             return spot.id();
         });
+    }
+
+
+    /**
+     * 하루 한도를 살펴보기 하나에 한 번만 본다. 결과는 turn 까지 들고 간다. 사람이 단추로 열었으면 새 요청이고 나머지는 사람 없는 실행이다.
+     *
+     * @param conversation 돌 대화. 아직 자리를 만들지 않았으면 null 이다. 살펴보기는 대화의 모델 선택을 읽지 않는다
+     */
+    private SharedQuotaDecision judgeQuota(CurrentUser user, Conversation conversation, Agent agent, CheckKind kind, boolean evaluation) {
+        StartKind start = kind.trigger().unattended() ? StartKind.UNATTENDED : StartKind.NEW_REQUEST;
+        return quotaGate.before(user, agent, evaluation ? StartKind.EVALUATION : start,
+            () -> modelTiers.resolveAutomatic(user, conversation, agent, null));
     }
 
 
@@ -261,15 +296,16 @@ public class ProactiveCheckService {
     }
 
 
-    /** 매일 깨우기를 건너뛴다. 건너뛴 줄은 방금 만든 자리에 적고 그 자리는 바로 지운다. */
-    private void skip(CheckSkippedReason reason, CurrentUser user, Agent agent, Conversation spot, Consumer<ProactiveCheck> beforeRun) {
+    /** 모델을 부르지 않고 건너뛴다. 건너뛴 줄은 방금 만든 자리에 적고 그 자리는 바로 지운다. */
+    private void skip(
+        CheckSkippedReason reason, CurrentUser user, Agent agent, CheckTrigger trigger, Conversation spot, Consumer<ProactiveCheck> beforeRun) {
         try {
             ProactiveCheck skipped = ProactiveCheck.started(
                 user.id(),
                 agent.id(),
                 spot.id(),
-                CheckTrigger.SCHEDULED,
-                true,
+                trigger,
+                writesAllowed(trigger),
                 clock.instant());
             skipped.skip(reason, clock.instant());
             saveLinked(skipped, beforeRun);
@@ -290,7 +326,8 @@ public class ProactiveCheckService {
      * 실패한 자리는 정리기에 넘긴다. 살펴보기 줄이 그 자리를 가리켜 지울 수 없기 때문이다.
      */
     private void launch(
-        CurrentUser user, Agent agent, CheckKind kind, boolean evaluation, Consumer<ProactiveCheck> beforeRun, Conversation conversation) {
+        CurrentUser user, Agent agent, CheckKind kind, boolean evaluation, SharedQuotaDecision quota, Consumer<ProactiveCheck> beforeRun,
+        Conversation conversation) {
         boolean spot = !kind.inRoom();
         TurnHandle handle;
         try {
@@ -308,7 +345,7 @@ public class ProactiveCheckService {
             check = saveLinked(startedCheck(user, agent, conversation.id(), kind), beforeRun);
             // 기본 대화의 session 은 사람의 turn 과 함께 쓰므로 살펴보기 수로 바꾸지 않는다. 하루 단위 요약이 바꾼다.
             boolean renew = spot && renewsSession(conversation);
-            ProactiveCheckRun run = new ProactiveCheckRun(user, check, evaluation, renew, kind, deps());
+            ProactiveCheckRun run = new ProactiveCheckRun(user, check, evaluation, quota, renew, kind, deps());
             backgroundTasks.start(
                 "proactive-check-" + conversation.id(), () -> runner.run(user, conversation.id(), handle, run));
         } catch (RuntimeException | Error ex) {
@@ -334,14 +371,20 @@ public class ProactiveCheckService {
 
     private ProactiveCheck startedCheck(CurrentUser user, Agent agent, Long conversationId, CheckKind kind) {
         CheckTrigger trigger = kind.trigger();
-        // 시작 종류가 실행의 경계를 정한다. 사건 감지, 기억 작업, 비서 제안은 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는
-        // 플러그인 판정이 따로 막고(ConnectorPolicyService.checkBoundary) 제안으로만 남긴다.
-        boolean writesAllowed = trigger != CheckTrigger.EVENT && !trigger.quiet();
-        ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed, clock.instant());
+        ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversationId, trigger, writesAllowed(trigger), clock.instant());
         if (trigger.choosesDelegates()) {
             check.recordBriefingDelegates(kind.delegates().stream().map(Delegate::id).toList());
         }
         return check;
+    }
+
+
+    /**
+     * 시작 종류가 실행의 경계를 정한다. 사건 감지, 기억 작업, 비서 제안은 항상 읽기로 돌고, 나머지는 쓰기를 허용한다. 브리핑의 플러그인 쓰기는 플러그인 판정이 따로
+     * 막고(ConnectorPolicyService.checkBoundary) 제안으로만 남긴다.
+     */
+    private static boolean writesAllowed(CheckTrigger trigger) {
+        return trigger != CheckTrigger.EVENT && !trigger.quiet();
     }
 
 

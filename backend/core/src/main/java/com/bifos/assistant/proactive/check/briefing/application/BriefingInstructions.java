@@ -15,7 +15,7 @@ final class BriefingInstructions {
 
     /** 고른 한 벌에서 재료가 있는 구역의 문장만 이어 붙인다. */
     static String briefing(InstructionSet set, BriefingContext context) {
-        StringBuilder rules = new StringBuilder(set.part(BRIEFING, "rules")).append("\n").append(CheckSafetyRule.of(true));
+        StringBuilder rules = new StringBuilder(set.part(BRIEFING, "rules")).append("\n").append(CheckSafetyRule.of(set, true));
         if (!context.lines().isEmpty()) {
             String guided = guidedLines(context) ? set.part(BRIEFING, "lines.guided") : "";
             rules.append('\n').append(set.part(BRIEFING, "lines", Map.of("guided", guided)));
@@ -31,6 +31,9 @@ final class BriefingInstructions {
         }
         if (!context.excluded().isEmpty()) {
             rules.append('\n').append(set.part(BRIEFING, "excluded"));
+        }
+        if (!context.lost().isEmpty()) {
+            rules.append('\n').append(set.part(BRIEFING, "lost"));
         }
         if (context.userGuide() != null || !context.userGuides().isEmpty()) {
             // 지침 글은 입력 끝에 있다(BriefingInput). 지침이 바꾸지 못하는 것만 지시 맨 끝에 붙인다.

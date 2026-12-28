@@ -13,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -37,7 +36,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +46,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -80,11 +77,6 @@ class WorkspaceControllerTest {
 
     @Autowired
     UserExecutionLimiter limiter;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private final List<String> createdAgents = new ArrayList<>();
 
 
     @Test
@@ -146,7 +138,6 @@ class WorkspaceControllerTest {
 
     @AfterEach
     void tearDown() {
-        createdAgents.forEach(code -> jdbc.update("DELETE FROM agent WHERE code = ?", code));
         SecurityContextHolder.clearContext();
     }
 
@@ -176,17 +167,15 @@ class WorkspaceControllerTest {
 
 
     @Test
-    @DisplayName("요청자가 주인인 에이전트만 보이고 그룹에 공개한 것만 shared 다")
-    void listsOwnAgentsWithSharedFlag() throws Exception {
-        String own = agent(AgentVisibility.PRIVATE, MEMBER.id());
-        String shared = agent(AgentVisibility.GROUP, MEMBER.id());
-        String others = agent(AgentVisibility.GROUP, 302L);
+    @DisplayName("요청자가 주인인 에이전트만 코드와 이름으로 보인다")
+    void listsOwnAgents() throws Exception {
+        String own = agent(MEMBER.id());
+        String others = agent(302L);
 
         mvc(root.toString())
             .perform(get("/api/v1/workspace"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.agents[?(@.code == '" + own + "')].shared", contains(false)))
-            .andExpect(jsonPath("$.agents[?(@.code == '" + shared + "')].shared", contains(true)))
+            .andExpect(jsonPath("$.agents[?(@.code == '" + own + "')].name", contains(own)))
             .andExpect(jsonPath("$.agents[?(@.code == '" + others + "')]", empty()));
     }
 
@@ -337,7 +326,7 @@ class WorkspaceControllerTest {
     }
 
 
-    private String agent(AgentVisibility visibility, Long ownerUserId) {
+    private String agent(Long ownerUserId) {
         String code = "ws-" + UUID.randomUUID().toString().substring(0, 8);
         agentRepository.save(Agent.of(
             code,
@@ -346,9 +335,7 @@ class WorkspaceControllerTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             ownerUserId));
-        createdAgents.add(code);
         return code;
     }
 }

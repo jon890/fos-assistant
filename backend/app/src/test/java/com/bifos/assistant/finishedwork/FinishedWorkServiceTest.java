@@ -15,7 +15,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.service.FinishedWorkService;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
@@ -40,7 +40,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,12 +99,6 @@ class FinishedWorkServiceTest {
         owner = fixture.user();
         agent = fixture.agent(owner, "쇼핑 도우미");
         room = fixture.room(owner, agent, FROM.minusSeconds(86400));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 
@@ -205,6 +198,28 @@ class FinishedWorkServiceTest {
             assertThat(item.detail().lines()).extracting(FinishedLine::title, FinishedLine::target)
                 .containsExactly(tuple("지출 기록 수정", "Gmail"));
         });
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일의 제목은 맡길 때 저장한 이름이고 실패해도 같다. 이름이 없으면 비어 있고, 결과 문장은 부른 이름과 대답 말을 뗀다")
+    void taskTitleIsStoredName() {
+        profiles.resetForEvaluation(owner.id(), List.of(), List.of(), Map.of(UserProfileField.NAME, "지수"));
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        fixture.answer(room, answer, "응, 지수야! 운동화 세 켤레를 찾았어.", t.plusSeconds(4));
+        AgentExecution named = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        fixture.title(named, "운동화 찾기");
+        AgentExecution failed = fixture.delegation(answer, agent, t.plusSeconds(2), t.plusSeconds(110), ExecutionStatus.SUCCEEDED);
+        fixture.failWith(failed, "HERMES_TIMEOUT");
+        fixture.title(failed, "두유 주문");
+        AgentExecution unnamed = fixture.delegation(answer, agent, t.plusSeconds(3), t.plusSeconds(120), ExecutionStatus.SUCCEEDED);
+
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::title, item -> item.detail().result())
+            .containsExactly(
+                tuple("task:" + unnamed.id(), null, "운동화 세 켤레를 찾았어."),
+                tuple("task:" + failed.id(), "두유 주문", null),
+                tuple("task:" + named.id(), "운동화 찾기", "운동화 세 켤레를 찾았어."));
     }
 
 

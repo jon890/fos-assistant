@@ -2,6 +2,11 @@ package com.bifos.assistant.chat.artifact.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultQuery;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
@@ -74,6 +79,12 @@ class ArtifactVaultListTest {
 
     @Autowired
     ConversationRepository conversations;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    AgentService agentService;
 
     @Autowired
     DataKeyService dataKeys;
@@ -185,6 +196,92 @@ class ArtifactVaultListTest {
         assertThat(item.get("conversationId").isNull()).isTrue();
         assertThat(item.get("conversationTitle").isNull()).isTrue();
         assertThat(ids(list(dad, "q=" + encode("제주")))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("파일이 있는 에이전트만 고를 수 있고 고르면 그 에이전트가 만든 파일만 종류와 낱말, 대화와 함께 걸러진다")
+    void filtersByAgentTogetherWithOtherConditions() throws Exception {
+        Agent career = agent("나 커리어", dad);
+        Agent finance = agent("가 가계부", dad);
+        agent("파일 없는 비서", dad);
+        Long resume = madeBy(career, keep(budget, "resume.md", text("이력서"), "이력서", null));
+        Long table = madeBy(career, keep(trip, "career.csv", text("회사,날짜"), "지원 표", null));
+        Long photo = madeBy(career, keep(budget, "face.png", png(), "증명 사진", null));
+        Long ledger = madeBy(finance, keep(budget, "ledger.csv", text("가,나"), "지출 표", null));
+        Long unknown = keep(budget, "old.txt", text("옛 파일"), null, null).item().id();
+
+        JsonNode all = list(dad, "");
+        assertThat(ids(all)).containsExactly(unknown, ledger, photo, table, resume);
+        assertThat(agentNames(all)).as("이름 순이고 파일이 없는 에이전트는 없다").containsExactly("가 가계부", "나 커리어");
+        String key = "agent=" + encode(all.get("agents").get(1).get("key").asString());
+
+        assertThat(ids(list(dad, key))).containsExactly(photo, table, resume);
+        assertThat(ids(list(dad, key + "&kind=TABLE"))).containsExactly(table);
+        assertThat(ids(list(dad, key + "&q=" + encode("이력")))).containsExactly(resume);
+        assertThat(ids(list(dad, key + "&conversation=" + trip.publicId()))).containsExactly(table);
+        JsonNode narrowed = list(dad, key + "&limit=2");
+        assertThat(agentNames(narrowed)).as("다른 조건이 고를 에이전트를 줄이지 않는다").containsExactly("가 가계부", "나 커리어");
+        assertThat(ids(list(dad, key + "&limit=2&before=" + narrowed.get("nextCursor").asLong()))).containsExactly(resume);
+        assertThat(ids(list(mom, key))).as("남의 파일은 보이지 않는다").isEmpty();
+        assertThat(list(mom, "").get("agents")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("에이전트를 지우면 파일은 남고 행까지 정리된 에이전트와 함께 이름 없는 지운 에이전트 하나로 고른다")
+    void groupsDeletedAgentsWithoutName() throws Exception {
+        Agent deleted = agent("지울 비서", dad);
+        Agent purged = agent("정리할 비서", dad);
+        Long first = madeBy(deleted, keep(budget, "a.txt", text("가"), null, null));
+        Long second = madeBy(purged, keep(budget, "b.txt", text("나"), null, null));
+        jdbc.update("update agent set deleted_at = ?, enabled = false where id = ?", Timestamp.from(NOW), deleted.id());
+        agents.deleteById(purged.id());
+
+        JsonNode all = list(dad, "");
+
+        assertThat(ids(all)).containsExactly(second, first);
+        assertThat(all.get("agents")).hasSize(1);
+        assertThat(all.get("agents").get(0).get("name").isNull()).isTrue();
+        assertThat(ids(list(dad, "agent=" + encode(all.get("agents").get(0).get("key").asString())))).containsExactly(second, first);
+    }
+
+
+    @Test
+    @DisplayName("볼 수 없게 된 에이전트는 고를 것에도 응답에도 이름이 없고 그 파일은 전체에서만 보인다")
+    void hidesUnreadableAgent() throws Exception {
+        Agent handed = agent("엄마의 비밀 비서", dad);
+        Long file = madeBy(handed, keep(budget, "a.txt", text("가"), null, null));
+        String key = "agent=" + encode(list(dad, "").get("agents").get(0).get("key").asString());
+        assertThat(ids(list(dad, key))).containsExactly(file);
+
+        jdbc.update("update agent set owner_user_id = ? where id = ?", mom.id(), handed.id());
+
+        JsonNode all = list(dad, "");
+        assertThat(ids(all)).containsExactly(file);
+        assertThat(all.get("agents")).isEmpty();
+        assertThat(all.toString()).doesNotContain("엄마의 비밀 비서");
+        assertThat(ids(list(dad, key))).as("전에 받은 값으로도 고르지 못한다").isEmpty();
+    }
+
+
+    private Agent agent(String name, AppUser owner) {
+        String code = "vault-list-" + UUID.randomUUID();
+        return agents.save(Agent.of(
+            code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
+    }
+
+
+    private Long madeBy(Agent agent, ArtifactKept kept) {
+        jdbc.update("update chat_artifact set agent_id = ? where id = ?", agent.id(), kept.item().id());
+        return kept.item().id();
+    }
+
+
+    private static List<String> agentNames(JsonNode page) {
+        List<String> names = new ArrayList<>();
+        page.get("agents").forEach(agent -> names.add(agent.get("name").asString()));
+        return names;
     }
 
 
@@ -301,7 +398,7 @@ class ArtifactVaultListTest {
     void reportsFullWhenLessThanOneFileLeft() {
         keep(budget, "a.txt", text("1234567890"), null, null);
         long used = rows.sumVaultBytes(dad.id());
-        ArtifactVaultQuery all = new ArtifactVaultQuery(null, null, null, null, 30);
+        ArtifactVaultQuery all = new ArtifactVaultQuery(null, null, null, null, null, 30);
 
         // 남은 용량이 상한과 같으면 아직 한 파일이 들어간다.
         assertThat(finder(used + 10, 10).page(dad.id(), all).full()).isFalse();
@@ -311,7 +408,7 @@ class ArtifactVaultListTest {
 
     private ArtifactVaultFinder finder(long quotaBytes, long maxFileBytes) {
         return new ArtifactVaultFinder(
-            rows, metas, conversations, new ArtifactVaultProperties(quotaBytes, maxFileBytes, 104_857_600L, 1_000, Duration.ofSeconds(60)), null);
+            rows, metas, conversations, new ArtifactVaultProperties(quotaBytes, maxFileBytes, 104_857_600L, 1_000, Duration.ofSeconds(60)), null, agentService);
     }
 
 
@@ -359,7 +456,7 @@ class ArtifactVaultListTest {
 
     private ArtifactKept keep(Conversation conversation, String path, byte[] bytes, String title, String description) {
         return vault.keep(
-            conversation.userId(), conversation.id(), VaultOrigin.PUT_WORKSPACE, path, bytes, title, description, null);
+            conversation.userId(), conversation.id(), null, VaultOrigin.PUT_WORKSPACE, path, bytes, title, description, null);
     }
 
 

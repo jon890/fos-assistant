@@ -60,12 +60,15 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 플러그인이 사람에게 화면을 넘긴 호출을 판정 줄에 적고, 알림과 대화의 카드를 내고, 같은 플러그인의 다음 호출이 끝나면 닫는다. 연결 넘기기는 같은
@@ -124,6 +127,7 @@ public class ConnectorHandoffs {
     private final LoginReopens reopens;
     private final CardBrowserKeys browserKeys;
     private final DelegatedSubtaskRepository subtasks;
+    private final PlatformTransactionManager transactionManager;
 
 
     /**
@@ -306,7 +310,7 @@ public class ConnectorHandoffs {
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
-                case DONE_UNCONFIRMED -> "DONE";
+                case DONE_UNCONFIRMED, AWAITING_READY -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
@@ -441,6 +445,96 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * 플러그인을 쓸 준비가 끝나기를 기다리던 카드 하나를 끝낸다({@link HandoffOutcome#AWAITING_READY}). 겹쳐 불러도 처음 바꾼 쪽만 참이다. 카드의 알림과 로그인 정리는
+     * 닫을 때 이미 했다.
+     *
+     * @param outcome 이어 가면 {@code DONE}. 이어 간 실행이 카드 뒤의 실행으로 묶이도록 닫은 시각도 지금으로 옮긴다. 그 밖은 닫은 시각을 그대로 둔다
+     */
+    @Transactional
+    public boolean endWaiting(ConnectorAction action, HandoffOutcome outcome) {
+        int changed = outcome == HandoffOutcome.DONE ? handoffs.resumeAwaiting(action.id(), clock.instant()) : handoffs.dropAwaiting(action.id(), outcome);
+        if (changed == 0) {
+            return false;
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 비서에게 안내하며 {@link HandoffOutcome#MOVED_ON} 으로 끝낸 기다림을 다시 건다. 사용자가 그 일을 이어 달라고 했다고 비서가 정했을 때 부른다. 닫은 시각은 그대로 두어 기다리는
+     * 한도가 늘지 않는다.
+     */
+    @Transactional
+    public void waitAgain(ConnectorAction action) {
+        if (handoffs.awaitAgain(action.id()) > 0) {
+            afterCommit(action);
+        }
+    }
+
+
+    /**
+     * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
+     * 사람이 방금 누른 카드가 아니면 {@link #giveBackAndNotify} 를 쓴다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBack(ConnectorAction action, HandoffOutcome outcome) {
+        if (handoffs.giveBack(action.id(), outcome) == 0) {
+            return false;
+        }
+        runAfterCommit(() -> {
+            logins.reopened(action.publicId());
+            simpleAuths.reopened(action.publicId());
+        });
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 서버가 스스로 닫은 카드를 다시 열고 알린다. 사람이 화면을 떠났을 수 있어, 카드를 띄울 때 이미 알렸어도 한 건을 더 낸다.
+     *
+     * <p>알림은 다시 연 것을 커밋한 뒤 따로 저장한다. 알림 저장이 실패해도 카드는 열린 채 남는다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBackAndNotify(ConnectorAction action, HandoffOutcome outcome) {
+        if (!giveBack(action, outcome)) {
+            return false;
+        }
+        runAfterCommit(() -> notifyReopened(action.publicId()));
+        return true;
+    }
+
+
+    /** 다시 연 카드를 새 트랜잭션에서 알린다. 저장하지 못하면 로그만 남긴다. */
+    private void notifyReopened(UUID card) {
+        var fresh = new TransactionTemplate(transactionManager);
+        // 커밋한 뒤의 콜백에서 끝난 트랜잭션에 참여하면 알림이 저장되지 않는다
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            // 받은 줄은 닫힌 때의 값이라 다시 읽는다. 줄을 잠가 알림을 저장하기 전에 다른 요청이 닫지 못하게 한다
+            fresh.executeWithoutResult(status -> actionRows.findByPublicIdForUpdate(card)
+                .ifPresent(row -> openings.renotify(row, notice(row))));
+        } catch (RuntimeException ex) {
+            log.warn("다시 연 넘기기를 알리지 못했다 actionId={} kind={}", card, ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 지금 저장된 줄로 본 열린 카드인가. 이어 가지 못해 다시 연 카드의 진행 기록을 끝내지 않고, 이미 닫힌 카드에 다시 누르라고 하지 않는 데 쓴다. */
+    boolean stillOpen(ConnectorAction action) {
+        return handoffs.findByPublicId(action.publicId())
+            .filter(card -> card.handoff() != null && card.handoff().closedAt() == null).isPresent();
+    }
+
+
     /** 사이트가 비서의 인증 요청을 받지 않았다. 비서가 같은 실행에서 고쳐 새 카드로 다시 청하므로 이 카드는 닫는다. */
     @EventListener
     @Transactional
@@ -492,7 +586,7 @@ public class ConnectorHandoffs {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
-            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
+            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.AWAITING_READY || outcome == HandoffOutcome.RELOGGED) {
                 ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(browserKeys.of(action), action.publicId()))
                     .ifPresent(site -> {
                         // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
@@ -502,12 +596,19 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!stillOpen(action)) {
+                    logins.end(action.publicId(), HandoffOutcome.finished(outcome));
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)
-            runAfterCommit(() -> scheduler.schedule(() -> simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE),
-                scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!stillOpen(action)) {
+                    simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE);
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.paymentRootId() == null
             && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {
@@ -522,20 +623,6 @@ public class ConnectorHandoffs {
                 scheduler.getClock().instant().plus(TAB_RELEASE_DELAY)));
         }
         return true;
-    }
-
-
-    /**
-     * 연결만 부탁한 사이트 연결 카드를 닫는다. 그 줄을 잠그고 인자의 {@code then} 을 다시 읽어, 그사이 이어 할 일이 생겼으면(같은 카드를 다시 부탁) 닫지
-     * 않고 거짓이다. 연결을 다시 부탁하는 쪽도 같은 줄을 잠그고 {@code then} 을 고치므로 둘이 겹치지 않는다(rule-68).
-     */
-    @Transactional
-    public boolean closeConnectOnly(ConnectorAction action) {
-        ConnectorAction locked = actionRows.findByPublicIdForUpdate(action.publicId()).orElse(null);
-        if (locked == null || ServiceConnectArgs.of(locked).filter(args -> !args.then()).isEmpty()) {
-            return false;
-        }
-        return close(locked, false, HandoffOutcome.DONE);
     }
 
 

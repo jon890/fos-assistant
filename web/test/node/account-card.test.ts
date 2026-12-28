@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import {
-  act,
   announce,
   answerRequests,
   loadMounted,
@@ -54,6 +53,13 @@ const ENTER = {
   holder: null,
   nickname: null,
   last4: null,
+};
+/** 말만 한 번호를 저장할지 묻는 카드다. 아직 계좌가 아니라 새 번호의 뒤 네 자리만 있다 */
+const ASK = {
+  kind: "ASK_SAVE",
+  accountId: null,
+  last4: null,
+  newLast4: "4821",
 };
 const refused = (code: string, status = 409) =>
   Response.json({ code, message: `서버의 글 ${code}` }, { status });
@@ -166,26 +172,18 @@ async function submit(screen: Screen, times = 1) {
       return fields(screen).find((input) => input.name === name)?.value ?? null;
     }
   } as unknown as typeof FormData;
-  const form = screen.tags("form")[0]!.root as unknown as Record<
-    string,
-    { onSubmit(event: object): void }
-  >;
-  const key = Object.keys(form).find((name) =>
-    name.startsWith("__reactProps$"),
-  )!;
-  await act(() => {
-    for (let press = 0; press < times; press += 1)
-      form[key]!.onSubmit({ preventDefault() {}, currentTarget: null });
-  });
+  await screen.submit(times);
   globalThis.FormData = original;
-  await settle();
 }
 
 test("끝난 카드는 종류와 상태마다 단추 없이 결과와 다음에 할 일을 보인다", async (t) => {
-  const kinds = ["ENTER_NUMBER", "CHANGE_NUMBER", "DELETE", "SHOW"];
+  const kinds = ["ENTER_NUMBER", "ASK_SAVE", "CHANGE_NUMBER", "DELETE", "SHOW"];
   const states: [string, string, RegExp][] = [
     ["ENTER_NUMBER", "DONE", /「생활비」 계좌\(뒤 네 자리 4821\)를 저장했어요/],
     ["ENTER_NUMBER", "ALREADY_SAVED", /이미 저장한 번호예요/],
+    ["ASK_SAVE", "DONE", /「생활비」 계좌\(뒤 네 자리 4821\)를 저장했어요/],
+    ["ASK_SAVE", "ALREADY_SAVED", /이미 저장한 번호예요/],
+    ["ASK_SAVE", "CLOSED", /저장하지 않았어요/],
     ["CHANGE_NUMBER", "DONE", /번호를 바꿨어요\. 이제 가짜은행 「생활비」/],
     ["DELETE", "DONE", /지웠어요/],
     ["ENTER_NUMBER", "CLOSED", /저장하지 않았어요/],
@@ -224,6 +222,7 @@ test("답을 기다리는 카드는 종류마다 할 수 있는 일을 보이고
   const cases: [View, string[], string][] = [
     [ENTER, ["저장", "취소"], "1"],
     [{ kind: "ENTER_NUMBER" }, ["저장", "취소"], "1"],
+    [ASK, ["번호 보기", "저장", "고치기", "저장하지 않기"], "1"],
     [
       { kind: "CHANGE_NUMBER", newLast4: "9930" },
       ["번호 보기", "번호 바꾸기", "취소"],
@@ -293,6 +292,90 @@ test("번호 넣기는 두 번 눌러도 한 번만 보내고, 거절되면 적�
   assert.equal(sent(`${ONE}/confirm`).length, 2);
   assert.match(screen.one("account-card").text, /저장했어요/);
   assert.equal(number.value, "");
+});
+
+test("저장할지 묻는 카드는 이름표를 글로 보이고, 그대로 저장하면 본문 없이, 저장하지 않으면 닫기로 한 번만 보낸다", async (t) => {
+  for (const [button, path, state, text] of [
+    ["저장", "confirm", "DONE", /저장했어요/],
+    ["저장하지 않기", "close", "CLOSED", /저장하지 않았어요/],
+  ] as const) {
+    const result = card(
+      state === "DONE" ? { kind: "ASK_SAVE", state } : { ...ASK, state },
+    );
+    const { screen, stage, sent } = await open(t, [card(ASK)], (asked) =>
+      asked.path === `${ONE}/${path}` ? result : undefined,
+    );
+    const shown = screen.one("account-card").text;
+    for (const label of [
+      "가짜은행",
+      "생활비",
+      "김합성",
+      "뒤 네 자리 4821",
+      "내 계좌",
+    ])
+      assert.ok(shown.includes(label), label);
+    assert.equal(fields(screen).length, 0);
+    stage.cards = [result];
+    await screen.click(button);
+    assert.deepEqual(sent(`${ONE}/${path}`), [
+      { method: "POST", path: `${ONE}/${path}`, body: null },
+    ]);
+    assert.match(screen.one("account-card").text, text);
+  }
+});
+
+test("저장할지 묻는 카드의 번호 보기는 카드에서 번호를 받고, 「고치기」 를 누르면 번호 칸 없이 이름표만 고쳐 저장한다", async (t) => {
+  const { screen, sent } = await open(t, [card(ASK)], ({ path }) =>
+    path === `${ONE}/number`
+      ? { number: NUMBER }
+      : path === `${ONE}/confirm`
+        ? card({ kind: "ASK_SAVE", state: "DONE", nickname: "여행" })
+        : undefined,
+  );
+  await screen.click("번호 보기");
+  assert.match(screen.text, new RegExp(NUMBER));
+
+  await screen.click("고치기");
+  assert.deepEqual(
+    fields(screen).map(({ name }) => name),
+    ["owner", "bank", "nickname", "holder"],
+  );
+  assert.equal(field(screen, "nickname").value, "생활비");
+  field(screen, "nickname").value = "여행";
+  field(screen, "owner").value = "FAMILY";
+  field(screen, "holder").value = "";
+  await submit(screen, 2);
+  assert.deepEqual(
+    sent(`${ONE}/confirm`).map(({ body }) => body),
+    [{ owner: "FAMILY", holder: "", bank: "가짜은행", nickname: "여행" }],
+  );
+});
+
+test("저장할지 묻는 카드는 별명이 겹쳐 거절됐을 때만 칸을 열고, 적은 별명을 둔 채 고쳐 다시 저장하게 한다", async (t) => {
+  let code = "SAVED_ACCOUNT_LIMIT";
+  const { screen, sent } = await open(t, [card(ASK)], ({ path }) =>
+    path === `${ONE}/confirm` ? refused(code) : undefined,
+  );
+  await screen.click("저장");
+  assert.equal(screen.role("alert")[0]!.text, "서버의 글 SAVED_ACCOUNT_LIMIT");
+  assert.equal(fields(screen).length, 0);
+
+  code = "SAVED_ACCOUNT_NICKNAME_TAKEN";
+  await screen.click("저장");
+  assert.equal(screen.role("alert")[0]!.text, `서버의 글 ${code}`);
+  const nickname = field(screen, "nickname");
+  nickname.value = "월세";
+  await submit(screen);
+  assert.equal(field(screen, "nickname"), nickname);
+  assert.equal(nickname.value, "월세");
+  assert.deepEqual(sent(`${ONE}/confirm`)[2]!.body, {
+    owner: "SELF",
+    holder: "김합성",
+    bank: "가짜은행",
+    nickname: "월세",
+  });
+  await screen.click("저장하지 않기");
+  assert.equal(sent(`${ONE}/close`).length, 1);
 });
 
 test("이미 저장한 계좌에 번호만 받는 카드는 이름표 칸 없이 번호만 보낸다", async (t) => {

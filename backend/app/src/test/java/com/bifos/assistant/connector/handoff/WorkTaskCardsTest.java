@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.concurrent.Callable;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -78,7 +79,6 @@ import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -156,18 +156,11 @@ class WorkTaskCardsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("work-cards@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
         answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        cleanup();
     }
 
 
@@ -205,7 +198,7 @@ class WorkTaskCardsTest {
         answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
         var browser = UserBrowser.create(owner.id(), UUID.randomUUID().toString(), NOW);
         browser.beginStart(NOW);
-        browser.markRunning("test-browser", NOW);
+        browser.markRunning(new BrowserRef("test-browser"), NOW);
         browsers.saveAndFlush(browser);
     }
 
@@ -224,7 +217,7 @@ class WorkTaskCardsTest {
         UUID id = action(run, null, "LOGIN", null, null);
         jdbc.update("UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ?, handoff_tab = 'OLD', args_json = ?"
             + " WHERE origin_execution_id = ?", ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org", true).json(), run.id());
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), new ServiceConnectArgs("example.org").json(), run.id());
         return id;
     }
 
@@ -709,25 +702,22 @@ class WorkTaskCardsTest {
     }
 
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("앞 작업 둘이 모두 만료됐으면 어느 쪽을 먼저 열든 둘을 기다리던 뒤 작업은 둘 다 연 뒤에 돌아온다")
-    void reopensBothExpiredPredecessors() {
-        for (boolean firstFirst : List.of(true, false)) {
-            cleanup();
-            setUp();
-            var rows = work(3, List.of(List.of(), List.of(), List.of(0, 1)));
-            var one = loginCard(rows.get(0));
-            var two = loginCard(rows.get(1));
-            expireLogins();
-            assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "LOGIN_EXPIRED", "SKIPPED");
+    void reopensBothExpiredPredecessors(boolean firstFirst) {
+        var rows = work(3, List.of(List.of(), List.of(), List.of(0, 1)));
+        var one = loginCard(rows.get(0));
+        var two = loginCard(rows.get(1));
+        expireLogins();
+        assertThat(statuses(rows.getFirst())).containsExactly("LOGIN_EXPIRED", "LOGIN_EXPIRED", "SKIPPED");
 
-            reopenRows(firstFirst ? one : two);
-            assertThat(statuses(rows.getFirst())).as("다른 만료된 작업이 남아 뒤 작업은 아직 못 한다")
-                .containsExactly(firstFirst ? "WAITING" : "LOGIN_EXPIRED", firstFirst ? "LOGIN_EXPIRED" : "WAITING", "SKIPPED");
+        reopenRows(firstFirst ? one : two);
+        assertThat(statuses(rows.getFirst())).as("다른 만료된 작업이 남아 뒤 작업은 아직 못 한다")
+            .containsExactly(firstFirst ? "WAITING" : "LOGIN_EXPIRED", firstFirst ? "LOGIN_EXPIRED" : "WAITING", "SKIPPED");
 
-            reopenRows(firstFirst ? two : one);
-            assertThat(statuses(rows.getFirst())).containsExactly("WAITING", "WAITING", "WAITING");
-        }
+        reopenRows(firstFirst ? two : one);
+        assertThat(statuses(rows.getFirst())).containsExactly("WAITING", "WAITING", "WAITING");
     }
 
 
@@ -784,7 +774,7 @@ class WorkTaskCardsTest {
 
         reopenRows(card);
 
-        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소로 다시");
     }
 
 
@@ -799,19 +789,19 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var row = work(1, List.of(List.of())).getFirst();
         loginCard(row);
-        UUID shared = connect(assistantRun(), "SHARED", false);
+        UUID shared = connect(assistantRun(), "SHARED");
         assertThat(subtasks.findById(row.id()).orElseThrow().loginWaitHandoffId()).as("하위 작업은 비서의 연결 카드를 기다린다").isEqualTo(shared);
         expireLogins();
         reopenRows(shared);
-        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소, then=true");
+        assertThat(waits.resumeInput(row.id(), NOW)).contains("service_connect 를 url=example.org 의 로그인 주소로 다시");
 
         UUID last;
         if (assistantFirst) {
-            connect(assistantRun(), "ASSISTANT", false);
+            connect(assistantRun(), "ASSISTANT");
             last = connectAndPause(row);
         } else {
             last = connectAndPause(row);
-            assertThat(serviceConnect(assistantRun(), "ASSISTANT", false)).as("비서는 하위 작업의 카드를 다시 쓴다")
+            assertThat(serviceConnect(assistantRun(), "ASSISTANT")).as("비서는 하위 작업의 카드를 다시 쓴다")
                 .containsEntry("reused", true).containsEntry("handoff_id", last.toString());
         }
 
@@ -835,9 +825,9 @@ class WorkTaskCardsTest {
         var row = work(1, List.of(List.of())).getFirst();
         var run = execution(answer, row, clock.instant(), null, ExecutionStatus.RUNNING);
         running(row, run);
-        UUID card = connect(run, "SUBTASK", true);
+        UUID card = connect(run, "SUBTASK");
 
-        var body = serviceConnect(assistantRun(), "ASSISTANT", false);
+        var body = serviceConnect(assistantRun(), "ASSISTANT");
 
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).containsEntry("reused", true)
             .containsEntry("handoff_id", card.toString()).as("새 탭을 열지 않는다").doesNotContainKey("tab_id");
@@ -845,9 +835,9 @@ class WorkTaskCardsTest {
     }
 
 
-    private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
+    private Map<String, Object> serviceConnect(AgentExecution run, String tab) {
         return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false, (opened, site) -> Optional.empty());
+            .connect(user(), run.id(), "https://example.org/login", false, (opened, site) -> Optional.empty());
     }
 
 
@@ -862,14 +852,14 @@ class WorkTaskCardsTest {
         running(row, run);
         // 새 실행을 줄에 연결하면 앞 카드의 기다림을 지운다(attachExecution)
         jdbc.update("UPDATE delegated_subtask SET login_wait_handoff_id = NULL, login_wait_execution_id = NULL WHERE id = ?", row.id());
-        UUID card = connect(run, "SUBTASK", true);
+        UUID card = connect(run, "SUBTASK");
         jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", row.id());
         return card;
     }
 
 
-    private UUID connect(AgentExecution run, String tab, boolean then) {
-        var body = serviceConnect(run, tab, then);
+    private UUID connect(AgentExecution run, String tab) {
+        var body = serviceConnect(run, tab);
         assertThat(body).containsEntry("status", ServiceConnectRequests.LOGIN_REQUESTED).doesNotContainKey("reused");
         return UUID.fromString(body.get("handoff_id").toString());
     }
@@ -981,7 +971,7 @@ class WorkTaskCardsTest {
         var row = work(1, List.of(List.of())).getFirst();
         var older = loginCard(row);
         var elsewhere = loginCard(work(1, List.of(List.of())).getFirst());
-        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net", true).json(),
+        jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("example.net").json(),
             loginCards.findByPublicId(elsewhere).orElseThrow().id());
         expireLogins();
         assertThat(reopenOf(older)).isEqualTo(LoginReopen.AVAILABLE);
@@ -1047,7 +1037,7 @@ class WorkTaskCardsTest {
 
     /** 플러그인이나 구매 준비가 낸 카드처럼 인자에서 사이트를 뺀다. */
     private UUID withoutSite(UUID card) {
-        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("", true).json(),
+        assertThat(jdbc.update("UPDATE connector_action SET args_json = ? WHERE id = ?", new ServiceConnectArgs("").json(),
             loginCards.findByPublicId(card).orElseThrow().id())).isOne();
         return card;
     }
@@ -1661,18 +1651,5 @@ class WorkTaskCardsTest {
 
     private CurrentUser user() {
         return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = 'work-cards@example.com')");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'work-cards@example.com')");
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'work-cards%@example.com'");
     }
 }

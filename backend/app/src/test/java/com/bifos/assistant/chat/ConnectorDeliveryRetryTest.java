@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -195,7 +194,6 @@ class ConnectorDeliveryRetryTest {
     void setUp() {
         awaitAllIdle();
         stub().reset();
-        jdbc.update("DELETE FROM connector_action");
         bindings.deleteAll();
         connections.deleteAll();
         deliveries.deleteAll();
@@ -238,10 +236,6 @@ class ConnectorDeliveryRetryTest {
     @AfterEach
     void tearDown() {
         awaitAllIdle();
-        jdbc.update("DELETE FROM connector_action");
-        // 바인딩 줄이 에이전트를 가리켜 남겨 두면 같은 컨텍스트의 다른 검사가 에이전트를 지우지 못한다.
-        bindings.deleteAll();
-        connections.deleteAll();
     }
 
 
@@ -427,7 +421,6 @@ class ConnectorDeliveryRetryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

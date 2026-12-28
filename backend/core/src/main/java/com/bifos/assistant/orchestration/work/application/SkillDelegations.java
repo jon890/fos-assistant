@@ -1,7 +1,13 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.AcceptedQuota;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
-import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
+import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
@@ -86,6 +92,10 @@ public class SkillDelegations {
     private final DelegatedSubtaskRepository subtasks;
     private final LiveProperties<DelegationProperties> properties;
     private final DelegatedModelTiers delegatedTiers;
+    private final ModelTierService modelTiers;
+    private final SharedQuotaGate quotaGate;
+    private final RoomConversations rooms;
+    private final ConversationAccess conversations;
 
 
     /**
@@ -140,17 +150,19 @@ public class SkillDelegations {
         }
         requireSkill(agent, command);
         // 자리가 없어도 거절하지 않고 하위 작업 하나인 일로 줄을 선다(docs/features/agent/multi-task-card/design.md 의 「맡기는 도구」)
-        SkillDelegationQuestion question = questions.ask(user, conversationId, text, source);
+        // 줄을 서는 동안 대화의 계정을 바꾸거나 한도를 다 써도 받을 때 정한 계정으로 끝낸다(usage-daily-quota 설계 "스킬 맡기기"). 거절하면 질문도 남기지 않는다
+        Long target = conversationId != null ? conversationId : rooms.findOrCreate(user).id();
+        AcceptedQuota accepted = quotaGate.accept(user, List.of(agent), delegatedTiers.accept(user, target, agent));
+        SkillDelegationQuestion question = questions.ask(user, target, text, source);
         Long workId;
         try {
-            // 줄을 서는 동안 대화의 계정을 바꿔도 받을 때 정한 계정으로 끝낸다(usage-daily-quota 설계 "스킬 맡기기")
-            AcceptedAccount accepted = delegatedTiers.accept(user, question.conversation().id(), agent);
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
-                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted);
+                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted.account());
         } catch (RuntimeException ex) {
             questions.withdraw(question);
             throw ex;
         }
+        quotaGate.accepted(user, accepted);
         return new SkillDelegationStarted(question.conversation(), startedExecution(workId));
     }
 
@@ -184,7 +196,7 @@ public class SkillDelegations {
      * @param evaluation 품질 평가가 만든 예약 작업이다
      * @return 끝난 실행의 상태와 답
      * @throws ApiException 에이전트가 없으면 {@code AGENT_NOT_FOUND}, 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}. 발화가
-     * 실패로 닫힌다
+     * 실패로 닫힌다. 하루 한도를 다 썼으면 아무것도 남기지 않고 {@code SHARED_QUOTA_EXHAUSTED} 다
      */
     public SkillDelegationRun runScheduled(CurrentUser user, Long conversationId, String notice, String text, ModelTier tier, boolean evaluation) {
         DelegatedSkillCommand command = DelegatedSkillCommand.parse(text)
@@ -220,6 +232,8 @@ public class SkillDelegations {
     private SkillDelegationRun runScheduledFor(
         CurrentUser user, Long conversationId, String notice, Agent agent, String text, String instruction, String hermesInput, ModelTier tier,
         boolean evaluation) {
+        SharedQuotaDecision quota = quotaGate.before(user, agent, evaluation ? StartKind.EVALUATION : StartKind.UNATTENDED,
+            () -> modelTiers.resolveAutomatic(user, conversations.requireOwn(user, conversationId), agent, tier));
         if (!runs.tryAcquire(properties.current().maxActive())) {
             throw new ApiException(ErrorCode.USER_BUSY, "too many delegations are running");
         }
@@ -232,7 +246,7 @@ public class SkillDelegations {
         }
         Handoff handoff = new Handoff();
         // 이 실행도 사용자에게 물으면 하위 작업이 되어 열린 연결 카드를 기다린다. 필요 없는 카드를 스스로 닫게 한다
-        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction);
+        RunInput input = RunInput.withNote(hermesInput, AgentDelegationService.CONNECTION_NOTE).askedAs(instruction).judged(quota);
         runner.runUnparented(user, question.conversation(), agent, input, newKey(agent), tier, true, evaluation, linkQuestion(question, true), handoff);
         if (!handoff.rowCreated()) {
             throw failureOf(handoff);

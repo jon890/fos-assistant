@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -104,13 +103,6 @@ class ModelTraceEndpointTest {
 
     @BeforeEach
     void setUp() {
-        for (String profile : List.of(PROFILE, OTHER_PROFILE)) {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", profile);
-            McpCallSigner.clearRuns(jdbc, List.of(profile));
-            jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", profile);
-            jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", profile);
-        }
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "model-trace-owner@example.com");
         owner = users.save(AppUser.of("model-trace-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),
@@ -119,7 +111,6 @@ class ModelTraceEndpointTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
         otherToken = tokens.issue(OTHER_PROFILE, "main").rawToken();

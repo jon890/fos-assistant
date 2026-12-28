@@ -280,6 +280,19 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 대화에서 내역에 주문이 없는 것을 확인했지만 주문서를 다시 열지 못해 닫힌 결제다. 결제되지 않은 것을 알므로 결과를 모른다고 하지 않는다. */
+    List<PaymentFlow> absentPayments(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> neverReopened(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList())).map(PaymentRoot::flow).toList();
+    }
+
+
+    /** 사람이 응답한 뒤 서버나 비서가 결제 결과를 확인하는 같은 구매의 주문서다. 새 주문서를 거절하는 {@link #unknownPayments} 와 달리 화면을 판단하거나 정리하는 때도 든다. 알리기만 한다. */
+    List<PaymentFlow> checkingPayments(AgentExecution origin) {
+        return purchaseSheets(origin).map(PaymentRoot::flow).filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase())).toList();
+    }
+
+
     /** 같은 구매의 주문서 묶음이다. */
     private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -413,6 +426,13 @@ public class PaymentFlows implements PaymentFlowHooks {
         return subtasks.findById(origin.subtaskId()).flatMap(task -> task.purchaseScope() != null
             ? continuations.sheetReasons(task.id(), task.queuedAt(), null)
             : continuations.sheetReasons(task.id(), task.queuedAt(), origin.startedAt()).map(reason -> reason + REMAINING_PAYMENTS));
+    }
+
+
+    /** 이 하위 작업에서 할 일의 "지금 하기" 로 이어 간 결제의 주문 내역을 아직 확인하는 중인가. 확인하기 전에는 새 카드를 열지 않는다. */
+    boolean checkingResumed(AgentExecution origin) {
+        return origin.subtaskId() != null && roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .anyMatch(flow -> flow.resumed() && flow.phase() == PaymentPhase.LOOKUP && origin.subtaskId().equals(flow.scope().subtaskId()));
     }
 
 
@@ -1215,6 +1235,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
+        if (!retry && !awaitingChoice(locked, now)) {
+            // 고르지 않고 시간이 지난 앞 카드가 남아 있으면 새 카드를 열지 못한다
+            choices.releaseFreshSelection(flow.scope().subtaskId(), first.id());
+        }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
@@ -1246,6 +1270,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
         return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
+    }
+
+
+    /** 새로 받은 선택 카드를 사람이 보고 있는가. {@link #awaitingChoice} 와 달리 비서가 이어 할 차례면 거짓이다. */
+    boolean choosing(PaymentRoot locked, Instant now) {
+        var flow = locked.flow();
+        return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionWithPerson(flow.scope().subtaskId(), locked.first().id(), now);
     }
 
 
@@ -1429,7 +1460,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    private void postNotice(ConnectorAction first, String text) {
+    void postNotice(ConnectorAction first, String text) {
         if (first.conversationId() != null) {
             notices.post(first.conversationId(), text);
         }
@@ -1910,8 +1941,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var flow = locked.flow();
         Long amount = line == null ? null : line.amountKrw();
         return switch (flow.kind()) {
-            case ORDER_SHEET -> new PaymentSettlement(line != null && line.orderedAt() != null && line.orderedAt().isBefore(flow.orderSince().truncatedTo(ChronoUnit.MINUTES))
-                ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount);
+            case ORDER_SHEET -> PaymentSettlement.ofSheet(line, flow.orderSince(), serviceTime.zone());
             case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
                 : PaymentSettlement.Payer.UNKNOWN, true, amount, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));
@@ -2051,14 +2081,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 사람이 방금 누른 단추의
-     * 결과라 보고 글이 안내한다.
+     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 비서가 내역을
+     * 보고한 결과면 보고 글이 안내하고, 보고 없이 돌리면 부르는 {@link PaymentTodos} 가 알린다.
      */
     void redefer(PaymentRoot locked, Instant now) {
         PaymentFlow flow = locked.flow();
         if (flow.followUpId() == null || !followUps.isOpen(flow.followUpId())) {
             close(locked, false, now);
             return;
+        }
+        if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING) {
+            choices.releaseFreshSelection(flow.scope().subtaskId(), locked.first().id());
         }
         seal(locked.first(), flow.deferred(flow.followUpId()), now);
         log.info("다시 시작한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={}", locked.first().userId(), locked.first().id());
@@ -2257,6 +2290,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.phase() != PaymentPhase.HANDED) {
             // 다시 알림 시계는 사람이 화면을 받은 HANDED 에서만 돈다(스펙 REQ7)
             first.stopPaymentClock();
+        }
+        if (flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+            // 이 화면 때문에 미룬 앞 결제의 확인을 이어 간다. 내역 읽기로 넘어간 결제는 그 이어 가기가 앞 결제부터 시킨다
+            Long conversationId = first.conversationId();
+            afterCommit(() -> continuations.resumeHeldLater(conversationId));
         }
     }
 
