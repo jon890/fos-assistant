@@ -651,6 +651,45 @@ class ConnectorRelayTest {
 
 
     @Test
+    @DisplayName("닫힌 도구가 열렸다 다시 닫혀 저장된 글이 처음과 같아져도 그 전에 열린 목록을 받은 늦은 요청이 도구를 열지 않는다")
+    void lateOpenListAfterReopenAndCloseStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(LOST.getFirst());
+        relayLists(LOST);
+        nextListing(OPEN, () -> {
+            relayLists(OPEN);
+            relayLists(LOST);
+        });
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("열렸다 닫힘 뒤 늦은 중계");
+    }
+
+
+    @Test
+    @DisplayName("다른 요청이 저장된 것과 같은 닫힌 목록을 받은 뒤에도 그 전에 열린 목록을 받은 늦은 확인이 도구를 열지 않는다")
+    void lateOpenListAfterAnUnchangedClosedListStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(LOST.getFirst());
+        relayLists(LOST);
+        nextListing(OPEN, () -> relayLists(LOST));
+        check();
+        closed("같은 닫힌 목록 뒤 늦은 확인");
+    }
+
+
+    @Test
+    @DisplayName("겹친 두 요청이 같은 목록을 받으면 선언하지 않은 도구까지 그대로 남는다")
+    void overlappingEqualListsKeepUndeclaredTools() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        List<String> both = List.of(tool("search", true) + "," + tool("added", true));
+        nextListing(both, () -> relayLists(both));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        assertThat(json.readTree(now()).path("tools").path("tools").findValuesAsString("name")).containsExactly("search", "added");
+    }
+
+
+    @Test
     @DisplayName("목록이 없던 연결은 실제 확인이 처음 목록을 쓴다")
     void firstCheckStoresTheList() throws Exception {
         catalog(2, READ_SEARCH);

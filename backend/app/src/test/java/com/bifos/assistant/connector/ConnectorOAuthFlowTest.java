@@ -23,6 +23,7 @@ import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -645,7 +646,7 @@ class ConnectorOAuthFlowTest {
 
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow();
         assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
-        assertThat(connection.relayTools()).isEqualTo("{\"v\":1}");
+        assertThat(RelayTools.sameContent(connection.relayTools(), "{\"v\":1}")).isTrue();
         assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, REFRESH_TOKEN);
     }
 
