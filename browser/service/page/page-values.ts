@@ -103,12 +103,12 @@ export const pageValues = ({
         continue;
       }
       if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
-      // 사진 검사와 같은 판정이다. 이름을 모르는 칸이라도 둘레 글이 비밀 칸이라고 하면 짧은 번호를 주지 않는다
+      // 사진 검사와 같은 판정이다. 제목이나 둘레 글이 비밀 칸이라고 하면 이름표와 상관없이 짧은 번호를 주지 않는다
       const secretValue =
         protectedValue(el, row) ||
         (textField(el) &&
           (parts.headings(el).some(parts.secretName) ||
-            (/^\d{1,8}$/.test(el.value) && parts.secretNear(el))));
+            parts.secretDigits(el)));
       if (!hardBlocked) loginFields.push(fieldContext(el, row));
       if (secretValue || (hardBlocked && textField(el))) {
         row.value_withheld = true;

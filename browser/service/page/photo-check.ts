@@ -53,7 +53,7 @@ export const photoSafe = (screenParts, codes = []) => {
       parts.headings(el).some(parts.secretName) ||
       RESIDENT.test(name) ||
       numbered(value) ||
-      (/^\d{1,8}$/.test(value) && parts.secretNear(el))
+      parts.secretDigits(el)
     );
   };
   // 등본처럼 칸이 아니라 글로 적힌 주민등록번호가 있는 자리다

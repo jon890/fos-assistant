@@ -4172,6 +4172,9 @@ test(
         "<h2>결제 비밀번호 입력</h2><p>여섯 자리를 넣어 주세요.</p><div><input></div>",
         "<p>문자로 받은 인증번호</p><input>",
         '<h2>인증번호 입력</h2><input placeholder="6자리" maxlength="6">',
+        '<h2>인증번호 입력</h2><input placeholder="숫자 6자리">',
+        '<h2>인증번호 입력</h2><input aria-label="숫자 입력">',
+        '<h2>결제 비밀번호 입력</h2><input placeholder="숫자 6자리">',
         "<form><div><span>카드 번호</span><div><input name=card1><input name=card2><input name=card3><input name=card4></div></div></form>",
         `<div><span>인증번호</span><div>${"123456".replace(/./g, '<input maxlength="1" aria-label="$&번째 자리">')}</div></div>`,
       ]) {
@@ -4208,6 +4211,8 @@ test(
         "<div><input><button>인증번호 받기</button></div>",
         "<div><span>아이디</span><input><span>비밀번호</span><input type=password></div>",
         '<input aria-label="암호화폐 이름">',
+        '<h2>인증번호 입력</h2><input placeholder="휴대폰 번호 숫자만 입력">',
+        '<h2>수량</h2><input aria-label="숫자 입력">',
       ]) {
         await page.setContent(field);
         const [row] = ((await driver.read()) as ScreenNow).elements;

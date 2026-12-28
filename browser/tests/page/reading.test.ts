@@ -399,6 +399,13 @@ test(
         ["<table><tr><th>인증번호</th><td><input></td></tr></table>", "482913"],
         ["<div><span>결제 비밀 번호</span><div><input></div></div>", "482913"],
         ['<input aria-label="송금 암호">', "probe-word"],
+        ['<h2>인증번호 입력</h2><input placeholder="숫자 6자리">', "482913"],
+        ['<h2>인증번호 입력</h2><input aria-label="숫자 입력">', "482913"],
+        [
+          '<h2>결제 비밀번호 입력</h2><input placeholder="숫자 6자리">',
+          "482913",
+        ],
+        ['<h2>인증번호 입력</h2><input aria-label="받은 값">', "482913"],
       ];
       for (const [html, secret] of secrets) {
         await page.setContent(html);

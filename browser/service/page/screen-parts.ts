@@ -540,8 +540,17 @@ export const screenParts = () => {
   };
   /** 칸 바로 앞의 제목이 비밀 칸의 이름인가. */
   const secretTitled = (el) => secretName(titleBefore(el));
+  /** 짧은 번호가 든 비밀 칸인가. 칸의 이름표와 상관없이 바로 앞 제목과 둘레 글을 본다. 화면 사진과 칸의 값 읽기가 함께 쓴다. */
+  const secretDigits = (el) =>
+    /^\d{1,8}$/.test(el.value) && (secretTitled(el) || secretNear(el));
+  // "숫자 6자리" 처럼 넣는 모양만 말하고 무엇인지는 말하지 않는 이름이다. 다른 낱말이 하나라도 있으면 무엇인지 말하는 이름이다
+  const SHAPE_ONLY =
+    /^(?:숫자|번호|코드|글자|자리|번째|번|칸|한|두|세|네|다섯|여섯|일곱|여덟|를|을|로|만|의|입력|넣어|해|하세요|하십시오|주세요|digits?|numbers?|code|only|enter|input|please|the|[^\p{L}])+$/iu;
+  /** 이름이 무엇을 넣는 칸인지 말하는가. */
+  const telling = (name) => !!name?.trim() && !SHAPE_ONLY.test(name);
   /**
-   * 칸에 이름표가 없어도 제목이나 둘레 글로 보아 비밀 칸인가. 비서가 글자를 넣지 못하고 값도 주지 않는다. 이름표가 있는 칸은 그 이름을 믿는다.
+   * 칸에 이름표가 없어도 제목이나 둘레 글로 보아 비밀 칸인가. 비서가 글자를 넣지 못하고 값도 주지 않는다. 무엇인지 말하는 이름표가 있는 칸은 그
+   * 이름을 믿고, 무엇인지 말하지 않는 이름표는 없는 것과 같게 본다.
    * 한 글자씩 나눈 칸과, 안내 글(placeholder)만 있고 여덟 글자 안으로 넣는 칸은 이름이 비밀 칸을 말하지 않을 때가 많아 함께 본다.
    * 이 판정으로 양식이나 화면을 잠그지 않는다.
    */
@@ -553,9 +562,11 @@ export const screenParts = () => {
       associated(el),
     ];
     const hint = [el.getAttribute("placeholder"), el.getAttribute("title")];
-    const written = (names) => names.some((name) => name?.trim());
     const short = el.maxLength > 0 && el.maxLength <= 8;
-    if (el.maxLength !== 1 && (written(label) || (written(hint) && !short)))
+    if (
+      el.maxLength !== 1 &&
+      (label.some(telling) || (hint.some(telling) && !short))
+    )
       return false;
     return (
       [...headings(el), ...nearTexts(el)].some(secretName) ||
@@ -897,6 +908,7 @@ export const screenParts = () => {
     typed,
     secretNear,
     secretTitled,
+    secretDigits,
     secretUnnamed,
     fieldName,
     identityFilled,
