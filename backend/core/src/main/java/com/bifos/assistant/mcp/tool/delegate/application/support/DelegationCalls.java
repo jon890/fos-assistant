@@ -2,9 +2,11 @@ package com.bifos.assistant.mcp.tool.delegate.application.support;
 
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegateFailure;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -17,8 +19,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class DelegationCalls {
-    /** 두 도구의 설명이 함께 쓰는, 모델 단계를 고르는 기준의 파일 이름이다. */
-    public static final String TIER = "agent_delegate_choice";
+    /** 두 도구의 설명이 함께 쓰는, 모델 단계를 고르는 기준이다. */
+    public static final ToolVariant.Shared TIER = new ToolVariant.Shared("tier-rules", InstructionCatalog.DELEGATION_TIER_RULES);
 
     private final SentTextAttachments sentTexts;
 
