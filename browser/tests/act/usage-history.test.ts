@@ -118,6 +118,7 @@ test(
       text: string;
       text_truncated: boolean;
       elements_truncated: boolean;
+      elements: { ref: string; pressable: boolean }[];
     };
     const read = async () => (await driver.read()) as Read;
     const rowOf = (value: Read, label: string) =>
@@ -164,6 +165,51 @@ test(
           assert.equal((await press(value, "1년")).done, 1);
           assert.equal(await period(), "12");
         }
+      },
+    );
+
+    await t.test(
+      "숨기거나 꾸밈으로 덮은 체크 칸은 보이는 이름표를 누르고 켜진 상태를 다시 읽는다",
+      async () => {
+        for (const style of [
+          "left:-9999px",
+          "width:1px;height:1px;opacity:0",
+          "left:80px;width:20px;height:20px",
+        ]) {
+          await show(
+            `<div style="position:relative;height:60px">
+              <input id="c" type="checkbox" style="position:absolute;${style}">
+              <span style="position:absolute;left:80px;width:40px;height:40px;background:#eee"></span>
+              <label for="c" style="position:absolute;left:140px" onclick="if(event.target===this) window.period='이름표'">동의</label>
+            </div>`,
+          );
+          left = 1_500;
+          const before = await read();
+          const checkbox = rowOf(before, "동의");
+          assert.equal(checkbox.state, false);
+          assert.equal(
+            before.elements.find((row) => row.ref === checkbox.ref)?.pressable,
+            true,
+          );
+          assert.equal((await press(before, "동의")).done, 1, style);
+          assert.equal(await period(), "이름표", style);
+          assert.equal(rowOf(await read(), "동의").state, true);
+        }
+      },
+    );
+
+    await t.test(
+      "화면 밖의 체크 칸 이름표에 약관 링크가 있으면 이름표와 링크를 누르지 않는다",
+      async () => {
+        await show(
+          `<input id="c" type="checkbox" style="position:absolute;left:-9999px">
+            <label for="c" onclick="window.period='이름표'">동의 <a href="/terms">약관</a></label>`,
+        );
+        left = 1_000;
+        assert.equal((await press(await read(), "동의 약관")).done, 0);
+        assert.equal(await period(), undefined);
+        assert.equal(page.url(), URL_NOW);
+        assert.equal(rowOf(await read(), "동의 약관").state, false);
       },
     );
 
