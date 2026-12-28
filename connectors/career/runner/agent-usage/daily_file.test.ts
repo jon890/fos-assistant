@@ -95,7 +95,26 @@ test("오래된 Grok 단독 날짜를 추가해도 기존 Claude 추정치와 �
   expect(withGrok).toMatchObject({
     claudeTokens: original!.claudeTokens,
     coveredDays: original!.coveredDays,
-    grokTokens: original!.grokTokens + 100,
+    grokTokens: Math.round(((first.grokTokens + oldGrok.grokTokens) * 31) / 2),
+  });
+});
+
+test("Grok 단독 날짜가 월 전체를 채우면 Grok 토큰과 시간은 한 번만 더한다", () => {
+  const records = Array.from({ length: 30 }, (_, index) => ({
+    ...first,
+    date: `2026-11-${String(index + 1).padStart(2, "0")}`,
+    claudeTokens: index < 10 ? first.claudeTokens : 0,
+    codexTokens: index < 10 ? first.codexTokens : 0,
+    grokTokens: 100,
+    unpricedTokens: 100,
+    ...(index >= 10 ? { grokOnly: true as const } : {}),
+  }));
+  expect(totalFromDays(records, "2026-12-01")[0]).toMatchObject({
+    claudeTokens: 1200,
+    grokTokens: 3000,
+    unpricedTokens: 3000,
+    agentHours: 30,
+    wallHours: 15,
   });
 });
 

@@ -90,7 +90,7 @@ function sameValues(left: DailyMeasurement, right: DailyMeasurement): boolean {
 
 /**
  * 다시 잰 날짜별 값을 쌓은 기록에 합친다. 날짜 단위로 보며 측정에 없는 날짜는 그대로 둔다.
- * 다시 잰 제공자별 토큰 중 하나라도 기록보다 작으면 그 날짜는 바꾸지 않는다.
+ * 다시 잰 제공자별 토큰이 줄면 저장한 값을 보존한다. 새로 찾은 Grok 토큰과 그 단가 미상분은 보탠다.
  */
 export function mergeDailyRecords(
   stored: readonly DailyRecord[],
@@ -224,24 +224,33 @@ export function totalFromDays(
     const [year, number] = month.split("-").map(Number);
     const calendarDays = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
     const commonDays = monthDays.filter((day) => !day.grokOnly);
-    const grokOnlyDays = monthDays.filter((day) => day.grokOnly);
     const factor = commonDays.length > 0 ? calendarDays / commonDays.length : 1;
-    const total = (key: Exclude<keyof typeof dayValuesShape, "grokOnly">) =>
-      commonDays.reduce((sum, day) => sum + day[key], 0) * factor +
-      grokOnlyDays.reduce((sum, day) => sum + day[key], 0);
+    const observedFactor =
+      commonDays.length > 0 ? calendarDays / monthDays.length : 1;
+    const sum = (
+      records: readonly DailyMeasurement[],
+      key: Exclude<keyof typeof dayValuesShape, "grokOnly">,
+    ) => records.reduce((total, day) => total + day[key], 0);
+    const commonTotal = (key: Parameters<typeof sum>[1]) =>
+      sum(commonDays, key) * factor;
+    const observedTotal = (key: Parameters<typeof sum>[1]) =>
+      sum(monthDays, key) * observedFactor;
+    const grokTokens = Math.round(observedTotal("grokTokens"));
     return {
       month,
       estimated: commonDays.length < calendarDays,
       coveredDays: commonDays.length,
-      claudeTokens: Math.round(total("claudeTokens")),
-      codexTokens: Math.round(total("codexTokens")),
-      grokTokens: Math.round(total("grokTokens")),
-      claudeCostUsd: Math.round(total("claudeCostUsd") * 100) / 100,
-      codexCostUsd: Math.round(total("codexCostUsd") * 100) / 100,
-      sessions: Math.round(total("sessions")),
-      unpricedTokens: Math.round(total("unpricedTokens")),
-      agentHours: Math.round(total("agentSeconds") / 360) / 10,
-      wallHours: Math.round(total("wallSeconds") / 360) / 10,
+      claudeTokens: Math.round(commonTotal("claudeTokens")),
+      codexTokens: Math.round(commonTotal("codexTokens")),
+      grokTokens,
+      claudeCostUsd: Math.round(commonTotal("claudeCostUsd") * 100) / 100,
+      codexCostUsd: Math.round(commonTotal("codexCostUsd") * 100) / 100,
+      sessions: Math.round(commonTotal("sessions")),
+      unpricedTokens:
+        Math.round(commonTotal("unpricedTokens") - commonTotal("grokTokens")) +
+        grokTokens,
+      agentHours: Math.round(observedTotal("agentSeconds") / 360) / 10,
+      wallHours: Math.round(observedTotal("wallSeconds") / 360) / 10,
     };
   });
 }
