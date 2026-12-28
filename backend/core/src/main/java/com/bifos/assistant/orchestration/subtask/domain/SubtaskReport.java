@@ -20,7 +20,7 @@ import java.util.List;
  * @param siteBlocked 사이트가 접근을 막아 목표를 이루지 못하고 멈췄는지. 참이면 서버가 다시 시키지 않는다. 이전 형식의 보고에는 없고 거짓이다
  * @param steps 칸이 차례로 하는 단계다. 화면이 칸 목록 대신 단계 줄로 그린다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계
  * 보기(2026-12-07)」)
- * @param verified 사이트에서 한 쓰기의 결과를 읽어 확인했는지. 참이면 확인했고, 거짓이면 제출했지만 확인하지 못했다. 쓰지 않은 일이면 비어 있다
+ * @param verified 사이트에서 한 쓰기의 결과를 읽어 확인했는지. 참이면 된 것을 봤고, 거짓이면 제출했지만 되지 않은 것을 봤거나 확인하지 못했다. 쓰지 않은 일이면 비어 있다
  * @param evidence 본 곳과 본 상태 한 줄. 확인하지 못했으면 그 까닭
  */
 public record SubtaskReport(

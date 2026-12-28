@@ -349,7 +349,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(retryCount(row(work, 0).id())).isZero();
         assertThat(attemptsOf("[이벤트 응모] 를 한다")).as("다시 돌면 같은 신청이 두 번 들어간다").hasSize(1);
         assertThat(views.report(row(work, 0))).get().extracting(SubtaskReport::pending).as("카드는 일부 끝남이다").isEqualTo(true);
-        String[] told = {"이미 제출했지만 됐는지 확인하지 못했다고 보고했다", "직접 볼 곳을 그대로 전한다", "다시 제출하거나 새로 맡기지 않는다",
+        String[] told = {"이미 제출했지만 된 것을 확인하지 못했다고 보고했다", "직접 볼 곳을 그대로 전한다", "다시 제출하거나 새로 맡기지 않는다",
             "<external-data>\n" + evidence + "\n</external-data>"};
         assertThat(resultAnswerInput()).contains("확인하지 못했다는 일은 끝났다고 하지 않고").containsSubsequence(told);
         assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result()).containsSubsequence(told);
@@ -379,6 +379,34 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("제출한 뒤 사이트가 막아 확인하지 못한 일은 다시 돌지 않고, 결과 답과 뒤에 이어지는 작업이 확인하지 못한 사실과 그 사이트를 다시 열지 말라는 안내를 받는다")
+    void passesUnverifiedFactToNextStep() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            if (instructionOf(command.input()).contains("[응모] 를 한다")) {
+                Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+                var report = new SubtaskReport(null, null, "응모했다", List.of(), null, null, null, null, false, null, true, false, "내 응모를 열 때 막힘");
+                assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            }
+            return result(command.sessionId(), "completed", "답");
+        });
+
+        Long work = create(origin, step("[응모]"), step("[뒤 작업]", 0));
+
+        eventually(() -> delivered(work), "결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED, SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        String[] told = {"된 것을 확인하지 못했다고 보고했다", "다시 제출하거나 새로 맡기지 않는다", "내 응모를 열 때 막힘", "이 사이트를 직접 다시 열거나"};
+        assertThat(resultAnswerInput()).containsSubsequence(told);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains("[뒤 작업] 를 한다") && !command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).containsSubsequence(told));
+    }
+
+
+    @Test
     @DisplayName("오류로 끝난 뒤 다시 하는 시도는 앞 시도가 이미 제출했을 수 있으면 다시 제출하지 않고 내역부터 읽으라는 안내를 받는다")
     void retryAfterErrorReadsHistoryBeforeSubmitting() {
         AgentExecution origin = originTurn();
@@ -389,7 +417,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
         eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
         assertThat(attemptsOf("[응모] 를 한다")).hasSize(2).last()
-            .satisfies(command -> assertThat(command.input()).containsSubsequence("이미 제출했을 수 있으면 다시 제출하지 않는다", "내역을 읽어", "verified 를 false 로",
+            .satisfies(command -> assertThat(command.input()).containsSubsequence("이미 제출했을 수 있으면 다시 제출하지 않는다", "반영된 것이 보이면(신청은 이번 것이 있음, 취소와 삭제는 사라졌거나 취소됨)", "verified 를 false 로",
                 "제출하기 전에 멈춘 것이 분명할 때만 이어서 제출한다"));
     }
 
