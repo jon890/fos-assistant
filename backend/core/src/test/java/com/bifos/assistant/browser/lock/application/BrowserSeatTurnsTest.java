@@ -353,6 +353,40 @@ class BrowserSeatTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("한 일이 띄운 카드를 사람이 쥐면 그 일의 자리만 맡고, 다른 자리는 원래 일이 그대로 이어 쓴다")
+    void cardIsKeptOnlyInTheSeatOfItsWork() {
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        HumanCharge held = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 10L)));
+        when(charge.known(USER)).thenReturn(Optional.of(held));
+        when(charge.read(USER)).thenReturn(held);
+        when(holders.handoffSeat(USER, held)).thenReturn(Optional.of(new BrowserTurnHolders.HandoffSeat("turn:1", 10L, clock.instant())));
+
+        turns.refresh(USER);
+        assertThat(linesOf("turn:1")).isEqualTo(1);
+
+        when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
+        when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
+        turns.refresh(USER);
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+        assertThat(seatOf("turn:1")).isEqualTo(1);
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("자리를 받지 않은 일의 화면은 첫 자리라, 둘째 자리가 비어 있어도 첫 자리를 쥔 다른 일이 있다고 답한다")
+    void answersHeldForTheScreenItWouldRead() {
+        ask("turn:1", 10L);
+
+        assertThat(turns.seat(new BrowserKey(USER, "turn:9")).no()).isEqualTo(1);
+        assertThat(turns.heldByOther(USER, "turn:9")).isTrue();
+        assertThat(turns.heldByOther(USER, "turn:1")).isFalse();
+    }
+
+
     private static BrowserSeats counting(int perUser, AtomicInteger running) {
         return counting(perUser, running::longValue);
     }

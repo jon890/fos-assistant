@@ -61,7 +61,8 @@ final class BrowserTurnRefresh {
         if (humanHolds(human)) {
             holdForHuman(line, human);
         }
-        handoff.ifPresent(card -> {
+        // 카드를 띄운 일의 자리만 맡는다. 다른 줄에도 맡으면 한 일이 두 자리를 받는다
+        handoff.filter(card -> line.seats.of(card.key()) == line).ifPresent(card -> {
             line.reserveCard(card.key(), card.conversationId());
             if (!line.reserved.isEmpty()) {
                 line.reservedSince.put(line.reserved.firstEntry().getKey(), card.at());

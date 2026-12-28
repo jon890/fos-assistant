@@ -191,10 +191,10 @@ public class BrowserTurns implements BrowserSeatMap {
     }
 
 
-    /** 지금 청하면 설 줄의 자리를 다른 일이 쥐었는가. 그 열쇠가 쥐었거나 빈 자리가 있으면 거짓이다. 줄에 세우지 않는다. */
+    /** 그 일의 화면({@link #seat})을 다른 일이 쥐었는가. 다른 빈 자리가 있어도 본다. 이 답을 받은 쪽이 읽는 것은 그 화면이다. 줄에 세우지 않는다. */
     public boolean heldByOther(Long userId, String key) {
         return lines(userId, false, seats -> {
-            BrowserTurnLine line = seats.place(key, null, false);
+            BrowserTurnLine line = seats.of(key);
             return line.holder != null && !line.holds(key);
         });
     }
