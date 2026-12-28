@@ -3527,6 +3527,120 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "부탁={0}, 카드의 답={1} -> 넘김={2}")
+    @CsvSource({"옵션만 골라 줘,내가 직접 할게,true", "옵션만 골라 줘. 구매하기는 내가 누를게,,true", "옵션만 골라 줘. 구매하기는 내가 누를게,그만둘게,false", "옵션만 골라 줘,,false"})
+    @DisplayName("스킬로 맡긴 일은 질문 카드에 답한 뒤 이어 간 실행에서도 맡긴 글과 카드의 답을 함께 보고 구매 단추를 넘길지 정한다")
+    void looksAtWordsOfSkillTaskAfterCard(String request, String picked, boolean handed) throws Exception {
+        turnOn(dad);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), run.id());
+        var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), request, Instant.now()));
+        var task = store.locked(dad.id(), now -> creation.insertRows(null, 0, dad.id(), conversation.id(), null, question.id(),
+            UUID.randomUUID().toString(), List.of(new NewSubtask("옵션 고르기", run.agentId(), "옵션을 고른다", List.of())), null, now, null).getFirst());
+        root = task.correlationSessionId();
+        var first = store.locked(dad.id(), now -> {
+            assertThat(tasks.start(task.id(), now)).isOne();
+            return attachOwnRoot(task.id(), now);
+        });
+        executionQuestions.link(first.id(), question.id());
+        if (picked != null) {
+            answerCard(first.id(), picked, Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+        }
+        store.locked(dad.id(), now -> {
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(now), first.id());
+            assertThat(tasks.requeue(task.id(), tasks.findById(task.id()).orElseThrow().updatedAt(), now)).isOne();
+            assertThat(tasks.start(task.id(), now)).isOne();
+            return attachOwnRoot(task.id(), now);
+        });
+        judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains(handed ? "handed_off" : "purchase_handoff_refused");
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+    }
+
+
+    /** 사람이 스킬로 맡긴 일의 실행이다. 맡긴 답이 없어 스스로 뿌리다. */
+    private AgentExecution attachOwnRoot(Long subtask, Instant now) {
+        var own = executions.save(AgentExecution.builder().userId(dad.id()).agentId(run.agentId()).conversationId(conversation.id()).profileName(PROFILE).hermesSessionId(root)
+            .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(now).build());
+        assertThat(tasks.attachExecution(subtask, own.id(), now)).isOne();
+        assertThat(attempts.assign(own.id(), subtask)).isOne();
+        return own;
+    }
+
+
+    @Test
+    @DisplayName("처음에 자기가 누르겠다고 했어도 구매 카드에서 오른 금액을 거절했으면 구매 단추를 넘기지 않고, 거절한 뒤 다시 자기가 누르겠다고 하면 넘긴다")
+    void forgetsFirstWordsAfterDeclinedPrice() throws Exception {
+        startPurchasePlan();
+        ask("옵션만 골라 줘. 구매하기는 내가 누를게");
+        judgePurchases(run -> PRESSABLE);
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"},
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", submission(18901)))).contains("price_confirmation_required");
+        var raised = offers.list(current(dad), conversation.id()).getFirst();
+        offers.confirmPrice(current(dad), raised.offerId(), raised.lastChoice().revision(), false);
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("purchase_handoff_refused");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        say("그래도 그 단추는 내가 누를게");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "나중 글로 시작한 일={0} -> 넘김={1}")
+    @CsvSource({"다른 구매,false", "스킬,false", "조회,true", "없음,true"})
+    @DisplayName("카드를 기다리는 사이 다른 구매를 맡기며 자기가 누르겠다고 한 말은 앞 구매의 단추를 넘길 근거로 쓰지 않고, 다른 구매를 맡긴 글이 아니면 지금처럼 쓴다")
+    void ignoresWordsOfOtherPurchase(String started, boolean handed) throws Exception {
+        startPurchasePlan();
+        ask("옵션만 골라 줘");
+        judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        var later = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), "유리컵도 사 줘. 단추는 내가 누를게", Instant.now()));
+        if (!"없음".equals(started)) {
+            boolean skill = "스킬".equals(started);
+            var other = store.locked(dad.id(), now -> creation.insertRows(null, 0, dad.id(), conversation.id(), null, skill ? later.id() : null,
+                UUID.randomUUID().toString(), List.of(new NewSubtask("유리컵", run.agentId(), "유리컵을 산다", List.of())), null, now, null).getFirst());
+            if (!skill) {
+                jdbc.update("UPDATE delegated_subtask SET purchase_question_id = ?, purchase_scope = ? WHERE id = ?", later.id(), "조회".equals(started) ? "LOOKUP" : "BUY", other.id());
+            }
+        }
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains(handed ? "handed_off" : "purchase_handoff_refused");
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "새 글로 다른 구매를 맡김={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("맡긴 구매의 단추를 막은 결과를 받아 답하는 차례도, 그 사이 다른 구매를 맡긴 글에서 한 말로는 막힌 화면을 넘기지 않는다")
+    void deliveryIgnoresWordsOfOtherPurchase(boolean other) throws Exception {
+        var worker = blockInSubtask();
+        finishedResult(worker.subtaskId());
+        askNext("유리컵도 사 줘. 단추는 내가 누를게");
+        if (other) {
+            assertThat(delegatedScope()).isEqualTo("BUY");
+            jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED', work_finished_at = ? WHERE origin_execution_id = ?", Timestamp.from(Instant.now()), run.id());
+        }
+        answerInAnotherRun();
+        readBeforeAction();
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains(other ? "직접 하겠다고 한 말이 없어" : "handed_off");
+        assertThat(service.acts).isEmpty();
+    }
+
+
     @ParameterizedTest(name = "카드에서 그만둠={0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("본인 인증 같은 카드를 마친 뒤 이어 간 차례는 처음 부탁에서 자기가 누르겠다고 한 말을 보고 구매 단추를 넘기고, 카드에서 그만둔 뒤의 차례는 넘기지 않는다")

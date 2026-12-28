@@ -658,6 +658,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 사람이 그 하위 작업의 마지막 카드에서 오른 금액을 거절한 때다. 때를 남기지 않은 카드면 지금까지 한 말을 모두 거둔 것으로 보게 지금을 준다. */
+    Optional<Instant> priceDeclinedAt(Long subtaskId) {
+        var rows = offers.findOfSubtask(subtaskId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast()).filter(row -> row.lastChoice() && row.status() == OfferStatus.CHOSEN)
+            .map(cards::read).filter(choice -> ChoiceCards.priceDeclined(rows.getLast(), choice))
+            .map(choice -> Objects.requireNonNullElseGet(choice.resumeAt(), clock::instant));
+    }
+
+
     /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
     Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
         if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {

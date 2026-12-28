@@ -43,9 +43,21 @@ public class FirstRequests {
     }
 
 
+    /** 그 사용자가 그 대화에 보낸 글의 시각이다. 다른 사람이나 다른 대화의 글이면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> sentAt(Long messageId, Long userId, Long conversationId) {
+        return messages.findById(messageId).filter(message -> sentIn(message, userId, conversationId)).map(ChatMessage::createdAt);
+    }
+
+
     private Optional<ChatMessage> asking(Long executionId, Long userId, Long conversationId) {
         return questions.messageIdOf(executionId).flatMap(messages::findById)
-            .filter(message -> Objects.equals(message.senderUserId(), userId) && Objects.equals(message.conversationId(), conversationId));
+            .filter(message -> sentIn(message, userId, conversationId));
+    }
+
+
+    private static boolean sentIn(ChatMessage message, Long userId, Long conversationId) {
+        return Objects.equals(message.senderUserId(), userId) && Objects.equals(message.conversationId(), conversationId);
     }
 
 
