@@ -578,4 +578,18 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": false, \"moving\": true}").orElseThrow().unopened()).isFalse();
         assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("로그아웃된 계정의 글 번호는 비밀번호 칸만 있는 로그인 화면에서만 받고, 아이디 칸이나 틀림, 2차 비밀번호가 있거나 화면에 없는 번호면 비운다")
+    void signedOutAccountOnlyOnPasswordScreen() {
+        String only = "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2, \"signedOutAccount\": 2";
+
+        assertThat(read(only + "}").orElseThrow().flow().signedOutAccount()).isEqualTo(2);
+        for (String other : List.of(only + ", \"username\": 1}", only + ", \"secondPasswordScreen\": true}", only.replace("\"credentials\"", "\"wrong\"") + "}",
+            only.replace("Account\": 2", "Account\": 77") + "}", only.replace("Account\": 2", "Account\": \"2\"") + "}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2}")) {
+            assertThat(read(other).orElseThrow().flow().signedOutAccount()).as(other).isNull();
+        }
+    }
 }

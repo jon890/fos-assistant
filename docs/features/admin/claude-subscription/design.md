@@ -413,8 +413,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 ## Codex 계정으로 넓힐 때
 
-다음 확장(각자 Codex 계정 연결)은 선언 파일 하나를 더해 같은 범주 장치로 붙는다. 범주 판정, 토큰 항목, 반영 경로가 모두 선언 id 로만 움직이기 때문이다.
-막힐 수 있는 곳은 두 가지다. Codex 로그인이 env 한 줄이 아니라 profile 의 로그인 파일이면 선언의 `credential` 에 파일 모양을 더하고 plugin 경로가 그 파일을 써야 한다. 공용 범주가 이미 그룹의 Codex 구독으로 돌므로 그 확장에서는 공용 provider 와 개인 provider 가 같은 Hermes provider 이름을 쓰지 않게 선언이 따로 이름을 가져야 한다. 둘 다 그 확장의 스펙이 정한다.
+[ChatGPT 와 Grok 구독 연결 설계](../ai-subscription-providers/design.md)가 갖는다.
 
 ## 결정
 

@@ -133,7 +133,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
 | [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 살펴보기는 한 번 쓰고 지우는 자리에서 돌고, 결과만 기본 대화에 남긴다 | 살펴보기마다 새 점검 자리(`CHECK_RUN` 대화)를 만들어 실행 하나를 돌린다. | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
-| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
+| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 예약이 시킨 되돌릴 수 있는 쓰기 말고는 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스는 사용자가 예약하며 직접 시킨 되돌릴 수 있는 쓰기로만 바꾼다. | Accepted |
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
@@ -150,5 +150,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |
+| [ADR-20261228 / subscription-token-refresh](ADR-20261228-subscription-token-refresh.md) | 갱신하는 구독 토큰은 Control Plane 만 갱신하고, 공용 계정과 다른 provider 이름으로 쓴다 | 단추로 연결한 구독의 갱신 토큰은 Control Plane 만 갖고 갱신하며, Hermes 에는 곧 만료되는 접근 토큰만 우리 이름의 provider 로 준다. | Accepted |
 
 <!-- adr-list end -->

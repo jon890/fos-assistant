@@ -139,6 +139,7 @@ class BrowserLoginsTest {
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
         when(steps.afterFill(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(steps.afterAccount(any(), any())).thenAnswer(call -> call.getArgument(1));
         return steps;
     }
 

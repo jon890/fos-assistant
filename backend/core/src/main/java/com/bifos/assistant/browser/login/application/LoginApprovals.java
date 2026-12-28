@@ -316,7 +316,8 @@ public class LoginApprovals {
         forgetShown(entry);
         // 사람이 고른 단추로 바뀐 화면이다. 로그인 칸이 보여도 시간 지남이 아니라 그 화면의 단계다. 다시 승인 화면이면 다시 본 것으로 둔다
         entry.approvalSeen = false;
-        return apply(entry, steps.afterFill(entry, driver.settle(entry.browserKey, tab, entry.progress)));
+        Judged settled = driver.settle(entry.browserKey, tab, entry.progress);
+        return apply(entry, pick.account().isEmpty() ? steps.afterFill(entry, settled) : steps.afterAccount(entry, settled));
     }
 
 

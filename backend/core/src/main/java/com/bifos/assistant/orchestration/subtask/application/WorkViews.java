@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -41,6 +42,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskResult;
 import com.bifos.assistant.orchestration.subtask.config.SubtaskReportProperties;
 import java.time.Clock;
 import java.time.Instant;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -58,6 +60,10 @@ public class WorkViews {
     /** 결제가 됐는지 모르는 주문을 다시 결제하지 않게 한다. 닫은 결제가 함께 있어도 늘 준다. */
     static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
 
+    /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
+    static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다. 결제나 신청을 이미 제출했을 수 있으면 다시 하거나 맡기지 않는다.";
+    /** 보고는 했지만 목표를 이뤘는지를 비워 둔 줄의 결과에 붙인다. 이미 제출하고 확인만 못 한 일은 이 칸을 비워 보고하므로, 다시 해 두 번 제출하지 않게 한다. */
+    static final String UNVERIFIED_NOTE = "맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다. 이룬 것으로 보지 않는다. 이미 제출했고 확인만 못 한 일이면 다시 하거나 맡기지 않고, 제출한 것과 확인하지 못한 것을 말하고 내역 확인을 권한다.";
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
     static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
@@ -72,7 +78,21 @@ public class WorkViews {
     private final DelegatedAsks asks;
     private final SubtaskWaits waits;
     private final BlockedPurchases blockedPurchases;
+    /** 결제 쪽이 하위 작업의 일정과 조회를 쓰므로 부를 때 얻는다. */
+    private final ObjectProvider<UnconfirmedPayments> payments;
     private final Clock clock;
+
+
+    /** 이번 지시에서 결제했을 수 있고 결과를 아직 모르면 비서에게 줄 사실이다. 실행이 끝나기 전에 멈춘 줄에도 준다. */
+    public Optional<String> unknownPayment(Long subtaskId) {
+        return subtasks.findById(subtaskId).flatMap(row -> payments.getObject().unknownPayment(row, row.queuedAt()));
+    }
+
+
+    /** 결제를 할 일로 내려 사용자가 할 일에서 이어 가야 하는 줄이면, 그 결제의 종류에 맞는 사실이다. */
+    public Optional<String> paymentDeferred(Long subtaskId) {
+        return payments.getObject().deferred(subtaskId);
+    }
 
 
     /** 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했는가. 사 달라고 맡긴 줄은 까닭을 보고 다시 맡길 수 있어 들지 않는다. */
@@ -306,17 +326,18 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + paymentFacts(row).map(fact -> "\n" + fact).orElse("");
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(missingReport(row), paymentFacts(row)).flatMap(Optional::stream)
+                .map(fact -> "\n" + fact).collect(Collectors.joining());
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
         };
     }
 
 
-    /** 그 줄에서 답을 기다리는 질문의 이름을 한 글로 감싼다. 맡은 에이전트가 쓴 글이다. 없으면 null 이다. */
+    /** 그 줄에서 답을 기다리는 질문의 이름과 묻는 까닭을 한 글로 감싼다. 맡은 에이전트가 쓴 글이다. 없으면 null 이다. */
     private String asking(DelegatedSubtask row) {
-        List<String> titles = asks.openTitles(row);
-        return titles.isEmpty() ? null : ExternalData.wrap(String.join(" / ", titles));
+        List<String> questions = asks.openQuestions(row);
+        return questions.isEmpty() ? null : ExternalData.wrap(String.join(" / ", questions));
     }
 
 
@@ -371,19 +392,57 @@ public class WorkViews {
 
 
     /**
-     * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력과 일의 결과 답이 같은 글을 쓴다
+     * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력({@link #retryCause})과 일의 결과 답이 같은 글을 쓴다
      * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」). 오류로 끝났으면 코드와 뜻, 멈추기 전까지 쓴 답이 있으면 그
-     * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
+     * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭과 마지막 답이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
      * 앞의 실행은 옛 지시의 것이라 보지 않는다.
      *
      * @return 남은 까닭이 없으면 빈 값
      */
     public Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
-        Optional<String> cause = attemptFailure(row, maxChars);
+        return withNotes(row, attemptFailure(row, maxChars).orElse(null));
+    }
+
+
+    /**
+     * 다시 하는 시도에 줄 앞 시도의 까닭이다. 사람(질문의 답, 로그인, 고르기, 승인)이나 브라우저 차례를 기다렸다 이어 가는 시도는 실패한 일을 다시 하는 것이 아니라
+     * 빈 값이다. 이때 까닭을 주면 맡은 에이전트가 이미 한 일을 다른 방법으로 되풀이한다.
+     *
+     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답을 이번 시도에 넘기는가
+     */
+    Optional<String> retryCause(DelegatedSubtask row, boolean handed, int maxChars) {
+        AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
+        // 멈춘 시각은 지우지 않으므로 마지막 실행 앞의 멈춤과 가린다. 실행이 도는 동안 기다림이 끝났으면 멈추지 않고 이어 간다
+        boolean waited = last != null && (row.pausedAt() != null && row.pausedAt().isAfter(last.startedAt())
+            || handed && last.status() == ExecutionStatus.SUCCEEDED);
+        return waited ? Optional.empty() : attemptFailure(row, maxChars).flatMap(cause -> withNotes(row, cause));
+    }
+
+
+    /** 까닭 뒤에 사이트 막힘과 결제의 안내를 붙인다. 까닭이 없으면 안내만 준다. */
+    private Optional<String> withNotes(DelegatedSubtask row, String cause) {
         Optional<String> note = waits.failureResultReason(row.id(), row.queuedAt());
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
-        List<String> parts = Stream.of(cause.orElse(null), blocked, note.orElse(null)).filter(Objects::nonNull).toList();
+        List<String> parts = Stream.of(cause, blocked, note.orElse(null)).filter(Objects::nonNull).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    /**
+     * 끝난 줄의 결과를 낸 실행이 목표를 이뤘는지 보고하지 않았다는 사실이다. 실행이 답을 내면 줄은 끝남이 되므로, 이 말이 없으면 비서가 끝남을 목표를 이룬 것으로 읽는다. 서버는
+     * 답의 글을 보고 짐작하지 않는다. 보고했지만 이뤘는지를 비워 뒀으면 보고가 없다고 하지 않고 그 사실을 준다. 질문을 올려 일이 된 실행은 보고하라는 안내를 받지 않고 시작했으므로 뺀다.
+     *
+     * @return 이뤘는지까지 보고했거나 질문을 올려 일이 된 줄이면 빈 값
+     */
+    public Optional<String> missingReport(DelegatedSubtask row) {
+        if (row.promoted()) {
+            return Optional.empty();
+        }
+        Optional<SubtaskReport> own = report(row).filter(found -> Objects.equals(found.executionId(), row.resultExecutionId()));
+        if (own.isEmpty()) {
+            return Optional.of(NO_REPORT_NOTE);
+        }
+        return own.get().achieved() == null ? Optional.of(UNVERIFIED_NOTE) : Optional.empty();
     }
 
 
@@ -423,7 +482,7 @@ public class WorkViews {
             return Optional.of("실행이 오류로 끝났다. " + DelegationFailureText.of(last.errorCode())
                 + (partial.isBlank() ? "" : "\n멈추기 전까지 쓴 답:\n" + ExternalData.wrap(clip(partial, maxChars))));
         }
-        return report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
+        Optional<String> reported = report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
             .map(found -> {
                 String reason = found.summary() == null ? "" : found.summary();
                 if (row.purchaseScope() != null || "shopping".equals(found.kind())) {
@@ -439,6 +498,15 @@ public class WorkViews {
                 return "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (reason.isBlank() ? ""
                     : " 보고한 까닭:\n" + ExternalData.wrap(clip(reason, maxChars)));
             });
+        if (reported.isEmpty() && row.status() != SubtaskStatus.FAILED) {
+            // 성공한 실행의 답은 못 한 까닭이 아니다. 결제 결과를 몰라 실패로 끝낸 줄만 보고가 없어도 마지막 답을 준다
+            return Optional.empty();
+        }
+        // 보고한 까닭에는 사용자가 이어서 할 일이 빠질 수 있다. 그 안내는 맡은 에이전트의 마지막 답에 있다
+        String answer = nonNull(outputs.open(last));
+        List<String> parts = Stream.of(reported.orElse(null),
+            answer.isBlank() ? null : "맡은 에이전트의 마지막 답:\n" + ExternalData.wrap(clip(answer, maxChars))).filter(Objects::nonNull).toList();
+        return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 
