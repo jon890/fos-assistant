@@ -4,9 +4,9 @@
 
 관리자가 비서의 모든 지시문을 화면 한 곳에서 보고 고치면, 배포 없이 다음 실행부터 쓰이게 하는 기능이다.
 
-covers: `docs/features/admin/shared-instructions/spec.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionStartup.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionDocuments.java`, `backend/admin/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`
+covers: `docs/features/admin/shared-instructions/spec.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionStartup.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionDocuments.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/service/InstructionLibrary.java`, `backend/admin/src/main/java/com/bifos/assistant/admin/instruction/presentation/InstructionAdminController.java`, `backend/admin/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`
 
-지금 되는 것은 공통 지침이다. 이력과 기본값으로 되돌린다.
+지금 화면에서 되는 것은 공통 지침이다. 이력과 기본값으로 되돌린다. DB 로 옮긴 모든 지시문을 읽고 고치는 API 는 있고, 그 화면은 다음 PR 이 만든다.
 
 - 공통 지침의 열아홉 절은 모두 DB 가 원본이다. 절의 목록은 [설계](design.md#절-목록) 가 갖는다. 절마다 설치 전체에 글이 하나이고 어느 그룹의 관리자가 고쳐도 모두에게 적용된다. 저장소의 [`instructions/`](../../../../instructions/README.md) 는 새 DB 를 처음 채우는 사본이다.
 - 그룹마다의 글과 코드의 기본값을 다루던 코드는 남아 있지만 쓰는 절이 없다. 다음 PR 이 지운다.
@@ -20,10 +20,10 @@ covers: `docs/features/admin/shared-instructions/spec.md`, `backend/core/src/mai
 - 실행에 넣는 글 조립: `SharedInstructions`
 - 저장, 되돌리기, 미리보기: `SharedInstructionEditor`
 - DB 가 원본인 지시문의 선언, 첫 채우기, 저장: `backend/core/src/main/java/com/bifos/assistant/instruction` 의 `InstructionCatalog`, `InstructionStartup`, `InstructionDocuments`
-- 관리자 API: `SharedInstructionAdminController`
+- 관리자 API: 모든 지시문은 `InstructionAdminController` 와 `InstructionLibrary`, 지금 화면이 부르는 공통 지침은 `SharedInstructionAdminController`
 - 화면: `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`
 
 ## 정한 규칙
 
 - **누가 고치나**: 지시문은 설치 전체에 한 벌이고 어느 그룹의 관리자든 고친다. 그룹마다 다르게 고친 글은 두지 않는다. 원본을 하나로 두기 위해서다. (사용자 결정 2026-12-26)
-- **안전을 지키는 지시문**: 승인, 결제, 비밀값을 지키는 지시문도 관리자가 고칠 수 있다. 막지 않되, 저장하기 전에 무엇이 약해지는지 경고하고 확인받는다. 글만이 지키는 규칙도 있기 때문이다. 지금은 절마다 정해 둔 경고만 보이고, 바뀐 문장을 짚는 경고와 확인은 아직 구현하지 않았다. (사용자 결정 2026-12-26)
+- **안전을 지키는 지시문**: 승인, 결제, 비밀값을 지키는 지시문도 관리자가 고칠 수 있다. 막지 않되, 저장하기 전에 무엇이 약해지는지 경고하고 확인받는다. 글만이 지키는 규칙도 있기 때문이다. 서버는 보호 문장이 바뀌거나 빠진 저장을 확인 없이 받지 않는다. 바뀐 문장을 보이고 확인받는 화면은 아직 없어, 지금 화면에서는 그 저장이 거절된다. (사용자 결정 2026-12-26)
