@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
+import com.bifos.assistant.chat.reply.application.dto.AskAnswerMark;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -286,7 +287,7 @@ class SharedQuotaTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(room.id(), CARD, origin, clock.instant()));
         int sent = stub().received().size();
 
-        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card.id(), event -> {
+        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, AskAnswerMark.of(true, card.id()), event -> {
         });
         chat.runContinuation(member, room.id(), null, "이어서 한다", origin, event -> {
         });

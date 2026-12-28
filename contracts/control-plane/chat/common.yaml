@@ -146,6 +146,9 @@ components:
         button:
           type: boolean
           description: 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이다. 화면은 다른 글처럼 그린다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
+        cardAnswer:
+          type: boolean
+          description: 화면이 질문 카드의 답으로 보낸 글이다. 열린 카드의 답으로 확인하지 못했어도 있다. 스킬 커맨드는 이 글이 메시지의 맨 앞일 때 첫 글자의 `/이름` 만 적용한다. 대기 줄을 거치지 않았으면 pendingId 는 0 이다
     ResumeRef:
       type: object
       nullable: true
