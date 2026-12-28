@@ -45,7 +45,7 @@ Java 는 주석을 뺀 문자열과 텍스트 블록을 모두 뽑아 셌다. �
 | 화면, 알림, 카드 문구 | `TaskNotices`, `SavedLoginSafety`, `BrowserPageActRunner` | 사람이 읽는다. 승인 카드의 결과처럼 모델이 같은 글을 함께 받는 자리도 화면 문구가 원본이다 |
 | 관리자와 개발자의 오류, 고칠 때의 경고 | `ToolArguments`, `ConnectorListings`, `InstructionSections` 의 경고 | 모델이 받지 않는다 |
 | 평가 문항과 채점의 대조 문장 | `DeployCheckItems`, `EvaluationFacts`, `AnswerQualityJudge` | 시험 입력이다 |
-| 서버 규칙의 낱말과 정규식 | `MemoryForgetIntent`, `MemoryTopicSimilarity` | 서버가 읽는다 |
+| 서버 규칙의 낱말과 정규식 | `MemoryTopicSimilarity` | 서버가 읽는다 |
 | 칸 설명과 자료의 이름표 | `MemoryKindArguments`, `MidTurnJudgeInput`, `EntrustedWorks` | 규격이거나 모델이 읽을 자료의 이름이다 |
 | 가림 표시와 작업 기록의 이름 | `LoginEntry`, `RunWorkLogs` | 시키는 글이 아니다 |
 
@@ -96,7 +96,7 @@ Java 파일 73개, 85,535자다.
 | `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
 | `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더하고, `4.md` 가 지우라는 말을 `user_said` 로 옮기게 함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
 | `instructions/changes/plan-preview/1.md`(옮김) | 1,136 | 대화 답 | `agent_delegate_steps`, `plan_only`, `agent_stop` 외 8 | 일부 문장: 승인 |
 | `context/application/PlanPreviewInstructions.java` 의 구매 문장 | 1,338 | 대화 답 | `purchase_scope`, `purchase_sites`, `purchase_reach` 외 4 | 일부 문장: 승인, 결제 |
@@ -295,7 +295,7 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-knowledge-archive/1.md`(옮김) | 143 | 도구 설명 | `memory_id` | 아니오 |
 | `instructions/changes/tool-knowledge-write/1.md`(옮김) | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `instructions/changes/tool-list-media-observations/1.md`(옮김) | 136 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-memory-forget/1.md`(옮김) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-forget/1.md`(옮김. `2.md` 가 지우라는 말을 `user_said` 로 옮기게 함) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
 | `instructions/changes/tool-memory-read/1.md`(옮김) | 111 | 도구 설명 | `memory_search` | 아니오 |
 | `instructions/changes/tool-memory-remember/1.md`(옮김. `2.md` 가 계좌를 `account_save` 로 보내는 문장을 더함) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
@@ -305,7 +305,7 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-task-knowledge-result/1.md`(옮김) | 391 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-task-knowledge-write/1.md`(옮김) | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
 | `instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-user-profile-update/1.md`(옮김) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
+| `instructions/changes/tool-user-profile-update/1.md`(옮김. `2.md` 가 바꾸라는 말을 `user_said` 로 옮기게 함) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
 | `instructions/changes/tool-work-tree-list/1.md`(옮김) | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
 | `instructions/changes/tool-work-tree-read/1.md`(옮김) | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
 
@@ -570,7 +570,7 @@ contract: 2
 
 변경 파일의 "앞" 문장을 `@1` 에서 찾지 못해도 배포 전 확인이 멈춘다. 푸는 법은 `@2` 가 있는지에 따라 다르다.
 
-- `@2` 가 아직 없으면 그 문장을 되돌리거나 변경 파일을 고쳐 다시 배포한다.
+- `@2` 가 아직 없으면 그 문장을 되돌리거나, 변경 파일이 아직 main 에 없으면 고쳐 다시 배포한다. main 에 있는 변경 파일은 CI 가 고치지 못하게 막는다.
 - `@2` 가 이미 있으면 변경 파일을 고치지 않는다. `@1` 을 앞 버전으로 되돌려 배포하고, 그 고침은 `@2` 에 저장한다.
 
 **한 번 적용된 변경 파일은 고치지 않는다.** 문장을 더 바꿔야 하면 모양 번호를 하나 더 올린다. `@3` 은 `@2` 의 지금 글에서 만들어지므로 관리자가 `@2` 에 저장한 고침이 남는다. `@3` 을 만들기 전에도 `@2` 의 `from-hash` 와 `@1` 의 지금 글을 먼저 비교하고, 다르면 위의 표를 따른다. `@2` 의 머리에 변경 파일의 해시를 `change-hash` 로 남기고, 해시가 다른 변경 파일이 오면 배포 전 확인이 멈추고 번호를 올리라고 알린다.

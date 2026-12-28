@@ -51,7 +51,7 @@
     "backend/core/src/main/java/com/bifos/assistant/chat/attachment/domain/AttachmentDocuments.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/chat/conversation/application/SourceReadSummaries.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/dto/MidTurnVerdict.java": {"literalEquals":5},
-    "backend/core/src/main/java/com/bifos/assistant/chat/photo/application/AnswerPhotoService.java": {"literalEquals":1},
+    "backend/core/src/main/java/com/bifos/assistant/chat/photo/application/service/AnswerPhotoService.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/chat/reply/domain/AnswerBlocks.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/ChatEvent.java": {"literalEquals":6},
     "backend/core/src/main/java/com/bifos/assistant/connector/action/application/BrowserPageActRunner.java": {"literalEquals":1},

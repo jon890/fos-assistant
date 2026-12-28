@@ -14,6 +14,11 @@ export interface DocumentRequest {
 export interface NavigationGuard {
   /** 지금 시작해 있는 최상위 이동이 끝났는가. 리다이렉트 사이에는 거짓이다. */
   idle(): boolean;
+  /**
+   * 돌려준 함수를 부르거나 장치를 끌 때까지, held 가 참이면 값을 바꾸는 요청을 종류와 상관없이 끊는다. 화면의 코드가 보내는
+   * 요청도 본다. 다른 출처의 끼워진 화면은 보지 못한다.
+   */
+  hold(held: () => boolean): Promise<() => Promise<void>>;
   /** 끈다. 여러 번 불러도 같다. */
   stop(): Promise<{ cut: number; closed: number }>;
 }
@@ -29,6 +34,8 @@ export interface NavigationRequest extends DocumentRequest {
   frameId?: string;
 }
 
+/** 서버의 값을 바꾸지 않는 요청이다. */
+const SAFE = ["GET", "HEAD", "OPTIONS"];
 const REDIRECTS = [301, 302, 303, 307, 308];
 /**
  * 리다이렉트 응답을 보내라는 명령에 Chromium 이 답한 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다.
@@ -44,6 +51,8 @@ const LATE_MS = 1000;
 interface PausedDocument {
   requestId: string;
   frameId: string;
+  /** 없으면 문서로 보고 판정한다. */
+  resourceType?: string;
   request: { url: string; method: string; postData?: string };
   responseStatusCode?: number;
   responseErrorReason?: string;
@@ -72,6 +81,8 @@ function followed(event: PausedDocument): boolean {
 interface Rule {
   top: string;
   allowed: (request: NavigationRequest) => boolean;
+  /** 참이면 문서가 아닌 요청도 값을 바꾸는 것은 끊는다. */
+  held?: () => boolean;
   cut: number;
   /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
   flying: Set<string>;
@@ -131,6 +142,10 @@ function answerPaused(
           errorReason: "Aborted",
         })
     ).catch(() => {});
+  if ((event.resourceType ?? "Document") !== "Document")
+    return void answer(
+      !watch.rule.held?.() || SAFE.includes(event.request.method),
+    );
   if (
     event.responseStatusCode !== undefined ||
     event.responseErrorReason !== undefined
@@ -243,6 +258,26 @@ export async function fetchGuard(
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
   return {
     idle: () => rule.flying.size === 0,
+    hold: async (held) => {
+      rule.held = held;
+      await fetching.send("Fetch.enable", {
+        patterns: [
+          { urlPattern: "*", requestStage: "Request" },
+          {
+            urlPattern: "*",
+            resourceType: "Document",
+            requestStage: "Response",
+          },
+        ],
+      });
+      return async () => {
+        if (!rule.held) return;
+        rule.held = undefined;
+        // 장치를 껐으면 끄면서 이미 형식을 바꿨다
+        if (watch.rule === rule && watch.on)
+          await pauseDocuments(fetching, "*").catch(() => {});
+      };
+    },
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);

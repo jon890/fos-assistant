@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -22,6 +23,7 @@ public record UserProfileUpdateArguments(JsonNode body) {
                 case "name" -> value.isNull() || value.isString();
                 case "tone", "place", "work", "birthday" -> value.isNull() || value.isObject();
                 case "anniversaries_set", "anniversaries_remove" -> value.isArray();
+                case "user_said" -> value.isNull() || value.isString();
                 case "asked" -> value.isString() && UserProfileField.ofKey(value.asString()).isPresent();
                 default -> false;
             };
@@ -29,5 +31,12 @@ public record UserProfileUpdateArguments(JsonNode body) {
                 throw new McpArgumentsRejected();
             }
         }
+    }
+
+
+    /** 이 사람이 프로필을 말한 부분을 이번 메시지에서 그대로 옮긴 글이다. 주지 않았으면 null 이다. 무슨 뜻인지는 모델이 판단한다. */
+    public @Nullable String userSaid() {
+        JsonNode said = body.get("user_said");
+        return said == null || said.isNull() ? null : said.asString();
     }
 }

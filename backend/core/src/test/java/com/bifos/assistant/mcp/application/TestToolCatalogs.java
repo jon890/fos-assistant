@@ -64,6 +64,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.tool.browserfile.application.service.McpBrowserFileTool;
+import com.bifos.assistant.mcp.tool.browserfile.application.service.McpBrowserFileUploadTool;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationReadTool;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
 import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
@@ -159,9 +160,10 @@ public final class TestToolCatalogs {
 
     private static List<Object> tools(LiveProperties<DelegationProperties> properties) {
         return new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpConnectionResumeTool(null), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, new UserProfileReplies()), new McpAccountListTool(null), new McpAccountSaveTool(null, null, null), new McpAccountCardTool(null, null, null), new McpMemoryRemember(null, null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null), new McpKnowledgeWriteTool(null, null, null, null, null),
+            new McpMemoryForgetTool(null, null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, null, new UserProfileReplies()), new McpAccountListTool(null), new McpAccountSaveTool(null, null, null), new McpAccountCardTool(null, null, null), new McpMemoryRemember(null, null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null),
+            new McpKnowledgeWriteTool(null, null, null, null, null),
             new McpKnowledgeArchiveTool(null, null, null),
-            new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
+            new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpBrowserFileUploadTool(null, null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
             new McpFollowUpDoneTool(null, null, null, null, null, null, null),
             new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),

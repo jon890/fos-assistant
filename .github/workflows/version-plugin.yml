@@ -70,7 +70,8 @@ jobs:
           git checkout -q --detach origin/main
           python -m pip install 'mcp==2.3.0' 'PyYAML==6.0.4'
           for connector in connectors/*/; do
-            [ -f "$connector/assistant.json" ] || continue
+            # 원격 플러그인은 우리 코드가 없어 package.json 이 없다
+            [ -f "$connector/assistant.json" ] && [ -f "$connector/package.json" ] || continue
             bun install --cwd "$connector" --frozen-lockfile
             bun run --cwd "$connector" build
           done
