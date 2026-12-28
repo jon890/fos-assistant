@@ -22,14 +22,14 @@ public final class ConnectorOAuthAppAdminDtos {
     }
 
     public record AppView(
-        String connectorId, String connectorTitle, String provider, String clientId, String appSlug,
+        String connectorId, String connectorTitle, List<String> connectorTitles, String provider, String clientId, String appSlug,
         boolean set, String prefix, UpdatedBy updatedBy, Instant updatedAt) {
 
         static AppView of(ConnectorOAuthAppStatus app, Function<Long, String> names) {
             Long userId = app.updatedBy();
             UpdatedBy by = userId == null ? null : new UpdatedBy(userId, names.apply(userId));
             return new AppView(
-                app.connectorId(), app.connectorTitle(), app.provider(), app.clientId(), app.appSlug(),
+                app.connectorId(), app.connectorTitle(), app.connectorTitles(), app.provider(), app.clientId(), app.appSlug(),
                 app.set(), app.prefix(), by, app.updatedAt());
         }
     }

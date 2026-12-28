@@ -688,9 +688,12 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
         notice: "relogging",
       },
       check: async (card) => {
-        await expect(card.getByRole("status")).toContainText(
-          "다시 로그인하는 중이에요",
-        );
+        // 카드에는 비어 있는 읽는 자리도 늘 있어, 글로 좁혀 본다
+        await expect(
+          card
+            .getByRole("status")
+            .filter({ hasText: "다시 로그인하는 중이에요" }),
+        ).toBeVisible();
         await expect(card.getByTestId("login-card-text")).toHaveText(
           "저장한 로그인 정보로 다시 로그인하고 있어요. 잠시만 기다려 주세요.",
         );

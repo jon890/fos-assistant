@@ -288,7 +288,7 @@ components:
       - null
     CheckInvalidReason:
       type: string
-      description: 결과를 읽지 못한 까닭이다. 이 칸을 기록하기 전의 응답과 INVALID_RESULT 가 아닌 응답에서는 null 이다
+      description: 결과를 받지 못한 까닭이다. ALL_DROPPED 는 비서 제안의 카드를 검사가 모두 버린 것이다. 이 칸을 기록하기 전의 응답과 INVALID_RESULT 가 아닌 응답에서는 null 이다
       nullable: true
       enum:
       - EMPTY_ANSWER
@@ -296,6 +296,7 @@ components:
       - NOT_JSON
       - BAD_VERSION
       - BAD_OUTCOME
+      - ALL_DROPPED
       - null
     CheckSkippedReason:
       type: string

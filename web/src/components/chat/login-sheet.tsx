@@ -12,7 +12,12 @@ import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
-import { FormNotice, submitLabel, type FormText } from "./login-form";
+import {
+  FormNotice,
+  NoticeLive,
+  submitLabel,
+  type FormText,
+} from "./login-form";
 import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { SiteIcon } from "./site-icon";
@@ -115,7 +120,11 @@ export function LoginSheet({
           void login.submit();
         }}
       >
-        <FormNotice text={notice} />
+        {/* 비어 있을 때는 자리를 차지하지 않게 흐름에서만 뺀다. 숨기면 읽히는 자리가 아니게 된다 */}
+        <NoticeLive className="empty:absolute">
+          {notice?.announced ? <FormNotice text={notice} /> : null}
+        </NoticeLive>
+        {notice?.announced ? null : <FormNotice text={notice} />}
         <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">
