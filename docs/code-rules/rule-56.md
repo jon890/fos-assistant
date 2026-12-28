@@ -18,7 +18,7 @@
 토큰으로 바꿀 수 없는 색만 `artifact-panel.tsx`의 `bg-white`처럼 그 줄 위에 `oxlint-disable-next-line fos/theme-colors -- 까닭`을 단다.
 연속값처럼 클래스로 표현할 수 없는 inline에는 바로 위에 까닭을 단다.
 primary는 주 단추, 선택, 초점과 사람이 보낸 말풍선, 답과 마크다운의 소제목·굵은 글·목록 표시에만 쓴다.
-대화와 마크다운의 링크는 `LINK_CLASS`(`web/packages/shared/src/lib/link-class.ts`)로 그린다.
+대화와 마크다운의 링크는 `LINK_CLASS`(`web/packages/shared/src/lib/link-class.ts`)로 그린다. 주색 면인 내 말풍선의 링크만 말풍선의 글자색에 밑줄을 긋는다.
 안내는 Notice, 상태는 Badge의 의미 색을 쓴다.
 
 ## 이 저장소의 사례
