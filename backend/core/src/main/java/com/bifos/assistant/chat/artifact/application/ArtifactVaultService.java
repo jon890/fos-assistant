@@ -25,6 +25,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.port.UserPurgeVault;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Clock;
@@ -76,6 +77,7 @@ public class ArtifactVaultService implements UserPurgeVault {
     private final ArtifactVaultMeta metas;
     private final ArtifactMakers makers;
     private final VaultDocumentCopies documentCopies;
+    private final AppUserRepository users;
     private final ArtifactVaultProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -335,6 +337,8 @@ public class ArtifactVaultService implements UserPurgeVault {
 
     int deleteOne(Long ownerUserId, Long id) {
         int deleted = new TransactionTemplate(transactionManager).execute(status -> {
+            // 사본 놓기와 대화 정리처럼 사용자 행부터 잠근다. 보관 행을 먼저 잠그면 사본 놓기와 서로를 기다린다
+            users.findByIdForUpdate(ownerUserId);
             int forgotten = rows.forgetVaulted(id, ownerUserId, clock.instant());
             if (forgotten == 1) {
                 rows.deleteVaultParts(id, ownerUserId);

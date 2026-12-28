@@ -605,7 +605,7 @@ class ArtifactVaultBundleTest {
 
 
     private ArtifactVaultService service(ArtifactVaultProperties limits) {
-        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, documentCopies, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, documentCopies, users, limits, transactions, Clock.systemUTC());
     }
 
 
@@ -620,7 +620,7 @@ class ArtifactVaultBundleTest {
                 return bundle;
             }
         };
-        return new ArtifactVaultService(hooked, rows, writer, bodies, titles, metas, makers, documentCopies, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(hooked, rows, writer, bodies, titles, metas, makers, documentCopies, users, limits, transactions, Clock.systemUTC());
     }
 
 
