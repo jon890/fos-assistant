@@ -180,7 +180,7 @@ class McpMemoryUndoToolTest {
 
 
     @Test
-    @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
+    @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 사용자가 앞 버전을 볼 곳, 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
     void refusesChangedMerge() throws Exception {
         Long merged = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
         ToolAnswer edit = send("knowledge_write", new WriteCall(merged, null, null, "여행", "부산 여행 3박", null));
@@ -189,7 +189,7 @@ class McpMemoryUndoToolTest {
         ToolAnswer edited = undo(merged);
 
         assertThat(edited.error()).isTrue();
-        assertThat(edited.text()).contains("그 뒤에 문서가 바뀌었다", "memory_read 에 id " + merged);
+        assertThat(edited.text()).contains("그 뒤에 문서가 바뀌었다", "기억 화면", "이력 보기", "memory_read 에 id " + merged);
         assertThat(memoryRepository.findById(merged).orElseThrow().content()).isEqualTo("부산 여행 3박");
 
         Long last = merge("trip-c", "여행 정리", memoryRepository.findById(merged).orElseThrow());

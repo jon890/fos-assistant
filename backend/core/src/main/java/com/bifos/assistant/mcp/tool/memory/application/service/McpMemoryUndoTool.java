@@ -65,7 +65,7 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
             case ALREADY_UNDONE -> McpToolResult.text("이미 되돌린 것이다. 이번에 바뀐 것은 없다.");
             case PERSON_ONLY -> McpToolResult.failed(ToolFailureText.askUser("지운 기억은 사용자가 직접 말을 건 대화의 답에서만 되돌린다. 되돌리지 않았다."));
             case CHANGED -> McpToolResult.failed(ToolFailureText.alternative(
-                "그 뒤에 문서가 바뀌었다. 되돌리면 바뀐 내용이 사라져 되돌리지 않았다.",
+                "그 뒤에 문서가 바뀌었다. 되돌리면 바뀐 내용이 사라져 되돌리지 않았다. 사용자에게 이 까닭과, 지금 문서와 지우지 않은 앞 버전을 기억 화면에서 그 문서를 펼쳐 「이력 보기」 로 볼 수 있다는 것을 알린다.",
                 (result.currentId() == null ? "memory_search 로 지금 문서를 찾아 memory_read 로 읽고"
                     : "memory_read 에 id " + result.currentId() + " 를 주어 지금 문서를 읽고") + ", 그 문서를 고칠지 사용자에게 물을지 정한다"));
             case EXPIRED -> McpToolResult.failed(ToolFailureText.alternative(
