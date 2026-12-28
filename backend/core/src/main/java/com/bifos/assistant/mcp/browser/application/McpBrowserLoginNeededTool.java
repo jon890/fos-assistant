@@ -116,9 +116,12 @@ public class McpBrowserLoginNeededTool {
             return notYourTurn.get();
         }
         try {
-            if (!briefing && !caller.fromUnattendedWork() && !BrowserTurnKeys.approval(caller.browserKey().work()) && !pageTools.purchaseLogin(caller)) {
+            // 범위가 있는 루트([이어 하기] 읽기 turn 포함)는 값 넣기를 받지 않고 범위 검사도 아래의 기존 경로에만 있다
+            if (root == null && !caller.fromUnattendedWork() && !BrowserTurnKeys.approval(caller.browserKey().work()) && !pageTools.purchaseLogin(caller)) {
                 if (url != null) {
-                    return failure("read_login_page", "browser_page_open 으로 작업할 화면을 열고 browser_page_read 로 읽는다. 로그인 값을 직접 넣을 수 없을 때 지금 화면의 로그인 카드를 요청한다.");
+                    return McpToolService.jsonFailure(Map.of("status", "read_login_page", "message", "대화에서는 로그인 주소를 받지 않아 화면을 열지 않았다."),
+                        ToolFailureText.alternative("read_login_page", "browser_page_open 으로 작업할 화면을 열고 browser_page_read 로 읽는다. 로그인이 필요하면 "
+                            + "browser_secret_fill 로 저장한 값을 넣고, 저장한 값이 없거나 사람이 할 단계가 남으면 url 없이 browser_login_needed 로 지금 화면의 로그인 카드를 띄운다."));
                 }
                 return tabs.current(caller.browserKey()).map(page -> assistantCard(caller, page.id(), page.url(), message))
                     .orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
