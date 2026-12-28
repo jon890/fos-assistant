@@ -89,14 +89,18 @@ final class BoundTool<A extends Record> {
         Map<String, String> sharedTexts = new HashMap<>();
         current.shared().forEach(shared -> sharedTexts.put(shared.name(), shared.declaration().fill(instructions.body(shared.declaration()), values)));
         values.putAll(sharedTexts);
-        return instructions.lead(declared) + " " + oneLine(declared.fill(instructions.body(declared), values));
+        String lead = current.leadPart() == null ? instructions.lead(declared) : oneLine(instructions.part(declared, current.leadPart(), values));
+        String text = current.parts().isEmpty()
+            ? declared.fill(instructions.body(declared), values)
+            : current.parts().stream().map(part -> instructions.part(declared, part, values)).collect(Collectors.joining("\n"));
+        return lead + " " + oneLine(text);
     }
 
 
     /**
-     * 도구가 주는 값이 도구의 글과 함께 쓰는 글의 자리와 꼭 맞는지 본다.
+     * 도구가 주는 값이 도구의 글과 함께 쓰는 글의 자리와 꼭 맞는지, 고른 문장이 선언에 있는지 본다.
      *
-     * @throws IllegalStateException 남거나 모자란 값이 있거나, 요지나 이을 파일을 정했을 때
+     * @throws IllegalStateException 남거나 모자란 값이 있거나, 요지나 이을 파일을 정했거나, 고른 문장이 선언과 어긋날 때
      */
     private void storedSlots(ToolVariant current, InstructionDeclaration declared) {
         if (current.lead() != null || !current.instructions().isEmpty()) {
@@ -108,6 +112,11 @@ final class BoundTool<A extends Record> {
             .flatMap(text -> text.slots().stream()).collect(Collectors.toSet());
         if (!given.equals(needed)) {
             throw new IllegalStateException("도구 설명의 자리와 넣을 값이 다르다: " + tool.name() + " 자리 " + new TreeSet<>(needed) + " 값 " + new TreeSet<>(given));
+        }
+        Stream<String> chosen = Stream.concat(current.parts().stream(), Stream.ofNullable(current.leadPart()));
+        if (current.parts().isEmpty() != declared.parts().isEmpty() || !chosen.allMatch(declared.parts()::contains)) {
+            throw new IllegalStateException("도구 설명에서 고른 문장이 선언과 다르다: " + tool.name() + " 고른 문장 " + current.parts() + " 선언 "
+                + new TreeSet<>(declared.parts()));
         }
     }
 
