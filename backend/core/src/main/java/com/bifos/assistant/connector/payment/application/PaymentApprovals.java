@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class PaymentApprovals {
+public class PaymentApprovals {
 
     private final ConnectorActionRepository actions;
     private final ConnectorActionExecutionRepository contents;
@@ -56,7 +56,7 @@ class PaymentApprovals {
 
 
     /** 화면 판단에 함께 줄 이 결제의 값이다. 인증 묶음은 마지막 승인값, 주문서 묶음은 지금 요약이다. */
-    Map<String, Object> orderOf(PaymentFlow flow, Long rootId) {
+    public Map<String, Object> orderOf(PaymentFlow flow, Long rootId) {
         Map<String, Object> order = new LinkedHashMap<>();
         if (flow.kind() == PaymentKind.AUTH) {
             List<PaymentApproval> all = of(rootId);
