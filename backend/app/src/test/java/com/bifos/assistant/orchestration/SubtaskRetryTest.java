@@ -271,6 +271,39 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("다시 한 시도가 로그인을 띄운 채 오류로 끝나 기다렸다 이어 가면 다시 하기 안내를 받지 않는다")
+    void resumesFailedRetryAfterLoginWithoutRetryNote() {
+        AgentExecution origin = originTurn();
+        String retried = held("[다시 하다 실패할 시도]");
+        List<HermesRunCommand> attempts = new CopyOnWriteArrayList<>();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            attempts.add(command);
+            int attempt = attempts.size();
+            if (attempt == 2) {
+                await(gates.get(retried));
+            }
+            return result(command.sessionId(), attempt < 3 ? "failed" : "completed", "답");
+        });
+        Long work = create(origin, step("[로그인할 일]"));
+        eventually(() -> attempts.size() == 2, "실패한 줄이 다시 돈다");
+        UUID handoff = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(retried);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "실패했어도 로그인을 기다린다");
+
+        loggedIn(handoff);
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "로그인 뒤 이어 가 끝난다");
+        assertThat(attempts).hasSize(3);
+        assertThat(attempts.get(1).input()).contains(RETRY_HEADER);
+        assertThat(attempts.get(2).input()).isNotBlank().doesNotContain(RETRY_HEADER);
+    }
+
+
+    @Test
     @DisplayName("이미 제출했고 확인만 못 했다고 achieved 를 비워 보고한 하위 작업은 다시 돌지 않고, 결과 답이 확인하지 못한 사실을 받는다")
     void doesNotRetrySubmittedButUnverifiedReport() {
         AgentExecution origin = originTurn();
