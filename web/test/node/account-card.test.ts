@@ -86,17 +86,22 @@ const { useAccountCards } = loadMounted<{
   },
 });
 
-/** 화면의 주소다 */
+/** 화면의 주소와, 화면이 바꾸려 한 주소다 */
 let search = "";
+const replaced: string[] = [];
+const router = { replace: (href: string) => void replaced.push(href) };
 const { useAccountEntry } = loadMounted<{
   useAccountEntry(
     conversation: string,
-    handoffOpen: boolean,
     accounts: object,
     onEntry: (target: object) => void,
   ): void;
 }>("src/components/chat/use-account-entry.ts", {
-  "next/navigation": { useSearchParams: () => new URLSearchParams(search) },
+  "next/navigation": {
+    useSearchParams: () => new URLSearchParams(search),
+    useRouter: () => router,
+    usePathname: () => "/chat/room",
+  },
 });
 
 type RoomProps = {
@@ -571,49 +576,53 @@ test("저장한 줄의 지우기는 확인 창을 거치고, 그사이 바뀐 �
   assert.equal(screen.buttons().length, 0);
 });
 
-test("계좌 카드의 알림으로 들어오면 카드를 새로 읽은 뒤 열린 카드가 있을 때만 한 번 찾고, 없거나 읽지 못했으면 나중에 카드가 떠도 찾지 않는다", async (t) => {
+test("계좌 카드의 알림으로 들어오면 카드를 새로 읽은 뒤 그 카드가 열려 있을 때만 한 번 찾고, 끝났거나 읽지 못했으면 나중에 다른 카드가 떠도 찾지 않는다", async (t) => {
   const found: object[] = [];
   const onEntry = (target: object) => void found.push(target);
-  const Entry = ({ handoffOpen = false }: { handoffOpen?: boolean }) => {
+  const Entry = () => {
     const { entry } = useAccountCards(CONVERSATION, 0, new Set());
-    useAccountEntry(CONVERSATION, handoffOpen, entry, onEntry);
+    useAccountEntry(CONVERSATION, entry, onEntry);
     return null;
   };
   const failed = () => refused("INTERNAL_ERROR", 500);
-  for (const [name, handoff, props, late, times] of [
-    ["늦게 온 목록에 열린 카드가 있다", CONVERSATION, {}, () => [card({})], 1],
-    ["열린 카드가 없다", CONVERSATION, {}, () => [card({ state: "DONE" })], 0],
-    ["목록을 읽지 못했다", CONVERSATION, {}, failed, 0],
+  const newer = card({ cardId: OTHER });
+  for (const [name, value, late, expected] of [
+    ["늦게 온 목록에 그 카드가 있다", CARD, () => [card({})], [CARD]],
+    ["더 새 카드도 열려 있다", CARD, () => [card({}), newer], [CARD]],
     [
-      "넘기기가 열려 있다",
-      CONVERSATION,
-      { handoffOpen: true },
-      () => [card({})],
-      0,
+      "그 카드는 끝났고 다른 카드가 열려 있다",
+      CARD,
+      () => [card({ state: "DONE" }), newer],
+      [],
     ],
-    ["다른 대화의 알림이다", OTHER, {}, () => [card({})], 0],
+    ["그 카드가 목록에 없다", CARD, () => [newer], []],
+    ["목록을 읽지 못했다", CARD, failed, []],
+    ["카드 번호의 모양이 아니다", "x", () => [card({})], []],
   ] as const) {
     found.length = 0;
+    replaced.length = 0;
     // 대화를 보는 중에 알림을 누른다. 있던 목록에는 그 카드가 없다
     let reply: () => unknown = () => [];
     answerRequests(t, () => reply());
     search = "";
-    const screen = await mount(t, createElement(Entry, props));
+    const screen = await mount(t, createElement(Entry));
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     reply = () => held.then(late);
-    search = `handoff=${handoff}`;
-    await screen.again(createElement(Entry, props));
-    search = "";
-    await screen.again(createElement(Entry, props));
+    search = `account=${value}&at=3`;
+    await screen.again(createElement(Entry));
+    assert.equal(replaced.at(-1), "/chat/room?at=3", name);
+    search = "at=3";
+    await screen.again(createElement(Entry));
     assert.equal(found.length, 0, name);
     release();
     await settle();
-    assert.equal(found.length, times, name);
-    reply = () => [card({})];
+    const targets = expected.map((account) => ({ account }));
+    assert.deepEqual(found, targets, name);
+    reply = () => [card({}), newer];
     await setVisible(true);
     await screen.again(createElement(Entry));
-    assert.equal(found.length, times, name);
+    assert.deepEqual(found, targets, name);
   }
 
   const { screen } = await open(t, [
@@ -621,9 +630,10 @@ test("계좌 카드의 알림으로 들어오면 카드를 새로 읽은 뒤 열
     card({ kind: "SHOW" }),
     card({ cardId: CONVERSATION, state: "DONE" }),
   ]);
-  const targets = screen.all((node) =>
-    node.attributes.has("data-account-open"),
+  assert.deepEqual(
+    screen
+      .all((node) => node.attributes.has("data-account-open"))
+      .map(({ root }) => root.attributes.get("data-account-open")),
+    [OTHER, CARD],
   );
-  assert.equal(targets.length, 1);
-  assert.match(targets[0]!.text, /계좌번호 보기/);
 });
