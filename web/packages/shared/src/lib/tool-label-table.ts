@@ -44,7 +44,7 @@ export const LABELS: Record<string, Label> = {
   },
   file_space_send: {
     running: "파일을 내 메일로 보내고 있어요",
-    done: "파일을 내 메일로 보내는 일을 마쳤어요",
+    done: "파일을 내 메일로 보내기를 시도했어요",
   },
   task_knowledge_read: {
     running: "작업 지식을 읽고 있어요",
