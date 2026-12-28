@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   FILE_SEND_UNKNOWN,
+  fileNotSent,
   fileSendErrorMessage,
   type FileSendResult,
   type FileSendTarget,
@@ -30,20 +31,22 @@ export function useFileSendTargets(enabled: boolean): FileSendTarget[] {
   return targets;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function errorCode(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as {
     code?: string;
   } | null;
-  return fileSendErrorMessage(body?.code ?? "");
+  return body?.code ?? "";
 }
 
-/** 서버가 요청을 거절한 4xx 만 보내지 않은 것이다. 나머지는 보냈을 수 있어 다시 보내라고 하지 않는다. */
 async function send(connectorId: string, fileId: number): Promise<string> {
   try {
     const response = await sendFile(connectorId, fileId);
-    if (response.status >= 400 && response.status < 500)
-      return await errorMessage(response);
-    if (!response.ok) return FILE_SEND_UNKNOWN;
+    if (!response.ok) {
+      const code = await errorCode(response);
+      return fileNotSent(response.status, code)
+        ? fileSendErrorMessage(code)
+        : FILE_SEND_UNKNOWN;
+    }
     const result = (await response.json()) as FileSendResult;
     return result.confirmed
       ? `${result.address} 로 보냈어요.`

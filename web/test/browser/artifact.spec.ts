@@ -85,6 +85,10 @@ async function sendToSelf(page: Page, row: Locator) {
     ],
     [{ status: 502, json: { code: "X" } }, "보낸 편지함을 먼저 확인해 주세요"],
     [
+      { status: 503, json: { code: "CONNECTOR_UNAVAILABLE" } },
+      "연결하지 못해 보내지 않았어요. 잠시 뒤 다시 눌러 주세요",
+    ],
+    [
       { status: 403, json: { code: "CONNECTOR_FORBIDDEN" } },
       "보내지 않았어요. 연결을 확인하고 다시 눌러 주세요",
     ],
@@ -100,7 +104,7 @@ async function sendToSelf(page: Page, row: Locator) {
   expect(
     new Set(sends.map((send) => send.requestId)).size,
     "누를 때마다 새 번호여야 한다",
-  ).toBe(5);
+  ).toBe(6);
 }
 
 test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣은 파일은 받거나 찾아갈 수 있다 @both", async ({
