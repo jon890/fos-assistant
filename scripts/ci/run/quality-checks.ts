@@ -42,7 +42,7 @@ export type Input = {
   DOCS_ONLY?: string;
   MIGRATION_BASE?: string;
   FEATURE_BASE?: string;
-  // 플러그인과 계약 조각 검사가 함께 쓰는 비교 기준과 PR 의 정보다.
+  // 지시문 변경 파일, 플러그인과 계약 조각 검사가 함께 쓰는 비교 기준과 PR 의 정보다.
   FRAGMENT_BASE?: string;
   PR_HEAD_REF?: string;
   PR_AUTHOR?: string;
@@ -150,6 +150,13 @@ function repositoryChecks(input: Input): Check[] {
   ];
   const base = input.FRAGMENT_BASE ?? "";
   checks.push(
+    {
+      // main 에 있는 지시문 변경 파일을 고치거나 지웠는지 본다. 이미 적용한 파일이 달라지면 서버가 뜨지 않는다(instructions/README.md).
+      name: "지시문 변경 파일 검사",
+      commands: [
+        node("scripts/checks/repo/check-instruction-changes.ts", base),
+      ],
+    },
     {
       // 설치되는 파일을 바꾼 저장소 플러그인이 바뀐 점 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(connectors/README.md 의 「버전과 바뀐 점」).
       // plugin-version 브랜치의 봇 PR 은 같은 base 의 apply 결과와 같은지 본다.

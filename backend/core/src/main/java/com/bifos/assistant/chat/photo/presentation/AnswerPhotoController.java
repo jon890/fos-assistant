@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat.photo.presentation;
 
-import com.bifos.assistant.chat.photo.application.AnswerPhotoService;
+import com.bifos.assistant.chat.photo.application.service.AnswerPhotoService;
 import com.bifos.assistant.chat.photo.application.dto.KeptPhoto;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.time.Duration;

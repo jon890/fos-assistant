@@ -75,6 +75,22 @@ export const screenParts = () => {
         : undefined,
   };
 
+  /** 주민등록번호 모양으로 붙여 쓴 열세 자리를 번호로 볼지 정한다. 글을 가리는 읽기와 사진 검사가 같은 답을 쓴다. */
+  const residentDigits = (digits) => {
+    const total = (weigh) =>
+      Array.from(digits).reduce(
+        (sum, digit, index) => sum + Number(digit) * weigh(index),
+        0,
+      );
+    const sum = total(
+      (index) => [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5, 0][index],
+    );
+    if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
+    // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 번호로 보고, EAN-13 이 맞는 한국 상품 바코드만 뺀다
+    const barcode = total((index) => (index % 2 ? 3 : 1)) % 10 === 0;
+    return !(digits.startsWith("880") && barcode);
+  };
+
   const visible = (el) => {
     // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
     const closed = dom.closest(el, "details:not([open])");
@@ -755,6 +771,7 @@ export const screenParts = () => {
     altered,
     shorten,
     dom,
+    residentDigits,
     visible,
     selector,
     hasCustomControls: () => customControls().size > 0,
