@@ -68,7 +68,6 @@ test("본문 없이 모았던 SK 공고는 본문을 읽으면 내용 해시가 
 test("SK 수집은 목록과 상세를 이어 본문이 든 공고를 낸다", async () => {
   stubFetch(() => new Response(html));
   const result = await skCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({
@@ -122,7 +121,6 @@ test("SK 페이지에 단추와 바닥글만 있으면 본문을 비우고 오�
       new Response(formHtml.slice(formHtml.indexOf('<div class="floating'))),
   );
   const result = await skCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({
@@ -134,7 +132,6 @@ test("SK 페이지에 단추와 바닥글만 있으면 본문을 비우고 오�
 test("SK 상세를 읽지 못하면 본문을 비우고 실패를 알린다", async () => {
   stubFetch(() => new Response("", { status: 503 }));
   const result = await skCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({

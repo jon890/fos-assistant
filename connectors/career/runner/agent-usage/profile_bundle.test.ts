@@ -15,6 +15,7 @@ function snapshot(
     month,
     claudeTokens,
     codexTokens,
+    grokTokens: 0,
     claudeCostUsd: 0,
     codexCostUsd: 0,
     sessions: 1,
@@ -26,6 +27,28 @@ function snapshot(
 }
 
 describe("buildProfileBundle", () => {
+  test("오른쪽 최고 막대에 Grok을 쌓고 합계 글자보다 위에 범례를 둔다", () => {
+    const bundle = buildProfileBundle(
+      [
+        ...["01", "02", "03", "04", "05"].map((month) =>
+          snapshot(`2031-${month}`, 1_000_000_000, 0),
+        ),
+        { ...snapshot("2031-06", 1_000_000_000, 0), grokTokens: 4_000_000_000 },
+      ],
+      now,
+    );
+    expect(bundle.months.at(-1)).toMatchObject({
+      tokens: "5.0B",
+      grokTokens: 4_000_000_000,
+    });
+    expect(bundle.badges.tokens).toContain("Tokens-10.0B");
+    expect(bundle.grokTokens).toBe(4_000_000_000);
+    expect(bundle.caption).toContain("Claude Code, Codex, Grok");
+    expect(bundle.chart).toContain('fill="#f6ad55"');
+    expect(bundle.chart).toMatch(/y="17"[^>]*>Grok<\/text>/);
+    expect(bundle.chart).toMatch(/y="34.0"[^>]*>5.0B<\/text>/);
+  });
+
   test("가장 최근에 끝난 달까지 N개월을 묶고 기록이 지워진 달은 기록 없음으로 둔다", () => {
     const bundle = buildProfileBundle(
       [
@@ -38,12 +61,13 @@ describe("buildProfileBundle", () => {
       3,
     );
     expect(bundle.months).toEqual([
-      { month: "2031-04", recorded: true, tokens: "1.5B" },
+      { month: "2031-04", recorded: true, tokens: "1.5B", grokTokens: 0 },
       { month: "2031-05", recorded: false },
       {
         month: "2031-06",
         recorded: true,
         tokens: "2.0B",
+        grokTokens: 0,
         agentHours: 300,
         wallHours: 100,
       },

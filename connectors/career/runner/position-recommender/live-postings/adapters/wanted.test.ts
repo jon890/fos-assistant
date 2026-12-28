@@ -93,7 +93,6 @@ function installFetch(
 
 async function collect(wantedLimit: number): Promise<AdapterCollectionResult> {
   const result = await wantedAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit,
   });
   if (!("diagnostics" in result)) throw new Error("진단이 없다");
@@ -249,29 +248,25 @@ test("첫 쪽이 0건이면 실패로 남기고 수집 0건과 실패가 있는 
   expect(health.failedSources).toEqual(["wanted"]);
 });
 
-test("목록은 왔지만 직무에 맞는 공고가 없으면 정상이다", async () => {
+test("직무가 달라 보이는 제목도 빼지 않고 상세를 읽어 넘긴다", async () => {
   const calls = installFetch(() => ({
     data: [listItem(901, "영업 매니저"), listItem(902, "영업 매니저")],
     next: null,
   }));
 
   const result = await collect(20);
-  expect(calls.some((href) => href.includes("/api/v4/jobs/"))).toBe(false);
-  expect(result.postings).toEqual([]);
+  expect(calls.some((href) => href.includes("/api/v4/jobs/"))).toBe(true);
+  expect(result.postings.map(({ title }) => title)).toEqual([
+    "영업 매니저",
+    "영업 매니저",
+  ]);
   expect(result.diagnostics).toMatchObject({
     status: "ok",
-    collectedCount: 0,
-    skippedCount: 2,
+    collectedCount: 2,
+    skippedCount: 0,
     failedCount: 0,
     listComplete: true,
   });
-  expect(result.diagnostics.message).toContain("listed=2");
-  const health = judgeCollectionHealth(
-    [{ ...result.diagnostics, importedCount: 0 }],
-    2,
-    10,
-  );
-  expect(health.failedSources).toEqual([]);
 });
 
 test("앞 쪽이 다음을 알려 준 뒤 그 쪽이 비면 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
