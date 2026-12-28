@@ -789,11 +789,13 @@ async function service(t: TestContext) {
     label: string,
     framed = true,
     step: object = { effect: "write" },
+    more: object = {},
   ) => {
     const row = seen.page.elements.find((each) => each.label === label)!;
     assert.equal(/^f\d+e\d+$/.test(row.ref), framed, label);
     const answer = await call("screen.act", {
       ...RULES,
+      ...more,
       actId: crypto.randomUUID(),
       tabId: seen.tabId,
       documentUrl: seen.page.url,
@@ -998,6 +1000,90 @@ test(
       assert.equal(loading, true);
       await press(await look("본문"), label, false, { effect });
       await asked(sent);
+    }
+  },
+);
+
+test(
+  "누른 뒤의 감시를 이어 가는 동안 그 탭의 다른 화면도 같은 규칙으로 본다",
+  { skip, timeout: 90_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, paid, asked, refused } =
+      await service(t);
+    const targets = ["_top", "side"];
+    const buttons = targets.flatMap((target, at) =>
+      ["/payment/approve", "/kept"].map((action, to) => {
+        const name = `${at}${to}`;
+        // 누르기에 답한 뒤에 보낸다
+        pages.set(`www.example.com/late${name}`, {
+          body: `<form method="post" action="${action}" target="${target}"></form><script src="/late${name}.js"></script>`,
+        });
+        pages.set(`www.example.com/late${name}.js`, {
+          headers: SCRIPT,
+          body: TRY,
+          wait: 5_000,
+        });
+        return `<button onclick="const f=document.createElement('iframe');f.src='/late${name}';document.body.append(f)">띄우기 ${name}</button>`;
+      }),
+    );
+    pages.set("www.example.com/admin", {
+      body: `<p>본문</p><iframe name="side" src="/side"></iframe>${buttons.join("")}`,
+    });
+    pages.set("www.example.com/side", { body: "<p>옆</p>" });
+    for (const at of targets.keys()) {
+      await enter();
+      const { loading } = await press(
+        await look("본문"),
+        `띄우기 ${at}0`,
+        false,
+      );
+      assert.equal(loading, true);
+      await refused(targets[at]);
+      await enter();
+      await press(await look("본문"), `띄우기 ${at}1`, false);
+      await asked("POST /kept");
+      assert.deepEqual(paid(), []);
+      site.requests.length = 0;
+    }
+  },
+);
+
+test(
+  "맡긴 구매의 누르기가 띄운 주문 화면이 스스로 보내는 주문은 나간다",
+  { skip, timeout: 90_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, asked } = await service(t);
+    const hosts = ["www.example.com", "ads.example.net"];
+    pages.set("www.example.com/admin", {
+      body: `<p>본문</p>${hosts.map((host, at) => `<button onclick="const f=document.createElement('iframe');f.src='https://${host}/order';document.body.append(f)">구매하기 ${at}</button>`).join("")}`,
+    });
+    for (const host of hosts) {
+      pages.set(`${host}/order`, {
+        body: `${TRIED}<script src="/order.js"></script>`,
+      });
+      pages.set(`${host}/order.js`, {
+        headers: SCRIPT,
+        body: "document.forms[0].submit()",
+      });
+    }
+    // 감시를 끝낸 뒤에 보내는 주문과, 감시를 끝내는 때와 화면이 뜨는 때가 겹치는 누르기를 함께 본다
+    for (const [at, wait] of [
+      [0, 1_500],
+      [1, 1_500],
+      ...Array.from({ length: 12 }, (_, n) => [1, n * 20]),
+    ]) {
+      pages.get(`${hosts[at]}/order.js`)!.wait = wait;
+      site.requests.length = 0;
+      await enter();
+      const { loading } = await press(
+        await look("본문"),
+        `구매하기 ${at}`,
+        false,
+        { effect: "delegated" },
+        { purchaseAssigned: true },
+      );
+      assert.equal(loading, undefined);
+      await asked("POST /payment/approve");
     }
   },
 );

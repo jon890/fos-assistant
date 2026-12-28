@@ -3,6 +3,7 @@
 // 렌더러가 어디든 이동은 Page.frameRequestedNavigation 으로 시작해, 내려받기나 끊긴 이동도 Page.frameStoppedLoading 으로
 // 끝난다(2026-12-28 실측).
 
+import { submittableAddress } from "../page/page-address.ts";
 import type { NavigationRequest } from "./document-guard.ts";
 
 /** 끝나기를 기다리는 요청의 종류다. 문서는 이동으로 따로 보고, 계속 열어 두는 연결과 그림은 기다리지 않는다. */
@@ -162,6 +163,7 @@ function track(
  * 탭 하나에서, 누르기에 답할 때까지 끝나지 않은 끼워진 화면이다. 그 화면의 문서 요청만 누르기와 같은 판정으로 계속 본다.
  * 다 뜨고 조용해지거나, 사라지거나, 최상위 문서가 옮겨 가거나, 다음 조작이나 사람이 넘겨받으면 끝난다.
  * 상한이 지나면 풀지 않고 그 화면이 스스로 보내는 전송을 막은 채로 둔다.
+ * 지켜보는 화면이 있는 동안 그 탭의 다른 화면은 결제 주소로 보내는 전송만 막는다.
  */
 export class KeptFrames {
   /** 지켜볼 화면이 없어졌다. */
@@ -170,6 +172,8 @@ export class KeptFrames {
   renewed = (): void => {};
   private readonly frames = new Map<string, Followed>();
   private readonly keep: number;
+  /** 승인받은 단추를 눌렀다. 그 전송이 어느 화면으로 가든 막지 않는다. 다음 쓰기의 누르기가 끝나면 다시 본다. */
+  private approved = false;
   private timer?: NodeJS.Timeout;
 
   constructor(keep = KEEP_MS) {
@@ -195,8 +199,32 @@ export class KeptFrames {
     return !frame || frame.judge(request, frame.sending);
   }
 
+  /**
+   * 지켜보지 않는 화면이 보내는 요청의 판정이다. 결제 주소로 보내는 전송만 막는다.
+   *
+   * @param late 누르기의 장치를 끈 직후인가. 끄기 전에 시작했을 수 있어 일반 쓰기와 같은 판정도 함께 받는다
+   */
+  elsewhere(request: NavigationRequest, late: boolean): boolean {
+    if (this.approved) return true;
+    const sends = request.method === "POST" || request.body !== undefined;
+    return (
+      (!sends || submittableAddress(request.url)) &&
+      (!late ||
+        [...this.frames.values()].every(({ judge }) => judge(request, true)))
+    );
+  }
+
+  /** 승인받은 단추를 누른다. 그 단추가 든 화면은 놓아주고 다른 화면은 이어서 본다. */
+  approve(frameId?: string): void {
+    if (!this.active) return;
+    this.approved = true;
+    if (frameId === undefined) this.renew();
+    else this.release(frameId);
+  }
+
   /** 끝나지 않은 화면을 이어받는다. 이번 누르기가 옮겨 다 뜬 화면은 앞서 지켜보던 것도 끝낸다. */
   take(followed: FollowedFrames): void {
+    this.approved = false;
     if (followed.left) return;
     const until = performance.now() + this.keep;
     for (const [id, frame] of followed.frames)

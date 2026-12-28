@@ -1018,9 +1018,7 @@ export class ScreenService {
             if (act?.steps.some((step) => step.effect === "approved")) {
               // 승인받은 단추가 든 화면의 전송은 막지 않는다. 다른 화면은 이어서 본다
               const taking = (command: ElementCommand) => {
-                const frame = driver.framed?.(command)?.frameId;
-                if (frame) kept.release(frame);
-                else kept.renew();
+                kept.approve(driver.framed?.(command)?.frameId);
               };
               const { click, command } = driver;
               driver.click = (target, timeout) => {
@@ -1098,7 +1096,10 @@ export class ScreenService {
                 press = writing ? pressed : undefined;
                 if (writing && framed)
                   kept.renew(driver.framed?.(command)?.frameId);
-                const followed = frames.follow(judge, writing, framed);
+                // 맡긴 구매의 주문 화면은 스스로 주문을 보낸다. 누른 뒤에 지켜보지 않는다
+                const followed = delegated
+                  ? undefined
+                  : frames.follow(judge, writing, framed);
                 const until = waiting();
 
                 try {
@@ -1111,7 +1112,8 @@ export class ScreenService {
                       )
                     : click(command, timeout));
                   pressed.ok = outcome === "ok";
-                  if (pressed.ok) await framesSettled(followed, until());
+                  if (pressed.ok && followed)
+                    await framesSettled(followed, until());
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
                   return outcome;
@@ -1132,7 +1134,6 @@ export class ScreenService {
                 followed: FollowedFrames,
                 until: number,
               ) => {
-                if (delegated) return;
                 await frames.answers(
                   Math.min(TOLD_MS, until - performance.now()),
                 );

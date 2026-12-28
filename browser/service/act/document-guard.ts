@@ -19,7 +19,7 @@ export interface NavigationGuard {
   /**
    * 세션이 따로인 끼워진 화면의 문서 요청도 같은 판정으로 본다. 켜 둔 동안 새로 뜨는 화면도 본다. 지금 있는 화면에 켜지 못하면 던진다.
    * 끄면 함께 꺼지고, 그 화면이 답하기를 기다리지 않는다. 끊은 수에는 넣지 않는다. 누르기가 띄운 화면이 끝나지 않았으면(KeptFrames)
-   * 그 화면의 요청만 끝날 때까지 계속 본다.
+   * 그 화면의 요청은 끝날 때까지 계속 보고, 그동안 다른 화면이 결제 주소로 보내는 전송도 막는다.
    */
   cover(frames: ApartFrames): Promise<void>;
   /** 끈다. 여러 번 불러도 같다. */
@@ -83,6 +83,8 @@ interface Rule {
   cut: number;
   /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
   flying: Set<string>;
+  /** 누르기의 장치인가. 끈 뒤에 남은 화면이 있으면 다른 화면이 스스로 보내는 일반 전송은 막지 않는다. */
+  covers?: boolean;
 }
 
 /** 세션마다 하나다. 장치를 끈 뒤에도 남아 멈춘 요청에 답한다. 답하지 않으면 그 화면은 끝내 열리지 않는다. */
@@ -98,8 +100,8 @@ interface Watch {
   sent: Map<string, Rule>;
   /** 리다이렉트 응답을 받아 다음 주소의 요청이 멈추기를 기다리는 요청이다. */
   turning: Set<string>;
-  /** 장치를 끈 뒤에도 판정을 이어 갈 화면과 그 규칙이다. */
-  kept?: { frames: KeptFrames; rule: Rule };
+  /** 장치를 끈 뒤에도 판정을 이어 갈 화면과 그 규칙이다. 다른 화면은 끈 직후(late)와 그 뒤(elsewhere)의 규칙으로 본다. */
+  kept?: { frames: KeptFrames; rule: Rule; late: Rule; elsewhere: Rule };
 }
 const watches = new WeakMap<CDPSession, Watch>();
 
@@ -180,12 +182,17 @@ function answerPaused(
     return void answer(true);
   }
   const before = from === undefined ? undefined : sent.get(from);
-  const kept =
-    !watch.on && watch.kept?.frames.holds(event.frameId) && watch.kept.rule;
+  let kept: Rule | undefined;
+  if (!watch.on && watch.kept?.frames.active) {
+    const { frames, rule, late, elsewhere } = watch.kept;
+    if (frames.holds(event.frameId)) kept = rule;
+    else if (watch.settled) kept = elsewhere;
+    else if (watch.rule.covers) kept = late;
+  }
   // 끈 뒤에도 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
   if (!before && !kept && watch.again && watch.settled)
     return void answer(true);
-  const rule = before ?? (kept || watch.rule);
+  const rule = before ?? kept ?? watch.rule;
   if (from !== undefined) {
     rule.flying.delete(from);
     sent.delete(from);
@@ -280,18 +287,24 @@ export async function fetchGuard(
       if (stopped) return;
       const none = async () => async () => 0;
       const { kept } = frames;
+      const judged = (allowed: Rule["allowed"]): Rule => ({
+        ...rule,
+        allowed,
+        flying: new Set<string>(),
+      });
       const keeping = {
         frames: kept,
-        rule: {
-          ...rule,
-          allowed: kept.allows.bind(kept),
-          flying: new Set<string>(),
-        },
+        rule: judged((request) => kept.allows(request)),
+        late: judged((request) => kept.elsewhere(request, true)),
+        elsewhere: judged((request) => kept.elsewhere(request, false)),
       };
+      rule.covers = true;
       watch.kept = keeping;
       const cover = async (own: CDPSession) => {
         const inner = await fetchGuard(own, none, allowed, rule.top);
-        watches.get(own)!.kept = keeping;
+        const inside = watches.get(own)!;
+        inside.kept = keeping;
+        inside.rule.covers = true;
         if (!stopped) return void covered.push(inner);
         // 끈 뒤에 뜬 화면이다. 이어서 보는 화면의 요청만 본다
         void inner.stop().catch(() => {});
