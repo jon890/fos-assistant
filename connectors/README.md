@@ -20,6 +20,8 @@
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
+남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
+
 ## 디렉터리
 
 ```
@@ -111,7 +113,7 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 
 ### 도구 정책
 
-- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
+- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다. 남이 운영하는 원격 서버는 여는 도구만 선언한다. 선언하지 않은 도구는 판정이 거절한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
 - 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
@@ -136,6 +138,7 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](docs/adr/ADR-20261225-plugin-secret-arguments.md))
+- **표에 값을 넣는 도구처럼 `=` 로 시작하는 글이 수식이 될 수 있으면 `"formula_free": "values"` 처럼 그 인자 이름을 적는다.** 수식은 칸의 값을 밖으로 보낼 수 있다. Control Plane 이 그 인자의 배열을 끝까지 보고, 앞 빈칸을 뺀 첫 글자가 `=` 인 글이 있거나 모양을 읽지 못하면 호출을 거절한다. 맨 위 인자 이름 하나만 적고 `READ` 도구에는 적을 수 없다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([도구 정책](../docs/features/connectors/connector-policy/flow.md#도구-정책))
 - **사용자가 예약 작업의 지시로 시키면 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 선언이 있어도 그 발화의 지시가 시킨 도구만 열린다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
   - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구에만 적는다. 결제와 주문, 영구 삭제, 다른 사람에게 보내기는 선언할 수 없다. `attended_only`, `secret_arguments` 와 함께 적을 수 없다
   - 예: `"scheduled_write": {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
@@ -211,7 +214,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 ### MCP 서버
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
-- `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
+- `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다. 남의 원격 서버에 붙는 플러그인은 이 절의 대상이 아니다
 - 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](core/bundle/plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](core/bundle/plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/repo/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
@@ -337,7 +340,7 @@ manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마�
 
 | 칸 | 값 |
 | --- | --- |
-| `entry` | `dist/<MCP 서버 이름>-mcp.js`. `.mcp.json`은 서버 하나만 선언하고, command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나다. 이 디렉터리의 플러그인은 서버 이름이 `id`와 같고, 커리어는 서버 이름이 `career`다 |
+| `entry` | `dist/<MCP 서버 이름>-mcp.js`. `.mcp.json`은 서버 하나만 선언하고, command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나다. 이 디렉터리의 플러그인은 서버 이름이 `id`와 같고, 커리어는 서버 이름이 `career`다. `type`이 `http`인 원격 플러그인은 실행할 파일이 없어 `null`이다. 그때 `.mcp.json`의 서버는 `type`과 HTTPS `url`만 갖는다 |
 | `files` | 플러그인 기준 상대 경로를 키로, 파일 바이트의 sha256 소문자 hex를 값으로 갖는 객체 |
 | `modes` | `files`와 같은 키를 갖고, 권한 문자열 `0644` 또는 `0755`를 값으로 갖는 객체 |
 
@@ -379,19 +382,20 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 | 대시보드 plugin 의 manifest 검증을 통과한다 | 카탈로그에 나오지 않는 플러그인다 |
 | `id` 와 `plugin.json` 의 `name` 이 같고, 디렉터리 이름이거나 앞에 `fos-` 를 붙인 이름이다 | 운영 목록의 이름과 맞지 않는다 |
 | `schema` 가 `2` 다 | 조회 도구도 쓰기로 읽어 먼저 살펴보기에서 거절된다 |
-| 서버를 띄워 읽은 도구 이름이 `tools` 의 키와 정확히 같다 | 선언 없는 도구는 거절되고, 없는 도구의 선언은 죽은 글이다 |
+| 서버를 띄워 읽은 도구 이름이 `tools` 의 키와 정확히 같다. 원격 플러그인은 `tests/server-tools.json` 에 적어 둔 목록에 선언한 도구가 모두 있다 | 선언 없는 도구는 거절되고, 없는 도구의 선언은 죽은 글이다 |
 | `READ` 도구만 서버에서 `read_only_hint` 가 참이다 | 선언과 서버의 뜻이 다르다 |
 | `READ` 가 아닌 도구에 `title` 이 있다 | 승인 카드가 「이름 없는 동작」 으로 보인다 |
 | 모든 도구에 `title` 과 200자 안의 `summary` 가 있고, 둘 다 도구 이름을 담지 않으며, README 의 도구 표에 `\| title \| summary \|` 줄이 있다 | 화면이 「이름 없는 도구」 를 보이거나 README 와 화면의 말이 어긋난다 |
 | `DESTRUCTIVE` 선언이 없고, `FINANCIAL` 과 `PURCHASE` 선언은 `execution_guard.operations` 에 든 도구뿐이다 | 되돌리기 어려운 도구가 승인 카드 없이 실행되고, 직접 호출이 늘 거절되는 금융·구매 도구가 남는다 |
 | `READ` 가 아닌 도구가 모두 `outbound` 를 boolean 으로 선언했고, 참인 도구는 `grant` 가 거짓이다 | 밖으로 나가는 도구에 상시 허락이 열린다 |
 | `identifiers` 에 적은 이름이 모두 서버의 그 도구 입력 스키마에 있다 | 없는 인자의 선언은 아무것도 가림에서 빼지 않는 죽은 글이다 |
+| `formula_free` 에 적은 이름이 서버의 그 도구 맨 위 인자에 있다 | 배열을 찾지 못해 그 도구의 호출이 모두 거절된다 |
 | `secret_arguments` 에 적은 이름이 모두 서버의 그 도구 입력 스키마에 있다. 배열과 객체 안의 칸도 본다 | 선언이 실제 인자를 가리키지 않는 죽은 글이 된다 |
 | 한 도구가 `secret_arguments` 에 적은 이름을 같은 플러그인의 다른 도구도 받으면 그 도구에도 적었다 | 한쪽만 선언해 같은 값이 다른 도구의 기록에 남는다 |
 | `arg_labels`를 선언한 도구의 표시 이름이 검증을 통과하고 키가 실제 입력 스키마와 정확히 같다 | 승인 카드의 이름이 빠지거나 실행 인자와 다른 칸을 가리킨다 |
 | env 이름에 `TOKEN`, `SECRET`, `PASSWORD`, `KEY` 가 든 칸이 `secret: true` 다 | 비밀값이 화면과 응답에 보인다 |
 | `operator_secrets` 와 `operator_env` 가 비었다 | 운영 값 없이 돌지 않는다 |
-| `.mcp.json` 의 `command` 가 `bun` 이고 `dist/<id>-mcp.js` 하나를 실행한다. TypeScript 소스가 있고 Python 서버는 없다 | 운영자의 환경에서 뜨지 않는다 |
+| `.mcp.json` 의 `command` 가 `bun` 이고 `dist/<id>-mcp.js` 하나를 실행한다. TypeScript 소스가 있고 Python 서버는 없다. 원격 플러그인은 `type` 과 HTTPS `url` 만 있고 실행 코드가 없다 | 운영자의 환경에서 뜨지 않는다 |
 | 플러그인 스킬이나 `agent_skills` 의 스킬이 하나 이상 있다 | 붙인 에이전트에 지침이 없다 |
 | `icon` 과 `link` 를 선언했고, `.svg` 아이콘이 `xmlns="http://www.w3.org/2000/svg"` 를 선언했다 | 카드가 기본 아이콘이나 빈 아이콘으로 보이고 서비스로 가는 길이 없다 |
 | `tests/<id>.test.ts`, `README.md`, `CODEOWNERS` 의 줄이 있다 | 검사나 안내나 소유자가 없다 |
@@ -513,6 +517,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "도구 정책" 이 적은 `tools` 를 선언한다 |
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `tools.<이름>.secret_arguments` | 선택. 기록에 남기면 안 되는 값을 받는 인자 이름의 비어 있지 않은 배열이다. 선언한 도구는 작업 기록과 실패한 호출의 기록에 인자의 모양만 남긴다 |
+| `tools.<이름>.formula_free` | 선택. 수식을 받지 않을 맨 위 인자 이름 하나다. 뜻은 위 「도구 정책」 이 갖는다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
 | `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/connectors/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
 | `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 "~해요"체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "도구 이름과 요약" 이 갖는다 |
