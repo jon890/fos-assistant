@@ -432,7 +432,7 @@ FILE_SEND_LABEL_MAX_CHARS = 30
 def _connector_file_send(declared: dict, tools: dict, transport: str):
     """`assistant.json` 의 `file_send` 를 검증한다. 없으면 None 이고 틀리면 예외다.
 
-    보낼 도구는 모델에게 보이지 않는 쓰기 도구여야 한다. 사용자가 화면에서 확인한 파일만 보내고 모델이 부르지 못하게 한다.
+    보낼 도구는 모델에게 보이지 않는 쓰기 도구여야 한다. 주인과 받는 주소는 Control Plane 이 확인하므로 모델이 플러그인 도구를 직접 부르지 못하게 한다.
     """
     sending = declared.get("file_send")
     if sending is None:

@@ -626,14 +626,14 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 
 ### 파일 보내기 선언
 
-`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 확인한 파일만 보내고 비서는 이 도구를 부르지 못한다.
+`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 누르거나 비서에게 부탁한 파일을 바로 보낸다. 비서는 Control Plane 의 `file_space_send` 를 쓰고 이 도구를 직접 부르지 못한다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 사용자가 확인한 주소다. 보내기 직전에 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
+| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 Control Plane 이 보내기 직전에 읽은 본인 주소다. 플러그인이 다시 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
 | `label` | 단추에 쓰는 이름. 30자까지 |
 | `max_bytes` | 보낼 수 있는 파일의 바이트 수. 25MiB 까지 |
-| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 확인 창에 보인다 |
+| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 보낸 결과에 보인다 |
 
 로컬 플러그인만 선언한다. 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `label`, `max_bytes`, `address` 만 넣는다.
 
