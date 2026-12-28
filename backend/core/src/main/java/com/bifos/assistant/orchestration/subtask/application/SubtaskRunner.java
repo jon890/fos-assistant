@@ -144,7 +144,8 @@ public class SubtaskRunner {
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
             InstructionSet set = instructions.current();
-            RunInput input = grandchild.map(row -> RunInput.of(grandchildInput(set, subtask, row))).orElseGet(() -> inputOf(set, subtask, agent));
+            RunInput input = withUnconfirmedPayment(subtask,
+                grandchild.map(row -> RunInput.of(grandchildInput(set, subtask, row))).orElseGet(() -> inputOf(set, subtask, agent)));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && attempts.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -301,6 +302,11 @@ public class SubtaskRunner {
      * {@code report} 가 갖는다.
      */
     private static final String REPORT_CALL_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과를 알린다.";
+    /**
+     * 결과를 모르는 결제가 있는 채 이어 가는 실행의 맨 앞에 둔다. 뒤에 결제마다의 사실({@link SubtaskWaits#unconfirmedPayment})을 붙인다. 두 번 결제하지 않게 하는 안내라
+     * 다시 한 횟수나 지시문의 {@code retry} 와 상관없이 늘 준다.
+     */
+    static final String UNCONFIRMED_PAYMENT_HEADER = "아래는 결과를 모르는 결제다. 이 결제는 다시 결제하거나 구매하지 않는다.";
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
@@ -309,6 +315,13 @@ public class SubtaskRunner {
     private static final String PROPOSAL_REQUEST_GONE = "(비서가 쓴 시작 글을 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
+
+
+    /** 처음 시작하는 실행에는 이번 지시의 결제가 없어 묻지 않는다. */
+    private RunInput withUnconfirmedPayment(DelegatedSubtask subtask, RunInput input) {
+        return subtask.resumedAt() == null ? input : waits.unconfirmedPayment(subtask.id(), subtask.queuedAt())
+            .map(payments -> input.prefixed(UNCONFIRMED_PAYMENT_HEADER + "\n" + payments + "\n\n")).orElse(input);
+    }
 
 
     private String grandchildInput(InstructionSet set, DelegatedSubtask subtask, DelegatedAskRow row) {
@@ -345,13 +358,13 @@ public class SubtaskRunner {
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
         String waited = waits.resumeInput(subtask.id(), since);
         String answered = resumes.resumeInput(subtask, since);
-        String retry = retryNote(set, subtask, !waited.isBlank() || !answered.isBlank());
+        List<AgentExecution> grandchildren = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
+        String retry = retryNote(set, subtask, !waited.isBlank() || !answered.isBlank() || !grandchildren.isEmpty());
         List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : roleHeader(set), retry, waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
-        List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
-        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));
-        for (AgentExecution resumed : resumes) {
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, grandchildren.size()));
+        for (AgentExecution resumed : grandchildren) {
             String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
             String output = nonNull(outputs.open(resumed));
             String excerpt = output.isBlank() ? "" : "\n" + ExternalData.wrap(WorkViews.clip(output, maxChars));

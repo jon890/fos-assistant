@@ -40,7 +40,12 @@ export function salePrice(product: Product): number {
 export function quote(
   catalog: Catalog,
   lines: Line[],
-  use: { coupon?: { seller: string; discountKrw: number }; pointsKrw?: number },
+  use: {
+    coupon?: { seller: string; discountKrw: number };
+    pointsKrw?: number;
+    /** 배송비가 아직 더해지지 않은 주문서의 값이다. */
+    beforeShipping?: boolean;
+  },
 ): Quote {
   const goodsBySeller = new Map<string, number>();
   let goodsKrw = 0;
@@ -66,7 +71,10 @@ export function quote(
   for (const [id, soldKrw] of goodsBySeller) {
     const seller = catalog.sellers.find((one) => one.id === id);
     if (!seller) throw new Error(`없는 판매자다: ${id}`);
-    if (soldKrw < (seller.freeShippingFromKrw ?? Infinity))
+    if (
+      !use.beforeShipping &&
+      soldKrw < (seller.freeShippingFromKrw ?? Infinity)
+    )
       shippingKrw += seller.shippingKrw;
     if (use.coupon?.seller === id)
       couponKrw = Math.min(use.coupon.discountKrw, soldKrw);

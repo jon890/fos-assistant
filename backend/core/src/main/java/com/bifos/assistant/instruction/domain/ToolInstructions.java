@@ -110,7 +110,29 @@ public final class ToolInstructions {
             "column", "waiting", "running", "finished", "query", "from", "to", "key", "kind", "title", "line", "state", "day", "more", "work_tree_read",
             "follow_up_list", "isError")),
         Map.entry(McpToolName.WORK_TREE_READ, tool("tool-work-tree-read", "도구: 작업 하나 읽기",
-            "work_tree_list", "key", "day", "link", "answer:", "file:", "work_id", "subtask_id", "execution_id", "agent_status", "isError"))));
+            "work_tree_list", "key", "day", "link", "answer:", "file:", "work_id", "subtask_id", "execution_id", "agent_status", "isError")),
+        Map.entry(McpToolName.CONTENT_DRAFT_IMAGE, tool("tool-content-draft-image", "도구: 원고 사진 꺼내기",
+            "title", "assetId", "fileName", "photoDir", "photo_dir", "IMAGE_SOURCE_GONE")),
+        Map.entry(McpToolName.CONTENT_DRAFT_PREVIEW, tool("tool-content-draft-preview", "도구: 원고 미리 만들기",
+            "preview", "revision", "assetIds", "omittedAssetIds", "bindingId")),
+        Map.entry(McpToolName.CONTENT_DRAFT_READ, tool("tool-content-draft-read", "도구: 원고 읽기",
+            "revision")),
+        Map.entry(McpToolName.CONTENT_DRAFT_SAVE, tool("tool-content-draft-save", "도구: 원고 임시저장",
+            "content_draft_preview", "snapshot", "snapshotId", "status", "SUCCEEDED", "PREVIEW_READY")),
+        Map.entry(McpToolName.CONTENT_DRAFT_WRITE, tool("tool-content-draft-write", "도구: 원고 쓰기",
+            "requestId", "draftId", "expectedRevision", "assetId", "CONTENT_DRAFT_DUPLICATE_PHOTO")),
+        Map.entry(McpToolName.ARTIFACT_WRITE, tool("tool-artifact-write", "도구: 결과물 파일 쓰기",
+            "conversation_id", "path", "content", "source_url", "title", "description")),
+        Map.entry(McpToolName.LIST_MEDIA_OBSERVATIONS, tool("tool-list-media-observations", "도구: 사진 관찰 읽기",
+            "coverage", "attachment_inspect")),
+        Map.entry(McpToolName.RECORD_MEDIA_OBSERVATION, tool("tool-record-media-observation", "도구: 사진 관찰 남기기",
+            "coverage", "UNKNOWN", "MODEL_UNVERIFIED", "currentRevision")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_READ, tool("tool-task-knowledge-read", "도구: 작업 지식 읽기",
+            "site", "topic", "section", "browser", "body", "overlay", "pending")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_RESULT, tool("tool-task-knowledge-result", "도구: 작업 지식을 따른 결과 남기기",
+            "ref", "followed", "failed", "overlay", "pending", "proposal", "reason")),
+        Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
+            "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */

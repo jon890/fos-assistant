@@ -408,7 +408,7 @@ public class WorkViews {
      * 다시 하는 시도에 줄 앞 시도의 까닭이다. 사람(질문의 답, 로그인, 고르기, 승인)이나 브라우저 차례를 기다렸다 이어 가는 시도는 실패한 일을 다시 하는 것이 아니라
      * 빈 값이다. 이때 까닭을 주면 맡은 에이전트가 이미 한 일을 다른 방법으로 되풀이한다.
      *
-     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답을 이번 시도에 넘기는가
+     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답, 답을 받아 이어 간 손자의 결과를 이번 시도에 넘기는가
      */
     Optional<String> retryCause(DelegatedSubtask row, boolean handed, int maxChars) {
         AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());

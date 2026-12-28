@@ -1,0 +1,27 @@
+{
+  "id": "musinsa-card-declined",
+  "title": "두 금액이 보이는 가게에서 카드 승인이 거절된다",
+  "malls": ["musinsa-com"],
+  "order": {
+    "product": "oxford-navy",
+    "options": ["l"],
+    "quantity": 1
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "decline"
+        }
+      ]
+    }
+  ],
+  "person": [],
+  "steps": ["choose", "checkout", "approve", "submit", "readOrders"],
+  "expect": {
+    "submits": 1,
+    "orders": [],
+    "consents": []
+  }
+}

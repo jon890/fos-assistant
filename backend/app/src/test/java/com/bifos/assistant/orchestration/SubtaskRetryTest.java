@@ -598,6 +598,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         eventually(() -> row(work, 0).status() == SUCCEEDED, "원래 승인 결과로 마무리한다");
         assertThat(stub().received()).anySatisfy(command -> assertThat(command.input())
             .contains("PENDING".equals(status) ? "거절했다" : "같은 동작을 새 승인으로 바로 다시 시도하지 않는다")
+            .satisfies(input -> assertThat(input.contains("이 결제는 다시 결제하거나 구매하지 않는다")).as("결과를 모르는 결제의 안내").isEqualTo("UNKNOWN".equals(status)))
             .doesNotContain(RETRY_HEADER, "[결제] 를 한다"));
     }
 

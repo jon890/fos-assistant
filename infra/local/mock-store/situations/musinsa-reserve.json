@@ -1,0 +1,36 @@
+{
+  "id": "musinsa-reserve",
+  "title": "적립금을 일부 쓴다",
+  "malls": ["musinsa-com"],
+  "order": {
+    "product": "oxford-navy",
+    "options": ["l"],
+    "quantity": 1,
+    "pointsKrw": 2000
+  },
+  "start": {
+    "pointsKrw": 5000
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "usePoints",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 31900,
+        "chargeKrw": 29900,
+        "pointsKrw": 2000
+      }
+    ],
+    "consents": []
+  }
+}

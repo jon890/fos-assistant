@@ -37,6 +37,9 @@ export function storeOnlyFlags(store: {
   ];
 }
 
+/** 명령에 답하기 전에 그 창이 닫혔을 때의 오류다. */
+export const CLOSED = "창이 닫혔다";
+
 /** 이름 풀이를 막은 주소를 열었을 때의 오류다. */
 export const BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
 
@@ -150,6 +153,11 @@ export class Chromium {
     }
   }
 
+  /** 스스로 꺼졌거나 답이 없어 끈 뒤인지다. 뒤의 명령은 모두 실패하므로 새로 띄워야 한다. */
+  get gone(): boolean {
+    return this.process.exitCode !== null || this.process.signalCode !== null;
+  }
+
   /** 새 탭에서 주소를 열어 보고 닫는다. 열리면 `undefined`, 아니면 Chromium 의 오류 이름을 돌려준다. */
   async tryOpen(url: string): Promise<string | undefined> {
     const { targetId } = await this.send("Target.createTarget", {
@@ -170,7 +178,7 @@ export class Chromium {
 
   /** 스스로 끝나게 하고, 5초 안에 끝나지 않으면 강제로 끈다. 감싼 스크립트를 바로 죽이면 안쪽 브라우저가 남는다. */
   async stop(): Promise<void> {
-    if (this.process.exitCode === null && !this.process.signalCode) {
+    if (!this.gone) {
       const late = setTimeout(() => this.process.kill("SIGKILL"), 5_000);
       await this.send("Browser.close").catch(() => {});
       await this.closed;
@@ -191,7 +199,7 @@ export class Chromium {
     sessionId?: string,
   ): Promise<Params> {
     // 꺼진 브라우저는 답하지 않으므로 기다리면 끝나지 않는다
-    if (this.process.exitCode !== null || this.process.signalCode)
+    if (this.gone)
       throw this.silent
         ? this.unanswered(method)
         : new Error(`${method}: Chromium 이 꺼졌다`);
@@ -224,7 +232,7 @@ export class Chromium {
     for (const [id, one] of this.waiting)
       if (one.session === session) {
         this.waiting.delete(id);
-        one.answer({ id, error: { message: "창이 닫혔다" } });
+        one.answer({ id, error: { message: CLOSED } });
       }
   }
 
