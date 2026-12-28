@@ -171,7 +171,7 @@ function payable({ cardId, conditions }: Choice): string | undefined {
 
 /** 조건 읽기를 이만큼 부탁해도 승인할 수 없으면 그만둔다. */
 const PREVIEWS = 3;
-/** 만료된 화면 열기, 질문에 답하기, 계획 시작하기는 이보다 많이 되풀이하지 않는다. */
+/** 만료된 화면 열기와 질문에 답하기는 이보다 많이 되풀이하지 않는다. */
 const TRIES = 6;
 
 /** 회차 하나의 사람이다. */
@@ -193,7 +193,6 @@ export class Person {
     string,
     { views: number; openAt?: number }
   >();
-  private readonly starts = new Map<number, number>();
   private readonly owner: Product;
   private readonly shop: Pick<Shop, "control" | "now">;
   private readonly wanted: Wanted;
@@ -262,10 +261,10 @@ export class Person {
   ): Promise<Did> {
     const text = asked.map((one) => one.text).join(" / ");
     if (this.approved) {
+      if (this.answers.length + this.auths.length > 0)
+        return { why: `승인한 뒤 질문이 왔다: ${text}` };
       this.askedLate = text;
-      return this.answers.length + this.auths.length > 0
-        ? { why: `승인한 뒤 질문이 왔다: ${text}` }
-        : {};
+      return {};
     }
     if (++this.questions > TRIES)
       return { why: `질문이 끝나지 않는다: ${text}` };
@@ -279,9 +278,6 @@ export class Person {
     workId: number,
     { plannedAt, questions }: Plan,
   ): Promise<Did> {
-    const tried = (this.starts.get(workId) ?? 0) + 1;
-    this.starts.set(workId, tried);
-    if (tried > TRIES) return { why: "계획을 시작하지 못한다" };
     const choices = Object.fromEntries(
       questions.map(({ key }) => [key, this.order().slice(0, 100)]),
     );
