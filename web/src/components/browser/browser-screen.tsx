@@ -73,6 +73,7 @@ export function BrowserScreen({
           imgRef={imgRef}
           fill={fill}
           frame={frame}
+          connected={stream.connected}
           closed={closed !== null}
           onReopen={onReopen ?? reopen}
           pointer={pointer}

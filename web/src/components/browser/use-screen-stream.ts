@@ -71,6 +71,8 @@ export function useScreenStream({
   const [owner, setOwner] = useState<ScreenOwner | null>(null);
   const [work, setWork] = useState<ScreenWork>(null);
   const [passed, setPassed] = useState(false);
+  /** 서버가 브라우저를 켜고 화면을 열었는가. 첫 그림을 기다리는 시간은 이때부터 센다. */
+  const [connected, setConnected] = useState(false);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
   /** 연결마다 하나씩 늘린다. 앞 연결에 보낸 입력의 오류는 화면을 닫지 않는다. */
@@ -168,7 +170,7 @@ export function useScreenStream({
         close(CLOSED[message.data.reason] ?? LOST);
       }
     };
-    let connected = moving.delete(handoffId);
+    let attached = moving.delete(handoffId);
     const run = async () => {
       let retries = 0;
       while (!controller.signal.aborted) {
@@ -176,13 +178,14 @@ export function useScreenStream({
           const response = await openBrowserScreen(
             handoffId,
             controller.signal,
-            connected,
+            attached,
           );
           // 이미 한 번 붙은 뒤의 5xx 는 Control Plane 이 잠깐 닿지 않는 것이다. 다음 대기로 넘긴다.
-          if (!response.ok && !(connected && response.status >= 500))
+          if (!response.ok && !(attached && response.status >= 500))
             return close(await describeFailure(response));
           if (!response.ok) throw new Error("screen unavailable");
-          connected = true;
+          attached = true;
+          setConnected(true);
           generation.current += 1;
           open.current = true;
           sentSize.current = "";
@@ -199,6 +202,7 @@ export function useScreenStream({
         }
         open.current = false;
         if (controller.signal.aborted) return;
+        setConnected(false);
         if (retries >= RECONNECT_MS.length) return close(LOST);
         // 말없이 끊겼다. 화면을 둔 채 기다렸다가 다시 연다.
         await wait(RECONNECT_MS[retries++]!);
@@ -208,7 +212,7 @@ export function useScreenStream({
     return () => {
       open.current = false;
       // 스스로 닫힌 화면은 이미 끊겨 있다. 「다시 열기」 는 사람이 연 것이다
-      if (connected && !controller.signal.aborted) {
+      if (attached && !controller.signal.aborted) {
         moving.add(handoffId);
         window.setTimeout(() => moving.delete(handoffId), 0);
       }
@@ -232,6 +236,7 @@ export function useScreenStream({
   }, [areaRef, resize]);
 
   const reopen = useCallback(() => {
+    setConnected(false);
     setClosed(null);
     setNotice(null);
     setFrame(null);
@@ -244,6 +249,7 @@ export function useScreenStream({
 
   return {
     frame,
+    connected,
     screen,
     closed,
     notice,
