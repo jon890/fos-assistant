@@ -22,8 +22,8 @@ import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -106,9 +106,9 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
 
     /**
-     * 취소 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 취소는 그 앱의 허락 전체를 없애므로,
-     * 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다. 단추 연결끼리는 공유 앱이면 제공자가, 플러그인마다 두는 앱이면 앱 줄의
-     * client ID 가 같을 때 같은 앱이다. 직접 입력한 연결은 같은 서비스이면 제공자 이름이 달라도 입력한 client ID 로 비교한다.
+     * 구글은 프로젝트에 속한 앱 전체의 토큰이 함께 무효가 될 수 있어 같은 사용자의 다른 구글 연결이 남아 있으면 허락을 보존한다.
+     * 플러그인별 앱은 다른 단추 연결이 같은 앱의 자격을 쓸 때 허락을 보존한다.
+     * 자세한 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」에 있다.
      */
     @Override
     public ConnectionOAuthRevoke revoke(ConnectorConnection connection, Optional<ConnectorManifest> manifest) {
@@ -116,17 +116,22 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
             return null;
         }
         ConnectorOAuthDeclaration declared = manifest.map(ConnectorManifest::oauth).orElse(null);
-        if (declared == null) {
-            // 카탈로그에서 빠졌거나 선언이 사라져 어느 앱의 허락인지 알 수 없다.
-            return new ConnectionOAuthRevoke(Status.FAILED, null, null);
-        }
-        ConnectionOAuthRevoke failed = new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl());
+        String settingsUrl = declared == null ? null : declared.settingsUrl();
+        String installSettingsUrl = declared == null ? null : declared.installSettingsUrl();
+        ConnectionOAuthRevoke failed = new ConnectionOAuthRevoke(Status.FAILED, settingsUrl, installSettingsUrl);
         try {
+            boolean google = isGoogle(connection.fields().auth().provider()) || declared != null && isGoogle(declared.provider());
+            if (google && otherGoogleConnectionRemains(connection, declared)) {
+                return new ConnectionOAuthRevoke(Status.FAILED, settingsUrl, installSettingsUrl, true);
+            }
+            if (declared == null) {
+                return failed;
+            }
             ConnectorOAuthApp app = apps.app(manifest.get()).orElse(null);
             if (app == null) {
                 return failed;
             }
-            if (sharedByAnother(connection, declared.appScope(), app) || sharedByManual(connection, declared, app)) {
+            if (!google && sharedByAnother(connection, declared.appScope(), app)) {
                 return new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl(), true);
             }
             // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
@@ -166,37 +171,40 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
     }
 
 
-    /**
-     * 같은 사용자가 앱 자격을 직접 입력한 다른 쓸 수 있는 연결이 같은 앱을 쓰는가. 사용자는 그 서비스의 어느 앱 값이든 넣을 수 있어
-     * 제공자 이름은 보지 않는다. 다른 서비스의 연결과 client ID 칸이 없는 연결은 세지 않는다. 남은 연결 가운데 값을 읽지 못한 것은 같은 앱으로
-     * 본다.
-     */
-    private boolean sharedByManual(ConnectorConnection connection, ConnectorOAuthDeclaration declared, ConnectorOAuthApp app) {
-        List<ConnectorConnection> manuals = connections.findByUserId(connection.userId()).stream()
-            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
-                && !other.fields().auth().usesOAuth())
+    /** 저장된 단추 연결의 제공자와 카탈로그가 알려 주는 직접 입력 연결의 서비스만 확인한다. */
+    private boolean otherGoogleConnectionRemains(ConnectorConnection connection, ConnectorOAuthDeclaration declared) {
+        List<ConnectorConnection> others = connections.findByUserId(connection.userId()).stream()
+            .filter(other -> !other.id().equals(connection.id()))
+            .filter(other -> other.status() == ConnectionStatus.READY
+                || other.status() == ConnectionStatus.PENDING && other.valuesStored())
             .toList();
+        if (others.stream().anyMatch(other -> isGoogle(other.fields().auth().provider()))) {
+            return true;
+        }
+        List<ConnectorConnection> manuals = others.stream().filter(other -> !other.fields().auth().usesOAuth()).toList();
         if (manuals.isEmpty()) {
             return false;
         }
-        // 해제 트랜잭션이 사용자 행을 잠근 채 부른다. 카탈로그는 연결 수와 상관없이 한 번만 읽는다.
-        Map<String, String> clientIdFields = connectorManifests.read().stream()
-            .filter(manifest -> manifest.oauth() != null && manifest.oauth().clientIdField() != null && declared.sameService(manifest.oauth()))
-            .collect(Collectors.toMap(ConnectorManifest::id, manifest -> manifest.oauth().clientIdField(), (first, second) -> first));
-        return manuals.stream().anyMatch(other -> clientIdFields.containsKey(other.connectorId())
-            && sameApp(other, clientIdFields.get(other.connectorId()), app));
+        try {
+            Set<String> googleConnectors = connectorManifests.read().stream()
+                .filter(manifest -> manifest.oauth() != null
+                    && (isGoogle(manifest.oauth().provider()) || declared != null && declared.sameService(manifest.oauth())))
+                .map(ConnectorManifest::id)
+                .collect(Collectors.toUnmodifiableSet());
+            return manuals.stream().anyMatch(other -> googleConnectors.contains(other.connectorId()));
+        } catch (RuntimeException ex) {
+            // 직접 입력한 연결을 확인할 수 없으면 허락과 연결을 보호한다.
+            log.warn("connector OAuth cannot identify manual connections connection={} exception={}", connection.id(), ex.getClass().getSimpleName());
+            return true;
+        }
     }
 
 
-    private boolean sameApp(ConnectorConnection manual, String clientIdField, ConnectorOAuthApp app) {
-        try {
-            String clientId = secrets.open(manual).map(values -> values.get(clientIdField)).orElse(null);
-            return clientId == null || clientId.isBlank() || clientId.trim().equals(app.credentials().clientId());
-        } catch (IllegalStateException ex) {
-            // 풀지 못한 값이 섞이지 않게 예외 종류만 남긴다.
-            log.warn("connector OAuth client id read failed connection={} exception={}", manual.id(), ex.getClass().getSimpleName());
-            return true;
-        }
+    private static boolean isGoogle(String provider) {
+        return switch (provider) {
+            case "google", "google-agent" -> true;
+            case null, default -> false;
+        };
     }
 
 

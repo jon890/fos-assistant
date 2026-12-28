@@ -400,6 +400,8 @@ Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토�
 
 사용자와 에이전트가 나눈 대화 하나가 한 줄이다. 엔티티는 [`Conversation`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java) 이다.
 
+`evaluation_session` 은 평가 전용 사용자의 대화만 갖는 JSON 이다. 지울 때와 아직 비우지 않은 것, 고정한 모델을 담는다. 모양은 [`EvaluationSession`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/EvaluationSession.java), 쓰는 규칙은 [평가 서비스 설계](../../docs/features/admin/admin-eval-service/design.md#자리의-저장과-끊김) 가 갖는다. 대화의 본문을 지울 때 함께 비운다.
+
 ### chat_message
 
 대화에 남은 사용자, 에이전트, 시스템 메시지 하나가 한 줄이다. 엔티티는 [`ChatMessage`](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) 다.

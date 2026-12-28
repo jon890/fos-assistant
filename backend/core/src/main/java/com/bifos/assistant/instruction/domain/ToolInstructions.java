@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 public final class ToolInstructions {
 
     private static final Map<McpToolName, InstructionDeclaration> DECLARATIONS = new EnumMap<>(Map.ofEntries(
-        Map.entry(McpToolName.ACCOUNT_CARD, tool("tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
+        Map.entry(McpToolName.ACCOUNT_CARD, tool(2, "tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
             "action", "SHOW", "DELETE", "account_id", "account_list", "status", "card_opened")),
         Map.entry(McpToolName.ACCOUNT_LIST, tool("tool-account-list", "도구: 저장한 계좌 찾기")),
         Map.entry(McpToolName.ACCOUNT_SAVE, tool("tool-account-save", "도구: 계좌 저장 또는 수정",
@@ -108,8 +108,8 @@ public final class ToolInstructions {
         Map.entry(McpToolName.AGENT_STATUS, withSlots(2, "tool-agent-status", "도구: 맡긴 일 상태 읽기", Set.of("statusWaitMax"),
             "work_id", "subtask_id", "execution_id", "wait_seconds", "TIMED_OUT", "ask", "note", "work_tree_read",
             "waiting_cards", "holds_browser", "browser_holder")),
-        Map.entry(McpToolName.AGENT_REPORT, tool("tool-agent-report", "도구: 맡은 일 결과 보고",
-            "ask_user", "agent_delegate", "summary", "achieved", "site_blocked", "site_refused", "web_extract", "connection_not_needed", "fields", "name",
+        Map.entry(McpToolName.AGENT_REPORT, tool(2, "tool-agent-report", "도구: 맡은 일 결과 보고",
+            "ask_user", "agent_delegate", "summary", "achieved", "verified", "evidence", "site_blocked", "site_refused", "web_extract", "connection_not_needed", "fields", "name",
             "before", "after", "state", "applied", "waiting", "not_yet", "wait_label", "sensitive", "kind", "profile", "resume", "shopping", "ledger",
             "schedule", "research", "next_action", "label", "url", "view", "site", "steps", "stage", "find", "pick", "options", "seller", "checkout",
             "review", "approve", "result")),

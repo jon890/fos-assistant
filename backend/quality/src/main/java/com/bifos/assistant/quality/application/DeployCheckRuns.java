@@ -86,6 +86,12 @@ public class DeployCheckRuns {
     }
 
 
+    /** 확인의 공개 번호다. 확인이 쓰는 대화마다 비울 것의 주인으로 적는다. */
+    UUID ownerOf(Long runId) {
+        return runs.findById(runId).orElseThrow().publicId();
+    }
+
+
     /** 기능 하나의 결과를 더한다. */
     public void record(Long runId, FeatureResult result, int modelCalls) {
         slot.underLock(() -> {

@@ -56,6 +56,7 @@ async function screen() {
       label: row.label,
       human: row.human_only === true,
       state: state(row),
+      expanded: row.expanded,
     };
     if (
       rows.filter((each) => each.kind === row.kind && each.label === row.label)

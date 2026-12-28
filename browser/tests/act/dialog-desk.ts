@@ -109,6 +109,7 @@ export async function desk(t: TestContext, disabled?: string[]) {
               label: row.label,
               human: row.human_only === true,
               state: "",
+              expanded: row.expanded,
             },
           };
         }),

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
@@ -46,7 +47,7 @@ class EvalRunsRecordTest {
     private final EvalResponseTimes responseTimes = mock(EvalResponseTimes.class);
     private final EvalRuns runs = new EvalRuns(repository, mock(AppUserRepository.class), slot, Clock.fixed(NOW, ZoneOffset.UTC),
         mock(QualityModelCalls.class), mock(ConversationWriter.class), responseTimes,
-        mock(TransactionTemplate.class));
+        mock(TransactionTemplate.class), mock(EvaluationSessions.class));
     private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started(null, List.of("b")), NOW);
 
 

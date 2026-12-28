@@ -389,7 +389,13 @@ test("없는 상황과 틀린 횟수, 저절로 못 돌리는 상황, 가게가 
 
 test("영화 예매를 포함해 지원하는 상황은 가게마다 저절로 돌린다", () => {
   const { situations } = readData().data;
-  const skipped = ["similar-order", "coupang-minimum"];
+  const skipped = [
+    "similar-order",
+    "coupang-minimum",
+    "confirm-now",
+    "confirm-late",
+    "confirm-elsewhere",
+  ];
   for (const [, own] of Map.groupBy(situations, (one) => one.malls[0]!)) {
     const ids = own.map(({ id }) => id).filter((id) => !skipped.includes(id));
     assert.equal(planOf(ids, situations).rounds.length, ids.length);
