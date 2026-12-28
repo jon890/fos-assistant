@@ -72,7 +72,7 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: bun scripts/checks/hermes/check-hermes-contract.ts
       # 선언과 profile 틀도 hermes 경로 판정에 들어간다. 정기 실행에서는 경로와 상관없이 돈다.
-      - name: Claude 구독과 이름만 있는 기본 제공자 gateway, Claude Code 모델 목록 실측
+      - name: Claude 와 Grok 구독, 이름만 있는 기본 제공자 gateway, Claude Code 모델 목록 실측
         id: live
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
@@ -91,7 +91,7 @@ jobs:
           git -C "$source_root/providers" checkout -q --detach FETCH_HEAD
           python -m pip install 'uv==0.13.4'
           uv sync --project "$source_root/hermes" --frozen --no-dev --extra sms --python 3.14
-          uv pip install --python "$source_root/hermes/.venv/bin/python" 'PyYAML==6.0.4'
+          uv pip install --python "$source_root/hermes/.venv/bin/python" 'PyYAML==6.0.4' 'httpx2==2.18.1'
           offline() {
             sudo unshare --net bash -c '
               set -e
@@ -109,6 +109,8 @@ jobs:
           test -x "$source_root/claude/node_modules/.bin/claude"
           offline env PATH="$source_root/claude/node_modules/.bin:$PATH" "$(command -v python)" \
             hermes/tests/live/claude_subscription/models.py | tee -a "$GITHUB_STEP_SUMMARY"
+          # 사용자의 Grok 구독과 공용 로그인이 섞이지 않는지 가짜 회사 서버가 받은 토큰으로 본다.
+          offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/grok_subscription/run.py
           # 기본 제공자의 한도가 찬 상태와 긴 대화의 요약을 실제 gateway 로 본다.
           offline "$source_root/hermes/.venv/bin/python" hermes/tests/live/unselected_provider/run.py
       - name: 검사별 결과 요약

@@ -101,6 +101,10 @@ public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long
     List<ProductOffer> findByConversationIdAndUserIdOrderByIdAsc(Long conversationId, Long userId);
 
 
+    /** 그 대화에서 그 시각 뒤에 만든 구매 선택 카드를 최근 것부터 읽는다. 새로 맡긴 일의 카드가 앞서 고른 회차를 찾는다. */
+    List<ProductOffer> findByConversationIdAndUserIdAndLastChoiceTrueAndCreatedAtGreaterThanEqualOrderByIdDesc(Long conversationId, Long userId, Instant since);
+
+
     /**
      * 그 대화의 열린 카드를 번호 순으로 잠근다. 새 카드를 넣기 전에 앞 카드를 접을 때 쓴다. 대화 줄을 잠근 뒤에 부른다.
      */

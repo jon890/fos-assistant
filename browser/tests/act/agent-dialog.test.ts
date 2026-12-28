@@ -99,18 +99,16 @@ function startup() {
   };
 }
 
-test("비서의 답은 종류를 가리지 않고 번호가 같은 창에 전하고, prompt 에 글을 주지 않으면 사이트의 기본값을 돌려준다", async () => {
+test("비서의 답은 종류를 가리지 않고 번호가 같은 창에 전하고, 사이트의 기본값은 보내지 않는다", async () => {
   const { dialogs, answers, open, answer } = startup();
   assert.equal(await answer(open("confirm"), true, "버리는 글"), "answered");
   assert.equal(await answer(open("beforeunload"), false), "answered");
   assert.equal(await answer(open("prompt", "기본값"), true, ""), "answered");
-  assert.equal(await answer(open("prompt", "기본값"), true), "answered");
   assert.equal(await answer(open("prompt", "기본값"), false), "answered");
   assert.deepEqual(answers, [
     { accept: true },
     { accept: false },
     { accept: true, promptText: "" },
-    { accept: true, promptText: "기본값" },
     { accept: false },
   ]);
   dialogs.close();
@@ -196,6 +194,8 @@ test(
           assert.deepEqual(dialog, {
             id: dialog.id,
             tabId: tab,
+            truncated: false,
+            url: SHOP + kind,
             kind,
             message: PRIVATE,
           });
@@ -211,6 +211,62 @@ test(
           await goesOn(tab);
         },
       );
+
+    await t.test(
+      "창의 주소는 문서를 바꾸지 않고 옮긴 주소이고, 프레임이 띄운 창이면 탭의 맨 위 문서의 주소다",
+      async () => {
+        for (const from of ["window", "frames[0]"]) {
+          live.pages.set(
+            "/moves",
+            "<iframe></iframe>" +
+              button(
+                "확인하기",
+                `history.pushState(0,'','/moved');${from}.confirm('저장할까요?')`,
+              ),
+          );
+          const { tab, dialog } = await stuck("moves");
+          assert.equal(dialog.url, SHOP + "moved", from);
+          await respond(tab, dialog.id!, false);
+        }
+      },
+    );
+
+    await t.test(
+      "글이 500자를 넘는 창은 잘렸다고 알리고, 정확히 500자이면 잘리지 않았다고 알린다",
+      async () => {
+        for (const [length, truncated] of [
+          [500, false],
+          [501, true],
+          [6000, true],
+        ] as const) {
+          live.pages.set(
+            "/long",
+            button("확인하기", `confirm('가'.repeat(${length}))`),
+          );
+          const { tab, dialog } = await stuck("long");
+          assert.equal(dialog.message, "가".repeat(500));
+          assert.equal(dialog.truncated, truncated, String(length));
+          await respond(tab, dialog.id!, false);
+        }
+      },
+    );
+
+    await t.test(
+      "prompt 에 글 없이 확인하면 보내지 않고, 취소는 그대로 된다",
+      async () => {
+        const { tab, dialog } = await stuck("prompt");
+        const { answer } = await respond(tab, dialog.id!, true);
+        assert.equal(answer.ok, false);
+        assert.equal(
+          openIn((await read()).answer).id,
+          dialog.id,
+          "그대로 있다",
+        );
+        const done = await respond(tab, dialog.id!, false);
+        assert.equal(done.answer.result?.done, 1);
+        assert.equal(await live.evaluate(tab, "window.answer"), null);
+      },
+    );
 
     await t.test(
       "beforeunload 에 취소로 답하면 화면에 남고, 확인으로 답하면 떠난다",

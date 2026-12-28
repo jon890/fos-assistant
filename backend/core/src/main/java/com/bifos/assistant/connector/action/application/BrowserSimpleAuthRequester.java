@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
+import com.bifos.assistant.browser.simpleauth.domain.type.SimpleAuthWindow;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -19,7 +20,6 @@ import com.bifos.assistant.connector.action.domain.HandoffGuides;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -47,9 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
-    /** 앞 요청이 갔는지 모르는 채 원격 화면으로 넘길 때 비서의 글 대신 카드에 보이는 안내다. 사람이 화면에서 바로 요청하면 두 번 갈 수 있다. */
-    static final String CHECK_PHONE = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
-
     /** 한 실행의 한 탭에서 사이트가 받지 않은 요청을 이만큼까지만 한다. */
     private static final int MAX_REFUSED = 3;
     /** 고르지 않은 동의가 켜져 요청 전에 멈춘 카드는 이만큼까지만 다시 받는다. 비서가 같은 동의를 거듭 고르는 것을 멈춘다. */
@@ -63,7 +60,6 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     private final ConnectorActionBodies bodies;
     private final SimpleAuthScreens screens;
     private final SimpleAuths auths;
-    private final BrowserLoginRequests logins;
     private final SessionOwnerResolver owners;
     private final HandoffOpenings openings;
 
@@ -80,21 +76,11 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         }
         String dedupeKey = slot.dedupeKey();
         SimpleAuthVerdict verdict = screens.judge(BrowserTurnKeys.browser(origin), tabId, request);
-        switch (verdict.kind()) {
-            case INVALID :
-                return new SimpleAuthResult(INVALID);
-            case MISSING_SELECT :
-                return new SimpleAuthResult(MISSING_SELECT, verdict.reason());
-            case MISSING_AGREE :
-                return new SimpleAuthResult(MISSING_AGREE, null, null, verdict.toggles());
-            case BLOCKED :
-                return new SimpleAuthResult(BLOCKED);
-            case UNREADABLE :
-                return new SimpleAuthResult(UNREADABLE);
-            case REMOTE :
-                return remote(user, originExecutionId, tabId, verdict.site(), guide, previousSettled, verdict.reason());
-            default :
-                break;
+        if (verdict.kind() == SimpleAuthVerdict.Kind.BLOCKED) {
+            return new SimpleAuthResult(BLOCKED);
+        }
+        if (verdict.kind() == SimpleAuthVerdict.Kind.UNREADABLE) {
+            return new SimpleAuthResult(UNREADABLE);
         }
         // 사람이 없는 실행은 카드만 남기고 보내지 않으므로 앞 요청을 묻지 않는다. 루트로 판정한다. 예약 작업이나 먼저 살펴보기가 맡긴 자식 실행은 자기 줄에 사람 없음 표시가 없다
         boolean unattended = owners.unattendedTree(origin);
@@ -108,6 +94,23 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             if (previous.isPresent()) {
                 return new SimpleAuthResult(PREVIOUS_UNCONFIRMED, null, previous.get());
             }
+        }
+        // 카드를 띄우기 전에 창을 준비한다. 사용자가 넣은 값을 새 창에서 두 번 묻지 않게 한다
+        SimpleAuthWindow window = auths.prepare(BrowserTurnKeys.browser(origin), tabId, verdict.site());
+        if (window != SimpleAuthWindow.READY) {
+            return new SimpleAuthResult(window == SimpleAuthWindow.REOPENED ? REOPENED : UNREADABLE);
+        }
+        switch (verdict.kind()) {
+            case INVALID :
+                return new SimpleAuthResult(INVALID);
+            case MISSING_SELECT :
+                return new SimpleAuthResult(MISSING_SELECT, verdict.reason());
+            case MISSING_AGREE :
+                return new SimpleAuthResult(MISSING_AGREE, null, null, verdict.toggles());
+            case UNSUPPORTED :
+                return new SimpleAuthResult(UNSUPPORTED, verdict.reason());
+            default :
+                break;
         }
         SimpleAuthPlan plan = request.radios().isEmpty() ? verdict.plan() : verdict.plan().withRadios(auths.offered(user.id(), verdict.site(), request.radios()));
         String cleaned = HandoffGuides.clean(guide).orElse(null);
@@ -123,6 +126,9 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (sent == SimpleAuthAuto.AGREE_CHANGED) {
             return new SimpleAuthResult(AGREE_CHANGED, auths.refusal(written.publicId()).orElse(""), null, auths.changedRadios(written.publicId()));
         }
+        if (sent == SimpleAuthAuto.NOT_FILLED) {
+            return new SimpleAuthResult(INVALID);
+        }
         if (sent == SimpleAuthAuto.REFUSED) {
             return new SimpleAuthResult(REFUSED, auths.refusal(written.publicId()).orElse(""));
         }
@@ -135,27 +141,6 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             log.warn("simple auth notice failed kind={}", ex.getClass().getSimpleName());
         }
         return new SimpleAuthResult(sent == SimpleAuthAuto.UNSURE ? UNCONFIRMED : APPROVAL);
-    }
-
-
-    @Override
-    public Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId) {
-        return Optional.ofNullable(slot(user, originExecutionId, tabId).existing());
-    }
-
-
-    /**
-     * 간편인증 칸 앞의 화면에서 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때다(설계 DECISION14, 「PR8c 여는 항목 대신 누르기」). 같은 실행과 탭의 카드가
-     * 이미 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다.
-     */
-    @Override
-    public SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled) {
-        AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
-        if (origin.conversationId() == null) {
-            return new SimpleAuthResult(NO_CONVERSATION);
-        }
-        return entryCard(user, originExecutionId, tabId).map(SimpleAuthResult::new)
-            .orElseGet(() -> remote(user, originExecutionId, tabId, site, guide, previousSettled, null));
     }
 
 
@@ -218,20 +203,8 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
             case FORM -> REQUESTED;
             case APPROVAL -> unsure ? UNCONFIRMED : APPROVAL;
             case EXPIRED -> unsure ? UNCONFIRMED_ENDED : EXPIRED;
-            case DONE -> ENDED;
-            case SCREEN -> REMOTE;
+            case DONE, SCREEN -> ENDED;
         };
-    }
-
-
-    /**
-     * 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). 그 사이트에 앞서 보낸 요청이 갔는지 모르면 휴대폰을 먼저 확인하라는 안내를
-     * 카드에 보이고, 비서도 알리게 그 요청을 보낸 때를 함께 돌려준다.
-     */
-    private SimpleAuthResult remote(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled, String reason) {
-        Optional<Instant> previous = previousSettled ? Optional.empty() : auths.unconfirmedAt(user.id(), site);
-        String status = logins.requestLogin(user, originExecutionId, tabId, previous.isPresent() ? CHECK_PHONE : guide).status();
-        return BrowserLoginRequests.REQUESTED.equals(status) ? new SimpleAuthResult(REMOTE, reason, previous.orElse(null)) : new SimpleAuthResult(status);
     }
 
 
