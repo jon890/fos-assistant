@@ -4,6 +4,7 @@
 docs/features/admin/ai-subscription-providers/design.md 의 「구현 전에 잴 것」 이 갖는다.
 """
 
+import asyncio
 import contextlib
 import json
 import os
@@ -240,7 +241,7 @@ def measure_children(measured, directory, token):
 
 def measure_login(measured, server, login, token):
     """대시보드 plugin 의 로그인, 갱신, 확인이 고정한 Hermes 의 상수와 함수로 끝까지 도는지 본다."""
-    started = login.start()
+    started = asyncio.run(login.start())
     measured.add("경로", "코드 받기", started["outcome"] == "STARTED" and started["expiresInSeconds"] == 900
                  and started["verificationUrl"].endswith("ABCD-1234"), started["outcome"])
     renewed = {"access_token": token, "refresh_token": "fixture-refresh", "expires_in": 900, "token_type": "Bearer"}
@@ -249,9 +250,9 @@ def measure_login(measured, server, login, token):
                       (400, {"error": "expired_token"}), (200, renewed)],
         "fixture-refresh": [(200, {**renewed, "refresh_token": "fixture-refresh-2"}), (400, {"error": "invalid_grant"}),
                             (403, {"error": "fixture forbidden"}), (503, {})]}
-    polled = [login.poll(started["login"])["outcome"] for _ in range(5)]
+    polled = [asyncio.run(login.poll(started["login"]))["outcome"] for _ in range(5)]
     measured.add("경로", "승인 확인", polled == ["PENDING", "SLOW_DOWN", "DENIED", "EXPIRED", "APPROVED"], ", ".join(polled))
-    refreshed = [login.refresh("fixture-refresh")["outcome"] for _ in range(4)]
+    refreshed = [asyncio.run(login.refresh("fixture-refresh"))["outcome"] for _ in range(4)]
     measured.add("경로", "갱신", refreshed == ["REFRESHED", "RELOGIN", "UNSUPPORTED", "UNAVAILABLE"], ", ".join(refreshed))
     expected = {None: "SUCCESS", "401": "AUTH", "402": "UNSUPPORTED", "403": "UNSUPPORTED", "403-quota": "UNSUPPORTED",
                 "403-expired": "AUTH", "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "UNSUPPORTED",
@@ -259,7 +260,7 @@ def measure_login(measured, server, login, token):
     for failure, outcome in expected.items():
         server.failing = {token: failure} if failure else {}
         with seen(server) as calls:
-            answer = login.verify(token, MODEL)
+            answer = asyncio.run(login.verify(token, MODEL))
         measured.add("경로", f"구독 확인 {failure or '성공'}", answer == {"outcome": outcome} and len(calls) == 1, answer["outcome"])
     server.failing = {}
 

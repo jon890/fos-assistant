@@ -39,7 +39,7 @@ NATIVE_IMAGE_PLUGIN_LOADER = ("hermes_cli/plugins_loader.py", "_directory_module
 MCP_SDK_VERSION = "2.3.0"
 # 테스트용 SDK 를 설치하는 파일이다. 위 버전과 다르면 test_connector_diagnostics.py 가 실패한다.
 MCP_SDK_INSTALLERS = (".github/workflows/ci-backend.yml", ".github/workflows/ci-hermes.yml", ".github/workflows/version-plugin.yml", "scripts/dev/check-local/check-local-actions.ts")
-# `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인의 클라이언트를 redirect 없이 직접 만든다.
+# `httpx2` 는 `mcp` SDK 2 가 함께 설치하는 HTTP 클라이언트다. 원격 MCP 플러그인과 구독 로그인의 클라이언트를 redirect 없이 직접 만든다.
 THIRD_PARTY_PACKAGES = frozenset({"yaml", "mcp", "httpx2", "starlette", "PIL"})
 
 
@@ -126,17 +126,16 @@ SYMBOLS = {
     ("agent.image_routing", "decide_image_input_mode"): Call(positional=3, returns="str"),
     ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
     # Grok 구독의 로그인과 갱신, 확인 요청이다(docs/features/admin/ai-subscription-providers/design.md 「로그인의 흐름」).
-    # 갱신 함수는 파일에 쓰지 않고, 회사가 거절한 까닭을 `AuthError` 의 `code` 와 `relogin_required` 로 알린다.
-    ("hermes_cli.auth_constants", "AuthError"): Call(positional=1, keywords=("code", "relogin_required")),
+    # 주소 검사는 회사의 https 주소가 아니면 `AuthError` 를 던진다.
+    ("hermes_cli.auth_constants", "AuthError"): Value(),
+    ("hermes_cli.auth_constants", "XAI_OAUTH_DISCOVERY_URL"): Value(),
     ("hermes_cli.auth_constants", "XAI_OAUTH_CLIENT_ID"): Value(),
     ("hermes_cli.auth_constants", "XAI_OAUTH_DEVICE_CODE_URL"): Value(),
     ("hermes_cli.auth_constants", "XAI_OAUTH_SCOPE"): Value(),
     ("hermes_cli.auth_constants", "DEVICE_CODE_GRANT_TYPE"): Value(),
     ("hermes_cli.auth_constants", "DEFAULT_XAI_OAUTH_BASE_URL"): Value(),
-    ("hermes_cli.auth_xai", "_xai_resolve_token_endpoint"): Call(positional=2, returns="str"),
+    ("hermes_cli.auth_xai", "_xai_validate_oauth_endpoint"): Call(positional=1, keywords=("field",), returns="str"),
     ("hermes_cli.auth_xai", "_xai_jwt_exp"): Call(positional=1, returns="Optional[float]"),
-    ("hermes_cli.auth_xai", "refresh_xai_oauth_pure"): Call(
-        positional=2, keywords=("timeout_seconds",), returns="dict[str, Any]"),
     ("hermes_cli.auth_xai", "xai_grok_proxy_headers_for"): Call(positional=1, returns="dict[str, str]"),
     # Grok 의 모델 목록과 강도, 사진 지원이다(같은 설계 「사진 지원」). 로그인 없이 읽는다.
     ("hermes_cli.models_catalog_static", "_xai_curated_models"): Call(returns="list[str]"),

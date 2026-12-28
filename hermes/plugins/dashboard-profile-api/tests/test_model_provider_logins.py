@@ -1,6 +1,6 @@
 """단추로 연결하는 구독의 로그인 시작, 승인 확인, 갱신, 구독 확인 경로를 검사한다.
 
-가짜 xAI 를 표준 라이브러리 HTTP 서버로 띄운다. Hermes 의 상수와 갱신 함수는 대역이고, 실제 함수로는
+가짜 xAI 를 표준 라이브러리 HTTP 서버로 띄운다. Hermes 의 상수와 주소 검사는 대역이고, 실제 함수로는
 `hermes/tests/live/grok_subscription/run.py` 가 같은 경로를 돌린다. 시그니처는 Hermes 계약 검사가 본다.
 """
 
@@ -9,6 +9,7 @@ import json
 import pathlib
 import sys
 import threading
+import time
 import types
 from unittest import mock
 
@@ -27,15 +28,38 @@ MODEL = "grok-4.6"
 
 
 class AuthError(RuntimeError):
-    """Hermes 의 `AuthError` 와 같은 칸을 갖는 대역이다."""
+    """Hermes 의 `AuthError` 대역이다."""
 
-    def __init__(self, message, *, code=None, relogin_required=False):
-        super().__init__(message)
-        self.code, self.relogin_required = code, relogin_required
+
+def forever(piece, every=0.0):
+    """머리 뒤에 `piece` 를 끊길 때까지 보내는 답이다. 받는 쪽이 끊으면 `stopped` 가 켜진다."""
+    def send(handler):
+        handler.send_response(200)
+        handler.end_headers()
+        drip(handler, piece, every)
+    return send
+
+
+def drip(handler, piece, every):
+    until = time.monotonic() + 10
+    try:
+        while time.monotonic() < until:
+            handler.wfile.write(piece)
+            time.sleep(every)
+    except OSError:
+        handler.server.stopped.set()
+
+
+def slow_headers(handler):
+    """머리를 한 줄씩 천천히 보내 본문까지 가지 않는다."""
+    handler.wfile.write(b"HTTP/1.1 200 OK\r\n")
+    drip(handler, b"X-Fixture: slow\r\n", 0.05)
 
 
 class FakeCompany:
-    """경로마다 정해 둔 (상태 코드, 본문)을 답하고 받은 요청을 모은다. 본문이 bytes 면 그대로 보낸다."""
+    """경로마다 정해 둔 (상태 코드, 본문)을 답하고 받은 요청을 모은다. 본문이 bytes 면 그대로 보낸다.
+
+    답이 함수면 답하는 일을 그 함수에 맡긴다."""
 
     def __init__(self):
         self.answers, self.requests = {}, []
@@ -48,6 +72,9 @@ class FakeCompany:
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
                 fake.requests.append((self.path, raw, {name.lower(): value for name, value in self.headers.items()}))
+                if callable(fake.answers[self.path]):
+                    self.close_connection = True
+                    return fake.answers[self.path](self)
                 status, body = fake.answers[self.path]
                 data = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(status)
@@ -60,7 +87,9 @@ class FakeCompany:
             do_GET = do_POST
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.stopped = self.stopped = threading.Event()
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
+        self.answers["/discovery"] = (200, {"token_endpoint": self.base + "/token"})
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
     def close(self):
@@ -73,33 +102,31 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
         super().setUp()
         self.company = FakeCompany()
         self.addCleanup(self.company.close)
-        self.refreshed = None
         constants = types.ModuleType("hermes_cli.auth_constants")
         constants.AuthError = AuthError
         constants.XAI_OAUTH_CLIENT_ID, constants.XAI_OAUTH_SCOPE = "fixture-client", "fixture scope"
+        constants.XAI_OAUTH_DISCOVERY_URL = self.company.base + "/discovery"
         constants.XAI_OAUTH_DEVICE_CODE_URL = self.company.base + "/device"
         constants.DEVICE_CODE_GRANT_TYPE = "fixture-grant"
         constants.DEFAULT_XAI_OAUTH_BASE_URL = self.company.base + "/v1"
         auth = types.ModuleType("hermes_cli.auth_xai")
-        auth._xai_resolve_token_endpoint = self.resolve
+        auth._xai_validate_oauth_endpoint = self.validate
         auth._xai_jwt_exp = lambda token: None
         auth.xai_grok_proxy_headers_for = lambda base_url: {"X-Fixture-Proxy": "required"}
-        auth.refresh_xai_oauth_pure = self.refresh_pure
         modules = {"hermes_cli.auth_constants": constants, "hermes_cli.auth_xai": auth}
         for patch in (mock.patch.dict(sys.modules, modules),
                       mock.patch.object(sys.modules[self.plugin.__name__ + ".model_provider_logins"], "DECLARATION_ROOT", DECLARATIONS)):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def resolve(self, token_endpoint, timeout_seconds):
-        if token_endpoint and not token_endpoint.startswith(self.company.base):
-            raise AuthError("다른 주소다", code="xai_discovery_invalid")
-        return token_endpoint or self.company.base + "/token"
+    def validate(self, url, *, field):
+        if not url.startswith(self.company.base):
+            raise AuthError("다른 주소다")
+        return url
 
-    def refresh_pure(self, access_token, refresh_token, *, token_endpoint="", timeout_seconds=20.0):
-        if isinstance(self.refreshed, Exception):
-            raise self.refreshed
-        return self.refreshed
+    def limit(self, **values):
+        login = sys.modules[self.plugin.__name__ + ".xai_login"]
+        return mock.patch.multiple(login, **values)
 
     def post(self, path, token="valid", **body):
         return self.request(path, "POST", token=token, full_response=True, body={"provider": GROK, **body})
@@ -110,6 +137,10 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
     def poll(self, status, body):
         self.company.answers["/token"] = (status, body)
         return self.post(LOGIN + "/poll", login=self.login_value()).body
+
+    def refresh(self, status, body):
+        self.company.answers["/token"] = (status, body)
+        return self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body
 
     def verify(self, status, body):
         self.company.answers["/v1/responses"] = (status, body)
@@ -174,16 +205,74 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
 
     def test_refresh_maps_each_result(self):
         """갱신은 새 토큰이나, 다시 로그인, 쓸 수 없는 계정, 잠깐의 실패 가운데 하나로 답한다"""
-        self.refreshed = {"access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 900}
-        self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken="old-refresh").body, {
-            "outcome": "REFRESHED", "accessToken": ACCESS, "refreshToken": REFRESH, "expiresInSeconds": 900})
-        for error, outcome in (
-                (AuthError("fixture " + REFRESH, code="xai_refresh_failed", relogin_required=True), "RELOGIN"),
-                (AuthError("fixture " + REFRESH, code="xai_oauth_tier_denied"), "UNSUPPORTED"),
-                (AuthError("fixture " + REFRESH, code="xai_refresh_failed"), "UNAVAILABLE"),
-                (ConnectionError("fixture " + REFRESH), "UNAVAILABLE")):
-            self.refreshed = error
-            self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken="old-refresh").body, {"outcome": outcome})
+        renewed = {"access_token": ACCESS, "refresh_token": "fixture-rotated", "expires_in": 900}
+        answer = {"outcome": "REFRESHED", "accessToken": ACCESS, "refreshToken": "fixture-rotated", "expiresInSeconds": 900}
+        self.assertEqual(self.refresh(200, renewed), answer)
+        sent = self.company.requests[-1][1]
+        self.assertIn("grant_type=refresh_token", sent)
+        self.assertIn("refresh_token=" + REFRESH, sent)
+        # 갱신 토큰을 바꾸지 않은 답이면 보낸 것을 계속 쓴다.
+        del renewed["refresh_token"]
+        self.assertEqual(self.refresh(200, renewed), {**answer, "refreshToken": REFRESH})
+        for status, outcome in ((400, "RELOGIN"), (401, "RELOGIN"), (403, "UNSUPPORTED"), (429, "UNAVAILABLE"),
+                                (503, "UNAVAILABLE"), (302, "UNAVAILABLE"), (200, "UNAVAILABLE")):
+            self.assertEqual(self.refresh(status, {"error": "fixture " + REFRESH}), {"outcome": outcome}, status)
+
+    def test_refresh_keeps_the_token_from_a_foreign_address(self):
+        """주소 조회가 다른 곳을 가리키거나 실패하면 갱신 토큰을 보내지 않는다"""
+        for answer in ((200, {"token_endpoint": "https://elsewhere.example/token"}), (200, {}), (503, {})):
+            self.company.answers["/discovery"] = answer
+            self.assertEqual(self.refresh(200, {}), {"outcome": "UNAVAILABLE"}, answer)
+        self.assertEqual({path for path, _, _ in self.company.requests}, {"/discovery"})
+
+    def test_slow_answers_end_at_one_deadline(self):
+        """읽을 것이 조금씩 계속 와도 경로마다 하나의 마감에 끝나고 회사와의 연결을 끊는다"""
+        paths = {"/discovery": (LOGIN + "/start", {}), "/device": (LOGIN + "/start", {}),
+                 "/token": (CREDENTIAL + "/refresh", {"refreshToken": REFRESH}),
+                 "/v1/responses": (CREDENTIAL + "/verify", {"value": ACCESS, "model": MODEL})}
+        normal = dict(self.company.answers)
+        for slow in (slow_headers, forever(b" ", 0.05)):
+            for address, (path, body) in paths.items():
+                self.company.answers = {**normal, address: slow}
+                self.company.stopped.clear()
+                with self.subTest(address), self.limit(TIMEOUT_SECONDS=0.4, VERIFY_SECONDS=0.4):
+                    began = time.monotonic()
+                    self.assertEqual(self.post(path, **body).body, {"outcome": "UNAVAILABLE"})
+                    self.assertLess(time.monotonic() - began, 2)
+                    self.assertTrue(self.company.stopped.wait(2))
+
+    def test_refresh_shares_one_deadline_between_two_requests(self):
+        """갱신은 주소 조회와 토큰 요청을 합쳐 하나의 마감을 쓴다"""
+        def late(answer):
+            def send(handler):
+                time.sleep(0.5)
+                handler.send_response(200)
+                handler.end_headers()
+                handler.wfile.write(json.dumps(answer).encode())
+            return send
+        self.company.answers["/discovery"] = late({"token_endpoint": self.company.base + "/token"})
+        self.company.answers["/token"] = late({"access_token": ACCESS, "refresh_token": REFRESH})
+        for seconds, outcome in ((0.8, "UNAVAILABLE"), (5, "REFRESHED")):
+            with self.limit(TIMEOUT_SECONDS=seconds):
+                self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body["outcome"], outcome, seconds)
+
+    def test_large_answers_are_cut(self):
+        """상한보다 큰 답과 압축한 답은 끝까지 읽지 않고 끊는다"""
+        endless = forever(b"x" * 65536)
+        for address, path, body in (("/device", LOGIN + "/start", {}), ("/token", LOGIN + "/poll", {"login": self.login_value()}),
+                                    ("/token", CREDENTIAL + "/refresh", {"refreshToken": REFRESH}),
+                                    ("/v1/responses", CREDENTIAL + "/verify", {"value": ACCESS, "model": MODEL})):
+            self.company.answers[address] = endless
+            self.company.stopped.clear()
+            self.assertEqual(self.post(path, **body).body, {"outcome": "UNAVAILABLE"}, path)
+            self.assertTrue(self.company.stopped.wait(2), path)
+
+        def compressed(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Encoding", "gzip")
+            handler.end_headers()
+        self.company.answers["/token"] = compressed
+        self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body, {"outcome": "UNAVAILABLE"})
 
     def test_verify_maps_each_answer(self):
         """구독 확인은 거절, 한도, 만료된 토큰, 모델 거절을 가리고 200 스트림 안의 오류도 본다"""
@@ -228,9 +317,9 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
             self.company.answers["/device"] = (500, echo)
             failures.append(self.post(LOGIN + "/start").body)
             failures += [self.verify(status, echo) for status in (401, 403, 500)]
-            for error in (AuthError(str(echo), code="xai_refresh_failed"), ConnectionError(str(echo)), KeyError(str(echo))):
-                self.refreshed = error
-                failures.append(self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body)
+            failures += [self.refresh(status, echo) for status in (200, 400, 403, 500)]
+            with mock.patch.object(sys.modules["hermes_cli.auth_xai"], "_xai_validate_oauth_endpoint", side_effect=KeyError(str(echo))):
+                failures.append(self.refresh(200, {}))
             self.company.close()
             failures += [self.post(LOGIN + "/start").body, self.post(LOGIN + "/poll", login=self.login_value()).body]
         self.assertEqual(answers[0]["outcome"], "APPROVED")

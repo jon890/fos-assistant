@@ -91,7 +91,7 @@ jobs:
           git -C "$source_root/providers" checkout -q --detach FETCH_HEAD
           python -m pip install 'uv==0.13.4'
           uv sync --project "$source_root/hermes" --frozen --no-dev --extra sms --python 3.14
-          uv pip install --python "$source_root/hermes/.venv/bin/python" 'PyYAML==6.0.4'
+          uv pip install --python "$source_root/hermes/.venv/bin/python" 'PyYAML==6.0.4' 'httpx2==2.18.1'
           offline() {
             sudo unshare --net bash -c '
               set -e

@@ -61,7 +61,7 @@ async def _model_provider_login_request(request, path: str):
         if not _valid(key, body[key], declaration):
             return _rejected("%s 가 올바르지 않다" % key)
     try:
-        answer = await asyncio.to_thread(getattr(login, action), *(body[key] for key in fields))
+        answer = await getattr(login, action)(*(body[key] for key in fields))
     except ValueError:
         return _rejected("%s 를 읽지 못했다" % ", ".join(fields))
     except Exception as error:
