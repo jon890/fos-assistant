@@ -145,7 +145,7 @@ Control Plane 이 응답에서 뺀다. 대화의 작업 과정 줄은 `detail` �
 | `CONVERSATION_BUSY` | 글만 보낸 것이면 대기 메시지로 다시 넣는다. 사진이 붙은 글은 끝난 뒤에 다시 보내게 하고 쓴 문장을 입력창에 되돌린다. 답 없는 질문의 다시 시도는 실행이 끝난 뒤 다시 누른다 |
 | `USER_BUSY` | 쓴 문장을 입력창에 되돌리고 대기 메시지로 넣지 않는다. 대기 메시지 turn 이면 대기 줄이 멈춘 채 남는다 |
 | `PROVIDER_BLOCKED`, `MODEL_QUOTA_EXHAUSTED`, `PENDING_QUEUE_FULL` | 쓴 문장을 입력창에 되돌린다. `PROVIDER_BLOCKED` 는 다른 모델을 고르게 하고, `MODEL_QUOTA_EXHAUSTED` 는 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내게 한다 |
-| `SHARED_QUOTA_EXHAUSTED` | 쓴 문장과 첨부를 입력창에 되돌리고 내일 0시부터 다시 쓸 수 있다고 알린다. 넣을 수 있는 개인 구독이 있으면 "AI 구독" 으로 가는 링크를 새 탭으로 연다. 대기 메시지로도 넣지 않는다. 서버가 이 오류를 내는 때는 [하루 한도](../../admin/usage-daily-quota/README.md#한도를-다-쓰면) 가 갖는다 |
+| `SHARED_QUOTA_EXHAUSTED` | 쓴 문장과 첨부를 입력창에 되돌리고 내일 0시부터 다시 쓸 수 있고, 질문 카드는 카드의 단추로 답하면 이어진다고 알린다. 넣을 수 있는 개인 구독이 있으면 "AI 구독" 으로 가는 링크를 새 탭으로 연다. 대기 메시지로도 넣지 않는다. 서버가 이 오류를 내는 때는 [하루 한도](../../admin/usage-daily-quota/README.md#한도를-다-쓰면) 가 갖는다 |
 | `EXECUTION_NOT_RUNNING` | 알리지 않고 곧 올 끝 사건을 기다린다 |
 | `MESSAGE_NOT_LATEST`, `DELIVERY_NOT_FOUND`, `DELIVERY_NOT_RETRYABLE` | 이력을 다시 읽는다 |
 | `PENDING_MESSAGE_NOT_FOUND` | 입력창에 되돌리지 않고 대기 줄을 다시 읽는다 |
