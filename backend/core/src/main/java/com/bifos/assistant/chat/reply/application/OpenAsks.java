@@ -60,14 +60,24 @@ public class OpenAsks {
     /** 그 실행들이 남긴 답의 선택 카드에 답한 내 글의 번호다. 카드와 관계없는 글은 들지 않는다. */
     @Transactional(readOnly = true)
     public Set<Long> repliesTo(Long conversationId, Collection<Long> executionIds) {
+        return repliesByExecution(conversationId, executionIds).values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+    }
+
+
+    /** {@link #repliesTo} 를 답을 남긴 실행마다 나눈 것이다. 답한 글이 없는 실행은 들지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> repliesByExecution(Long conversationId, Collection<Long> executionIds) {
         if (executionIds.isEmpty()) {
-            return Set.of();
+            return Map.of();
         }
         List<ChatMessage> answers = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(conversationId, executionIds,
             MessageRole.ASSISTANT);
-        return states(answers, answers.isEmpty() ? List.of() : visibleFrom(conversationId, answers.getFirst().id())).stream()
-            .flatMap(state -> state.replyMessageIds().stream())
-            .collect(Collectors.toSet());
+        Map<Long, Long> executions = answers.stream().collect(Collectors.toMap(ChatMessage::id, ChatMessage::executionId));
+        Map<Long, Set<Long>> replies = new HashMap<>();
+        states(answers, answers.isEmpty() ? List.of() : visibleFrom(conversationId, answers.getFirst().id())).stream()
+            .filter(state -> !state.replyMessageIds().isEmpty())
+            .forEach(state -> replies.computeIfAbsent(executions.get(state.messageId()), ignored -> new HashSet<>()).addAll(state.replyMessageIds()));
+        return replies;
     }
 
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.connection.application.port.ConnectionAppro
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayConnections;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -79,7 +80,16 @@ public class ConnectorDetachments {
     /** 연결을 끊으면서 바인딩을 떼고, 다시 연결할 때 붙일 원래 에이전트를 적는다. 외부 호출이 실패하면 {@link #detach} 와 같다. */
     void detachForDisconnect(CurrentUser user, ConnectorBinding binding) {
         detach(binding);
-        homeAgents.left(user, binding.connection(), binding.agent());
+        if (binding.origin() != BindingOrigin.COMPANION) {
+            homeAgents.left(user, binding.connection(), binding.agent());
+        }
+    }
+
+
+    /** 자동으로 붙인 줄을 거둘 때에는 직접 뗀 선택을 기록하지 않는다. */
+    void detachCompanion(ConnectorBinding binding) {
+        approvals.rejectPendingFor(binding.connection(), binding.agent().id(), now());
+        detach(binding);
     }
 
 
