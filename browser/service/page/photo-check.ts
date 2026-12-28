@@ -104,37 +104,42 @@ export const photoSafe = (screenParts, codes = []) => {
         11)) %
       10 ===
     Number(digits[12]);
-  // 등본처럼 칸이 아니라 글로 적힌 주민등록번호다. 앞뒤를 다른 요소로 나눠 적어도 찾게 숫자와 줄표만 있는 글은 이어 본다
+  // 등본처럼 칸이 아니라 글로 적힌 주민등록번호가 있는 자리다
+  const residents = (text) =>
+    Array.from(
+      text.matchAll(
+        /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-\u2010-\u2015\u2212\uff0d]\s*|[ \u00a0])?[1-8]\d{6}(?!\d)/g,
+      ),
+    )
+      .filter((found) => found[1] || checked(found[0]))
+      .map((found) => [found.index, found.index + found[0].length]);
+  // 앞뒤를 다른 요소로 나눠 적어도 찾게 숫자와 줄표만 있는 글은 이어 본다. 이으면 옆 칸의 날짜나 순번이 붙어 번호로 보이지 않을 수
+  // 있어 글 하나하나도 따로 본다
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
       root,
       NodeFilter.SHOW_TEXT,
     );
+    const seen = (node) => {
+      const owner = dom.parent(node);
+      return Boolean(owner) && parts.visible(owner);
+    };
     let text = "";
     const pieces = [];
     for (let node; (node = walker.nextNode());) {
-      const joined = /^[\d\s\-‐-―*]*$/.test(node.data);
+      if (residents(node.data).length && seen(node)) return true;
+      const joined = /^[\d\s\-\u2010-\u2015\u2212\uff0d*]*$/.test(node.data);
       if (!joined) text += "|";
       pieces.push({ at: text.length, node });
       text += node.data;
       if (!joined) text += "|";
     }
-    const NUMBER =
-      /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-‐-―]\s*)?[1-8]\d{6}(?!\d)/g;
-    for (const found of text.matchAll(NUMBER)) {
-      if (!found[1] && !checked(found[0])) continue;
-      const end = found.index + found[0].length;
-      const shown = pieces.some(
-        ({ at, node }) =>
-          at < end &&
-          at + node.data.length > found.index &&
-          dom.parent(node) &&
-          parts.visible(dom.parent(node)),
-      );
-      if (shown) return true;
-    }
-    return false;
+    return residents(text).some(([from, to]) =>
+      pieces.some(
+        ({ at, node }) => at < to && at + node.data.length > from && seen(node),
+      ),
+    );
   };
   // 다섯 겹보다 깊은 shadow DOM 은 다 보지 못했으므로 찍지 않는다
   const safe = (root, depth) =>
