@@ -2,11 +2,12 @@ package com.bifos.assistant.connector.connection.domain;
 
 import java.text.Normalizer;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -31,28 +32,34 @@ public final class FormulaCells {
             return false;
         }
         try {
-            return JSON.readValue(argsJson, Object.class) instanceof Map<?, ?> args && args.get(argument) instanceof List<?> rows
-                && cells(rows) && plain(args);
+            return JSON.convertValue(JSON.readTree(argsJson).path(argument), Object.class) instanceof List<?> rows && cells(rows)
+                && plainTexts(argsJson);
         } catch (JacksonException ex) {
             return false;
         }
     }
 
 
-    /** 겹친 배열까지 객체가 없는가. */
+    /** 겹친 배열까지 모든 칸이 글, 수, 참거짓, 빈 값 가운데 하나인가. */
     private static boolean cells(List<?> rows) {
-        return rows.stream().allMatch(value -> value instanceof List<?> nested ? cells(nested) : !(value instanceof Map<?, ?>));
+        return rows.stream().allMatch(value -> switch (value) {
+            case null -> true;
+            case List<?> nested -> cells(nested);
+            default -> value instanceof String || value instanceof Number || value instanceof Boolean;
+        });
     }
 
 
-    private static boolean plain(Object value) {
-        return switch (value) {
-            case null -> true;
-            case Map<?, ?> fields -> fields.values().stream().allMatch(FormulaCells::plain);
-            case List<?> cells -> cells.stream().allMatch(FormulaCells::plain);
-            case String text -> !formula(text);
-            default -> value instanceof Number || value instanceof Boolean;
-        };
+    /** 인자 전체의 어느 깊이에도 수식으로 읽힐 글이 없는가. */
+    private static boolean plainTexts(String argsJson) {
+        try (JsonParser parser = JSON.createParser(argsJson)) {
+            for (JsonToken token = parser.nextToken(); token != null; token = parser.nextToken()) {
+                if (token == JsonToken.VALUE_STRING && formula(parser.getString())) {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
 
