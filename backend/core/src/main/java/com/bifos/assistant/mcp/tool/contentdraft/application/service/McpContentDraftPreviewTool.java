@@ -33,12 +33,6 @@ public class McpContentDraftPreviewTool implements McpTool<ContentDraftPreviewAr
 
 
     @Override
-    public String lead() {
-        return "Compile a draft revision into a fixed preview for saving to a connected service.";
-    }
-
-
-    @Override
     public Class<ContentDraftPreviewArguments> arguments() {
         return ContentDraftPreviewArguments.class;
     }

@@ -35,12 +35,6 @@ public class McpContentDraftWriteTool implements McpTool<ContentDraftWriteArgume
 
 
     @Override
-    public String lead() {
-        return "Write or revise the content draft of this conversation.";
-    }
-
-
-    @Override
     public Class<ContentDraftWriteArguments> arguments() {
         return ContentDraftWriteArguments.class;
     }
