@@ -30,7 +30,7 @@ covers: `docs/features/agent/file-space-read/spec.md`, `docs/features/agent/file
 
 ## 배포 뒤 확인
 
-- 2026-12-28 에 엑셀 문항을 "읽지 못한다" 에서 "경로로 받아 심은 값을 답한다"(`excel-read`)로 바꿨다. 아직 실제 LLM 으로 돌리지 않았다.
+- 2026-12-28 에 엑셀 문항을 "읽지 못한다" 에서 "경로로 받아 심은 값을 답한다"(`excel-read`)로 바꾸고 옛 문항 `excel-unsupported` 는 쉬게 했다. 아직 실제 LLM 으로 돌리지 않았다.
 - 2026-12-10 품질 묶음 `file-space-read` 가 4/4 로 통과했다. 넣은 CSV 를 새 대화에서 찾아 읽고 합계 답하기, 긴 글 이어 읽기, 엑셀을 읽지 못한다고 답하기, 작업 폴더 메모 읽기를 평가 전용 사용자로 돌렸다.
 - 2026-12-10 첨부 파일과 HTML 문항을 더한 뒤 묶음이 6/6 으로 통과했다. 이 두 문항이 사람 계정 왕복을 대신한다(사용자 결정 2026-12-10). `attached-cp949-csv` 는 엑셀에서 내보낸 꼴의 CP949 지출 기록을 첨부해 "내 파일" 에 넣고 새 대화에서 한글 항목 이름을 묻는다. `put-html-visible-text` 는 `script` 와 `style` 안에 숨은 낱말이 있는 HTML 을 넣고, 새 대화의 답에 보이는 본문의 낱말은 있고 숨은 낱말은 없는지 본다. HTML 은 대화 첨부가 받지 않는 형식이라 비서가 만든 파일로 넣는다.
   CP949 풀기(`VaultTextDecoding`)는 묶음이 아니라 단위 테스트 `VaultTextDecodingTest` 가 본다. 대화 첨부는 CP949 CSV 를 올리는 순간 UTF-8 로 바꿔 저장해서(`AttachmentDocuments.acceptBody`), 첨부에서 온 파일은 "내 파일" 읽기에서 CP949 풀기를 지나가지 않기 때문이다. 묶음은 첨부에서 온 파일이 새 대화에서 깨지지 않고 읽히는 길을 본다.
