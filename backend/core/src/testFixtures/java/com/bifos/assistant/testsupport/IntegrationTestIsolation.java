@@ -243,7 +243,8 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         attempt(failures, () -> context.getBeanProvider(LoginPages.class).ifAvailable(LoginPages::clear));
         // H2는 지운 사용자와 데이터 key의 번호를 다시 쓸 수 있다. 앞 검사의 key 캐시가 새 사용자에게 남지 않게 비운다.
         attempt(failures, () -> context.getBean(DataKeyService.class).forgetCachedKeys());
-        // 서버 비밀값 줄과 그 캐시는 검사마다 비운다. VAPID 키는 검사 시작 때 다시 넣는다.
+        // 검사는 그룹 설정과 공용 playbook 줄을 저장소로 바로 넣고 지운다. H2 는 그룹 번호도 다시 쓰므로 앞 검사가 담은 값을 함께 비운다.
+        // 서버 비밀값 줄도 검사마다 비운다. VAPID 키는 검사 시작 때 다시 넣는다.
         attempt(failures, () -> ServerSecretsTestSupport.reset(context));
         // 시계를 되돌리고 대화 번호를 재사용해도 앞 검사의 소유자와 경고 시각을 가져가지 않는다.
         attempt(failures, () -> {

@@ -44,7 +44,6 @@ export type Props = Pick<
   | "liveImages"
   | "stopRequested"
   | "setComposerBlocking"
-  | "unknownSkill"
   | "composerBlocking"
   | "panelTarget"
   | "jumpTarget"
@@ -81,7 +80,6 @@ export type Props = Pick<
     /** 답 줄과 대화 머리에 그릴 그 대화의 에이전트 */
     answerAgent: AgentIdentity;
     startScreen: boolean;
-    skillCommandsEnabled: boolean;
     skillNames: string[] | undefined;
     skillDescriptions: Readonly<Record<string, string>>;
     starters: ReturnType<typeof useStarterSuggestions>;

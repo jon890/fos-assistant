@@ -10,7 +10,7 @@
 | REQ2 | 저장할 수 있는지(KEK 유무)는 `crypto.application.ServerSecretService` 가, 값마다의 상태(입력됨 여부, 앞부분, 마지막으로 바꾼 사용자 번호, 시각, 공개 값)는 그 값의 주인 기능의 application(VAPID 는 `VapidKeyService.status()`)이 원문 없는 dto 로 낸다. 앞부분 기준(16자 이상일 때 앞 4자)은 `ConnectorValues` 의 상수를 `crypto.domain` 으로 옮겨 두 곳이 함께 쓴다 |
 | REQ3 | 원문 읽기는 `crypto.domain.ServerSecrets` 인터페이스에만 있다. `admin` 은 규칙상 기능의 `application` 과 dto 만 부를 수 있어(`ADMIN_USES_ONLY_FEATURE_APPLICATION`) 원문에 닿지 못한다 |
 | REQ4 | `crypto.infra.DatabaseServerSecrets` 가 값을 `KeyEncryptionKeys.wrap` 으로 감싸 `server_secret.sealed_value` 에 쓴다. AAD 는 `server_secret:<이름>` 이다. KEK 가 없으면 `SECRET_STORE_UNAVAILABLE`(409)로 거절하고 줄을 만들지 않는다 |
-| REQ5 | 쓰기 트랜잭션이 커밋되면 새 값을 캐시에 바로 넣는다. 읽기가 캐시를 채울 때는 이름별 세대 번호가 읽기 전과 같을 때만 넣는다. 사용처는 매번 `ServerSecrets` 를 부른다(서버 한 대 전제) |
+| REQ5 | 쓰기 트랜잭션이 커밋되면 그 이름의 캐시를 비워 다음 읽기가 새 값을 담는다. 커밋 전의 줄을 본 읽기는 담지 못한다. 캐시는 [공통 캐시](../../../../backend/docs/code-architecture.md#db-의-값을-메모리에-두기) 를 쓴다. 사용처는 매번 `ServerSecrets` 를 부른다(서버 한 대 전제) |
 | REQ6 | `notification.application.VapidKeyService.regenerate(admin, subject)` 가 키 쌍을 만들고, 전역 등록 잠금(`PushRegistrationLock`) 안의 한 트랜잭션에서 VAPID 줄을 바꾸고 모든 `app_user.push_devices` 를 비운다. 커밋 뒤 기기가 있던 사용자마다 알림 한 건을 남긴다. 그 알림 종류는 푸시를 보내지 않는다 |
 | REQ7 | #817 의 `VapidKeys` 를 기동 때 한 번 읽는 빈에서 `ServerSecrets` 를 읽어 키 쌍을 돌려주는 조회기로 바꾼다. `PushProperties` 의 세 칸과 환경 변수를 지운다. 등록 요청에 구독한 공개 키를 넣고, 서버는 지금 키와 다르면 409 `PUSH_KEY_CHANGED` 로 거절한다. 웹(#817 의 PR1b)은 기존 구독의 키가 지금 공개 키와 다르면 해지한 뒤 다시 구독한다 |
 | REQ8 | `DatabaseServerSecrets` 의 쓰기와 지우기가 이름과 사용자 번호만 info 로그로 남긴다 |
@@ -70,7 +70,7 @@
 
 - **쓰기의 트랜잭션**: `@Transactional` 은 application 에만 둔다(구조 규칙). 그래서 `DatabaseServerSecrets` 는 부른 쪽 트랜잭션에 참여하고, 값을 바꾸는 application 메서드(`VapidKeyService` 등)가 트랜잭션을 연다. 줄이 없을 때 두 관리자가 같은 이름을 동시에 처음 만들면 한쪽이 기본 키 충돌로 실패한다. 관리자가 사실상 한 명이라 잠금 조회를 두지 않는다(스펙 DECISION14).
 - **다시 감싸기**: KEK 교체 때 값 칸만 바꾸는 갱신 쿼리를 써서 `updated_at` 과 바꾼 사람이 그대로다. 풀리지 않는 줄은 건너뛰고 수만 경고한다.
-- **쓰기와 캐시**: 커밋 뒤 새 값을 캐시에 넣고 세대 번호를 올린다. 커밋 전에 옛 줄을 읽은 스레드는 세대가 바뀌어 캐시에 넣지 못한다. 롤백되면 캐시와 세대가 그대로다.
+- **쓰기와 캐시**: 커밋 뒤 그 이름의 캐시를 비우고 변경 번호를 올린다. 커밋 전에 옛 줄을 읽은 스레드는 번호가 바뀌어 캐시에 넣지 못한다. 롤백되면 캐시가 그대로다. 관리자의 다시 읽기 API 는 담은 수만 내고 이름과 값은 내지 않는다.
 - **VAPID 바꾸기**: 줄과 기기 비우기가 전역 등록 잠금 안의 한 트랜잭션이다. 잠금을 놓은 뒤의 등록은 공개 키 확인으로 옛 키 구독을 거절한다. 해제 알림은 커밋 뒤 따로 만들고, 실패해도 키는 바뀐 채 경고만 남긴다. 커밋 직후 프로세스가 죽으면 그 사용자는 알림을 받지 못한다. 서버 한 대와 관리자 한 명 전제에서 받아들인다.
 - **provider key 동기화**: Control Plane 이 원본이다. 공급자마다 JVM 잠금 안에서 최신 값을 읽어 보내므로 늦게 도착한 옛 목록이 새 목록을 덮지 않는다. plugin 도 버전 번호로 한 번 더 막는다. 같은 줄은 Hermes 상태를 지키므로 기동 때 다시 보내도 막힘 기억이 지워지지 않는다.
 - **Hermes 인증 파일**: 구독 로그인 갱신도 같은 파일에 쓰므로 plugin 은 파일을 직접 고쳐 쓰지 않고 Hermes 의 인증 저장 함수와 잠금을 거친다.
@@ -101,7 +101,7 @@
 | DECISION2 | 저장 자리 | `crypto.domain` 인터페이스와 `crypto.infra` 구현. 하위 기능을 만들지 않는다 | 작성자 | 하위 기능은 정해진 큰 기능만 둔다(`backend/docs/code-architecture.md` 「패키지 배치 규칙」). infra 사용처가 부를 수 있는 층이 domain 이다 |
 | DECISION3 | 한 테이블에 모든 종류 | 이름 접두로 종류를 나누고 비밀 아닌 값은 `meta_json` 에 둔다 | 작성자 | 테이블을 하나만 더한다(스펙 DECISION5). 종류마다 칸을 두면 대부분 비어 있다 |
 | DECISION4 | 지운 값과 가져오기 표지 | 줄을 지우지 않고 값만 NULL 로 둔다. 쓰기는 NULL 줄을 비어 있음으로 본다 | 작성자 | 스펙 DECISION16 의 「다시 가져오지 않음」 을 칸 하나 없이 지킨다 |
-| DECISION5 | 캐시 | 커밋 뒤 새 값을 넣고, 읽기는 세대 번호가 같을 때만 넣는다. 만료 시간은 두지 않는다 | 작성자 | 서버 한 대 전제. 커밋 앞 읽기가 옛 값을 남기는 경쟁을 막는다 |
+| DECISION5 | 캐시 | 커밋 뒤 비우고, 읽기는 변경 번호가 그대로일 때만 넣는다. 만료 시간은 두지 않는다 | 작성자 | 서버 한 대 전제. 커밋 앞 읽기가 옛 값을 남기는 경쟁을 막는다 |
 | DECISION6 | provider key 를 Hermes 에 넘기는 모양 | 공급자 단위 `PUT` 에 버전 번호. 우리 줄은 `source` 로 구분하고 같은 줄은 Hermes 상태를 지킨다 | 작성자 | 구독 로그인 줄을 건드리지 않고, 다시 보내기와 기동 때 맞추기가 같은 호출이다 |
 | DECISION7 | 가져오기 자리와 때 | 값의 주인 기능이 웹 서버보다 먼저 가져온다 | 작성자 | admin 은 기능의 설정과 포트를 부를 수 없다. 늦게 가져오면 첫 요청이 key 없음으로 실패한다 |
 | DECISION8 | 옛 키 구독 막기 | 등록 요청에 공개 키를 넣고 다르면 409 | 작성자 | 키를 바꾼 뒤 옛 키 구독이 등록되면 403 만 받고 자동 정리도 안 돼 스펙 DECISION7 이 막으려던 상태가 생긴다. 웹 화면(PR1b)이 아직 없어 호환 부담이 없다 |

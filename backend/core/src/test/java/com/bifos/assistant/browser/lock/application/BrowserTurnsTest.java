@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -81,7 +82,7 @@ class BrowserTurnsTest {
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
-        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
+        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens, mock(BrowserSeats.class));
         seats = new BrowserTurnSeats(turns);
     }
 
@@ -176,7 +177,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:2", 20L, false);
         states.put("turn:1", HolderState.GONE);
         Mockito.doAnswer(call -> {
-            turns.change(USER, line -> line.cleanupPending = true);
+            turns.change(USER, "turn:1", line -> line.cleanupPending = true);
             assertThat(granted).isEmpty();
             return null;
         }).doAnswer(call -> {
@@ -752,7 +753,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:1", null, false);
         turns.await(USER, "turn:3", null, Duration.ZERO);
 
-        assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+        assertThat(turns.<Long>lines(USER, -1L, lines -> lines.signals)).isZero();
 
         List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, true),
             key -> turns.await(USER, key, null, Duration.ZERO));
@@ -764,7 +765,7 @@ class BrowserTurnsTest {
             assertThat(asker.apply("subtask:1")).isEqualTo(BrowserTurnAnswer.GRANTED);
 
             assertThat(granted).as("줄에 섰던 일이 스스로 다시 확인해 차례를 받았다").containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
-            assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+            assertThat(turns.<Long>lines(USER, -1L, lines -> lines.signals)).isZero();
         }
     }
 
@@ -876,7 +877,7 @@ class BrowserTurnsTest {
     @Test
     @DisplayName("브라우저 대기 하위 작업을 다시 세울 때 사람 차지를 줄의 잠금 밖에서 읽는다")
     void enqueueBlockedReadsChargeOutsideLine() {
-        Object line = turns.change(USER, held -> held);
+        Object line = turns.change(USER, "", held -> held.seats);
         List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
         when(charge.known(USER)).thenAnswer(call -> {
             readInsideLock.add(Thread.holdsLock(line));
@@ -920,7 +921,7 @@ class BrowserTurnsTest {
     @DisplayName("가상 스레드가 코어 수보다 많이 기다려도 줄의 잠금을 놓아 다른 가상 스레드가 차례를 넘기고, 사람 차지는 잠금 밖에서 읽는다")
     void virtualWaitersDoNotHoldLine() throws Exception {
         turns.request(USER, "subtask:1", null, true);
-        Object line = turns.change(USER, held -> held);
+        Object line = turns.change(USER, "", held -> held.seats);
         List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
         when(charge.known(USER)).thenAnswer(call -> {
             readInsideLock.add(Thread.holdsLock(line));
@@ -992,7 +993,7 @@ class BrowserTurnsTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         BrowserTurns paused = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens, mock(BrowserSeats.class));
         paused.request(USER, "subtask:1", null, true);
         paused.request(USER, "subtask:2", null, true);
         Thread refresher = new Thread(() -> paused.refresh(USER));
@@ -1550,7 +1551,7 @@ class BrowserTurnsTest {
     @DisplayName("같은 대화의 답이 카드 주인의 자리를 받으면 제가 맡아 둔 자리도 함께 빠져, 이어 가는 답에 넘긴 뒤 줄에 남지 않는다")
     void takingSeatDropsOwnReservedSeat() {
         for (boolean promoted : new boolean[] {true, false}) {
-            BrowserTurnLine line = new BrowserTurnLine();
+            BrowserTurnLine line = new BrowserSeatLines().open(BrowserSeatLines.FIRST_SEAT);
             line.remember("turn:1", 10L);
             line.remember("turn:2", 10L);
             line.reserved.put("turn:1", BrowserTurnLine.BrowserSeatCause.HANDED);

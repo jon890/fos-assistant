@@ -136,7 +136,8 @@ public class PendingMessageService {
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
             return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, askMessageId, null, planEdit,
                 TextSource.PERSON, null, false,
-                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
+                queue -> askMessageId == null ? Followed.NONE
+                    : Followed.ofCardAnswer(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
         return enqueuePressed(user, conversationId, text, source, false, Followed.NONE);
     }

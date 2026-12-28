@@ -2,7 +2,9 @@ import {
   LABEL_NAME_MAX_CHARS,
   LABELS_MAX,
   PAGE_MAX,
+  REF_MAX_CHARS,
   REPO,
+  REVIEW_PATH_MAX_CHARS,
   SHORT_TEXT_MAX_CHARS,
   URL_MAX_CHARS,
 } from "./constants.ts";
@@ -43,6 +45,42 @@ export function repoArg(value: unknown) {
   const name = repo.split("/")[1];
   if (!REPO.test(repo) || name === "." || name === "..") throw invalid();
   return repo;
+}
+
+/** 주소에 넣을 수 없는 글자다. 제어 문자는 경로와 ref 에서 모두 거절한다. */
+const CONTROL = /\p{Cc}/u;
+
+/**
+ * 빗금으로 나눈 이름을 조각마다 주소용으로 바꾼다. 빈 조각과 `.`, `..` 이 있으면 없다.
+ * 주소를 풀면서 저장소 밖의 API 로 바뀌지 않게 하려는 것이다.
+ */
+export function encodedPath(value: string) {
+  const parts = value.split("/");
+  if (parts.some((part) => !part || part === "." || part === ".."))
+    return undefined;
+  try {
+    return parts.map(encodeURIComponent).join("/");
+  } catch {
+    // 짝이 없는 서로게이트는 주소로 바꿀 수 없다.
+    return undefined;
+  }
+}
+
+/** 저장소 안 파일의 경로다. 사람이 읽을 원문과 주소에 넣을 값을 함께 준다. */
+export function filePathArg(value: unknown) {
+  if (typeof value !== "string" || CONTROL.test(value)) throw invalid();
+  if (codePoints(value) > REVIEW_PATH_MAX_CHARS) throw invalid();
+  const encoded = encodedPath(value);
+  if (!encoded) throw invalid();
+  return { path: value, encoded };
+}
+
+/** 읽을 branch, 태그, 커밋이다. 비었으면 기본 branch 다. */
+export function refArg(value: unknown) {
+  if (typeof value !== "string" || CONTROL.test(value)) throw invalid();
+  const ref = value.trim();
+  if (codePoints(ref) > REF_MAX_CHARS) throw invalid();
+  return ref;
 }
 
 export function numberArg(value: unknown) {
