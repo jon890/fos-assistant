@@ -449,7 +449,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         new InstructionId("subtask-input", 1),
         "하위 작업에 보내는 글",
         Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "report", "conditions"),
-        Set.of("agent", "cause", "approval", "payment", "conditions"),
+        Set.of("agent", "cause", "approval", "payment", "conditions", "report-call"),
         Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "site_refused", "site_blocked", "web_extract",
             "connection_not_needed", "sensitive"));
 

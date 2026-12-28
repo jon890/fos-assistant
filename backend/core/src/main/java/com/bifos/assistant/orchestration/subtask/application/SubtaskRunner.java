@@ -294,6 +294,9 @@ public class SubtaskRunner {
     private static final String RETRY_APPROVAL_NOTE = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다.";
     /** 다시 하는 시도의 글과 결과 보고 안내에서 {@code payment} 자리에 넣는 결제의 문장이다. */
     private static final String PAYMENT_FOLLOWS_TASK_NOTE = "결제와 돈을 내는 예매는 그 지시를 따른다.";
+
+    /** 보고를 부르는 때다. 승인과 로그인에서 멈추는 말이 섞여 있어 코드에 두고 {@code report} 의 자리에 넣는다. */
+    private static final String REPORT_CALL_NOTE = "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과 한 줄(summary)과 바꾼 칸을 남긴다.";
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
@@ -422,7 +425,8 @@ public class SubtaskRunner {
                 : "\n\n상위 비서가 요약한 조건과 사용자가 시작 전에 답한 조건: " + value + ". 원문 및 사용자 답변을 우선하고 같은 조건을 다시 묻지 않는다.")
             .orElse("");
         String task = texts.task(subtask) + conditions + "\n\n"
-            + set.part(InstructionCatalog.SUBTASK_INPUT, "report", Map.of("payment", PAYMENT_FOLLOWS_TASK_NOTE));
+            + set.part(InstructionCatalog.SUBTASK_INPUT, "report",
+                Map.of("report-call", REPORT_CALL_NOTE, "payment", PAYMENT_FOLLOWS_TASK_NOTE));
         List<Long> dependsOn = subtask.dependsOn();
         if (dependsOn.isEmpty()) {
             return task;
