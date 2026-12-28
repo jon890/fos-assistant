@@ -26,7 +26,7 @@ import {
   categoryName,
   ModelCategoryList,
 } from "./model-category-list";
-import { SHARED_QUOTA_RESET } from "./shared-quota-notice";
+import { SHARED_QUOTA_RESET, SharedQuotaNext } from "./shared-quota-notice";
 
 /**
  * 저장한 결과다. 실패하면 고른 값이 이전 값으로 돌아간다.
@@ -179,7 +179,7 @@ export function useModelTierChoice({
     selectedAvailable: selected === null || selected.available,
     tiers,
     shown,
-    sharedQuota: data?.sharedQuota ?? null,
+    data,
     choose: (next: TierPick) => void choose(next),
   };
 }
@@ -205,7 +205,8 @@ export function ModelTierPopover({
   const groupName = useId();
   const categoryGroup = useId();
   const interactedOutside = useRef(false);
-  const { categories, disabled, selectedKey, sharedQuota, shown } = choice;
+  const { categories, data, disabled, selectedKey, shown } = choice;
+  const sharedQuota = data?.sharedQuota ?? null;
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Anchor virtualRef={anchorRef as RefObject<HTMLButtonElement>} />
@@ -280,6 +281,7 @@ export function ModelTierPopover({
                 </span>
               </span>
               {SHARED_QUOTA_RESET}
+              <SharedQuotaNext data={data} />
             </p>
           )}
         </Popover.Content>

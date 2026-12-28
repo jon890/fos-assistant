@@ -103,7 +103,6 @@ class ApprovalBrowserUnavailableTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         runtime.reset();
         when(connector.readCatalog()).thenReturn(List.of(
             manifest("sample-shopping", true), manifest("draft-example", true), manifest("gmail", false)));
@@ -120,7 +119,6 @@ class ApprovalBrowserUnavailableTest {
     @AfterEach
     void tearDown() {
         runtime.reset();
-        cleanup();
     }
 
 
@@ -289,17 +287,5 @@ class ApprovalBrowserUnavailableTest {
         } catch (ReflectiveOperationException ex) {
             throw new IllegalStateException(ex);
         }
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'approval-browser-%'");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '승인 브라우저 대화')");
-        jdbc.update("DELETE FROM conversation WHERE title = '승인 브라우저 대화'");
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 }
