@@ -39,16 +39,19 @@ function interpreterPath(): string {
 function runScript(
   home: string,
   args: string[] = [],
+  grokHome = join(home, ".grok"),
 ): { exitCode: number; stdout: string; stderr: string } {
   const result = Bun.spawnSync(
     [
       interpreterPath(),
       join(import.meta.dir, "agent_usage.py"),
-      "--json",
+      ...(args.includes("--daily-json") || args.includes("--totals-json")
+        ? []
+        : ["--json"]),
       ...args,
     ],
     {
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, GROK_HOME: grokHome, TZ: "UTC" },
     },
   );
   return {
@@ -63,6 +66,7 @@ type Row = {
   month: string;
   claude_tokens: number;
   codex_tokens: number;
+  grokTokens: number;
   claude_cost: number;
   codex_cost: number;
   sessions: number;
@@ -83,6 +87,99 @@ function tempHome(): string {
   directories.push(home);
   return home;
 }
+
+test(
+  "Grok은 턴 종료일에 더하고 부모의 복사본을 빼며 토큰 파일이 없는 세션의 시간도 센다",
+  () => {
+    const home = tempHome();
+    const grokHome = join(import.meta.dir, "fixtures/grok");
+    writeLines(join(home, ".claude/projects/example/session.jsonl"), [
+      { timestamp: "2026-04-01T00:06:00Z" },
+      { timestamp: "2026-04-01T00:09:00Z" },
+    ]);
+    const daily = runScript(home, ["--daily-json"], grokHome);
+    expect(daily.exitCode).toBe(0);
+    expect(JSON.parse(daily.stdout).days).toMatchObject([
+      {
+        date: "2026-03-31",
+        grokTokens: 1150,
+        unpriced_tokens: 1150,
+        agent_seconds: 240,
+        wall_seconds: 240,
+      },
+      {
+        date: "2026-04-01",
+        grokTokens: 2500,
+        unpriced_tokens: 2500,
+        agent_seconds: 720,
+        wall_seconds: 540,
+      },
+    ]);
+
+    const totals = runScript(
+      home,
+      ["--totals-json", "--source", "example"],
+      grokHome,
+    );
+    expect(totals.exitCode).toBe(0);
+    const totalsFile = join(home, "totals.json");
+    writeFileSync(totalsFile, totals.stdout);
+    const merged = runScript(tempHome(), ["--merge", totalsFile]);
+    expect(merged.exitCode).toBe(0);
+    expect(JSON.parse(merged.stdout)).toMatchObject({
+      months: [{ grokTokens: 1150 }, { grokTokens: 2500 }],
+      total: { tokens: 3650, grokTokens: 3650, unpriced_tokens: 3650 },
+    });
+
+    const legacy = JSON.parse(totals.stdout);
+    for (const month of Object.values(legacy.months) as Row[]) {
+      Reflect.deleteProperty(month, "grokTokens");
+    }
+    writeFileSync(totalsFile, JSON.stringify(legacy));
+    expect(
+      rowsOf(tempHome(), ["--merge", totalsFile]).map((row) => row.grokTokens),
+    ).toEqual([0, 0]);
+  },
+  SUBPROCESS_TEST_TIMEOUT_MS,
+);
+
+test(
+  "최근 시작한 Grok 턴은 종료일에 기록하고 하루 넘게 멈춘 턴은 세션 시작일에 기록한다",
+  () => {
+    const home = tempHome();
+    const session = join(home, ".grok/sessions/work/active");
+    mkdirSync(session, { recursive: true });
+    writeFileSync(
+      join(session, "summary.json"),
+      JSON.stringify({ created_at: "2026-03-31T23:50:00Z" }),
+    );
+    const usage = (turns: object[]) =>
+      writeFileSync(
+        join(session, "usage.json"),
+        JSON.stringify({ session: { totalTokens: 500 }, turns }),
+      );
+    const started = { ts: new Date().toISOString(), type: "turn_started" };
+    const ended = { ts: started.ts, type: "turn_ended" };
+    usage([{ totalTokens: 500 }]);
+    writeLines(join(session, "events.jsonl"), [started]);
+    expect(JSON.parse(runScript(home, ["--daily-json"]).stdout).days).toEqual(
+      [],
+    );
+    usage([{ totalTokens: 500, endedAt: ended.ts }]);
+    writeLines(join(session, "events.jsonl"), [started, ended]);
+    expect(
+      JSON.parse(runScript(home, ["--daily-json"]).stdout).days,
+    ).toMatchObject([{ date: ended.ts.slice(0, 10), grokTokens: 500 }]);
+    usage([{ totalTokens: 500 }]);
+    writeLines(join(session, "events.jsonl"), [
+      { ts: "2026-03-31T23:55:00Z", type: "turn_started" },
+    ]);
+    expect(
+      JSON.parse(runScript(home, ["--daily-json"]).stdout).days,
+    ).toMatchObject([{ date: "2026-03-31", grokTokens: 500 }]);
+  },
+  SUBPROCESS_TEST_TIMEOUT_MS,
+);
 
 /** Claude Code 가 응답 하나를 나눠 쓴 줄. 같은 id 와 requestId 에 output 만 늘어난다. */
 function claudeLine(opts: {
