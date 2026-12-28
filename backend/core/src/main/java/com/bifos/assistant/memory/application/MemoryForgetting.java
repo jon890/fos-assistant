@@ -209,7 +209,7 @@ public class MemoryForgetting {
                 eraseForgotten(memoryId);
                 return;
             }
-            revisions.blankErased(memoryId);
+            revisionWriter.blankErased(memoryId);
         });
     }
 
@@ -232,7 +232,7 @@ public class MemoryForgetting {
             Instant erasedAt = revisions.findById(new MemoryRevisionId(memoryId, capture.baseRevision()))
                 .map(MemoryRevision::changedAt)
                 .orElse(capture.createdAt());
-            revisions.blankErasedUntil(memoryId, erasedAt);
+            revisionWriter.blankErasedUntil(memoryId, erasedAt);
             Instant at = now();
             merges.supersededChain(memoryId).forEach(id -> forgottenAt(id, erasedAt).ifPresent(row -> erase(row, at)));
         });
@@ -267,7 +267,7 @@ public class MemoryForgetting {
         // 지운 때가 24시간 전인 버전만 비운다. 같은 기억의 더 뒤 지우기는 아직 되돌릴 수 있다
         revisions.findErasedPendingMemoryIds(before).forEach(id -> {
             ids.add(id);
-            quietly(id, () -> transactions.executeWithoutResult(status -> revisions.blankErasedUntil(id, before)));
+            quietly(id, () -> transactions.executeWithoutResult(status -> revisionWriter.blankErasedUntil(id, before)));
         });
         captures.findByKindInAndUndoneAtIsNullAndCreatedAtAfter(KINDS, now.minus(SCAN_WINDOW)).stream()
             .filter(capture -> !undoable(capture, now))

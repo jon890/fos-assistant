@@ -472,7 +472,7 @@ public final class ChatDtos {
      * 못한 항목과 고친 기록({@code UPDATED})은 본문을 싣지 않는다. 고친 기록의 앞뒤 본문은 {@link MemoryCaptureChangesView} 가 따로 준다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
      * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다.
      * {@code revision} 은 항목의 지금 버전 번호다. 카드의 고치기가 {@code expectedRevision} 으로 돌려보낸다. 지우기가
-     * 확정되어 항목이 없으면 null 이다.
+     * 확정되어 항목이 없으면 null 이다. {@code changeNote} 는 고친 기록에 비서가 쓴 바뀐 점 한 줄이고 없으면 null 이다.
      */
     public record MemoryCaptureView(
         Long id,
@@ -492,7 +492,8 @@ public final class ChatDtos {
         boolean taskKnowledge,
         String documentKey,
         boolean archive,
-        boolean undoable) {
+        boolean undoable,
+        String changeNote) {
         static MemoryCaptureView from(CapturedMemory captured, Long answerExecutionId) {
             var capture = captured.capture();
             var memory = captured.memory();
@@ -517,7 +518,8 @@ public final class ChatDtos {
                 MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory.documentKey(),
                 memory.retrieval() == MemoryRetrieval.ARCHIVE,
-                captured.undoable());
+                captured.undoable(),
+                captured.changeNote());
         }
 
 
@@ -549,7 +551,8 @@ public final class ChatDtos {
                 memory != null && MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()),
                 memory == null ? null : memory.documentKey(),
                 false,
-                captured.undoable());
+                captured.undoable(),
+                null);
         }
     }
 

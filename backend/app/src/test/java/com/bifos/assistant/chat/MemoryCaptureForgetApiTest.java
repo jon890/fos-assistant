@@ -22,6 +22,11 @@ import com.bifos.assistant.chat.turn.presentation.MemoryCaptureController;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.application.dto.MemoryRemainder;
+import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
+import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
+import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
@@ -73,6 +78,9 @@ class MemoryCaptureForgetApiTest {
 
     @Autowired
     MemoryForgetting forgetting;
+
+    @Autowired
+    MemoryCaptureService captureService;
 
     @Autowired
     MemoryService memories;
@@ -316,6 +324,80 @@ class MemoryCaptureForgetApiTest {
             .andExpect(jsonPath("$.comparable").value(false))
             .andExpect(jsonPath("$.before").value(""))
             .andExpect(jsonPath("$.after").value(""));
+    }
+
+
+    /** 비서가 바뀐 점 한 줄과 함께 고친 것처럼 저장한다. */
+    private MemoryRememberResult revise(Long memoryId, String content, String note) {
+        return captureService.remember(dad, MemoryAccess.owner(), new MemoryRememberRequest("산책 습관", content, null, null, memoryId,
+            run.id(), conversation.id(), false, List.of(), List.of(), null, note));
+    }
+
+
+    private String storedNote() {
+        return captures.findAll().stream().filter(row -> row.kind() == MemoryCaptureKind.UPDATED).findFirst().orElseThrow().storedChangeNote();
+    }
+
+
+    @Test
+    @DisplayName("고친 기록은 비서가 쓴 바뀐 점 한 줄을 암호문으로 두고 풀어서 내며, 설명이 없으면 null 이다")
+    void listsChangeNote() throws Exception {
+        signIn(dad);
+        Memory memory = memories.create(dad, MemoryScope.USER, "산책 습관", "아침에 걷는다", false);
+
+        assertThat(revise(memory.id(), "저녁에 걷는다", "산책 시간을 저녁으로 바꿨어요").outcome()).isEqualTo(MemoryRememberOutcome.UPDATED);
+        assertThat(revise(memory.id(), "주말에만 걷는다", null).outcome()).isEqualTo(MemoryRememberOutcome.UPDATED);
+
+        assertThat(storedNote()).isNotBlank().doesNotContain("산책");
+        mvc.perform(get(listPath()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].changeNote").value("산책 시간을 저녁으로 바꿨어요"))
+            .andExpect(jsonPath("$[1].kind").value("UPDATED"))
+            .andExpect(jsonPath("$[1].changeNote").value(nullValue()));
+    }
+
+
+    @Test
+    @DisplayName("바뀐 점 한 줄에 비밀값이 있으면 기억도 고치지 않는다")
+    void refusesSecretInChangeNote() {
+        Memory memory = memories.create(dad, MemoryScope.USER, "산책 습관", "아침에 걷는다", false);
+
+        assertThat(revise(memory.id(), "저녁에 걷는다", "비밀번호는 abcd1234 로 바꿨어요").outcome()).isEqualTo(MemoryRememberOutcome.SECRET_REFUSED);
+
+        assertThat(memoryRepository.findById(memory.id()).orElseThrow().content()).isEqualTo("아침에 걷는다");
+        assertThat(captures.findAll()).noneMatch(row -> row.memoryId().equals(memory.id()));
+    }
+
+
+    @Test
+    @DisplayName("통째로 지우기가 확정되면 바뀐 점 한 줄도 지워진다")
+    void erasesChangeNoteWithMemory() {
+        Memory memory = memories.create(dad, MemoryScope.USER, "산책 습관", "아침에 걷는다", false);
+        revise(memory.id(), "저녁에 걷는다", "산책 시간을 저녁으로 바꿨어요");
+        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), null, run.id(), conversation.id(), false);
+        assertThat(storedNote()).as("되돌릴 수 있는 동안은 남는다").isNotNull();
+
+        forgetting.settle(memory.id());
+
+        assertThat(memoryRepository.findById(memory.id())).isEmpty();
+        assertThat(storedNote()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("일부만 지우면 그 앞 고치기의 설명을 바로 숨기고 확정할 때 지우며, 그 뒤 고치기의 설명은 남긴다")
+    void erasesChangeNoteBeforePartialForget() throws Exception {
+        signIn(dad);
+        Memory memory = memories.create(dad, MemoryScope.USER, "산책 습관", "아침에 걷는다", false);
+        revise(memory.id(), "저녁에 걷는다. 강가로 간다", "강가로 간다는 것을 더했어요");
+        forgetting.forget(dad, MemoryAccess.owner(), memory.id(), new MemoryRemainder(null, "저녁에 걷는다", null), run.id(), conversation.id(), false);
+        mvc.perform(get(listPath())).andExpect(jsonPath("$[0].kind").value("UPDATED")).andExpect(jsonPath("$[0].changeNote").value(nullValue()));
+        revise(memory.id(), "밤에 걷는다", "산책 시간을 밤으로 바꿨어요");
+
+        forgetting.settle(memory.id());
+
+        assertThat(storedNote()).isNull();
+        mvc.perform(get(listPath())).andExpect(jsonPath("$[2].changeNote").value("산책 시간을 밤으로 바꿨어요"));
     }
 
 

@@ -110,7 +110,7 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics, null);
 
-        McpToolResult result = remember.call(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
+        McpToolResult result = remember.call(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());
@@ -125,7 +125,7 @@ class McpProfileFieldSimilarityTest {
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
         McpKnowledgeWriteTool tool = new McpKnowledgeWriteTool(knowledge, memories, topics, mock(McpCaptureJudge.class), null);
 
-        McpToolResult result = tool.call(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
+        McpToolResult result = tool.call(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());

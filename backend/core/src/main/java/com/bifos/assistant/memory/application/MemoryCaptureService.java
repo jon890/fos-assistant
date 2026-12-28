@@ -73,6 +73,7 @@ public class MemoryCaptureService {
     private final MemorySaveTargets targets;
     private final DecisionFeedbackRecorder feedback;
     private final MemoryHeldRevisions heldRevisions;
+    private final MemoryRevisionWriter revisionWriter;
     private final Clock clock;
 
 
@@ -90,7 +91,7 @@ public class MemoryCaptureService {
     /** 하루 정리 트리의 저장이다. null 이면 보통 저장이다. 하루 상한을 보고 출처 없는 쓰기를 거절하며 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」). */
     @Transactional
     public MemoryRememberResult remember(CurrentUser user, MemoryAccess access, MemoryRememberRequest request, OrganizeScope organize) {
-        if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
+        if (MemorySecrets.present(request.title(), request.content(), request.summary(), request.changeNote())) {
             return MemoryRememberResult.of(MemoryRememberOutcome.SECRET_REFUSED);
         }
         List<Long> proposals = List.of();
@@ -235,6 +236,7 @@ public class MemoryCaptureService {
             .flatMap(row -> row.replacedMemoryIds().stream())
             .distinct()
             .toList());
+        Map<Long, String> notes = revisionWriter.changeNotesOf(rows, byId);
         Instant now = clock.instant();
         return rows.stream()
             .filter(row -> shown(row, byId.get(row.memoryId())))
@@ -244,7 +246,7 @@ public class MemoryCaptureService {
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
-                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, now) : captureUndoable(row, byId.get(row.memoryId()))))
+                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, now) : captureUndoable(row, byId.get(row.memoryId())), notes.get(row.id())))
             .toList();
     }
 
@@ -504,7 +506,8 @@ public class MemoryCaptureService {
         MemoryTopicKeys.ensure(memories, memory);
         // 하루 정리가 고치기 제안을 옮긴 쓰기면 그 제안을 지우고 기록에 제안을 옮겼다고 적는다. 하루 상한에 세지 않는다
         organizeProposals.eraseProposals(proposals, ORGANIZE_PROPOSAL);
-        record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base, proposals.isEmpty() ? null : MemoryStatus.PROPOSED, proposals);
+        MemoryCapture updated = record(memory.id(), user, request, MemoryCaptureKind.UPDATED, base, proposals.isEmpty() ? null : MemoryStatus.PROPOSED, proposals);
+        revisionWriter.noting(updated, memory, request.changeNote());
         if (request.kinds() != null) {
             targets.replaceKinds(memory, request.kinds());
         }
@@ -565,7 +568,7 @@ public class MemoryCaptureService {
     }
 
 
-    private void record(
+    private MemoryCapture record(
         Long memoryId,
         CurrentUser user,
         MemoryRememberRequest request,
@@ -573,7 +576,7 @@ public class MemoryCaptureService {
         Integer base,
         MemoryStatus previousStatus,
         List<Long> replaced) {
-        captures.save(MemoryCapture.of(
+        MemoryCapture saved = captures.save(MemoryCapture.of(
             memoryId,
             user.id(),
             request.conversationId(),
@@ -590,6 +593,7 @@ public class MemoryCaptureService {
             request.executionId(),
             kind,
             replaced);
+        return saved;
     }
 
 

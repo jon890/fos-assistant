@@ -190,7 +190,7 @@ public class MemoryOrganizing {
         row.provenance(row.provenance().with(List.of(new Mark(Kind.CLEANUP, null, null, at))));
         memories.saveAndFlush(row);
         revisions.markErased(row.id(), at);
-        revisions.blankErased(row.id());
+        revisionWriter.blankErased(row.id());
     }
 
 

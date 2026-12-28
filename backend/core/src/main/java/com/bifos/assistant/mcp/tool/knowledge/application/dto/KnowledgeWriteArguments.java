@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.bifos.assistant.mcp.registry.domain.ToolField.Nulls;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
+import com.bifos.assistant.memory.domain.MemoryChangeNote;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryKind;
@@ -17,6 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @param summary 매 대화에 보일 한 줄 요약. 빈 글이면 요약을 지우고, null 이면 지금 요약을 둔다. 길이는 도구가 보고 까닭을 알린다
  * @param collection 새 문서를 둘 영역. null 이면 개인 지식이다. 그 실행이 받는 영역인지는 도구가 본다
  * @param kinds 붙일 커리어 종류. null 이면 지금 종류를 둔다
+ * @param changeNote 고칠 때 대화에 보일 바뀐 점 한 줄. 주지 않아도 고친다
  * @param replaces 새 문서가 합쳐 대신할 옛 문서 번호. 합치기가 아니면 null 이다
  * @param proposeOnly 받고 버리는 옛 인자다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다(ADR-20261204 / memory-auto-save)
  */
@@ -29,6 +31,7 @@ public record KnowledgeWriteArguments(
     @ToolField(asGiven = true, nulls = Nulls.REJECTED) @Nullable String collection,
     @ToolField(value = MemoryKindArguments.DESCRIPTION, minItems = 1, maxItems = MemoryKindArguments.MAX, uniqueItems = true) @Nullable List<MemoryKind> kinds,
     @ToolField(minItems = 1, maxItems = REPLACES_MAX, uniqueItems = true) @Nullable List<Long> replaces,
+    @ToolField(name = "change_note", maxLength = MemoryChangeNote.MAX, asGiven = true, nulls = Nulls.REJECTED) @Nullable String changeNote,
     @ToolField(name = "propose_only", hidden = true, nulls = Nulls.REJECTED) @Nullable Boolean proposeOnly) {
 
 
@@ -56,7 +59,7 @@ public record KnowledgeWriteArguments(
     }
 
 
-    /** 제목, 본문, 요약을 로그에 남기지 않는다. */
+    /** 제목, 본문, 요약, 바뀐 점을 로그에 남기지 않는다. */
     @Override
     public String toString() {
         return "KnowledgeWriteArguments[memoryId=" + memoryId + ", collection=" + collection + ", replaces=" + replaces + "]";

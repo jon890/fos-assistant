@@ -37,6 +37,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.auth.AuthProperties;
+import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -202,6 +203,25 @@ class McpKnowledgeToolTest {
         assertThat(text(call("knowledge_archive", json.createObjectNode().put("memory_id", id)))).startsWith("보관했다");
         assertThat(only().status()).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(only().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("지식 문서를 고치며 준 change_note 는 고친 기록에 두고, 상한을 넘거나 비밀값이 있으면 고치지 않는다")
+    void keepsChangeNoteOnUpdate() throws Exception {
+        asked("이사 날짜가 바뀌었어");
+        call("knowledge_write", write("moving", "이사 준비", "15일에 이사한다"));
+        Long id = only().id();
+        ObjectNode edit = json.createObjectNode().put("memory_id", id).put("title", "이사 준비").put("content", "20일에 이사한다");
+
+        assertThat(text(call("knowledge_write", edit.deepCopy().put("change_note", "가".repeat(101))))).startsWith("saved=false status=invalid_arguments");
+        assertThat(text(call("knowledge_write", edit.deepCopy().put("change_note", "비밀번호는 abcd1234 예요")))).startsWith("saved=false status=secret_refused");
+        assertThat(only().content()).isEqualTo("15일에 이사한다");
+
+        assertThat(text(call("knowledge_write", edit.deepCopy().put("change_note", "이사 날짜를 20일로 바꿨어요")))).startsWith("saved=true status=updated");
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        assertThat(captureService.capturesOf(owner, conversation.id())).extracting(CapturedMemory::changeNote)
+            .containsExactly(null, "이사 날짜를 20일로 바꿨어요");
     }
 
 
