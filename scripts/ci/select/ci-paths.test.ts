@@ -225,7 +225,14 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
 });
 
 test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
-  assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
+  // connectors/ 의 넓은 규칙에 걸리면 플러그인 테스트와 E2E 가 돈다. 더하거나 지운 조각은 경로가 같아 판정도 같다.
+  const fragments = [
+    "connectors/changes/gmail/search.minor.md",
+    "connectors/changes/career/fix.patch.md",
+  ];
+  assert.deepEqual(running(fragments), []);
+  assert.equal(needsGradleQuality(fragments), false);
+  assert.equal(needsJsQuality(fragments), false);
 });
 
 test("공용 playbook 사본만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
@@ -374,6 +381,14 @@ test("화면이 쓰지 않는 backend fixtures 는 브라우저만 타지 않는
     );
 });
 
+test("커리어 플러그인 테스트가 읽는 흐름 문서만 바꿔도 hermes 를 돌린다", () => {
+  assert.deepEqual(running(["docs/features/connectors/connector/flow.md"]), [
+    "hermes",
+  ]);
+});
+
+// 한 줄에 `backend/….확장자` 로 적은 경로만 찾는다. `"backend" / "core"` 처럼 나눠 적은 경로는 찾지 못한다.
+// 지금 그렇게 적은 코드는 칸 이름 계약 테스트뿐이고 changesAnswerFields 가 맡는다.
 test("hermes job 의 코드가 경로로 적은 backend 파일을 바꾸면 hermes 를 돌린다", () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const sources = execFileSync(
@@ -2101,7 +2116,7 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
     "uses: actions/checkout@",
     "uses: actions/setup-node@",
     "name: 마이그레이션 비교 기준\n",
-    "run: node scripts/ci/run/quality-checks.ts\n",
+    "run: exec node scripts/ci/run/quality-checks.ts\n",
   ]) {
     const step =
       steps.find((candidate) => candidate.includes(text)) ?? assert.fail(text);

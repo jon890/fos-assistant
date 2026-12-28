@@ -54,21 +54,20 @@ public class ConversationWaitingCards implements WaitingCards {
     @Override
     public List<WaitingCard> open(Long userId, Long conversationId) {
         HumanCharge human = charge.cached(userId);
-        String blocker = human.human() ? null : turns.blocking(userId).orElse(null);
         Instant now = clock.instant();
         List<WaitingCard> found = new ArrayList<>();
         handoffs.findTaskRows(userId, conversationId).stream().filter(TaskActionRow::needsAction)
-            .flatMap(row -> actions.findByPublicId(row.publicId()).stream().flatMap(card -> waiting(row, card, human, blocker, now).stream()))
+            .flatMap(row -> actions.findByPublicId(row.publicId()).stream().flatMap(card -> waiting(row, card, human, now).stream()))
             .forEach(found::add);
         offers.waitingOf(userId, conversationId)
             .forEach(offer -> found.add(card(Kind.PURCHASE_CHOICE, PICK, offer.createdAt(),
-                human.startedAt() != null && offers.holdsSheet(offer, human.startedAt()) && holds(userId, offer.originExecutionId(), blocker))));
+                human.startedAt() != null && offers.holdsSheet(offer, human.startedAt()) && holds(userId, offer.originExecutionId(), human))));
         return List.copyOf(found);
     }
 
 
     /** 사람이 할 일이 남은 줄의 카드다. 비서가 이어 하는 넘기기와 만료 처리를 기다리는 승인은 사람이 할 것이 없어 비운다. */
-    private Optional<WaitingCard> waiting(TaskActionRow row, ConnectorAction card, HumanCharge human, String blocker, Instant now) {
+    private Optional<WaitingCard> waiting(TaskActionRow row, ConnectorAction card, HumanCharge human, Instant now) {
         if (row.openHandoff()) {
             if (humanCards.assistantContinues(card)) {
                 return Optional.empty();
@@ -80,14 +79,15 @@ public class ConversationWaitingCards implements WaitingCards {
             return Optional.empty();
         }
         Kind kind = row.status() == ActionStatus.UNKNOWN ? Kind.RESULT_CHECK : Kind.APPROVAL;
-        boolean holds = kind == Kind.APPROVAL && BrowserApprovalCards.usesBrowser(card, catalog) && holds(card.userId(), card.originExecutionId(), blocker);
+        boolean holds = kind == Kind.APPROVAL && BrowserApprovalCards.usesBrowser(card, catalog) && holds(card.userId(), card.originExecutionId(), human);
         return Optional.of(card(kind, labels.approvalTitle(card), card.createdAt(), holds));
     }
 
 
-    /** 그 카드를 띄운 일이 지금 브라우저를 쥐었거나 자리를 맡아 두었는가. */
-    private boolean holds(Long userId, Long originExecutionId, String blocker) {
-        return blocker != null && keys.ofExecution(userId, originExecutionId).filter(key -> blocker.equals(key.work())).isPresent();
+    /** 그 카드를 띄운 일이 지금 제 자리의 브라우저를 쥐었거나 자리를 맡아 두었는가. */
+    private boolean holds(Long userId, Long originExecutionId, HumanCharge human) {
+        return !human.human() && keys.ofExecution(userId, originExecutionId)
+            .filter(key -> turns.blocking(userId, key.work()).filter(key.work()::equals).isPresent()).isPresent();
     }
 
 

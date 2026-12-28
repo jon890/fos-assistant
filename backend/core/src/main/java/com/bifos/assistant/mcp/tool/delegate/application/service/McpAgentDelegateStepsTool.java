@@ -37,9 +37,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArguments> {
-    /** 계획 카드를 켰을 때의 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
-    private static final String PLAN_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
-
     private final PlannedWorks plans;
     private final WorkStates states;
     private final WorkDelegations works;
@@ -62,12 +59,6 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
 
 
     @Override
-    public String lead() {
-        return "Delegate one user task split into steps to other agents at once.";
-    }
-
-
-    @Override
     public Class<AgentDelegateStepsArguments> arguments() {
         return AgentDelegateStepsArguments.class;
     }
@@ -78,12 +69,12 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
     public ToolVariant variant() {
         DelegationProperties current = properties.current();
         long waitSeconds = current.delegateWaitMax().toSeconds();
-        String end = waitSeconds > 0 ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait";
-        var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+        String end = waitSeconds > 0 ? "wait.end" : "nowait.end";
+        var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds)).shared(List.of(DelegationCalls.TIER));
+        // 계획 카드를 켜면 영어 요지도 그 문장으로 바꾼다. 매 실행 목록에는 요지만 들어간다
         return current.planPreview()
-            ? variant.instructions(List.of(name().wire(), DelegationCalls.TIER, end, "agent_delegate_steps_plan")).lead(PLAN_LEAD)
-                .schema(AgentDelegateStepsArguments.SCHEMA_WITH_PLAN).build()
-            : variant.instructions(List.of(name().wire(), DelegationCalls.TIER, end)).build();
+            ? variant.parts(List.of("rules", end, "plan")).leadPart("plan.lead").schema(AgentDelegateStepsArguments.SCHEMA_WITH_PLAN).build()
+            : variant.parts(List.of("rules", end)).build();
     }
 
 

@@ -29,9 +29,7 @@ import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,7 +85,6 @@ class ConnectorBrowserOwnerLabelsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("owner-labels@example.com", "주인", 1L, UserRole.MEMBER));
         other = users.save(AppUser.of("owner-labels-other@example.com", "남", 1L, UserRole.MEMBER));
@@ -195,15 +192,6 @@ class ConnectorBrowserOwnerLabelsTest {
 
     private void pending(UUID card, Instant expiresAt) {
         jdbc.update("UPDATE connector_action SET status = 'PENDING', expires_at = ? WHERE public_id = ?", Timestamp.from(expiresAt), bytes(card));
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = ?", CONNECTOR);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title IN (?, ?)", TITLE, OTHER_TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'owner-labels%@example.com'");
     }
 
 

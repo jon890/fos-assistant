@@ -76,7 +76,7 @@ class ConversationWaitingCardsTest {
     void onlyBrowserCardsHoldBrowser() {
         Instant started = NOW.minusSeconds(600);
         when(charge.cached(OWNER)).thenReturn(new HumanCharge(false, false, started, null, Set.of()));
-        when(turns.blocking(OWNER)).thenReturn(Optional.of("turn:3"));
+        when(turns.blocking(OWNER, "turn:3")).thenReturn(Optional.of("turn:3"));
         when(keys.ofExecution(OWNER, 3L)).thenReturn(Optional.of(new BrowserKey(OWNER, "turn:3")));
         ConnectorAction page = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
         ConnectorAction mail = approval("mail", "send");

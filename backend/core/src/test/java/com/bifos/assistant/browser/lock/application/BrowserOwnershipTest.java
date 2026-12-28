@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -61,6 +62,7 @@ class BrowserOwnershipTest {
     private static final BrowserWork CARD_WORK = new BrowserWork("쿠팡 로그인", UUID.randomUUID(), UUID.randomUUID());
     private final AtomicBoolean labelsFail = new AtomicBoolean();
     private final AtomicReference<HolderState> holderState = new AtomicReference<>(HolderState.ACTIVE);
+    private final BrowserSeats seats = mock(BrowserSeats.class);
     private UserBrowser browser;
     private BrowserTurns turns;
     private BrowserOwnership ownership;
@@ -77,7 +79,7 @@ class BrowserOwnershipTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> holderState.get(), event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class), seats);
         ownership = new BrowserOwnership(new ReloginGate(), charge, turns, labelProvider());
     }
 
@@ -191,6 +193,22 @@ class BrowserOwnershipTest {
 
         holderState.set(HolderState.HANDED);
         assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork("turn:1", AGENT_WORK, true, 0));
+    }
+
+
+    @Test
+    @DisplayName("자리가 둘이면 막은 일은 그 일이 선 자리를 쥔 일이고, 다른 자리의 일은 막은 일로 알리지 않는다")
+    void busyLooksAtOwnSeat() {
+        when(seats.next(eq(USER), any())).thenReturn(Optional.empty(), Optional.of(2), Optional.empty());
+        turns.request(USER, "turn:1", 3L, false);
+        turns.request(USER, "turn:2", 4L, false);
+        turns.request(USER, "turn:2", 4L, false);
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+        assertThat(turns.usable(USER, "turn:2")).as("둘째 자리를 받았다").isTrue();
+
+        assertThat(ownership.busy(USER, "turn:2")).as("첫 자리의 일은 둘째 자리를 막지 않는다").isEmpty();
+        assertThat(turns.blocking(USER, "turn:1")).contains("turn:1");
+        assertThat(turns.blocking(USER, "turn:2")).contains("turn:2");
     }
 
 

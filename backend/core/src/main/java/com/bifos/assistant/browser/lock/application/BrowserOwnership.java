@@ -97,7 +97,7 @@ public class BrowserOwnership {
 
 
     /**
-     * 그 열쇠가 브라우저를 쓰지 못하게 막은 일이다. 사람이 카드로 쓰는 중이면 그 카드이고, 아니면 차례를 쥐었거나 자리를 맡아 둔 일이다. 그 사용자의 줄과 행만 읽으므로 다른
+     * 그 열쇠가 브라우저를 쓰지 못하게 막은 일이다. 사람이 카드로 쓰는 중이면 그 카드이고, 아니면 그 일이 선 자리의 차례를 쥐었거나 자리를 맡아 둔 일이다. 그 사용자의 줄과 행만 읽으므로 다른
      * 사용자의 일은 나오지 않는다. 막은 일이 없으면 비어 있고, 이름을 찾지 못하면 이름 없이 상태만 준다. DB 를 읽고 카드의 사이트 이름 때문에 브라우저도 부를 수 있어, 시간 제한이 짧은
      * 도구 판정에서는 부르지 않는다.
      */
@@ -107,7 +107,7 @@ public class BrowserOwnership {
             BrowserOwnerView view = humanView(userId);
             return Optional.of(new BrowserBusyWork(null, view.work(), true, view.more()));
         }
-        return turns.blocking(userId).filter(held -> !held.equals(key)).map(held -> new BrowserBusyWork(held, named(() -> labels().work(userId, held)).orElse(null),
+        return turns.blocking(userId, key).filter(held -> !held.equals(key)).map(held -> new BrowserBusyWork(held, named(() -> labels().work(userId, held)).orElse(null),
             turns.awaitsUser(userId, held, known), 0));
     }
 

@@ -81,6 +81,12 @@ public interface CheckTurn {
     String stoppedNotice();
 
 
+    /** 시간이나 도구 호출 상한으로 멈춘 까닭이다. 실행 줄의 오류 코드로 남는다. 사용자가 멈췄거나 멈추지 않았으면 null 이다. */
+    default String stopReason() {
+        return null;
+    }
+
+
     /** 하루 정리 실행이면 그 실행이 다루는 collection 집합이다. 조립이 이 집합의 개인 기억만 넣는다. 다른 살펴보기는 null 이다. */
     default Set<String> memoryCollections() {
         return null;
