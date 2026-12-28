@@ -37,6 +37,7 @@ async function load(
     module,
     exports: module.exports,
     URL,
+    Response,
     require: (name: string) => dependencies[name] ?? webRequire(name),
   });
   return module.exports;
@@ -224,4 +225,72 @@ test("충돌과 읽지 못한 줄은 상태와 코드를 그대로 넘긴다", a
     assert.equal(response.status, status);
     assert.equal(((await response.json()) as { code: string }).code, code);
   }
+});
+
+test("지시문 저장과 되돌리기 라우트는 확인할 보호 문장과 확인 답을 그대로 전달한다", async () => {
+  const calls: unknown[] = [];
+  const guard = { text: "보호 문장", keeps: "지키던 규칙" };
+  const rejected = {
+    code: "INSTRUCTION_CONFIRM_REQUIRED",
+    message: "보호 문장 확인",
+    instructionConfirm: { guards: [guard] },
+  };
+  const { instructionRoute } = (await load(
+    "app/api/admin/instructions/route-helper.ts",
+    {
+      "@/lib/api-response": await load("lib/api-response.ts", {}),
+      "@/lib/json-body": await load("lib/json-body.ts", {}),
+      "@/lib/same-origin": { rejectCrossOrigin: () => null },
+      "@fos/admin/lib/instructions-api.ts": { INSTRUCTION_KEY: /^[a-z0-9-]+$/ },
+      "@/lib/control-plane": {
+        requestContract: async (
+          method: string,
+          target: string,
+          options: unknown,
+        ) => {
+          calls.push({ method, target, options });
+          return {
+            ok: true,
+            response: Response.json(rejected, { status: 409 }),
+          };
+        },
+      },
+    },
+  )) as {
+    instructionRoute(
+      request: Request,
+      context: ReturnType<typeof params>,
+      action: "save" | "restore",
+    ): Promise<Response>;
+  };
+
+  const key = "connection-card";
+  const save = { body: "고친 글", revision: 4 };
+  const restore = {
+    toRevision: 3,
+    revision: 4,
+    confirmed: { guards: [{ text: guard.text, newText: null }] },
+  };
+  const put = await instructionRoute(json("PUT", save), params(key), "save");
+  const post = await instructionRoute(
+    json("POST", restore),
+    params(key),
+    "restore",
+  );
+  for (const response of [put, post]) {
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), rejected);
+  }
+  assert.deepEqual(plain(calls), [
+    {
+      method: "put",
+      target: "/api/v1/admin/instructions/{key}",
+      options: { params: { key }, body: save },
+    },
+    {
+      method: "post",
+      target: "/api/v1/admin/instructions/{key}/restore",
+      options: { params: { key }, body: restore },
+    },
+  ]);
 });
