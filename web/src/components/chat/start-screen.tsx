@@ -50,7 +50,8 @@ export function StartScreenHeader({
           : "무엇을 도와드릴까요?"}
       </h1>
       {loading ? null : agentsError ? (
-        <div role="alert">
+        // 안내 글 뒤로 바탕 그림이 비치지 않게 카드 면을 깐다(ui-redesign 스펙 REQ1)
+        <div role="alert" className="rounded-md bg-card">
           <EmptyState
             title="에이전트 목록을 읽지 못했어요"
             description="잠시 뒤 다시 읽어 주세요."
@@ -160,7 +161,8 @@ export function StarterPrompts({
                 // 긴 주소처럼 끊을 자리가 없는 글도 단추 폭 안에서 줄을 바꾼다. 단추가 inline-flex 라 최소 폭 계산에도 들어가야 해 anywhere 를 쓴다.
                 className={cn(
                   "touch-area h-auto max-w-full justify-start whitespace-normal text-left wrap-anywhere",
-                  "rounded-full px-3 py-1.5 font-normal",
+                  // outline 단추는 바탕이 비어 있어 글 뒤로 바탕 그림이 비친다. 카드 면을 깐다(ui-redesign 스펙 REQ1)
+                  "rounded-full bg-card px-3 py-1.5 font-normal",
                 )}
               >
                 {prompt}
