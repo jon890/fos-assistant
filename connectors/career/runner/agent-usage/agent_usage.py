@@ -67,6 +67,7 @@ CODEX_FIELDS = ("input", "cached", "output", "total")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 UNKNOWN_MODEL = "unknown"
 ACTIVE_GAP_SECONDS = 300  # 이웃한 기록 줄의 간격이 이 이하이면 그 사이를 일한 시간으로 본다
+GROK_PENDING_MAX_SECONDS = 24 * 60 * 60
 
 
 def _int(value):
@@ -239,22 +240,27 @@ def _json_object(fp):
 
 
 def _grok_turn_in_progress(event_file):
-    """시작 이벤트 뒤에 종료 이벤트가 없으면 진행 중인 턴이다."""
+    """종료 없이 하루 동안 새 이벤트가 없으면 중단된 턴으로 본다."""
     active = False
+    last_event = None
     try:
         with open(event_file, encoding="utf-8", errors="ignore") as fh:
             for line in fh:
-                if '"turn_started"' not in line and '"turn_ended"' not in line:
-                    continue
                 try:
                     event = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(event, dict) and event.get("type") in ("turn_started", "turn_ended"):
+                if not isinstance(event, dict):
+                    continue
+                ts = _epoch(event.get("ts"))
+                if ts is not None and (last_event is None or ts > last_event):
+                    last_event = ts
+                if event.get("type") in ("turn_started", "turn_ended"):
                     active = event["type"] == "turn_started"
     except OSError:
         pass
-    return active
+    return (active and last_event is not None
+            and datetime.now(timezone.utc).timestamp() - last_event < GROK_PENDING_MAX_SECONDS)
 
 
 def scan_grok(months, by_day=False):

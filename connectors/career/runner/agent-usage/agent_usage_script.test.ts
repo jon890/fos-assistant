@@ -144,7 +144,7 @@ test(
 );
 
 test(
-  "실행 중인 Grok 턴의 토큰은 미뤘다가 종료일에만 기록한다",
+  "최근 시작한 Grok 턴은 종료일에 기록하고 하루 넘게 멈춘 턴은 세션 시작일에 기록한다",
   () => {
     const home = tempHome();
     const session = join(home, ".grok/sessions/work/active");
@@ -158,8 +158,8 @@ test(
         join(session, "usage.json"),
         JSON.stringify({ session: { totalTokens: 500 }, turns }),
       );
-    const started = { ts: "2026-03-31T23:55:00Z", type: "turn_started" };
-    const ended = { ts: "2026-04-01T00:02:00Z", type: "turn_ended" };
+    const started = { ts: new Date().toISOString(), type: "turn_started" };
+    const ended = { ts: started.ts, type: "turn_ended" };
     usage([{ totalTokens: 500 }]);
     writeLines(join(session, "events.jsonl"), [started]);
     expect(JSON.parse(runScript(home, ["--daily-json"]).stdout).days).toEqual(
@@ -169,7 +169,14 @@ test(
     writeLines(join(session, "events.jsonl"), [started, ended]);
     expect(
       JSON.parse(runScript(home, ["--daily-json"]).stdout).days,
-    ).toMatchObject([{ date: "2026-04-01", grokTokens: 500 }]);
+    ).toMatchObject([{ date: ended.ts.slice(0, 10), grokTokens: 500 }]);
+    usage([{ totalTokens: 500 }]);
+    writeLines(join(session, "events.jsonl"), [
+      { ts: "2026-03-31T23:55:00Z", type: "turn_started" },
+    ]);
+    expect(
+      JSON.parse(runScript(home, ["--daily-json"]).stdout).days,
+    ).toMatchObject([{ date: "2026-03-31", grokTokens: 500 }]);
   },
   SUBPROCESS_TEST_TIMEOUT_MS,
 );
