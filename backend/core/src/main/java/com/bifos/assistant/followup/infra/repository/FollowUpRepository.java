@@ -98,6 +98,18 @@ public interface FollowUpRepository extends JpaRepository<FollowUp, Long> {
         Long conversationId, FollowUpStatus status, Instant createdAfter);
 
 
+    /**
+     * 그 실행이 바로 만들었거나 받아들였을 수 있는, 시작 글이 있는 줄이다. 끝난 줄도 낸다. 받아들인 줄에는 받아들인 실행이 따로 남지 않아 실행이 시작한 뒤 받아들인 줄을 모두
+     * 낸다. 이 실행이 글을 붙였는지는 부르는 쪽이 글 안의 번호로 가린다.
+     */
+    @Query("""
+            select f from FollowUp f, AgentExecution e
+             where e.id = :executionId and f.userId = :userId and f.paymentActionId is null and f.detailJson is not null
+               and (f.proposedByExecutionId = e.id or f.acceptedAt >= e.startedAt)
+            """)
+    List<FollowUp> findStartableTouchedBy(@Param("userId") Long userId, @Param("executionId") Long executionId);
+
+
     /** 그 실행이 제안했거나 바로 만든 줄의 수다. 끝난 줄도 센다. */
     long countByProposedByExecutionId(Long executionId);
 

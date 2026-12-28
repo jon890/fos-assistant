@@ -1,4 +1,5 @@
 import { filledValues } from "./filled-values.ts";
+import { clip } from "./targets.ts";
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "../stream/stream-cdp.ts";
@@ -6,7 +7,18 @@ import { parseKey, STREAM } from "../server/protocol.ts";
 import { Submissions } from "./submissions.ts";
 import type { CdpHttp } from "../server/operations.ts";
 
-export type Dialog = { id: number; kind: string; message: string };
+/**
+ * truncated 는 상한을 넘어 글의 뒤가 잘렸는가다.
+ * pageUrl 은 창이 뜬 순간 그 탭에 열려 있던 문서의 주소, loader 는 그 문서의 번호다. 화면 동작이 보는 창에만 있다.
+ */
+export type Dialog = {
+  id: number;
+  kind: string;
+  message: string;
+  truncated?: boolean;
+  pageUrl?: string;
+  loader?: string;
+};
 /**
  * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
  * framed 는 탭의 맨 위 문서가 아니라 끼운 프레임이 띄웠는가다.
@@ -14,6 +26,8 @@ export type Dialog = { id: number; kind: string; message: string };
 export type TabDialog = Dialog & { urls: string[]; framed: boolean };
 type OpenDialog = {
   view: Dialog;
+  pageUrl?: string;
+  loader?: string;
   urls: string[];
   framed: boolean;
   defaultPrompt?: string;
@@ -25,7 +39,7 @@ type OpenDialog = {
  * unknown 은 보냈지만 결과를 모른다. changed 와 watched 는 아무것도 보내지 않았거나 Chromium 이 받지 않은 것이다.
  */
 export type AgentAnswer = "answered" | "changed" | "watched" | "unknown";
-type Frame = { parentId?: string; url: string };
+type Frame = { parentId?: string; url: string; loaderId?: string };
 type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
@@ -33,12 +47,11 @@ type Request = Selection &
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
-// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만, beforeunload 는 비서가 고른 답(leave)만 전한다.
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫는다.
 // 비서가 번호로 가리킨 창의 답(agent_answer)은 종류를 가리지 않고 결과를 요청에 바로 답한다. 사람의 answer 는 결과를 알림으로 따로 준다.
 type ToolRequest =
   | { type: "sync" }
   | { type: "dismiss"; tabId: string; id: number }
-  | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean }
   | {
       type: "agent_answer";
       tabId: string;
@@ -56,17 +69,23 @@ type ToolNotice =
   | { type: "moving"; tabId: string; moving: boolean }
   | { type: "waiting"; tabId: string; id?: number }
   | { type: "sending"; tabId: string; sending: boolean }
-  | { type: "dismissed" | "replied"; id: number; ok: boolean }
+  | { type: "dismissed"; id: number; ok: boolean }
   | { type: "agent_answered"; id: number; result: AgentAnswer };
 
 /** 서비스에 넘기는 창 글의 상한이다. 넣은 값은 서비스만 알아, 가리고 자르는 것은 받은 쪽(shown)이 한다. 넣은 값 하나가 잘리지 않게 넉넉히 둔다. */
 const SENT_CHARS = STREAM.dialogChars + 5_000;
 
 /** 받은 창의 글을 가리고 자른다. */
-const shown = <T extends Dialog>(dialog: T): T => ({
-  ...dialog,
-  message: filledValues.shorten(dialog.message, STREAM.dialogChars),
-});
+const shown = <T extends Dialog>(dialog: T): T => {
+  const whole = filledValues.shorten(dialog.message, SENT_CHARS);
+  return {
+    ...dialog,
+    message: clip(whole, STREAM.dialogChars),
+    ...(dialog.truncated || whole.length > STREAM.dialogChars
+      ? { truncated: true }
+      : {}),
+  };
+};
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
 const MOVING_MS = 10_000;
@@ -184,6 +203,7 @@ export class Dialogs {
     // 창을 띄운 프레임이 어느 사이트 안에 있는지 부모로 올라가며 찾는 데 쓴다
     const frames = new Map<string, Frame>();
     let top: string | undefined;
+    let loader: string | undefined;
     const submit = (sending: boolean) => {
       if (this.sending.has(tabId) === sending) return;
       if (sending) this.sending.add(tabId);
@@ -205,9 +225,18 @@ export class Dialogs {
         if (!frame.parentId) {
           frames.clear();
           top = frame.url;
+          loader = frame.loaderId;
           this.arrived(tabId);
         }
         frames.set(frame.id, frame);
+        return;
+      }
+      // 문서를 바꾸지 않고 주소만 바꾼 것이다(history.pushState)
+      if (method === "Page.navigatedWithinDocument") {
+        const id = String(params.frameId);
+        const frame = frames.get(id);
+        if (frame) frames.set(id, { ...frame, url: String(params.url) });
+        if (id === tabId) top = String(params.url);
         return;
       }
       // 탭의 맨 위 프레임 번호는 탭 번호와 같다
@@ -243,11 +272,17 @@ export class Dialogs {
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
           urls: openedAt(frames, top, params),
+          // 주소를 열다 떠나기 확인에 멈추면 탭 목록은 아직 열리지 않은 새 주소를 준다(2026-12-27 실측)
+          pageUrl: params.frameId === tabId ? String(params.url) : top,
+          loader,
           framed: params.frameId !== tabId,
           view: {
             id: ++this.serial,
             kind: String(params.type),
             message: String(params.message).slice(0, SENT_CHARS),
+            ...(String(params.message).length > SENT_CHARS
+              ? { truncated: true }
+              : {}),
           },
           // prompt 기본값은 사람의 확인에만 쓰고 화면 서비스에는 보내지 않는다.
           defaultPrompt:
@@ -268,6 +303,7 @@ export class Dialogs {
         // 답이 오는 사이에 이동했으면 사건으로 받은 주소가 더 새것이다
         (tree) => {
           top ??= tree?.frameTree?.frame.url;
+          loader ??= tree?.frameTree?.frame.loaderId;
           const add = (node?: FrameTree) => {
             if (!node) return;
             if (!frames.has(node.frame.id))
@@ -307,6 +343,8 @@ export class Dialogs {
         tabId,
         dialog: open && {
           ...open.view,
+          pageUrl: open.pageUrl,
+          loader: open.loader,
           urls: open.urls,
           framed: open.framed,
         },
@@ -338,12 +376,7 @@ export class Dialogs {
           this.send({ type: "sending", tabId, sending: true });
         return;
       }
-      if (m.type === "dismiss")
-        return this.settle(m.tabId, m.id, "alert", true);
-      if (m.type === "reply")
-        return this.settle(m.tabId, m.id, "confirm", m.accept);
-      if (m.type === "leave")
-        return this.settle(m.tabId, m.id, "beforeunload", m.accept);
+      if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
       if (m.type === "agent_answer")
         return void this.agentAnswer(m.tabId, m.id, m.accept, m.text).then(
           (result) => {
@@ -384,28 +417,22 @@ export class Dialogs {
         );
     });
   }
-  // 닫기는 답이 하나뿐인 alert 에만, 답 전하기는 요청이 가리킨 종류(confirm, beforeunload)의 창에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
-  private settle(
-    tabId: string,
-    id: number,
-    kind: "alert" | "confirm" | "beforeunload",
-    accept: boolean,
-  ) {
+  // 닫기는 답이 하나뿐인 alert 에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
+  private dismiss(tabId: string, id: number) {
     const child = this.child;
-    const type = kind === "alert" ? "dismissed" : "replied";
     const reply = (ok: boolean) => {
-      if (child === this.child) this.send({ type, id, ok });
+      if (child === this.child) this.send({ type: "dismissed", id, ok });
     };
     const page = this.pages.get(tabId);
     const view = this.open.get(tabId)?.view;
     if (
       !page ||
       view?.id !== id ||
-      view.kind !== kind ||
+      view.kind !== "alert" ||
       this.selected?.tabId === tabId
     )
       return reply(false);
-    void page.send("Page.handleJavaScriptDialog", { accept }).then(
+    void page.send("Page.handleJavaScriptDialog", { accept: true }).then(
       () => reply(true),
       () => reply(false),
     );
@@ -424,11 +451,7 @@ export class Dialogs {
     if (this.selected?.tabId === tabId) return "watched";
     if (open.sent) return "unknown";
     open.sent = true;
-    // 글을 주지 않으면 사람이 그대로 확인을 누를 때처럼 사이트의 기본값을 돌려준다. 그 값은 비서에게 알리지 않는다
-    const promptText =
-      accept && open.view.kind === "prompt"
-        ? (text ?? open.defaultPrompt)
-        : undefined;
+    const promptText = accept && open.view.kind === "prompt" ? text : undefined;
     try {
       await page.send("Page.handleJavaScriptDialog", {
         accept,
@@ -462,8 +485,6 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
-  /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 거절하면 false 다. */
-  reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
   /** 비서가 번호로 가리킨 창에 답을 한 번 전한다. 제때 결과가 오지 않으면 unknown 이다. */
   agentAnswer(
     tabId: string,
@@ -512,7 +533,7 @@ export function openDialogs(): OpenDialogs {
   };
   if (process.connected) {
     process.on("message", (m: Notice | ToolNotice) => {
-      if (m.type === "dismissed" || m.type === "replied") {
+      if (m.type === "dismissed") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
       } else if (m.type === "agent_answered") {
@@ -534,12 +555,6 @@ export function openDialogs(): OpenDialogs {
     });
     send({ type: "sync" });
   }
-  const ask = (m: Exclude<ToolRequest, { type: "sync" | "agent_answer" }>) => {
-    const job = Promise.withResolvers<boolean>();
-    waiting.set(m.id, job.resolve);
-    send(m);
-    return job.promise;
-  };
   return {
     current: (tabId) => open.get(tabId),
     moving: (tabId) => moving.has(tabId),
@@ -550,14 +565,12 @@ export function openDialogs(): OpenDialogs {
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    dismiss: (tabId, { id }) => ask({ type: "dismiss", tabId, id }),
-    reply: (tabId, { id, kind }, accept) =>
-      ask({
-        type: kind === "beforeunload" ? "leave" : "reply",
-        tabId,
-        id,
-        accept,
-      }),
+    dismiss(tabId, { id }) {
+      const job = Promise.withResolvers<boolean>();
+      waiting.set(id, job.resolve);
+      send({ type: "dismiss", tabId, id });
+      return job.promise;
+    },
     async agentAnswer(tabId, { id }, accept, text) {
       if (!process.connected) return "changed";
       const job = Promise.withResolvers<AgentAnswer>();

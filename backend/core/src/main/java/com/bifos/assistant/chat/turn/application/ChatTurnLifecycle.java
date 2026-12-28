@@ -309,6 +309,7 @@ class ChatTurnLifecycle {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.
             answer = "";
             stoppedNotice = proactive.check().stoppedNotice();
+            pending.execution().stoppedBy(proactive.check().stopReason());
         }
         answer = NoticeSummary.split(answer).text();
         Finished finished = saveStopped(pending, result, requested, stoppedNotice, answer);
