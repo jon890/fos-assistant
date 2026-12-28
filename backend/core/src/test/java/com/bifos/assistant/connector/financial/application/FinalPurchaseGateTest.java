@@ -38,7 +38,7 @@ class FinalPurchaseGateTest {
     @Test
     @DisplayName("결제 직전에 사람이 그 사용자의 브라우저를 쥐고 있으면 결제 실행을 거절한다")
     void rejectsWhileBrowserHeld() {
-        when(browsers.held(USER)).thenReturn(true);
+        when(browsers.held(action)).thenReturn(true);
 
         assertThatThrownBy(() -> gate.requireAvailable(action)).isInstanceOf(ApiException.class);
     }

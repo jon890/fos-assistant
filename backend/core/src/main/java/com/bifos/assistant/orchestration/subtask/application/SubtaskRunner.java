@@ -490,6 +490,10 @@ public class SubtaskRunner {
                     .append('\n')
                     .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
                         : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
+                if (previous.status() == SubtaskStatus.SUCCEEDED) {
+                    // 앞 작업이 확인하지 못한 제출을 뒤 작업이 다시 하지 않게 한다
+                    views.reportFact(previous).ifPresent(fact -> input.append("\n보고: ").append(fact));
+                }
                 views.paymentFacts(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
             });
         return input.toString();
