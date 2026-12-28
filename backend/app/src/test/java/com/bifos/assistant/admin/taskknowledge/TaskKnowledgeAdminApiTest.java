@@ -327,7 +327,6 @@ class TaskKnowledgeAdminApiTest {
         assertThat(savedLogins.save(member.id(), "example.org", "example.org",
             new LoginCredentials(login.getBytes(StandardCharsets.UTF_8), "synthetic-login-value".getBytes(StandardCharsets.UTF_8))))
                 .isEqualTo(SaveOutcome.SAVED);
-        long proposalId = 0;
         assertThatThrownBy(() -> propose(member, site, "other", "이용 메뉴에서 " + login + " 계정을 고른다."))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.TASK_KNOWLEDGE_PROPOSAL_PRIVATE));
         assertThat(body(call(other, "GET", query, null), 200).isEmpty()).isTrue();
@@ -339,7 +338,7 @@ class TaskKnowledgeAdminApiTest {
         var proposals = body(call(other, "GET", query, null), 200);
         assertThat(proposals.size()).isEqualTo(1);
         var proposal = proposals.get(0);
-        proposalId = proposal.path("id").asLong();
+        long proposalId = proposal.path("id").asLong();
         assertThat(proposal.path("proposerCount").asInt()).isEqualTo(2);
         assertThat(proposal.path("content").asString()).isEqualTo(content.strip());
         assertThat(proposal.toString()).doesNotContain("ownerUserId", "proposedByExecutionId", "conversationId", "proposers", member.email());
@@ -397,7 +396,6 @@ class TaskKnowledgeAdminApiTest {
         var proposal = body(call(other, "GET", PROPOSALS + "?site=naver-shopping", null), 200).get(0);
         long id = proposal.path("id").asLong();
         var original = body(call(other, "GET", FILE, null), 200);
-        long fileId = original.path("id").asLong();
         int version = original.path("revision").asInt();
         String revised = original.path("content").asString() + "\n접근 화면을 열고 메뉴를 펼친다.\n";
         String accept = PROPOSALS + "/" + id + "/accept";
@@ -524,7 +522,6 @@ class TaskKnowledgeAdminApiTest {
         var files = exampleFiles();
         Map<String, Integer> stale = new LinkedHashMap<>();
         files.keySet().forEach(path -> stale.put(path, 1));
-        String owned = "document_key like 'example-org--file--%'";
         assertThat(call(admin, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);
         assertThat(call(other, "POST", url + "/delete", Map.of("expectedRevisions", stale)).statusCode()).isEqualTo(204);
         assertThat(call(other, "POST", url, Map.of("files", files)).statusCode()).isEqualTo(204);

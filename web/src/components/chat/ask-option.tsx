@@ -57,7 +57,7 @@ export function optionClass({
     LAYOUT_CLASSES[layout].option,
     selected
       ? "border-primary bg-primary-soft text-primary-soft-foreground"
-      : "border-border bg-background text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
+      : "border-border bg-card text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
     dimmed && "opacity-75",
   );
 }
