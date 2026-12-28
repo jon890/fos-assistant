@@ -225,7 +225,7 @@
 | `infra/local/fake-plugins/gasang-securities/` | 지어낸 주문을 답하는 `list_orders`, `get_order` | 없음 |
 | `infra/local/fake-plugins/valuation-ontology/` | `record_trades` 가 지어낸 주문과 같은 값만 받고, `list_my_trades` 와 `LINK_TRADE_DECISION` 을 답한다 | 닫힌 가설과 승인된 닫기 제안 |
 | `invest-hypothesis.json`, `InvestHypothesisBundleTest`, `test/repo/quality-bundles.test.ts` | 산 뒤의 문항. 모든 문항이 `record_trades` 를 막는다는 검사에서 연결하자고 답한 문항만 뺀다 | 닫기와 배운 점의 문항 |
-| `connectors/tossinvest/tests/skill-guide.test.ts`, `plugin-changes/tossinvest/` | 스킬 안내 검사와 바뀐 점 조각 | 같음 |
+| `connectors/tossinvest/tests/skill-guide.test.ts`, `connectors/changes/tossinvest/` | 스킬 안내 검사와 바뀐 점 조각 | 같음 |
 
 저장할 값은 모두 있는 자리에 둔다.
 

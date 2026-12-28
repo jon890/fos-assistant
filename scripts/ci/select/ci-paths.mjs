@@ -63,8 +63,8 @@ export const RULES = [
   [/^docs\/features\/connectors\/connector\/flow\.md$/, ["hermes"]],
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
-  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
-  [/^plugin-changes\//, NONE],
+  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다. 아래의 넓은 connectors/ 규칙보다 위에 둔다.
+  [/^connectors\/changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
@@ -410,7 +410,7 @@ function changedFiles() {
 
 /** 버전 줄과 바뀐 점만 바꾼 PR 인지. 경로가 맞을 때만 내용을 읽는다. */
 function isVersionOnly(files) {
-  const mayBe = /^(?:connectors|contracts|plugin-changes)\//;
+  const mayBe = /^(?:connectors|contracts)\//;
   if (files.length === 0 || !files.every(({ path }) => mayBe.test(path)))
     return false;
   return versionOnly(

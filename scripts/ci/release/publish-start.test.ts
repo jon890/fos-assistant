@@ -128,6 +128,7 @@ test("앞서 게시한 커밋 뒤로 문서만 바뀌었을 때만 게시하지 
     "browser/docs/a.png",
     "connectors/docs/a.png",
     "connectors/gmail/docs/a.png",
+    "connectors/changes/gmail/search.minor.md",
     ".github/workflows/browser-image.yml",
     "LICENSE",
     "README.md",
