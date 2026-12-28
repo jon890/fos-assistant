@@ -102,7 +102,6 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.navigate": false,
   "screen.act": false,
   "screen.stop": true,
-  // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
   "screen.stream": false,
   "login.open": false,
   "login.reopen": false,

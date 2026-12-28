@@ -87,7 +87,7 @@ public final class BrowserActionLog {
     }
 
 
-    /** 조작이 실제로 한 단계 수다. 여는 항목 누르기는 눌렀으면 한 단계다. 그 밖의 동작은 비운다. */
+    /** 조작이 실제로 한 단계 수다. 그 밖의 동작은 비운다. */
     private static Integer steps(ServiceOperation operation, JsonNode result) {
         return switch (operation) {
             case SCREEN_ACT -> result.path("done").asInt(0);
