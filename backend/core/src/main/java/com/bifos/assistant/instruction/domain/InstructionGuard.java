@@ -10,10 +10,10 @@ import java.util.regex.Pattern;
  */
 public record InstructionGuard(String text, String keeps) {
 
-    /** 앞 문장이나 제목이 끝난 뒤, 빈 줄 뒤, 목록 표시에서 시작해 마침표 뒤나 문단과 목록 항목의 끝에서 끝난다. 이어지는 줄과 따옴표 뒤는 문장의 경계가 아니다. */
+    /** 앞 문장이나 제목이 끝난 뒤, 빈 줄이나 자리만 있는 줄 뒤, 목록 표시에서 시작해 마침표 뒤나 문단과 목록 항목의 끝에서 끝난다. 이어지는 줄과 따옴표 뒤는 문장의 경계가 아니다. */
     private static final String ITEM = "(?:[-*#>]+|\\d+\\.)[ \\t]+";
-    private static final String START = "(?:\\A|[.!?](?:[ \\t]+|[)\"'」』]*[ \\t]*\\n)|\\n[ \\t]*\\n|^#[^\\n]*\\n|^(?=[ \\t]*" + ITEM + "))\\s*(?:" + ITEM + ")?\\Q";
-    private static final String END = "\\E(?:(?<=[.!?])(?=\\s|\\z)|(?<=[.!?][)\"'」』])(?=[ \\t]*(?:\\n|\\z))|(?=[ \\t]*(?:\\z|\\n[ \\t]*(?:\\n|\\z|" + ITEM + "))))";
+    private static final String START = "(?:\\A|[.!?](?:[ \\t]+|[)\"'」』]*[ \\t]*\\n)|\\n[ \\t]*\\n|^(?:#[^\\n]*|[ \\t]*\\{\\{[^{}\\n]+}}[ \\t]*)\\n|^(?=[ \\t]*" + ITEM + "))\\s*(?:" + ITEM + ")?\\Q";
+    private static final String END = "\\E(?:(?<=[.!?])(?=\\s|\\z)|(?<=[.!?][)\"'」』])(?=[ \\t]*(?:\\n|\\z))|(?=[ \\t]*(?:\\z|\\n[ \\t]*(?:\\n|\\z|\\{\\{[^{}\\n]+}}[ \\t]*(?:\\n|\\z)|" + ITEM + "))))";
 
 
     public InstructionGuard {

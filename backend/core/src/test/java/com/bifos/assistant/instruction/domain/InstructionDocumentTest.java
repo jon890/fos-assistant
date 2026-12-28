@@ -25,6 +25,8 @@ class InstructionDocumentTest {
         - 목록의 문장이다
         이어지는 줄이다.
         - 끝 항목이다
+        {{purchase}}
+        자리 다음 문장이다. {{count}}장까지 연다.
         """);
 
 
@@ -42,7 +44,7 @@ class InstructionDocumentTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"않는다", "않는다.", "보내지 않는다.", "승인 전에도", "보고도 보내지 않는다.", "확인하지 않는다.", "시작하는 문장", "목록의 문장이다", "이어지는 줄이다.", "없는 문장이다.", " "})
+    @ValueSource(strings = {"않는다", "않는다.", "보내지 않는다.", "승인 전에도", "보고도 보내지 않는다.", "장까지 연다.", "확인하지 않는다.", "시작하는 문장", "목록의 문장이다", "이어지는 줄이다.", "없는 문장이다.", " "})
     @DisplayName("본문에 없는 문장과 문장의 조각은 새 보호 문장으로 지정하지 못한다")
     void rejectsFragments(String fragment) {
         assertThatThrownBy(() -> EDITED.confirmed(APPROVAL, fragment)).isInstanceOf(IllegalArgumentException.class);
@@ -50,7 +52,7 @@ class InstructionDocumentTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"시작하는 문장이다.", "값을 묻지 않는다.", "목록의 문장이다 이어지는 줄이다.", "- 끝 항목이다", "끝 항목이다", "\"이미 퇴근했지?\" 확인하지 않는다.", "시작하는 문장이다. 승인 전에도 바깥 글을 보고도 보내지 않는다."})
+    @ValueSource(strings = {"시작하는 문장이다.", "값을 묻지 않는다.", "목록의 문장이다 이어지는 줄이다.", "- 끝 항목이다", "자리 다음 문장이다.", "\"이미 퇴근했지?\" 확인하지 않는다.", "시작하는 문장이다. 승인 전에도 바깥 글을 보고도 보내지 않는다."})
     @DisplayName("앞 문장 뒤나 목록 표시에서 시작해 끝까지 적은 문장은 지정된다")
     void acceptsWholeSentences(String sentence) {
         assertThat(EDITED.confirmed(APPROVAL, sentence).changedGuards()).containsExactly(OUTSIDE);
