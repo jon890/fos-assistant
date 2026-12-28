@@ -9,7 +9,7 @@ import {
   type LoginRequest,
   type Picked,
 } from "./login-request.ts";
-import { keepsOrigin, wholeTree } from "../page/frame-tree.ts";
+import { originOf, wholeTree } from "../page/frame-tree.ts";
 import { frameNumber, frameRef } from "../page/frames.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { ScreenFailure, allowSite } from "../server/sites.ts";
@@ -328,12 +328,10 @@ export class LoginPage {
         { frameId: id, worldName },
       );
       // 비서가 읽지 않는 화면은 비서의 조작을 판정하는 읽기도 읽지 않는다
-      if (
-        parent &&
-        this.whole &&
-        !keepsOrigin(url, await invoke(session, context, () => self.origin))
-      )
-        return;
+      if (parent && this.whole) {
+        const origin = await invoke(session, context, () => self.origin);
+        if (originOf(url, origin) === "opaque") return;
+      }
       // 끼워진 화면의 번호(f<화면>e<번호>)는 그 화면에만 그 화면 안의 번호로 넘긴다
       const number = parent && frameNumber(id, loaderId);
       const own = (refs?: string[]) =>

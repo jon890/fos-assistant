@@ -8,8 +8,8 @@ import type { CDPSession, Page, Protocol } from "playwright-core";
 import {
   type Apart,
   hostOf,
-  keepsOrigin,
   nearby,
+  originOf,
   sameSite,
   type Tree,
   treeIn,
@@ -331,7 +331,7 @@ function unreadable(
 /**
  * 읽을 화면을 문서 차례(깊이 우선)로 고른다. 다른 사이트이거나 보이지 않는 화면, 최상위로 열어도 거절되는 화면(플러그인이 맡는 사이트)은 그
  * 안까지 보지 않는다. 고르지 않은 화면은 까닭과 함께 skipped 로 준다. 최상위와 같은 렌더러의 화면에 자리를 먼저 주고 남는 자리에 다른 렌더러의
- * 화면을 넣는다. 로그인 읽기(login-page.ts)도 같은 차례다. lost 는 보이는 같은 사이트의 화면에 붙지 못했거나 보이는지 확인하지 못했다는 뜻이다.
+ * 화면을 넣는다. 로그인 읽기(login-page.ts)도 같은 차례다. lost 는 보이는 같은 사이트의 화면에 붙지 못했거나, 보이는지 확인하지 못했거나, 그 사이 바뀌었다는 뜻이다.
  */
 async function visibleFrames(top: Tree, apart: Apart[], rules: SiteRules) {
   const found: { tree: Tree; chain: Link[] }[] = [];
@@ -348,10 +348,18 @@ async function visibleFrames(top: Tree, apart: Apart[], rules: SiteRules) {
       (found.length >= MAX_FRAMES ? "limit" : null);
     const seen = why ? false : await fromParent(link);
     if (seen === null) return;
-    if (
-      !seen ||
-      !keepsOrigin(url, await evaluateIn(session, id, "self.origin"))
-    ) {
+    const origin =
+      seen &&
+      originOf(
+        url,
+        await evaluateIn(session, id, "self.origin").catch(() => {}),
+      );
+    if (origin === "moved") {
+      lost = true;
+      skipped.push({ why: "loading", url, link });
+      return;
+    }
+    if (origin !== "kept") {
       skipped.push({ why: why ?? "unsupported", url, link, session });
       return;
     }

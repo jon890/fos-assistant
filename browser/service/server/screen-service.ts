@@ -7,9 +7,7 @@ import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
-import { apartSessions } from "../page/frame-tree.ts";
 import { frameRef } from "../page/frames.ts";
-import { within } from "../page/photo-check.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
@@ -37,7 +35,11 @@ import {
   runAct,
   untilExpired,
 } from "../act/acts.ts";
-import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
+import {
+  type FollowedFrames,
+  type NavigationGuard,
+  fetchGuard,
+} from "../act/document-guard.ts";
 import { parseEntry, runEntry } from "../login/entry.ts";
 import {
   described,
@@ -131,14 +133,25 @@ function rules(body: Record<string, unknown>): SiteRules {
   };
 }
 
+/** 누르기가 띄우거나 옮긴 끼워진 화면이 잠잠해지기를 기다리는 상한과, 잠잠하다고 보는 시간이다. */
+const FRAMES_MS = 3_000;
+const FRAMES_QUIET_MS = 300;
 /** 끼워진 화면을 누른 뒤 그 화면이 이동이나 요청을 시작하기를 기다리는 시간이다. */
 const FRAMED_SETTLE_MS = 100;
 /** 누른 뒤 진행 중인 요청이 끝나기를 기다리는 상한이다. */
 const FRAMED_ASK_MS = 2_000;
 /** 응답을 받은 화면의 스크립트가 이어서 돌 시간이다. */
 const FRAMED_NEXT_MS = 50;
+/** 답하던 화면이 스크립트를 마치고 다시 답하기를 기다리는 상한이다. */
+const FRAMED_TOLD_MS = 1_500;
+/** 화면이 답하는지 보는 시간이다. */
+const ANSWER_MS = 200;
 /** 시작한 이동이 끝나기를 기다리는 상한이다. */
 const FRAMED_LOAD_MS = 3_000;
+
+/** 앞서 물은 것에 아직 답하지 않은 화면이다. 답할 때까지 다시 묻지 않는다. 물음이 쌓이면 연결이 다음 명령을 받지 않는다. */
+const silent = new WeakSet<CDPSession>();
+
 /** 끝나기를 기다리는 요청의 종류다. 문서는 이동으로 따로 보고, 계속 열어 두는 연결과 그림은 기다리지 않는다. */
 const ASKED = ["XHR", "Fetch", "Script"];
 
@@ -152,17 +165,24 @@ async function withSelectionNavigation<T>(
   select: () => Promise<T>,
   framed?: () => number,
 ): Promise<T> {
-  // 멈춘 화면이 있어도 상한 안에서 끊고 이어 간다. 사건을 받지 못해도 목적지는 검사한다
-  const tell = (method: "enable" | "disable") =>
-    sessions.flatMap((session) =>
-      [
-        session.send(`Page.${method}`),
-        ...(framed ? [session.send(`Network.${method}`)] : []),
-      ].map((work) => within<unknown>(work).catch(() => {})),
-    );
-  await Promise.all(tell("enable"));
+  // 사건은 렌더러가 답해야 켜진다. 답이 없는 화면은 오래 기다리지 않고 뒤의 물음에서도 뺀다. 목적지의 검사는 브라우저가 하므로 그대로다
+  const tell = async (session: CDPSession, method: "enable" | "disable") => {
+    if (silent.has(session)) return;
+    // 끄기의 답은 기다리지 않는다. 곧바로 다시 켤 때 답이 없는 화면으로 보지 않는다
+    if (method === "enable") silent.add(session);
+    await Promise.allSettled([
+      session.send(`Page.${method}`),
+      ...(framed ? [session.send(`Network.${method}`)] : []),
+    ]);
+    if (method === "enable") silent.delete(session);
+  };
+  await Promise.race([
+    Promise.all(sessions.map((session) => tell(session, "enable"))),
+    pause(ANSWER_MS, undefined, { ref: false }),
+  ]);
   const moving = new Set<string>();
   const asked = new Set<string>();
+  let open = true;
   const requested = (event: {
     disposition: string;
     reason: string;
@@ -170,6 +190,7 @@ async function withSelectionNavigation<T>(
     url: string;
   }) => {
     if (
+      open &&
       event.disposition === "currentTab" &&
       (framed || event.reason.startsWith("formSubmission")) &&
       /^https?:/i.test(event.url)
@@ -209,13 +230,15 @@ async function withSelectionNavigation<T>(
         await wait(upTo(FRAMED_NEXT_MS), () => true);
         // 렌더러는 이동이나 요청을 시작한다는 사건을 이 물음의 답보다 먼저 보낸다
         let told = false;
-        void Promise.all(
-          sessions.map((session) =>
-            within(session.send("Page.getFrameTree")).catch(() => {}),
-          ),
+        void Promise.allSettled(
+          sessions
+            .filter((session) => !silent.has(session))
+            .map((session) => session.send("Page.getFrameTree")),
         ).then(() => (told = true));
-        await wait(last, () => !told);
+        await wait(upTo(FRAMED_TOLD_MS), () => !told);
       } while (asked.size && !signal.aborted && performance.now() < asking);
+      // 여기까지 시작한 이동만 기다린다. 화면이 스스로 계속 띄우는 광고까지 기다리면 늘 상한을 채운다
+      open = false;
       // 목적지는 이동의 처음에 검사한다. 느린 화면이 다 뜰 때까지 기다리지 않는다
       end = upTo(FRAMED_LOAD_MS);
     }
@@ -231,7 +254,7 @@ async function withSelectionNavigation<T>(
       session.off("Network.loadingFailed", answered);
     }
     // 이미 누른 뒤다. 끄는 답을 기다리다 실패로 답하지 않는다
-    void tell("disable");
+    for (const session of sessions) void tell(session, "disable");
   }
 }
 
@@ -1029,23 +1052,17 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
-              // 세션이 따로인 화면이 보내는 문서 요청은 창의 세션에 오지 않는다. 끼워진 화면을 다루기 전마다 사이트와 상관없이 모두 같은
-              // 판정을 켠다. 하나라도 켜지 못하면 던진다
-              const coverApart = async () => {
-                const apart = await apartSessions(selected.page, session);
-                await Promise.all(apart.map((own) => guard.cover(own)));
-                return apart;
-              };
               // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
               const written = new Set<string>();
 
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 const framed = frameRef(command.ref) !== null;
-                const apart = framed
-                  ? await coverApart().catch(() => null)
-                  : [];
-                if (!apart) return "changed";
+                try {
+                  await apart.ready();
+                } catch {
+                  return "changed";
+                }
                 if (confirmation)
                   return confirmation.click(
                     command,
@@ -1057,17 +1074,19 @@ export class ScreenService {
                 writing = command.effect === "write";
                 const pressed = { ok: false };
                 press = writing ? pressed : undefined;
+                const followed = guard.follow();
 
                 try {
                   const outcome = await (framed
                     ? withSelectionNavigation(
-                        [session, ...apart],
+                        [session, ...apart.sessions],
                         signal,
                         () => click(command, timeout),
                         () => remaining() - STEP_MARGIN_MS,
                       )
                     : click(command, timeout));
                   pressed.ok = outcome === "ok";
+                  if (pressed.ok) await framesSettled(followed);
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
                   return outcome;
@@ -1075,29 +1094,53 @@ export class ScreenService {
                   writing = false;
                 }
               };
+              // 누르기가 띄우거나 옮긴 끼워진 화면은 응답을 받은 뒤 스스로 다시 옮겨 갈 수 있다. 잠잠해질 때까지 상한 안에서 판정을 켜 둔다
+              const framesSettled = async (followed: FollowedFrames) => {
+                await Promise.all([
+                  apart.sync(),
+                  session.send("Target.getTargets").catch(() => {}),
+                ]);
+                followed.close();
+                const end =
+                  performance.now() +
+                  Math.min(FRAMES_MS, remaining() - STEP_MARGIN_MS);
+                while (
+                  !delegated &&
+                  !signal.aborted &&
+                  performance.now() < end &&
+                  followed.moving(FRAMES_QUIET_MS)
+                )
+                  await pause(10);
+              };
               const command = driver.command;
               driver.command = async (operation) => {
                 press = undefined;
                 if (operation.op !== "select" || operation.effect !== "write")
                   return command(operation);
                 const framed = frameRef(operation.ref) !== null;
-                const apart = framed
-                  ? await coverApart().catch(() => null)
-                  : [];
-                if (!apart) return { ok: false };
-                writing = true;
                 try {
-                  return await withSelectionNavigation(
-                    [session, ...apart],
+                  await apart.ready();
+                } catch {
+                  return { ok: false };
+                }
+                writing = true;
+                const followed = guard.follow();
+                try {
+                  const chosen = await withSelectionNavigation(
+                    framed ? [session, ...apart.sessions] : [session],
                     signal,
                     () => command(operation),
                     framed ? () => remaining() - STEP_MARGIN_MS : undefined,
                   );
+                  await framesSettled(followed);
+                  return chosen;
                 } finally {
                   writing = false;
                 }
               };
               const writes = act.steps.some((step) => step.effect === "write");
+              const apart = await windows.apartFrames(id);
+              signal.throwIfAborted();
               const guard = await fetchGuard(
                 session,
                 () =>
@@ -1140,13 +1183,14 @@ export class ScreenService {
               );
               guards.push(guard);
               signal.throwIfAborted();
-              if (act.steps.some(({ target }) => frameRef(target.ref)))
-                try {
-                  await coverApart();
-                } catch {
-                  signal.throwIfAborted();
-                  throw new ScreenFailure("page_changed");
-                }
+              // 세션이 따로인 화면이 보내는 문서 요청은 창의 세션에 오지 않는다. 사이트와 상관없이 모두 같은 판정을 켠다. 누르는 동안 새로
+              // 뜨는 화면도 켠 뒤에 돈다. 켜지 못하면 누르지 않는다
+              try {
+                await guard.cover(apart);
+              } catch {
+                signal.throwIfAborted();
+                throw new ScreenFailure("page_changed");
+              }
               signal.throwIfAborted();
               if (writes)
                 try {

@@ -10,6 +10,7 @@ import {
   type CdpPage,
   DeadlineExceeded,
 } from "./operations.ts";
+import { ApartFrames } from "../act/apart-frames.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
 import {
@@ -88,6 +89,7 @@ export class BrowserWindows {
   private readonly leaving = new Set<string>();
   /** 새 창 감시가 함께 쓰는 연결이다. */
   private readonly lines = new WindowLines();
+  private readonly apart = new Map<string, Promise<ApartFrames>>();
   readonly blocked = new BlockedTab();
   readonly openings: Openings;
 
@@ -364,6 +366,20 @@ export class BrowserWindows {
       press,
       this.lines,
     );
+  }
+
+  /** 그 창에서 세션이 따로인 끼워진 화면이다. 창마다 연결 하나를 창이 닫힐 때까지 이어 쓴다. */
+  apartFrames(id: string): Promise<ApartFrames> {
+    let frames = this.apart.get(id);
+    if (!frames) {
+      const forget = () => void this.apart.delete(id);
+      frames = this.connection
+        .page(id)
+        .then((cdp) => new ApartFrames(cdp, forget));
+      this.apart.set(id, frames);
+      frames.catch(forget);
+    }
+    return frames;
   }
 
   /** 곧 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */

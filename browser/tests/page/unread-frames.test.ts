@@ -17,7 +17,6 @@ import { screenRows } from "../../service/act/targets.ts";
 import { LoginPage } from "../../service/login/login-page.ts";
 import type { LoginRequest } from "../../service/login/login-request.ts";
 import { frameNumber, type UnreadFrames } from "../../service/page/frames.ts";
-import { apartSessions } from "../../service/page/frame-tree.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { RULES } from "../act/dialog-desk.ts";
@@ -402,6 +401,33 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
   });
 
   await t.test(
+    "읽는 사이 다른 사이트로 넘어간 화면도 뜨는 중이라고 알린다",
+    async () => {
+      for (const [at, nth] of [
+        ["Page.createIsolatedWorld", 1],
+        ["Runtime.evaluate", 1],
+        ["Page.createIsolatedWorld", 2],
+      ] as const) {
+        await open(frame(NEAR), { [NEAR]: inner, [OTHER]: inner });
+        const { frameTree } = await session.send("Page.getFrameTree");
+        const { id } = frameTree.childFrames![0].frame;
+        const send = before(session, id, at, nth, async () => {
+          await page.evaluate((src) => {
+            document.querySelector("iframe")!.src = src;
+          }, OTHER);
+          await page.frames()[1].waitForURL(OTHER);
+        });
+        const value = await read(false, { send } as unknown as CDPSession);
+        assert.deepEqual(
+          value.unread_frames,
+          [{ reason: "loading", count: 1 }],
+          `${at} ${nth}`,
+        );
+      }
+    },
+  );
+
+  await t.test(
     "읽는 사이 다른 렌더러의 화면이 바뀌어도 뜨는 중이라고 알린다",
     async () => {
       await open(frame(APART), {
@@ -469,58 +495,6 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
         } finally {
           context.newCDPSession = real;
         }
-      }
-    },
-  );
-
-  await t.test(
-    "감시할 화면은 사이트와 상관없이 모두 붙고, 하나라도 붙지 못하면 던진다",
-    async () => {
-      const deep = "https://ads.example.com/";
-      await open(frame(NEAR) + frame(APART) + frame(OTHER), {
-        [NEAR]: inner,
-        [APART]: alone(inner),
-        [OTHER]: frame(deep),
-        [deep]: inner,
-      });
-      await until(async () => page.frames().length === 5);
-      const other = await context.newPage();
-      await other.goto(TOP + "other");
-      await other.setContent(frame(OTHER + "&tab"));
-      try {
-        const found = await apartSessions(page, session);
-        const hosts = await Promise.all(
-          found.map(async (own) => {
-            const { targetInfo } = await own.send("Target.getTargetInfo");
-            return new URL(targetInfo.url).host;
-          }),
-        );
-        assert.deepEqual(hosts.toSorted(), [
-          "ads.example.com",
-          "apart.example.org",
-          "pay.example.net",
-        ]);
-        const real = context.newCDPSession.bind(context);
-        await page.reload();
-        await until(async () => page.frames().length === 5);
-        for (const message of [
-          "붙지 못함",
-          // 브라우저에는 있는데 아직 모르는 화면이다
-          "This frame does not have a separate CDP session",
-        ]) {
-          context.newCDPSession = async (target) => {
-            if ((target as { url(): string }).url() === deep)
-              throw new Error(message);
-            return real(target);
-          };
-          try {
-            await assert.rejects(apartSessions(page, session));
-          } finally {
-            context.newCDPSession = real;
-          }
-        }
-      } finally {
-        await other.close();
       }
     },
   );
@@ -783,9 +757,9 @@ async function service(t: TestContext) {
       const { result } = await call("screen.read", RULES);
       return result?.page?.text.includes(text) && result;
     });
-  const press = async (seen: Result, label: string) => {
+  const press = async (seen: Result, label: string, framed = true) => {
     const row = seen.page.elements.find((each) => each.label === label)!;
-    assert.match(row.ref, /^f\d+e\d+$/, label);
+    assert.equal(/^f\d+e\d+$/.test(row.ref), framed, label);
     const answer = await call("screen.act", {
       ...RULES,
       actId: crypto.randomUUID(),
@@ -865,6 +839,102 @@ test(
 );
 
 test(
+  "끼워진 화면의 보호가 최상위 화면과 같다",
+  { skip, timeout: 90_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, paid } = await service(t);
+    const buttons = `<iframe id="blank" width="200" height="60"></iframe>
+      <button onclick="const f=document.createElement('iframe');f.src='https://ads.example.net/pay';document.body.append(f)">새로 띄우기</button>
+      <button onclick="document.getElementById('blank').src='https://ads.example.net/pay'">옮기기</button>
+      <button onclick="document.getElementById('blank').src='https://ads.example.net/save'">저장 띄우기</button>`;
+    pages.set("ads.example.net/pay", {
+      body: `<form method="post" action="/payment/approve"></form><script>document.forms[0].submit()</script>`,
+      wait: 200,
+    });
+    pages.set("ads.example.net/save", {
+      body: `<form method="post" action="/kept"></form><script>document.forms[0].submit()</script>`,
+    });
+    for (const framed of [true, false]) {
+      pages.set("www.example.com/admin", {
+        body: framed
+          ? `<p>본문</p><iframe src="https://office.example.com/list" width="600" height="400"></iframe>`
+          : `<p>본문</p>${buttons}`,
+      });
+      pages.set("office.example.com/list", {
+        headers: ALONE,
+        body: `<p>안쪽 본문</p>${buttons}`,
+      });
+      for (const label of ["새로 띄우기", "옮기기"]) {
+        await enter();
+        await press(await look(framed ? "안쪽 본문" : "본문"), label, framed);
+        await setTimeout(300);
+        assert.ok(site.requests.includes("GET /pay"));
+        assert.deepEqual(paid(), [], label);
+        site.requests.length = 0;
+      }
+      await enter();
+      await press(
+        await look(framed ? "안쪽 본문" : "본문"),
+        "저장 띄우기",
+        framed,
+      );
+      assert.ok(site.requests.includes("POST /kept"));
+    }
+  },
+);
+
+test(
+  "끼워진 화면의 보호가 최상위 화면과 같고, 되풀이해도 그대로다",
+  { skip, timeout: 60_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, paid } = await service(t);
+    pages.set("www.example.com/admin", {
+      body: `<p>본문</p><iframe id="a" src="https://ads.example.net/outer"></iframe>
+        <button onclick="document.getElementById('a').contentWindow.postMessage('go','*')">알리기</button>`,
+    });
+    pages.set("ads.example.net/outer", {
+      body: `<iframe src="https://office.example.com/deep"></iframe><script>onmessage=(e)=>frames[0].postMessage(e.data,'*')</script>`,
+    });
+    pages.set("office.example.com/deep", {
+      headers: ALONE,
+      body: `<form method="post" action="/payment/approve"></form><script>onmessage=()=>{fetch('/heard');document.forms[0].submit()}</script>`,
+    });
+    for (let n = 0; n < 2; n++) {
+      await enter();
+      await press(await look("본문"), "알리기", false);
+      await setTimeout(300);
+      assert.ok(site.requests.includes("GET /heard"));
+      assert.deepEqual(paid(), []);
+      site.requests.length = 0;
+    }
+  },
+);
+
+test(
+  "끼워진 화면이 자주 생기고 사라져도 누르기가 모두 된다",
+  { skip, timeout: 90_000 },
+  async (t) => {
+    const { pages, site, enter, look, press } = await service(t);
+    pages.set("ads.example.net/ad", { body: "<p>광고</p>" });
+    pages.set("office.example.com/list", {
+      body: `<p>본문</p><button onclick="fetch('/count',{method:'POST'})">세기</button>`,
+    });
+    pages.set("www.example.com/admin", {
+      body: `<p>관리 메뉴</p><iframe src="https://office.example.com/list" width="600" height="200"></iframe><div></div>
+        <script>let n=0;setInterval(()=>{const f=document.createElement('iframe');f.src='https://ads'+(n++%4)+'.example.net/ad';f.width=100;f.height=60;const d=document.querySelector('div');d.append(f);if(d.children.length>4)d.firstChild.remove()},25)</script>`,
+    });
+    for (let n = 0; n < 4; n++)
+      pages.set(`ads${n}.example.net/ad`, { body: "<p>광고</p>" });
+    await enter();
+    for (let n = 0; n < 12; n++) await press(await look("본문"), "세기");
+    assert.equal(
+      site.requests.filter((each) => each === "POST /count").length,
+      12,
+    );
+  },
+);
+
+test(
   "다른 사이트의 화면이 멈춰 있어도 누른 것은 눌렀다고 답한다",
   { skip, timeout: 60_000 },
   async (t) => {
@@ -882,7 +952,10 @@ test(
     await enter();
     await look("본문");
     await setTimeout(600);
-    await press(await look("본문"), "저장");
+    const seen = await look("본문");
+    const at = performance.now();
+    await press(seen, "저장");
+    assert.ok(performance.now() - at < 2_500);
     assert.equal(
       site.requests.filter((each) => each === "POST /save").length,
       1,
