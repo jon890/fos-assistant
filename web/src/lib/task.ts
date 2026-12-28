@@ -117,7 +117,7 @@ export function choiceOf(schedule: ScheduleView): ScheduleChoice {
 }
 
 /** 종료일을 「1월 10일까지」 로 적는다. 오늘에서 반년 넘게 떨어진 날은 해를 헷갈리지 않게 해도 적는다. */
-export function describeEndDate(endDate: string, now: Date): string {
+export function describeEndDate(endDate: string, now = new Date()): string {
   const [year, month, day] = endDate.split("-").map(Number);
   const far = Math.abs(Date.parse(endDate) - now.getTime()) > 183 * 86_400_000;
   return `${far ? `${year}년 ` : ""}${month}월 ${day}일까지`;
@@ -125,9 +125,7 @@ export function describeEndDate(endDate: string, now: Date): string {
 
 /** 목록과 상세의 시각 줄 뒤에 붙이는 종료일이다. 끝이 없으면 빈 글이다 */
 export function endDateSuffix(schedule: ScheduleView): string {
-  return schedule.endDate
-    ? ` · ${describeEndDate(schedule.endDate, new Date())}`
-    : "";
+  return schedule.endDate ? ` · ${describeEndDate(schedule.endDate)}` : "";
 }
 
 /** 그 실행이 종료일까지의 마지막 실행인가. 놓쳐서 건너뛴 회차와 끝난 뒤 누른 「지금 실행」 은 아니다 */

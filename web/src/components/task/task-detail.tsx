@@ -232,9 +232,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       ) : null}
       {task?.ended && task.schedule.endDate ? (
         <Notice className="mb-4" data-testid="task-ended">
-          {describeEndDate(task.schedule.endDate, new Date())} 하기로 한
-          작업이라 끝났어요. 다시 하려면 종료일을 뒤로 미루거나 비워 저장해
-          주세요.
+          {describeEndDate(task.schedule.endDate)} 하기로 한 작업이라 끝났어요.
+          다시 하려면 종료일을 뒤로 미루거나 비워 저장해 주세요.
         </Notice>
       ) : null}
       {task?.lastCheck?.blocked ? (
