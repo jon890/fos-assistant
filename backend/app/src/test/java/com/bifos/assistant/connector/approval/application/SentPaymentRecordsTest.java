@@ -72,6 +72,9 @@ class SentPaymentRecordsTest extends ChoiceSubmissionTest {
         remember("first");
         var briefing = mock(AgentExecution.class);
         when(briefing.userId()).thenReturn(user.id());
+        // 대역은 Long 에 0 을 돌려주므로 빈 칸을 직접 정한다
+        when(briefing.subtaskId()).thenReturn(null);
+        when(briefing.conversationId()).thenReturn(null);
 
         assertThat(sentPayments.of(briefing)).singleElement().extracting(SentPayment::state).isEqualTo(State.OTHER);
     }
