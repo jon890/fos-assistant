@@ -33,8 +33,8 @@ from . import provider_loading
 from .model_providers import (
     DECLARATION_ID_RE,
     DECLARATION_ROOT,
-    PLUGIN_ROOT_ENV,
     _load_declarations,
+    _plugin_source,
     _with_models,
 )
 
@@ -84,14 +84,6 @@ def _marked_declaration(home: pathlib.Path, provider: str):
 def _plugin_target(home: pathlib.Path, declaration: dict) -> pathlib.Path:
     """Hermes 가 profile 마다 훑는 provider 플러그인 자리다(`providers/__init__.py` 의 `_user_plugins_dir`)."""
     return home / "plugins" / "model-providers" / declaration["plugin"]
-
-
-def _plugin_source(declaration: dict):
-    raw = os.environ.get(PLUGIN_ROOT_ENV, "").strip()
-    if not raw or not os.path.isabs(raw):
-        return None
-    source = pathlib.Path(raw) / declaration["plugin"]
-    return source if source.is_dir() else None
 
 
 def _settings(declaration: dict, home: pathlib.Path) -> dict:

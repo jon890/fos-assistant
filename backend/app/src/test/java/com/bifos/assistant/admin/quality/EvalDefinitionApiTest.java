@@ -26,7 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,16 +68,6 @@ class EvalDefinitionApiTest {
         member = jwt(users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER)));
         assertThat(send("POST", DEFINITIONS, admin, add("BUNDLE", "{\"id\":\"" + BUNDLE + "\",\"title\":\"시험 묶음\"}")).statusCode()).isEqualTo(201);
         assertThat(send("POST", DEFINITIONS, admin, add("QUESTION", question("처음"))).statusCode()).isEqualTo(201);
-    }
-
-
-    @AfterEach
-    void forget() {
-        // 평가 DB 는 테스트가 함께 쓴다
-        database.query(jdbc -> jdbc.sql("""
-            delete from eval_definition_version where definition_id in (select id from eval_definition where bundle_key = :bundle)
-            """).param("bundle", BUNDLE).update());
-        database.query(jdbc -> jdbc.sql("delete from eval_definition where bundle_key = :bundle").param("bundle", BUNDLE).update());
     }
 
 
