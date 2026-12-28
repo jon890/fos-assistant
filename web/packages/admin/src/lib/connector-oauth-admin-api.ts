@@ -24,7 +24,7 @@ export function needsAppSlug(provider: string): boolean {
   return provider === "github";
 }
 
-/** 줄 제목이다. 「GitHub 앱(커리어)」, 「Google 앱(Gmail, 캘린더)」 처럼 그 앱을 쓰는 플러그인의 이름을 붙인다. */
+/** 줄 제목이다. 「제공자 앱(플러그인, 플러그인)」 처럼 그 앱을 쓰는 플러그인의 이름을 모두 붙인다. */
 export function oauthAppTitle(app: OAuthAppSecret): string {
   return `${providerName(app.provider)} 앱(${app.connectorTitles.join(", ")})`;
 }

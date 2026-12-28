@@ -22,7 +22,7 @@
 | 주소 | `https://sheetsmcp.googleapis.com/mcp/v1`, Streamable HTTP |
 | 로그인 없는 요청 | 도구 목록은 준다. 도구를 부르면 HTTP 401 이다 |
 | 받는 권한 | `drive`, `drive.readonly`, `drive.file`, `spreadsheets`, `spreadsheets.readonly` |
-| 도구 목록의 크기 | 9개, 39,124바이트. `outputSchema` 를 빼면 35,469바이트라 저장 상한 65,535바이트 안에 든다 |
+| 도구 목록의 크기 | 9개, 39,124바이트. `outputSchema` 를 빼면 35,469바이트라 저장 상한 65,489바이트 안에 든다 |
 | 목록이 바뀌었다는 알림 | 보내지 않는다(`listChanged` 가 거짓) |
 | 없는 도구 | 새 스프레드시트 만들기, 이름으로 찾기 |
 
