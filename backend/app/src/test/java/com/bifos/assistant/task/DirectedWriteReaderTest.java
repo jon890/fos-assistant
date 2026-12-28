@@ -27,6 +27,7 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskAgentRequests;
@@ -362,6 +363,40 @@ class DirectedWriteReaderTest {
         assertThat(byRequest.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
         assertThat(byRequest.message()).contains("사용자가 이 대화에서 직접 쓴 글이 시킨 일", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
         assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
+    }
+
+
+    @Test
+    @DisplayName("쓸 곳을 정해야 하는 도구는 정하지 않은 예약에서 묻지 않고 닫혀 정하는 길을 알리고, 정하면 그곳을 함께 물어 실행에 넘긴다")
+    void targetedToolNeedsSavedTarget() {
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", null, null, "book_id"))));
+        TaskToolInput rename = new TaskToolInput("장부 적기", null, null, null, null, null);
+
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stub().judged()).isEmpty();
+        var aimless = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(aimless.outsideAccess()).isEqualTo(TaskOutsideAccess.READ_ONLY);
+        assertThat(aimless.message()).contains("휴지통으로 옮기기 도구는 이 작업에 쓸 시트를 정하지 않아 닫혀 있다", "write_target");
+
+        TaskWriteTarget chosen = new TaskWriteTarget("book-made-up-1", "기록", "가상 장부");
+        String hash = tasks.findById(task.id()).orElseThrow().contentHash();
+        var aimed = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(),
+            new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), hash, chosen), false, true);
+        assertThat(aimed.outsideAccess()).as("사용자의 글이 근거로 없어 지시를 새로 확인받아야 한다").isEqualTo(TaskOutsideAccess.READ_ONLY);
+        assertThat(aimed.task().writeTarget()).isEqualTo(chosen);
+        Task confirmed = tasks.findById(task.id()).orElseThrow();
+        confirmed.instructionConfirmed(NOW.minusSeconds(30));
+        tasks.saveAndFlush(confirmed);
+
+        var open = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(open.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
+        assertThat(open.message()).contains("write_target 에만 쓰고 다른 시트에는 쓰지 못한다");
+        DirectedWriting writing = reading();
+        assertThat(writing.tools()).extracting(DirectedWriting.Tool::name).containsExactly(TRASH);
+        assertThat(writing.target()).isEqualTo(new DirectedWriting.Target("book-made-up-1", "기록", "가상 장부"));
+        assertThat(stub().judged()).singleElement()
+            .satisfies(sent -> assertThat(sent.input()).contains("\"target\"", "book-made-up-1", "가상 장부", "\"writes_to_target\":true"));
     }
 
 

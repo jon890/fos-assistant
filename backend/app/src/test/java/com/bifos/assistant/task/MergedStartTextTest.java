@@ -155,8 +155,8 @@ class MergedStartTextTest {
 
     /** 끝난 예약 발화가 남긴, 그 시작 글이 붙은 챙기는 할 일이다. */
     private UUID startable(String title, String startText) {
-        Task task = tasks.createWithStartText(owner, new TaskInput(title + " 알림", "때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, List.of(), InstructionSource.ASSISTANT).task();
+        Task task = tasks.createInConversation(owner, new TaskInput(title + " 알림", "때가 되면 할 일을 남긴다",
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, null, List.of(), InstructionSource.ASSISTANT).task();
         AgentExecution run = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         fixture.unattended(run);
         TaskRun row = runs.save(TaskRun.queued(task.id(), owner.id(), Instant.now().minusSeconds(60), Instant.now()));

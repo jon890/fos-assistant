@@ -12,15 +12,22 @@ import tools.jackson.databind.JsonNode;
  * @param items 사람이 읽을 대상 이름이 든 인자
  * @param ids 대상 번호가 든 인자. 새로 만드는 도구처럼 번호가 없으면 null
  * @param undoneBy 되돌리는 도구의 이름. {@code ids} 가 없으면 null
+ * @param target 어디에 쓰는지의 번호가 든 인자. 선언하면 예약에 저장한 번호와 같은 호출만 열린다. 예약마다 쓸 곳을 정하지 않는 도구면 null
  */
-public record ConnectorScheduledWrite(String items, String ids, String undoneBy) {
+public record ConnectorScheduledWrite(String items, String ids, String undoneBy, String target) {
 
 
-    private static final Set<String> KEYS = Set.of("items", "ids", "undone_by");
+    private static final Set<String> KEYS = Set.of("items", "ids", "undone_by", "target");
 
     private static final Pattern ARGUMENT = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,30}");
 
     private static final Pattern TOOL = Pattern.compile("[A-Za-z0-9_.-]{1,128}");
+
+    /** 예약마다 쓸 곳을 정하지 않는 도구다. */
+    public ConnectorScheduledWrite(String items, String ids, String undoneBy) {
+        this(items, ids, undoneBy, null);
+    }
+
 
     /**
      * 선언을 읽는다. 칸이 없거나 읽을 수 없으면 null 이고, 받는 쪽은 닫힌 도구로 다룬다.
@@ -36,13 +43,17 @@ public record ConnectorScheduledWrite(String items, String ids, String undoneBy)
         if (!matches(ARGUMENT, items)) {
             return null;
         }
+        String target = text(declared, "target");
+        if (declared.has("target") && (!matches(ARGUMENT, target) || target.equals(items))) {
+            return null;
+        }
         if (!declared.has("ids") && !declared.has("undone_by")) {
-            return new ConnectorScheduledWrite(items, null, null);
+            return new ConnectorScheduledWrite(items, null, null, target);
         }
         String ids = text(declared, "ids");
         String undoneBy = text(declared, "undone_by");
-        return matches(ARGUMENT, ids) && !ids.equals(items) && matches(TOOL, undoneBy)
-            ? new ConnectorScheduledWrite(items, ids, undoneBy)
+        return matches(ARGUMENT, ids) && !ids.equals(items) && !ids.equals(target) && matches(TOOL, undoneBy)
+            ? new ConnectorScheduledWrite(items, ids, undoneBy, target)
             : null;
     }
 

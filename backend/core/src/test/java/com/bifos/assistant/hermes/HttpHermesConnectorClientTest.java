@@ -897,11 +897,16 @@ class HttpHermesConnectorClientTest {
         closed.put("path_items", "{\"items\":\"notes[].subject\"}");
         closed.put("ids_only", "{" + items + ",\"ids\":\"note_ids\"}");
         closed.put("undone_only", "{" + items + ",\"undone_by\":\"restore_notes\"}");
+        closed.put("list_target", "{" + items + ",\"target\":[\"book_id\"]}");
+        closed.put("null_target", "{" + items + ",\"target\":null}");
+        closed.put("items_target", "{" + items + ",\"target\":\"subjects\"}");
+        closed.put("ids_target", "{" + items + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\",\"target\":\"note_ids\"}");
         closed.put("same_ids", "{" + items + ",\"ids\":\"subjects\",\"undone_by\":\"restore_notes\"}");
         StringBuilder tools = new StringBuilder("\"absent\":" + write + "}"
             + ",\"create\":" + write + ",\"scheduled_write\":{" + items + "}}"
             + ",\"trash\":" + write + ",\"scheduled_write\":{" + items
-            + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}");
+            + ",\"ids\":\"note_ids\",\"undone_by\":\"restore_notes\"}}"
+            + ",\"append\":" + write + ",\"scheduled_write\":{" + items + ",\"target\":\"book_id\"}}");
         closed.forEach((name, value) -> tools.append(",\"" + name + "\":" + write + ",\"scheduled_write\":" + value + "}"));
         String tail = "\"mcp_server\":\"demo\"";
         server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
@@ -909,13 +914,14 @@ class HttpHermesConnectorClientTest {
 
         List<ConnectorTool> read = client.readCatalog().get(0).tools();
 
-        assertThat(read).hasSize(3 + closed.size());
+        assertThat(read).hasSize(4 + closed.size());
         assertThat(read)
             .filteredOn(tool -> tool.scheduledWrite() != null)
             .extracting(ConnectorTool::name, ConnectorTool::scheduledWrite)
             .containsExactly(
                 tuple("create", new ConnectorScheduledWrite("subjects", null, null)),
-                tuple("trash", new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes")));
+                tuple("trash", new ConnectorScheduledWrite("subjects", "note_ids", "restore_notes")),
+                tuple("append", new ConnectorScheduledWrite("subjects", null, null, "book_id")));
         server.verify();
     }
 

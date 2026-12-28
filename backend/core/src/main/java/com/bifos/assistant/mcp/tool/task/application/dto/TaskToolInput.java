@@ -12,10 +12,11 @@ import java.util.List;
  * @param watch 조건 지켜보기로 만드는가. 고치기에서는 늘 거짓이다
  * @param requestQuotes 지켜보기의 처음 부탁이나 바뀐 조건을 그대로 인용한 글. 빈 목록이면 서버가 사용자의 이번 글을 붙인다
  * @param dropRequestIds 고치기에서 저장한 부탁 가운데 뺄 메시지 번호. 없으면 빈 목록
- * @param baseHash 고치기에서 {@code task_read} 로 읽은 작업의 지문. 지시문을 바꿀 때 꼭 있어야 한다
+ * @param baseHash 고치기에서 {@code task_read} 로 읽은 작업의 지문. 지시문이나 쓸 곳을 바꿀 때 꼭 있어야 한다
+ * @param writeTarget 묻지 않고 써도 되는 곳. 없으면 null 이고 고칠 때는 그대로 둔다
  */
 public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
-    List<String> requestQuotes, List<Long> dropRequestIds, String baseHash) {
+    List<String> requestQuotes, List<Long> dropRequestIds, String baseHash, TaskWriteTarget writeTarget) {
 
 
     /** 이름 글자 수 상한이다. 화면의 작업 이름과 같다. */
@@ -32,6 +33,13 @@ public record TaskToolInput(String title, String instruction, String cron, Strin
     public TaskToolInput {
         requestQuotes = List.copyOf(requestQuotes);
         dropRequestIds = List.copyOf(dropRequestIds);
+    }
+
+
+    /** 쓸 곳을 정하지 않은 칸이다. */
+    public TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
+        List<String> requestQuotes, List<Long> dropRequestIds, String baseHash) {
+        this(title, instruction, cron, fireAt, notifyPolicy, startText, watch, requestQuotes, dropRequestIds, baseHash, null);
     }
 
 

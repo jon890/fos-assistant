@@ -17,6 +17,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolItem;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -367,6 +368,44 @@ class TaskAgentRequestsTest {
         assertThat(none.status()).isEqualTo(TaskToolStatus.EXISTS);
         assertThat(((TaskChangeReply)none).message()).isNull();
         assertThat(only(owner).startText()).isEqualTo("처음 글");
+    }
+
+
+    @Test
+    @DisplayName("쓸 곳은 작업에 저장해 돌려주고, 바꾸려면 읽은 지문이 있어야 하며, 주지 않은 고치기는 그대로 둔다. 이미 있는 작업과 지켜보기에는 저장하지 않았다고 알린다")
+    void keepsWriteTarget() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+        TaskWriteTarget first = new TaskWriteTarget("sheet-made-up-1", "기록", "가상 장부");
+        TaskWriteTarget second = new TaskWriteTarget("sheet-made-up-2", "기록", "다른 장부");
+
+        TaskToolResult created = requests.create(owner, origin.id(), aimed("장부 적기", "0 7 * * *", null, first), false);
+        assertThat(((TaskChangeReply)created).task().writeTarget()).isEqualTo(first);
+        TaskToolResult again = requests.create(owner, origin.id(), aimed("장부 적기", "0 7 * * *", null, second), false);
+        assertThat(((TaskChangeReply)again).message()).contains("write_target 은 저장하지 않았다");
+
+        String id = only(owner).publicId().toString();
+        String hash = only(owner).contentHash();
+        assertThat(requests.update(owner, origin.id(), id, aimed(null, null, null, second), false, false)).isInstanceOf(TaskToolFailure.class);
+        assertThat(only(owner).writeTarget().id()).isEqualTo("sheet-made-up-1");
+        requests.update(owner, origin.id(), id, new TaskToolInput("장부 쓰기", null, null, null, null, null), false, false);
+        assertThat(only(owner).writeTarget().id()).isEqualTo("sheet-made-up-1");
+        assertThat(requests.update(owner, origin.id(), id, aimed(null, null, hash, second), false, false)).as("이름이 바뀌어 지문이 낡았다")
+            .isInstanceOf(TaskToolFailure.class);
+        requests.update(owner, origin.id(), id, aimed(null, null, only(owner).contentHash(), second), false, false);
+        assertThat(only(owner).writeTarget().id()).isEqualTo("sheet-made-up-2");
+        assertThat(only(owner).contentHash()).isNotEqualTo(hash);
+
+        TaskWriteTarget hidden = new TaskWriteTarget("sheet-made-up-3", "기록", "장부\u200B");
+        assertThat(requests.update(owner, origin.id(), id, aimed(null, null, only(owner).contentHash(), hidden), false, false))
+            .isInstanceOf(TaskToolFailure.class);
+        assertThat(only(owner).writeTarget().id()).isEqualTo("sheet-made-up-2");
+    }
+
+
+    private static TaskToolInput aimed(String title, String cron, String baseHash, TaskWriteTarget target) {
+        return new TaskToolInput(title, title == null ? null : "장부에 한 줄 적는다", cron, null, null, null, false, List.of(), List.of(), baseHash, target);
     }
 
 

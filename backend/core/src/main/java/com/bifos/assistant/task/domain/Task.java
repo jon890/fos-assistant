@@ -111,7 +111,10 @@ public class Task extends AuditedEntity {
     @Column(name = "start_text_key_id")
     private Long startTextKeyId;
 
-    /** 아침 브리핑 줄의 서비스 지침 JSON 이다. key 칸이 있으면 암호문이다. 엔티티 저장이 덮지 않게 전용 UPDATE 로만 쓴다(BriefingItems). */
+    /**
+     * 종류마다 다른 JSON 이다. 아침 브리핑 줄은 서비스 지침(BriefingItems), 보통 작업 줄은 묻지 않고 써도 되는 곳(TaskContents)이다. key 칸이 있으면 암호문이다. 엔티티 저장이
+     * 덮지 않게 전용 UPDATE 로만 쓴다.
+     */
     @Column(name = "briefing_items", columnDefinition = "MEDIUMTEXT", insertable = false, updatable = false)
     private String briefingItems;
 
@@ -137,6 +140,11 @@ public class Task extends AuditedEntity {
     @Transient
     @Getter(AccessLevel.NONE)
     private volatile String plainStartText;
+
+    /** 이번에 바꾼 쓸 곳이다. 바꾸지 않았으면 비어 있고 저장한 값을 푼다. 저장하지 않는다. */
+    @Transient
+    @Getter(AccessLevel.NONE)
+    private WriteTarget changedWriteTarget;
 
     /** 읽어 올 때 붙인 복호화 도구다. 새로 만든 작업은 비어 있다. */
     @Transient
@@ -326,6 +334,24 @@ public class Task extends AuditedEntity {
     }
 
 
+    /** 묻지 않고 써도 되는 곳이다. 정하지 않았거나 풀지 못했거나 보통 작업이 아니면 null 이다. */
+    public WriteTarget writeTarget() {
+        if (kind != TaskKind.TURN) {
+            return null;
+        }
+        return changedWriteTarget != null ? changedWriteTarget : briefingItems == null || opener == null ? null : opener.openWriteTarget(this);
+    }
+
+
+    /** 묻지 않고 써도 되는 곳을 바꾼다. 부르는 쪽이 전용 UPDATE 로 이어서 저장한다. 보통 작업만 정할 수 있다. */
+    public void changeWriteTarget(WriteTarget target) {
+        if (kind != TaskKind.TURN) {
+            throw new IllegalStateException("only TURN tasks can have a write target");
+        }
+        this.changedWriteTarget = Objects.requireNonNull(target, "target");
+    }
+
+
     /** 시작 글을 바꾼다. null 이면 지운다. 줄 번호가 있는 작업이면 부르는 쪽이 이어서 암호화한다. */
     public void changeStartText(String text) {
         this.storedStartText = text;
@@ -339,10 +365,13 @@ public class Task extends AuditedEntity {
      *
      * <p>발화와 멈추기는 {@code updatedAt} 도 바꾼다. 그것만으로 고치기를 거절하지 않게 고칠 수 있는 칸만 넣는다. 글에 구분자가 들어 있어도
      * 다른 내용이 같은 지문이 되지 않게 칸마다 길이를 앞에 적는다. 시작 글은 넣지 않는다. 화면의 고치기가 그 칸을 받지 않아 덮을 수 없다.
+     * 쓸 곳은 화면이 고치지 않아도 넣는다. 화면이 보인 뒤 바뀐 곳을 사용자가 확인한 것으로 적지 않게 한다.
      */
     public String contentHash() {
+        WriteTarget target = writeTarget();
         return Sha256.hex16(Stream.of(
-            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds())
+            title(), instruction(), type, cronExpr, fireAt, conversationMode, missedPolicy, notifyPolicy, modelTier, requestMessageIds(),
+            target == null ? null : target.id(), target == null ? null : target.tab(), target == null ? null : target.title())
             .map(value -> value == null ? "-" : value.toString().length() + ":" + value)
             .collect(Collectors.joining()));
     }
@@ -553,7 +582,7 @@ public class Task extends AuditedEntity {
      * 지금 지시를 누가 정했는지 적는다. 지시를 만들거나 저장한 뒤에 부른다. 사용자가 만든 보통 작업만 시각을 갖고 지켜보기와 연결이 만든 작업은 늘 비어 있다
      * (docs/features/proactive/scheduled-write-permission/design.md 의 「사용자가 정한 지시」).
      *
-     * @param changed 이번 저장이 지시를 만들거나 바꿨는가
+     * @param changed 이번 저장이 지시를 만들거나 바꿨는가. 묻지 않고 써도 되는 곳을 바꾼 것도 지시를 바꾼 것이다
      * @param requests 대화에서 적은 지시의 근거가 되는, 사용자가 직접 쓴 메시지 번호. 없으면 빈 목록이고 그 지시는 읽기만 한다. 화면에서 적은 지시는 그 글이 근거라 보지 않는다
      */
     public void instructedBy(InstructionSource source, boolean changed, List<Long> requests, Instant now) {

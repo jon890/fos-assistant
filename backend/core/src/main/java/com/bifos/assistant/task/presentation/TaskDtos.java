@@ -19,6 +19,7 @@ import com.bifos.assistant.task.application.dto.TaskOverview;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.TaskRun;
+import com.bifos.assistant.task.domain.WriteTarget;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -260,6 +261,18 @@ public final class TaskDtos {
     }
 
     /**
+     * 작업이 묻지 않고 써도 되는 곳이다. 비서가 대화에서 정하고 화면은 보이기만 한다.
+     *
+     * @param id 문서 번호. 서버는 이 번호와 같은 곳에만 쓴다
+     */
+    public record WriteTargetView(String id, String tab, String title) {
+
+        static WriteTargetView from(WriteTarget target) {
+            return target == null ? null : new WriteTargetView(target.id(), target.tab(), target.title());
+        }
+    }
+
+    /**
      * 작업 한 줄이다.
      *
      * @param id 작업의 공개 식별자
@@ -275,6 +288,7 @@ public final class TaskDtos {
      * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
      * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업인가. 사용자가 대화에서 쓴 글을 근거로 이미 열린 작업도 참이다
      * @param instructionFromRequest {@code instructionUnconfirmed} 인 작업에 사용자가 대화에서 직접 쓴 글이 근거로 있는가. 그 글이 시킨 일은 확인하기 전에도 한다
+     * @param writeTarget 묻지 않고 써도 되는 곳. 정하지 않았으면 null
      */
     public record TaskView(
         UUID id,
@@ -296,7 +310,8 @@ public final class TaskDtos {
         Integer dailyRuns,
         WatchCheckView lastCheck,
         boolean instructionUnconfirmed,
-        boolean instructionFromRequest) {
+        boolean instructionFromRequest,
+        WriteTargetView writeTarget) {
 
         public static TaskView from(TaskDetail detail, ZoneId zone) {
             Task task = detail.task();
@@ -323,7 +338,8 @@ public final class TaskDtos {
                 detail.dailyRuns(),
                 seen == null ? null : new WatchCheckView(seen.at(), seen.state(), seen.blocked()),
                 scope.awaitsConfirmation(),
-                scope.directedByRequest());
+                scope.directedByRequest(),
+                WriteTargetView.from(task.writeTarget()));
         }
     }
 
