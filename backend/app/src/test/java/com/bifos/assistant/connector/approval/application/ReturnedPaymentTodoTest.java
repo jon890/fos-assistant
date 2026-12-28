@@ -661,7 +661,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         if (sent) {
             submit();
         } else {
-            assertThat(paymentHandoffs.open(user.id(), currentRun(), "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+            assertThat(paymentHandoffs.open(user.id(), currentRun(), "TAB7",
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L)).opened()).isTrue();
         }
         endRun("SUCCEEDED", null);

@@ -86,7 +86,7 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
 
     private void sheetHanded() {
         Long run = jdbc.queryForObject("select current_execution_id from delegated_subtask where user_id = ?", Long.class, user.id());
-        assertThat(paymentHandoffs.open(user.id(), run, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(user.id(), run, "TAB7",
             new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L)).opened()).isTrue();
     }
 

@@ -780,7 +780,7 @@ public class McpBrowserActPlan {
 
     /** 구매 중 주문서에 닿으면 그 탭을 즉시 넘긴다. */
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
-        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, null);
         if (!opened.opened()) {
             return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
         }

@@ -110,7 +110,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     @Override
-    public Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order) {
+    public Opened open(Long userId, Long originExecutionId, String tab, Order order) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             if (users.findByIdForUpdate(userId).isEmpty()) {
                 return new Opened(false, NO_CONVERSATION);
@@ -119,24 +119,17 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
                 return new Opened(false, NO_CONVERSATION);
             }
-            Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order, List.of()) : Optional.empty();
+            Optional<String> refusal = sheetRefusal(origin, order, List.of());
             if (refusal.isPresent()) {
                 return new Opened(false, refusal.get());
             }
-            if (stage == Stage.ORDER_SHEET) {
-                withdrawApproval(origin);
-            }
+            withdrawApproval(origin);
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
             String dedupeKey = Sha256.hex("fos-payment-handoff:" + userId + ":" + originExecutionId + ":" + tab + ":" + UUID.randomUUID());
             ConnectorAction row = ConnectorAction.decided(userId, ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
                 ControlPlaneActions.hermesTool(TOOL), TOOL, decision, true, dedupeKey, Sha256.hex(tab), now);
             openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
-            if (stage == Stage.VERIFY) {
-                bodies.noteHandoff(row, VERIFY_NOTE);
-                flows.verifyHanded(row, now);
-                return new Opened(true, HANDED);
-            }
             Optional<String> unsettled = unsettledNotice(origin, List.of());
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
             // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다

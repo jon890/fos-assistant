@@ -284,7 +284,7 @@ class McpPaymentToolsTest {
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "결과를 기다리는 보낸 결제가 없어 넘기지 않았다."));
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("refused", "넘기지 않았다");
         verify(browser, never()).paymentTab(any());
-        verify(handoffs, never()).open(any(), any(), any(), any(), any());
+        verify(handoffs, never()).open(any(), any(), any(), any());
     }
 
 
@@ -302,7 +302,7 @@ class McpPaymentToolsTest {
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY)).isSameAs(stopped);
 
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
-        verify(handoffs, never()).open(any(), any(), any(), any(), any());
+        verify(handoffs, never()).open(any(), any(), any(), any());
     }
 
 

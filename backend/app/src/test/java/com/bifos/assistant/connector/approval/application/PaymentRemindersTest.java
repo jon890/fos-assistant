@@ -603,7 +603,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
 
 
     private ConnectorAction openSheet(String tab) {
-        var opened = paymentHandoffs.open(user.id(), origin(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
+        var opened = paymentHandoffs.open(user.id(), origin(), tab,
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L));
         assertThat(opened.opened()).isTrue();
         ConnectorAction handoff = actions.findAll().stream().filter(row -> row.handoff() != null && tab.equals(row.handoff().tab()))

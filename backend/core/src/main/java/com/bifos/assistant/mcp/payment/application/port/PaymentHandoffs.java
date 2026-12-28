@@ -13,11 +13,11 @@ import java.util.UUID;
 public interface PaymentHandoffs {
 
     /**
-     * 그 탭으로 결제 넘기기를 열고 묶음을 만들거나 이어 붙인다.
+     * 그 탭으로 결제 단추 앞의 주문서 넘기기를 열고 묶음을 만들거나 이어 붙인다.
      *
      * @return 비서에게 돌려줄 글. 다시 연 주문서가 처음과 다르면 다른 점을 말한다
      */
-    Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order);
+    Opened open(Long userId, Long originExecutionId, String tab, Order order);
 
 
     /**

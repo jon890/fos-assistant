@@ -618,7 +618,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
-        var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
+        var opened = paymentHandoffs.open(user.id(), origin.id(), tab,
             new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
         assertThat(opened.opened()).as(opened.toString()).isTrue();
     }
@@ -3050,7 +3050,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lookupInstructionWithoutHandoffDoesNotLeaveScreen() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인] 먼저 browser_page_read 로 지금 화면을 읽는다. ").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
     }
 
 
@@ -3062,7 +3062,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         click(order("컵", 0, 18900, true), false);
-        assertThat(lookupInput()).startsWith("[주문 확인]").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
+        assertThat(lookupInput()).startsWith("[주문 확인] 먼저 browser_page_read 로 지금 화면을 읽는다. ").doesNotContain("기다리지 않고", "만료", "차례를 돌려줬다");
     }
 
 

@@ -1963,7 +1963,7 @@ class McpBrowserTabToolsTest {
         AgentExecution caller = owners.resolve(PROFILE, root, root);
 
         for (boolean different : List.of(false, true)) {
-            assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2", PaymentHandoffs.Stage.ORDER_SHEET,
+            assertThat(paymentHandoffs.open(dad.id(), caller.id(), "TAB2",
                 new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, different)).message())
                     .as("다른 주문이라고 밝힘=" + different).contains("결제 결과가 확인되지 않았다", "주문서를 다시 넘기지 않고").doesNotContain("differentOrder");
         }
@@ -2792,7 +2792,7 @@ class McpBrowserTabToolsTest {
 
     /** 도구의 앞선 확인을 지난 넘기기다. 사용자 줄을 잠근 뒤의 기준만 본다. */
     private PaymentHandoffs.Opened openSheet(AgentExecution caller) {
-        return paymentHandoffs.open(dad.id(), caller.id(), "TAB1", PaymentHandoffs.Stage.ORDER_SHEET,
+        return paymentHandoffs.open(dad.id(), caller.id(), "TAB1",
             new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L, true));
     }
 
