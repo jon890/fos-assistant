@@ -466,4 +466,65 @@ ALTER TABLE position_sources ADD COLUMN detail_recheck_used INTEGER NOT NULL DEF
 ALTER TABLE positions ADD COLUMN detail_asked_at TEXT;
 `;
 
-export const SCHEMA_STEPS: readonly string[] = [STEP_1, STEP_2, STEP_3, STEP_4];
+/**
+ * 분석은 고치지 않고 더한다. 같은 공고 판의 유일 제약을 풀고 모델 칸을 더한다.
+ * 옛 줄의 값과 유효 기간은 그대로 옮긴다.
+ * 원티드 상세를 다시 부른 횟수 칸이 4단계이므로 이 옮기기는 5단계다.
+ */
+const STEP_5 = `
+CREATE TABLE position_analyses_v5 (
+  analysis_id TEXT PRIMARY KEY,
+  position_id TEXT NOT NULL,
+  position_version_id TEXT NOT NULL,
+  candidate_context_version TEXT NOT NULL,
+  contract_version INTEGER NOT NULL,
+  created_by_analysis_run_id TEXT,
+  analyzed_at TEXT NOT NULL,
+  valid_until TEXT,
+  company_tier_at_analysis INTEGER NOT NULL,
+  decision TEXT NOT NULL,
+  fit_score INTEGER NOT NULL,
+  role_fit INTEGER NOT NULL,
+  scope_upside INTEGER NOT NULL,
+  company_opportunity INTEGER NOT NULL,
+  constraints_score INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  details_json TEXT NOT NULL,
+  next_actions_json TEXT NOT NULL,
+  analyzed_model TEXT,
+  analyzed_model_tier TEXT
+);
+INSERT INTO position_analyses_v5 (
+  analysis_id, position_id, position_version_id, candidate_context_version,
+  contract_version, created_by_analysis_run_id, analyzed_at, valid_until,
+  company_tier_at_analysis, decision, fit_score, role_fit, scope_upside,
+  company_opportunity, constraints_score, reason, details_json, next_actions_json,
+  analyzed_model, analyzed_model_tier
+)
+SELECT
+  analysis_id, position_id, position_version_id, candidate_context_version,
+  contract_version, created_by_analysis_run_id, analyzed_at, valid_until,
+  company_tier_at_analysis, decision, fit_score, role_fit, scope_upside,
+  company_opportunity, constraints_score, reason, details_json, next_actions_json,
+  NULL, NULL
+FROM position_analyses;
+DROP TABLE position_analyses;
+ALTER TABLE position_analyses_v5 RENAME TO position_analyses;
+CREATE INDEX idx_position_analyses_position ON position_analyses (position_id);
+CREATE INDEX idx_position_analyses_lookup
+  ON position_analyses (position_version_id, candidate_context_version, contract_version, analyzed_at);
+
+ALTER TABLE position_analysis_runs ADD COLUMN analyzed_model TEXT;
+ALTER TABLE position_analysis_runs ADD COLUMN analyzed_model_tier TEXT;
+ALTER TABLE position_recommendation_runs ADD COLUMN previous_basis_json TEXT;
+ALTER TABLE position_recommendation_runs ADD COLUMN save_nudge_shown INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE position_collection_runs ADD COLUMN relook_json TEXT;
+`;
+
+export const SCHEMA_STEPS: readonly string[] = [
+  STEP_1,
+  STEP_2,
+  STEP_3,
+  STEP_4,
+  STEP_5,
+];

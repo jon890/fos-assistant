@@ -166,7 +166,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 - 카드의 설명은 줄 수를 자르지 않고 모두 보인다. 그래서 카드 높이는 줄마다 다를 수 있고, 같은 줄의 카드는 같은 높이로 늘어나 주 단추가 카드 바닥에 놓인다
 - 카드와 연결 하나의 화면은 사이트 로그인 안내와 「내 브라우저에서 로그인」 링크를 그리지 않는다. 로그인은 Control Plane 이 대화에서 맡는다. 비서가 로그인 화면에서 멈추면 대화의 넘기기 카드가 사람에게 넘기고, 대화 안 로그인([스펙](../../browser/in-chat-login/spec.md))이 로그인 카드로 이어 간다. 플러그인은 그 사이트를 쓰는 방법만 갖는다(사용자 결정 2026-12-01)
 - 단추 연결을 선언하고 앱이 설정된(`oauth.ready`) 플러그인은 단추 밖 칸을 위에, 「GitHub 으로 연결」 단추를 그 아래에 보인다. 단추가 대신하는 칸과 「연결하기」 는 접힌 「직접 입력」 안에 있다. 앱이 설정되지 않았으면 지금처럼 입력 칸만 보이고 관리자에게만 서버 비밀값 안내와 링크를 보인다
-- 단추가 대신하는 칸이 없는(`oauth.fields` 가 빈) 플러그인은 단추로만 연결한다. 연결 전과 다시 연결할 때 모두 "직접 입력" 과 저장 단추를 보이지 않는다. 앱이 설정되지 않았으면 관리자에게는 서버 비밀값 안내와 링크를, 그 밖의 사용자에게는 관리자에게 부탁하라는 안내를 보인다
+- 단추가 대신하는 칸이 없는(`oauth.fields` 가 빈) 플러그인은 단추로만 연결한다. 연결 전과 다시 연결할 때 모두 "직접 입력" 과 저장 단추를 보이지 않는다. 앱이 설정되지 않았으면 지금 연결할 수 없는 까닭과 함께 관리자에게는 서버 비밀값 링크를, 그 밖의 사용자에게는 관리자에게 부탁하라는 안내를 보인다. 그동안 끊긴 연결에는 끊겼다고만 알리고 다시 연결하라고 하지 않는다
 - 연결 하나의 화면의 상태 줄은 상태 뱃지와 연결 방식, 마지막 확인 시각, [마지막 사용 시각](#마지막-사용-시각)만 보인다. 쓴 적이 없으면 마지막 사용 줄을 숨긴다. 칸 값은 비밀 여부와 상관없이 보이지 않는다. 비밀 칸의 앞부분은 서비스마다 같은 접두어라 구분에 쓸모가 없고, 비밀이 아닌 칸 값(OAuth 클라이언트 ID, 블로그 아이디, 계좌)도 이 화면에서 볼 까닭이 없기 때문이다(사용자 결정 2026-12-04). API 응답의 `secretPrefixes` 와 `values` 는 그대로 둔다
 - 단추를 쓸 수 없는 플러그인(단추 연결을 선언하지 않았거나 앱이 설정되지 않은 플러그인)의 입력 칸과 저장 단추는 연결이 `READY` 이고 다시 연결이 필요하지 않으면 "값 바꾸기" 로 접는다. 연결 전과, 확인에 실패해 `PENDING` 이 된 연결, 다시 연결이 필요한 연결은 펼친다. 저장해 `READY` 가 되면 다시 접힌다(사용자 결정 2026-12-04)
 - 단추 연결을 선언한 플러그인의 연결은 "단추로 연결함" 이나 "직접 입력함" 을 보인다. 직접 입력으로 등록했지만 단추가 대신하는 선택 칸(GitHub token)을 비웠으면 "직접 입력함" 을 보이지 않는다. 그 서비스 도구는 쓸 수 없는데 연결이 "연결됨" 이라 값이 들어간 것처럼 읽히기 때문이다. 단추로 연결했으면 단추는 "GitHub 으로 다시 연결" 이 되고, 설치 화면이 있는 서비스는 "GitHub 에서 저장소 바꾸기" 링크를 보인다. 다시 연결 필요면 끊겼다는 안내를 보인다
@@ -278,7 +278,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 등록, 붙이기, 반영, 떼기의 정상 흐름이다. 대화 turn 안에서 붙은 도구를 부르는 흐름은 [플러그인 도구 정책](../connector-policy/flow.md) 의 "도구 호출 판정" 이 갖는다.
 
-1. 화면이 `POST /api/v1/connections/{id}` 로 칸 값을 보내면 Control Plane 이 DB 트랜잭션 밖에서 대시보드의 확인 도구(`verify.tool`)를 부른다.
+1. 화면이 `POST /api/v1/connections/{id}` 로 칸 값을 보내면 Control Plane 이 DB 트랜잭션 밖에서 대시보드의 확인 도구(`verify.tool`)를 부른다. 확인 도구를 선언하지 않은 원격 플러그인은 도구 목록을 받은 것으로 확인한다.
 2. 통과하면 사용자 행을 잠그고 승인 줄을 정리한 뒤 연결을 `READY` 로 둔다. 값은 암호문 칸에 감싸 쓰고 비밀은 앞부분만 저장한다.
 3. 화면이 `PUT /api/v1/agents/{code}/connections/{connectorId}` 로 붙이면 사용자 행과 에이전트 행을 잠그고 주인, `PRIVATE`, 연결 `READY` 를 확인한 뒤 대시보드에 `PUT /api/connectors` 로 bind vault 와 값 받기 주소를 보낸다.
 4. 새 서버 이름을 더했거나 뗀 이름을 다시 붙였으면 대시보드가 `reload_pending` 을 답한다. 바인딩은 `PENDING` 이고 반영 예정 시각을 적는다. 공유 gateway 의 MCP 설정 맞추기가 그 서버를 연결하고, 예정 시각이 지나면 Control Plane 이 설치를 다시 보내 상태와 MCP probe 를 본 뒤 `READY` 로 둔다.
@@ -657,7 +657,7 @@ ChatGPT 이식형 묶음의 root `plugin.json`, `mcp.json`, `skills/` 도 읽는
 
 ### 바인딩 설치
 
-`PUT /api/connectors` 의 `enabled: true` 요청은 `bind: {vault}` 와 값의 자리(로컬은 값 받기 주소, 칸 있는 원격은 중계 주소, 그 밖의 원격은 값)로 그 profile 에 플러그인을 붙인다.
+`PUT /api/connectors` 의 `enabled: true` 요청은 `bind: {vault}` 와 값의 자리(로컬은 값 받기 주소, 칸이나 단추 연결이 있는 원격은 중계 주소, 그 밖의 원격은 값)로 그 profile 에 플러그인을 붙인다.
 그 profile 의 Control Plane MCP 등록, 다른 도구 이름, `SOUL.md` 는 건드리지 않는다.
 
 받는 profile 의 조건이다. 하나라도 어기면 409 이고 파일이 하나도 바뀌지 않는다. 표식이 없으면 401 이다.
@@ -694,7 +694,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 모양, 실행기가 값을 받는 길은 [사용자 비밀값 보관 설계](../../platform/user-secret-store/design.md) 가 갖는다.
 
 - **로컬 플러그인**: 바인딩 설치에 값 대신 값 받기 주소(`bind.values_url`)를 보내 값 없는 중계 정의로 붙인다. 실행기는 도구 호출의 일회용 값 표식으로 `POST /internal/connector-values` 에서 값을 받는다. 값을 바꿔도 정의가 그대로라 재설치와 재시작 대기가 없다
-- **원격 플러그인**: 칸 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 도구를 선언하고 `default_tool_policy` 가 `deny` 인 플러그인이면 중계가 [선언한 도구만 보이고 부르게 거르고](../google-drive/design.md#도구-목록-거르기), 원격 서버에서 목록을 받을 때마다 `relay_tools` 를 새로 쓴다. 마지막 목록이 없는 원격 연결과 칸 없는 원격 플러그인은 설치 본문에 값(`bind.values`)을 넣는다
+- **원격 플러그인**: 칸이나 단추 연결이 있는 원격 플러그인은 그 바인딩의 Control Plane 중계 주소(`bind.relay_url`, `/internal/connector-relay/r<바인딩 번호>.<서명>`)로 붙여 사본이 없다. 중계는 도구 호출의 값 표식을 값 받기와 같이 확인한 뒤에만 헤더 값이나 단추 연결의 access token 을 넣는다. 등록과 연결 확인이 원격 서버의 `initialize` 와 `tools/list` 결과를 `relay_tools` 에 둔다. 도구를 선언하고 `default_tool_policy` 가 `deny` 인 플러그인이면 중계가 [선언한 도구만 보이고 부르게 거르고](../google-drive/design.md#도구-목록-거르기), 원격 서버에서 목록을 받을 때마다 `relay_tools` 를 새로 쓴다. 마지막 목록이 없는 원격 연결과 칸도 단추 연결도 없는 원격 플러그인은 설치 본문에 값(`bind.values`)을 넣는다
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다. 본문에 값이 없으면 대시보드가 부르지 않고 거절한다
 - **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
@@ -748,12 +748,12 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 `outcome` 은 `CONNECTED`, `REAUTHORIZE`(함께 온 `authorizeUrl` 로 한 번 더 보낸다), `DENIED`, `INVALID_STATE`, `SCOPE_DENIED`, `APP_REJECTED`, `VERIFY_FAILED`(`reason` 에 확인 도구의 오류 코드), `SUPERSEDED`, `UNAVAILABLE` 가운데 하나다. `connectorId` 는 돌아갈 연결 화면의 플러그인이고 상태 값을 믿을 수 없으면 비어 있다.
 단추 연결은 확인을 통과한 뒤 등록과 같은 길로 저장한다. 사용자 행 잠금 안에서 연결 커밋과 같은 트랜잭션에 refresh token 을 암호문 칸에 쓰고 붙은 바인딩을 다시 설치한다. 시작한 흐름이 끝나기 전의 연결 행은 `DISCONNECTED` 다.
-값을 붙여 넣어 다시 등록하거나 해제하면 그 연결의 토큰 통로는 닫히고 끊김 알림은 읽음이 된다. 단추 연결의 해제는 바인딩을 모두 뗀 뒤 서비스 쪽 허락 취소를 시도하고, 그 응답에만 `oauthRevoke`(`status`: `revoked` 나 `failed`, `settingsUrl`, `installSettingsUrl`, `sharedApp`)를 준다. `failed` 여도 연결은 해제된다. 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 앱을 쓰면 취소를 건너뛰고 `failed` 와 `sharedApp: true` 로 답한다. 공유 앱은 제공자가 같으면, 플러그인마다 두는 앱은 앱 줄의 client ID 가 같으면 같은 앱이다. `settingsUrl` 은 사용자가 허락을 직접 거둘 화면이고 `failed` 일 때만 있다. `installSettingsUrl` 은 앱 설치를 지울 수 있는 화면이고 그런 서비스(GitHub App)만 준다. 그 밖의 응답과 붙여 넣은 연결의 `oauthRevoke` 는 null 이다. 단추 연결의 "연결 다시 확인" 은 토큰을 먼저 새로 받고 본 자리의 토큰 통로 주소로 확인 도구를 부른다. 서비스가 갱신을 거절했으면 확인 도구 없이 `CONNECTOR_CREDENTIAL_REJECTED`, 서비스나 앱 설정 문제로 받지 못했으면 `CONNECTOR_UNAVAILABLE` 이다. 다시 연결 필요였던 연결이 새 토큰을 받으면 그 표시가 지워진다.
+값을 붙여 넣어 다시 등록하거나 해제하면 그 연결의 토큰 통로는 닫히고 끊김 알림은 읽음이 된다. 단추 연결의 해제는 바인딩을 모두 뗀 뒤 서비스 쪽 허락 취소를 시도하고, 그 응답에만 `oauthRevoke`(`status`: `revoked` 나 `failed`, `settingsUrl`, `installSettingsUrl`, `sharedApp`)를 준다. `failed` 여도 연결은 해제된다. 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 앱을 쓰면 취소를 건너뛰고 `failed` 와 `sharedApp: true` 로 답한다. 공유 앱은 `provider` 이름이 같으면, 플러그인마다 두는 앱은 앱 줄의 client ID 가 같으면 같은 앱이다. `settingsUrl` 은 사용자가 허락을 직접 거둘 화면이고 `failed` 일 때만 있다. `installSettingsUrl` 은 앱 설치를 지울 수 있는 화면이고 그런 서비스(GitHub App)만 준다. 그 밖의 응답과 붙여 넣은 연결의 `oauthRevoke` 는 null 이다. 단추 연결의 "연결 다시 확인" 은 토큰을 먼저 새로 받고 본 자리의 토큰 통로 주소로 확인 도구를 부른다. 확인 도구를 선언하지 않은 원격 플러그인은 새 토큰으로 도구 목록을 받는다. 서비스가 갱신을 거절했으면 확인 도구 없이 `CONNECTOR_CREDENTIAL_REJECTED`, 서비스나 앱 설정 문제로 받지 못했으면 `CONNECTOR_UNAVAILABLE` 이다. 다시 연결 필요였던 연결이 새 토큰을 받으면 그 표시가 지워진다.
 순서와 실패 처리, 표식과 갱신, 끊김 알림은 [플러그인 OAuth 연결 설계](../connector-oauth/design.md) 가 갖는다.
 
 ### 관리자 OAuth 앱 설정
 
-`ADMIN` 은 `GET /api/v1/admin/secrets/connector-oauth/apps` 에서 카탈로그가 선언한 앱과 서버 비밀값 저장소 상태를 읽는다. 목록의 `connectorId` 를 경로 뒤에 붙여 `PUT` 으로 `clientId`, `clientSecret`, 플러그인별 앱의 `appSlug` 를 저장하고 `DELETE` 로 비운다. 공유 앱은 같은 제공자의 플러그인이 한 설정을 쓴다.
+`ADMIN` 은 `GET /api/v1/admin/secrets/connector-oauth/apps` 에서 카탈로그가 선언한 앱과 서버 비밀값 저장소 상태를 읽는다. 목록의 `connectorId` 를 경로 뒤에 붙여 `PUT` 으로 `clientId`, `clientSecret`, 플러그인별 앱의 `appSlug` 를 저장하고 `DELETE` 로 비운다. 공유 앱은 `provider` 이름이 같은 플러그인이 한 설정을 쓰고, 줄마다 그 앱을 쓰는 플러그인의 이름 목록을 `connectorTitles` 로 준다. 다른 공유 앱 줄에 이미 있는 client ID 는 `VALIDATION_FAILED` 로 거절한다.
 
 플러그인이 카탈로그에서 빠진 뒤에도 이미 저장한 플러그인별 GitHub 앱은 같은 `connectorId` 로 비울 수 있다.
 

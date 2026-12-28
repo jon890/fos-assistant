@@ -1,6 +1,7 @@
 package com.bifos.assistant.quality.domain;
 
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
@@ -38,6 +39,15 @@ public class QualityRun {
 
     /** 화면과 API, 대화의 session 이 쓰는 번호다. 줄을 넣기 전에 정해 대화보다 먼저 있다. */
     private final UUID publicId;
+
+    /** 결과가 온 곳이다. */
+    private final EvalRunSource source;
+
+    /** 온 곳에서 이 실행을 가리키는 번호다. 이 서버가 돌린 실행은 {@code publicId} 와 같다. */
+    private final UUID externalKey;
+
+    /** 평가가 돈 코드의 커밋이다. 이 서버가 돌린 실행은 비워 둔다. */
+    private final String commitSha;
     private final Long groupId;
     private final QualityRunKind kind;
     private final QualityRunTrigger trigger;
@@ -75,14 +85,44 @@ public class QualityRun {
 
     /** 도는 확인 한 줄을 만든다. */
     public static QualityRun start(Long groupId, QualityRunKind kind, QualityRunTrigger trigger, Instant now) {
+        UUID publicId = UUID.randomUUID();
         return stored()
-            .publicId(UUID.randomUUID())
+            .publicId(publicId)
+            .source(EvalRunSource.OPERATIONS)
+            .externalKey(publicId)
             .groupId(Objects.requireNonNull(groupId, "groupId"))
             .kind(Objects.requireNonNull(kind, "kind"))
             .trigger(Objects.requireNonNull(trigger, "trigger"))
             .status(QualityRunStatus.RUNNING)
             .startedAt(now.truncatedTo(ChronoUnit.MICROS))
             .features(kind == QualityRunKind.DEPLOY_CHECK ? List.of() : null)
+            .build();
+    }
+
+
+    /**
+     * 개발자가 로컬에서 돌려 올린 끝난 평가 한 줄이다. 사람이 시작한 실행이고, 모델 호출은 이 서버가 세지 않아 집계 칸을 비운다.
+     *
+     * @param externalKey 로컬 실행을 시작할 때 만든 번호
+     * @param result 문항과 묶음 결과가 모두 찬 결과
+     */
+    public static QualityRun uploaded(
+        Long groupId, UUID externalKey, String commitSha, Instant startedAt, Instant finishedAt, EvalResult result) {
+        boolean passed = result.bundles().stream().allMatch(bundle -> "PASSED".equals(bundle.status()));
+        return stored()
+            .publicId(UUID.randomUUID())
+            .source(EvalRunSource.LOCAL)
+            .externalKey(Objects.requireNonNull(externalKey, "externalKey"))
+            .commitSha(commitSha)
+            .groupId(Objects.requireNonNull(groupId, "groupId"))
+            .kind(QualityRunKind.EVAL)
+            .trigger(QualityRunTrigger.ADMIN)
+            .status(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED)
+            .startedAt(startedAt)
+            .finishedAt(finishedAt)
+            .elapsedMs(Duration.between(startedAt, finishedAt).toMillis())
+            .itemCount(result.items().size())
+            .eval(result)
             .build();
     }
 

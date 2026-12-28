@@ -1,0 +1,291 @@
+/*
+ * 점의 무리 술래의 색과 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」, 「이름마다 다른 모습」). 그림은 figure.tsx 다.
+ * 점의 자리는 상태마다 figure.tsx 가 정한다. 여기서는 이름이 고른 색 조합, 자리의 크기에 맞는 격자, 움직임만 정한다.
+ */
+:root {
+  --dots-eye: #221c34;
+  --dots-pupil: #221c34;
+  --dots-glint: #fffcf4;
+}
+
+.dark {
+  --dots-eye: #fffaec;
+  --dots-pupil: #1d1830;
+  --dots-glint: #fffaec;
+}
+
+/* 이름이 고른 색 조합이다. 차례는 바탕 점, 밝은 점, 마음점이고 수는 traits.ts 의 THREADS 와 같다. */
+[data-avatar-pack="dots"] .dots-thread-0 {
+  --dots-own-fill: #f0683c;
+  --dots-own-pale: #ffbe5c;
+  --dots-own-heart: #1f8fb3;
+}
+[data-avatar-pack="dots"] .dots-thread-1 {
+  --dots-own-fill: #3fa582;
+  --dots-own-pale: #a6dcb4;
+  --dots-own-heart: #f25f5c;
+}
+[data-avatar-pack="dots"] .dots-thread-2 {
+  --dots-own-fill: #8b74e6;
+  --dots-own-pale: #cdb4fb;
+  --dots-own-heart: #ffa51f;
+}
+[data-avatar-pack="dots"] .dots-thread-3 {
+  --dots-own-fill: #ee5a8e;
+  --dots-own-pale: #ffb3c8;
+  --dots-own-heart: #17907f;
+}
+[data-avatar-pack="dots"] .dots-thread-4 {
+  --dots-own-fill: #3f8fe8;
+  --dots-own-pale: #93d6f7;
+  --dots-own-heart: #ff7a3c;
+}
+[data-avatar-pack="dots"] .dots-thread-5 {
+  --dots-own-fill: #e8a01c;
+  --dots-own-pale: #ffd55e;
+  --dots-own-heart: #8a4fd0;
+}
+[data-avatar-pack="dots"] .dots-thread-6 {
+  --dots-own-fill: #c9744a;
+  --dots-own-pale: #efb98c;
+  --dots-own-heart: #1d9aa6;
+}
+[data-avatar-pack="dots"] .dots-thread-7 {
+  --dots-own-fill: #1fa6a2;
+  --dots-own-pale: #93e0c1;
+  --dots-own-heart: #ec407a;
+}
+[data-avatar-pack="dots"] .dots-thread-8 {
+  --dots-own-fill: #7f90d4;
+  --dots-own-pale: #c1ccf5;
+  --dots-own-heart: #f0801f;
+}
+[data-avatar-pack="dots"] .dots-thread-9 {
+  --dots-own-fill: #8bb028;
+  --dots-own-pale: #d3e262;
+  --dots-own-heart: #d9435f;
+}
+[data-avatar-pack="dots"] .dots-thread-10 {
+  --dots-own-fill: #b06fcf;
+  --dots-own-pale: #f3a6c8;
+  --dots-own-heart: #2f9e6e;
+}
+[data-avatar-pack="dots"] .dots-thread-11 {
+  --dots-own-fill: #e0574f;
+  --dots-own-pale: #f7b09a;
+  --dots-own-heart: #3a6fd8;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 주색이 없으면 tint 가 비어 이름이 고른 색을 쓴다. 마음점은 이름의 색을 그대로 둔다. */
+[data-avatar-pack="dots"] {
+  --dots-tint-fill: oklch(from var(--avatar-main) 0.6 c h);
+  --dots-tint-pale: oklch(from var(--avatar-main) 0.76 calc(c * 0.7) h);
+}
+.dark [data-avatar-pack="dots"] {
+  --dots-tint-fill: oklch(from var(--avatar-main) 0.64 calc(c * 1.7) h);
+  --dots-tint-pale: oklch(from var(--avatar-main) 0.84 c h);
+}
+/* 밝은 화면에서는 점이 바탕에 묻히지 않게 밝기를 누른다. */
+[data-avatar-pack="dots"] .dots-thread {
+  --dots-fill: var(
+    --dots-tint-fill,
+    oklch(from var(--dots-own-fill) min(l, 0.62) c h)
+  );
+  --dots-pale: var(
+    --dots-tint-pale,
+    oklch(from var(--dots-own-pale) min(l, 0.75) calc(c * 1.15) h)
+  );
+  --dots-heart: var(--dots-own-heart);
+}
+.dark [data-avatar-pack="dots"] .dots-thread {
+  --dots-fill: var(--dots-tint-fill, var(--dots-own-fill));
+  --dots-pale: var(--dots-tint-pale, var(--dots-own-pale));
+}
+
+/* 작은 자리에서는 점의 수를 줄인 격자를 보인다. */
+[data-avatar-pack="dots"] .dots-small {
+  display: none;
+}
+@container (max-width: 40px) {
+  [data-avatar-pack="dots"] .dots-small {
+    display: inline;
+  }
+  [data-avatar-pack="dots"] .dots-big {
+    display: none;
+  }
+}
+
+/* 움직임이다. 기준점은 격자의 가운데다. */
+[data-avatar-pack="dots"] * {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+[data-avatar-pack="dots"] .dots-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-eye,
+[data-avatar-pack="dots"][data-motion="blink"] .dots-eye {
+  animation: dots-blink 4.4s infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-heart {
+  animation: dots-beat 1.2s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="idle"] .dots-body {
+  animation: dots-breathe 3.6s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="thinking"] .dots-body {
+  animation: dots-breathe 3.2s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="tool"] .dots-body {
+  animation: dots-flicker 0.7s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="browser"] .dots-body {
+  animation: dots-search 4s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="waiting"] .dots-body {
+  animation: dots-turn 4.6s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="done"] .dots-body {
+  animation: dots-hop 1.4s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"][data-mood="failed"] .dots-body {
+  animation: dots-sigh 3.6s ease-in-out infinite;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across {
+  --dots-far: 7.5px;
+  animation: dots-across 1.5s ease-in-out infinite alternate;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down {
+  --dots-deep: 1.6px;
+  animation: dots-down 1.5s ease-in-out infinite alternate;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-small .dots-orbit-across {
+  --dots-far: 3.8px;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-small .dots-orbit-down {
+  --dots-deep: 0.7px;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across.dots-late-0 {
+  animation-delay: -3s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down.dots-late-0 {
+  animation-delay: -2.25s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across.dots-late-1 {
+  animation-delay: -2.83s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down.dots-late-1 {
+  animation-delay: -2.08s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across.dots-late-2 {
+  animation-delay: -2.66s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down.dots-late-2 {
+  animation-delay: -1.91s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across.dots-late-3 {
+  animation-delay: -2.49s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down.dots-late-3 {
+  animation-delay: -1.74s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-across.dots-late-4 {
+  animation-delay: -2.32s;
+}
+[data-avatar-pack="dots"][data-motion="loop"] .dots-orbit-down.dots-late-4 {
+  animation-delay: -1.57s;
+}
+
+/* 상태가 바뀌면 점들이 세 곳에서 모여든다. 멈춘 그림에는 없다. */
+[data-avatar-pack="dots"]:not([data-motion="still"]) .dots-flock-0 {
+  --dots-from: translate(-3px, 2px) rotate(24deg);
+  animation: dots-gather 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 0s backwards;
+}
+[data-avatar-pack="dots"]:not([data-motion="still"]) .dots-flock-1 {
+  --dots-from: translate(2.5px, 3px) rotate(-24deg);
+  animation: dots-gather 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 0.06s backwards;
+}
+[data-avatar-pack="dots"]:not([data-motion="still"]) .dots-flock-2 {
+  --dots-from: translate(1px, -3.5px) rotate(24deg);
+  animation: dots-gather 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) 0.12s backwards;
+}
+@keyframes dots-gather {
+  from {
+    transform: var(--dots-from);
+    opacity: 0;
+  }
+}
+@keyframes dots-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes dots-beat {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes dots-breathe {
+  50% {
+    transform: translateY(-0.4px) scale(1.02);
+  }
+}
+@keyframes dots-flicker {
+  0%,
+  100% {
+    transform: skewX(-3deg);
+  }
+  50% {
+    transform: skewX(3deg) scaleY(1.04);
+  }
+}
+@keyframes dots-search {
+  0%,
+  100% {
+    transform: translate(-0.4px, 0);
+  }
+  50% {
+    transform: translate(0.5px, 0.4px);
+  }
+}
+@keyframes dots-turn {
+  0%,
+  80% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes dots-hop {
+  50% {
+    transform: translateY(-0.6px) scale(1.04);
+  }
+}
+@keyframes dots-sigh {
+  50% {
+    transform: translateY(0.3px) scaleY(0.96);
+  }
+}
+@keyframes dots-across {
+  from {
+    transform: translateX(calc(var(--dots-far) * -1));
+  }
+  to {
+    transform: translateX(var(--dots-far));
+  }
+}
+@keyframes dots-down {
+  from {
+    transform: translateY(calc(var(--dots-deep) * -1));
+  }
+  to {
+    transform: translateY(var(--dots-deep));
+  }
+}

@@ -2,7 +2,7 @@ import { readSuggestionStart, SUGGESTION_HEAD } from "@/lib/use-cases";
 import { UserBubbleText } from "./user-bubble";
 
 /**
- * 내 말풍선의 글이다. 근거가 있는 비서의 제안으로 시작한 글은 머리, 근거 한 줄, 구분선, 굵은 목표 글, 번호 단계로 그리고, 그 밖의 글은 그대로 보인다
+ * 내 말풍선의 글이다. 근거가 있는 비서의 제안으로 시작한 글은 머리, 근거 한 줄, 구분선, 굵은 목표 글, 번호 단계로 그리고, 그 밖의 글은 마크다운으로 그린다
  * (task-catalog spec REQ24). 저장한 글에서 다시 나누므로 대기 말풍선과 저장된 행, 다시 읽은 대화의 모양이 같다.
  */
 export function UserMessageText({ text }: { text: string }) {
@@ -15,7 +15,7 @@ export function UserMessageText({ text }: { text: string }) {
       <p data-testid="suggestion-start-evidence" className="truncate text-xs">
         {start.evidence}
       </p>
-      <hr className="my-2 border-primary-foreground/40" />
+      <hr className="my-2 border-primary-foreground" />
       <p
         data-testid="suggestion-start-goal"
         className="font-semibold break-words whitespace-pre-wrap"

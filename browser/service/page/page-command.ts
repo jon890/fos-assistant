@@ -39,13 +39,6 @@ export const pageCommand = ({
       .filter(({ row }) => matchesClick(row));
     index = matches.length === 1 ? matches[0].i : -1;
   }
-  // 펼치기 요소는 읽는 사이 번호가 밀려도 이름이 같은 요소 가운데 같은 차례의 것을 다룬다. 수와 펼침 값은 아래에서 다시 본다
-  if (command.expander) {
-    const matches = elements
-      .map((each, i) => ({ each, i }))
-      .filter(({ each }) => sameName(each));
-    index = matches[command.expander.ordinal]?.i ?? -1;
-  }
   if (byName && !sameName(elements[index]))
     index = elements.findIndex(sameName);
   const row = elements[index];
@@ -93,7 +86,6 @@ export const pageCommand = ({
   if (
     !row ||
     moved ||
-    (command.expander && row.expanded !== command.expander.expanded) ||
     (command.url !== undefined &&
       (command.url !== location.href || paymentScreen || authentication)) ||
     (requireClickKey &&

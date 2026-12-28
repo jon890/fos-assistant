@@ -550,7 +550,7 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
             release = asyncio.Event()
             started = 0
 
-            async def held(manifest, tool, env, timeout):
+            async def held(manifest, tool, env, timeout, _rejection=None):
                 nonlocal started
                 started += 1
                 await release.wait()

@@ -23,6 +23,8 @@ public enum TaskRunReason {
     UNREAD_REPORT,
     /** 매일 깨우기와 사건 감지가 오늘 알릴 수 있는 횟수를 다 써 깨우기를 건너뛰었다. 발화 수를 세는 {@link #DAILY_LIMIT} 과 다르다. */
     NOTICE_LIMIT,
+    /** 주인이 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없어 돌리지 않았다. 한도가 다시 채워져도 늦게 돌리지 않는다. */
+    SHARED_QUOTA_EXHAUSTED,
     /** turn 이 예외로 끝났다. */
     FAILED,
     /** 도는 중에 서버가 다시 시작됐다. */

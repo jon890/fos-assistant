@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -29,11 +30,12 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthApps;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthTokens;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Credentials;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
@@ -67,6 +69,8 @@ class ConnectorOAuthRevokeTest {
     private static final String OTHER_PLUGIN = "demo-issues";
     private static final String SHARED = "demo-mail";
     private static final String OTHER_SHARED = "demo-calendar";
+    private static final String AGENT = "demo-drive";
+    private static final String OTHER_AGENT = "demo-sheets";
     private static final String SETTINGS = "https://accounts.example.test/settings";
     private static final String INSTALL = "https://accounts.example.test/installations";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
@@ -117,12 +121,15 @@ class ConnectorOAuthRevokeTest {
             manifest(PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
             manifest(OTHER_PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
             manifest(SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null)),
-            manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null))));
+            manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id")),
+            manifest(AGENT, new ConnectorOAuthDeclaration("google-agent", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id")),
+            manifest(OTHER_AGENT, new ConnectorOAuthDeclaration("google-agent", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id"))));
         long group = 900_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
         owner = user(UserRole.MEMBER, group);
         AppUser admin = user(UserRole.ADMIN, group);
         apps.save(PLUGIN, "example-client", "client-secret-for-test-123", "demo-app", admin.id());
         apps.save(SHARED, "shared-client", "shared-secret-for-test-123", null, admin.id());
+        apps.save(AGENT, "agent-client", "agent-secret-for-test-123", null, admin.id());
     }
 
 
@@ -243,6 +250,49 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
+    @DisplayName("전용 앱의 연결은 같은 전용 앱을 쓰는 마지막 연결을 해제할 때만 취소하고 먼저 있던 공유 앱의 연결은 그대로 둔다")
+    void dedicatedAppIsRevokedOnlyForItsLastConnection() {
+        ConnectorConnection mail = sealed(SHARED, "google");
+        manualGoogle(Map.of("client_id", "shared-client"));
+        sealed(AGENT, "google-agent");
+        ConnectorConnection sheets = sealed(OTHER_AGENT, "google-agent");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot first = service.disconnect(principal(), AGENT);
+
+        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+
+        ConnectionSnapshot last = service.disconnect(principal(), OTHER_AGENT);
+
+        assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(sheets.vault()), eq(OTHER_AGENT), eq(new Credentials("agent-client", "agent-secret-for-test-123")),
+            isNull(), eq(REFRESH_TOKEN));
+        verifyNoMoreInteractions(oauth);
+        ConnectorConnection kept = connections.findById(mail.id()).orElseThrow();
+        assertThat(kept.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(kept.fields().auth()).isEqualTo(new ConnectionAuth("google", false));
+    }
+
+
+    @Test
+    @DisplayName("전용 앱의 연결이 남아 있어도 먼저 있던 공유 앱의 마지막 연결은 지금처럼 그 앱의 자격으로 취소한다")
+    void dedicatedAppDoesNotKeepTheSharedAppAlive() {
+        ConnectorConnection mail = sealed(SHARED, "google");
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(mail.vault()), eq(SHARED), eq(new Credentials("shared-client", "shared-secret-for-test-123")),
+            isNull(), eq(REFRESH_TOKEN));
+        verifyNoMoreInteractions(oauth);
+        assertThat(connections.findById(drive.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
     @DisplayName("플러그인마다 두는 앱도 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 client ID 를 쓰면 취소하지 않고 건너뛴 까닭을 답한다")
     void pluginAppWithTheSameClientIdIsNotRevoked() {
         apps.save(OTHER_PLUGIN, "example-client", "client-secret-for-test-123", "demo-app", owner.id());
@@ -303,6 +353,52 @@ class ConnectorOAuthRevokeTest {
         connection(OTHER_PLUGIN, ConnectionAuth.MANUAL);
 
         assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("같은 앱을 직접 입력한 다른 연결이 있으면 취소하지 않고, 그 값을 읽지 못해도 취소하지 않는다")
+    void manualConnectionWithTheSameAppIsNotRevoked() {
+        manualGoogle(Map.of("client_id", "shared-client"));
+        assertSkipped();
+
+        manualGoogle(Map.of());
+        assertSkipped();
+    }
+
+
+    @Test
+    @DisplayName("다른 앱을 직접 입력한 연결과 client ID 칸이 없는 다른 제공자의 직접 입력 연결은 세지 않고 취소한다")
+    void manualConnectionWithAnotherAppIsRevoked() {
+        manualGoogle(Map.of("client_id", "another-client"));
+        connection(PLUGIN, ConnectionAuth.MANUAL);
+        ConnectorConnection connection = sealed(SHARED, "google");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(connection.vault()), eq(SHARED), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    /** 앱 자격을 직접 입력한 쓸 수 있는 연결이다. 앞에 만든 것이 있으면 바꾼다. */
+    private void manualGoogle(Map<String, String> values) {
+        connections.findByUserIdAndConnectorId(owner.id(), OTHER_SHARED).ifPresent(connections::delete);
+        ConnectorConnection manual = connection(OTHER_SHARED, ConnectionAuth.MANUAL);
+        transactions.executeWithoutResult(status -> secrets.seal(connections.findById(manual.id()).orElseThrow(), values));
+    }
+
+
+    private void assertSkipped() {
+        connections.findByUserIdAndConnectorId(owner.id(), SHARED).ifPresent(connections::delete);
+        sealed(SHARED, "google");
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+
+        assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 

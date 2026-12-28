@@ -38,6 +38,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -158,9 +159,15 @@ public class EvalBundles {
     /** {@code {store}} 를 펼친 뒤에 둘 이상의 글이 함께 쓰는 문항 id 다. 쉬는 글은 돌지 않으므로 세지 않는다. */
     public static Set<String> duplicateIds(List<DefinitionBody> bodies) {
         Set<String> seen = new HashSet<>();
-        return bodies.stream().map(DefinitionBody::node).filter(node -> !node.path("resting").asBoolean(false))
-            .flatMap(node -> expandStores(node).stream()).map(node -> node.path("id").asString("")).filter(id -> !seen.add(id))
+        return bodies.stream().filter(body -> !body.node().path("resting").asBoolean(false))
+            .flatMap(EvalBundles::questionIds).filter(id -> !seen.add(id))
             .collect(Collectors.toSet());
+    }
+
+
+    /** 이 글로 도는 문항의 id 다. {@code {store}} 를 적은 글은 판매처마다 하나씩이다. */
+    public static Stream<String> questionIds(DefinitionBody question) {
+        return expandStores(question.node()).stream().map(node -> node.path("id").asString(""));
     }
 
 
@@ -413,6 +420,7 @@ public class EvalBundles {
         if (site == null && !write || !question.expect().has(write ? ExpectKeys.SYNTHETIC_WRITE : ExpectKeys.SYNTHETIC_ORDER)
             || !question.setup().taskKnowledge().isEmpty()
             || !question.setup().memories().isEmpty()
+            || !question.setup().followUps().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
             throw invalid(name, "question " + question.id() + " has invalid syntheticStore or its expectation");
         }

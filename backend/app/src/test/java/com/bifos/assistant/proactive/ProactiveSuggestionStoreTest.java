@@ -9,7 +9,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
@@ -176,7 +176,7 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
         FollowUp scheduled = chatRow(user, conversationId, "예약한 할 일", null);
         followUps.accept(user, scheduled.publicId());
         FollowUp opened = followUpRows.findById(scheduled.id()).orElseThrow();
-        startDetails.write(opened, new StartDetail("예약한 글", null, null));
+        startDetails.write(opened, new StartDetail("예약한 글", null, null, null));
         followUpRows.save(opened);
 
         conversationWriter.deleteIfActive(conversationId, user.id(), clock.instant().minusSeconds(60));

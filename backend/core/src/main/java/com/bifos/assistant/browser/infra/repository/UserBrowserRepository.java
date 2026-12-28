@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.infra.repository;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -13,7 +14,22 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
 
-    Optional<UserBrowser> findByUserId(Long userId);
+    Optional<UserBrowser> findByUserIdAndSeatNo(Long userId, int seatNo);
+
+
+    /** 그 사람의 첫 자리다. 자리를 일에 배정하기 전까지 한 사람은 이 자리만 쓴다. */
+    default Optional<UserBrowser> findByUserId(Long userId) {
+        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
+    }
+
+
+    /**
+     * 그 일이 쓰는 브라우저다. 한 사람이 첫 자리만 쓰는 동안은 어느 일이든 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 켤 때도 다룰 때도 이 조회로 찾는다. 자리를 일에
+     * 배정하면 여기를 바꾼다.
+     */
+    default Optional<UserBrowser> find(BrowserKey browserKey) {
+        return findByUserId(browserKey.userId());
+    }
 
 
     /**
@@ -53,7 +69,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     List<UserBrowser> findByStatusAndBrowserRefIsNotNull(UserBrowserStatus status);
 
 
-    /** 관리자 목록과 상태 맞추기가 읽는다. 사용자 하나에 한 줄이라 가족 규모에서는 작다. */
+    /** 관리자 목록과 상태 맞추기가 읽는다. 자리마다 한 줄이라 가족 규모에서는 작다. */
     List<UserBrowser> findAllByOrderByIdAsc();
 
 

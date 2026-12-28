@@ -354,7 +354,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[비서가 로그인 필요를 알린다]:::cp
+  calls[비서가 로그인 필요를 알린다]:::cp
   judge{LLM: 로그인 화면인가, 입구만 있는가}:::llm
   open[서버: 로그인 탭을 열고 다시 판단한다]:::cp
   bound{서버 경계: 같은 등록 도메인, 동의 낱말 없음, 같은 문서에서 한 번, 4번까지}:::rule
@@ -362,7 +362,7 @@ flowchart TD
   card[카드: 로그인 칸과 간편 로그인]:::web
   back[비서: 입구를 직접 눌러 들어간 뒤 다시 알린다]:::cp
 
-  call --> judge
+  calls --> judge
   judge -- 로그인 칸이나 간편 로그인 단추가 있음 --> card
   judge -- 입구만 있음 --> open --> bound
   judge -- 고를 입구가 없음 --> back

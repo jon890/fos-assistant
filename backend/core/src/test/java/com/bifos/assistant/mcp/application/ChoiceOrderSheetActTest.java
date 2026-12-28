@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -15,6 +16,7 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -107,6 +109,7 @@ class ChoiceOrderSheetActTest {
         var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), sites);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
+        when(execution.subtaskId()).thenReturn(null);
         when(execution.conversationId()).thenReturn(12L);
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
@@ -120,7 +123,7 @@ class ChoiceOrderSheetActTest {
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(ownedSites.owns(any())).thenReturn(url -> false);
         var browsers = mock(UserBrowserRevival.class);
-        when(browsers.ensureReachable(7L)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
+        when(browsers.ensureReachable(new BrowserKey(7L, "turn:30"))).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
         var logs = mock(RunWorkLogs.class);
         when(logs.of(any(AgentExecution.class))).thenReturn(new WorkLogContext(7L, 1L, "아빠", null, 31L));
         var control = mock(BrowserAgentControl.class);
@@ -135,7 +138,7 @@ class ChoiceOrderSheetActTest {
             guard, new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC()))),
             TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), blockedScreens);
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

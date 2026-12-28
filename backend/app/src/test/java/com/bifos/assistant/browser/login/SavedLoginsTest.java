@@ -50,7 +50,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -113,19 +112,6 @@ class SavedLoginsTest {
 
     @Autowired
     UserBrowserPurge browserPurge;
-
-    private final List<Long> userIds = new ArrayList<>();
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long id : userIds) {
-            jdbc.update("DELETE FROM work_log WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM user_browser WHERE user_id = ?", id);
-        }
-        userIds.clear();
-    }
 
 
     @Test
@@ -847,7 +833,6 @@ class SavedLoginsTest {
     private Long user() {
         String email = "saved-login-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
-        userIds.add(user.id());
         return user.id();
     }
 

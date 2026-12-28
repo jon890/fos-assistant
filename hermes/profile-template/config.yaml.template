@@ -90,12 +90,12 @@ agent:
 
 # `web` toolset 의 웹 검색과 페이지 본문 읽기다(fos-assistant 저장소의
 # docs/features/chat/answer-quality/flow.md 「검색 서비스」 절).
-#   search_backend / extract_backend 는 일부러 비워 둔다. 그러면 Hermes 가 key 가 있으면 key 서비스를,
-#   없으면 key 없는 무료 등급을 고른다. 2026-11-18 측정에서 openai-native 는 답 17개 중 0개, 자동
-#   선택은 13개에 출처 링크가 붙었다.
-#   Hermes 가 자동으로 고르는 key 서비스 순서: TAVILY_API_KEY, PERPLEXITY_API_KEY, EXA_API_KEY,
-#   PARALLEL_API_KEY, KEENABLE_API_KEY, FIRECRAWL_API_KEY. key 는 profile 의 .env 나 Hermes 가 모든
-#   profile 에 적용하는 관리용 .env 에서 읽는다. 여기에는 넣지 않는다.
+#   search_backend / extract_backend 는 exa 로 정해 둔다. 비워 두면 Hermes 가 key 없는 무료 등급보다 이미지에
+#   든 DDGS 패키지를 먼저 고른다. DDGS 는 본문을 읽지 못하고 한국어 검색 결과도 질문과 어긋난다(2026-12-28).
+#   key 가 없으면 Exa 의 무료 등급으로 돌고, 한도에 걸리면 Hermes 가 다음 무료 서비스로 넘긴다.
+#   2026-11-18 측정에서 openai-native 는 답 17개 중 0개, 무료 Exa 는 13개에 출처 링크가 붙었다.
+#   EXA_API_KEY 를 넣으면 그 key 를 쓴다. 다른 서비스의 key 를 쓰려면 아래 두 값도 함께 바꾼다. key 는
+#   profile 의 .env 나 Hermes 가 모든 profile 에 적용하는 관리용 .env 에서 읽는다. 여기에는 넣지 않는다.
 #   keyless_rescue: key 로 부른 호출이 실패하면(429 한도 포함) 그 호출 하나만 key 없는 무료 등급으로
 #   처리한다. 다음 호출은 다시 key 서비스부터 해 본다.
 #   extract_timeout: web_extract 한 번이 쓸 수 있는 초(Hermes 기본 120). 느린 페이지는 45초 안에
@@ -104,6 +104,8 @@ agent:
 #   이 제한은 첫 서비스에만 걸린다. key 서비스를 쓰면 시간 초과된 호출이 위의 무료 등급 다시 해 보기로
 #   넘어가고, 그쪽에는 제한이 없다. key 가 없으면 무료 등급이 첫 서비스라 호출 전체가 제한 안에 든다.
 web:
+  search_backend: exa
+  extract_backend: exa
   keyless_rescue: true
   extract_timeout: 45
 

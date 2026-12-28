@@ -145,6 +145,13 @@ public class BrowserTabControl {
     }
 
 
+    /** 열려 있는 탭의 번호 모두다. 비서에게 감추는 탭도 넣어, 닫힌 탭과 감춘 탭을 가른다. 브라우저가 꺼져 있으면 비어 있다. */
+    public Set<String> openIds(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> targets.windows(browser.target()).stream().map(BrowserWindow::id).collect(Collectors.toSet()))
+            .orElse(Set.of());
+    }
+
+
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
         return running(browserKey).map(browser -> browser.browser().screenSince());
@@ -223,7 +230,7 @@ public class BrowserTabControl {
         requireWebAddress(url);
         requireNotHeld(browserKey);
         if (start) {
-            revival.ensureUsable(browserKey.userId(), BrowserUse.AUTOMATION);
+            revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
         }
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = acting(browserKey, browser);
@@ -238,7 +245,7 @@ public class BrowserTabControl {
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
-                    browsers.touch(browserKey.userId());
+                    browsers.touch(browserKey);
                     yield new PageOpened(new BrowserWindow(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
@@ -348,7 +355,7 @@ public class BrowserTabControl {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         ScreenRead read = BrowserScreenReplies.read(screen);
-        browsers.touch(browserKey.userId());
+        browsers.touch(browserKey);
         return read;
     }
 
@@ -382,7 +389,7 @@ public class BrowserTabControl {
     /** 그 사용자의 켜져 있는 브라우저다. 화면 동작이 부를 길을 여기서 찾는다. 길이 없거나 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
-        return loginHold.exclusive(browserKey, () -> repository.findByUserId(browserKey.userId())
+        return loginHold.exclusive(browserKey, () -> repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .filter(browser -> host.locate(browser.browserRef()))

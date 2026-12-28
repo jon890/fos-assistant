@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
@@ -125,6 +126,7 @@ class McpBrowserActGrantTest {
         "browser:mcp:31:" + Sha256.hex("fos-root\ncall_1"));
     private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
     private McpBrowserTabTools tools;
+    private Function<McpBrowserActPlan, McpBrowserTabTools> toolsWith;
 
 
     @BeforeEach
@@ -147,10 +149,11 @@ class McpBrowserActGrantTest {
         when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
-        tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
+        toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, loginBoundary, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), blockedScreens);
+            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
+        tools = toolsWith.apply(new McpBrowserActPlan(RESOURCES));
     }
 
 
@@ -495,7 +498,7 @@ class McpBrowserActGrantTest {
         var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
             List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
 
-        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, () -> {
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, null, () -> {
         });
 
         assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");
@@ -518,6 +521,28 @@ class McpBrowserActGrantTest {
 
         assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("handed_off");
         verify(requests, never()).handOff(user, 31L, "T1");
+    }
+
+
+    @ParameterizedTest(name = "누르기의 결과={0}")
+    @EnumSource(MoneyPress.Kind.class)
+    @DisplayName("비서가 넘기는 단추를 결제나 송금이라고 적었으면 넘기는 까닭을 결제로 적지 않았어도 결제 카드로 넘기고, 돈이 나가지 않는 단추면 보통 카드로 넘긴다")
+    void handsOffAsPaymentWhenMoneyKindSaysSo(MoneyPress.Kind kind) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep(null, null));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(true);
+        when(purchase.act(eq(caller), any(), any(), eq(true), eq(log), eq(false))).thenReturn(Optional.empty());
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.act(eq(browserKey), any(PageActScreen.class), any(), eq(List.of()), eq(true), eq(log))).thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 0, "T1"));
+
+        var result = toolsWith.apply(new McpBrowserActPlan(RESOURCES, provider, null, null))
+            .act(caller, "T1", steps, true, new MoneyPress(kind, false, "보낸다"));
+
+        assertThat(result.toString()).contains("handed_off");
+        verify(payments, times(kind == MoneyPress.Kind.NONE ? 0 : 1)).humanStep(7L, 31L, "T1", null);
     }
 
 

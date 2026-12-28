@@ -310,7 +310,7 @@ public class EvalService {
         if (expect == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect is not a valid eval expectation");
         }
-        String problem = expectItems.problem(expect, Set.of(ExpectKeys.LOGIN_CARD, ExpectKeys.SAVED_LOGIN, ExpectKeys.SAVED_KINDS));
+        String problem = expectItems.problem(expect, Set.of(ExpectKeys.LOGIN_CARD, ExpectKeys.SAVED_LOGIN, ExpectKeys.SAVED_KINDS, ExpectKeys.FOLLOW_UPS_LEFT));
         if (problem != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect " + problem);
         }

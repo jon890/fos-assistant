@@ -13,6 +13,9 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,12 +45,19 @@ public class TaskNotices {
         TaskRunReason.FAILED, NoticeBody.sentence("실행 중에 문제가 생겼어요", "실행 중에 문제가 생겼어"),
         TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
 
-    /** 지켜보기에서 알리지 않는 건너뜀이다. 다음 시각에 다시 보므로 이어진 실패를 셀 때도 없는 회차로 본다. */
-    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED);
+    /** 하루 한도로 건너뛴 발화의 까닭과 다시 되는 때다. 하루에 하나만 알리므로 다른 작업도 쉴 수 있다고 함께 적는다. */
+    private static final NoticeBody QUOTA_LINE = NoticeBody.sentence(
+        "오늘 공용 사용량을 다 썼어요. 한국 시간 0시부터 다시 할 수 있어요. 그때까지 다른 예약 작업도 쉴 수 있어요.",
+        "오늘 공용 사용량을 다 썼어. 한국 시간 0시부터 다시 할 수 있어. 그때까지 다른 예약 작업도 쉴 수 있어.");
+
+    /** 지켜보기에서 회차마다 알리지 않는 건너뜀이다. 하루 한도는 작업을 가리지 않고 하루에 하나만 따로 알린다. 다음 시각에 다시 보므로 이어진 실패를 셀 때도 없는 회차로 본다. */
+    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED,
+        TaskRunReason.SHARED_QUOTA_EXHAUSTED);
 
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;
     private final TaskRunRepository runs;
+    private final Clock clock;
 
 
     /**
@@ -116,6 +126,29 @@ public class TaskNotices {
                 // 기다리는 줄, 도는 줄, 사용자가 중지한 줄은 알리지 않는다.
             }
         }
+    }
+
+
+    /**
+     * 하루 한도로 건너뛴 예약 작업, 지켜보기, 아침 브리핑을 하루에 하나만 알린다(usage-daily-quota 설계 "하루 한 번"). 알림을 끈 예약 작업은 그 하나로 세지 않는다.
+     * 매일 깨우기는 사용자가 시킨 작업이 아니라 알리지 않는다. 함께 건너뛴 발화가 둘을 만들지 않게 부르는 쪽이 사용자 줄을 먼저 잠근다.
+     *
+     * @param resetsAt 건너뛰게 한 판정이 본 한도가 다시 채워지는 때. 하루는 이 값으로 나눈다. 이미 지났으면 한도가 채워져 알리지 않는다
+     */
+    void announceQuotaSkip(Task task, Instant resetsAt) {
+        if (task.kind() == TaskKind.CHECK || task.kind() == TaskKind.TURN && task.notifyPolicy() == NotifyPolicy.NEVER) {
+            return;
+        }
+        if (!clock.instant().isBefore(resetsAt)) {
+            return;
+        }
+        notifications.notifyOnce(
+            task.ownerUserId(),
+            NotificationKind.TASK_SKIPPED,
+            "「" + task.title() + "」 실행을 건너뛰었어요",
+            QUOTA_LINE,
+            taskTarget(task),
+            UUID.nameUUIDFromBytes(("shared-quota-skipped:" + resetsAt).getBytes(StandardCharsets.UTF_8)));
     }
 
 

@@ -3,12 +3,15 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
@@ -43,12 +46,16 @@ class ConnectorApprovalBrowserTest {
     private static final UUID ACTION = UUID.randomUUID();
     private static final CurrentUser USER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
 
+    private static final BrowserKey KEY = new BrowserKey(7L, "action:" + ACTION);
+
+    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final ConnectorCatalogCache catalog = mock(ConnectorCatalogCache.class);
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival);
+    private final ConnectorApprovalBrowser approvalBrowser = new ConnectorApprovalBrowser(actions, catalog, browsers, holds, mock(BrowserQueuedApprovals.class), Clock.fixed(NOW, ZoneOffset.UTC), revival,
+        new CardBrowserKeys(executions));
 
 
     @BeforeEach
@@ -65,8 +72,24 @@ class ConnectorApprovalBrowserTest {
 
         approvalBrowser.require(USER, ACTION);
 
-        verify(revival).ensureUsable(7L, BrowserUse.AUTOMATION);
-        verify(browsers).touch(7L);
+        verify(revival).ensureUsable(KEY, BrowserUse.AUTOMATION);
+        verify(browsers).touch(KEY);
+    }
+
+
+    @Test
+    @DisplayName("승인 카드를 낸 실행을 알면 그 실행이 맡은 일의 브라우저를 켠다")
+    void startsTheBrowserOfTheWorkThatAsked() {
+        row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
+        when(actions.findByPublicId(ACTION).orElseThrow().originExecutionId()).thenReturn(41L);
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.userId()).thenReturn(7L);
+        when(origin.subtaskId()).thenReturn(5L);
+        when(executions.findById(41L)).thenReturn(Optional.of(origin));
+
+        approvalBrowser.require(USER, ACTION);
+
+        verify(revival).ensureUsable(new BrowserKey(7L, "subtask:5"), BrowserUse.AUTOMATION);
     }
 
 
@@ -76,10 +99,10 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("다시 승인하면 풀릴 수 있는 켜기 실패는 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsRetryableFailures(ErrorCode code) {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(code, "failed"));
+        when(revival.ensureUsable(KEY, BrowserUse.AUTOMATION)).thenThrow(new ApiException(code, "failed"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
-        verify(browsers, never()).touch(anyLong());
+        verify(browsers, never()).touch(any());
     }
 
 
@@ -90,7 +113,7 @@ class ConnectorApprovalBrowserTest {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_HELD);
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        verify(revival, never()).ensureUsable(any(), any());
 
         row(7L, "gmail", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
         assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
@@ -101,7 +124,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("ApiException 이 아닌 켜기 실패도 CONNECTOR_BROWSER_UNAVAILABLE 로 바꾼다")
     void mapsUnexpectedFailures() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new IllegalStateException("profile directory"));
+        when(revival.ensureUsable(KEY, BrowserUse.AUTOMATION)).thenThrow(new IllegalStateException("profile directory"));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE);
     }
@@ -111,7 +134,7 @@ class ConnectorApprovalBrowserTest {
     @DisplayName("기능이 꺼졌으면 BROWSER_DISABLED 를 그대로 둔다")
     void keepsDisabled() {
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
-        when(revival.ensureUsable(7L, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
+        when(revival.ensureUsable(KEY, BrowserUse.AUTOMATION)).thenThrow(new ApiException(ErrorCode.BROWSER_DISABLED, "off"));
 
         assertCode(ErrorCode.BROWSER_DISABLED);
     }
@@ -129,7 +152,7 @@ class ConnectorApprovalBrowserTest {
             setup.run();
             assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
         }
-        verify(revival, never()).ensureUsable(anyLong(), any());
+        verify(revival, never()).ensureUsable(any(), any());
     }
 
 
@@ -144,6 +167,8 @@ class ConnectorApprovalBrowserTest {
     private void row(Long userId, String connectorId, ActionStatus status, Instant expiresAt) {
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.userId()).thenReturn(userId);
+        when(action.publicId()).thenReturn(ACTION);
+        when(action.originExecutionId()).thenReturn(null);
         when(action.connectorId()).thenReturn(connectorId);
         when(action.status()).thenReturn(status);
         when(action.expiresAt()).thenReturn(expiresAt);
