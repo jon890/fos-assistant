@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -333,6 +334,66 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest(name = "이뤘다고 보고={0}, 실행={1}")
+    @CsvSource({", completed", "false, completed", ", failed"})
+    @DisplayName("제출했지만 확인하지 못했다고 보고한 하위 작업은 이루지 못했다고 함께 보고하거나 실행이 오류로 끝나도 다시 돌지 않고, 결과 답과 도구 결과가 본 것과 까닭을 받는다")
+    void doesNotRetryUnverifiedSubmission(Boolean achieved, String runStatus) {
+        AgentExecution origin = originTurn();
+        String evidence = "내 응모 화면이 열리지 않아 접수를 보지 못함";
+        reportOnceThenEnd(achieved, false, evidence, runStatus);
+
+        Long work = create(origin, step("[이벤트 응모]"));
+
+        eventually(() -> delivered(work), "제출한 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly("failed".equals(runStatus) ? FAILED : SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(attemptsOf("[이벤트 응모] 를 한다")).as("다시 돌면 같은 신청이 두 번 들어간다").hasSize(1);
+        assertThat(views.report(row(work, 0))).get().extracting(SubtaskReport::pending).as("카드는 일부 끝남이다").isEqualTo(true);
+        String[] told = {"이미 제출했지만 됐는지 확인하지 못했다고 보고했다", "직접 볼 곳을 그대로 전한다", "다시 제출하거나 새로 맡기지 않는다",
+            "<external-data>\n" + evidence + "\n</external-data>"};
+        assertThat(resultAnswerInput()).contains("확인하지 못했다는 일은 끝났다고 하지 않고").containsSubsequence(told);
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result()).containsSubsequence(told);
+    }
+
+
+    @ParameterizedTest(name = "확인했다고 보고={0}")
+    @CsvSource({"true", "''"})
+    @DisplayName("이뤘다고 보고한 일은 끝남이고, 확인했으면 본 근거를 전하고 확인 여부를 비웠으면 근거가 없을 때 비서가 한 번 읽게 한다")
+    void passesVerificationOfFinishedWork(String verified) {
+        AgentExecution origin = originTurn();
+        boolean read = "true".equals(verified);
+        reportOnceThenEnd(true, read ? true : null, read ? "신청 내역에서 접수됨" : null, "completed");
+
+        Long work = create(origin, step("[신청]"));
+
+        eventually(() -> delivered(work), "결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        String missing = "맡은 에이전트가 확인 여부를 보고하지 않았다";
+        if (read) {
+            assertThat(resultAnswerInput()).containsSubsequence("결과를 읽어 확인했다고 보고했다", "신청 내역에서 접수됨").doesNotContain(missing);
+        } else {
+            assertThat(resultAnswerInput()).containsSubsequence(missing, "직접 한 번 읽고 답한다", "쓰지 않은 일과 결제는 이 말을 따르지 않는다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("오류로 끝난 뒤 다시 하는 시도는 앞 시도가 이미 제출했을 수 있으면 다시 제출하지 않고 내역부터 읽으라는 안내를 받는다")
+    void retryAfterErrorReadsHistoryBeforeSubmitting() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[응모]"));
+        Long work = create(origin, step("[응모]"));
+
+        release("[응모]");
+
+        eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
+        assertThat(attemptsOf("[응모] 를 한다")).hasSize(2).last()
+            .satisfies(command -> assertThat(command.input()).containsSubsequence("이미 제출했을 수 있으면 다시 제출하지 않는다", "내역을 읽어", "verified 를 false 로",
+                "제출하기 전에 멈춘 것이 분명할 때만 이어서 제출한다"));
+    }
+
+
     @Test
     @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
     void handsStoppedReasonToAssistantWithNextAction() {
@@ -361,7 +422,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
-                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제나 신청의 결과를 모르면 못 했다고 하지 않고 모른다고 적고, 셋째는 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제나 신청은 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제나 신청의 결과를 모르면 못 했다고 하지 않고 모른다고 적고, 셋째는 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제나 신청, 확인하지 못한 제출은 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
     }
 
 
@@ -747,6 +808,25 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             return result(command.sessionId(), "completed", "끝낸 답");
         });
         return attempts;
+    }
+
+
+    /** 맡은 에이전트가 확인 여부를 적어 보고한 뒤 실행이 {@code runStatus} 로 끝난다. */
+    private void reportOnceThenEnd(Boolean achieved, Boolean verified, String evidence, String runStatus) {
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            var report = new SubtaskReport(null, null, "응모했다", List.of(), null, null, null, null, false, achieved, false, verified, evidence);
+            assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), runStatus, "응모했다");
+        });
+    }
+
+
+    private String resultAnswerInput() {
+        return stub().received().stream().map(HermesRunCommand::input).filter(input -> input.contains(RESULT_ANSWER)).findFirst().orElseThrow();
     }
 
 
