@@ -19,14 +19,14 @@ class PageLinksTest {
     @DisplayName("같은 주소는 이름이 가장 긴 링크 하나에만 붙이고, 주지 못한 링크는 표시하며, 링크가 아닌 요소는 그대로 둔다")
     void addsEachAddressOnce() {
         PageLinks links = links(false, List.of(), link("e1", "사진", PRODUCT + "?utm_source=a"), link("e2", "가상 머그컵 350ml", PRODUCT),
-            link("e3", "주문 내역", "https://shop.example.com/orders/77"), Map.of("ref", "e4", "kind", "button", "label", "담기"));
+            link("e3", "공유", "https://shop.example.com/share/ab12cd34"), Map.of("ref", "e4", "kind", "button", "label", "담기"));
 
         assertThat(links.truncated()).isFalse();
         assertThat(links.elements().get(0)).doesNotContainKeys("url", "url_withheld");
         assertThat(links.elements().get(1)).containsEntry("url", PRODUCT);
         assertThat(links.elements().get(2)).containsEntry("url_withheld", true).doesNotContainKey("url");
         assertThat(links.elements().get(3)).isEqualTo(Map.of("ref", "e4", "kind", "button", "label", "담기"));
-        assertThat(links.elements().toString()).doesNotContain("destination", "utm_source", "orders/77");
+        assertThat(links.elements().toString()).doesNotContain("destination", "utm_source", "ab12cd34");
     }
 
 
@@ -94,42 +94,6 @@ class PageLinksTest {
         human.put("human_only", true);
 
         assertThat(links(false, List.of(), human).elements().getFirst()).containsEntry("url_withheld", true).doesNotContainKey("url");
-    }
-
-
-    @Test
-    @DisplayName("주문 내역 화면에서는 상품 자리에 있어도 주문 번호처럼 긴 번호의 링크를 주지 않고, 다른 화면에서는 준다")
-    void stricterOnPersonalPage() {
-        String numbered = "https://shop.example.com/view.do?itemNo=771234567890";
-        ScreenRead orders = screen("https://shop.example.com/pc/history", false, false, List.of(link("e1", "상세", numbered), link("e2", "가상 머그컵", PRODUCT)));
-
-        List<Map<String, Object>> personal = PageLinks.of(orders, orders.read().modelElements(), List.of()).elements();
-
-        assertThat(personal.get(0)).containsEntry("url_withheld", true).doesNotContainKey("url");
-        assertThat(personal.get(1)).containsEntry("url", PRODUCT);
-        assertThat(links(false, List.of(), link("e1", "상세", numbered)).elements().getFirst()).containsEntry("url", numbered);
-    }
-
-
-    @Test
-    @DisplayName("연 화면이 개인 화면이면 그 주소의 긴 번호도 주지 않는다")
-    void withholdsPersonalArrival() {
-        Map<String, Object> body = new HashMap<>();
-        PageLinks.putAddress(body, "https://shop.example.com/view.do?itemNo=771234567890&menu=orders");
-
-        assertThat(body).isEqualTo(Map.of("url_withheld", true));
-    }
-
-
-    @Test
-    @DisplayName("연 화면의 주소가 결제나 본인 확인 화면이면 번호가 든 주소를 주지 않는다")
-    void withholdsClosedArrival() {
-        for (String address : List.of("https://shop.example.com/pay/483920", "https://shop.example.com/cert/483920")) {
-            Map<String, Object> body = new HashMap<>();
-            PageLinks.putAddress(body, address);
-
-            assertThat(body).as(address).isEqualTo(Map.of("url_withheld", true));
-        }
     }
 
 

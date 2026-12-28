@@ -1099,7 +1099,8 @@ public class BrowserPurchaseGrant {
             case PAGE_WAITING -> resources.text(BrowserToolText.PAGE_WAITING_ACT_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
-        return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));
+        return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withLoading(resources,
+            McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs()), result.loading())));
     }
 
 

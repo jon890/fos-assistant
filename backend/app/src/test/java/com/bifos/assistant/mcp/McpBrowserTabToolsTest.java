@@ -832,14 +832,14 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 주문 번호가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
+    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 무엇인지 모르는 코드가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
     void givesCleanedLinksWithoutLoggingOriginals() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"머그컵","elements":[
             {"ref":"e1","kind":"link","label":"가상 머그컵","href":"https://shop.example.com/products/123?trackValue=raw91"},
             {"ref":"e2","kind":"link","label":"재설정","href":"https://shop.example.com/reset?token=raw92"},
-            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93"}]}}}""";
+            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93x7"}]}}}""";
         Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
         Level before = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

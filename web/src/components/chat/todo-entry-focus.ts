@@ -3,13 +3,13 @@ import { showCard } from "./card-hold";
 
 /**
  * 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드(로그인과 연결 카드 포함)의 넘기기 번호,
- * `account` 는 답을 기다리는 가장 새 계좌 카드, `approval` 은 승인 카드의 판정 줄 번호, `question` 은 맡은 에이전트 질문 카드의 물은 실행 번호, `askIndex` 는 그 답(`message`) 안 선택 카드의 순번이다. 승인과 선택 카드 대상은 아침 브리핑의
+ * `account` 는 답을 기다리는 계좌 카드의 카드 번호, `approval` 은 승인 카드의 판정 줄 번호, `question` 은 맡은 에이전트 질문 카드의 물은 실행 번호, `askIndex` 는 그 답(`message`) 안 선택 카드의 순번이다. 승인과 선택 카드 대상은 아침 브리핑의
  * [이어 하기] 가 쓴다(resume-yesterday 설계 「화면(PR2)」)
  */
 export type FlowTarget =
   | { elsewhere: string }
   | { handoff: string }
-  | { account: "newest" }
+  | { account: string }
   | { approval: string }
   | { question: string }
   | { message: number; askIndex: number };
@@ -19,7 +19,7 @@ function flowSelector(target?: FlowTarget): string {
     return ':is([data-approvals-in-flow], [data-flow-todo], [data-testid="login-card"], [data-testid="connection-card"])';
   if ("handoff" in target)
     return `:is([data-handoff-open="${target.handoff}"], [data-handoff-card="${target.handoff}"])`;
-  if ("account" in target) return "[data-account-open]";
+  if ("account" in target) return `[data-account-open="${target.account}"]`;
   if ("approval" in target) return `[data-approval-open="${target.approval}"]`;
   if ("question" in target)
     return `[data-testid="delegated-ask"][data-ask-id="${target.question}"]`;

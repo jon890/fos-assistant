@@ -30,6 +30,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.ScreenFailure;
@@ -450,6 +451,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!notices.isEmpty()) {
             body.put("page_text_notice", String.join(" ", notices));
         }
+        if (!screen.unreadFrames().isEmpty()) {
+            body.put("unread_frames", screen.unreadFrames());
+            body.put("unread_frames_notice", unreadNotice(screen.unreadFrames()));
+        }
         purchase.remember(caller, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
@@ -481,6 +486,22 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 읽지 못한 끼워진 화면의 까닭마다 다음 할 일을 알린다. 빠진 내용을 화면에 없는 것으로 답하지 않게 한다. */
+    private String unreadNotice(List<UnreadFrames> unread) {
+        List<String> notices = new ArrayList<>(List.of(resources.text(BrowserToolText.UNREAD_FRAMES)));
+        for (UnreadFrames each : unread) {
+            notices.add(each.reason().code() + ": " + resources.text(switch (each.reason()) {
+                case PROTECTED -> BrowserToolText.UNREAD_FRAMES_PROTECTED;
+                case OTHER_SITE -> BrowserToolText.UNREAD_FRAMES_OTHER_SITE;
+                case LOADING -> BrowserToolText.UNREAD_FRAMES_LOADING;
+                case LIMIT -> BrowserToolText.UNREAD_FRAMES_LIMIT;
+                case UNSUPPORTED -> BrowserToolText.UNREAD_FRAMES_UNSUPPORTED;
+            }));
+        }
+        return String.join(" ", notices);
     }
 
 
