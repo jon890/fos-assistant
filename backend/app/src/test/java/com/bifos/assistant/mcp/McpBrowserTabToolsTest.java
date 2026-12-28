@@ -2550,36 +2550,21 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 화면을 넘기는 대신 살지 묻고 끝내게 하고, 사겠다는 다음 질문에서 화면을 읽지 않고 맡기면 구매로 등록된다")
-    void registersPurchaseAfterAskingOnLockedCart(String rule) throws Exception {
+    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 화면을 넘기는 대신 구매로 맡기게 하고, 화면을 읽은 그 질문에서 맡겨도 구매로 등록된다")
+    void registersPurchaseInQuestionThatReadLockedCart(String rule) throws Exception {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        askNext("장바구니에 담아 둔 머그컵 사 줘");
         openLockedCart(rule);
 
-        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "읽은 사이트와 상품, 옵션, 수량, 금액을 알리고", "이대로 살까요?",
-            "화면을 먼저 읽지 말고", "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
-        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("이대로 살까요?");
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면",
+            "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "구매를 다시 부탁해 달라고 한다",
+            "내용만 물었으면 맡기지 않고", "그 밖의 결제 화면이고");
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("agent_delegate_steps 의 purchase_scope");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
 
-        // 안내를 어기고 화면을 읽은 질문에서 바로 맡기면 구매로 등록되지 않는다
-        assertThat(delegatedScope()).isNull();
-
-        askNext("응, 이대로 사 줘");
         assertThat(delegatedScope()).isEqualTo("BUY");
         assertThat(executions.findById(run.id()).orElseThrow().purchaseRegistered()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("사겠다는 다음 질문에서도 화면을 먼저 읽으면 구매로 등록되지 않는다")
-    void readingAgainKeepsPurchaseUnregistered() throws Exception {
-        productScreen(run -> PRESSABLE);
-        openLockedCart("payment_submit:due");
-        readBeforeAction();
-
-        askNext("응, 이대로 사 줘");
-        readBeforeAction();
-        assertThat(delegatedScope()).isNull();
     }
 
 
@@ -2607,14 +2592,14 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 이번 질문에서는 맡길 수 없으니 살지 묻고 다음 답에서 맡기라고 결과에 적게 한다")
+    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 읽은 내용과 구매를 맡겨야 한다는 것을 결과에 적게 한다")
     void reportsLockedCartFromSubtask(String rule) throws Exception {
         startPurchasePlan();
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", run.id());
         openLockedCart(rule);
 
         assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "여기서 멈추고", "사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다",
-            "이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다");
+            "구매를 맡겨야 선택과 승인을 카드로 받을 수 있다");
         assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("agent_delegate_steps"));
     }
 
