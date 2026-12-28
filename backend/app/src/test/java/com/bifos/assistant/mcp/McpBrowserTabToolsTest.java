@@ -2550,15 +2550,58 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 누르지 않고 화면을 넘기는 대신 구매를 맡겨 카드로 이어 가라고 알린다")
-    void delegatesPurchaseFromLockedCart(String rule) throws Exception {
+    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 화면을 넘기는 대신 살지 묻고 끝내게 하고, 사겠다는 다음 질문에서 화면을 읽지 않고 맡기면 구매로 등록된다")
+    void registersPurchaseAfterAskingOnLockedCart(String rule) throws Exception {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
         openLockedCart(rule);
 
-        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "agent_delegate_steps 로 구매를 맡겨", "그 밖의 결제 화면이고");
-        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("agent_delegate_steps");
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "이대로 살까요?",
+            "화면을 먼저 읽지 말고", "agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("이대로 살까요?");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
+
+        // 안내를 어기고 화면을 읽은 질문에서 바로 맡기면 구매로 등록되지 않는다
+        assertThat(delegatedScope()).isNull();
+
+        askNext("응, 이대로 사 줘");
+        assertThat(delegatedScope()).isEqualTo("BUY");
+        assertThat(executions.findById(run.id()).orElseThrow().purchaseRegistered()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사겠다는 다음 질문에서도 화면을 먼저 읽으면 구매로 등록되지 않는다")
+    void readingAgainKeepsPurchaseUnregistered() throws Exception {
+        productScreen(run -> PRESSABLE);
+        openLockedCart("payment_submit:due");
+        readBeforeAction();
+
+        askNext("응, 이대로 사 줘");
+        readBeforeAction();
+        assertThat(delegatedScope()).isNull();
+    }
+
+
+    /** 앞 답을 끝내고 같은 대화에서 사용자가 다음 글을 보내 새 실행이 돈다. */
+    private void askNext(String text) {
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), run.id());
+        browserTurns.refresh(dad.id());
+        var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()));
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+    }
+
+
+    /** 지금 실행이 실제 도구로 구매를 맡기고, 그 일에 서버가 적은 구매 범위를 준다. */
+    private String delegatedScope() throws Exception {
+        var arguments = json.createObjectNode().put("title", "머그컵 사기");
+        arguments.putArray("steps").addObject().put("key", "buy").put("name", "머그컵 사기").put("agent_code", "browser-tabs-agent")
+            .put("task", "장바구니의 머그컵 2개, 합계 25,800원을 산다").put("purchase_scope", "BUY");
+        var created = call("agent_delegate_steps", arguments);
+        assertThat(isError(created)).as(text(created)).isFalse();
+        return jdbc.queryForObject("SELECT purchase_scope FROM delegated_subtask WHERE origin_execution_id = ?", String.class, run.id());
     }
 
 

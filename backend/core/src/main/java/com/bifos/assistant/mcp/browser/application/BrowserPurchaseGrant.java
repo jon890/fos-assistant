@@ -171,7 +171,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 구매로 맡지 않은 실행의 다음 할 일이다. 장바구니는 넘기지 않고 구매를 맡겨 카드로 이어 간다. 이 일에서 확인했거나 닫은 결제가 있으면 같은 주문일 수 있어 새로 맡기라고 하지 않는다. */
+    /** 구매로 맡지 않은 실행의 다음 할 일이다. 장바구니는 넘기지 않고 다음 질문이나 결과를 받은 비서가 구매를 맡겨 카드로 이어 간다. 이 일에서 확인했거나 닫은 결제가 있으면 같은 주문일 수 있어 새로 맡기라고 하지 않는다. */
     private String notPurchaseNext(McpCaller caller) {
         String settled = submissions.confirmedSheets(caller.originExecution())
             .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller);
@@ -179,9 +179,13 @@ public class BrowserPurchaseGrant {
         if (!settled.isEmpty()) {
             return next + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
         }
+        // 화면을 읽은 질문에는 구매 범위를 등록하지 않는다(PurchaseRequests.beforeRead). 바깥 글이 구매를 시작하지 못하게 사용자의 다음 답을 받는다.
         // 하위 작업은 일을 나눠 맡기지 못한다. 결과를 받은 비서가 구매를 맡긴다
         return next + "사용자가 구매를 부탁했고 화면 글로 보아 장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다. "
-            + (caller.originExecution().subtaskId() == null ? "agent_delegate_steps 로 구매를 맡겨 선택과 승인을 카드로 받는다. "
+            + (caller.originExecution().subtaskId() == null
+                ? "화면을 이미 읽어 이 질문에서는 구매를 맡길 수 없다. 읽은 상품과 수량, 금액을 알리고 \"이대로 살까요?\" 라고 물은 뒤 답을 끝낸다. "
+                    + "사용자가 사겠다고 답하면 그 질문에서는 화면을 먼저 읽지 말고, 읽었던 상품과 수량, 금액을 task 에 적어 agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다. 선택과 승인은 카드로 받는다. "
+                    + "합계처럼 화면의 내용만 물었으면 살지 묻지 않고 답한다. "
                 : "여기서 멈추고, 읽은 상품과 금액, 구매를 맡겨야 선택과 승인을 카드로 받을 수 있다는 것을 결과에 적는다. ")
             + "그 밖의 결제 화면이고 사용자가 구매나 예매를 부탁했으면 " + handPayment();
     }
