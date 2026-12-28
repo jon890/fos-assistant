@@ -53,14 +53,16 @@ final class ConnectorCatalogDecoder {
         JsonNode tools = item.get("tools");
         // 판이나 도구 선언의 모양이 틀리면 둘을 함께 버린다. 도구만 비우면 도구를 선언하지 않는 판으로 읽혀 통과한다.
         boolean readable = readableSchema(schema) && ConnectorCatalogTools.readable(tools);
-        // 표준 플러그인만 확인 도구가 없다. 다른 schema 에서 빠지면 지금처럼 카탈로그 읽기를 실패로 다룬다.
         boolean standard = readable && schema(schema) == SCHEMA_STANDARD;
+        // 확인 도구는 표준 플러그인에 없고, 원격 플러그인은 선언하지 않을 수 있다. 로컬에서 빠지거나 모양이 틀리면 카탈로그 읽기를 실패로 다룬다.
+        JsonNode verify = item.get("verify");
+        boolean noVerify = standard || (verify == null || verify.isNull()) && transport(item) == ConnectorTransport.REMOTE;
         return new ConnectorManifest(
             requiredText(item, "id"),
             requiredText(item, "title"),
             text(item, "description"),
             fields,
-            standard ? null : requiredText(item.get("verify"), "tool"),
+            noVerify ? null : requiredText(verify, "tool"),
             requiredText(item, "mcp_server"),
             readable ? schema(schema) : SCHEMA_UNREADABLE,
             readable ? ConnectorCatalogTools.read(tools) : List.of(),
@@ -186,7 +188,7 @@ final class ConnectorCatalogDecoder {
         String provider = text(declared, "provider");
         AppScope scope = switch (provider) {
             case "github" -> AppScope.PLUGIN;
-            case "google" -> AppScope.SHARED;
+            case "google", "google-agent" -> AppScope.SHARED;
             case null, default -> throw new IllegalStateException("지원하지 않는 제공자다");
         };
         String expectedScope = scope == AppScope.PLUGIN ? "plugin" : "shared";

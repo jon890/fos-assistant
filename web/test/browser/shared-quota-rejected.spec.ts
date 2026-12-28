@@ -4,7 +4,7 @@ import { startNextCondition } from "./next-condition.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 /**
- * 하루 한도를 다 써 거절된 보내기다(하루 한도 스펙 REQ4). 서버는 아직 이 오류를 내지 않아 보내기 응답만 대역한다.
+ * 하루 한도를 다 써 거절된 보내기다(하루 한도 스펙 REQ4). 서버의 판정은 백엔드 테스트가 보고, 여기서는 보내기 응답만 대역한다.
  */
 
 const PNG = Buffer.from(
@@ -15,7 +15,8 @@ const EXHAUSTED = {
   code: "SHARED_QUOTA_EXHAUSTED",
   message: "server raw message",
 };
-const NOTICE = "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요.";
+const NOTICE =
+  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요. 질문 카드가 있으면 카드의 단추로 답해 이어 갈 수 있어요.";
 
 const input = (page: Page) => page.getByRole("textbox", { name: "메시지" });
 const send = (page: Page) =>

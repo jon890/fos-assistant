@@ -102,6 +102,29 @@ class RelayToolsTest {
 
 
     @Test
+    @DisplayName("표식은 쓸 때마다 달라지고 내용의 비교에는 들지 않으며, 상한을 채운 목록에 더해도 TEXT 칸에 들어간다")
+    void markChangesTheTextButNotTheContent() {
+        ConnectorManifest manifest = manifest(null, List.of(SEARCH));
+        ObjectNode result = add(result(), "search", true);
+        String small = RelayTools.stored(manifest, JSON.createObjectNode(), result).orElseThrow();
+        int room = RelayTools.STORED_MAX_BYTES - small.getBytes(StandardCharsets.UTF_8).length - ",\"description\":\"\"".length();
+        ((ObjectNode)result.path("tools").get(0)).put("description", "x".repeat(room));
+        String full = RelayTools.stored(manifest, JSON.createObjectNode(), result).orElseThrow();
+        assertThat(full.getBytes(StandardCharsets.UTF_8)).hasSize(RelayTools.STORED_MAX_BYTES);
+
+        String once = RelayTools.marked(full);
+        String twice = RelayTools.marked(once);
+
+        assertThat(once).isNotEqualTo(full).isNotEqualTo(twice);
+        assertThat(twice.getBytes(StandardCharsets.UTF_8)).hasSize(65_535);
+        assertThat(RelayTools.sameContent(once, twice)).isTrue();
+        assertThat(RelayTools.sameContent(once, small)).isFalse();
+        assertThat(RelayTools.sameContent(null, once)).isFalse();
+        assertThat(RelayTools.callable(manifest, JSON.readTree(twice).path("tools"), "search")).isTrue();
+    }
+
+
+    @Test
     @DisplayName("선언하지 않은 도구를 호출마다 묻는 플러그인의 목록은 거르지 않는다")
     void askPluginsAreNotFiltered() {
         ConnectorManifest manifest = manifest(ConnectorManifest.DEFAULT_TOOL_POLICY_ASK, List.of(SEARCH));

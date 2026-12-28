@@ -348,9 +348,7 @@ public class AgentRunner {
         if (input.accepted() == null && input.followed() == null) {
             return Optional.empty();
         }
-        // 부모가 있는 일은 계획의 단계다. 스킬은 맡을 에이전트가 쓸 수 있는 계정만 받았다
-        AcceptedAccount accepted = input.accepted() == null || parentExecutionId == null
-            ? input.accepted() : followedTiers.accountOfStep(user, agent, input.accepted());
+        AcceptedAccount accepted = input.accepted();
         if (input.picked() != null) {
             if (accepted != null) {
                 return Optional.of(followedTiers.resolveAccepted(user, conversation, agent, accepted, input.picked().tier(), true));

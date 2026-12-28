@@ -13,6 +13,7 @@ import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +34,21 @@ class ConnectorToolPoliciesTest {
         assertThat(ConnectorToolPolicies.valid(
             manifest(2, VERIFY, OPTIONS, new ConnectorTool("write_note", "WRITE", "none", null, null))))
                 .isTrue();
+    }
+
+
+    @Test
+    @DisplayName("원격 플러그인은 확인 도구를 선언하지 않아도 받고 로컬 플러그인은 받지 않는다")
+    void onlyRemotePluginsMayOmitTheVerifyTool() {
+        assertThat(ConnectorToolPolicies.valid(withoutVerify(ConnectorTransport.REMOTE))).isTrue();
+        assertThat(ConnectorToolPolicies.valid(withoutVerify(ConnectorTransport.LOCAL))).isFalse();
+        assertThat(ConnectorToolPolicies.valid(withoutVerify(null))).isFalse();
+    }
+
+
+    private static ConnectorManifest withoutVerify(ConnectorTransport transport) {
+        return new ConnectorManifest("demo", "검사용", "", List.of(), null, "demo", 2, List.of(OPTIONS), List.of(), null, false, false,
+            null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, transport);
     }
 
 
