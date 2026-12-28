@@ -104,10 +104,10 @@ public class OrderDoubts {
     }
 
 
-    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄인지 가린다. 표식이 같은 줄이 여럿이면 질문에 적은 줄 수만큼만 그렇다고 한다. 센 수를 기억하므로 보고 하나에 한 번만 쓴다. */
+    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄인지 가린다. 표식이 같은 줄이 여럿이면 질문에 적은 줄 수만큼만 그렇다고 한다. 이번 주문이라고 했다가 바꾼 답은 세지 않아, 그 줄이 다시 보이면 다시 묻는다. 센 수를 기억하므로 보고 하나에 한 번만 쓴다. */
     public Predicate<PaymentOrderReport.Line> otherOrders(Long subtaskId) {
         Map<String, Integer> left = new HashMap<>();
-        otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).forEach(key -> left.merge(key, 1, Integer::sum));
+        unchangedOthers(subtaskId).flatMap(check -> check.asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).forEach(key -> left.merge(key, 1, Integer::sum));
         return line -> key(line).filter(key -> left.merge(key, -1, Integer::sum) >= 0).isPresent();
     }
 
@@ -129,8 +129,14 @@ public class OrderDoubts {
 
     /** 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받아, 그 앞에 돌려받은 화면을 다시 확인하지 않아도 되는 확인을 시작한 때다. 이번 주문이라고 했다가 바꾼 답은 세지 않는다. */
     public List<Instant> answeredChecks(Long subtaskId) {
+        return unchangedOthers(subtaskId).filter(check -> !check.partial()).map(OrderCheck::startedAt).toList();
+    }
+
+
+    /** 처음부터 다른 주문이라고 고른 확인들이다. 새 승인 뒤의 확인에는 이 답만 쓴다. */
+    private Stream<OrderCheck> unchangedOthers(Long subtaskId) {
         var disputes = offers.disputes(subtaskId);
-        return otherChoices(subtaskId).map(LastChoice::orderCheck).filter(check -> !check.partial() && !disputes.containsKey(check.lookupId())).map(OrderCheck::startedAt).toList();
+        return otherChoices(subtaskId).map(LastChoice::orderCheck).filter(check -> !disputes.containsKey(check.lookupId()));
     }
 
 

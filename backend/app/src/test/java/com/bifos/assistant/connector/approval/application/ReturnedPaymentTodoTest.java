@@ -347,6 +347,42 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("이번 주문이 있다고 했다가 다른 주문이라고 바꾼 구매는, 새 카드를 승인한 뒤 처음 물은 주문이 다시 보이면 결제하지 않고 새 번호로 다시 묻고, 그때 다른 주문이라고 고르면 새 카드를 연다")
+    void changedAnswerIsNotUsedAfterNewApproval() throws Exception {
+        deferred(true);
+        var line = seen(doubted(OrderDoubt.Answer.SAME));
+        AgentExecution caller = returnedAndResumed();
+        UUID first = submissions.doubtfulOrders(caller).orElseThrow().checkId();
+        reportsAbsent(caller);
+        answersDoubt(caller, OrderDoubt.Answer.OTHER);
+        endRun("SUCCEEDED", null);
+        AgentExecution approved = returnedAndResumed();
+        reportsAbsent(approved);
+        choose(approved);
+        assertThat(click(approved, order(card()), false)).as("내역을 다시 확인하기 전").isFalse();
+        unsureJudged();
+
+        assertThat(checkedOrders(approved, List.of(line))).contains("ask_user 로 한 번 묻는다").doesNotContain("이 주문이 없다");
+
+        assertThat(click(approved, order(card()), false)).isFalse();
+        assertThat(submissions.doubtfulOrders(approved).orElseThrow().checkId()).as("새 번호로 묻는다").isNotEqualTo(first);
+        assertThat(candidates.receive(approved, JSON.readTree(LISTING))).contains("새 카드를 만들지 않았다");
+        answersDoubt(approved, OrderDoubt.Answer.OTHER);
+        assertThat(candidates.receive(executions.findById(currentRun()).orElseThrow(), JSON.readTree(LISTING))).contains("사람이 고를 카드");
+    }
+
+
+    private static PaymentHandoffs.Line seen(Instant at) {
+        return new PaymentHandoffs.Line("컵", 18900L, 1, at, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+    }
+
+
+    private void unsureJudged() {
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+    }
+
+
     /** 시간이 지나 할 일로 돌아온 결제를 사용자가 다시 이어 간다. 비서가 내역을 읽을 차례다. */
     private AgentExecution returnedAndResumed() throws Exception {
         clock.advance(Duration.ofMinutes(11));
@@ -381,9 +417,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
             .findFirst().orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
         clock.advance(Duration.ofMinutes(1));
         Instant started = clock.instant();
-        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        var line = new PaymentHandoffs.Line("컵", 18900L, 1, started, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
-        assertThat(checkedOrders(caller, List.of(line))).contains("ask_user 로 한 번 묻는다");
+        unsureJudged();
+        assertThat(checkedOrders(caller, List.of(seen(started)))).contains("ask_user 로 한 번 묻는다");
         answersDoubt(caller, answer);
         endRun("SUCCEEDED", null);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
