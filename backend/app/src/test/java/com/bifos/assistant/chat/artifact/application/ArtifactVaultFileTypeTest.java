@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.application.service.VaultDocumentCopies;
 import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
@@ -82,6 +83,9 @@ class ArtifactVaultFileTypeTest {
 
     @Autowired
     ArtifactMakers makers;
+
+    @Autowired
+    VaultDocumentCopies documentCopies;
 
     @Autowired
     ArtifactVaultMeta metas;
@@ -316,7 +320,7 @@ class ArtifactVaultFileTypeTest {
 
 
     private ArtifactVaultService service(ArtifactVaultProperties limits) {
-        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, documentCopies, limits, transactions, Clock.systemUTC());
     }
 
 

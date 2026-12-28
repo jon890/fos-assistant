@@ -73,8 +73,7 @@ public class BrowserTurnRequests {
 
     /** 다른 일이 브라우저 차례를 쥐었는가. 차례를 청하거나 적지 않는다. 아무도 쥐지 않았으면 거짓이다. */
     public boolean otherHolds(AgentExecution caller) {
-        String key = BrowserTurnKeys.of(caller);
-        return turns.holder(caller.userId()).filter(held -> !held.equals(key)).isPresent();
+        return turns.heldByOther(caller.userId(), BrowserTurnKeys.of(caller));
     }
 
 

@@ -11,9 +11,10 @@ import {
 } from "./user-bubble";
 import { UserMessageText } from "./user-message-text";
 import { AttachmentGallery } from "./message-media";
+import { PART_SEPARATOR } from "@/lib/sent-bubbles";
 import type { VersionSlot } from "@/lib/message-versions";
 import { VersionSwitcher } from "./version-switcher";
-import { parseSkillCommand } from "./skill-command";
+import { findAppliedSkill } from "./skill-command";
 import { MentionLine } from "./delegation-lines";
 import { SteerStatus, type HeldSteerControl } from "./steer-status";
 import type { Turn } from "./message-types";
@@ -33,7 +34,6 @@ export function UserMessageRow({
   unsaved,
   canReply,
   pick,
-  skillCommandChip,
   userVersion,
   onVersionChange,
   replyQuote,
@@ -48,7 +48,6 @@ export function UserMessageRow({
   unsaved: boolean;
   canReply: boolean;
   pick(choice?: { attachmentId?: number }): void;
-  skillCommandChip: boolean;
   userVersion?: VersionSlot;
   onVersionChange?(slotId: number, index: number): void;
   replyQuote?: ReplyQuote;
@@ -63,14 +62,24 @@ export function UserMessageRow({
   // 카드 단추가 만든 조각은 그리지 않는다. 인용 상자가 조각 번호를 쓰므로 목록에서 빼지 않고 그릴 때 건너뛴다
   const lastShown = bubbles.findLastIndex((bubble) => !bubble.card);
   const replyRow = canReply && !streaming ? () => pick() : undefined;
-  // 맡김 질문은 글 그대로 맡겼으므로 스킬 칩으로 그리지 않는다. 칩은 본문 머리를 읽으므로 첫 말풍선에 둔다.
+  // 차례에 기록된 스킬 이름으로 칩을 붙일 낱말의 자리를 찾는다.
   const command =
-    skillCommandChip && !turn.delegatedTo
-      ? parseSkillCommand(bubbles[0].text)
+    turn.appliedSkillName && !turn.delegatedTo
+      ? findAppliedSkill(turn.content, [turn.appliedSkillName])
       : null;
   const quoteAt = { conversationId, onJump };
   const rendered = bubbles.map((bubble, index) => {
     if (bubble.card) return null;
+    const start = command
+      ? bubbles
+          .slice(0, index)
+          .reduce(
+            (offset, part) => offset + part.text.length + PART_SEPARATOR.length,
+            0,
+          )
+      : 0;
+    const end = start + bubble.text.length;
+    const appliesHere = command && command.start >= start && command.end <= end;
     const last = index === lastShown;
     const box = (
       <UserBubbleBox
@@ -79,7 +88,7 @@ export function UserMessageRow({
         copyText={bubble.text}
         onReply={replyRow}
       >
-        {index === 0 && command ? (
+        {appliesHere ? (
           // 칩 뒤 첫 문단은 칩과 같은 줄에서 이어진다.
           <div className="text-sm leading-6 [&>div]:contents [&>div>p:first-child]:inline">
             <span
@@ -88,7 +97,12 @@ export function UserMessageRow({
             >
               /{command.name}
             </span>
-            <UserBubbleText>{command.rest}</UserBubbleText>
+            <UserBubbleText>
+              {(
+                turn.content.slice(start, command.start) +
+                turn.content.slice(command.end, end)
+              ).trim()}
+            </UserBubbleText>
           </div>
         ) : (
           <UserMessageText text={bubble.text} />
