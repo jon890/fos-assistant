@@ -228,7 +228,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
     String status;
-    Map<String, Object> told;
+    /** 마지막 제출이 비서에게 알려 준 카드다. 알리지 않은 칸은 null 이다. */
+    ToldCard told;
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     String refusal;
     private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
@@ -482,7 +483,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1"), (before, now) -> Optional.ofNullable(stillToPress));
         status = String.valueOf(outcome.body().get("status"));
-        told = outcome.body();
+        told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
         refusal = String.valueOf(outcome.body().get("message"));
         return !outcome.refused();
     }
@@ -764,7 +765,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         opensSheet(tab);
         assertThat(click(itemsOnly(18900), false)).isTrue();
         assertThat(status).isEqualTo("purchase_continues");
-        assertThat(told).containsEntry("offerId", id.toString()).containsEntry("revision", onlyCard().lastChoice().revision());
+        assertThat(told).isEqualTo(new ToldCard(id.toString(), onlyCard().lastChoice().revision()));
         assertThat(onlyCard().lastChoice().revision()).isGreaterThan(before);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
 
@@ -4665,6 +4666,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = ?, status = 'RUNNING' where id = ?",
             caller.questionMessageId(), scope, subtaskId);
         return caller;
+    }
+
+
+    private record ToldCard(Object offerId, Object revision) {
     }
 
 

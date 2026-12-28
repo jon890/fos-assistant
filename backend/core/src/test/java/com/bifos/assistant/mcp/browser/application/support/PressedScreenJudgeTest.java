@@ -28,13 +28,19 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** 누른 뒤의 화면에서 결제되지 않은 것을 확인했을 때만 이어 누를 요소를 주는지 본다. */
 class PressedScreenJudgeTest {
-    private static final Map<String, Object> BUY = Map.of("ref", "e1", "kind", "button", "label", "구매하기");
-    private static final Map<String, Object> PAY = Map.of("ref", "e2", "kind", "button", "label", "결제하기");
+    private static final Button BUY = new Button("e1", "구매하기");
+    private static final Button PAY = new Button("e2", "결제하기");
     private static final String NOT_PAID = "{\"reason\": \"주문서다\", \"verdict\": \"not_paid\", \"next\": \"e2\"}";
     private final List<String> asked = new ArrayList<>();
 
 
-    private static ScreenRead screen(String document, String text, List<Map<String, Object>> elements) {
+    /** 화면에 보이는 단추다. */
+    private record Button(String ref, String label) {
+    }
+
+
+    private static ScreenRead screen(String document, String text, List<Button> buttons) {
+        var elements = buttons.stream().map(row -> Map.<String, Object>of("ref", row.ref(), "kind", "button", "label", row.label())).toList();
         return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "화면", text, false, elements, false, document), null, "https://shop.example.test/" + document, "1");
     }
 
