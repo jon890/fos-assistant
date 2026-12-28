@@ -23,6 +23,8 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryUserPurge;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
@@ -81,6 +83,12 @@ class MemoryCaptureForgetApiTest {
 
     @Autowired
     MemoryCaptureService captureService;
+
+    @Autowired
+    MemoryUserPurge memoryPurge;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     MemoryService memories;
@@ -398,6 +406,27 @@ class MemoryCaptureForgetApiTest {
 
         assertThat(storedNote()).isNull();
         mvc.perform(get(listPath())).andExpect(jsonPath("$[2].changeNote").value("산책 시간을 밤으로 바꿨어요"));
+    }
+
+
+    @Test
+    @DisplayName("사용자를 정리하면 그 사람의 기록에서만 바뀐 점 한 줄을 비우고 기록과 다른 사람의 설명은 남긴다")
+    void purgesChangeNotesOfUserOnly() {
+        CurrentUser mom = current(users.save(AppUser.of(UUID.randomUUID() + "@example.com", "엄마", GROUP, UserRole.MEMBER)));
+        Long mine = noted(dad);
+        Long others = noted(mom);
+
+        transactions.executeWithoutResult(status -> memoryPurge.purgeUser(dad.id()));
+
+        assertThat(captures.findById(mine)).get().extracting(MemoryCapture::storedChangeNote).isNull();
+        assertThat(captures.findById(others)).get().extracting(MemoryCapture::storedChangeNote).isEqualTo("설명");
+    }
+
+
+    private Long noted(CurrentUser owner) {
+        Memory memory = memories.create(owner, MemoryScope.USER, "산책 습관", "아침에 걷는다", false);
+        return captures.save(MemoryCapture.of(memory.id(), owner.id(), conversation.id(), run.id(), MemoryCaptureKind.UPDATED, 1, null, false)
+            .noting("설명")).id();
     }
 
 
