@@ -472,8 +472,11 @@ function UnavailableCandidates({
   open: boolean;
   quantity: number;
 }) {
-  const excluded = (choice.comparisons ?? []).filter(
-    (row) => row.excludedReason && row.candidateId === undefined,
+  const comparisons = (choice.comparisons ?? []).filter(
+    (row) => row.excludedReason || row.candidateId === undefined,
+  );
+  const excluded = comparisons.filter(
+    (row) => !rows.some(({ candidate }) => candidate.id === row.candidateId),
   );
   const count = rows.length + excluded.length;
   if (!count) return null;
@@ -494,26 +497,52 @@ function UnavailableCandidates({
             >{`${candidate.title} · ${candidate.store}`}</OfferLink>
             {amount !== undefined && <p>{won(amount)}</p>}
             <p>{reason}</p>
+            {comparisons
+              .filter(
+                (row) =>
+                  row.candidateId === candidate.id &&
+                  row.excludedReason !== reason,
+              )
+              .map((row, index) => (
+                <p key={index}>
+                  {[row.configuration, row.excludedReason]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              ))}
             {unknownShipping(candidate) && <p>배송비는 아직 몰라요.</p>}
           </li>
         ))}
-        {excluded.map((row, index) => (
-          <li
-            key={index}
-            className="wrap-anywhere"
-            data-testid="purchase-choice-unavailable"
-          >
-            <p>
-              {row.title}
-              {row.store ? ` · ${row.store}` : ""}
-            </p>
-            {choice.requestedQuantity === quantity &&
-              row.expectedTotalKrw !== undefined && (
-                <p>{won(row.expectedTotalKrw)}</p>
+        {excluded.map((row, index) => {
+          const candidate = choice.candidates.find(
+            (item) => item.id === row.candidateId,
+          );
+          const name = [
+            row.title,
+            row.store ?? candidate?.store,
+            row.configuration,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <li
+              key={index}
+              className="wrap-anywhere"
+              data-testid="purchase-choice-unavailable"
+            >
+              {candidate ? (
+                <OfferLink url={candidate.url}>{name}</OfferLink>
+              ) : (
+                <p>{name}</p>
               )}
-            <p>{row.excludedReason}</p>
-          </li>
-        ))}
+              {choice.requestedQuantity === quantity &&
+                row.expectedTotalKrw !== undefined && (
+                  <p>{won(row.expectedTotalKrw)}</p>
+                )}
+              {row.excludedReason && <p>{row.excludedReason}</p>}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );

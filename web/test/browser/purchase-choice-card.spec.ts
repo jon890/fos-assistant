@@ -340,16 +340,32 @@ test("후보를 고르는 단계의 카드는 살 수 있는 후보만 고르게
       },
     },
     {
-      name: "후보와 연결하지 않은 비교는 별도 칸을 만들지 않는다",
+      name: "연결하지 않은 비교와 연결된 제외 까닭은 고를 수 없는 후보에 함께 보인다",
       offers: [
         offer(
           choice({
-            comparisons: [{ title: "합성 비교 상품", expectedTotalKrw: 20900 }],
+            comparisons: [
+              { title: "합성 비교 상품", expectedTotalKrw: 20900 },
+              {
+                title: pricey.title,
+                candidateId: pricey.id,
+                excludedReason: "예산에 맞는 구성이 없어요",
+              },
+            ],
           }),
         ),
       ],
       check: async (card) => {
-        await expect(card.getByText("합성 비교 상품")).toHaveCount(0);
+        await expect(card.getByText("합성 비교 상품")).toBeHidden();
+        await card.getByText("고를 수 없는 후보 3개 보기").click();
+        const unavailable = card.getByTestId("purchase-choice-unavailable");
+        await expect(unavailable.getByText("합성 비교 상품")).toBeVisible();
+        await expect(
+          unavailable.getByText("예산에 맞는 구성이 없어요"),
+        ).toBeVisible();
+        await expect(
+          unavailable.getByRole("button", { name: "고르기" }),
+        ).toHaveCount(0);
         await expect(card.getByTestId("purchase-choice-pick")).toHaveCount(2);
         await expect(card.getByTestId("purchase-choice-reward")).toHaveCount(0);
       },
