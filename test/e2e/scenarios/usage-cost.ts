@@ -77,7 +77,7 @@ export const usageCostScenario: Scenario = {
   async run(context) {
     step("실행마다 바인딩의 provider 와 모델이 남는다");
     const executions = expectStatus(
-      await call(context, "/usage/executions?limit=10", {
+      await call(context, "/usage/executions?limit=50", {
         token: context.tokens.dad,
       }),
       200,
@@ -177,7 +177,7 @@ export const usageCostScenario: Scenario = {
       await waitForHeldRun(context);
 
       const running = expectStatus(
-        await call(context, "/usage/executions?limit=10", {
+        await call(context, "/usage/executions?limit=50", {
           token: context.tokens.dad,
         }),
         200,
