@@ -87,25 +87,23 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
                 return startInChat(caller, ref);
             }
             FollowUpRight right = rights.rightOf(caller, arguments.userSaid());
-            String target = ref;
             if (right.only() != null) {
-                // 시작한 할 일 밖은 후보로도 내지 않는다. 고른 하나는 번호로 넘겨 다시 찾을 때 다른 줄이 되지 않게 한다
-                List<FollowUpSnapshot> own = requests.locate(caller.user(), withoutWorkTreeKey(ref)).matches().stream()
-                    .filter(row -> right.only().contains(row.publicId().toString())).toList();
+                // 시작한 할 일 밖은 목록으로도 내지 않는다
+                FollowUpMatch found = requests.locate(caller.user(), withoutWorkTreeKey(ref));
+                List<FollowUpSnapshot> own = found.matches().stream().filter(row -> right.only().contains(row.publicId().toString())).toList();
                 if (own.isEmpty() && requests.closedAmong(caller.user(), right.only(), withoutWorkTreeKey(ref))) {
                     return replies.failed(FollowUpReplyStatus.ALREADY_CLOSED, ALREADY_CLOSED, List.of());
                 }
                 if (own.isEmpty()) {
                     return replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_DIRECTED, List.of());
                 }
-                if (own.size() > 1) {
-                    return ambiguous(own);
+                if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
+                    return idRequired(own);
                 }
-                target = own.getFirst().publicId().toString();
             }
             return switch (right.run()) {
-                case DIRECT -> finish(caller, target);
-                case CONFIRM -> confirm(caller, target);
+                case DIRECT -> finish(caller, ref);
+                case CONFIRM -> confirm(caller, ref);
                 case NONE -> replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_DIRECTED, List.of());
             };
         } catch (RuntimeException ex) {
@@ -117,7 +115,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
     /**
      * 사용자가 대화에서 부탁한 일이 열린 제안과 같은 일이라 그 제안을 내린다. 같은 일인지는 모델이 정하고 key 로 가리킨다. 여기서는 사람이 보낸 글로 시작한 실행인지와
-     * 요청자의 열린 제안인지만 본다. 제목으로 찾지 않는다.
+     * 요청자의 열린 제안인지만 본다.
      */
     private McpToolResult startInChat(McpCaller caller, String ref) {
         if (!rights.fromPerson(caller)) {
@@ -151,7 +149,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
         return switch (finished.status()) {
             case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));
-            case AMBIGUOUS -> ambiguous(finished.matches());
+            case ID_REQUIRED -> idRequired(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();
         };
@@ -182,7 +180,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
                     case NOT_OPEN -> notFound();
                 };
             }
-            case AMBIGUOUS -> ambiguous(found.matches());
+            case ID_REQUIRED -> idRequired(found.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();
         };
@@ -202,8 +200,10 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     }
 
 
-    private McpToolResult ambiguous(List<FollowUpSnapshot> candidates) {
-        return replies.failed(FollowUpReplyStatus.AMBIGUOUS, "맞는 할 일이 여럿이라 바꾸지 않았다. 어느 것인지 사용자에게 되묻고 그 id 로 다시 부른다.", candidates);
+    private McpToolResult idRequired(List<FollowUpSnapshot> candidates) {
+        return replies.failed(FollowUpReplyStatus.ID_REQUIRED,
+            "follow_up 이 할 일의 번호가 아니라 바꾸지 않았다. candidates 에서 사용자가 말한 할 일을 보고 골라 그 id 로 다시 부른다. 맞는 것이 둘 이상이거나 확실하지 않으면 어느 것인지 사용자에게 되묻는다.",
+            candidates);
     }
 
 
@@ -218,7 +218,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     }
 
 
-    /** 구역의 key 를 공개 번호로 바꾼다. 구역의 제목은 80자에서 잘려 제목으로는 긴 할 일을 찾지 못한다. */
+    /** 구역의 key 를 공개 번호로 바꾼다. */
     static String withoutWorkTreeKey(String ref) {
         String stripped = ref.strip();
         return stripped.startsWith(WORK_TREE_KEY) ? stripped.substring(WORK_TREE_KEY.length()) : ref;

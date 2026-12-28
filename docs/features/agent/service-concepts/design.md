@@ -19,7 +19,7 @@
 | REQ9 | `task_delete` 는 `TaskService.archive` 로 바로 지운다. 승인 줄을 만들지 않는다. 아래 "PR2 예약 작업 도구" |
 | REQ10 | PR2. 먼저 살펴보기에서 받는 조건은 `McpController` 가 정한다. 맡긴 실행의 대화는 origin 실행에서 정하고, 에이전트는 기본 비서다 |
 | REQ11 | PR3. 아래 「PR3 할 일과 기억 도구」. `follow_up_propose` 가 `requested` 인자와 실행 출처(`FollowUpRights.userDirected`)로 바로 챙기는 줄(`OPEN`)과 제안(`PROPOSED`)을 나눈다. 바로 만드는 일은 `followup` 의 `FollowUpAgentRequests` 가 한다 |
-| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호나 제목. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다, 개정 2026-12-08)로 찾아 끝낸다. 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되거나 비서가 시작한 할 일이면 바로 끝내고, 아니면 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-26) |
+| REQ12 | PR3. `follow_up_list` 가 챙기는 할 일을 주고 `follow_up_done` 이 `follow_up` 인자 하나(번호. 작업 보드 구역의 key `follow-up:<번호>` 도 번호로 받는다)로 찾아 끝낸다. 어느 할 일인지는 모델이 목록을 보고 고른다(개정 2026-12-28). 바로 끝내는 조건은 REQ11 과 같은 판정이다. 바깥 글을 읽은 대화의 사람 메시지 실행은 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되거나 비서가 시작한 할 일이면 바로 끝내고, 아니면 확인 카드를 만든다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md), 개정 2026-12-26) |
 | REQ13 | PR3(2026-12-06 대체: 아래 "기억 지우기 승인 카드" 의 대체 줄). `memory_forget` 은 지우지 않고 PR2 의 Control Plane 승인 줄을 만든다. `mcp` 의 port `MemoryForgetRequests` 를 `connector.action` 이 구현하고, 승인하면 `MemoryForgetRunner` 가 `memory` 의 `MemoryForgetting` 으로 지운다 |
 | REQ14 | PR3. 개념 목록의 기억 줄과 할 일 줄이 화면을 설명하고 새 도구를 가리킨다. 평가 세트에 직접 처리 문항을 더한다 |
 | REQ15 | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
@@ -193,7 +193,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 바로 만드는 줄은 제안의 억제 규칙(거절한 제목, 대화의 제안 상한)을 쓰지 않는다. 같은 제목의 제안이 있으면 새로 만들지 않고 그 제안을 받아들이고, 이미 챙기는 줄이면 그대로 둔다. 한 실행이 바로 만드는 줄은 `FollowUpAgentRequests.MAX_DIRECT_PER_EXECUTION` 까지다. 건수 확인과 삽입은 사용자 줄을 잠가 차례로 하므로 나란히 불러도 넘지 않는다. 같은 제목의 제안은 잠가 읽은 뒤 받아들여, 그 사이 화면에서 커밋한 기한 변경이나 거절을 덮지 않는다. 바깥 글에 숨은 지시가 할 일을 끝없이 만들지 못하게 한다. 만든 실행은 제안처럼 `proposed_by_execution_id` 에 남긴다.
 
-`follow_up` 은 `follow_up_list` 의 `id` 나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은(공백과 대소문자 무시) 줄, 그것도 없으면 제목에 그 글이 든 줄이다. 열린 할 일은 사용자마다 제목이 하나뿐이라, 후보가 여럿인 경우는 제목의 일부가 여러 줄에 든 때다. 그때는 `status: ambiguous` 와 후보(`id`, `title`, `due_at`)만 돌려주고 바꾸지 않는다. 없거나 남의 줄이면 `not_found` 이고, 챙기는 줄은 없는데 받아들이지 않은 제안이 맞으면 `not_accepted` 다(REQ17, 확인 카드 설계의 "도구 결과", 개정 2026-12-10). 바로 바꾸는 실행이 아니면 `not_directed` 이고 사용자에게 끝났는지 물으라는 글이다(스펙 DECISION24).
+`follow_up` 은 `follow_up_list` 의 `id` 나 작업 보드 구역의 key 다. 서버는 제목을 견주어 고르지 않는다. 번호가 아니면 `status: id_required` 와 챙기는 할 일 목록(`id`, `title`, `due_at`)만 돌려주고 바꾸지 않는다. 모델이 그 목록에서 골라 번호로 다시 부르고, 확실하지 않으면 사용자에게 되묻는다. 없거나 남의 줄이면 `not_found` 이고, 받아들이지 않은 제안의 번호면 `not_accepted` 다(REQ17, 확인 카드 설계의 "도구 결과", 개정 2026-12-10). 바로 바꾸는 실행이 아니면 `not_directed` 이고 사용자에게 끝났는지 물으라는 글이다(스펙 DECISION24).
 
 할 일 제목은 모델이 쓴 글일 수 있어 목록과 후보를 바깥 글 표지로 감싼다. 세 도구의 인자와 결과는 실행 사건에 남기지 않는다(`HermesRunEventStream`).
 
@@ -272,7 +272,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | DECISION13 | 바로 하는 쓰기와 승인 카드의 범위, 사람이 없는 실행 | [서비스 개념의 정한 규칙](README.md#정한-규칙)에 남긴다 | 작성자 | 제품 규칙이라 ADR 이 아니라 기능 문서가 갖는다 |
 | DECISION14 | 「사용자가 시켰음」 을 아는 방법 | 모델의 `requested` 인자와 실행 출처 판정을 함께 쓴다 | 작성자 | 시킨 것인지 스스로 판단한 것인지는 모델만 안다. 모델의 말만 믿으면 바깥 글이 시킨 할 일도 바로 생기므로 Control Plane 이 출처로 한 번 더 막는다. `memory_remember` 의 바로 저장 판정과 같은 방식이다 |
 | DECISION15 | 바로 만드는 도구 | 새 도구를 두지 않고 `follow_up_propose` 에 인자를 더한다 | 작성자 | 도구 정의는 매 실행 입력에 든다. 만들기 도구가 둘이면 모델이 고르다 틀리고, 출처가 맞지 않을 때 제안으로 내리는 길도 한 도구 안에 있어야 한다 |
-| DECISION16 | 끝낼 대상을 찾는 인자 | `follow_up` 하나에 번호나 제목을 받고 부분 일치까지 본다 | 작성자 | PR2 의 `task` 인자와 같은 모양이다. 열린 할 일은 제목이 겹치지 않아 같은 제목으로는 후보가 생기지 않으므로, 사용자가 줄여 말한 제목이 여러 줄에 걸리는 경우를 후보로 돌려준다 |
+| DECISION16 | 끝낼 대상을 찾는 인자 | `follow_up` 하나에 번호만 받는다. 번호가 아니면 챙기는 할 일 목록을 돌려준다(개정 2026-12-28) | 사용자 2026-12-28 | 사용자가 말한 할 일이 어느 것인지는 모델이 목록을 보고 판단한다. 서버가 제목에 든 글로 고르면 다른 할 일을 끝낼 수 있다 |
 | DECISION17 | 기억을 가리키는 인자 | 번호(`memory_id`)만 받고 결과에 제목과 내용을 넣지 않는다 | 작성자 | 제목으로 찾아 후보를 돌려주면 그 collection 을 읽지 못하는 에이전트에게 기억 제목이 넘어간다. Memory 접근 권한은 Control Plane 이 정한다는 규칙을 지킨다 |
 | DECISION18 | 기억 지우기 승인 줄을 만드는 곳 | `connector.action` 이 `mcp` 의 port 를 구현한다 | 작성자 | `memory` 와 `mcp` 는 `connector` 보다 아래 층이라 승인 줄을 직접 만들지 못한다. `connector` 는 이미 `memory` 를 쓴다 |
 | DECISION19 | 살펴보기에서 `follow_up_done` | 쓰기를 켠 살펴보기만 받되 상태는 바꾸지 않는다 | 작성자 | 스펙 REQ10 은 바로 바꾸는 도구를 쓰기 스위치로 받게 하고, REQ12 는 사람이 시키지 않은 실행이 끝내지 못하게 한다. 둘을 모두 지킨다 |
