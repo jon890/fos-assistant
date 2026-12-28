@@ -82,7 +82,7 @@ function Sentence({ sentence }: { sentence: ChangedSentence }) {
 }
 
 function ChangeBlocks({ changes }: { changes: MemoryChanges }) {
-  if (!changes.comparable) return <p>이전 내용이 지워져 비교할 수 없어요.</p>;
+  if (!changes.comparable) return <p>지금은 바뀐 곳을 비교할 수 없어요.</p>;
   const blocks = memoryChangeBlocks(changes.before, changes.after);
   if (blocks.length === 0) return <p>본문에서 바뀐 문장이 없어요.</p>;
   return blocks.map((block, index) =>

@@ -278,7 +278,7 @@ test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 �
     comparable = false;
     await memory.getByRole("button", { name: "바뀐 곳 보기" }).click();
     await expect(memory.getByTestId("memory-capture-changes")).toHaveText(
-      "이전 내용이 지워져 비교할 수 없어요.",
+      "지금은 바뀐 곳을 비교할 수 없어요.",
     );
   });
 });
