@@ -117,7 +117,7 @@ The model decides what to look for, in what order, and which button to press on 
 The server holds the lines the model cannot cross.
 
 - Spending stays within the details and amount you approved. The assistant never presses a transfer button; it hands the screen to you.
-- The assistant finishes everything it can. Only at a step it cannot do, such as an identity check, does it hand the screen to you, and it picks up again when you are done.
+- The assistant finishes everything it can. Only at a step that needs you, such as entering a payment password or an SMS code, does it hand the screen to you, and it picks up again when you are done.
 - Saved passwords are encrypted with a different key for each user. The server types them into the site itself and never shows them to the model. The key that unlocks them is kept outside the database.
 - Other people's memories and accounts never enter your assistant's runs. The permissions of a run come only from the person who asked for it.
 - Failed work is recorded too. If it cannot tell whether a payment went through, it says so instead of trying again.
