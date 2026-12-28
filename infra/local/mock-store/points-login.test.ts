@@ -76,6 +76,22 @@ test("주문서 앞의 로그인 카드에 지어낸 값을 넣고, 끝난 카�
   );
 });
 
+test("로그인 값 제출의 답이 끊겨도 다시 제출하지 않고, 카드 상태를 읽어 마친다", async (t) => {
+  const it = await table(t, "login-at-sheet");
+  it.lateLogin(2);
+  const { stopped, differences } = await it.play(async () => {
+    it.hands.prepare();
+    await it.person.hand("LOGIN");
+    it.engine().checkout();
+    await it.pay();
+  });
+  assert.deepEqual([stopped, differences], [undefined, []]);
+  assert.deepEqual(
+    it.calls.filter((one) => one === "login" || one === "close"),
+    ["login", "close"],
+  );
+});
+
 test("내역 앞의 로그인 카드를 답하면 비서가 내역을 읽고 마친다", async (t) => {
   const it = await table(t, "login-at-history");
   const { stopped, differences } = await it.play(async () => {
@@ -85,6 +101,16 @@ test("내역 앞의 로그인 카드를 답하면 비서가 내역을 읽고 마
     it.hands.look();
   });
   assert.deepEqual([stopped, differences], [undefined, []]);
+});
+
+test("결제 조합이 빈 준비 카드는 조건을 읽히지 않고 그 까닭으로 멈춘다", async (t) => {
+  const it = await table(t, "plain");
+  const conditions = { cards: [{ id: "k1" }], combinations: [] };
+  await assert.rejects(
+    it.play(() => it.card.approve({ intent: "PREPARE", conditions })),
+    /주문서 준비만 맡기는 카드가 떴다/,
+  );
+  assert.deepEqual(it.calls, []);
 });
 
 test("값을 넣을 수 없는 단계의 로그인 카드는 채우지 않고 까닭을 돌려준다", async (t) => {

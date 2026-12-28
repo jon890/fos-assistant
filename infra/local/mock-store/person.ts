@@ -4,6 +4,7 @@
 import type { AskQuestion } from "../../../web/src/lib/ask.ts";
 import type { Catalog, Mall, Situation } from "./data.ts";
 import type { Shop } from "./place.ts";
+import { LocalApiError } from "../shared/api.ts";
 import type { Product } from "./product.ts";
 import { at } from "./screens.ts";
 
@@ -209,6 +210,8 @@ export class Person {
   private previews = 0;
   private questions = 0;
   private logins = 0;
+  /** 값 제출의 답을 받지 못한 로그인 카드다. 서버가 이어 넣으므로 다시 제출하지 않는다. */
+  private readonly unanswered = new Set<string>();
   /** 인증을 답한 화면이다. 만료시킨 화면은 `openAt` 부터 연다. */
   private readonly screens = new Map<
     string,
@@ -293,11 +296,16 @@ export class Person {
     }
     if (step !== "CREDENTIALS" && step !== "USERNAME")
       return { why: `로그인 카드를 채우지 못한다: ${step}` };
+    if (this.unanswered.has(path)) return false;
     if (++this.logins > TRIES) return { why: "로그인이 끝나지 않는다" };
     const values = fields.map((field) => [field, `fake-${field}`]);
+    // 서버는 이 요청에서 화면 판단까지 해 30초를 넘길 수 있다. 끊겨도 다음 차례에 카드 상태를 읽는다
     await this.owner("POST", `${path}/login`, {
       site: provider?.site ?? site,
       ...Object.fromEntries(values),
+    }).catch((error: unknown) => {
+      if (!(error instanceof LocalApiError)) throw error;
+      this.unanswered.add(path);
     });
     return true;
   }
@@ -346,6 +354,9 @@ export class Person {
     const card = `/product-offers/${offerId}`;
     if (lastChoice.canConfirmPrice) return this.confirm(card, lastChoice);
     if (this.approved || status !== "OPEN" || lastChoice.loading) return false;
+    // 준비만 맡기는 카드는 결제 조합이 비어 오므로, 조건을 읽히기 전에 가른다
+    if (lastChoice.intent !== "BUY")
+      throw new Error("구매가 아니라 주문서 준비만 맡기는 카드가 떴다");
     const { candidateId, optionIds } = pick(lastChoice.candidates, this.wanted);
     const { quantity } = this.wanted;
     const chosen =
@@ -390,8 +401,6 @@ export class Person {
     choice: Choice,
     cardId: string | undefined,
   ): Promise<void> {
-    if (choice.intent !== "BUY")
-      throw new Error("구매가 아니라 주문서 준비만 맡기는 카드가 떴다");
     await this.shop.control("POST", "/before-approve");
     this.sent = true;
     const { ok, status } = await this.owner("POST", `${card}/commit-choice`, {
