@@ -200,7 +200,7 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 | 보조 호출이 401 을 받으면 실행의 provider 이름이 아니라 **회사 주소**로 공용 provider 를 골라 다시 보낸다 | `agent/auxiliary_client.py`. 훅을 빼고 재면 공용 토큰 요청이 나온다 |
 | provider 의 `classify_api_error` 가 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 답하면 위 길이 멈춘다 | `agent/auxiliary_error_policy.py` |
 | 실행 중 401 을 받으면 `refresh_runtime_credentials` 를 한 번 부르고 받은 토큰으로 다시 보낸다. 403 은 `is_stale_credential_error` 가 참일 때만 그렇다 | 실측 |
-| `get_env_value_prefer_dotenv` 는 profile 파일에 값이 없으면 프로세스 환경을 본다. 여러 profile 이 한 프로세스에서 돌면 다른 profile 의 값이 나온다 | 실측. 그래서 `hermes_cli/secret_snapshot.py` 의 `current_profile_secret_snapshot` 을 쓴다 |
+| `get_env_value_prefer_dotenv` 는 profile 파일에 값이 없으면 프로세스 환경을 본다. 여러 profile 이 한 프로세스에서 돌면 다른 profile 의 값이 나온다 | 실측. 여러 profile 모드가 아닌 프로세스에서 쟀다. 그래서 `hermes_cli/secret_snapshot.py` 의 `current_profile_secret_snapshot` 을 쓴다 |
 | `billing` 으로 나눈 실패만 회사의 글이 실행 결과에 남는다. `auth` 와 `rate_limit` 은 Hermes 의 글로 바뀐다 | 실측 |
 
 계약 검사(`test_hermes_contract.py`)가 플러그인이 채우는 훅의 이름과 인자를 보고, 실측(`hermes/tests/live/grok_subscription/run.py`)이 gateway 를 띄워 가짜 회사 서버가 받은 토큰을 센다. 실제 구독의 답은 보지 못한다.
