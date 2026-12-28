@@ -148,6 +148,9 @@ def _tool_formula_free(declared_tool: dict, risk: str) -> str:
     return name
 
 
+_TARGET_LINK_RE = re.compile(r"https://[a-z0-9.-]+/[A-Za-z0-9/_.~-]*\{target\}[A-Za-z0-9/_.~-]*")
+
+
 def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
 
@@ -155,12 +158,13 @@ def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     `items` 는 사람이 읽을 대상 이름이 든 인자다.
     `ids` 와 `undone_by` 는 대상 번호가 든 인자와 되돌리는 도구이고 함께 적는다. `undone_by` 가 있는 도구인지는 부르는 쪽이 본다.
     `target` 은 어디에 쓰는지의 번호가 든 인자다. 적으면 Control Plane 이 예약에 저장한 번호와 같은 호출만 연다.
+    `target_link` 는 그 번호의 문서를 여는 주소의 모양이다. `{target}` 자리에 번호가 들어간다. `target` 이 있어야 적는다.
     돈이 움직이는 도구, 되돌리기 어려운 도구, 밖으로 보내는 도구는 `risk` 와 `outbound` 로 거절한다.
     """
     declared = declared_tool["scheduled_write"]
     if (not isinstance(declared, dict) or "items" not in declared
-            or set(declared) - {"items", "ids", "undone_by", "target"}):
-        raise ValueError("scheduled_write 는 items 와 선택 칸 ids, undone_by, target 만 갖는 객체다")
+            or set(declared) - {"items", "ids", "undone_by", "target", "target_link"}):
+        raise ValueError("scheduled_write 는 items 와 선택 칸 ids, undone_by, target, target_link 만 갖는 객체다")
     if risk != "WRITE" or declared_tool.get("outbound") is not False:
         raise ValueError("scheduled_write 는 risk 가 WRITE 이고 outbound 를 false 로 적은 도구에만 선언한다")
     if declared_tool.get("attended_only"):
@@ -177,6 +181,10 @@ def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
         raise ValueError("scheduled_write 는 값을 가리는 인자가 있는 도구에 선언할 수 없다")
     if "undone_by" in declared and not isinstance(declared["undone_by"], str):
         raise ValueError("scheduled_write 의 undone_by 는 도구 이름이다")
+    link = declared.get("target_link")
+    if "target_link" in declared and ("target" not in declared or not isinstance(link, str)
+                                      or not _TARGET_LINK_RE.fullmatch(link)):
+        raise ValueError("scheduled_write 의 target_link 는 {target} 이 경로에 한 번 든 https 주소이고 target 과 함께 적는다")
     return dict(declared)
 
 

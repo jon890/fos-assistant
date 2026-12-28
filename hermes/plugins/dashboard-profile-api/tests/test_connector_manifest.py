@@ -1233,7 +1233,8 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
         """`scheduled_write` 는 되돌릴 수 있는 쓰기에서 받아 적은 칸만 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
         trash = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}
         create = {"items": "title"}
-        append = {"items": "range", "target": "book_id"}
+        append = {"items": "range", "target": "book_id",
+                  "target_link": "https://books.example.com/d/{target}/edit"}
         self.declare(lambda tools: tools.update(
             append_rows={"risk": "WRITE", "outbound": False, "scheduled_write": append},
             trash_notes={"risk": "WRITE", "grant": False, "outbound": False, "scheduled_write": trash},
@@ -1292,6 +1293,10 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
             ("null 인 target", {**valid, "target": None}),
             ("items 와 같은 target", {**valid, "target": "subjects"}),
             ("ids 와 같은 target", {**valid, "target": "note_ids"}),
+            ("target 이 없는 target_link", {**valid, "target_link": "https://books.example.com/d/{target}"}),
+            ("https 가 아닌 target_link", {**valid, "target": "book_id", "target_link": "http://books.example.com/{target}"}),
+            ("번호 자리가 없는 target_link", {**valid, "target": "book_id", "target_link": "https://books.example.com/d"}),
+            ("번호로 호스트를 정하는 target_link", {**valid, "target": "book_id", "target_link": "https://{target}/d"}),
             ("비밀로 읽히는 target", {**valid, "target": "access_token"}),
         )
 
