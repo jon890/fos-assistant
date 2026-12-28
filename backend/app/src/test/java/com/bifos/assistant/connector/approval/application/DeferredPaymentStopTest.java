@@ -34,7 +34,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -60,13 +59,6 @@ class DeferredPaymentStopTest extends ProductOfferTestBase {
     @Autowired
     AgentExecutionRepository executionRows;
     private Long subtaskId;
-
-
-    @AfterEach
-    void forgetSubtask() {
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-    }
 
 
     @ParameterizedTest(name = "하위 작업={0}")
