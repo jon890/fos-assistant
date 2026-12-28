@@ -513,6 +513,7 @@ export class MockStore {
     return {
       mall: mall.id,
       situation: situation.id,
+      openedAt: store.openedAt.toISOString(),
       ledger: store.ledger,
       counts,
       differences: differences(situation, counts),

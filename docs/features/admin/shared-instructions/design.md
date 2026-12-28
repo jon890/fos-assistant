@@ -5,6 +5,8 @@
 이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획, 질문 형식, 열린 일, 첨부와 사진의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기기, 작업 보드, 연결 목록, 원고, 산출물, 매체 관찰, 작업 지식 도구의 설명, 맡긴 일의 결과 답과 맡기기 도구의 결과 안내, 하위 작업에 보내는 글, 맡은 에이전트의 질문 규칙만 구현했다. 뒤의 "지금 구조" 는 공통 지침의 절 목록과 조립 순서, 관리자 API, 화면을 적는다. 모든 지시문을 다루는 관리자 API 와 보호 문장의 확인도 구현했고, 그 화면은 다음 PR 이 만든다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
+저장한 계좌와 브라우저에서 받은 파일을 저장하는 도구의 설명과 요지도 DB로 옮겼다. 지시문은 `ToolInstructions` 가 선언한다.
+
 ## 지시문 목록
 
 2026-12-26, main `1af562c3d` 에서 셌다. 글자 수는 상수와 자원 파일의 글자이고 실행 때 채우는 값은 넣지 않았다.
@@ -174,8 +176,9 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
 | `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/support/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
-| `mcp/tool/delegate/application/support/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
+| `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | 없음 | 일부 문장: 사실 |
+| `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내 | 없음 | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | 없음 | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
@@ -198,10 +201,11 @@ Java 파일 21개, 9,922자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `orchestration/delegation/application/AgentDelegationService.java` | 539 | 맡긴 실행, 결과 답 | `agent_report`, `connection_not_needed`, `executionId` | 아니오 |
-| `orchestration/delegation/application/ChildExecutionRunner.java` | 362 | 맡긴 실행, 결과 답 | `ask_user` | 아니오 |
+| `instructions/changes/child-ask/1.md`(옮김) | — | 맡은 에이전트의 질문 | `ask_user` | 일부 문장: 승인, 바깥 글 |
 | `orchestration/delegation/application/DelegationOutput.java` | 53 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
 | `orchestration/subtask/application/DelegatedAskResumes.java` | 1,460 | 맡긴 실행, 결과 답 | `ask_user` | 일부 문장: 승인, 결제 |
-| `orchestration/subtask/application/SubtaskRunner.java` | 2,563 | 맡긴 실행, 결과 답 | `ask_user`, `agent_report`, `skill_view` 외 7 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/subtask-input/1.md`(옮김) | — | 하위 작업에 보내는 글 | `achieved`, `site_blocked`, `sensitive` | 일부 문장: 승인, 이중 제출, 비밀값, 개인 정보 |
+| `orchestration/subtask/application/SubtaskRunner.java` | — | 승인 뒤 재개, 결제와 구매 제한, 로그인 중단 안내 | `agent_report`, `purchase_candidates` | 일부 문장: 승인, 결제 |
 | `orchestration/subtask/application/WorkViews.java` | 403 | 맡긴 실행, 결과 답 | `agent_delegate` | 일부 문장: 결제 |
 | `orchestration/subtask/application/dto/ReportOutcome.java` | 40 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
 | `orchestration/subtask/application/dto/WorkStepOrder.java` | 259 | 맡긴 실행, 결과 답 | `agent_code` | 아니오 |
@@ -217,7 +221,8 @@ Java 파일 21개, 9,922자다.
 | `orchestration/work/application/WorkDelegations.java` | 294 | 맡긴 실행, 결과 답 | `work_id`, `agent_status` | 일부 문장: 승인 |
 | `orchestration/work/application/WorkPlanDrafts.java` | 269 | 맡긴 실행, 결과 답 | `work_id`, `agent_status`, `agent_code` 외 1 | 아니오 |
 | `orchestration/work/application/WorkPlans.java` | 171 | 맡긴 실행, 결과 답 | `work_id` | 아니오 |
-| `orchestration/work/application/WorkResultSource.java` | 1,424 | 맡긴 실행, 결과 답 | `purchase_not_granted`, `agent_delegate_steps` | 일부 문장: 승인, 결제, 바깥 글 |
+| `instructions/changes/work-result/1.md`(옮김) | — | 맡긴 일의 결과를 받는 대화 실행, 맡기기와 상태 도구의 결과 | `task`, `external-data` | 일부 문장: 승인, 바깥 글 |
+| `orchestration/work/application/WorkResultSource.java` | — | 구매와 결제 결과 안내, 승인 거절 뒤 재시도 제한 | `purchase_not_granted`, `agent_delegate_steps` | 일부 문장: 승인, 결제 |
 
 #### 플러그인, 승인, 결제, 로그인
 

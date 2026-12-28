@@ -39,8 +39,7 @@ async function table(t: TestContext, id: string) {
           ...over,
         },
         situationOf(id),
-        WANTED,
-        "사 줘",
+        () => ({ wanted: WANTED, text: "사 줘" }),
         FAST,
       );
     },
