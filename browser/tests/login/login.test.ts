@@ -13,6 +13,7 @@ import { StreamCodec } from "../../service/stream/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../../service/stream/stream-cdp.ts";
 import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../../service/act/dialogs.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { LoginService } from "../../service/login/login-service.ts";
 import {
   loginForm,
@@ -1212,6 +1213,7 @@ test(
       isLogin: (id: string) => dedicated && id === tabId,
       order: { ancestors: () => [] },
       markFilled: () => {},
+      kept: () => new KeptFrames(),
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
