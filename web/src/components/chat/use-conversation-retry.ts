@@ -28,7 +28,6 @@ type Context = Pick<
   | "setError"
   | "reportTurnError"
   | "clearTurnFailure"
-  | "setUnknownSkill"
   | "setActivity"
   | "setLiveExpanded"
   | "liveExpandedRef"
@@ -59,7 +58,6 @@ export function useConversationRetry({
   setError,
   reportTurnError,
   clearTurnFailure,
-  setUnknownSkill,
   setActivity,
   setLiveExpanded,
   liveExpandedRef,
@@ -101,7 +99,6 @@ export function useConversationRetry({
     setSending(true);
     setError(null);
     clearTurnFailure();
-    setUnknownSkill(null);
     setActivity(emptyActivity(Date.now()));
     setLiveExpanded(false);
     liveExpandedRef.current = false;
@@ -214,7 +211,6 @@ export function useConversationRetry({
     setSending(true);
     setError(null);
     clearTurnFailure();
-    setUnknownSkill(null);
     setActivity(emptyActivity(Date.now()));
     setLiveExpanded(false);
     liveExpandedRef.current = false;

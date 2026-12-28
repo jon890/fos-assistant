@@ -103,3 +103,29 @@ test("같은 시나리오 실패는 열린 이슈에 재발로 남기고 같은 
   await publishFailure("메모리 시나리오", api, context);
   assert.equal(issues.length, 2);
 });
+
+test("다른 종류의 실패는 자기 라벨과 marker 로 모으고 E2E 이슈와 섞이지 않는다", async () => {
+  const { api, issues, comments } = fakeApi();
+  const kind = {
+    id: "other",
+    label: "다른 실패",
+    description: "설명",
+    handling: "처리 안내",
+  };
+  await publishFailure("같은 이름", api, context);
+  await publishFailure("같은 이름", api, context, kind, ["- 커밋: `a`"]);
+  assert.deepEqual(
+    issues.map(({ title, labels }) => [title, labels]),
+    [
+      ["[E2E 실패] 같은 이름", [LABEL]],
+      ["[다른 실패] 같은 이름", ["다른 실패"]],
+    ],
+  );
+  assert.match(issues[1].body, /- 커밋: `a`\n\n처리 안내$/);
+  await publishFailure("같은 이름", api, { ...context, runId: "2" }, kind, [
+    "- 커밋: `b`",
+  ]);
+  assert.equal(issues.length, 2);
+  assert.match(comments[0].body, /^재발 2회\n\n<!-- other-failure:/);
+  assert.match(comments[0].body, /- 커밋: `b`$/);
+});
