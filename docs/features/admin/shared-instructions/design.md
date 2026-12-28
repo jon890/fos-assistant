@@ -261,10 +261,13 @@ Java 파일 32개, 30,105자다.
 
 #### 도구 설명 파일
 
-`mcp/tools/*.md` 47개, 25,793자다. 쓰는 실행은 모두 그 도구를 받은 실행이다.
+`mcp/tools/*.md` 에 있던 설명과 각 도구의 영어 요지는 모두 DB 지시문으로 옮겼다. 쓰는 실행은 모두 그 도구를 받은 실행이다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
+| `instructions/changes/tool-account-card/1.md`(옮김) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
+| `instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
+| `instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
 | `instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁힘) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
@@ -274,6 +277,7 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
 | `instructions/changes/tool-agent-stop/1.md`(옮김) | 392 | 도구 설명 | `agent_delegate`, `agent_delegate_steps`, `subtask_id` 외 11 | 일부 문장: 승인, 결제 |
 | `instructions/changes/tool-artifact-write/1.md`(옮김) | 375 | 도구 설명 | 없음 | 아니오 |
+| `instructions/changes/tool-browser-file-save/1.md`(옮김) | 781 | 도구 설명 | `EARLIER_FILE`, `file`, `NOT_THIS_CONVERSATION`, `link` | 일부 문장: 승인, 개인 정보, 바깥 글 |
 | `instructions/changes/tool-connector-list/1.md`(옮김) | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
 | `instructions/changes/tool-content-draft-image/1.md`(옮김) | 211 | 도구 설명 | `photo_dir`, `assetId`, `fileName` 외 2 | 아니오 |
 | `instructions/changes/tool-content-draft-preview/1.md`(옮김) | 212 | 도구 설명 | `assetIds`, `omittedAssetIds`, `bindingId` | 아니오 |
@@ -685,7 +689,7 @@ API 는 구현했고 칸은 계약의 [`admin/instruction.yaml`](../../../../con
 | 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 보호 문장의 확인도 넣었다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 어디에도 없는 이름의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로. 계약과 서버를 먼저 올리고 화면은 다음 PR 이다. 화면 PR 이 옛 경로와 그룹별 글, 기본값 개념의 코드를 지운다 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
-| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`), 기억 도구 다섯(`memory_*`), 개인 지식 도구 둘(`knowledge_*`), 프로필 도구 둘(`user_profile_*`), 예약 작업 도구 여섯(`task_create` 처럼 `task_` 뒤가 동작인 것), 할 일 도구 셋(`follow_up_*`), 맡기고 멈추는 도구 넷(`agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_stop`), 맡긴 일의 상태와 보고, 질문 도구 넷(`agent_status`, `agent_report`, `agent_ask_answer`, `ask_user`), 작업 보드 도구 둘(`work_tree_*`), 연결 목록 도구(`connector_list`), 원고 도구 다섯(`content_draft_*`), `artifact_write`, 매체 관찰 도구 둘, 작업 지식 도구 셋(`task_knowledge_*`)을 옮겼고 저장하면 갱신을 알린다. 남은 계정 도구(`account_*`)와 `browser_file_save` 는 9, 10 에서 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
+| 5 | `mcp/tools/*.md` 에 있던 설명과 영어 요지를 모두 옮겼다. 목록은 [도구 설명 파일](#도구-설명-파일)에 있다 | 저장하면 도구 목록 갱신을 알린다 | 화면, 로그인, 결제와 승인 도구에 남은 코드의 글은 9, 10 에서 옮긴다 |
 | 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 모두 옮겼다. 살펴보기와 브리핑이 함께 싣는 안전 경계 줄은 `check-safety` 다. 제안 칸의 설명(`ProposalText`)은 제안 도구의 설명도 쓰므로 순서 8 까지 코드에 두고 자리로 채운다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다. 모두 옮겼다. 섞여 있던 로그인과 구매 문장은 순서 9, 10 까지 코드에 두고 자리로 채운다. 원문 파일 안내(`SentTextHandover`)는 코드가 저장한 글에서 같은 문장을 찾아 떼므로 옮기지 않았다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
