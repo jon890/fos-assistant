@@ -10,4 +10,5 @@ CREATE TABLE detached_companion (
         REFERENCES connector_connection (id) ON DELETE CASCADE,
     CONSTRAINT fk_detached_companion_agent FOREIGN KEY (agent_id)
         REFERENCES agent (id) ON DELETE CASCADE
-) COMMENT = '사용자가 직접 뗀 동반 연결을 자동으로 다시 붙이지 않도록 기억한다.';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+    COMMENT = '사용자가 직접 뗀 동반 연결을 자동으로 다시 붙이지 않도록 기억한다.';
