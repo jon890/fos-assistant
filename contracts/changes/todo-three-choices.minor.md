@@ -1,0 +1,1 @@
+할 일 응답 `FollowUpView` 에 비서가 그 할 일을 진행 중인 대화 `runningConversationId` 를 더한다. "다르게 하기" `POST /api/v1/follow-ups/{id}/redirect` 를 더하고, "하지 않기" `POST /api/v1/follow-ups/{id}/drop` 이 받아들이지 않은 제안도 받아 거절로 닫는다

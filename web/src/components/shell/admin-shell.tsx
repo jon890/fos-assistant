@@ -70,7 +70,7 @@ const ROWS: readonly AdminRow[] = [
       { href: "/admin/models", label: "모델" },
       { href: "/admin/tools", label: "도구" },
       { href: "/admin/task-knowledge", label: "작업 지식" },
-      { href: "/admin/instructions", label: "공통 지침" },
+      { href: "/admin/instructions", label: "지시문" },
     ],
   },
   {

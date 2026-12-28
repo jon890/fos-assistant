@@ -18,7 +18,7 @@ flowchart TD
   give{근거를 어떻게 주는가}:::web
   paste[비서가 붙여 넣은 글을 원문 그대로 쓴다]:::hermes
   file[대화에 올린 PDF, DOCX, MD, TXT 의 경로를 읽는다]:::cp
-  link[공개 웹 문서와 GitHub 링크를 받는다]:::plugin
+  link[공개 링크나 연결한 GitHub에서 근거를 받는다]:::plugin
   extract[evidence extract 가 읽을 Markdown 사본을 만든다]:::plugin
   store[originals, readable, index.md 에 둔다]:::plugin
   skills[지원 준비, 이력서, 공고 추천, 면접 연습 스킬이 필요한 정보를 읽는다]:::hermes
@@ -56,7 +56,7 @@ flowchart TD
 설계의 PR1(커리어 근거 방식), PR2(대화 문서 첨부와 붙여 넣은 글의 원문 전달), PR4(시작 단추와 전문 에이전트 셸), PR5(GitHub 프로필 저장소와 공고 직무 범위)를 구현했다. 플러그인 설치본 마운트는 아직이다.
 
 - 근거 폴더는 늘 `<작업 폴더>/evidence` 다. 실행기 `workspace paths` 가 `evidenceDir` 로 낸다. 옛 설정 `CAREER_EVIDENCE_DIR` 은 읽지 않고, git 최신 검사(`package check-sources`)는 없다.
-- 에이전트 스킬 `career-evidence` 가 근거 받기(붙여 넣은 글, 공개 웹 문서와 공개 GitHub 저장소 링크, 대화에 올린 문서 파일 경로), 목록, 새 버전, 지우기, 링크 근거 다시 받기를 시킨다. 원본은 `originals/`, 읽을 사본은 `readable/`, 대신한 이전 버전은 `previous/`, 목록은 `index.md` 다.
+- 에이전트 스킬 `career-evidence` 가 근거 받기(붙여 넣은 글, 공개 링크, 연결한 GitHub의 저장소 자료, 대화에 올린 문서 파일 경로), 목록, 새 버전, 지우기, 링크 근거 다시 받기를 시킨다. 원본은 `originals/`, 읽을 사본은 `readable/`, 대신한 이전 버전은 `previous/`, 목록은 `index.md` 다.
 - 실행기 `evidence extract --input <파일> --out <파일>` 이 PDF, DOCX 를 읽을 Markdown 사본으로 바꾸고 MD, TXT 는 복사한다. 형식은 확장자로 정하고 본문 머리로 확인한다. 글이 없는 PDF 는 `EVIDENCE_NO_TEXT` 로 거절한다.
 - 같은 스킬의 「청한 일에 필요한 정보」 표를 지원 준비, 이력서, 공고 추천, 면접 연습 스킬이 시작할 때 읽는다. 지원 준비와 이력서는 근거, 공고 추천은 이번 요청이나 역할 선호 기억에서 찾는 직무를 확인하고, 부족한 값만 질문 카드로 물어 같은 일을 이어 간다. 면접 연습은 「커리어: 현재 경력」 과 「커리어: 지원 상태」 가 필요하다. 공고 추천은 지원 상태 없이도 돈다. 명시 조건으로 몇 개의 공개 공고를 찾는 일회성 조회는 웹 검색으로 진행하고 개인 맞춤 분석 정책과 실행기를 쓰지 않는다.
 - 시작 단계는 찾는 직무, 보고 싶은 공고와 회사, 경력 근거를 묻고, 동의한 맥락 문서만 기억에 남기며 회사는 공고 추천의 회사 선호에 넣는다.
