@@ -5,11 +5,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, selectors } from "playwright-core";
 import { playwrightDriver, runAct } from "../../service/act/acts.ts";
-import { frameNumber, frameRef } from "../../service/page/frames.ts";
+import {
+  type FrameFacts,
+  frameNumber,
+  frameRef,
+} from "../../service/page/frames.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import type { SiteRules } from "../../service/server/sites.ts";
 import { screenRows } from "../../service/act/targets.ts";
+import { desk, RULES } from "../act/dialog-desk.ts";
+import { type Result, SHOP, until } from "../support/live-browser.ts";
 
 const TOP = "https://www.example.org/";
 const INNER = "https://auth.example.org/inner";
@@ -20,6 +26,7 @@ const frame = (src = INNER, style = "") =>
 
 type Row = {
   ref: string;
+  kind?: string;
   label: string;
   pressable: boolean;
   blocked_by?: string;
@@ -479,5 +486,518 @@ test(
         assert.equal((await act(inside)).done, 1);
       },
     );
+
+    // 화면마다의 사실이다. 요청이 frames 를 줄 때만 이 읽기와 조작을 쓴다. 어느 화면을 보이고 누를지는 Control Plane 이 정한다
+    const PAY = "12,000원 결제하기";
+    const SHEET = `<h1>주문/결제</h1><p>상품 1개 12,000원</p>${button(PAY)}`;
+    const METHODS = `<p>결제 금액 12,000원</p>
+      <label><input type="radio" name="pay" checked>신용카드</label><label><input type="radio" name="pay">간편결제</label>
+      <select aria-label="할부"><option>일시불</option><option selected>3개월</option></select>
+      ${button("쿠폰 적용")}${button(PAY)}`;
+    type Facts = { url: string; document: string; elements: Row[] } & {
+      text: string;
+      frames: FrameFacts[];
+    };
+    const facts = async (purchaseAssigned = true) =>
+      (
+        await readScreen(
+          page,
+          session,
+          TOP,
+          rules,
+          null,
+          new AbortController().signal,
+          purchaseAssigned,
+          undefined,
+          undefined,
+          true,
+        )
+      ).page as unknown as Facts;
+    const rowsOf = (each: FrameFacts) =>
+      (each.page?.elements ?? []) as unknown as Row[];
+    /** 사실로 읽은 끼워진 화면의 요소 하나를 누른다. 실제로 눌렀으면 참이다. */
+    const pressed = async (seen: Facts, label: string) => {
+      const elements = seen.frames.flatMap(rowsOf);
+      const row = screenRows({ elements }, () => true).find(
+        (each) => each.label === label,
+      )!;
+      const { ref, kind, human, state } = row;
+      try {
+        const { done } = await runAct(
+          playwrightDriver(
+            page,
+            session,
+            "fosframes",
+            true,
+            () => 1_500,
+            undefined,
+            null,
+            [frameRef(ref)!.number],
+          ),
+          {
+            documentUrl: seen.url,
+            document: seen.document,
+            steps: [
+              {
+                action: "click",
+                target: { ref, kind, label, human, state },
+                effect: "delegated",
+                free: false,
+                allowHuman: false,
+              },
+            ],
+          },
+          rules,
+          () => false,
+          () => 1_500,
+        );
+        return done === 1;
+      } catch (error) {
+        assert.equal((error as { code?: string }).code, "page_changed");
+        return false;
+      }
+    };
+
+    await t.test(
+      "사실로 읽으면 결제 화면이어도 최상위와 합치지 않고 화면마다 주소와 글, 요소, 고른 것을 주고, 그 번호로 누른다",
+      async () => {
+        await open(`${SHEET}<b>결제 수단</b>${frame()}`, { [INNER]: METHODS });
+        assert.equal(((await read(true)) as Partial<Facts>).frames, undefined);
+        const seen = await facts();
+        assert.deepEqual(
+          seen.elements.map((row) => row.label),
+          [PAY],
+        );
+        assert.doesNotMatch(seen.text, /쿠폰/);
+        const [inner] = seen.frames;
+        assert.equal(seen.frames.length, 1);
+        assert.deepEqual(
+          [inner.url, inner.visible, inner.read, inner.names],
+          [INNER, true, true, ["결제 수단"]],
+        );
+        assert.match(inner.page!.text, /결제 금액 12,000원/);
+        assert.equal("mergeable" in inner.page!, false);
+        assert.deepEqual(
+          rowsOf(inner).map((row) => [row.label, row.selected ?? row.checked]),
+          [
+            ["신용카드", true],
+            ["간편결제", false],
+            ["할부", "3개월"],
+            ["쿠폰 적용", undefined],
+            [PAY, undefined],
+          ],
+        );
+        for (const row of rowsOf(inner))
+          assert.equal(frameRef(row.ref)?.number, inner.frame);
+        assert.equal(await pressed(seen, "쿠폰 적용"), true);
+        assert.equal(await pressed(seen, PAY), true);
+        assert.deepEqual(await titles(), ["", `쿠폰 적용|${PAY}|`]);
+      },
+    );
+
+    await t.test(
+      "다른 도메인과 http, 두 겹, 이체와 인증 화면도 빼지 않고 따로 주고, 읽지 못한 화면은 읽지 못했다고 준다",
+      async () => {
+        const other = "https://pay.example.net/";
+        const plain = "http://auth.example.org/plain";
+        const nested = "https://auth.example.org/nested";
+        const hidden = "https://auth.example.org/hidden";
+        await open(
+          `${frame()}${frame(other)}${frame(plain)}${frame(hidden, "display:none")}`,
+          {
+            [INNER]: `<h1>계좌 이체</h1>${frame(nested)}`,
+            [nested]: `<h1>본인 인증</h1><input aria-label="인증번호">`,
+            [other]: button("다른 곳"),
+            [plain]: button("평문"),
+            [hidden]: button("숨음"),
+          },
+        );
+        const { frames } = await facts();
+        const at = (url: string) => frames.find((each) => each.url === url)!;
+        assert.equal(frames.length, 5);
+        assert.equal(at(INNER).read, true);
+        assert.equal(at(nested).parent, at(INNER).frame);
+        assert.equal(at(nested).read, true);
+        assert.equal(at(hidden).read, false);
+        assert.equal(at(hidden).visible, false);
+        assert.equal(at(hidden).page, undefined);
+        // 다른 등록 도메인은 다른 렌더러에 있어 이 세션으로 읽지 못한다
+        assert.deepEqual(at(other), { url: other, read: false });
+        // https 화면이 끼운 http 화면은 Chromium 이 열지 않는다
+        assert.equal(at("").read, false);
+      },
+    );
+
+    await t.test(
+      "사실로 읽어도 글자 칸의 값은 주지 않고, 칸과 화면에 붙은 이름을 준다",
+      async () => {
+        const field = (attributes: string, before = "") =>
+          `<div>${before}<input value="12345678" ${attributes}></div>`;
+        await open(`<b>카드번호</b>${frame()}`, {
+          [INNER]: [
+            field(`type="password" aria-label="비밀번호"`),
+            field(`name="otp" autocomplete="one-time-code"`),
+            field(`placeholder="카드번호"`),
+            field("", "계좌번호"),
+            field(`aria-label="받는 사람"`),
+          ].join("<p>안내</p><textarea>12345678</textarea>"),
+        });
+        const seen = await facts();
+        const [inner] = seen.frames;
+        assert.doesNotMatch(JSON.stringify(seen), /12345678/);
+        assert.deepEqual(inner.names, ["카드번호"]);
+        const rows = rowsOf(inner) as (Row & { names: string[] })[];
+        const inputs = rows.filter((row) => row.kind === "input");
+        assert.equal(inputs.length, 5);
+        for (const row of rows)
+          assert.deepEqual([row.value, row.value_present], [undefined, true]);
+        assert.ok(inputs[1].names.includes("one-time-code"));
+        assert.ok(inputs[2].names.includes("카드번호"));
+        assert.ok(inputs[3].names.includes("계좌번호"));
+      },
+    );
+
+    await t.test(
+      "읽은 뒤 끼워진 화면이 새로 열리거나 주소가 바뀌거나 단추가 바뀌면 번호가 달라지고 누르지 않는다",
+      async () => {
+        const next = "https://auth.example.org/next";
+        const inner = () => page.frames()[1];
+        const moves: [string, () => Promise<unknown>, boolean][] = [
+          ["새로 열림", () => inner().goto(INNER), true],
+          ["다른 주소로 감", () => inner().goto(next), true],
+          [
+            "주소만 바뀜",
+            () => inner().evaluate(() => history.pushState(null, "", "/next")),
+            true,
+          ],
+          [
+            "주소의 조각만 바뀜",
+            () => inner().evaluate(() => void (location.hash = "other")),
+            true,
+          ],
+          [
+            "단추의 이름이 바뀜",
+            () =>
+              inner().evaluate(() => {
+                for (const each of document.querySelectorAll("button"))
+                  each.textContent = "바뀐 단추";
+              }),
+            false,
+          ],
+        ];
+        for (const [name, move, moved] of moves) {
+          await open(`${SHEET}${frame()}`, {
+            [INNER]: METHODS,
+            [next]: METHODS,
+          });
+          const seen = await facts();
+          await move();
+          assert.equal(await pressed(seen, PAY), false, name);
+          assert.deepEqual(await titles(), ["", ""], name);
+          const [again] = (await facts()).frames;
+          assert.equal(again.frame !== seen.frames[0].frame, moved, name);
+          if (moved) assert.equal(await pressed(await facts(), PAY), true);
+        }
+      },
+    );
+
+    await t.test(
+      "누르려고 찾는 사이에 끼워진 화면의 주소가 바뀌어도 누르지 않는다",
+      async () => {
+        await open(`${SHEET}${frame()}`, { [INNER]: METHODS });
+        const { frames, document } = await facts();
+        const driver = playwrightDriver(
+          page,
+          session,
+          "fosframes",
+          true,
+          () => 1_500,
+          undefined,
+          null,
+          [frames[0].frame!],
+        );
+        await driver.read();
+        const { ref, label } = rowsOf(frames[0]).at(-1)!;
+        await page
+          .frames()[1]
+          .evaluate(() => history.pushState(null, "", "/next"));
+        const seen = { document, state: "" as const, same: 1 };
+        const command = { ref, kind: "button", label, effect: "delegated" };
+        assert.equal(
+          await driver.click({ ...command, seen }, 1_000),
+          "changed",
+        );
+        assert.deepEqual(await titles(), ["", ""]);
+      },
+    );
+
+    /** 사실로 읽은 끼워진 화면의 요소들을 한 묶음으로 다룬다. between 은 조작이 화면을 다시 읽은 뒤에 생기는 일이다. */
+    const actOn = async (
+      seen: Facts,
+      picks: Row[],
+      effect: string,
+      between = async () => {},
+    ) => {
+      const rows = screenRows(
+        { elements: seen.frames.flatMap(rowsOf) },
+        () => true,
+      );
+      const steps = picks.map(({ ref }) => {
+        const row = rows.find((each) => each.ref === ref)!;
+        const { kind, label, human, state } = row;
+        return {
+          action: "click" as const,
+          target: { ref, kind, label, human, state },
+          effect,
+          free: false,
+          allowHuman: false,
+        };
+      });
+      const driver = playwrightDriver(
+        page,
+        session,
+        "fosframes",
+        false,
+        () => 3_000,
+        undefined,
+        null,
+        picks.map(({ ref }) => frameRef(ref)!.number),
+      );
+      const moving = {
+        ...driver,
+        read: async () => {
+          const value = await driver.read();
+          await between();
+          return value;
+        },
+      };
+      return runAct(
+        moving,
+        { documentUrl: seen.url, document: seen.document, steps },
+        rules,
+        () => false,
+        () => 3_000,
+      );
+    };
+
+    await t.test(
+      "끼운 화면의 결제 확정 단추를 누르고, 누르기 직전에 최상위나 끼운 화면 하나만 바뀌어도 누르지 않는다",
+      async () => {
+        const sheet = `<h1>주문서</h1>${frame()}`;
+        const pane = `<h2>결제 수단</h2><label><input type="radio" name="pay" checked>카드</label>${button("결제 확정")}`;
+        const push = (at: number) => async () =>
+          void (await page
+            .frames()
+            [at].evaluate(() => history.pushState(null, "", "/moved")));
+        for (const [name, between, done] of [
+          ["그대로", undefined, 1],
+          ["최상위만 바뀜", push(0), 0],
+          ["끼운 화면만 바뀜", push(1), 0],
+        ] as const) {
+          await open(sheet, { [INNER]: pane });
+          const seen = await facts(false);
+          assert.equal(seen.frames[0].page!.payment_screen, true);
+          const row = rowsOf(seen.frames[0]).at(-1)!;
+          const result = await actOn(seen, [row], "payment-confirm", between);
+          assert.equal(result.done, done, name);
+          assert.equal(result.stopped, done ? undefined : "changed", name);
+          assert.deepEqual(await titles(), ["", done ? "결제 확정|" : ""]);
+        }
+      },
+    );
+
+    await t.test(
+      "덮인 결제 단추가 눌리기를 기다리는 동안 최상위 화면의 주소가 바뀌면 누르지 않는다",
+      async () => {
+        await open(
+          `${frame()}<div id="veil" style="position:fixed;inset:0;background:#fff">잠시</div>`,
+          { [INNER]: `<h2>결제 수단</h2>${button(PAY)}` },
+        );
+        const seen = await facts();
+        const lift = page.evaluate(() => {
+          setTimeout(() => {
+            history.pushState(null, "", "/moved");
+            document.getElementById("veil")!.remove();
+          }, 600);
+        });
+        assert.equal(await pressed(seen, PAY), false);
+        await lift;
+        assert.equal(await page.evaluate(() => location.pathname), "/moved");
+        assert.deepEqual(await titles(), ["", ""]);
+      },
+    );
+
+    await t.test(
+      "끼운 화면의 검색과 링크는 이름을 write 로 주고, 눌러도 바깥 화면은 그대로다",
+      async () => {
+        const found = "https://auth.example.org/found";
+        const inner = {
+          [INNER]: `<form action="/found"><input name="q" type="search" aria-label="주소" value="길"><button>검색</button></form><a href="/found">다음 화면</a>`,
+          [found]: "<p>찾은 결과</p>",
+          [`${found}?q=%EA%B8%B8`]: "<p>찾은 결과</p>",
+        };
+        for (const label of ["검색", "다음 화면"]) {
+          await open(`<p>주문서</p>${frame()}`, inner);
+          const seen = await facts(false);
+          const rows = rowsOf(seen.frames[0]) as (Row & { effect: string })[];
+          for (const row of rows) assert.equal(row.effect, "write", row.label);
+          const row = rows.find((each) => each.label === label)!;
+          assert.equal((await actOn(seen, [row], "write")).done, 1, label);
+          // 주소는 화면이 다 열리기 전에 바뀐다. 옮겨 간 화면의 글을 읽을 때까지 기다린다
+          const again = await until(async () => {
+            const now = await facts(false);
+            const [moved] = now.frames;
+            if (!moved?.read || !moved.url.startsWith(found)) return;
+            return moved.page!.text && now;
+          });
+          assert.equal(page.url(), TOP, label);
+          assert.equal(again.document, seen.document, label);
+          assert.match(again.frames[0].page!.text, /찾은 결과/);
+        }
+      },
+    );
+
+    await t.test(
+      "요소가 상한을 넘는 화면이 앞에 있어도 두 화면의 요소를 한 묶음으로 다룬다",
+      async () => {
+        const second = "https://pay.example.org/second";
+        const many = (name: string) =>
+          Array.from({ length: 60 }, (_, n) => button(`${name}${n}`)).join("");
+        await open(`${frame()}${frame(second)}`, {
+          [INNER]: many("앞"),
+          [second]: many("뒤"),
+        });
+        const seen = await facts(false);
+        for (const each of seen.frames) {
+          assert.equal(rowsOf(each).length, 50);
+          assert.equal(each.page!.elements_truncated, true);
+        }
+        const [front, back] = seen.frames.map(rowsOf);
+        const result = await actOn(seen, [front[49], back[49]], "write");
+        assert.equal(result.done, 2);
+        assert.deepEqual(await titles(), ["", "앞49|", "뒤49|"]);
+      },
+    );
+
+    await t.test(
+      "frame 과 object 로 끼운 화면은 숨었다고 하지 않고, 그 안의 화면도 보이는지 모른다고 준다",
+      async () => {
+        const nested = "https://auth.example.org/nested";
+        const inner = { [INNER]: frame(nested), [nested]: button("안쪽") };
+        await open(
+          `<object data="${INNER}" type="text/html" width="400" height="300"></object>`,
+          inner,
+        );
+        const shown = async () =>
+          (await facts()).frames.map((each) => [
+            each.url,
+            each.read,
+            "visible" in each,
+          ]);
+        const unknown = [
+          [INNER, false, false],
+          [nested, false, false],
+        ];
+        // 안쪽 화면은 주소가 정해지기 전에도 목록에 있다. 두 화면의 주소가 모두 정해질 때까지 기다린다
+        const settled = () =>
+          until(async () => {
+            const now = await shown();
+            return now.length === 2 && now.every(([url]) => url) && now;
+          });
+        assert.deepEqual(await settled(), unknown);
+        await page.setContent(
+          `<html><frameset cols="*"><frame src="${INNER}"></frameset></html>`,
+        );
+        assert.deepEqual(await settled(), unknown);
+      },
+    );
+
+    await t.test(
+      "이름의 재료는 앞에 보이는 짧은 글만 주고 편집 칸의 글은 빼며, data: 주소는 종류만 준다",
+      async () => {
+        const secret = "12345678";
+        const befores = [
+          `<b style="display:none">${secret}</b>`,
+          `<b style="visibility:hidden">${secret}</b>`,
+          `<div contenteditable>${secret}</div>`,
+          `<div><textarea>${secret}</textarea></div>`,
+          `<b>카드번호<i style="display:none">${secret}</i></b>`,
+        ];
+        const fields = befores
+          .map((before, n) => `<div>${before}<input name="f${n}"></div>`)
+          .join("");
+        const data = `data:text/html;charset=utf-8,${encodeURIComponent(`<p>${secret}</p>`)}`;
+        await open(
+          `${befores.map((before) => `<div>${before}${frame()}</div>`).join("")}${frame(data, "display:block")}`,
+          { [INNER]: fields },
+        );
+        const { frames } = await facts();
+        const plain = frames.filter((each) => each.url === INNER);
+        assert.equal(plain.length, 5);
+        assert.deepEqual(
+          plain.map(({ names }) => names),
+          [[], [], [], [], ["카드번호"]],
+        );
+        const rows = rowsOf(plain[0]) as (Row & { names: string[] })[];
+        assert.deepEqual(
+          rows
+            .filter((row) => row.kind === "input")
+            .map(({ names }) => names.filter((name) => !/^f\d$/.test(name))),
+          [[], [], [], [], ["카드번호"]],
+        );
+        const [embedded] = frames.filter((each) => each.url !== INNER);
+        assert.equal(embedded.url, "data:text/html");
+      },
+    );
+  },
+);
+
+test(
+  "서비스에 frames 를 주고 읽으면 끼워진 화면을 따로 주고, 그 번호로 보낸 조작은 그 화면의 단추만 누른다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 },
+  async (t) => {
+    const { live, go, timed, act, say } = await desk(t);
+    const press = `<p>안쪽</p><button onclick="${say}'안쪽 눌림'">확인</button>`;
+    live.pages.set("/inner", press);
+    live.pages.set(
+      "/outer",
+      `<p>바깥</p><button onclick="${say}'바깥 눌림'">확인</button>
+      <iframe src="/inner" style="width:400px;height:200px"></iframe>`,
+    );
+    assert.equal((await go("outer")).answer.ok, true);
+    // 이동은 끼워진 화면이 열리기 전에 끝날 수 있어 그 화면을 읽을 때까지 기다린다
+    const look = () =>
+      until(async () => {
+        const { answer } = await timed("screen.read", {
+          ...RULES,
+          frames: true,
+        });
+        const page = answer.result?.page as Result["page"] & {
+          frames: FrameFacts[];
+        };
+        const inner = page?.frames[0];
+        return (
+          inner?.url === SHOP + "inner" &&
+          inner.page?.text.includes("안쪽") && { answer, page, inner }
+        );
+      });
+    const { answer, page, inner } = await look();
+    assert.deepEqual(
+      page.elements.map(({ ref, label }) => [ref, label]),
+      [["e1", "확인"]],
+    );
+    const seen = structuredClone(answer);
+    seen.result!.page.elements = inner.page!.elements as never;
+    const first = await act(seen, ["확인"], { frames: true });
+    assert.equal(first.answer.result?.done, 1, JSON.stringify(first.answer));
+    const after = await look();
+    assert.match(after.inner.page!.text, /안쪽 눌림/);
+    assert.match(after.page.text, /^바깥\n/);
+    // 끼워진 화면만 새로 열리면 앞 번호로는 누르지 않는다
+    await go("outer");
+    const next = structuredClone((await look()).answer);
+    next.result!.page.elements = inner.page!.elements as never;
+    const stale = await act(next, ["확인"], { frames: true });
+    assert.equal(stale.answer.code, "page_changed");
   },
 );

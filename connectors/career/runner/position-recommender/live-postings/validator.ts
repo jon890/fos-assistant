@@ -21,19 +21,19 @@ const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
   "krafton-careers",
 ]);
 
-export function dedupe(posts: Posting[]): Posting[] {
+/** `evidence` 는 원티드 공고를 뺄 근거를 고르는 공고 목록이다. */
+export function dedupe(
+  posts: Posting[],
+  evidence: Posting[] = posts,
+): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
-    posts
-      .filter(
-        (p) => p.source !== "wanted" && p.discoveryMode === "official-detail",
-      )
-      .map(roleKey),
+    evidence.filter(isOfficialWithBody).map(roleKey),
   );
 
   return posts.filter((p) => {
-    // Official detail pages are authoritative when the same company and role were
-    // also discovered through Wanted. Keep Wanted-only roles intact.
+    // Official postings with a body are authoritative when the same company and
+    // role were also discovered through Wanted. Keep Wanted-only roles intact.
     if (p.source === "wanted" && officialRoleKeys.has(roleKey(p))) return false;
     const urlKey = `${p.source}|url|${p.url}`;
     const hashKey = p.identityHash ? `${p.source}|hash|${p.identityHash}` : "";
@@ -42,6 +42,16 @@ export function dedupe(posts: Posting[]): Posting[] {
     if (hashKey) seen.add(hashKey);
     return true;
   });
+}
+
+/** 목록 공고는 본문이 있을 때만 근거로 쓴다. 본문 없는 공고가 본문 있는 원티드 공고를 지우지 않게 한다. */
+function isOfficialWithBody(posting: Posting): boolean {
+  if (posting.source === "wanted") return false;
+  if (posting.discoveryMode === "official-detail") return true;
+  return (
+    posting.discoveryMode === "official-listing" &&
+    Boolean(posting.mainTasks?.trim() || posting.requirements?.trim())
+  );
 }
 
 function isExpired(posting: Posting, evaluatedAt: Date): boolean {

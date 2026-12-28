@@ -10,7 +10,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -41,7 +42,18 @@ class DockerProxyBrowserRuntimeTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private MockRestServiceServer server;
-    private final DockerServiceRoutes routes = new DockerServiceRoutes(browser -> browser.value().getBytes(StandardCharsets.UTF_8));
+    private final DockerServiceRoutes routes = new DockerServiceRoutes(new BrowserServiceKeys() {
+        @Override
+        public byte[] key(BrowserRef browser) {
+            return browser.value().getBytes(StandardCharsets.UTF_8);
+        }
+
+
+        @Override
+        public boolean persistent() {
+            return true;
+        }
+    });
     private DockerProxyBrowserRuntime runtime;
 
 
@@ -157,10 +169,10 @@ class DockerProxyBrowserRuntimeTest {
                          {"Id":"a2","State":"exited","Labels":{"fos-browser":"1"}}]
                         """.formatted(KEY), MediaType.APPLICATION_JSON));
 
-        List<RuntimeContainer> containers = runtime.list();
+        List<HostedBrowser> containers = runtime.list();
 
         assertThat(containers)
-            .containsExactly(new RuntimeContainer(new BrowserRef("a1"), KEY, true), new RuntimeContainer(new BrowserRef("a2"), null, false));
+            .containsExactly(new HostedBrowser(new BrowserRef("a1"), KEY, true), new HostedBrowser(new BrowserRef("a2"), null, false));
     }
 
 

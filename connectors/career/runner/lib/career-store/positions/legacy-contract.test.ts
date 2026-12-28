@@ -54,16 +54,25 @@ function expectedBody(path: string, body: unknown): unknown {
   return withoutRemovedPolicyFields(body as Record<string, unknown>);
 }
 
-/** 기록 뒤에 응답에 더해진 칸이다. 기록에는 없으므로 대조에서 뺀다. */
-const LATER_RESPONSE_FIELDS = ["companyAssessments"];
+/**
+ * 기록 뒤에 응답에 더해진 칸이다. 기록에는 없으므로 안쪽 객체까지 대조에서 뺀다.
+ * 이전 기준과 분석한 모델, 날짜의 값은 `store.test.ts` 가 본다.
+ */
+const LATER_RESPONSE_FIELDS = [
+  "companyAssessments",
+  "previousBasis",
+  "previousBasisCount",
+  "analyzedModel",
+  "analyzedAt",
+];
 
 function withoutLaterFields(body: unknown): unknown {
-  if (typeof body !== "object" || body === null || Array.isArray(body))
-    return body;
+  if (Array.isArray(body)) return body.map(withoutLaterFields);
+  if (typeof body !== "object" || body === null) return body;
   return Object.fromEntries(
-    Object.entries(body).filter(
-      ([key]) => !LATER_RESPONSE_FIELDS.includes(key),
-    ),
+    Object.entries(body)
+      .filter(([key]) => !LATER_RESPONSE_FIELDS.includes(key))
+      .map(([key, value]) => [key, withoutLaterFields(value)]),
   );
 }
 

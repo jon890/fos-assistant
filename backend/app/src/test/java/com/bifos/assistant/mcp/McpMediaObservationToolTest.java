@@ -180,7 +180,8 @@ class McpMediaObservationToolTest {
         people.save(AllowedPerson.of(user.email(), "주인", PROFILE));
         agent = McpCallSigner.agentFor(agents, PROFILE);
         jdbc.update(
-            "update agent set enabled=true, deleted_at=null, visibility='GROUP', owner_user_id=null, hermes_profile=? where id=?",
+            "update agent set enabled=true, deleted_at=null, owner_user_id=?, hermes_profile=? where id=?",
+            user.id(),
             PROFILE,
             agent.id());
         conversation = conversations.save(Conversation.startedBy(user.id(), "사진 관찰", agent.id(), clock.instant()));
@@ -202,7 +203,8 @@ class McpMediaObservationToolTest {
         jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update(
-            "update agent set enabled=true, deleted_at=null, visibility='GROUP', owner_user_id=null, hermes_profile=? where id=?",
+            "update agent set enabled=true, deleted_at=null, owner_user_id=?, hermes_profile=? where id=?",
+            user.id(),
             PROFILE,
             agent.id());
         for (Path directory : directories) {
@@ -428,13 +430,14 @@ class McpMediaObservationToolTest {
             "enabled=false",
             "deleted_at=CURRENT_TIMESTAMP",
             "hermes_profile='different-profile'",
-            "visibility='PRIVATE',owner_user_id=999999")) {
+            "owner_user_id=999999")) {
             jdbc.update("update agent set " + change + " where id=?", agent.id());
             assertInvalid(call(McpToolName.LIST_MEDIA_OBSERVATIONS.wire(), json.createObjectNode()));
             assertInvalid(call(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), recording(photo.id(), 0, UUID.randomUUID(), SECRET)));
             jdbc.update(
-                "update agent set enabled=true,deleted_at=null,hermes_profile=?,visibility='GROUP',owner_user_id=null where id=?",
+                "update agent set enabled=true,deleted_at=null,hermes_profile=?,owner_user_id=? where id=?",
                 PROFILE,
+                user.id(),
                 agent.id());
         }
         jdbc.update("update allowed_person set enabled=false where email=?", user.email());

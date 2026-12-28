@@ -38,11 +38,23 @@ public class PlaybookRoutes {
 
 
     public void withBrowser(Long userId, Long conversationId, String site, boolean lastChoice, Runnable work) {
-        Scope scope = new Scope(userId, conversationId);
         PlaybookSite snapshot = evaluationBook(site, lastChoice);
-        if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()
-            || evaluations.putIfAbsent(scope, snapshot) != null) {
+        if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()) {
             throw new IllegalStateException("범용 구매 요령을 배정할 수 없습니다.");
+        }
+        assigned(new Scope(userId, conversationId), snapshot, site, lastChoice, work);
+    }
+
+
+    /** 사이트 요령이 없는 합성 평가에는 공통 브라우저 요령만 배정한다. 어느 사이트의 요령을 청해도 공통 요령을 읽는다. */
+    public void withCommon(Long userId, Long conversationId, Runnable work) {
+        assigned(new Scope(userId, conversationId), evaluationBook(PlaybookFormat.COMMON, false), PlaybookFormat.COMMON, false, work);
+    }
+
+
+    private void assigned(Scope scope, PlaybookSite snapshot, String site, boolean lastChoice, Runnable work) {
+        if (evaluations.putIfAbsent(scope, snapshot) != null) {
+            throw new IllegalStateException("이미 요령을 배정한 평가 대화입니다.");
         }
         try {
             work.run();

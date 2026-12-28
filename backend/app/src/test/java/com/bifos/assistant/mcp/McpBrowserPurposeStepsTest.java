@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -140,7 +139,7 @@ class McpBrowserPurposeStepsTest {
         token = tokens.issue(PROFILE, "browser-purpose").rawToken();
         agent = agents.save(Agent.of(
             "browser-purpose-agent", "커리어", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE, agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);

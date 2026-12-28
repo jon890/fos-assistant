@@ -22,12 +22,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.List;
 import java.util.UUID;
 import javax.crypto.SecretKey;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,7 +59,6 @@ class ToolDenialApiTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
-    private final List<String> dedupeKeys = new ArrayList<>();
     private AppUser admin;
     private AppUser member;
     private AppUser evaluation;
@@ -76,13 +72,6 @@ class ToolDenialApiTest {
         member = users.save(AppUser.of("denial-member-" + suffix + "@example.com", "거절사용자", 2L, UserRole.MEMBER));
         evaluation = users.save(AppUser.of("denial-eval-" + suffix + "@example.com", "거절평가", 1L, UserRole.MEMBER));
         jdbc.update("update app_user set evaluation = true where id = ?", evaluation.id());
-    }
-
-
-    /** 합계가 정확한지 보므로 다음 테스트에 이 테스트의 줄을 남기지 않는다. */
-    @AfterEach
-    void removeRows() {
-        dedupeKeys.forEach(key -> jdbc.update("delete from connector_action where dedupe_key = ?", key));
     }
 
 
@@ -166,7 +155,6 @@ class ToolDenialApiTest {
     private void row(AppUser user, String connector, String tool, ActionDenyReason reason, Instant at) {
         UUID id = UUID.randomUUID();
         String key = id.toString();
-        dedupeKeys.add(key);
         jdbc.update("""
             insert into connector_action (public_id, user_id, connector_id, tool_name, hermes_tool, decision, deny_reason, passed,
                 origin_execution_id, dedupe_key, args_sha256, created_at)

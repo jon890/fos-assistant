@@ -163,7 +163,7 @@ components:
       - EVENT_WATCH_ELSEWHERE
     EventWatchResult:
       type: string
-      description: 마지막 사건 확인 결과다. 아직 확인하지 않았으면 null 이다
+      description: 마지막 사건 확인 결과다. 아직 확인하지 않았으면 null 이다. SHARED_QUOTA_EXHAUSTED 는 사용자가 오늘 공용 사용량을 다 써 깨우지 않은 것이다
       nullable: true
       enum:
       - NO_NEW
@@ -171,5 +171,6 @@ components:
       - BUSY
       - BLOCKED
       - DAILY_LIMIT
+      - SHARED_QUOTA_EXHAUSTED
       - FAILED
       - null

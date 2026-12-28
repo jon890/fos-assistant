@@ -49,12 +49,6 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
 
 
     @Override
-    public String lead() {
-        return "Record a requested follow-up or propose an inferred follow-up.";
-    }
-
-
-    @Override
     public Class<FollowUpProposeArguments> arguments() {
         return FollowUpProposeArguments.class;
     }

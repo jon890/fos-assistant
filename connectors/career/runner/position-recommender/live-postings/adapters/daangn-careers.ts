@@ -1,3 +1,8 @@
+import {
+  failedCareersList,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 // 당근 채용 수집기.
 // 채용 사이트는 클라이언트 렌더라 HTML 파싱이 불안정하지만, Greenhouse job board API가 공개돼 있어 이걸 단일 출처로 쓴다.
 import type {
@@ -110,11 +115,17 @@ function skillsFromText(text: string): string[] {
 }
 
 export function parseDaangnJob(job: GreenhouseJob): Posting | null {
+  return postingFromDaangnBody(job, decodeGreenhouseContent(job.content ?? ""));
+}
+
+function postingFromDaangnBody(
+  job: GreenhouseJob,
+  body: string,
+): Posting | null {
   const title = cleanDetail(job.title ?? "", 160);
   if (!title) return null;
   if (!isKoreaJob(job)) return null;
 
-  const body = decodeGreenhouseContent(job.content ?? "");
   const fullText = `${title} ${body}`;
   // 고용 형태는 제목으로만 판정한다.
   // 당근 JD 하단 공정채용 안내문에 "최대 3개월 계약직으로 근무할 수 있어요" 같은 문구가 있어,
@@ -167,41 +178,46 @@ export const daangnCareersAdapter: SourceAdapter = {
   id: "daangn-careers",
   name: "daangn-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const board = await fetchJson<{ jobs?: GreenhouseJob[] }>(BOARD_URL);
-    if (!board.ok || !board.data) {
-      const message = `daangn-careers board: HTTP ${board.status}`;
-      return {
-        postings: [],
-        diagnostics: {
-          source: "daangn-careers",
-          status: "failed",
-          collectedCount: 0,
-          skippedCount: 0,
-          failedCount: 1,
-          discoveryModes: ["official-listing"],
-          message,
-        },
-        errors: [message],
-      };
+    let listing: ReturnType<typeof readCareersList<GreenhouseJob>>;
+    try {
+      const board = await fetchJson<{
+        jobs?: GreenhouseJob[];
+        meta?: { total?: number };
+      }>(BOARD_URL);
+      if (!board.ok) throw new Error(`HTTP ${board.status}`);
+      listing = readCareersList(board.data?.jobs, board.data?.meta?.total);
+    } catch (error) {
+      return failedCareersList("daangn-careers", error);
     }
-
-    const jobs = board.data.jobs ?? [];
-    const postings = jobs
-      .map(parseDaangnJob)
-      .filter((posting): posting is Posting => posting !== null);
+    const { rows: jobs, listComplete } = listing;
+    const postings: Posting[] = [];
+    const errors: string[] = [];
+    let skippedCount = 0;
+    for (const job of jobs) {
+      const body = decodeGreenhouseContent(job.content ?? "");
+      const posting = postingFromDaangnBody(job, body);
+      if (posting) {
+        postings.push(posting);
+        continue;
+      }
+      const reason = missingCareerEvidence(body, job.title, !isKoreaJob(job));
+      if (reason) errors.push(`daangn-careers detail ${job.id}: ${reason}`);
+      else skippedCount++;
+    }
 
     return {
       postings,
       diagnostics: {
         source: "daangn-careers",
-        status: "ok",
+        status: errors.length > 0 ? "partial" : "ok",
+        listComplete,
         collectedCount: postings.length,
-        skippedCount: jobs.length - postings.length,
-        failedCount: 0,
+        skippedCount,
+        failedCount: errors.length,
         discoveryModes: ["official-listing"],
-        message: `daangn-careers diagnostics: board_jobs=${jobs.length}, accepted=${postings.length}, skipped=${jobs.length - postings.length}`,
+        message: `daangn-careers diagnostics: board_jobs=${jobs.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${errors.length}`,
       },
-      errors: [],
+      errors,
     };
   },
 };

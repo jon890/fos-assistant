@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -34,7 +33,6 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -64,7 +62,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -142,13 +139,12 @@ class ScheduledWriteResultsTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
         owner = users.save(AppUser.of("scheduled-results@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("results-" + UUID.randomUUID(), "비서", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), DEMO, NOW);
         connection.ready(NOW);
         ConnectorBinding binding = ConnectorBinding.pending(agent, connections.save(connection), "demo_mail", NOW);
@@ -167,12 +163,6 @@ class ScheduledWriteResultsTest {
         run.directWrites(List.of(hermes(TRASH), hermes(LABEL)));
         run = runs.save(run);
         jdbc.update("UPDATE task_run SET execution_id = ? WHERE id = ?", scheduled.id(), run.id());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        clean();
     }
 
 
@@ -380,19 +370,5 @@ class ScheduledWriteResultsTest {
         Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "메일", agent.id(), NOW));
         return executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(conversation.id()).profileName(PROFILE)
             .hermesSessionId("fos-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW).build());
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM work_log");
-        jdbc.update("DELETE FROM decision_feedback_event");
-        jdbc.update("DELETE FROM connector_action");
-        runs.deleteAll();
-        tasks.deleteAll();
-        bindings.deleteAll();
-        connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        agents.deleteAll();
-        users.deleteAll();
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -10,12 +11,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
-import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -30,6 +29,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -182,7 +182,6 @@ class ChildExecutionRunnerTest {
                 "http://agent-runtime.test/p/" + agentCode,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 user.id()));
         }
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -350,9 +349,9 @@ class ChildExecutionRunnerTest {
     void childRunOfConversationWithChosenModelCallsHermesWithThatChoice() {
         CurrentUser dad = member("child-dad@example.com", "child-dad");
         member("child-mom@example.com", "child-mom");
-        Agent shared = agents.findByCode("child-mom").orElseThrow();
-        shared.changeAccess(true, AgentVisibility.GROUP, null);
-        agents.save(shared);
+        Agent helper = agents.findByCode("child-mom").orElseThrow();
+        ReflectionTestUtils.setField(helper, "ownerUserId", dad.id());
+        agents.save(helper);
         Conversation started = conversationOf(dad, "child-dad");
         ConversationTierChoice.defineAndChoose(
             settings, conversations, transaction, dad.groupId(), dad.id(), started.id(),
@@ -458,7 +457,7 @@ class ChildExecutionRunnerTest {
         assertThat(instructions).contains("# 이 서비스의 기능", "/tasks/new");
         assertThat(instructions).doesNotContain("엄마는 고수를 먹지 않는다");
         // 자식의 답은 사람이 아니라 흐름이 읽으므로 묻는 형식 안내를 붙이지 않는다.
-        assertThat(instructions).doesNotContain(AskFormat.GUIDE);
+        assertThat(instructions).doesNotContain(InstructionCatalog.ASK_FORMAT.heading());
     }
 
 

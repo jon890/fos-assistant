@@ -5,7 +5,6 @@ import com.bifos.assistant.subscription.application.support.ProviderCredentialSt
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
@@ -57,9 +56,9 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p>에이전트 하나는 {@link AgentCredentialLocks} 의 잠금 안에서 에이전트와 주인 항목을 다시 읽고 무엇을 보낼지 정한다.
  *
  * <ul>
- * <li>비공개이고 주인의 항목이 「입력됨」 이나 「거절됨」 이면 쓴다. 대시보드 plugin 이 거절하면 도는 실행이 없을 때 지운다
- * <li>비공개이고 주인의 항목이 「지우는 중」 이면 그 에이전트에 {@code RUNNING} 실행이 없을 때만 지운다
- * <li>그 밖(공개, 주인 항목 없음)은 늘 지운다. 대시보드 plugin 은 없는 것을 지워도 성공으로 답한다
+ * <li>주인의 항목이 「입력됨」 이나 「거절됨」 이면 쓴다. 대시보드 plugin 이 거절하면 도는 실행이 없을 때 지운다
+ * <li>주인의 항목이 「지우는 중」 이면 그 에이전트에 {@code RUNNING} 실행이 없을 때만 지운다
+ * <li>그 밖(주인 항목 없음)은 늘 지운다. 대시보드 plugin 은 없는 것을 지워도 성공으로 답한다
  * </ul>
  *
  * <p>주인의 모든 에이전트에서 지우기가 성공한 「지우는 중」 항목은 같은 번호일 때만 지운다. 대시보드 호출은 트랜잭션 밖에서 하고, 값과 예외
@@ -142,7 +141,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     CredentialRewrite rewriteLocked(Long agentId, String provider) {
         Agent agent = agents.findById(agentId).orElse(null);
         if (agent == null || agent.isDeleted() || agent.runtime() != RuntimeKind.HERMES || agent.hermesProfile() == null
-            || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+            || agent.ownerUserId() == null) {
             return CredentialRewrite.NOT_ELIGIBLE;
         }
         Optional<ProviderCredential> credential = store.read(agent.ownerUserId()).find(provider);
@@ -207,7 +206,7 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
 
     private void reflectNewAgent(Long agentId) {
         Agent agent = agents.findById(agentId).orElse(null);
-        if (agent == null || agent.isDeleted() || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+        if (agent == null || agent.isDeleted() || agent.ownerUserId() == null) {
             return;
         }
         for (ProviderCredential item : store.read(agent.ownerUserId()).items()) {
@@ -380,16 +379,15 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
         }
         String revision = null;
         try {
-            Optional<ProviderCredential> owned = agent.ownerUserId() == null
+            Optional<ProviderCredential> credential = agent.ownerUserId() == null
                 ? Optional.empty()
                 : store.read(agent.ownerUserId()).find(provider);
-            revision = owned.map(ProviderCredential::revision).orElse(null);
+            revision = credential.map(ProviderCredential::revision).orElse(null);
             if (declaration == null) {
-                return new Result(owned.filter(item -> item.state() == CredentialState.REMOVING).isPresent()
+                return new Result(credential.filter(item -> item.state() == CredentialState.REMOVING).isPresent()
                     ? deleteWhenIdle(agent, provider)
                     : Outcome.NOT_APPLICABLE, revision);
             }
-            Optional<ProviderCredential> credential = agent.visibility() == AgentVisibility.PRIVATE ? owned : Optional.empty();
             if (credential.isPresent() && credential.get().state().usable()) {
                 return new Result(write(agent, declaration, credential.get()), revision);
             }

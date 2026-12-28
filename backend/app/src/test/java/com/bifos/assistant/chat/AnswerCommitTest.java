@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -96,8 +95,7 @@ class AnswerCommitTest {
         users.deleteAll();
         AppUser saved = users.save(AppUser.of("answer-commit@example.com", "answer-commit", 1L, UserRole.MEMBER));
         primaries.make(saved, agents.save(Agent.of("answer-commit", "answer-commit", "answer-commit",
-            "http://agent-runtime.test/p/answer-commit", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE, saved.id())));
+            "http://agent-runtime.test/p/answer-commit", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, saved.id())));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
     }
 

@@ -4,7 +4,6 @@ import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.user.domain.AllowedPerson;
@@ -67,7 +66,6 @@ public class FirstAgentCreator implements FirstSignInListener {
             hermesProperties.profileBaseUrl(person.hermesProfile()),
             peopleProperties.defaultCostMode(),
             peopleProperties.defaultCredentialScope(),
-            AgentVisibility.PRIVATE,
             owner.id());
         first.changeIntroduction(AgentIntroduction.of(
             AgentIntroduction.PRIMARY_NAME, AgentIntroduction.PRIMARY_DESCRIPTION, null, null));

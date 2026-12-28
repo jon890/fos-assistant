@@ -4,7 +4,6 @@ import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.shared.domain.AuditedEntity;
 import com.bifos.assistant.agent.domain.type.AgentColor;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import jakarta.persistence.Column;
@@ -18,7 +17,6 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -82,12 +80,7 @@ public class Agent extends AuditedEntity {
     @Getter
     private CredentialScope credentialScope;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    @Getter
-    private AgentVisibility visibility;
-
-    /** 그룹에 공개해도 주인이 계속 관리한다. {@code PRIVATE} 는 주인이 꼭 있다. 비면 관리자만 관리한다. */
+    /** 이 에이전트를 읽고 쓰는 유일한 사용자다. 새 에이전트에는 꼭 있다. 예전에 주인 없이 등록한 줄만 비어 있고, 관리자만 관리한다. */
     @Column(name = "owner_user_id")
     @Getter
     private Long ownerUserId;
@@ -133,7 +126,7 @@ public class Agent extends AuditedEntity {
     private AgentColor color;
 
     /**
-     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다. 켜졌거나 관리자가 그 도구를 껐거나, 그룹에 공개했거나 지웠으면 비운다.
+     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다. 켜졌거나 관리자가 그 도구를 껐거나 지웠으면 비운다.
      *
      * <p>엔티티 저장이 이 칸을 쓰지 않는다. 먼저 읽어 둔 에이전트를 나중에 저장해도 그 사이 비운 값을 되살리지 않게 하려는 것이다.
      * 쓰기는 {@code AgentRepository} 의 전용 쿼리만 한다.
@@ -160,7 +153,6 @@ public class Agent extends AuditedEntity {
         String apiBaseUrl,
         CostMode costMode,
         CredentialScope credentialScope,
-        AgentVisibility visibility,
         Long ownerUserId) {
         this.code = code;
         this.name = name;
@@ -168,7 +160,6 @@ public class Agent extends AuditedEntity {
         this.apiBaseUrl = stripTrailingSlash(apiBaseUrl);
         this.costMode = costMode;
         this.credentialScope = credentialScope;
-        this.visibility = visibility;
         this.ownerUserId = ownerUserId;
         this.enabled = true;
     }
@@ -181,10 +172,9 @@ public class Agent extends AuditedEntity {
         String apiBaseUrl,
         CostMode costMode,
         CredentialScope credentialScope,
-        AgentVisibility visibility,
         Long ownerUserId) {
         return new Agent(
-            code, name, hermesProfile, apiBaseUrl, costMode, credentialScope, visibility, ownerUserId);
+            code, name, hermesProfile, apiBaseUrl, costMode, credentialScope, ownerUserId);
     }
 
 
@@ -220,17 +210,14 @@ public class Agent extends AuditedEntity {
     /**
      * 이 에이전트의 대화에 사진을 붙일 수 있다.
      *
-     * <p>주인이 있는 비공개 에이전트만 받는다. 공유 에이전트는 실행 요청자와 고정 첨부 mount 의 주인이 다를 수 있다.
-     * 받을지 판정하는 곳은 모두 이 메서드를
-     * 부른다.
+     * <p>주인이 있어야 받는다. 첨부 mount 는 주인마다 있다. 받을지 판정하는 곳은 모두 이 메서드를 부른다.
      */
     public boolean acceptsAttachments() {
-        return visibility == AgentVisibility.PRIVATE
-            && ownerUserId != null;
+        return ownerUserId != null;
     }
 
 
-    /** 이 사용자가 올린 첨부를 이 에이전트에게 줄 수 있다. 그 사용자가 주인인 비공개 에이전트만이다(ADR-091). */
+    /** 이 사용자가 올린 첨부를 이 에이전트에게 줄 수 있다. 그 사용자가 주인인 에이전트만이다(ADR-091). */
     public boolean acceptsAttachmentsFrom(Long userId) {
         return acceptsAttachments() && ownerUserId.equals(userId);
     }
@@ -239,18 +226,17 @@ public class Agent extends AuditedEntity {
     /**
      * Hermes 가 셸·파일·사진 도구를 돌릴 격리 실행 공간의 주인 키다(ADR-091).
      *
-     * <p>주인이 있는 비공개 에이전트는 {@code u<사용자 번호>} 로 그 사용자의 에이전트들이 한 공간을 나눠 쓴다. 그룹 공개 에이전트와
-     * 주인이 없는 에이전트는 {@code a<에이전트 번호>} 로 그 에이전트만의 공간을 쓴다. 여러 사용자가 함께 쓰므로 주인의 파일이 보이면
-     * 안 되기 때문이다. 도구 저장과 스킬 게시가 같은 값을 보내야 하므로 규칙을 여기 한 곳에 둔다.
+     * <p>{@code u<사용자 번호>} 로 한 사용자의 에이전트들이 한 공간을 나눠 쓴다. 주인이 없는 옛 에이전트는 {@code a<에이전트 번호>} 로 그
+     * 에이전트만의 공간을 쓴다. 도구 저장과 스킬 게시가 같은 값을 보내야 하므로 규칙을 여기 한 곳에 둔다.
      */
     public String sandboxOwner() {
-        return sandboxOwner(id, ownerUserId, visibility);
+        return sandboxOwner(id, ownerUserId);
     }
 
 
     /** 엔티티를 읽지 않는 사용자 정리도 같은 실행 공간 주인 키를 쓴다. */
-    public static String sandboxOwner(Long agentId, Long ownerUserId, AgentVisibility visibility) {
-        return ownerUserId != null && visibility == AgentVisibility.PRIVATE ? "u" + ownerUserId : "a" + agentId;
+    public static String sandboxOwner(Long agentId, Long ownerUserId) {
+        return ownerUserId != null ? "u" + ownerUserId : "a" + agentId;
     }
 
 
@@ -270,8 +256,9 @@ public class Agent extends AuditedEntity {
     }
 
 
+    /** 이 사용자가 읽고 대화할 수 있다. 주인만이다. 관리자의 관리 권한은 부르는 쪽이 따로 본다. */
     public boolean isReadableBy(Long userId) {
-        return visibility == AgentVisibility.GROUP || Objects.equals(ownerUserId, userId);
+        return ownerUserId != null && ownerUserId.equals(userId);
     }
 
 
@@ -284,10 +271,8 @@ public class Agent extends AuditedEntity {
     }
 
 
-    public void changeAccess(boolean enabled, AgentVisibility visibility, Long ownerUserId) {
+    public void changeEnabled(boolean enabled) {
         this.enabled = enabled;
-        this.visibility = visibility;
-        this.ownerUserId = ownerUserId;
     }
 
 

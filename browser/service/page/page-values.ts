@@ -20,6 +20,23 @@ export const pageValues = ({
   const loginFields = [];
   // 끼워진 화면의 읽기다. 칸의 값은 주지 않고 값이 있는지만 알린다
   const inner = command?.inner === true;
+  // 끼워진 화면의 사실을 화면마다 따로 주는 읽기다(frames.ts 의 readFrames). 고른 것과 칸의 이름을 그대로 준다
+  const facts = command?.facts === true;
+  const namesOf = (el, row) => {
+    const known = fieldContext(el, row);
+    const own = ["placeholder", "title"].map((each) => dom.attr(el, each));
+    const { label, name, id, autocomplete, inputmode, context } = known;
+    const names = [
+      label,
+      ...own,
+      name,
+      id,
+      autocomplete,
+      inputmode,
+      ...context,
+    ];
+    return [...new Set([...names, ...parts.nearTexts(el)].filter(Boolean))];
+  };
   if (command?.fieldValues === true || inner) {
     // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
     const uninspected = (root, depth) =>
@@ -62,6 +79,9 @@ export const pageValues = ({
     };
     for (const [index, row] of elements.entries()) {
       const el = nodes[index];
+      const field = ["input", "textarea", "select", "editor"];
+      if (facts && el && !row.toggle && field.includes(row.kind))
+        row.names = namesOf(el, row);
       const code =
         el && row.kind === "input" && !inner ? parts.shownCode(el) : "";
       if (code) {
@@ -70,7 +90,7 @@ export const pageValues = ({
         continue;
       }
       // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다
-      if (inner && el && (row.kind === "select" || row.radio)) {
+      if (inner && !facts && el && (row.kind === "select" || row.radio)) {
         row.value_withheld = true;
         if (row.radio ? answered(el) : el.value !== "")
           row.value_present = true;
@@ -81,6 +101,7 @@ export const pageValues = ({
       if (!hardBlocked) loginFields.push(fieldContext(el, row));
       if (secretValue || (hardBlocked && textField(el))) {
         row.value_withheld = true;
+        if (facts) delete row.selected;
         if (el.value !== "") row.value_present = true;
       } else if (textField(el)) {
         const value = el.value;

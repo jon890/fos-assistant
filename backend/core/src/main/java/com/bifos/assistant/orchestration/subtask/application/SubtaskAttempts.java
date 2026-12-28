@@ -17,6 +17,7 @@ import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepo
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +87,7 @@ class SubtaskAttempts {
      * @return Hermes 가 바빠 다시 줄 세웠다. 부르는 쪽은 이때 차례 정하기를 다시 부르지 않는다(설계 DECISION15)
      */
     boolean settleRunning(Long userId, Long subtaskId, Instant staleBefore) {
-        return Boolean.TRUE.equals(store.locked(userId, now -> {
+        return Boolean.TRUE.equals(store.lockedWithPayments(userId, now -> {
             DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
             if (subtask == null || subtask.status() != SubtaskStatus.RUNNING || subtaskExecutions.countRunning(subtaskId) > 0) {
                 return false;
@@ -140,7 +141,7 @@ class SubtaskAttempts {
                     // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다. 상한 안이면 까닭을 주고 다시 한다.
                     if (views.report(subtask).filter(report -> current.id().equals(report.executionId()))
                         .filter(report -> Boolean.FALSE.equals(report.achieved())).isPresent()) {
-                        if (retryOrFail(userId, subtask, now)) {
+                        if (retryOrFail(userId, subtask, current, now)) {
                             return false;
                         }
                     } else {
@@ -156,6 +157,9 @@ class SubtaskAttempts {
                     }
                     // 본인 실행의 실패는 열린 승인과 넘기기만 기다린다. 손자 이어 가기는 부모의 질문도 함께 기다린다.
                     askOpening.resolveClosed(userId, subtaskId);
+                    if (!grandchildResume && pausedWithPayment(subtask, Objects.requireNonNullElse(current.errorCode(), ErrorCode.HERMES_RUN_FAILED.name()), now)) {
+                        return false;
+                    }
                     SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
                     if (grandchildResume ? resumes.merge(subtask, current.startedAt(), state).blocked() : state.blocked()) {
                         // 실행이 실패해도 열린 승인이 남는다. 새 승인을 만들지 않고 원래 카드의 결과를 기다린다.
@@ -165,7 +169,7 @@ class SubtaskAttempts {
                         // 손자 이어 가기의 실패는 하위 작업의 실패가 아니다. 부모가 다음 시도에서 실패를 입력으로 받는다.
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
-                    } else if (retryOrFail(userId, subtask, now)) {
+                    } else if (retryOrFail(userId, subtask, current, now)) {
                         return false;
                     }
                 }
@@ -184,15 +188,32 @@ class SubtaskAttempts {
 
 
     /**
+     * 결제 할 일의 "지금 하기" 로 이어 가던 시도가 실패했으면 결제를 할 일로 돌리고 하위 작업을 멈춘다. 사람이 넘기기나 승인을 쥐고 있으면 결제는 두고 멈추기만 해, 그것을 마치면 이어 가게 한다. 끝내면 할 일에서 다시 눌러도 이어 갈 하위 작업이 없다. 저절로 다시 하지도
+     * 않는다(docs/features/connectors/payment-handoff/design.md 의 「실패와 일관성」).
+     */
+    private boolean pausedWithPayment(DelegatedSubtask subtask, String errorCode, Instant now) {
+        return waits.settleResumedPayment(subtask.userId(), subtask.id(), errorCode) && subtasks.pause(subtask.id(), subtask.updatedAt(), now) == 1;
+    }
+
+
+    /** 실행 줄이 생기기 전에 실패한 시도도 같게 본다. 그 사이 새 시도가 시작했거나 그만둔 줄은 두고 본다. */
+    private boolean pausedBeforeRun(Long subtaskId, Instant startedAt, Instant now) {
+        return subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.RUNNING && row.updatedAt().equals(startedAt))
+            .filter(row -> pausedWithPayment(row, null, now)).isPresent();
+    }
+
+
+    /**
      * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
-     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도도 다시 하지 않는다.
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도와 하루 한도를 다 써 시작하지 못한 시도도 다시 하지 않는다.
      * 사용자 잠금 안에서 부른다.
      *
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
      */
-    private boolean retryOrFail(Long userId, DelegatedSubtask subtask, Instant now) {
+    private boolean retryOrFail(Long userId, DelegatedSubtask subtask, AgentExecution attempt, Instant now) {
         int max = properties.current().subtaskMaxRetries();
-        if (max > 0 && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
+        boolean quotaExhausted = ErrorCode.SHARED_QUOTA_EXHAUSTED.name().equals(attempt.errorCode());
+        if (max > 0 && !quotaExhausted && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
             && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;
@@ -217,6 +238,20 @@ class SubtaskAttempts {
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
         }));
+    }
+
+
+    /**
+     * 할 일로 내려간 그 결제를 이어 가라고 하면 하위 작업이 시작하는가. 멈춘 줄은 {@link #resumeIfReady} 와 같은 기준으로 본다. 도는 줄도 끝나면 같은 기다림에
+     * 막히므로 함께 본다. 줄 선 줄은 그 차례에 이어 가고, 끝난 줄은 이어 가지 않는다.
+     */
+    boolean startsWithPayment(Long subtaskId, Long paymentRootId) {
+        DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+        if (subtask == null || subtask.status() != SubtaskStatus.PAUSED && subtask.status() != SubtaskStatus.RUNNING) {
+            return subtask != null && !subtask.status().terminal();
+        }
+        Instant since = resumeSince(subtask);
+        return !resumes.merge(subtask, since, waits.ofResumedPayment(subtaskId, since, paymentRootId)).blocked();
     }
 
 
@@ -262,7 +297,10 @@ class SubtaskAttempts {
 
 
     void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to, Instant startedAt, Consumer<DelegatedSubtask> onEnded) {
-        store.locked(userId, now -> {
+        store.lockedWithPayments(userId, now -> {
+            if (to == SubtaskStatus.FAILED && pausedBeforeRun(subtaskId, startedAt, now)) {
+                return null;
+            }
             if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
                 DelegatedSubtask subtask = subtasks.findById(subtaskId).orElseThrow();
                 onEnded.accept(subtask);
@@ -283,12 +321,15 @@ class SubtaskAttempts {
      */
     void failBeforeRun(Long userId, Long subtaskId, Instant startedAt, Consumer<DelegatedSubtask> onFailed) {
         int max = properties.current().subtaskMaxRetries();
-        Boolean retried = store.locked(userId, now -> {
+        Boolean kept = store.lockedWithPayments(userId, now -> {
+            if (pausedBeforeRun(subtaskId, startedAt, now)) {
+                return true;
+            }
             DelegatedSubtask row = subtasks.findById(subtaskId).orElseThrow();
             return max > 0 && waits.noRetryReason(subtaskId, row.queuedAt()).isEmpty() && subtasks.retry(subtaskId, startedAt, now, max) == 1;
         });
-        if (Boolean.TRUE.equals(retried)) {
-            log.info("시작하지 못한 하위 작업을 다시 줄 세운다 subtaskId={}", subtaskId);
+        if (Boolean.TRUE.equals(kept)) {
+            log.info("시작하지 못한 하위 작업을 다시 줄 세우거나 멈춘다 subtaskId={}", subtaskId);
             return;
         }
         endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, onFailed);

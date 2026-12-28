@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
@@ -9,7 +10,6 @@ import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryReposito
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -34,6 +34,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -56,7 +57,6 @@ import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSour
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.worktree.application.WorkTreeSection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -243,8 +243,8 @@ class ResultDeliveryRetryTest {
         assertThat(received.get(1).input())
             .as("다시 전달의 입력")
             .isEqualTo(received.get(0).input());
-        assertThat(received.get(0).instructions()).contains(TurnIntent.DELEGATION_RESULTS_INSTRUCTION + "\n\n" + WorkTreeSection.TITLE);
-        assertThat(received.get(1).instructions()).contains(TurnIntent.DELIVERY_RETRY_INSTRUCTION + "\n\n" + WorkTreeSection.TITLE);
+        assertThat(received.get(0).instructions()).contains(TurnIntent.DELEGATION_RESULTS_INSTRUCTION + "\n\n" + InstructionCatalog.WORK_BOARD.heading());
+        assertThat(received.get(1).instructions()).contains(TurnIntent.DELIVERY_RETRY_INSTRUCTION + "\n\n" + InstructionCatalog.WORK_BOARD.heading());
         assertThat(received).extracting(HermesRunCommand::profileName).containsOnly("dad");
 
         AgentExecution resultAfter = executions.findById(done.id()).orElseThrow();
@@ -492,13 +492,14 @@ class ResultDeliveryRetryTest {
         AppUser mom = users.save(AppUser.of("mom@example.com", "mom", 1L, UserRole.MEMBER));
         int submitted = stub().received().size();
 
-        chief.changeAccess(true, AgentVisibility.PRIVATE, mom.id());
+        ReflectionTestUtils.setField(chief, "ownerUserId", mom.id());
         chief = agents.save(chief);
         assertCode(
             () -> chat.retryDelivery(dad, conversation.id(), delivery.id(), events::add),
             ErrorCode.AGENT_NOT_FOUND);
 
-        chief.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
+        ReflectionTestUtils.setField(chief, "ownerUserId", dad.id());
+        chief.changeEnabled(false);
         chief = agents.save(chief);
         assertCode(
             () -> chat.retryDelivery(dad, conversation.id(), delivery.id(), events::add), ErrorCode.AGENT_DISABLED);
@@ -702,7 +703,6 @@ class ResultDeliveryRetryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

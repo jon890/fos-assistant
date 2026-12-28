@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -374,7 +373,7 @@ class ConnectorGuardSupportTest {
             var user = users.saveAndFlush(AppUser.of(id + "@example.test", "검사 주인", 1L, UserRole.MEMBER));
             people.saveAndFlush(AllowedPerson.of(user.email(), "검사 주인", profile));
             var agent = agents.saveAndFlush(Agent.of("support-" + id, "검사", profile, "http://localhost",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id()));
             var connection = ConnectorConnection.pending(user.id(), "demo-financial", NOW);
             connection.connected(new ConnectionFields(Map.of("account", "000007"), Map.of()), NOW);
             connection.ready(NOW);

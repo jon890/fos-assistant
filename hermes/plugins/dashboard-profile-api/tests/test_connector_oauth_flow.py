@@ -46,7 +46,7 @@ class ConnectorOAuthFlowTest(ProfileApiRouteTest):
         """확인 도구를 본문 값과 통로 주소로 부르고 도구가 받은 env 를 돌려준다."""
         seen = []
 
-        async def verify(manifest, name, env, timeout):
+        async def verify(manifest, name, env, timeout, _rejection=None):
             seen.append(dict(env))
             return types.SimpleNamespace(structured_content={"scopes": []}, is_error=False, content=[])
 

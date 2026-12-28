@@ -10,10 +10,13 @@ import { STILL_FACE, type FaceLook } from "@/lib/avatar-look";
  */
 export function AssistantFace({
   look = STILL_FACE,
+  name,
   className,
   "data-testid": testId = "assistant-face",
 }: {
   look?: FaceLook;
+  /** 비서에게 지은 이름이다. 이름마다 다른 모습을 그리는 아바타 팩이 쓴다. 짓기 전이면 null 이다 */
+  name: string | null;
   className?: string;
   "data-testid"?: string;
 }) {
@@ -29,6 +32,7 @@ export function AssistantFace({
       <AvatarFigure
         mood={look.mood}
         motion={look.motion}
+        name={name}
         className="size-full"
       />
     </span>

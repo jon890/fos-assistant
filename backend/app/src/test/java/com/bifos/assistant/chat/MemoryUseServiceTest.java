@@ -25,10 +25,8 @@ import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,8 +71,6 @@ class MemoryUseServiceTest {
     private CurrentUser dad;
     private CurrentUser kid;
     private Conversation conversation;
-    private final List<Long> createdMemoryIds = new ArrayList<>();
-    private final List<Long> conversationIds = new ArrayList<>();
 
 
     @BeforeEach
@@ -86,35 +82,17 @@ class MemoryUseServiceTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        for (Long conversationId : conversationIds) {
-            jdbc.update(
-                "DELETE FROM execution_context_source WHERE execution_id IN"
-                    + " (SELECT id FROM agent_execution WHERE conversation_id = ?)",
-                conversationId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversationId);
-            jdbc.update("DELETE FROM agent_execution WHERE conversation_id = ?", conversationId);
-            jdbc.update("DELETE FROM conversation WHERE id = ?", conversationId);
-        }
-        for (Long memoryId : createdMemoryIds) {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id = ?", memoryId);
-        }
-        memories.deleteAllById(createdMemoryIds);
-    }
-
-
     @Test
     @DisplayName("memory_read 로 읽은 항목만 읽은 순서로 나오고 조립이 넣은 줄과 제목만 실은 줄, 빠진 줄은 나오지 않는다")
     void listsOnlyReadItemsInOrder() {
         Memory fact = memory(dad, MemoryScope.USER, "딸 이름", "딸 이름은 하나다", MemoryRetrieval.SEARCH);
-        Memory always = memory(dad, MemoryScope.GROUP, "우리 집 규칙", "저녁은 같이 먹는다", MemoryRetrieval.ALWAYS);
+        Memory always = memory(dad, MemoryScope.USER, "우리 집 규칙", "저녁은 같이 먹는다", MemoryRetrieval.ALWAYS);
         Memory found = memory(dad, MemoryScope.USER, "자동차 관리", "타이어는 작년 11월에 갈았다", MemoryRetrieval.SEARCH);
         Memory neighbor = memory(dad, MemoryScope.USER, "제주 숙소", "숙소는 바닷가 앞이다", MemoryRetrieval.SEARCH);
         Memory indexed = memory(dad, MemoryScope.USER, "색인 항목", "색인 본문", MemoryRetrieval.SEARCH);
         Memory omitted = memory(dad, MemoryScope.USER, "빠진 항목", "빠진 본문", MemoryRetrieval.ALWAYS);
         Memory career = memory(dad, MemoryScope.USER, "경력 요약", "경력 본문", MemoryRetrieval.SEARCH);
-        Memory house = memory(dad, MemoryScope.GROUP, "집 계약", "계약은 내년 3월에 끝난다", MemoryRetrieval.SEARCH);
+        Memory house = memory(dad, MemoryScope.USER, "집 계약", "계약은 내년 3월에 끝난다", MemoryRetrieval.SEARCH);
         AgentExecution run = answeredRun(conversation, true);
         source(run, 0, "MEMORY_FACTS", fact, "INLINE");
         source(run, 1, "MEMORY_ALWAYS", always, "INLINE");
@@ -131,7 +109,7 @@ class MemoryUseServiceTest {
             .extracting(MemoryUse::executionId, MemoryUse::memoryId, MemoryUse::title, MemoryUse::scope)
             .containsExactly(
                 tuple(run.id(), career.id(), "경력 요약", MemoryScope.USER),
-                tuple(run.id(), house.id(), "집 계약", MemoryScope.GROUP));
+                tuple(run.id(), house.id(), "집 계약", MemoryScope.USER));
     }
 
 
@@ -316,7 +294,6 @@ class MemoryUseServiceTest {
 
     private Conversation newConversation(CurrentUser owner) {
         Conversation saved = conversations.save(Conversation.startedBy(owner.id(), "참고한 기억 검사", null, Instant.now()));
-        conversationIds.add(saved.id());
         return saved;
     }
 
@@ -344,7 +321,6 @@ class MemoryUseServiceTest {
         String content,
         MemoryRetrieval retrieval) {
         Memory saved = memoryService.create(owner, scope, title, content, collection, retrieval);
-        createdMemoryIds.add(saved.id());
         return saved;
     }
 

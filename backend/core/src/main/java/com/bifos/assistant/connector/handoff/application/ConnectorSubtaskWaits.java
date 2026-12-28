@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
@@ -97,12 +98,20 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final Clock clock;
     /** 결제 묶음이 비서나 서버를 기다리는지 읽는다. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
     private final ObjectProvider<PaymentSubtaskInputs> paymentInputs;
+    private final ObjectProvider<ResumedPayments> resumedPayments;
 
 
     @Override
     @Transactional(readOnly = true)
     public SubtaskWaitState of(Long subtaskId, Instant since) {
         return read(subtaskId, since).state();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public SubtaskWaitState ofResumedPayment(Long subtaskId, Instant since, Long paymentRootId) {
+        return read(subtaskId, since, paymentRootId).state();
     }
 
 
@@ -227,6 +236,18 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean settleResumedPayment(Long userId, Long subtaskId, String errorCode) {
+        ResumedPayments payments = resumedPayments.getIfAvailable();
+        if (payments == null) {
+            return false;
+        }
+        // 할 일로 돌리면 열린 화면을 마쳐도 이어 가지 않고, 그 화면을 기다리는 동안에는 "지금 하기" 도 보이지 않는다
+        return read(subtaskId, clock.instant()).state().human() ? payments.resuming(subtaskId) : payments.returnToTodo(userId, subtaskId, errorCode);
+    }
+
+
+    @Override
     @Transactional
     public void dropUnneededConnections(Long userId, Long subtaskId) {
         openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
@@ -280,6 +301,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     SubtaskWaitRead read(Long subtaskId, Instant since) {
+        return read(subtaskId, since, null);
+    }
+
+
+    private SubtaskWaitRead read(Long subtaskId, Instant since, Long resumingPayment) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
@@ -288,7 +314,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<UUID> approvalsToShow = new ArrayList<>();
         // 결제 묶음이 비서나 서버를 기다리면 그 묶음의 넘기기는 사람 손이 아니다. 서버가 판단 중이면 실행 중으로, 비서 몫이면 이어 갈 글로 본다
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId);
+        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId, resumingPayment);
         Set<Long> paymentRoots = payment.map(PaymentSubtaskInputs.State::roots).orElse(Set.of());
         if (payment.isPresent() && payment.get().busy()) {
             executing = true;
@@ -386,7 +412,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
+        boolean timedOut = offers.timedOut() && payment.filter(PaymentSubtaskInputs.State::resumed).isEmpty();
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, timedOut, offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
         return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 

@@ -1,6 +1,6 @@
 {
   "name": "fos-career",
-  "version": "0.24.6",
+  "version": "0.25.1",
   "private": true,
   "type": "module",
   "scripts": {

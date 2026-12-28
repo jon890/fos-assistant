@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
@@ -42,7 +41,6 @@ class ModelTierPersistenceTest {
         "http://hermes.invalid",
         CostMode.SUBSCRIPTION,
         CredentialScope.SHARED_HOUSEHOLD,
-        AgentVisibility.GROUP,
         null);
 
     private static final Long GROUP_ID = 9_000_000_001L;
