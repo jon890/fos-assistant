@@ -50,7 +50,7 @@ class ProviderCredentialsCodecTest {
 
 
     @Test
-    @DisplayName("단추로 연결한 항목과 기다리는 로그인을 글로 바꿨다가 다시 읽으면 그대로이고, 토큰 항목이 없어도 로그인만 남는다")
+    @DisplayName("버튼으로 연결한 항목과 기다리는 로그인을 글로 바꿨다가 다시 읽으면 그대로이고, 토큰 항목이 없어도 로그인만 남는다")
     void roundTripWithLogin() {
         ProviderCredential connected = ProviderCredential.connected("login-sub", 7L, "sealed", SAVED, "rev-1", NOTICED);
         PendingLogin waiting = new PendingLogin(

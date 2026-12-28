@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 개인 구독의 토큰과 기다리는 로그인의 내부 값을 주인의 데이터 key 로 감싸고 푼다. 원문과 예외 메시지를 로그에 남기지 않는다.
  *
- * <p>붙여 넣은 토큰은 그 글을, 단추로 연결한 구독은 접근 토큰과 갱신 토큰을 묶은 JSON 을 감싼다. 어느 쪽인지는
+ * <p>붙여 넣은 토큰은 그 글을, 버튼으로 연결한 구독은 접근 토큰과 갱신 토큰을 묶은 JSON 을 감싼다. 어느 쪽인지는
  * {@link ProviderCredential#byLogin} 이 안다.
  */
 @Slf4j
@@ -25,7 +25,7 @@ public final class SubscriptionSecrets {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
-    /** 단추로 연결한 구독의 토큰 묶음이다. */
+    /** 버튼으로 연결한 구독의 토큰 묶음이다. */
     private record Tokens(String accessToken, String refreshToken) {
         @Override
         public String toString() {
@@ -53,7 +53,7 @@ public final class SubscriptionSecrets {
     }
 
 
-    /** profile 에 쓸 토큰이다. 단추로 연결한 구독이면 접근 토큰만 준다. 풀지 못하면 빈 값이다. */
+    /** profile 에 쓸 토큰이다. 버튼으로 연결한 구독이면 접근 토큰만 준다. 풀지 못하면 빈 값이다. */
     public static Optional<String> openAccessToken(OwnedTextCipher cipher, Long userId, ProviderCredential credential) {
         Optional<String> opened = cipher.open(
             credential.keyId(), KeyOwner.user(userId), aad(userId, credential.provider()), credential.sealed());

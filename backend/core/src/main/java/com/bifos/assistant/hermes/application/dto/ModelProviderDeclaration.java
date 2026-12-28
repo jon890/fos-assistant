@@ -197,7 +197,7 @@ public record ModelProviderDeclaration(
         }
 
 
-        /** 단추를 눌러 회사 화면에서 승인해 연결하는 구독인가. */
+        /** 버튼을 눌러 회사 화면에서 승인해 연결하는 구독인가. */
         public boolean byLogin() {
             return login != null;
         }

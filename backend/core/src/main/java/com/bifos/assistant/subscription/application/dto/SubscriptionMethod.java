@@ -4,6 +4,6 @@ package com.bifos.assistant.subscription.application.dto;
 public enum SubscriptionMethod {
     /** 사용자가 토큰을 붙여 넣는다. */
     TOKEN,
-    /** 단추를 누르고 회사 화면에서 승인한다. */
+    /** 버튼을 누르고 회사 화면에서 승인한다. */
     LOGIN
 }

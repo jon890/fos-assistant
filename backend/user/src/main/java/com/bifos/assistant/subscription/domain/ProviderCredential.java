@@ -17,9 +17,9 @@ import java.util.Objects;
  * @param revision 넣거나 바꿀 때마다 새로 정하는 비밀이 아닌 번호. profile 에 쓴 값과 짝을 맞추는 데 쓴다
  * @param rejectedNoticeAt 거절 알림을 보낸 시각
  * @param expiryNoticeAt 만료 미리 알림을 보낸 시각
- * @param accessExpiresAt 단추로 연결한 구독의 접근 토큰이 끝나는 시각. 회사가 알리지 않았거나 붙여 넣은 토큰이면 null
- * @param refreshedAt 접근 토큰을 마지막으로 받은 시각. 단추로 연결한 구독에만 있다. 있으면 암호문이 접근 토큰과 갱신 토큰의 묶음이다
- * @param rejection 단추로 연결한 구독이 거절된 까닭
+ * @param accessExpiresAt 버튼으로 연결한 구독의 접근 토큰이 끝나는 시각. 회사가 알리지 않았거나 붙여 넣은 토큰이면 null
+ * @param refreshedAt 접근 토큰을 마지막으로 받은 시각. 버튼으로 연결한 구독에만 있다. 있으면 암호문이 접근 토큰과 갱신 토큰의 묶음이다
+ * @param rejection 버튼으로 연결한 구독이 거절된 까닭
  */
 public record ProviderCredential(
     String provider,
@@ -67,7 +67,7 @@ public record ProviderCredential(
     }
 
 
-    /** 단추로 막 연결한 항목이다. 화면에 토큰 앞부분을 보이지 않으므로 {@code prefix} 를 비운다. */
+    /** 버튼으로 막 연결한 항목이다. 화면에 토큰 앞부분을 보이지 않으므로 {@code prefix} 를 비운다. */
     public static ProviderCredential connected(
         String provider, Long keyId, String sealed, Instant connectedAt, String revision, Instant accessExpiresAt) {
         return new ProviderCredential(
@@ -75,7 +75,7 @@ public record ProviderCredential(
     }
 
 
-    /** 단추로 연결한 구독인가. 참이면 암호문이 접근 토큰과 갱신 토큰의 묶음이다. */
+    /** 버튼으로 연결한 구독인가. 참이면 암호문이 접근 토큰과 갱신 토큰의 묶음이다. */
     public boolean byLogin() {
         return refreshedAt != null;
     }
@@ -94,7 +94,7 @@ public record ProviderCredential(
     }
 
 
-    /** 거절됨으로 바꾸고 거절 알림을 보낸 시각을 적은 항목이다. 단추로 연결한 구독이면 다시 로그인해야 한다고 적는다. */
+    /** 거절됨으로 바꾸고 거절 알림을 보낸 시각을 적은 항목이다. 버튼으로 연결한 구독이면 다시 로그인해야 한다고 적는다. */
     public ProviderCredential rejected(Instant noticedAt) {
         return new ProviderCredential(provider, keyId, sealed, prefix, savedAt, revision, CredentialState.REJECTED, noticedAt, expiryNoticeAt,
             accessExpiresAt, refreshedAt, byLogin() ? CredentialRejection.RELOGIN : null);

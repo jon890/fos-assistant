@@ -92,7 +92,7 @@ class HttpHermesModelProviderClientTest {
 
 
     @Test
-    @DisplayName("단추로 연결하는 선언은 수명이 없어도 토큰 칸과 로그인 종류, 표식을 읽고, 수명이 숫자가 아니면 토큰 칸만 비운다")
+    @DisplayName("버튼으로 연결하는 선언은 수명이 없어도 토큰 칸과 로그인 종류, 표식을 읽고, 수명이 숫자가 아니면 토큰 칸만 비운다")
     void readsLoginDeclaration() {
         String login = CLAUDE.replace("\"pluginSettings\":{}", "\"appearance\":{\"color\":\"slate\",\"letters\":\"G\"},"
             + "\"credential\":{\"pattern\":\"^[a-z]+$\",\"login\":\"xai-device\",\"guide\":{\"howTo\":\"연결 방법\",\"notices\":[]}}");

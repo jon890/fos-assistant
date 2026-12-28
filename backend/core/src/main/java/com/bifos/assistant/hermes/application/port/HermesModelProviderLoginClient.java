@@ -6,7 +6,7 @@ import com.bifos.assistant.hermes.application.dto.ModelProviderVerification;
 import com.bifos.assistant.shared.error.ApiException;
 
 /**
- * 단추로 연결하는 구독의 로그인을 대시보드 plugin 에 한 번씩 부탁한다. plugin 은 상태를 갖지 않고 되풀이해 묻지 않는다.
+ * 버튼으로 연결하는 구독의 로그인을 대시보드 plugin 에 한 번씩 부탁한다. plugin 은 상태를 갖지 않고 되풀이해 묻지 않는다.
  *
  * <p>모든 메서드는 부르지 못했거나 답의 모양이 틀리면 {@code HERMES_UNAVAILABLE} 의 {@link ApiException} 을 던진다. 토큰과 내부 로그인 값은 로그와
  * 예외에 남기지 않는다.

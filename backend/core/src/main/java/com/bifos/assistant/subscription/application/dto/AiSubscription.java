@@ -36,9 +36,9 @@ public record AiSubscription(
 
 
     /**
-     * @param prefix 붙여 넣은 토큰의 앞부분. 짧은 값이거나 단추로 연결했으면 null
+     * @param prefix 붙여 넣은 토큰의 앞부분. 짧은 값이거나 버튼으로 연결했으면 null
      * @param savedAt 넣거나 연결한 시각. 갱신으로 바뀌지 않는다
-     * @param rejection 단추로 연결한 구독이 거절된 까닭
+     * @param rejection 버튼으로 연결한 구독이 거절된 까닭
      */
     public record Credential(String prefix, Instant savedAt, CredentialState state, CredentialRejection rejection) {
     }
