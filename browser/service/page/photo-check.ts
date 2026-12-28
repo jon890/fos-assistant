@@ -98,7 +98,7 @@ export const photoSafe = (screenParts, codes = []) => {
   const residents = (text) =>
     Array.from(
       text.matchAll(
-        /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-\u2010-\u2015\u2212\uff0d]\s*|[ \u00a0])?[1-8]\d{6}(?!\d)/g,
+        /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-\u2010-\u2015\u2212\uff0d]\s*|\s+)?[1-8]\d{6}(?!\d)/g,
       ),
     )
       .filter((found) => found[1] || parts.residentDigits(found[0]))
