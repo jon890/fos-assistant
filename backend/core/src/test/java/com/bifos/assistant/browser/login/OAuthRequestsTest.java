@@ -60,8 +60,8 @@ class OAuthRequestsTest {
 
 
     @Test
-    @DisplayName("브라우저 서비스와 함께 쓰는 견본(oauth.json)의 주소마다 서비스의 판정과 같은 답을 낸다. 어긋나면 서버가 받은 여는 항목을 서비스가 끊거나 그 반대가 된다")
-    void agreesWithServiceFixture() {
+    @DisplayName("승인 주소와 일반 주소가 섞인 견본에서 OAuth 승인 요청만 가려낸다")
+    void recognizesAuthorizationFixture() {
         JsonNode cases = ServiceFixtures.oauth().path("cases");
 
         assertThat(cases.size()).isPositive();

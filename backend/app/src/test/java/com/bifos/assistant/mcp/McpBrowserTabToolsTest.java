@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -468,7 +469,7 @@ class McpBrowserTabToolsTest {
         });
         try {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
-            assertThat(loginHold.held(dad.id())).isFalse();
+            assertThat(loginHold.held(BrowserKeys.browser(dad.id()))).isFalse();
         } finally {
             release.join();
             held.close();
@@ -4695,7 +4696,7 @@ class McpBrowserTabToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 
 
@@ -4703,6 +4704,6 @@ class McpBrowserTabToolsTest {
     private void closeHandoffs() {
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE handoff_need = 'HUMAN_STEP' AND handoff_closed_at IS NULL",
             Timestamp.from(Instant.now()));
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 }

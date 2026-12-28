@@ -5,14 +5,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserSeatProperties;
-import com.bifos.assistant.browser.config.BrowserTurnProperties;
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
@@ -59,6 +60,7 @@ class BrowserSeatTurnsTest {
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
     /** 첫 자리만 연 줄을 그 배정기로 만든다. */
     private Function<BrowserSeats, BrowserTurns> firstSeatOnly;
+    private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
     private BrowserQueuedApprovals approvals;
@@ -75,8 +77,10 @@ class BrowserSeatTurnsTest {
         LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
             new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
                 Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
-        firstSeatOnly = allocator -> new BrowserTurns(charge, holders, events, properties, clock, mock(BrowserScreenLifecycle.class), allocator);
-        turns = firstSeatOnly.apply(mock(BrowserSeats.class));
+        firstSeatOnly = allocator -> new BrowserTurns(charge, holders, events, properties, clock, screens, allocator);
+        BrowserSeats allocator = mock(BrowserSeats.class);
+        when(allocator.multipleAllowed()).thenReturn(true);
+        turns = firstSeatOnly.apply(allocator);
         seats = new BrowserTurnSeats(turns);
         approvals = new BrowserQueuedApprovals(turns, seats, null, properties, clock);
         turns.change(USER, lines -> lines.open(2), line -> null);
@@ -163,11 +167,12 @@ class BrowserSeatTurnsTest {
 
 
     @Test
-    @DisplayName("사람이 화면을 쥐고 있으면 새 자리를 열지 않고, 놓으면 기다리던 일이 자리를 받는다")
-    void opensNoSeatWhileAPersonHolds() {
-        turns = firstSeatOnly.apply(counting(2, new AtomicInteger()));
+    @DisplayName("상한이 하나일 때 사람이 화면을 쥐면 기다리고, 놓으면 기존 자리에서 이어 간다")
+    void waitsForHumanAtSingleSeatLimit() {
+        turns = firstSeatOnly.apply(counting(1, new AtomicInteger()));
         ask("turn:1", 10L);
-        HumanCharge held = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 10L)));
+        HumanCharge first = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 10L)));
+        HumanCharge held = new HumanCharge(true, false, clock.instant(), null, first.cards(), Map.of(1, first));
         when(charge.known(USER)).thenReturn(Optional.of(held));
         when(charge.read(USER)).thenReturn(held);
 
@@ -176,7 +181,7 @@ class BrowserSeatTurnsTest {
 
         when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
-        turns.refresh(USER);
+        finish("turn:1");
         assertThat(turns.usable(USER, "turn:2")).isTrue();
     }
 
@@ -358,10 +363,11 @@ class BrowserSeatTurnsTest {
     void cardIsKeptOnlyInTheSeatOfItsWork() {
         ask("turn:1", 10L);
         ask("turn:2", 20L);
-        HumanCharge held = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 10L)));
+        HumanCharge first = new HumanCharge(true, false, clock.instant(), null, Set.of(new HumanCard("turn:1", 10L)));
+        HumanCharge held = new HumanCharge(true, false, clock.instant(), null, first.cards(), Map.of(1, first));
         when(charge.known(USER)).thenReturn(Optional.of(held));
         when(charge.read(USER)).thenReturn(held);
-        when(holders.handoffSeat(USER, held)).thenReturn(Optional.of(new BrowserTurnHolders.HandoffSeat("turn:1", 10L, clock.instant())));
+        when(holders.handoffSeat(USER, first)).thenReturn(Optional.of(new BrowserTurnHolders.HandoffSeat("turn:1", 10L, clock.instant())));
 
         turns.refresh(USER);
         assertThat(linesOf("turn:1")).isEqualTo(1);
@@ -373,6 +379,30 @@ class BrowserSeatTurnsTest {
         assertThat(turns.usable(USER, "turn:1")).isTrue();
         assertThat(seatOf("turn:1")).isEqualTo(1);
         assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("한 자리를 사람이 카드로 넘겨받아도 다른 자리의 일은 계속 쓰고, 기다리던 일은 다른 자리가 비면 받는다")
+    void humanOnOneSeatDoesNotBlockTheOther() {
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        ask("turn:3", 30L);
+        handTo("turn:1", 10L);
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:1")).isFalse();
+        assertThat(ask("turn:2", 20L).granted()).as("둘째 자리의 일").isTrue();
+        finish("turn:2");
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:3"));
+        assertThat(seatOf("turn:3")).isEqualTo(2);
+
+        when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
+        when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        assertThat(ask("turn:1", 10L).granted()).as("카드를 마친 일").isTrue();
+        assertThat(seatOf("turn:1")).isEqualTo(1);
     }
 
 
@@ -417,6 +447,52 @@ class BrowserSeatTurnsTest {
 
     private int openSeats() {
         return turns.lines(USER, 0, lines -> lines.all().size());
+    }
+
+
+    @Test
+    @DisplayName("상한이 둘이면 첫 자리가 사람 차지여도 새 일을 위해 둘째 자리를 연다")
+    void newWorkSkipsTheSeatHeldByHuman() {
+        turns = firstSeatOnly.apply(counting(2, new AtomicInteger()));
+        ask("turn:1", 10L);
+        handTo("turn:1", 10L);
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    /** 첫 자리의 화면을 그 일의 카드로 사람이 넘겨받았다. */
+    private void handTo(String key, Long conversationId) {
+        Set<HumanCard> cards = Set.of(new HumanCard(key, conversationId));
+        HumanCharge first = new HumanCharge(true, false, clock.instant(), null, cards);
+        HumanCharge read = new HumanCharge(true, false, clock.instant(), null, cards, Map.of(1, first, 2, HumanCharge.NOBODY));
+        when(charge.read(USER)).thenReturn(read);
+        when(charge.known(USER)).thenReturn(Optional.of(read));
+    }
+
+
+    @Test
+    @DisplayName("자리를 내준 일은 다른 브라우저의 인계 기록을 읽지 않고, 자리를 지킨 일은 그 자리만 본다")
+    void workWithoutSeatDoesNotCheckOtherScreens() {
+        when(screens.passHeld(new BrowserSeat(USER, 1), clock.instant().plus(Duration.ofMinutes(31)))).thenReturn(true);
+        Instant prepared = clock.instant();
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        ask("turn:3", 30L);
+
+        clock.advance(Duration.ofMinutes(31));
+        turns.refresh(USER);
+        assertThat(seatOf("turn:3")).isEqualTo(1);
+        turns.resumeNote(new BrowserKey(USER, "turn:1"), prepared);
+        turns.resumeNote(new BrowserKey(USER, "turn:2"), prepared);
+
+        verify(screens).resumeNote(Optional.empty(), prepared);
+        verify(screens).resumeNote(Optional.of(new BrowserSeat(USER, 2)), prepared);
     }
 
 

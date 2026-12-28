@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -33,7 +34,7 @@ public final class UserBrowserServiceTestFactory {
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens) {
-        return create(browsers, runtime, profiles, chromium, properties, clock, screens, new BrowserLoginHold(), (userId, endpoint) -> {
+        return create(browsers, runtime, profiles, chromium, properties, clock, screens, BrowserHolds.login(), (userId, endpoint) -> {
         });
     }
 
@@ -111,7 +112,7 @@ public final class UserBrowserServiceTestFactory {
     public static UserBrowserRevival revival(
         UserBrowserService service, UserBrowserRepository browsers, DockerProxyBrowserRuntime runtime) {
         return new UserBrowserRevival(
-            service, browsers, host(runtime, FakeBrowserService.ready()), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(),
+            service, browsers, host(runtime, FakeBrowserService.ready()), BrowserHolds.login(), TestBrowserOwners.noCharge(), Clock.systemUTC(),
             (userId, since) -> false);
     }
 }
