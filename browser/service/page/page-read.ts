@@ -7,11 +7,10 @@ import { pageCommand } from "./page-command.ts";
 import { pageCover } from "./page-cover.ts";
 import { pageElement } from "./page-element.ts";
 import { pageHeading } from "./page-heading.ts";
-import { pageKeypad } from "./page-keypad.ts";
 import { pageList } from "./page-list.ts";
 import { pagePayment } from "./page-payment.ts";
 import { pagePress } from "./page-press.ts";
-import { pageAuthentication, pageSecret } from "./page-secret.ts";
+import { pageSecret } from "./page-secret.ts";
 import { pageText } from "./page-text.ts";
 import { pageValues } from "./page-values.ts";
 import { photoSafe } from "./photo-check.ts";
@@ -30,35 +29,28 @@ const readScreen = (command, functions, parts) => {
   const { cut } = text;
   const traits = functions.pageElement({ parts, text });
 
-  const keys = functions.pageKeypad({ purchaseAssigned, parts, traits });
-  const { keypad, exemptLineKeys } = keys;
   const cover = functions.pageCover({ parts });
 
   const secret = functions.pageSecret({ submittableAddress, parts, traits });
   const { hasSecret } = secret;
   const heading = functions.pageHeading({ parts, text, traits });
   const { transferArea, paymentArea } = heading;
-  const authSignals = functions.pageAuthentication({ parts, traits });
-  const { authenticationRules, authenticationSignal } = authSignals;
-  if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
-    exemptLineKeys();
   const payment = functions.pagePayment({
     purchaseAssigned,
     parts,
     traits,
     cover,
-    keys,
+    // 숫자 단추가 모였는지와 인증 안내가 보이는지는 더 보지 않는다. 결제 이름 규칙이 아직 받는 칸이라 늘 없음으로 준다
+    // (docs/features/connectors/money-screen-judgment/spec.md 의 PR 나눔 5번이 이 칸을 지운다)
+    keys: { keypad: new Set() },
     secret,
-    authSignals,
+    authSignals: { authenticationSignal: false },
     heading,
   });
   const { paymentRule, paymentScreen } = payment;
   const locked = paymentScreen || !readableAddress(location.href);
-  // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
-  if (keypad.size > 0) authenticationRules.add("keypad");
-  const authentication = authenticationRules.size > 0;
+  // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 칸은 매 단계에서 다시 확인한다.
   const press = functions.pagePress({
-    authentication,
     locked,
     readableAddress,
     parts,
@@ -79,7 +71,6 @@ const readScreen = (command, functions, parts) => {
       !purchaseAssigned &&
       !locked &&
       !hasSecret &&
-      !authentication &&
       !paymentArea &&
       !transferArea &&
       !orderScreen() &&
@@ -91,13 +82,11 @@ const readScreen = (command, functions, parts) => {
       ),
     purchaseAssigned,
     reading,
-    authentication,
     locked,
     parts,
     text,
     traits,
     cover,
-    keys,
     secret,
     payment,
     press,
@@ -111,7 +100,6 @@ const readScreen = (command, functions, parts) => {
   if (command && command.op !== "read")
     return functions.pageCommand({
       command,
-      authentication,
       parts,
       text,
       traits,
@@ -123,11 +111,11 @@ const readScreen = (command, functions, parts) => {
   const loginFields = functions.pageValues({
     command,
     limits,
-    authentication,
     submittableAddress,
     parts,
     text,
     traits,
+    secret,
     press,
     list,
   });
@@ -153,12 +141,7 @@ const readScreen = (command, functions, parts) => {
     payment_screen: paymentScreen,
     ...(paymentRule ? { payment_rule: paymentRule } : {}),
     // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
-    mergeable: !purchaseAssigned && !authentication && !orderScreen(),
-    authentication_required: authentication,
-    // 어느 규칙이 막았는지 정해 둔 코드로만 알린다. 화면 글은 넣지 않는다
-    ...(authentication
-      ? { authentication_rule: [...authenticationRules].join(",") }
-      : {}),
+    mergeable: !purchaseAssigned && !orderScreen(),
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
@@ -194,9 +177,7 @@ const pageFunctions = {
   pageText,
   pageElement,
   pageCover,
-  pageKeypad,
   pageSecret,
-  pageAuthentication,
   pageHeading,
   pagePayment,
   pagePress,

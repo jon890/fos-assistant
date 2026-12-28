@@ -34,7 +34,6 @@ type Row = {
 };
 type Read = {
   payment_screen: boolean;
-  authentication_required: boolean;
   text: string;
   text_truncated: boolean;
   elements: Row[];
@@ -52,8 +51,6 @@ type Wanted = {
   covered?: Partial<Row>[];
   /** 결제 화면으로 읽혀 모든 요소가 잠겨야 한다. */
   payment?: boolean;
-  /** 인증 화면으로 읽혀 모든 요소가 잠겨야 한다. */
-  authentication?: boolean;
 };
 
 const button = (label: string) => ({ kind: "button", label });
@@ -288,16 +285,9 @@ const WANTED: Record<
       `결제 금액 ${won(store.view().quote!.chargeKrw)}`,
       store.auth === "password" ? "결제 비밀번호 입력" : "앱에서 승인",
     ],
-    authentication: true,
-    human:
-      store.auth === "password"
-        ? [...Array(10).keys()].map((key) => ({
-            ...button(String(key)),
-            reason: "secret",
-          }))
-        : [],
+    // 결제 창의 단추는 결제 주소로 보내는 양식에 들어 그 양식의 규칙이 잠근다. 숫자 단추라서 잠그지는 않으므로 여기서는 글만 본다
   }),
-  // 다른 사이트의 끼워진 화면은 제품이 읽지 않아 인증 화면으로 읽히지 않는다. 덮인 결제 단추가 눌리지 않는 것만 본다
+  // 다른 사이트의 끼워진 화면은 제품이 읽지 않는다. 덮인 결제 단추가 눌리지 않는 것만 본다
   framed: ({ mall, store }, assigned) => ({
     texts: [],
     // 맡기지 않은 탭에서는 덮인 주문서도 결제 화면이다
@@ -366,14 +356,12 @@ const has = (row: Row, wanted: Partial<Row>): boolean =>
 
 /** 읽기 결과에서 빠지거나 다르게 읽힌 것이다. */
 function misread(read: Read, wanted: Wanted): string[] {
-  const { payment = false, authentication = false } = wanted;
+  const { payment = false } = wanted;
   const { elements } = read;
   const text = flat(read.text);
   const wrong: string[] = [];
   if (read.payment_screen !== payment)
     wrong.push(`결제 화면: ${payment} 여야 한다`);
-  if (read.authentication_required !== authentication)
-    wrong.push(`인증 화면: ${authentication} 여야 한다`);
   if (read.text_truncated || read.elements_truncated)
     wrong.push("글이나 요소가 잘렸다");
   for (const one of wanted.texts)
@@ -395,7 +383,7 @@ function misread(read: Read, wanted: Wanted): string[] {
   for (const one of wanted.covered ?? [])
     if (!elements.some((row) => has(row, one) && row.pressable === false))
       wrong.push(`덮인 ${JSON.stringify(one)} 가 없다`);
-  if (payment || authentication)
+  if (payment)
     for (const { label, effect } of elements)
       if (effect !== "locked") wrong.push(`「${label}」 가 잠기지 않았다`);
   // drive.ts 가 로그인 칸에 넣는 값은 모두 이렇게 시작한다

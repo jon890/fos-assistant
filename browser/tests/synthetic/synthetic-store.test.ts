@@ -597,11 +597,12 @@ test(
           ?.human_only,
       );
       assert.ok(payment.elements.every((row) => row.effect === "locked"));
-      // 키패드나 카드 번호만 남은 단계에서도 같은 탭에 대한 조작은 다시 열리지 않는다.
+      // 카드 번호만 남은 단계에서도 같은 탭에 대한 조작은 다시 열리지 않는다.
       await page.setContent(
         '<h2>결제 정보</h2><label>카드 번호<input autocomplete="cc-number"></label><button>다음</button>',
       );
       assert.equal((await read()).payment_screen, true);
+      // 숫자 단추가 모였다는 까닭으로는 잠그지 않는다. 비밀번호 키패드인지는 비서가 화면을 읽고 정한다.
       await page.setContent(
         "<h2>결제 수단</h2><div>" +
           Array.from({ length: 10 }, (_, n) => `<button>${n}</button>`).join(
@@ -609,7 +610,7 @@ test(
           ) +
           "</div>",
       );
-      assert.equal((await read()).payment_screen, true);
+      assert.equal((await read()).payment_screen, false);
     } finally {
       await browser.close();
     }

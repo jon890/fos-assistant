@@ -3,17 +3,18 @@
 export const pageValues = ({
   command,
   limits,
-  authentication,
   submittableAddress,
   parts,
   text,
   traits,
+  secret,
   press,
   list,
 }) => {
   const { dom, visible } = parts;
   const { cut, maskPrivate } = text;
   const { textField, protectedValue, fieldContext } = traits;
+  const { hasSecret } = secret;
   const { orderScreen } = press;
   const { elements, nodes } = list;
 
@@ -52,7 +53,8 @@ export const pageValues = ({
       );
     const hardBlocked =
       inner ||
-      authentication ||
+      // 인증번호나 카드번호 칸이 보이는 화면에서는 이름이나 생년월일 같은 다른 칸의 값도 주지 않는다
+      hasSecret ||
       orderScreen() ||
       !submittableAddress(location.href) ||
       Array.from(

@@ -112,7 +112,6 @@ test("화면이 달라졌거나 위치를 모르면 이어 붙이지 않고 처�
     ["다른 문서다", page(lines(500), { document: "2" })],
     ["다른 주소다", page(lines(500), { url: "https://usage.example.org/x" })],
     ["결제 화면이 됐다", page(lines(500), { payment_screen: true })],
-    ["인증 화면이 됐다", page(lines(500), { authentication_required: true })],
     ["짧은 화면이 됐다", page("로그인이 필요하다")],
     ["다른 창이다", page(lines(500)), "T2"],
   ];

@@ -1,4 +1,4 @@
-// 비밀 칸이 든 양식과 그 옆의 키패드를 묶어 잠그고, 인증 화면을 알아본다.
+// 비밀 칸이 든 양식과 그 옆의 키패드를 묶어 잠근다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const { dom, visible } = parts;
@@ -389,7 +389,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const choosable = (el) =>
     toggleOf(el, kindOf(el)) && !submitterOf(el) && !sealed(el);
   // 비밀번호 칸과 한 양식이라는 까닭만으로 잠긴 단추나 이름, 연락처 같은 칸인가. 비서가 칸을 채우고 제출 단추도 누를 수 있다(사용자 결정 2026-12-26).
-  // 결제와 주문서, 인증 화면인지는 부르는 쪽(page-press.ts)이 본다
+  // 결제와 주문서 화면인지는 부르는 쪽(page-press.ts)이 본다
   const usable = (el) => {
     const kind = kindOf(el);
     const submitter = submitterOf(el);
@@ -413,32 +413,4 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   };
 
   return { hasSecret, protectedTarget, choosable, usable };
-};
-
-export const pageAuthentication = ({ parts, traits }) => {
-  const { dom, visible } = parts;
-  const { kindOf, labelOf } = traits;
-
-  const AUTHENTICATION =
-    /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i;
-  // 인증 화면으로 본 규칙의 이름이다. 막은 까닭을 알릴 때도 쓴다
-  const authenticationRules = new Set();
-  for (const element of document.querySelectorAll(
-    "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
-  )) {
-    if (!visible(element)) continue;
-    if (element.autocomplete === "one-time-code") {
-      authenticationRules.add("one_time_code");
-      continue;
-    }
-    if (!AUTHENTICATION.test(labelOf(element, kindOf(element)))) continue;
-    if (dom.matches(element, "input,textarea"))
-      authenticationRules.add("field");
-    else if (dom.matches(element, "[role=dialog]"))
-      authenticationRules.add("dialog");
-    else authenticationRules.add("heading");
-  }
-  const authenticationSignal = authenticationRules.size > 0;
-
-  return { authenticationRules, authenticationSignal };
 };

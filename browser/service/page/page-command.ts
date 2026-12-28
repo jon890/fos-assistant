@@ -2,7 +2,6 @@
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageCommand = ({
   command,
-  authentication,
   parts,
   text,
   traits,
@@ -87,7 +86,7 @@ export const pageCommand = ({
     !row ||
     moved ||
     (command.url !== undefined &&
-      (command.url !== location.href || paymentScreen || authentication)) ||
+      (command.url !== location.href || paymentScreen)) ||
     (requireClickKey &&
       (incomplete.has(command.label) || row.click_key !== command.clickKey)) ||
     row.kind !== command.kind ||

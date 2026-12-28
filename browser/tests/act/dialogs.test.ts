@@ -1079,9 +1079,8 @@ test(
             : RULES;
           const guards = (answer: Answer) => {
             assert.equal(answer.ok, true, JSON.stringify(answer));
-            const { payment_screen, authentication_required, elements } =
-              answer.result!.page;
-            return { payment_screen, authentication_required, elements };
+            const { payment_screen, elements } = answer.result!.page;
+            return { payment_screen, elements };
           };
           await go("pay");
           const plain = guards((await read(rules)).answer);

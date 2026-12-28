@@ -6,13 +6,11 @@ export const pageList = ({
   customAllowed,
   purchaseAssigned,
   reading,
-  authentication,
   locked,
   parts,
   text,
   traits,
   cover,
-  keys,
   secret,
   payment,
   press,
@@ -30,7 +28,6 @@ export const pageList = ({
     checkedOf,
   } = traits;
   const { floating } = cover;
-  const { keypad } = keys;
   const { protectedTarget } = secret;
   const { confirms, paymentScreen } = payment;
   const { PURCHASE_HINT, reserved, freeOf, effectOf } = press;
@@ -68,7 +65,7 @@ export const pageList = ({
   const floatFields = [];
   const codeFields = [];
   const customFloats = [];
-  const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
+  const ordinary = !purchaseAssigned && !paymentScreen;
   // 비서가 찾는 이름이다. 뒤의 읽기와 조작에서도 같은 요소가 목록에 남게 문서마다 기억한다. 글자 그대로 비교만 한다
   const find = clip(command?.find ?? globalThis.fosFind);
   if (reading) globalThis.fosFind = find;
@@ -202,9 +199,8 @@ export const pageList = ({
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
     }
     // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
-    const reason = keypad.has(el)
-      ? "secret"
-      : lockReasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
+    const reason =
+      lockReasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
     const candidate = kind === "button" && remembered.has(label);
     const match = past ? matchOf(label) : -1;
     const sought = match >= 0 && foundRows[match].length < MAX_FOUND;
@@ -299,7 +295,6 @@ export const pageList = ({
     }
     if (
       (purchaseAssigned ? !locked : !paymentScreen) &&
-      !authentication &&
       !protectedTarget(el, true) &&
       !row.disabled &&
       !row.readonly &&
@@ -347,7 +342,6 @@ export const pageList = ({
       !row.toggle &&
       !dom.get(el, "form") &&
       !purchaseAssigned &&
-      !authentication &&
       !paymentScreen
     ) {
       const around = aroundOf(el);
