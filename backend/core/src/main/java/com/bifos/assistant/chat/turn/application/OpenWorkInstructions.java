@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,13 +30,13 @@ class OpenWorkInstructions {
     private final OpenWorkSection section;
 
 
-    String appendTo(String instructions, CurrentUser user, TurnIntent intent) {
+    String appendTo(String instructions, CurrentUser user, TurnIntent intent, InstructionSet set) {
         if (TurnIntent.scope(intent) == InstructionScope.PROACTIVE) {
             return instructions;
         }
         String text;
         try {
-            text = section.section(user, deliveredExecutions(intent));
+            text = section.section(set, user, deliveredExecutions(intent));
         } catch (RuntimeException ex) {
             log.warn("open work section skipped userId={} reason={}", user.id(), ex.getClass().getSimpleName());
             return instructions;

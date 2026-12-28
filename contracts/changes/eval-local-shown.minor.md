@@ -1,0 +1,1 @@
+로컬 결과 받기(`POST /internal/eval-imports`)의 문항에 돌린 글의 `rev` 와 해시를 담는 `definition` 을 더하고, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 돈 글의 버전 `definitionVersion` 을 더한다. `evals/overview` 의 모델마다의 `averageElapsedMs` 는 `source=ALL` 이어도 로컬 결과를 넣지 않는다.

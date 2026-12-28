@@ -5,8 +5,6 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
-import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
-import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.context.application.InstructionHeadings;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeLedger;
@@ -132,10 +130,10 @@ public class TurnResponseTimes {
     private Map<String, String> keysByHeading() {
         Map<String, String> keys = new HashMap<>(headings.keysByHeading());
         keys.put(InstructionCatalog.DELEGATION_TARGETS.heading(), "DELEGATION_TARGETS");
-        keys.put(InstructionHeadings.headingOf(WaitingAsksInstructions.HEADER), "WAITING_ASKS");
-        keys.put(InstructionHeadings.headingOf(AskFormat.GUIDE), "ASK_FORMAT");
+        keys.put(InstructionCatalog.WAITING_ASKS.heading(), "WAITING_ASKS");
+        keys.put(InstructionCatalog.ASK_FORMAT.heading(), "ASK_FORMAT");
         keys.put(InstructionCatalog.TASK_STEPS.heading(), "TASK_STEPS");
-        keys.put(OpenWorkSection.HEADING, "OPEN_WORK");
+        keys.put(InstructionCatalog.WORK_BOARD.heading(), "OPEN_WORK");
         return keys;
     }
 

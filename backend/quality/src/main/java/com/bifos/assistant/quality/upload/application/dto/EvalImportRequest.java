@@ -31,12 +31,14 @@ public record EvalImportRequest(
      * 문항 하나를 한 번 돌린 결과다.
      *
      * @param attempt 같은 실행에서 그 문항을 돌린 회차. 1 부터다
+     * @param definition 돌린 문항의 글이 무엇이었는지. 모르면 null
      * @param rule 처음 어긴 규칙의 이름. 대상과 까닭의 글은 보내지 않는다
      */
     public record Item(
         String bundle,
         String question,
         Integer attempt,
+        Definition definition,
         EvalItemStatus status,
         String reasonCode,
         String rule,
@@ -45,5 +47,14 @@ public record EvalImportRequest(
         ItemUsage usage,
         List<ModelUsage> usageByModel,
         List<TurnTrace> turns) {
+    }
+
+    /**
+     * 돌린 문항 글의 표시다. 글은 보내지 않는다.
+     *
+     * @param rev 묶음 파일의 rev. 고치는 중인 글은 rev 가 같아도 내용이 다를 수 있어 버전을 찾는 데 쓰지 않는다
+     * @param hash {@code DefinitionBody} 와 같은 방법으로 만든 해시
+     */
+    public record Definition(Integer rev, String hash) {
     }
 }

@@ -348,6 +348,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("login", "tiers", "own"),
         Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중"));
 
+    /**
+     * 사용자가 직접 답하는 대화에 넣는 「사용자에게 물을 때」 절이다. {@code web/src/lib/ask.ts} 가 이 형식을 선택 카드로 그리므로 형식을 바꾸면 그 파서도 함께 바꾼다(ADR-026).
+     */
+    public static final InstructionDeclaration ASK_FORMAT = new InstructionDeclaration(
+        new InstructionId("ask-format", 1),
+        "사용자에게 물을 때",
+        Set.of(),
+        Set.of(),
+        Set.of("ask", "question", "option", "header", "description", "multiple", "emoji", "recommended"));
+
     /** 사람이 보낸 대화 turn 에 넣는 「단계가 붙은 부탁」 절이다. {@code head} 는 비서의 제안에서 시작한 글의 첫 줄이다. */
     public static final InstructionDeclaration TASK_STEPS = new InstructionDeclaration(
         new InstructionId("task-steps", 1),
@@ -363,6 +373,30 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("rules"),
         Set.of("purchase"),
         Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
+
+    /** 대화 입력 앞에 두는 「이 대화에서 맡긴 일」 구역의 글이다. {@code purchase} 자리는 구매 문장이라 아직 코드가 채운다. */
+    public static final InstructionDeclaration OPEN_WORKS = new InstructionDeclaration(
+        new InstructionId("open-works", 1),
+        "이 대화에서 맡긴 일",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_stop", "agent_status", "agent_delegate_steps", "replaces", "agent_ask_answer"));
+
+    /** 답 중 글 판단이 꺼진 사용자의 대화에 넣는 「카드에서 답을 기다리는 질문」 절이다. {@code purchase} 자리는 {@link #OPEN_WORKS} 와 같다. */
+    public static final InstructionDeclaration WAITING_ASKS = new InstructionDeclaration(
+        new InstructionId("waiting-asks", 1),
+        "카드에서 답을 기다리는 질문",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_ask_answer", "agent_status", "agent_delegate_steps", "replaces"));
+
+    /** 대화와 예약 작업 실행에 넣는 「지금 맡았거나 챙기는 일」 절의 글이다. {@code more} 는 상한을 넘었을 때, {@code suggestions} 는 누르지 않은 제안이 있을 때만 쓴다. */
+    public static final InstructionDeclaration WORK_BOARD = new InstructionDeclaration(
+        new InstructionId("work-board", 1),
+        "지금 맡았거나 챙기는 일",
+        Set.of("intro", "more", "empty", "suggestions"),
+        Set.of("count"),
+        Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done"));
 
     /**
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
@@ -391,6 +425,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
     }
 }
