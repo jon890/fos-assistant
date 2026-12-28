@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   RISK_LABELS,
@@ -29,6 +30,18 @@ test("위험 라벨이 붙은 Ready PR 에 로컬 실제 검증 절이 없거나
     "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
   ])
     assert.equal(passes(section), false, section);
+});
+
+test("PR 양식을 채우지 않고 그대로 두면 막는다", () => {
+  const body = readFileSync(
+    new URL("../../.github/pull_request_template.md", import.meta.url),
+    "utf8",
+  );
+  assert.equal(judged(null, { body }).pass, false);
+  assert.equal(
+    judged(null, { body: body.replace("| 남음 |", "| 3/3 |") }).pass,
+    true,
+  );
 });
 
 test("라벨이 없거나 Draft 인 PR 은 절이 없어도 막지 않는다", () => {

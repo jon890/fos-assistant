@@ -89,7 +89,7 @@ public class TaskToolGuard {
             case DAILY_LIMIT -> ToolFailureText.alternative(status.wire(), "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");
             case REQUEST_QUOTES -> ToolFailureText.alternative(status.wire(), "부탁이 이번 글에 다 있으면 request_quotes 를 빼고, 앞선 글에 있으면 그 글을 그대로 옮겨 한 번 더 부른다. 빼면 서버가 사용자의 이번 글을 붙인다. 뺐는데도 이러면 이번 메시지는 단추가 넣은 글이니, 앞에서 사용자가 직접 쓴 부탁을 그대로 옮겨 다시 부르고, 그런 글이 없을 때만 무엇을 지켜볼지 묻는다");
             case REQUEST_IDS -> ToolFailureText.alternative(status.wire(), "task_list 의 request 에서 뺄 글의 id 를 확인해 다시 부른다");
-            case USER_ONLY -> ToolFailureText.alternative(status.wire(), "고치지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 고치겠다고 안내한다");
+            case USER_ONLY -> ToolFailureText.alternative(status.wire(), "하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 하겠다고 안내한다");
             case UNAVAILABLE -> ToolFailureText.alternative(status.wire(), "다른 방법이 없으니 /tasks 화면에서 하라고 안내하고 잠시 뒤 다시 해 달라고 알린다");
             default -> ToolFailureText.askUser(status.wire());
         };
