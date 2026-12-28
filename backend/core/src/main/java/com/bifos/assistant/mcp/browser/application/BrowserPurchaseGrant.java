@@ -585,7 +585,14 @@ public class BrowserPurchaseGrant {
 
     /** 화면이 읽은 때와 달라 구매 조작을 하지 않았다. 다시 읽고 새 번호로 조작하게 한다. */
     private PurchaseActOutcome pageChanged() {
-        return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", resources.text(BrowserToolText.PAGE_CHANGED_MESSAGE)));
+        return pageChanged(PageDialogs.NONE);
+    }
+
+
+    /** 다시 읽다가 만난 창이 있으면 그 글도 알린다. 품절처럼 화면이 바뀐 까닭이 그 글에만 있을 수 있다. */
+    private PurchaseActOutcome pageChanged(PageDialogs dialogs) {
+        return new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
+            Map.of("status", "purchase_page_changed", "message", resources.text(BrowserToolText.PAGE_CHANGED_MESSAGE)), dialogs));
     }
 
 
@@ -711,7 +718,7 @@ public class BrowserPurchaseGrant {
             var opening = judge.opensOnly().apply(screen, steps.getFirst());
             if (opening.isPresent()) {
                 // 판단하는 사이 달라졌을 수 있어 화면, 승인, 앞선 결제를 처음부터 다시 본다. 시도 기록도 거기서 남긴다
-                return opening.get().read().status() != PageReadStatus.OK ? pageChanged()
+                return opening.get().read().status() != PageReadStatus.OK ? pageChanged(opening.get().dialogs())
                     : submit(caller, PageActScreen.seen(opening.get(), view.ownedSites()), steps, log, order, after, judge, true);
             }
             return new PurchaseActOutcome(true, Map.of("status", "purchase_total_required", "message",

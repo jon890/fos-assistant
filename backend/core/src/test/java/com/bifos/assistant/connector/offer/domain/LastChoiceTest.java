@@ -392,6 +392,11 @@ class LastChoiceTest {
         }
         assertThat(accepted.compare(new Price(19900, 19900))).isSameAs(accepted);
         assertThat(accepted.compare(new Price(19901, 19901)).change().pending()).isTrue();
+
+        var items = accepted.compareItemsOnly(20000, 20000).confirm(true, NOW);
+        assertThat(items.price()).as("배송비를 더하지 않은 금액").isEqualTo(new Price(20000, 20000));
+        assertThat(items.approvedShipping()).as("상품 금액만으로 오른 금액을 수락해도 배송비는 모른다").isEmpty();
+        assertThat(items.compareItemsOnly(20000, 20000)).as("수락한 금액은 다시 묻지 않는다").isSameAs(items);
     }
 
 

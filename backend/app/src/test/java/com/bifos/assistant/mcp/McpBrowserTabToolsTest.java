@@ -3988,6 +3988,27 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("승인한 배송비를 모르고 합계도 없는 제출에서 비서가 누르면 결제된다고 적었으면, 판단 모델에 묻지 않고 합계를 읽어 오라고 거절한다")
+    void refusesDeclaredPaymentWhenShippingAndTotalAreUnknown() throws Exception {
+        startPurchasePlan();
+        choosePurchaseWithUnknownShipping(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"바로구매","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode unread = submission(18_900);
+        ((ObjectNode)unread.get("submission")).put("totalUnread", true);
+        assertThat(unread.path("money").path("kind").asString()).isEqualTo("payment");
+
+        assertThat(text(call("browser_page_act", unread))).contains("purchase_total_required");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRoots(dad.id(), conversation.id())).as("시도를 남기지 않는다").isEmpty();
+    }
+
+
     @ParameterizedTest(name = "주문서만 열린 것을 확인함={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("승인한 구매의 단추를 누른 뒤 서버가 읽은 화면에서 주문서만 열린 것을 확인하면 이어서 한 번 결제하고, 확인하지 못하면 다시 누르지 않는다")

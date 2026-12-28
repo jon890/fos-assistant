@@ -9,6 +9,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -241,6 +243,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     String stillToPress;
     /** 승인한 배송비도 합계도 모를 때 주문서만 연다고 판단한 화면이다. 바로 결제될 수 있거나 모르면 null 이다. */
     private ScreenRead judgedOpening;
+    private Object closedAlerts;
     private final AtomicInteger openingAsked = new AtomicInteger();
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
@@ -520,6 +523,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         status = String.valueOf(outcome.body().get("status"));
         told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
         refusal = String.valueOf(outcome.body().get("message"));
+        closedAlerts = outcome.body().get("closed_alerts");
         return !outcome.refused();
     }
 
@@ -861,9 +865,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("주문서만 연다고 판단했어도 상품 금액만으로 승인한 금액보다 크면 누르지 않고 금액 확인 카드로 묻고, 판단하는 사이 화면이 바뀌었으면 시도도 남기지 않는다")
     void judgedOpeningKeepsOtherChecks() {
         acceptTotal();
-        judgedOpening = ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        judgedOpening = ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(new PageDialogs(null, List.of(new PageDialog("alert", "품절된 상품입니다"))));
         assertThat(click(itemsOnly(18900), false)).isFalse();
         assertThat(status).isEqualTo("purchase_page_changed");
+        assertThat(closedAlerts).as("화면이 바뀐 까닭").isEqualTo(List.of("품절된 상품입니다"));
         assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
 
         judgedOpening = checkoutScreen();
@@ -871,6 +876,34 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(status).isEqualTo("price_confirmation_required");
         assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("배송비를 모르는 승인에서 상품 금액만으로 다시 물어 수락받아도 배송비는 모르는 채라, 다음 제출도 주문서만 여는 단추인지 다시 판단하고 주문서의 합계가 더 크면 다시 묻는다")
+    void acceptedItemsOnlyStillNeedsJudging() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+        assertThat(click(itemsOnly(22000), false)).isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(onlyCard().lastChoice().change().orderTotalKrw()).as("배송비를 더하지 않은 상품 금액이다").isEqualTo(22000);
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+
+        judgedOpening = null;
+        assertThat(click(itemsOnly(22000), false)).as("주문서만 연다는 답이 없다").isFalse();
+        assertThat(status).isEqualTo("purchase_total_required");
+        assertThat(openingAsked).hasValue(2);
+        assertThat(clicks).hasValue(0);
+
+        judgedOpening = checkoutScreen();
+        opensSheet(null);
+        assertThat(click(itemsOnly(22000), false)).as(status).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        paysNow();
+        assertThat(click(order("컵", 0, 25000, false), false)).as("배송비가 든 합계는 수락한 적이 없다").isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(clicks).hasValue(1);
     }
 
 
@@ -3336,8 +3369,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         try {
             assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
             assertThatThrownBy(() -> grants.moving(caller, bound)).isInstanceOf(ApiException.class);
-            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), (choice, createdAt) -> {
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), false, (choice, createdAt) -> {
             }))).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, itemsOnly(18900), true, (choice, createdAt) -> {
+            }))).as("주문서만 여는 단추여도 같다").isInstanceOf(ApiException.class);
         } finally {
             ReflectionTestUtils.setField(target, "browserSeats", assigned);
         }

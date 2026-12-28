@@ -142,13 +142,17 @@ public class MoneyPressGate {
 
 
     /**
-     * 승인한 배송비도 주문 합계도 모르는 제출에서, 누를 단추가 주문서나 옵션 창만 여는지 승인 전과 같은 판단에 묻는다. 이미 막은 단추는 이 실행에서 다시 묻지 않는다.
+     * 승인한 배송비도 주문 합계도 모르는 제출에서, 누를 단추가 주문서나 옵션 창만 여는지 승인 전과 같은 판단에 묻는다. 이미 막은 단추는 이 실행에서 다시 묻지 않는다. 비서가 누르면
+     * 결제된다고 적었으면 묻지 않고 누르지 않는다. 두 모델의 답이 다르면 누르지 않기 때문이다(같은 스펙의 DECISION8).
      *
      * @param reread 지금 화면을 다시 읽는다. 읽지 못하면 null 이다
-     * @return 주문서만 연다고 답했으면 다시 읽은 화면, 그 사이 바뀌었으면 읽지 못한 화면. 바로 결제될 수 있거나 모르면 비어 있다
+     * @return 주문서만 연다고 답했으면 다시 읽은 화면, 그 사이 바뀌었으면 읽는 동안 만난 창만 담은 읽지 못한 화면. 바로 결제될 수 있거나 모르면 비어 있다
      * @throws com.bifos.assistant.shared.error.ApiException 판단하는 동안 원래 실행이나 루트가 멈췄을 때
      */
     public Optional<ScreenRead> opensOnly(McpCaller caller, ScreenRead before, PageStep step, MoneyPress money, Supplier<ScreenRead> reread) {
+        if (money != null && money.kind() == Kind.PAYMENT) {
+            return notOpening(caller, "payment");
+        }
         String ref = step.ref();
         String effect = money == null ? "" : money.effect();
         String card = "card:" + button(before, ref, false);
@@ -165,7 +169,7 @@ public class MoneyPressGate {
         if (after == null || !unchanged(before, after, ref, effect)) {
             retries.countPurchaseCheck(caller, changed);
             notOpening(caller, "page_changed");
-            return Optional.of(ScreenRead.failed(PageReadStatus.PAGE_CHANGED));
+            return Optional.of(ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(after == null ? PageDialogs.NONE : after.dialogs()));
         }
         requireRunning(caller);
         return Optional.of(after);

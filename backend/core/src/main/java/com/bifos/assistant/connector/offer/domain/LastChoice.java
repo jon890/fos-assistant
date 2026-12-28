@@ -29,7 +29,7 @@ import lombok.Getter;
  * @param orderCheck 화면을 돌려받아 결제 전에 주문 내역을 확인한 기록. 없으면 null
  * @param approvedAt 사람이 마지막으로 승인한 시각. 마지막 선택을 누르거나 오른 금액을 수락한 때만 바뀐다. {@code resumeAt} 은 서버도 바꾸므로 승인 시각으로 쓰지 않는다. 모르면 null 이다
  * @param pastTabs 이 선택이 맡았다가 놓은 탭. 오른 금액을 수락하거나 다시 준비하면 새 탭을 맡는다. 놓은 탭을 사람이 넘겨받아 결제했을 수 있어, 제출하기 전에 그 탭도 함께 본다
- * @param acceptedTotal 사람이 마지막으로 수락한 오른 금액이 화면에서 읽은 주문 합계였는가. 그러면 그 금액에 배송비가 얼마 들었는지 모른다. 이 칸이 없던 카드는 거짓이다
+ * @param acceptedTotal 사람이 화면에서 읽은 주문 합계를 오른 금액으로 수락한 적이 있는가. 그러면 그 금액에 배송비가 얼마 들었는지 모른다. 그 뒤 배송비 없이 상품 금액만으로 다시 물어 수락해도 모르는 채다. 이 칸이 없던 카드는 거짓이다
  */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
     Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening,
@@ -1145,12 +1145,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /**
      * 수락하면 앞 실행의 화면 묶음을 비워, 이어 가는 실행이 주문서를 처음 읽을 때 다시 묶게 한다. 거절하면 묶음을 그대로 둔다. 답한 시각은 둘 다 남긴다. 확인
      * 카드를 띄운 실행이 아직 끝나지 않았어도 그 답을 받지 못한 실행으로 가려 한 번 이어 가기 위해서다.
+     * 배송비를 모르는 승인은 상품 금액만으로 오른 금액을 수락해도 그대로 모른다. 배송비를 아는 승인만 {@link #compareItems} 로 배송비를 더해 묻는다.
      * 수락하면 주문 확인도 비운다. 앞선 확인은 오르기 전 금액과 대조해, 사람이 오른 금액으로 직접 낸 주문을 없다고 봤을 수 있다.
      */
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept, change.totalUnread()), now, accept ? null : tab, reopening, consents, null, accept, chosenAt, accept ? null : orderCheck, accept ? now : approvedAt, accept ? withTab() : pastTabs, accept ? !change.totalUnread() : acceptedTotal);
+            new Change(change.before(), change.after(), false, !accept, change.totalUnread()), now, accept ? null : tab, reopening, consents, null, accept, chosenAt, accept ? null : orderCheck, accept ? now : approvedAt, accept ? withTab() : pastTabs, acceptedTotal || accept && !change.totalUnread());
     }
 
 
