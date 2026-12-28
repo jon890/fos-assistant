@@ -443,7 +443,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "맡긴 일의 결과 답",
         Set.of("header", "not-done", "stopped", "failed", "site-blocked"),
         Set.of("stopped", "purchase", "approval", "notes", "count", "not-done", "unknown", "server-retry"),
-        Set.of("task")).usedIn(InstructionKind.RUN, "맡긴 일의 결과를 받는 대화 실행");
+        Set.of("task")).usedIn(InstructionKind.RUN, "맡긴 일의 결과를 받는 대화 실행, 일을 맡기고 상태를 읽는 도구의 결과");
 
     /** 맡기기 도구와 상태를 읽는 도구의 결과에 붙이는 다음 행동 안내다. 결제와 구매의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration DELEGATE_RESULT = new InstructionDeclaration(
