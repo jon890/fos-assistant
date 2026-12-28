@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -91,8 +92,8 @@ public record InstructionDocument(
     /**
      * 바뀐 보호 문장 하나를 관리자가 확인한 글이다.
      *
-     * @param newText 대신 보호할 본문의 문장. null 이면 보호 문장 없이 저장하는 것이고, 지키던 것을 알 수 있게 목록에는 남긴다
-     * @throws IllegalArgumentException 새 문장이 비었거나 본문에 없을 때
+     * @param newText 대신 보호할 본문의 문장. 이미 보호하던 문장이면 지키는 것을 하나로 합친다. null 이면 보호 문장 없이 저장하는 것이고, 지키던 것을 알 수 있게 목록에는 남긴다
+     * @throws IllegalArgumentException 새 문장이 비었거나 본문의 온전한 문장이 아닐 때
      */
     public InstructionDocument confirmed(InstructionGuard guard, String newText) {
         List<InstructionGuard> nextGuards = new ArrayList<>(guards);
@@ -100,12 +101,11 @@ public record InstructionDocument(
         if (newText == null) {
             accepted.add(guard.text());
         } else {
-            InstructionGuard replaced = new InstructionGuard(newText.strip().replaceAll("\\s+", " "), guard.keeps());
-            if (!InstructionGuard.isIn(replaced.text(), body)) {
-                throw new IllegalArgumentException("새 보호 문장이 본문에 없다");
-            }
-            nextGuards.removeIf(other -> other != guard && other.text().equals(replaced.text()));
-            nextGuards.set(nextGuards.indexOf(guard), replaced);
+            String text = InstructionGuard.sentenceIn(newText, body);
+            List<InstructionGuard> same = guards.stream().filter(other -> other != guard && other.text().equals(text)).toList();
+            String keeps = Stream.concat(same.stream(), Stream.of(guard)).map(InstructionGuard::keeps).distinct().collect(Collectors.joining(" / "));
+            nextGuards.set(nextGuards.indexOf(guard), new InstructionGuard(text, keeps));
+            nextGuards.removeAll(same);
         }
         return new InstructionDocument(id, made, nextGuards, accepted, others, body);
     }

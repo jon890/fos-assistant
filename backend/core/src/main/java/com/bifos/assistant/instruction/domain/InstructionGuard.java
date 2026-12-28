@@ -1,5 +1,7 @@
 package com.bifos.assistant.instruction.domain;
 
+import java.util.regex.Pattern;
+
 /**
  * 보호 문장 하나다. 저장한 글의 머리에 둔다.
  *
@@ -7,6 +9,11 @@ package com.bifos.assistant.instruction.domain;
  * @param keeps 그 문장이 지키는 것. 한 줄이다
  */
 public record InstructionGuard(String text, String keeps) {
+
+    /** 줄 머리나 앞 문장 뒤에서 시작하는 자리와, 마침표 뒤나 줄 끝에서 끝나는 자리다. */
+    private static final String START = "(?:^|[.!?][)\"'」』]*\\s)\\s*(?:[-*#>]+\\s+|\\d+\\.\\s+)?\\Q";
+    private static final String END = "\\E(?:(?<=[.!?])(?=[\\s)\"'」』]|\\z)|(?=\\s*$))";
+
 
     public InstructionGuard {
         if (text.isBlank() || keeps.isBlank() || text.contains("\n") || keeps.contains("\n")) {
@@ -18,6 +25,21 @@ public record InstructionGuard(String text, String keeps) {
     /** 그 문장이 본문에 남아 있는가. 빈칸과 줄바꿈의 차이는 보지 않는다. */
     static boolean isIn(String text, String body) {
         return spaced(body).contains(spaced(text));
+    }
+
+
+    /**
+     * 본문의 온전한 문장이면 한 줄로 편 글이다. 문장의 조각을 보호하면 나머지가 바뀌어도 묻지 못한다. 줄 머리의 목록 표시는 빼고 적어도 된다.
+     *
+     * @throws IllegalArgumentException 본문의 문장이 아닐 때
+     */
+    static String sentenceIn(String text, String body) {
+        String sentence = spaced(text);
+        String words = START + sentence.replace("\\E", "").replace(" ", "\\E\\s+\\Q") + END;
+        if (sentence.isEmpty() || !Pattern.compile(words, Pattern.MULTILINE).matcher(body).find()) {
+            throw new IllegalArgumentException("새 보호 문장이 본문의 온전한 문장이 아니다");
+        }
+        return sentence;
     }
 
 
