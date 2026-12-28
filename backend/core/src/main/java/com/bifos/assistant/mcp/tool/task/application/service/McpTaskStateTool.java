@@ -63,7 +63,13 @@ public class McpTaskStateTool implements McpTool<TaskStateArguments> {
      * 들어갔으면 사람이 보고 부탁한 대화다.
      */
     private boolean withoutPerson(McpCaller caller) {
-        return (caller.fromUnattendedWork() || callers.unattended(caller))
-            && typed.ofTurn(caller.user().id(), List.of(), List.of(caller.executionId())).isEmpty();
+        return (caller.fromUnattendedWork() || callers.unattended(caller)) && !typedInto(caller);
+    }
+
+
+    /** 이 답에 사용자가 직접 쓴 글이 들어갔는가. Hermes 내장 위임의 자식은 부모 실행으로 풀리지만 그 글을 받지 않으므로 session 을 견주어 뺀다. */
+    private boolean typedInto(McpCaller caller) {
+        return caller.context().sessionId().equals(caller.context().rootSessionId())
+            && !typed.ofTurn(caller.user().id(), List.of(), List.of(caller.executionId())).isEmpty();
     }
 }

@@ -269,7 +269,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 멈춘 예약을 켜고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 켜지 못한다")
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 멈춘 예약을 켜고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 켜지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 켜지 못한다")
     void personTypingIntoRunningAnswerResumesTask() throws Exception {
         call("task_create", create("아침 메일 정리", "0 7 * * *"));
         call("task_set_state", update("아침 메일 정리").put("state", "paused"));
@@ -281,6 +281,11 @@ class McpTaskToolsTest {
         assertResumeRefused();
 
         steered(dad.id(), text, SteerState.DELIVERED, null);
+        String parentSession = session;
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
+        assertResumeRefused();
+        session = parentSession;
         JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
 
         assertThat(isError(resumed)).as(text(resumed)).isFalse();
