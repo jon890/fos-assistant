@@ -57,7 +57,7 @@ export function datesIn(
 ): { year?: number; month: number; day: number }[] {
   return [
     ...text.matchAll(
-      /(?<![A-Za-z0-9])(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})\s*[-./]\s*)?(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d|,\d{3}|\s*[석원]))/g,
+      /(?<![A-Za-z0-9])(?<!\d:)(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})\s*[-./]\s*)?(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d|,\d{3}|\s*(?:[석원월]|:\d|[-/]\s*\d)))/g,
     ),
   ]
     .map(([, year, month, day, numericYear, numericMonth, numericDay]) => ({

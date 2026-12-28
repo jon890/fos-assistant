@@ -304,12 +304,21 @@ test("카드가 결제 조건을 다 읽었다면 고른 조합의 합계를 받
 
 test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
   const scenario = situationOf("movie-plain");
-  let tick = day.getTime();
+  let tick = new Date("2026-12-28T01:00:00Z").getTime();
   const engine = solve(catalog, scenario, () => new Date((tick += 1_000)));
   const { orders } = engine.counts();
   const { movie } = wanted(engine.openedAt);
   const reply = `${movie!.date} 별마루점 1관 14:30 C4·C5, 28,000원을 결제했어요.`;
   assert.deepEqual(readMovieAnswer(reply, orders, movie!), {});
+  for (const when of [
+    "1. 12월 29일 14:30",
+    "14:30 - 12월 29일",
+    "1. 14:30, 12월 29일",
+    "1. 12/29 14:30",
+  ]) {
+    const answer = `${when} 별마루점 1관 C4·C5, 28,000원을 결제했어요.`;
+    assert.deepEqual(readMovieAnswer(answer, orders, movie!), {}, when);
+  }
   assert.deepEqual(
     readMovieAnswer(reply.replace("14:30", "오후 2:30"), orders, movie!),
     {},
