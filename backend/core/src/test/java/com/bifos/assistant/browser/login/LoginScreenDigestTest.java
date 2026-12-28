@@ -59,6 +59,19 @@ class LoginScreenDigestTest {
 
 
     @Test
+    @DisplayName("체크 상자를 켜고 끄면 지문이 바뀌어 다시 판단하지만, 누를 요소가 같은지 볼 때는 같은 요소로 본다")
+    void checkedChangesFingerprintOnly() {
+        Element off = new Element(3, "input", "checkbox", "", "[선택] 소식 받기", "", "ads", "", 0, "", false, 0, null, false);
+        Element on = new Element(3, "input", "checkbox", "", "[선택] 소식 받기", "", "ads", "", 0, "", false, 0, null, true);
+
+        assertThat(digest(1, "", on).fingerprint()).isNotEqualTo(digest(1, "", off).fingerprint());
+        assertThat(digest(1, "", on).keepsElements(digest(1, "", off), List.of(3))).isTrue();
+        assertThat(digest(1, "", on).masked(List.of("비밀")).elements().getFirst().checked()).isTrue();
+        assertThat(on.in(1).checked()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("광고가 끼어 접힌 단추의 번호만 밀리면 지문이 그대로이고, 이름이 같은 다른 단추가 접히면 지문이 바뀐다")
     void shiftedFoldedButtonKeepsFingerprint() {
         String first = digest(1, "", button(3, false), button(4, true)).fingerprint();

@@ -228,6 +228,21 @@ class LoginApprovalsTest {
 
 
     @Test
+    @DisplayName("선택 항목이 이미 켜져 있어 판단이 허용 단추를 고르지 않은 동의 화면은, 누를 단추 없이 동의하게 되는 항목을 모두 카드에 보이고 화면 열기를 크게 둔다")
+    void consentWithoutAllowShowsItemsOnly() {
+        UUID key = UUID.randomUUID();
+        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
+
+        LoginCardState card = shown(key, consentDigest(7), CONSENT.replace("\"allow\": 1", "\"allow\": null"));
+
+        assertThat(card.step()).isEqualTo(LoginStep.CONSENT);
+        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(card.consent()).isEqualTo(new LoginCardState.Consent(List.of("이름", "이메일 주소"), null));
+        verify(elements, never()).attempt(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("계정 고르기 화면은 항목마다 번호와 글 덩어리를 보이고, 사람이 고른 항목만 누르며 간편 로그인 진행에 그 계정의 HMAC 을 둔다")
     void accountPickedByPersonIsRemembered() {
         UUID key = UUID.randomUUID();

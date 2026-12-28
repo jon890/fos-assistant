@@ -1117,7 +1117,7 @@ public class LoginJudging {
         if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && !entry.submittedInFlow()))) {
             return "keep_ask";
         }
-        if (!keepAsk && judgment.stage() != JudgeStage.ACCOUNT && !codeRequest(judgment) && judgment.flow().service() != LoginJudgment.Service.SITE) {
+        if (!keepAsk && judgment.stage() != JudgeStage.ACCOUNT && !codeRequest(judgment) && !judgment.flow().onSite()) {
             // 어느 서비스의 화면인지는 판단이 정한다. 원래 사이트라고 답하지 않은 화면의 "계속" 은 동의일 수 있다
             return "not_site";
         }
@@ -1388,6 +1388,7 @@ public class LoginJudging {
     /**
      * 제공자의 정보 제공 동의 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 항목 글과 허용 단추 번호를 보이고, 허용 단추는 사람이 "동의하고 계속" 을 누를 때
      * {@code action} 입구로만 누른다. 서버가 저절로 누르는 길은 없다. 값을 넣을 탭이 아니거나 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다.
+     * 선택 항목이 이미 켜져 있어 판단이 허용 단추를 고르지 않았으면, 단추 없이 동의하게 되는 항목 글만 보여 사람이 화면에서 정하게 한다.
      * 웹이 동의 카드를 그리기 전까지 "화면 열기" 를 크게 보이도록 화면 단추는 {@code primary} 다.
      */
     private LoginCardState consent(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
@@ -1395,10 +1396,14 @@ public class LoginJudging {
         LoginScreenDigest digest = result.digest();
         Optional<LoginScreenDigest.Element> allow = consent == null ? Optional.empty()
             : digest.element(consent.allow()).filter(element -> LoginEntry.pressable(element, digest) && !element.label().isEmpty());
-        if (allow.isEmpty() || !onWorkingTab(entry, tab)) {
+        boolean informed = consent != null && consent.allow() == null && !consent.items().isEmpty();
+        if ((allow.isEmpty() && !informed) || !onWorkingTab(entry, tab)) {
             return unknown(entry, formState);
         }
         LoginCardState state = step(entry, formState, LoginStep.CONSENT, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        if (allow.isEmpty()) {
+            return state.withConsent(new LoginCardState.Consent(consentItems(digest, consent), null), List.of());
+        }
         LoginScreenDigest.Element button = allow.get();
         String id = entry.elementId("consent-allow", tab, digest.timeOrigin(), button.n(), button.label());
         entry.actions.put(id, new LoginEntry.Pick(button, digest.docOf(button).orElseThrow(), false));

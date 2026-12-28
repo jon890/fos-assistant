@@ -205,7 +205,15 @@ class LoginJudgeTest {
     @DisplayName("동의하는 단추인지는 낱말이 아니라 누르면 무엇이 되는지로 정하고, 필수 항목에만 동의하고 선택 항목은 고르지 말라고 알린다")
     void consentIsJudgedByEffect() {
         assertThat(LoginJudge.instructions(first(null))).contains("글에 든 낱말이 아니라 누르면 무엇이 되는지로 정한다", "\"개인정보 보호를 위해 다음에 변경\"",
-            "필수 항목에만 동의하고 선택 항목에는 동의하지 않는다", "필수만 동의하고 이어 가는 단추가 없으면 `allow` 는 null");
+            "필수 항목에만 동의하고 선택 항목에는 동의하지 않는다", "필수만 동의하고 이어 가는 단추가 없으면 `allow` 는 null", "이미 켜져 있으면(`checked` 가 true)", "\"약관에 동의하고 인증번호 받기\"");
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 변경을 권하는 화면은 아직 끝이 아니라고 알리고, 미루는 단추를 스스로 누를 단추로 고르게 한다")
+    void deferScreenIsNotDone() {
+        assertThat(LoginJudge.instructions(first(null))).contains("\"다음에 변경\" 같은 단추로 미뤄야 서비스로 넘어가는 화면은 아직 끝이 아니다",
+            "`login` 은 true, `stage` 는 `human`, `done` 은 false 로 두고, 미루는 단추를 `auto`");
     }
 
 

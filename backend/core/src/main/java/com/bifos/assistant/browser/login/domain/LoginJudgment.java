@@ -171,6 +171,12 @@ public record LoginJudgment(
 
 
         public static final Flow NONE = new Flow(false, null, false, null);
+
+
+        /** 판단이 원래 사이트의 화면이라고 답했는가. 모르겠다는 답(null)이면 거짓이다. */
+        public boolean onSite() {
+            return service == Service.SITE;
+        }
     }
 
     /** 화면이 어느 서비스의 것인가다. */

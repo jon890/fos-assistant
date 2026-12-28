@@ -1067,12 +1067,12 @@ class LoginJudgingTest {
 
 
     @Test
-    @DisplayName("동의 화면에 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다")
+    @DisplayName("동의 화면에 누를 수 있는 허용 단추도 알릴 항목도 없으면 카드로 할 수 없는 화면이다")
     void consentWithoutAllowIsUnknown() {
         LoginScreens elements = JudgeDoubles.screens();
         when(elements.digest(browser(7L), "T1")).thenReturn(Optional.of(accountScreen()));
 
-        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [5]}}")
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": []}}")
             .card(entry(true), "T1", new LoginCardState("example.com", "example.com", LoginStep.HUMAN, List.of(), null, "T1"), true);
 
         assertThat(card.step()).isEqualTo(LoginStep.UNKNOWN);
