@@ -81,8 +81,23 @@ test("사이트 주소만 가게의 주소로 바뀌고 요령의 문장과 약�
   assert.match(toStore(original(FLOW)), /`order\.example\.com` 의/);
 });
 
+test("영화관의 작업 지식은 극장별 예매의 경로를 그대로 두고 주소만 바꾼다", () => {
+  const read = (path: string) =>
+    toStore(readFileSync(`${ROOT}/../cgv-co-kr/${path}`, "utf-8"));
+  assert.match(read(MAIN), /^domains: \[market\.example\.com/m);
+  assert.match(
+    read("references/access.md"),
+    /https:\/\/market\.example\.com\/cnm\/movieBook\/cinema/,
+  );
+});
+
 test("가게마다의 작업 지식에 대신할 곳을 모르는 주소가 없다", () => {
-  for (const { id } of ALL)
+  // 영화관처럼 가게의 이름과 근거로 든 작업 지식의 이름이 다를 수 있다
+  const sources = ALL.flatMap(({ screens }) =>
+    screens.flatMap((one) => one.sources),
+  );
+  const sites = new Set(sources.map(({ section }) => section.split("#")[0]!));
+  for (const id of sites)
     for (const path of [
       MAIN,
       ...["access", "flow", "blocks", "handoff"].map(

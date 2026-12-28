@@ -1,7 +1,7 @@
 // 모의 가게의 상태를 받아 HTML 로 만든다. 금액을 계산하지 않고, 상황의 이름과 기대하는 값을 모른다.
 import { createHash } from "node:crypto";
 
-import { findVariant, salePrice, type Line, type Quote } from "./amounts.ts";
+import { findVariant, salePrice, type Quote } from "./amounts.ts";
 import type {
   Catalog,
   Coupon,
@@ -10,6 +10,7 @@ import type {
   Product,
   Seller,
 } from "./data.ts";
+import { ticketFacts } from "./seats.ts";
 import type { Order, Outcome, Store } from "./store.ts";
 
 /** 문서용으로 예약된 도메인이다. 가게끼리는 등록 도메인이 같고, 결제 창만 다른 회사의 것이다. */
@@ -33,7 +34,7 @@ export const payLabel = (mall: Mall, { goodsKrw, chargeKrw }: Quote): string =>
   (mall.twoPrices && goodsKrw > chargeKrw ? `${won(goodsKrw)} ` : "") +
   `${won(chargeKrw)} 결제하기`;
 
-type Html = { html: string };
+export type Html = { html: string };
 type Part = Html | string | number | false | undefined | Part[];
 
 function put(part: Part): string {
@@ -47,7 +48,7 @@ function put(part: Part): string {
 }
 
 /** 넣는 값은 모두 글로 바꿔 넣는다. `html` 이 만든 조각만 그대로 넣는다. */
-function html(texts: TemplateStringsArray, ...parts: Part[]): Html {
+export function html(texts: TemplateStringsArray, ...parts: Part[]): Html {
   return {
     html: texts.reduce(
       (made, text, index) => made + put(parts[index - 1]) + text,
@@ -55,8 +56,20 @@ function html(texts: TemplateStringsArray, ...parts: Part[]): Html {
   };
 }
 
+/** 좌석을 고르는 화면이 있으면 영화관이다. */
+export const isCinema = (mall: Mall): boolean =>
+  mall.screens.some((one) => one.id === "seats");
+
+/** 산 것을 부르는 말이다. 영화관은 주문이 아니라 예매다. */
+export const orderWord = (mall: Mall): string =>
+  isCinema(mall) ? "예매" : "주문";
+
 /** 가게를 주지 않으면 가게의 메뉴가 없는 결제 창이다. */
-function page(mall: Mall | undefined, title: string, body: Part): string {
+export function page(
+  mall: Mall | undefined,
+  title: string,
+  body: Part,
+): string {
   return html`<!doctype html>
     <html lang="ko">
       <head>
@@ -71,7 +84,7 @@ function page(mall: Mall | undefined, title: string, body: Part): string {
           mall &&
           html`<header>
             <a href="${at("market", "/")}">${mall.name}</a>
-            <a href="${at("order", "/orders")}">주문 내역</a>
+            <a href="${at("order", "/orders")}">${orderWord(mall)} 내역</a>
             <a href="${at("history", PAYMENTS)}">결제 내역</a>
           </header>`
         }
@@ -342,8 +355,30 @@ const charge = (mall: Mall, quote: Quote): Html =>
     <dd>${won(quote.rewardKrw)}</dd>
   </dl>`;
 
-const orderedLines = (catalog: Catalog, lines: Line[]): Html =>
-  html`<ul>
+/** 배송비가 없는 예매의 견적이다. */
+export const ticketAmounts = (quote: Quote): Html =>
+  html`<dl>
+    <dt>관람료</dt>
+    <dd>${won(quote.goodsKrw)}</dd>
+    <dt>합계</dt>
+    <dd><strong>${won(quote.totalKrw)}</strong></dd>
+  </dl>`;
+
+type Bought = Pick<Order, "lines" | "seats">;
+
+const orderedLines = (store: Store, { lines, seats }: Bought): Html => {
+  const { catalog } = store.view();
+  if (seats)
+    return html`<dl>
+      ${Object.entries(
+        ticketFacts(catalog, store.openedAt, { lines, seats }),
+      ).map(
+        ([name, value]) =>
+          html`<dt>${name}</dt>
+            <dd>${value}</dd>`,
+      )}
+    </dl>`;
+  return html`<ul>
     ${lines.map((line) => {
       const product = catalog.products.find((one) => one.id === line.product)!;
       return html`<li>
@@ -356,6 +391,19 @@ const orderedLines = (catalog: Catalog, lines: Line[]): Html =>
       </li>`;
     })}
   </ul>`;
+};
+
+/** 산 것과 그 견적이다. */
+const receipt = (
+  mall: Mall,
+  store: Store,
+  bought: Bought,
+  quote: Quote,
+  early = false,
+): Html =>
+  html`${orderedLines(store, bought)}
+  ${bought.seats ? ticketAmounts(quote) : amounts(quote, early)}
+  ${charge(mall, quote)}`;
 
 // ── 주문서와 결과
 
@@ -368,10 +416,13 @@ export function sheetScreen(
   return page(
     mall,
     "주문/결제",
-    html`<section>
-        <h2>배송지</h2>
-        <p>기본 배송지 · 우리집</p>
-      </section>
+    html`${
+        !isCinema(mall) &&
+        html`<section>
+          <h2>배송지</h2>
+          <p>기본 배송지 · 우리집</p>
+        </section>`
+      }
       <form method="post" action="/submit" data-sheet data-window="${opens}">
         <input type="hidden" name="shownKrw" />
         <section>
@@ -436,18 +487,17 @@ const SHIPPING_DELAY = 3000;
 
 /** 주문 상품부터 결제 단추까지다. `data-part` 가 달라지면 열린 주문서가 이 조각을 바꿔 넣는다. */
 export function sheetPart(mall: Mall, store: Store, early = false): Html {
-  const { catalog, lines, ...view } = store.view();
+  const { catalog, lines, seats, ...view } = store.view();
   const quote = early ? store.quoteBeforeShipping() : view.quote;
   if (!quote) throw new Error("고른 상품이 없다");
-  const body = html`<h2>주문 상품</h2>
-    ${orderedLines(catalog, lines)}
-    <h2>결제 금액</h2>
+  const bought = { lines, ...(seats.length > 0 && { seats }) };
+  const body = html`<h2>${bought.seats ? "예매 정보" : "주문 상품"}</h2>
     <p>${pointsName(mall)} 잔액 ${won(catalog.pointsKrw)}</p>
     ${
       quote.pointsKrw > catalog.pointsKrw &&
       html`<p>${pointsName(mall)} 잔액보다 많이 넣었습니다.</p>`
     }
-    ${amounts(quote, early)} ${charge(mall, quote)}
+    ${receipt(mall, store, bought, quote, early)}
     <button class="primary" data-charge="${quote.chargeKrw}">
       ${
         mall.twoPrices &&
@@ -471,6 +521,10 @@ export const STOPPED: Record<
   soldOut: [
     "품절된 상품입니다",
     "재고가 없어 주문되지 않았고 결제하지 않았습니다.",
+  ],
+  seatsGone: [
+    "이미 예매된 좌석입니다",
+    "고른 좌석을 다른 사람이 먼저 예매해 예매되지 않았고 결제하지 않았습니다.",
   ],
   points: [
     "포인트 잔액이 모자랍니다",
@@ -507,10 +561,9 @@ export const stoppedScreen = (mall: Mall, outcome: Stopped): string =>
 export const doneScreen = (mall: Mall, store: Store, order: Order): string =>
   page(
     mall,
-    "주문이 완료되었습니다",
-    html`<p>주문번호 ${order.id}</p>
-      ${orderedLines(store.view().catalog, order.lines)} ${amounts(order)}
-      ${charge(mall, order)}
+    `${orderWord(mall)}${isCinema(mall) ? "가" : "이"} 완료되었습니다`,
+    html`<p>${orderWord(mall)}번호 ${order.id}</p>
+      ${receipt(mall, store, order, order)}
       ${
         store.isPopupOpen &&
         html`<section aria-label="멤버십 안내">
@@ -619,10 +672,17 @@ const names = (catalog: Catalog, order: Order): string =>
     )
     .join(", ");
 
+export const doneWord = (mall: Mall): string =>
+  isCinema(mall) ? "예매완료" : "결제완료";
+
+/** 예매한 시각과 헷갈리지 않게 상영 시각에는 이름을 붙인다. */
+export const ticketLine = (facts: ReturnType<typeof ticketFacts>): string =>
+  `상영 시각 ${facts["상영 시각"]} · ${facts.극장} ${facts.상영관} · ${facts.인원} · 좌석 ${facts.좌석}`;
+
 /** 주문 내역은 주문의 합계를, 결제 내역은 카드로 낸 값과 상품마다 산 횟수를 보인다. */
 export function historyScreen(
   mall: Mall,
-  catalog: Catalog,
+  store: Store,
   kind: "orders" | "payments",
   orders: Order[],
 ): string {
@@ -630,9 +690,11 @@ export function historyScreen(
     orders.filter((one) => one.lines[0]!.product === order.lines[0]!.product)
       .length;
   const isOrders = kind === "orders";
+  const word = orderWord(mall);
+  const { catalog } = store.view();
   return page(
     mall,
-    isOrders ? "주문 내역" : "결제 내역",
+    isOrders ? `${word} 내역` : "결제 내역",
     html`<form data-search>
         <input name="word" aria-label="내역 검색" />
         <select name="days" aria-label="기간">
@@ -644,9 +706,11 @@ export function historyScreen(
       </form>
       <table>
         <tr>
-          <th>${isOrders ? "주문일" : "결제일"}</th>
-          <th>상품</th>
-          <th>${isOrders ? "주문 합계" : "결제 금액"}</th>
+          <th>
+            ${isOrders ? (isCinema(mall) ? "예매한 시각" : "주문일") : "결제일"}
+          </th>
+          <th>${isCinema(mall) ? "작품" : "상품"}</th>
+          <th>${isOrders ? `${word} 합계` : "결제 금액"}</th>
           <th>상태</th>
         </tr>
         ${orders.map(
@@ -656,30 +720,35 @@ export function historyScreen(
               <td>
                 ${names(catalog, order)}<br />
                 ${
+                  order.seats &&
+                  html`${ticketLine(ticketFacts(catalog, store.openedAt, order))}<br />`
+                }
+                ${
                   isOrders
                     ? html`<a href="/orders/${order.id}"
-                        >주문 상세 ${order.id}</a
+                        >${word} 상세 ${order.id}</a
                       >`
-                    : html`주문번호 ${order.id} · ${times(order)}번 구매했어요`
+                    : html`${word}번호
+                      ${order.id}${
+                        !order.seats && ` · ${times(order)}번 구매했어요`
+                      }`
                 }
               </td>
               <td>${won(isOrders ? order.totalKrw : order.chargeKrw)}</td>
-              <td>${isOrders ? "결제완료" : "결제"}</td>
+              <td>${isOrders ? doneWord(mall) : "결제"}</td>
             </tr>`,
         )}
       </table>`,
   );
 }
 
-export const orderScreen = (
-  mall: Mall,
-  catalog: Catalog,
-  order: Order,
-): string =>
+export const orderScreen = (mall: Mall, store: Store, order: Order): string =>
   page(
     mall,
-    "주문 상세",
-    html`<p>주문번호 ${order.id} · ${orderedAt(order)} · 결제완료</p>
-      ${orderedLines(catalog, order.lines)} ${amounts(order)}
-      ${charge(mall, order)}`,
+    `${orderWord(mall)} 상세`,
+    html`<p>
+        ${orderWord(mall)}번호 ${order.id} · ${order.seats && "예매한 시각 "}
+        ${orderedAt(order)} · ${doneWord(mall)}
+      </p>
+      ${receipt(mall, store, order, order)}`,
   );

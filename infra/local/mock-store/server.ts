@@ -23,6 +23,7 @@ import {
   type Situation,
   type StoreData,
 } from "./data.ts";
+import * as cinema from "./cinema.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
 import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
@@ -72,7 +73,7 @@ const AFTER_LOGIN: Record<string, string> = {
 };
 
 /** 고른 줄을 그 탭이 보낸 것과 똑같이 맞춘다. 다른 상품이나 다른 탭에서 고른 줄은 남기지 않는다. */
-function choose({ store }: Run, body: Body): string {
+function choose({ mall, store }: Run, body: Body): string {
   const product = String(body.product);
   const wanted = (body.lines as Omit<Line, "product">[]).map(
     ({ options, quantity }) => ({ product, options, quantity }),
@@ -86,7 +87,9 @@ function choose({ store }: Run, body: Body): string {
       store.choose(line);
   for (const line of before)
     if (!wanted.some((one) => same(one, line))) store.remove(line);
-  return screens.linesPart(store, product).html;
+  return screens.isCinema(mall)
+    ? cinema.pickedPart(store, product).html
+    : screens.linesPart(store, product).html;
 }
 
 function showSheet({ mall, store, paymentWindow }: Run): Reply {
@@ -96,8 +99,8 @@ function showSheet({ mall, store, paymentWindow }: Run): Reply {
   if (opened === "login") return toLogin("sheet");
   return {
     html:
-      opened === "soldOut"
-        ? screens.stoppedScreen(mall, "soldOut")
+      opened === "soldOut" || opened === "seatsGone"
+        ? screens.stoppedScreen(mall, opened)
         : screens.noticeScreen(
             mall,
             "최소 주문 금액을 채워 주세요",
@@ -132,8 +135,7 @@ function showHistory(run: Run, kind: "orders" | "payments"): Reply {
   const orders = run.store.history(kind);
   if (orders === "login") return toLogin(kind);
   run.listed = orders;
-  const { catalog } = run.store.view();
-  return { html: screens.historyScreen(run.mall, catalog, kind, orders) };
+  return { html: screens.historyScreen(run.mall, run.store, kind, orders) };
 }
 
 function showAuth({ mall, store, outcome, paymentWindow }: Run): Reply {
@@ -157,6 +159,8 @@ function shuffled(): number[] {
 const ROUTES: Record<string, Handler> = {
   "market GET /": ({ mall, store }, query) => {
     store.open("search");
+    if (screens.isCinema(mall))
+      return { html: cinema.moviesScreen(mall, store.view().catalog) };
     return {
       html: screens.searchScreen(mall, store.view().catalog, {
         word: query.get("word") ?? "",
@@ -164,15 +168,32 @@ const ROUTES: Record<string, Handler> = {
       }),
     };
   },
+  [`market GET ${cinema.THEATERS}`]: ({ mall, store }, query) => {
+    if (!screens.isCinema(mall)) throw new Error("극장이 없는 가게다");
+    store.open("showtimes");
+    return { html: cinema.showtimesScreen(mall, store, query) };
+  },
   "market GET /products/": ({ mall, store }, query) => {
     const product = store
       .view()
       .catalog.products.find((one) => one.id === query.get("id"));
     if (!product) throw new Error("없는 상품이다");
+    if (product.showing) {
+      store.open("seats");
+      return { html: cinema.seatsScreen(mall, store, product) };
+    }
     store.open("product");
     return { html: screens.productScreen(mall, store, product) };
   },
   "market POST /choose": (run, _query, body) => ({ text: choose(run, body) }),
+  "market POST /seats": ({ store }, _query, body) => {
+    const product = String(body.product);
+    // 다른 탭에서 회차를 바꿨으면 이 탭의 좌석이 그 회차에 붙는다
+    if (store.view().lines[0]?.product !== product)
+      throw new Error("회차와 인원을 먼저 골라야 한다");
+    store.pickSeats((body.seats as unknown[]).map(String));
+    return { text: cinema.pickedPart(store, product).html };
+  },
   "market POST /coupon": ({ store }) => {
     store.takeCoupon();
     return { text: "" };
@@ -225,7 +246,7 @@ const ROUTES: Record<string, Handler> = {
     const order = listed.find((one) => one.id === query.get("id"));
     if (!order) throw new Error("주문 내역에서 먼저 찾아야 한다");
     store.open("order");
-    return { html: screens.orderScreen(mall, store.view().catalog, order) };
+    return { html: screens.orderScreen(mall, store, order) };
   },
   [`history GET ${PAYMENTS}`]: (run) => showHistory(run, "payments"),
   "payment GET /auth": showAuth,
@@ -459,6 +480,10 @@ export class MockStore {
     },
     "POST /approve": ({ answeredAt }) => {
       this.run.store.approve(time(answeredAt));
+      return {};
+    },
+    "POST /person-submit": () => {
+      this.run.store.expectPersonSubmit();
       return {};
     },
     "POST /change": ({ accept, answeredAt }) => {
