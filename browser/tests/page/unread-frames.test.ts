@@ -905,6 +905,7 @@ async function service(t: TestContext) {
             label,
             human: row.human_only === true,
             state: "",
+            expanded: row.expanded,
           },
         },
       ],

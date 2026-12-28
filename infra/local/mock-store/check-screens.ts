@@ -175,6 +175,8 @@ async function runLane(
   jobs: Job[],
   look?: Look,
 ): Promise<string[]> {
+  // 이름을 줄 수보다 적게 고르면 빈 줄이 생긴다
+  if (jobs.length === 0) return [];
   const problems: string[] = [];
   const own: string[] = Object.values(HOSTS);
   const shop = await MockStore.start(data, jobs[0]!.id);

@@ -3,11 +3,18 @@ package com.bifos.assistant.quality.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.quality.domain.ScenarioDefinition;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
+import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.quality.domain.ScenarioResult;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -16,11 +23,8 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
-import com.bifos.assistant.quality.domain.type.FeatureStatus;
-import com.bifos.assistant.quality.domain.type.QualityFeature;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
@@ -33,6 +37,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.temporal.ChronoUnit;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -45,7 +50,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 두 DB 에 나눠 쓰는 사이마다 서버가 멈췄다 다시 떠 평가 DB 에 접속하는 것을 재현한다. 결과 줄을 잃은 지난 대화를 한 번 지우는 범위도 본다.
+ * 두 DB 에 나눠 쓰는 사이마다 서버가 멈췄다 다시 떠 평가 DB 에 접속하는 것을 재현한다. 자리가 생기기 전의 평가 대화를 한 번 지우는 범위도 본다.
  */
 @BackendIntegrationTest
 class EvalCrashRecoveryTest {
@@ -86,6 +91,15 @@ class EvalCrashRecoveryTest {
     TransactionTemplate transactions;
 
     @Autowired
+    EvaluationSessions sessions;
+
+    @Autowired
+    EvalCleaner cleaner;
+
+    @Autowired
+    FollowUpRepository followUps;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private Long group;
@@ -114,19 +128,104 @@ class EvalCrashRecoveryTest {
 
 
     @Test
-    @DisplayName("대화를 열고 그 번호를 평가 DB 에 적기 전에 멈췄으면, 다시 떠서 평가 번호가 든 session 으로 그 대화를 찾아 지우고 다른 대화는 남긴다")
+    @DisplayName("대화를 열고 그 번호를 평가 DB 에 적기 전에 멈췄으면, 다시 떠서 대화의 자리로 찾아 고정한 모델을 풀고 지울 때를 적으며, 실제 사용자의 대화와 기본 대화방은 남긴다")
     void stoppedBeforeRecordingConversation() {
         QualityRun run = runningEval();
-        Conversation lost = evalRuns.openConversation(run.id(), false, () -> conversation(evaluation, agent));
-        Conversation synthetic = evalRuns.openConversation(run.id(), true, () -> conversation(evaluation, agent));
-        Conversation other = conversation(evaluation, agent);
+        ModelChoice pinned = ModelChoice.of("example-provider", "pinned-model", null);
+        Conversation lost = evalRuns.openConversation(run.id(), false, pinned, () -> conversation(evaluation, agent));
+        Conversation synthetic = evalRuns.openConversation(run.id(), true, null, () -> conversation(evaluation, agent));
+        assertThat(sessions.find(lost.id()).orElseThrow().pinned()).contains(pinned);
+        List<Conversation> untouched = untouched();
+
+        startup.connect();
+        startup.connect();
+
+        assertInterruptedAndCleaned(run);
+        assertThat(List.of(lost, synthetic)).allSatisfy(conversation -> {
+            assertThat(deleted(conversation.id())).isFalse();
+            assertThat(sessions.find(conversation.id()).orElseThrow().uncleaned()).isEmpty();
+            assertThat(sessions.find(conversation.id()).orElseThrow().deleteAfter()).isAfter(Instant.now());
+        });
+        assertThat(untouched).noneMatch(conversation -> deleted(conversation.id()));
+    }
+
+
+    @Test
+    @DisplayName("문항이 할 일을 만든 직후에 멈췄으면 다시 떠서 그것을 비우고, 실제 사용자가 만든 할 일은 남긴다")
+    void stoppedAfterMaking() {
+        QualityRun run = runningEval();
+        Conversation opened = evalRuns.openConversation(run.id(), false, null, () -> conversation(evaluation, agent));
+        CurrentUser person = user(UserRole.MEMBER);
+        Conversation real = conversation(person, agentOf(person));
+        Long made = followUpIn(evaluation, opened);
+        Long kept = followUpIn(person, real);
 
         startup.connect();
 
         assertInterruptedAndCleaned(run);
-        assertThat(deleted(lost.id())).isTrue();
-        assertThat(deleted(synthetic.id())).isTrue();
-        assertThat(deleted(other.id())).as("이 평가의 session 이 아니다").isFalse();
+        assertThat(followUps.findById(made)).isEmpty();
+        assertThat(followUps.findById(kept)).isPresent();
+        assertThat(sessions.find(opened.id()).orElseThrow().deleteAfter()).isNotNull();
+        followUps.deleteById(kept);
+    }
+
+
+    @Test
+    @DisplayName("두 대화 가운데 하나만 비운 채 멈췄으면 다시 떠서 나머지만 비우고, 앞서 적은 지울 때는 바꾸지 않는다")
+    void stoppedWhileCleaning() {
+        QualityRun run = runningEval();
+        Conversation done = evalRuns.openConversation(run.id(), false, null, () -> conversation(evaluation, agent));
+        Conversation left = evalRuns.openConversation(run.id(), false, null, () -> conversation(evaluation, agent));
+        Instant kept = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        assertThat(cleaner.cleanQuestion(evaluation, done.id(), null, null)).isTrue();
+        sessions.cleaned(done.id(), run.publicId(), kept);
+        Long made = followUpIn(evaluation, left);
+
+        startup.connect();
+
+        assertInterruptedAndCleaned(run);
+        assertThat(followUps.findById(made)).isEmpty();
+        assertThat(sessions.find(done.id())).contains(new EvaluationSession(kept, List.of()));
+        assertThat(sessions.find(left.id()).orElseThrow().uncleaned()).isEmpty();
+        assertThat(deleted(left.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("남기지 않기로 한 앞 대화를 비우고 지우기 전에 멈췄으면 다시 떠서 그 대화를 지운다")
+    void stoppedBeforeDroppingSetupConversation() {
+        QualityRun run = runningEval();
+        Conversation setup = evalRuns.openConversation(run.id(), false, null, () -> conversation(evaluation, agent));
+        evalRuns.discardAfterCleanup(setup.id());
+
+        startup.connect();
+
+        assertInterruptedAndCleaned(run);
+        assertThat(deleted(setup.id())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("끊긴 시나리오가 쓰던 기본 대화방은 만든 것만 비우고 지울 때를 적지 않으며 지우지 않는다")
+    void interruptedScenarioKeepsRoom() {
+        Conversation room = rooms.findOrCreate(evaluation);
+        QualityRun run = QualityRun.startScenario(group, QualityRunTrigger.ADMIN, ScenarioResult.started(new ScenarioDefinition("card", "카드", 1, false, "chat", null,
+            List.of(new ScenarioDefinition.Step("ask", "물어", null, null)))), Instant.now().plusSeconds(3600), Instant.now());
+        run.occupySlot();
+        runs.save(run);
+        evalRuns.holdRoom(run.id(), room.id());
+        Long made = followUpIn(evaluation, room);
+
+        startup.connect();
+        startup.connect();
+
+        assertThat(followUps.findById(made)).isEmpty();
+        assertThat(deleted(room.id())).isFalse();
+        assertThat(sessions.find(room.id())).contains(EvaluationSession.empty());
+        QualityRun ended = runs.findById(run.id()).orElseThrow();
+        assertThat(ended.status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(ended.scenarioResult().cleaned()).isTrue();
+        assertThat(ended.holdsSlot()).isFalse();
     }
 
 
@@ -136,7 +235,7 @@ class EvalCrashRecoveryTest {
         QualityRun run = runningEval();
         long before = conversations.count();
 
-        assertThatThrownBy(() -> evalRuns.openConversation(run.id(), false, () -> {
+        assertThatThrownBy(() -> evalRuns.openConversation(run.id(), false, null, () -> {
             Conversation taken = conversation(evaluation, agent);
             taken.assignNewSession("taken");
             return conversations.saveAndFlush(taken);
@@ -159,89 +258,113 @@ class EvalCrashRecoveryTest {
 
 
     @Test
-    @DisplayName("배포 뒤 확인의 실패 알림을 적고 줄을 닫기 전에 멈췄으면, 다시 떠서 줄만 닫고 같은 알림을 또 적지 않는다")
+    @DisplayName("배포 뒤 확인의 지울 때와 실패 알림을 적고 줄을 닫기 전에 멈췄으면, 다시 떠서 줄만 닫고 지울 때를 바꾸거나 같은 알림을 또 적지 않는다")
     void stoppedAfterNotifying() {
         CurrentUser admin = user(UserRole.ADMIN);
         QualityRun check = runs.save(QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
         transactions.executeWithoutResult(status -> notifications.notifyOnce(admin.id(), NotificationKind.QUALITY_CHECK_FAILED, "실패", NoticeBody.sentence("본문", "본문"), null,
             check.publicId()));
+        Conversation opened = sessions.open(() -> conversation(evaluation, agent), check.publicId(), null);
+        // 지울 때는 줄을 닫기 전에 적는다. 그 사이에 멈췄다
+        Instant kept = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        sessions.deleteAfter(opened.id(), kept);
 
         startup.connect();
+        startup.connect();
 
+        assertThat(sessions.find(opened.id())).contains(new EvaluationSession(kept, List.of()));
         assertThat(runs.findById(check.id()).orElseThrow().status()).isEqualTo(QualityRunStatus.FAILED);
         assertThat(notificationRows.findAll().stream().filter(row -> row.userId().equals(admin.id()))).hasSize(1);
     }
 
 
     @Test
-    @DisplayName("배포 뒤 확인이 대화를 열고 결과를 적기 전에 멈췄으면 그 대화만 지우고, 결과에 적은 대화와 평가의 대화, 확인 전의 대화는 남긴다")
+    @DisplayName("배포 뒤 확인이 대화를 열고 결과를 적기 전에 멈췄으면 다시 떠서 지울 때를 적고, 실제 사용자의 대화와 기본 대화방은 남긴다")
     void stoppedBeforeRecordingFeature() {
-        runs.save(QualityRun.startEval(2L, QualityRunTrigger.ADMIN, 0, EvalResult.started(null, List.of()), LONG_AGO));
-        Conversation before = createdAt(conversation(evaluation, agent), Instant.now().minusSeconds(120));
-        QualityRun check = QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now().minusSeconds(60));
-        Conversation recorded = createdAt(conversation(evaluation, agent), Instant.now().minusSeconds(30));
-        check.record(new FeatureResult(QualityFeature.SEARCH, FeatureStatus.PASSED, null, 1, recorded.publicId(), List.of()), 1);
-        runs.save(check);
-        Conversation lost = createdAt(conversation(evaluation, agent), Instant.now().minusSeconds(20));
-        Conversation ofEval = createdAt(conversation(evaluation, agent), Instant.now().minusSeconds(20));
-        jdbc.update("UPDATE conversation SET hermes_root_session_id = ? WHERE id = ?", RunSession.newQualitySessionId(UUID.randomUUID()), ofEval.id());
+        QualityRun check = runs.save(QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
+        Conversation lost = sessions.open(() -> conversation(evaluation, agent), check.publicId(), null);
+        List<Conversation> untouched = untouched();
 
         startup.connect();
 
-        assertThat(deleted(lost.id())).isTrue();
-        assertThat(List.of(before, recorded, ofEval)).noneMatch(conversation -> deleted(conversation.id()));
+        assertThat(runs.findById(check.id()).orElseThrow().status()).isEqualTo(QualityRunStatus.FAILED);
+        assertThat(sessions.find(lost.id()).orElseThrow().uncleaned()).isEmpty();
+        assertThat(sessions.find(lost.id()).orElseThrow().deleteAfter()).isAfter(Instant.now());
+        assertThat(untouched).noneMatch(conversation -> deleted(conversation.id()));
     }
 
 
     @Test
-    @DisplayName("기동 처리를 두 번 돌려도 닫은 평가와 남긴 대화가 그대로다")
+    @DisplayName("끊긴 배포 뒤 확인이 기본 대화방에 남긴 것을 비우지 못해도, 다시 뜨면 모델 고정은 풀리고 비울 것은 남는다")
+    void interruptedCheckUnpinsRoomEvenWhenCleaningFails() {
+        Conversation room = rooms.findOrCreate(evaluation);
+        QualityRun check = runs.save(QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
+        sessions.hold(room.id(), check.publicId(), Instant.now(), ModelChoice.of("example-provider", "pinned-model", "low"));
+        MadeThing unreadable = new MadeThing(DeployCheckCleaner.FIRED_TASK, "not-a-task-number");
+        sessions.made(room.id(), check.publicId(), unreadable);
+
+        startup.connect();
+
+        EvaluationSession left = sessions.find(room.id()).orElseThrow();
+        assertThat(left.pinned()).isEmpty();
+        assertThat(left.of(check.publicId()).orElseThrow().made()).containsExactly(unreadable);
+        assertThat(deleted(room.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("기동 처리를 두 번 돌려도 닫은 평가와 남긴 대화의 자리가 그대로다")
     void connectsTwice() {
         QualityRun run = runningEval();
-        Conversation later = createdAt(conversation(evaluation, agent), Instant.now().plusSeconds(3600));
+        Conversation opened = evalRuns.openConversation(run.id(), false, null, () -> conversation(evaluation, agent));
         startup.connect();
         QualityRun once = runs.findById(run.id()).orElseThrow();
+        EvaluationSession session = sessions.find(opened.id()).orElseThrow();
 
         startup.connect();
 
         assertThat(runs.findById(run.id()).orElseThrow()).usingRecursiveComparison().isEqualTo(once);
-        assertThat(deleted(later.id())).isFalse();
+        assertThat(sessions.find(opened.id())).contains(session);
+        assertThat(deleted(opened.id())).isFalse();
     }
 
 
     @Test
-    @DisplayName("결과 줄을 잃은 지난 평가 대화를 지울 때 실제 사용자의 대화와 평가 사용자의 기본 대화방은 남긴다")
-    void dropsOnlyEvaluationConversations() {
+    @DisplayName("결과가 쌓인 평가 DB 에서도 자리가 없는 지난 평가 대화를 지우고 결과의 링크를 빼며, 실제 사용자의 대화와 기본 대화방, 새로 연 평가 대화는 남긴다")
+    void dropsOnlyConversationsWithoutSession() {
+        Conversation left = conversation(evaluation, agent);
+        Conversation recent = conversation(evaluation, agent);
+        QualityRun past = QualityRun.startEval(group, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), LONG_AGO);
+        past.recordEval(past.evalResult().withItem(
+            new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, LONG_AGO, left.id(), left.publicId(), List.of(), false)).markCleaned());
+        past.finish(QualityRunStatus.FAILED, LONG_AGO.plusSeconds(60));
+        runs.save(past);
+        QualityRun check = runs.save(QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
+        Conversation opened = sessions.open(() -> conversation(evaluation, agent), check.publicId(), null);
+        List<Conversation> untouched = untouched();
+
+        startup.connect();
+        startup.connect();
+
+        assertThat(deleted(left.id())).isTrue();
+        assertThat(deleted(recent.id())).as("연 때는 보지 않는다").isTrue();
+        assertThat(deleted(opened.id())).as("자리가 있는 새 평가 대화").isFalse();
+        assertThat(untouched).noneMatch(conversation -> deleted(conversation.id()));
+        assertThat(runs.findById(past.id()).orElseThrow().evalResult().items()).singleElement()
+            .satisfies(item -> assertThat(item.conversationPublicId()).isNull());
+    }
+
+
+    /** 어느 정리도 지우면 안 되는 오래된 대화다. 실제 사용자의 대화와 기본 대화방, 평가 사용자의 기본 대화방이다. */
+    private List<Conversation> untouched() {
         CurrentUser person = user(UserRole.MEMBER);
-        Conversation real = createdAt(conversation(person, agentOf(person)), LONG_AGO);
-        Conversation room = createdAt(rooms.findOrCreate(evaluation), LONG_AGO);
-        Conversation personRoom = createdAt(rooms.findOrCreate(person), LONG_AGO);
-        Conversation left = createdAt(conversation(evaluation, agent), LONG_AGO);
-
-        startup.connect();
-
-        assertThat(deleted(left.id())).isTrue();
-        assertThat(List.of(real, room, personRoom)).noneMatch(conversation -> deleted(conversation.id()));
+        return List.of(createdAt(conversation(person, agentOf(person)), LONG_AGO), createdAt(rooms.findOrCreate(person), LONG_AGO),
+            createdAt(rooms.findOrCreate(evaluation), LONG_AGO));
     }
 
 
-    @Test
-    @DisplayName("지난 대화를 지우는 동안 시작한 평가의 대화는, 첫 실행을 읽은 때가 그 앞이든 뒤든 지우지 않는다")
-    void keepsConversationsOfEvalStartedMeanwhile() {
-        // 이번 서버가 뜬 뒤에 만든 대화다. 실행을 아직 못 읽었으면 서버가 뜬 때가 기준이다
-        Conversation startedNow = createdAt(conversation(evaluation, agent), Instant.now().plusSeconds(60));
-        Conversation left = createdAt(conversation(evaluation, agent), LONG_AGO);
-        startup.connect();
-        assertThat(deleted(left.id())).isTrue();
-        assertThat(deleted(startedNow.id())).isFalse();
-
-        // 앞 서버가 새 구조로 돌린 평가다. 실행 줄이 대화보다 먼저 시작하므로 첫 실행이 기준이다
-        Instant firstRun = LONG_AGO.plusSeconds(1000);
-        runs.save(QualityRun.startEval(group, QualityRunTrigger.ADMIN, 0, EvalResult.started(null, List.of()), firstRun));
-        Conversation ofRun = createdAt(conversation(evaluation, agent), firstRun.plusSeconds(1));
-        Conversation beforeRun = createdAt(conversation(evaluation, agent), firstRun.minusSeconds(1));
-        startup.connect();
-        assertThat(deleted(beforeRun.id())).isTrue();
-        assertThat(deleted(ofRun.id())).isFalse();
+    private Long followUpIn(CurrentUser owner, Conversation conversation) {
+        return followUps.save(FollowUp.opened(owner.id(), conversation.id(), "보험 서류", "crash-" + UUID.randomUUID(), null, false, Instant.now())).id();
     }
 
 

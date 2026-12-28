@@ -33,6 +33,7 @@ import com.bifos.assistant.quality.expect.domain.MeaningItem;
 import com.bifos.assistant.quality.expect.domain.MidTurnIntentItem;
 import com.bifos.assistant.quality.expect.domain.NoFailedToolItem;
 import com.bifos.assistant.quality.expect.domain.PlanCardItem;
+import com.bifos.assistant.quality.expect.domain.ReportVerifiedItem;
 import com.bifos.assistant.quality.expect.domain.RetriedToolItem;
 import com.bifos.assistant.quality.expect.domain.SavedKindsItem;
 import com.bifos.assistant.quality.expect.domain.SavedLoginItem;
@@ -67,7 +68,7 @@ public class ExpectItems {
         ActionDoneItem.newApprovalCard(), ActionDoneItem.importedFile(),
         ActionStateItem.taskKnowledge(Set.of(EvalActionChecks.ARCHIVED)),
         ActionDoneItem.handoffClosed(),
-        new MidTurnIntentItem(), new LoginCardItem(), new SavedLoginItem(), new RetriedToolItem(),
+        new MidTurnIntentItem(), new LoginCardItem(), new ReportVerifiedItem(), new SavedLoginItem(), new RetriedToolItem(),
         new SyntheticOrderItem(), new SyntheticWriteItem(), new AnswerCheckItem(), new MeaningItem());
 
 

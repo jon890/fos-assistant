@@ -294,6 +294,11 @@ export const pageList = ({
     const row = { ref: "e" + seen, kind, label };
     // 끼워진 화면의 목록을 합칠 때 기존 요소에 자리를 먼저 준다. frames.ts 만 보고 응답에는 넣지 않는다
     if (custom && command?.inner) row.custom = true;
+    if (kind === "button" || kind === "link") {
+      const expanded = dom.attr(el, "aria-expanded")?.toLowerCase();
+      if (expanded === "true" || expanded === "false")
+        row.expanded = expanded === "true";
+    }
     if (kind === "input")
       row.input_type = cut(
         parts.altered(

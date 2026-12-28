@@ -78,7 +78,7 @@ class ModelCategoryResolutionTest {
 
     private final Agent agent = mock(Agent.class);
 
-    private final EvaluationModelPins pins = new EvaluationModelPins();
+    private final EvaluationModelPins pins = mock(EvaluationModelPins.class);
 
     private ModelTierService service;
 
@@ -131,14 +131,14 @@ class ModelCategoryResolutionTest {
         Conversation conversation = chosen(PERSONAL, ModelTier.PRO);
         when(conversation.id()).thenReturn(77L);
         ModelChoice pinned = ModelChoice.of("openrouter", "vendor/model:free", null);
-        pins.pin(77L, pinned);
+        when(pins.find(77L)).thenReturn(Optional.of(pinned));
 
         assertThat(service.resolve(USER, conversation, agent)).isEqualTo(new ResolvedModelTier(pinned, null));
         assertThat(service.resolveAutomatic(USER, conversation, agent, ModelTier.HIGH)).isEqualTo(new ResolvedModelTier(pinned, null));
         assertThat(service.resolveDelegated(USER, conversation, agent, new CategoryChoice(PERSONAL, ModelTier.PRO)))
             .isEqualTo(new ResolvedModelTier(pinned, null));
 
-        pins.release(77L);
+        when(pins.find(77L)).thenReturn(Optional.empty());
         assertThat(service.resolve(USER, conversation, agent).category()).isEqualTo(PERSONAL);
     }
 

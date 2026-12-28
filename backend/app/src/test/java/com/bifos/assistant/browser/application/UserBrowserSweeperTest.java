@@ -143,7 +143,7 @@ class UserBrowserSweeperTest {
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(repository.findByUserId(201L).orElseThrow().browserRef()).isNull();
+        assertThat(repository.findByUserIdAndSeatNo(201L, 1).orElseThrow().browserRef()).isNull();
     }
 
 
@@ -433,7 +433,7 @@ class UserBrowserSweeperTest {
     void forgetsHandedKeysOnStartWithoutStoredSecret() {
         service.create(201L);
         service.start(201L);
-        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+        assertThat(repository.findByUserIdAndSeatNo(201L, 1).orElseThrow().keyHanded()).isTrue();
         UserBrowserSweeper withoutKek = new UserBrowserSweeper(
             service(false), screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready().persistent(false)), usage, userId -> true, this::waiting, event -> {
             },
@@ -442,7 +442,7 @@ class UserBrowserSweeperTest {
 
         withoutKek.onReady();
 
-        UserBrowser row = repository.findByUserId(201L).orElseThrow();
+        UserBrowser row = repository.findByUserIdAndSeatNo(201L, 1).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row.browserRef().value()).isEqualTo("c1");
         assertThat(row.controlledRef()).isNull();
@@ -461,7 +461,7 @@ class UserBrowserSweeperTest {
 
         withKek.onReady();
 
-        assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
+        assertThat(repository.findByUserIdAndSeatNo(201L, 1).orElseThrow().keyHanded()).isTrue();
     }
 
 
@@ -490,7 +490,7 @@ class UserBrowserSweeperTest {
 
         sweeper.reconcile();
 
-        UserBrowser failed = repository.findByUserId(201L).orElseThrow();
+        UserBrowser failed = repository.findByUserIdAndSeatNo(201L, 1).orElseThrow();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(failed.browserRef()).isNull();
@@ -556,7 +556,7 @@ class UserBrowserSweeperTest {
         sweeperWith(service, FakeBrowserService.ready(), Clock.systemUTC(), real).reconcile();
 
         assertThat(status(201L)).as("다음 점검이 종료 코드를 읽어 처리한다").isEqualTo(UserBrowserStatus.FAILED);
-        assertThat(repository.findByUserId(201L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
+        assertThat(repository.findByUserIdAndSeatNo(201L, 1).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(runtime.removed()).contains("c1");
     }
 
@@ -585,7 +585,7 @@ class UserBrowserSweeperTest {
 
 
     private UserBrowserStatus status(Long userId) {
-        return repository.findByUserId(userId).orElseThrow().status();
+        return repository.findByUserIdAndSeatNo(userId, 1).orElseThrow().status();
     }
 
 

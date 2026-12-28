@@ -291,7 +291,6 @@ class EvalDbMysqlTest {
         store.save(run);
 
         assertThat(store.findByPublicId(run.publicId()).orElseThrow()).usingRecursiveComparison().isEqualTo(run);
-        assertThat(store.firstStartedAt()).isPresent();
         assertThat(store.countRunning()).isZero();
     }
 
