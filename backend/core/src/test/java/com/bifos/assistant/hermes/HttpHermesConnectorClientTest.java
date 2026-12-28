@@ -61,6 +61,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @ExtendWith(OutputCaptureExtension.class)
 class HttpHermesConnectorClientTest {
@@ -153,6 +154,31 @@ class HttpHermesConnectorClientTest {
             new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null));
         assertThat(catalog.get(1).remoteOAuth()).isTrue();
         assertThat(catalog.subList(2, 5)).extracting(ConnectorManifest::oauth).containsOnlyNulls();
+    }
+
+
+    @Test
+    @DisplayName("전용 Google 앱 선언을 공유 앱으로 읽고, 원격 플러그인만 확인 도구 없이 읽는다")
+    void readsDedicatedGoogleAppAndRemoteWithoutVerifyTool() {
+        JsonMapper json = JsonMapper.builder().build();
+        String local = CATALOG.strip().substring(1, CATALOG.strip().length() - 1).replace("\"mcp_server\":\"demo\"", """
+            "mcp_server":"demo","oauth":{"provider":"google-agent","app_scope":"shared","fields":["token"],
+            "settings_url":"https://accounts.example.test/settings"}""");
+        String withoutVerify = json.writeValueAsString(((ObjectNode)json.readTree(local)).putNull("verify"));
+        String remote = withoutVerify.replace("\"mcp_server\":\"demo\"", "\"mcp_server\":\"demo\",\"transport\":\"http\"")
+            .replace("\"fields\":[\"token\"]", "\"fields\":[]");
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess("[" + local + "," + remote + "]", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess("[" + withoutVerify + "]", MediaType.APPLICATION_JSON));
+
+        List<ConnectorManifest> catalog = client.readCatalog();
+
+        assertThat(catalog).extracting(manifest -> manifest.oauth().provider()).containsExactly("google-agent", "google-agent");
+        assertThat(catalog).extracting(manifest -> manifest.oauth().appScope()).containsOnly(AppScope.SHARED);
+        assertThat(catalog.get(0).verifyTool()).isNotNull();
+        assertThat(catalog.get(1).verifyTool()).isNull();
+        assertThatThrownBy(client::readCatalog).as("로컬 플러그인에는 확인 도구가 있어야 한다").isInstanceOf(RuntimeException.class);
     }
 
 
