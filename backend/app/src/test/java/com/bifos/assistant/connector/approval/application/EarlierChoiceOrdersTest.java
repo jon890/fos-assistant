@@ -77,7 +77,8 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
             default -> new PaymentHandoffs.EmptyHistory[] {empty("example.com", " ")};
         };
 
-        assertThat(checkedWith(List.of(otherThing()), grounds)).contains("앞선 승인을 거뒀다", ASK_BOTH).doesNotContain("이 주문이 없다");
+        assertThat(checkedWith(List.of(otherThing()), grounds)).contains("앞선 승인을 거뒀다", ASK_BOTH, "가게마다 site 를 적은 주문 줄이나")
+            .doesNotContain("이 주문이 없다");
 
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
@@ -460,6 +461,25 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         assertThat(told).contains("이미 주문됐다고 알린다");
         assertThat(told.contains("내역에서 읽은 가게와 금액만 알리고")).as(told).isEqualTo(shown == null);
         assertThat(told.contains("앞서 고른 것이다")).as(told).isEqualTo(shown != null && order == 2);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "판정의 시도={0}")
+    @ValueSource(ints = {1, 2})
+    @DisplayName("같은 쇼핑몰에서 판매처만 바꿔 다시 승인했으면 내역 줄로는 판매처를 알 수 없어, 어느 쪽을 고른 주문인지 말하지 않고 가게와 금액만 알린다")
+    void otherSellerOfOneMallStaysNeutral(int order) throws Exception {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(new Listing("컵", "옆 가게", "example.com", 18900, false));
+        assertThat(pay()).isFalse();
+        opened("order.example.com");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + order + ", \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
+
+        String told = checkedWith(List.of(seenOn("example.com", 18900L)));
+
+        assertThat(told).contains("이미 주문됐다고 알린다", "내역에서 읽은 가게와 금액만 알리고").doesNotContain("앞서 고른 것이다");
         assertThat(clicks).hasValue(0);
     }
 

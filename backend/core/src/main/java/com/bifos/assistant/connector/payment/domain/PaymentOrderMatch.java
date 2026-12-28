@@ -156,11 +156,11 @@ public final class PaymentOrderMatch {
     }
 
 
-    /** 상품이 같은 두 시도의 옵션이나 수량이 다른데, 내역 줄에 다른 값이 보이지 않아 어느 시도의 주문인지 가릴 수 없는가. */
+    /** 상품이 같은 두 시도의 옵션, 수량이나 판매처가 다른데, 내역 줄에 다른 값이 보이지 않아 어느 시도의 주문인지 가릴 수 없는가. 내역 줄은 판매처를 갖지 않아, 판매처만 다르면 언제나 가릴 수 없다. */
     public static boolean hidesDifference(ChoicePayment.Attempt left, ChoicePayment.Attempt right, PaymentOrderReport.Line line) {
         boolean options = !left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
         boolean quantity = left.quantity() != right.quantity();
-        return (options || quantity) && sameProductStrict(left.product(), right.product())
+        return (options || quantity || !sameProductStrict(left.store(), right.store())) && sameProductStrict(left.product(), right.product())
             && !(options && line.options() != null) && !(quantity && line.quantity() != null);
     }
 

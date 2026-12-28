@@ -86,7 +86,7 @@ public class PaymentOrderJudge {
         - 하나라도 비었다고 볼 수 없는 내역이 있으면 `NONE` 이 아니라 `UNSURE` 다. 다른 내역의 줄로 `FOUND` 나 `PAYMENT_FOUND` 를 고르는 일은 막지 않는다.
 
         같은 상품의 시도가 여럿일 때
-        - 어느 시도인지 가릴 수 없는 것과 결제가 들어갔는지는 다른 물음이다. `verdict` 는 `site` 를 보지 않고 정하고, 이 까닭으로 `UNSURE` 로 바꾸지 않는다.
+        - 어느 시도인지 가릴 수 없는 것과 결제가 들어갔는지는 다른 물음이다. `verdict` 는 `site` 를 보지 않고 정하고, 이 까닭으로 `UNSURE` 로 바꾸지 않는다. `site` 마다 빈 내역의 근거를 보는 위의 규칙은 그대로 지킨다. 근거가 없는 `site` 가 있으면 `NONE` 이 아니라 `UNSURE` 다.
         - 줄에 `site` 가 있고 그 `site` 와 같은 `site` 의 시도가 있으면, 먼저 그 시도만 남기고 `matchedOrder` 를 그 가운데서 고르며 `matchedSite` 는 그 `site` 다. 그 가운데 금액이 맞는 시도가 없으면 `sentAt` 만 보고 고르고, 금액이 다른 사이트의 시도와 더 가까워도 바꾸지 않는다. 이때 아래 두 규칙으로 다른 사이트의 시도를 고르거나 `matchedSite` 를 null 로 바꾸지 않는다.
         - `orderTotalKrw` 와 `chargeKrw` 가 null 인 시도는 금액이 맞는지를 `approvedEstimateKrw` 로 견준다.
         - `matchedOrder` 는 금액이 맞는 시도 가운데 `sentAt` 이 `latest` 보다 늦지 않으면서 가장 가까운 것을 고른다.
