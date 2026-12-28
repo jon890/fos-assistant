@@ -77,7 +77,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 | 자리 | 값 |
 | --- | --- |
 | 전체 지침 | `task.instruction`(지금 칸). `BRIEFING` 줄은 지금 늘 비어 있다. 쓰면 다른 작업처럼 `instruction_key_id` 의 사용자 데이터 key 로 봉인하고, 비우면 빈 글이다. 상한은 `Task.INSTRUCTION_MAX`(8,000자)다 |
-| 서비스 지침, 웹 서비스 | 새 컬럼 `task.briefing_items MEDIUMTEXT NULL` 과 `task.briefing_items_key_id BIGINT NULL`. 사용자 데이터 key 로 봉인한 JSON 이고 AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 쓴다 |
+| 서비스 지침, 웹 서비스 | 새 컬럼 `task.briefing_items MEDIUMTEXT NULL` 과 `task.briefing_items_key_id BIGINT NULL`. 사용자 데이터 key 로 봉인한 JSON 이고 AAD 는 `task:<id>:briefing_items:user:<owner_user_id>` 다. `BRIEFING` 줄만 이 모양으로 쓴다. 보통 작업 줄은 [쓸 곳](../scheduled-write-permission/design.md#정한-곳에만-쓰기)을 둔다 |
 
 ```json
 {
@@ -98,7 +98,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 **테이블을 더하지 않는 까닭.** 서비스 지침과 웹 서비스는 사용자와 1:N 이지만, 브리핑 줄과 수명이 같고(사용자 정리가 함께 지운다) 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다. 웹 푸시 기기, 공통 지침 이력, `resume_items` 와 같은 예외로 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 "테이블을 추가하는 기준" 에 한 줄을 더한다(DECISION1).
 서비스 지침을 `connector_connection` 컬럼에 두는 안은 고르지 않았다. 웹 서비스는 연결 행이 없어 어차피 브리핑 줄에 JSON 이 필요하고, 사용자 글을 봉인하는 쓰기 길이 둘로 나뉜다.
 
-**쓰기.** `briefing_items` 는 엔티티 저장에서 뺀다(`insertable = false, updatable = false`). `BriefingItems` 만 쓴다.
+**쓰기.** `briefing_items` 는 엔티티 저장에서 뺀다(`insertable = false, updatable = false`). 브리핑 줄은 `BriefingItems` 만 쓴다.
 
 1. 트랜잭션에서 요청자의 `BRIEFING` 줄을 잠근다(`select ... for update`). 일정 바꾸기와 발화가 같은 줄 잠금을 쓴다
 2. 칸을 풀고 고치고 다시 봉인한다
