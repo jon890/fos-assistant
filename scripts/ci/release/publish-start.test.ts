@@ -303,6 +303,38 @@ test("main push 의 CI 가 성공으로 끝났을 때만 시작하고, 다시 �
   );
 });
 
+test("check 명령은 GITHUB_RUN_ID 를 지금 게시 실행의 번호로 넘긴다", () => {
+  // GitHub 대신 답한다. 24번 게시가 성공한 목록이고 CI 는 b 의 통과를 돌려준다.
+  const stub = `globalThis.fetch = async (url) => new Response(JSON.stringify({
+    workflow_runs: String(url).includes("publish-images.yml")
+      ? [${JSON.stringify(published(24, "c"))}]
+      : [${JSON.stringify(run(12, "b"))}],
+  }));`;
+  const checked = (runId: string) =>
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        "scripts/ci/release/publish-start.ts",
+        "check",
+      ],
+      {
+        env: {
+          ...process.env,
+          GITHUB_REPOSITORY: "o/r",
+          GITHUB_SHA: "b",
+          GITHUB_RUN_ID: runId,
+          GH_TOKEN: "test",
+        },
+        encoding: "utf8",
+        stdio: "pipe",
+      },
+    );
+  assert.match(checked("25"), /CI 가 통과했다: https:\/\/run\/12/);
+  assert.throws(() => checked("23"), /더 새 커밋을 이미 게시해/);
+});
+
 test("부르는 명령이 아니면 실패한다", () => {
   assert.throws(() =>
     execFileSync(
