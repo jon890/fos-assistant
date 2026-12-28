@@ -252,14 +252,6 @@ ConnectorInterruptibleWork
 ConnectorListings
 ConnectorManifests
 ConnectorNameLookup
-ConnectorOAuthAlerts
-ConnectorOAuthApps
-ConnectorOAuthConnections
-ConnectorOAuthFlows
-ConnectorOAuthPassage
-ConnectorOAuthSigner
-ConnectorOAuthSigning
-ConnectorOAuthTokens
 ConnectorPaymentContexts
 ConnectorPolicyCredentials
 ConnectorPolicyService

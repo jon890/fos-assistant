@@ -12,6 +12,7 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -86,15 +87,21 @@ public class EvalActions {
 
 
     /**
-     * 첫 차례 앞에 문항을 준비한다(설계 「문항 준비」). 이 문항의 동작과 준비가 대화 밖에 만든 것은 {@code made} 로 바로 문항 줄에 적는다.
+     * 첫 차례 앞에 문항을 준비한다(설계 「문항 준비」). 이 문항의 동작과 준비가 대화 밖에 만든 것은 {@code made} 로 바로 대화의 자리에 적는다. 닫힌 할 일은 문항의 첫 대화에
+     * 붙여 만들어, 대화 비우기가 다른 할 일과 함께 지운다.
      *
+     * @param conversationId 문항의 첫 대화
      * @return 준비하지 못한 까닭을 {@code 문항 준비: } 뒤에 붙인 문구. 했으면 null
      */
-    public String prepare(CurrentUser user, EvalQuestion question, EvalActionTrail trail, Consumer<MadeThing> made) {
+    public String prepare(CurrentUser user, Long conversationId, EvalQuestion question, EvalActionTrail trail, Consumer<MadeThing> made) {
         trail.recordsTo(made);
         String failure;
         try {
             failure = outside.prepare(user, question, trail);
+            if (failure == null) {
+                question.setup().followUps().forEach(item -> followUps.prepareClosedForEvaluation(user, conversationId, item.title(), item.madeDaysAgo(),
+                    item.closedDaysAgo(), item.dropped()));
+            }
         } catch (ApiException ex) {
             log.warn("평가 문항의 준비를 서버가 거절했다 question={} code={}", question.id(), ex.code());
             failure = "서버가 거절했어요 " + ex.code().name();
@@ -109,6 +116,12 @@ public class EvalActions {
      */
     public boolean handedOff(CurrentUser user, Long conversationId) {
         return outside.handedOff(user, conversationId);
+    }
+
+
+    /** 그 대화에 남은 열린 할 일과 누르지 않은 제안이다. */
+    public List<FollowUpSnapshot> followUpsLeft(CurrentUser user, Long conversationId) {
+        return followUps.list(user).stream().filter(row -> conversationId.equals(row.conversationId())).toList();
     }
 
 

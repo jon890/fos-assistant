@@ -22,8 +22,8 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthApps;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthTokens;
 import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
 import com.bifos.assistant.connector.secret.application.dto.CredentialGrant;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;

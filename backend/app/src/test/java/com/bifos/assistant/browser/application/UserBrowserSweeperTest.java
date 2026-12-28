@@ -40,7 +40,6 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,7 +88,6 @@ class UserBrowserSweeperTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         usage = new BrowserUsage();
         service = service(true);
@@ -100,12 +98,6 @@ class UserBrowserSweeperTest {
             service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> !revoked.contains(userId), this::waiting, event -> {
             },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
     }
 
 

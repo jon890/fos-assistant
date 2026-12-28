@@ -12,7 +12,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -48,7 +47,6 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,9 +86,6 @@ class BrowserApprovalQueueFlowTest {
 
     @Autowired
     BrowserTurns browserTurns;
-
-    @Autowired
-    TurnCancellation turns;
 
     @Autowired
     AppUserRepository users;
@@ -142,13 +137,6 @@ class BrowserApprovalQueueFlowTest {
             .status(ExecutionStatus.SUCCEEDED)
             .startedAt(Instant.now())
             .build());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        awaitIdle();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 
@@ -269,17 +257,6 @@ class BrowserApprovalQueueFlowTest {
             }
             if (System.nanoTime() > deadline) {
                 fail("승인이 %s 안에 돌지 않았다", WAIT_LIMIT);
-            }
-            sleep();
-        }
-    }
-
-
-    private void awaitIdle() {
-        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
-        while (turns.markOf(conversation.id()).running()) {
-            if (System.nanoTime() > deadline) {
-                fail("turn 이 %s 안에 끝나지 않았다", WAIT_LIMIT);
             }
             sleep();
         }
