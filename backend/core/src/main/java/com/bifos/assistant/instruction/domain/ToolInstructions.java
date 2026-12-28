@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 public final class ToolInstructions {
 
     private static final Map<McpToolName, InstructionDeclaration> DECLARATIONS = new EnumMap<>(Map.ofEntries(
-        Map.entry(McpToolName.ACCOUNT_CARD, tool("tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
+        Map.entry(McpToolName.ACCOUNT_CARD, tool(2, "tool-account-card", "도구: 저장한 계좌 보기 또는 지우기",
             "action", "SHOW", "DELETE", "account_id", "account_list", "status", "card_opened")),
         Map.entry(McpToolName.ACCOUNT_LIST, tool("tool-account-list", "도구: 저장한 계좌 찾기")),
         Map.entry(McpToolName.ACCOUNT_SAVE, tool("tool-account-save", "도구: 계좌 저장 또는 수정",
