@@ -10,7 +10,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { contextVersion } from "../lib/career-store/context.ts";
+import {
+  contextVersion,
+  memoryBodyFingerprint,
+  preferenceFingerprintVersion,
+} from "../lib/career-store/context.ts";
+
+/** 서버가 본문 "본문" 으로 만드는 지문과 같다. 선호 파일 글과는 다르게 둔다. */
+const PREFERENCE_FINGERPRINT = memoryBodyFingerprint("본문");
 import {
   cleanupCareerWorkspaces,
   createCareerWorkspace,
@@ -54,12 +61,13 @@ describe("공고 추천의 후보자 맥락 준비", () => {
       preferences: "- 백엔드 플랫폼\r\n",
       state: "- 지원 중인 곳 없음",
     });
-    const version = contextVersion("position-preferences", "- 백엔드 플랫폼");
+    const version = preferenceFingerprintVersion([PREFERENCE_FINGERPRINT]);
 
     expect(
       fixture.prepare({
         preferences: files.preferences,
         applicationState: files.state,
+        preferenceFingerprints: [PREFERENCE_FINGERPRINT],
       }),
     ).toEqual({
       candidateContextVersion: version,
@@ -72,6 +80,7 @@ describe("공고 추천의 후보자 맥락 준비", () => {
       candidateContextVersion: version,
       basis: { key: "position-preferences", body: "- 백엔드 플랫폼" },
       applicationState: "- 지원 중인 곳 없음",
+      preferenceFingerprints: [PREFERENCE_FINGERPRINT],
     });
     expect(statSync(fixture.output).mode & 0o777).toBe(0o600);
     expect(existsSync(dirname(files.preferences!))).toBe(false);
@@ -96,6 +105,7 @@ describe("공고 추천의 후보자 맥락 준비", () => {
       return fixture.prepare({
         preferences: files.preferences,
         applicationState: files.state,
+        preferenceFingerprints: [PREFERENCE_FINGERPRINT],
       }).candidateContextVersion;
     });
     expect(versions[0]).toBe(versions[1]!);
@@ -119,6 +129,7 @@ describe("공고 추천의 후보자 맥락 준비", () => {
         candidateContextVersion: contextVersion("position-run-basis", ""),
         basis: { key: "position-run-basis", body: "" },
         applicationState: null,
+        preferenceFingerprints: [],
       });
     }
   });
@@ -139,11 +150,15 @@ describe("공고 추천의 후보자 맥락 준비", () => {
     });
 
     const next = fixture.inputs({ preferences: "- 백엔드" });
-    expect(fixture.prepare({ preferences: next.preferences })).toMatchObject({
-      candidateContextVersion: contextVersion(
-        "position-preferences",
-        "- 백엔드",
-      ),
+    expect(
+      fixture.prepare({
+        preferences: next.preferences,
+        preferenceFingerprints: [PREFERENCE_FINGERPRINT],
+      }),
+    ).toMatchObject({
+      candidateContextVersion: preferenceFingerprintVersion([
+        PREFERENCE_FINGERPRINT,
+      ]),
       reused: false,
       applicationStateReceived: false,
     });
@@ -163,6 +178,62 @@ describe("공고 추천의 후보자 맥락 준비", () => {
       }),
     );
     expect(() => fixture.prepare()).toThrow("다시 쓸 수 없다");
+  });
+
+  test("글이 달라도 지문이 같으면 같은 기준이고, 지문이 없거나 틀리면 수집하지 않는다", () => {
+    const fixture = setup();
+    const first = fixture.inputs({ preferences: "- 첫째 전사" });
+    const version = fixture.prepare({
+      preferences: first.preferences,
+      preferenceFingerprints: [PREFERENCE_FINGERPRINT],
+    }).candidateContextVersion;
+    const same = fixture.inputs({ preferences: "- 둘째 전사" });
+    expect(
+      fixture.prepare({
+        preferences: same.preferences,
+        preferenceFingerprints: [PREFERENCE_FINGERPRINT],
+      }).candidateContextVersion,
+    ).toBe(version);
+    const second = fixture.inputs({ preferences: "- 둘째 전사" });
+    expect(
+      fixture.prepare({
+        preferences: second.preferences,
+        preferenceFingerprints: [
+          PREFERENCE_FINGERPRINT,
+          PREFERENCE_FINGERPRINT,
+        ],
+      }).candidateContextVersion,
+    ).not.toBe(version);
+    const swapped = fixture.inputs({ preferences: "- 순서가 다른 전사" });
+    const ordered = preferenceFingerprintVersion([
+      memoryBodyFingerprint("가"),
+      memoryBodyFingerprint("나"),
+    ]);
+    expect(
+      fixture.prepare({
+        preferences: swapped.preferences,
+        preferenceFingerprints: [
+          memoryBodyFingerprint("나"),
+          memoryBodyFingerprint("가"),
+        ],
+      }).candidateContextVersion,
+    ).toBe(ordered);
+    expect(fixture.prepare()).toMatchObject({
+      candidateContextVersion: ordered,
+      reused: true,
+    });
+
+    const missing = fixture.inputs({ preferences: "- 지문 없음" });
+    expect(() => fixture.prepare({ preferences: missing.preferences })).toThrow(
+      "memory_read",
+    );
+    expect(() =>
+      fixture.prepare({
+        preferences: missing.preferences,
+        preferenceFingerprints: ["9118bb57091cfe7374e011b9979c8fc8-00000000"],
+      }),
+    ).toThrow("memory_read");
+    expect(existsSync(missing.preferences!)).toBe(true);
   });
 
   test("입력 폴더 밖의 파일과 심볼릭 링크는 거절하고 지우지 않는다", () => {

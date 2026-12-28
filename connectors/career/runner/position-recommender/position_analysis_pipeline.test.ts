@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CareerStoreError } from "../lib/career-store/errors.ts";
 import {
   analysisQueueResponseSchema,
   type AnalysisQueueResponse,
@@ -170,4 +171,45 @@ test("같은 공고를 결과와 실패에 함께 담으면 제출하지 않는�
     commitPositionAnalysis(queuePath, inputPath, createClient),
   ).rejects.toThrow("분석 결과와 실패 보고에 같은 공고가 함께 있습니다");
   expect(calls, "Backend 호출 기록").toHaveLength(0);
+});
+
+test("반영 직전에 실행 모델이 바뀌면 저장을 거절하고 다시 판단으로 돌린다", async () => {
+  const current = queue();
+  const directory = workspace();
+  const queuePath = writeJson(directory, "analysis-queue.json", current);
+  const inputPath = writeJson(directory, "analysis-updates.json", {
+    schemaVersion: 2,
+    collectionRunId: current.collectionRunId,
+    analysisRunId: current.analysisRunId,
+    results: current.candidates.map((candidate) =>
+      analysisResult(candidate.positionId),
+    ),
+    failures: [],
+  });
+  let saved = 0;
+  const result = await commitPositionAnalysis(
+    queuePath,
+    inputPath,
+    () => ({
+      async syncAnalysisRunModel() {
+        return "same";
+      },
+      async saveAnalysisResults() {
+        saved += 1;
+        throw new CareerStoreError(
+          409,
+          "RUN_MODEL_CHANGED",
+          "실행 모델이 바뀌어 결과를 반영하지 않습니다.",
+        );
+      },
+    }),
+    { model: "Opus", tier: "PRO" },
+  );
+  expect(saved).toBe(1);
+  expect(result).toMatchObject({
+    modelChanged: true,
+    applied: false,
+    status: "pending",
+    createdCount: 0,
+  });
 });

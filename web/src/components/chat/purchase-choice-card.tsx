@@ -46,7 +46,7 @@ import {
 } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
 import { ConsentLines } from "./purchase-choice-benefit";
-import { UnreadShowtime } from "./purchase-choice-showtimes";
+import { ChangedShowtime, UnreadShowtime } from "./purchase-choice-showtimes";
 import { PurchaseChoiceTerms } from "./purchase-choice-terms";
 import { useOfferNow } from "./use-offer-now";
 
@@ -488,6 +488,7 @@ function ReadyStep({
           이 결제수단으로 합계 읽기
         </Button>
       ) : null}
+      <ChangedShowtime change={choice.changedShowtime} />
       <CommitButton
         choice={choice}
         pick={pick}

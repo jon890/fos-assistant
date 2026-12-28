@@ -149,6 +149,14 @@ class EvalDbMysqlTest {
         assertThat(bundles.find(bundle)).isPresent();
         assertThat(bundles.find(bundle.toUpperCase(Locale.ROOT))).as("MySQL 이 대소문자를 가리지 않아도 같은 묶음을 두 이름으로 고르지 않는다").isEmpty();
 
+        EvalDefinition question = before.stream().filter(each -> !each.question().isEmpty()).findFirst().orElseThrow();
+        assertThat(definitions.findQuestionVersions(List.of(question.currentHash())))
+            .as("MySQL 이 바꾼 JSON 에서 읽어도 같은 해시다").singleElement().satisfies(found -> {
+                assertThat(found.question()).isEqualTo(question.question());
+                assertThat(found.version()).isEqualTo(question.currentVersion());
+                assertThat(found.body().hash()).isEqualTo(question.currentHash());
+            });
+
         EvalDefinition first = before.getFirst();
         BundleFile.Entry held = new BundleFile.Entry(first.question(), first.appliedRev() + 1, DefinitionBody.read("{\"b\":1.0,\"a\":[0.10]}"));
         try {

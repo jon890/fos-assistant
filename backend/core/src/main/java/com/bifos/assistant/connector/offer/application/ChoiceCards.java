@@ -15,6 +15,7 @@ import com.bifos.assistant.shared.contract.common.ChoiceConsentView;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoicePriceChange;
 import com.bifos.assistant.shared.contract.common.ChoiceReward;
+import com.bifos.assistant.shared.contract.common.ChoiceShowtimeChange;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.LastChoiceView;
 import com.bifos.assistant.shared.contract.common.OfferCandidate;
@@ -37,8 +38,11 @@ import tools.jackson.databind.json.JsonMapper;
 class ChoiceCards {
     /** 금액을 모르는 회차를 고른 답을 비서에게 넘기는 글이다. 새 카드의 승인을 받기 전에는 결제로 이어지지 않는다. */
     private static final String UNPRICED_PICKED = "사람이 이 회차를 골랐다. 결제 승인이 아니다. 일을 처음부터 다시 시작하거나 회차를 다시 묻지 않는다. 자리를 잡거나 결제하지 않고 이 회차의 빈자리와 금액을 읽는다. "
-        + "purchase_candidates 에 이 회차를 후보로, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로, 수량을 세는 말을 quantityUnit 으로 다시 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
-        + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
+        + "purchase_candidates 에 이 회차를 후보로, 금액을 priceKrw 로, 좌석을 옵션으로, 수량을 세는 말을 quantityUnit 으로 다시 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
+        + "그대로인 회차는 title, slotGroup, slotLabel 을 받은 값 그대로 넣고 없던 상영관만 뒤에 붙인다. "
+        + "상영관 없이 골랐는데 같은 시각에 둘 이상이거나, 고른 상영관이 매진이고 같은 시각의 다른 상영관이 남았으면 대신 고르지 않고 모두 후보로 넣는다. 매진은 available=false 로, 모르는 금액은 priceKrw 를 비운다. "
+        + "고른 회차가 다른 시각으로 옮겨졌거나 없어졌으면 읽지 못한 것이 아니다. 같은 영화, 극장, 날짜에서 지금 파는 회차를 실제 시각과 금액으로 넣어 새 카드를 띄우고, 어느 회차로 할지 ask_user 로 묻지 않는다. "
+        + "넣을 회차가 하나도 없거나 읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     /** 합계나 결제수단을 다 읽지 못한 채 승인받은 구매를 비서에게 넘길 때 덧붙이는 글이다. */
     private static final String PARTLY_READ = "unread 는 승인할 때 모르던 값이다. 화면에서 보여도 금액이 고른 금액보다 크지 않으면 다시 묻지 않는다. "
         + "앞에서 멈춘 구매 단추를 이제 누른다. ";
@@ -120,7 +124,8 @@ class ChoiceCards {
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), charge(listing, choice, price),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
-            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote(), listing.quantityUnit());
+            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote(), listing.quantityUnit(),
+            choice.movedShowtime(listing).map(moved -> new ChoiceShowtimeChange(listing.picked().shown(), moved.shown())).orElse(null));
     }
 
 

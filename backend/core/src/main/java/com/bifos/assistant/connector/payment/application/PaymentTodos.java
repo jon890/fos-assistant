@@ -214,7 +214,8 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     private void announce(PaymentRoot returned, String cause) {
         flows.postNotice(returned.first(), cause + RETURNED + switch (readiness(returned.first().id(), returned.flow())) {
             case READY -> " " + PRESS;
-            case WORK_WAITING -> " 기다리는 카드나 질문을 먼저 마친 뒤 " + PRESS;
+            // 사람이 마칠 것이 없이 서버가 플러그인을 준비하는 동안에도 이 상태다
+            case WORK_WAITING -> " 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 기다려 주세요. 그 뒤 " + PRESS;
             case WORK_ENDED -> " 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.";
         });
     }

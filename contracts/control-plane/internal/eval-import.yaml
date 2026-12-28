@@ -121,6 +121,8 @@ components:
           format: int32
           minimum: 1
           description: 같은 실행에서 그 문항을 돌린 회차. 문항마다 1 부터 차례로 있어야 한다
+        definition:
+          $ref: '#/components/schemas/EvalImportDefinition'
         status:
           $ref: '../common/eval.yaml#/components/schemas/EvalItemStatus'
         reasonCode:
@@ -154,6 +156,21 @@ components:
           description: 멈춘 차례도 여기서 뽑는다
           items:
             $ref: '../common/eval.yaml#/components/schemas/TurnTrace'
+    EvalImportDefinition:
+      type: object
+      nullable: true
+      description: 돌린 문항의 글이 무엇이었는지다. 같은 묶음의 같은 문항에서 해시가 같은 버전을 찾아 결과에 적고, 없거나 보내지 않았으면 버전을 비워 둔다. definition 만 다른 재전송은 같은 내용으로 보고(200) 처음 적은 버전을 고치지 않는다. 글은 보내지 않는다
+      required: [rev, hash]
+      properties:
+        rev:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 묶음 파일의 rev. 모양만 확인한다. 고치는 중인 글은 rev 가 같아도 내용이 다를 수 있어 버전은 해시로만 찾는다
+        hash:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: rev 를 뺀 문항의 글을 칸 이름순으로 빈칸 없이 적은 것의 SHA-256
     EvalImportResponse:
       type: object
       required: [publicId]

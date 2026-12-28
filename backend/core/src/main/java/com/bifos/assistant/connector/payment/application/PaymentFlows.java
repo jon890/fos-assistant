@@ -1948,8 +1948,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var flow = locked.flow();
         Long amount = line == null ? null : line.amountKrw();
         return switch (flow.kind()) {
-            case ORDER_SHEET -> new PaymentSettlement(line != null && line.orderedAt() != null && line.orderedAt().isBefore(flow.orderSince().truncatedTo(ChronoUnit.MINUTES))
-                ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount, approvedKrw);
+            case ORDER_SHEET -> PaymentSettlement.ofSheet(line, flow.orderSince(), serviceTime.zone());
             case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount, approvedKrw);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
                 : PaymentSettlement.Payer.UNKNOWN, true, amount, approvedKrw, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));

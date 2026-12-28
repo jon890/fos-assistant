@@ -120,6 +120,21 @@ components:
           minLength: 1
           maxLength: 10
           description: 비서가 알린 수량을 세는 말이다. 2명의 "명"처럼 숫자 없이 온다. 비서가 알리지 않았으면 생략한다
+        changedShowtime:
+          $ref: '#/components/schemas/ChoiceShowtimeChange'
+    ChoiceShowtimeChange:
+      type: object
+      description: 앞 카드에서 사람이 고른 예매 회차와, 지금 고른 금액이 있는 후보의 회차가 다를 때만 온다. 극장과 날짜, 시각, 상영관, 영화를 견준다. 상영관 없이 고른 뒤 상영관이 정해진 것은 다른 것이 아니다. 화면은 승인 단추 위에 두 글을 함께 보인다
+      required: [picked, current]
+      properties:
+        picked:
+          type: string
+          maxLength: 610
+          description: 사람이 고른 회차의 영화 이름과 극장, 날짜, 시각, 상영관이다
+        current:
+          type: string
+          maxLength: 610
+          description: 지금 고른 후보의 영화 이름과 극장, 날짜, 시각, 상영관이다
     OfferRecommendation:
       type: object
       description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.

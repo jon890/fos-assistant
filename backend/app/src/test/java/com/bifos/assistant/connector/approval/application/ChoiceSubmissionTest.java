@@ -594,7 +594,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
+    void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
         var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
         assertThat(opened.opened()).as(opened.toString()).isTrue();
@@ -796,6 +796,27 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(status).isEqualTo("checking_orders");
         assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("주문서만 열린 것을 확인한 누르기는 결제 제출로 세지 않아, 뒤에 찾은 주문을 알리는 글이 비서가 결제를 제출했다고 하지 않는다")
+    void openedSheetIsNotToldAsSubmitted() {
+        approvedOnTab();
+        opensSheet(null);
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        paysNow();
+        clock.advance(Duration.ofMinutes(1));
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        judgeRuns.answer(FOUND_FIRST);
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 들어가 있어 결제하지 않고 마무리했다");
+
+        assertThat(flow().settlement().submitted()).isFalse();
+        assertThat(paymentFact()).contains("결제 완료로 닫았다").doesNotContain("비서가 결제를 제출한 기록은 있지만", "번 제출했다", "비서가 제출한 결제다");
+        assertThat(clicks).as("주문서를 연 누르기뿐이다").hasValue(1);
     }
 
 
@@ -4638,7 +4659,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private AgentExecution withChoice(String scope) {
+    AgentExecution withChoice(String scope) {
         jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", session);
         var caller = owners.resolve(profile, session, session);
         jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = ?, status = 'RUNNING' where id = ?",
@@ -4654,13 +4675,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID openChoice(AgentExecution caller) {
+    UUID openChoice(AgentExecution caller) {
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         return onlyCard().offerId();
     }
 
 
-    private ObjectNode preview(UUID id, long revision) {
+    ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
         // 정리 중인 결제가 있으면 그 이어 갈 글이 앞에 온다
