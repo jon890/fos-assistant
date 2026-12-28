@@ -496,7 +496,7 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | `holder` 의 칸 | `kind`(`card`, `subtask`, `conversation`, `approved_action`), `name`, `state`(`working`, `awaiting_user`), `link`, `more_cards` | `since` 와 `actions`, `payment_checking` 은 자리를 놓는 규칙과 단추(REQ14, REQ16, REQ17)가 생길 때 함께 넣는다 |
 | 플러그인 도구의 판정 | `holder` 를 싣지 않는다 | 3초 안에 답해야 한다. 이어 부르는 `browser_turn_wait` 가 싣는다 |
 | 하위 작업 | 거절에는 싣지 않고 `agent_status` 의 `browser_holder` 로 맡긴 비서에게 준다 | 하위 작업은 다른 일의 상태를 말하지 않고 짧게 끝낸다 |
-| `waiting_cards` 의 칸 | `kind`(`handoff`, `approval`, `purchase_choice`), `name`, `since`, `holds_browser` | 넘기기의 단계는 이름에 들어 있다 |
+| `waiting_cards` 의 칸 | `kind`(`handoff`, `approval`, `result_check`, `purchase_choice`), `name`, `since`, `holds_browser` | 넘기기의 단계는 이름에 들어 있다 |
 
 ### 지금 코드가 하는 것
 
