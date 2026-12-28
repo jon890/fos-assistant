@@ -107,7 +107,7 @@ export function WatchActions({
           data-testid="watch-ended"
           className="text-sm text-muted-foreground"
         >
-          종료일이 지나 끝났어요
+          종료일이 되어 끝났어요
         </span>
       ) : task?.state === "ACTIVE" ? (
         <Button

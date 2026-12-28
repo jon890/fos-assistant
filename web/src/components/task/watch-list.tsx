@@ -86,7 +86,7 @@ export function WatchList({
                 {endDateSuffix(task.schedule)}
               </p>
               {task.ended ? (
-                <p className="mt-0.5 text-sm">종료일이 지나 끝났어요</p>
+                <p className="mt-0.5 text-sm">종료일이 되어 끝났어요</p>
               ) : null}
               <p className="mt-0.5 text-sm break-words">{checkedLine(task)}</p>
               {task.lastCheck?.blocked ? (

@@ -284,7 +284,7 @@ test("종료일이 지난 지켜보기의 결과 메시지는 그만 지켜보�
   await routeTasks(page, true);
   const result = await openRoomWithWatch(page, false);
   await expect(result.getByTestId("watch-ended")).toHaveText(
-    "종료일이 지나 끝났어요",
+    "종료일이 되어 끝났어요",
   );
   await expect(result.getByTestId("watch-resume")).toBeVisible();
   await expect(result.getByTestId("watch-pause")).toHaveCount(0);
