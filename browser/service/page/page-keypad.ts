@@ -2,22 +2,34 @@
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageKeypad = ({ purchaseAssigned, parts, traits }) => {
   const { dom, visible } = parts;
-  const { submitSelector, kindOf, labelOf, reasonOf, roleOf, withoutHash } =
-    traits;
+  const {
+    submitSelector,
+    actionCandidates,
+    actionNames,
+    kindOf,
+    labelOf,
+    reasonOf,
+    roleOf,
+    withoutHash,
+  } = traits;
 
   // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 달력은 뺀다. 사이트를 보지 않는다
   const keypad = new Set();
   // 키패드로 잡은 덩어리와 그 안의 키다. 상품 그림 목록인지는 아래에서 다시 본다
   const keyGroups = new Map();
-  const KEYS = "button, [role=button], input[type=button]";
+  const KEYS = "button, [role=button], input[type=button], [role=option]";
   const keyName = (el) =>
+    (parts.customControl(el) || dom.matches(el, "[role=option]")
+      ? actionNames(el).find((name) => /^\d{1,2}(?=\s|$)/.test(name)) ||
+        actionNames(el)[0]
+      : null) ??
     (
       dom.text(el) ||
       dom.get(el, "value") ||
       dom.attr(el, "aria-label") ||
       ""
     ).trim();
-  const keys = [...document.querySelectorAll(KEYS)].filter(
+  const keys = actionCandidates(KEYS).filter(
     (el) => visible(el) && /^\d?$/.test(keyName(el)),
   );
   // 날짜 단추가 이어지는 달력인가. 숫자 단추 전체가 1일부터 말일까지 빠짐없이 이어진 달과 그 앞뒤 달의 날짜뿐이고 한 줄에 일곱 칸으로
@@ -26,7 +38,7 @@ export const pageKeypad = ({ purchaseAssigned, parts, traits }) => {
     // 이전 달과 다음 달 화살표처럼 이름 없는 단추는 두 개까지만 둔다. 그보다 많으면 이름 없는 키패드가 섞였을 수 있다
     if (group.filter((key) => !keyName(key)).length > 2) return false;
     const runs = [];
-    for (const el of dom.all(area, KEYS)) {
+    for (const el of actionCandidates(KEYS, area)) {
       // "24 오늘" 처럼 날짜 뒤에 붙은 표시는 뺀다
       const digits = /^\d{1,2}(?=\s|$)/.exec(keyName(el));
       if (!digits || !visible(el)) continue;
@@ -176,9 +188,9 @@ export const pageKeypad = ({ purchaseAssigned, parts, traits }) => {
         )
       )
         return null;
-      const pages = Array.from(
-        dom.all(node, "button,[role=button],input[type=button]"),
-      ).filter((el) => visible(el) && /^\d+$/.test(keyName(el)));
+      const pages = actionCandidates(KEYS, node).filter(
+        (el) => visible(el) && /^\d+$/.test(keyName(el)),
+      );
       if (
         !pages.length ||
         pages.some((el, index) => keyName(el) !== String(index + 1))
@@ -222,7 +234,7 @@ export const pageKeypad = ({ purchaseAssigned, parts, traits }) => {
     );
     if (
       purchaseAssigned &&
-      Array.from(document.querySelectorAll(submitSelector)).some(
+      actionCandidates(`${submitSelector},[role=option]`).some(
         (el) =>
           visible(el) &&
           !(
@@ -230,7 +242,7 @@ export const pageKeypad = ({ purchaseAssigned, parts, traits }) => {
             /^https?:$/.test(el.protocol) &&
             withoutHash(el.href) !== withoutHash(location.href)
           ) &&
-          payName.test(labelOf(el, kindOf(el)).replace(/\s/g, "")),
+          actionNames(el).some((name) => payName.test(name.replace(/\s/g, ""))),
       )
     )
       return;

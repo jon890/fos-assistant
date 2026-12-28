@@ -4,6 +4,9 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const { dom, visible } = parts;
   const {
     keySelector,
+    actionControl,
+    actionCandidates,
+    actionNames,
     kindOf,
     labelOf,
     formAction,
@@ -17,7 +20,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
   // 키패드의 키가 될 수 있는 단추다. 입력 요소로 만든 단추는 종류와 상관없이 센다
-  const keypadSelector = `${keySelector},input[type=image],input[type=reset]`;
+  const keypadSelector = `${keySelector},input[type=image],input[type=reset],[role=option]`;
   const linkedKeys = "a,area,[role=link],[onclick],[tabindex]";
   // 비밀번호 칸 하나에 혼자 붙은 단추인가. 칸마다 있는 보기 아이콘이다. 여럿이 모인 이름 없는 단추는 키패드일 수 있어 여기에 들지 않는다
   const besideField = (key) => {
@@ -28,8 +31,9 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     ) {
       const fields = Array.from(dom.all(wrap, "input")).filter(visible);
       if (!fields.length) continue;
-      const keys = Array.from(
-        dom.all(wrap, `${keypadSelector},${linkedKeys}`),
+      const keys = actionCandidates(
+        `${keypadSelector},${linkedKeys}`,
+        wrap,
       ).filter((each) => !dom.matches(each, "input") && visible(each));
       return (
         fields.length === 1 &&
@@ -43,17 +47,18 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   const keypadKeys = (keys) => {
     const names = keys.map((key) => labelOf(key, "button"));
     return (
-      names.some((name) => /^[0-9]$/.test(name)) ||
-      keys.filter((key, at) => !names[at] && !besideField(key)).length > 1
+      keys.some((key) =>
+        actionNames(key).some((name) => /^[0-9]$/.test(name)),
+      ) || keys.filter((key, at) => !names[at] && !besideField(key)).length > 1
     );
   };
   // 비밀 칸이나 양식 옆에 별도로 뜬 키패드는 숫자와 확인 단추를 한 묶음으로 잠근다.
   const protectKeypad = (area) => {
     if (!area || dom.matches(area, "main,nav,article,aside,[role=navigation]"))
       return;
-    const keys = dom.matches(area, keypadSelector)
+    const keys = actionControl(area, keypadSelector)
       ? [area]
-      : Array.from(dom.all(area, keypadSelector)).filter(
+      : actionCandidates(keypadSelector, area).filter(
           (key) => !dom.closest(key, "nav,[role=navigation]") && visible(key),
         );
     if (keypadKeys(keys)) for (const key of keys) protectedGroups.add(key);
@@ -237,11 +242,11 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
         continue;
       }
       if (!visible(el)) continue;
-      if (dom.matches(el, pressable)) {
+      if (actionControl(el, pressable)) {
         // 글을 넣는 칸은 누르기를 받거나 읽기 전용일 때만 키로 쓰인 것으로 본다
         const field =
           dom.matches(el, "input,select,textarea") &&
-          !dom.matches(el, keypadSelector);
+          !actionControl(el, keypadSelector);
         if (!field || dom.matches(el, `${handled},[readonly]`))
           count += dom.one(el, pressable) ? 1 : keysIn(el);
         continue;
@@ -327,7 +332,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       anchor = wrap;
     // form 없이 비밀 칸과 단추를 나란히 놓은 로그인 상자도 있다.
     const next = dom.next(anchor);
-    if (!form && next && dom.matches(next, keypadSelector))
+    if (!form && next && actionControl(next, keypadSelector))
       protectedGroups.add(next);
     protectKeypad(dom.previous(anchor));
     protectKeypad(next);
@@ -380,7 +385,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const form = formOf(el);
     if (form && protectedAction(formAction(form))) return true;
     for (let area = el; area && area !== form; area = dom.parent(area))
-      if (dom.matches(area, keypadSelector) && protectedGroups.has(area))
+      if (actionControl(area, keypadSelector) && protectedGroups.has(area))
         return true;
     return protectedGroups.has(el);
   };

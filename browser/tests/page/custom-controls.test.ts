@@ -16,6 +16,7 @@ type Row = {
   pressable: boolean;
   human_only?: boolean;
   reason?: string;
+  effect?: string;
 };
 
 test(
@@ -52,6 +53,7 @@ test(
           op: "locate",
           intent: "click",
           effect: "write",
+          aim: true,
           ref: row.ref,
           kind: row.kind,
           label: row.label,
@@ -129,27 +131,49 @@ test(
       },
     );
 
+    await t.test("새 항목의 번호도 문서 순서대로 붙인다", async () => {
+      const buttons = Array.from(
+        { length: limits.MAX_ELEMENTS - 2 },
+        () => "<button>기존 항목</button>",
+      ).join("");
+      await page.setContent(
+        `<button>처음</button><div role="menuitem">사용자 정의 항목</div>${buttons}`,
+      );
+      const result = await read();
+      assert.deepEqual(
+        result.elements.slice(0, 3).map(({ ref, label }) => [ref, label]),
+        [
+          ["e1", "처음"],
+          ["e2", "사용자 정의 항목"],
+          ["e3", "기존 항목"],
+        ],
+      );
+      assert.equal(result.elements.length, limits.MAX_ELEMENTS);
+      assert.equal(result.elements_truncated, false);
+    });
+
     await t.test(
-      "번호를 문서 순서로 붙이고 요소 상한 뒤의 잘림을 알린다",
+      "긴 표에서 새 선택 칸이 기존 단추를 목록 상한 밖으로 밀지 않는다",
       async () => {
-        const buttons = Array.from(
-          { length: limits.MAX_ELEMENTS },
-          () => "<button>기존 항목</button>",
-        ).join("");
-        await page.setContent(
-          `<button>처음</button><div role="menuitem">사용자 정의 항목</div>${buttons}`,
-        );
+        const table = (withControls: boolean) =>
+          `<table>${Array.from(
+            { length: limits.MAX_ELEMENTS },
+            (_, index) =>
+              `<tr><td>${withControls ? `<span tabindex="0" style="cursor:pointer">선택 ${index}</span>` : "값"}</td><td><button>행 열기 ${index}</button></td></tr>`,
+          ).join("")}</table>`;
+        await page.setContent(table(false));
+        const original = await rows();
+        await page.setContent(table(true));
         const result = await read();
-        assert.deepEqual(
-          result.elements.slice(0, 3).map(({ ref, label }) => [ref, label]),
-          [
-            ["e1", "처음"],
-            ["e2", "사용자 정의 항목"],
-            ["e3", "기존 항목"],
-          ],
-        );
-        assert.equal(result.elements.length, limits.MAX_ELEMENTS);
         assert.equal(result.elements_truncated, true);
+        assert.deepEqual(
+          result.elements.map(({ label }) => label),
+          original.map(({ label }) => label),
+        );
+        assert.deepEqual(
+          result.elements.slice(0, 2).map(({ ref }) => ref),
+          ["e2", "e4"],
+        );
       },
     );
 
@@ -206,6 +230,25 @@ test(
     );
 
     await t.test(
+      "겹친 조작 칸에는 번호 하나를 남기고 지우기 단추가 있는 목록도 연다",
+      async () => {
+        await page.setContent(`
+        <div tabindex="0" style="cursor:pointer"><div role="menuitem">안쪽 항목</div></div>
+        <div role="combobox" aria-label="목록 열기" aria-controls="pick" aria-expanded="false" style="min-height:2em"
+          onclick="document.getElementById('pick').hidden=false">
+          <button aria-label="선택 지우기" style="float:right">×</button>
+        </div>
+        <ul id="pick" role="listbox" hidden><li role="option">다른 선택</li></ul>`);
+        assert.deepEqual(
+          (await rows()).map(({ label }) => label),
+          ["안쪽 항목", "목록 열기", "선택 지우기"],
+        );
+        await press("목록 열기");
+        assert.ok((await rows()).some(({ label }) => label === "다른 선택"));
+      },
+    );
+
+    await t.test(
       "선택 칸이 함께 있어도 비밀번호와 결제 단추를 보호한다",
       async () => {
         const secret = "synthetic-protected-value";
@@ -244,6 +287,131 @@ test(
         assert.equal(row.human_only, true);
         assert.equal(row.reason, "payment");
         assert.equal(await target(row).count(), 0);
+      },
+    );
+
+    await t.test(
+      "선택 칸의 제목이나 그림 이름을 읽고 이름 없는 장식은 건너뛴다",
+      async () => {
+        await page.setContent(`
+        <div role="menuitem"><template shadowrootmode="open"><span>항목 보기</span></template></div>
+        <div role="menuitem"><img alt="상세 정보" style="width:20px;height:20px"></div>
+        <div role="menuitem"><svg width="20" height="20"><title>선택 확인</title></svg></div>
+        <div role="menuitem" style="width:20px;height:20px"></div>`);
+        assert.deepEqual(
+          (await rows()).map(({ label }) => label),
+          ["항목 보기", "상세 정보", "선택 확인"],
+        );
+        for (const name of [
+          '<template shadowrootmode="open"><span>결제하기</span></template>',
+          '<img alt="결제하기" style="width:20px;height:20px">',
+          '<svg width="20" height="20"><title>결제하기</title></svg>',
+        ]) {
+          await page.setContent(`<div role="menuitem">${name}</div>`);
+          const [row] = await rows();
+          assert.equal(row.reason, "payment");
+          assert.equal(await target(row).count(), 0);
+        }
+      },
+    );
+
+    const shapes = {
+      "기본 단추": (text: string) => `<button type="button">${text}</button>`,
+      "초점 칸": (text: string) =>
+        `<div tabindex="0" style="cursor:pointer">${text}</div>`,
+      "팝업 칸": (text: string) =>
+        `<div aria-haspopup="dialog" aria-expanded="false" style="cursor:pointer">${text}</div>`,
+      "격자 칸": (text: string) =>
+        `<div role="gridcell" aria-selected="false" style="cursor:pointer">${text}</div>`,
+      "목록 선택지": (text: string) => `<div role="option">${text}</div>`,
+    };
+    const protections = {
+      "결제 화면": (control: (name: string) => string) =>
+        `<h1>결제 정보</h1>${control("결제하기")}`,
+      "이체 화면": (control: (name: string) => string) =>
+        `<h1>이체 확인</h1>${control("보내기")}`,
+      "인증 키패드": (control: (name: string) => string) =>
+        `<section style="display:grid;grid-template-columns:repeat(3,40px)">${Array.from({ length: 10 }, (_, index) => control(String(index))).join("")}</section>`,
+      "비밀번호가 있는 주문 양식": (control: (name: string) => string) =>
+        `<form><label>비밀번호<input type="password"></label>${control("주문하기")}</form>`,
+    };
+    for (const [name, screen] of Object.entries(protections)) {
+      await t.test(
+        `${name}에서 사용자 정의 조작도 기본 단추와 같은 보호를 받는다`,
+        async () => {
+          await page.setContent(screen(shapes["기본 단추"]));
+          const baseline = (await rows()).filter(
+            ({ kind }) => kind === "button",
+          );
+          for (const [shape, control] of Object.entries(shapes)) {
+            await page.setContent(screen(control));
+            const buttons = (await rows()).filter(
+              ({ kind }) => kind === "button",
+            );
+            assert.deepEqual(
+              buttons.map(({ label }) => label),
+              baseline.map(({ label }) => label),
+              shape,
+            );
+            for (const [index, row] of buttons.entries()) {
+              assert.ok(
+                row.human_only || row.effect === "locked",
+                `${shape}: ${row.label}`,
+              );
+              if (baseline[index].human_only)
+                assert.equal(row.human_only, true, shape);
+              assert.equal(await target(row).count(), 0, shape);
+            }
+          }
+        },
+      );
+    }
+
+    await t.test(
+      "결제 메뉴 열기와 결제 수단 고르기는 화면을 잠그지 않는다",
+      async () => {
+        for (const html of [
+          `<div role="menuitem" aria-expanded="false">결제</div>`,
+          `<div role="combobox" aria-expanded="false">결제</div>`,
+          `<div role="listbox"><div role="option">계좌이체</div></div>`,
+        ]) {
+          await page.setContent(`${html}<button>일반 항목</button>`);
+          const [newControl, ordinary] = await rows();
+          assert.equal(newControl.human_only, undefined);
+          assert.equal(await target(ordinary).count(), 1);
+        }
+      },
+    );
+
+    await t.test(
+      "선택 가능한 날짜가 일주일 단위로 놓인 달력은 누를 수 있다",
+      async () => {
+        await page.setContent(`<div role="grid" style="display:grid;grid-template-columns:repeat(7,36px)">
+        ${[
+          27,
+          28,
+          29,
+          30,
+          31,
+          ...Array.from({ length: 31 }, (_, i) => i + 1),
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+        ]
+          .map(
+            (day) =>
+              `<span role="gridcell" aria-selected="false" style="cursor:pointer">${day}</span>`,
+          )
+          .join("")}</div>`);
+        const days = await rows();
+        assert.ok(days.some(({ label }) => label === "31"));
+        assert.ok(
+          days.every(({ human_only, pressable }) => !human_only && pressable),
+        );
       },
     );
   },

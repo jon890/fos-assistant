@@ -127,7 +127,17 @@ export const pageList = ({
     );
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
+  const candidates = [];
+  let baseCount = 0;
   for (const el of parts.listed()) {
+    candidates.push(el);
+    if (!parts.customControl(el)) baseCount++;
+    if (candidates.length > MAX_REF) break;
+  }
+  const customLimit = Math.max(0, MAX_ELEMENTS - baseCount);
+  let customSeen = 0;
+  let baseSeen = 0;
+  for (const el of candidates) {
     if (seen >= MAX_REF) {
       more = true;
       for (const name of groups.keys()) incomplete.add(name);
@@ -139,7 +149,18 @@ export const pageList = ({
     }
     seen++;
     const kind = kindOf(el);
-    const past = seen > MAX_ELEMENTS;
+    const custom = parts.customControl(el);
+    const past = custom
+      ? ++customSeen > customLimit
+      : ++baseSeen > MAX_ELEMENTS;
+    if (past && custom) {
+      more = true;
+      const label = labelOf(el, kind);
+      if (matchOf(label) < 0) {
+        if (remembered.has(label)) incomplete.add(label);
+        continue;
+      }
+    }
     const codeField =
       past &&
       kind === "input" &&
@@ -374,8 +395,12 @@ export const pageList = ({
   // 되풀이 묶음이 있으면 그 뒤쪽부터 자리를 낸다
   const crowd = replaceable.filter((index) => repeated(elements[index]));
   const removable = [
-    ...replaceable.filter((index) => !repeated(elements[index])),
-    ...crowd,
+    ...replaceable.filter(
+      (index) =>
+        !parts.customControl(nodes[index]) && !repeated(elements[index]),
+    ),
+    ...crowd.filter((index) => !parts.customControl(nodes[index])),
+    ...replaceable.filter((index) => parts.customControl(nodes[index])),
   ];
   // 찾은 요소를 먼저 담는다. 사람 몫과 결제, 비밀 칸의 표시는 다른 요소와 같다
   const sought = foundRows

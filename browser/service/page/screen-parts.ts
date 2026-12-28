@@ -120,7 +120,58 @@ export const screenParts = () => {
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
-  const customControl = (el) => {
+  const customLabels = new Map();
+  const customNames = (el) => {
+    if (customLabels.has(el)) return customLabels.get(el);
+    const names = [];
+    const nameFrom = (node) => {
+      const labelled = (dom.attr(node, "aria-labelledby") || "")
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((id) => dom.root(node).getElementById?.(id))
+        .map((named) => named && dom.content(named))
+        .join(" ");
+      names.push(
+        dom.attr(node, "aria-label"),
+        labelled,
+        dom.attr(node, "title"),
+        dom.attr(node, "alt"),
+      );
+    };
+    nameFrom(el);
+    names.push(dom.text(el));
+    const read = (node) => {
+      if (
+        dom.matches(node, "[aria-label],[aria-labelledby],[title],img[alt]") &&
+        visible(node)
+      )
+        nameFrom(node);
+      if (dom.matches(node, "svg title") && visible(dom.parent(node)))
+        names.push(dom.content(node));
+      const shadow = dom.shadow(node);
+      if (!shadow) return;
+      const shadowText = Array.from(shadow.childNodes, (child) => {
+        if (dom.type(child) === Node.TEXT_NODE) return dom.content(child);
+        if (
+          dom.type(child) === Node.ELEMENT_NODE &&
+          visible(child) &&
+          !dom.matches(child, "style,script")
+        )
+          return dom.text(child);
+        return "";
+      }).filter(Boolean);
+      names.push(...shadowText, shadowText.join(""));
+      for (const child of shadow.querySelectorAll("*")) read(child);
+    };
+    read(el);
+    for (const child of dom.all(el, "*")) read(child);
+    const found = [
+      ...new Set(names.map((name) => (name || "").trim()).filter(Boolean)),
+    ];
+    customLabels.set(el, found);
+    return found;
+  };
+  const hasCustomAffordance = (el) => {
     if (dom.matches(el, baseSelector)) return false;
     const tabStop = dom.has(el, "tabindex") && dom.get(el, "tabIndex") >= 0;
     const selectableCell =
@@ -134,14 +185,42 @@ export const screenParts = () => {
         (tabStop && !dom.has(el, "role"))) &&
       getComputedStyle(el).cursor === "pointer";
     if (!dom.matches(el, widget) && !pointerControl) return false;
-    // 실제 입력 칸이나 단추를 남겨서 번호 하나로 그 칸의 값과 조작을 함께 다룬다.
+    if (!visible(el)) return false;
+    const innerSelector = dom.matches(el, '[role="combobox" i]')
+      ? "input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=image]),textarea,[contenteditable]:not([contenteditable=false])"
+      : baseSelector;
+    // 입력 칸이 든 선택기는 입력 칸을 남긴다. 지우기 단추만 든 선택기는 목록을 여는 별도 조작이다.
     return (
       !dom.closest(dom.parent(el) ?? el, baseSelector) &&
-      !Array.from(dom.all(el, baseSelector)).some(
+      !Array.from(dom.all(el, innerSelector)).some(
         (inner) => visible(inner) && !deadAnchor(inner),
       )
     );
   };
+  let custom;
+  const customControls = () => {
+    if (custom) return custom;
+    custom = new Set();
+    const wrappers = new Set();
+    for (const el of Array.from(
+      document.querySelectorAll(customSelector),
+    ).reverse()) {
+      if (
+        (wrappers.has(el) && !dom.matches(el, '[role="combobox" i]')) ||
+        !hasCustomAffordance(el)
+      )
+        continue;
+      custom.add(el);
+      for (
+        let wrapper = dom.parent(el);
+        wrapper && !wrappers.has(wrapper);
+        wrapper = dom.parent(wrapper)
+      )
+        wrappers.add(wrapper);
+    }
+    return custom;
+  };
+  const customControl = (el) => customControls().has(el);
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
     for (const el of document.querySelectorAll(selector)) {
@@ -154,7 +233,11 @@ export const screenParts = () => {
       )
         continue;
       if (!visible(el)) continue;
-      if (dom.matches(el, baseSelector) ? !deadAnchor(el) : customControl(el))
+      if (
+        dom.matches(el, baseSelector)
+          ? !deadAnchor(el)
+          : customControl(el) && customNames(el).length
+      )
         yield el;
     }
   };
@@ -642,9 +725,10 @@ export const screenParts = () => {
     shorten,
     dom,
     visible,
-    selector,
+    baseSelector,
     customSelector,
     customControl,
+    customNames,
     listed,
     labelText,
     nearTexts,
