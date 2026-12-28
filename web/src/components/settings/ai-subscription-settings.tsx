@@ -145,7 +145,8 @@ export function AiSubscriptionSettings() {
     <div className="w-full">
       <h1 className="text-xl font-semibold">AI 구독</h1>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        내 구독을 연결하면 내 비서가 그 구독으로 답해요.
+        내 구독을 연결하면 내 비서가 그 구독으로 답해요. 오늘 공용 사용량을 다
+        쓰면 고르지 않아도 내일 0시까지 내 구독으로 이어 가요.
       </p>
       {error ? (
         <Notice variant="error" role="alert" className="mb-3">

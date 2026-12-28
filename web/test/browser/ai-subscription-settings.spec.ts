@@ -93,6 +93,12 @@ test("AI 구독은 카드를 펼쳐 토큰을 넣고 끊으며 넣을 수 없거
     const card = page.getByRole("region", { name: "개인 구독" });
     const status = card.getByTestId("ai-subscription-status");
     await expect(status).toHaveText("연결하지 않음");
+    await expect(
+      page.getByText(
+        /오늘 공용 사용량을 다 쓰면 고르지 않아도 내일 0시까지 내 구독으로 이어 가요/,
+      ),
+      "토큰을 넣기 전에 안다",
+    ).toBeVisible();
     await expect(card.getByLabel("토큰")).toHaveCount(0);
 
     await card.getByRole("button", { name: "연결", exact: true }).click();

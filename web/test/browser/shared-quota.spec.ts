@@ -22,6 +22,7 @@ type Quota = {
   remainingPercent: number;
   status: "AVAILABLE" | "LOW" | "EXHAUSTED";
   resetsAt: string;
+  exhausted: { action: "SWITCH" | "STOP"; category: string | null } | null;
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -41,8 +42,9 @@ function quota(
   remainingPercent: number,
   status: Quota["status"],
   resetsAt = new Date(Date.now() + HOUR_MS).toISOString(),
+  exhausted: Quota["exhausted"] = null,
 ): Quota {
-  return { remainingPercent, status, resetsAt };
+  return { remainingPercent, status, resetsAt, exhausted };
 }
 
 /** 관리자가 다섯 칸을 모두 채운 목록이다. 목록이 가장 길 때의 배치를 본다. */
@@ -88,6 +90,12 @@ async function serveQuota(
   first: Quota | null,
   selectedCategory: string | null = null,
   tiers: typeof TIERS = TIERS,
+  categories = selectedCategory === null
+    ? [category(null, "OpenAI", tiers)]
+    : [
+        category(null, "OpenAI", tiers),
+        category(selectedCategory, "구독", tiers),
+      ],
 ): Promise<Served> {
   const served: Served = { quota: first, failing: false, reads: 0 };
   await page.route(
@@ -104,13 +112,7 @@ async function serveQuota(
           tiers,
           groupDefaultTier: "MEDIUM",
           userDefaultTier: null,
-          categories:
-            selectedCategory === null
-              ? [category(null, "OpenAI", tiers)]
-              : [
-                  category(null, "OpenAI", tiers),
-                  category(selectedCategory, "구독", tiers),
-                ],
+          categories,
           selectedCategory,
           sharedQuota: served.quota,
         },
@@ -220,6 +222,36 @@ test("자기 구독을 고른 대화는 다 썼어도 안내가 없고 모델 �
   await openModelList(page);
   await expect(page.getByTestId("shared-quota")).toContainText("0% 남음");
   await expect(notice(page)).toHaveCount(0);
+});
+
+test("다 쓴 뒤의 안내는 쓸 자기 구독이 있으면 그 구독으로 이어 간다고, 없으면 새 부탁을 언제부터 할 수 있는지 말한다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  const served = await serveQuota(
+    page,
+    quota(0, "EXHAUSTED", undefined, { action: "SWITCH", category: PERSONAL }),
+    null,
+    TIERS,
+    [category(null, "OpenAI", TIERS), category(PERSONAL, "Claude", TIERS)],
+  );
+  await openConversation(page);
+  await expect(notice(page)).toHaveText(
+    "오늘 공용 사용량을 다 썼어요. 내일 0시까지 내 AI 구독(Claude)으로 이어 가요.",
+  );
+
+  // 토큰을 지운 뒤 다시 읽으면 멈춘다는 안내로 바뀐다.
+  served.quota = quota(0, "EXHAUSTED", undefined, {
+    action: "STOP",
+    category: null,
+  });
+  await openModelList(page);
+  await page.keyboard.press("Escape");
+  await expect(notice(page)).toHaveText(
+    "오늘 공용 사용량을 다 썼어요. 새 부탁은 내일 0시부터 할 수 있어요.",
+  );
+  await expect(notice(page)).toBeInViewport({ ratio: 1 });
 });
 
 test("사용량을 읽지 못하면 모델은 고를 수 있고 사용량만 보이지 않는다", async ({
