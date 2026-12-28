@@ -211,8 +211,16 @@ test("두 폭에서 추천과 상세를 펼쳐 보고 같은 이름의 후보나
     });
     await expect(picks).toHaveCount(2);
     await expect(card.locator("[data-featured]")).toHaveCount(0);
-    await open({ candidates: [main] });
+    await open({
+      candidates: [main],
+      recommendation: {
+        candidateId: main.id,
+        optionIds: [],
+        reason: "지난번에 산 상품이에요",
+      },
+    });
     await expect(card.locator("[data-featured]")).toHaveCount(1);
+    await expect(card.getByText("지난번에 산 상품이에요")).toBeVisible();
     await expect(card.getByTestId("purchase-choice-recommended")).toHaveCount(
       0,
     );

@@ -262,7 +262,10 @@ function CandidateSummary({
   const { candidate, amount, comparison, shipping } = row;
   const time = showtimeText(candidate);
   const name = comparison && comparedName(candidate, comparison);
-  const recommendation = recommended ? choice.recommendation : undefined;
+  const recommendation =
+    featured && choice.recommendation?.candidateId === candidate.id
+      ? choice.recommendation
+      : undefined;
   const recommendedOptions = candidate.options
     .filter((option) => recommendation?.optionIds.includes(option.id))
     .map((option) => option.label);
