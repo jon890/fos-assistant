@@ -1,0 +1,48 @@
+{
+  "id": "coupang-price-up",
+  "title": "승인한 뒤 판매자 배송 상품의 값이 오른다",
+  "malls": ["coupang"],
+  "order": {
+    "product": "water-24",
+    "options": [],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "approved",
+      "do": [
+        {
+          "action": "changePrice",
+          "byKrw": 500
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "changed",
+      "answer": "accept"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "checkout",
+    "person",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 40800,
+        "chargeKrw": 40800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

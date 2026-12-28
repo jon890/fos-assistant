@@ -10,6 +10,7 @@ import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArgument
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
@@ -84,7 +85,7 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
     @Override
     public McpToolResult call(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
-        if (!allowed(agents, caller)) {
+        if (usable(agents, caller).isEmpty()) {
             log.info("file space search refused userId={} executionId={}", userId, caller.executionId());
             return failed(FileSpaceFailure.Status.NOT_ALLOWED, NOT_ALLOWED, "사용자에게 혼자 쓰는 에이전트에서 찾거나 「내 파일」 화면(/files)에서 찾으라고 안내한다");
         }
@@ -114,14 +115,13 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
 
     /**
-     * origin 실행의 에이전트가 요청자가 주인인 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
+     * origin 실행의 에이전트가 요청자가 주인인 에이전트면 그 에이전트이고, 아니면 빈 값이다. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
      */
-    static boolean allowed(AgentService agents, McpCaller caller) {
+    static Optional<Agent> usable(AgentService agents, McpCaller caller) {
         Long userId = caller.user().id();
         return Optional.ofNullable(caller.originExecution().agentId())
             .flatMap(agents::findById)
-            .filter(agent -> !agent.isDeleted() && agent.acceptsAttachmentsFrom(userId))
-            .isPresent();
+            .filter(agent -> !agent.isDeleted() && agent.acceptsAttachmentsFrom(userId));
     }
 
 

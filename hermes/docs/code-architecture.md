@@ -27,7 +27,7 @@ hermes/
       tests/                 이 plugin 의 테스트, 도우미, fixture
   profile-template/          새 profile 의 설정 틀. 안전한 도구 목록, Control Plane MCP 등록, fos-ctx 켜기
   judge-profile/             답 중 글 판정 전용 profile 의 설정 틀
-  model-providers/           모델 provider 선언
+  model-providers/           모델 provider 선언. 우리가 만든 provider 플러그인은 선언 폴더의 plugin/ 에 둔다
   tests/                     plugin 하나에 속하지 않는 것만. 설치 묶음과 profile 틀의 테스트, 두 plugin 이 함께 쓰는 도우미
     contract/                기대는 Hermes 지점의 선언을 Hermes 소스와 대조하는 테스트
     connectors/              저장소 플러그인 여럿에 걸친 계약의 테스트

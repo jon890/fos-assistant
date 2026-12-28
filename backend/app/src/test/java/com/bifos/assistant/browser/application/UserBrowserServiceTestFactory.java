@@ -1,13 +1,16 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.config.BrowserSeatProperties;
 import com.bifos.assistant.browser.docker.infra.DockerBrowserHost;
 import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
 import com.bifos.assistant.browser.docker.infra.DockerServiceRoutes;
 import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
@@ -61,7 +64,9 @@ public final class UserBrowserServiceTestFactory {
         BrowserLoginHold loginHold,
         BrowserStartupCookies startupCookies) {
         return new UserBrowserService(browsers, host, properties, clock, screens, new BrowserActivityTracker(browsers, clock), event -> {
-        }, loginHold, startupCookies);
+        }, loginHold, startupCookies,
+            new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(1)), properties),
+            browserKey -> new BrowserSeat(browserKey.userId(), 1));
     }
 
 

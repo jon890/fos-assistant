@@ -6,7 +6,13 @@ import {
   CATALOG_FIXTURE,
   repositoryPlugins,
 } from "../../checks/plugins/plugin-changes.ts";
-import { applyEntry, ENTRY_FILE } from "../../contracts/changes.ts";
+import {
+  applyEntry,
+  applyTree,
+  ENTRY_FILE,
+  KEPT_RECORDS,
+  readRecordLines,
+} from "../../contracts/changes.ts";
 import { versionOnly, type Change } from "./version-only.ts";
 
 const now = (path: string) =>
@@ -34,8 +40,9 @@ const inCatalog = (key: string) =>
 /** 버전 봇이 부르는 함수로 플러그인 하나의 버전 PR 을 만든다. */
 function pluginPull(key: string) {
   const fragments: Record<string, string> = {
-    [`plugin-changes/${key}/one.minor.md`]: "- 하나를 바꿨다\n",
-    [`plugin-changes/${key}/two.patch.md`]: "- 둘을 고쳤다\n- 셋도 고쳤다\n",
+    [`connectors/changes/${key}/one.minor.md`]: "- 하나를 바꿨다\n",
+    [`connectors/changes/${key}/two.patch.md`]:
+      "- 둘을 고쳤다\n- 셋도 고쳤다\n",
   };
   const edits = Object.fromEntries(
     applyFragments(
@@ -102,7 +109,7 @@ test("플러그인 버전 PR 에 다른 줄이나 파일이 하나라도 섞이�
       [changelog]: text(changelog).replace("# ", "# 고친 "),
     },
     "지운 바뀐 점": { [changelog]: null },
-    "더한 조각": { "plugin-changes/career/new.patch.md": "- 새 줄\n" },
+    "더한 조각": { "connectors/changes/career/new.patch.md": "- 새 줄\n" },
     "다른 플러그인 파일": { [`${CAREER}/src/github.ts`]: "x\n" },
     "선언 파일": { [`${CAREER}/assistant.json`]: "{}\n" },
     "백엔드 파일": { "backend/build.gradle.kts": "x\n" },
@@ -126,7 +133,7 @@ test("플러그인 버전 PR 에 다른 줄이나 파일이 하나라도 섞이�
   // 버전을 올리지 않고 바뀐 점만 더하거나 조각만 지운 PR, 빈 목록도 아니다.
   assert.equal(judge({ [changelog]: text(changelog) }), false);
   assert.equal(
-    judge({ "plugin-changes/career/one.minor.md": null }, career.fragments),
+    judge({ "connectors/changes/career/one.minor.md": null }, career.fragments),
     false,
   );
   assert.equal(judge({}), false);
@@ -173,4 +180,26 @@ test("계약은 버전 값과 설명 맨 위의 기록 줄, 지운 조각만 바
     { "contracts/changes/two.patch.md": "둘.\n" },
   ])
     assert.equal(judge({ [ENTRY_FILE]: bumped, ...extra }, base), false);
+});
+
+test("버전 봇이 최근 기록만 남기고 옛 기록을 아래에서부터 지워도 계약은 버전만 바뀐 것이고, 가운데 기록을 지우면 아니다", () => {
+  const fragment = "contracts/changes/one.minor.md";
+  const base = { [fragment]: "하나를 더한다.\n" };
+  // 옛 기록이 남기는 수보다 많은 계약이다
+  let entry = now(ENTRY_FILE)!;
+  for (let at = 0; at < KEPT_RECORDS + 2; at++)
+    entry = applyEntry(entry, "patch", `${at} 을 고친다.`);
+  const bumped = applyTree(
+    new Map([[ENTRY_FILE, entry], ...Object.entries(base)]),
+    [fragment],
+  ).get(ENTRY_FILE)!;
+  assert.equal(readRecordLines(bumped).length, KEPT_RECORDS);
+  const pull = (text: string) =>
+    judge(
+      { [ENTRY_FILE]: text, [fragment]: null },
+      { ...base, [ENTRY_FILE]: entry },
+    );
+  assert.equal(pull(bumped), true);
+  const third = readRecordLines(bumped)[2];
+  assert.equal(pull(bumped.replace(`${third}\n`, "")), false);
 });

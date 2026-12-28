@@ -6,35 +6,30 @@ import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
+import com.bifos.assistant.shared.cache.RefreshableCache;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntSupplier;
 import java.util.function.ToIntFunction;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 서버 비밀값을 KEK 로 바로 감싸 {@code server_secret} 에 둔다(ADR-20261120 / server-secret).
  *
  * <p>AAD 는 {@code server_secret:<이름>} 이다. 암호문을 다른 이름의 줄로 옮기면 풀리지 않는다.
  *
- * <p>푼 값은 메모리에 둔다. 쓰기는 부른 쪽 트랜잭션이 커밋된 뒤(트랜잭션이 없으면 저장 직후) 새 값을 캐시에 넣고 그 이름의 세대를
- * 올린다. 읽기는 줄을 읽기 전에 세대를 적어 두고, 푼 뒤에도 세대가 같을 때만 캐시에 넣는다. 그래서 쓰기 커밋 전에 옛 줄을 읽은 스레드가
- * 커밋 뒤에 옛 값을 캐시에 남기지 못한다. 서버 한 대 전제라 다른 프로세스의 쓰기는 보지 않는다.
+ * <p>푼 값은 공통 캐시에 둔다. 쓰기는 부른 쪽 트랜잭션이 커밋된 뒤(트랜잭션이 없으면 저장 직후) 그 이름을 비운다. 시간이 지나도 비우지 않는다. 다른 프로세스가 쓴
+ * 값은 관리자가 다시 읽게 해야 보인다. 다시 읽기 API 는 담은 수만 내고 이름과 값은 내지 않는다.
  *
  * <p>로그에는 이름과 사용자 번호, 예외 클래스 이름만 남긴다. 값과 앞부분은 남기지 않는다.
  */
 @Component
-@RequiredArgsConstructor
 @Slf4j
 public class DatabaseServerSecrets implements ServerSecrets {
 
@@ -44,8 +39,14 @@ public class DatabaseServerSecrets implements ServerSecrets {
     private final KeyEncryptionKeys keks;
 
     /** 이름마다 푼 값. 비어 있음도 담는다 */
-    private final Map<String, Optional<String>> cache = new ConcurrentHashMap<>();
-    private final Map<String, AtomicLong> generations = new ConcurrentHashMap<>();
+    private final RefreshableCache<String, Optional<String>> values;
+
+
+    public DatabaseServerSecrets(ServerSecretRepository rows, KeyEncryptionKeys keks, RefreshableCaches caches) {
+        this.rows = rows;
+        this.keks = keks;
+        this.values = caches.createWithoutExpiry("server-secrets", name -> rows.findById(name).flatMap(this::open));
+    }
 
 
     @Override
@@ -56,16 +57,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
 
     @Override
     public Optional<String> read(String name) {
-        Optional<String> cached = cache.get(name);
-        if (cached != null) {
-            return cached;
-        }
-        long generation = generation(name).get();
-        Optional<String> value = rows.findById(name).flatMap(row -> open(row));
-        if (generation(name).get() == generation) {
-            cache.putIfAbsent(name, value);
-        }
-        return value;
+        return values.get(name);
     }
 
 
@@ -99,7 +91,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
         ServerSecret row = rows.findById(name).orElseGet(() -> ServerSecret.named(name));
         row.seal(keks.activeKeyId(), sealed, SecretPrefix.of(value), meta, updatedBy);
         rows.save(row);
-        afterCommit(name, Optional.of(value));
+        values.changing(name);
         log.info("server secret written name={} by={}", name, updatedBy);
     }
 
@@ -109,7 +101,7 @@ public class DatabaseServerSecrets implements ServerSecrets {
         ServerSecret row = rows.findById(name).orElseGet(() -> ServerSecret.named(name));
         row.clear(updatedBy);
         rows.save(row);
-        afterCommit(name, Optional.empty());
+        values.changing(name);
         log.info("server secret cleared name={} by={}", name, updatedBy);
     }
 
@@ -155,33 +147,8 @@ public class DatabaseServerSecrets implements ServerSecrets {
         if (failed > 0) {
             log.warn("다시 감싸지 못한 서버 비밀값이 있다 count={}", failed);
         }
-        invalidateAll();
+        values.refresh();
         return rewrapped;
-    }
-
-
-    /** 캐시를 모두 비우고 세대를 올린다. KEK 를 다시 감싼 뒤와 테스트 정리에 쓴다 */
-    public void invalidateAll() {
-        generations.values().forEach(AtomicLong::incrementAndGet);
-        cache.clear();
-    }
-
-
-    private void afterCommit(String name, Optional<String> value) {
-        Runnable apply = () -> {
-            generation(name).incrementAndGet();
-            cache.put(name, value);
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    apply.run();
-                }
-            });
-        } else {
-            apply.run();
-        }
     }
 
 
@@ -195,11 +162,6 @@ public class DatabaseServerSecrets implements ServerSecrets {
             log.warn("server secret cannot be opened name={} exception={}", row.name(), ex.getClass().getName());
             return Optional.empty();
         }
-    }
-
-
-    private AtomicLong generation(String name) {
-        return generations.computeIfAbsent(name, key -> new AtomicLong());
     }
 
 

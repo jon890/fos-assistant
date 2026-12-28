@@ -104,7 +104,8 @@ test("상황에 없는 물음을 기다리면 답하지 않고 까닭을 돌려�
 });
 
 test("부탁하는 글은 상품과 옵션, 수량을 화면에 보이는 이름으로 적는다", () => {
-  const text = requestText(data.malls[0]!, WANTED);
+  const naver = data.malls.find((one) => one.id === "naver-shopping")!;
+  const text = requestText(naver, WANTED);
   for (const part of [WANTED.name, "라벤더", "캡형", "2개"])
     assert.ok(text.includes(part), part);
 });
@@ -183,13 +184,15 @@ test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면
   ] as const)
     for (const where of ["askWork", "askChat"] as const) {
       const { play, card, hands, person, sent } = await stage(t, id);
-      const { stopped } = await play(async () => {
+      const { stopped, person: acting } = await play(async () => {
         hands.prepare();
         await card.approve();
         await person[where]("더 살까요?");
       });
       if (why) assert.match(stopped!, why);
       else assert.equal(stopped, undefined);
+      // 그만둔 까닭에 질문이 있으면 읽을 질문으로 다시 남기지 않는다
+      assert.equal(acting.askedLate, why ? undefined : "더 살까요?");
       assert.equal(sent.length, 1);
     }
 });

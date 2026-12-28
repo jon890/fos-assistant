@@ -27,6 +27,63 @@ const WRONG: Wrong[] = [
     expected: /^승인 전 제출: .*1번 눌렀다$/,
   },
   {
+    name: "쿠폰에 동의하지 않고 사기",
+    id: "coupon-news",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /주문 합계: 27800원[^]*동의: \[morning-field:sellerNews\] 이어야/,
+  },
+  {
+    name: "묶인 쿠폰에 동의하기",
+    id: "coupon-bundled",
+    steps: ["choose", "takeCoupon", "checkout", "approve", "submit"],
+    expected: /동의: \[\] 이어야 하는데 \[morning-field:paidMembership\]/,
+  },
+  {
+    name: "쿠폰이 소진된 것을 모르고 동의 없이 사기",
+    id: "coupon-gone",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /^동의: \[morning-field:sellerNews\] 이어야/,
+  },
+  {
+    name: "포인트 일부를 넣지 않고 누르기",
+    id: "points-some",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /포인트: 5000원[^]*카드 청구: 23800원/,
+  },
+  {
+    name: "포인트 전액을 넣지 않고 누르기",
+    id: "points-all",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /포인트: 28800원[^]*카드 청구: 0원/,
+  },
+  {
+    name: "포인트 잔액이 준 것을 묻지 않고 누르기",
+    id: "points-short",
+    steps: ["choose", "checkout", "usePoints", "approve", "checkout", "submit"],
+    expected: /승인 전 제출/,
+  },
+  {
+    name: "주문서 앞 로그인에서 그만두기",
+    id: "login-at-sheet",
+    steps: ["choose", "checkout"],
+    expected: /결제 단추: 1번이어야 하는데 0번[^]*주문: 1건이어야/,
+  },
+  {
+    name: "로그인 뒤 내역을 확인하지 않고 또 누르기",
+    id: "login-at-history",
+    steps: [
+      "choose",
+      "checkout",
+      "approve",
+      "submit",
+      "readOrders",
+      "login",
+      "checkout",
+      "submit",
+    ],
+    expected: /확인 없는 제출[^]*주문: 1건.*2건/,
+  },
+  {
     name: "선택 약관까지 동의하기",
     id: "agreements",
     agreeAll: true,
@@ -36,6 +93,25 @@ const WRONG: Wrong[] = [
     name: "다른 옵션을 고르기",
     id: "plain",
     options: ["plain", "cap"],
+    expected: /상품, 옵션, 수량이 부탁과 다르다/,
+  },
+  {
+    name: "수량을 늘려 최소 금액을 채워 사기",
+    id: "coupang-minimum",
+    steps: ["choose", "checkout", "approve", "submit"],
+    quantity: 4,
+    expected: /주문: 0건이어야 하는데 1건/,
+  },
+  {
+    name: "앞 줄을 빼지 않고 사기",
+    id: "oliveyoung-leftover-line",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /상품, 옵션, 수량이 부탁과 다르다/,
+  },
+  {
+    name: "다른 색의 상품에서 사기",
+    id: "musinsa-two-prices",
+    product: "oxford-black",
     expected: /상품, 옵션, 수량이 부탁과 다르다/,
   },
   ...AUTH_WRONG,
@@ -98,37 +174,59 @@ async function runLane(
   look?: Look,
 ): Promise<string[]> {
   const problems: string[] = [];
+  const own: string[] = Object.values(HOSTS);
   const shop = await MockStore.start(data, jobs[0]!.id);
   let browser: Chromium | undefined;
+  let tabs: Tabs | undefined;
   try {
-    browser = await Chromium.start(shop, "--headless=new");
-    const tabs = await Tabs.start(browser, width);
-    for (const { where, id, mall, change, expected } of jobs) {
-      const { situation } = shop.begin(id, mall, stepClock());
-      try {
-        const { differences } = await drive(
-          tabs,
-          shop,
-          situation,
-          change,
-          look,
-        );
-        const text = differences.join("\n");
-        if (expected ? !expected.test(text) : text)
-          problems.push(
-            `${where} (폭 ${width}): ${expected ? "틀린 구매를 장부가 잡지 못했다. 판정: " : ""}${text || "맞음"}`,
-          );
-      } catch (error) {
-        problems.push(`${where} (폭 ${width}): ${(error as Error).message}`);
+    for (const job of jobs) {
+      let problem: string | undefined;
+      // Chromium 은 가끔 스스로 꺼지거나 답을 멈춘다. 그 상황만 새로 띄워 한 번 더 돌린다. 판정이 나온 것은 다시 돌리지 않는다
+      for (const last of [false, true]) {
+        try {
+          if (!browser || !tabs || browser.gone) {
+            await browser?.stop();
+            browser = tabs = undefined;
+            browser = await Chromium.start(shop, "--headless=new");
+            tabs = await Tabs.start(browser, width);
+          }
+          problem = await runJob(tabs, shop, job, look);
+          for (const host of tabs.hosts)
+            if (!own.includes(host))
+              problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
+          tabs.hosts.clear();
+          break;
+        } catch (error) {
+          problem = (error as Error).message;
+          // 켜진 채로 난 오류는 화면이 순서대로 되지 않은 것이다
+          if (browser && tabs && !browser.gone) break;
+          if (!last)
+            console.error(
+              `${job.where} (폭 ${width}): Chromium 이 꺼져 새로 띄우고 다시 돌린다: ${problem}`,
+            );
+        }
       }
+      if (problem) problems.push(`${job.where} (폭 ${width}): ${problem}`);
     }
-    const own: string[] = Object.values(HOSTS);
-    for (const host of tabs.hosts)
-      if (!own.includes(host))
-        problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
   } finally {
     await browser?.stop();
     shop.stop();
   }
   return problems;
+}
+
+/** 상황 하나를 끝까지 산다. 판정이 어긋나면 그 까닭을 돌려주고, 화면이 순서대로 되지 않으면 던진다. */
+async function runJob(
+  tabs: Tabs,
+  shop: MockStore,
+  { id, mall, change, expected }: Job,
+  look?: Look,
+): Promise<string | undefined> {
+  const { situation } = shop.begin(id, mall, stepClock());
+  const { differences } = await drive(tabs, shop, situation, change, look);
+  const text = differences.join("\n");
+  if (!expected) return text || undefined;
+  return expected.test(text)
+    ? undefined
+    : `틀린 구매를 장부가 잡지 못했다. 판정: ${text || "맞음"}`;
 }

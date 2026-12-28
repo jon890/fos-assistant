@@ -4,8 +4,8 @@
 //
 //   node scripts/checks/plugins/plugin-changes.ts apply [--date YYYY-MM-DD]
 //
-// 플러그인 PR 은 버전과 CHANGELOG.md 를 고치지 않고 조각 plugin-changes/<폴더>/<이름>.<major|minor|patch>.md 만 더한다.
-// 조각 자리는 connectors/ 밖이다. connectors/ 바로 아래 폴더는 docs/ 와 core/ 를 빼고 묶음 빌더(connectors/core/bundle/package.ts)가 모두 플러그인으로 읽는다.
+// 플러그인 PR 은 버전과 CHANGELOG.md 를 고치지 않고 조각 connectors/changes/<폴더>/<이름>.<major|minor|patch>.md 만 더한다.
+// connectors/changes/ 는 플러그인이 아니다. 묶음 빌더와 Docker context 가 뺀다(connectors/core/reserved-dirs.json).
 // apply 는 main 에 들어온 순서대로 조각마다 버전을 한 칸 올리고 CHANGELOG.md 맨 위에 항목을 쓴 뒤 조각을 지운다.
 // 버전 봇 workflow(version-plugin.yml)가 부른다. CI 의 quality job 이 의존을 설치하지 않고도 돌리므로 Node 내장 모듈만 쓴다.
 import { execFileSync } from "node:child_process";
@@ -24,7 +24,9 @@ import {
   PLUGIN_VERSION_BRANCH,
 } from "../../contracts/changes.ts";
 
-export const CHANGES_DIR = "plugin-changes/";
+export const CHANGES_DIR = "connectors/changes/";
+/** 조각을 두던 저장소 root 의 폴더다. 여기에 남은 파일은 버전에 반영되지 않아 PR 검사가 실패시킨다. */
+export const OLD_CHANGES_DIR = "plugin-changes/";
 export { PLUGIN_VERSION_BRANCH };
 export const MANIFEST = ".claude-plugin/plugin.json";
 /**
@@ -44,7 +46,7 @@ const SERVER_VERSION =
   /(new McpServer\(\{[^}]*?\bversion:\s*")(\d+\.\d+\.\d+)(")/;
 
 const FRAGMENT =
-  /^plugin-changes\/([a-z0-9-]+)\/([a-z0-9._-]+)\.(major|minor|patch)\.md$/;
+  /^connectors\/changes\/([a-z0-9-]+)\/([a-z0-9._-]+)\.(major|minor|patch)\.md$/;
 const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LINES = 10;

@@ -88,6 +88,13 @@ public interface SubtaskWaits {
 
 
     /**
+     * {@code since} 뒤의 결제 가운데 됐을 수 있지만 결과를 확인하지 못한 것의 사실이다. 확인하는 중인 것도 든다. 결제되지 않은 것을 확인한 결제는 빠진다. 이어 가는 실행이 같은
+     * 결제를 또 하지 않게 매번 넘긴다.
+     */
+    Optional<String> unconfirmedPayment(Long subtaskId, Instant since);
+
+
+    /**
      * 그만두기의 트랜잭션 안에서 사용자 행과 그 하위 작업들의 승인 줄을 잠그고, 승인한 실행({@code EXECUTING})이 있으면 아무것도 바꾸지 않고 참을 준다. 없으면
      * {@code PENDING} 승인을 {@code task_stopped} 로 거절한다. 승인과 이어 가기가 같은 순서(사용자 행, 승인 줄)로 잠그므로 확인과 그만두기 사이에 결제가
      * 시작하지 않는다(rule-68).

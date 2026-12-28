@@ -31,8 +31,12 @@ import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraf
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationListTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationRecordTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.support.MediaObservationCalls;
+import com.bifos.assistant.mcp.server.presentation.McpSdkServer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
+import org.springframework.boot.info.BuildProperties;
+import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
@@ -97,6 +101,14 @@ public final class TestToolCatalogs {
     static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
 
 
+    /** 요청을 실제 MCP SDK 로 읽고 답하는 서버다. */
+    public static McpSdkServer server() {
+        Properties build = new Properties();
+        build.setProperty("version", "test");
+        return new McpSdkServer(new BuildProperties(build), JsonMapper.builder().build());
+    }
+
+
     public static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
         return catalog(registry(properties));
     }
@@ -109,7 +121,7 @@ public final class TestToolCatalogs {
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources, null), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null, null),
-            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, new ServiceTimeProperties("Asia/Seoul")),
             registry, resources);
     }
 
@@ -153,9 +165,9 @@ public final class TestToolCatalogs {
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWriteTool(null, null, null, null, null, null, null, null, null, null, null, null), new McpTaskKnowledgeResultTool(null, null, null, null), new McpFollowUpProposeTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")), new McpFollowUpListTool(null, null),
             new McpFollowUpDoneTool(null, null, null, null, null, null),
             new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null, null), new McpTaskDeleteTool(null, null),
+            new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
             new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpTaskSuggestionCheckTool(null, null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpAskTool(null, null, null),

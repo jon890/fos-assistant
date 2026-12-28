@@ -2005,6 +2005,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             closed = closed.withFollowUp(null);
         }
         closed = closed.settled(settlement);
+        if (!done) {
+            // 이어 가는 실행에 결과를 모르는 결제로 알릴지 이 기록으로 가린다
+            closed = closed.unpaid(notPaidAgain);
+        }
         seal(first, closed, now);
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
@@ -2152,6 +2156,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
             .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> sentPayments(Collection<ConnectorAction> handoffs) {
+        // 마지막 선택으로 산 묶음은 결제를 보낸 뒤에만 화면을 넘긴다. 주문서 묶음은 사람이 직접 결제한다
+        return handoffs.stream()
+            .filter(row -> row.handoff().need() == HandoffNeed.PAYMENT
+                && peek(row.paymentRootId()).filter(found -> found.flow().kind() == PaymentKind.LAST_CHOICE).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
     }
 

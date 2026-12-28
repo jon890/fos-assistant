@@ -233,7 +233,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 발화 직전에 요청자의 권한, 에이전트 사용 가능 여부와 시작 전 도구 조건을 다시 검사한다.
 셸 계열, 위임, 되묻기를 켠 상태에서 발화할 수 있다. 시작 조건은 아래 "시작 전 점검" 을 따르고, 셸 사용을 알리지 않는 것은 "셸 사용" 에 있다.
-위임은 맡기기 상한 안에서 받고 사람 없는 실행의 되묻기(`clarify`)는 막는다.
+위임은 맡기기 상한 안에서 받고 사람 없는 실행의 되묻기(`clarify`)는 막는다. 맡은 실행이면 질문 카드 도구(`ask_user`)를 쓰라고 알린다.
 
 예약 실행에서 「새로 알릴 것」 으로 남은 발견, 질문, 출처 장애가 모두 없으면 모델이 `FINDINGS` 로 답했어도 무소식으로 다룬다.
 대화 답과 무소식 알림 줄, 보고를 남기지 않는다. 그래서 알릴 것이 없던 깨우기가 다음 날 깨우기를 `UNREAD_REPORT` 로 막지 않는다. 같은 블록의 제안은 저장한다.
@@ -360,6 +360,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 키와 허용 범위는 `ProactiveCheckProperties` 가, 기본값은 `application.yml` 의 `assistant.proactive-check` 가 갖는다.
 브리핑에는 아래 시간, 도구 호출, 위임 상한을 걸지 않는다(`CheckTrigger.limited`).
 시간 `max-duration` 이나 도구 호출 `max-tool-calls` 를 넘으면 `ChatService.stop` 으로 그 turn 과 자식을 멈추고 `CHECK_TIME_LIMIT`, `CHECK_TOOL_LIMIT` 을 적는다.
+실행 기록의 `error_code` 에도 같은 까닭을 적어 사람이 취소한 실행과 나눈다. 실행의 상태는 `CANCELLED` 다. 늦게 온 도구 호출을 그 상태로 거절하기 때문이다.
 위임 `max-delegations` 를 넘으면 도구 결과 `CHECK_LIMIT` 을 주고, 모델이 직접 하거나 그만둔다.
 도구 호출은 살펴보기 turn 자신의 `tool.started` 만 센다.
 
