@@ -21,6 +21,7 @@ export interface TargetRow {
   label: string;
   human: boolean;
   state: TargetState;
+  expanded?: boolean;
 }
 
 /** 화면 전체의 요소 줄 하나다. 차례는 번호, 종류, 이름, 사람 몫 여부다. */
@@ -114,6 +115,7 @@ export function screenRows(
           ? row.checked
           : "unknown"
         : "",
+      ...(typeof row.expanded === "boolean" ? { expanded: row.expanded } : {}),
       reason,
       href,
       ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
@@ -136,6 +138,7 @@ export function targetRow(row: TargetRow): TargetRow {
     label: row.label,
     human: row.human,
     state: row.state,
+    ...(row.expanded !== undefined ? { expanded: row.expanded } : {}),
   };
 }
 
@@ -234,7 +237,8 @@ export function unchanged(
     !row ||
     !sameName(row, target) ||
     row.human !== target.human ||
-    row.state !== target.state
+    row.state !== target.state ||
+    row.expanded !== target.expanded
   )
     return null;
   const several = now.filter((each) => sameName(each, target)).length > 1;
@@ -255,7 +259,8 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
   return found.length === 1 &&
     frameOf(found[0].ref) === frameOf(target.ref) &&
     found[0].human === target.human &&
-    found[0].state === target.state
+    found[0].state === target.state &&
+    found[0].expanded === target.expanded
     ? found[0]
     : null;
 }
@@ -288,7 +293,9 @@ export function locateClick(
   if (exact) return { row: exact, requireClickKey: false };
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
-  return found[0].human || found[0].state !== ""
+  return found[0].human ||
+    found[0].state !== "" ||
+    found[0].expanded !== target.expanded
     ? "human_only,state"
     : { row: found[0], requireClickKey: true };
 }
@@ -297,6 +304,7 @@ export function locateClick(
 export function parseTarget(input: unknown): Target | null {
   const target = (input ?? {}) as Record<string, unknown>;
   const state = target.state;
+  const expanded = target.expanded;
   if (
     typeof target.ref !== "string" ||
     !REF.test(target.ref) ||
@@ -304,7 +312,8 @@ export function parseTarget(input: unknown): Target | null {
     !KINDS.includes(target.kind) ||
     typeof target.label !== "string" ||
     typeof target.human !== "boolean" ||
-    !(typeof state === "boolean" || state === "unknown" || state === "")
+    !(typeof state === "boolean" || state === "unknown" || state === "") ||
+    (expanded !== undefined && typeof expanded !== "boolean")
   )
     return null;
   const parsed: Target = {
@@ -313,6 +322,7 @@ export function parseTarget(input: unknown): Target | null {
     label: target.label,
     human: target.human,
     state,
+    ...(typeof expanded === "boolean" ? { expanded } : {}),
   };
   if (target.clickMatch !== undefined) {
     const match = target.clickMatch as Partial<

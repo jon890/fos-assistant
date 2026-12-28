@@ -403,7 +403,7 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("읽은 화면에서 만든 조작 대상 줄은 서비스와 함께 쓰는 견본의 줄과 번호, 종류, 이름, 사람 몫 여부, 켜짐 상태가 같다")
+    @DisplayName("읽은 화면에서 만든 조작 대상 줄은 서비스와 함께 쓰는 견본의 줄과 번호, 종류, 이름, 사람 몫 여부, 켜짐과 펼침 상태가 같다")
     void targetRowsMatchSharedFixture() {
         for (JsonNode each : ServiceFixtures.targets().path("cases")) {
             String name = each.path("name").asString();
@@ -421,6 +421,7 @@ class PageReadScriptTest {
                     assertThat(target.label()).isEqualTo(row.path("label").asString());
                     assertThat(target.human()).isEqualTo(row.path("human").asBoolean());
                     assertThat(target.state()).isEqualTo(expected);
+                    assertThat(target.expanded()).isEqualTo(row.has("expanded") ? row.path("expanded").asBoolean() : null);
                 });
             }
         }

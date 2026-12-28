@@ -780,6 +780,24 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("이름과 식별 근거가 같은 단추나 링크도 읽은 뒤 펼침 상태가 바뀌면 누르지 않는다")
+    void refusesChangedExpansion() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        for (String kind : List.of("button", "link")) {
+            var closed = new LinkedHashMap<>(button("e1", "배송 안내"));
+            closed.put("kind", kind);
+            closed.put("expanded", false);
+            var open = new LinkedHashMap<>(closed);
+            open.put("expanded", true);
+            judge.remember(caller, clickScreen(closed));
+
+            assertThat(judge.clickRef(caller, clickScreen(open), "e1")).as(kind).isEmpty();
+            assertThat(judge.clickRef(caller, clickScreen(closed), "e1")).contains(new ObservedClick("e1", false));
+        }
+    }
+
+
+    @Test
     @DisplayName("앞 요소가 바뀌어 번호가 밀려도 역할과 주변 글이 같은 단추를 찾는다")
     void findsRenumberedClick() {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),

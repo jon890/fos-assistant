@@ -80,6 +80,7 @@ export const pageCommand = ({
     (String(performance.timeOrigin) !== seen.document ||
       (seen.url !== undefined && seen.url !== location.href) ||
       stateOf(row) !== seen.state ||
+      row.expanded !== seen.expanded ||
       elements.filter(
         (each) => each.kind === row.kind && each.label === row.label,
       ).length !== seen.same);

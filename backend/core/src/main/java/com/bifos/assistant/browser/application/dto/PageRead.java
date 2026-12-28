@@ -207,6 +207,9 @@ public record PageRead(
             // 켜고 끄는 대상만 켜짐 상태를 더한다. 다른 대상의 값은 그 전과 같아 배포 때 떠 있던 카드도 같은 화면이면 실행된다
             row.add(state(target.get()));
         }
+        if (target.get().get("expanded") instanceof Boolean expanded) {
+            row.add(List.of("expanded", expanded));
+        }
         long same = elements.stream().filter(each -> sameName(each, target.get())).count();
         return same > 1 ? List.of(row, elements.stream().map(PageRead::row).toList()) : row;
     }
@@ -220,7 +223,8 @@ public record PageRead(
         return element(ref).map(target -> {
             boolean several = elements.stream().filter(each -> sameName(each, target)).count() > 1;
             return new BrowserScreenLink.ActTarget(ref, String.valueOf(target.get("kind")), String.valueOf(target.get("label")),
-                target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null);
+                target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null,
+                null, (Boolean)target.get("expanded"));
         });
     }
 
@@ -239,7 +243,7 @@ public record PageRead(
             return target;
         }
         return new BrowserScreenLink.ActTarget(target.ref(), target.kind(), target.label(), target.human(), target.state(),
-            target.rows(), new BrowserScreenLink.ClickMatch(key, names.size()));
+            target.rows(), new BrowserScreenLink.ClickMatch(key, names.size()), target.expanded());
     }
 
 
@@ -259,7 +263,7 @@ public record PageRead(
         }
         List<Map<String, Object>> found = now.elements().stream().filter(each -> sameName(each, target.get())).toList();
         if (found.size() != 1 || found.get(0).containsKey("human_only") != target.get().containsKey("human_only")
-            || !state(found.get(0)).equals(state(target.get()))) {
+            || !state(found.get(0)).equals(state(target.get())) || !Objects.equals(found.get(0).get("expanded"), target.get().get("expanded"))) {
             return Optional.empty();
         }
         String moved = String.valueOf(found.get(0).get("ref"));
