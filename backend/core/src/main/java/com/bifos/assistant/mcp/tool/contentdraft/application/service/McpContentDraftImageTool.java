@@ -31,12 +31,6 @@ public class McpContentDraftImageTool implements McpTool<ContentDraftImageArgume
 
 
     @Override
-    public String lead() {
-        return "Turn an image made in this conversation into a draft photo.";
-    }
-
-
-    @Override
     public Class<ContentDraftImageArguments> arguments() {
         return ContentDraftImageArguments.class;
     }

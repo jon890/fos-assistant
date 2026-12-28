@@ -33,12 +33,6 @@ public class McpContentDraftReadTool implements McpTool<ContentDraftReadArgument
 
 
     @Override
-    public String lead() {
-        return "Read the content draft of this conversation, optionally at a revision.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

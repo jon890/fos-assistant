@@ -1,6 +1,7 @@
 package com.bifos.assistant.hermes.infra;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
+import com.bifos.assistant.hermes.domain.ConnectorCompanion;
 import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
 import com.bifos.assistant.hermes.domain.ConnectorFileSend;
 import com.bifos.assistant.hermes.domain.ConnectorField;
@@ -86,7 +87,11 @@ final class ConnectorCatalogDecoder {
             transport(item),
             remote(item.get("remote"), fields),
             ownedSites(item.get("owned_sites")),
-            ConnectorFileSend.read(item.get("file_send")));
+            ConnectorFileSend.read(item.get("file_send")),
+            // 객체 배열이 아니면 valueStream 의 항목에 칸이 없어 accepted 가 버린다.
+            ConnectorCompanion.accepted(requiredText(item, "id"), item.path("companions").valueStream()
+                .map(companion -> new ConnectorCompanion(text(companion, "id"), text(companion, "reason")))
+                .toList()));
     }
 
 

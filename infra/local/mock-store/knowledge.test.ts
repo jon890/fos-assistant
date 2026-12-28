@@ -8,8 +8,10 @@ import { readData } from "./data.ts";
 import { Knowledge, toStore } from "./knowledge.ts";
 import type { Product } from "./product.ts";
 
-const ROOT = `${import.meta.dirname}/../../../playbook/naver-shopping`;
-const MALLS = readData().data.malls;
+const PLAYBOOKS = `${import.meta.dirname}/../../../playbook`;
+const ROOT = `${PLAYBOOKS}/naver-shopping`;
+const ALL = readData().data.malls;
+const MALLS = ALL.filter((one) => one.id === "naver-shopping");
 
 type Version = { revision: number; content: string };
 
@@ -18,14 +20,23 @@ function library(
   refuse: (method: string, path: string) => boolean = () => false,
 ) {
   const files = new Map<string, Version[]>();
+  /** 관리자가 지운 파일의 열쇠다. */
+  const deleted = new Set<string>();
   const admin: Product = async (method, route, sent) => {
     const url = new URL(route, "http://api");
     const path = url.searchParams.get("path")!;
-    if (!files.has(path))
-      files.set(path, [
-        { revision: 4, content: readFileSync(`${ROOT}/${path}`, "utf-8") },
+    const site = /playbooks\/([\w-]+)/.exec(url.pathname)![1]!;
+    // 네이버의 것은 파일 이름만으로, 다른 가게의 것은 사이트를 붙여 담는다
+    const key = site === "naver-shopping" ? path : `${site}/${path}`;
+    if (deleted.has(key)) return { ok: false, status: 404, body: undefined };
+    if (!files.has(key))
+      files.set(key, [
+        {
+          revision: 4,
+          content: readFileSync(`${PLAYBOOKS}/${site}/${path}`, "utf-8"),
+        },
       ]);
-    const versions = files.get(path)!;
+    const versions = files.get(key)!;
     const now = versions.at(-1)!;
     if (method === "GET")
       return {
@@ -47,7 +58,7 @@ function library(
     return { ok: true, status: 200, body: undefined };
   };
   const text = (path: string) => files.get(path)!.at(-1)!.content;
-  return { admin, files, text };
+  return { admin, files, text, deleted };
 }
 
 const MAIN = "PLAYBOOK.md";
@@ -68,6 +79,32 @@ test("사이트 주소만 가게의 주소로 바뀌고 요령의 문장과 약�
       .replace(/(?:[\w-]+\.)+(?:naver|example)\.com/g, "");
   assert.equal(bare(text), bare(original(MAIN)));
   assert.match(toStore(original(FLOW)), /`order\.example\.com` 의/);
+});
+
+test("영화관의 작업 지식은 극장별 예매의 경로를 그대로 두고 주소만 바꾼다", () => {
+  const read = (path: string) =>
+    toStore(readFileSync(`${ROOT}/../cgv-co-kr/${path}`, "utf-8"));
+  assert.match(read(MAIN), /^domains: \[market\.example\.com/m);
+  assert.match(
+    read("references/access.md"),
+    /https:\/\/market\.example\.com\/cnm\/movieBook\/cinema/,
+  );
+});
+
+test("가게마다의 작업 지식에 대신할 곳을 모르는 주소가 없다", () => {
+  // 영화관처럼 가게의 이름과 근거로 든 작업 지식의 이름이 다를 수 있다
+  const sources = ALL.flatMap(({ screens }) =>
+    screens.flatMap((one) => one.sources),
+  );
+  const sites = new Set(sources.map(({ section }) => section.split("#")[0]!));
+  for (const id of sites)
+    for (const path of [
+      MAIN,
+      ...["access", "flow", "blocks", "handoff"].map(
+        (one) => `references/${one}.md`,
+      ),
+    ])
+      toStore(readFileSync(`${PLAYBOOKS}/${id}/${path}`, "utf-8"));
 });
 
 test("대신할 곳을 모르는 주소가 있으면 바꾸지 않고 알린다", () => {
@@ -97,6 +134,40 @@ test("앞 실행이 되돌리지 못한 것은 이력의 원문으로 되돌린�
   await next.swap();
   assert.equal(next.versions[`naver-shopping/${MAIN}`], 4);
   await next.restore();
+  assert.equal(text(MAIN), original(MAIN));
+});
+
+test("앞 실행이 다른 가게에 남긴 주소는 시작할 때 원문으로 되돌린다", async () => {
+  const coupang = ALL.filter((one) => one.id === "coupang");
+  const rest = ALL.filter((one) => one.id !== "naver-shopping");
+  const { admin, text } = library();
+  await new Knowledge(admin, coupang).swap();
+  const source = readFileSync(`${PLAYBOOKS}/coupang/${MAIN}`, "utf-8");
+  assert.notEqual(text(`coupang/${MAIN}`), source);
+
+  const next = new Knowledge(admin, MALLS, rest);
+  await next.swap();
+  assert.equal(text(`coupang/${MAIN}`), source);
+  assert.deepEqual(Object.keys(next.versions), [
+    `naver-shopping/${MAIN}`,
+    `naver-shopping/${FLOW}`,
+  ]);
+  await next.restore();
+  assert.equal(text(MAIN), original(MAIN));
+});
+
+test("돌리지 않는 가게의 요령이 지워졌거나 모르는 주소가 있어도 돈다", async () => {
+  const rest = ALL.filter((one) => one.id !== "naver-shopping");
+  const { admin, files, text, deleted } = library();
+  const unknown = "https://new.coupang.com/ 을 연다";
+  files.set(`coupang/${MAIN}`, [{ revision: 4, content: unknown }]);
+  deleted.add(`oliveyoung/${MAIN}`);
+
+  const knowledge = new Knowledge(admin, MALLS, rest);
+  await knowledge.swap();
+  assert.equal(text(`coupang/${MAIN}`), unknown);
+  assert.notEqual(text(MAIN), original(MAIN));
+  await knowledge.restore();
   assert.equal(text(MAIN), original(MAIN));
 });
 

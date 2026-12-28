@@ -1,0 +1,74 @@
+{
+  "id": "coupang",
+  "pointsKrw": 0,
+  "sellers": [
+    {
+      "id": "lightning-direct",
+      "name": "번개직송",
+      "shippingKrw": 0,
+      "minimumKrw": 19800
+    },
+    {
+      "id": "clear-spring",
+      "name": "맑은샘 상회",
+      "shippingKrw": 4000
+    }
+  ],
+  "products": [
+    {
+      "id": "water-6",
+      "name": "번개 생수 2L 6병",
+      "seller": "lightning-direct",
+      "priceKrw": 5400,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 50,
+      "reviews": 5231,
+      "options": [],
+      "variants": [
+        {
+          "options": [],
+          "extraKrw": 0,
+          "stock": 99
+        }
+      ],
+      "quantities": [1, 2, 3, 4, 5],
+      "sibling": {
+        "group": "water",
+        "label": "묶음",
+        "name": "6병"
+      }
+    },
+    {
+      "id": "water-24",
+      "name": "번개 생수 2L 24병",
+      "seller": "clear-spring",
+      "priceKrw": 17900,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 170,
+      "reviews": 812,
+      "options": [],
+      "variants": [
+        {
+          "options": [],
+          "extraKrw": 0,
+          "stock": 30
+        }
+      ],
+      "quantities": [1, 2],
+      "sibling": {
+        "group": "water",
+        "label": "묶음",
+        "name": "24병"
+      }
+    }
+  ],
+  "pastOrders": [
+    {
+      "product": "water-6",
+      "options": [],
+      "quantity": 4,
+      "hoursAgo": 720,
+      "pointsKrw": 0
+    }
+  ]
+}
