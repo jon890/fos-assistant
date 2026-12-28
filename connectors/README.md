@@ -111,9 +111,9 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 
 ### 도구 정책
 
-- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
+- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다. 원격 MCP 플러그인은 `deny` 여도 일부만 선언할 수 있고, 선언하지 않은 도구는 빼고 연결한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 서비스의 공식 서버는 `ask` 로 두지 않고 `deny` 로 두어 쓸 도구만 선언한다([플러그인을 더하기 전에](AGENTS.md#플러그인을-더하기-전에)). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
