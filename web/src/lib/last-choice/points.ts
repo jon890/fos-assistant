@@ -2,14 +2,15 @@ import { combinationOf, type ChoicePick } from "./combination.ts";
 import type { LastChoice } from "./contract.ts";
 
 /**
- * 이번 구성에서 쓸 수 있는 포인트 상한이다. 잔액이나 허용액을 읽지 못했으면 0 이다. 서버의 `Terms.limit` 와 같은 식이다
+ * 이번 구성에서 쓸 수 있는 포인트 상한이다. 잔액이나 허용액, 결제 조건을 다 읽지 못했으면 0 이다. 서버의 `Terms.limit` 와 같은 식이다
  */
 export function pointsLimit(
   choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
 ): number {
   const terms = choice.conditions;
   if (
-    !terms?.pointsSupported ||
+    !terms?.ready ||
+    !terms.pointsSupported ||
     terms.balanceKrw === undefined ||
     terms.usableKrw === undefined ||
     choice.orderTotalKrw === undefined

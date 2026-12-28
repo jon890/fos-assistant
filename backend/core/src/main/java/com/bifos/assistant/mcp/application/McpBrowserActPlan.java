@@ -86,7 +86,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -206,8 +206,8 @@ public class McpBrowserActPlan {
     static Map<String, Object> purchaseRequired() {
         return McpToolService.jsonFailure(Map.of("status", "purchase_required",
             "message", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다."),
-            ToolFailureText.alternative("purchase_required", "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
-                + "확정하지 않는 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
+            ToolFailureText.alternative("purchase_required", "구매, 주문, 결제 단추면 바로 결제되는지 몰라도 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
+                + "그 밖의 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
     }
 
 

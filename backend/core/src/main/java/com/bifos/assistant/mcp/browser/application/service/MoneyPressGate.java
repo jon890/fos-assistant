@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.browser.application.service;
 
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.support.PressedScreenJudge;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -37,19 +39,18 @@ import org.springframework.stereotype.Component;
  * 비서가 낸 누르기의 결과({@link MoneyPress})로 누를지, 막을지, 한 번 더 판단할지 정한다(docs/features/connectors/money-screen-judgment/spec.md 의
  * REQ5, REQ11, REQ18).
  *
- * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 모르면 누르지 않는다.
+ * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 주문되지 않는다는 답이 아니면 누르지 않고 승인 카드로 안내한다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class MoneyPressGate {
-    /** 같은 단추의 판단이 이만큼 모름이면 승인 카드로 안내한다. */
-    private static final int UNSURE_LIMIT = 2;
     /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 더 판단하지 않고 승인 카드로 안내한다. */
     private static final int CHANGED_LIMIT = 3;
     /** 되풀이를 셀 때 단추 이름에서 빼는 글이다. 남은 시간이 흐르는 이름도 같은 단추로 센다. */
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private final MoneyActionJudge judge;
+    private final PressedScreenJudge opened;
     private final BrowserPurchaseGrant purchase;
     private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
@@ -80,12 +81,16 @@ public class MoneyPressGate {
 
 
     /**
-     * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 승인한 구매를 이어 가는 호출은 결과가 없어도 받는다.
+     * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 결제를 제출하는 호출은 제출 경로가 시도를 기록하고 금액을 비교하므로 결과가 없어도 받는다.
      *
-     * @param approved {@code purchase} 를 참으로 보낸 호출인가. 예전 방식의 구매 맡김은 승인으로 세지 않는다
+     * @param order 승인한 구매의 제출 내용. 제출하지 않는 조작이면 null 이다
      */
-    public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, boolean approved, MoneyPress money) {
-        if (pressed(steps, handoff).isEmpty() || approved && purchase.usesChoice(caller)) {
+    public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, Order order, MoneyPress money) {
+        if (order != null) {
+            return order.priced() ? Optional.empty()
+                : Optional.of(refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
+        }
+        if (pressed(steps, handoff).isEmpty()) {
             return Optional.empty();
         }
         if (money == null) {
@@ -115,14 +120,22 @@ public class MoneyPressGate {
             return MoneyPressChecked.press(ask.screen());
         }
         if (approved(ask.caller(), ask.screen())) {
-            return money.kind() != Kind.PAYMENT ? MoneyPressChecked.press(ask.screen()) : blocked(ask, "money_press:submission",
-                refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
+            // 바로 결제되는지 몰라도 시도를 먼저 기록하고 금액을 비교하게 한다. 한 번 승인으로 한 번만 결제하기 위해서다
+            return money.kind() != Kind.PAYMENT && !money.purchaseButton() ? MoneyPressChecked.press(ask.screen())
+                : blocked(ask, "money_press:submission",
+                    refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
         }
         if (money.kind() == Kind.PAYMENT) {
             return money.purchaseButton() ? blockedPurchase(ask, "money_press:payment", card(ask.caller(), "")) : blocked(ask, "money_press:payment",
                 person("payment_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
         }
         return money.purchaseButton() && !personOnly(ask) ? recheck(ask, reread) : MoneyPressChecked.press(ask.screen());
+    }
+
+
+    /** 승인한 구매의 단추를 누른 뒤의 화면에서, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호다. */
+    public Optional<String> onlyOpened(McpCaller caller, ScreenRead before, ScreenRead after) {
+        return opened.next(caller, before, after);
     }
 
 
@@ -157,7 +170,7 @@ public class MoneyPressGate {
         String button = button(before, ref, false);
         String counted = button(before, ref, true);
         // 이미 막은 단추는 이 실행에서 다시 판단하지 않고 같은 안내를 준다
-        if (retries.purchaseChecks(caller, "card:" + button) > 0 || retries.purchaseChecks(caller, "unsure:" + counted) >= UNSURE_LIMIT) {
+        if (retries.purchaseChecks(caller, "card:" + button) > 0) {
             return blockedPurchase(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
         }
         if (retries.purchaseChecks(caller, "changed:" + counted) >= CHANGED_LIMIT) {
@@ -165,15 +178,10 @@ public class MoneyPressGate {
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, before.read(), ref, ask.money().effect());
+        // 모르거나 판단하지 못한 단추도 바로 결제될 수 있는 단추와 같게 다룬다(사용자 결정 2026-12-28)
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
-            boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
-            boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + counted) >= UNSURE_LIMIT;
-            if (charge) {
-                retries.countPurchaseCheck(caller, "card:" + button);
-            }
-            return blockedPurchase(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT),
-                stop ? card(caller, verdict.reason())
-                    : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
+            retries.countPurchaseCheck(caller, "card:" + button);
+            return blockedPurchase(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT), card(caller, verdict.reason()));
         }
         Map<String, Object> failure = new LinkedHashMap<>();
         ScreenRead after = reread.apply(failure);
