@@ -75,7 +75,7 @@ class McpToolCatalogTest {
     void submissionOnlyAfterSwitch() {
         var act = new McpBrowserTabDefinitions().all().stream().filter(t -> McpBrowserTabTools.ACT.equals(t.get("name"))).findFirst().orElseThrow();
         assertThat(McpToolCatalog.submissionContract(act, true).toString()).contains("submission", "orderTotalKrw", "humanConfirms=false", "모르면 생략", "다른 상품이나 옵션", "다시 묻는다",
-            "적힌 값만 적는다", "더해 셈하지 않는다", "주문 합계가 적혀 있지 않으면 true");
+            "누르기 직전에 다시 읽은 화면", "승인한 금액이나 앞에서 읽은 금액을 옮겨 적지 않는다", "더해 셈하지 않는다", "주문 합계가 적혀 있지 않으면 true");
         assertThat(McpToolCatalog.submissionContract(act, false).toString()).doesNotContain("submission");
     }
 

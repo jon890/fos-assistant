@@ -263,7 +263,8 @@ public class McpToolCatalog {
             Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)),
             Map.entry("matchedOptions", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))), Map.entry("quantity", number),
             Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", Map.of("type", "integer", "minimum", 0, "description",
-                "화면에 주문 합계나 결제 금액으로 적힌 값만 적는다. 상품 금액과 배송비를 더해 셈하지 않는다. 적힌 합계가 없으면 상품 금액을 적고 totalUnread 를 true 로 준다")),
+                "누르기 직전에 다시 읽은 화면에서 주문 합계나 결제 금액으로 적힌 값을 적는다. 승인한 뒤 금액이 바뀔 수 있으니 승인한 금액이나 앞에서 읽은 금액을 옮겨 적지 않는다. "
+                    + "승인한 금액보다 커도 읽은 그대로 적는다. 그러면 누르지 않고 사용자에게 다시 묻는다. 상품 금액과 배송비를 더해 셈하지 않는다. 적힌 합계가 없으면 상품 금액을 적고 totalUnread 를 true 로 준다")),
             Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")),
             Map.entry("totalUnread", Map.of("type", "boolean", "description",
                 "누를 화면이나 주문서에 주문 합계가 적혀 있지 않으면 true 다. 배송비를 알아도 더하지 않고, orderTotalKrw는 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액으로 적는다")));
