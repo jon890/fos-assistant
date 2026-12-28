@@ -456,10 +456,15 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (!DIALOG_KINDS.contains(kind)) {
             return Optional.empty();
         }
-        long number = dialog.path("id").asLong(0);
+        JsonNode cut = dialog.path("truncated");
+        // 잘린 글로는 무엇을 묻는지 다 알 수 없어 번호를 버린다. 이 칸을 모르는 앞 이미지는 상한에서 자르고, 글자 하나가 걸리면 한 칸 앞에서 자른다
+        boolean truncated = message.length() > MAX_DIALOG_MESSAGE
+            || (cut.isBoolean() ? cut.booleanValue() : message.length() >= MAX_DIALOG_MESSAGE - 1);
+        long number = truncated ? 0 : dialog.path("id").asLong(0);
         Optional<String> tab = tabId(dialog.path("tabId")).filter(id -> number > 0);
         return Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message,
-            tab.isPresent() ? number : null, tab.orElse(null)));
+            tab.isPresent() ? number : null, tab.orElse(null), tab.isPresent() ? text(dialog.path("url")) : null,
+            tab.isPresent() && dialog.path("arrived").asBoolean(false)));
     }
 
 

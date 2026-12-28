@@ -44,6 +44,7 @@ class LocalBundlesTest {
         for (ObjectNode source : sources) {
             for (JsonNode question : source.path("questions")) {
                 String id = question.path("id").asString();
+                // 쉬는 문항은 묶음을 읽을 때 빠진다
                 if (question.path("resting").asBoolean(false)) {
                     resting.add(id);
                 } else {
