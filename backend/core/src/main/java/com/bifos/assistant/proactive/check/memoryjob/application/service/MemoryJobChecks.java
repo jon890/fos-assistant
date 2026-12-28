@@ -1,11 +1,10 @@
-package com.bifos.assistant.proactive.check.memoryjob.application;
+package com.bifos.assistant.proactive.check.memoryjob.application.service;
 
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.memoryjob.application.service.MemoryOrganizeProgress;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

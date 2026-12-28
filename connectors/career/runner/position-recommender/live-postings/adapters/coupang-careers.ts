@@ -4,30 +4,28 @@ import {
   readCareersList,
   stripCareerHtml,
 } from "./careers-list.ts";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type {
   AdapterCollectionResult,
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 // Cloudflare가 봇성 UA를 막으므로 일반 브라우저 UA를 쓴다.
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const SITEMAP_URL = "https://www.coupang.jobs/sitemap.xml";
-// sitemap의 서버 역할 후보를 앞에서 자르면 뒤쪽 공고가 통째로 사라진다.
-// 실측에서 Coupang Pay Core 백엔드가 40 컷에 걸려 누락됐으므로 현재 후보 수보다 넉넉히 잡는다.
-const MAX_POSTINGS = 120;
+// 근무지는 상세에만 있고 제목으로 공고를 빼지 않으므로 모든 나라의 공고가 상세 조회 대상이다.
+// 상한을 넘으면 사이트맵에서 최근에 바뀐 공고부터 읽는다.
+export const MAX_DETAIL_FETCH = 600;
+const DETAIL_CONCURRENCY = 4;
+/** 상세를 이 횟수만큼 연속으로 실패하면 막힌 것으로 보고 남은 공고를 부르지 않는다. */
+export const DETAIL_FAILURE_LIMIT = 5;
+/** 상세 조회 전체에 쓰는 시간이다. 넘으면 남은 공고를 부르지 않아 다른 소스의 결과까지 잃지 않게 한다. */
+export const DETAIL_TIME_LIMIT_MS = 120_000;
 
 interface SitemapUrl {
   loc?: string;
@@ -60,13 +58,13 @@ async function fetchText(
   return fetchTextWithCurl(url);
 }
 
-function fetchTextWithCurl(url: string): {
+async function fetchTextWithCurl(url: string): Promise<{
   ok: boolean;
   status: number;
   text: string;
-} {
+}> {
   try {
-    const raw = execFileSync(
+    const { stdout: raw } = await promisify(execFile)(
       "curl",
       [
         "-L",
@@ -220,9 +218,6 @@ function postingFromSitemapUrl(item: SitemapUrl): Posting | null {
   const fullText = `Coupang ${title}`;
 
   if (!id || !title) return null;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
 
   const lastmod = norm(item.lastmod);
   const summary =
@@ -246,10 +241,8 @@ function postingFromSitemapUrl(item: SitemapUrl): Posting | null {
     skills: skillsFromTitle(title),
     dueTime: "",
     mainTasks: summary,
-    requirements:
-      "공식 상세 페이지 확인 필요. sitemap URL title 기반으로만 서버/플랫폼 후보를 선별했다.",
-    preferred:
-      "결제, 커머스, 플랫폼, AI/ML/LLM, 대규모 트래픽 경험은 공고별 상세 확인 후 판단한다.",
+    requirements: "공식 상세 페이지 확인 필요. 제목은 sitemap 주소에서 읽었다.",
+    preferred: "",
   };
 }
 
@@ -341,17 +334,6 @@ function enrichWithDetail(posting: Posting, html: string): Posting {
 
   // enrichWithDetail is only called on HTTP 200 detail fetches.
   // When detail is available, clear the sitemap-only placeholder from postingFromSitemapUrl.
-  const SITEMAP_PLACEHOLDER = /상세 페이지 확인 필요|sitemap title 기반/;
-  const finalRequirements =
-    requirements ||
-    (SITEMAP_PLACEHOLDER.test(posting.requirements ?? "")
-      ? ""
-      : (posting.requirements ?? ""));
-  const finalPreferred =
-    preferred ||
-    (SITEMAP_PLACEHOLDER.test(posting.preferred ?? "")
-      ? ""
-      : (posting.preferred ?? ""));
 
   return {
     ...posting,
@@ -367,43 +349,76 @@ function enrichWithDetail(posting: Posting, html: string): Posting {
     mainTasks:
       [description, responsibilities].filter(Boolean).join(" ") ||
       posting.mainTasks,
-    requirements: finalRequirements,
-    preferred: finalPreferred,
+    requirements,
+    preferred,
   };
 }
 
-async function enrichPostings(
-  postings: Posting[],
-): Promise<{ postings: Posting[]; failedCount: number; errors: string[] }> {
+async function enrichPostings(postings: Posting[]): Promise<{
+  postings: Posting[];
+  failedCount: number;
+  uncheckedCount: number;
+  errors: string[];
+}> {
   const enriched: Posting[] = [];
   let failedCount = 0;
   const errors: string[] = [];
-  for (const posting of postings) {
-    const detail = await fetchText(posting.url);
-    if (!detail.ok) {
-      failedCount++;
-      errors.push(
-        `coupang-careers detail blocked ${posting.url}: HTTP ${detail.status}`,
-      );
-      enriched.push(posting);
-      continue;
-    }
-    const parsed = enrichWithDetail(posting, detail.text);
-    if (!isKoreaPosting(parsed)) {
-      const reason = missingCareerEvidence(
-        stripHtml(detail.text),
-        parsed.title,
-      );
-      if (reason) {
+  let consecutiveFailures = 0;
+  let checkedCount = 0;
+  const deadline = Date.now() + DETAIL_TIME_LIMIT_MS;
+  while (
+    checkedCount < postings.length &&
+    consecutiveFailures < DETAIL_FAILURE_LIMIT &&
+    Date.now() < deadline
+  ) {
+    const batch = postings.slice(
+      checkedCount,
+      checkedCount + DETAIL_CONCURRENCY,
+    );
+    checkedCount += batch.length;
+    const details = await Promise.all(
+      batch.map(({ url }) =>
+        fetchText(url).catch((error) => ({
+          ok: false,
+          status: 0,
+          text: String(error),
+        })),
+      ),
+    );
+    for (const [index, posting] of batch.entries()) {
+      const detail = details[index]!;
+      if (!detail.ok) {
         failedCount++;
+        consecutiveFailures++;
         errors.push(
-          `coupang-careers detail ${posting.identityHash}: ${reason}`,
+          `coupang-careers detail blocked ${posting.url}: HTTP ${detail.status}`,
         );
+        enriched.push(posting);
+        continue;
       }
+      consecutiveFailures = 0;
+      const parsed = enrichWithDetail(posting, detail.text);
+      if (!isKoreaPosting(parsed)) {
+        const reason = missingCareerEvidence(
+          stripHtml(detail.text),
+          parsed.title,
+        );
+        if (reason) {
+          failedCount++;
+          errors.push(
+            `coupang-careers detail ${posting.identityHash}: ${reason}`,
+          );
+        }
+      }
+      enriched.push(parsed);
     }
-    enriched.push(parsed);
   }
-  return { postings: enriched, failedCount, errors };
+  const uncheckedCount = postings.length - checkedCount;
+  if (uncheckedCount > 0)
+    errors.push(
+      `coupang-careers detail: 연속 실패나 시간 상한 때문에 확인하지 않은 공고 ${uncheckedCount}건`,
+    );
+  return { postings: enriched, failedCount, uncheckedCount, errors };
 }
 
 function isKoreaPosting(posting: Posting): boolean {
@@ -436,11 +451,12 @@ export const coupangCareersAdapter: SourceAdapter = {
       listedIdentityHashes = [...new Set(jobIds)].map(jobIdentity);
       candidates = sitemapUrls
         .map(postingFromSitemapUrl)
-        .filter((posting): posting is Posting => posting !== null);
+        .filter((posting): posting is Posting => posting !== null)
+        .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
     } catch (error) {
       return failedCareersList("coupang-careers", error, "official-sitemap");
     }
-    const items = candidates.slice(0, MAX_POSTINGS);
+    const items = candidates.slice(0, MAX_DETAIL_FETCH);
     const enriched = await enrichPostings(items);
     const koreaPostings = enriched.postings.filter(isKoreaPosting);
 
@@ -449,7 +465,8 @@ export const coupangCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "coupang-careers",
         status: enriched.failedCount > 0 ? "partial" : "ok",
-        listComplete: candidates.length === items.length,
+        listComplete:
+          candidates.length === items.length && enriched.uncheckedCount === 0,
         listedIdentityHashes,
         collectedCount: koreaPostings.length,
         skippedCount: Math.max(0, sitemapUrls.length - koreaPostings.length),
@@ -457,7 +474,7 @@ export const coupangCareersAdapter: SourceAdapter = {
         discoveryModes: ["official-sitemap", "official-detail"],
         message:
           `coupang-careers diagnostics: sitemap_urls=${sitemapUrls.length}, ` +
-          `accepted=${koreaPostings.length}, detail_failed=${enriched.failedCount}`,
+          `accepted=${koreaPostings.length}, detail_failed=${enriched.failedCount}, detail_unchecked=${candidates.length - items.length + enriched.uncheckedCount}`,
       },
       errors: enriched.errors,
     };

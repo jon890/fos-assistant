@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.memoryjob.application;
+package com.bifos.assistant.proactive.check.memoryjob.application.service;
 
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionSet;
