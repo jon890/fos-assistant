@@ -286,13 +286,16 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매가 함께 끝났고 남은 다른 구매가 없다는 사실을 준다")
+    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매를 맡긴 사용자의 글과 함께, 그 구매가 닫혔고 남은 다른 구매가 없다는 사실을 준다")
     void tellsPurchaseEndedWithTodo() throws Exception {
         deferred(true);
 
         FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
 
-        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", "구매", true, List.of()));
+        Long question = jdbc.queryForObject("select purchase_question_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        String request = purchaseMessages.findById(question).orElseThrow().content();
+        assertThat(request).isNotBlank();
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", request, "구매", true, List.of()));
     }
 
 
@@ -310,12 +313,13 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제 할 일을 닫을 때 주문하라고 맡긴 다른 일이 끝나지 않았으면 그 일의 이름을 남은 구매로 주고, 조회만 맡긴 일과 끝난 일은 넣지 않는다")
+    @DisplayName("결제 할 일을 닫을 때 주문하라고 맡긴 다른 일이 끝나지 않았으면 그 일의 이름을 남은 구매로 주고, 조회만 맡긴 일과 끝난 일, 아직 시작하지 않은 계획은 넣지 않는다")
     void tellsOtherPurchasesLeft() throws Exception {
         deferred(true);
         otherWork("세제 구매", "BUY", "RUNNING");
         otherWork("휴지 가격 조회", "LOOKUP", "RUNNING");
         otherWork("치약 구매", "BUY", "SUCCEEDED");
+        otherWork("비누 구매", "BUY", "PLANNED");
 
         FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
 

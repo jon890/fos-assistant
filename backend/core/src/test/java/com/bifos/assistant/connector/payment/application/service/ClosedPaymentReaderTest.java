@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -36,7 +37,7 @@ class ClosedPaymentReaderTest {
     private final SubtaskOfferWaits offers = mock(SubtaskOfferWaits.class);
     private final PurchaseOrderTitles titles = mock(PurchaseOrderTitles.class);
     private final ClosedPaymentReader reader = new ClosedPaymentReader(actions, codec, mock(DelegatedSubtaskRepository.class), mock(SubtaskTexts.class),
-        mock(AgentExecutionRepository.class), offers, titles);
+        mock(AgentExecutionRepository.class), offers, titles, mock(ChatMessageRepository.class));
     private ConnectorAction closed;
 
 
@@ -50,7 +51,7 @@ class ClosedPaymentReaderTest {
     @Test
     @DisplayName("닫은 구매만 있으면 끝났다고 하고 남은 구매는 비운다")
     void nothingLeft() {
-        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, true, List.of()));
+        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of()));
     }
 
 

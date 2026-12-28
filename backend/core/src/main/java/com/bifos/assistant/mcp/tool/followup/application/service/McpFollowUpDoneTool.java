@@ -53,6 +53,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
     static final String PAYMENT_CLOSED = "할 일을 닫았고 결제됐는지는 확인하지 못했다. 이대로 알리고, 결제됐다거나 결제되지 않았다고 말하지 않는다. 이 결제를 다시 하거나 새로 맡기지 않는다.";
     static final String PURCHASE_ENDED = " closed_purchase 가 이 할 일에 딸린 구매이고, 할 일과 함께 닫혀 비서가 더 진행하지 않는다.";
+    static final String PURCHASE_REQUEST = " closed_purchase 의 request 가 이 구매를 맡긴 사용자의 메시지다.";
     static final String WORK_WRAPPING_UP = " closed_purchase 의 work 는 그 구매를 맡은 일이다. 닫은 결과를 정리하는 동안 진행 중으로 보이고, 따로 맡긴 구매가 아니다.";
     static final String PURCHASE_LEFT = " closed_purchase 가 이 할 일에 딸린 구매이고, 사용자가 결제 화면이나 승인 카드를 열어 두어 아직 닫히지 않았다.";
     static final String NO_OTHER_PURCHASE = " 사용자가 맡긴 구매 가운데 이것 말고 남은 것은 없다.";
@@ -246,10 +247,10 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             return new FollowUpReply(FollowUpReplyStatus.CLOSED, PAYMENT_CLOSED, item, "/todo");
         }
         String message = PAYMENT_CLOSED + (payment.ended() ? PURCHASE_ENDED : PURCHASE_LEFT)
-            + (payment.ended() && payment.work() != null ? WORK_WRAPPING_UP : "")
+            + (payment.request() != null ? PURCHASE_REQUEST : "") + (payment.ended() && payment.work() != null ? WORK_WRAPPING_UP : "")
             + (payment.others().isEmpty() ? NO_OTHER_PURCHASE : OTHER_PURCHASES);
         return new FollowUpReply(FollowUpReplyStatus.CLOSED, message, item, "/todo",
-            new FollowUpReply.ClosedPurchase(payment.product(), payment.site(), payment.work(), payment.ended()),
+            new FollowUpReply.ClosedPurchase(payment.product(), payment.site(), payment.request(), payment.work(), payment.ended()),
             payment.others().stream().map(other -> new FollowUpReply.OpenPurchase(other.title() == null ? UNNAMED_PURCHASE : other.title())).toList());
     }
 

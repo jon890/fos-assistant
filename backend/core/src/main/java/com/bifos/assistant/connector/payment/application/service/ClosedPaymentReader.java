@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.payment.application.service;
 
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -15,6 +17,7 @@ import com.bifos.assistant.followup.application.dto.ClosedPayment.OpenPurchase;
 import com.bifos.assistant.followup.application.port.ClosedPaymentFacts;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -38,6 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class ClosedPaymentReader implements ClosedPaymentFacts {
+    /** 대화의 어느 부탁인지 알아볼 만큼만 준다. */
+    private static final int REQUEST_MAX = 300;
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final DelegatedSubtaskRepository subtasks;
@@ -45,6 +50,7 @@ class ClosedPaymentReader implements ClosedPaymentFacts {
     private final AgentExecutionRepository executions;
     private final SubtaskOfferWaits offerWaits;
     private final PurchaseOrderTitles orderTitles;
+    private final ChatMessageRepository messages;
 
 
     @Override
@@ -59,7 +65,19 @@ class ClosedPaymentReader implements ClosedPaymentFacts {
     private ClosedPayment closed(ConnectorAction first, PaymentFlow flow) {
         PaymentSheet sheet = flow.sheet() == null ? flow.orderSheet() : flow.sheet();
         return new ClosedPayment(sheet == null ? null : named(sheet.product()), sheet == null ? null : named(sheet.siteName()),
-            workOf(flow), flow.phase().ended(), others(first, flow));
+            requestOf(flow), workOf(flow), flow.phase().ended(), others(first, flow));
+    }
+
+
+    private String requestOf(PaymentFlow flow) {
+        return flow.scope().subtaskId() == null ? null
+            : subtasks.findById(flow.scope().subtaskId()).filter(task -> task.purchaseQuestionId() != null)
+                .flatMap(task -> messages.findById(task.purchaseQuestionId())
+                    .filter(message -> message.role() == MessageRole.USER && task.userId().equals(message.senderUserId())
+                        && Objects.equals(task.conversationId(), message.conversationId())))
+                .map(message -> named(message.content())).map(text -> text.codePointCount(0, text.length()) <= REQUEST_MAX ? text
+                    : text.substring(0, text.offsetByCodePoints(0, REQUEST_MAX)) + "…")
+                .orElse(null);
     }
 
 
@@ -74,6 +92,8 @@ class ClosedPaymentReader implements ClosedPaymentFacts {
         Set<Long> counted = new HashSet<>();
         subtasks.findByUserIdAndWorkFinishedAtIsNull(closed.userId()).stream()
             .filter(task -> PurchaseScope.orders(task.purchaseScope()) && !task.status().terminal())
+            // 계획으로만 보인 줄은 사용자가 아직 맡기지 않았다
+            .filter(task -> task.status() != SubtaskStatus.PLANNED)
             .filter(task -> !Objects.equals(task.id(), closedFlow.scope().subtaskId()))
             .forEach(task -> {
                 counted.add(task.id());
