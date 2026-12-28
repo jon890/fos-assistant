@@ -57,9 +57,13 @@ public class ConnectorOAuthApps {
         }
         String secret = credential(clientSecret);
         // 저장한 뒤 카탈로그를 읽다 실패하면 저장했는데 실패로 답하게 된다. 쓰기 전에 읽는다.
-        List<ConnectorManifest> users = users().getOrDefault(secretName(manifest), List.of(manifest));
+        Map<String, List<ConnectorManifest>> rows = users();
+        List<ConnectorManifest> users = rows.getOrDefault(secretName(manifest), List.of(manifest));
         // 없는 줄에 두 요청이 동시에 쓰더라도 한 요청의 저장이 끝난 뒤 다음 요청이 읽는다.
         synchronized (writes) {
+            if (manifest.oauth().appScope() == AppScope.SHARED && usedByAnotherSharedApp(manifest, metadata.get(CLIENT_ID), rows)) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "다른 앱 줄에 이미 넣은 client ID 예요. 줄마다 다른 앱을 넣어 주세요.");
+            }
             secrets.write(secretName(manifest), secret, metadata, adminId);
         }
         alerts.appChanged(secretName(manifest));
@@ -138,6 +142,18 @@ public class ConnectorOAuthApps {
             }
         }
         return users;
+    }
+
+
+    /**
+     * 카탈로그의 다른 공유 앱 줄에 같은 client ID 가 있는가. 해제는 공유 앱을 제공자 이름으로만 나누므로, 두 줄이 같은 앱이면 한쪽의 마지막
+     * 연결을 해제할 때 다른 쪽의 허락까지 거둔다.
+     */
+    private boolean usedByAnotherSharedApp(ConnectorManifest manifest, String clientId, Map<String, List<ConnectorManifest>> rows) {
+        return rows.entrySet().stream()
+            .filter(row -> !row.getKey().equals(secretName(manifest)) && row.getValue().getFirst().oauth().appScope() == AppScope.SHARED)
+            .anyMatch(row -> secrets.find(row.getKey()).filter(ServerSecretRecord::set)
+                .map(record -> clientId.equals(record.meta().get(CLIENT_ID))).orElse(false));
     }
 
 

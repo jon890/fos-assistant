@@ -216,6 +216,31 @@ class ConnectorOAuthAppAdminControllerTest {
 
 
     @Test
+    @DisplayName("다른 공유 앱 줄에 있는 client ID 는 어느 줄에도 거절해 앞 값을 그대로 두고, 같은 줄의 다시 저장과 비운 줄의 값은 받는다")
+    void rejectsTheClientIdOfAnotherSharedApp() throws Exception {
+        signIn(UserRole.ADMIN);
+        when(hermes.readCatalog()).thenReturn(List.of(
+            manifest("demo-mail", "google", AppScope.SHARED), manifest("demo-sheets", "google-agent", AppScope.SHARED)));
+        mvc.perform(save("demo-mail", null, "old-client", CLIENT_SECRET)).andExpect(status().isOk());
+
+        mvc.perform(save("demo-sheets", null, "old-client", AGENT_SECRET))
+            .andExpect(matchesContract("admin"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(secrets.read("oauth_app:google-agent")).isEmpty();
+
+        mvc.perform(save("demo-sheets", null, "agent-client", AGENT_SECRET)).andExpect(status().isOk());
+        String before = sealed("oauth_app:google");
+        mvc.perform(save("demo-mail", null, "agent-client", CLIENT_SECRET)).andExpect(status().isBadRequest());
+        assertThat(sealed("oauth_app:google")).as("거절한 줄의 암호문").isEqualTo(before);
+
+        mvc.perform(save("demo-mail", null, "old-client", CLIENT_SECRET)).andExpect(status().isOk());
+        mvc.perform(delete(APPS + "/demo-mail")).andExpect(status().isNoContent());
+        mvc.perform(save("demo-sheets", null, "old-client", AGENT_SECRET)).andExpect(status().isOk());
+    }
+
+
+    @Test
     @DisplayName("전용 앱의 비밀값은 저장과 목록, 거절과 카탈로그 실패의 응답, 로그 어디에도 나오지 않는다")
     void neverExposesTheDedicatedAppSecret(CapturedOutput output) throws Exception {
         signIn(UserRole.ADMIN);
