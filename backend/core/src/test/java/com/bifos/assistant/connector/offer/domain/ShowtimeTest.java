@@ -151,6 +151,17 @@ class ShowtimeTest {
 
 
     @Test
+    @DisplayName("다른 일의 회차는 영화 이름이 같을 때만 같은 예매로 보고, 이름을 적지 않은 두 회차는 같은 영화로 보지 않는다")
+    void matchesOtherTaskByMovieName() {
+        var picked = Showtime.of(row("14:30")).orElseThrow();
+        assertThat(picked.sameNamedMovie(Showtime.of(row("합성 영화", "극장 B, 수요일", "16:00 3관", null, true)).orElseThrow())).isTrue();
+        assertThat(picked.sameNamedMovie(Showtime.of(row("다른 영화", GROUP, "14:30", null, true)).orElseThrow())).isFalse();
+        var unnamed = Showtime.of(row("14:30", GROUP, "14:30", null, true)).orElseThrow();
+        assertThat(unnamed.sameNamedMovie(Showtime.of(row("16:00", GROUP, "16:00", null, true)).orElseThrow())).isFalse();
+    }
+
+
+    @Test
     @DisplayName("금액 없는 카드와 고르기 전의 카드, 앞서 고른 회차가 없거나 예매가 아닌 카드에는 달라졌다고 알리지 않는다")
     void staysQuietWithoutPricedShowtime() {
         var picked = Showtime.of(row("14:30")).orElseThrow();

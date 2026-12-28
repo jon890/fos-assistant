@@ -22,6 +22,12 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
+    /** 다른 일에서 고른 회차를 이 예매의 것으로 볼 만큼 영화가 같은가. 비서가 영화 이름을 적지 않았으면 알 수 없어 아니라고 본다. */
+    public boolean sameNamedMovie(Showtime other) {
+        return !movie(slotLabel).isEmpty() && sameMovie(other);
+    }
+
+
     /**
      * 새 후보가 이미 고른 회차를 금액 없이 또 고르게 하는가. 상영관 없이 고른 회차에 같은 시각의 상영관이 둘 이상이면 어느 상영관인지 아직 고르지 않은 것이라 한 번 더 고르게
      * 한다. 매진된 상영관도 센다.
