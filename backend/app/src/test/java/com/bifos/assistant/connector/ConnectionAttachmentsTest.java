@@ -410,6 +410,35 @@ class ConnectionAttachmentsTest {
 
 
     @Test
+    @DisplayName("관리자가 복구한 동반 연결은 주 연결을 끊었다 이어도 다시 붙는다")
+    void restoredCompanionCanAttachAgainAfterHostReconnects() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+        attachments.retryMissing();
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
+
+        doReturn(new InstallResult(false, false)).when(connector)
+            .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        bindingService.confirmApplied(admin(), specialist.code(), DEMO, null);
+        Long restored = companionOf(specialist).id();
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
+
+        connectionService.disconnect(owner, SHELL);
+        attachments.retryMissing();
+        assertThat(bindingsOf(specialist)).isEmpty();
+
+        connectAndAttach(owner, SHELL);
+        assertThat(companionOf(specialist).id()).isNotEqualTo(restored);
+    }
+
+
+    @Test
     @DisplayName("동반 연결의 첫 설치 응답이 끊겨도 이미 반영됐다면 재시도에서 준비 상태로 바꾼다")
     void companionRetryConfirmsAlreadyInstalledBinding() {
         companionCatalog();
