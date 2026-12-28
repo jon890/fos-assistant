@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AttachmentContent;
+import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
 import java.io.IOException;
@@ -46,7 +47,9 @@ public class BrowserUploadSource {
             return Optional.empty();
         }
         ArtifactVaultContent content = vault.read(caller.user().id(), item.getAsLong());
-        return Optional.of(UploadFile.of(content.name(), content.contentType(), content.body()));
+        // 보관본의 형식은 내려줄 때 쓰는 값이라 문서가 octet-stream 이다. 사이트의 파일 칸은 실제 형식으로 거른다
+        String type = AttachmentDocuments.typeOf(content.name()).orElse(content.contentType());
+        return Optional.of(UploadFile.of(content.name(), type, content.body()));
     }
 
 

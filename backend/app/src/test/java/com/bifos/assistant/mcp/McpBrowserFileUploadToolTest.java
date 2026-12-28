@@ -156,6 +156,7 @@ class McpBrowserFileUploadToolTest {
         assertThat(result.text()).doesNotContain("합성 안내문 본문", "공책");
         assertThat(files.copies()).extracting(UploadFile::body).containsExactly(PDF, CSV);
         assertThat(files.copies()).extracting(UploadFile::name).containsExactly("모임 안내.pdf", "준비물.csv");
+        assertThat(files.copies()).extracting(UploadFile::type).containsExactly("application/pdf", "text/csv");
         assertThat(screens.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
             assertThat(step.action()).isEqualTo(BrowserScreenLink.UPLOAD);
             assertThat(step.target().ref()).isEqualTo("e1");
