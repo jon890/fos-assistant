@@ -102,13 +102,15 @@ public class SavedValueFills {
             return ValueFillStatus.ATTEMPTS_USED;
         }
         // 화면을 판단하지 않는다. 결과를 듣지 못하고 끝나도 남도록 값을 내기 전에 적고, 비서가 로그인됐다고 알리면 지운다
-        boolean marking = request.unattended() && !continuing(userId, request.work(), site);
+        // 한 번 낸 뒤에는 아이디 다음의 비밀번호만 이어 받는다. 내자마자 승인을 요청하는 사이트에 같은 요청을 되풀이하지 않는다
+        boolean password = request.fields().stream().anyMatch(field -> PASSWORD.equals(field.kind()));
+        boolean marking = request.unattended() && !(password && usernameOnly(userId, request.work(), site));
         if (marking && !saved.markUnattended(userId, site)) {
             return ValueFillStatus.NEEDS_PERSON;
         }
         ValueFillStatus result = null;
         try {
-            result = counted(request, site, picked.get());
+            result = counted(request, site, password, picked.get());
             return result;
         } finally {
             // 예외로 끝났으면 냈는지 모르므로 표시를 남긴다
@@ -119,16 +121,15 @@ public class SavedValueFills {
     }
 
 
-    /** 이 일의 앞 화면에 이어 넣는가. 사용자가 없는 실행이 스스로 남긴 표시로 둘째 화면에서 멈추지 않게 한다. 사람이 필요하다고 알린 뒤에는 아니다. */
-    public boolean continuing(Long userId, String work, String site) {
+    /** 사용자가 없는 이 일이 그 사이트에 아이디만 냈는가. 비밀번호 화면에서 스스로 남긴 표시로 멈추지 않게 한다. 비밀번호를 냈거나 사람이 필요하다고 알린 뒤에는 아니다. */
+    public boolean usernameOnly(Long userId, String work, String site) {
         Waiting before = waitingOf(userId, work, site);
-        return before != null && before.unattended() && !before.person();
+        return before != null && before.unattended() && !before.password() && !before.person();
     }
 
 
-    private ValueFillStatus counted(ValueFillRequest request, String site, Map<String, Object> picked) {
+    private ValueFillStatus counted(ValueFillRequest request, String site, boolean password, Map<String, Object> picked) {
         Long userId = request.browserKey().userId();
-        boolean password = request.fields().stream().anyMatch(field -> PASSWORD.equals(field.kind()));
         // 아이디만 넣는 화면은 세지 않는다. 사이트가 계정을 잠그는 것은 틀린 비밀번호를 되풀이할 때다. 시도를 다 쓴 일은 아이디도 넣지 않는다
         Optional<Instant> attempt = password ? saved.attempt(userId, site, request.work()) : Optional.empty();
         if (password ? attempt.isEmpty() : !saved.allows(userId, site, request.work())) {

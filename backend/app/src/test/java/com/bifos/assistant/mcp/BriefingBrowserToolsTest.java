@@ -580,6 +580,40 @@ class BriefingBrowserToolsTest {
 
 
     @Test
+    @DisplayName("비밀번호를 낸 뒤 같은 브리핑에서 다시 내면 거절하고 비서에게 사람이 필요하다고 알린다")
+    void submitsPasswordOnceInOneBriefing() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        List<JsonNode> sent = new ArrayList<>();
+        cdp.onSavedValueFill = request -> {
+            sent.add(request);
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        JsonNode again = call("browser_secret_fill", json.valueToTree(loginPicks()));
+
+        assertThat(json.readTree(text(read)).path("login").path("neededHuman").asBoolean()).isTrue();
+        assertThat(text(again)).contains("needs_person");
+        assertThat(sent).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("값이 칸에 들어가지 않은 거절 뒤에는 같은 브리핑에서 다시 넣는다")
+    void fillsAgainWhenNothingWasEntered() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "reopened";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("reopened");
+        cdp.onSavedValueFill = request -> "submitted";
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
+    }
+
+
+    @Test
     @DisplayName("브리핑이 아닌 살펴보기는 저장한 로그인 값을 넣지 못한다. 사용자가 부탁하지 않은 실행이 로그인하지 않게 한다")
     void otherChecksNeverFillSavedLogin() throws Exception {
         saveLogin("synthetic-user", "synthetic-password");

@@ -415,7 +415,7 @@ class SavedValueFillsTest {
     void unattendedUsernameOnly() {
         when(saved.markUnattended(OWNER, SITE)).thenReturn(true, true, false);
         unattended(USERNAME);
-        assertThat(fills.continuing(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.usernameOnly(OWNER, WORK, SITE)).isTrue();
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved, times(1)).clearUnattended(OWNER, SITE);
 
@@ -425,6 +425,21 @@ class SavedValueFillsTest {
         assertThat(unattended(PASSWORD)).isEqualTo(ValueFillStatus.NEEDS_PERSON);
         fills.signedIn(OWNER, WORK, SITE);
         verify(saved, times(1)).clearUnattended(OWNER, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행은 한 사이트에 비밀번호를 한 번만 낸다. 아이디 다음의 비밀번호는 넣고, 그 뒤 비밀번호나 아이디를 다시 내면 거절한다")
+    void unattendedSubmitsPasswordOnce() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, false);
+
+        assertThat(unattended(USERNAME)).isEqualTo(ValueFillStatus.SUBMITTED);
+        assertThat(unattended(USERNAME)).as("아이디만 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(unattended(PASSWORD)).as("아이디 다음의 비밀번호").isEqualTo(ValueFillStatus.SUBMITTED);
+        assertThat(fills.usernameOnly(OWNER, WORK, SITE)).isFalse();
+        assertThat(unattended(PASSWORD)).as("비밀번호 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(unattended(USERNAME, PASSWORD)).as("처음부터 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(sent).hasSize(2);
     }
 
 
