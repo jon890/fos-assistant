@@ -251,16 +251,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @AfterEach
-    void cleanup() {
-        if (user != null) {
-            jdbc.update("delete from product_offer where user_id = ?", user.id());
-            jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-            jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-        }
-    }
-
-
     void choose(long points) {
         assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
