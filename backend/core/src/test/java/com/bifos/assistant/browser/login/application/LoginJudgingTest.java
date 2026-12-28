@@ -228,7 +228,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("경계로 누르지 못한 원래 사이트의 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskGoesToEnd() {
-        String answer = "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2, \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+        String answer = "{\"login\": true, \"stage\": \"keep_ask\", \"service\": \"site\", \"keep\": 2, \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
         BrowserLoginDriver refused = mock(BrowserLoginDriver.class);
         when(refused.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.NONE);
         LoginEntry entry = keepEntry(true);

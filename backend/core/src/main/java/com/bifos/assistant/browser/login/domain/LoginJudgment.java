@@ -89,8 +89,10 @@ public record LoginJudgment(
             return JudgeStatus.MOVING;
         }
         // 끝은 판단의 답(done, 또는 원래 사이트 화면에서 로그인을 마친 단계)만 정한다. 로그인 화면이 아니라는 답을 서버가 끝으로 읽지 않는다
-        boolean finished = judgment.login() && (judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK);
-        if (flow.done() || (finished && flow.service() != Service.PROVIDER)) {
+        // 유지 질문은 로그인하던 다른 주소의 화면일 수 있어, 원래 사이트 화면이라고 답했을 때만 끝이다
+        boolean finished = judgment.login() && (judgment.stage() == JudgeStage.DONE && flow.service() != Service.PROVIDER
+            || judgment.stage() == JudgeStage.KEEP_ASK && flow.onSite());
+        if (flow.done() || finished) {
             return acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
         }
         if (!judgment.login() || judgment.stage() == null) {
@@ -98,7 +100,7 @@ public record LoginJudgment(
         }
         return switch (judgment.stage()) {
             case WRONG, REJECTED -> JudgeStatus.WRONG_VALUES;
-            // 끝 단계는 제공자 화면일 때만 여기로 온다
+            // 끝 단계는 제공자 화면일 때만, 유지 질문은 원래 사이트라고 답하지 않은 화면일 때 여기로 온다
             case APPROVAL, HUMAN, DONE, KEEP_ASK -> JudgeStatus.HUMAN;
             case CREDENTIALS, CODE, QUESTION, CAPTCHA, CONSENT, ACCOUNT -> JudgeStatus.NEEDS_VALUES;
         };

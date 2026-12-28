@@ -502,9 +502,11 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
+    @DisplayName("누르지 못한 원래 사이트의 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskIsEnd() {
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
+        JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
+        when(ask.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, null));
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
