@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.domain;
 
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -43,6 +45,12 @@ record LinkPath(boolean withheld, boolean identifies) {
     /** 뒤의 코드가 권한인 낱말이다. 이 이름의 호스트와 화면은 공개된 곳이 많아 경로에서만 본다. */
     private static final Pattern PRIVATE_PATH_WORD = Pattern.compile(
         "(?:gift|coupon|voucher|redeem|ticket|unsub).*|pass(?:es)?|rsvp|clicks?|qna|opt-?out|preferences?");
+    /** 주문서와 결제 화면의 낱말이다. */
+    private static final Pattern PAYMENT_WORD = Pattern.compile(
+        "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
+            + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
+            + "order[-_./]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|"
+            + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
     /** 본인 확인 화면의 낱말이다. */
     private static final Pattern IDENTITY_WORD = Pattern.compile("cert(?:ify|ification)?|ipin|identity");
     /** 상품과 분류의 제목에 흔해, 그 자리에서는 막지 않는 낱말이다. */
@@ -143,7 +151,13 @@ record LinkPath(boolean withheld, boolean identifies) {
 
     /** 결제나 본인 확인 화면의 이름인가. 화면을 읽지 않은 열기 결과에서는 주소만으로 그 화면을 알아본다. */
     static boolean closedScreen(String segment) {
-        return words(segment).anyMatch(word -> BrowserEffects.restrictedProductPart(word) || IDENTITY_WORD.matcher(word).matches());
+        return words(segment).anyMatch(word -> paymentWord(word) || IDENTITY_WORD.matcher(word).matches());
+    }
+
+
+    private static boolean paymentWord(String word) {
+        String decoded = URLDecoder.decode(word, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        return decoded.contains("%") || PAYMENT_WORD.matcher(decoded).find();
     }
 
 
