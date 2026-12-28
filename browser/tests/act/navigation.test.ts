@@ -206,7 +206,6 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
         stopped: () => {},
         watch: () => () => {},
         dismiss: async () => false,
-        reply: async () => false,
         agentAnswer: async () => "changed",
       },
     );
@@ -219,8 +218,111 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
       ),
       { code: blocked ? "dialog_open" : "page_unreachable" },
     );
-    assert.deepEqual(sent, blocked ? [] : ["Page.stopLoading"]);
+    // 문서 번호를 읽는 명령은 이동을 끊지 않는다
+    assert.deepEqual(
+      sent.filter((method) => method !== "Page.getFrameTree"),
+      blocked ? [] : ["Page.stopLoading"],
+    );
   }
+});
+
+test("떠나는 문서의 번호를 읽지 못해도 이동은 이어 가고, 뜬 창을 이번에 연 문서의 것으로 알리지 않는다", async () => {
+  const tree = (loaderId: string) => ({ frameTree: { frame: { loaderId } } });
+  const cases: [string, () => Promise<unknown>, true | undefined][] = [
+    ["떠나는 문서를 읽었다", async () => tree("old"), true],
+    ["이동한 뒤에 답했다", async () => tree("new"), undefined],
+    ["답이 비었다", async () => undefined, undefined],
+    ["실패했다", () => Promise.reject(new Error("Target closed")), undefined],
+    ["답하지 않는다", () => new Promise(() => {}), undefined],
+  ];
+  for (const [name, frameTree, arrived] of cases)
+    for (const asks of [true, false]) {
+      const order = new WindowOrder();
+      order.order = ["tab"];
+      let open = false;
+      let changed = () => {};
+      let asked = false;
+      const windows = {
+        order,
+        blocked: { enter: () => {} },
+        openings: idleOpenings,
+        exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
+        snapshot: async () => ({
+          currentTabId: "tab",
+          tabs: [{ id: "tab", url: URL }],
+        }),
+        session: async () => ({
+          page: {
+            url: () => URL,
+            goto: async () => {
+              await new Promise((resolve) => setTimeout(resolve, 20));
+              if (!asks) return { status: () => 200 };
+              open = true;
+              changed();
+              return new Promise(() => {});
+            },
+          },
+          session: {
+            on: () => {},
+            off: () => {},
+            send: async (method: string) => {
+              if (method !== "Page.getFrameTree") return;
+              // 뒤의 것은 이동을 감시하는 장치가 묻는 것이다. 그 답은 전부터 마감까지 기다린다
+              if (asked) return tree("old");
+              asked = true;
+              return frameTree();
+            },
+          },
+          drop: async () => {},
+        }),
+        connection: { isCrashed: async () => false, answered: async () => {} },
+        closeOpened: async () => async () => 0,
+        isLogin: () => false,
+      };
+      const dialog = {
+        id: 1,
+        kind: "confirm",
+        message: "",
+        urls: [URL],
+        framed: false,
+        pageUrl: URL,
+        loader: "new",
+      };
+      const service = new ScreenService(
+        windows as unknown as BrowserWindows,
+        undefined,
+        {
+          current: () => (open ? dialog : undefined),
+          moving: () => false,
+          waiting: () => undefined,
+          sending: () => false,
+          stopped: () => {},
+          watch: (wake) => {
+            changed = wake;
+            return () => {};
+          },
+          dismiss: async () => false,
+          agentAnswer: async () => "changed",
+        },
+      );
+      const opened = service.run(
+        "screen.navigate",
+        { url: URL, ownedSites: [], excludedTabIds: [], closeAlerts: true },
+        "tool",
+        new AbortController().signal,
+      );
+      if (!asks) {
+        assert.equal(((await opened) as { tabId: string }).tabId, "tab", name);
+        continue;
+      }
+      await assert.rejects(opened, (error: ScreenFailure) => {
+        const left = error.detail as { dialog: { id: number; arrived?: true } };
+        assert.equal(error.code, "dialog_open", name);
+        assert.equal(left.dialog.id, 1, name);
+        assert.equal(left.dialog.arrived, arrived, name);
+        return true;
+      });
+    }
 });
 
 const aborted = (by = "goto") =>

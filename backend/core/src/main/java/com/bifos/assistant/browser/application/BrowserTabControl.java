@@ -145,6 +145,13 @@ public class BrowserTabControl {
     }
 
 
+    /** 열려 있는 탭의 번호 모두다. 비서에게 감추는 탭도 넣어, 닫힌 탭과 감춘 탭을 가른다. 브라우저가 꺼져 있으면 비어 있다. */
+    public Set<String> openIds(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> targets.windows(browser.target()).stream().map(BrowserWindow::id).collect(Collectors.toSet()))
+            .orElse(Set.of());
+    }
+
+
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
         return running(browserKey).map(browser -> browser.browser().screenSince());

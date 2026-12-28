@@ -20,6 +20,8 @@ flowchart TD
   vault[요청자의 내 파일에 암호화해 넣고 임시 파일을 지운다]:::cp
   fail[까닭을 비서에게 답한다. 파일 줄은 없다]:::cp
   card[답 아래 파일 줄에서 내려받는다]:::web
+  asked{사용자가 내용을 물었는가}:::llm
+  readfile[내 파일에서 읽고 답한다]:::hermes
   fits{메일로 보낼 수 있는 크기인가}:::rule
   large[까닭과 내려받으라는 안내를 보인다. 보내기 단추는 없다]:::web
   button[파일 줄에서 보내기를 누른다]:::web
@@ -39,6 +41,7 @@ flowchart TD
   owner -- 다른 대화이거나 모름 --> fail
   latest -- 예 --> vault --> card
   latest -- 아니오 --> fail
+  vault --> asked -- 예 --> readfile
   vault -- 용량이 찼거나 저장 실패 --> fail
   card --> fits
   fits -- 예 --> button --> can
@@ -64,6 +67,7 @@ flowchart TD
 | 이 대화가 받은 파일인지 확인 | Control Plane 과 브라우저 서비스 | 설계의 "파일을 받은 대화" |
 | 형식과 크기 확인, 암호화 | Control Plane | 설계의 "저장" |
 | 파일 줄과 내려받기 | 화면 | 설계의 "화면" |
+| 내용 읽기 | 비서와 Control Plane | [내 파일 읽기 설계](../../agent/file-space-read/design.md#문서를-놓는-흐름) 의 "문서를 놓는 흐름" |
 | 본인에게 보내기 | 화면이나 비서, Control Plane 과 플러그인 | 설계의 "본인에게 보내기" |
 
 ## 실패

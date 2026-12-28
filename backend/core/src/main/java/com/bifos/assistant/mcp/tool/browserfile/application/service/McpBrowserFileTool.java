@@ -167,7 +167,7 @@ public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
 
     private static BrowserFileSaved saved(ArtifactKept kept, ReceivedFile file, int remaining) {
         String type = file.name().substring(file.name().lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-        String message = "사용자의 파일 공간(내 파일)에 저장했다. 답 아래 파일 줄에서 사용자가 내려받는다. 파일 내용은 읽지 않았으므로 내용을 아는 것처럼 말하지 않는다. " + NAME_IS_DATA + SEND_TO_SELF
+        String message = "사용자의 파일 공간(내 파일)에 저장했다. 답 아래 파일 줄에서 사용자가 내려받는다. 파일 내용은 읽지 않았으므로 내용을 아는 것처럼 말하지 않는다. 사용자가 내용을 물었으면 이 결과의 link 를 file_space_read 에 넣어 읽는다. " + NAME_IS_DATA + SEND_TO_SELF
             + (remaining > 0 ? " 브라우저가 받은 다른 파일이 남아 있다. 사용자가 그 파일도 원했으면 다시 부른다." : "");
         return new BrowserFileSaved(true, kept.already(), file.name(), McpFileSpaceSearch.LINK_PREFIX + kept.item().id(), type, file.size(), file.secondsAgo(), remaining, message);
     }

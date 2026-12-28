@@ -59,6 +59,10 @@ public interface ChatAttachmentRepository extends JpaRepository<ChatAttachment, 
     List<ChatAttachment> findByConversationIdAndSourceArtifactIdOrderByIdDesc(Long conversationId, Long sourceArtifactId);
 
 
+    /** 그 사용자가 가진, 그 행으로 만든 아직 지우지 않은 사본들. 대화를 가리지 않는다. */
+    List<ChatAttachment> findBySourceArtifactIdAndUploadedByUserIdAndDeletedAtIsNull(Long sourceArtifactId, Long uploadedByUserId);
+
+
     /**
      * 아직 메시지에 묶이지 않았고 지워지지 않은 첨부의 수. 한 번 보낼 때의 장수 상한을 이것으로 본다.
      * 원고에 넣으려고 만든 그림 사본은 보낼 사진이 아니라 세지 않는다.

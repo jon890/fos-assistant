@@ -80,7 +80,7 @@ public class McpFileSpaceSendTool implements McpTool<FileSpaceSendArguments> {
         if (item.isEmpty()) {
             return failure(FileSpaceFailure.Status.INVALID_LINK, "「내 파일」 링크나 번호가 아니다.", "file_space_search 로 찾아 받은 link 를 그대로 넘긴다");
         }
-        if (!McpFileSpaceSearch.allowed(agents, caller)) {
+        if (McpFileSpaceSearch.usable(agents, caller).isEmpty()) {
             log.info("file space send refused userId={} executionId={}", caller.user().id(), caller.executionId());
             return failure(FileSpaceFailure.Status.NOT_ALLOWED, "여러 사람이 함께 쓰는 에이전트라서 사용자의 파일을 보낼 수 없다.",
                 "사용자에게 혼자 쓰는 에이전트에서 부탁하거나 「내 파일」 화면(/files)에서 내려받으라고 안내한다");

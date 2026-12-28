@@ -19,7 +19,9 @@ public record VaultFileText(Status status, String path, String title, String des
         READ,
         /** 없거나 지웠거나 남의 파일이다. 셋을 가르지 않는다. */
         NOT_FOUND,
-        /** 글 형식이 아니다. 제목과 설명만 있다. */
+        /** PDF, 워드, 파워포인트, 엑셀이다. 제목과 설명만 있고, 내용은 실행 공간에 놓아 에이전트가 읽는다. */
+        DOCUMENT,
+        /** 글도 문서도 아니다. 제목과 설명만 있다. */
         UNSUPPORTED_FORMAT,
         /** 글 형식이지만 UTF-8 로도 CP949 로도 풀리지 않았다. */
         UNREADABLE_TEXT,

@@ -47,6 +47,7 @@ public class SimpleAuthEntryCheck {
     private final BrowserTabControl tabs;
     private final BrowserOwnedSites ownedSites;
     private final LoginPages pages;
+    private final BrowserPurchaseGrant purchase;
 
 
     /**
@@ -122,6 +123,7 @@ public class SimpleAuthEntryCheck {
     private Optional<Found> find(McpCaller caller, String tabId, String ref) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         Optional<ScreenRead> screen = sites.map(each -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), each));
+        screen.ifPresent(seen -> purchase.guard(caller, seen));
         if (screen.isEmpty() || screen.get().connectorId() != null || !tabId.equals(screen.get().tabId())
             || screen.get().read().status() != PageReadStatus.OK) {
             return Optional.empty();
