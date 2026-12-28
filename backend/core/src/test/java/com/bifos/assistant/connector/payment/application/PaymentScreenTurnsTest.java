@@ -24,6 +24,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -99,7 +100,7 @@ class PaymentScreenTurnsTest {
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
             new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, mock(UserBrowserRepository.class),
-            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events, new PaymentLeftScreens());
+            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events, new PaymentLeftScreens(), mock(OriginStops.class));
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background, new PaymentLeftScreens());
     }
 
@@ -129,14 +130,14 @@ class PaymentScreenTurnsTest {
         reading(null);
         when(screens.viewing(OWNER, CARD)).thenReturn(true);
         continuations.request(ROOT, ORDERS);
-        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString(), any());
+        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString(), any(), any());
 
         when(screens.viewing(OWNER, CARD)).thenReturn(false);
         turns.closed(OWNER, CARD);
         turns.closed(OWNER, CARD);
 
         verify(events, times(2)).publishEvent(new BrowserOwnerChanged(OWNER));
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 
@@ -148,10 +149,10 @@ class PaymentScreenTurnsTest {
         continuations.request(ROOT, ORDERS);
         InOrder order = inOrder(events, conversations);
         order.verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
-        order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
         turns.closed(OWNER, CARD);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 
@@ -163,7 +164,7 @@ class PaymentScreenTurnsTest {
 
         continuations.request(ROOT, ORDERS);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 
@@ -214,7 +215,7 @@ class PaymentScreenTurnsTest {
             finish(NOW.plusSeconds(5));
             turns.closed(OWNER, CARD);
 
-            verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+            verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
         }
     }
 
@@ -228,7 +229,7 @@ class PaymentScreenTurnsTest {
 
         continuations.screenClosed(ROOT);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 
@@ -240,7 +241,7 @@ class PaymentScreenTurnsTest {
 
         finish(NOW.plusSeconds(5));
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 
@@ -254,7 +255,7 @@ class PaymentScreenTurnsTest {
 
         continuations.finishedWhileReading(ROOT, askedAgain);
 
-        verify(conversations, times(2)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+        verify(conversations, times(2)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any(), any());
     }
 
 

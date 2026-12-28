@@ -311,7 +311,7 @@ public class HandoffButtons {
                 } else {
                     handoffs.giveBack(action, closed);
                 }
-            }, PRESS_AGAIN), null);
+            }, PRESS_AGAIN), null, null);
             if (usable) {
                 // 연결을 확인했을 때만 연결은 끝났다고 알린다. 로그인을 확인하지 못했거나 연결이 끊겼으면 이어 가기의 기본 글을 그대로 쓴다
                 request = request.withFailedNotice(ConnectedTexts.notContinued(handoffs.titleOf(ServiceConnectArgs.connectorOf(action))));

@@ -138,15 +138,6 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     long countSucceededOwnSince(@Param("subtaskId") Long subtaskId, @Param("since") Instant since);
 
 
-    /** 하위 작업 밖에서 그 대화의 마지막 답을 사용자가 멈췄는가. */
-    @Query("""
-        select count(e) > 0 from AgentExecution e
-        where e.status = ExecutionStatus.CANCELLED and e.id = (select max(last.id) from AgentExecution last
-          where last.conversationId = :conversationId and last.parentExecutionId is null and last.subtaskId is null)
-        """)
-    boolean lastAnswerStopped(@Param("conversationId") Long conversationId);
-
-
     /** 그 실행이 브라우저 차례에 막힌 채 끝났으면 1 이다. */
     @Query(value = "select count(*) from agent_execution where id = :id and browser_wait_at is not null", nativeQuery = true)
     long countBrowserWait(@Param("id") Long executionId);

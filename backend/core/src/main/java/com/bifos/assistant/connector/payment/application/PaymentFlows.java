@@ -1117,7 +1117,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), EnumSet.allOf(PaymentOrderReport.Source.class), PaymentEntry.FINISH, now, false);
                 var requested = locked.flow().lookingUp(lookup);
                 seal(locked.first(), requested, now);
-                afterCommit(() -> continuations.told(rootId, requested));
+                afterCommit(() -> continuations.told(rootId, requested, executionId));
                 return ReportTarget.reply(PaymentContinuations.instruction(requested, serviceTime.zone()));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
@@ -1176,7 +1176,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 : lookedUp(locked, result, line, target.report(), target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()),
                     result == PaymentOrderMatch.Result.AMBIGUOUS
                         ? PaymentOrderMatch.toAsk(locked.flow(), target.approvals(), target.report(), verdict.result(), serviceTime.zone()) : List.of(),
-                    now, after);
+                    now, executionId, after);
             if (twin) {
                 return text + "\n" + REPORT_TWIN;
             }
@@ -1393,9 +1393,10 @@ public class PaymentFlows implements PaymentFlowHooks {
      * @param report 그 줄이 든 내역 보고
      * @param paidAttempt 내역에서 찾은 결제를 낸 시도의 자리. 찾지 못했거나 가릴 수 없으면 빈 값
      * @param unclear 결과가 애매할 때 이번 결제일 수 있는 내역 줄
+     * @param executionId 내역을 보고한 실행
      */
     private String lookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Optional<Integer> paidAttempt,
-        List<PaymentOrderReport.Line> unclear, Instant now, Runnable[] after) {
+        List<PaymentOrderReport.Line> unclear, Instant now, Long executionId, Runnable[] after) {
         PaymentFlow flow = locked.flow();
         Long rootId = locked.first().id();
         if (result == PaymentOrderMatch.Result.FOUND) {
@@ -1413,7 +1414,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentEntry entry = flow.lookup().entry();
         if (entry == PaymentEntry.RESUME) {
-            return resumedLookedUp(locked, result, line, report, now);
+            return resumedLookedUp(locked, result, line, report, now, executionId);
         }
         if (entry != PaymentEntry.OPEN) {
             // 마침 단추 뒤다. 사람이 결제를 마쳤다고 했으니 다시 누르거나 다시 열지 않는다(스펙 DECISION4)
@@ -1463,7 +1464,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        afterCommit(() -> continuations.told(locked.first().id(), reopening));
+        afterCommit(() -> continuations.told(locked.first().id(), reopening, executionId));
         return continuations.reopenText(locked.first(), reopening);
     }
 
@@ -1472,7 +1473,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 할 일의 "지금 하기" 로 시작한 내역 읽기의 결과다(스펙 REQ8). 있음이면 완료로 닫고 할 일도 끝낸다. 애매하거나 읽지 못하면 새 승인 카드를 띄우지 않고 할 일로
      * 돌려 둔다. 없음이면 인증 묶음은 같은 승인으로 다시 누르지 않고 새 승인 카드부터, 주문서 묶음은 다시 열기 한 번을 새로 세어 주문서를 다시 맞춘다.
      */
-    private String resumedLookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Instant now) {
+    private String resumedLookedUp(PaymentRoot locked, PaymentOrderMatch.Result result, PaymentOrderReport.Line line, PaymentOrderReport report, Instant now, Long executionId) {
         PaymentFlow flow = locked.flow();
         if (result == PaymentOrderMatch.Result.FOUND) {
             close(locked, PaymentPhase.DONE, settlement(locked, line, report), now);
@@ -1489,7 +1490,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        afterCommit(() -> continuations.told(locked.first().id(), reopening));
+        afterCommit(() -> continuations.told(locked.first().id(), reopening, executionId));
         return continuations.reopenText(locked.first(), reopening);
     }
 
@@ -1567,7 +1568,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             after[0] = () -> {
                 continuations.ownerChanged(rootId);
                 continuations.resumeHeldLater(conversationId);
-                continuations.told(rootId, rechecking);
+                continuations.told(rootId, rechecking, executionId);
             };
             return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
         });
