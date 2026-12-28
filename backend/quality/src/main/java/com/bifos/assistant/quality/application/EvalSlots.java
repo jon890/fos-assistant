@@ -7,7 +7,13 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
+import com.bifos.assistant.quality.expect.domain.SlotNames;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +33,8 @@ public class EvalSlots {
     private final ConnectorConnectionService connections;
     private final ConnectorManifests connectorManifests;
     private final MidTurnSwitch midTurn;
+    private final ServiceTimeProperties serviceTime;
+    private final Clock clock;
 
 
     /**
@@ -58,6 +66,20 @@ public class EvalSlots {
             });
         declaredTaskInstruction(catalog).ifPresent(instruction -> values.put("declaredTaskInstruction", instruction));
         return values;
+    }
+
+
+    /** 문항이 준비하는 첫 할 일을 남긴 날과 닫은 날을 더한 자리 값이다. 준비가 없으면 그대로다. */
+    Map<String, String> with(EvalQuestion question, Map<String, String> values) {
+        if (question.setup().followUps().isEmpty()) {
+            return values;
+        }
+        EvalFollowUpSetup first = question.setup().followUps().getFirst();
+        LocalDate today = LocalDate.ofInstant(clock.instant(), serviceTime.zone());
+        Map<String, String> filled = new HashMap<>(values);
+        filled.put(SlotNames.FOLLOW_UP_MADE_ON, today.minusDays(first.madeDaysAgo()).toString());
+        filled.put(SlotNames.FOLLOW_UP_CLOSED_ON, today.minusDays(first.closedDaysAgo()).toString());
+        return filled;
     }
 
 

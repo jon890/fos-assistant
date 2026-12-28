@@ -17,7 +17,8 @@ const FAST_TEST_PATHS = {
     "hermes/plugins/dashboard-profile-api/",
     "hermes/plugins/fos-ctx/",
   ],
-  "connector-contract": ["connectors/"],
+  // 바뀐 점 조각(connectors/changes/)은 계약 검사의 입력이 아니다.
+  "connector-contract": [/^connectors\/(?!changes\/)/],
   "plugin-catalog": [
     /^connectors\/[^/]+\/(?:\.claude-plugin\/plugin\.json|CHANGELOG\.md|assistant\.json)$/,
   ],

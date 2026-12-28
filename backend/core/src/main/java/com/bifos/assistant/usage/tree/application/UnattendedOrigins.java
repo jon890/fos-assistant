@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 새 실행이 물려받을 "사람이 시작하지 않은 일에서 나왔는가" 를 앞 실행에서 읽는다. 물려받는 규칙은
  * {@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」 가 갖는다.
  *
- * <p>앞 실행을 알 수 없으면 언제나 참이다. 습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외에만
- * 쓰고, 무인 실행을 막는 다른 도구 판정은 {@link AgentExecution#unattended} 를 그대로 본다.
+ * <p>앞 실행을 알 수 없으면 언제나 참이다. 습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외, 사용자가
+ * 부탁해야 하는 도구를 받고 멈춘 예약 작업을 켜도 되는지에만 쓰고, 무인 실행을 막는 다른 도구 판정은 {@link AgentExecution#unattended} 를 그대로 본다.
  */
 @Service
 @RequiredArgsConstructor
@@ -51,7 +51,10 @@ public class UnattendedOrigins {
     }
 
 
-    /** {@link #writable(Long, Long)} 이면서 그 대화의 실행인가. 화면이 보낸 번호를 볼 때 쓴다. */
+    /**
+     * {@link #writable(Long, Long)} 이면서 그 대화의 실행인가. 이미 저장한 카드 글에만 있는 실행 번호를 볼 때 쓴다. 지금 서버가 여는 이어 가기는 {@link #viewOnly} 로 카드를 띄운
+     * 실행의 값을 물려받는다.
+     */
     public boolean writable(Long userId, Long conversationId, Long executionId) {
         return executionId != null && executions.findById(executionId).filter(execution -> Objects.equals(execution.conversationId(), conversationId)).isPresent()
             && writable(userId, executionId);

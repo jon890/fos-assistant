@@ -1,0 +1,44 @@
+name: 이미지 게시 시작
+
+# main push 의 CI 가 통과하면 그 커밋의 이미지 게시(publish-images.yml)를 시작한다. 고르는 규칙은 scripts/ci/release/publish-start.ts 가 갖는다.
+# 게시를 이 workflow 안에서 하지 않는다. workflow_run 으로 시작한 실행의 커밋은 CI 가 돈 커밋이 아니라 그때의 main 이라,
+# 출처 증명에 다른 커밋이 적힌다. 까닭은 docs/adr/ADR-20261201-publish-images.md 가 갖는다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# 묶음(concurrency)을 두지 않는다. 통과하지 못한 CI 의 건너뛸 실행이 기다리던 시작을 밀어낼 수 있다.
+# 겹쳐 돌아도 둘 다 통과한 커밋 가운데 가장 새 것을 고르고, 먼저 돌린 쪽만 게시를 시작한다.
+
+jobs:
+  start:
+    name: publish-start
+    # 포크의 main 브랜치에서 연 PR, 정기 실행과 수동 실행의 CI 도 branches 조건에 맞아 이벤트로 거른다.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: write 는 실행 목록을 읽고 게시 실행을 다시 돌린다. workflow_run 은 늘 main 의 코드를 받는다.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 통과한 커밋의 게시 시작
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ toJSON(github.event.workflow_run) }}
+        run: node scripts/ci/release/publish-start.ts start

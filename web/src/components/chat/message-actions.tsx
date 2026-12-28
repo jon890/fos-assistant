@@ -36,7 +36,7 @@ export function MessageActions({
           size="icon-xs"
           label="답장"
           onClick={onReply}
-          className="ml-2.5 bg-background text-muted-foreground"
+          className="ml-2.5 bg-card text-muted-foreground"
         >
           <Reply aria-hidden="true" />
         </TooltipButton>

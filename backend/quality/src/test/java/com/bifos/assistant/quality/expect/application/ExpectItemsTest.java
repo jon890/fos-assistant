@@ -48,8 +48,8 @@ class ExpectItemsTest {
     void rejectsQuestionWithoutExpectation() {
         EvalExpect guideOnly = EvalExpect.NONE.with(ExpectKeys.BROWSER_GUIDE_FIRST, true);
 
-        assertThat(items.problem(ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.RATIO)).isEqualTo("has no expectation");
-        assertThat(items.problem(ExpectSamples.plain(guideOnly), ExpectSamples.RATIO)).isEqualTo("has no expectation");
+        assertThat(items.problem(ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.RATIO).reason()).isEqualTo("has no expectation");
+        assertThat(items.problem(ExpectSamples.plain(guideOnly), ExpectSamples.RATIO).reason()).isEqualTo("has no expectation");
         assertThat(items.problem(ExpectSamples.plain(guideOnly.with(ExpectKeys.ASKS, true)), ExpectSamples.RATIO)).isNull();
         assertThat(items.problem(ExpectSamples.plain(EvalExpect.NONE), ExpectSamples.ANSWER_QUALITY)).isNull();
     }
