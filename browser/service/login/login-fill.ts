@@ -588,8 +588,11 @@ async function fillSteps(
         await page.point(el);
         await page.point(other);
         const selected = values.take(field.kind) === "MALE" ? el : other;
-        written.push(selected.identity);
-        await page.click(selected);
+        // 앱처럼 다시 누르면 풀리는 사이트가 있어, 이미 골라져 있으면 누르지 않는다
+        if (!(await readToggles(page, selected.identity)).chosen) {
+          written.push(selected.identity);
+          await page.click(selected);
+        }
         // 두 단추에 다시 손대지 않는다. 사이트가 새 노드로 그려도 문서에 남긴 두 이름으로 가린다.
         r.fields = r.fields.filter((entry) => entry !== field);
         continue;

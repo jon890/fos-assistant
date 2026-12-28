@@ -3283,6 +3283,22 @@ test(
       },
     );
     await t.test(
+      "이미 골라진 성별 단추는 다시 눌러 풀지 않고, 골라지지 않은 단추는 한 번 누른다",
+      async () => {
+        const toggle =
+          "el.setAttribute('aria-pressed',String(el.getAttribute('aria-pressed')!=='true'))";
+        const chosen = { attributes: 'aria-pressed="true"' };
+        const pressed = () =>
+          page.locator("#second").getAttribute("aria-pressed");
+        const kept = await pickGender(["남", "여"], "FEMALE", toggle, chosen);
+        assert.equal(kept.presses, 0);
+        assert.equal(await pressed(), "true");
+        const picked = await pickGender(["남", "여"], "FEMALE", toggle);
+        assert.equal(picked.presses, 1);
+        assert.equal(await pressed(), "true");
+      },
+    );
+    await t.test(
       "작은 그림만 자르고, 유지 선택은 모델이 고른 체크 칸만 켜며 이름표의 낱말로 막지 않는다",
       async () => {
         const result = await load(
