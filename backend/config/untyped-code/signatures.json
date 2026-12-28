@@ -1,5 +1,7 @@
 {
-  "exceptions": {},
+  "exceptions": {
+    "backend/core/src/main/java/com/bifos/assistant/mcp/tool/suggestion/application/dto/TaskSuggestionCheckArguments.java": "비서가 쓴 카드 초안을 처음 읽는 곳이다. 타입으로 먼저 읽으면 틀린 칸을 알려 주지 못하고 거절만 한다"
+  },
   "files": {
     "backend/admin/src/main/java/com/bifos/assistant/admin/quality/presentation/QualityAdminDtos.java": 1,
     "backend/app/src/test/java/com/bifos/assistant/PurgeCoverageMysqlTest.java": 3,
