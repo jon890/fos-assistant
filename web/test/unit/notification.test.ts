@@ -190,6 +190,16 @@ test("개인 구독 알림은 주인에게는 AI 구독 화면, 관리자에게�
   assert.equal(
     notificationHref(
       view({
+        kind: "SHARED_QUOTA_SWITCHED",
+        targetType: "AI_SUBSCRIPTION",
+        targetId: null,
+      }),
+    ),
+    "/settings/ai-subscription",
+  );
+  assert.equal(
+    notificationHref(
+      view({
         kind: "SUBSCRIPTION_UNAVAILABLE",
         targetType: "ADMIN_MODELS",
         targetId: null,

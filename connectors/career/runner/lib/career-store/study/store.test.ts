@@ -291,6 +291,29 @@ describe("공부 추천 저장 모듈", () => {
     ).toEqual({ n: 1 });
   });
 
+  test("계약과 다른 본문의 오류는 필드 경로를 알리고 값은 담지 않는다", async () => {
+    const { store } = setup();
+
+    await expect(
+      store.createIngestion(
+        {
+          sourceKey: "s",
+          mode: "recent",
+          items: [],
+          cursor: null,
+          expectedCursorVersion: "secret-value",
+          idempotencyKey: "ing:bad",
+          extraField: "secret-value",
+        },
+        "ing:bad",
+      ),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message:
+        "요청 본문이 계약과 다릅니다. 필드: expectedCursorVersion, extraField",
+    });
+  });
+
   test("범위를 벗어난 limit 은 BAD_REQUEST 다", async () => {
     const { store } = await seeded();
     for (const limit of [0, 101, "abc"]) {
