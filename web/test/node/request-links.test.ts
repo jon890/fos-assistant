@@ -107,6 +107,25 @@ test("서버가 적은 앞 답이 있으면 화면에서 닫지 않았어도 그
   assert.deepEqual(linked.waiting, []);
 });
 
+test("서버가 적은 앞 답으로 먼저 보인 이어 간 실행도 그 넘기기의 기다림을 끝낸다", () => {
+  // 실시간 연결이 끊긴 사이에 서버가 이어 가면, 저장한 답에서 앞 답의 번호와 함께 처음 본다.
+  const resumes = [closed("a", 10), closed("b", 10)];
+  const clicked = linkRequests(NO_LINKS, [answer(1, 10)], null, resumes, NONE);
+  const turns = [answer(1, 10), answer(2, 11, 1)];
+  const seen = linkRequests(clicked.links, turns, null, resumes, NONE);
+  assert.equal(seen.links.follows.get(11), 10);
+  // 실행 하나는 넘기기 하나만 끝낸다.
+  assert.deepEqual(seen.waiting, [closed("b", 10)]);
+  const again = linkRequests(
+    seen.links,
+    [...turns, answer(3, 12, 1)],
+    null,
+    resumes,
+    NONE,
+  );
+  assert.deepEqual(again.waiting, []);
+});
+
 test("기다리는 사이 사람이 새 질문을 보내면 그 답은 묶지 않고 기다림을 끝내며, 이어 가는 글 뒤의 답은 묶는다", () => {
   const resumes = [closed("a", 10)];
   const clicked = linkRequests(NO_LINKS, [answer(1, 10)], null, resumes, NONE);
