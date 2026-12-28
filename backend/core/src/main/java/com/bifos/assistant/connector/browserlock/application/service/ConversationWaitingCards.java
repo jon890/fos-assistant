@@ -87,10 +87,11 @@ public class ConversationWaitingCards implements WaitingCards {
 
     /** 차례 판정과 같이 지금 화면을 켠 뒤에 만든 승인만 센다. */
     private boolean holdsApproval(ConnectorAction card, HumanCharge human) {
-        return !human.human() && BrowserApprovalCards.usesBrowser(card, catalog)
+        return BrowserApprovalCards.usesBrowser(card, catalog)
             && keys.ofExecution(card.userId(), card.originExecutionId()).filter(key -> {
+                // 사람 차지와 화면을 켠 시각은 그 일이 쓰는 자리의 것만 본다. 다른 자리의 판정은 섞지 않는다.
                 HumanCharge seat = human.seats().isEmpty() ? human : human.seat(turns.seat(key).no());
-                return seat.startedAt() != null && !card.createdAt().isBefore(seat.startedAt()) && holdsOwnSeat(key);
+                return !seat.human() && seat.startedAt() != null && !card.createdAt().isBefore(seat.startedAt()) && holdsOwnSeat(key);
             }).isPresent();
     }
 
