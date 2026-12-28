@@ -58,8 +58,8 @@ import org.springframework.stereotype.Service;
 /**
  * 넘기기마다 하나인 간편인증 카드의 진행 기록이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」, 「PR8 본인 정보 저장」).
  *
- * <p>카드가 받은 값과 저장한 본인 정보를 비서가 준비한 작업 창에 로그인 잠금 아래 넣고 요청한 뒤, 휴대폰 승인을 기다리는 동안 그 창과 잠금을 쥔다. 요청이 나갔으면
- * 본인 정보를 저장한다. 화면이 바뀌거나 사람이 마쳤다고 하면 끝났는지 판정하지 않고 창을 그대로 둔 채 비서에게 돌려준다. 사용자가 그만두거나 5분이 지났을 때만
+ * <p>카드가 받은 값과 저장한 본인 정보를 비서가 준비한 작업 창에 로그인 잠금 아래 넣고 요청한 뒤, 휴대폰 승인을 기다리는 동안 그 창과 잠금을 쥔다. 요청이 나갔거나 정보와
+ * 상관없는 까닭으로 거절됐으면 본인 정보를 저장한다. 화면이 바뀌거나 사람이 마쳤다고 하면 끝났는지 판정하지 않고 창을 그대로 둔 채 비서에게 돌려준다. 사용자가 그만두거나 5분이 지났을 때만
  * 칸을 비우고 창을 닫는다. 기록은 메모리에만 있고 값을 로그와 응답에 넣지 않는다.
  *
  * <p>요청의 응답을 잃으면 갔는지 모르므로 다시 누르지 않고 승인 기다림으로 두어 화면을 다시 읽는다. 끝까지 모르면 {@link SimpleAuthUnconfirmed} 를 낸다.
@@ -118,6 +118,11 @@ public class SimpleAuths {
 
     /** 사이트가 요청을 받지 않은 넘기기와 그 까닭이다. 카드가 닫혀도 남아, 비서가 같은 실행에서 고쳐 다시 청하게 한다. */
     private final Map<UUID, Refusal> refusals = new ConcurrentHashMap<>();
+    /**
+     * 저장한 본인 정보로 보낸 요청을 사이트가 정보 때문에, 또는 까닭을 모르게 받지 않은 사이트와 그 값을 꺼낸 때다. 값이 바뀌거나 카드로 다시 받을 때까지 그 사이트에는 저장값을 쓰지
+     * 않고 카드로 묻는다.
+     */
+    private final Map<Target, Instant> doubted = new ConcurrentHashMap<>();
     /** 사용자와 탭마다 본인 정보를 넣으려고 새로 연 사이트와 때다. */
     private final Map<Target, Fresh> fresh = new ConcurrentHashMap<>();
     /** 사용자와 사이트마다 화면이 바뀌어 비서를 다시 연 횟수다. */
@@ -166,7 +171,7 @@ public class SimpleAuths {
         private String print;
         private String changed;
         private Instant changedAt;
-        /** 요청이 나갔으면 저장할 값이다. 카드에서 받은 값이 있을 때만 둔다. */
+        /** 요청이 나갔거나 정보와 상관없이 거절됐으면 저장할 값이다. 카드에서 받은 값이 있을 때만 둔다. */
         private SimpleAuthValues pending;
         private boolean usedSaved;
         private Long workLogId;
@@ -228,7 +233,7 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, SimpleAuthAsks.said(plan).isEmpty(), identities.target(browserKey.userId(), site).isPresent(),
+            return SimpleAuthAsks.form(site, plan, null, SimpleAuthAsks.said(plan).isEmpty(), usable(browserKey.userId(), site).isPresent(),
                 identities.saving(browserKey.userId()), null);
         }
         if (!entry.lock.tryLock()) {
@@ -317,7 +322,7 @@ public class SimpleAuths {
      * @return 요청했는가. 요청했거나 갔는지 모르면 카드는 승인 기다림으로 뜬다
      */
     public SimpleAuthAuto auto(BrowserKey browserKey, UUID key, String site, SimpleAuthPlan plan, String stuckTab, Long executionId) {
-        if (identities.target(browserKey.userId(), site).isEmpty()) {
+        if (usable(browserKey.userId(), site).isEmpty()) {
             return SimpleAuthAuto.NOT_SENT;
         }
         try {
@@ -469,6 +474,8 @@ public class SimpleAuths {
             if (judged.identityKept()) {
                 // 만료나 동의 빠짐처럼 정보와 상관없는 거절이다. 다시 청할 때 같은 정보를 또 묻지 않게 저장한다
                 save(entry);
+            } else if (entry.usedSaved) {
+                doubted.put(new Target(entry.userId, entry.site), entry.receivedAt);
             }
             refuse(key, entry, judged.reason());
             return;
@@ -663,9 +670,23 @@ public class SimpleAuths {
     }
 
 
+    /** 저장한 본인 정보를 이 사이트에 쓸 수 있으면 최근 시도 수다. 사이트가 받지 않은 뒤 그대로인 값이면 빈 값이다. */
+    private Optional<SavedIdentityTarget> usable(Long userId, String site) {
+        Target target = new Target(userId, site);
+        Instant openedAt = doubted.get(target);
+        if (openedAt != null) {
+            if (!identities.storedSince(userId, openedAt)) {
+                return Optional.empty();
+            }
+            doubted.remove(target, openedAt);
+        }
+        return identities.target(userId, site);
+    }
+
+
     /** 저장한 본인 정보를 꺼낸다. 이 사이트의 1시간 상한 안일 때만 푼다. 막았으면 기록을 남긴다. 시도는 넣기 직전에 따로 잡는다. */
     private Optional<SavedIdentityOpened> openSaved(Entry entry, Long executionId) {
-        Optional<SavedIdentityTarget> target = identities.target(entry.userId, entry.site);
+        Optional<SavedIdentityTarget> target = usable(entry.userId, entry.site);
         if (target.isEmpty()) {
             return Optional.empty();
         }
@@ -749,6 +770,9 @@ public class SimpleAuths {
         } catch (RuntimeException ex) {
             log.warn("identity save failed kind={}", ex.getClass().getSimpleName());
             outcome = SaveOutcome.UNAVAILABLE;
+        }
+        if (outcome != SaveOutcome.UNAVAILABLE) {
+            doubted.remove(new Target(entry.userId, entry.site));
         }
         entry.pending = null;
         entry.savedNotice = outcome.notice().orElse(null);

@@ -1036,6 +1036,42 @@ class SimpleAuthsTest {
     }
 
 
+    /** 저장값으로 바로 보낸 요청을 사이트가 받지 않은 뒤, 같은 사이트에 새로 청한 답이다. */
+    private SimpleAuthAuto autoAfterRefusal(boolean identityKept) {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.open(eq(OWNER), any(), eq(SITE)))
+            .thenAnswer(ignored -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
+        when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any()))
+            .thenReturn(new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "까닭", identityKept));
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+        return auths.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 40L);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 저장한 본인 정보를 받지 않았으면 그 사이트의 다음 요청은 저장값을 다시 보내지 않고 카드로 모든 칸을 묻는다")
+    void asksAgainWhenSavedIdentityIsRefused() {
+        assertThat(autoAfterRefusal(false)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+
+        SimpleAuthCardState card = auths.view(browser(OWNER), UUID.randomUUID(), SITE, plan);
+        assertThat(card.saved()).isFalse();
+        assertThat(card.fields()).isNotEmpty();
+        verify(identities, times(1)).open(any(), any(), any());
+
+        when(identities.storedSince(eq(OWNER), any())).thenReturn(true);
+        assertThat(auths.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 40L)).as("새 값을 저장하면 다시 저장값으로 보낸다").isEqualTo(SimpleAuthAuto.REFUSED);
+    }
+
+
+    @Test
+    @DisplayName("화면 만료처럼 정보와 상관없는 거절이면 다음 요청도 저장한 본인 정보로 보낸다")
+    void keepsUsingSavedIdentityWhenRefusalIsNotAboutIt() {
+        assertThat(autoAfterRefusal(true)).isEqualTo(SimpleAuthAuto.REFUSED);
+
+        verify(identities, times(2)).open(any(), any(), any());
+    }
+
+
     @Test
     @DisplayName("요청 뒤의 화면을 두 번 봐도 요청이 나갔는지 모르면 요청했다고 하지 않고, 화면이 넘어가도 본인 정보를 저장하지 않는다")
     void treatsUnprovenRequestAsUnsure() {

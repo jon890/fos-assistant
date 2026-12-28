@@ -8,13 +8,12 @@ package com.bifos.assistant.browser.simpleauth.application.dto;
  */
 public record SimpleAuthJudged(Outcome outcome, String reason, boolean identityKept) {
 
-    public static final SimpleAuthJudged UNKNOWN = new SimpleAuthJudged(Outcome.UNKNOWN, "");
 
+    public static final SimpleAuthJudged UNKNOWN = new SimpleAuthJudged(Outcome.UNKNOWN, "");
 
     public SimpleAuthJudged(Outcome outcome, String reason) {
         this(outcome, reason, false);
     }
-
 
 
     public enum Outcome {
