@@ -134,8 +134,9 @@ public class McpBrowserLoginNeededTool {
             return notYourTurn.get();
         }
         try {
-            // 범위가 있는 루트([이어 하기] 읽기 turn 포함)는 값 넣기를 받지 않고 범위 검사도 아래의 기존 경로에만 있다
-            if (root == null && !caller.fromUnattendedWork() && !BrowserTurnKeys.approval(caller.browserKey().work()) && !pageTools.purchaseLogin(caller)) {
+            // 범위가 있는 루트([이어 하기] 읽기 turn 포함)는 값 넣기를 받지 않고 범위 검사도 아래의 기존 경로에만 있다.
+            // 쓴 결과를 확인만 하는 부름은 카드를 띄우지 않아야 하므로 사람이 연 대화에서도 기존 경로로 간다
+            if (root == null && !checkOnly && !caller.fromUnattendedWork() && !BrowserTurnKeys.approval(caller.browserKey().work()) && !pageTools.purchaseLogin(caller)) {
                 if (url != null) {
                     return McpToolService.jsonFailure(Map.of("status", "read_login_page", "message", "대화에서는 로그인 주소를 받지 않아 화면을 열지 않았다."),
                         ToolFailureText.alternative("read_login_page", "browser_page_open 으로 작업할 화면을 열고 browser_page_read 로 읽는다. 로그인이 필요하면 "

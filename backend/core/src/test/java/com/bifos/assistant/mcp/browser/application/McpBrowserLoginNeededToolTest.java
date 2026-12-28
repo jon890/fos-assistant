@@ -696,7 +696,24 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"relogged, relogged", "unattended, unconfirmed"})
+    @DisplayName("사람이 연 대화에서도 쓴 결과를 확인만 할 때는 저장한 로그인만 써 보고 로그인 카드를 띄우지 않는다")
+    void checkOnlyNeverShowsCardInConversation(String relogin, String expected) {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.reloginOnly(OWNER, 31L, "T1")).thenReturn(relogin);
+
+        assertThat(text(tool.checkOnly(caller))).contains("\"status\":\"" + expected + "\"").doesNotContain("login_required");
+
+        verify(requests).reloginOnly(OWNER, 31L, "T1");
+        verifyNoCard();
+    }
+
+
     private void verifyNoCard() {
+        verify(requests, never()).requestAssistantLogin(any(), anyLong(), anyString(), any());
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
         verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
         verify(pageTools, never()).open(any(), anyString());
