@@ -226,7 +226,7 @@ function captureLink(capture: MemoryCapture): CaptureLink | null {
 }
 
 /**
- * 고친 기억의 줄이다. 본문은 다시 보이지 않고 바뀐 곳만 누를 때 펼친다. 고치기는 기억 화면에서 한다. 작업 요령의 고친 줄은 이 줄로 그리지 않는다.
+ * 고친 기억의 줄이다. 둘째 줄은 비서가 쓴 바뀐 점 한 줄이고 없으면 그리지 않는다. 모델이 쓴 글이라 평문으로만 그린다(ADR-009). 본문은 다시 보이지 않고 바뀐 곳만 누를 때 펼친다. 고치기는 기억 화면에서 한다. 작업 요령의 고친 줄은 이 줄로 그리지 않는다.
  */
 function UpdatedLine({
   capture,
@@ -252,6 +252,14 @@ function UpdatedLine({
         {link ? <OpenLink link={link} /> : null}
         {capture.undoable === false ? null : <UndoButton actions={actions} />}
       </div>
+      {capture.changeNote ? (
+        <p
+          data-testid="memory-capture-note"
+          className="mt-1 break-words text-foreground"
+        >
+          {capture.changeNote}
+        </p>
+      ) : null}
       <CaptureChangesPanel state={changes} />
       <ReplacedTitles capture={capture} />
       <CaptureError actions={actions} />

@@ -45,6 +45,8 @@ export type MemoryCapture = {
   archive?: boolean;
   /** 지금 되돌릴 수 있다. 지우기 기록은 같은 대화의 다음 메시지 전이고 24시간 안일 때만 참이다. */
   undoable?: boolean;
+  /** 비서가 고치며 쓴 바뀐 점 한 줄이다. 고친 기록만 갖고, 없으면 null 이다. */
+  changeNote?: string | null;
 };
 
 const READ_FAILED = "기억 기록을 읽지 못했어요.";

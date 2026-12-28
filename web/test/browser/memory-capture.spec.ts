@@ -194,7 +194,12 @@ test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 �
 }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await open(page, "기억 기록 검사 고침", [
-    capture(0, { kind: "UPDATED", title: "산책 습관", content: "" }),
+    capture(0, {
+      kind: "UPDATED",
+      title: "산책 습관",
+      content: "",
+      changeNote: "산책 시간을 <b>저녁</b>으로 바꿨어요.",
+    }),
     capture(0, {
       id: 2,
       memoryId: 102,
@@ -221,10 +226,14 @@ test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 �
   const memory = page.getByTestId("memory-capture").nth(0);
   const document = page.getByTestId("memory-capture").nth(1);
 
-  await test.step("줄에는 본문과 고치기가 없고 지식 문서만 기억에서 보기 링크를 둔다", async () => {
+  await test.step("줄에는 바뀐 점 한 줄만 평문으로 있고 본문과 고치기는 없으며 지식 문서만 기억에서 보기 링크를 둔다", async () => {
     await expect(memory).toContainText("기억을 고쳤어요: 산책 습관");
     await expect(document).toContainText("기억을 고쳤어요: 아침 브리핑 편성표");
     await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
+    await expect(memory.getByTestId("memory-capture-note")).toHaveText(
+      "산책 시간을 <b>저녁</b>으로 바꿨어요.",
+    );
+    await expect(document.getByTestId("memory-capture-note")).toHaveCount(0);
     await expect(page.getByTestId("memory-capture-edit")).toHaveCount(0);
     await expect(page.getByTestId("memory-capture-undo")).toHaveCount(2);
     await expect(memory.getByTestId("memory-capture-open")).toHaveCount(0);
