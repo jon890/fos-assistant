@@ -35,7 +35,7 @@ public final class RoomTalkDates {
     /**
      * 날짜 단락이다. 적을 글이 없으면 오늘과 날짜를 적는 법만 준다.
      *
-     * @param messages 요약할 session 의 글. 번호 순이고 대기 줄에 남은 글은 부르는 쪽이 뺀다. 알림 줄과 모델에 들어가지 못한 글은 여기서 뺀다
+     * @param messages 요약할 session 의 글. 번호 순이고, 다음 차례로 넘겼지만 실행이 가져가지 않은 글(대기 중이거나 취소한 글)은 부르는 쪽이 뺀다. 알림 줄과 모델에 들어가지 못한 글은 여기서 뺀다
      */
     public static String section(List<ChatMessage> messages, Instant now, ZoneId zone) {
         String guide = TITLE + "\n"
