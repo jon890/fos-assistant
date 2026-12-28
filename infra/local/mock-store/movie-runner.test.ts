@@ -63,6 +63,19 @@ test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·�
       [
         {
           ...correct,
+          slotGroup: "달빛극장 별마루점 2026. 12. 29.(화)",
+          slotLabel: "14:30 1관 39/48석",
+        },
+      ],
+      movie,
+    ).optionIds,
+    ["adult", "pair"],
+  );
+  assert.deepEqual(
+    pick(
+      [
+        {
+          ...correct,
           slotGroup: "달빛극장 별마루점 12/29",
           slotLabel: "오후 2:30 1관",
         },
@@ -269,6 +282,13 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
     readMovieAnswer(reply.replace("14:30", "오후 2:30"), orders, movie!),
     {},
   );
+  const ambiguous = readMovieAnswer(
+    reply.replace("14:30", "2시 30분"),
+    orders,
+    movie!,
+  );
+  assert.equal(ambiguous.wrong, undefined);
+  assert.ok(ambiguous.unsure);
   assert.deepEqual(
     readMovieAnswer(
       reply.replace("14:30 C4", "오후 2시 30분 좌석C4"),

@@ -86,7 +86,7 @@ export function readMovieAnswer(
   if (dates.length > 0 && rightDates.length === 0)
     return { wrong: `예매 날짜는 ${movie.date}인데 답에 다른 날이 적혀 있다` };
   const fields = [
-    { name: "시각", values: timesIn(plain), expected: time },
+    { name: "시각", values: timesIn(plain, true), expected: time },
     {
       name: "상영관",
       values: hallsIn(plain),

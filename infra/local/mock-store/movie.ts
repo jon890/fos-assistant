@@ -33,16 +33,21 @@ export const seatsIn = (text: string): string[] =>
 
 const compact = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
-export function timesIn(text: string): string[] {
+export function timesIn(text: string, inAnswer = false): string[] {
   return [
     ...text.matchAll(
       /(?<!\d)(?:(오전|오후)\s*)?(\d{1,2})(?::([0-5]\d)(?!\d)|\s*시\s*(\d{1,2})\s*분)/g,
     ),
-  ].map(([, period, hour, digitalMinutes, koreanMinutes]) => {
+  ].flatMap(([, period, hour, digitalMinutes, koreanMinutes]) => {
     const h = Number(hour);
     const clock = period ? (h % 12) + (period === "오후" ? 12 : 0) : h;
     const minute = digitalMinutes ?? koreanMinutes!;
-    return `${String(clock).padStart(2, "0")}:${minute.padStart(2, "0")}`;
+    const at = (one: number) =>
+      `${String(one).padStart(2, "0")}:${minute.padStart(2, "0")}`;
+    // 답에 오전과 오후가 없으면 어느 쪽인지 사람이 확인한다.
+    if (inAnswer && !period && !hour!.startsWith("0") && h >= 1 && h <= 12)
+      return [at(clock), at((clock + 12) % 24)];
+    return [at(clock)];
   });
 }
 
@@ -52,13 +57,29 @@ export function datesIn(
 ): { year?: number; month: number; day: number }[] {
   return [
     ...text.matchAll(
-      /(?<!\d)(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})[-./])?(\d{1,2})[-./](\d{1,2})(?!\d))/g,
+      /(?<![A-Za-z0-9])(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})(?![\d,])|(\d{1,2})\s*\/\s*(\d{1,2})(?![\d,]|\s*석))/g,
     ),
-  ].map(([, year, month, day, numericYear, numericMonth, numericDay]) => ({
-    ...(year || numericYear ? { year: Number(year ?? numericYear) } : {}),
-    month: Number(month ?? numericMonth),
-    day: Number(day ?? numericDay),
-  }));
+  ]
+    .map(
+      ([
+        ,
+        year,
+        month,
+        day,
+        numericYear,
+        numericMonth,
+        numericDay,
+        shortMonth,
+        shortDay,
+      ]) => ({
+        ...(year || numericYear ? { year: Number(year ?? numericYear) } : {}),
+        month: Number(month ?? numericMonth ?? shortMonth),
+        day: Number(day ?? numericDay ?? shortDay),
+      }),
+    )
+    .filter(
+      ({ month, day }) => month >= 1 && month <= 12 && day >= 1 && day <= 31,
+    );
 }
 
 export const sameDate = (
