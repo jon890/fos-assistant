@@ -39,5 +39,6 @@ worktrees/
 # 커넥터의 생성 entry만 제외한다. 다른 dist 파일은 추적할 수 있다.
 /connectors/career/dist/career-mcp.js
 /connectors/career/dist/career-local.js
+/connectors/github/dist/github-mcp.js
 /connectors/gmail/dist/gmail-mcp.js
 /connectors/tossinvest/dist/tossinvest-mcp.js

@@ -38,7 +38,7 @@ public record ConnectorTool(
     String name, String risk, String approval, String title, Boolean grant, List<String> identifiers, String description,
     Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant, boolean attendedOnly,
     boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments,
-    ConnectorScheduledWrite scheduledWrite, String formulaFree, ConnectorCallConstraints callConstraints) {
+    ConnectorScheduledWrite scheduledWrite, String formulaFree) {
 
     public ConnectorTool {
         description = ConnectorToolDescription.read(description);
@@ -46,16 +46,6 @@ public record ConnectorTool(
         identifiers = identifiers == null ? List.of() : List.copyOf(identifiers);
         argLabels = ConnectorArgumentLabels.read(argLabels);
         secretArguments = secretArguments == null ? null : List.copyOf(secretArguments);
-    }
-
-
-    /** 호출 인자 제한을 선언하기 전의 도구다. */
-    public ConnectorTool(String name, String risk, String approval, String title, Boolean grant, List<String> identifiers,
-        String description, Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant,
-        boolean attendedOnly, boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments,
-        ConnectorScheduledWrite scheduledWrite, String formulaFree) {
-        this(name, risk, approval, title, grant, identifiers, description, argLabels, summary, outbound, conversationGrant,
-            attendedOnly, paymentContext, replacesPending, controlPlaneOnly, secretArguments, scheduledWrite, formulaFree, null);
     }
 
 

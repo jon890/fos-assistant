@@ -32,13 +32,14 @@ const FAKE_QUOTE_SKILLS = [
 
 /** 가짜 GitHub 이 GitHub 플러그인의 선언에서 가져다 쓰는 도구다. `feedback` 스킬이 쓰는 이슈 도구만 둔다. */
 const FAKE_GITHUB_TOOLS = [
-  "get_me",
-  "list_issues",
-  "search_issues",
-  "issue_read",
-  "list_label",
-  "issue_write",
-  "add_issue_comment",
+  "check_github_connection",
+  "list_github_repositories",
+  "search_github_issues",
+  "get_github_issue",
+  "list_github_labels",
+  "create_github_issue",
+  "update_github_issue",
+  "add_github_issue_comment",
 ];
 
 /**
@@ -68,6 +69,7 @@ export function fakePluginDeclarations(): Record<
   };
   const github = declaration("connectors/github/assistant.json") as {
     tools: Record<string, unknown>;
+    errors: Record<string, unknown>;
   };
   return {
     "valuation-ontology": {
@@ -179,11 +181,12 @@ export function fakePluginDeclarations(): Record<
           required: true,
         },
       ],
-      verify: { tool: "get_me" },
+      verify: { tool: "check_github_connection" },
       default_tool_policy: "deny",
       tools: Object.fromEntries(
         FAKE_GITHUB_TOOLS.map((name) => [name, github.tools[name]]),
       ),
+      errors: github.errors,
     },
   };
 }

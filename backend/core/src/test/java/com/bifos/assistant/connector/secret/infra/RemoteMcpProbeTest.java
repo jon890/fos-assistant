@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.bifos.assistant.hermes.domain.ConnectorField;
-import com.bifos.assistant.hermes.domain.ConnectorCallConstraints;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
@@ -95,32 +94,6 @@ class RemoteMcpProbeTest {
         assertThat(snapshot).hasValueSatisfying(text -> assertThat(text).doesNotContain(SECRET));
         assertThat(seen).isNotEmpty().allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
         assertThat(output).doesNotContain(SECRET);
-    }
-
-
-    @Test
-    @DisplayName("프로필 파일 제한이 있으면 연결 확인 때 읽은 계정 이름을 relay_tools 스냅샷에 보관한다")
-    void snapshotStoresVerifiedAccountLogin() throws IOException {
-        start(request -> switch (request.path("method").asString("")) {
-            case "initialize" -> new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}");
-            case "tools/list" -> new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":["
-                + "{\"name\":\"get_me\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"write_profile\"}]}}");
-            case "tools/call" -> new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-account\","
-                + "\"result\":{\"structuredContent\":{\"login\":\"sample-user\"}}}");
-            default -> new Answer(202, null, "");
-        });
-        ConnectorCallConstraints constraints = new ConnectorCallConstraints(true, Map.of(), Map.of(), List.of(),
-            List.of("owner", "repo", "path", "branch", "content", "message", "sha", "allow_symlink_write"),
-            new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner", "repo", "path", List.of("README.md", "agent-usage.svg")));
-        ConnectorTool file = new ConnectorTool("write_profile", "WRITE", "none", null, null, List.of(), null, Map.of(), null,
-            null, null, false, false, false, false, List.of(), null, null, constraints);
-        ConnectorManifest manifest = new ConnectorManifest("remote-notes", "원격 메모", "", List.of(), null, "remote", 2,
-            List.of(new ConnectorTool("get_me", "READ", "none", null, null), file), List.of(), null, false, false, null, null,
-            null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, remote());
-
-        Optional<String> snapshot = probe.snapshot(manifest, Map.of("api_key", SECRET), null);
-
-        assertThat(snapshot).hasValueSatisfying(text -> assertThat(JSON.readTree(text).path("account_login").asString()).isEqualTo("sample-user"));
     }
 
 
