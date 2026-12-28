@@ -20,6 +20,9 @@ import test_connector_manifest as base
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CONNECTORS = REPO / "connectors"
+_RESERVED = json.loads((CONNECTORS / "core/reserved-dirs.json").read_text(encoding="utf-8"))
+# connectors/ 바로 아래에서 플러그인이 아닌 폴더다. 묶음 빌더와 같은 목록을 읽는다.
+NON_PLUGIN_DIRS = (*_RESERVED["shared_code"], *_RESERVED["repository_only"])
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 ALLOWED_IMPORTS = {"mcp", "mcp_types", "anyio"}
 SERVER_TIMEOUT_SECONDS = 30
@@ -51,10 +54,11 @@ KNOWN_GAPS = {
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """바로 아래 플러그인 디렉터리다.
 
-    `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서, `core/` 는 플러그인이 함께 쓰는 코드라 뺀다.
+    바뀐 점 조각 `changes/`, 여러 플러그인에 걸친 결정 문서 `docs/`, 함께 쓰는 코드 `core/` 는 뺀다.
+    그 목록은 묶음 빌더와 같은 `core/reserved-dirs.json` 이 갖는다.
     """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core"))
+                  if p.is_dir() and not p.name.startswith(".") and p.name not in NON_PLUGIN_DIRS)
 
 
 def read_json(path: pathlib.Path):

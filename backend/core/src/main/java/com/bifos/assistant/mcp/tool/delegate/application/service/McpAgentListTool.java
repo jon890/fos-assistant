@@ -39,12 +39,6 @@ public class McpAgentListTool implements McpTool<AgentListArguments> {
 
 
     @Override
-    public String lead() {
-        return "List agents the user can delegate work to, with their connectors and skills.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

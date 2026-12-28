@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -23,8 +24,13 @@ export const DOCS_DIR = "docs";
 // 설치본에는 플러그인의 package.json 이 선언한 대로 이 소스로 만든 dist/ 파일만 넣는다.
 const RUNNER_DIR = "runner";
 const REPOSITORY_ONLY_DIRS = [DOCS_DIR, RUNNER_DIR];
-// connectors/ 바로 아래의 이 디렉터리는 플러그인이 함께 쓰는 코드다. 플러그인으로 읽지 않는다.
-const CORE_DIR = "core";
+// connectors/ 바로 아래에서 플러그인으로 읽지 않는 폴더다. 함께 쓰는 코드(shared_code)와
+// 설치본에 없는 저장소 전용 폴더(repository_only: 바뀐 점 조각, 결정 문서)를 reserved-dirs.json 이 갖는다.
+const RESERVED: { shared_code: string[]; repository_only: string[] } =
+  JSON.parse(
+    readFileSync(new URL("../reserved-dirs.json", import.meta.url), "utf8"),
+  );
+const NON_PLUGIN_DIRS = [...RESERVED.shared_code, ...RESERVED.repository_only];
 type Mode = "0644" | "0755";
 type Connector = {
   entry: string;
@@ -182,8 +188,8 @@ async function connectors(root: string) {
   await directory(root);
   const result: Record<string, Source> = {};
   for (const name of (await readdir(root)).sort()) {
-    // 바로 아래 docs/ 는 여러 플러그인에 걸친 결정 문서, core/ 는 함께 쓰는 코드라 플러그인이 아니다.
-    if (name === ".git" || name === DOCS_DIR || name === CORE_DIR) continue;
+    // 바로 아래 changes/ 는 바뀐 점 조각, docs/ 는 여러 플러그인에 걸친 결정 문서, core/ 는 함께 쓰는 코드라 플러그인이 아니다.
+    if (name === ".git" || NON_PLUGIN_DIRS.includes(name)) continue;
     const stat = await lstat(join(root, name));
     if (stat.isSymbolicLink()) {
       // root 의 지침 파일 링크(CLAUDE.md → AGENTS.md)는 플러그인이 아니다. 디렉터리를 가리키는 링크만 막는다.

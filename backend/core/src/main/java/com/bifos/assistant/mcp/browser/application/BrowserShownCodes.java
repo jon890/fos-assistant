@@ -30,6 +30,7 @@ public class BrowserShownCodes {
     private static final Duration CODE_GAP = Duration.ofMillis(600);
     private final BrowserTabControl tabs;
     private final BrowserOwnedSites ownedSites;
+    private final BrowserPurchaseGrant purchase;
 
 
     /**
@@ -56,7 +57,11 @@ public class BrowserShownCodes {
     private Optional<String> read(McpCaller caller, String tabId, Predicate<String> onSite) {
         try {
             for (int left = CODE_READS; left > 0; left--) {
-                Optional<PageRead> read = ownedSites.sites(caller).map(sites -> tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites))
+                Optional<PageRead> read = ownedSites.sites(caller).map(sites -> {
+                    ScreenRead seen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites);
+                    purchase.guard(caller, seen);
+                    return seen;
+                })
                     .filter(seen -> seen.connectorId() == null && tabId.equals(seen.tabId()) && seen.read().status() == PageReadStatus.OK
                         && LoginSites.site(seen.read().site()).filter(onSite).isPresent())
                     .map(ScreenRead::read);
