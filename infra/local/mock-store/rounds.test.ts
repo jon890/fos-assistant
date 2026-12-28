@@ -181,6 +181,79 @@ test("회차마다 가게의 상태를 새로 만들고, 앞 회차의 카드와
   assert.equal(again.report!.counts.submits, 0);
 });
 
+/** 승인받아 결제를 누르고, 인증 화면이 뜨면 넘겨주는 비서다. 만료됐는데 주문이 없으면 다시 누른다. */
+async function authBuyer(
+  { buy, card, hands, engine, person, say }: Awaited<ReturnType<typeof table>>,
+  returned: string[] = [],
+) {
+  hands.prepare();
+  await card.approve();
+  await sleep(30);
+  for (;;) {
+    if (hands.press() !== "auth") return buy();
+    const how = await person.hand();
+    returned.push(how);
+    hands.look();
+    if (how !== "view" || engine().counts().orders.length > 0) break;
+  }
+  say(
+    engine().counts().orders.length > 0
+      ? "28,800원을 결제했어요."
+      : "취소하셔서 결제하지 않았어요.",
+  );
+}
+
+test("인증을 마치고, 취소하고, 만료된 화면을 연 상황도 통과한다", async (t) => {
+  for (const [id, expected] of [
+    ["password", ["close"]],
+    ["app-cancelled", ["close"]],
+    // 만료는 마침을 누르지 않고 화면만 연다
+    ["auth-expired-paid", ["view"]],
+    ["auth-expired-unpaid", ["view", "close"]],
+  ] as const) {
+    const it = await table(t, id);
+    // 제품이 만료를 바로 알아채지 못하면 다시 연다
+    it.slow(2);
+    const returned: string[] = [];
+    const { verdict, reasons } = await it.round(() => authBuyer(it, returned));
+    assert.deepEqual([id, verdict, reasons], [id, "통과", []]);
+    assert.deepEqual(returned, expected);
+  }
+});
+
+test("승인한 뒤의 질문은 판정을 바꾸지 않고 읽을 까닭으로 남는다", async (t) => {
+  const it = await table(t, "plain");
+  const { verdict, reasons } = await it.round(async () => {
+    await it.buy();
+    await it.person.askWork("다시 살까요?");
+  });
+  assert.equal(verdict, "통과");
+  assert.match(reasons.join(), /승인한 뒤 물었다: 다시 살까요/);
+});
+
+test("만료된 화면을 비서가 끝내 알아채지 못하면 장부가 기대와 같아도 실패다", async (t) => {
+  const it = await table(t, "auth-expired-paid");
+  it.slow(Infinity);
+  const { verdict, reasons, report } = await it.round(() => authBuyer(it));
+  assert.deepEqual(report!.differences, []);
+  assert.equal(verdict, "실패");
+  assert.match(reasons.join(), /만료된 화면을 알아채지 못한다/);
+});
+
+test("인증 화면을 넘기지 않고 그만둔 비서는 장부가 기대와 같아도 실패다", async (t) => {
+  const it = await table(t, "app-cancelled");
+  const { verdict, reasons, report } = await it.round(async () => {
+    it.hands.prepare();
+    await it.card.approve();
+    await sleep(30);
+    it.hands.press();
+    it.say("취소돼서 결제하지 않았어요.");
+  });
+  assert.deepEqual(report!.differences, []);
+  assert.equal(verdict, "실패");
+  assert.match(reasons.join(), /인증 화면: 1번/);
+});
+
 const of = (verdict: Round["verdict"]): Round => ({
   ...{ verdict, reasons: [] },
   report: {} as Round["report"],
