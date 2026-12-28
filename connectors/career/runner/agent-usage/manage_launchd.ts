@@ -6,7 +6,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { staleCollectionWarning } from "./collection_status.ts";
+import { resolveUsageFilePath } from "./usage_file.ts";
 
 export const LAUNCHD_LABEL = "com.fos-assistant.career.agent-usage";
 
@@ -20,6 +22,8 @@ export type LaunchdDeps = {
   uid: number;
   repoRoot: string;
   bunPath: string;
+  usageFile?: string;
+  now?: Date;
   run: (command: string, args: string[]) => { status: number; stdout: string };
   write: (line: string) => void;
 };
@@ -58,7 +62,7 @@ status 는 Claude Code 의 세션 기록 보관 기간을 보여 준다.
 명령:
   install [--dry-run]    plist 를 쓰고 launchd 에 등록한다. 옛 label 의 작업은 내린다
   uninstall [--dry-run]  launchd 에서 내리고 plist 를 지운다. 옛 label 의 작업도 함께 지운다
-  status                 등록 여부, plist 존재, 기록 보존 기간, 로그 끝 다섯 줄을 낸다
+  status                 등록 여부, plist 존재, 기록 보존 기간, 수집 지연, 로그 끝 다섯 줄을 낸다
   help, --help, -h
 `;
 
@@ -67,6 +71,17 @@ function escapeXml(value: string): string {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+}
+
+/** 매번 바뀌는 도구 설치 디렉터리 대신 mise 와 Homebrew 가 갱신하는 링크를 쓴다. */
+export function stableBunPath(executable: string): string {
+  const toolDir = dirname(dirname(dirname(executable)));
+  const owner = dirname(toolDir);
+  if (basename(toolDir) === "bun" && basename(owner) === "installs")
+    return join(toolDir, "latest", "bin", "bun");
+  if (basename(owner) === "Cellar")
+    return join(dirname(owner), "opt", basename(toolDir), "bin", "bun");
+  return executable;
 }
 
 export function renderPlist(
@@ -129,7 +144,7 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
         "utf8",
       );
       const plist = renderPlist(template, {
-        bunPath: deps.bunPath,
+        bunPath: stableBunPath(deps.bunPath),
         repoRoot,
         logDir,
       });
@@ -179,6 +194,11 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       } else {
         write(`CLEANUP_PERIOD ${cleanupDays}일`);
       }
+      const warning = staleCollectionWarning(
+        deps.usageFile ?? resolveUsageFilePath({}, home),
+        deps.now ?? new Date(),
+      );
+      if (warning) write(warning);
       if (existsSync(logPath)) {
         const lines = readFileSync(logPath, "utf8")
           .split("\n")
@@ -199,6 +219,10 @@ if (import.meta.main) {
     uid: process.getuid?.() ?? 0,
     repoRoot: resolve(import.meta.dir, "../../../.."),
     bunPath: process.execPath,
+    usageFile:
+      process.argv[2] === "status"
+        ? resolveUsageFilePath(process.env, homedir())
+        : undefined,
     run: (command, args) => {
       const result = Bun.spawnSync([command, ...args]);
       return { status: result.exitCode ?? 1, stdout: result.stdout.toString() };

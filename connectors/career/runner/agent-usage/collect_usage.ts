@@ -8,6 +8,10 @@ import {
 } from "./daily_file.ts";
 import os from "node:os";
 import {
+  recordCollection,
+  staleCollectionWarning,
+} from "./collection_status.ts";
+import {
   measureUsage,
   runAgentUsageScript,
   type MonthlyMeasurement,
@@ -375,6 +379,7 @@ async function collectDaily(
     if (result.created || result.replaced)
       process.stdout.write(`${month.month} ${code}\n`);
   }
+  recordCollection(filePath, new Date());
 }
 
 export async function main(args: readonly string[]): Promise<number> {
@@ -395,11 +400,10 @@ export async function main(args: readonly string[]): Promise<number> {
           "--estimate 에 끝난 달을 YYYY-MM 으로 준다.",
         );
       }
-      await collectDaily(
-        resolveUsageFilePath(process.env, os.homedir()),
-        now,
-        args[1],
-      );
+      const filePath = resolveUsageFilePath(process.env, os.homedir());
+      const warning = staleCollectionWarning(filePath, now);
+      if (warning) process.stderr.write(`${warning}\n`);
+      await collectDaily(filePath, now, args[1]);
       return 0;
     } catch (error) {
       process.stderr.write(`${messageOf(error)}\n`);
@@ -415,6 +419,8 @@ export async function main(args: readonly string[]): Promise<number> {
   }
   try {
     const filePath = resolveUsageFilePath(process.env, os.homedir());
+    const warning = staleCollectionWarning(filePath, now);
+    if (warning) process.stderr.write(`${warning}\n`);
     const store = createUsageFileStore(filePath);
     const mergeArguments = mergeScriptArguments(parsed.merge);
     const { exitCode } = await collectUsage({
