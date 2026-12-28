@@ -773,7 +773,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet);
+            boolean paymentStop = handoff && (paymentHandoff || read.paymentScreen()) || MoneyPressGate.handsMoney(steps, handoff, money);
+            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, paymentStop, sheet);
             // 비서가 넘기려 했든 서버가 사람 몫의 단추에서 멈추든 같다. 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
             if (request.stopLabel() != null && !read.paymentScreen()) {
                 var kept = moneyGate.checkHandoff(caller, checked.screen());
@@ -1219,8 +1220,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             PageDialogs dialogs = offered(caller, page.get().dialogs());
             if (dialogs.open() != null) {
                 // 주소는 열렸어도 사람이 답하기 전에는 읽지 못한다. 읽기 실패와 같은 다음 행동을 준다
-                body.put("message", resources.text(purchase.purchaseRelated(caller, opened.get().id(), arrived)
-                    ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT));
+                body.put("message", McpBrowserActPlan.dialogNext(resources, dialogs, purchase.purchaseRelated(caller, opened.get().id(), arrived)));
             }
             return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, dialogs)));
         } catch (BrowserNavigationException ex) {

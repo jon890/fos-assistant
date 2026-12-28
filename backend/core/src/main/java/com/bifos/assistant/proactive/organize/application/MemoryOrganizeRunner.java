@@ -111,7 +111,8 @@ public class MemoryOrganizeRunner {
         boolean running = recent.stream().anyMatch(this::stillRunning)
             || !checks.findByTriggerAndStatusOrderByIdAsc(CheckTrigger.MEMORY_ORGANIZE, CheckStatus.RUNNING).isEmpty();
         // 그 실행을 열 때 남긴 영역 집합으로 지운다. 실행 뒤 붙인 영역의 제안은 그 실행이 보지 않았다
-        recent.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && !stillRunning(check))
+        // 하루 한도로 건너뛴 줄은 모델이 제안을 보지 않았으므로 뺀다
+        recent.stream().filter(check -> check.status() == CheckStatus.SUCCEEDED && check.skippedReason() == null && !stillRunning(check))
             .forEach(check -> organizing.deleteProposals(check.userId(), check.organizeCollections(), check.startedAt()));
         if (running) {
             return;
@@ -150,7 +151,7 @@ public class MemoryOrganizeRunner {
             return false;
         }
         // 개인 줄이 있는 영역 하나라도 정리가 필요하면 연다. 실행은 줄이 없는 영역도 받아 그리로 옮길 수 있다
-        Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndStatusOrderByIdDesc(
+        Optional<ProactiveCheck> last = checks.findFirstByUserIdAndTriggerAndStatusAndSkippedReasonIsNullOrderByIdDesc(
             userId, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.SUCCEEDED);
         return organizing.collectionsOf(userId).stream().anyMatch(collection -> needsOrganizing(userId, collection, last));
     }

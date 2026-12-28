@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.task.application.service;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -40,12 +41,6 @@ public class McpTaskUpdateTool implements McpTool<TaskUpdateArguments> {
 
 
     @Override
-    public String lead() {
-        return "Update the title, instruction, schedule, or notify setting of a scheduled task.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.OPENS_NEW_RUN);
     }
@@ -59,8 +54,8 @@ public class McpTaskUpdateTool implements McpTool<TaskUpdateArguments> {
 
     @Override
     public ToolVariant variant() {
-        return ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
-            .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+        return ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+            .fills(ToolVariant.fill("start-text-max", TaskToolInput.START_TEXT_MAX)).build();
     }
 
 

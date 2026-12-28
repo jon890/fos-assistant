@@ -93,7 +93,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/admin/quality/questions` | 품질의 "문항" 탭. 묶음을 고르면 문항과 마지막 결과를 보인다. 문항을 누르면 문항 하나의 화면으로 간다 |
 | `/admin/quality/questions/{bundle}/{question}` | 문항 하나. 마지막 결과(또는 `?run=` 으로 고른 평가의 결과)의 차례와 비용, 문항의 글과 기대, 최근 90일 결과 |
 | `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/deploy-checks/executions/{id}`)로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
-| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
+| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구, 서버가 막은 화면 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
 | `/admin/agents` | 모든 사람의 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「관리」 절이 더해진다 |

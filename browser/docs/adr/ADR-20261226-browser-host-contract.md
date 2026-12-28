@@ -49,5 +49,5 @@
 
 - **status**: `accepted`
 - 날짜: 2026-12-26, 2026-12-27. 바꿔 끼울 수 있게 하는 것, 브라우저에서 판단을 걷어 내는 것, 클라우드 구현을 미루는 것은 사용자가 정했고, 나누는 방법은 작성자가 정했다.
-- 아직 구현하지 않았다. 순서는 [설계](../../../docs/features/browser/browser-runtime/design.md#pr-나눔) 가 갖는다.
+- 띄우는 곳의 계약 `BrowserHost` 는 구현했다. 화면 도구의 계약 `BrowserDriver` 와 규칙 옮기기는 아직이다. 순서는 [설계](../../../docs/features/browser/browser-runtime/design.md#pr-나눔) 가 갖는다.
 - 관련 문서: [스펙](../../../docs/features/browser/browser-runtime/spec.md), 같은 까닭으로 고르는 층을 두지 않은 [ADR-20261121 / acp-runtime](../../../docs/adr/ADR-20261121-acp-runtime.md)

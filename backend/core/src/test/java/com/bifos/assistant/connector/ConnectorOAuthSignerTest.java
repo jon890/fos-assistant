@@ -3,7 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
+import com.bifos.assistant.connector.oauth.application.support.ConnectorOAuthSigner;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark.Kind;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthState;

@@ -226,9 +226,10 @@ public class SyntheticOrders implements SyntheticBrowser {
 
 
     private BrowserRef browserOf(Long userId, Long conversationId) {
-        revival.ensureUsable(userId, BrowserUse.AUTOMATION);
-        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        return tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow().browser().browserRef();
+        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 켜고 찾는다
+        BrowserKey browserKey = new BrowserKey(userId, "evaluation:" + conversationId);
+        revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
+        return tabs.running(browserKey).orElseThrow().browser().browserRef();
     }
 
 

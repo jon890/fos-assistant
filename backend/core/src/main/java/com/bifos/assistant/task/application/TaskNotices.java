@@ -43,7 +43,8 @@ public class TaskNotices {
         TaskRunReason.INTERRUPTED, NoticeBody.sentence("서버가 다시 시작돼 실행이 끊겼어요", "서버가 다시 시작돼 실행이 끊겼어"));
 
     /** 지켜보기에서 알리지 않는 건너뜀이다. 다음 시각에 다시 보므로 이어진 실패를 셀 때도 없는 회차로 본다. */
-    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED);
+    private static final Set<TaskRunReason> UNTOLD_SKIPS = Set.of(TaskRunReason.BUSY, TaskRunReason.MISSED, TaskRunReason.PAUSED,
+        TaskRunReason.SHARED_QUOTA_EXHAUSTED);
 
     private final NotificationService notifications;
     private final ConversationPublicIdLookup conversations;

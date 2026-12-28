@@ -49,7 +49,10 @@ import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.connector.briefing.application.BriefingConnections;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.testsupport.PersonalAccountChoice;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.util.Map;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
@@ -90,6 +93,12 @@ class BriefingRunTest extends EventWatchTestSupport {
     private static final String SECOND = "agenda-notes";
     private static final String RECONNECT_REQUIRED = "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}";
     private static final String BRIEFING = "좋은 아침이에요. 오늘 10시 회의 전에 답장할 메일이 하나 있어요.";
+
+    @Autowired
+    DailyQuotaService quotas;
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     NotificationRepository notifications;
@@ -145,6 +154,30 @@ class BriefingRunTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 브리핑은 살펴보기 줄 없이 새 까닭으로 건너뛰고, 자기 구독이 있으면 그 구독으로 돈다")
+    void skipsOrSwitchesWhenSharedQuotaIsExhausted() throws InterruptedException {
+        quotas.changeLimit(user.id(), 0L);
+
+        TaskRun skipped = fire(SEVEN);
+
+        assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(skipped.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(skipped.proactiveCheckId()).isNull();
+        assertThat(stub().received()).isEmpty();
+
+        PersonalAccountChoice account = new PersonalAccountChoice(context, user, primary);
+        try {
+            answerWith(BRIEFING);
+            assertThat(fire(SEVEN.plusSeconds(86_400)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+            assertThat(stub().received()).extracting(HermesRunCommand::provider).containsOnly(PersonalAccountChoice.PERSONAL_PROVIDER);
+        } finally {
+            awaitIdle();
+            account.clear();
+        }
     }
 
 
@@ -553,9 +586,6 @@ class BriefingRunTest extends EventWatchTestSupport {
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(stub().received().getLast().input()).doesNotContain("other-notes", "브리핑에서 보지 않는 서비스");
-        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
-            + " (SELECT id FROM connector_connection WHERE user_id = ?)", other.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", other.id());
     }
 
 

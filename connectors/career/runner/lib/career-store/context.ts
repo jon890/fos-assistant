@@ -38,18 +38,47 @@ export function normalizeContextBody(body: string): string {
     .replace(/^\n+|\n+$/g, "");
 }
 
+function sha256Hex(value: string): string {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
 /**
  * 맥락 문서 본문에서 기준 버전을 낸다. 본문이 같으면 같은 값이라 분석과 판정을 다시 하지 않는다.
- * ADR-146 을 따른다.
+ * 이번만의 기준(`position-run-basis`)이 이 값을 쓴다. 확정된 선호는 지문 버전을 쓴다.
  */
 export function contextVersion(
   key: ContextDocumentKey | PositionBasisKey,
   body: string,
 ): string {
-  const digest = createHash("sha256")
-    .update(normalizeContextBody(body), "utf8")
-    .digest("hex");
-  return `${key}:sha256:${digest}`;
+  return `${key}:sha256:${sha256Hex(normalizeContextBody(body))}`;
+}
+
+/**
+ * `memory_read` 가 본문으로 만드는 지문과 같은 식이다.
+ * 실행기는 선호 파일을 이 함수로 다시 해시하지 않는다. 받은 지문의 검사 합만 본다.
+ */
+export function memoryBodyFingerprint(body: string): string {
+  const prefix = sha256Hex(body).slice(0, 32);
+  const check = sha256Hex(prefix).slice(0, 8);
+  return `${prefix}-${check}`;
+}
+
+/** 지문 형식과 뒤 8자가 맞으면 참이다. 틀리면 잘못 옮긴 지문이다. */
+export function isPreferenceFingerprint(value: string): boolean {
+  const match = /^([0-9a-f]{32})-([0-9a-f]{8})$/.exec(value);
+  if (!match) return false;
+  return sha256Hex(match[1]!).slice(0, 8) === match[2];
+}
+
+/**
+ * 확정된 선호 문서의 기준 버전이다.
+ * 지문을 정렬해 이은 글의 해시라, 인자 순서가 달라도 같고 파일 글이 달라도 지문이 같으면 같다.
+ */
+export function preferenceFingerprintVersion(
+  fingerprints: readonly string[],
+): string {
+  const joined = [...fingerprints].sort().join("\n");
+  return `position-preferences:sha256:${sha256Hex(joined)}`;
 }
 
 export type ContextDocument = {

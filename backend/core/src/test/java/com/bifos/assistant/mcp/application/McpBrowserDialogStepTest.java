@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -196,6 +197,19 @@ class McpBrowserDialogStepTest {
 
 
     @Test
+    @DisplayName("번호가 있는 창에는 답하는 방법만, 구매 단추를 누른 뒤의 창처럼 사람만 답할 창에는 이 탭의 화면을 넘기라는 안내만 준다")
+    void tellsOnlyWhatFitsDialog() {
+        assertNumber(tools.read(caller), true);
+        assertThat(body(tools.read(caller)).path("next").asString()).contains("dialog 단계 하나로 답할 수 있다").doesNotContain("사람만 답할 창", "번호가 없으면");
+
+        purchase.pressesPurchase(caller, page("T1", false));
+        assertNumber(tools.read(caller), false);
+        assertThat(body(tools.read(caller)).path("next").asString()).contains("질문 카드에는 화면이 없어", "browser_handoff")
+            .doesNotContain("dialog 단계", "진행할까요", "두 선택");
+    }
+
+
+    @Test
     @DisplayName("번호를 받은 비서가 고른 확인과 취소, 글을 그대로 전하고, 결과에 고른 답을 담아 화면을 다시 읽게 한다")
     void sendsChosenAnswer() {
         assertThat(body(tools.read(caller)).at("/open_dialog/dialog").longValue()).isEqualTo(3);
@@ -291,7 +305,7 @@ class McpBrowserDialogStepTest {
 
         JsonNode read = body(tools.read(caller));
         assertThat(read.path("open_dialog").has("dialog")).isFalse();
-        assertThat(read.path("next").asString()).contains("번호가 없으면", "browser_handoff");
+        assertThat(read.path("next").asString()).contains("사람만 답할 창이다", "browser_handoff").doesNotContain("dialog 단계");
     }
 
 
@@ -413,6 +427,14 @@ class McpBrowserDialogStepTest {
     }
 
 
+    /** 읽기의 {@code next} 와 열기의 {@code message} 가 같은 안내를 쓴다. */
+    private void assertNext(Map<String, Object> result, BrowserToolText expected) {
+        JsonNode body = body(result);
+        boolean opened = "ok".equals(body.path("status").asString());
+        assertThat(body.path(opened ? "message" : "next").asString()).isEqualTo((opened ? "" : "다음 방법: ") + RESOURCES.text(expected));
+    }
+
+
     private void assertHumanOnly(String why) {
         assertThat(body(tools.read(caller)).path("open_dialog").has("dialog")).as(why).isFalse();
         refused("dialog_human_only");
@@ -422,6 +444,7 @@ class McpBrowserDialogStepTest {
     private void assertNumber(Map<String, Object> result, boolean given) {
         assertThat(body(result).path("open_dialog").path("text").asString()).isEqualTo("저장할까요?");
         assertThat(body(result).path("open_dialog").has("dialog")).as(result.toString()).isEqualTo(given);
+        assertNext(result, given ? BrowserToolText.DIALOG_OPEN_NEXT : BrowserToolText.DIALOG_OPEN_HUMAN_NEXT);
     }
 
 

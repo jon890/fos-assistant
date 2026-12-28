@@ -17,7 +17,7 @@
 - **도구 호출**: 판정이 허용하면 한 번만 쓰는 짧은 표식을 준다. 실행기가 그 표식을 값으로 바꾸고, 그때 요청자를 다시 확인한다.
 - **플러그인 프로세스**: 값 없이 떠서 도구 목록을 낸다. 값을 받으면 실행기가 그 값으로 다시 띄운다. 플러그인 코드는 이 과정을 모른다.
 - **실행 밖의 호출**: 연결 확인이나 승인한 호출처럼 Control Plane 이 직접 부를 때는 요청 본문에 값을 넣는다.
-- **원격 플러그인**: Control Plane 이 중계하며 도구 호출에만 값을 넣는다.
+- **원격 플러그인**: Control Plane 이 중계하며 도구 호출에만 값을 넣는다. 입력 칸 없이 단추로만 연결하는 플러그인도 같고, 그때 넣는 값은 access token 이다.
 - **기록**: 값을 내주기 전에 작업 기록 한 줄을 남긴다. 남기지 못하면 내주지 않는다.
 
 ## 고르지 않은 방법
@@ -38,7 +38,7 @@
 
 ## 기록
 
-- **날짜**: 2026-12-02. 내주기 전 작업 기록은 2026-12-03 에 더했다
+- **날짜**: 2026-12-02. 내주기 전 작업 기록은 2026-12-03 에, 단추로만 연결하는 원격 플러그인의 중계는 2026-12-26 에 더했다
 - **status**: `accepted`
 - **정한 사람**: 원문에 없음. 근거 결정은 스펙이 갖는다
 - **관련 코드**: [`ConnectorCredentials`](../../../backend/core/src/main/java/com/bifos/assistant/connector/secret/application/ConnectorCredentials.java), [`connector_launcher_relay.py`](../../../hermes/plugins/dashboard-profile-api/connector_launcher_relay.py)

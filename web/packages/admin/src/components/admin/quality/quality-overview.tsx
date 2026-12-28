@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
@@ -30,6 +31,7 @@ import {
   evalQuestionHref,
   fetchEvalOverview,
   type EvalOverview,
+  type EvalOverviewSource,
 } from "../../../lib/quality-api.ts";
 import { readJson } from "../../../lib/read-json.ts";
 
@@ -38,8 +40,23 @@ const DEFAULT_DAYS = 14;
 
 const ROW = "space-y-3 rounded-md border border-border bg-card p-3 text-sm";
 
+/** 고른 결과를 주소에 남긴다. 새로 고치거나 문항에서 돌아와도 그대로다. 기본인 운영만이면 주소에 적지 않는다. */
+function setSourceAddress(source: EvalOverviewSource) {
+  window.history.replaceState(
+    null,
+    "",
+    source === "ALL" ? "/admin/quality?source=ALL" : "/admin/quality",
+  );
+}
+
 /** 계속 막히는 문항이다. 순서는 서버가 준 그대로다. */
-function StuckQuestions({ stuck }: { stuck: EvalOverview["stuck"] }) {
+function StuckQuestions({
+  stuck,
+  source,
+}: {
+  stuck: EvalOverview["stuck"];
+  source: EvalOverviewSource;
+}) {
   return (
     <section aria-labelledby="eval-stuck" className="space-y-3">
       <div className="space-y-1">
@@ -49,6 +66,7 @@ function StuckQuestions({ stuck }: { stuck: EvalOverview["stuck"] }) {
         <p className="text-sm text-muted-foreground">
           마지막 결과까지 두 번 이상 이어서 통과하지 못한 문항이에요. 건너뛴
           결과는 세지 않아요.
+          {source === "ALL" ? " 로컬 결과도 여기에는 세지 않아요." : ""}
         </p>
       </div>
       {stuck.length === 0 ? (
@@ -129,7 +147,10 @@ function StuckQuestions({ stuck }: { stuck: EvalOverview["stuck"] }) {
 function Totals({
   current,
   previous,
-}: Pick<EvalOverview, "current" | "previous">) {
+  source,
+}: Pick<EvalOverview, "current" | "previous"> & {
+  source: EvalOverviewSource;
+}) {
   const change = totalsChange(current, previous);
   const unknown = costUnknownText(current);
   return (
@@ -144,6 +165,7 @@ function Totals({
             ? ` 건너뛴 ${current.skipped}번은 세지 않았어요.`
             : ""}{" "}
           시간, 토큰, 비용은 채점에 쓴 것을 빼고 센 값이에요.
+          {source === "ALL" ? " 로컬에서 돌린 결과도 함께 셌어요." : ""}
         </p>
       </div>
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -225,7 +247,13 @@ function Causes({ causes }: { causes: EvalOverview["causes"] }) {
 }
 
 /** 정한 모델마다의 결과다. 정한 모델과 다른 모델이 답했으면 표시를 붙인다. */
-function Models({ models }: { models: EvalOverview["models"] }) {
+function Models({
+  models,
+  source,
+}: {
+  models: EvalOverview["models"];
+  source: EvalOverviewSource;
+}) {
   return (
     <section aria-labelledby="eval-models" className="space-y-3">
       <h2 id="eval-models" className="text-base font-semibold">
@@ -263,6 +291,7 @@ function Models({ models }: { models: EvalOverview["models"] }) {
                 {
                   label: "문항 평균 시간",
                   value: evalDuration(usage.averageElapsedMs),
+                  note: source === "ALL" ? "로컬 결과는 빼고 냄" : null,
                 },
                 {
                   label: "토큰",
@@ -283,23 +312,29 @@ function Models({ models }: { models: EvalOverview["models"] }) {
   );
 }
 
-/** 기간마다 한 번 읽는다. 기간을 바꾸거나 다시 읽으면 앞 요청의 답은 버린다. `version` 이 바뀌어도 다시 읽는다. */
-function useEvalOverview(days: number, version: number) {
+/** 기간과 셀 결과마다 한 번 읽는다. 둘을 바꾸거나 다시 읽으면 앞 요청의 답은 버린다. `version` 이 바뀌어도 다시 읽는다. */
+function useEvalOverview(
+  days: number,
+  source: EvalOverviewSource,
+  version: number,
+) {
   const [overview, setOverview] = useState<EvalOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    void readJson<EvalOverview>(fetchEvalOverview(days)).then((next) => {
-      if (cancelled) return;
-      setFailed(next === null);
-      if (next !== null) setOverview(next);
-    });
+    void readJson<EvalOverview>(fetchEvalOverview(days, source)).then(
+      (next) => {
+        if (cancelled) return;
+        setFailed(next === null);
+        if (next !== null) setOverview(next);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [days, version, attempt]);
+  }, [days, source, version, attempt]);
 
   function reload() {
     setFailed(false);
@@ -309,8 +344,16 @@ function useEvalOverview(days: number, version: number) {
   return { overview, failed, reload };
 }
 
-function OverviewBody({ days, version }: { days: number; version: number }) {
-  const { overview, failed, reload } = useEvalOverview(days, version);
+function OverviewBody({
+  days,
+  source,
+  version,
+}: {
+  days: number;
+  source: EvalOverviewSource;
+  version: number;
+}) {
+  const { overview, failed, reload } = useEvalOverview(days, source, version);
   if (failed)
     return <LoadFailure message="평가 기록을 읽지 못했어요" onRetry={reload} />;
   if (overview === null) return <ListSkeleton />;
@@ -332,19 +375,25 @@ function OverviewBody({ days, version }: { days: number; version: number }) {
     );
   return (
     <div className="space-y-6">
-      <StuckQuestions stuck={overview.stuck} />
-      <Totals current={overview.current} previous={overview.previous} />
+      <StuckQuestions stuck={overview.stuck} source={source} />
+      <Totals
+        current={overview.current}
+        previous={overview.previous}
+        source={source}
+      />
       <Causes causes={overview.causes} />
-      <Models models={overview.models} />
+      <Models models={overview.models} source={source} />
     </div>
   );
 }
 
 /**
  * 품질의 첫 탭 「막힌 곳」 이다. 도는 중인 평가의 자리 아래에 고른 기간에 계속 막히는 문항, 합계와 까닭, 모델을 보인다
- * (docs/features/admin/admin-eval-service/spec.md 의 REQ1~REQ4, REQ6).
+ * (docs/features/admin/admin-eval-service/spec.md 의 REQ1~REQ4, REQ6, REQ12).
  */
 export function QualityOverview() {
+  const source: EvalOverviewSource =
+    useSearchParams().get("source") === "ALL" ? "ALL" : "OPERATIONS";
   const [days, setDays] = useState(DEFAULT_DAYS);
   // 보고 있던 평가가 끝나면 그 결과가 든 집계를 다시 읽는다.
   const [ended, setEnded] = useState(0);
@@ -354,23 +403,41 @@ export function QualityOverview() {
       title="막힌 곳"
       description="평가에서 계속 통과하지 못하는 문항과 그 까닭, 쓴 시간과 비용이에요."
       action={
-        <NativeSelect
-          aria-label="기간"
-          className="w-32"
-          value={days}
-          onChange={(event) => setDays(Number(event.target.value))}
-        >
-          {PERIODS.map((period) => (
-            <option key={period} value={period}>
-              {`최근 ${period}일`}
-            </option>
-          ))}
-        </NativeSelect>
+        <>
+          <NativeSelect
+            aria-label="셀 결과"
+            className="w-36"
+            value={source}
+            onChange={(event) =>
+              setSourceAddress(event.target.value as EvalOverviewSource)
+            }
+          >
+            <option value="OPERATIONS">운영만</option>
+            <option value="ALL">로컬도 함께</option>
+          </NativeSelect>
+          <NativeSelect
+            aria-label="기간"
+            className="w-32"
+            value={days}
+            onChange={(event) => setDays(Number(event.target.value))}
+          >
+            {PERIODS.map((period) => (
+              <option key={period} value={period}>
+                {`최근 ${period}일`}
+              </option>
+            ))}
+          </NativeSelect>
+        </>
       }
     >
       <div className="space-y-6">
         <RunningEval onEnded={onEnded} />
-        <OverviewBody key={days} days={days} version={ended} />
+        <OverviewBody
+          key={`${days}/${source}`}
+          days={days}
+          source={source}
+          version={ended}
+        />
       </div>
     </PageFrame>
   );

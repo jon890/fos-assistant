@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
@@ -64,7 +65,7 @@ class ChatTurnLifecycleBeginTest {
         RuntimeException lost = new DataAccessResourceFailureException("표시를 저장할 수 없다");
         doThrow(lost).when(executionMarks).markUnattended(17L);
 
-        assertThatThrownBy(() -> lifecycle.begin(null, routed, "지시", List.of(), new AssembledContext("지침", 2), null, ModelChoice.defaults(), null,
+        assertThatThrownBy(() -> lifecycle.begin(null, routed, "지시", List.of(), new AssembledContext("지침", 2).withInstructionSet(InstructionTestSupport.sets().current()), null, ModelChoice.defaults(), null,
             new TurnIntent.Scheduled("예약 작업"), null, event -> {
             })).isSameAs(lost);
 

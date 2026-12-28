@@ -366,7 +366,20 @@ public class McpBrowserActPlan {
         }
         body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
         return McpToolService.waiting(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
-            resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
+            dialogNext(resources, dialogs, purchase)));
+    }
+
+
+    /** 떠 있는 창에 다음으로 할 일이다. 번호를 준 창과 사람만 답할 창의 안내를 섞지 않는다. */
+    static String dialogNext(McpBrowserTabDefinitions resources, PageDialogs dialogs, boolean purchase) {
+        return resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT
+            : numbered(dialogs) ? BrowserToolText.DIALOG_OPEN_NEXT : BrowserToolText.DIALOG_OPEN_HUMAN_NEXT);
+    }
+
+
+    /** 비서가 답해도 되는 창이라 도구 결과에 번호를 담는가. */
+    private static boolean numbered(PageDialogs dialogs) {
+        return dialogs.open() != null && dialogs.answerable() && dialogs.open().number() != null;
     }
 
 
@@ -387,7 +400,7 @@ public class McpBrowserActPlan {
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
             Map<String, Object> open = new LinkedHashMap<>(Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
-            if (dialogs.answerable() && dialogs.open().number() != null) {
+            if (numbered(dialogs)) {
                 open.put("dialog", dialogs.open().number());
             }
             result.put("open_dialog", open);
@@ -634,7 +647,7 @@ public class McpBrowserActPlan {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment}), 화면 읽기가 결제
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment} 이거나 누르기의 결과를 결제나 송금으로 적음), 화면 읽기가 결제
      * 화면으로 본 곳에서 넘겼다. 단추 이름으로는 정하지 않는다(사용자 결정 2026-12-15)
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,

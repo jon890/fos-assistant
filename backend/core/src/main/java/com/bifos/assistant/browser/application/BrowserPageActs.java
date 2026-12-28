@@ -211,7 +211,7 @@ public class BrowserPageActs {
             }
             PageActResult result = run(browserKey, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
                 expectedUrl == null && purchaseScope == null);
-            browsers.touch(browserKey.userId());
+            browsers.touch(browserKey);
             return result;
         }
     }
@@ -637,7 +637,7 @@ public class BrowserPageActs {
             if (status == PageClick.Status.CLICKED && owners.human(browserKey)) {
                 status = PageClick.Status.TAKEN_OVER;
             }
-            browsers.touch(browserKey.userId());
+            browsers.touch(browserKey);
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
                 && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),

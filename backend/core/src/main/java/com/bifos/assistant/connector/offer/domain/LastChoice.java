@@ -179,13 +179,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /**
      * @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다
      * @param quantityUnit 비서가 알린 수량을 세는 말("명", "장"). 화면이 수량을 앞에 붙이므로 숫자는 받지 않는다. 알리지 않았으면 null 이고 서버가 짐작하지 않는다
+     * @param picked 같은 일의 앞 카드에서 사람이 마지막으로 고른 회차. 없으면 null 이다
      */
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
-        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote, String quantityUnit) {
-        /** 알릴 닫은 결제와 수량을 세는 말이 없는 카드다. */
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote, String quantityUnit, Showtime picked) {
+        /** 알릴 닫은 결제와 수량을 세는 말, 앞서 고른 회차가 없는 카드다. */
         public Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
             String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons) {
-            this(questionId, workId, subtaskId, connectionId, bindingVersion, connectionVersion, scope, budgetKrw, quantity, candidates, recommendation, comparisons, null, null);
+            this(questionId, workId, subtaskId, connectionId, bindingVersion, connectionVersion, scope, budgetKrw, quantity, candidates, recommendation, comparisons, null, null, null);
         }
 
 
@@ -377,16 +378,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        /**
-         * 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. 상영관을 읽지 못한 보고는 단추 글에 상영관이 없으므로, 한쪽
-         * 글의 낱말이 다른 쪽에 모두 있으면 같은 회차로 본다.
-         */
-        public boolean asksAgain(Candidate picked) {
-            return available && !priced() && title.equals(picked.title()) && store.equals(picked.store())
-                && oneSpaced(slotGroup).equals(oneSpaced(picked.slotGroup())) && sameSlot(words(slotLabel), words(picked.slotLabel()));
-        }
-
-
         /** 사람에게 보일 회차다. 예매가 아니거나 비서가 두 칸 가운데 하나라도 넣지 않았으면 비어 있다. */
         public Optional<String> showtime() {
             return slotGroup == null || slotLabel == null ? Optional.empty() : Optional.of(oneSpaced(slotGroup) + " " + oneSpaced(slotLabel));
@@ -399,16 +390,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 String name = ShowtimeName.of(title, slotGroup, slotLabel);
                 return name.isEmpty() ? showtime : name + " · " + showtime;
             });
-        }
-
-
-        private static boolean sameSlot(Set<String> mine, Set<String> other) {
-            return mine.containsAll(other) || other.containsAll(mine);
-        }
-
-
-        private static Set<String> words(String value) {
-            return new HashSet<>(Arrays.asList(oneSpaced(value).split(" ")));
         }
 
 
@@ -914,6 +895,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 사람이 금액을 모르는 후보를 골라 둔 카드인가. */
     public boolean unpricedPick(Listing listing) {
         return intent == null && selection != null && !picked(listing).priced();
+    }
+
+
+    /**
+     * 이 카드 다음에 띄울 카드가 견줄, 사람이 고른 회차다. 금액이 있는 후보는 승인해야 기준이 된다. 승인하지 않았으면 달라졌다는 알림을 보지 못했을 수 있어 앞에서
+     * 고른 회차를 그대로 물려준다. 예매가 아니면 null 이다.
+     */
+    public Showtime lastShowtime(Listing listing) {
+        if (selection == null || listing.picked() != null && picked(listing).priced() && intent == null) {
+            return listing.picked();
+        }
+        return Showtime.of(picked(listing)).orElse(listing.picked());
+    }
+
+
+    /** 금액이 있는 후보를 골랐는데 앞 카드에서 고른 회차와 다르면 그 후보의 회차다. */
+    public Optional<Showtime> movedShowtime(Listing listing) {
+        return selection == null || listing.picked() == null || !picked(listing).priced() ? Optional.empty()
+            : Showtime.of(picked(listing)).filter(row -> !row.keeps(listing.picked()));
     }
 
 

@@ -43,6 +43,7 @@ public enum BrowserToolText {
     DIALOG_OPEN_MESSAGE("dialog_open.message"),
     DIALOG_OPEN_ACTED_MESSAGE("dialog_open.acted.message"),
     DIALOG_OPEN_NEXT("dialog_open.next"),
+    DIALOG_OPEN_HUMAN_NEXT("dialog_open.human.next"),
     DIALOG_OPEN_PURCHASE_NEXT("dialog_open.purchase.next"),
     DIALOG_ANSWER_DONE_MESSAGE("dialog_answer.done.message"),
     DIALOG_ANSWER_DONE_NEXT("dialog_answer.done.next"),

@@ -81,9 +81,11 @@ public class DockerBrowserHost implements BrowserHost {
             reason = notReady.get();
         } catch (RuntimeException ex) {
             if (ex instanceof ApiException refused && refused.code() == ErrorCode.BROWSER_CAPACITY) {
+                // 자리가 모자란 것은 고장이 아니다. 거절을 받은 쪽이 알림 한 줄을 이미 남겼다
                 reason = Opening.Reason.NO_CAPACITY;
+            } else {
+                log.warn("browser container start failed id={} error={}", row(), FailureCause.summarize(ex));
             }
-            log.warn("browser container start failed id={} error={}", row(), FailureCause.summarize(ex));
         }
         if (created != null) {
             cleanUp(profileKey, created);

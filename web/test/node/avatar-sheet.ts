@@ -111,6 +111,8 @@ export type SheetCell = {
   size: number;
   /** 전문 에이전트의 색이다. 없으면 기본 비서다. */
   color?: AgentColor;
+  /** 비서의 이름이다. 이름마다 다른 모습을 그리는 팩만 달라진다. 없으면 이름을 짓기 전이다 */
+  name?: string;
 };
 
 /**
@@ -138,7 +140,7 @@ export async function avatarSheet(
     createElement(
       AvatarFigureProvider,
       { value: pack.Figure },
-      cells.map(({ mood, motion, size, color }, index) =>
+      cells.map(({ mood, motion, size, color, name = "" }, index) =>
         createElement(
           "div",
           {
@@ -148,7 +150,7 @@ export async function avatarSheet(
           },
           createElement(AgentAvatar, {
             agent: {
-              name: "검사",
+              name,
               code: "sheet",
               color: color ?? null,
               icon: null,

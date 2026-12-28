@@ -551,8 +551,10 @@ export const texts: Readonly<Record<string, string>> = {
     DIALOG_JUDGMENT +
     DIALOG_ADDITIONAL_CONDITION +
     DIALOG_EXTERNAL_TEXT +
-    "번호가 없으면 사람이 답할 창이라 답하지 않는다. 넘길 때는 " +
+    "넘길 때는 " +
     DIALOG_HANDOFF,
+  "dialog_open.human.next":
+    "사람만 답할 창이다. 질문 카드에는 화면이 없어 창에 답할 수 없으니 browser_handoff 로 이 탭의 화면을 넘긴다",
   "dialog_open.purchase.next":
     "같은 도구를 되풀이하거나 다시 누르지 않는다. 맡긴 구매와 이어진 화면이다. browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고, open_dialog 의 글을 알리며 창에만 답해 달라고 한다. 확인과 취소 가운데 무엇이 맞는지 대신 정하지 않는다. 답을 받은 뒤 browser_page_read 로 이어 간다",
   // 비서가 창에 답한 뒤의 결과

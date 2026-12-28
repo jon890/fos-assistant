@@ -1,0 +1,91 @@
+package com.bifos.assistant.connector.offer.domain;
+
+import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * 사람이 고른 예매 회차와 새 카드의 회차를 견주는 규칙이다. 비서가 나눠 적은 칸의 낱말만 견주고, 글에서 극장이나 시각, 상영관을 뽑지 않는다.
+ * 단추 글의 낱말이 모두 들어 있고 더 있으면 상영관까지 더 적은 같은 회차로 본다.
+ *
+ * @param shown 사람에게 보일 영화 이름과 회차
+ */
+public record Showtime(String title, String slotGroup, String slotLabel, String shown) {
+    /** 예매가 아니거나 비서가 두 칸 가운데 하나라도 넣지 않은 후보면 비어 있다. */
+    public static Optional<Showtime> of(Candidate row) {
+        return row.namedShowtime().map(shown -> new Showtime(row.title(), row.slotGroup(), row.slotLabel(), shown));
+    }
+
+
+    /**
+     * 새 후보가 이미 고른 회차를 금액 없이 또 고르게 하는가. 상영관 없이 고른 회차에 같은 시각의 상영관이 둘 이상이면 어느 상영관인지 아직 고르지 않은 것이라 한 번 더 고르게
+     * 한다. 매진된 상영관도 센다.
+     *
+     * @param earlier 고른 카드보다 앞선 카드에서 고른 회차. 그 회차의 상영관을 이미 한 번 더 골랐으면 다시 묻지 않는다. 없으면 null
+     */
+    public static boolean asksAgain(List<Candidate> rows, Candidate picked, Showtime earlier) {
+        var chosen = of(picked).orElseThrow(IllegalArgumentException::new);
+        var again = rows.stream().filter(row -> row.available() && !row.priced() && row.store().equals(picked.store()))
+            .flatMap(row -> of(row).stream()).filter(row -> row.covers(chosen) || chosen.covers(row)).toList();
+        if (again.isEmpty()) {
+            return false;
+        }
+        boolean settled = earlier != null && chosen.narrows(earlier);
+        return settled || !again.stream().allMatch(row -> row.narrows(chosen))
+            || rows.stream().flatMap(row -> of(row).stream()).filter(row -> row.covers(chosen)).map(row -> words(row.slotLabel())).distinct().count() < 2;
+    }
+
+
+    /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
+    private boolean covers(Showtime chosen) {
+        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel));
+    }
+
+
+    /**
+     * 승인할 회차가 고른 회차 그대로인가. {@link #covers} 보다 엄격하게, 단추 글이 고른 단추 글의 낱말로 차례대로 시작할 때만 그렇다고 본다. "12:10 (11:50 변경)" 처럼 고른 시각을
+     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
+     */
+    public boolean keeps(Showtime chosen) {
+        var mine = bare(slotLabel).toList();
+        var picked = bare(chosen.slotLabel).toList();
+        return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked)
+            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed);
+    }
+
+
+    private boolean samePlaceAndMovie(Showtime other) {
+        return words(slotGroup).equals(words(other.slotGroup)) && sameMovie(other);
+    }
+
+
+    private boolean narrows(Showtime chosen) {
+        return covers(chosen) && !chosen.covers(this);
+    }
+
+
+    /** 이름에 시각이나 상영관을 적은 방식만 달라도 다른 영화로 보지 않게, 되풀이한 회차 글을 뺀 이름으로 견준다. 고를 때 상영관을 몰랐으면 두 회차의 단추 글이 달라 같은 단추 글로도 빼 본다. */
+    private boolean sameMovie(Showtime other) {
+        return movie(slotLabel).equals(other.movie(other.slotLabel))
+            || Stream.of(slotLabel, other.slotLabel).anyMatch(label -> movie(label).equals(other.movie(label)));
+    }
+
+
+    private List<String> movie(String label) {
+        return bare(ShowtimeName.withoutShowtime(title, slotGroup, label)).toList();
+    }
+
+
+    private static Set<String> words(String value) {
+        return bare(value).collect(Collectors.toSet());
+    }
+
+
+    /** 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 견주지 않는다. */
+    private static Stream<String> bare(String value) {
+        return ShowtimeName.bareWords(value).stream().filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
+    }
+}

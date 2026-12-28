@@ -2,13 +2,14 @@ package com.bifos.assistant.chat.turn.application;
 
 import static com.bifos.assistant.instruction.domain.InstructionCatalog.DELEGATION_TARGETS;
 
-import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.instruction.domain.InstructionSet;
@@ -58,15 +59,20 @@ class DelegationTargetsInstructions {
      * 지금 turn 의 에이전트를 뺀, 요청자가 맡길 수 있는 에이전트 구역을 지시문 끝에 더한다. 맡길 곳이 없으면 그대로 돌려준다.
      *
      * <p>더한 구역도 실행 기록의 문맥 길이에 든다. 공통 지침처럼 이 turn 의 모델이 받는 지시문이기 때문이다.
+     *
+     * @param quota 이 turn 의 하루 한도 판정. 없으면 null 이다
      */
-    AssembledContext appendTo(AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent) {
-        return appendTo(context, user, agent.id(), null, () -> offeredTiers(user, conversation, agent, intent));
+    AssembledContext appendTo(
+        AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent, SharedQuotaDecision quota) {
+        return appendTo(context, user, agent.id(), null, () -> offeredTiers(user, conversation, agent, intent, quota));
     }
 
 
     /** 맡길 곳을 {@code codes} 로 좁힌다. 아침 브리핑이 쓴다. */
-    AssembledContext appendTo(AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent, List<String> codes) {
-        return appendTo(context, user, agent.id(), codes, () -> offeredTiers(user, conversation, agent, intent));
+    AssembledContext appendTo(
+        AssembledContext context, CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent, SharedQuotaDecision quota,
+        List<String> codes) {
+        return appendTo(context, user, agent.id(), codes, () -> offeredTiers(user, conversation, agent, intent, quota));
     }
 
 
@@ -88,9 +94,9 @@ class DelegationTargetsInstructions {
 
 
     /** 이 turn 이 맡길 때 고를 수 있는 단계다. 읽지 못하면 비운다. 단계 없이도 맡길 수 있어 맡길 곳은 그대로 넣는다. */
-    private OfferedTiers offeredTiers(CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent) {
+    private OfferedTiers offeredTiers(CurrentUser user, Conversation conversation, Agent agent, TurnIntent intent, SharedQuotaDecision quota) {
         try {
-            return turnModels.offered(user, conversation, agent, TurnIntent.modelSource(intent));
+            return turnModels.offered(user, conversation, agent, TurnIntent.modelSource(intent), quota);
         } catch (RuntimeException ex) {
             log.warn("delegated model tiers skipped agentId={} reason={}", agent.id(), ex.getClass().getSimpleName());
             return new OfferedTiers(null, List.of());
