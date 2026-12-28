@@ -339,15 +339,17 @@ test("시작 API 가 계획이 바뀌었다고 거절하면 카드 안에 까닭
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
-test("시작 API 가 하루 한도를 다 썼다고 거절하면 카드 안에 다시 시작할 수 있는 때를 보이고 카드를 남긴다", async ({
-  page,
-}) => {
+/** 시작을 하루 한도로 거절하는 계획 카드를 열고 「진행하기」 를 누른다. `expiresAt` 은 그 계획이 접히는 시각이다 */
+async function startOverQuota(page: Page, expiresAt: number) {
   const { conversationId, executionId } = await createConversation(
     page,
     `한도를 다 쓴 계획 ${Date.now()}`,
   );
   await routeTasks(page, conversationId, () => [
-    planCard(executionId, { questions: [] }),
+    planCard(executionId, {
+      questions: [],
+      expiresAt: new Date(expiresAt).toISOString(),
+    }),
   ]);
   await page.route(
     `**/api/chat/conversations/${conversationId}/works/88/start`,
@@ -360,6 +362,14 @@ test("시작 API 가 하루 한도를 다 썼다고 거절하면 카드 안에 �
   await page.goto(`/chat/${conversationId}`);
   const start = planOf(page).getByRole("button", { name: "진행하기" });
   await start.click();
+  return start;
+}
+
+test("시작 API 가 하루 한도를 다 썼다고 거절하면 카드 안에 다시 시작할 수 있는 때를 보이고 카드를 남긴다", async ({
+  page,
+}) => {
+  // 25시간 뒤에 접히면 언제 돌려도 다음 0시 뒤까지 남는다
+  const start = await startOverQuota(page, Date.now() + 25 * HOUR);
   await expect(planOf(page).getByTestId("plan-card-notice")).toHaveText(
     "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 시작할 수 있어요.",
   );
@@ -367,6 +377,19 @@ test("시작 API 가 하루 한도를 다 썼다고 거절하면 카드 안에 �
     "시작 전",
   );
   await expect(start).toBeEnabled();
+});
+
+test("한도를 다 썼는데 계획이 0시 전에 접히면 0시 뒤에 다시 부탁해 달라고 알린다", async ({
+  page,
+}) => {
+  // 다음 한국 시간 0시에 접힌다. 한국 시간은 UTC 보다 9시간 앞서고 서머 타임이 없다
+  const day = 24 * HOUR;
+  const nextMidnight =
+    (Math.floor((Date.now() + 9 * HOUR) / day) + 1) * day - 9 * HOUR;
+  await startOverQuota(page, nextMidnight);
+  await expect(planOf(page).getByTestId("plan-card-notice")).toHaveText(
+    "오늘 공용 사용량을 다 썼어요. 이 계획은 0시 전에 닫히니 내일 0시 뒤에 다시 부탁해 주세요.",
+  );
 });
 
 test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집으며, 보내면 보낼 때 고르던 조건이 함께 간다", async ({
