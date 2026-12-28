@@ -2,8 +2,8 @@ package com.bifos.assistant.proactive.check.application;
 
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.STOP_ATTEMPTS;
 import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.STOP_RETRY_INTERVAL;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.TIME_LIMIT;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.TOOL_LIMIT;
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TIME_LIMIT;
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TOOL_LIMIT;
 
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
