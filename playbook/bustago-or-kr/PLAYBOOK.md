@@ -15,9 +15,3 @@ domains: [bustago.or.kr]
 https://www.bustago.or.kr/newweb/kr/ticket/ticket.do 를 연다. 로그인하지 않아도 좌석 배치까지 볼 수 있다. 화면 순서는 `browser-times` 와 `browser-seats` 절, 막히면 `browser-blocks` 절, 결제는 `browser-checkout` 절을 읽는다.
 
 2026-12-28에 동서울에서 속초로 가는 당일 버스로 좌석 배치까지 확인했다. 좌석을 확정한 뒤의 화면은 확인하지 못했다. 다르면 현재 화면을 따른다.
-
-## 약관 {#terms}
-
-버스타고 약관은 서비스 운영을 고의로 방해하는 이용을 금지해서, 부탁하신 예매 한 건만 다뤄요.
-
-[이용약관](https://www.bustago.or.kr/newweb/kr/etc/agreement.do)에는 자동화 도구를 금지하는 문장이 없었다. 2026-12-28에 확인했다.
