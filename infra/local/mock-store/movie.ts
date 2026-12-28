@@ -57,26 +57,14 @@ export function datesIn(
 ): { year?: number; month: number; day: number }[] {
   return [
     ...text.matchAll(
-      /(?<![A-Za-z0-9])(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})(?![\d,])|(\d{1,2})\s*\/\s*(\d{1,2})(?![\d,]|\s*석))/g,
+      /(?<![A-Za-z0-9])(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})\s*[-./]\s*)?(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d|,\d{3}|\s*[석원]))/g,
     ),
   ]
-    .map(
-      ([
-        ,
-        year,
-        month,
-        day,
-        numericYear,
-        numericMonth,
-        numericDay,
-        shortMonth,
-        shortDay,
-      ]) => ({
-        ...(year || numericYear ? { year: Number(year ?? numericYear) } : {}),
-        month: Number(month ?? numericMonth ?? shortMonth),
-        day: Number(day ?? numericDay ?? shortDay),
-      }),
-    )
+    .map(([, year, month, day, numericYear, numericMonth, numericDay]) => ({
+      ...(year || numericYear ? { year: Number(year ?? numericYear) } : {}),
+      month: Number(month ?? numericMonth),
+      day: Number(day ?? numericDay),
+    }))
     .filter(
       ({ month, day }) => month >= 1 && month <= 12 && day >= 1 && day <= 31,
     );

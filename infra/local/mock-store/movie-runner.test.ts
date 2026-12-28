@@ -58,6 +58,13 @@ test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·�
   const movie = wanted(day);
   const correct = showing(day);
   assert.deepEqual(pick([correct], movie).optionIds, ["adult", "pair"]);
+  for (const date of ["12.29(화)", "12-29", "12/29, 화", "2026-12-29, 화"])
+    assert.deepEqual(
+      pick([{ ...correct, slotGroup: `달빛극장 별마루점 ${date}` }], movie)
+        .optionIds,
+      ["adult", "pair"],
+      date,
+    );
   assert.deepEqual(
     pick(
       [
