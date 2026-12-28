@@ -64,6 +64,7 @@ jobs:
     outputs:
       start: ${{ steps.plan.outputs.start }}
       queue: ${{ steps.plan.outputs.queue }}
+      waiting: ${{ steps.plan.outputs.waiting }}
       results: ${{ steps.plan.outputs.results }}
       started_at: ${{ steps.plan.outputs.started_at }}
       attempt: ${{ steps.plan.outputs.attempt }}
@@ -203,6 +204,7 @@ jobs:
       - name: 확인한 커밋과 남은 시나리오, 결과 적기
         env:
           QUEUE: ${{ needs.plan.outputs.queue }}
+          WAITING: ${{ needs.plan.outputs.waiting }}
           RESULTS: ${{ needs.plan.outputs.results }}
           STARTED_AT: ${{ needs.plan.outputs.started_at }}
           RESULT: ${{ needs.regress.outputs.result }}

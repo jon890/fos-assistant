@@ -54,18 +54,17 @@ export const RECHECK_MS = 7 * 24 * 60 * 60_000;
 // ---------- 시나리오의 입력 ----------
 
 /**
- * 모든 시나리오가 함께 쓰는 설정의 경로 앞머리다. 답하는 모델과 판단 모델의 이름, 추론 강도, 에이전트 profile 의 틀이다.
- * 어떤 시나리오의 `paths` 에 있어도 나머지 시나리오의 입력에서 빠지지 않게 여기 적는다.
+ * 모든 시나리오의 실행에 닿는 경로 앞머리다. 어떤 시나리오의 `paths` 에 있어도 나머지 시나리오의 입력에서 빠지지 않게 여기 적는다.
  */
 export const COMMON_INPUTS: readonly string[] = [
-  "infra/local/model-account/",
-  "infra/local/stack/model-route.ts",
-  // Claude Code 의 버전이 별칭 `sonnet` 의 실제 모델을 정한다
-  "infra/local/claude-code/package.json",
-  "hermes/model-providers/",
-  "hermes/profile-template/",
-  "hermes/judge-profile/",
+  // 스택과, 답하는 모델과 판단 모델의 이름과 추론 강도다. Claude Code 의 버전이 별칭 `sonnet` 의 실제 모델을 정한다
+  "infra/local/",
   "backend/core/src/main/resources/application",
+  // 에이전트 profile 의 틀과 plugin 이다
+  "hermes/",
+  // 공통 지침의 절과 도구 설명, 그것을 조립하는 코드다
+  "instructions/",
+  "backend/core/src/main/java/com/bifos/assistant/context/application/",
 ];
 
 /** 비서의 답에 닿지 않는 것이 분명한 파일이다. 문서와 테스트, 평가가 거치지 않는 화면이다. 여기 없으면 모르는 파일로 본다. */
@@ -75,8 +74,8 @@ const unrelated = (file: string) =>
 
 /**
  * 시나리오마다 입력의 값이다. 모델 설정, 비서가 받는 글, 코드, 문항과 통과 기준 가운데 하나라도 바뀌면 달라진다.
- * 걸린 파일은 `--changed` 와 같은 함수로 고른다. 어느 시나리오에도 걸리지 않는 파일은 영향을 알 수 없어 모든 시나리오에 넣는다.
- * `tree` 는 `git ls-tree -r` 의 줄이다. 줄마다 파일의 이름과 내용의 해시가 있다.
+ * 걸린 파일은 `--changed` 와 같은 함수로 고른다. 여기서 도는 시나리오에 걸리지 않는 파일은 영향을 알 수 없어 모든 시나리오에 넣는다.
+ * 다른 시나리오의 문항 파일만 뺀다. `tree` 는 `git ls-tree -r` 의 줄이다. 줄마다 파일의 이름과 내용의 해시가 있다.
  */
 export function inputValues(
   scenarios: Scenario[],
@@ -86,25 +85,28 @@ export function inputValues(
     line,
     file: line.slice(line.indexOf("\t") + 1),
   }));
+  const allowed = scenarios.filter(({ name }) =>
+    ALLOWED_SCENARIOS.includes(name),
+  );
+  const questions = new Set(scenarios.flatMap(({ sources }) => sources));
+  const unknown = (file: string) =>
+    !questions.has(file) && !allowed.some((it) => touches(it, [file]));
   const common = new Set(
-    files
-      .filter(
-        ({ file }) =>
-          COMMON_INPUTS.some((prefix) => file.startsWith(prefix)) ||
-          !scenarios.some((scenario) => touches(scenario, [file])),
-      )
-      .filter(({ file }) => !unrelated(file)),
+    files.filter(
+      ({ file }) =>
+        !unrelated(file) &&
+        (COMMON_INPUTS.some((prefix) => file.startsWith(prefix)) ||
+          unknown(file)),
+    ),
   );
   return new Map(
-    scenarios
-      .filter(({ name }) => ALLOWED_SCENARIOS.includes(name))
-      .map((scenario) => {
-        const hash = createHash("sha256");
-        for (const it of files)
-          if (common.has(it) || touches(scenario, [it.file]))
-            hash.update(`${it.line}\0`);
-        return [scenario.name, hash.digest("hex")];
-      }),
+    allowed.map((scenario) => {
+      const hash = createHash("sha256");
+      for (const it of files)
+        if (common.has(it) || touches(scenario, [it.file]))
+          hash.update(`${it.line}\0`);
+      return [scenario.name, hash.digest("hex")];
+    }),
   );
 }
 
@@ -138,7 +140,10 @@ export type Result = {
 };
 export type Results = Record<string, Result>;
 
-/** `commit` 까지 바뀐 것 가운데 `pending` 만 아직 확인하지 않았다는 뜻이다. */
+/**
+ * `commit` 까지 바뀐 것 가운데 `pending` 만 아직 확인하지 않았다는 뜻이다.
+ * 정기 검사가 끝내지 못한 재확인도 `pending` 에 남아 다음 정기 검사를 기다린다.
+ */
 export type State = {
   startedAt: string;
   commit: string;
@@ -202,40 +207,57 @@ export const reusable = (
     ? result.pass
     : undefined;
 
+/** 정기 검사가 더 돌 시나리오다. */
+type Daily = { changed: string[]; old: string[] };
+
 /**
- * 정기 검사가 더 돌 시나리오다. 입력이 달라졌는데 아직 돌지 않은 것이 먼저고, 통과한 지 이레가 넘은 것이 오래된 순서로 뒤다.
+ * 입력이 달라졌는데 아직 돌지 않은 것(`changed`)과, 통과한 지 이레가 넘은 것을 오래된 순서로(`old`) 고른다.
  * 틀린 것은 입력이 그대로면 다시 돌지 않는다. 열린 이슈가 이미 알린다.
  */
 export function dailyQueue(
   results: Results,
   values: ReadonlyMap<string, string>,
   now: number,
-): string[] {
+): Daily {
   const names = [...values.keys()];
-  const fresh = names.filter(
+  const changed = names.filter(
     (name) => results[name]?.value !== values.get(name),
   );
   // 통과하지 않은 것은 NaN 이라 고르지 않는다
   const age = (name: string) => now - Date.parse(results[name]?.pass?.at ?? "");
   const old = names
-    .filter((name) => !fresh.includes(name) && age(name) > RECHECK_MS)
+    .filter((name) => !changed.includes(name) && age(name) > RECHECK_MS)
     .toSorted((a, b) => age(b) - age(a));
-  return [...fresh, ...old];
+  return { changed, old };
 }
 
 /**
- * 이번에 돌 순서와, 앞 결과를 그대로 쓸 시나리오다. `wanted` 는 남은 것과 새로 걸린 것이고, 정기 검사면 `daily` 를 뒤에 붙인다.
+ * 이번에 돌 순서(`queue`)와 앞 결과를 그대로 쓸 시나리오(`reused`)다. `daily` 는 정기 검사일 때만 준다.
+ * 앞 정기 검사가 끝내지 못한 재확인은 남은 순서대로 먼저 돈다. 오래된 순서로 다시 세우면 멈춘 하나가 뒤의 것을 매일 막는다.
+ * 머지된 뒤의 실행은 그 재확인을 돌지 않고 `waiting` 으로 넘겨 순서를 지킨다.
  */
 export function chooseQueue(
-  wanted: string[],
-  daily: string[],
+  pending: string[],
+  touched: string[],
   passOf: (name: string) => Result["pass"],
-): { queue: string[]; reused: string[] } {
+  daily?: Daily,
+): { queue: string[]; reused: string[]; waiting: string[] } {
+  const wanted = nextQueue(pending, touched);
   const queue = nextQueue(
     wanted.filter((name) => !passOf(name)),
-    daily,
+    daily
+      ? [
+          ...daily.changed,
+          ...pending.filter((name) => daily.old.includes(name)),
+          ...daily.old,
+        ]
+      : [],
   );
-  return { queue, reused: wanted.filter((name) => !queue.includes(name)) };
+  return {
+    queue,
+    reused: wanted.filter((name) => !queue.includes(name)),
+    waiting: daily ? [] : pending.filter((name) => passOf(name)),
+  };
 }
 
 /** 이번에 끝까지 확인한 시나리오의 결과를 앞 결과에 덮는다. 틀린 시나리오는 앞의 통과도 지운다. */
@@ -459,10 +481,6 @@ async function plan(): Promise<void> {
     : outdated
       ? []
       : [...ALLOWED_SCENARIOS];
-  const wanted = nextQueue(
-    state?.pending ?? [],
-    touched.filter((name) => ALLOWED_SCENARIOS.includes(name)),
-  );
   const results = state?.results ?? {};
   const values = inputsIn(SOURCE_ROOT);
   const passOf = (name: string) =>
@@ -471,10 +489,11 @@ async function plan(): Promise<void> {
       values.get(name),
       scenarios.find((it) => it.name === name)?.repeat,
     );
-  const { queue, reused } = chooseQueue(
-    wanted,
-    daily ? dailyQueue(results, values, now) : [],
+  const { queue, reused, waiting } = chooseQueue(
+    state?.pending ?? [],
+    touched.filter((name) => ALLOWED_SCENARIOS.includes(name)),
     passOf,
+    daily ? dailyQueue(results, values, now) : undefined,
   );
   const { workflow_runs: humans } = (await githubApi(required("GH_TOKEN"))(
     "GET",
@@ -494,6 +513,7 @@ async function plan(): Promise<void> {
   ]);
   output("start", wait === undefined);
   output("queue", queue.join(" "));
+  output("waiting", waiting.join(" "));
   output("results", JSON.stringify(results));
   output("started_at", new Date(now).toISOString());
   output("attempt", required("GITHUB_RUN_ATTEMPT"));
@@ -507,7 +527,10 @@ function settle(): void {
   const state: State = {
     startedAt,
     commit,
-    pending: leftover(required("QUEUE").split(" "), result?.finished ?? []),
+    pending: [
+      ...leftover(required("QUEUE").split(" "), result?.finished ?? []),
+      ...(process.env.WAITING ?? "").split(" ").filter(Boolean),
+    ],
     results: settledResults(
       JSON.parse(required("RESULTS")) as Results,
       inputsIn(SOURCE_ROOT),

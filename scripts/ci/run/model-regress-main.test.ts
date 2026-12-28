@@ -209,6 +209,7 @@ test("확인한 커밋과 남은 시나리오를 다음 실행이 읽을 파일�
           QUEUE: "chat-today-date connected-facts workspace-shell",
           STARTED_AT: "2026-12-28T12:00:00.000Z",
           RESULT: result,
+          WAITING: "subtask-retry",
           RESULTS: JSON.stringify({ "connected-facts": BEFORE }),
           STATE_FILE: file,
         },
@@ -230,7 +231,7 @@ test("확인한 커밋과 남은 시나리오를 다음 실행이 읽을 파일�
     {
       startedAt: at,
       commit: SHA,
-      pending: ["workspace-shell", "connected-facts"],
+      pending: ["workspace-shell", "connected-facts", "subtask-retry"],
       results: {
         "connected-facts": BEFORE,
         "chat-today-date": {
@@ -241,7 +242,7 @@ test("확인한 커밋과 남은 시나리오를 다음 실행이 읽을 파일�
     },
   );
   const none = settle("");
-  assert.equal(none?.pending.length, 3);
+  assert.equal(none?.pending.length, 4);
   assert.deepEqual(none?.results, { "connected-facts": BEFORE });
 });
 
@@ -252,20 +253,29 @@ const scenario = (name: string, paths: string[], source: string): Scenario =>
   parseScenario(name, JSON.stringify({ useBundle: source, paths }), [
     `${BUNDLE}/${source}.json`,
   ]);
-/** 하나는 채팅 코드와 그 지시문에, 다른 하나는 도구 설명에 걸린다. */
+/** 앞의 둘만 여기서 돈다. 셋째는 허용 목록에 없는 시나리오다. */
 const SCENARIOS = [
-  scenario("chat-today-date", ["backend/chat/", "instructions/chat.md"], "one"),
-  scenario("connected-facts", ["instructions/tool-facts.md"], "two"),
+  scenario(
+    "chat-today-date",
+    ["backend/chat/", "instructions/memory.md"],
+    "one",
+  ),
+  scenario("connected-facts", ["backend/facts/"], "two"),
+  scenario("no-such", ["backend/other/"], "three"),
 ];
 const FILES: Record<string, string> = {
   "infra/local/model-account/personal-subscription.ts": "0",
+  "infra/local/stack/up.ts": "0",
   "hermes/judge-profile/config.yaml.template": "0",
-  "instructions/chat.md": "0",
-  "instructions/tool-facts.md": "0",
+  "instructions/memory.md": "0",
+  "instructions/changes/answer-format/one.md": "0",
   "backend/chat/Chat.java": "0",
+  "backend/facts/Facts.java": "0",
+  "backend/other/Other.java": "0",
   "backend/unknown/New.java": "0",
   [`${BUNDLE}/one.json`]: "0",
   [`${BUNDLE}/two.json`]: "0",
+  [`${BUNDLE}/three.json`]: "0",
   "docs/prd.md": "0",
   "backend/core/src/test/java/ATest.java": "0",
   "web/src/app/page.tsx": "0",
@@ -304,14 +314,17 @@ test("모델 설정, 받는 글, 코드, 문항 가운데 하나라도 바뀌면
     // 답하는 모델과 판단 모델
     ["infra/local/model-account/personal-subscription.ts", both],
     ["hermes/judge-profile/config.yaml.template", both],
-    // 지시문과 도구 설명
-    ["instructions/chat.md", ["chat-today-date"]],
-    ["instructions/tool-facts.md", ["connected-facts"]],
+    // 지시문과 도구 설명. 한 시나리오만 적었어도 모든 실행이 받는다
+    ["instructions/memory.md", both],
+    ["instructions/changes/answer-format/one.md", both],
     // 코드
     ["backend/chat/Chat.java", ["chat-today-date"]],
+    ["backend/facts/Facts.java", ["connected-facts"]],
+    ["infra/local/stack/up.ts", both],
     // 문항과 통과 기준
     [`${BUNDLE}/one.json`, ["chat-today-date"]],
     [`${BUNDLE}/two.json`, ["connected-facts"]],
+    [`${BUNDLE}/three.json`, []],
     // 문서와 테스트, 화면은 답에 닿지 않는다
     ["docs/prd.md", []],
     ["backend/core/src/test/java/ATest.java", []],
@@ -322,7 +335,12 @@ test("모델 설정, 받는 글, 코드, 문항 가운데 하나라도 바뀌면
 
 test("어느 시나리오에 걸리는지 모르는 파일이 바뀌거나 생기면 모든 시나리오를 다시 돌게 한다", () => {
   const before = valuesWith();
-  for (const file of ["backend/unknown/New.java", "new-folder/a.txt"])
+  // 여기서 돌지 않는 시나리오만 적은 파일도 모르는 파일이다
+  for (const file of [
+    "backend/unknown/New.java",
+    "backend/other/Other.java",
+    "new-folder/a.txt",
+  ])
     for (const [name, value] of valuesWith({ [file]: "1" }))
       assert.notEqual(value, before.get(name), `${file} ${name}`);
 });
@@ -340,15 +358,24 @@ test("허용한 시나리오는 모두 입력의 값이 있고, 함께 쓰는 �
       files.some((file) => file.startsWith(prefix)),
       prefix,
     );
-  // 실제 묶음에서 모델 설정을 바꾸면 그 경로를 적지 않은 시나리오의 값도 달라진다
+  // 실제 묶음에서 모든 실행에 닿는 파일을 바꾸면, 그 경로를 적지 않은 시나리오의 값도 달라진다
   const real = [...readQualityBundles().scenarios].map(
     ([name, { text, sources }]) => parseScenario(name, text, sources),
   );
-  const setting = "infra/local/model-account/personal-subscription.ts";
-  const at = (blob: string) =>
-    inputValues(real, [`100644 blob ${blob}\t${setting}`]);
-  for (const [name, value] of at("1"))
-    assert.notEqual(value, at("0").get(name), name);
+  const context = "backend/core/src/main/java/com/bifos/assistant/context";
+  for (const file of [
+    "infra/local/model-account/personal-subscription.ts",
+    "infra/local/stack/prepare.ts",
+    "hermes/profile-template/config.yaml.template",
+    "instructions/changes/answer-format/one.md",
+    "instructions/memory.md",
+    `${context}/application/SharedInstructions.java`,
+  ]) {
+    const at = (blob: string) =>
+      inputValues(real, [`100644 blob ${blob}\t${file}`]);
+    for (const [name, value] of at("1"))
+      assert.notEqual(value, at("0").get(name), `${file} ${name}`);
+  }
 });
 
 test("실패했거나 정한 횟수를 채우지 못한 결과는 입력이 같아도 다시 쓰지 않는다", () => {
@@ -401,24 +428,41 @@ test("정기 검사는 달라졌는데 돌지 않은 것을 먼저, 통과한 �
     wrong: { value: "v" },
     changed: { value: "u", pass: passAt(DAY) },
   };
-  assert.deepEqual(dailyQueue(results, values, NOW), [
-    "changed",
-    "never",
-    "oldest",
-    "old",
-  ]);
+  assert.deepEqual(dailyQueue(results, values, NOW), {
+    changed: ["changed", "never"],
+    old: ["oldest", "old"],
+  });
 });
 
-test("남은 것과 새로 걸린 것 가운데 앞 결과가 있으면 돌지 않고, 정기 검사가 고른 것은 돈다", () => {
+test("남은 것과 새로 걸린 것 가운데 앞 결과가 있으면 돌지 않고, 정기 검사는 달라진 것을 먼저 돈다", () => {
   const passOf = (name: string) =>
     name.startsWith("same") ? passAt(0) : undefined;
-  assert.deepEqual(chooseQueue(["same-1", "new"], [], passOf), {
+  assert.deepEqual(chooseQueue([], ["same-1", "new"], passOf), {
     queue: ["new"],
     reused: ["same-1"],
+    waiting: [],
   });
   assert.deepEqual(
-    chooseQueue(["same-1", "same-2", "new"], ["changed", "same-2"], passOf),
-    { queue: ["new", "changed", "same-2"], reused: ["same-1"] },
+    chooseQueue(["new"], ["same-1"], passOf, {
+      changed: ["changed"],
+      old: ["same-2"],
+    }),
+    { queue: ["new", "changed", "same-2"], reused: ["same-1"], waiting: [] },
+  );
+});
+
+test("끝내지 못한 재확인 하나가 다음 정기 검사에서 뒤의 재확인을 막지 않는다", () => {
+  const passOf = () => passAt(8 * DAY);
+  const daily = { changed: [], old: ["a", "b", "c"] };
+  const first = chooseQueue([], [], passOf, daily).queue;
+  assert.deepEqual(first, ["a", "b", "c"]);
+  // a 에서 멈췄다. 사이에 머지된 뒤의 실행이 끼어도 순서를 지킨다
+  const merged = chooseQueue(leftover(first, []), [], passOf);
+  assert.deepEqual(merged.queue, []);
+  assert.deepEqual(merged.waiting, ["b", "c", "a"]);
+  assert.deepEqual(
+    chooseQueue(merged.waiting, [], passOf, daily).queue,
+    merged.waiting,
   );
 });
 
