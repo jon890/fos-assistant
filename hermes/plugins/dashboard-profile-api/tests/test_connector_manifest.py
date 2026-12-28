@@ -1229,6 +1229,24 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
                 self.declare(lambda tools: tools.update(append_rows=tool))
                 self.assertEqual(self.catalog(), [])
 
+    def test_unmarked_read_reaches_the_catalog_only_when_true(self):
+        """`unmarked_read` 는 참으로 적은 읽기 도구에만 싣고, 틀린 선언은 그 플러그인을 카탈로그에서 뺀다."""
+        self.declare(lambda tools: tools.update(open_read={"risk": "READ", "unmarked_read": True},
+                                                shut_read={"risk": "READ", "unmarked_read": False}))
+        tools = self.catalog()[0]["tools"]
+        self.assertIs(tools["open_read"]["unmarked_read"], True)
+        self.assertNotIn("unmarked_read", tools["shut_read"])
+        for label, tool in (
+            ("쓰기", {"risk": "WRITE", "approval": "none", "outbound": False, "unmarked_read": True}),
+            ("민감", {"risk": "SENSITIVE", "outbound": False, "unmarked_read": True}),
+            ("글자", {"risk": "READ", "unmarked_read": "true"}),
+            ("수", {"risk": "READ", "unmarked_read": 1}),
+            ("null", {"risk": "READ", "unmarked_read": None}),
+        ):
+            with self.subTest(label):
+                self.declare(lambda tools: tools.update(open_read=tool))
+                self.assertEqual(self.catalog(), [])
+
     def test_scheduled_write_reaches_the_catalog_only_where_declared(self):
         """`scheduled_write` 는 되돌릴 수 있는 쓰기에서 받아 적은 칸만 싣고, 선언하지 않은 도구는 칸을 내지 않는다."""
         trash = {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}

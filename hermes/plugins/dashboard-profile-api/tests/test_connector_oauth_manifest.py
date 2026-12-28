@@ -158,10 +158,17 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
                 self.assertIn("list_items", entry["tools"])
                 self.assertEqual("oauth" in entry, name == "button")
 
+    def test_remote_plugin_without_login_may_omit_the_verify_tool(self):
+        """칸도 단추도 없는 원격 플러그인은 도구를 선언했으면 `verify` 없이 카탈로그에 오른다. 서버의 도구 목록으로 연결을 확인한다."""
+        self.list_remote(self.without_verify(remote_oauth_connector(self.base / "open"), oauth=None))
+        entry = self.catalog()[0]
+        self.assertEqual((entry["id"], entry["verify"], entry["fields"], entry["remote"]),
+                         (REMOTE, None, [], {"url": REMOTE_URL, "headers": []}))
+
     def test_wrong_or_unneeded_omission_still_drops_the_plugin(self):
-        """원격이어도 `verify` 를 틀리게 적거나 연결할 칸과 단추가 모두 없으면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
+        """원격이어도 `verify` 를 틀리게 적거나 칸과 단추, 도구 선언이 모두 없으면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
         for name, changes in (("null", {"verify": None}), ("no tool", {"verify": {}}), ("bad name", {"verify": {"tool": "a b"}}),
-                              ("nothing to connect with", {"oauth": None})):
+                              ("no button and no tools", {"oauth": None, "schema": 1, "tools": None})):
             with self.subTest(name):
                 self.list_remote(self.without_verify(remote_oauth_connector(self.base / name.replace(" ", "-")), **changes))
                 self.assertEqual(self.catalog(), [])

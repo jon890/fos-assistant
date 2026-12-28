@@ -148,6 +148,20 @@ def _tool_formula_free(declared_tool: dict, risk: str) -> str:
     return name
 
 
+def _tool_unmarked_read(declared_tool: dict, risk: str) -> bool:
+    """`tools.<이름>.unmarked_read` 를 검증한다. 틀리면 예외다.
+
+    서버가 도구에 읽기나 쓰기 표시를 하나도 주지 않을 때 이 선언만으로 읽기로 열라는 뜻이다. 표시가 있으면 Control Plane 이 서버의
+    표시를 따르므로, 쓰기로 표시된 도구는 이 선언으로 열리지 않는다.
+    """
+    value = declared_tool["unmarked_read"]
+    if type(value) is not bool:
+        raise ValueError("unmarked_read 는 true 나 false 다")
+    if value and risk != "READ":
+        raise ValueError("unmarked_read 는 READ 도구에만 선언한다")
+    return value
+
+
 def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
 
@@ -215,6 +229,7 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
     `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
     정책에만 싣는다.
     `formula_free` 는 수식으로 읽힐 글을 받지 않을 배열 인자의 이름이다. 무엇을 막는지는 Control Plane 이 정한다. 선언한 도구의 정책에만 싣는다.
+    `unmarked_read` 는 서버가 읽기 표시를 주지 않는 도구를 이 선언만으로 읽기로 열라는 뜻이다. `READ` 도구에만 두고, 참일 때만 싣는다.
     """
     call_tools = set(option_tools) if verify_tool is None else {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
@@ -237,10 +252,10 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
                 "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
-                "secret_arguments", "scheduled_write", "formula_free"}:
+                "secret_arguments", "scheduled_write", "formula_free", "unmarked_read"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
                              " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
-                             " secret_arguments, scheduled_write, formula_free 만 갖는 객체다")
+                             " secret_arguments, scheduled_write, formula_free, unmarked_read 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -292,6 +307,8 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
             policies[name]["scheduled_write"] = _tool_scheduled_write(declared_tool, risk)
         if "formula_free" in declared_tool:
             policies[name]["formula_free"] = _tool_formula_free(declared_tool, risk)
+        if "unmarked_read" in declared_tool and _tool_unmarked_read(declared_tool, risk):
+            policies[name]["unmarked_read"] = True
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")

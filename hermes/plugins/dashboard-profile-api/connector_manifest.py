@@ -105,8 +105,8 @@ def _appearance_or_none(connector_id: str, name: str, read):
 def _verify_tool(declared: dict, optional: bool) -> str | None:
     """`verify.tool` 이다. `optional` 이면 `verify` 를 아예 적지 않을 수 있고 그때 None 이다. 적었는데 틀리면 언제나 예외다.
 
-    칸이나 단추로 연결하는 원격 플러그인만 뺄 수 있다. Control Plane 이 그 값으로 원격 서버의 도구 목록을 받아 연결을 확인하기
-    때문이다. 로컬 플러그인에는 그 길이 없다.
+    Control Plane 이 중계하는 원격 플러그인만 뺄 수 있다. Control Plane 이 원격 서버의 도구 목록을 받아 연결을 확인하기 때문이다.
+    칸도 단추도 없어 로그인 없이 쓰는 서버는 도구를 선언한 `schema: 2` 일 때 중계한다. 로컬 플러그인에는 그 길이 없다.
     """
     if optional and "verify" not in declared:
         return None
@@ -193,7 +193,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     if transport not in ("stdio", "http"):
         raise ValueError("MCP 서버 정의 모양이 올바르지 않다")
     remote = transport == "http"
-    verify_tool = None if standard else _verify_tool(declared, remote and bool(fields or declared.get("oauth")))
+    verify_tool = None if standard else _verify_tool(
+        declared, remote and bool(fields or declared.get("oauth") or declared["schema"] == 2))
     if remote:
         definition = _remote_server(entry, server, declared, fields)
     elif entry.get("url") is not None or "headers" in declared:
