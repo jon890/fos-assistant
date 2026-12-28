@@ -53,8 +53,9 @@ export function useRoomFollowUps({
     refreshKey,
     read: readRoomFollowUps,
     rereadOn: REREAD_ON,
-    nextReadIn: (rows, shown) =>
-      (rows ?? shown)?.some((row) => row.followUp.runningConversationId)
+    // 읽지 못한 때도 예약한다. 단추를 누른 직후의 읽기가 실패하면 카드의 단추가 다음 목록을 받을 때까지 잠겨 있다.
+    nextReadIn: (rows) =>
+      rows === null || rows.some((row) => row.followUp.runningConversationId)
         ? FOLLOW_UP_PROGRESS_REFRESH_MS
         : null,
     // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).

@@ -588,3 +588,39 @@ test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 보내지 못한
   await card.getByRole("button", { name: "안내 닫기" }).click();
   await expect(card).toHaveCount(0);
 });
+
+test("대화 끝의 제안을 닫은 직후 목록을 읽지 못해도 다시 읽어 그 카드를 지운다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  let dropped = false;
+  let failures = 0;
+
+  await page.route(
+    `**/api/chat/conversations/${roomId}/follow-ups`,
+    (route: Route) => {
+      if (dropped && failures === 0) {
+        failures += 1;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fulfill({
+        json: dropped
+          ? []
+          : [{ followUp: followUp("PROPOSED"), answerExecutionId: null }],
+      });
+    },
+  );
+  await page.route(`**/api/follow-ups/${FOLLOW_UP}/drop`, (route: Route) => {
+    dropped = true;
+    return route.fulfill({
+      json: { ...followUp("PROPOSED"), status: "REJECTED" },
+    });
+  });
+
+  await page.reload();
+  const card = page.getByTestId("follow-up-card");
+  await card.getByRole("button", { name: "하지 않기" }).click();
+
+  await expect.poll(() => failures).toBe(1);
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
+});
