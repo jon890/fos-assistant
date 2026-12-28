@@ -13,6 +13,8 @@ import dashboard_profile_api_support as support
 REPO_DECLARATION = (pathlib.Path(__file__).resolve().parents[3]
                     / "model-providers" / "claude-subscription" / "provider.json")
 
+GROK_DECLARATION = REPO_DECLARATION.parents[1] / "grok-subscription" / "provider.json"
+
 
 class ModelProvidersRouteTest(support.ProfileApiRouteTest):
     def setUp(self):
@@ -102,6 +104,41 @@ class ModelProvidersRouteTest(support.ProfileApiRouteTest):
         (self.plugin_root / self.declaration["plugin"]).mkdir()
         self.assertTrue(self.providers(root)[0]["installable"])
         self.assertFalse(self.providers({self.module.PLUGIN_ROOT_ENV: "relative/path"})[0]["installable"])
+
+    def grok(self, **changes):
+        return {**json.loads(GROK_DECLARATION.read_text(encoding="utf-8")), **changes}
+
+    def test_plugin_inside_the_declaration_folder_comes_first(self):
+        """우리가 만든 플러그인은 선언 폴더 안의 원본을 쓰고, 운영이 둔 같은 이름의 원본보다 먼저다"""
+        self.write("grok-subscription", self.grok(listed=True))
+        root = {self.module.PLUGIN_ROOT_ENV: str(self.plugin_root)}
+        (self.plugin_root / "grok-subscription").mkdir()
+        operator = self.plugin_root / "grok-subscription"
+        own = self.declarations / "grok-subscription" / "plugin"
+        with mock.patch.object(self.module, "DECLARATION_ROOT", self.declarations), mock.patch.dict(os.environ, root):
+            self.assertEqual(self.module._plugin_source(self.grok()), operator)
+            own.mkdir()
+            self.assertEqual(self.module._plugin_source(self.grok()), own)
+        with mock.patch.dict(self.module.MODEL_SOURCES, {"hermes-xai": support.StubModelReader("grok-4.6")}):
+            self.assertTrue(self.providers()[0]["installable"])
+
+    def test_unlisted_declaration_stays_out_of_the_admin_list(self):
+        """연결 화면이 나오기 전의 선언은 목록에 내지 않아 관리자가 켤 수 없다"""
+        self.write("claude-subscription", self.declaration)
+        self.write("grok-subscription", self.grok())
+
+        self.assertIs(self.grok()["listed"], False)
+        self.assertEqual([value["id"] for value in self.providers()], ["claude-subscription"])
+
+    def test_card_fields_need_a_known_shape(self):
+        """로그인 종류와 표식의 색, 글자, 목록 표시는 아는 값만 받는다"""
+        self.assertTrue(self.module._valid_declaration(self.grok()))
+        for changes in ({"listed": "no"}, {"appearance": {"color": "#1f2937", "letters": "G"}},
+                        {"appearance": {"color": "slate", "letters": "<b>"}}, {"appearance": {"color": "slate"}},
+                        {"appearance": {"color": ["slate"], "letters": "G"}},
+                        {"credential": {**self.grok()["credential"], "login": "somewhere"}},
+                        {"credential": {**self.grok()["credential"], "login": ["xai-device"]}}):
+            self.assertFalse(self.module._valid_declaration(self.grok(**changes)), changes)
 
     def test_repository_declaration_is_valid(self):
         self.assertTrue(self.module._valid_declaration(self.declaration))
