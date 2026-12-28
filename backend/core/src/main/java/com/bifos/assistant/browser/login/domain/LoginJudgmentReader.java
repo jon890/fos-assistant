@@ -162,7 +162,7 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage, signedOutAccount(root, screen, stage, username, password, picture)));
+            flow(root, buttons, stage, signedOutAccount(screen.shownText(root.path("signedOutAccount")), stage, username, password, picture)));
     }
 
 
@@ -182,9 +182,8 @@ public final class LoginJudgmentReader {
 
 
     /** 비밀번호 칸 하나만 묻는 로그인 화면에서만 받는 계정 글 번호다. 아이디 칸이나 보안문자가 함께 있거나 틀렸다는 화면이면 비운다. 화면에 없는 번호도 비운다. */
-    private static Integer signedOutAccount(JsonNode root, Screen screen, JudgeStage stage, Integer username, Integer password, LoginJudgment.Captcha captcha) {
-        return stage == JudgeStage.CREDENTIALS && username == null && password != null && captcha == null ? screen.shownText(root.path("signedOutAccount"))
-            : null;
+    private static Integer signedOutAccount(Integer picked, JudgeStage stage, Integer username, Integer password, LoginJudgment.Captcha captcha) {
+        return stage == JudgeStage.CREDENTIALS && username == null && password != null && captcha == null ? picked : null;
     }
 
 

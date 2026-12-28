@@ -114,7 +114,7 @@ public class LoginFill {
 
     /**
      * {@link #fill(LoginEntry, LoginValues)} 와 같고, 화면이 보인 계정이 {@code account} 와 같을 때만 넣는다. 아이디를 넣지 않고 비밀번호만 묻는 화면에 저장한
-     * 비밀번호를 넣는 길이 쓴다(설계 DECISION4). 다시 판단해 칸을 다시 골라도 넣기 직전에 같은 조건을 본다.
+     * 비밀번호를 넣는 길이 쓴다(설계 DECISION4). 결제 화면과 끼워진 화면의 칸에는 넣지 않는다. 다시 판단해 칸을 다시 골라도 넣기 직전에 같은 조건을 본다.
      *
      * @param account 저장한 아이디. null 이면 계정을 보지 않는다. 지우는 것은 부르는 쪽이 한다
      */
@@ -183,6 +183,9 @@ public class LoginFill {
                 blocked = new Blocked("account_unmatched", null, null, false);
             } else {
                 blocked = check(entry, source, digest, picks.get(), values.fields());
+                if (blocked == null && account != null) {
+                    blocked = passwordOnlyRefusal(target, tab, picks.get());
+                }
             }
             if (blocked == null) {
                 Attempt attempt = put(target, entry, tab, values, screen, source, picks.get());
@@ -215,6 +218,18 @@ public class LoginFill {
             picks = picks(source, digest, values.fields());
             missed = picks.isEmpty() ? miss(source, digest, values.fields()) : null;
         }
+    }
+
+
+    /**
+     * 비밀번호만 묻는 화면에 저장한 비밀번호를 넣기 직전마다 보는 경계다. 지나면 null 이다. 화면을 다시 판단해 칸을 다시 고른 뒤에도 고른 칸이 최상위 문서에 있고
+     * 결제 화면이 아니어야 한다. 읽지 못했으면 결제 화면으로 보고, 어느 쪽이든 다시 고르지 않는다(설계 DECISION4).
+     */
+    private Blocked passwordOnlyRefusal(Target target, LoginTab tab, Picks picks) {
+        if (picks.fields().values().stream().anyMatch(field -> field.frame() != 0)) {
+            return new Blocked("password_only_inner_frame", null, null, false);
+        }
+        return reads.paymentScreen(target, tab.tab()).orElse(true) ? new Blocked("payment_screen", null, null, false) : null;
     }
 
 

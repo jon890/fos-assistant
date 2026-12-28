@@ -241,11 +241,13 @@ public class SavedLoginFill {
             if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
-            if (accountShown && (shown.get().judgment().password() >= LoginScreenDigest.FRAME_STEP
-                || driver.paymentScreen(entry.browserKey, tab.tab()).orElse(true))) {
-                // 결제 화면이거나 결제 화면인지 읽지 못했다. 판단이 로그인이라고 답해도 저장한 값을 풀지 않는다
-                log.info("saved login password only screen skipped reason=payment_screen site={}", site);
-                break;
+            if (accountShown) {
+                // 칸이 끼워진 화면에 있거나, 결제 화면이거나, 결제 화면인지 읽지 못했다. 판단이 로그인이라고 답해도 저장한 값을 풀지 않는다
+                boolean inner = shown.get().judgment().password() >= LoginScreenDigest.FRAME_STEP;
+                if (inner || driver.paymentScreen(entry.browserKey, tab.tab()).orElse(true)) {
+                    log.info("saved login password only screen skipped reason={} site={}", inner ? "inner_frame" : "payment_screen", site);
+                    break;
+                }
             }
             openLog(entry.userId, site, executionId, workLog);
             byte[] account = accountShown ? shownAccount(entry, site, shown.get(), humanRetry) : null;

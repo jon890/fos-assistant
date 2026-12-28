@@ -42,6 +42,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -83,6 +85,7 @@ class LoginFillTest {
         when(driver.awaitOn(any(), any(), anyString(), any(), anyDouble(), any())).thenAnswer(call -> new Judged(LoginStep.LEFT, null, call.getArgument(3)));
         when(reads.purpose(any(), anyString(), anyString())).thenReturn("login");
         when(reads.read(any(), anyString(), anyString(), any(), anyString())).thenAnswer(ignored -> screen());
+        when(reads.paymentScreen(any(), anyString())).thenReturn(Optional.of(false));
         service.handler = (action, request) -> Map.of("submitted", true);
     }
 
@@ -507,6 +510,40 @@ class LoginFillTest {
         assertThat(fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
 
         assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "바뀐 화면이 {0}")
+    @DisplayName("비밀번호를 넣는 도중 화면이 바뀌어 칸을 다시 골랐을 때, 바뀐 화면이 결제 화면이거나 칸이 끼워진 화면에 있거나 결제인지 읽지 못했으면 다시 넣지 않는다")
+    @CsvSource({"그대로인 로그인 화면, false, 0, 2", "결제 화면, true, 0, 1", "결제인지 읽지 못한 화면, , 0, 1", "칸이 끼워진 화면에 있음, false, 1, 1"})
+    void checksChangedScreenBeforePasswordOnlyRetry(String where, Boolean payment, int frame, int fills) {
+        String answer = "{\"login\":true,\"stage\":\"credentials\",\"passwordField\":%d,\"submit\":%d,\"signedOutAccount\":0}";
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown(String.format(answer, 1, 2));
+        AtomicInteger attempts = new AtomicInteger();
+        service.handler = (action, request) -> {
+            if (attempts.getAndIncrement() > 0) {
+                return Map.of("submitted", true);
+            }
+            when(reads.paymentScreen(any(), anyString())).thenReturn(Optional.ofNullable(payment));
+            if (frame > 0) {
+                elements = List.of();
+                inners = List.of(new Inner("INNER", "https://id.example.com/form", credentials().subList(1, 3)));
+            }
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        int offset = frame * LoginScreenDigest.FRAME_STEP;
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest digest = call.getArgument(1);
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(String.format(answer, offset + 1, offset + 2), digest).orElseThrow(), digest, Instant.now()));
+        });
+
+        boolean submitted = fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted();
+
+        verify(judging).again(any(), any(), any(), any());
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).as(where).hasSize(fills);
+        assertThat(submitted).isEqualTo(fills == 2);
     }
 
 
