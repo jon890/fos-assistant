@@ -185,6 +185,21 @@ public class ProviderSteps {
      * 받은 판정 그대로다. 저장값은 이미 넣은 흐름이라 다시 넣지 않는다. 받은 값을 넣고 제출했는지와 제출한 진행은 그대로 둔다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
+        return afterFill(entry, given, false);
+    }
+
+
+    /**
+     * {@link #afterFill} 과 같고, 사람이 카드에서 계정 항목을 누른 뒤다. 아직 값을 넣지 않은 흐름이면 서버가 기억한 계정을 누른 때처럼 고리가 그 계정의 저장값을 한 번
+     * 넣는다.
+     */
+    Judged afterAccount(LoginEntry entry, Judged given) {
+        return afterFill(entry, given, entry.provider != null && !entry.provider.filled);
+    }
+
+
+    /** @param fills 고리가 계정 사이트의 저장값을 한 번 넣어도 되는가. 넣으면 그 줄에 시도로 센다 */
+    private Judged afterFill(LoginEntry entry, Judged given, boolean fills) {
         if (entry.provider == null) {
             return given;
         }
@@ -192,7 +207,8 @@ public class ProviderSteps {
         if (running.isEmpty()) {
             return notEnded(given);
         }
-        entry.provider.filled = true;
+        entry.provider.filled = !fills;
+        entry.provider.passwordOnly = fills;
         // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 냈다고 적어야 이 흐름의 제출로 센다
         // 진행 자체는 앞당겨 적지 않는다. 적으면 따라가는 동안 인증번호를 청해도 되는 화면으로 읽혀 한 번 더 요청한다
         if (given.submitted()) {
@@ -204,11 +220,15 @@ public class ProviderSteps {
         Judged after;
         boolean kept;
         try {
-            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
+            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), fills);
             // 탭을 새로 열었으면 account 가 거짓으로 바꾼다
             kept = entry.following;
         } finally {
             entry.following = false;
+        }
+        if (fills && after.submitted()) {
+            // 고리가 저장값을 넣고 끝까지 봤다. 누르기 전의 진행이 아니라 그 결과를 쓴다
+            return after;
         }
         LoginForm.Progress progress = given.progress();
         if (!wasBack && entry.provider != null && entry.provider.returned != null) {
@@ -585,7 +605,9 @@ public class ProviderSteps {
                     return finishAfterDeadline(entry, shown);
                 }
                 stage.filled = true;
-                Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
+                // 사람이 고른 계정이 저장한 계정이 아닐 수 있어, 그때는 화면의 계정과 비교하는 비밀번호만의 화면에만 넣는다
+                Optional<Judged> filled = stage.passwordOnly && (judgment.username() != null || judgment.password() == null) ? Optional.empty()
+                    : fillAccount(entry, browserId, deadline, count);
                 if (filled.isPresent()) {
                     return filled.get();
                 }
