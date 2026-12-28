@@ -2545,6 +2545,26 @@ test("서버 없는 브라우저 spec 의 실패도 보고서와 결과를 넘�
   );
 });
 
+test("서버 없는 브라우저 spec 이 실패했을 때만 설정의 결과 폴더에서 trace 와 화면 사진을 올린다", () => {
+  const pure = workflowJobs().get(PURE_OUTPUT)!;
+  const upload =
+    /\n {8}if: (.+)\n {8}uses: actions\/upload-artifact@.+\n {8}with:\n {10}name: browser-results-pure-attempt-\$\{\{ github\.run_attempt \}\}\n(?: {10}#.+\n)? {10}path: \/tmp\/(.+)\*\n/.exec(
+      pure,
+    ) ?? assert.fail("실패한 결과를 올리는 단계가 없다");
+  assert.equal(upload[1], "failure()");
+  const config = readFileSync(
+    "web/test/browser/playwright.pure.config.ts",
+    "utf8",
+  );
+  // 폴더 이름이 설정과 어긋나면 올릴 것이 없어도 CI 가 조용히 지나간다.
+  assert.ok(config.includes(`\`${upload[2]}\${process.pid}\``), upload[2]);
+  assert.match(config, /trace: "retain-on-failure"/);
+  assert.match(config, /screenshot: "only-on-failure"/);
+  assert.match(config, /retries: 0/);
+  // 공개 산출물이다. job 에 비밀값을 넘기지 않는다.
+  assert.doesNotMatch(pure, /secrets\./);
+});
+
 test("bun-audit 은 정기 실행과 수동 실행에서만 돌고, bun.lock 이 있는 패키지마다 high 이상을 실패로 본다", () => {
   const audit =
     workflowJobs("bun-audit.yml").get("bun-audit") ??
