@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.application.dto.KeywordScore;
 import com.bifos.assistant.memory.application.KeywordScorer;
-import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
 import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
+import com.bifos.assistant.shared.util.KoreanBigramTokenizer;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -16,31 +16,6 @@ import org.junit.jupiter.api.Test;
 class KeywordScorerTest {
 
     private final KeywordScorer scorer = new KeywordScorer();
-
-
-    @Test
-    @DisplayName("한 글자 낱말은 그 글자 하나를, 긴 낱말은 겹치는 두 글자 묶음을 토큰으로 낸다")
-    void splitsWordsIntoBigrams() {
-        assertThat(KoreanBigramTokenizer.tokens("우리 딸 알레르기"))
-            .containsExactly("우리", "딸", "알레", "레르", "르기");
-    }
-
-
-    @Test
-    @DisplayName("전각 글자와 대문자는 NFKC 와 소문자로 같은 토큰이 된다")
-    void normalizesWidthAndCase() {
-        assertThat(KoreanBigramTokenizer.tokens("ＡＢＣ")).isEqualTo(KoreanBigramTokenizer.tokens("abc"));
-        assertThat(KoreanBigramTokenizer.tokens("ABC")).containsExactly("ab", "bc");
-    }
-
-
-    @Test
-    @DisplayName("퍼센트와 밑줄과 역슬래시만 있는 글과 빈 글은 토큰이 없다")
-    void returnsNoTokensForSeparatorsOnly() {
-        assertThat(KoreanBigramTokenizer.tokens("%_\\")).isEmpty();
-        assertThat(KoreanBigramTokenizer.tokens("")).isEmpty();
-        assertThat(KoreanBigramTokenizer.tokens(null)).isEmpty();
-    }
 
 
     @Test
