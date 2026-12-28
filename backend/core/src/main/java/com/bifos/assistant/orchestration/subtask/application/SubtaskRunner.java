@@ -137,7 +137,8 @@ public class SubtaskRunner {
                 return;
             }
             // 입력은 데이터베이스를 읽어 실패할 수 있다. 다 만든 뒤에만 서버 전체 자리를 실행 스레드에 넘긴다.
-            RunInput input = grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent));
+            RunInput input = withUnconfirmedPayment(subtask,
+                grandchild.map(row -> RunInput.of(grandchildInput(subtask, row))).orElseGet(() -> inputOf(subtask, agent)));
             Optional<WorkPlan> plan = grandchild.isEmpty() && subtask.plannedAt() != null ? plans.read(subtask) : Optional.empty();
             if (plan.map(WorkPlan::withUserMessage).orElse(false) && attempts.resumeSince(subtask) == null) {
                 var original = sentTexts.handOver(userId, subtask.conversationId(), subtask.originExecutionId(), agent.code(),
@@ -295,6 +296,11 @@ public class SubtaskRunner {
         + "아래 까닭이 사용자가 정할 일이면 먼저 ask_user 로 묻는다. 물을 수 없거나 다른 방법으로 해도 같은 것이면 일을 진행하지 않고 같은 까닭으로 다시 보고한다. 아니면 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
         + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다. "
         + "신청, 등록, 취소 등을 이미 제출했고 확인만 못 했으면 achieved 를 비운다. 결제와 돈을 내는 예매는 그 지시를 따른다.";
+    /**
+     * 결과를 모르는 결제가 있는 채 이어 가는 실행의 맨 앞에 둔다. 뒤에 결제마다의 사실({@link SubtaskWaits#unconfirmedPayment})을 붙인다. 두 번 결제하지 않게 하는 안내라
+     * 다시 한 횟수나 {@link #RETRY_HEADER} 와 상관없이 늘 준다.
+     */
+    static final String UNCONFIRMED_PAYMENT_HEADER = "아래는 결과를 모르는 결제다. 이 결제는 다시 결제하거나 구매하지 않는다.";
     /** 다시 실행할 때 넘길 끝난 기다림이 없으면 보내는 글이다. 같은 session 이라 맡은 에이전트가 앞 맥락을 안다. */
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
@@ -317,6 +323,13 @@ public class SubtaskRunner {
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
 
+    /** 처음 시작하는 실행에는 이번 지시의 결제가 없어 묻지 않는다. */
+    private RunInput withUnconfirmedPayment(DelegatedSubtask subtask, RunInput input) {
+        return subtask.resumedAt() == null ? input : waits.unconfirmedPayment(subtask.id(), subtask.queuedAt())
+            .map(payments -> input.prefixed(UNCONFIRMED_PAYMENT_HEADER + "\n" + payments + "\n\n")).orElse(input);
+    }
+
+
     private String grandchildInput(DelegatedSubtask subtask, DelegatedAskRow row) {
         String answer = resumes.grandchildInput(subtask, row);
         return browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()))
@@ -332,9 +345,6 @@ public class SubtaskRunner {
      */
     private RunInput inputOf(DelegatedSubtask subtask, Agent agent) {
         Instant since = attempts.resumeSince(subtask);
-        // 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다
-        String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
-            .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
                 + purchaseQuestion(subtask, agent) + compose(subtask);
@@ -342,16 +352,17 @@ public class SubtaskRunner {
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retryNote(subtask), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
+        List<AgentExecution> grandchildren = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
+        String retry = followsGrandchild(subtask, grandchildren) ? "" : retryNote(subtask);
         List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), resumes.resumeInput(subtask, since),
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
-        List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
-        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, resumes.size()));
-        for (AgentExecution resumed : resumes) {
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, grandchildren.size()));
+        for (AgentExecution resumed : grandchildren) {
             String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
             String output = nonNull(outputs.open(resumed));
             String excerpt = output.isBlank() ? "" : "\n" + ExternalData.wrap(WorkViews.clip(output, maxChars));
@@ -362,6 +373,23 @@ public class SubtaskRunner {
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
         return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+    }
+
+
+    /** 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다. */
+    private String retryNote(DelegatedSubtask subtask) {
+        return subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
+            .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
+    }
+
+
+    /**
+     * 자신의 마지막 실행이 답을 내고 끝난 뒤 손자가 질문의 답을 받아 이어 갔는가. 이 시도는 손자의 결과를 받아 이어 가는 것이지 못 한 일을 다시 하는 것이 아니다. 마지막
+     * 실행이 오류로 끝났으면 손자가 이어 갔어도 다시 하는 시도다.
+     */
+    private boolean followsGrandchild(DelegatedSubtask subtask, List<AgentExecution> grandchildren) {
+        AgentExecution last = grandchildren.isEmpty() ? null : subtaskExecutions.findLastEndedOwn(subtask.id());
+        return last != null && last.status() == ExecutionStatus.SUCCEEDED && grandchildren.getLast().id() > last.id();
     }
 
 

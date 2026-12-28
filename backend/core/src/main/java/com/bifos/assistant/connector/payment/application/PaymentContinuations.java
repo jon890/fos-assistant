@@ -82,6 +82,10 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         + "이번 결제인지 확정하지 못했다고 먼저 알리고 사용자에게 주문 내역 확인을 부탁한다.";
     private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
 
+    private static final String SENT_UNCONFIRMED = "이미 결제 제출을 시도했고 결제 결과를 아직 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
+    /** 결제가 됐을 수 있고 결과를 모르는 상태다. 사람이 아직 응답하지 않은 {@code HANDED} 와, 내역에 주문이 없는 것을 확인하고 다시 여는 상태는 들지 않는다. */
+    private static final Set<PaymentPhase> UNCONFIRMED = Set.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP, PaymentPhase.UNKNOWN);
+
     /** 줄이 없다는 보고에 화면에서 본 근거를 함께 적게 한다. 근거가 없으면 서버가 읽지 못한 것으로 본다. */
     static final String EMPTY_GROUND = "줄이 없는 내역은 emptyHistories 에 화면이 보인 글과 본 기간, 조건을 적는다. 적지 않으면 읽지 못한 것으로 본다. ";
     /** 브라우저 작업 지식은 처음 제출한 뒤의 내역만 읽으라고 적는다. 비서가 두 글을 함께 받으면 하루 앞선 줄을 뺄 수 있어 어느 쪽을 따를지 적는다. */
@@ -576,6 +580,15 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unconfirmedPayment(Long subtaskId, Instant since) {
+        // 넘긴 주문서는 까닭이 없으면 내역에서 결제되지 않은 것을 확인한 것이다. 비서가 보낸 결제는 확인하는 중이면 까닭이 없어도 결과를 모른다
+        return paymentReason(subtaskId, since, (first, flow) -> !UNCONFIRMED.contains(flow.phase()) ? Optional.empty()
+            : reason(first, flow, true).or(() -> flow.kind() == PaymentKind.ORDER_SHEET ? Optional.empty() : Reason.of(flow.orderSince(), flow, SENT_UNCONFIRMED)));
     }
 
 
