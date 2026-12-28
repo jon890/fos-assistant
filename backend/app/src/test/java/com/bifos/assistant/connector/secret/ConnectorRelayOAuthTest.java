@@ -91,6 +91,7 @@ class ConnectorRelayOAuthTest {
     private static final String OLD = "access-token-for-test-old";
     private static final String NEW = "access-token-for-test-new";
     private static final String OTHER_TOKEN = "access-token-for-test-other";
+    private static final String BROKEN = "access-token-for-test-broken";
     private static final String REFRESH = "refresh-token-for-test-1";
     private static final String LISTED = "{\"tools\":[{\"name\":\"search\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"create\"},"
         + "{\"name\":\"undeclared\"}]}";
@@ -290,6 +291,21 @@ class ConnectorRelayOAuthTest {
         seen.clear();
         assertUnanswered(errorText(call(owner, "create")));
         assertThat(seen).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("쓰기의 헤더 값이 틀려 보내지 못하면 읽기와 같이 502 로 답하고, 그 값을 답과 로그에 남기지 않는다")
+    void brokenHeaderValueOfAWriteIsNeverLogged(CapturedOutput output) throws Exception {
+        refreshAnswers(owner, BROKEN + "\n");
+
+        HttpResponse<String> read = send(owner, toolCall("search", ticket(owner)));
+        HttpResponse<String> write = send(owner, toolCall("create", ticket(owner)));
+
+        assertThat(read.statusCode()).isEqualTo(502);
+        assertThat(write.statusCode()).isEqualTo(502);
+        assertThat(seen).isEmpty();
+        assertThat(read.body() + write.body() + output.getAll()).doesNotContain(BROKEN);
     }
 
 

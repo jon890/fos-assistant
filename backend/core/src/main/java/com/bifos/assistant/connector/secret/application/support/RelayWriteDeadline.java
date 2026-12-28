@@ -47,6 +47,10 @@ public class RelayWriteDeadline {
             if (ex.getCause() instanceof IOException || ex.getCause() instanceof InterruptedException) {
                 return Optional.empty();
             }
+            if (ex.getCause() instanceof RuntimeException failure) {
+                // 감싸면 중계의 처리를 지나쳐 메시지에 든 헤더 값이 로그에 남을 수 있다.
+                throw failure;
+            }
             throw new IllegalStateException("쓰기를 보내지 못했다", ex.getCause());
         } finally {
             // 끝난 일에는 아무 일도 하지 않는다. 기다리다 그만두면 열린 연결을 끊는다.
