@@ -481,6 +481,11 @@ export const screenParts = () => {
   };
   const choiceSelector =
     "button, input[type=button], input[type=radio], [role=button], [role=radio], [role=option], select";
+  // 역할 표시 없는 칸도 선택지일 수 있다. 번호를 붙이는 칸은 모두 같은 기준으로 가린다
+  const choiceControls = () => [
+    ...document.querySelectorAll(choiceSelector),
+    ...customControls(),
+  ];
   const choiceNames = (el) => {
     if (el instanceof HTMLSelectElement)
       return Array.from(el.options)
@@ -536,14 +541,18 @@ export const screenParts = () => {
     el instanceof HTMLSelectElement
       ? choiceMatcher(choiceNames(el))
       : (shownControls ??= choiceMatcher(
-          Array.from(document.querySelectorAll(choiceSelector))
+          choiceControls()
             .filter(
               (each) => !(each instanceof HTMLSelectElement) && visible(each),
             )
             .flatMap(choiceNames),
         ));
   const privateChoice = (el, label = "") => {
-    if (!choiceLabels.length || !dom.matches(el, choiceSelector)) return false;
+    if (
+      !choiceLabels.length ||
+      !(dom.matches(el, choiceSelector) || customControl(el))
+    )
+      return false;
     const names = choiceNames(el);
     const is = matcherOf(el);
     // 고르기 칸은 두 이름이 모두 있을 때만 가린다. 지역 목록에 "남구" 나 "남" 만 있으면 그대로 준다
@@ -564,7 +573,7 @@ export const screenParts = () => {
         : [];
     }
     if (!choiceLabels.includes(label)) return [];
-    const peers = Array.from(document.querySelectorAll(choiceSelector)).filter(
+    const peers = choiceControls().filter(
       (each) => !(each instanceof HTMLSelectElement) && visible(each),
     );
     // 두 선택지에서 제 이름을 뺀 나머지다. 한쪽에만 선택 표시가 붙었으면 다르고, 그때 이름을 주면 남은 쪽으로 고른 쪽을 안다
@@ -580,7 +589,7 @@ export const screenParts = () => {
   };
   const choicePattern = () => {
     const names = new Set(choiceLabels);
-    for (const el of document.querySelectorAll(choiceSelector)) {
+    for (const el of choiceControls()) {
       if (!privateChoice(el)) continue;
       const is = matcherOf(el);
       for (const name of choiceNames(el)) {
@@ -606,8 +615,12 @@ export const screenParts = () => {
           .replace((privateText ??= choicePattern()), " [가린 선택지] ")
           .trim();
   const insidePrivateChoice = (el) => {
+    if (!choiceLabels.length) return false;
     const control = dom.closest(el, choiceSelector);
-    return control && privateChoice(control);
+    if (control) return privateChoice(control);
+    for (let node = el; node; node = dom.parent(node))
+      if (customControl(node)) return privateChoice(node);
+    return false;
   };
 
   // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.

@@ -3259,6 +3259,46 @@ test(
           },
         );
     await t.test(
+      "역할 표시 없는 선택지와 숨긴 라디오의 이름표도 어느 쪽을 골랐는지 비서가 읽는 화면에 남지 않는다",
+      async () => {
+        const div = (name: string, on: boolean) =>
+          `<div style="cursor:pointer">${name}${on ? " 선택됨" : ""}</div>`;
+        const label = (name: string, on: boolean) =>
+          `<label style="cursor:pointer"><input type="radio" name="g" style="display:none" ${on ? "checked" : ""}>${name}</label>`;
+        for (const [name, choice] of [
+          ["div", div],
+          ["이름표", label],
+        ] as const)
+          for (const names of [
+            ["가온", "누리"],
+            ["남", "여"],
+          ]) {
+            const seen = async (chosen: number) => {
+              await page.setContent(
+                `<p>본인 정보</p>${names.map((each, index) => choice(each, index === chosen)).join("")}<div style="cursor:pointer">여권 발급</div>`,
+              );
+              await page.evaluate(
+                (labels) =>
+                  document.documentElement.setAttribute(
+                    "data-fos-gender-choices",
+                    JSON.stringify(labels),
+                  ),
+                names,
+              );
+              const { text, elements } = await page.evaluate(
+                pageExpression({ op: "read", fieldValues: true }),
+              );
+              return { text, elements };
+            };
+            const first = await seen(0);
+            assert.deepEqual(first, await seen(1), `${name} ${names}`);
+            assert.equal(first.elements.length, 3);
+            assert.equal(first.elements[2].label, "여권 발급");
+            assert.doesNotMatch(JSON.stringify(first), /선택됨|"checked"/);
+          }
+      },
+    );
+    await t.test(
       "성별 선택지가 한 글자여도 그 글자로 시작하는 지역 목록과 다른 단추는 그대로 읽는다",
       async () => {
         const { seen } = await pickGender(
