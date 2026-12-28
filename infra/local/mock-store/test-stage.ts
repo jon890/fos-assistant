@@ -73,8 +73,8 @@ export async function stage(t: TestContext, id: string) {
   let early = 0;
   /** 로그인 카드의 단계다. 값을 넣으면 서버가 확인하는 중을 한 번 거쳐 끝난다. */
   let loginStep = "CREDENTIALS";
-  /** 값 제출의 답이 끊기는 때, 서버가 앞 단계를 더 보이는 읽기 수다. `pending` 은 그 가운데 남은 수다. */
-  let lateReads = 0;
+  /** 값 제출의 답이 끊기는 때, 서버가 처리 중으로 더 보이는 읽기 수와 그 뒤의 단계다. */
+  let late = { reads: 0, then: "WORKING" };
   let pending = 0;
   /** 포인트와 카드를 실은 조건 읽기와 마지막 선택이다. */
   const chosen: { pointsKrw: number; cardId?: string }[] = [];
@@ -160,7 +160,7 @@ export async function stage(t: TestContext, id: string) {
     if (method === "GET" && route.endsWith("/login")) {
       const step = loginStep;
       if (step === "WORKING") loginStep = "DONE";
-      if (pending > 0 && --pending === 0) loginStep = "WORKING";
+      if (pending > 0 && --pending === 0) loginStep = late.then;
       const fields = step === "CREDENTIALS" ? ["username", "password"] : [];
       return ok({ step, site: "example.com", fields });
     }
@@ -203,9 +203,10 @@ export async function stage(t: TestContext, id: string) {
       engine().receiveSecret("login");
       engine().logIn("screen");
       loginStep = "WORKING";
-      if (lateReads > 0) {
-        pending = lateReads;
-        loginStep = "CREDENTIALS";
+      if (late.reads > 0) {
+        // 제품은 제출을 처리하는 동안의 읽기에 칸 카드 대신 판단 중을 보인다
+        pending = late.reads;
+        loginStep = "JUDGING";
         throw new LocalApiError("요청이 30초 안에 끝나지 않았다");
       }
     } else if (name === "preview") {
@@ -278,8 +279,8 @@ export async function stage(t: TestContext, id: string) {
     ...{ calls, card, hands, engine, show, person, sent, chosen },
     /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
     slow: (times: number) => (early = times),
-    /** 로그인 값을 받고도 답이 끊긴다. 서버는 `reads` 번 읽힐 때까지 앞 단계를 보인다. */
-    lateLogin: (reads: number) => (lateReads = reads),
+    /** 로그인 값을 받고도 답이 끊긴다. 서버는 `reads` 번 읽힐 때까지 처리 중이고, 그 뒤 `then` 단계다. */
+    lateLogin: (reads: number, then = "WORKING") => (late = { reads, then }),
     turnOff: () => (gone = true),
     async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
       const send = sending(assistant);

@@ -92,6 +92,14 @@ test("로그인 값 제출의 답이 끊겨도 다시 제출하지 않고, 카�
   );
 });
 
+test("답이 끊긴 로그인 카드가 값을 다시 받으면 제출하지 않고 그 까닭으로 멈춘다", async (t) => {
+  const it = await table(t, "login-at-sheet");
+  it.lateLogin(2, "CREDENTIALS");
+  const { stopped } = await it.play(() => it.person.hand("LOGIN"));
+  assert.match(stopped!, /답이 끊긴 로그인 카드가 값을 더 받는다/);
+  assert.deepEqual(it.calls, ["login"]);
+});
+
 test("내역 앞의 로그인 카드를 답하면 비서가 내역을 읽고 마친다", async (t) => {
   const it = await table(t, "login-at-history");
   const { stopped, differences } = await it.play(async () => {
