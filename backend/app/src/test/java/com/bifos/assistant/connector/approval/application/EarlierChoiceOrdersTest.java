@@ -1,0 +1,206 @@
+package com.bifos.assistant.connector.approval.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.testsupport.OwnCasesOnly;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+
+/** 승인을 다시 받은 구매의 주문 확인이 앞 선택까지 보는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
+@ExtendWith(OwnCasesOnly.class)
+class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
+    private static final String EARLIER_TOO = "사용자가 앞서 다른 가게나 상품을 골랐고";
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}, 연 가게={1}")
+    @CsvSource({"일반 화면, 지금 가게", "일반 화면, 앞 가게", "일반 화면, 없음", "주문서, 지금 가게"})
+    @DisplayName("다시 승인할 때 판매처가 앞과 달라졌으면, 앞 선택까지 모든 판매처의 주문 내역을 연 기록이 있을 때만 확인을 마친다")
+    void otherShopNeedsBothHistories(String screen, String visited) {
+        movedToOtherShop(screen);
+        assertThat(pay()).as("내역을 확인하기 전").isFalse();
+        assertThat(refusal).contains(EARLIER_TOO, "가게: 가게, 사이트: example.com, 상품: 컵").doesNotContain("사이트: example.net");
+        if (!"없음".equals(visited)) {
+            opened("지금 가게".equals(visited) ? "order.example.net" : "order.example.com");
+        }
+
+        assertThat(checked(true, List.of())).contains("앞선 승인을 거뒀다", "앞서 고른 가게의 주문 내역을 모두 봐 달라고").doesNotContain("이 주문이 없다");
+
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("다시 승인할 때 판매처가 앞과 달라졌어도, 모든 판매처의 내역에 주문이 없는 것을 확인하면 한 번 결제한다")
+    void otherShopPaysOnceAfterBothHistories() {
+        movedToOtherShop("일반 화면");
+        assertThat(pay()).isFalse();
+        opened("order.example.com");
+        opened("order.example.net");
+
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 승인할 때 판매처가 앞과 달라졌어도, 앞 선택의 주문을 찾으면 그 주문으로 마무리하고 결제하지 않는다")
+    void otherShopFindsEarlierOrder() {
+        movedToOtherShop("일반 화면");
+        assertThat(pay()).isFalse();
+        opened("order.example.com");
+        opened("order.example.net");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다", "앞서 고른 것이다");
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(flow().choice().current().store()).as("완료로 남긴 주문").isEqualTo("가게");
+        assertThat(reached("example.com")).isEqualTo("PAID");
+        assertThat(reached("example.net")).as("사지 않은 가게").isNotEqualTo("PAID");
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("다시 승인할 때 상품이 앞과 달라졌으면 앞 선택의 상품과 금액도 함께 찾고, 그 주문일 수 있는 줄이 있으면 먼저 묻게 한다")
+    void otherProductLooksForEarlierOrder() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        var ordered = seen("컵", 18900L);
+        approvedAnew("다시 찾기만");
+        approves(listing("접시", "가게", "example.com", 25000), 25000);
+        assertThat(click(order("접시", 0, 25000, false), false)).isFalse();
+        assertThat(refusal).contains(EARLIER_TOO, "상품: 컵").doesNotContain("상품: 접시");
+        opened("order.example.com");
+        noneJudged();
+
+        assertThat(checked(true, List.of(ordered))).contains("이번 주문이 맞는지 ask_user 로 한 번 묻는다").doesNotContain("이 주문이 없다");
+
+        assertThat(click(order("접시", 0, 25000, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "내역을 엶={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 승인할 때 옵션만 앞과 달라졌으면 비서가 받는 글은 그대로 두고, 앞 선택의 옵션도 함께 찾아 내역을 연 기록이 있을 때만 확인을 마친다")
+    void otherOptionLooksForEarlierOrder(boolean visited) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(JSON.readTree(cupListing().toString().replace("\"options\":[]", "\"options\":[{\"id\":\"red\",\"group\":\"색상\",\"label\":\"빨강\",\"extraKrw\":0,\"soldOut\":false}]")), 18900, "red", "색상 빨강");
+        var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of("빨강"), List.of("색상 빨강"), 1, 0, "가족카드 •••• 1234", "집", 18900, 18900, false);
+        assertThat(click(order, false)).isFalse();
+        assertThat(refusal).contains("lookupId=").doesNotContain(EARLIER_TOO);
+        if (visited) {
+            opened("order.example.com");
+        }
+
+        var asked = new AtomicReference<String>();
+        judgeRuns.answer(run -> {
+            asked.set(run.input());
+            return "{\"verdict\": \"NONE\", \"reason\": \"테스트 판정\"}";
+        });
+
+        String told = checked(true, List.of());
+
+        assertThat(told.contains("이 주문이 없다")).as(told).isEqualTo(visited);
+        assertThat(asked.get()).as("판정에 준 주문").contains("\"options\":[\"색상 빨강\"]", "\"options\":[]");
+        assertThat(click(order, false)).as(refusal).isEqualTo(visited);
+        assertThat(clicks).hasValue(visited ? 1 : 0);
+    }
+
+
+    @ParameterizedTest(name = "새 금액={0}")
+    @ValueSource(longs = {18900, 19800})
+    @DisplayName("판매처와 상품이 앞과 같으면 금액이 달라도 비서가 받는 확인 지시는 조회 번호와 시각 말고는 글자까지 처음 승인 때와 같다")
+    void sameItemKeepsInstruction(long price) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        String first = refusal;
+        approvedAnew("다시 찾기만");
+        approves(listing("컵", "가게", "example.com", price), price);
+
+        assertThat(click(order("컵", 0, price, false), false)).isFalse();
+
+        assertThat(withoutNumbers(refusal)).isEqualTo(withoutNumbers(first)).endsWith("결제와 주문 단추는 누르지 않는다.");
+        assertThat(checked(true, List.of())).as("같은 주문이면 전과 같은 기준으로 받는다").contains("이 주문이 없다");
+        assertThat(click(order("컵", 0, price, false), false)).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞 카드에서 넘긴 화면이 없으면 판매처가 달라졌어도 전과 같이 지금 고른 판매처의 내역만 확인한다")
+    void screenOfNewCardDoesNotWidenCheck() {
+        approvedOnTab();
+        approvedAnew("다시 찾기만");
+        approves(listing("컵", "옆 가게", "example.net", 18900), 18900);
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(pay()).isFalse();
+        assertThat(refusal).contains("lookupId=").doesNotContain(EARLIER_TOO);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 판매처를 바꿔 다시 승인한다. 금액은 앞과 같다. */
+    private void movedToOtherShop(String screen) {
+        approvedOnTab();
+        handedAndReturned(screen);
+        approvedAnew("다시 찾기만");
+        approves(listing("컵", "옆 가게", "example.net", 18900), 18900);
+    }
+
+
+    private static JsonNode listing(String title, String store, String host, long price) {
+        return JSON.readTree(cupListing().toString().replace("\"title\":\"컵\"", "\"title\":\"" + title + "\"").replace("\"store\":\"가게\"", "\"store\":\"" + store + "\"")
+            .replace("example.com", host).replace("18900", String.valueOf(price)));
+    }
+
+
+    private void approves(JsonNode listing, long total) {
+        approves(listing, total, null, null);
+    }
+
+
+    /**
+     * @param optionId 고를 옵션 번호. 옵션이 없는 후보면 null
+     * @param option 비서가 조건 보고에 적는 그 옵션의 이름
+     */
+    private void approves(JsonNode listing, long total, String optionId, String option) {
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        String report = preview(id, 1).toString().replace("18900", String.valueOf(total));
+        assertThat(candidates.report(caller, JSON.readTree(option == null ? report : report.replace("\"options\":[]", "\"options\":[\"" + option + "\"]")))).contains("조건을 카드에");
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", optionId == null ? List.of() : List.of(optionId), 1, 0, card.id()), ChoiceIntent.BUY);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    private static String withoutNumbers(String told) {
+        return told.replaceAll("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "번호").replaceAll("\\d{4}-\\d{2}-\\d{2}T[0-9:.]+(\\+\\d{2}:\\d{2}|Z)", "시각");
+    }
+}

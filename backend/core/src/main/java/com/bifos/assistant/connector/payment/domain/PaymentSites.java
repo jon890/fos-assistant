@@ -22,6 +22,12 @@ public record PaymentSites(List<String> attempts, Set<String> read) {
     }
 
 
+    /** 그 내역 읽기에서 시도한 사이트를 모두 열었는가. 정하지 못한 사이트가 있으면 열었는지 알 수 없어 거짓이다. */
+    public boolean allRead() {
+        return read.containsAll(attempts);
+    }
+
+
     /**
      * 찾은 결제를 낸 시도의 자리(0부터)다. 가릴 수 없으면 빈 값이고 그때는 실제 결제를 기록하지 않는다.
      *

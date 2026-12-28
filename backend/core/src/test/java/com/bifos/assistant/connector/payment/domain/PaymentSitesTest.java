@@ -16,6 +16,15 @@ class PaymentSitesTest {
 
 
     @Test
+    @DisplayName("시도한 사이트를 하나라도 열지 않았거나 사이트를 정하지 못한 시도가 있으면 모두 열었다고 보지 않는다")
+    void allRead() {
+        assertThat(new PaymentSites(List.of(A, B, A), Set.of(A, B, "pay.example")).allRead()).isTrue();
+        assertThat(new PaymentSites(List.of(A, B), Set.of(B)).allRead()).isFalse();
+        assertThat(new PaymentSites(List.of(A, ""), Set.of(A)).allRead()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("시도가 모두 한 사이트면 읽은 사이트와 판정의 답이 없어도 그 사이트의 마지막 시도다")
     void singleSite() {
         assertThat(new PaymentSites(List.of(A, A), Set.of()).paidAttempt(Result.FOUND, 2, null)).contains(1);

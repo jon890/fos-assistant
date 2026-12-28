@@ -46,6 +46,12 @@ public record ChoicePayment(List<Attempt> attempts) {
         }
 
 
+        /** 이미 들어간 주문을 찾아 그때 낸 것으로 남길 때 쓴다. */
+        public Attempt sentAt(Instant found) {
+            return new Attempt(id, offerId, revision, found, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, unpaid, viewedAt);
+        }
+
+
         public Attempt unpaid(boolean seen) {
             return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, seen, viewedAt);
         }

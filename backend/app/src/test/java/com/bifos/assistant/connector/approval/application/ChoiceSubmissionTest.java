@@ -430,7 +430,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private boolean click(Order order, boolean auth, Runnable afterClick) {
+    boolean click(Order order, boolean auth, Runnable afterClick) {
         return click(order, auth, afterClick, PageActStatus.DONE);
     }
 
@@ -1416,7 +1416,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private static final String FOUND_FIRST = "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
+    static final String FOUND_FIRST = "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
 
 
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
@@ -2236,7 +2236,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void handedAndReturned(String screen) {
+    void handedAndReturned(String screen) {
         if ("주문서".equals(screen)) {
             conversationSheetReturned();
         } else {
@@ -2246,7 +2246,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 승인의 기한이 지난 뒤 새 실행이 새 카드를 띄우고 사람이 다시 승인한다. */
-    private void approvedAnew(String way) {
+    void approvedAnew(String way) {
         for (int turn = 0; turn < ("다시 찾기 두 번".equals(way) ? 2 : 1); turn++) {
             clock.advance(Duration.ofMinutes(61));
             jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
@@ -4015,7 +4015,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 그 호스트의 화면을 열거나 읽은 도구 호출이다. */
-    private void opened(String host) {
+    void opened(String host) {
         opened(caller, host);
     }
 
@@ -4446,7 +4446,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private ObjectNode preview(UUID id, long revision) {
+    ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
         // 정리 중인 결제가 있으면 그 이어 갈 글이 앞에 온다
@@ -4466,13 +4466,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 구매 단계 기록에 남은 그 사이트의 단계다. 없으면 빈 글이다. */
-    private String reached(String site) {
+    String reached(String site) {
         return jdbc.queryForList("select stage from user_purchase_reach where user_id = ? and site = ?", String.class, user.id(), site).stream()
             .findFirst().orElse("");
     }
 
 
-    private OfferView onlyCard() {
+    OfferView onlyCard() {
         var found = offers.list(user, conversationId()).stream().filter(card -> id == null || id.equals(card.offerId())).toList();
         assertThat(found).hasSize(1);
         return found.getFirst();

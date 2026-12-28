@@ -50,6 +50,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -701,6 +702,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!"BUY".equals(choice.intent()) || row.actionId() != null && !choice.reopening()) {
             return Optional.empty();
         }
+        return Optional.of(new ApprovedPurchase(row, choice, order(row, choice)));
+    }
+
+
+    /** 사람이 그 카드에서 승인한 주문이다. */
+    private Order order(ProductOffer row, LastChoice choice) {
         var listing = cards.listing(row);
         var item = choice.selection();
         var candidate = listing.candidate(item.candidateId());
@@ -708,8 +715,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         // 내린 금액으로 제출하려 했으면 그 금액으로 내역과 대조한다
         var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
-        return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
-            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
+        return new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
+            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null);
     }
 
 
@@ -934,15 +941,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private List<EarlierChoice> picked(List<ProductOffer> rows) {
-        return rows.stream().map(row -> {
+        return rows.stream().flatMap(row -> {
             var choice = cards.read(row);
+            if (choice.chosenAt() == null) {
+                return Stream.empty();
+            }
+            var order = order(row, choice);
             var check = choice.orderCheck();
             // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
             var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
-            return ended != null && ended.isObject()
-                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
-                : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, null, null, false, false);
-        }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
+            return Stream.of(ended != null && ended.isObject()
+                ? new EarlierChoice(choice, order, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
+                : check != null && check.absent() ? new EarlierChoice(choice, order, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, order, null, null, false, false));
+        }).toList();
     }
 
 
