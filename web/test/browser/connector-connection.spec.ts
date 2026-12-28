@@ -171,6 +171,7 @@ test("플러그인 연결 전후에 미연결 플러그인만 권하고, 단추�
     await expect(page.getByTestId("connection-status")).toHaveText(
       "연결 안 됨",
     );
+    await expect(heading).toHaveCount(0);
   });
 
   await test.step("권할 플러그인을 모두 연결했으면 권유 영역 전체가 사라진다", async () => {
@@ -541,7 +542,6 @@ test("운영 목록에서 빠진 연결은 붙인 에이전트까지 쓸 수 없
   await expect(page.getByLabel("토큰", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "연결 해제" }).click();
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
-  await expect(heading).toHaveCount(0);
 });
 
 const SHOWN_SINCE = "2026-10-01T00:00:00.123456Z";
