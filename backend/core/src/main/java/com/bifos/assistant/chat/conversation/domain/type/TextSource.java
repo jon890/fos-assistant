@@ -6,14 +6,14 @@ public enum TextSource {
     /** 사용자가 직접 썼거나 질문 카드에서 고른 답이다. */
     PERSON,
 
-    /** 카드 단추가 만든 이어 가기 글이다. 화면이 말풍선을 그리지 않는다. */
+    /** 카드 단추가 만든 이어 가기 글이다. 지금은 새로 만들지 않고 이미 저장한 글에만 있다. 화면이 말풍선을 그리지 않는다. */
     CARD,
 
     /** 제안의 「시작하기」 나 승인 카드의 「다시 시도」 같은 단추가 대신 넣은 글이다. 화면은 다른 글처럼 말풍선을 그린다. */
     BUTTON;
 
 
-    /** 요청 본문과 저장한 줄의 두 표시로 정한다. 없는 표시는 거짓이다. */
+    /** 저장한 줄의 두 표시로 정한다. 없는 표시는 거짓이다. */
     public static TextSource of(Boolean card, Boolean button) {
         if (Boolean.TRUE.equals(card)) {
             return CARD;
