@@ -16,14 +16,14 @@ flowchart TD
   write[Control Plane 이 켜기 전에 프로필 폴더의 .fos-service/key 에 컨테이너 열쇠를 쓴다]:::cp
   read[시작 스크립트가 Chromium 을 띄우기 전에 열쇠 파일을 읽고 지운다]:::image
   spawn[시작 스크립트가 서비스를 띄우고 열쇠를 fd 3 의 파이프로 넘긴다]:::image
-  call[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
+  calls[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
   check{서명과 시각, 한 번만 쓰는 값이 맞나}:::image
   reject[서명 없는 거절 no_key, bad_auth 또는 서명한 stale_request. 동작을 시작하지 않는다]:::image
   run[동작을 마감 안에서 돌린다]:::image
   answer[응답에 서명을 붙여 답한다]:::image
   verify[Control Plane 이 응답 서명을 확인한다. 다르면 닿지 못한 것으로 본다]:::cp
   log[Control Plane 이 서버 로그에 정한 칸만 한 줄 남긴다]:::cp
-  write --> read --> spawn --> call --> check
+  write --> read --> spawn --> calls --> check
   check -- 아니다 --> reject
   check -- 일반 요청 --> run --> answer --> verify --> log
   check -- 원격 화면 --> stream[서비스가 봉인한 열기를 확인하고 탭에 붙는다]:::image
