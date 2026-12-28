@@ -158,7 +158,7 @@ class McpCallerInvariantTest {
         arguments.put("work_tree_read", json.createObjectNode().put("key", "task:1"));
         arguments.put("conversation_search", json.createObjectNode().put("query", "식당"));
         arguments.put("conversation_read", json.createObjectNode().put("message", 1));
-        arguments.put("memory_forget", json.createObjectNode().put("memory_id", 1));
+        arguments.put("memory_forget", json.createObjectNode().put("memory_id", 1).put("user_said", "지워 줘"));
         arguments.put("memory_undo", json.createObjectNode().put("memory_id", 1));
         arguments.put("user_profile_read", json.createObjectNode());
         arguments.put("user_profile_update", json.createObjectNode().put("asked", "dates"));

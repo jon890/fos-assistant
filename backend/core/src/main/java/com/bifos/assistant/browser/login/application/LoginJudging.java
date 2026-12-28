@@ -983,6 +983,7 @@ public class LoginJudging {
      * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
      * <li>판단이 간편 로그인 단추로도 고른 번호가 아니다. 기억하지 않은 제공자의 단추를 사람 없이 누르지 않는다(스펙 REQ30)</li>
      * <li>인증번호 화면이면 {@link #requestBlock} 에 걸리지 않는다. 문자가 거듭 가지 않게 한다</li>
+     * <li>로그인 입구면 이 흐름에서 들어가지 못하고 돌아온 적이 없다({@link LoginEntry#entranceLeft})</li>
      * </ul>
      */
     AutoPressResult autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
@@ -1128,6 +1129,10 @@ public class LoginJudging {
         }
         if (element == null) {
             return "no_element";
+        }
+        if (judgment.entrance() && entry.entranceLeft) {
+            // 이미 들어가지 못한 입구다. 처음 화면의 간편 로그인을 카드에 그대로 보인다
+            return "entrance_left";
         }
         if (judgment.entrance() && !LoginSites.belongs(digest.host(), entry.site)) {
             // 카드의 사이트를 벗어난 화면이다. 다른 등록 도메인의 로그인 입구로 들어가지 않는다
