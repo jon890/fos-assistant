@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import {
   showtimeGroups,
   showtimeNames,
@@ -99,5 +100,26 @@ export function UnreadShowtime({
         </Button>
       ) : null}
     </>
+  );
+}
+
+/** 앞 카드에서 고른 회차와 승인할 회차가 다를 때 승인 단추 바로 위에 보인다. 다른지는 서버가 정한다 */
+export function ChangedShowtime({
+  change,
+}: {
+  change: LastChoice["changedShowtime"];
+}) {
+  if (!change) return null;
+  return (
+    <Notice
+      variant="warning"
+      role="status"
+      className="wrap-anywhere"
+      data-testid="purchase-choice-changed-showtime"
+    >
+      <p className="font-medium">고른 회차와 달라요</p>
+      <p>고른 회차: {change.picked}</p>
+      <p>새 회차: {change.current}</p>
+    </Notice>
   );
 }

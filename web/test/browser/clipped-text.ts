@@ -9,6 +9,11 @@ export const CLIP_EXCEPTIONS: { selector: string; reason: string }[] = [
     reason:
       "서비스가 정한 이름이라 길이를 모른다. 버전과 한 줄에 두고 말줄이며 `title` 로 전체를 읽는다",
   },
+  {
+    selector: '[data-testid="reply-box"] .line-clamp-2',
+    reason:
+      "원래 메시지의 글이라 길이를 모른다. 두 줄만 미리 보이고 상자를 누르면 원래 메시지로 간다",
+  },
 ];
 
 /**
