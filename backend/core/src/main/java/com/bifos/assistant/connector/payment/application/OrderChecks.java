@@ -94,9 +94,12 @@ class OrderChecks {
         + "주문 내역에 없으면 아직 보이지 않는다고만 말한다.";
     /** 앞서 고른 가게나 상품이 지금과 다를 때만 확인을 시키는 글에 덧붙인다. 뒤에 그 주문들이 온다. */
     static final String EARLIER_TOO = "사용자가 앞서 다른 가게나 상품을 골랐고, 그때 넘긴 화면에서 주문했는지 아직 모른다. 아래 주문도 함께 찾는다. "
-        + "지금 고른 가게와 아래 가게의 주문 내역을 각각 browser_page_open 으로 직접 열고, 읽은 줄을 모두 모아 한 번에 보고한다. 한 곳이라도 열지 못했으면 ordersReadable 을 false 로 둔다.";
+        + "지금 고른 가게와 아래 가게의 주문 내역을 각각 browser_page_open 으로 직접 열고, 읽은 줄을 모두 모아 한 번에 보고한다. 한 곳이라도 열지 못했으면 ordersReadable 을 false 로 둔다. "
+        + "orders 의 줄마다 그 줄을 읽은 화면의 사이트 주소를 site 에 꼭 적는다. 줄이 없는 가게는 가게마다 emptyHistories 를 따로 적고 거기에도 site 를 적는다.";
     /** 찾은 주문이 지금 승인한 주문이 아니라 앞서 고른 주문일 때 덧붙인다. */
     static final String EARLIER_ORDERED = "찾은 주문은 지금 고른 것이 아니라 앞서 고른 것이다. 내역에서 읽은 가게와 상품을 알리고, 지금 고른 것이 주문됐다고 말하지 않는다.";
+    /** 앞서 고른 주문까지 찾다가 주문은 찾았지만 어느 선택의 것인지 가리지 못했을 때 덧붙인다. */
+    static final String EARLIER_OR_NOW = "찾은 주문이 지금 고른 것인지 앞서 고른 것인지는 확인하지 못했다. 내역에서 읽은 가게와 금액만 알리고, 어느 쪽을 고른 주문이라거나 승인한 금액보다 더 냈다고 말하지 않는다.";
     /** 앞서 고른 주문까지 찾다가 정하지 못했을 때 덧붙인다. 사용자에게 부탁할 확인도 같은 범위로 맞춘다. */
     static final String EARLIER_UNCLEAR = "앞서 고른 주문도 함께 찾던 확인이라, 찾을 주문의 가게를 모두 열어 본 기록이 있어야 주문이 없다고 본다. "
         + "사용자에게 확인을 부탁할 때도 지금 고른 가게와 앞서 고른 가게의 주문 내역을 모두 봐 달라고 한다.";
@@ -122,12 +125,22 @@ class OrderChecks {
     private record Sought(PaymentFlow flow, List<Attempt> earlier, String others) {
     }
 
-    /** 찾을 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다. */
-    private record Target(Sought sought, PaymentSites sites) {
+    /**
+     * 찾을 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다.
+     *
+     * @param estimates 시도마다 사용자가 카드에서 보고 승인한 금액. 앞서 고른 주문이 없으면 비어 있고 판정에 주는 값이 그대로다
+     */
+    private record Target(Sought sought, PaymentSites sites, List<Optional<Long>> estimates) {
 
         /** 서버의 기록으로는 열지 않은 사이트가 있어 없다는 보고를 받을 수 없는가. */
         boolean unopened() {
             return !sought.earlier().isEmpty() && !sites.allRead();
+        }
+
+
+        /** 찾은 주문이 지금 고른 것인지 앞서 고른 것인지 말할 수 있는가. 앞서 고른 주문을 함께 찾지 않았으면 가릴 것이 없다. */
+        boolean identified(PaymentOrderVerdict verdict, PaymentOrderReport.Line line) {
+            return sought.earlier().isEmpty() || line != null && sites.identified(verdict.matchedOrder(), verdict.matchedSite(), line.site());
         }
 
 
@@ -276,14 +289,15 @@ class OrderChecks {
         var target = new TransactionTemplate(transactions).execute(status -> waiting(caller, lookupId).map(approved -> {
             var check = approved.choice().orderCheck();
             var sought = sought(caller, approved, check);
-            return new Target(sought, flows.sites(caller.userId(), sought.flow().choice(), caller.subtaskId(), check.startedAt()));
+            return new Target(sought, flows.sites(caller.userId(), sought.flow().choice(), caller.subtaskId(), check.startedAt()),
+                sought.earlier().isEmpty() ? List.of() : flows.estimates(caller.userId(), sought.flow().choice()));
         })).orElse(null);
         if (target == null) {
             return Optional.empty();
         }
         var flow = target.sought().flow();
         var verdict = PaymentOrderMatch.settled(flow, List.of(), report).map(PaymentOrderVerdict::settled)
-            .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), serviceTime.zone()), report, serviceTime.zone()));
+            .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), target.estimates(), serviceTime.zone()), report, serviceTime.zone()));
         var accepted = PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
         var result = accepted == PaymentOrderMatch.Result.NONE && target.unopened() ? PaymentOrderMatch.Result.UNREADABLE : accepted;
         String unclearToo = target.sought().others().isEmpty() ? "" : "\n" + EARLIER_UNCLEAR;
@@ -302,12 +316,13 @@ class OrderChecks {
                     yield !sheetReturned(caller, approved) ? NOT_ORDERED : approved.row().actionId() == null ? HANDED_NOT_ORDERED : HANDED_NOT_REOPENABLE;
                 }
                 case FOUND -> {
-                    var earlier = target.earlier(verdict.matchedOrder());
                     var line = verdict.line(report);
+                    boolean identified = target.identified(verdict, line);
+                    var earlier = identified ? target.earlier(verdict.matchedOrder()) : Optional.<Attempt>empty();
                     var settlement = ordered(caller, approved, earlier.orElseGet(() -> ChoiceSubmissions.attempt(approved.order(), receivedAt)), line,
-                        flows.approvedKrw(caller.userId(), flow, line, verdict.matchedOrder()));
+                        identified ? flows.approvedKrw(caller.userId(), flow, line, verdict.matchedOrder()) : null);
                     paid(caller, target, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()));
-                    yield ALREADY_ORDERED + settlement.over() + (earlier.isPresent() ? "\n" + EARLIER_ORDERED : "");
+                    yield ALREADY_ORDERED + settlement.over() + (!identified ? "\n" + EARLIER_OR_NOW : earlier.isPresent() ? "\n" + EARLIER_ORDERED : "");
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {

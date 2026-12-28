@@ -29,6 +29,20 @@ public record PaymentSites(List<String> attempts, Set<String> read) {
 
 
     /**
+     * 판정 모델이 어느 시도의 주문인지 가렸는가. 모델이 고른 번호는 바꾸지 않고, 가리지 못한 답을 어느 선택의 주문이라고 말하지 않게 하는 데만 쓴다. 모델이 사이트를 비웠거나
+     * 고른 시도의 사이트와 다르게 적었으면 가리지 못한 것이다. 시도의 사이트가 여럿이면 그 줄을 읽은 사이트도 같아야 한다.
+     *
+     * @param order 판정 모델이 고른 시도의 번호(1부터). 고르지 못했으면 null
+     * @param judged 판정 모델이 고른 사이트. 가리지 못했으면 null
+     * @param line 비서가 그 줄을 읽었다고 적은 사이트. 적지 않았으면 null
+     */
+    public boolean identified(Integer order, String judged, String line) {
+        return judged != null && order != null && order >= 1 && order <= attempts.size() && judged.equals(attempts.get(order - 1))
+            && (Set.copyOf(attempts).size() == 1 || judged.equals(line));
+    }
+
+
+    /**
      * 찾은 결제를 낸 시도의 자리(0부터)다. 가릴 수 없으면 빈 값이고 그때는 실제 결제를 기록하지 않는다.
      *
      * <p>시도가 모두 한 사이트면 그 사이트다. 여럿이면 판정 모델이 고른 사이트가 모델이 고른 시도의 사이트와 같을 때만 받는다. 주문 내역에서 찾았으면 그 읽기에서 연

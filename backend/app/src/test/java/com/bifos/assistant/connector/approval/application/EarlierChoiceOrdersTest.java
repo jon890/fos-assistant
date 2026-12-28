@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import java.time.Duration;
 import java.util.List;
@@ -67,7 +68,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         opened("order.example.net");
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
 
-        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다", "앞서 고른 것이다");
+        assertThat(checked(true, List.of(seenOn("example.com", 18900L)))).contains("이미 주문됐다고 알린다", "앞서 고른 것이다");
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(flow().choice().current().store()).as("완료로 남긴 주문").isEqualTo("가게");
@@ -268,7 +269,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         opened("order.example.net");
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
 
-        String told = checked(true, List.of(seen("컵", 21900L)));
+        String told = checked(true, List.of(seenOn("example.com", 21900L)));
 
         assertThat(told).contains("이미 주문됐다고 알린다", "실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다");
         assertThat(told.contains("앞서 고른 것이다")).isEqualTo(moved);
@@ -279,13 +280,87 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
     /** 배송비와 주문 합계를 읽지 못한 카드를 상품 금액으로 승인한다. */
     private void approvedWithoutTotal() {
-        var report = preview(id, 1);
-        report.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw", "combinations"));
-        report.put("ready", false).put("orderSheet", false).put("failureReason", "주문서를 열지 못했어요").putArray("cards");
-        assertThat(candidates.report(caller, report)).contains("사람이 승인하거나");
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.BUY);
-        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
-        clock.advance(Duration.ofMinutes(1));
+        commits(new Listing("컵", "가게", "example.com", 18900, false), false);
+    }
+
+
+    /** 앞 가게의 18,900원과 지금 가게의 17,900원을 모두 합계를 모르고 승인했고, 두 가게의 내역을 열었다. */
+    private void bothWithoutTotal() throws Exception {
+        approvedWithoutTotal();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(new Listing("컵", "옆 가게", "example.net", 17900, false), false);
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        assertThat(refusal).contains(EARLIER_TOO, "site 에 꼭 적는다");
+        opened("order.example.com");
+        opened("order.example.net");
+    }
+
+
+    @Test
+    @DisplayName("두 가게를 모두 합계를 모르고 승인했어도 판정에 줄을 읽은 사이트와 승인할 때 본 금액을 주고, 앞 가게의 주문이면 앞서 고른 것이라고 알리며 더 냈다고 하지 않는다")
+    void tellsEarlierShopWhenBothTotalsUnread() throws Exception {
+        bothWithoutTotal();
+        var asked = new AtomicReference<String>();
+        judgeRuns.answer(run -> {
+            asked.set(run.input());
+            return "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}";
+        });
+
+        String told = checked(true, List.of(seenOn("https://order.example.com/list", 18900L)));
+
+        assertThat(asked.get()).contains("\"orderTotalKrw\":null", "\"approvedEstimateKrw\":17900", "\"approvedEstimateKrw\":18900");
+        assertThat(asked.get().substring(asked.get().indexOf("<external-data>"))).contains("\"site\":\"example.com\"");
+        assertThat(told).contains("이미 주문됐다고 알린다", "지금 고른 것이 아니라 앞서 고른 것이다").doesNotContain("실제 금액은");
+        assertThat(flow().choice().current().store()).as("완료로 남긴 주문").isEqualTo("가게");
+        assertThat(paymentFact()).as("이어 가는 비서가 읽는 글").doesNotContain("실제 금액은");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "줄의 사이트={0}, 판정의 시도={1}, 판정의 사이트={2}")
+    @CsvSource({"example.com, 1, ", "example.com, 2, ", ", 1, example.net", ", 2, example.com", "example.com, 1, example.net", "가게, 2, example.com"})
+    @DisplayName("줄에 읽은 사이트가 없거나 판정이 어느 시도인지 가리지 못했으면, 앞서 고른 것이라거나 더 냈다고 하지 않고 찾은 가게와 금액만 알리게 한다")
+    void staysNeutralWhenShopIsUnclear(String site, int order, String judged) throws Exception {
+        bothWithoutTotal();
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + order + ", \"matchedSite\": " + (judged == null ? null : "\"" + judged + "\"")
+            + ", \"reason\": \"테스트 판정\"}");
+
+        String told = checked(true, List.of(seenOn(site, 18900L)));
+
+        assertThat(told).contains("이미 주문됐다고 알린다", "내역에서 읽은 가게와 금액만 알리고").doesNotContain("지금 고른 것이 아니라 앞서 고른 것이다", "실제 금액은");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(paymentFact()).as("이어 가는 비서가 읽는 글").doesNotContain("실제 금액은");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("앞 선택이 없는 구매는 합계를 모르고 승인했어도 판정에 주는 값과 비서가 받는 글이 전과 같다")
+    void keepsOrdinaryPurchaseAsIs() {
+        approvedWithoutTotal();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        assertThat(refusal).endsWith("결제와 주문 단추는 누르지 않는다.").doesNotContain(" site ");
+        var asked = new AtomicReference<String>();
+        judgeRuns.answer(run -> {
+            asked.set(run.input());
+            return FOUND_FIRST;
+        });
+
+        String told = checked(true, List.of(seen("컵", 21900L)));
+
+        assertThat(asked.get()).doesNotContain("approvedEstimateKrw");
+        assertThat(asked.get().substring(asked.get().indexOf("<external-data>"))).doesNotContain("\"site\"");
+        assertThat(told).isEqualTo("이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다."
+            + " 실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다. 사용자에게 실제 금액과 차이를 함께 알린다.");
+    }
+
+
+    private PaymentHandoffs.Line seenOn(String site, long amount) {
+        var line = seen("컵", amount);
+        return new PaymentHandoffs.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(), line.source(), line.status(), line.orderKey(),
+            line.options(), line.amountKind(), line.timeZoneShown(), site);
     }
 
 
@@ -318,6 +393,12 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
 
 
     private void approves(Listing listing) {
+        approves(listing, true);
+    }
+
+
+    /** @param total 비서가 배송비와 주문 합계를 읽었는가. 읽지 못했으면 상품 금액으로 승인한다 */
+    private void approves(Listing listing, boolean total) {
         String found = cupListing().toString().replace("\"title\":\"컵\"", "\"title\":\"" + listing.title() + "\"")
             .replace("\"store\":\"가게\"", "\"store\":\"" + listing.store() + "\"").replace("example.com", listing.host()).replace("18900", String.valueOf(listing.price()));
         if (listing.red()) {
@@ -325,10 +406,21 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         }
         assertThat(candidates.receive(caller, JSON.readTree(found))).contains("사람이 고를 카드");
         id = offers.list(user, conversationId()).getLast().offerId();
-        String report = preview(id, 1).toString().replace("18900", String.valueOf(listing.price()));
-        assertThat(candidates.report(caller, JSON.readTree(listing.red() ? report.replace("\"options\":[]", "\"options\":[\"색상 빨강\"]") : report))).contains("조건을 카드에");
-        var card = onlyCard().lastChoice().conditions().cards().getFirst();
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", listing.red() ? List.of("red") : List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        commits(listing, total);
+    }
+
+
+    private void commits(Listing listing, boolean total) {
+        var read = preview(id, 1);
+        if (!total) {
+            read.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw", "combinations"));
+            read.put("ready", false).put("orderSheet", false).put("failureReason", "주문서를 열지 못했어요").putArray("cards");
+        }
+        String report = read.toString().replace("18900", String.valueOf(listing.price()));
+        assertThat(candidates.report(caller, JSON.readTree(listing.red() ? report.replace("\"options\":[]", "\"options\":[\"색상 빨강\"]") : report)))
+            .contains(total ? "조건을 카드에" : "사람이 승인하거나");
+        var card = total ? onlyCard().lastChoice().conditions().cards().getFirst().id() : null;
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", listing.red() ? List.of("red") : List.of(), 1, 0, card), ChoiceIntent.BUY);
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
         clock.advance(Duration.ofMinutes(1));
     }

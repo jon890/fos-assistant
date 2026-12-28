@@ -1098,7 +1098,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, read);
             return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
-                : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
+                : PaymentOrderMatch.expected(locked.flow(), opened, sites, List.of(), serviceTime.zone()),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
         if (target.reply() != null) {
@@ -1967,6 +1967,13 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         return choices.choice(userId, flow.choice().attempts().get(matchedOrder - 1).offerId()).map(LastChoice::price)
             .map(price -> "CHARGE".equals(line.amountKind()) ? price.chargeKrw() : price.orderTotalKrw()).orElse(null);
+    }
+
+
+    /** 시도마다 사용자가 카드에서 보고 승인한 금액이다. 합계를 읽은 시도는 봉인한 금액으로 견주므로 비운다. */
+    List<Optional<Long>> estimates(Long userId, ChoicePayment choice) {
+        return choice.attempts().stream().map(attempt -> attempt.totalUnread() ? choices.choice(userId, attempt.offerId()).map(LastChoice::price).map(LastChoice.Price::orderTotalKrw)
+            : Optional.<Long>empty()).toList();
     }
 
 

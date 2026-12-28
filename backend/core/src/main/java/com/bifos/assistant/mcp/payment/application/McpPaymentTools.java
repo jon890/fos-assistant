@@ -64,8 +64,8 @@ public class McpPaymentTools {
     public static final int TEXT_MAX = 200;
     public static final int OPTIONS_MAX = 10;
     public static final int ORDERS_MAX = 50;
-    /** 줄이 없는 내역의 근거는 내역마다 하나다. */
-    public static final int EMPTIES_MAX = 2;
+    /** 줄이 없는 내역의 근거는 내역마다 하나다. 여러 사이트를 읽으라고 했으면 사이트마다 적는다. */
+    public static final int EMPTIES_MAX = 10;
     private static final Map<String, Object> SOURCE = Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
@@ -92,6 +92,8 @@ public class McpPaymentTools {
         + "화면에 시간대가 적혀 있으면 2026-12-26T04:23Z 처럼 그 시간대를 붙이고 timeZoneShown 을 true 로 둔다. 적혀 있지 않으면 짐작해서 붙이지 않는다. 그러면 서버가 다른 나라 시각일 수 있는 것으로 본다. "
         + "같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
     private static final String ZONE_SHOWN_DESCRIPTION = "orderedAt 의 시간대(UTC, GMT+9 같은 표시)가 화면에 적혀 있으면 true, 적혀 있지 않으면 false. 짐작한 시간대는 적혀 있는 것이 아니다.";
+    private static final String SITE_DESCRIPTION = "그 내역을 읽은 화면의 사이트 주소(예: example.com). 지시가 site 를 적으라고 했을 때만 줄과 emptyHistories 마다 넣는다. 읽은 화면의 주소를 그대로 적고 짐작하지 않는다.";
+    private static final Map<String, Object> SITE = Map.of("type", "string", "maxLength", TEXT_MAX, "description", SITE_DESCRIPTION);
     private static final String EMPTY_DESCRIPTION = "읽었는데 줄이 하나도 없는 내역마다 하나씩, 비었다고 본 근거를 적는다. 이 근거가 없으면 보고를 받지 않거나 읽지 못한 것으로 본다. 보지 않은 것을 지어내지 않는다.";
     private static final String SEEN_TEXT_DESCRIPTION = "그 내역 자리에 화면이 보인 글 그대로(예: 주문 내역이 없습니다). 이 기간보다 앞선 줄만 있으면 가장 최근 줄의 날짜를 적는다. "
         + "불러오는 중이나 오류이면 그 글을, 아무 글도 없으면 글이 없다고 적는다.";
@@ -279,16 +281,21 @@ public class McpPaymentTools {
             fields.put("orderKey", text);
             fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX, "description", OPTIONS_HIDDEN));
             fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
+            fields.put("site", SITE);
         }
         var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
         var report = new LinkedHashMap<String, Object>();
         report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
         report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
-        var empty = Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
+        var grounds = new LinkedHashMap<>(Map.of(
             "source", SOURCE,
             "seenText", Map.of("type", "string", "maxLength", TEXT_MAX, "description", SEEN_TEXT_DESCRIPTION),
-            "viewedRange", Map.of("type", "string", "maxLength", TEXT_MAX, "description", VIEWED_RANGE_DESCRIPTION)),
+            "viewedRange", Map.of("type", "string", "maxLength", TEXT_MAX, "description", VIEWED_RANGE_DESCRIPTION)));
+        if (choice) {
+            grounds.put("site", SITE);
+        }
+        var empty = Map.of("type", "object", "additionalProperties", false, "properties", grounds,
             "required", List.of("source", "seenText", "viewedRange"));
         report.put("emptyHistories", Map.of("type", "array", "maxItems", EMPTIES_MAX, "items", empty, "description", EMPTY_DESCRIPTION));
         if (choice) {

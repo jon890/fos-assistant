@@ -83,4 +83,18 @@ class PaymentSitesTest {
     void unknownAttemptSite() {
         assertThat(new PaymentSites(List.of("", B), Set.of(B)).paidAttempt(Result.FOUND, 2, B)).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("판정이 고른 시도와 사이트가 맞고, 사이트가 여럿이면 그 줄을 읽은 사이트도 같을 때만 어느 시도인지 가린 것으로 본다")
+    void identifiesAttemptOnlyWhenSitesAgree() {
+        var two = new PaymentSites(List.of("example.com", "example.net"), Set.of());
+        assertThat(two.identified(1, "example.com", "example.com")).isTrue();
+        assertThat(two.identified(1, "example.com", null)).as("읽은 사이트를 모름").isFalse();
+        assertThat(two.identified(1, null, "example.com")).as("판정이 가리지 못함").isFalse();
+        assertThat(two.identified(2, "example.com", "example.com")).as("고른 시도와 사이트가 다름").isFalse();
+        assertThat(two.identified(null, "example.com", "example.com")).isFalse();
+        assertThat(two.identified(3, "example.com", "example.com")).isFalse();
+        assertThat(new PaymentSites(List.of("example.com", "example.com"), Set.of()).identified(2, "example.com", null)).as("사이트가 하나").isTrue();
+    }
 }

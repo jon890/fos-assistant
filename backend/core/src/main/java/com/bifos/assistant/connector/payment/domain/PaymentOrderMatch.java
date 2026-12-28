@@ -336,9 +336,10 @@ public final class PaymentOrderMatch {
      * 지금 주문서 요약, 마지막 선택은 시도마다 하나다.
      *
      * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
+     * @param estimates 마지막 선택의 시도마다 사용자가 카드에서 보고 승인한 금액. 합계를 모르는 시도에만 적는다. 견줄 다른 선택이 없으면 빈 목록이다
      * @param zone 시각을 사람이 읽는 시간대로 적는 서비스 시간대
      */
-    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, ZoneId zone) {
+    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, List<Optional<Long>> estimates, ZoneId zone) {
         List<Map<String, Object>> orders = new ArrayList<>();
         // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
         switch (flow.kind()) {
@@ -361,6 +362,9 @@ public final class PaymentOrderMatch {
             orders.get(i).put("order", i + 1);
             if (i < sites.attempts().size() && !sites.attempts().get(i).isEmpty()) {
                 orders.get(i).put("site", sites.attempts().get(i));
+            }
+            if (i < estimates.size() && estimates.get(i).isPresent()) {
+                orders.get(i).put("approvedEstimateKrw", estimates.get(i).get());
             }
         }
         Map<String, Object> expected = new LinkedHashMap<>();

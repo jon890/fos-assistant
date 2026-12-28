@@ -76,8 +76,13 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
      *
      * @param seenText 화면이 내역에 대해 보인 글
      * @param viewedRange 본 기간과 걸러 보는 조건
+     * @param site 그 내역을 읽은 사이트(등록 도메인). 적지 않았거나 정하지 못했으면 null
      */
-    public record EmptyHistory(Source source, String seenText, String viewedRange) {
+    public record EmptyHistory(Source source, String seenText, String viewedRange, String site) {
+        public EmptyHistory(Source source, String seenText, String viewedRange) {
+            this(source, seenText, viewedRange, null);
+        }
+
 
         boolean grounded() {
             return seenText != null && !seenText.isBlank() && viewedRange != null && !viewedRange.isBlank();
@@ -90,8 +95,9 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
      * @param quantity 보이지 않으면 null
      * @param amountKrw 보이지 않으면 null
      * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이라 다른 나라 시각일 수 있다
+     * @param site 비서가 그 줄을 읽었다고 적은 사이트(등록 도메인). 적지 않았거나 정하지 못했으면 null
      */
-    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown, String site) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }
@@ -99,6 +105,11 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
 
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, timeZoneShown, null);
         }
 
 
