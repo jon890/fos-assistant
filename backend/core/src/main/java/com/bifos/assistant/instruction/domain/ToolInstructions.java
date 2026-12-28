@@ -93,8 +93,9 @@ public final class ToolInstructions {
             "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested")),
         Map.entry(McpToolName.AGENT_ASK_ANSWER, tool("tool-agent-ask-answer", "도구: 맡은 에이전트의 질문에 답 넘기기",
             "work_id", "ask_id", "answers")),
-        Map.entry(McpToolName.AGENT_STATUS, withSlots("tool-agent-status", "도구: 맡긴 일 상태 읽기", Set.of("statusWaitMax"),
-            "work_id", "subtask_id", "execution_id", "wait_seconds", "TIMED_OUT", "ask", "note", "work_tree_read")),
+        Map.entry(McpToolName.AGENT_STATUS, withSlots(2, "tool-agent-status", "도구: 맡긴 일 상태 읽기", Set.of("statusWaitMax"),
+            "work_id", "subtask_id", "execution_id", "wait_seconds", "TIMED_OUT", "ask", "note", "work_tree_read",
+            "waiting_cards", "holds_browser", "browser_holder")),
         Map.entry(McpToolName.AGENT_REPORT, tool("tool-agent-report", "도구: 맡은 일 결과 보고",
             "ask_user", "agent_delegate", "summary", "achieved", "site_blocked", "site_refused", "web_extract", "connection_not_needed", "fields", "name",
             "before", "after", "state", "applied", "waiting", "not_yet", "wait_label", "sensitive", "kind", "profile", "resume", "shopping", "ledger",
@@ -153,7 +154,12 @@ public final class ToolInstructions {
 
     /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
     private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
+        return withSlots(1, key, title, slots, names);
+    }
+
+
+    private static InstructionDeclaration withSlots(int contract, String key, String title, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), slots, Set.of(names));
     }
 
 
