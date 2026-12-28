@@ -183,7 +183,7 @@ public class FollowUpAgentRequests {
 
 
     /**
-     * 사용자가 「지금 하기」, 「지금 바로 진행하기」, 「다르게 하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
+     * 사용자가 「지금 하기」 나 「다르게 하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
      */
     public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
         return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).filter(detail -> detail.started() != null).isPresent()

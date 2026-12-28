@@ -7,6 +7,7 @@ import {
   loadMounted,
   mount,
   moves,
+  pass,
   setVisible,
   settle,
   type Asked,
@@ -265,7 +266,7 @@ test("보드는 열마다 수와 빈 글을 보이고, 카드는 종류와 제�
   );
 });
 
-test("할 일은 열린 것만 기한 이른 순으로 줄마다 세 단추와 보이고, 그만두면 완료 열의 그만둠이 된다", async (t) => {
+test("열린 할 일은 기한이 이른 순서로 보이고, 닫으면 완료 열에 하지 않음으로 표시된다", async (t) => {
   const { server, screen, column, asked } = await board(t, {
     followUps: [
       followUp("none", "기한 없는 일"),
@@ -290,16 +291,16 @@ test("할 일은 열린 것만 기한 이른 순으로 줄마다 세 단추와 �
   assert.deepEqual(titles(), ["이른 기한", "나중 기한", "기한 없는 일"]);
   assert.ok(!column("waiting").text.includes("받기 전 제안"));
   assert.equal(screen.one("todo-waiting-count").text, "대기 3건");
-  assert.deepEqual(texts(cards()[0]!.buttons()), ["끝냄", "그만둠", "고치기"]);
+  assert.deepEqual(texts(cards()[0]!.buttons()), ["다르게 하기", "하지 않기"]);
 
-  await cards()[0]!.click("그만둠");
+  await cards()[0]!.click("하지 않기");
   assert.ok(asked.some(({ path }) => path === "/api/follow-ups/early/drop"));
   assert.deepEqual(titles(), ["나중 기한", "기한 없는 일"]);
   const row = column("finished").one("finished-row");
   assert.match(row.text, /이른 기한/);
-  assert.equal(row.one("finished-state").text, "그만둠");
+  assert.equal(row.one("finished-state").text, "하지 않음");
   await row.click(/이른 기한/);
-  assert.match(row.one("finished-detail").text, /그만뒀어요/);
+  assert.match(row.one("finished-detail").text, /하지 않음/);
   assert.equal(row.links("대화에서 보기").length, 0);
 
   server.followUps = [];
@@ -406,7 +407,7 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
     "원고 저장승인한 일 · 결과 모름",
     "쇼핑 담당에게 맡긴 일실패",
     "허니플로를 간식으로 바꿨어비서가 한 일 · 결과 모름",
-    "약 챙기기할 일 · 그만둠",
+    "약 챙기기할 일 · 하지 않음",
   ]);
   const open = async (index: number) => {
     await rows[index]!.click(/./);
@@ -675,7 +676,7 @@ const isResume = ({ path }: Asked) =>
 const isList = ({ method, path }: Asked) =>
   method === "GET" && path === "/api/follow-ups";
 
-test("결제 할 일만 끝냄 앞에 지금 하기가 있고, 누르면 다시 읽으며 이미 이어 간 결제면 안내를 남기고 단추가 빠진다", async (t) => {
+test("이어 갈 수 있는 결제 할 일에 지금 하기가 있고, 누르면 다시 읽으며 이미 이어 간 결제면 안내를 남기고 단추가 빠진다", async (t) => {
   let conflict = false;
   const { server, screen, asked, reads } = await board(t, {
     followUps: [payment(), followUp("plain", "보통 할 일")],
@@ -688,9 +689,8 @@ test("결제 할 일만 끝냄 앞에 지금 하기가 있고, 누르면 다시 
   const cards = () => screen.all("follow-up-card");
   assert.deepEqual(texts(cards()[0]!.buttons()), [
     "지금 하기",
-    "끝냄",
-    "그만둠",
-    "고치기",
+    "다르게 하기",
+    "하지 않기",
   ]);
   assert.equal(cards()[1]!.buttons("지금 하기").length, 0);
 
@@ -703,7 +703,7 @@ test("결제 할 일만 끝냄 앞에 지금 하기가 있고, 누르면 다시 
   conflict = true;
   await cards()[0]!.click("지금 하기");
   assert.match(cards()[0]!.text, /이미 이어 가고 있거나 끝난 결제예요\./);
-  assert.deepEqual(texts(cards()[0]!.buttons()), ["끝냄", "그만둠", "고치기"]);
+  assert.deepEqual(texts(cards()[0]!.buttons()), ["다르게 하기", "하지 않기"]);
 });
 
 for (const [when, code, blocked, reason] of [
@@ -711,7 +711,7 @@ for (const [when, code, blocked, reason] of [
     "맡긴 일이 끝난",
     "PAYMENT_WORK_ENDED",
     { paymentWorkEnded: true },
-    /맡긴 일이 끝나 이어 갈 수 없어요\. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요\./g,
+    /맡긴 일이 끝나 이어 갈 수 없어요\. 주문 내역을 직접 확인할 수 있어요\. 할 일을 닫으려면 하지 않기를 눌러 주세요\./g,
   ],
   [
     "맡긴 일이 다른 확인을 기다리는",
@@ -735,7 +735,7 @@ for (const [when, code, blocked, reason] of [
     await card().click("지금 하기");
 
     assert.equal(card().text.match(reason)?.length, 1);
-    assert.deepEqual(texts(card().buttons()), ["끝냄", "그만둠", "고치기"]);
+    assert.deepEqual(texts(card().buttons()), ["다르게 하기", "하지 않기"]);
 
     // 까닭이 풀려 다시 읽으면 거절될 때의 글을 남기지 않는다
     server.followUps = [payment()];
@@ -892,4 +892,71 @@ test("추천 목록은 그 탭을 처음 열 때 붙어 준비를 한 번만 보
     "/todo",
     "/todo?tab=recommend",
   ]);
+});
+
+test("진행 중인 할 일을 자동으로 다시 읽다 실패해도 카드를 두고 다음에 다시 읽는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const running = followUp("running", "장보기", {
+    startText: "장을 봐 줘",
+    runningConversationId: CONVERSATION,
+  });
+  const { server, screen, reads } = await board(t, {
+    followUps: [running, followUp("waiting", "수리 문의")],
+  });
+  const waitingCard = screen.one("todo-waiting").one("follow-up-card");
+  await waitingCard.click("다르게 하기");
+  const before = reads("/api/follow-ups");
+  server.first = (request) =>
+    isList(request) ? refused(503, "SERVICE_UPDATING") : undefined;
+
+  await pass(t, 5_000);
+
+  assert.equal(reads("/api/follow-ups"), before + 1);
+  assert.match(screen.one("todo-running").one("follow-up-card").text, /장보기/);
+  assert.equal(
+    screen.one("todo-waiting").one("follow-up-card").tags("form").length,
+    1,
+  );
+
+  server.first = undefined;
+  server.followUps = [
+    { ...running, runningConversationId: null },
+    followUp("waiting", "수리 문의"),
+  ];
+  await pass(t, 5_000);
+
+  assert.equal(reads("/api/follow-ups"), before + 2);
+  assert.equal(screen.one("todo-running").all("follow-up-card").length, 0);
+  assert.equal(screen.one("todo-waiting").all("follow-up-card").length, 2);
+});
+
+test("하지 않기가 성공한 뒤 목록을 읽지 못하면 다시 읽기로 닫힌 할 일을 반영한다", async (t) => {
+  const row = followUp("waiting", "수리 문의");
+  let unavailable = false;
+  const { server, screen } = await board(t, {
+    followUps: [row],
+    first: (request) => {
+      if (request.path === "/api/follow-ups/waiting/drop") {
+        unavailable = true;
+        server.followUps = [];
+        return { ...row, status: "DROPPED" };
+      }
+      if (unavailable && isList(request))
+        return refused(503, "SERVICE_UPDATING");
+    },
+  });
+
+  const waiting = screen.one("todo-waiting");
+  await waiting.one("follow-up-card").click("하지 않기");
+  assert.equal(waiting.buttons("다시 읽기").length, 1);
+  assert.equal(
+    waiting.one("follow-up-card").buttons("하지 않기")[0]!.disabled,
+    true,
+  );
+
+  unavailable = false;
+  await waiting.click("다시 읽기");
+
+  assert.equal(waiting.all("follow-up-card").length, 0);
+  assert.equal(waiting.buttons("다시 읽기").length, 0);
 });

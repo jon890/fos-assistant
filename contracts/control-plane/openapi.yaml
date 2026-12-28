@@ -375,8 +375,6 @@ paths:
     $ref: './proactive/briefing.yaml#/paths/~1api~1v1~1briefing~1web-services~1{id}'
   /api/v1/follow-ups:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups'
-  /api/v1/follow-ups/{id}:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}'
   /api/v1/follow-ups/{id}/accept:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1accept'
   /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo:
@@ -393,8 +391,6 @@ paths:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1drop'
-  /api/v1/follow-ups/{id}/reject:
-    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1reject'
   /api/v1/tasks:
     $ref: './proactive/schedule.yaml#/paths/~1api~1v1~1tasks'
   /api/v1/tasks/{taskId}:
