@@ -395,7 +395,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 칸과 상한은 모든 살펴보기가 모델에 보내는 `proactive-check` 지시문과, 그것을 읽는 `CheckResultFields`, `CheckResultBlock` 이 갖는다.
 버전 1, 2, 3을 읽는다. 1은 보고 카드를, 1과 2는 문제 후보를 만들지 않는다.
 상한을 넘는 글은 잘라 읽고 넘는 배열 원소는 버린다. 블록 전체를 거절하지 않는다.
-읽지 못하면 `INVALID_RESULT` 와 까닭(`CheckInvalidReason`)을 적는다. 답은 개인 맥락을 담을 수 있어 로그에 본문을 남기지 않는다.
+읽지 못하면 `INVALID_RESULT` 와 까닭(`CheckInvalidReason`)을 적는다. 비서 제안은 블록을 읽었어도 검사가 카드를 모두 버리면 `INVALID_RESULT` 와 `ALL_DROPPED` 를 적는다. 답은 개인 맥락을 담을 수 있어 로그에 본문을 남기지 않는다.
 원문을 확인한 시각(`checkedAt`)은 서비스 시간대로 바꿔 보인다. 모델이 시간대 없이 적었으면 서비스 시간대로 읽고, 읽지 못하면 적지 않는다.
 대화에 그리는 틀은 `CheckAnswerRenderer` 가, 「새로 알릴 것」 이 없을 때 그리지 않는 절은 ADR-081 이 갖는다.
 
