@@ -315,6 +315,15 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 결제를 다시 여는 사이 하루 안에 같은 범위에서 따로 넘긴 주문서다. 비서가 다른 주문이라고 잘못 밝혔어도 사용자가 알아채게 다시 연 카드에 적는다. */
+    List<PaymentFlow> handedAfter(Long rootId) {
+        Instant since = clock.instant().minus(TELL_WITHIN);
+        return peek(rootId).stream().flatMap(root -> roots(root.first().userId(), root.first().conversationId()).stream()
+            .filter(other -> other.first().id() > rootId && other.flow().kind() == PaymentKind.ORDER_SHEET && other.flow().scope().equals(root.flow().scope())))
+            .map(PaymentRoot::flow).filter(flow -> flow.orderSince().isAfter(since)).toList();
+    }
+
+
     /** 이 대화에서 내역에 주문이 없는 것을 확인했지만 주문서를 다시 열지 못해 닫힌 결제다. 결제되지 않은 것을 알므로 결과를 모른다고 하지 않는다. */
     List<PaymentFlow> absentPayments(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -775,30 +784,27 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 주문서 넘기기를 묶음으로 만든다. 같은 범위에 다시 열기를 기다리는 묶음이 있으면 그 묶음의 새 넘기기로 붙이고 앞 넘기기를 {@code SUPERSEDED} 로 닫는다.
+     * 주문서 넘기기를 묶음으로 만든다. 같은 범위에 다시 열기를 기다리는 묶음이 있으면 그 묶음의 새 넘기기로 붙이고 앞 넘기기를 {@code SUPERSEDED} 로 닫는다. 비서가 그 묶음과 다른
+     * 주문이라고 밝혔으면 새 묶음으로 만들고, 다시 열던 묶음은 이 결제가 끝난 뒤 이어 가게 한다.
      *
+     * @param besidesReopening 다시 여는 결제와 다른 주문이라고 밝혔는가
      * @return 다시 연 주문서가 처음과 다르면 다른 점을 말하는 글. 없으면 빈 값
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<String> orderSheetHanded(ConnectorAction handoff, PaymentSheet sheet, Instant now) {
+    public Optional<String> orderSheetHanded(ConnectorAction handoff, PaymentSheet sheet, boolean besidesReopening, Instant now) {
         PaymentFlow.Scope scope = scopeOf(handoff);
-        Optional<PaymentRoot> reopening = roots(handoff.userId(), scope.conversationId()).stream()
-            .filter(locked -> locked.flow().kind() == PaymentKind.ORDER_SHEET && locked.flow().phase() == PaymentPhase.REOPENING && locked.flow().scope().equals(scope))
-            .findFirst();
-        if (reopening.isEmpty()) {
+        List<PaymentRoot> reopening = roots(handoff.userId(), scope.conversationId()).stream()
+            .filter(found -> found.flow().kind() == PaymentKind.ORDER_SHEET && found.flow().phase() == PaymentPhase.REOPENING && found.flow().scope().equals(scope))
+            .flatMap(found -> lock(found.first().id()).stream()).filter(found -> found.flow().phase() == PaymentPhase.REOPENING).toList();
+        if (besidesReopening || reopening.isEmpty()) {
             handoff.joinPayment(null);
             seal(handoff, PaymentFlow.orderSheet(scope, now, sheet), now);
             handoff.restartPaymentClock(now);
+            reopening.forEach(locked -> readAfterOtherSheet(locked, handoff.originExecutionId(), now));
             return Optional.empty();
         }
-        Long rootId = reopening.get().first().id();
-        PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.REOPENING).orElse(null);
-        if (locked == null) {
-            handoff.joinPayment(null);
-            seal(handoff, PaymentFlow.orderSheet(scope, now, sheet), now);
-            handoff.restartPaymentClock(now);
-            return Optional.empty();
-        }
+        PaymentRoot locked = reopening.getFirst();
+        Long rootId = locked.first().id();
         List<ConnectorAction> previous = openHandoffs(rootId);
         PaymentFlow flow = locked.flow();
         handoff.joinPayment(rootId);
@@ -808,6 +814,19 @@ public class PaymentFlows implements PaymentFlowHooks {
         seal(first, flow.handed(sheet), now);
         first.restartPaymentClock(now);
         return differences(flow.orderSheet(), sheet);
+    }
+
+
+    /**
+     * 주문서를 다시 여는 사이 다른 주문서를 먼저 넘겼다. 비서가 다른 주문이라고 잘못 밝혔으면 사람이 그 화면에서 이 주문을 결제할 수 있다. 앞서 주문이 없다고 본 내역으로 다시 열지 않고,
+     * 넘긴 결제가 끝난 뒤 내역부터 새로 읽게 한다.
+     *
+     * @param executionId 다른 주문서를 넘긴 실행
+     */
+    private void readAfterOtherSheet(PaymentRoot locked, Long executionId, Instant now) {
+        startLookup(locked, locked.flow().resumed() ? PaymentEntry.RESUME : PaymentEntry.OPEN, now);
+        PaymentFlow reading = codec.open(locked.first()).orElseThrow();
+        afterCommit(() -> continuations.told(locked.first().id(), reading, executionId));
     }
 
 

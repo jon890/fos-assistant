@@ -128,6 +128,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (refusal.isPresent()) {
                 return Opened.refused(refusal.get());
             }
+            boolean besidesReopening = stage == Stage.ORDER_SHEET && besidesReopening(origin, order, List.of());
             Optional<String> fact = stage == Stage.ORDER_SHEET ? purchaseFact(origin, order) : Optional.empty();
             if (stage == Stage.ORDER_SHEET) {
                 withdrawApproval(origin);
@@ -144,7 +145,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 return Opened.handed(HANDED);
             }
             Optional<String> unsettled = unsettledNotice(origin, List.of());
-            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
+            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), besidesReopening, now);
             // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다
             ConnectorAction handed = actions.findById(row.id()).orElseThrow();
             if (!Objects.equals(handed.paymentRootId(), handed.id())) {
@@ -184,7 +185,8 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 withdrawApproval(origin);
             }
             Optional<String> unsettled = origin == null ? Optional.empty() : unsettledNotice(origin, earlier);
-            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
+            boolean besidesReopening = origin != null && besidesReopening(origin, order, earlier);
+            Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), besidesReopening, clock.instant());
             if (origin != null) {
                 note(actions.findById(row.id()).orElseThrow(), origin, earlier, fact);
             }
@@ -281,6 +283,22 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     /**
+     * 비서가 다시 여는 결제와 다른 주문이라고 밝혔는가. 밝히지 않으면 거절할 다른 결제가 있고 거절 글에 다시 여는 결제가 없으면, 그 결제들과 다르다는 말이라 다시 여는 주문서일 수 있다.
+     * 그때는 카드를 둘 띄우지 않게 거짓으로 본다. 넘기기를 거절하지 않은 뒤에 부른다.
+     *
+     * @param earlier 같은 실행이 같은 탭에서 앞서 넘긴 결제
+     */
+    private boolean besidesReopening(AgentExecution origin, Order order, List<PaymentFlow> earlier) {
+        if (order == null || !order.differentOrder()) {
+            return false;
+        }
+        List<PaymentFlow> told = Stream.of(flows.relatedPayments(origin), flows.unknownPayments(origin), flows.closedPayments(origin), flows.confirmedPayments(origin), earlier)
+            .flatMap(List::stream).toList();
+        return told.isEmpty() || told.stream().anyMatch(flow -> flow.phase() == PaymentPhase.REOPENING);
+    }
+
+
+    /**
      * 카드를 띄운 비서에게 알릴, 결과를 아직 모르는 앞 결제다. 확인하는 중이거나 확인하지 못했다. 새 카드를 묶음으로 만들기 전에 부른다. 그런 결제가 없으면 비어 있다.
      *
      * <p>새 카드에 적는 {@link #note} 와 다음이 다르다. 내역에 없는 것을 확인한 결제는 결과를 알므로 뺀다. 자기 주문서를 다시 여는 때에는 다른 일의 결제를 넣지 않는다.
@@ -343,7 +361,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
         List<PaymentFlow> related = flows.relatedPayments(origin);
         List<PaymentFlow> closed = Stream.of(latest.stream().limit(1), latest.stream().filter(flow -> unsettled(flow.phase())),
             flows.unknownPayments(origin).stream(), flows.unansweredPayments(origin).stream(),
-            related.stream().filter(flow -> unsettled(flow.phase())), flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream(),
+            related.stream().filter(flow -> unsettled(flow.phase())), flows.handedAfter(row.paymentRootId()).stream(), flows.closedPayments(origin).stream(), flows.confirmedPayments(origin).stream(),
             related.stream(), latest.stream()).flatMap(found -> found).distinct().toList();
         // 이 구매의 주문서를 그만뒀다는 글이 있으면 그때 함께 취소된 카드를 또 말하지 않는다
         boolean stopTold = closed.stream().anyMatch(flow -> flow.phase() == PaymentPhase.STOPPED && Objects.equals(flow.scope().subtaskId(), origin.subtaskId()));
