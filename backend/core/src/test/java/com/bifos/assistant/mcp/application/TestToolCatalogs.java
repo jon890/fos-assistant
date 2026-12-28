@@ -169,7 +169,7 @@ public final class TestToolCatalogs {
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpAskTool(null, null, null),
-            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
+            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
     }
 
 

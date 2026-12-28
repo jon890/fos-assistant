@@ -484,9 +484,23 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 ## 쥔 일을 알리고 오래 기다리는 일은 놓기
 
-[스펙](spec.md) 의 "고침 2026-12-26"(REQ12~REQ19)의 설계다. 아직 구현하지 않았다. 근거는 클래스와 메서드 이름으로 가리키고, 2026-12-27 의 main c1c282733 에서 맞는 것을 확인했다. 바꿀 흐름의 그림은 아직 승인받지 않았다.
+[스펙](spec.md) 의 "고침 2026-12-26"(REQ12~REQ19)의 설계다. 답에 담는 `holder` 와 남은 카드(REQ12, REQ13, REQ19), 카드 화면의 이름과 첫 그림 안내(REQ18 의 일부)는 구현했고 그 밖은 아직 구현하지 않았다. 구현한 모양은 아래 [구현한 모양](#구현한-모양) 이 갖는다. 근거는 클래스와 메서드 이름으로 가리키고, 2026-12-27 의 main c1c282733 에서 맞는 것을 확인했다. 바꿀 흐름의 그림은 아직 승인받지 않았다.
+
+### 구현한 모양
+
+처음 설계와 다른 곳만 적는다.
+
+| 자리 | 구현 | 까닭 |
+| --- | --- | --- |
+| 쥔 일을 읽는 때 | `BrowserTurnAnswer` 를 바꾸지 않는다. 거절한 뒤 `BrowserOwnership.busy` 가 줄의 막은 열쇠(`BrowserTurns.blocking`)나 사람 차지 카드로 찾는다 | 차례를 청하는 길은 짧아야 하고, 이름은 DB 와 탭 주소를 읽는다 |
+| `holder` 의 칸 | `kind`(`card`, `subtask`, `conversation`, `approved_action`), `name`, `state`(`working`, `awaiting_user`), `link`, `more_cards` | `since` 와 `actions`, `payment_checking` 은 자리를 놓는 규칙과 단추(REQ14, REQ16, REQ17)가 생길 때 함께 넣는다 |
+| 플러그인 도구의 판정 | `holder` 를 싣지 않는다 | 3초 안에 답해야 한다. 이어 부르는 `browser_turn_wait` 가 싣는다 |
+| 하위 작업 | 거절에는 싣지 않고 `agent_status` 의 `browser_holder` 로 맡긴 비서에게 준다 | 하위 작업은 다른 일의 상태를 말하지 않고 짧게 끝낸다 |
+| `waiting_cards` 의 칸 | `kind`(`handoff`, `approval`, `result_check`, `purchase_choice`), `name`, `since`, `holds_browser` | 넘기기의 단계는 이름에 들어 있다 |
 
 ### 지금 코드가 하는 것
+
+아래 표는 고치기 전의 모습이다.
 
 | 사실 | 근거 |
 | --- | --- |

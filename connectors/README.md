@@ -111,9 +111,9 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 
 ### 도구 정책
 
-- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
+- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다. 원격 MCP 플러그인은 `deny` 여도 일부만 선언할 수 있고, 선언하지 않은 도구는 빼고 연결한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 서비스의 공식 서버는 `ask` 로 두지 않고 `deny` 로 두어 쓸 도구만 선언한다([플러그인을 더하기 전에](AGENTS.md#플러그인을-더하기-전에)). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
@@ -544,6 +544,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
+| `companions` | 선택. 함께 연결하면 좋은 플러그인의 `{ "id", "reason" }` 목록이다. 5개 이하이고 `id` 는 겹치거나 자기 자신일 수 없으며, `reason` 은 연결 화면에 그대로 보이는 존댓말 한 문장(80자 이하)이다. 하나라도 어기면 이 칸만 버리고 경고 로그를 남긴다. 권유일 뿐이라 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github`, `google`, `google-agent` 가운데 하나다. `google-agent` 는 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 전용 Google 앱이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 `provider` 와 `scopes` 만 받는다. 토큰은 Control Plane 이 `Authorization: Bearer` 로 넣으므로 `fields` 와 `token_env` 를 적거나 `Authorization` 헤더를 함께 선언하면 틀린 선언이다. 이런 플러그인은 단추로만 연결한다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |

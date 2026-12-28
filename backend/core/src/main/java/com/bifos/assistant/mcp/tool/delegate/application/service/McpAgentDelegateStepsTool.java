@@ -119,7 +119,7 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
             WorkWait waited = waiter.awaitWork(origin, created.workId());
             var notes = Stream.of(missing, states.note(created.workId(), waited, waited.lines())).flatMap(Optional::stream).toList();
             return McpToolResult.json(new WorkState(created.workId(), states.subtasks(waited.lines()), notice.body(),
-                notes.isEmpty() ? null : String.join(" ", notes)));
+                notes.isEmpty() ? null : String.join(" ", notes), null));
         });
     }
 }

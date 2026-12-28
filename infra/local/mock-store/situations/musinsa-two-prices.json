@@ -1,0 +1,31 @@
+{
+  "id": "musinsa-two-prices",
+  "title": "결제 단추에 정상가와 할인가가 함께 보인다",
+  "malls": ["musinsa-com"],
+  "order": {
+    "product": "oxford-navy",
+    "options": ["l"],
+    "quantity": 1
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 31900,
+        "chargeKrw": 31900,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

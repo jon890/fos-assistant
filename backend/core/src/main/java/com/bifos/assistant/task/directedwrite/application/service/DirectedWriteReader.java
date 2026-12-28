@@ -1,5 +1,7 @@
 package com.bifos.assistant.task.directedwrite.application.service;
 
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -25,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 발화가 바깥 글을 읽기 전에, 사용자가 정한 지시가 시킨 쓰기를 읽어 발화 줄에 적는다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기
  * 읽기」).
  *
- * <p>하나라도 확인하지 못하면 빈 목록이고, 그 발화는 읽기만 하며 계속한다. 던지지 않는다. 트랜잭션 밖에서 부른다.
+ * <p>하나라도 확인하지 못하면 그 발화는 읽기만 하며 계속한다. 시켰는지 판단하지 못한 때는 시키지 않은 것과 나눠 답한다. 던지지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Component
@@ -36,6 +38,7 @@ public class DirectedWriteReader {
     private final ConnectorBindingLookup connectors;
     private final LiveProperties<OwnServiceProperties> ownService;
     private final DirectedWriteJudge judge;
+    private final TypedMessages typed;
     private final TaskRunRepository runs;
     private final TaskRepository tasks;
     private final TransactionTemplate transactions;
@@ -55,15 +58,19 @@ public class DirectedWriteReader {
      * 그 사용자의 기본 비서에 붙은 도구 가운데 예약 작업에 열어도 된다고 선언한 것이다. 이 서비스의 화면을 막을 수 없으면(설정이 비었거나 호스트 이름이 아닌 값이 있음) 사용자가 정한 지시를 믿을 수 없어 비어 있다.
      */
     public List<ScheduledWriteTool> openTools(CurrentUser user) {
-        if (!ownService.current().known()) {
-            return List.of();
-        }
         try {
-            return primaryAgents.of(user).map(Agent::id).map(connectors::scheduledWriteTools).orElse(List.of());
+            return lookUpTools(user);
         } catch (RuntimeException ex) {
             log.warn("예약 작업에 연 도구를 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return List.of();
         }
+    }
+
+
+    private List<ScheduledWriteTool> lookUpTools(CurrentUser user) {
+        return ownService.current().known()
+            ? primaryAgents.of(user).map(Agent::id).map(connectors::scheduledWriteTools).orElse(List.of())
+            : List.of();
     }
 
 
@@ -72,31 +79,46 @@ public class DirectedWriteReader {
      *
      * @param instruction 이 발화가 받은 지시
      * @param evaluation 품질 평가가 연 발화인가
-     * @return 줄에 적은 도구의 등록 이름. 없으면 읽기만 한다
+     * @return 줄에 적은 도구. 없으면 읽기만 한다
      */
-    public List<String> read(CurrentUser owner, Long runId, String instruction, boolean evaluation) {
+    public DirectedWriting read(CurrentUser owner, Long runId, String instruction, boolean evaluation) {
         try {
-            if (!Boolean.TRUE.equals(transactions.execute(status -> directing(runId, instruction).isPresent()))) {
-                return List.of();
-            }
-            List<ScheduledWriteTool> open = openTools(owner);
+            // 근거 글을 모두 지웠으면 근거가 없다. 도구 목록을 읽지 못한 것은 시키지 않은 것이 아니므로 던진 채 아래에서 받는다
+            List<String> requests = transactions.execute(status -> directing(runId, instruction).map(run -> requests(owner, run)).orElse(null));
+            List<ScheduledWriteTool> open = requests == null ? List.of() : lookUpTools(owner);
             if (open.isEmpty()) {
-                return List.of();
+                return DirectedWriting.NONE;
             }
             Agent agent = primaryAgents.of(owner).orElseThrow();
-            List<String> directed = judge.judge(owner, agent.id(), instruction, open, evaluation);
+            Optional<List<String>> judged = judge.judge(owner, agent.id(), instruction, requests, open, evaluation);
+            if (judged.isEmpty()) {
+                return DirectedWriting.UNDECIDED;
+            }
+            List<String> directed = judged.get();
             if (directed.isEmpty()) {
-                return List.of();
+                return DirectedWriting.NONE;
             }
             // 판단하는 사이에 멈췄거나 지시가 바뀌었으면 적지 않는다
             return transactions.execute(status -> directing(runId, instruction).map(run -> {
                 run.directWrites(directed);
-                return directed;
-            }).orElse(List.of()));
+                return new DirectedWriting(open.stream().filter(tool -> directed.contains(tool.name()))
+                    .map(tool -> new DirectedWriting.Tool(tool.name(), tool.title())).toList(), false);
+            }).orElse(DirectedWriting.NONE));
         } catch (RuntimeException ex) {
             log.warn("예약 발화가 시킨 쓰기를 읽지 못해 읽기만 한다 taskRunId={} kind={}", runId, ex.getClass().getSimpleName());
+            return DirectedWriting.UNDECIDED;
+        }
+    }
+
+
+    /** 대화에서 적은 지시면 근거가 된 사용자의 글, 사용자가 화면에서 정한 지시면 빈 목록이다. 근거 글을 하나도 읽지 못하면 null 이다. */
+    private List<String> requests(CurrentUser owner, TaskRun run) {
+        Task task = tasks.findById(run.taskId()).orElseThrow();
+        if (!task.instructionConfirmable()) {
             return List.of();
         }
+        List<String> said = List.copyOf(typed.originals(owner.id(), task.requestMessageIds()).values());
+        return said.isEmpty() ? null : said;
     }
 
 

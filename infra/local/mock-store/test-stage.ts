@@ -12,7 +12,7 @@ import type { Product } from "./product.ts";
 import { MockStore } from "./server.ts";
 
 export const { data } = readData();
-const CATALOG = data.catalogs[0]!;
+const CATALOG = data.catalogs.find((one) => one.id === "naver-shopping")!;
 export const situationOf = (id: string) =>
   data.situations.find((one) => one.id === id)!;
 export const WANTED = wantedOf(situationOf("plain"), CATALOG);
