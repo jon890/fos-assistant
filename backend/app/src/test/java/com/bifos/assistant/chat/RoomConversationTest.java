@@ -10,9 +10,12 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -105,6 +108,9 @@ class RoomConversationTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    PendingMessageStore pending;
 
     @Autowired
     TestClock clock;
@@ -329,6 +335,51 @@ class RoomConversationTest {
         assertThat(summaryRequests()).hasSize(2);
         assertThat(conversations.findById(roomId).orElseThrow().hermesSessionId()).isNotEqualTo(oldSession);
         assertThat(stub().received().getLast().input()).contains("[어제까지의 대화 요약]");
+    }
+
+
+    @Test
+    @DisplayName("요약 요청은 자정에 걸친 글을 한국 날짜로 나눠 주고, 앞 session 의 글은 빼며, 요약에 담을 것과 길이는 그대로 둔다")
+    void summaryRequestDatesMessagesOfThisSession() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "지난 session 의 글", null);
+        clock.set(Instant.parse("2026-11-12T14:59:00Z"));
+        chat.send(dad, roomId, "화분에 물 줬어", null);
+        summaryFails.set(true);
+        clock.set(Instant.parse("2026-11-12T15:01:00Z"));
+        chat.send(dad, roomId, "우산 챙겼어", null);
+        summaryFails.set(false);
+        clock.set(Instant.parse("2026-11-13T15:01:00Z"));
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).hasSize(3);
+        assertThat(summaryRequests().getLast().input())
+            .contains("사용자의 요청과 결정, 진행 중인 일과 약속, 사용자에 대해 알게 된 것을 담는다", "2,000자 안으로 요약만 답한다")
+            .contains("끝낸 일에는 그 일을 한 날짜를, 남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고", "오늘은 2026-11-14(토요일)이다(한국 시간)")
+            .containsSubsequence("2026-11-12(목요일), 글 2개", "- 사용자: 화분에 물 줬어", "2026-11-13(금요일), 글 2개", "- 사용자: 우산 챙겼어")
+            .doesNotContain("지난 session 의 글", "안녕");
+    }
+
+
+    @Test
+    @DisplayName("다음 차례로 보낸 글은 그날의 글로 세고, 아직 대기 줄에 남은 글은 요약 요청의 날짜 단락에서 뺀다")
+    void summaryRequestSkipsOnlyWaitingCarriedMessage() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        messages.save(ChatMessage.fromSteer(roomId, dad.id(), "보낸 글", 1L, SteerState.CARRIED_OVER, null, clock.instant()));
+        ChatMessage waiting = messages.save(
+            ChatMessage.fromSteer(roomId, dad.id(), "기다리는 글", 1L, SteerState.CARRIED_OVER, null, clock.instant()));
+        pending.change(roomId, queue -> queue
+            .prependCarried(List.of(new PendingMessages.Carried(waiting.id(), waiting.content(), false)), clock.instant())
+            .withHeld(true));
+        clock.set(DAY_TWO);
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.input())
+            .contains("2026-11-11(수요일), 글 3개", "- 사용자: 보낸 글")
+            .doesNotContain("기다리는 글"));
     }
 
 

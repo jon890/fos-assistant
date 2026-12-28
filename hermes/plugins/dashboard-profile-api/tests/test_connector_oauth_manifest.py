@@ -130,6 +130,49 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
         self.assertNotIn("oauth", body[0])
         self.assertIn("Authorization", logs)
 
+    def test_dedicated_google_app_shares_addresses_but_not_the_name(self):
+        """`google-agent` 는 `google` 과 같은 주소와 규칙을 쓰고, 카탈로그에는 자기 이름과 공유 앱으로 나온다."""
+        providers = self.plugin.connector_oauth_providers.PROVIDERS
+        self.assertEqual(providers["google-agent"], providers["google"])
+        self.list_remote(remote_oauth_connector(self.base, {**REMOTE_OAUTH, "provider": "google-agent"}))
+        oauth = self.catalog()[0]["oauth"]
+        self.assertEqual((oauth["provider"], oauth["app_scope"], oauth["scopes"]),
+                         ("google-agent", "shared", REMOTE_OAUTH["scopes"]))
+
+    def without_verify(self, root, **changes):
+        """확인 도구 선언을 뺀 플러그인 디렉터리다."""
+        path = root / "assistant.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value.pop("verify")
+        value.update(changes)
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return root
+
+    def test_remote_plugin_may_omit_the_verify_tool(self):
+        """단추나 칸으로 연결하는 원격 플러그인은 `verify` 를 적지 않아도 되고 카탈로그의 `verify` 가 null 이다."""
+        for name, build in (("button", remote_oauth_connector), ("fields", remote_connector)):
+            with self.subTest(name):
+                self.list_remote(self.without_verify(build(self.base / name)))
+                entry = self.catalog()[0]
+                self.assertEqual((entry["id"], entry["verify"]), (REMOTE, None))
+                self.assertIn("list_items", entry["tools"])
+                self.assertEqual("oauth" in entry, name == "button")
+
+    def test_wrong_or_unneeded_omission_still_drops_the_plugin(self):
+        """원격이어도 `verify` 를 틀리게 적거나 연결할 칸과 단추가 모두 없으면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
+        for name, changes in (("null", {"verify": None}), ("no tool", {"verify": {}}), ("bad name", {"verify": {"tool": "a b"}}),
+                              ("nothing to connect with", {"oauth": None})):
+            with self.subTest(name):
+                self.list_remote(self.without_verify(remote_oauth_connector(self.base / name.replace(" ", "-")), **changes))
+                self.assertEqual(self.catalog(), [])
+
+    def test_local_plugin_with_a_button_still_needs_the_verify_tool(self):
+        """단추가 있어도 로컬 플러그인이 `verify` 를 빼면 카탈로그에서 빠진다."""
+        self.declare(GITHUB)
+        self.assertEqual(len(self.catalog()), 1)
+        self.rewrite("connector.json", lambda value: value.pop("verify"))
+        self.assertEqual(self.catalog(), [])
+
     def test_plugin_without_oauth_has_no_oauth_entry(self):
         """`oauth` 를 선언하지 않은 플러그인의 카탈로그 항목에는 `oauth` 칸이 없다."""
         self.assertNotIn("oauth", self.catalog()[0])

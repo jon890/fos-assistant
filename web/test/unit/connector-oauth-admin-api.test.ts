@@ -8,10 +8,11 @@ import {
 } from "../../packages/admin/src/lib/connector-oauth-admin-api.ts";
 import { notificationHref } from "../../src/lib/notification.ts";
 
-test("OAuth 앱 줄의 제목은 플러그인마다인 앱에만 플러그인 이름을 붙인다", () => {
+test("OAuth 앱 줄의 제목은 그 앱을 쓰는 플러그인 이름을 모두 붙여 같은 서비스의 앱 둘을 구분한다", () => {
   const base = {
     connectorId: "career",
     connectorTitle: "커리어",
+    connectorTitles: ["커리어"],
     clientId: null,
     appSlug: null,
     set: false,
@@ -23,9 +24,25 @@ test("OAuth 앱 줄의 제목은 플러그인마다인 앱에만 플러그인 �
     oauthAppTitle({ ...base, provider: "github" }),
     "GitHub 앱(커리어)",
   );
-  assert.equal(oauthAppTitle({ ...base, provider: "google" }), "Google 앱");
+  assert.equal(
+    oauthAppTitle({
+      ...base,
+      provider: "google",
+      connectorTitles: ["Gmail", "캘린더"],
+    }),
+    "Google 앱(Gmail, 캘린더)",
+  );
+  assert.equal(
+    oauthAppTitle({
+      ...base,
+      provider: "google-agent",
+      connectorTitles: ["시트"],
+    }),
+    "Google 앱(시트)",
+  );
   assert.equal(needsAppSlug("github"), true);
   assert.equal(needsAppSlug("google"), false);
+  assert.equal(needsAppSlug("google-agent"), false);
 });
 
 test("서명 비밀 새로 만들기는 다시 쓸 연결 수와 결과를 알리고, 연결이 없으면 확인 창을 두지 않는다", () => {

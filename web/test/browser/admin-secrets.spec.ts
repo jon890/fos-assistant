@@ -130,6 +130,7 @@ test("서버 비밀값은 앞부분만 보이고 확인을 거쳐 새로 만들�
     const app = {
       connectorId: "career",
       connectorTitle: "커리어",
+      connectorTitles: ["커리어"],
       provider: "github",
       clientId: "Iv1.public",
       appSlug: "career-app",
@@ -137,6 +138,25 @@ test("서버 비밀값은 앞부분만 보이고 확인을 거쳐 새로 만들�
       prefix: "abcd",
       updatedBy: { id: 1, name: "관리자" },
       updatedAt: "2026-11-21T01:00:00Z",
+    };
+    const google = {
+      ...app,
+      connectorId: "gmail",
+      connectorTitle: "Gmail",
+      connectorTitles: ["Gmail", "캘린더"],
+      provider: "google",
+      clientId: "shared.public",
+      appSlug: null,
+    };
+    const googleAgent = {
+      ...google,
+      connectorId: "sheets",
+      connectorTitle: "시트",
+      connectorTitles: ["시트"],
+      provider: "google-agent",
+      clientId: null,
+      set: false,
+      prefix: null,
     };
     const signing = {
       storeAvailable: true,
@@ -149,7 +169,7 @@ test("서버 비밀값은 앞부분만 보이고 확인을 거쳐 새로 만들�
     let saved: unknown;
     await page.route("**/api/admin/secrets", (route) => json(route, OVERVIEW));
     await page.route("**/api/admin/secrets/connector-oauth/apps", (route) =>
-      json(route, { storeAvailable: true, apps: [app] }),
+      json(route, { storeAvailable: true, apps: [app, google, googleAgent] }),
     );
     await page.route(
       "**/api/admin/secrets/connector-oauth/apps/career",
@@ -170,6 +190,14 @@ test("서버 비밀값은 앞부분만 보이고 확인을 거쳐 새로 만들�
     const row = page.getByTestId("secret-oauth-app-career");
     await expect(row.getByText("GitHub 앱(커리어)")).toBeVisible();
     await expect(row.getByText("Iv1.public")).toBeVisible();
+    await expect(
+      page
+        .getByTestId("secret-oauth-app-gmail")
+        .getByText("Google 앱(Gmail, 캘린더)"),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("secret-oauth-app-sheets").getByText("Google 앱(시트)"),
+    ).toBeVisible();
     await expect(row.getByText("career-app")).toBeVisible();
     await expect(row.getByText("abcd…")).toBeVisible();
     await row

@@ -40,6 +40,8 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
     /**
      * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 {@code initialize} 결과와 {@code tools/list} 결과를 받는다. {@code nextCursor} 는
      * {@value #TOOL_PAGES} 쪽까지 이어 받는다. 원격 session 이 있으면 끝에 닫는다.
+     *
+     * @return 목록을 받지 못했거나, 받은 목록에 선언한 도구가 하나도 없으면 빈 값
      */
     @Override
     public Optional<String> snapshot(ConnectorManifest manifest, Map<String, String> values, String accessToken) {
@@ -71,6 +73,9 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
             List<String> missing = RelayTools.missing(manifest, tools);
             if (!missing.isEmpty()) {
                 log.warn("connector {} relay snapshot lacks {} declared tools: {}", connectorId, missing.size(), missing);
+            }
+            if (RelayTools.lacksEveryDeclared(manifest, tools)) {
+                throw new RemoteMcpFailure("no_declared_tools");
             }
             return Optional.of(RelayTools.stored(manifest, initialized, tools).orElseThrow(() -> new RemoteMcpFailure("too_large")));
         } catch (RemoteMcpFailure ex) {

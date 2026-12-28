@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.AcceptedQuota;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
@@ -47,7 +48,8 @@ public class WorkPlanStarts {
      */
     public void request(CurrentUser user, Long conversationId, Long workId, Instant plannedAt, Map<String, String> choices) {
         // 모델 선언을 읽을 수 있어 사용자 잠금을 잡기 전에 정한다. 계획을 만든 실행은 계획을 고쳐도 바뀌지 않는다
-        AcceptedAccount accepted = accountOf(user, requireWork(user, conversationId, workId));
+        AcceptedQuota quota = accountOf(user, requireWork(user, conversationId, workId));
+        AcceptedAccount accepted = quota == null ? null : quota.account();
         boolean queued = store.locked(user.id(), now -> {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
@@ -66,6 +68,9 @@ public class WorkPlanStarts {
             return true;
         });
         if (queued) {
+            if (quota != null) {
+                quotaGate.accepted(user, quota);
+            }
             scheduler.schedule(user.id());
         }
     }
@@ -106,11 +111,11 @@ public class WorkPlanStarts {
      * 사람이 시작하는 계획의 모든 단계와 결과가 쓸 계정이다. 계획을 만든 답이 돈 계정이고, 그 자기 구독을 지금 쓸 수 있는지는 보지 않는다. 쓸 수 없으면 공용을 적지 않고 실행이 오류로 멈춘다. 공용이면 하루 한도를 보고
      * 다 썼을 때 자기 구독으로 바꾼다. 그 실행을 모르면 null 이고 정해 두지 않는다. 평가의 계획과 이미 시작한 계획은 한도를 보지 않는다.
      */
-    private AcceptedAccount accountOf(CurrentUser user, List<DelegatedSubtask> work) {
+    private AcceptedQuota accountOf(CurrentUser user, List<DelegatedSubtask> work) {
         DelegatedSubtask first = work.getFirst();
         AcceptedAccount account = followedTiers.choice(first.originExecutionId(), null).map(choice -> new AcceptedAccount(choice.category())).orElse(null);
         if (account == null || first.evaluation() || first.status() != SubtaskStatus.PLANNED) {
-            return account;
+            return account == null ? null : AcceptedQuota.kept(account);
         }
         List<Agent> performers = work.stream().map(DelegatedSubtask::agentId).distinct().map(agents::requireById).toList();
         return quotaGate.accept(user, performers, account);

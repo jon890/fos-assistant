@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
@@ -329,7 +330,7 @@ class DelegationTargetsInstructionsTest {
         when(delegatedTiers.offeredIn(conversation, new CategoryChoice("own", ModelTier.MEDIUM)))
             .thenReturn(new OfferedTiers(ModelTier.MEDIUM, List.of(new OfferedTiers.Offer(ModelTier.MEDIUM, "own-model"))));
         SharedQuotaDecision switched = SharedQuotaDecision.switched(
-            new ResolvedModelTier(ModelChoice.of("own-provider", "own-model", null), ModelTier.MEDIUM, "own"));
+            new ResolvedModelTier(ModelChoice.of("own-provider", "own-model", null), ModelTier.MEDIUM, "own"), Instant.parse("2026-12-27T15:00:00Z"));
 
         String text = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, switched).instructions();
 
