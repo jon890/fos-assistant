@@ -12,11 +12,14 @@ import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -92,9 +95,11 @@ public class OrderDoubts {
     }
 
 
-    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄이다. */
-    public Set<String> otherOrders(Long subtaskId) {
-        return otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
+    /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄인지 가린다. 표식이 같은 줄이 여럿이면 질문에 적은 줄 수만큼만 그렇다고 한다. 센 수를 기억하므로 보고 하나에 한 번만 쓴다. */
+    public Predicate<PaymentOrderReport.Line> otherOrders(Long subtaskId) {
+        Map<String, Integer> left = new HashMap<>();
+        otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).forEach(key -> left.merge(key, 1, Integer::sum));
+        return line -> key(line).filter(key -> left.merge(key, -1, Integer::sum) >= 0).isPresent();
     }
 
 

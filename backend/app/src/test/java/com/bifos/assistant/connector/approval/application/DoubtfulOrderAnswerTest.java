@@ -208,6 +208,29 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @Test
+    @DisplayName("다른 주문이라고 고른 줄과 번호, 금액, 시각이 같은 줄이 하나 더 보이면, 고른 수만큼만 빼고 남은 줄을 다시 묻는다")
+    void sameLookingLineIsAskedAgain() {
+        var other = line("one", 18900L);
+        doubtful(other);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(true, List.of(other, other))).contains("ask_user 로 한 번 묻는다");
+        assertThat(submissions.doubtfulOrders(caller).orElseThrow().orders()).hasSize(1);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of(other, other))).as("두 줄을 모두 답한 뒤").contains("이 주문이 없다");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
     @DisplayName("주문이 많아 질문에 다 적지 못했으면, 다른 주문이라고 골라 새로 승인해도 내역을 다시 확인한 뒤에만 결제한다")
     void partialQuestionChecksAgain() {
         var many = IntStream.range(0, 20).mapToObj(index -> line("order-" + index, 18900L)).toArray(PaymentHandoffs.Line[]::new);

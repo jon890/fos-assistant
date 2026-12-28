@@ -237,10 +237,9 @@ class OrderChecks {
         var target = new TransactionTemplate(transactions).execute(status -> waiting(caller, lookupId).map(approved -> {
             var check = approved.choice().orderCheck();
             var expected = expected(caller, approved, check);
-            var told = doubts.otherOrders(caller.subtaskId());
             // 사용자가 다른 주문이라고 고른 줄은 빼고 본다. 그때 보이지 않던 줄은 그대로 남아 다시 묻는다
             var read = new PaymentOrderReport(readable, raw.orders(), readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
-            var report = read.without(line -> OrderDoubts.key(line).filter(told::contains).isPresent());
+            var report = read.without(doubts.otherOrders(caller.subtaskId()));
             return new Target(report, readable && report.orders().isEmpty() && read.sees(PaymentOrderReport.Source.ORDERS), expected, flows.sites(caller.userId(), expected.choice(), caller.subtaskId(), check.startedAt()));
         })).orElse(null);
         if (target == null) {
