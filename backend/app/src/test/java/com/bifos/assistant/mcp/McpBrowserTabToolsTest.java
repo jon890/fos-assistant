@@ -2854,6 +2854,21 @@ class McpBrowserTabToolsTest {
 
 
     private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder) {
+        choosePurchaseInCurrentTask(caller, differentOrder, report -> {
+        });
+    }
+
+
+    /** 합계만 읽고 승인해, 승인한 금액에 든 배송비를 모르는 구매다. */
+    private void choosePurchaseWithUnknownShipping(AgentExecution caller) {
+        choosePurchaseInCurrentTask(caller, false, report -> {
+            report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "combinations"));
+            report.put("ready", false).put("failureReason", "배송비를 읽지 못했어요");
+        });
+    }
+
+
+    private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder, Consumer<ObjectNode> read) {
         takeChoicePurchase("BUY");
         assertThat(candidates.receive(caller, cup(differentOrder))).contains("사람이 고를 카드");
         CurrentUser user = current(dad);
@@ -2869,7 +2884,8 @@ class McpBrowserTabToolsTest {
         report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
-        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        read.accept(report);
+        assertThat(candidates.report(caller, report)).contains("카드");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
         offers.commitChoice(user, offer.offerId(), card.revision(), withCard, ChoiceIntent.BUY);
@@ -3940,6 +3956,37 @@ class McpBrowserTabToolsTest {
             assertThat(service.acts).as("승인한 금액과 다르면 누르지 않는다").isEmpty();
         }
         assertThat(asked).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {PRESSABLE, "{\"payment_set\": \"yes\", \"reason\": \"바로 결제된다\", \"verdict\": \"may_charge\"}",
+        "{\"payment_set\": \"unknown\", \"reason\": \"모르겠다\", \"verdict\": \"unsure\"}"})
+    @DisplayName("승인한 배송비를 모르고 합계도 없는 제출은 판단 모델에 한 번 묻고, 주문서만 연다고 답할 때만 누른다. 바로 결제될 수 있거나 모르면 합계를 읽어 오라고 거절하고 다시 묻지 않는다")
+    void asksJudgeWhenShippingAndTotalAreUnknown(String answer) throws Exception {
+        startPurchasePlan();
+        choosePurchaseWithUnknownShipping(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> answer);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"바로구매","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode unread = submission(18_900);
+        ((ObjectNode)unread.get("submission")).put("totalUnread", true);
+        ((ObjectNode)unread.get("money")).put("kind", "none");
+
+        String pressed = text(call("browser_page_act", unread));
+
+        assertThat(asked).as(pressed).hasSize(1);
+        if (PRESSABLE.equals(answer)) {
+            assertThat(pressed).contains("checking_orders");
+            assertThat(service.acts).hasSize(1);
+            return;
+        }
+        assertThat(pressed).contains("purchase_total_required");
+        judgeRuns.answer(PRESSABLE);
+        assertThat(text(call("browser_page_act", unread))).as("다른 답이 나올 때까지 되풀이하지 않는다").contains("purchase_total_required");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findPaymentRoots(dad.id(), conversation.id())).as("시도를 남기지 않는다").isEmpty();
     }
 
 

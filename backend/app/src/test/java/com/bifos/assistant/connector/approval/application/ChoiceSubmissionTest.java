@@ -234,6 +234,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PageRead onScreen;
     /** 결제되지 않고 주문서나 옵션 창만 열렸다고 판단한 화면에서 더 누를 요소다. 비우면 확인하지 못한 것이다. */
     String stillToPress;
+    /** 승인한 배송비도 합계도 모를 때 주문서만 연다고 판단한 화면이다. 바로 결제될 수 있거나 모르면 null 이다. */
+    private ScreenRead judgedOpening;
+    private final AtomicInteger openingAsked = new AtomicInteger();
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
     /** 누른 뒤 화면이 넘어가는 중이라 읽지 못하는 횟수다. */
@@ -459,14 +462,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private ScreenRead checkoutScreen() {
+        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
+        return new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
+    }
+
+
     private boolean click(Order order, boolean auth, Runnable afterClick, PageActStatus result) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
-        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
-        var screen = new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
+        var screen = checkoutScreen();
         when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
         when(tabs.stillOpen(eq(actor.browserKey()), any(), eq(now))).thenAnswer(call -> tabStays);
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
@@ -497,9 +505,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
                     return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
                 }
                 return new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1");
-            }, (before, now) -> {
-                whileJudging.run();
-                return Optional.ofNullable(stillToPress);
+            }, new BrowserPurchaseGrant.SubmitJudge() {
+                @Override
+                public Optional<String> opened(ScreenRead before, ScreenRead now) {
+                    whileJudging.run();
+                    return Optional.ofNullable(stillToPress);
+                }
+
+
+                @Override
+                public Optional<ScreenRead> opensOnly(ScreenRead before, PageStep step) {
+                    openingAsked.incrementAndGet();
+                    return Optional.ofNullable(judgedOpening);
+                }
             });
         status = String.valueOf(outcome.body().get("status"));
         told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
@@ -802,6 +820,68 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 배송비를 모르고 합계도 없을 때 주문서만 연다고 판단하면 시도를 남기고 누르며, 열린 주문서의 합계로 같은 승인을 이어 한 번 결제한다")
+    void opensSheetToReadUnknownTotal() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+        opensSheet(null);
+
+        assertThat(click(itemsOnly(18900), false)).as(status).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
+        assertThat(clicks).hasValue(1);
+
+        paysNow();
+        assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(clicks).hasValue(2);
+        assertThat(openingAsked).as("합계가 있으면 묻지 않는다").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문서만 연다고 판단했어도 누른 뒤 주문서만 열린 것을 확인하지 못하면 시도가 남아 다시 누르지 않는다")
+    void judgedOpeningStillCountsAsSent() {
+        acceptTotal();
+        judgedOpening = checkoutScreen();
+
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().choice().current().totalUnread()).isTrue();
+
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문서만 연다고 판단했어도 상품 금액만으로 승인한 금액보다 크면 누르지 않고 금액 확인 카드로 묻고, 판단하는 사이 화면이 바뀌었으면 시도도 남기지 않는다")
+    void judgedOpeningKeepsOtherChecks() {
+        acceptTotal();
+        judgedOpening = ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(status).isEqualTo("purchase_page_changed");
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
+
+        judgedOpening = checkoutScreen();
+        assertThat(click(itemsOnly(21901), false)).isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 화면에서 읽은 오른 합계를 수락해, 승인한 금액에 든 배송비를 모르는 승인이다. */
+    private void acceptTotal() {
+        choose(0);
+        assertThat(click(order("컵", 0, 21900, false), false)).isFalse();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
     }
 
 

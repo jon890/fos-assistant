@@ -101,6 +101,13 @@ public interface PurchaseSubmissions {
 
 
     /**
+     * 승인한 금액에 든 배송비를 몰라 {@link #claim} 이 {@link TotalRequired} 로 끝난 제출의 시도를 기록한다. 부르는 쪽이 그 단추가 주문서나 옵션 창만 연다는 판단을 받은
+     * 뒤에만 부른다. 나머지 확인과 기록은 {@link #claim} 과 같다. 읽은 상품 금액만으로 이미 승인한 금액보다 크면 사람의 확인을 기다린다.
+     */
+    Optional<Claim> claimOpening(AgentExecution caller, Bound bound, Order order);
+
+
+    /**
      * 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다.
      *
      * @param order 제출하려던 주문. 이 금액의 주문이 내역에 있는지 본다. 제출 표시 없는 조작이면 null 이다

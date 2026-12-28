@@ -61,6 +61,18 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
+        return claim(caller, bound, order, false);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<Claim> claimOpening(AgentExecution caller, Bound bound, Order order) {
+        return claim(caller, bound, order, true);
+    }
+
+
+    private Optional<Claim> claim(AgentExecution caller, Bound bound, Order order, boolean opensOnly) {
         var scope = scope(caller);
         users.findByIdForUpdate(caller.userId()).orElseThrow();
         if (!submitting.free(caller.userId(), null)) {
@@ -68,7 +80,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         }
         // 카드를 받을 때와 같은 기준을 누르기 직전에도 본다
         requireSettledSheet(caller, bound.offerId());
-        var offer = offers.submitting(caller, bound, order, (choice, createdAt) -> checks.require(caller, choice, createdAt, order));
+        var offer = offers.submitting(caller, bound, order, opensOnly, (choice, createdAt) -> checks.require(caller, choice, createdAt, order));
         if (offer.isEmpty()) {
             return Optional.empty();
         }

@@ -1066,8 +1066,18 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param chargeKrw 거기서 화면에 적용된 포인트를 뺀 금액
      */
     public LastChoice compareItems(long itemsKrw, long chargeKrw) {
+        return compareItems(itemsKrw, chargeKrw, approvedShipping().orElseThrow(IllegalArgumentException::new));
+    }
+
+
+    /** 승인한 금액에 든 배송비를 모르고 주문서만 여는 단추를 누를 때의 비교다. 배송비를 빼고도 이미 승인한 금액보다 크면 사람의 확인을 기다린다. */
+    public LastChoice compareItemsOnly(long itemsKrw, long chargeKrw) {
+        return compareItems(itemsKrw, chargeKrw, 0);
+    }
+
+
+    private LastChoice compareItems(long itemsKrw, long chargeKrw, long shipping) {
         requireComparable();
-        long shipping = approvedShipping().orElseThrow(IllegalArgumentException::new);
         var observed = new Price(Math.addExact(itemsKrw, shipping), Math.addExact(chargeKrw, shipping));
         return raised(observed) ? changed(observed, true) : this;
     }
