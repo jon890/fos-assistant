@@ -1,5 +1,6 @@
-package com.bifos.assistant.connector.oauth.application;
+package com.bifos.assistant.connector.oauth.application.service;
 
+import com.bifos.assistant.connector.oauth.application.support.ConnectorOAuthAlerts;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthApp;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthAppStatus;
@@ -10,6 +11,7 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,13 +42,7 @@ public class ConnectorOAuthApps {
 
 
     public List<ConnectorOAuthAppStatus> list() {
-        Map<String, ConnectorManifest> apps = new LinkedHashMap<>();
-        for (ConnectorManifest manifest : connectorManifests.read()) {
-            if (manifest.oauth() != null) {
-                apps.putIfAbsent(secretName(manifest), manifest);
-            }
-        }
-        return apps.values().stream().map(this::status).toList();
+        return users().values().stream().map(users -> status(users.getFirst(), users)).toList();
     }
 
 
@@ -61,12 +57,18 @@ public class ConnectorOAuthApps {
             metadata = Map.of(CLIENT_ID, clientId, APP_SLUG, appSlug);
         }
         String secret = credential(clientSecret);
+        // 저장한 뒤 카탈로그를 읽다 실패하면 저장했는데 실패로 답하게 된다. 쓰기 전에 읽는다.
+        Map<String, List<ConnectorManifest>> rows = users();
+        List<ConnectorManifest> users = rows.getOrDefault(secretName(manifest), List.of(manifest));
         // 없는 줄에 두 요청이 동시에 쓰더라도 한 요청의 저장이 끝난 뒤 다음 요청이 읽는다.
         synchronized (writes) {
+            if (manifest.oauth().appScope() == AppScope.SHARED && usedByAnotherSharedApp(manifest, metadata.get(CLIENT_ID), rows)) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "다른 앱 줄에 이미 넣은 client ID 예요. 줄마다 다른 앱을 넣어 주세요.");
+            }
             secrets.write(secretName(manifest), secret, metadata, adminId);
         }
         alerts.appChanged(secretName(manifest));
-        return status(manifest);
+        return status(manifest, users);
     }
 
 
@@ -132,11 +134,35 @@ public class ConnectorOAuthApps {
     }
 
 
-    private ConnectorOAuthAppStatus status(ConnectorManifest manifest) {
+    /** 앱 줄마다 그 앱을 쓰는 플러그인이다. 줄과 플러그인 모두 카탈로그 순서다. */
+    private Map<String, List<ConnectorManifest>> users() {
+        Map<String, List<ConnectorManifest>> users = new LinkedHashMap<>();
+        for (ConnectorManifest manifest : connectorManifests.read()) {
+            if (manifest.oauth() != null) {
+                users.computeIfAbsent(secretName(manifest), name -> new ArrayList<>()).add(manifest);
+            }
+        }
+        return users;
+    }
+
+
+    /**
+     * 카탈로그의 다른 공유 앱 줄에 같은 client ID 가 있는가. 해제는 공유 앱을 제공자 이름으로만 나누므로, 두 줄이 같은 앱이면 한쪽의 마지막
+     * 연결을 해제할 때 다른 쪽의 허락까지 거둔다.
+     */
+    private boolean usedByAnotherSharedApp(ConnectorManifest manifest, String clientId, Map<String, List<ConnectorManifest>> rows) {
+        return rows.entrySet().stream()
+            .filter(row -> !row.getKey().equals(secretName(manifest)) && row.getValue().getFirst().oauth().appScope() == AppScope.SHARED)
+            .anyMatch(row -> secrets.find(row.getKey()).filter(ServerSecretRecord::set)
+                .map(record -> clientId.equals(record.meta().get(CLIENT_ID))).orElse(false));
+    }
+
+
+    private ConnectorOAuthAppStatus status(ConnectorManifest manifest, List<ConnectorManifest> users) {
         ServerSecretRecord row = secrets.find(secretName(manifest)).orElse(null);
         Map<String, String> metadata = row == null ? Map.of() : row.meta();
         return new ConnectorOAuthAppStatus(
-            manifest.id(), manifest.title(), manifest.oauth().provider(),
+            manifest.id(), manifest.title(), users.stream().map(ConnectorManifest::title).toList(), manifest.oauth().provider(),
             metadata.get(CLIENT_ID), metadata.get(APP_SLUG),
             row != null && row.set(), row == null ? null : row.prefix(),
             row == null ? null : row.updatedBy(), row == null ? null : row.updatedAt());

@@ -478,6 +478,8 @@ test("다시 넣어 달라는 로그인 카드는 앞서 실패한 그만두기�
   await card.getByLabel("아이디").fill("user");
   await card.getByLabel("비밀번호", { exact: true }).fill("not-a-secret");
   opened.setState(LOGIN_DONE);
+  // 시계를 멈추지 않으면 끝난 상태를 읽고 1.5초 뒤 마침이 저절로 나가, 확인이 늦으면 마침이 거절된 뒤의 카드를 본다
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await card.getByRole("button", { name: "저장", exact: true }).click();
   await expect(card).toContainText("로그인했어요");
   await expect(card).not.toContainText(STOP_FAILED);

@@ -218,7 +218,7 @@ public class AttachmentDeletionBarrierTest {
             }
         };
         var reading = new AttachmentService(
-            access, attachments, deletingStore, properties, clock, images, inspection, cleaner, manager, new MediaPipelineEvents());
+            access, attachments, deletingStore, properties, clock, images, inspection, cleaner, manager, new MediaPipelineEvents(), null);
         assertCode(() -> reading.read(owner, conversation.id(), photo.id()), ErrorCode.ATTACHMENT_GONE);
         assertThat(closed).isTrue();
     }
@@ -238,7 +238,7 @@ public class AttachmentDeletionBarrierTest {
                 }
             };
             var reading = new AttachmentService(
-                access, attachments, deletingStore, properties, clock, images, new AttachmentInspection(deletingStore), cleaner, manager, new MediaPipelineEvents());
+                access, attachments, deletingStore, properties, clock, images, new AttachmentInspection(deletingStore), cleaner, manager, new MediaPipelineEvents(), null);
             int selected = mode;
             assertCode(
                 () -> {

@@ -54,7 +54,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,19 +125,11 @@ class DelegatedTaskStopTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        cleanup();
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
         worker = agents.save(Agent.of(WORKER, "쇼핑 담당", WORKER, "http://agent-runtime.test/p/" + WORKER, CostMode.API,
             CredentialScope.DEDICATED, owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, worker.id(), clock.instant()));
         origin = turn(conversation, clock.instant().minusSeconds(120));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        stub().reset();
-        cleanup();
     }
 
 
@@ -551,17 +542,5 @@ class DelegatedTaskStopTest {
             .expiration(Date.from(now.plusSeconds(600)))
             .signWith(Keys.hmacShaKeyFor(JWT_SECRET.getBytes(StandardCharsets.UTF_8)))
             .compact();
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email IN (?, ?))", EMAIL, OTHER_EMAIL);
-        for (String profile : List.of(CHIEF, WORKER)) {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", profile);
-            jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profile);
-        }
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        agents.findByCode(WORKER).ifPresent(agents::delete);
-        jdbc.update("DELETE FROM app_user WHERE email IN (?, ?)", EMAIL, OTHER_EMAIL);
     }
 }

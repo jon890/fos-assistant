@@ -55,7 +55,7 @@ flowchart TD
   other -- 확인 가능 --> choice
   other -- 필수 정보 없음 --> hand[사람이 필요한 조치만 한다]:::web
   hand --> read
-  fill -- 기본값으로도 필수 단계가 남음 --> fix[사람이 동의하거나 필수 정보를 채운다]:::web
+  fill -- 기본값으로도 필수 단계가 남음 --> fix[필수인지 모르는 동의를 사람이 정하거나 필수 정보를 채운다]:::web
   fix --> fill
   match -- 아니오 --> stop --> list
   match -- 예 --> notice --> instant

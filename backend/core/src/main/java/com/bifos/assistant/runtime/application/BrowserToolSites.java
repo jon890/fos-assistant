@@ -67,11 +67,17 @@ public class BrowserToolSites {
 
     /** 화면을 막은 규칙과 달라진 칸의 이름만 받는다. 화면 글, 값, 주소는 받지 않고, 정해 둔 코드의 모양이 아니면 버린다. */
     public void recordRule(Long executionId, String toolCallId, String rule) {
-        if (executionId != null && toolCallId != null && !toolCallId.isBlank() && RULE.matcher(rule).matches()) {
+        if (executionId != null && toolCallId != null && !toolCallId.isBlank() && isRuleCode(rule)) {
             synchronized (rules) {
                 rules.put(key(executionId, toolCallId), rule);
             }
         }
+    }
+
+
+    /** 정해 둔 규칙 코드의 모양인가. 저장한 오류 요약에서 거절을 셀 때도 같은 모양만 받아 다른 글을 내보내지 않는다. */
+    public static boolean isRuleCode(String value) {
+        return value != null && RULE.matcher(value).matches();
     }
 
 
