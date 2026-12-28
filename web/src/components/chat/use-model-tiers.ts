@@ -42,7 +42,7 @@ type Context = {
  * 입력창이 고를 단계와 범주, 오늘 공용 사용량을 읽는다. 읽기 전이거나 단계를 읽지 못했으면 `data` 가 null 이다.
  *
  * <p>사용량은 `refreshQuota` 를 부를 때, 답이 끝난 직후와 금액이 확정될 때, 채워지는 시각이 지났을 때, 화면이 다시 보일 때 다시 읽는다. 그때는 사용량만 바꾼다. 단계와
- * 범주까지 바꾸면 읽는 사이에 저장한 선택을 옛 값으로 덮는다. 단계를 아직 읽지 못했으면 덮을 선택이 없으므로 모두 채운다.
+ * 고른 범주까지 바꾸면 읽는 사이에 저장한 선택을 옛 값으로 덮는다. 이어 갈 범주가 목록에 없을 때만 범주 목록을 함께 바꾼다. 단계를 아직 읽지 못했으면 덮을 선택이 없으므로 모두 채운다.
  */
 export function useModelTiers({ agentCode, conversationId, running }: Context) {
   const [data, setData] = useState<ModelTiers | null>(null);
@@ -90,9 +90,18 @@ export function useModelTiers({ agentCode, conversationId, running }: Context) {
     setData((current) => {
       if (current === null) return result.ok ? result.data : null;
       const latest = result.ok ? result.data.sharedQuota : current.sharedQuota;
+      const next = latest?.whenExhausted?.category ?? null;
+      // 다른 탭에서 구독을 연결하고 돌아오면 이어 갈 범주가 읽어 둔 목록에 없다. 그때만 목록도 바꿔 안내가 이름을 찾게 한다.
+      const categories =
+        result.ok &&
+        next !== null &&
+        !current.categories.some((item) => item.id === next)
+          ? result.data.categories
+          : current.categories;
       // 값이 같아도 새 객체로 두어 채워지는 시각의 타이머를 다시 건다.
       return {
         ...current,
+        categories,
         sharedQuota: latest === null ? null : { ...latest },
       };
     });

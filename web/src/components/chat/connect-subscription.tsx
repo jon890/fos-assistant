@@ -15,7 +15,12 @@ import {
  * <p>관리자가 켰고 아직 쓸 토큰이 없는 구독이 있을 때만 보인다. 없거나 읽지 못하면 가도 할 일이 없으므로 그리지 않는다. 입력창에 되돌린
  * 글과 첨부는 이 화면에만 있어 새 탭으로 연다.
  */
-export function ConnectSubscription() {
+export function ConnectSubscription({
+  lead = "내 AI 구독을 연결하면 더 쓸 수 있어요.",
+}: {
+  /** 링크 앞에 둘 문장이다 */
+  lead?: string;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +47,7 @@ export function ConnectSubscription() {
   return (
     <>
       {" "}
-      내 AI 구독을 연결하면 더 쓸 수 있어요.{" "}
+      {lead}{" "}
       <Link
         href={AI_SUBSCRIPTION_PATH}
         prefetch={false}

@@ -22,6 +22,7 @@ type Quota = {
   remainingPercent: number;
   status: "AVAILABLE" | "LOW" | "EXHAUSTED";
   resetsAt: string;
+  whenExhausted?: { action: "SWITCH" | "STOP"; category: string | null };
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -615,5 +616,102 @@ test("좁은 화면에서 글자를 200% 로 키워도 첫 단계와 남은 사�
   await list.getByRole("radio", { name: "Instant", exact: true }).focus();
   await expect(list.getByTestId("model-tier-name").first()).toBeInViewport({
     ratio: 1,
+  });
+});
+
+test("다 쓴 뒤 이어 가는지 멈추는지의 문장과 링크가 좁은 화면에서 잘리지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  // 관리자가 긴 이름을 붙인 범주다. 문장이 가장 길 때를 본다.
+  const name = "가족이 함께 쓰기로 한 긴 이름의 Claude";
+  await page.route("**/api/ai-subscriptions", (route) =>
+    route.fulfill({
+      json: [
+        {
+          provider: PERSONAL,
+          name,
+          offered: true,
+          howTo: null,
+          notices: [],
+          credential: null,
+        },
+      ],
+    }),
+  );
+  const served = await serveQuota(page, {
+    ...quota(0, "EXHAUSTED"),
+    whenExhausted: { action: "STOP", category: null },
+  });
+  await openConversation(page);
+  const link = notice(page).getByRole("link", { name: "AI 구독 연결" });
+
+  /** 안내가 가로로 넘치지 않고 화면 안에 온전히 있는지 본다. */
+  const expectWhole = async (target: Locator) => {
+    await expect(target).toBeInViewport({ ratio: 1 });
+    const cut = await target.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(cut, "안에서 가로로 잘린 폭(px)").toBeLessThanOrEqual(0);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, "페이지가 가로로 밀린 폭(px)").toBeLessThanOrEqual(0);
+  };
+
+  await test.step("멈출 때는 연결해 달라는 문장과 링크가 온전히 보인다", async () => {
+    await expect(notice(page)).toContainText(
+      "지금 쓰려면 내 AI 구독을 연결해 주세요.",
+    );
+    await expect(link).toHaveAttribute("href", "/settings/ai-subscription");
+    await expectWhole(link);
+    await expectWhole(notice(page));
+    await openModelList(page);
+    const shown = page.getByTestId("shared-quota");
+    await expect(
+      shown.getByRole("link", { name: "AI 구독 연결" }),
+    ).toBeVisible();
+    await shown.scrollIntoViewIfNeeded();
+    await expectWhole(shown);
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("이어 갈 때는 긴 범주 이름이 든 문장이 온전히 보인다", async () => {
+    served.quota = {
+      ...quota(0, "EXHAUSTED"),
+      whenExhausted: { action: "SWITCH", category: PERSONAL },
+    };
+    await page.route(
+      (url) => url.pathname === "/api/chat/model-tiers",
+      (route) =>
+        route.fulfill({
+          json: {
+            admin: false,
+            tiers: TIERS,
+            groupDefaultTier: "MEDIUM",
+            userDefaultTier: null,
+            categories: [
+              category(null, "OpenAI", TIERS),
+              category(PERSONAL, name, TIERS),
+            ],
+            selectedCategory: null,
+            sharedQuota: served.quota,
+          },
+        }),
+    );
+    await openModelList(page);
+    const shown = page.getByTestId("shared-quota");
+    await expect(shown).toContainText(`새 글은 내 ${name} 구독으로 답해요.`);
+    await shown.scrollIntoViewIfNeeded();
+    await expectWhole(shown);
+    await page.keyboard.press("Escape");
+    await expect(notice(page)).toContainText(
+      `새 글은 내 ${name} 구독으로 답해요.`,
+    );
+    await expect(link).toHaveCount(0);
+    await expectWhole(notice(page));
   });
 });
