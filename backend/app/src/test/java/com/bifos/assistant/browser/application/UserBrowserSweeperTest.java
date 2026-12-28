@@ -273,6 +273,23 @@ class UserBrowserSweeperTest {
 
 
     @Test
+    @DisplayName("원격 화면을 열어 둔 채 기다리다 답하고 화면을 닫아도, 비서가 이어받을 때까지 끄지 않는다")
+    void holdsBrowserAfterRemoteScreenCloses() {
+        Long answered = running(201L);
+        ageActivity(answered, Duration.ofMinutes(38));
+        waiting.add(201L);
+        BrowserUsageHandle screen = usage.open(answered);
+        sweeper.sweep();
+
+        waiting.remove(201L);
+        screen.close();
+        sweeper.sweep();
+
+        assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
     @DisplayName("답하지 않은 질문 카드나 구매 선택 카드가 있으면 10분 넘게 쓰지 않아도 끄지 않고, 기다릴 것이 없으면 끈다(2026-12-24 실측 재현)")
     void holdsBrowserForQuestionAndPurchaseCards() {
         Long asked = running(201L);

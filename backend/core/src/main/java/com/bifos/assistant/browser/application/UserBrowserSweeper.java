@@ -156,7 +156,8 @@ public class UserBrowserSweeper {
      * 주문서 탭이 사람이 돌아오기 전에 사라지지 않게 한다. 기다림을 묻다 실패하면 그 줄은 끄지 않고 다음 점검에서 다시 본다.
      *
      * <p>기다림이 끝난 뒤에도 유휴 시간만큼은 끄지 않는다. 사람이 오래 있다 답하면 활동 시각은 이미 유휴 시간을 넘겼고, 비서가 답을 받아 화면을 다시
-     * 읽기까지 1분 넘게 걸리기도 한다. 그래서 쓰는 중인 브라우저의 기다림도 점검마다 본다.
+     * 읽기까지 1분 넘게 걸리기도 한다. 그래서 쓰는 중이거나 원격 화면을 열어 둔
+     * 브라우저의 기다림도 점검마다 본다.
      */
     void stopIdle() {
         Instant now = clock.instant();
@@ -164,14 +165,12 @@ public class UserBrowserSweeper {
         Instant holdCutoff = now.minus(properties.current().waitHoldTimeout());
         waitedAt.values().removeIf(at -> at.isBefore(cutoff));
         for (UserBrowser browser : browsers.findByStatusAndLastActiveAtBefore(UserBrowserStatus.RUNNING, now)) {
-            if (usage.inUse(browser.id())) {
-                continue;
-            }
             try {
                 boolean waiting = waiting(browser);
                 if (waiting) {
                     waitedAt.put(browser.id(), now);
-                } else if (waitedAt.containsKey(browser.id())) {
+                }
+                if (usage.inUse(browser.id()) || !waiting && waitedAt.containsKey(browser.id())) {
                     continue;
                 }
                 Instant limit = waiting ? holdCutoff : cutoff;
