@@ -186,7 +186,7 @@ final class ConnectorCatalogDecoder {
         String provider = text(declared, "provider");
         AppScope scope = switch (provider) {
             case "github" -> AppScope.PLUGIN;
-            case "google" -> AppScope.SHARED;
+            case "google", "google-agent" -> AppScope.SHARED;
             case null, default -> throw new IllegalStateException("지원하지 않는 제공자다");
         };
         String expectedScope = scope == AppScope.PLUGIN ? "plugin" : "shared";

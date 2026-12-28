@@ -10,6 +10,7 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,13 +41,7 @@ public class ConnectorOAuthApps {
 
 
     public List<ConnectorOAuthAppStatus> list() {
-        Map<String, ConnectorManifest> apps = new LinkedHashMap<>();
-        for (ConnectorManifest manifest : connectorManifests.read()) {
-            if (manifest.oauth() != null) {
-                apps.putIfAbsent(secretName(manifest), manifest);
-            }
-        }
-        return apps.values().stream().map(this::status).toList();
+        return users().values().stream().map(users -> status(users.getFirst(), users)).toList();
     }
 
 
@@ -61,12 +56,14 @@ public class ConnectorOAuthApps {
             metadata = Map.of(CLIENT_ID, clientId, APP_SLUG, appSlug);
         }
         String secret = credential(clientSecret);
+        // 저장한 뒤 카탈로그를 읽다 실패하면 저장했는데 실패로 답하게 된다. 쓰기 전에 읽는다.
+        List<ConnectorManifest> users = users().getOrDefault(secretName(manifest), List.of(manifest));
         // 없는 줄에 두 요청이 동시에 쓰더라도 한 요청의 저장이 끝난 뒤 다음 요청이 읽는다.
         synchronized (writes) {
             secrets.write(secretName(manifest), secret, metadata, adminId);
         }
         alerts.appChanged(secretName(manifest));
-        return status(manifest);
+        return status(manifest, users);
     }
 
 
@@ -132,11 +129,23 @@ public class ConnectorOAuthApps {
     }
 
 
-    private ConnectorOAuthAppStatus status(ConnectorManifest manifest) {
+    /** 앱 줄마다 그 앱을 쓰는 플러그인이다. 줄과 플러그인 모두 카탈로그 순서다. */
+    private Map<String, List<ConnectorManifest>> users() {
+        Map<String, List<ConnectorManifest>> users = new LinkedHashMap<>();
+        for (ConnectorManifest manifest : connectorManifests.read()) {
+            if (manifest.oauth() != null) {
+                users.computeIfAbsent(secretName(manifest), name -> new ArrayList<>()).add(manifest);
+            }
+        }
+        return users;
+    }
+
+
+    private ConnectorOAuthAppStatus status(ConnectorManifest manifest, List<ConnectorManifest> users) {
         ServerSecretRecord row = secrets.find(secretName(manifest)).orElse(null);
         Map<String, String> metadata = row == null ? Map.of() : row.meta();
         return new ConnectorOAuthAppStatus(
-            manifest.id(), manifest.title(), manifest.oauth().provider(),
+            manifest.id(), manifest.title(), users.stream().map(ConnectorManifest::title).toList(), manifest.oauth().provider(),
             metadata.get(CLIENT_ID), metadata.get(APP_SLUG),
             row != null && row.set(), row == null ? null : row.prefix(),
             row == null ? null : row.updatedBy(), row == null ? null : row.updatedAt());
