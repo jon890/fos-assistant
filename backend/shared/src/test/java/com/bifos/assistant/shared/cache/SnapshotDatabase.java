@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -118,14 +120,11 @@ final class SnapshotDatabase extends AbstractPlatformTransactionManager {
     }
 
 
+    @NoArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class Session {
 
         private Map<String, String> snapshot;
         private Map<String, String> written = new HashMap<>();
-
-
-        private Session() {
-        }
 
 
         private Session(Session other) {
