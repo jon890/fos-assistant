@@ -661,7 +661,7 @@ export function ChosenCandidate({
     >
       <OfferImage key={photo} url={photo} />
       <div className="min-w-0 flex-1 basis-40 space-y-1">
-        {choice.stage === "OPTIONS" ? (
+        {choice.stage === "OPTIONS" || choice.stage === "READING" ? (
           <CandidateSummary
             choice={choice}
             row={candidateRow(choice, candidate, configuration)}

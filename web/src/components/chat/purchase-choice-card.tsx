@@ -385,7 +385,8 @@ function CandidateSection({
   );
   // 고르는 중인 옵션과 수량이 비교한 때와 다르면 앞 금액과 체감가가 남지 않게 화면의 값을 쓴다.
   const configuration = {
-    optionIds: Object.values(value.options),
+    optionIds:
+      stage === "READING" ? choice.optionIds : Object.values(value.options),
     quantity: value.quantity,
   };
   // 맡긴 뒤(CHOSEN)와 인상 확인 중(PRICE)에는 다시 고르는 단추를 두지 않는다. 한 번 눌러 맡긴 구매가 바로 끝나지 않게 한다.
