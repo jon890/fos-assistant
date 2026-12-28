@@ -11,6 +11,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @ExtendWith(OwnCasesOnly.class)
 class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     private static final String EARLIER_TOO = "사용자가 앞서 다른 가게나 상품을 골랐고";
+    private static final String NO_ORDERS = "주문 내역이 없습니다";
     private static final String ASK_BOTH = "지금 고른 가게와 앞서 고른 가게의 주문 내역을 모두 봐 달라고 한다";
 
 
@@ -52,8 +54,52 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         opened("order.example.com");
         opened("order.example.net");
 
-        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        assertThat(checkedWith(List.of(), empty("example.com", NO_ORDERS), empty("example.net", NO_ORDERS))).contains("이 주문이 없다");
 
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "앞 가게의 근거={0}")
+    @ValueSource(strings = {"없음", "사이트를 적지 않음", "지금 가게의 것", "본 글이 빔"})
+    @DisplayName("지금 가게에 다른 상품의 줄이 있어도, 앞 가게의 내역이 비었다고 본 근거가 없으면 판정이 없다고 해도 결제하지 않는다")
+    void rowOfOneShopDoesNotGroundOther(String ground) throws Exception {
+        movedToOtherShop("일반 화면");
+        assertThat(pay()).isFalse();
+        opened("order.example.com");
+        opened("order.example.net");
+        noneJudged();
+        var grounds = switch (ground) {
+            case "없음" -> new PaymentHandoffs.EmptyHistory[0];
+            case "사이트를 적지 않음" -> new PaymentHandoffs.EmptyHistory[] {empty(null, NO_ORDERS)};
+            case "지금 가게의 것" -> new PaymentHandoffs.EmptyHistory[] {empty("example.net", NO_ORDERS)};
+            default -> new PaymentHandoffs.EmptyHistory[] {empty("example.com", " ")};
+        };
+
+        assertThat(checkedWith(List.of(otherThing()), grounds)).contains("앞선 승인을 거뒀다", ASK_BOTH).doesNotContain("이 주문이 없다");
+
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("지금 가게에 다른 상품의 줄이 있고 앞 가게의 내역이 비었다고 본 근거가 있으면, 그 근거를 판정에 주고 한 번 결제한다")
+    void rowAndGroundOfEachShopPays() throws Exception {
+        movedToOtherShop("일반 화면");
+        assertThat(pay()).isFalse();
+        opened("order.example.com");
+        opened("order.example.net");
+        var asked = new AtomicReference<String>();
+        judgeRuns.answer(run -> {
+            asked.set(run.input());
+            return "{\"verdict\": \"NONE\", \"reason\": \"테스트 판정\"}";
+        });
+
+        assertThat(checkedWith(List.of(otherThing()), empty("https://order.example.com/list", NO_ORDERS))).contains("이 주문이 없다");
+
+        assertThat(asked.get()).contains("\"emptyHistories\":[{\"source\":\"ORDERS\",\"seenText\":\"" + NO_ORDERS + "\"").contains("\"site\":\"example.com\"");
         assertThat(pay()).as(refusal).isTrue();
         assertThat(clicks).hasValue(1);
     }
@@ -141,7 +187,10 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         }
         noneJudged();
 
-        String told = checked(true, List.of(seen("다른 이름", 18900L)));
+        var line = seenOn("example.net", 18900L);
+        var ordered = new PaymentHandoffs.Line("다른 이름", line.amountKrw(), line.quantity(), line.orderedAt(), null, line.source(), line.status(), line.orderKey(), line.options(),
+            line.amountKind(), line.timeZoneShown(), line.site());
+        String told = checkedWith(List.of(ordered), empty("example.com", NO_ORDERS));
 
         assertThat(told).contains("이번 주문이 맞는지 ask_user 로 한 번 묻는다");
         for (String text : List.of(told, screenNext())) {
@@ -354,6 +403,121 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         assertThat(asked.get().substring(asked.get().indexOf("<external-data>"))).doesNotContain("\"site\"");
         assertThat(told).isEqualTo("이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다."
             + " 실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다. 사용자에게 실제 금액과 차이를 함께 알린다.");
+    }
+
+
+    @ParameterizedTest(name = "앞 선택도 확인하지 않음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 가게로 결제를 보냈다가 만료된 뒤 다른 가게를 승인했는데 앞 가게의 주문이 늦게 나타나면, 보낸 시도로 찾아도 앞서 고른 것이라고 알린다")
+    void lateOrderOfSentPaymentIsEarlier(boolean unchecked) throws Exception {
+        approvedOnTab();
+        if (unchecked) {
+            plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+            assertThat(pay()).isFalse();
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+            clock.advance(Duration.ofMinutes(1));
+        }
+        assertThat(click(order("컵", 0, 18900, true), true)).as(refusal).isTrue();
+        clock.advance(Duration.ofMinutes(30));
+        empty(expired());
+        if (!unchecked) {
+            openScreen(handoff().publicId());
+            closeScreen();
+        }
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        approves(new Listing("컵", "옆 가게", "example.net", 17900, false));
+        assertThat(click(order("컵", 0, 17900, false), false)).isFalse();
+        assertThat(refusal).contains("lookupId=");
+        assertThat(refusal.contains(EARLIER_TOO)).isEqualTo(unchecked);
+        opened("order.example.com");
+        opened("order.example.net");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
+
+        String told = checked(true, List.of(unchecked ? seenOn("example.com", 18900L) : seen("컵", 18900L)));
+
+        assertThat(told).contains("이미 주문됐다고 알린다", "지금 고른 것이 아니라 앞서 고른 것이다").doesNotContain("실제 금액은");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(clicks).as("처음 보낸 한 번뿐이다").hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "줄의 옵션={0}, 판정의 시도={1}")
+    @CsvSource({", 1", ", 2", "색상 빨강, 1", "없음, 2"})
+    @DisplayName("같은 가게에서 옵션만 바꿔 다시 승인했는데 내역 줄에 옵션이 보이지 않으면 어느 쪽을 고른 주문인지 말하지 않고, 보이면 판정이 고른 대로 알린다")
+    void hiddenOptionStaysNeutral(String shown, int order) throws Exception {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(new Listing("컵", "가게", "example.com", 18900, true));
+        assertThat(click(new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of("빨강"), List.of("색상 빨강"), 1, 0, "가족카드 •••• 1234", "집", 18900, 18900, false), false)).isFalse();
+        opened("order.example.com");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + order + ", \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
+        var line = seen("컵", 18900L);
+        var options = shown == null ? null : "없음".equals(shown) ? List.<String>of() : List.of(shown);
+
+        String told = checked(true, List.of(new PaymentHandoffs.Line("컵", line.amountKrw(), 1, line.orderedAt(), null, "ORDERS", "CONFIRMED", "one", options, "ORDER_TOTAL")));
+
+        assertThat(told).contains("이미 주문됐다고 알린다");
+        assertThat(told.contains("내역에서 읽은 가게와 금액만 알리고")).as(told).isEqualTo(shown == null);
+        assertThat(told.contains("앞서 고른 것이다")).as(told).isEqualTo(shown != null && order == 2);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("같은 가게에서 다시 승인했으면 판정이 사이트를 비워도, 찾은 주문이 승인한 금액보다 더 낸 것을 알린다")
+    void blankSiteOfOneShopStillTellsOverpaid() throws Exception {
+        approvedWithoutTotal();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(new Listing("접시", "가게", "example.com", 18900, false));
+        assertThat(click(order("접시", 0, 18900, false), false)).isFalse();
+        opened("order.example.com");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": null, \"reason\": \"테스트 판정\"}");
+
+        assertThat(checked(true, List.of(seenOn("example.com", 21900L)))).contains("실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다", "앞서 고른 것이다")
+            .doesNotContain("내역에서 읽은 가게와 금액만 알리고");
+    }
+
+
+    @ParameterizedTest(name = "앞 가게도 엶={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("돌려받은 주문서의 주문이 애매할 때도, 앞 가게를 확인하지 못했으면 그 답과 다시 물을 때의 답 모두에서 앞 가게까지 봐 달라고 하게 한다")
+    void unclearSheetAsksAboutEarlierShop(boolean all) throws Exception {
+        movedToOtherShop("일반 화면");
+        conversationSheetReturned();
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(refusal).contains(EARLIER_TOO);
+        opened("order.example.net");
+        if (all) {
+            opened("order.example.com");
+        }
+        noneJudged();
+
+        String told = checkedWith(List.of(seenOn("example.net", 18900L)), empty("example.com", NO_ORDERS));
+
+        for (String text : List.of(told, submissions.checkOrders(caller, null), candidates.receive(caller, cupListing()))) {
+            assertThat(text).contains("새 카드를 열지 않는다", "새로 부탁해야 한다");
+            assertThat(text.contains(ASK_BOTH)).as(text).isEqualTo(!all);
+        }
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 주문 내역은 읽었다고 하고, 적은 근거만 붙여 보고한다. */
+    private String checkedWith(List<PaymentHandoffs.Line> lines, PaymentHandoffs.EmptyHistory... empties) {
+        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(checkId()), new PaymentHandoffs.Report(false, lines, true, false, List.of(empties)));
+    }
+
+
+    private static PaymentHandoffs.EmptyHistory empty(String site, String seenText) {
+        return new PaymentHandoffs.EmptyHistory("ORDERS", seenText, "전체 기간, 조건 없음", site);
+    }
+
+
+    /** 지금 가게의 내역에 있는, 이번 구매와 상관없는 지난 주문이다. */
+    private PaymentHandoffs.Line otherThing() {
+        return new PaymentHandoffs.Line("전혀 다른 물건", 5000L, 1, clock.instant().minus(Duration.ofDays(3)), null, "ORDERS", "CONFIRMED", "old", List.of(), "ORDER_TOTAL", true, "example.net");
     }
 
 

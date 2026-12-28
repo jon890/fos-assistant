@@ -59,6 +59,16 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
+    /**
+     * 사이트마다 주문 내역의 줄이나 비었다고 본 근거가 있는가. 여러 사이트의 내역을 한 번에 보고할 때 한 사이트의 줄로 다른 사이트까지 읽었다고 보지 않게 한다. 사이트를 적지 않은 줄과
+     * 근거는 어느 사이트의 것으로도 세지 않는다.
+     */
+    public boolean ordersGrounded(List<String> sites) {
+        return sites.stream().allMatch(site -> orders.stream().anyMatch(line -> line.source() == Source.ORDERS && site.equals(line.site()))
+            || emptyHistories.stream().anyMatch(empty -> empty.source() == Source.ORDERS && empty.grounded() && site.equals(empty.site())));
+    }
+
+
     /** 시각 없이 날짜만 온 줄 가운데 그날이거나 그 뒤인 것이 있는가. 시각을 되물을지 정할 때만 쓴다. 전날의 줄은 시각을 알아도 앞뒤가 정해지지 않아 묻지 않는다. */
     public boolean dateOnlySince(LocalDate day) {
         return orders.stream().anyMatch(line -> line.orderedAt() == null && line.orderedOn() != null && !line.orderedOn().isBefore(day));

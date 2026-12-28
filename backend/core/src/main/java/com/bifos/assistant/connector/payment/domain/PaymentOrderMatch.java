@@ -156,6 +156,15 @@ public final class PaymentOrderMatch {
     }
 
 
+    /** 상품이 같은 두 시도의 옵션이나 수량이 다른데, 내역 줄에 다른 값이 보이지 않아 어느 시도의 주문인지 가릴 수 없는가. */
+    public static boolean hidesDifference(ChoicePayment.Attempt left, ChoicePayment.Attempt right, PaymentOrderReport.Line line) {
+        boolean options = !left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
+        boolean quantity = left.quantity() != right.quantity();
+        return (options || quantity) && sameProductStrict(left.product(), right.product())
+            && !(options && line.options() != null) && !(quantity && line.quantity() != null);
+    }
+
+
     /** 승인했거나 주문서에서 읽었거나, 내역에서 고른 줄에 보인 옵션과 수량이다. */
     private record Item(List<String> options, Integer quantity) {
 

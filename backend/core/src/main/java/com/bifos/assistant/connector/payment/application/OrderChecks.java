@@ -119,34 +119,47 @@ class OrderChecks {
     /**
      * 내역에서 찾을 주문들이다.
      *
-     * @param earlier 그 가운데 앞서 고른 주문. 지금 승인한 것과 가게, 상품, 옵션이나 수량이 다른 것만 든다. 비어 있지 않으면 찾을 주문의 사이트를 모두 열었을 때만 없다고 본다
+     * @param widened 지금 승인한 것과 가게, 상품, 옵션이나 수량이 다른 앞 선택을 더 찾는가. 그러면 찾을 주문의 사이트를 모두 열고 사이트마다 근거가 있을 때만 없다고 본다
+     * @param different 찾을 주문 가운데 지금 승인한 것과 가게, 상품, 옵션이나 수량이 다른 것. 앞서 보내고 만료된 결제의 시도도 든다
      * @param others 지금과 가게나 상품이 다른 주문을 비서에게 알리는 줄들. 없으면 빈 글이고 비서가 받는 글이 그대로다
      */
-    private record Sought(PaymentFlow flow, List<Attempt> earlier, String others) {
+    private record Sought(PaymentFlow flow, boolean widened, List<Attempt> different, String others) {
     }
 
     /**
      * 찾을 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다.
      *
-     * @param estimates 시도마다 사용자가 카드에서 보고 승인한 금액. 앞서 고른 주문이 없으면 비어 있고 판정에 주는 값이 그대로다
+     * @param estimates 시도마다 사용자가 카드에서 보고 승인한 금액. 앞 선택을 더 찾지 않으면 비어 있고 판정에 주는 값이 그대로다
      */
     private record Target(Sought sought, PaymentSites sites, List<Optional<Long>> estimates) {
 
-        /** 서버의 기록으로는 열지 않은 사이트가 있어 없다는 보고를 받을 수 없는가. */
-        boolean unopened() {
-            return !sought.earlier().isEmpty() && !sites.allRead();
+        /** 열지 않았거나, 주문 내역의 줄도 비었다고 본 근거도 없는 사이트가 있어 없다는 보고를 받을 수 없는가. */
+        boolean unread(PaymentOrderReport report) {
+            return sought.widened() && (!sites.allRead() || sites.several() && !report.ordersGrounded(sites.attempts()));
         }
 
 
-        /** 찾은 주문이 지금 고른 것인지 앞서 고른 것인지 말할 수 있는가. 앞서 고른 주문을 함께 찾지 않았으면 가릴 것이 없다. */
+        /**
+         * 찾은 주문이 지금 고른 것인지 앞서 고른 것인지 말할 수 있는가. 찾을 주문이 모두 지금 고른 것과 같으면 가릴 것이 없다. 같은 사이트에 옵션이나 수량만 다른 시도가 있고 그 줄에
+         * 그 값이 보이지 않으면 말할 수 없다.
+         */
         boolean identified(PaymentOrderVerdict verdict, PaymentOrderReport.Line line) {
-            return sought.earlier().isEmpty() || line != null && sites.identified(verdict.matchedOrder(), verdict.matchedSite(), line.site());
+            if (sought.different().isEmpty()) {
+                return true;
+            }
+            if (line == null || !sites.identified(verdict.matchedOrder(), verdict.matchedSite(), line.site(), !sought.others().isEmpty())) {
+                return false;
+            }
+            var attempts = sought.flow().choice().attempts();
+            int chosen = verdict.matchedOrder() - 1;
+            return IntStream.range(0, attempts.size()).filter(index -> sites.attempts().get(index).equals(sites.attempts().get(chosen)))
+                .noneMatch(index -> PaymentOrderMatch.hidesDifference(attempts.get(chosen), attempts.get(index), line));
         }
 
 
-        /** 판정이 고른 주문이 앞서 고른 것이면 그 주문이다. */
+        /** 판정이 고른 주문이 지금 고른 것과 다르면 그 주문이다. */
         Optional<Attempt> earlier(Integer matchedOrder) {
-            return Optional.ofNullable(matchedOrder).map(number -> sought.flow().choice().attempts().get(number - 1)).filter(sought.earlier()::contains);
+            return Optional.ofNullable(matchedOrder).map(number -> sought.flow().choice().attempts().get(number - 1)).filter(sought.different()::contains);
         }
     }
 
@@ -199,7 +212,7 @@ class OrderChecks {
         }
         var check = approved.choice().orderCheck();
         if (check != null && check.maybeOrdered()) {
-            return Optional.of(HANDED_UNCLEAR);
+            return Optional.of(handedUnclear(check.earlierUnread()));
         }
         if (viewingEarlier(caller)) {
             return Optional.of(SCREEN_IN_USE);
@@ -263,7 +276,7 @@ class OrderChecks {
         var check = approved.choice().orderCheck();
         // 가리지 못한 구매는 다시 읽어도 정해지지 않는다. 사용자가 직접 확인하고 새로 부탁한다
         if (check != null && check.maybeOrdered()) {
-            return HANDED_UNCLEAR;
+            return handedUnclear(check.earlierUnread());
         }
         Instant returned = lastReturn(handed);
         if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
@@ -290,7 +303,7 @@ class OrderChecks {
             var check = approved.choice().orderCheck();
             var sought = sought(caller, approved, check);
             return new Target(sought, flows.sites(caller.userId(), sought.flow().choice(), caller.subtaskId(), check.startedAt()),
-                sought.earlier().isEmpty() ? List.of() : flows.estimates(caller.userId(), sought.flow().choice()));
+                sought.widened() ? flows.estimates(caller.userId(), sought.flow().choice()) : List.of());
         })).orElse(null);
         if (target == null) {
             return Optional.empty();
@@ -299,9 +312,9 @@ class OrderChecks {
         var verdict = PaymentOrderMatch.settled(flow, List.of(), report).map(PaymentOrderVerdict::settled)
             .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), target.estimates(), serviceTime.zone()), report, serviceTime.zone()));
         var accepted = PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
-        var result = accepted == PaymentOrderMatch.Result.NONE && target.unopened() ? PaymentOrderMatch.Result.UNREADABLE : accepted;
+        var result = accepted == PaymentOrderMatch.Result.NONE && target.unread(report) ? PaymentOrderMatch.Result.UNREADABLE : accepted;
         String unclearToo = target.sought().others().isEmpty() ? "" : "\n" + EARLIER_UNCLEAR;
-        boolean earlierUnread = target.unopened() && !target.sought().others().isEmpty();
+        boolean earlierUnread = target.unread(report) && !target.sought().others().isEmpty();
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
             var approved = waiting(caller, lookupId).orElse(null);
@@ -328,7 +341,7 @@ class OrderChecks {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
                         if (undecided(result, report, flow, serviceTime.zone())) {
                             doubtful(approved, earlierUnread);
-                            yield HANDED_UNCLEAR;
+                            yield handedUnclear(earlierUnread);
                         }
                         yield HANDED_UNREAD + unclearToo;
                     }
@@ -349,6 +362,11 @@ class OrderChecks {
     /** 가리지 못해 묻게 한 뒤, 화면을 다시 읽거나 일을 이어 갈 때 주는 글이다. */
     static String askNext(OrderCheck check) {
         return check.earlierUnread() ? MAYBE_ORDERED_NEXT + "\n" + EARLIER_UNCLEAR : MAYBE_ORDERED_NEXT;
+    }
+
+
+    private static String handedUnclear(boolean earlierUnread) {
+        return earlierUnread ? HANDED_UNCLEAR + "\n" + EARLIER_UNCLEAR : HANDED_UNCLEAR;
     }
 
 
@@ -398,16 +416,14 @@ class OrderChecks {
         Instant since = firstHanded(handedSince(caller, approved.choice(), price), check);
         var attempts = new ArrayList<>(attempts(approved.order(), approved.choice(), since));
         var current = attempts.getFirst();
-        var earlier = new ArrayList<Attempt>();
+        boolean widened = false;
         for (var each : uncheckedChoices(caller, approved.choice(), price)) {
             for (var next : attempts(each.order(), each.choice(), since)) {
                 // 합계를 모르고 승인한 주문은 금액이 같아도 내역의 금액과 견주는 법이 달라 따로 찾는다
                 if (attempts.stream().noneMatch(seen -> sameItem(caller, seen, next) && seen.totalUnread().equals(next.totalUnread())
                     && seen.orderTotalKrw() == next.orderTotalKrw() && seen.chargeKrw() == next.chargeKrw())) {
                     attempts.add(next);
-                    if (!sameItem(caller, current, next)) {
-                        earlier.add(next);
-                    }
+                    widened |= !sameItem(caller, current, next);
                 }
             }
         }
@@ -416,9 +432,9 @@ class OrderChecks {
             .map(flow -> flow.expecting(current)).orElseGet(() -> PaymentFlow.submitting(ChoiceSubmissions.scope(caller), current));
         var flow = attempts.stream().skip(1).reduce(first, PaymentFlow::expecting, (left, right) -> right);
         // 앞서 보낸 결제의 사이트도 열어야 없다고 보므로 찾을 주문 전체에서 고른다
-        String others = earlier.isEmpty() ? "" : flow.choice().attempts().stream().filter(attempt -> !sameProduct(caller, current, attempt))
+        String others = !widened ? "" : flow.choice().attempts().stream().filter(attempt -> !sameProduct(caller, current, attempt))
             .map(attempt -> "- 가게: " + attempt.store() + ", 사이트: " + site(caller, attempt) + ", 상품: " + attempt.product()).distinct().collect(Collectors.joining("\n"));
-        return new Sought(flow, List.copyOf(earlier), others);
+        return new Sought(flow, widened, flow.choice().attempts().stream().filter(attempt -> !sameItem(caller, current, attempt)).toList(), others);
     }
 
 

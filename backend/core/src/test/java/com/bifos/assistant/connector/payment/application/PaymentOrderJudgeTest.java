@@ -143,7 +143,8 @@ class PaymentOrderJudgeTest {
         assertThat(sent(sited)).contains("\"site\":\"example.com\"");
         assertThat(PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(), true, true, List.of(ground)), ZONE).orElseThrow()).contains("\"site\":\"example.net\"");
         assertThat(sent(LINE)).doesNotContain("\"site\"");
-        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("같은 `site` 의 시도가 있으면, 먼저 그 시도만 남기고", "`approvedEstimateKrw` 로 견준다");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("같은 `site` 의 시도가 있으면, 먼저 그 시도만 남기고", "`approvedEstimateKrw` 로 견준다",
+            "다른 사이트에 줄이 있어도 그 `site` 의 `emptyHistories` 로 정말 비었는지 본다. 그 `site` 의 근거가 없으면 비었다고 보지 않는다");
     }
 
 

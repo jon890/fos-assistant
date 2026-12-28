@@ -86,15 +86,18 @@ class PaymentSitesTest {
 
 
     @Test
-    @DisplayName("판정이 고른 시도와 사이트가 맞고, 사이트가 여럿이면 그 줄을 읽은 사이트도 같을 때만 어느 시도인지 가린 것으로 본다")
+    @DisplayName("시도의 사이트가 하나면 판정이 사이트를 비워도 가린 것이고, 여럿이면 판정이 고른 사이트와 그 줄을 읽은 사이트가 고른 시도와 같을 때만 가린 것으로 본다")
     void identifiesAttemptOnlyWhenSitesAgree() {
-        var two = new PaymentSites(List.of("example.com", "example.net"), Set.of());
-        assertThat(two.identified(1, "example.com", "example.com")).isTrue();
-        assertThat(two.identified(1, "example.com", null)).as("읽은 사이트를 모름").isFalse();
-        assertThat(two.identified(1, null, "example.com")).as("판정이 가리지 못함").isFalse();
-        assertThat(two.identified(2, "example.com", "example.com")).as("고른 시도와 사이트가 다름").isFalse();
-        assertThat(two.identified(null, "example.com", "example.com")).isFalse();
-        assertThat(two.identified(3, "example.com", "example.com")).isFalse();
-        assertThat(new PaymentSites(List.of("example.com", "example.com"), Set.of()).identified(2, "example.com", null)).as("사이트가 하나").isTrue();
+        var two = new PaymentSites(List.of("example.com", "example.net"), Set.of("example.com"));
+        assertThat(two.identified(1, "example.com", "example.com", true)).isTrue();
+        assertThat(two.identified(1, "example.com", null, true)).as("적으라고 했는데 읽은 사이트를 모름").isFalse();
+        assertThat(two.identified(1, "example.com", null, false)).as("적으라고 하지 않았고 그 사이트를 엶").isTrue();
+        assertThat(two.identified(2, "example.net", null, false)).as("적으라고 하지 않았고 그 사이트를 열지 않음").isFalse();
+        assertThat(two.identified(1, null, "example.com", true)).as("판정이 가리지 못함").isFalse();
+        assertThat(two.identified(2, "example.com", "example.com", true)).as("고른 시도와 사이트가 다름").isFalse();
+        assertThat(two.identified(null, "example.com", "example.com", true)).isFalse();
+        assertThat(two.identified(3, "example.com", "example.com", true)).isFalse();
+        assertThat(new PaymentSites(List.of("example.com", "example.com"), Set.of()).identified(2, null, null, true)).as("사이트가 하나").isTrue();
+        assertThat(new PaymentSites(List.of("", ""), Set.of()).identified(2, null, null, true)).as("사이트를 모름").isFalse();
     }
 }
