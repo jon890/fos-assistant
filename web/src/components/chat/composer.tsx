@@ -46,7 +46,6 @@ export function Composer(props: Props) {
     onBlockingChange,
     disabled,
     running,
-    skillNames,
     skillDescriptions,
     value,
     canQueue,
@@ -105,6 +104,7 @@ export function Composer(props: Props) {
     pickSkill,
     skillQuery,
     skillMatches,
+    availableNames,
     skillMenuOpen,
     activeSkillIndex,
     handleKeyDown,
@@ -124,7 +124,7 @@ export function Composer(props: Props) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void trySend();
+        if (!composing.current) void trySend();
       }}
       className="mx-auto w-full max-w-3xl"
     >
@@ -137,10 +137,10 @@ export function Composer(props: Props) {
           "glass rounded-2xl border border-input focus-within:border-ring has-[textarea:focus-visible]:control-focus",
         )}
       >
-        {skillNames && skillMenuOpen && skillQuery !== null ? (
+        {availableNames && skillMenuOpen && skillQuery !== null ? (
           <SkillCommandMenu
             id={skillListId}
-            names={skillNames}
+            names={availableNames}
             descriptions={skillDescriptions}
             query={skillQuery}
             activeIndex={activeSkillIndex}

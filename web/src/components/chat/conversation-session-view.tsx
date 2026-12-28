@@ -91,7 +91,6 @@ export function ConversationSessionView({
   currentAgent,
   agentPending,
   startScreen: emptyStart,
-  skillCommandsEnabled,
   skillNames,
   skillDescriptions,
   starters,
@@ -286,7 +285,6 @@ export function ConversationSessionView({
                 setPanelTarget({ kind: "artifact", messageId, path, name })
               }
               // 목록과 칩은 같은 지원 여부를 쓴다. 에이전트 행을 모르면 둘 다 보이지 않는다.
-              skillCommandChips={skillCommandsEnabled}
               assistantName={currentAgent?.primary ? assistantName : null}
               liveAvatar={face.liveAvatar}
               selectedVersions={selectedVersions}

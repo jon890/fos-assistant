@@ -62,18 +62,25 @@ export function useComposerInput({
     textarea.setSelectionRange(nextCaret, nextCaret);
   }, [value]);
 
-  const skillQuery =
+  const skillToken =
     skillNames && !skillDismissed ? findSkillQuery(value, caret) : null;
+  const skillQuery = skillToken?.query ?? null;
+  const availableNames =
+    skillToken?.start === 0
+      ? skillNames
+      : skillNames?.filter((name) => !name.includes(" · "));
   const skillMatches =
-    skillNames && skillQuery !== null
-      ? filterSkillNames(skillNames, skillQuery)
+    availableNames && skillQuery !== null
+      ? filterSkillNames(availableNames, skillQuery)
       : [];
   // 맞는 이름이 없으면 띄우지 않는다. `/usr/bin` 처럼 커맨드가 아닌 글을 칠 때 목록이 가리지 않게 한다.
   // 스킬이 없는 에이전트는 `/` 만 친 동안에만 스킬이 없다고 알린다.
   const skillMenuOpen =
     skillNames !== undefined &&
     skillQuery !== null &&
-    (skillNames.length === 0 ? skillQuery === "" : skillMatches.length > 0);
+    (availableNames?.length === 0
+      ? skillQuery === ""
+      : skillMatches.length > 0);
   const activeSkillIndex = Math.min(
     skillIndex,
     Math.max(0, skillMatches.length - 1),
@@ -87,13 +94,20 @@ export function useComposerInput({
   }
 
   function pickSkill(name: string) {
-    const next = withSkillCommand(value, name);
+    if (!skillToken || composing.current) return;
+    const next = withSkillCommand(value, skillToken, name);
+    if (value === next.value) {
+      textareaRef.current?.setSelectionRange(next.caret, next.caret);
+      setCaret(next.caret);
+      return;
+    }
     pendingCaretRef.current = next.caret;
     changeValue(next.value, next.caret);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     const imeComposing = composing.current || event.nativeEvent.isComposing;
+    if (imeComposing) return;
     if (skillMenuOpen && event.key === "Escape") {
       // 목록만 닫고 대화 화면의 중지나 패널 닫기로 넘기지 않는다.
       event.preventDefault();
@@ -101,7 +115,7 @@ export function useComposerInput({
       setSkillDismissed(true);
       return;
     }
-    if (skillMenuOpen && !imeComposing && skillMatches.length > 0) {
+    if (skillMenuOpen && skillMatches.length > 0) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -122,8 +136,6 @@ export function useComposerInput({
       event.shiftKey ||
       // 휴대폰 키보드에는 Shift+Enter 가 없다. 터치 기기에서는 Enter 가 줄을 바꾸고 보내기 단추로만 보낸다.
       prefersNewlineOnEnter() ||
-      composing.current ||
-      event.nativeEvent.isComposing ||
       (running && !canQueue)
     ) {
       return;
@@ -136,6 +148,7 @@ export function useComposerInput({
     pickSkill,
     skillQuery,
     skillMatches,
+    availableNames,
     skillMenuOpen,
     activeSkillIndex,
     handleKeyDown,

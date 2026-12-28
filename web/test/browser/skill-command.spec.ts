@@ -152,33 +152,27 @@ test.describe("스킬을 올린 에이전트", () => {
     );
   });
 
-  test("슬래시 목록에서 스킬을 고르거나 이름을 적어 커맨드로 보내고 없는 이름은 알린다 @both", async ({
+  test("슬래시 목록에서 스킬을 고르거나 이름을 적어 보내고 없는 이름은 일반 글로 보낸다 @both", async ({
     page,
   }, testInfo) => {
-    await test.step("없는 이름은 입력창 위에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
+    await test.step("없는 이름과 파일 경로는 칩 없이 보낸다", async () => {
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
       await input.fill("/nope 해 줘");
       await input.press("Enter");
-
-      const notice = page.getByTestId("skill-command-notice");
-      await expect(notice).toHaveText("/nope 스킬이 이 에이전트에 없어요");
-      await expect(input).toHaveValue("/nope 해 줘");
-      await expect(page.getByTestId("user-message")).toHaveCount(0);
-      await expect(page.getByText("no enabled skill")).toHaveCount(0);
-      const inputBox = await page.getByTestId("composer-shell").boundingBox();
-      const noticeBox = await notice.boundingBox();
-      expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
-      expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
-      expect(
-        noticeBox!.y + noticeBox!.height,
-        "알림이 입력창 위에 있지 않다",
-      ).toBeLessThanOrEqual(inputBox!.y);
+      const plain = page.getByTestId("user-message").last();
+      await expect(plain.locator("p")).toHaveText("/nope 해 줘");
+      await expect(plain.getByTestId("skill-chip")).toHaveCount(0);
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
 
       await input.fill("/usr/bin 은 뭐야");
       await input.press("Enter");
-      await expect(notice).toHaveCount(0);
       const userMessage = page.getByTestId("user-message").last();
       await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
       await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
@@ -275,20 +269,42 @@ test.describe("스킬을 올린 에이전트", () => {
       await expect(page.getByTestId("user-message")).toHaveCount(0);
     });
 
-    await test.step("커맨드로 보낸 말풍선에 스킬 칩이 붙고 답이 끝난다", async () => {
+    await test.step("글 중간에서 한글 조합 중에는 고르거나 보내지 않고 조합을 끝낸 뒤 선택해 보낸다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
-      await input.fill(`/${NAME} 이번 주 계획`);
+      await input.fill("앞에 쓴 글 /week 이전에 쓴 뒤쪽 글");
+      const caret = "앞에 쓴 글 /week".length;
+      await input.press("Home");
+      for (let offset = 0; offset < caret; offset++) {
+        await input.press("ArrowRight");
+      }
+      const list = skillList(page);
+      await expect(list.getByTestId("skill-option-name")).toHaveText([
+        `/${NAME}`,
+      ]);
+      await input.dispatchEvent("compositionstart");
+      await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+      await expect(input).toHaveValue("앞에 쓴 글 /week 이전에 쓴 뒤쪽 글");
+      await expect(page.getByTestId("user-message")).toHaveCount(0);
+      await input.dispatchEvent("compositionend");
+      await input.press("Tab");
+      await expect(input).toHaveValue(`앞에 쓴 글 /${NAME} 이전에 쓴 뒤쪽 글`);
+      expect(
+        await input.evaluate(
+          (element) => (element as HTMLTextAreaElement).selectionStart,
+        ),
+      ).toBe(`앞에 쓴 글 /${NAME} `.length);
       await input.press("Enter");
 
       const userMessage = page.getByTestId("user-message").last();
       await expect(userMessage.getByTestId("skill-chip")).toHaveText(
         `/${NAME}`,
       );
-      await expect(userMessage.locator("p")).toContainText("이번 주 계획");
+      await expect(userMessage.locator("p")).toContainText("앞에 쓴 글");
+      await expect(userMessage.locator("p")).toContainText("이전에 쓴 뒤쪽 글");
       await expect(
         page
           .getByTestId("assistant-message")

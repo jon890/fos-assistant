@@ -7,6 +7,7 @@ import {
   delegationDescriptions,
   delegationLabels,
   filterSkillNames,
+  findAppliedSkill,
   findSkillQuery,
   parseSkillCommand,
   skillDescriptionLine,
@@ -47,24 +48,63 @@ test("이름 뒤에 곧바로 다른 글자가 오거나 이름이 64자를 넘�
   assert.equal(parseSkillCommand(`/${"a".repeat(65)} 끝`), null);
 });
 
-test("/ 목록은 첫 낱말 안에서만 열리고 전각 공백은 낱말을 끝내지 않는다", () => {
-  assert.equal(findSkillQuery("/", 1), "");
-  assert.equal(findSkillQuery("/week", 5), "week");
-  assert.equal(findSkillQuery("/week 이번", 8), null);
-  assert.equal(findSkillQuery("/week　", 6), "week　");
-  assert.equal(findSkillQuery("week", 4), null);
-  assert.equal(findSkillQuery("/week", 0), null);
+test("커서 바로 앞의 슬래시는 처음과 글 중간과 줄바꿈 뒤에서 목록을 연다", () => {
+  assert.deepEqual(findSkillQuery("/", 1), { start: 0, end: 1, query: "" });
+  assert.deepEqual(findSkillQuery("앞 /week 뒤", 7), {
+    start: 2,
+    end: 7,
+    query: "week",
+  });
+  assert.deepEqual(findSkillQuery("앞\n/", 3), { start: 2, end: 3, query: "" });
 });
 
-test("고른 이름으로 첫 낱말을 바꾸고 커서를 이름 뒤 공백 다음에 둔다", () => {
-  assert.deepEqual(withSkillCommand("/wee", "weekly-plan"), {
-    value: "/weekly-plan ",
-    caret: 13,
+test("주소와 경로와 날짜와 코드 블록 안의 슬래시는 목록을 열지 않는다", () => {
+  for (const text of [
+    "https://example.com/week",
+    "a/b",
+    "~/x",
+    "12/28",
+    "`".repeat(3) + "\n/week",
+  ]) {
+    assert.equal(findSkillQuery(text, text.length), null, text);
+  }
+  assert.equal(findSkillQuery("/usr/bin", 4), null);
+});
+
+test("낱말 가운데에서 고르면 전체 낱말만 바꾸고 나머지 공백과 글을 보존한다", () => {
+  const text = "앞 /weee  뒤";
+  const token = findSkillQuery(text, 5)!;
+  assert.deepEqual(token, { start: 2, end: 7, query: "we" });
+  assert.deepEqual(withSkillCommand(text, token, "weekly-plan"), {
+    value: "앞 /weekly-plan  뒤",
+    caret: 15,
   });
-  assert.deepEqual(withSkillCommand("/wee  이번 주", "weekly-plan"), {
-    value: "/weekly-plan 이번 주",
-    caret: 13,
-  });
+});
+
+test("주소와 경로와 날짜와 코드 블록을 건너뛰고 처음 켜진 스킬만 적용한다", () => {
+  const names = ["weekly-plan", "shopping"];
+  for (const text of [
+    "https://example.com/weekly-plan",
+    "a/weekly-plan",
+    "~/weekly-plan",
+    "12/28",
+    "`".repeat(3) + "\n/weekly-plan\n" + "`".repeat(3),
+  ]) {
+    assert.equal(findAppliedSkill(text, names), null, text);
+  }
+  assert.equal(findAppliedSkill("/weekly-plan 끝", names)?.name, "weekly-plan");
+  assert.equal(
+    findAppliedSkill("앞\n/weekly-plan 끝", names)?.name,
+    "weekly-plan",
+  );
+  assert.deepEqual(
+    findAppliedSkill("앞 /off /weekly-plan 뒤 /shopping", names),
+    {
+      name: "weekly-plan",
+      start: 7,
+      end: 19,
+    },
+  );
 });
 
 test("커맨드로 부를 이름은 켜진 스킬 가운데 점과 밑줄이 없는 것뿐이고 skills 도구가 꺼지면 없다", () => {
@@ -167,10 +207,17 @@ test("맡길 스킬은 「에이전트 이름 · 스킬」 로 붙고, 고르면
     "커리어 · position-recommender",
     "커리어 · resume-review",
   ]);
-  assert.deepEqual(withSkillCommand("/커리", "커리어 · position-recommender"), {
-    value: "/커리어 · position-recommender ",
-    caret: "/커리어 · position-recommender ".length,
-  });
+  assert.deepEqual(
+    withSkillCommand(
+      "/커리",
+      findSkillQuery("/커리", 3)!,
+      "커리어 · position-recommender",
+    ),
+    {
+      value: "/커리어 · position-recommender ",
+      caret: "/커리어 · position-recommender ".length,
+    },
+  );
 });
 
 test("목록에 있는 「에이전트 · 스킬」 로 시작하는 글만 맡기기이고, 비서의 /이름 과 목록에 없는 스킬은 아니다", () => {
