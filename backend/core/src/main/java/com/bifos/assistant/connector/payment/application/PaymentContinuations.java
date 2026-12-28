@@ -20,6 +20,8 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -65,7 +67,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs {
+public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs, UnconfirmedPayments {
 
     private static final DateTimeFormatter CONFIRMED_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
     /** 사용자가 닫은 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
@@ -577,6 +579,34 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case TODO_DONE, TODO_CLOSED, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean unconfirmed(Long subtaskId, Instant since) {
+        return paymentReason(subtaskId, since,
+            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN ? reason(first, flow, true) : Optional.empty()).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unknownPayment(DelegatedSubtask subtask, Instant since) {
+        return paymentReason(subtask.id(), since,
+            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN || flow.phase() == PaymentPhase.LOOKUP ? reason(first, flow, true) : Optional.empty())
+                .or(() -> choices.unknownPayment(subtask.userId(), subtask.conversationId(), subtask.id()))
+                .or(() -> sentPayment(subtask.id()) == SentPayment.CHECKING ? Optional.of(SUBMITTED_UNKNOWN) : Optional.empty());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> deferred(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .filter(flow -> flow.phase() == PaymentPhase.DEFERRED)
+            .map(flow -> flow.kind() == PaymentKind.ORDER_SHEET ? SHEET_DEFERRED : SUBMITTED + PaymentFlows.AUTH_DEFERRED_NOTICE)
+            .distinct().reduce((left, right) -> left + " " + right);
     }
 
 

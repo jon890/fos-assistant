@@ -210,6 +210,20 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /**
+     * 그 사이트가 이 사용자의 다른 사이트에 로그인하는 제공자인가. 저장한 줄이 기억한 간편 로그인 방식과, 그때 화면에 있던 간편 로그인 단추의 제공자로 정한다. 스위치를
+     * 끈 줄도 본다. 도메인 없이 저장된 옛 기록은 이름표({@link LoginSites#siteOfName})로 찾는다.
+     */
+    public boolean usedAsProvider(Long userId, String site) {
+        String wanted = LoginSites.key(site);
+        return repository.findByUserIdOrderBySiteAsc(userId).stream().filter(row -> !row.site().equals(wanted))
+            .flatMap(row -> LoginMethod.parse(row.loginMethod()).stream())
+            .flatMap(method -> Stream.concat(Stream.of(new LoginMethod.Option(method.name(), method.label(), method.providerSite())), method.options().stream()))
+            .map(option -> option.site() != null ? option.site() : LoginSites.siteOfName(option.name()).orElse(null))
+            .anyMatch(provider -> provider != null && LoginSites.key(provider).equals(wanted));
+    }
+
+
     /** 바로 로그인의 방식 차례에 쓸 줄 요약이다. 값을 풀지 않고, 줄이 없는 사이트는 빠진다(설계 「PR9 저장한 방식으로 바로 로그인」). */
     public Map<String, ReloginOrder.Row> rows(Long userId, Collection<String> sites) {
         Instant now = clock.instant();
