@@ -4,6 +4,7 @@ import {
   currentChoices,
   isChipValue,
   planChoiceList,
+  planExpiresBeforeReset,
   planLook,
   planReady,
   safePlanChoices,
@@ -139,6 +140,25 @@ test("카드 모양은 읽기 전용, 시작, 접힘, 열림 순으로 정한다
     planLook({ ...plan, state: "EXPIRED" }, false, before),
     "folded",
   );
+});
+
+test("다음 한국 시간 0시까지 남지 않는 계획만 한도가 채워지기 전에 접힌다", () => {
+  // 한국 시간 2026-12-08 10:00 이고 다음 0시는 2026-12-08T15:00:00Z 다
+  const now = Date.parse("2026-12-08T01:00:00Z");
+  const closes = (expiresAt: string) =>
+    planExpiresBeforeReset({ expiresAt }, now);
+  assert.equal(closes("2026-12-08T06:00:00Z"), true);
+  assert.equal(closes("2026-12-08T15:00:00Z"), true);
+  assert.equal(closes("2026-12-08T15:00:01Z"), false);
+  // UTC 날짜가 아니라 한국 시간의 날짜로 센다
+  assert.equal(
+    planExpiresBeforeReset(
+      { expiresAt: "2026-12-09T14:00:00Z" },
+      Date.parse("2026-12-08T16:00:00Z"),
+    ),
+    true,
+  );
+  assert.equal(closes("읽지 못하는 시각"), false);
 });
 
 test("질문마다 값이 있어야 시작할 수 있고 바꾼 값은 마지막 값만 남는다", () => {

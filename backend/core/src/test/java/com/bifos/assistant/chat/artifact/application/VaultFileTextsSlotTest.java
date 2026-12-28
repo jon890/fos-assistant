@@ -44,7 +44,7 @@ class VaultFileTextsSlotTest {
             release.await(10, TimeUnit.SECONDS);
             return "글".getBytes(StandardCharsets.UTF_8);
         });
-        VaultFileTexts texts = new VaultFileTexts(rows, bodies, metas);
+        VaultFileTexts texts = new VaultFileTexts(rows, bodies, metas, null);
 
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
