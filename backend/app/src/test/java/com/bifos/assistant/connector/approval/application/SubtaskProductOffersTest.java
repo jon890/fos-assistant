@@ -859,6 +859,21 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("새 일에서 금액이 있는 회차를 누르기만 하고 다시 찾았어도, 앞 일에서 물려받은 회차로 상영관 고르기를 막지 않는다")
+    void inheritedPickNeverSettlesHall() {
+        pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+        pickNewest("movie");
+        jdbc.update("update product_offer set status = 'RETRIED' where public_id = ?", (Object)bytes(offers.list(user, conversationId()).getLast().offerId()));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX"))).contains("사람이 고를 카드");
+        pickNewest("IMAX");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 2관"), hall("IMAX 5관"))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
     @DisplayName("같은 영화의 회차를 물려받은 새 일의 첫 카드는 후보마다 견줄 두 칸을 채우게 한다")
     void newTaskNeedsShowtimeOfEveryCandidate() {
         pickShowtime(withChoice("BUY"));

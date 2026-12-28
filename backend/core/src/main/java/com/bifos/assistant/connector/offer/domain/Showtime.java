@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -17,6 +18,11 @@ import java.util.stream.Stream;
  * @param shown 사람에게 보일 영화 이름과 회차
  */
 public record Showtime(String title, String slotGroup, String slotLabel, String shown) {
+
+
+    /** "14 : 30" 과 "14 시" 안의 빈칸이다. "2 시사회" 처럼 다른 말의 앞이나 "14:30 : 2관" 처럼 두 자리 분이 아닌 숫자의 앞은 아니다. */
+    private static final Pattern SPACED_TIME = Pattern.compile("(?<=\\d)\\s+(?=:\\s{0,9}\\d\\d(?![\\p{L}\\d])|시(?!\\p{L}))|(?<=\\d\\s{0,9}:)\\s+(?=\\d\\d(?![\\p{L}\\d]))");
+
     /** 예매가 아니거나 비서가 두 칸 가운데 하나라도 넣지 않은 후보면 비어 있다. */
     public static Optional<Showtime> of(Candidate row) {
         return row.namedShowtime().map(shown -> new Showtime(row.title(), row.slotGroup(), row.slotLabel(), shown));
@@ -56,13 +62,13 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     /**
      * 승인할 회차가 고른 회차 그대로인가. {@link #covers} 보다 엄격하게, 단추 글이 고른 단추 글의 낱말로 차례대로 시작할 때만 그렇다고 본다. "12:10 (11:50 변경)" 처럼 고른 시각을
-     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. "12 시" 처럼 띄어 쓴 시각도 찾게 뒤의 낱말을 붙여 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
+     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
      */
     public boolean keeps(Showtime chosen) {
         var mine = bare(slotLabel).toList();
         var picked = bare(chosen.slotLabel).toList();
         return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked)
-            && !ShowtimeName.timed(String.join("", mine.subList(picked.size(), mine.size())));
+            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed);
     }
 
 
@@ -116,8 +122,8 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 견주지 않는다. */
+    /** 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 견주지 않는다. "14 : 30" 과 "14 시" 처럼 띄어 쓴 시각은 한 낱말로 붙인다. */
     private static Stream<String> bare(String value) {
-        return ShowtimeName.bareWords(value).stream().filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
+        return ShowtimeName.bareWords(SPACED_TIME.matcher(value).replaceAll("")).stream().filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 }

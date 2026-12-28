@@ -131,7 +131,9 @@ class ShowtimeTest {
         "극장 2, 12 월 1 일|14:30|12 월 1 일 극장 2|14:30|true",
         "극장 A, 화요일|14 시 30 분|극장 A, 화요일|14 시 30 분 (120 분)|true",
         "극장 A, 화요일|14 시 30 분|극장 A, 화요일|14 시 30 분 ~ 16 시 40 분|true",
-        "극장 A, 화요일|14 시 30 분|극장 A, 화요일|16 시 30 분 2 관|false"})
+        "극장 A, 화요일|14 시 30 분|극장 A, 화요일|16 시 30 분 2 관|false",
+        "극장 A, 화요일|14 : 30|극장 A, 화요일|14:30 ~ 16 : 40|true",
+        "극장 A, 화요일|14 : 30|극장 A, 화요일|30 : 14|false"})
     @DisplayName("띄어 쓴 날짜와 시각은 숫자가 붙는 말까지 견줘 다른 회차로 보고, 낱말의 차례만 바꾼 글은 같은 회차로 본다")
     void readsSpacedNumbersWithTheirUnits(String group, String label, String nextGroup, String nextLabel, boolean same) {
         var picked = row("합성 영화", group, label, null, true);
@@ -146,13 +148,18 @@ class ShowtimeTest {
     @Test
     @DisplayName("띄어 쓴 고른 시각 뒤에 다른 시각을 이어 적으면 알리고, 상영관이나 상영 시간만 더했으면 알리지 않는다")
     void tellsMovedSpacedTime() {
-        var picked = Showtime.of(row("합성 영화", GROUP, "11 시 50 분", null, true)).orElseThrow();
-        var moved = row("합성 영화", GROUP, "11 시 50 분 → 12 시 10 분", 12000L, true);
-        assertThat(selected(listing(picked, moved), moved)).isPresent();
-        for (String same : List.of("11 시 50 분 2 관", "11 시 50 분 (120 분)")) {
-            var now = row("합성 영화", GROUP, same, 12000L, true);
-            assertThat(selected(listing(picked, now), now)).as(same).isEmpty();
+        for (var texts : List.of(List.of("11 시 50 분", "11 시 50 분 → 12 시 10 분"), List.of("11 : 50", "11 : 50 → 12 : 10"), List.of("11:50", "11:50 → 12 시 10 분"))) {
+            assertThat(told(texts.getFirst(), texts.getLast())).as(texts.toString()).isTrue();
         }
+        for (var texts : List.of(List.of("11 시 50 분", "11 시 50 분 2 관"), List.of("11 시 50 분", "11 시 50 분 (120 분)"), List.of("11 : 50", "11:50 2관"), List.of("11:50", "11:50 : 2관"), List.of("11:50", "11:50 : 12관"), List.of("11:50", "11:50 2 시사회"))) {
+            assertThat(told(texts.getFirst(), texts.getLast())).as(texts.toString()).isFalse();
+        }
+    }
+
+
+    private static boolean told(String picked, String now) {
+        var row = row("합성 영화", GROUP, now, 12000L, true);
+        return selected(listing(Showtime.of(row("합성 영화", GROUP, picked, null, true)).orElseThrow(), row), row).isPresent();
     }
 
 

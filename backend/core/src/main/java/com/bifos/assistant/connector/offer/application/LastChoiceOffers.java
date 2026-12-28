@@ -169,9 +169,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
-                // 다른 일에서 물려받은 회차로는 이 일에서 상영관을 이미 물었다고 보지 않는다
-                boolean pickedHere = existing.subList(0, existing.size() - 1).stream().anyMatch(row -> cards.read(row).selection() != null);
-                if (Showtime.asksAgain(candidates, picked.get(), pickedHere ? cards.listing(previous).picked() : null)) {
+                if (Showtime.asksAgain(candidates, picked.get(), pickedHere(existing))) {
                     return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. "
                         + "상영관 없이 고른 회차인데 같은 시각에 상영관이 둘 이상이면 매진된 상영관까지 slotLabel 에 상영관을 붙여 모두 넣는다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
                 }
@@ -240,6 +238,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     private Showtime lastShowtime(ProductOffer row) {
         return cards.read(row).lastShowtime(cards.listing(row));
+    }
+
+
+    /** 마지막 카드보다 앞서 이 일에서 고른 회차다. 다른 일에서 물려받기만 한 회차로는 상영관을 이미 물었다고 볼 수 없어 null 이다. */
+    private Showtime pickedHere(List<ProductOffer> existing) {
+        boolean inherited = cards.listing(existing.getFirst()).picked() != null && existing.subList(0, existing.size() - 1).stream().noneMatch(row -> {
+            var choice = cards.read(row);
+            return choice.intent() != null || choice.unpricedPick(cards.listing(row));
+        });
+        return inherited ? null : cards.listing(existing.getLast()).picked();
     }
 
 
