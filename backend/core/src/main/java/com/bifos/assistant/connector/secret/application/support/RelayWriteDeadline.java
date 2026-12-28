@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.secret.application.support;
 
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.shared.concurrent.CallerLogContext;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Optional;
@@ -38,7 +37,7 @@ public class RelayWriteDeadline {
     /** 쓰기를 한 번 보내고 답을 준다. 통신이 끊기거나 기한이 지나면 빈 값이고 다시 보내지 않는다. */
     public <T> Optional<T> send(Callable<T> write) throws InterruptedException {
         FutureTask<T> task = new FutureTask<>(write);
-        tasks.start("connector-relay-write", CallerLogContext.wrap(task));
+        tasks.start("connector-relay-write", task);
         try {
             return Optional.of(task.get(limit.toMillis(), TimeUnit.MILLISECONDS));
         } catch (TimeoutException ex) {
