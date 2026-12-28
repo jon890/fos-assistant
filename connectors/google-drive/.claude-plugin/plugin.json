@@ -1,0 +1,6 @@
+{
+  "name": "google-drive",
+  "version": "0.1.0",
+  "description": "구글 드라이브의 파일을 찾고 읽는 플러그인",
+  "skills": "./skills"
+}
