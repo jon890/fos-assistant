@@ -420,14 +420,15 @@ public class WorkViews {
 
     /**
      * 그 실행이 사람이나 브라우저 차례를 기다리며 끝나 줄이 멈췄는가. 멈춘 시각은 지우지 않으므로 그 실행 앞의 멈춤과 가린다. 실패한 실행 뒤에 시작한 손자가 멈춘 것도 같은 칸에
-     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다.
+     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다. 실패한 때 열려 있던 카드를 사람이 그 뒤에 끝냈으면 부모도 그것을 기다린 것이라 손자가 또 멈춰도 빼지 않는다.
      */
     private boolean pausedBy(DelegatedSubtask row, AgentExecution last) {
         if (row.pausedAt() == null || !row.pausedAt().isAfter(last.startedAt())) {
             return false;
         }
         return last.status() != ExecutionStatus.FAILED
-            || !subtaskExecutions.existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(subtaskExecutions.findIdsOf(row.id()), last.finishedAt(), row.pausedAt());
+            || !subtaskExecutions.startedBetween(row.id(), last.finishedAt(), row.pausedAt())
+            || waits.waitedAt(row.id(), last.finishedAt());
     }
 
 

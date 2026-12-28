@@ -161,13 +161,25 @@ public class SubtaskOfferWaits {
     /** 그 하위 작업의 카드 기다림이다. */
     @Transactional(readOnly = true)
     public OfferWaitState of(Long subtaskId, Instant since) {
+        return of(subtaskId, offers.findOfSubtask(subtaskId), since);
+    }
+
+
+    /** 그 시각에 이미 떠 있던 카드를 그 뒤에 사람이 고르거나 다시 찾게 했는가. */
+    @Transactional(readOnly = true)
+    public boolean waitedAt(Long subtaskId, Instant at) {
+        List<ProductOffer> shown = offers.findOfSubtask(subtaskId).stream().filter(offer -> !offer.createdAt().isAfter(at)).toList();
+        return !of(subtaskId, shown, at).inputs().isEmpty();
+    }
+
+
+    private OfferWaitState of(Long subtaskId, List<ProductOffer> found, Instant since) {
         Instant now = clock.instant();
         boolean human = false;
         boolean timedOut = false;
         boolean picked = false;
         Instant purchaseChosenAt = null;
         List<String> inputs = new ArrayList<>();
-        List<ProductOffer> found = offers.findOfSubtask(subtaskId);
         Long newest = found.isEmpty() ? null : found.getLast().id();
         for (ProductOffer offer : found) {
             switch (counted(waitOf(offer, now), offer.id(), newest)) {
