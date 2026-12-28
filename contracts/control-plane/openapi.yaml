@@ -581,6 +581,8 @@ paths:
     $ref: './admin/subscription.yaml#/paths/~1api~1v1~1ai-subscriptions'
   /api/v1/ai-subscriptions/{provider}:
     $ref: './admin/subscription.yaml#/paths/~1api~1v1~1ai-subscriptions~1{provider}'
+  /api/v1/ai-subscriptions/{provider}/login:
+    $ref: './admin/subscription.yaml#/paths/~1api~1v1~1ai-subscriptions~1{provider}~1login'
   /api/v1/usage/breakdown:
     $ref: './admin/usage.yaml#/paths/~1api~1v1~1usage~1breakdown'
   /api/v1/usage/executions:

@@ -78,6 +78,8 @@ assistant:
     # 개인 구독 토큰을 에이전트 profile 마다 있어야 할 상태로 맞추는 시각(Claude 구독 설계 「토큰 반영」). 기동할 때도 한 번 돈다
     reconcile-cron: "30 */10 * * * *"
     reconcile-on-start: true
+    # 단추로 연결한 구독의 토큰이 받자마자 거절되면 이만큼 뒤에 한 번 더 확인한다
+    verify-retry-delay: 3s
     # 넣은 날로부터 선언의 수명에서 미리 알릴 일수를 뺀 날이 지난 토큰에 만료 미리 알림을 남기는 시각(Claude 구독 스펙 REQ9)
     expiry-cron: "0 15 9 * * *"
   people:

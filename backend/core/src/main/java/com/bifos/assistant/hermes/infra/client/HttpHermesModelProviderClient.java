@@ -95,7 +95,8 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         }
         return new ModelProviderDeclaration(
             id, categoryName, providerLabel, hermesProvider, parsed, readers, installable.booleanValue(),
-            credentialOf(id, entry.get("credential")), pricingOf(entry.get("pricing")), failuresOf(id, entry.get("failures")), catalogOf(id, entry));
+            credentialOf(id, entry.get("credential")), pricingOf(entry.get("pricing")), failuresOf(id, entry.get("failures")), catalogOf(id, entry),
+            appearanceOf(text(entry.get("appearance"), "color"), text(entry.get("appearance"), "letters")));
     }
 
 
@@ -129,6 +130,12 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
             log.warn("목록에서 뺀 모델 항목을 읽지 못해 건너뛴다 id={} reason={}", id, reason);
             return Optional.empty();
         }
+    }
+
+
+    /** 표식 칸이다. 없거나 모양이 틀리면 null 이고 화면이 표식 없이 그린다. */
+    private static ModelProviderDeclaration.Appearance appearanceOf(String color, String letters) {
+        return color == null || letters == null ? null : new ModelProviderDeclaration.Appearance(color, letters);
     }
 
 
@@ -173,8 +180,9 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         String pattern = text(node, "pattern");
         JsonNode lifetime = node == null ? null : node.get("lifetimeDays");
         JsonNode notice = node == null ? null : node.get("noticeBeforeDays");
-        if (pattern == null || lifetime == null || !lifetime.isInt() || lifetime.intValue() <= 0
-            || notice == null || !notice.isInt() || notice.intValue() < 0) {
+        // 스스로 갱신하는 구독의 선언에는 수명과 미리 알림이 없다
+        if (pattern == null || lifetime != null && (!lifetime.isInt() || lifetime.intValue() <= 0)
+            || notice != null && (!notice.isInt() || notice.intValue() < 0)) {
             log.warn("토큰 칸이 맞지 않아 토큰을 넣을 수 없는 선언으로 본다 id={}", id);
             return null;
         }
@@ -186,7 +194,8 @@ public class HttpHermesModelProviderClient implements HermesModelProviderClient 
         }
         try {
             return new ModelProviderDeclaration.Credential(
-                pattern, lifetime.intValue(), notice.intValue(), text(guide, "howTo"), notices);
+                pattern, lifetime == null ? null : lifetime.intValue(), notice == null ? null : notice.intValue(),
+                text(guide, "howTo"), notices, text(node, "login"));
         } catch (PatternSyntaxException ex) {
             log.warn("토큰 형식을 읽지 못해 토큰을 넣을 수 없는 선언으로 본다 id={}", id);
             return null;

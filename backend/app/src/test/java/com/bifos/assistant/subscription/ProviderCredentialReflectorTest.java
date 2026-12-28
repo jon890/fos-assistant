@@ -161,7 +161,7 @@ class ProviderCredentialReflectorTest {
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString())).thenReturn(WRITTEN);
         declare(true);
         reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profiles, agents, executions,
-            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), modelSettings);
+            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false, Duration.ZERO), modelSettings);
         owner = user();
         Long other = user();
         first = agent(owner);

@@ -31,6 +31,7 @@ import com.bifos.assistant.subscription.application.service.CredentialOwnerNotic
 import com.bifos.assistant.subscription.application.support.AgentCredentialLocks;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialReflector;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialService;
+import com.bifos.assistant.subscription.application.service.SubscriptionLoginService;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
@@ -41,6 +42,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -324,9 +326,9 @@ class AiSubscriptionTest {
 
     private MockMvc mvcWith(OwnedTextCipher used) {
         ProviderCredentialReflector reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profileWriter,
-            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false), modelSettings);
+            agents, executions, modelOptions, used, locks, backgroundTasks, new SubscriptionProperties(false, Duration.ZERO), modelSettings);
         ProviderCredentialService service = new ProviderCredentialService(store, declarations, settings, used, CLOCK, reflector);
-        return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service))
+        return MockMvcBuilders.standaloneSetup(new AiSubscriptionController(currentUser, service, mock(SubscriptionLoginService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("admin"))
             .build();

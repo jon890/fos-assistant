@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.subscription.application.dto.SubscriptionMethod;
+import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.LoginState;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
 import java.util.List;
@@ -20,12 +23,15 @@ class AdminEnumContractTest {
     static Stream<Arguments> enums() {
         return Stream.of(
             Arguments.of("ToolDenialReason", ActionDenyReason.class),
-            Arguments.of("ModelOmission", ModelProviderDeclaration.ModelOmission.class));
+            Arguments.of("ModelOmission", ModelProviderDeclaration.ModelOmission.class),
+            Arguments.of("SubscriptionMethod", SubscriptionMethod.class),
+            Arguments.of("SubscriptionLoginState", LoginState.class),
+            Arguments.of("CredentialRejection", CredentialRejection.class));
     }
 
 
     @ParameterizedTest(name = "{0} 스키마의 계약 값이 {1} 와 같다")
-    @DisplayName("도구를 거절한 까닭과 모델을 목록에서 뺀 까닭의 계약 값이 Java enum 이름과 같다")
+    @DisplayName("도구를 거절한 까닭, 모델을 목록에서 뺀 까닭, 구독 연결의 방법과 상태의 계약 값이 Java enum 이름과 같다")
     @MethodSource("enums")
     void schemaEnumMatchesJava(String schema, Class<? extends Enum<?>> type) {
         Schema<?> found = ReadOnlyContract.schemas().get(schema);

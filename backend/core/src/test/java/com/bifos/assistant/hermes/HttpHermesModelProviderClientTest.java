@@ -92,6 +92,26 @@ class HttpHermesModelProviderClientTest {
 
 
     @Test
+    @DisplayName("단추로 연결하는 선언은 수명이 없어도 토큰 칸과 로그인 종류, 표식을 읽고, 수명이 숫자가 아니면 토큰 칸만 비운다")
+    void readsLoginDeclaration() {
+        String login = CLAUDE.replace("\"pluginSettings\":{}", "\"appearance\":{\"color\":\"slate\",\"letters\":\"G\"},"
+            + "\"credential\":{\"pattern\":\"^[a-z]+$\",\"login\":\"xai-device\",\"guide\":{\"howTo\":\"연결 방법\",\"notices\":[]}}");
+        String broken = login.replace("\"login\":", "\"lifetimeDays\":\"365\",\"login\":");
+        server.expect(requestTo(URL))
+            .andRespond(withSuccess("{\"providers\":[" + login + "," + broken + "," + CLAUDE + "]}", MediaType.APPLICATION_JSON));
+
+        List<ModelProviderDeclaration> providers = client.listProviders();
+
+        assertThat(providers.get(0).credential())
+            .isEqualTo(new ModelProviderDeclaration.Credential("^[a-z]+$", null, null, "연결 방법", List.of(), "xai-device"));
+        assertThat(providers.get(0).credential().byLogin()).isTrue();
+        assertThat(providers.get(0).appearance()).isEqualTo(new ModelProviderDeclaration.Appearance("slate", "G"));
+        assertThat(providers.get(1).credential()).isNull();
+        assertThat(providers.get(2).appearance()).isNull();
+    }
+
+
+    @Test
     @DisplayName("필수 칸이 빠진 선언은 버리고 나머지를 낸다")
     void dropsIncompleteDeclarations() {
         String broken = CLAUDE.replace("\"hermesProvider\":\"claude-subscription\",", "").replace("claude-subscription", "broken");

@@ -77,6 +77,63 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: DELETE /api/v1/ai-subscriptions/{provider}
+  /api/v1/ai-subscriptions/{provider}/login:
+    post:
+      tags:
+      - admin
+      operationId: startSubscriptionLogin
+      description: >-
+        method 가 LOGIN 인 구독의 연결을 시작하고 회사 화면에 넣을 코드를 login 에 담아 답한다. 이미 기다리는 연결이 있으면 같은 코드를 답한다.
+        이미 연결한 구독이면 새 연결이 끝날 때까지 앞 연결이 그대로다
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSubscription'
+        4XX:
+          description: >-
+            요청이 거절됐다. 관리자가 켜지 않았거나 토큰을 붙여 넣는 구독이면 SUBSCRIPTION_NOT_OFFERED, 연결을 끊는 중이면
+            SUBSCRIPTION_REMOVING 이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 회사에서 코드를 받지 못했으면 HERMES_UNAVAILABLE, 암호화해 둘 수 없으면 SUBSCRIPTION_TOKEN_UNSTORABLE 이다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/ai-subscriptions/{provider}/login
+    delete:
+      tags:
+      - admin
+      operationId: cancelSubscriptionLogin
+      description: 기다리는 연결을 취소하거나 끝난 연결의 상태를 지운다. 취소한 뒤 회사 화면에서 승인해도 연결되지 않는다. 없으면 바꾸지 않는다
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 본문 없이 처리했다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/ai-subscriptions/{provider}/login
 components:
   schemas:
     SaveTokenRequest:
@@ -86,7 +143,7 @@ components:
           type: string
     AiSubscription:
       type: object
-      required: [provider, name, offered, howTo, notices, credential]
+      required: [provider, name, offered, method, appearance, howTo, notices, credential, login]
       properties:
         provider:
           type: string
@@ -95,6 +152,10 @@ components:
           nullable: true
         offered:
           type: boolean
+        method:
+          $ref: '#/components/schemas/SubscriptionMethod'
+        appearance:
+          $ref: '#/components/schemas/SubscriptionAppearance'
         howTo:
           type: string
           nullable: true
@@ -104,15 +165,66 @@ components:
             type: string
         credential:
           $ref: '#/components/schemas/Credential'
+        login:
+          $ref: '#/components/schemas/SubscriptionLogin'
+    SubscriptionMethod:
+      type: string
+      description: TOKEN 은 토큰을 붙여 넣고, LOGIN 은 회사 화면에서 승인해 연결한다
+      enum: [TOKEN, LOGIN]
+    SubscriptionAppearance:
+      type: object
+      nullable: true
+      description: 우리가 만든 회사 표식이다. 선언에 없으면 null 이다
+      required: [color, letters]
+      properties:
+        color:
+          type: string
+          description: 화면이 가진 색 이름이다
+        letters:
+          type: string
+          description: 영문 한두 글자다
+    SubscriptionLogin:
+      type: object
+      nullable: true
+      description: 기다리거나 연결하지 못하고 끝난 로그인이다. 없으면 null 이다. 연결이 끝나면 사라지고 credential 이 바뀐다
+      required: [state, userCode, verificationUrl, expiresAt]
+      properties:
+        state:
+          $ref: '#/components/schemas/SubscriptionLoginState'
+        userCode:
+          type: string
+          nullable: true
+          description: 회사 화면에 넣을 코드다. WAITING 이 아니면 null 이다
+        verificationUrl:
+          type: string
+          nullable: true
+          description: 여는 회사 화면의 주소다. WAITING 이 아니면 null 이다
+        expiresAt:
+          type: string
+          format: date-time
+    SubscriptionLoginState:
+      type: string
+      description: >-
+        WAITING 은 승인을 기다리는 중, DENIED 는 회사 화면에서 거절함, EXPIRED 는 시간이 지남, UNSUPPORTED 는 그 계정의 구독으로 쓸 수 없음,
+        FAILED 는 그 밖의 까닭으로 연결하지 못함이다
+      enum: [WAITING, DENIED, EXPIRED, UNSUPPORTED, FAILED]
+    CredentialRejection:
+      type: string
+      nullable: true
+      description: 단추로 연결한 구독이 거절된 까닭이다. RELOGIN 은 다시 연결하면 되고 UNSUPPORTED 는 그 계정으로 쓸 수 없다
+      enum: [RELOGIN, UNSUPPORTED, null]
     Credential:
       type: object
       nullable: true
-      description: 토큰을 아직 넣지 않았으면 null 이다
-      required: [prefix, savedAt, state]
+      description: 아직 연결하지 않았으면 null 이다
+      required: [prefix, savedAt, state, rejection]
       properties:
         prefix:
           type: string
           nullable: true
+          description: 붙여 넣은 토큰의 앞부분이다. 짧은 값이거나 단추로 연결했으면 null 이다
+        rejection:
+          $ref: '#/components/schemas/CredentialRejection'
         savedAt:
           type: string
           format: date-time

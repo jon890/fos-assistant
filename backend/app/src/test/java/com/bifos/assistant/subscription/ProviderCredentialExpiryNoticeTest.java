@@ -75,15 +75,33 @@ class ProviderCredentialExpiryNoticeTest {
 
     @BeforeEach
     void setUp() {
-        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
-            PROVIDER, "개인 구독", "개인 구독 이름", "personal-sub-provider",
-            List.of(new ModelProviderDeclaration.Model("m1", "M1", List.of("low"))), List.of(), true,
-            new ModelProviderDeclaration.Credential("^sk-[a-z]+$", 365, 30, "만드는 방법", List.of()));
-        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
-        doReturn(Optional.of(declaration)).when(declarations).find(PROVIDER);
+        declare(365, 30);
         enable(true);
         check = new ProviderCredentialExpiryNotice(
             credentialRows, store, declarations, settings, users, ownerNotices, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+
+    private void declare(Integer lifetimeDays, Integer noticeBeforeDays) {
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(
+            PROVIDER, "개인 구독", "개인 구독 이름", "personal-sub-provider",
+            List.of(new ModelProviderDeclaration.Model("m1", "M1", List.of("low"))), List.of(), true,
+            new ModelProviderDeclaration.Credential("^sk-[a-z]+$", lifetimeDays, noticeBeforeDays, "만드는 방법", List.of()));
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        doReturn(Optional.of(declaration)).when(declarations).find(PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("수명이 없는 구독은 연결한 지 오래돼도 만료를 알리지 않는다")
+    void skipsSubscriptionWithoutLifetime() {
+        declare(null, null);
+        Long connected = userWithToken(Duration.ofDays(3650));
+
+        check.checkAll();
+
+        assertThat(notifications(connected)).isZero();
+        assertThat(store.read(connected).find(PROVIDER).orElseThrow().expiryNoticeAt()).isNull();
     }
 
 

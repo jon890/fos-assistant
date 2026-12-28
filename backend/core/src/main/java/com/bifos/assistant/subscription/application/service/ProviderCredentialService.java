@@ -1,9 +1,9 @@
 package com.bifos.assistant.subscription.application.service;
 
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
+import com.bifos.assistant.subscription.application.support.SubscriptionSecrets;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
-import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.SecretPrefix;
@@ -13,6 +13,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.dto.AiSubscription;
+import com.bifos.assistant.subscription.application.dto.SubscriptionMethod;
+import com.bifos.assistant.subscription.domain.PendingLogin;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
 import java.time.Clock;
@@ -64,15 +66,20 @@ public class ProviderCredentialService {
                     declaration.id(),
                     declaration.categoryName(),
                     offered,
+                    guide != null && guide.byLogin() ? SubscriptionMethod.LOGIN : SubscriptionMethod.TOKEN,
+                    declaration.appearance(),
                     guide == null ? null : guide.howTo(),
                     guide == null ? List.of() : guide.notices(),
-                    credential.map(ProviderCredentialService::summary).orElse(null)));
+                    credential.map(ProviderCredentialService::summary).orElse(null),
+                    offered ? stored.findLogin(declaration.id()).map(ProviderCredentialService::summary).orElse(null) : null));
             }
         }
         List<AiSubscription> result = new ArrayList<>(rows.values());
         for (ProviderCredential credential : stored.items()) {
             if (!rows.containsKey(credential.provider())) {
-                result.add(new AiSubscription(credential.provider(), null, false, null, List.of(), summary(credential)));
+                result.add(new AiSubscription(
+                    credential.provider(), null, false, credential.byLogin() ? SubscriptionMethod.LOGIN : SubscriptionMethod.TOKEN,
+                    null, null, List.of(), summary(credential), null));
             }
         }
         return List.copyOf(result);
@@ -80,37 +87,29 @@ public class ProviderCredentialService {
 
 
     /**
-     * 토큰을 넣거나 바꾼다. 값의 앞뒤 공백은 뗀다.
+     * 토큰을 넣거나 바꾼다. 값의 앞뒤 공백은 뗀다. 단추로 연결하는 구독이면 거절한다.
      *
      * @return 저장한 뒤의 그 줄
      */
     public AiSubscription save(CurrentUser user, String provider, String value) {
-        if (declarations.current().isEmpty()) {
-            throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "provider declarations are unreadable");
-        }
-        ModelProviderDeclaration declaration = declarations.find(provider)
-            .filter(it -> it.credential() != null && offered(settings.read(), it))
-            .orElseThrow(() -> new ApiException(ErrorCode.SUBSCRIPTION_NOT_OFFERED, "this subscription is not offered"));
+        ModelProviderDeclaration declaration = requireOffered(provider, SubscriptionMethod.TOKEN);
         String token = value == null ? null : value.strip();
         if (!declaration.credential().accepts(token)) {
             throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_FORMAT, "the token does not match the declared format");
         }
-        if (!cipher.enabled()) {
-            throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "encryption is not configured");
-        }
-        SealedText sealed;
-        try {
-            sealed = cipher.seal(KeyOwner.user(user.id()), aad(user.id(), provider), token)
-                .orElseThrow(() -> new IllegalStateException("encryption is off"));
-        } catch (IllegalStateException ex) {
-            log.warn("개인 구독 토큰을 감싸지 못해 저장하지 않는다 user={} provider={} kind={}", user.id(), provider, ex.getClass().getSimpleName());
-            throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "the token cannot be sealed now");
-        }
+        SealedText sealed = SubscriptionSecrets.sealToken(cipher, user.id(), provider, token)
+            .orElseThrow(() -> new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "the token cannot be sealed now"));
         ProviderCredential credential = ProviderCredential.saved(
             provider, sealed.keyId(), sealed.content(), SecretPrefix.of(token), clock.instant(), UUID.randomUUID().toString());
         store.put(user.id(), credential);
         log.info("개인 구독 토큰을 저장했다 user={} provider={} revision={}", user.id(), provider, credential.revision());
         reflect(user.id());
+        return row(user, provider);
+    }
+
+
+    /** 화면에 보일 줄 가운데 그 선언의 것이다. 방금 저장한 뒤에만 부른다. */
+    AiSubscription row(CurrentUser user, String provider) {
         return list(user).stream()
             .filter(row -> row.provider().equals(provider))
             .findFirst()
@@ -119,8 +118,24 @@ public class ProviderCredentialService {
 
 
     /**
+     * 지금 그 방법으로 연결할 수 있는 선언이다.
+     *
+     * @throws ApiException 선언을 읽지 못했으면 {@code SUBSCRIPTION_TOKEN_UNSTORABLE}, 관리자가 켜지 않았거나 다른 방법으로 연결하는 구독이면
+     * {@code SUBSCRIPTION_NOT_OFFERED}
+     */
+    ModelProviderDeclaration requireOffered(String provider, SubscriptionMethod method) {
+        if (declarations.current().isEmpty()) {
+            throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "provider declarations are unreadable");
+        }
+        return declarations.find(provider)
+            .filter(it -> offered(settings.read(), it) && it.credential().byLogin() == (method == SubscriptionMethod.LOGIN))
+            .orElseThrow(() -> new ApiException(ErrorCode.SUBSCRIPTION_NOT_OFFERED, "this subscription is not offered"));
+    }
+
+
+    /**
      * 그 토큰을 「지우는 중」 으로 두고 암호문을 비운 뒤 profile 사본 지우기를 한 번 시도한다. 도는 실행이 있는 에이전트는 맞추기 주기가 뒤에 지우고,
-     * 모두 지우면 항목이 사라진다. 관리자가 범주를 껐어도 지울 수 있다. 없으면 아무것도 하지 않는다.
+     * 모두 지우면 항목이 사라진다. 기다리는 로그인도 함께 지운다. 관리자가 범주를 껐어도 지울 수 있다. 없으면 아무것도 하지 않는다.
      */
     public void remove(CurrentUser user, String provider) {
         store.markRemoving(user.id(), provider);
@@ -139,12 +154,6 @@ public class ProviderCredentialService {
     }
 
 
-    /** 암호문의 AAD 다. 다른 사용자나 다른 선언의 항목으로 옮긴 암호문은 풀리지 않는다. */
-    static String aad(Long userId, String provider) {
-        return "app_user.provider_credentials:" + userId + ":" + provider;
-    }
-
-
     private static boolean offered(ModelSetting setting, ModelProviderDeclaration declaration) {
         ModelSetting.PersonalCategory category = setting.personal().get(declaration.id());
         return category != null && category.enabled() && declaration.credential() != null;
@@ -152,6 +161,11 @@ public class ProviderCredentialService {
 
 
     private static AiSubscription.Credential summary(ProviderCredential credential) {
-        return new AiSubscription.Credential(credential.prefix(), credential.savedAt(), credential.state());
+        return new AiSubscription.Credential(credential.prefix(), credential.savedAt(), credential.state(), credential.rejection());
+    }
+
+
+    private static AiSubscription.Login summary(PendingLogin login) {
+        return new AiSubscription.Login(login.state(), login.userCode(), login.verificationUrl(), login.expiresAt());
     }
 }
