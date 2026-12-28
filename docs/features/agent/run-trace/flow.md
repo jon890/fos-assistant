@@ -12,7 +12,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[모델이 붙은 플러그인 서버의 도구를 부른다]:::hermes
+  calls[모델이 붙은 플러그인 서버의 도구를 부른다]:::hermes
   judge{Control Plane 의 도구 호출 판정이 막는가}:::cp
   run[도구가 돌고 Hermes 가 시작과 완료 사건을 낸다]:::hermes
   card{승인 카드를 띄웠거나 같은 카드가 떠 있는가}:::cp
@@ -24,7 +24,7 @@ flowchart TD
   line[작업 과정에 하지 못했어요 줄이 보인다]:::web
   drop[줄을 넣지 않는다]:::cp
 
-  call --> judge
+  calls --> judge
   judge -- 아니오 --> run
   judge -- 예 --> card
   card -- 예 --> none
@@ -74,7 +74,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[모델이 응답을 마친다]:::hermes
+  calls[모델이 응답을 마친다]:::hermes
   send[fos-ctx 가 시간과 토큰만 대기열에 넣어 보낸다]:::hermes
   lost[보내지 못한 기록은 버린다. 실행은 그대로 끝난다]:::hermes
   store[그 호출을 한 실행에 모델 호출 줄로 적는다]:::cp
@@ -85,7 +85,7 @@ flowchart TD
   mark[노드에 빠진 기록이 있다고 보인다]:::web
   rows[도구 줄 사이에 시각 순서로 끼우고 노드 요약을 보인다]:::web
 
-  call --> send
+  calls --> send
   send -- 실패했다 --> lost
   send -- 받았다 --> store
   store --> open --> admin
