@@ -138,7 +138,8 @@ class PaymentOrderJudgeTest {
 
         assertThat(answered).contains("\"asked\":[]", "\"otherOrders\":2", "\"lines\":[]");
         assertThat(unread).contains("\"asked\":[\"ORDERS\"]", "\"lines\":[]").doesNotContain("otherOrders");
-        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`otherOrders` 는", "그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`otherOrders` 는", "그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다",
+            "`otherOrders` 가 있고 `lines` 와 `asked` 가 모두 비었으면", "`lines` 에 줄이 남았으면 `otherOrders` 를 까닭으로 쓰지 않고 남은 줄로 정한다");
     }
 
 

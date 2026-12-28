@@ -60,7 +60,7 @@ public class PaymentOrderJudge {
         - `verdict`
           - `FOUND`: `since` 뒤에 주문된 줄 가운데 이번 결제와 같은 주문이고, 주문이 들어갔다고 보이는 주문이 한 건 있다.
           - `PAYMENT_FOUND`: LAST_CHOICE에서 `ordersRead` 가 false 라 주문 상세를 확인하지 못했지만 이번 상품, 보이는 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
-          - `NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 앞섰다고 확신한다. 시각이 보이면 날짜가 달라도 하루 넘게 앞서야 하고, 날짜만 보이면 `since` 의 전날보다 앞서야 한다. 이보다 덜 앞선 줄은, 시각이 5분 넘게 앞섰거나 날짜가 `since` 에서 5분을 뺀 시각의 날짜보다 앞섰고 금액이 보이며 기대값의 어느 금액과도 다를 때만 앞섰다고 본다. `timeZoneShown` 이 false 인 줄은 금액이 달라도 하루 넘게 앞서야 한다. `asked` 가운데 줄이 하나도 없는 내역은 아래 "빈 내역을 보는 법" 도 지나야 한다.
+          - `NONE`: 이번 상품의 줄이 하나도 없거나, 있어도 모두 `since` 보다 앞섰다고 확신한다. 시각이 보이면 날짜가 달라도 하루 넘게 앞서야 하고, 날짜만 보이면 `since` 의 전날보다 앞서야 한다. 이보다 덜 앞선 줄은, 시각이 5분 넘게 앞섰거나 날짜가 `since` 에서 5분을 뺀 시각의 날짜보다 앞섰고 금액이 보이며 기대값의 어느 금액과도 다를 때만 앞섰다고 본다. `timeZoneShown` 이 false 인 줄은 금액이 달라도 하루 넘게 앞서야 한다. `asked` 가운데 줄이 하나도 없는 내역은 아래 "빈 내역을 보는 법" 도 지나야 한다. `otherOrders` 가 있고 `lines` 와 `asked` 가 모두 비었으면, 읽은 줄이 모두 다른 주문이라고 사용자가 확인한 것이므로 `asked` 와 `emptyHistories` 에 근거가 없어도 `NONE` 이다. `lines` 에 줄이 남았으면 `otherOrders` 를 까닭으로 쓰지 않고 남은 줄로 정한다.
           - `UNSURE`: 그 밖의 모든 경우. 조금이라도 의심되면 `UNSURE` 다. 아래에서 같은 주문이라고 정한 경우는 의심으로 보지 않는다.
         - `matchedLine`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
         - `matchedOrder`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
