@@ -1,10 +1,14 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import type { Frame } from "./use-screen-stream";
 import type { useScreenPointer } from "./use-screen-pointer";
 import { NO_ZOOM, zoomTransform } from "./screen-zoom";
+
+/** 첫 그림을 이만큼 기다려도 오지 않으면 받지 못했다고 알린다. */
+const FIRST_FRAME_MS = 10_000;
 
 /** 실제 화면 칸은 프레임 도착 여부와 관계없이 크기를 유지한다. */
 export function ScreenFrame({
@@ -13,6 +17,7 @@ export function ScreenFrame({
   fill,
   frame,
   closed,
+  onReopen,
   pointer,
   children,
 }: {
@@ -22,6 +27,8 @@ export function ScreenFrame({
   fill: boolean;
   frame: Frame | null;
   closed: boolean;
+  /** 첫 그림이 오지 않을 때 화면을 다시 연다 */
+  onReopen: () => void;
   /** 누르기와 두 손가락 확대다. 확대는 보이는 그림에만 건다. 원격 페이지 크기는 그대로다 */
   pointer: Partial<ReturnType<typeof useScreenPointer>>;
   children: ReactNode;
@@ -51,10 +58,36 @@ export function ScreenFrame({
           {...pointer.handlers}
         />
       ) : closed ? null : (
-        <p className="p-4 text-sm text-muted-foreground">
-          화면을 여는 중이에요…
-        </p>
+        <OpeningNote onReopen={onReopen} />
       )}
+    </div>
+  );
+}
+
+/** 첫 그림을 기다리는 동안의 글이다. 오래 오지 않으면 받지 못했다고 알리고 다시 열게 한다. */
+function OpeningNote({ onReopen }: { onReopen: () => void }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (late) return;
+    const timer = window.setTimeout(() => setLate(true), FIRST_FRAME_MS);
+    return () => window.clearTimeout(timer);
+  }, [late]);
+  if (!late)
+    return (
+      <p className="p-4 text-sm text-muted-foreground">화면을 여는 중이에요…</p>
+    );
+  return (
+    <div role="status" className="space-y-2 p-4 text-sm">
+      <p>화면을 아직 받지 못했어요.</p>
+      <Button
+        size="sm"
+        onClick={() => {
+          setLate(false);
+          onReopen();
+        }}
+      >
+        다시 열기
+      </Button>
     </div>
   );
 }

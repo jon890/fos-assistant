@@ -514,6 +514,27 @@ test("화면을 열지 못하거나 말없이 끊기면 할 일만 알리고 다
   });
 });
 
+test("첫 그림이 10초 동안 오지 않으면 받지 못했다고 알리고, 다시 열면 새로 이어 그림을 보인다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const fake = await fakeScreen(page);
+  await (await openCard(page)).click();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await expect(page.getByText("화면을 여는 중이에요…")).toBeVisible();
+
+  await page.clock.runFor(10_000);
+
+  await expect(page.getByText("화면을 아직 받지 못했어요.")).toBeVisible();
+  await page.getByRole("button", { name: "다시 열기" }).click();
+  await expect.poll(fake.opens).toHaveLength(2);
+  await expect(page.getByText("화면을 여는 중이에요…")).toBeVisible();
+  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+  await expect(
+    page.getByRole("img", { name: "내 브라우저 화면" }),
+  ).toBeVisible();
+});
+
 /** 터치 포인터 사건의 값이다. 첫 손가락(7)이 기본 포인터다. */
 function touchAt(clientX: number, clientY: number, pointerId = 7) {
   return {

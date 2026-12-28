@@ -23,6 +23,8 @@ type ScreenEventData<Name extends ScreenEvent["event"]> = Extract<
 export type Frame = ScreenEventData<"frame">;
 /** 지금 화면의 제목과 주소, 딸린 창인지다. 뜻은 `docs/features/browser/browser-single-screen/design.md` 의 「원격 화면」 이 갖는다. */
 export type ScreenView = ScreenEventData<"screen">;
+/** 지금 브라우저를 쓰는 일의 이름과 대화다. */
+export type ScreenWork = ScreenEventData<"owner">["work"];
 
 /** 붙은 탭에 뜬 확인 창이다. 사이트가 띄운 글을 그대로 보인다. */
 export type ScreenDialogView = Required<
@@ -67,6 +69,7 @@ export function useScreenStream({
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<ScreenDialogView | null>(null);
   const [owner, setOwner] = useState<ScreenOwner | null>(null);
+  const [work, setWork] = useState<ScreenWork>(null);
   const [passed, setPassed] = useState(false);
   /** 열린 연결이 있을 때만 참이다. 끊긴 동안의 입력은 버린다. */
   const open = useRef(false);
@@ -144,8 +147,10 @@ export function useScreenStream({
     const onEvent = (message: ScreenEvent) => {
       if (message.event === "frame") setFrame(message.data);
       else if (message.event === "card") setPassed(message.data.passed);
-      else if (message.event === "owner") setOwner(message.data.owner);
-      else if (message.event === "dialog") {
+      else if (message.event === "owner") {
+        setOwner(message.data.owner);
+        setWork(message.data.work);
+      } else if (message.event === "dialog") {
         setDialog(
           message.data.open
             ? {
@@ -233,6 +238,7 @@ export function useScreenStream({
     setScreen(null);
     setDialog(null);
     setOwner(null);
+    setWork(null);
     setAttempt((value) => value + 1);
   }, []);
 
@@ -246,6 +252,7 @@ export function useScreenStream({
     reopen,
     dialog,
     owner,
+    work,
     passed,
   };
 }

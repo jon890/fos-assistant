@@ -1071,6 +1071,24 @@ test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알
   await image.click();
   expect(ofType(fake.inputs, "mouse")).toEqual([]);
 
+  // 쓰는 일의 이름을 알면 그 이름과 대화로 가는 링크를 보인다. 이 카드의 대화면 링크를 두지 않는다
+  const elsewhere = "0190f5b4-0000-7000-8000-0000000000bb";
+  const working = (id: string) => ({
+    owner: "AGENT",
+    human: null,
+    work: { label: "장보기", conversationId: id, handoffId: null },
+    more: 0,
+  });
+  const link = viewOnly.getByRole("link", { name: "그 대화 열기" });
+  await fake.push([["owner", working(elsewhere)]]);
+  await expect(viewOnly).toContainText(
+    "「장보기」 작업이 이 화면을 쓰는 중이에요.",
+  );
+  await expect(link).toHaveAttribute("href", `/chat/${elsewhere}`);
+  await fake.push([["owner", working(conversationId)]]);
+  await expect(link).toHaveCount(0);
+  await expect(viewOnly).toContainText("「장보기」 작업이");
+
   // 다른 일이 화면을 새로 받은 카드는 다시 열어도 입력할 수 없으므로 다시 열라고 하지 않는다
   await fake.push([
     ["card", { passed: true }],
