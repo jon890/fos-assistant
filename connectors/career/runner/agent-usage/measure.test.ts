@@ -44,6 +44,7 @@ describe("parseMeasurement", () => {
         month: "2026-03",
         claudeTokens: 1200,
         codexTokens: 500,
+        grokTokens: 0,
         claudeCostUsd: 0.01,
         codexCostUsd: 0,
         sessions: 2,

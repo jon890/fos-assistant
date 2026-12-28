@@ -10,6 +10,7 @@ export type UsageTokens = {
   month: string;
   claudeTokens: number;
   codexTokens: number;
+  grokTokens?: number;
   estimated?: true;
 };
 /** `agentHours` 가 있으면 달 이름 아래에 그 달의 에이전트 시간을 적는다. */
@@ -17,6 +18,7 @@ export type UsageBar = {
   month: string;
   claudeTenths: number;
   codexTenths: number;
+  grokTenths?: number;
   agentHours?: number;
   estimated?: true;
 };
@@ -31,6 +33,7 @@ const TOP = 44.0;
 const BASE = 192.0;
 const BAR_WIDTH = 94.6;
 const FONT = 'font-family="ui-monospace,monospace"';
+const GROK_COLOR = "#f6ad55";
 
 /** 토큰 수를 0.1B 단위 정수로 바꾼다. 5천만 이상을 올린다. */
 export function toTenths(tokens: number): number {
@@ -54,11 +57,13 @@ export function selectUsageBars(
       month,
       claudeTenths: toTenths(record.claudeTokens),
       codexTenths: toTenths(record.codexTokens),
+      grokTenths: toTenths(record.grokTokens ?? 0),
       estimated: record.estimated,
     });
   }
   const totalTenths = bars.reduce(
-    (sum, bar) => sum + bar.claudeTenths + bar.codexTenths,
+    (sum, bar) =>
+      sum + bar.claudeTenths + bar.codexTenths + (bar.grokTenths ?? 0),
     0,
   );
   return { bars, totalTenths, missing };
@@ -97,6 +102,7 @@ export function renderUsageChart(
           missing: true as const,
           claude: 0,
           codex: 0,
+          grok: 0,
           hours: undefined,
           estimated: undefined,
         }
@@ -105,6 +111,7 @@ export function renderUsageChart(
           missing: false as const,
           claude: slot.claudeTenths / 10,
           codex: slot.codexTenths / 10,
+          grok: (slot.grokTenths ?? 0) / 10,
           hours: slot.agentHours,
           estimated: slot.estimated,
         },
@@ -112,22 +119,28 @@ export function renderUsageChart(
   if (months.every((m) => m.missing))
     throw new RangeError("막대가 하나도 없어 차트를 그릴 수 없다.");
   const peak = Math.max(
-    ...months.filter((m) => !m.missing).map((m) => m.claude + m.codex),
+    ...months.filter((m) => !m.missing).map((m) => m.claude + m.codex + m.grok),
   );
   // 사용량이 적어 모든 막대가 0.0B 로 반올림된 달도 기록이다. 0 기준선만 두고 막대 없이 그린다.
   const scale = peak > 0 ? peak : 1;
   const span = BASE - TOP;
   const slot = (RIGHT - LEFT) / months.length;
+  const hasGrok = months.some((month) => month.grok > 0);
+  // Grok 이 있는 차트는 범례를 위로 올려 가장 높은 막대의 합계와 간격을 둔다.
+  const legendY = hasGrok ? 8 : 15;
+  const legendItem = (x: number, color: string, label: string, opacity = "") =>
+    `<rect x="${x}" y="${legendY}" width="9" height="9" fill="${color}"${opacity} rx="2"/><text x="${x + 14}" y="${legendY + 9}" fill="#8b949e" font-size="11" ${FONT}>${label}</text>`;
   const head = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="Tokens processed per month">`,
     `<rect width="${WIDTH}" height="${HEIGHT}" fill="#0d1117" rx="8"/>`,
     `<text x="64" y="25" fill="#c9d1d9" font-size="13" font-weight="700" ${FONT}>Tokens processed / month</text>`,
-    `<rect x="528" y="15" width="9" height="9" fill="#26d0ce" rx="2"/><text x="542" y="24" fill="#8b949e" font-size="11" ${FONT}>Claude Code</text>`,
-    `<rect x="644" y="15" width="9" height="9" fill="#7b61ff" rx="2"/><text x="658" y="24" fill="#8b949e" font-size="11" ${FONT}>Codex</text>`,
+    legendItem(hasGrok ? 475 : 528, "#26d0ce", "Claude Code"),
+    legendItem(hasGrok ? 591 : 644, "#7b61ff", "Codex"),
   ];
+  if (hasGrok) head.push(legendItem(667, GROK_COLOR, "Grok"));
   if (months.some((month) => month.estimated)) {
     head.push(
-      `<rect x="453" y="15" width="9" height="9" fill="#8b949e" opacity="0.55" rx="2"/><text x="467" y="24" fill="#8b949e" font-size="11" ${FONT}>추정</text>`,
+      legendItem(hasGrok ? 400 : 453, "#8b949e", "추정", ' opacity="0.55"'),
     );
   }
   let body = "";
@@ -147,7 +160,7 @@ export function renderUsageChart(
       `<text x="54" y="${fixed1(y + 4)}" fill="#6e7681" font-size="10" text-anchor="end" ${FONT}>${label}</text>`;
   }
   months.forEach(
-    ({ month, missing, claude, codex, hours, estimated }, index) => {
+    ({ month, missing, claude, codex, grok, hours, estimated }, index) => {
       const center = LEFT + slot * (index + 0.5);
       const monthLabel = `<text x="${fixed1(center)}" y="213" fill="#8b949e" font-size="12" text-anchor="middle" ${FONT}>${month}${estimated ? " 추정" : ""}</text>`;
       const hoursLabel =
@@ -163,9 +176,17 @@ export function renderUsageChart(
       const x = center - BAR_WIDTH / 2;
       const claudeHeight = (span * claude) / scale;
       const codexHeight = (span * codex) / scale;
+      const grokHeight = (span * grok) / scale;
       const claudeY = BASE - claudeHeight;
       const codexY = claudeY - codexHeight;
+      const grokY = codexY - grokHeight;
       const opacity = estimated ? ` opacity="0.55"` : "";
+      if (grokHeight > 0.05) {
+        body +=
+          `<rect x="${fixed1(x)}" y="${fixed1(grokY)}" width="${BAR_WIDTH}" height="${fixed1(grokHeight)}" fill="${GROK_COLOR}" rx="4"${opacity}>` +
+          `<animate attributeName="height" from="0" to="${fixed1(grokHeight)}" dur="1s" fill="freeze"/>` +
+          `<animate attributeName="y" from="${fixed1(codexY)}" to="${fixed1(grokY)}" dur="1s" fill="freeze"/></rect>`;
+      }
       if (codexHeight > 0.05) {
         body +=
           `<rect x="${fixed1(x)}" y="${fixed1(codexY)}" width="${BAR_WIDTH}" height="${fixed1(codexHeight)}" fill="#7b61ff" rx="4"${opacity}>` +
@@ -179,7 +200,7 @@ export function renderUsageChart(
           `<animate attributeName="y" from="${BASE.toFixed(0)}" to="${fixed1(claudeY)}" dur="1s" fill="freeze"/></rect>`;
       }
       labels +=
-        `<text x="${fixed1(center)}" y="${fixed1(codexY - 10)}" fill="#e6edf3" font-size="15" font-weight="700" text-anchor="middle" ${FONT}>${billions(claude + codex)}</text>` +
+        `<text x="${fixed1(center)}" y="${fixed1(grokY - 10)}" fill="#e6edf3" font-size="15" font-weight="700" text-anchor="middle" ${FONT}>${billions(claude + codex + grok)}</text>` +
         monthLabel +
         hoursLabel;
     },

@@ -72,6 +72,7 @@ public class McpCaptureJudge {
         McpToolName.MEMORY_SET_KINDS.runName(),
         McpToolName.FOLLOW_UP_PROPOSE.runName(),
         McpToolName.MEMORY_FORGET.runName(),
+        McpToolName.MEMORY_UNDO.runName(),
         McpToolName.KNOWLEDGE_WRITE.runName(),
         McpToolName.TASK_KNOWLEDGE_WRITE.runName(),
         McpToolName.TASK_KNOWLEDGE_RESULT.runName(),
