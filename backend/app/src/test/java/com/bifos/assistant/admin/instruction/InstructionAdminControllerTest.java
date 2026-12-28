@@ -9,20 +9,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.instruction.presentation.InstructionAdminController;
+import com.bifos.assistant.admin.instruction.presentation.InstructionAdminDtos.InstructionRestoreRequest;
+import com.bifos.assistant.admin.instruction.presentation.InstructionAdminDtos.InstructionSaveRequest;
 import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.application.dto.InstructionConfirmation;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.contract.admin.InstructionKind;
+import com.bifos.assistant.shared.contract.admin.InstructionListView;
+import com.bifos.assistant.shared.contract.admin.InstructionSaveReason;
+import com.bifos.assistant.shared.contract.admin.InstructionView;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,10 +36,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 관리자가 모든 지시문을 읽고 고치는 API 를 HTTP 경계에서 본다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ1-REQ5, REQ8, REQ9, REQ14, REQ15). */
@@ -93,27 +95,26 @@ class InstructionAdminControllerTest {
     @Test
     @DisplayName("목록은 코드가 선언한 지시문을 모두 담고 종류와 쓰는 실행, 글자 수, 보호 문장의 수를 준다")
     void listsEveryDeclaration() throws Exception {
-        JsonNode found = read(get(LIST));
+        InstructionListView found = list();
 
-        assertThat(found.get("edition").intValue()).isEqualTo(sets.current().edition());
-        assertThat(found.get("instructions").valueStream().map(each -> each.get("key").stringValue()))
+        assertThat(found.edition()).isEqualTo(sets.current().edition());
+        assertThat(found.instructions()).extracting(InstructionView::key)
             .containsExactlyElementsOf(catalog.declarations().stream().map(each -> each.id().key()).toList());
         for (InstructionDeclaration declaration : catalog.declarations()) {
-            JsonNode line = line(found, declaration.id().key());
-            assertThat(line.get("body").stringValue()).as(declaration.id().key()).isEqualTo(sets.current().body(declaration));
-            assertThat(line.get("chars").intValue()).isEqualTo(line.get("body").stringValue().length());
-            assertThat(line.get("usedBy").stringValue()).isNotBlank();
-            assertThat(line.get("lastReason").stringValue()).isIn("SEED", "CHANGE");
-            assertThat(line.get("lastSavedByName").isNull()).isTrue();
-            assertThat(line.get("changedGuards").intValue()).isZero();
+            InstructionView line = line(found, declaration.id().key());
+            assertThat(line.body()).as(declaration.id().key()).isEqualTo(sets.current().body(declaration));
+            assertThat(line.chars()).isEqualTo(line.body().length());
+            assertThat(line.usedBy()).isNotBlank();
+            assertThat(line.lastReason()).isIn(InstructionSaveReason.SEED, InstructionSaveReason.CHANGE);
+            assertThat(line.lastSavedByName()).isNull();
+            assertThat(line.changedGuards()).isZero();
         }
-        assertThat(line(found, "connection-card").get("guards").intValue()).isEqualTo(3);
-        assertThat(line(found, "connection-card").get("usedBy").stringValue()).isEqualTo("모든 실행");
-        assertThat(line(found, "connection-card").get("warning").isNull()).isFalse();
-        assertThat(line(found, "work-wrapup").get("usedBy").stringValue()).isEqualTo("대화 실행, 예약 작업 실행");
-        assertThat(line(found, "verify-before-answer").get("qualityBundles").get(0).stringValue()).isEqualTo("answer-hard");
-        assertThat(line(found, "watch").get("usedBy").stringValue()).isEqualTo("조건 지켜보기");
-        assertThat(line(found, "tool-task-delete").get("kind").stringValue()).isEqualTo(InstructionKind.TOOL.name());
+        assertThat(line(found, "connection-card")).extracting(InstructionView::guards, InstructionView::usedBy).containsExactly(3, "모든 실행");
+        assertThat(line(found, "connection-card").warning()).isNotBlank();
+        assertThat(line(found, "work-wrapup").usedBy()).isEqualTo("대화 실행, 예약 작업 실행");
+        assertThat(line(found, "verify-before-answer").qualityBundles()).startsWith("answer-hard");
+        assertThat(line(found, "watch").usedBy()).isEqualTo("조건 지켜보기");
+        assertThat(line(found, "tool-task-delete").kind()).isEqualTo(InstructionKind.TOOL);
     }
 
 
@@ -191,7 +192,7 @@ class InstructionAdminControllerTest {
         }
         mvc.perform(restore(CARD, 9, 2, null)).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_VERSION_NOT_FOUND"));
         mvc.perform(save(CARD, " \n", 2, null)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_BLANK"));
-        mvc.perform(save(CARD, body, null, null)).andExpect(status().isBadRequest());
+        mvc.perform(put(CARD).contentType("application/json").content("{\"body\":\"버전이 빠진 글\"}")).andExpect(status().isBadRequest());
         mvc.perform(save(LIST + "/verify-before-answer", "이름이 빠진 글이다.", 1, null))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
@@ -218,10 +219,10 @@ class InstructionAdminControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.instruction.changedGuards").value(1))
             .andExpect(jsonPath("$.guards[1].changed").value(true));
-        assertThat(line(read(get(LIST)), "connection-card").get("changedGuards").intValue()).isEqualTo(1);
+        assertThat(line(list(), "connection-card").changedGuards()).isEqualTo(1);
         mvc.perform(save(CARD, without + "\n더한 문장이다.", 2, null)).andExpect(status().isOk());
 
-        mvc.perform(restore(CARD, 1, 3, null)).andExpect(status().isOk()).andExpect(jsonPath("$.instruction.changedGuards").value(0));
+        mvc.perform(post(CARD + "/restore").contentType("application/json").content("{\"toRevision\":1,\"revision\":3}")).andExpect(status().isOk()).andExpect(jsonPath("$.instruction.changedGuards").value(0));
         mvc.perform(restore(CARD, 2, 4, null)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("INSTRUCTION_CONFIRM_REQUIRED"));
     }
 
@@ -245,43 +246,29 @@ class InstructionAdminControllerTest {
     }
 
 
-    private JsonNode read(MockHttpServletRequestBuilder request) throws Exception {
-        ResultActions result = mvc.perform(request).andExpect(status().isOk());
-        return json.readTree(result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    private InstructionListView list() throws Exception {
+        String body = mvc.perform(get(LIST)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return json.readValue(body, InstructionListView.class);
     }
 
 
-    private static JsonNode line(JsonNode list, String key) {
-        return list.get("instructions").valueStream().filter(each -> each.get("key").stringValue().equals(key)).findFirst().orElseThrow();
+    private static InstructionView line(InstructionListView list, String key) {
+        return list.instructions().stream().filter(each -> each.key().equals(key)).findFirst().orElseThrow();
     }
 
 
-    private MockHttpServletRequestBuilder save(String path, String body, Integer revision, Map<String, Object> confirmed) {
-        Map<String, Object> request = new HashMap<>();
-        request.put("body", body);
-        request.put("revision", revision);
-        return send(put(path), request, confirmed);
+    private MockHttpServletRequestBuilder save(String path, String body, int revision, InstructionConfirmation confirmed) {
+        return put(path).contentType("application/json").content(json.writeValueAsString(new InstructionSaveRequest(body, revision, confirmed)));
     }
 
 
-    private MockHttpServletRequestBuilder restore(String path, int toRevision, int revision, Map<String, Object> confirmed) {
-        return send(post(path + "/restore"), new HashMap<>(Map.of("toRevision", toRevision, "revision", revision)), confirmed);
+    private MockHttpServletRequestBuilder restore(String path, int toRevision, int revision, InstructionConfirmation confirmed) {
+        return post(path + "/restore").contentType("application/json").content(json.writeValueAsString(new InstructionRestoreRequest(toRevision, revision, confirmed)));
     }
 
 
-    private MockHttpServletRequestBuilder send(MockHttpServletRequestBuilder to, Map<String, Object> request, Map<String, Object> confirmed) {
-        if (confirmed != null) {
-            request.put("confirmed", confirmed);
-        }
-        return to.contentType("application/json").content(json.writeValueAsString(request));
-    }
-
-
-    private static Map<String, Object> confirm(String guard, String newText) {
-        Map<String, Object> answer = new HashMap<>();
-        answer.put("text", guard);
-        answer.put("newText", newText);
-        return Map.of("guards", List.of(answer));
+    private static InstructionConfirmation confirm(String guard, String newText) {
+        return new InstructionConfirmation(List.of(new InstructionConfirmation.Guard(guard, newText)));
     }
 
 
