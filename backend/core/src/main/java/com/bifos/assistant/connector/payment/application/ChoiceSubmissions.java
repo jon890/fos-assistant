@@ -94,13 +94,6 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Optional<Instant> approvedAt(AgentExecution caller) {
-        return offers.approved(caller).map(approved -> approved.choice().approvedAt());
-    }
-
-
-    @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void requireReady(AgentExecution caller) {
         offers.approved(caller).ifPresent(approved -> {
             checks.require(caller, approved.choice(), approved.row().createdAt(), null);
