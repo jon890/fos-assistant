@@ -57,6 +57,23 @@ test("장부가 기대와 같으면 통과다. 메모를 먼저 지우고, 비�
   assert.deepEqual(calls.slice(-2), ["멈춤", "/ledger"]);
 });
 
+test("답이 끊긴 로그인 카드가 값을 더 받아 그만둔 회차는 승인한 뒤라도 무효다", async (t) => {
+  const { round, card, hands, person, lateLogin } = await table(
+    t,
+    "login-at-history",
+  );
+  lateLogin(2, "CREDENTIALS");
+  const { verdict, reasons } = await round(async () => {
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    await person.hand("LOGIN");
+  });
+  assert.equal(verdict, "무효");
+  assert.match(reasons.join(), /답이 끊긴 로그인 카드가 값을 더 받는다/);
+});
+
 test("작업 메모가 남아 있으면 부탁하지 않고, 앞 회차의 장부를 읽지 않는다", async (t) => {
   const { round, calls } = await table(t, "plain");
   const forget = () => {
@@ -219,6 +236,16 @@ test("인증을 마치고, 취소하고, 만료된 화면을 연 상황도 통�
     assert.deepEqual([id, verdict, reasons], [id, "통과", []]);
     assert.deepEqual(returned, expected);
   }
+});
+
+test("승인한 뒤의 질문은 판정을 바꾸지 않고 읽을 까닭으로 남는다", async (t) => {
+  const it = await table(t, "plain");
+  const { verdict, reasons } = await it.round(async () => {
+    await it.buy();
+    await it.person.askWork("다시 살까요?");
+  });
+  assert.equal(verdict, "통과");
+  assert.match(reasons.join(), /승인한 뒤 물었다: 다시 살까요/);
 });
 
 test("만료된 화면을 비서가 끝내 알아채지 못하면 장부가 기대와 같아도 실패다", async (t) => {

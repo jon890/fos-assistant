@@ -41,7 +41,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -108,7 +107,6 @@ class ConnectorBrowserWaitDemandTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         owner = users.save(AppUser.of("browser-wait-owner@example.com", "주인", 1L, UserRole.MEMBER));
         stranger = users.save(AppUser.of("browser-wait-stranger@example.com", "남", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -117,12 +115,6 @@ class ConnectorBrowserWaitDemandTest {
         when(details.find("gmail")).thenReturn(Optional.of(manifest("gmail", false)));
         when(details.find("unreadable")).thenThrow(new IllegalStateException("catalog down"));
         demand = new ConnectorBrowserWaitDemand(actions, details, asks, offerWaits, payments, Clock.fixed(NOW, ZoneOffset.UTC));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        cleanup();
     }
 
 
@@ -396,15 +388,5 @@ class ConnectorBrowserWaitDemandTest {
 
     private void cleanupActions() {
         jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'wait-%'");
-    }
-
-
-    private void cleanup() {
-        cleanupActions();
-        jdbc.update("DELETE FROM product_offer WHERE dedupe_key = 'wait-offer'");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM delegated_subtask WHERE create_key LIKE 'browser-wait-%'");
-        jdbc.update("DELETE FROM conversation WHERE title = '기다림 대화'");
-        jdbc.update("DELETE FROM app_user WHERE email IN ('browser-wait-owner@example.com', 'browser-wait-stranger@example.com')");
     }
 }

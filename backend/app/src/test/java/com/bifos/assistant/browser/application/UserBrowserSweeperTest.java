@@ -40,7 +40,6 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,7 +88,6 @@ class UserBrowserSweeperTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         usage = new BrowserUsage();
         service = service(true);
@@ -100,12 +98,6 @@ class UserBrowserSweeperTest {
             service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> !revoked.contains(userId), this::waiting, event -> {
             },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
     }
 
 
@@ -266,23 +258,17 @@ class UserBrowserSweeperTest {
             "sweeper-wait-root", null, askedAt));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
         jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
-        var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
+        offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
             service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, waits, event -> {
             },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
 
-        try {
-            real.sweep();
+        real.sweep();
 
-            assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
-        } finally {
-            offers.deleteById(offer.id());
-            McpCallSigner.clearRuns(jdbc, List.of("sweeper-wait"));
-            subtasks.deleteById(line.id());
-        }
+        assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 

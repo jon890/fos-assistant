@@ -12,37 +12,39 @@ import tools.jackson.databind.json.JsonMapper;
  * @param startText 누르면 사용자 메시지로 보낼 글. 시작 글이 없는 할 일을 「다르게 하기」 로 시작했으면 null
  * @param started 마지막으로 시작한 자리. 시작하지 않았거나 대기 글을 취소했으면 null
  * @param proposal 비서가 스스로 낸 제안이면 카드에 보일 글. 사용자가 예약 작업에 저장해 둔 시작 글이면 null
+ * @param attachedBy 예약 작업에 저장해 둔 글을 붙인 실행의 번호. 비서가 낸 제안의 글이면 null
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record StartDetail(String startText, Started started, Proposal proposal) {
+public record StartDetail(String startText, Started started, Proposal proposal, Long attachedBy) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     /** 시작 글이 없는 할 일을 「다르게 하기」 로 시작할 때 표시를 적을 빈 값이다. */
     public static StartDetail markOnly() {
-        return new StartDetail(null, null, null);
+        return new StartDetail(null, null, null, null);
     }
 
 
-    public static StartDetail of(String startText) {
-        return new StartDetail(startText, null, null);
+    /** 예약 작업에 저장해 둔 시작 글이다. */
+    public static StartDetail of(String startText, Long executionId) {
+        return new StartDetail(startText, null, null, executionId);
     }
 
 
     /** 비서가 스스로 낸 제안의 시작 글이다. */
     public static StartDetail of(ProposalText text) {
-        return new StartDetail(text.startText(), null, new Proposal(text.reason(), text.source(), text.offer()));
+        return new StartDetail(text.startText(), null, new Proposal(text.reason(), text.source(), text.offer()), null);
     }
 
 
     public StartDetail startedAt(Started place) {
-        return new StartDetail(startText, place, proposal);
+        return new StartDetail(startText, place, proposal, attachedBy);
     }
 
 
     public StartDetail notStarted() {
-        return new StartDetail(startText, null, proposal);
+        return new StartDetail(startText, null, proposal, attachedBy);
     }
 
 

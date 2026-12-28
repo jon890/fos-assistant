@@ -44,7 +44,7 @@ class SentPartsTest {
         assertThat(SentParts.decode(button.encode()).parts()).singleElement()
             .satisfies(part -> assertThat(part.button()).isTrue());
         assertThat(button.encode()).doesNotContain("card");
-        SentParts continued = SentParts.of(TextSource.CARD, 7L, "로그인을 마쳤어요.", at);
+        SentParts continued = new SentParts(List.of(new SentParts.Part(0L, 10, at, null, null, null, true, null, 7L, null)));
         assertThat(SentParts.decode(continued.encode())).isEqualTo(continued);
         assertThat(JsonMapper.builder().build().writeValueAsString(continued.parts())).as("화면에는 실행 번호를 보내지 않는다")
             .contains("card").doesNotContain("originExecutionId");
@@ -275,10 +275,10 @@ class SentPartsTest {
         String typed = "창가로 부탁해";
         SentParts parts = new SentParts(List.of(new SentParts.Part(1L, pressed.length(), now, null, ResumeRef.watch(7L)), new SentParts.Part(2L, typed.length(), now)));
 
-        assertThat(parts.replacingWatch(pressed + PendingMessages.SEPARATOR + typed, ref -> "처음 부탁 " + ref.messageId()))
+        assertThat(parts.replacingModelText(pressed + PendingMessages.SEPARATOR + typed, (ref, text) -> "처음 부탁 " + ref.messageId()))
             .isEqualTo("처음 부탁 7" + PendingMessages.SEPARATOR + typed);
-        assertThat(parts.replacingWatch("맞지 않는 본문", ref -> "처음 부탁")).isEqualTo("처음 부탁");
-        assertThat(new SentParts(List.of(new SentParts.Part(2L, typed.length(), now))).replacingWatch(typed, ref -> "처음 부탁")).isEqualTo(typed);
+        assertThat(parts.replacingModelText("맞지 않는 본문", (ref, text) -> "처음 부탁")).isEqualTo("처음 부탁");
+        assertThat(new SentParts(List.of(new SentParts.Part(2L, typed.length(), now))).replacingModelText(typed, (ref, text) -> "처음 부탁")).isEqualTo(typed);
     }
 
 

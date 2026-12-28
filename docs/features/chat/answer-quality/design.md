@@ -25,7 +25,7 @@
 | REQ2 | 실행 종류가 "대화" 인 실행의 turn 전용 지시(`ChatTurnLifecycle` 의 `AskFormat.appendTo` 자리, `AgentRunner` 의 `appendInstruction` 자리)에 그 turn 을 시작한 날의 날짜와 요일 한 줄을 더한다. 줄 끝에 날짜를 묻거나 셀 때는 이 줄을 그대로 쓰고 날짜를 확인하려고 검색하지 않는다는 문장을 붙인다. `Clock` 과 `Asia/Seoul` 로 만든다. 실행 기록의 지문은 두 곳 모두 이 자리 앞에서 뜨므로 바뀌지 않는다. 예약과 살펴보기 실행에는 넣지 않는다 |
 | REQ3 | 같은 절이 문장 옆 링크와 답 끝의 「출처」 목록, 주소를 지어내지 않기를 시킨다. 화면은 바꾸지 않는다. 답 아래 원문 열람 목록(`SourceReadSummaries`)도 그대로다 |
 | REQ4 | 같은 절이 「검색이 실패했거나 `web_search` 도구가 없으면 답 첫머리에 확인하지 못했다는 것과 기준 시점을 밝힌다」 를 시킨다 |
-| REQ5 | 코드는 검색 서비스를 고르지 않는다. 이 PR 은 profile 틀(`hermes/profile-template/config.yaml.template`)에 `web` 절에 두 서비스의 이름(`exa`)을 적는다. 처음에는 주석으로만 두었다(아래 「PR1 의 순서」). 본문 읽기 실패는 운영에서 오류 글을 확인해 `web.extract_backend` 로 고친다 |
+| REQ5 | 코드는 검색 서비스를 고르지 않는다. PR1 은 profile 틀(`hermes/profile-template/config.yaml.template`)의 `web` 절을 주석으로만 둔다(아래 「PR1 의 순서」). 2026-12-28 에 `web.search_backend` 와 `web.extract_backend` 두 값을 `exa` 로 정해 틀에 적었다(스펙 DECISION34). 본문 읽기 실패는 운영에서 오류 글을 확인해 `web.extract_backend` 로 고친다 |
 | REQ6 | 코드 변경이 없다. 관리자가 에이전트 도구 화면에서 켠다(스펙 DECISION11). 배포 뒤 확인 항목으로 둔다 |
 | REQ7 | `test/model-eval/answer/` 에 질문 세트, 실행 명령, 판정 함수를 둔다. 블로그 사진 평가의 Control Plane 클라이언트(이전 사진 평가 모듈)를 이전 공통 평가 클라이언트 로 옮겨 함께 쓴다. 뒤에 질문 세트와 판정을 평가 묶음 `answer-quality` 와 `AnswerQualityJudge` 로 옮기고 이 스크립트는 지웠다([agent-quality 설계](../../admin/agent-quality/design.md) 의 「PR2a 나눔」) |
 | REQ8 | PR2 가 설계한다. PR1 은 이 요구사항의 코드를 만들지 않는다 |
