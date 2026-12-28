@@ -363,6 +363,17 @@ test("번호 목록에서 닫지 않은 울타리는 뒤의 글까지 코드로 
   );
 });
 
+test("목록의 닫지 않은 울타리에 넣는 닫는 줄이 새 코드를 열지 않는다", () => {
+  for (const text of [
+    "- 가\n\t```\n\t코드\n다음 글",
+    "글\n3. ```\n   코드\n다음 글",
+    "- 가\n\u3000```\n\u3000코드\n다음 글",
+  ]) {
+    assert.match(draw(text), /다음 글/);
+    assert.doesNotMatch(draw(text), /<code>[^<]*다음 글/);
+  }
+});
+
 test("보내는 중인 말풍선도 같은 모양이다", () => {
   const html = renderToStaticMarkup(
     createElement(OutgoingMessageView, {

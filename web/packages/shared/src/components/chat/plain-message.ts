@@ -72,9 +72,11 @@ function readFence(
   let end = rest.findIndex((next) => unquoted(next) || closes(next));
   const closed = end >= 0 && !unquoted(rest[end]);
   if (!closed && inside === "list") end = rest.findIndex(outdented);
-  // 내어 쓴 줄에서 끝낸 목록 안 울타리다. 항목의 글보다 얕게 들여쓰면(번호 목록의 두 칸) 마크다운이 목록 밖의 울타리로 읽어
-  // 글 끝까지 코드로 만들므로 닫는 줄을 넣는다.
-  const cut = !closed && inside === "list" && end >= 0;
+  // 내어 쓴 줄에서 끝낸, 목록 안에 들여쓴 울타리다. 항목의 글보다 얕게 들여쓰면(번호 목록의 두 칸) 마크다운이 목록 밖의
+  // 울타리로 읽어 글 끝까지 코드로 만들므로 닫는 줄을 넣는다. 기호 줄에서 연 것은 항목과 함께 끝나거나 글자로 남아,
+  // 닫는 줄을 넣으면 새 울타리가 열린다. 마크다운이 들여쓰기로 읽지 않는 빈칸(전각 빈칸)으로 시작한 것도 같다.
+  const cut =
+    !closed && inside === "list" && end >= 0 && /^[ \t]+$/.test(prefix);
   let body = end < 0 ? rest : rest.slice(0, end);
 
   const literal = (text: string) => text.replace(mark, GUARD + mark);
@@ -101,7 +103,8 @@ function readFence(
     " ".repeat(marker.length),
   );
   const head = known ? [line] : [`${prefix}${mark}`, `${under}${info}`];
-  const tailLines = cut ? [" ".repeat(width) + mark] : [];
+  // 여는 줄의 들여쓰기를 그대로 쓴다. 탭을 빈칸으로 세면 항목 밖으로 나간다.
+  const tailLines = cut ? [prefix + mark] : [];
   return { lines: [...head, ...body, ...tailLines], used, code: true, inside };
 }
 
