@@ -105,6 +105,7 @@ const KINDS: Record<
       "follow_up_done",
       "work_tree_list",
       "work_tree_read",
+      "task_suggestion_check",
     ],
   },
   skill: { name: "스킬", tools: ["skill_view", "skills_list", "skill_manage"] },

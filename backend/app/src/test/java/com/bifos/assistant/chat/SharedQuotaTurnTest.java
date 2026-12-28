@@ -28,6 +28,11 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.notification.application.NotificationService;
+import com.bifos.assistant.notification.domain.Notification;
+import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -57,6 +62,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.data.domain.PageRequest;
 
 /**
  * 오늘 공용 한도를 다 쓴 사용자의 대화 turn 이 시작 종류마다 어떻게 되는지 본다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류" 와 "한도 판정").
@@ -124,6 +130,12 @@ class SharedQuotaTurnTest {
 
     @Autowired
     TestClock clock;
+
+    @Autowired
+    NotificationRepository notifications;
+
+    @Autowired
+    NotificationService notificationService;
 
     private CurrentUser member;
     private Conversation room;
@@ -194,6 +206,35 @@ class SharedQuotaTurnTest {
         assertThat(executions.findAll().stream().filter(row -> row.userId().equals(member.id()))
             .sorted(Comparator.comparing(AgentExecution::id)).skip(1)).extracting(AgentExecution::quotaScope).containsOnly(QuotaScope.PERSONAL);
         assertThat(conversations.findById(room.id()).orElseThrow().modelCategory()).as("저장한 선택은 그대로다").isNull();
+        assertThat(switchedNotices()).as("요약과 답이 함께 넘어가도 알림은 하나다").hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("자기 구독으로 넘어간 알림은 그날 처음에만 가고, 읽은 뒤에도 그날은 다시 가지 않으며, 다음 날 0시가 지나면 다시 간다")
+    void announcesSwitchOncePerDay() {
+        account.choose(room.id(), false);
+        assertThat(switchedNotices()).isEmpty();
+
+        send("새 부탁");
+        assertThat(switchedNotices()).singleElement().satisfies(notice -> {
+            assertThat(notice.title()).isEqualTo("오늘은 내 AI 구독으로 이어 가요");
+            assertThat(notice.body()).contains("한국 시간 0시부터");
+            assertThat(notice.targetType()).isEqualTo(NotificationTargetType.AI_SUBSCRIPTION);
+        });
+        notificationService.markAllRead(member);
+        send("또 새 부탁");
+        assertThat(switchedNotices()).hasSize(1);
+
+        clock.set(DAY_TWO);
+        send("다음 날 부탁");
+        assertThat(switchedNotices()).hasSize(2);
+    }
+
+
+    private List<Notification> switchedNotices() {
+        return notifications.findByUserIdOrderByCreatedAtDescIdDesc(member.id(), PageRequest.of(0, 20)).stream()
+            .filter(notice -> notice.kind() == NotificationKind.SHARED_QUOTA_SWITCHED).toList();
     }
 
 
@@ -245,7 +286,7 @@ class SharedQuotaTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(room.id(), CARD, origin, clock.instant()));
         int sent = stub().received().size();
 
-        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, null, card.id(), event -> {
+        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card.id(), event -> {
         });
         chat.runContinuation(member, room.id(), null, "이어서 한다", origin, event -> {
         });

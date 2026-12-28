@@ -257,10 +257,28 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
     );
     commitFile(
       root,
-      "plugin-changes/mail/search.minor.md",
+      "connectors/changes/mail/search.minor.md",
       "- 찾을 수 있어요\n",
       "조각",
     );
+    commitFile(
+      root,
+      "test/resources/connector-argument-catalog.json",
+      "{}\n",
+      "계약 자료",
+    );
+    // 조각이 main 에 들어오면 workflow 가 깨어나고, 남은 조각을 새 자리에서 찾는다.
+    const workflow = readFileSync(
+      join(import.meta.dirname, "../../.github/workflows/version-plugin.yml"),
+      "utf8",
+    );
+    assert.ok(workflow.includes('      - "connectors/changes/**"\n'));
+    assert.ok(
+      workflow.includes(
+        "git ls-tree -r --name-only origin/main -- connectors/changes)",
+      ),
+    );
+    const versionPaths = /^ +VERSION_PATHS: (.+)$/m.exec(workflow)?.[1] ?? "";
     git(root, ["remote", "add", "origin", bare]);
     git(root, ["push", "-q", "origin", "main"]);
     fakeGh(binParent);
@@ -281,7 +299,7 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
           "plugins",
           "plugin-changes.ts",
         ),
-        VERSION_PATHS: "connectors plugin-changes",
+        VERSION_PATHS: versionPaths,
         VERSION_TITLE: "docs(docs): 플러그인 바뀐 점 조각을 버전에 반영한다",
         VERSION_SUMMARY: "플러그인 조각을 반영한다.",
         GIT_AUTHOR_NAME: "t",
@@ -302,9 +320,26 @@ test("VERSION_* 를 주면 플러그인 조각을 plugin-version 브랜치와 �
         "--name-only",
         "plugin-version",
         "--",
-        "plugin-changes",
+        "connectors/changes",
       ]).trim(),
       "",
+    );
+    // 버전 PR 은 버전과 CHANGELOG.md, 조각 지우기만 담는다.
+    assert.equal(
+      git(bare, [
+        "diff",
+        "--name-status",
+        "--no-renames",
+        "main",
+        "plugin-version",
+      ]).trim(),
+      [
+        "D\tconnectors/changes/mail/search.minor.md",
+        "M\tconnectors/mail/.claude-plugin/plugin.json",
+        "M\tconnectors/mail/CHANGELOG.md",
+      ]
+        .sort((a, b) => a.slice(2).localeCompare(b.slice(2)))
+        .join("\n"),
     );
     const log = readFileSync(join(binParent, "gh.log"), "utf8");
     assert.match(log, /--head plugin-version/);

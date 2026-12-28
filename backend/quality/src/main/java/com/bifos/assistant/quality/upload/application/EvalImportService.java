@@ -57,7 +57,7 @@ public class EvalImportService {
         Map<DefinitionKey, Integer> versions = new HashMap<>();
         for (StoredBody stored : definitions.findQuestionVersions(sent)) {
             // 앞 버전부터 오므로 같은 글로 되돌린 문항은 나중 버전이 남는다
-            EvalBundles.questionIds(stored.body().node())
+            EvalBundles.questionIds(stored.body())
                 .forEach(question -> versions.put(new DefinitionKey(stored.bundle(), question, stored.body().hash()), stored.version()));
         }
         Iterator<Optional<String>> hashes = received.definitionHashes().iterator();

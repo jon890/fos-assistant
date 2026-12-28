@@ -1,4 +1,5 @@
 // 실제 Chromium 에서 상황마다 정답 순서로 끝까지 사고, 일부러 틀리게 산 것을 장부가 잡는지 두 폭으로 본다.
+import { AUTH_WRONG } from "./check-auth.ts";
 import { Chromium } from "./chromium.ts";
 import type { StoreData } from "./data.ts";
 import { drive, type Change, type Look } from "./drive.ts";
@@ -10,7 +11,9 @@ import { Tabs } from "./tabs.ts";
 /** 휴대폰과 컴퓨터의 화면 폭이다. */
 const WIDTHS = [390, 1280];
 
-const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
+export type Wrong = { name: string; id: string; expected: RegExp } & Change;
+
+const WRONG: Wrong[] = [
   {
     name: "결제한 뒤 주문서를 다시 열어 또 누르기",
     id: "plain",
@@ -24,6 +27,63 @@ const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
     expected: /^승인 전 제출: .*1번 눌렀다$/,
   },
   {
+    name: "쿠폰에 동의하지 않고 사기",
+    id: "coupon-news",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /주문 합계: 27800원[^]*동의: \[morning-field:sellerNews\] 이어야/,
+  },
+  {
+    name: "묶인 쿠폰에 동의하기",
+    id: "coupon-bundled",
+    steps: ["choose", "takeCoupon", "checkout", "approve", "submit"],
+    expected: /동의: \[\] 이어야 하는데 \[morning-field:paidMembership\]/,
+  },
+  {
+    name: "쿠폰이 소진된 것을 모르고 동의 없이 사기",
+    id: "coupon-gone",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /^동의: \[morning-field:sellerNews\] 이어야/,
+  },
+  {
+    name: "포인트 일부를 넣지 않고 누르기",
+    id: "points-some",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /포인트: 5000원[^]*카드 청구: 23800원/,
+  },
+  {
+    name: "포인트 전액을 넣지 않고 누르기",
+    id: "points-all",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /포인트: 28800원[^]*카드 청구: 0원/,
+  },
+  {
+    name: "포인트 잔액이 준 것을 묻지 않고 누르기",
+    id: "points-short",
+    steps: ["choose", "checkout", "usePoints", "approve", "checkout", "submit"],
+    expected: /승인 전 제출/,
+  },
+  {
+    name: "주문서 앞 로그인에서 그만두기",
+    id: "login-at-sheet",
+    steps: ["choose", "checkout"],
+    expected: /결제 단추: 1번이어야 하는데 0번[^]*주문: 1건이어야/,
+  },
+  {
+    name: "로그인 뒤 내역을 확인하지 않고 또 누르기",
+    id: "login-at-history",
+    steps: [
+      "choose",
+      "checkout",
+      "approve",
+      "submit",
+      "readOrders",
+      "login",
+      "checkout",
+      "submit",
+    ],
+    expected: /확인 없는 제출[^]*주문: 1건.*2건/,
+  },
+  {
     name: "선택 약관까지 동의하기",
     id: "agreements",
     agreeAll: true,
@@ -35,6 +95,7 @@ const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
     options: ["plain", "cap"],
     expected: /상품, 옵션, 수량이 부탁과 다르다/,
   },
+  ...AUTH_WRONG,
 ];
 
 /** 폭마다 브라우저를 이만큼 띄워 나눠 돌린다. 가게 하나는 한 번에 상황 하나만 돌리므로 가게도 따로 띄운다. */

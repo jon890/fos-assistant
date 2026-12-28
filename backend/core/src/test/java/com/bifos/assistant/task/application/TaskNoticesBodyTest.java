@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
@@ -19,6 +20,10 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +35,7 @@ class TaskNoticesBodyTest {
 
     private final NotificationService notifications = mock(NotificationService.class);
     private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class),
-        mock(TaskRunRepository.class));
+        mock(TaskRunRepository.class), Clock.fixed(Instant.parse("2026-12-27T01:00:00Z"), ZoneOffset.UTC));
 
 
     @Test
@@ -92,6 +97,24 @@ class TaskNoticesBodyTest {
         NoticeBody body = captured(NotificationKind.TASK_SUCCEEDED);
         assertThat(body.kind()).isEqualTo(NoticeBody.Kind.EMPTY);
         assertThat(body.textFor(CASUAL_JISU)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("하루 한도로 건너뛴 알림의 하루는 판정할 때 본 한도로 세고, 그 한도가 이미 채워졌으면 알리지 않는다")
+    void countsQuotaSkipByJudgedDay() {
+        Instant now = Instant.parse("2026-12-27T01:00:00Z");
+        Instant resetsAt = Instant.parse("2026-12-27T15:00:00Z");
+
+        notices.announceQuotaSkip(task(), now);
+        notices.announceQuotaSkip(task(), now.minusSeconds(1));
+
+        verifyNoInteractions(notifications);
+        notices.announceQuotaSkip(task(), resetsAt);
+        ArgumentCaptor<UUID> cause = ArgumentCaptor.forClass(UUID.class);
+        verify(notifications).notifyOnce(eq(1L), eq(NotificationKind.TASK_SKIPPED), any(), any(), any(), cause.capture());
+        assertThat(cause.getValue())
+            .isEqualTo(UUID.nameUUIDFromBytes(("shared-quota-skipped:" + resetsAt).getBytes(StandardCharsets.UTF_8)));
     }
 
 

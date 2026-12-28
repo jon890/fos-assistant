@@ -10,3 +10,5 @@ connectors/docs
 connectors/*/docs
 # 여러 플러그인에 걸친 결정 문서다.
 connectors/docs
+# 플러그인 바뀐 점 조각이다. 버전 PR 이 읽고 지우는 입력이라 묶지 않는다.
+connectors/changes

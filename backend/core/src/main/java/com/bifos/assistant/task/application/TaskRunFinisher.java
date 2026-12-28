@@ -11,6 +11,7 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ class TaskRunFinisher {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final RunWrites runWrites;
+    private final AppUserRepository users;
 
 
     /**
@@ -94,15 +96,21 @@ class TaskRunFinisher {
     }
 
 
-    /** 주인의 하루 한도가 다해 무엇도 남기기 전에 멈춘 줄을 건너뜀으로 닫는다. 한도가 다시 채워져도 다시 열지 않는다. */
-    void finishQuotaSkipped(Long runId) {
+    /**
+     * 주인의 하루 한도가 다해 무엇도 남기기 전에 멈춘 줄을 건너뜀으로 닫는다. 한도가 다시 채워져도 다시 열지 않는다.
+     *
+     * @param resetsAt 멈추게 한 판정이 본 한도가 다시 채워지는 때. 알림의 하루를 이 값으로 센다
+     */
+    void finishQuotaSkipped(Long runId, Instant resetsAt) {
         try {
             transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
                 .filter(run -> run.status() == TaskRunStatus.RUNNING)
                 .ifPresent(run -> {
+                    // 함께 건너뛴 발화가 하루 하나인 알림을 둘 만들지 않게, 알림을 읽기 전에 주인을 잠근다
+                    users.findByIdForUpdate(run.ownerUserId());
                     run.forgetConversation();
                     run.skip(TaskRunReason.SHARED_QUOTA_EXHAUSTED, clock.instant());
-                    notices.announce(tasks.findById(run.taskId()).orElseThrow(), run);
+                    notices.announceQuotaSkip(tasks.findById(run.taskId()).orElseThrow(), resetsAt);
                 }));
         } catch (RuntimeException ex) {
             log.warn("한도로 건너뛴 예약 작업의 발화를 적지 못했다 taskRunId={}", runId, ex);

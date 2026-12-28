@@ -72,7 +72,12 @@ export type StudyCursorResult = {
   version: number;
 };
 
-const ingestionItemSchema = z
+/** 수집 항목의 제목과 발행일 글 상한이다. 보내는 쪽(`ingestion.ts`)이 같은 값으로 자른다. */
+export const INGESTION_TITLE_MAX_LENGTH = 500;
+export const INGESTION_PUBLISHED_MAX_LENGTH = 100;
+
+/** 수집 항목 하나의 계약이다. 보내는 쪽이 이 schema 로 먼저 걸러, 항목 하나가 배치 전체를 막지 않게 한다. */
+export const ingestionItemSchema = z
   .object({
     contentKey: nonEmpty.max(191),
     canonicalUrl: z.url().refine((value) => value.startsWith("https://"), {
@@ -81,8 +86,8 @@ const ingestionItemSchema = z
     url: z.url().refine((value) => value.startsWith("https://"), {
       message: "HTTPS URL이어야 합니다.",
     }),
-    title: nonEmpty.max(500),
-    published: z.string().max(100),
+    title: nonEmpty.max(INGESTION_TITLE_MAX_LENGTH),
+    published: z.string().max(INGESTION_PUBLISHED_MAX_LENGTH),
     publishedAt: z.iso.datetime().nullable(),
     excerpt: z.string().max(2_000).nullable(),
     kind: z.enum(["feed-article", "feed-video", "page-link", "page-video"]),
