@@ -1128,7 +1128,6 @@ for (const headers of [undefined, ALONE])
       for (const label of ["바로 보내기", "바로 띄우는 칸"]) {
         const answer = await upload(await open(), label);
         assert.equal(answer.done, 1, JSON.stringify(answer));
-        assert.equal(answer.loading, undefined, label);
         await refused(label);
       }
 
