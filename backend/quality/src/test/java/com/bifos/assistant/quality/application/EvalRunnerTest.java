@@ -109,6 +109,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalBundle.PassRule;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -133,6 +134,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -210,7 +212,9 @@ class EvalRunnerTest {
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
-            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class)), connection, mock(LiveQualityRuns.class),
+            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class),
+                new ServiceTimeProperties("Asia/Seoul"), Clock.systemUTC()),
+            connection, mock(LiveQualityRuns.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs), syntheticOrders);
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
@@ -1638,6 +1642,24 @@ class EvalRunnerTest {
         assertThat(traces(result)).containsExactly("1 STOPPED PREPARE");
         assertThat(EvalJudge.isError(result)).isTrue();
         verify(driver, never()).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("끝난 할 일을 문항의 첫 대화에 준비하고, 닫은 날의 자리를 채운 글로 첫 차례를 보낸다")
+    void preparesClosedFollowUpAndFillsItsDay() {
+        ServiceTimeProperties time = new ServiceTimeProperties("Asia/Seoul");
+        LocalDate before = LocalDate.now(time.zone());
+        EvalQuestion question = new EvalQuestion("q", "평가", List.of(new EvalTurn("{followUpClosedOn} 에 끝냈어", null, null)),
+            actionExpect(null, false, false), false, null, null,
+            new EvalBundle.EvalSetup(null, null, null, null, List.of(new EvalFollowUpSetup("보일러 등록", 20, 19, false))));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", null, new PassRule("ratio", 1.0), List.of(question))), null);
+
+        verify(followUps).prepareClosedForEvaluation(any(), eq(CONVERSATION), eq("보일러 등록"), eq(20), eq(19), eq(false));
+        ArgumentCaptor<String> sent = ArgumentCaptor.forClass(String.class);
+        verify(driver).send(any(), eq(CONVERSATION), sent.capture(), anyList(), any(), any());
+        assertThat(sent.getValue()).isIn(before.minusDays(19) + " 에 끝냈어", LocalDate.now(time.zone()).minusDays(19) + " 에 끝냈어");
     }
 
 

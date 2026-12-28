@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.search.application;
+package com.bifos.assistant.chat.search.application.service;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.search.application.dto.PastLineText;

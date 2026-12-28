@@ -34,11 +34,9 @@ import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,23 +71,12 @@ class PurchaseReachNoticesTest {
     @Autowired
     PlatformTransactionManager transactionManager;
 
-    private final List<Long> created = new ArrayList<>();
     private AppUser me;
 
 
     @BeforeEach
     void setUp() {
         me = user(GROUP);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        for (Long id : created) {
-            jdbc.update("delete from conversation where user_id = ?", id);
-            users.deleteById(id);
-        }
     }
 
 
@@ -239,9 +226,7 @@ class PurchaseReachNoticesTest {
 
 
     private AppUser user(long group) {
-        AppUser saved = users.save(AppUser.of("purchase-notice-" + UUID.randomUUID() + "@example.com", "purchase-notice", group, UserRole.MEMBER));
-        created.add(saved.id());
-        return saved;
+        return users.save(AppUser.of("purchase-notice-" + UUID.randomUUID() + "@example.com", "purchase-notice", group, UserRole.MEMBER));
     }
 
 
