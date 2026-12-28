@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.domain;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,24 +50,24 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
     private boolean covers(Showtime chosen) {
-        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel)) && sameNumbers(slotLabel, chosen.slotLabel);
+        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel)) && keepsNumbers(slotLabel, chosen.slotLabel);
     }
 
 
     /**
      * 승인할 회차가 고른 회차 그대로인가. {@link #covers} 보다 엄격하게, 단추 글이 고른 단추 글의 낱말로 차례대로 시작할 때만 그렇다고 본다. "12:10 (11:50 변경)" 처럼 고른 시각을
-     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
+     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. "12 시" 처럼 띄어 쓴 시각도 찾게 뒤의 낱말을 붙여 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
      */
     public boolean keeps(Showtime chosen) {
         var mine = bare(slotLabel).toList();
         var picked = bare(chosen.slotLabel).toList();
         return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked)
-            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed) && sameNumbers(slotLabel, chosen.slotLabel);
+            && !ShowtimeName.timed(String.join("", mine.subList(picked.size(), mine.size())));
     }
 
 
     private boolean samePlaceAndMovie(Showtime other) {
-        return words(slotGroup).equals(words(other.slotGroup)) && sameNumbers(slotGroup, other.slotGroup) && sameMovie(other);
+        return words(slotGroup).equals(words(other.slotGroup)) && keepsNumbers(slotGroup, other.slotGroup) && keepsNumbers(other.slotGroup, slotGroup) && sameMovie(other);
     }
 
 
@@ -87,27 +88,24 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 두 글에 함께 있는 말 앞의 숫자가 같은가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 숫자가 붙는 말끼리 견줘 "2 관 14 시" 와 "14 시 2 관" 은 같다. */
-    private static boolean sameNumbers(String one, String other) {
-        var numbers = numbers(other);
-        return numbers(one).entrySet().stream().allMatch(row -> numbers.getOrDefault(row.getKey(), row.getValue()).equals(row.getValue()));
+    /**
+     * 고른 글에서 숫자가 붙은 말마다 그 숫자가 새 글의 같은 말에도 붙어 있는가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 새 글에 상영 시간이나 끝나는 시각처럼
+     * 숫자가 더 있어도 되고, 그 말에 숫자가 하나도 붙지 않았으면 차례만 바뀐 것으로 본다.
+     */
+    private static boolean keepsNumbers(String now, String chosen) {
+        var numbers = numbers(now);
+        return numbers(chosen).entrySet().stream().allMatch(row -> numbers.getOrDefault(row.getKey(), row.getValue()).containsAll(row.getValue()));
     }
 
 
-    /** 띄어 쓴 숫자를 바로 뒤의 말로 찾는다. "12 월 1 일" 이면 월은 12, 일은 1 이다. "12 / 1" 처럼 뒤에 말이 없는 숫자는 빈 글로 찾는다. */
-    private static Map<String, String> numbers(String value) {
-        var found = new HashMap<String, String>();
-        String number = "";
-        for (String word : bare(value).toList()) {
-            if (word.codePoints().allMatch(Character::isDigit)) {
-                number += word + " ";
-            } else if (!number.isEmpty()) {
-                found.merge(word, number, String::concat);
-                number = "";
+    /** 띄어 쓴 숫자를 바로 뒤의 말로 찾는다. "12 월 1 일" 이면 월은 12, 일은 1 이다. "12 / 1" 의 1 처럼 뒤에 말이 없는 숫자는 빈 글로 찾는다. */
+    private static Map<String, Set<String>> numbers(String value) {
+        var found = new HashMap<String, Set<String>>();
+        var words = bare(value).toList();
+        for (int i = 0; i < words.size(); i++) {
+            if (words.get(i).codePoints().allMatch(Character::isDigit)) {
+                found.computeIfAbsent(i + 1 < words.size() ? words.get(i + 1) : "", unit -> new HashSet<>()).add(words.get(i));
             }
-        }
-        if (!number.isEmpty()) {
-            found.put("", number);
         }
         return found;
     }

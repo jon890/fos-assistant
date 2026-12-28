@@ -169,7 +169,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
-                if (Showtime.asksAgain(candidates, picked.get(), cards.listing(previous).picked())) {
+                // 다른 일에서 물려받은 회차로는 이 일에서 상영관을 이미 물었다고 보지 않는다
+                boolean pickedHere = existing.subList(0, existing.size() - 1).stream().anyMatch(row -> cards.read(row).selection() != null);
+                if (Showtime.asksAgain(candidates, picked.get(), pickedHere ? cards.listing(previous).picked() : null)) {
                     return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. "
                         + "상영관 없이 고른 회차인데 같은 시각에 상영관이 둘 이상이면 매진된 상영관까지 slotLabel 에 상영관을 붙여 모두 넣는다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
                 }
@@ -242,8 +244,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     /**
-     * 같은 예매를 새 일로 다시 맡겼을 때 견줄, 앞선 일에서 고른 회차다. 같은 대화에서 하루 안에 같은 영화의 회차를 고른 가장 최근 카드만 본다. 그 카드로 결제를 보냈으면 끝난 예매라
-     * 새 예매와 견주지 않는다. 알리는 데만 쓰고, 고른 회차를 다시 묻는 것은 막지 않는다.
+     * 같은 예매를 새 일로 다시 맡겼을 때 견줄, 앞선 일에서 고른 회차다. 같은 대화에서 하루 안에 같은 영화의 회차를 고른 가장 최근 카드만 본다. 그 카드의 결제를 확인했으면 끝난 예매라
+     * 새 예매와 견주지 않는다. 결제를 보냈어도 그만뒀거나 결과를 모르면 견준다. 알리는 데만 쓰고, 고른 회차를 다시 묻는 것은 막지 않는다.
      *
      * @return 없으면 null
      */
@@ -257,12 +259,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
             try {
                 picked = lastShowtime(row);
             } catch (RuntimeException ex) {
-                // 다른 일의 카드라 읽지 못해도 이 일의 카드를 막지 않는다
+                // 다른 일의 카드라 읽지 못해도 이 일의 카드를 막지 않고 건너뛴다
                 log.warn("앞서 고른 회차를 읽지 못했다 offerId={} error={}", row.publicId(), ex.getClass().getSimpleName());
                 continue;
             }
             if (picked != null && shown.stream().anyMatch(picked::sameNamedMovie)) {
-                return row.actionId() == null ? picked : null;
+                return row.actionId() != null && sheets.getObject().paid(row.actionId()) ? null : picked;
             }
         }
         return null;

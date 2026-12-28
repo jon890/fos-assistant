@@ -845,18 +845,39 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("다른 영화이거나 예매가 아니거나 앞 카드로 결제를 보냈거나 앞 카드를 읽지 못하면 앞 일에서 고른 회차와 견주지 않고 카드를 띄운다")
+    @DisplayName("새 일의 첫 카드에서 앞 일보다 자세한 회차를 골랐어도, 이 일에서 묻지 않은 상영관은 한 번 더 고르게 한다")
+    void newTaskStillAsksHallOnce() {
+        pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), hall("IMAX"))).contains("사람이 고를 카드");
+        pickNewest("IMAX");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 2관"), hall("IMAX 5관"))).contains("사람이 고를 카드");
+        pickNewest("IMAX 5관");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 5관 일반"), hall("IMAX 5관 특별"))).as("이 일에서 이미 물었다").contains("이미 고른 회차");
+    }
+
+
+    @Test
+    @DisplayName("같은 영화의 회차를 물려받은 새 일의 첫 카드는 후보마다 견줄 두 칸을 채우게 한다")
+    void newTaskNeedsShowtimeOfEveryCandidate() {
+        pickShowtime(withChoice("BUY"));
+        var again = purchaseAgain();
+        assertThat(candidates.receive(again, showtimes())).contains("candidates[2].slotGroup", "사람이 고른 회차");
+        assertThat(receive(again, pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("다른 영화이거나 예매가 아니거나 앞 카드를 읽지 못하면 앞 일에서 고른 회차와 견주지 않고 카드를 띄운다")
     void newTaskLeavesUnrelatedPickAlone() {
         UUID first = pickShowtime(withChoice("BUY"));
         assertThat(receive(purchaseAgain(), pricedAt("다른 영화", "11:50"))).contains("사람이 고를 카드");
         assertThat(pickNewest("movie").changedShowtime()).isNull();
         assertThat(candidates.receive(purchaseAgain(), cupListing())).as("예매가 아니면 회차 칸을 요구하지 않는다").contains("사람이 고를 카드");
 
-        jdbc.update("update product_offer set action_id = 1 where public_id = ?", (Object)bytes(first));
-        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
-        assertThat(pickNewest("movie").changedShowtime()).as("결제를 보낸 예매").isNull();
         jdbc.update("delete from product_offer where public_id <> ?", (Object)bytes(first));
-        jdbc.update("update product_offer set action_id = null, checkout_draft = 'broken' where public_id = ?", (Object)bytes(first));
+        jdbc.update("update product_offer set checkout_draft = 'broken' where public_id = ?", (Object)bytes(first));
         assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).as("읽지 못하는 앞 카드").contains("사람이 고를 카드");
     }
 
