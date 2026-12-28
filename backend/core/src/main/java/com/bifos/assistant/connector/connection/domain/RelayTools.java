@@ -191,21 +191,18 @@ public final class RelayTools {
     }
 
 
-    private static boolean lostReadMark(ConnectorManifest manifest, JsonNode tool) {
-        JsonNode mark = tool.path("annotations").path("readOnlyHint");
-        return ConnectorToolPolicies.find(manifest, name(tool)).filter(policy -> policy.risk() == ToolRisk.READ)
-            .filter(policy -> !(mark.isBoolean() && mark.asBoolean()) && !(policy.unmarkedRead() && unmarked(tool))).isPresent();
-    }
-
-
     /**
-     * 서버가 이 도구에 읽기인지 쓰기인지 알리는 표시를 하나도 주지 않았는가. 하나라도 있거나 {@code annotations} 의 모양이 틀리면 거짓이다. 쓰기로
-     * 표시된 도구를 선언이 읽기로 여는 일을 막는다.
+     * 읽기로 선언했는데 열 수 없는가. 서버의 읽기 표시가 참이면 연다. 읽기인지 쓰기인지 알리는 표시가 하나도 없으면 {@code unmarked_read} 를 적은
+     * 도구만 연다. 표시가 하나라도 있거나 {@code annotations} 의 모양이 틀리면 선언으로 열지 않아, 쓰기로 표시된 도구가 읽기로 열리지 않는다.
      */
-    private static boolean unmarked(JsonNode tool) {
+    private static boolean lostReadMark(ConnectorManifest manifest, JsonNode tool) {
         JsonNode annotations = tool.path("annotations");
-        return annotations.isMissingNode() || annotations.isNull()
+        JsonNode mark = annotations.path("readOnlyHint");
+        boolean marked = mark.isBoolean() && mark.asBoolean();
+        boolean unmarked = annotations.isMissingNode() || annotations.isNull()
             || annotations.isObject() && BEHAVIOR_MARKS.stream().noneMatch(annotations::has);
+        return ConnectorToolPolicies.find(manifest, name(tool)).filter(policy -> policy.risk() == ToolRisk.READ)
+            .filter(policy -> !marked && !(policy.unmarkedRead() && unmarked)).isPresent();
     }
 
 

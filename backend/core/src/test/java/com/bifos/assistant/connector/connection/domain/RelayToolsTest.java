@@ -77,22 +77,22 @@ class RelayToolsTest {
 
         for (String open : List.of("", ",\"annotations\":null", ",\"annotations\":{}", ",\"annotations\":{\"title\":\"찾기\"}",
             ",\"annotations\":{\"readOnlyHint\":true}")) {
-            assertThat(RelayTools.callable(manifest, listed("lookup" + "\"" + open), "lookup")).as(open).isTrue();
+            assertThat(RelayTools.callable(manifest, JSON.readTree(listed("lookup\"" + open)), "lookup")).as(open).isTrue();
         }
         for (String closed : List.of("{\"readOnlyHint\":false}", "{\"destructiveHint\":true}", "{\"destructiveHint\":false}",
             "{\"idempotentHint\":true}", "{\"readOnlyHint\":null}", "{\"readOnlyHint\":\"true\"}", "[]", "\"read\"")) {
-            JsonNode tools = listed("lookup\",\"annotations\":" + closed);
+            JsonNode tools = JSON.readTree(listed("lookup\",\"annotations\":" + closed));
             assertThat(RelayTools.callable(manifest, tools, "lookup")).as(closed).isFalse();
             assertThat(RelayTools.lostReadMarks(manifest, tools)).as(closed).containsExactly("lookup");
         }
-        assertThat(RelayTools.callable(manifest, listed("search\""), "search")).as("선언하지 않은 읽기 도구").isFalse();
-        assertThat(RelayTools.callable(manifest, listed("added\""), "added")).as("새 도구").isFalse();
+        assertThat(RelayTools.callable(manifest, JSON.readTree(listed("search\"")), "search")).as("선언하지 않은 읽기 도구").isFalse();
+        assertThat(RelayTools.callable(manifest, JSON.readTree(listed("added\"")), "added")).as("새 도구").isFalse();
     }
 
 
     /** 도구 하나를 이름 뒤의 글까지 그대로 넣은 목록이다. */
-    private static JsonNode listed(String nameAndRest) {
-        return JSON.readTree("{\"tools\":[{\"name\":\"" + nameAndRest + "}]}");
+    private static String listed(String nameAndRest) {
+        return "{\"tools\":[{\"name\":\"" + nameAndRest + "}]}";
     }
 
 
