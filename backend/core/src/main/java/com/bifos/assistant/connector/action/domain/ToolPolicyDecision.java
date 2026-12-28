@@ -14,7 +14,7 @@ import java.util.Optional;
  *
  * <p>판정은 DB 와 Hermes 를 모르는 {@link #decide} 하나가 한다. 조건을 위에서부터 차례로 보고 처음 맞는 것으로 정하며, 조건과
  * 그 순서는 {@link #decide} 의 코드가 갖는다. 모델이 준 인자의 내용은 {@link #decide} 에 들어가지 않는다.
- * 내용을 보는 것은 플러그인이 수식을 받지 않겠다고 선언한 인자 하나뿐이고 {@link #refusingFormula} 가 본다. 선언이 없는 표준 플러그인 도구는 쓰기로 취급한다.
+ * 내용을 보는 것은 플러그인이 수식을 받지 않겠다고 선언한 도구뿐이고 {@link #refusingFormula} 가 본다. 선언이 없는 표준 플러그인 도구는 쓰기로 취급한다.
  *
  * @param denyReason {@code DENIED} 일 때만 있다
  * @param risk 판정에 쓴 위험도. 정책을 읽지 못했거나 연결이 준비되지 않았거나 선언이 없어 거절한 호출은 null

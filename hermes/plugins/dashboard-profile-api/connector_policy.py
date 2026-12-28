@@ -214,7 +214,7 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
     `secret_arguments` 는 기록에 남기면 안 되는 값을 받는 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
     `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
     정책에만 싣는다.
-    `formula_free` 는 `=` 로 시작하는 글(수식)을 받지 않을 배열 인자의 이름이다. 선언한 도구의 정책에만 싣는다.
+    `formula_free` 는 수식으로 읽힐 글을 받지 않을 배열 인자의 이름이다. 무엇을 막는지는 Control Plane 이 정한다. 선언한 도구의 정책에만 싣는다.
     """
     call_tools = set(option_tools) if verify_tool is None else {verify_tool} | set(option_tools)
     if declared["schema"] == 1:

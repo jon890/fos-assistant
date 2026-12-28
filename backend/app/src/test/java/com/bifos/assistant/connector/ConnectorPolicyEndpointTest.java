@@ -504,8 +504,8 @@ class ConnectorPolicyEndpointTest {
         String formula = "{\"values\":[[\"1\",[\" =IMAGE(1)\"]]]}";
 
         HttpResponse<String> refused = send(token, body(token, "mcp__demo__append_rows", "append_rows", root, newCall(), formula));
-        assertBlocked(refused, "넣으려는 값에 = 로 시작하는 글(수식)이 있거나 값의 모양을 읽지 못해 하나도 쓰지 않았다.\n다음 방법: "
-            + "= 로 시작하는 값은 넣지 않는다. 사용자에게 그 값을 알리고 어떻게 할지 묻는다. 수식이 없는데 막혔으면 값을 줄마다의 배열로 고쳐 다시 부른다");
+        assertBlocked(refused, "넣으려는 값에 수식으로 읽힐 수 있는 글(= 로 시작하거나, + 나 - 로 시작하는데 수나 전화번호가 아닌 글)이 있거나 값의 모양을 읽지 못해 하나도 쓰지 않았다.\n다음 방법: "
+            + "그 값은 넣지 않고, 앞에 글자를 붙여 피해 가지 않는다. 사용자에게 그 값을 알리고 어떻게 할지 묻는다. 수식이 없는데 막혔으면 값을 줄마다의 배열로 고쳐 다시 부른다");
         assertThat(onlyRow().get("DENY_REASON")).isEqualTo("FORMULA_REFUSED");
 
         HttpResponse<String> plain = send(token, body(token, "mcp__demo__append_rows", "append_rows", root, newCall(), rows));

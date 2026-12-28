@@ -482,9 +482,9 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("수식을 받지 않는 인자에 = 로 시작하는 글이 있으면 앞 빈칸이나 겹친 배열 안이어도 FORMULA_REFUSED 로 거절한다")
+    @DisplayName("수식을 받지 않는 인자에 수식으로 읽힐 글이 있으면 앞 빈칸이나 겹친 배열 안이어도 FORMULA_REFUSED 로 거절한다")
     void refusesFormulasAnywhereInTheDeclaredArgument() {
-        for (String cell : List.of("=1+1", " =1+1", "\\t\\n=1", "\\u00a0=1", "\\u200b\\ufeff=1", "=")) {
+        for (String cell : List.of("=1+1", " =1+1", "\\t\\n=1", "\\u00a0=1", "\\u200b\\ufeff=1", "=", "＝1", " ＝1", "+A1", "-A1", " +A1", "＋A1", "+1+A1", "- 할 일")) {
             assertThat(formula("{\"values\":[[\"글\",1],[\"글\",\"" + cell + "\"]]}")).as("칸 %s", cell).isEqualTo(new ToolPolicyDecision(
                 ActionDecision.DENIED, ActionDenyReason.FORMULA_REFUSED, ToolRisk.WRITE, ToolApproval.NONE));
         }
@@ -497,7 +497,7 @@ class ToolPolicyDecisionTest {
     @DisplayName("수식을 받지 않는 인자가 없거나 배열이 아니거나 모르는 칸이 있거나 글을 읽지 못하면 거절한다")
     void refusesUnreadableValues() {
         for (String args : List.of("{}", "{\"values\":null}", "{\"values\":\"=1\"}", "{\"values\":\"[[1]]\"}", "{\"values\":{\"a\":[1]}}",
-            "{\"values\":[[{\"formulaValue\":\"=1\"}]]}", "[]", "{\"values\":[[1]", "")) {
+            "{\"values\":[[{\"formulaValue\":\"=1\"}]]}", "{\"values\":[[{\"note\":\"글\"}]]}", "[]", "{\"values\":[[1]", "")) {
             assertThat(formula(args).denyReason()).as("인자 %s", args).isEqualTo(ActionDenyReason.FORMULA_REFUSED);
         }
     }
@@ -506,11 +506,31 @@ class ToolPolicyDecisionTest {
     @Test
     @DisplayName("수식이 없는 값은 통과하고, 선언하지 않은 도구는 = 로 시작하는 글을 지금처럼 보낸다")
     void keepsPlainValuesAndUndeclaredTools() {
-        assertThat(formula("{\"values\":[[\"2026-12-28\",\"a=b\",1200],[\"'=1\",true,null],[]],\"range\":\"=1\"}").decision())
+        assertThat(formula("{\"values\":[[\"2026-12-28\",\"a=b\",1200],[\"'=1\",true,null],[]],\"range\":\"'Sheet1'!A1:C1\"}").decision())
             .isEqualTo(ActionDecision.ALLOWED);
         Optional<ToolPolicy> undeclared = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, undeclared, false, 2, NOT_CHECK)
             .refusingFormula(undeclared, "{\"values\":[[\"=1\"]]}").decision()).isEqualTo(ActionDecision.ALLOWED);
+    }
+
+
+    @Test
+    @DisplayName("부호로 시작해도 수와 전화번호면 통과한다")
+    void keepsSignedNumbersAndPhoneNumbers() {
+        for (String cell : List.of("-3", "+3", "-3.5", "-1,200", "+82 10-0000-0000", "+82(0)10.0000.0000", "+821000000000", "-", "010-0000-0000")) {
+            assertThat(formula("{\"values\":[[\"" + cell + "\"]]}").decision()).as("칸 %s", cell).isEqualTo(ActionDecision.ALLOWED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("수식을 받지 않는 도구는 다른 인자의 글도 같은 규칙으로 본다")
+    void refusesFormulasInOtherArguments() {
+        for (String other : List.of("\"=1\"", "\"＝1\"", "\"+A1\"", "[\"=1\"]", "{\"a\":[{\"b\":\"=1\"}]}")) {
+            assertThat(formula("{\"values\":[[1]],\"other\":" + other + "}").denyReason()).as("인자 %s", other)
+                .isEqualTo(ActionDenyReason.FORMULA_REFUSED);
+        }
+        assertThat(formula("{\"values\":[[1]],\"other\":{\"a\":[\"글\",null,true]}}").decision()).isEqualTo(ActionDecision.ALLOWED);
     }
 
 
