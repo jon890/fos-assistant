@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
+import { loadMounted } from "./mounted-screen.ts";
+
+/**
+ * 내 말풍선의 글이 마크다운으로 그려지면서도 사람이 그냥 쓴 글의 뜻이 바뀌지 않는지 본다(docs/features/chat/chat/flow.md 의
+ * 「내가 보낸 글의 모양」). 색 대비와 넘침은 user-message-markdown.spec.ts 가 본다.
+ */
+
+const { UserMessageText } = loadMounted<{
+  UserMessageText: ComponentType<{ text: string }>;
+}>("src/components/chat/user-message-text.tsx");
+
+const { OutgoingMessageView } = loadMounted<{
+  OutgoingMessageView: ComponentType<{ message: unknown }>;
+}>("src/components/chat/outgoing-message.tsx");
+
+/** 클래스와 새 창 속성을 뺀 HTML 이다. 바깥 감싸개는 뺀다. */
+function draw(text: string): string {
+  return renderToStaticMarkup(createElement(UserMessageText, { text }))
+    .replaceAll(/ (?:class|target|rel|node)="[^"]*"/g, "")
+    .replace(/^<div>([\s\S]*)<\/div>$/, "$1");
+}
+
+/** 글자만 남긴다. */
+function read(text: string): string {
+  return draw(text)
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+test("굵은 글씨, 제목, 목록, 링크, 코드, 표, 인용, 구분선을 그린다", () => {
+  const html = draw(
+    [
+      "# 이번 주 정리",
+      "**볼 메일**은 [안내](https://example.com/a) 와 `status` 다",
+      "",
+      "- 하나",
+      "  - 하위",
+      "- [x] 끝난 일",
+      "",
+      "> 인용",
+      "",
+      "---",
+      "",
+      "| 가 | 나 |",
+      "| --- | --- |",
+      "| 1 | 2 |",
+    ].join("\n"),
+  );
+  for (const part of [
+    "<h1>이번 주 정리</h1>",
+    "<strong>볼 메일</strong>은",
+    '<a href="https://example.com/a">안내</a>',
+    "<code>status</code>",
+    "<ul><li>하나<ul><li>하위</li></ul></li><li>☑ 끝난 일</li></ul>",
+    "<blockquote><p>인용</p></blockquote>",
+    "<hr/>",
+    "<th>가</th>",
+    "<td>2</td>",
+  ])
+    assert.ok(html.includes(part), `${part} 가 없다: ${html}`);
+});
+
+test("줄바꿈 하나는 줄이 바뀌고 빈 줄은 문단을 나누며, 줄 끝 빈칸이 줄을 더 만들지 않는다", () => {
+  assert.equal(
+    draw("첫 줄\n둘째 줄  \n셋째 줄\r\n넷째 줄\n\n다음 문단"),
+    "<p>첫 줄\n둘째 줄\n셋째 줄\n넷째 줄</p><p>다음 문단</p>",
+  );
+  assert.equal(
+    draw("**가**\n**나**\n- 첫 줄\n  이어진 줄\n  - 하위\n\n- 다음"),
+    "<p><strong>가</strong>\n<strong>나</strong></p><ul><li><p>첫 줄\n이어진 줄</p><ul><li>하위</li></ul></li><li><p>다음</p></li></ul>",
+  );
+});
+
+test("들여쓴 줄은 코드가 되지 않고 빈칸이 그대로 남는다", () => {
+  assert.equal(draw("    네 칸 들여쓴 글"), "<p>    네 칸 들여쓴 글</p>");
+  assert.equal(
+    draw("오류가 났어\n    at open (app.ts:10)\n\tat run"),
+    "<p>오류가 났어\n    at open (app.ts:10)\n    at run</p>",
+  );
+});
+
+test("울타리를 친 코드만 코드이고, 울타리에 붙여 쓴 글과 닫지 않은 물결은 사라지지 않는다", () => {
+  assert.match(draw("```ts\nconst a = 1;\n```"), /<pre><code>const a = 1;/);
+  assert.match(
+    draw("```이 코드 고쳐 줘\na = 1\n```"),
+    /<pre><code>이 코드 고쳐 줘\na = 1<\/code>/,
+  );
+  assert.equal(
+    draw("~~~ 신난다\n내일 **봐**"),
+    "<p>~~~ 신난다\n내일 <strong>봐</strong></p>",
+  );
+  assert.equal(draw("끝\n```"), "<p>끝\n```</p>");
+  assert.match(draw("```mermaid\nflowchart LR\n```"), /<pre><code>flowchart/);
+});
+
+test("HTML 은 글자로 보이고 그림은 불러오지 않고 링크로 보인다", () => {
+  const html = "<b>굵게</b> <img src=x onerror=alert(1)>\n<div>\n상자\n</div>";
+  assert.equal(read(html), html);
+  assert.doesNotMatch(draw(html), /<(?:b|img|div)\b/);
+  assert.equal(read("a &amp; b"), "a &amp; b");
+  assert.equal(
+    draw("![지도](https://example.com/map.png)"),
+    '<p><a href="https://example.com/map.png">지도</a></p>',
+  );
+  assert.equal(draw("![지도](map.png)"), "<p>![지도](map.png)</p>");
+});
+
+test("주소가 아닌 링크 모양과 주소 정의, 각주는 쓴 글자로 보인다", () => {
+  for (const text of [
+    "목록[0](값) 이 비어",
+    "[열기](javascript:alert(1))",
+    "[메모]: 내일 할 일",
+    "[^1]: 각주 모양",
+    "C:\\작업\\.config 와 \\*",
+    "#",
+    "#태그",
+  ])
+    assert.equal(draw(text), `<p>${text}</p>`);
+});
+
+test("번호는 쓴 번호와 괄호로 보이고 날짜는 목록이 되지 않는다", () => {
+  assert.equal(
+    draw("1) 우유\n1) 빵\n\n3. 셋째"),
+    "<ol><li><span>1) </span><div>우유</div></li><li><span>1) </span><div>빵</div></li></ol>" +
+      '<ol start="3"><li><span>3. </span><div>셋째</div></li></ol>',
+  );
+  assert.equal(
+    draw("+ 배송비 3,000원"),
+    "<ul><li><span>+ </span><div>배송비 3,000원</div></li></ul>",
+  );
+  for (const text of ["2026. 12. 28 모임", "12. 25. 저녁", "2026. 새해"])
+    assert.equal(draw(text), `<p>${text}</p>`);
+});
+
+test("목록, 인용, 표 바로 아래에 이어 쓴 줄은 그 안으로 들어가지 않는다", () => {
+  assert.match(
+    draw("1) 우유\n2) 빵\n이거 사다 줘"),
+    /빵<\/div><\/li><\/ol><p>이거 사다 줘<\/p>$/,
+  );
+  assert.equal(
+    draw("> 받은 말\n내 생각"),
+    "<blockquote><p>받은 말</p></blockquote><p>내 생각</p>",
+  );
+  assert.match(
+    draw("| 가 | 나 |\n|---|---|\n| 1 | 2 |\n표 봐 줘"),
+    /<\/table><\/div><\/div><p>표 봐 줘<\/p>$/,
+  );
+  assert.equal(draw("제목\n---\n본문"), "<p>제목</p><hr/><p>본문</p>");
+});
+
+test("물결, 별표, 밑줄, 금액, 이모지가 든 보통 글은 쓴 글자 그대로다", () => {
+  for (const text of [
+    "1~2시, 40만~70만 원",
+    "네~~그래요~~ 좋아요~~",
+    "3*4*5 = 60, 2**3**4",
+    "주의*: 값 참고*: 끝",
+    "카드 1234-****-****-5678",
+    "__init__.py 와 _이름_",
+    "총 ₩12,000 (-10%) $5 🎉👨‍👩‍👧",
+    "두  칸   띄움",
+  ])
+    assert.equal(draw(text), `<p>${text}</p>`);
+  assert.equal(
+    draw("결과는**‘보통’**이고 ~~취소~~"),
+    "<p>결과는<strong>‘보통’</strong>이고 <del>취소</del></p>",
+  );
+});
+
+test("주소는 링크가 되고 글자는 그대로다", () => {
+  assert.equal(
+    draw("https://example.com/a?x=1&y=2 봐 줘"),
+    '<p><a href="https://example.com/a?x=1&amp;y=2">https://example.com/a?x=1&amp;y=2</a> 봐 줘</p>',
+  );
+});
+
+test("붙여 넣은 로그는 표나 목록으로 바뀌지 않고 줄마다 그대로 보인다", () => {
+  const log = [
+    "2026-12-01 09:00:00 | INFO  | start",
+    "2026-12-01 09:00:01 | ERROR | <init> failed: a_b_c [x](y)",
+    "    at main(App.java:3)",
+    "Caused by: \\n not found",
+  ].join("\n");
+  assert.equal(read(log), log);
+  assert.doesNotMatch(draw(log), /<(?:table|li|code|a)\b/);
+});
+
+test("울타리 코드와 목록의 가운데에서 나뉜 조각도 저마다 읽힌다", () => {
+  assert.match(draw("```\nfirst"), /<pre><code>first<\/code>/);
+  assert.equal(draw("second\n```"), "<p>second\n```</p>");
+  assert.match(draw("3) 셋째\n4) 넷째"), />3\) <.*>4\) </);
+  assert.match(draw("  - 하위"), /<ul><li>하위<\/li><\/ul>/);
+});
+
+test("보내는 중인 말풍선도 같은 모양이다", () => {
+  const html = renderToStaticMarkup(
+    createElement(OutgoingMessageView, {
+      message: { text: "**볼 메일**\n- 하나", items: [], errorMessage: null },
+    }),
+  );
+  assert.match(html, /<strong[^>]*>볼 메일<\/strong>/);
+  assert.match(html, /<li[^>]*>하나<\/li>/);
+});

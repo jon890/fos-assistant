@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "cn";
+import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
 import { revealedTime } from "./variants";
 import { formatWhen } from "@/lib/format";
 import { MessageActions } from "./message-actions";
@@ -62,12 +63,12 @@ export function UserBubbleBox({
   );
 }
 
-/** 말풍선 글이다. 줄바꿈을 그대로 보인다 */
-export function UserBubbleText({ children }: { children: React.ReactNode }) {
+/** 말풍선 글이다. 마크다운으로 그리되 사람이 그냥 쓴 글은 쓴 대로 보인다. 저장된 글, 대기 글, 보내는 중인 글이 같이 쓴다 */
+export function UserBubbleText({ children }: { children: string }) {
   return (
-    <p className="whitespace-pre-wrap break-words text-sm leading-6">
+    <Markdown density="compact" message>
       {children}
-    </p>
+    </Markdown>
   );
 }
 
