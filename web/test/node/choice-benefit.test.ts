@@ -700,7 +700,7 @@ test("카드의 줄만 읽었으면 포인트 전액은 카드 없는 다른 조
   assert.equal(conflictReason(refused, whole), WHY);
 });
 
-test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 전액을 골라 합계를 읽으라고 안내한다", () => {
+test("카드를 받지 않는 주문에서 포인트 전액의 합계를 아직 읽지 않았으면 그만두라고 하지 않고 전액을 골라 합계를 읽으라고 안내한다", () => {
   const cardless = (
     whole: Record<string, unknown>[],
     terms: Record<string, unknown> = {},
@@ -708,6 +708,7 @@ test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 
     gift({
       conditions: {
         ...conditions,
+        cardsSupported: false,
         cards: [],
         balanceKrw: 30000,
         usableKrw: 30000,
@@ -751,7 +752,7 @@ test("카드가 없는 주문에서 포인트 전액의 합계를 아직 읽지 
   );
 });
 
-test("카드가 없는 주문의 전액이 예산을 넘으면 합계를 읽기 전에도 읽은 뒤에도 진행할 수 있다고 하지 않고 예산을 넘는다고 알린다", () => {
+test("카드를 받지 않는 주문의 전액이 예산을 넘으면 합계를 읽기 전에도 읽은 뒤에도 진행할 수 있다고 하지 않고 예산을 넘는다고 알린다", () => {
   const rows = [{ pointsKrw: 0, discountKrw: 0, orderTotalKrw: 20000 }];
   const paid = { pointsKrw: 20000, discountKrw: 0, orderTotalKrw: 20000 };
   for (const combinations of [rows, [...rows, paid]]) {
@@ -760,6 +761,7 @@ test("카드가 없는 주문의 전액이 예산을 넘으면 합계를 읽기 
         budgetKrw,
         conditions: {
           ...conditions,
+          cardsSupported: false,
           cards: [],
           balanceKrw: 30000,
           usableKrw: 30000,
