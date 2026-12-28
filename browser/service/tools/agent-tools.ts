@@ -763,7 +763,7 @@ export const texts: Readonly<Record<string, string>> = {
   "upload.no_chooser.message":
     "그 요소를 눌렀지만 파일을 고르는 창이 열리지 않아 파일을 넣지 않았다. 그 누르기로는 양식을 보내거나 다른 화면으로 옮겨 가지 못하게 막았다. 올렸다고 말하지 않는다.",
   "upload.no_chooser.next":
-    "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 제출이나 게시 단추를 주지 않는다. 그래도 열리지 않으면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
+    "browser_page_read 로 화면을 다시 읽고 file 이 붙은 요소나 새로 나온 파일 고르기 단추의 ref 로 다시 부른다. 그런 것이 없고 파일 고르는 칸을 작은 새 창에 띄우는 단추로 보이면, 그 단추만 browser_page_act 로 한 번 누르고 browser_page_read 로 새 창을 읽어 그 안의 file 이 붙은 요소의 ref 로 다시 부른다. 제출이나 게시 단추를 주거나 누르지 않는다. 그래도 넣지 못하면 browser_handoff 로 화면을 넘겨 사용자가 직접 올리게 한다",
   "upload.not_sent.message":
     "파일을 브라우저로 보내지 못해 화면에서 아무것도 하지 않았다. 올렸다고 말하지 않는다.",
   "upload.not_sent.next":

@@ -261,6 +261,8 @@ test(
       "/many": `<label>사진들 <input type="file" accept="image/*" multiple onchange="show(this)"></label>${SHOW}`,
       "/button": `<button type="button" onclick="pick.click()">사진 추가</button><input id="pick" type="file" accept="image/*" style="display:none" onchange="show(this)"><button type="button">아무 일 없음</button>${SHOW}`,
       "/made": `<button type="button" onclick="const input = document.createElement('input'); input.type = 'file'; input.onchange = () => show(input); input.click()">파일 선택</button>${SHOW}`,
+      "/popup": `<button type="button" onclick="open('/picker', 'picker', 'width=400,height=300')">파일첨부</button>${SHOW}`,
+      "/picker": `<label>새 창의 첨부 <input type="file" onchange="show(this)"></label>${SHOW}`,
       "/label": `<label for="hidden">이력서 올리기</label><input id="hidden" type="file" hidden onchange="show(this)"><label for="name">이름</label><input id="name">${SHOW}`,
     });
     const shown = async (expected: string) => {
@@ -345,6 +347,21 @@ test(
       const result = await upload("아무 일 없음", [JPG]);
       assert.equal(result.refused, "no_chooser");
     });
+
+    await t.test(
+      "작은 새 창에 파일 칸을 띄우는 사이트는 단추를 눌러 연 뒤 그 안의 칸에 넣는다",
+      async () => {
+        const { tabId } = await open("/popup");
+        assert.equal((await upload("파일첨부", [PDF])).refused, "no_chooser");
+        const pressed = await act("파일첨부", { action: "click" });
+        assert.ok(pressed.ok, JSON.stringify(pressed));
+        assert.equal((await upload("새 창의 첨부", [PDF])).stopped, undefined);
+        await shown("받음 연습 문서.pdf=가나다");
+        const picker = await read();
+        assert.notEqual(picker.tabId, tabId);
+        await browser.close(picker.tabId);
+      },
+    );
 
     await t.test(
       "그냥 누르기로 고르기 창을 열어도 화면이 멈추지 않는다",
