@@ -282,7 +282,13 @@ test("버전 충돌 뒤 새로 읽은 글과 초안을 비교하고 새 버전�
   const draft = `${ORIGINAL}\n내가 더한 줄`;
   await editor.fill(draft);
   const save = page.getByRole("button", { name: "저장", exact: true });
-  await clickAndWaitForResponse(page, save, "PUT", /\/connection-card$/);
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === DETAIL,
+  );
+  await save.click();
+  expect((await rejected).status()).toBe(409);
   const diff = page.getByRole("region", {
     name: "지금 저장된 글과 쓰던 글의 차이",
   });
