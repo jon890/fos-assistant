@@ -48,6 +48,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -256,13 +257,30 @@ class BrowserServiceScreensTest {
             Acted acted = (Acted)done.value();
             assertThat(acted.done()).isZero();
             assertThat(acted.steps()).as("누르기를 시작했다").hasSize(1);
-            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?", 7L, "A"));
+            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?", 7L, "A", "https://screen.example/form"));
         });
 
         service.answerResult("screen.navigate", JSON.readTree("""
             {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
             done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"500,false,true", "500,true,false", "501,false,false", "498,,true", "499,,false", "500,,false", "501,,false"})
+    @DisplayName("글이 잘린 창에는 번호를 주지 않고, 잘렸는지 알리지 않는 앞 이미지에서는 상한을 채운 글을 잘린 것으로 본다")
+    void dropsNumberOfTruncatedDialog(int length, Boolean truncated, boolean numbered) {
+        String cut = truncated == null ? "" : ",\"truncated\":" + truncated;
+        service.answerResult("screen.navigate", JSON.readTree("""
+            {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":{"id":7,"tabId":"A","kind":"confirm","message":"%s"%s}}"""
+            .formatted("가".repeat(length), cut)));
+
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class, done -> {
+            PageDialog open = ((BrowserScreenLink.Navigated)done.value()).dialogs().open();
+            assertThat(open.number()).isEqualTo(numbered ? 7L : null);
+            assertThat(open.message()).hasSize(Math.min(length, 500));
+        });
     }
 
 
@@ -337,6 +355,23 @@ class BrowserServiceScreensTest {
         assertThat(service.bodies()).extracting(body -> body.path("closeAlerts").asBoolean(false)).containsExactly(false, true, true, false, true);
         assertThat(service.bodies().get(3).has("excludedTabIds")).isFalse();
         assertThat(service.bodies().get(4).path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+    }
+
+
+    @Test
+    @DisplayName("주소로 가기의 응답에서 이번에 연 문서가 띄운 창인지 읽고, 그 칸이 없으면 아니라고 본다")
+    void readsWhetherOpenedDocumentShowedDialog() {
+        for (boolean arrived : List.of(true, false)) {
+            var result = JSON.createObjectNode().put("tabId", "A").put("beforeUrl", "about:blank").put("arrivedUrl", "https://screen.example/");
+            var dialog = result.putObject("dialog").put("kind", "confirm").put("message", "저장할까요?").put("id", 7).put("tabId", "A").put("truncated", false);
+            if (arrived) {
+                dialog.put("arrived", true);
+            }
+            service.answerResult("screen.navigate", result);
+
+            assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Navigated)done.value()).dialogs().open().arrived()).isEqualTo(arrived));
+        }
     }
 
 
