@@ -180,6 +180,7 @@ const TOOL_DENIAL_LABELS: Record<ToolDenialReason, string> = {
   RISK_NOT_OPEN: "돈이 나가는 도구라 비서가 바로 쓸 수 없어요",
   ATTENDED_ONLY: "사람이 연 대화에서만 쓸 수 있는 도구예요",
   ARGS_TOO_LARGE: "도구에 넘긴 내용이 너무 길어요",
+  FORMULA_REFUSED: "표에 넣을 값에 수식이 있어 막았어요",
   READ_ONLY_RUN: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
 };
 

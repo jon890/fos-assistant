@@ -188,6 +188,7 @@ class McpFileSpacePutToolTest {
         JsonNode output = json.readTree(text(result));
         assertThat(output.path("saved").asBoolean()).isTrue();
         assertThat(output.path("already").asBoolean()).isFalse();
+        assertThat(output.path("link").asString()).as("찾지 않고 바로 보내거나 읽을 수 있다").matches("/files\\?item=\\d+");
         assertThat(output.path("title").asString()).isEqualTo("11월 가계부");
         List<ArtifactVaultItem> kept = vault.list(dad.id());
         assertThat(kept).extracting(ArtifactVaultItem::path).contains("reports/가계부.xlsx");

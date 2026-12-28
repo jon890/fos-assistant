@@ -11,18 +11,17 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
-import com.bifos.assistant.connector.filesend.application.dto.FileSendTicket;
-import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
+import com.bifos.assistant.connector.filesend.application.dto.FileSendKey;
+import com.bifos.assistant.connector.filesend.application.dto.FileSent;
+import com.bifos.assistant.connector.filesend.application.support.FileSendOnce;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
-import com.bifos.assistant.shared.contract.connectors.FileSendPreviewView;
-import com.bifos.assistant.shared.contract.connectors.FileSendResultView;
 import com.bifos.assistant.shared.contract.connectors.FileSendTargetView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +31,8 @@ import org.springframework.stereotype.Service;
 /**
  * 「내 파일」 의 파일 하나를 사용자가 연결한 계정 자신에게 보낸다(docs/features/browser/browser-files/design.md 의 "본인에게 보내기").
  *
- * <p>받는 사람과 내용은 요청으로 받지 않는다. 보낼 때마다 확인 창의 표가 있어야 하고 표는 한 번만 쓴다. 파일 이름과 주소는 로그에 남기지 않는다.
+ * <p>받는 사람과 내용은 요청으로 받지 않는다. 단추({@code FileSendController})와 비서의 도구({@code FileSelfSends})가 함께 쓰고, 같은 보내기를 되풀이하면
+ * 한 번만 보낸다. 파일 이름과 주소는 로그에 남기지 않는다.
  */
 @Slf4j
 @Service
@@ -45,17 +45,39 @@ public class FileSends {
     private final ConnectorCallLimiter limiter;
     private final ArtifactVaultService vault;
     private final ArtifactVaultFinder finder;
-    private final FileSendTickets tickets;
+    private final FileSendOnce once;
     private final ApplicationEventPublisher events;
 
 
     /** 파일을 본인에게 보낼 수 있는 사용자의 연결이다. 대화를 열 때마다 불리므로 보관한 카탈로그를 읽고, 읽지 못하면 단추를 주지 않는다. */
     public List<FileSendTargetView> targets(long userId) {
+        return targets(userId, this::declared);
+    }
+
+
+    /** {@link #targets} 와 같지만 카탈로그를 읽지 못하면 예외를 던진다. 비서가 연결이 없다고 잘못 말하지 않게 한다. */
+    public List<FileSendTargetView> knownTargets(long userId) {
+        return targets(userId, catalog::manifests);
+    }
+
+
+    /**
+     * 요청자의 파일 하나를 연결한 계정에서 방금 읽은 주소로 한 번 보낸다.
+     *
+     * @param attempt 되풀이한 요청을 가리는 값. 값과 연결, 파일이 같으면 보내지 않고 앞선 결과를 준다
+     * @throws ApiException 보내지 않은 것이 분명하다. 같은 값으로 다시 부르면 보낸다
+     */
+    public FileSent send(long userId, String connectorId, long fileId, String attempt) {
+        return once.send(new FileSendKey(userId, attempt, connectorId, fileId), () -> sendNow(userId, connectorId, fileId));
+    }
+
+
+    private List<FileSendTargetView> targets(long userId, Supplier<List<ConnectorManifest>> manifestsRead) {
         List<ConnectorConnection> ready = connections.findByUserIdAndStatus(userId, ConnectionStatus.READY);
         if (ready.isEmpty()) {
             return List.of();
         }
-        Map<String, ConnectorManifest> sending = declared().stream().filter(manifest -> manifest.fileSend() != null)
+        Map<String, ConnectorManifest> sending = manifestsRead.get().stream().filter(manifest -> manifest.fileSend() != null)
             .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (first, ignored) -> first));
         return ready.stream().map(ConnectorConnection::connectorId).filter(sending::containsKey).map(sending::get)
             .map(manifest -> new FileSendTargetView(manifest.id(), manifest.fileSend().label(), manifest.fileSend().maxBytes()))
@@ -63,40 +85,33 @@ public class FileSends {
     }
 
 
-    /** 확인 창에 보일 것과 보내기 표 하나를 만든다. 아직 보내지 않는다. */
-    public FileSendPreviewView preview(long userId, String connectorId, long fileId) {
+    private FileSent sendNow(long userId, String connectorId, long fileId) {
         ArtifactVaultContent file = file(userId, fileId);
         ConnectorConnection connection = connection(userId, connectorId);
         ConnectorManifest manifest = manifest(connectorId);
         requireSize(manifest, file);
-        String address = limiter.call(userId, () -> verifier.ownAddress(connection, manifest));
-        UUID ticket = tickets.issue(userId, connection.id(), connectorId, fileId, address);
-        return new FileSendPreviewView(ticket, address, file.name(), (long)file.body().length);
+        return limiter.call(userId, () -> {
+            String address = verifier.ownAddress(connection, manifest);
+            boolean confirmed = delivered(connection, manifest, address, file);
+            if (confirmed) {
+                used(connection);
+            }
+            return new FileSent(confirmed, false, address, file.name());
+        });
     }
 
 
-    /** 확인한 파일을 한 번 보낸다. 표를 먼저 없애므로 실패해도 같은 표로 다시 보내지 못한다. */
-    public FileSendResultView send(long userId, UUID ticketId) {
-        FileSendTicket ticket = tickets.redeem(userId, ticketId).orElseThrow(FileSends::expired);
-        ArtifactVaultContent file = file(userId, ticket.fileId());
-        ConnectorConnection connection = connection(userId, ticket.connectorId());
-        ConnectorManifest manifest = manifest(ticket.connectorId());
-        requireSize(manifest, file);
-        if (connection.id() != ticket.connectionId()) {
-            throw expired();
+    /** 보낸 것을 확인했는가. 보내기를 시작한 뒤의 알 수 없는 실패는 거절이 아니라 보냈는지 모르는 것이다. */
+    private boolean delivered(ConnectorConnection connection, ConnectorManifest manifest, String address, ArtifactVaultContent file) {
+        try {
+            verifier.sendFile(connection, manifest, address, file.name(), file.contentType(), file.body());
+            return true;
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.warn("파일을 보냈는지 확인하지 못했다 connectionId={} reason={}", connection.id(), ex.getClass().getSimpleName());
+            return false;
         }
-        return limiter.call(userId, () -> {
-            if (!ticket.address().equals(verifier.ownAddress(connection, manifest))) {
-                throw expired();
-            }
-            try {
-                verifier.sendFile(connection, manifest, ticket.address(), file.name(), file.contentType(), file.body());
-            } catch (ConnectorExecutionUnknown ex) {
-                return new FileSendResultView(false, ticket.address());
-            }
-            used(connection);
-            return new FileSendResultView(true, ticket.address());
-        });
     }
 
 
@@ -148,10 +163,5 @@ public class FileSends {
 
     private static ApiException notFound() {
         return new ApiException(ErrorCode.CONNECTOR_NOT_FOUND, "no such connector");
-    }
-
-
-    private static ApiException expired() {
-        return new ApiException(ErrorCode.FILE_SEND_EXPIRED, "the confirmation has expired");
     }
 }

@@ -12,7 +12,7 @@ class WithheldToolContentTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
         "browser_page_read", "browser_page_open", "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect",
-        "browser_turn_wait", "browser_login_needed", "browser_simple_auth_request", "browser_file_save",
+        "browser_turn_wait", "browser_login_needed", "browser_simple_auth_request", "browser_file_save", "browser_file_upload",
         "browser_tabs", "browser_tab_open", "browser_tab_close"})
     @DisplayName("브라우저 도구는 지금 이름과 지난 기록에만 남은 옛 이름 모두 내용과 오류 글을 가린다")
     void withholdsEveryBrowserTool(String name) {
@@ -39,5 +39,14 @@ class WithheldToolContentTest {
         assertThat(WithheldToolContent.withholdsErrorText(name)).isTrue();
         assertThat(ToolDetailRedactor.redactFailedArguments("{\"cards\":[{\"title\":\"합성제안제목\"}]}", name)).doesNotContain("합성제안제목");
         assertThat(WithheldToolContent.remembers("my_task_suggestion_check")).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"file_space_send", "mcp__fos_assistant__file_space_send"})
+    @DisplayName("내 파일을 메일로 보내는 도구는 파일 이름과 주소가 실린 내용과 오류 글을 가린다")
+    void withholdsFileSend(String name) {
+        assertThat(WithheldToolContent.remembers(name)).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText(name)).isTrue();
     }
 }

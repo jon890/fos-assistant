@@ -2,11 +2,12 @@ package com.bifos.assistant.browser.domain;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * 브라우저가 받은 파일을 넘겨받는 동작이다. 응답을 확인할 수 없으면 파일이 없는 것과 구분해 예외를 던진다. 이 동작이 없는 브라우저면 {@link Unsupported} 다.
+ * 브라우저가 받은 파일을 넘겨받고, 사이트에 올릴 파일의 사본을 브라우저로 보내는 동작이다. 응답을 확인할 수 없으면 파일이 없는 것과 구분해 예외를 던진다. 이 동작이 없는 브라우저면 {@link Unsupported} 다.
  *
- * <p>모든 동작은 {@link Target#conversationId} 의 대화가 받은 파일만 다룬다. 대화 번호가 없으면 예외를 던진다.
+ * <p>모든 동작은 {@link Target#conversationId} 의 대화가 받았거나 올릴 파일만 다룬다. 대화 번호가 없으면 예외를 던진다.
  */
 public interface BrowserFileLink {
 
@@ -38,6 +39,10 @@ public interface BrowserFileLink {
     Reply<Void> remove(Target target, ReceivedFile file);
 
 
+    /** 올릴 파일의 사본을 보낸다. 그 대화의 조작이 {@link UploadFile#id} 로 가리켜 화면의 파일 칸에 넣는다. 사본은 브라우저 쪽이 지운다. */
+    Reply<Void> put(Target target, UploadFile file);
+
+
     /**
      * @param file 다 받은 파일. 없으면 빈 값
      * @param downloading 아직 받는 중인 파일이 있는가
@@ -63,6 +68,26 @@ public interface BrowserFileLink {
         @Override
         public String toString() {
             return "ReceivedFile[size=" + size + "]";
+        }
+    }
+
+    /**
+     * 사이트에 올릴 파일 하나다. 이름과 내용은 로그에 남기지 않는다.
+     *
+     * @param id 브라우저 쪽 사본의 번호. 부를 때마다 새로 정한다
+     * @param name 사이트가 받을 파일 이름
+     * @param type 사이트가 받을 형식. 파일 칸의 {@code accept} 도 이 값으로 본다
+     */
+    record UploadFile(String id, String name, String type, byte[] body) {
+
+        public static UploadFile of(String name, String type, byte[] body) {
+            return new UploadFile(UUID.randomUUID().toString().replace("-", ""), name, type, body);
+        }
+
+
+        @Override
+        public String toString() {
+            return "UploadFile[size=" + body.length + "]";
         }
     }
 }

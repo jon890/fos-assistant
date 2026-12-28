@@ -209,6 +209,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
+  INSTRUCTION_CONFIRM_REQUIRED:
+    "안전을 지키는 문장이 바뀌거나 빠져 저장하지 않았어요. 이 화면에서는 아직 확인할 수 없으니 그 문장을 되돌린 뒤 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
   SHARED_INSTRUCTION_UNKNOWN:
     "없는 공통 지침 절이에요. 목록에서 다시 골라 주세요.",

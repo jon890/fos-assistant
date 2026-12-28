@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.tool.delegate.application.support;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtask;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
@@ -22,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -33,19 +37,11 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class WorkStates {
-    /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
-    private static final String RETRY_NEXT = "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
-        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다";
-    /** 앞에 {@link WorkResultSource#STOPPED_NOTE} 가 없는 자리에 준다. */
-    static final String FAILED_NEXT = WorkResultSource.NOT_DONE_NOTE + RETRY_NEXT;
-    static final String RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
-        + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
+    /** 실패한 맡김의 다음 방법에서 {@code no-retry} 자리에 넣는 문장이다. 결과를 모르는 결제가 섞여 있어 코드가 갖는다. */
+    private static final String NO_RETRY_NOTE = "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다";
     /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
     private static final Duration ATTACH_POLL = Duration.ofMillis(100);
-    private static final String NEEDS_USER_NOTE = "하위 작업이 waiting_for 에 적힌 것을 기다린다. "
-        + "무엇을 기다리고 사용자가 일 카드에서 무엇을 하면 이어지는지 알린다. 끝나면 결과가 이 대화에 따로 온다.";
     private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 지금 브라우저를 쓰는 일은 agent_status 의 browser_holder 에 있어요";
-    private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     /** 결과를 같은 질문 안에서 바로 받았을 때만 붙인다. 구매 등록은 조회와 주문서 준비로 맡긴 것도 쓰므로, 범위를 적어 맡긴 단계가 없을 때만 이어서 맡긴다. */
     private static final String BUY_IN_THIS_QUESTION = " 사용자가 이미 사 달라고 했고 이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어 구매로 맡긴다. "
@@ -53,15 +49,6 @@ public class WorkStates {
     /** 구매 범위를 적어 맡겼지만 등록하지 못한 일이다. 비서가 살 수 있는 것처럼 답하지 않게 한다. */
     private static final String PURCHASE_MISSING_NOTE = "구매를 등록하지 못해 이 일은 부탁한 구매 권한 없이 만들어졌다. 한 질문에서는 구매를 한 번만 등록한다. "
         + "사용자가 사 달라고 했으면 이 일로는 비서가 결제하지 못한다고 알리고 구매를 다시 부탁해 달라고 한다. 이번 질문에서 다시 맡기지 않는다.";
-    private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
-    /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
-    static final String ASKED_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기. (3) 답을 받으면 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
-    /** 질문한 줄이 로그인 같은 사람 손도 함께 기다릴 때의 안내다. 답만 해서는 이어 가지 않는다. */
-    private static final String ASKED_AND_WAITING_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. "
-        + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마치기. (3) 둘을 모두 마쳐야 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
-    /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. %s "
-        + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     private static final String TIMED_OUT_NOTE = "카드의 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
         + "이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
     /** 카드의 기한이 지났고 결제했는지도 모르는 줄의 안내다. 새로 부탁하면 두 번 결제할 수 있어 {@link #TIMED_OUT_NOTE} 대신 준다. */
@@ -71,13 +58,36 @@ public class WorkStates {
     /** 결제를 할 일로 내려 멈춘 줄의 안내다. 남은 카드나 질문을 마쳐도 저절로 이어 가지 않는다. */
     private static final String DEFERRED_PAYMENT_NOTE = "맡긴 일이 멈췄다. %s 결제됐다거나 안 됐다고 말하지 않는다. 사용자의 다음 행동: 할 일에서 \"지금 하기\" 를 누르면 이어 간다. "
         + "waiting_for 나 questions 가 있으면 일 카드에서 그것부터 마친 뒤 누른다. 이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다.";
-    /** 상태 조회에서 로그인이나 승인처럼 사람 손을 기다리는 줄의 안내다. */
-    private static final String PERSON_NOTE = "사용자의 다음 행동: 일 카드에서 waiting_for 에 적힌 것을 마치면 이어 간다. 이 일을 답할 때는 무엇을 기다리는지와 이 다음 행동을 함께 적는다.";
 
     private final WorkViews views;
     private final SubtaskWaits waits;
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
+    private final InstructionSets instructions;
+
+
+    /** 못 한 일의 답에 넣을 셋을 앞에 붙인 실패한 맡김의 다음 방법이다. 앞에 {@link WorkResultSource#stoppedNote} 가 없는 자리에 준다. */
+    static String failedNextNote(InstructionSet set) {
+        return WorkResultSource.notDoneNote(set) + " " + retryNextNote(set);
+    }
+
+
+    /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
+    private static String retryNextNote(InstructionSet set) {
+        return set.part(InstructionCatalog.DELEGATE_RESULT, "failed", Map.of("no-retry", NO_RETRY_NOTE));
+    }
+
+
+    /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
+    static String askedNextNote(InstructionSet set) {
+        return set.part(InstructionCatalog.DELEGATE_RESULT, "asked-next");
+    }
+
+
+    /** 아직 돌고 있는 맡김의 안내다. */
+    static String runningNote(InstructionSet set) {
+        return set.part(InstructionCatalog.DELEGATE_RESULT, "running");
+    }
 
 
     /** 질문의 상태마다 결과 글 대신 보이는 글이다. */
@@ -91,16 +101,17 @@ public class WorkStates {
 
 
     public List<WorkSubtask> subtasks(List<WorkLine> lines) {
-        return lines.stream().map(this::subtask).toList();
+        InstructionSet set = instructions.current();
+        return lines.stream().map(line -> subtask(set, line)).toList();
     }
 
 
-    private WorkSubtask subtask(WorkLine line) {
+    private WorkSubtask subtask(InstructionSet set, WorkLine line) {
         var waiting = line.status() == SubtaskStatus.PAUSED ? waits.of(line.subtaskId(), clock.instant()) : null;
         boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return WorkSubtask.builder().subtaskId(line.subtaskId()).name(line.name()).agentCode(line.agentCode())
-            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(nextOf(line, waiting, timedOut))
+            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(nextOf(set, line, waiting, timedOut))
             .after(line.after().isEmpty() ? null : line.after()).error(failed ? line.result() : null).output(failed ? null : line.result())
             .ask(line.asking() == null ? null : askLabel(AskState.OPEN)).questions(line.asking())
             .waitingFor(timedOut ? null : waitingFor(List.of(line)).orElse(null)).build();
@@ -108,7 +119,7 @@ public class WorkStates {
 
 
     /** 멈춘 까닭과 사용자의 다음 행동이다. 사용자가 할 것이 없는 줄이면 null 이다. */
-    private String nextOf(WorkLine line, @Nullable SubtaskWaitState waiting, boolean timedOut) {
+    private String nextOf(InstructionSet set, WorkLine line, @Nullable SubtaskWaitState waiting, boolean timedOut) {
         Optional<String> deferred = waiting == null ? Optional.empty() : views.paymentDeferred(line.subtaskId());
         if (deferred.isPresent()) {
             return DEFERRED_PAYMENT_NOTE.formatted(deferred.get());
@@ -117,16 +128,16 @@ public class WorkStates {
             return views.unknownPayment(line.subtaskId()).map(TIMED_OUT_UNKNOWN_PAYMENT_NOTE::formatted).orElse(TIMED_OUT_NOTE);
         }
         if (line.asking() != null) {
-            return askedNext(List.of(line));
+            return askedNext(set, List.of(line));
         }
-        return waiting != null && waiting.human() ? PERSON_NOTE : null;
+        return waiting != null && waiting.human() ? set.part(InstructionCatalog.DELEGATE_RESULT, "person") : null;
     }
 
 
     /** 질문한 줄의 다음 행동이다. 그 줄이 로그인이나 승인도 함께 기다리면 둘 다 마쳐야 한다고 알린다. */
-    private String askedNext(List<WorkLine> lines) {
+    private String askedNext(InstructionSet set, List<WorkLine> lines) {
         boolean waiting = lines.stream().filter(line -> line.asking() != null).anyMatch(line -> !waits.waitingOn(line.subtaskId()).isEmpty());
-        return waiting ? ASKED_AND_WAITING_NEXT : ASKED_NEXT;
+        return waiting ? set.part(InstructionCatalog.DELEGATE_RESULT, "asked-and-waiting-next") : askedNextNote(set);
     }
 
 
@@ -187,31 +198,34 @@ public class WorkStates {
             return Optional.empty();
         }
         boolean succeeded = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
+        InstructionSet set = instructions.current();
         if (waited.ended()) {
             String notPressed = WorkResultSource.notPressedNote(lines.stream().anyMatch(WorkLine::purchase));
             List<WorkLine> failed = lines.stream().filter(line -> line.status() == SubtaskStatus.FAILED).toList();
             if (!failed.isEmpty()) {
-                return Optional.of(waited.delivered() ? failedNext(failed, notPressed) : LATER_NOTE);
+                return Optional.of(waited.delivered() ? failedNext(set, failed, notPressed) : set.part(InstructionCatalog.DELEGATE_RESULT, "later"));
             }
             if (!succeeded) {
-                return Optional.of(NO_RESULT_NOTE);
+                return Optional.of(set.part(InstructionCatalog.DELEGATE_RESULT, "no-result"));
             }
             // 담당이 보고 없이 글로만 멈추면 끝남으로 온다
-            return Optional.of(waited.delivered() ? (WorkResultSource.STOPPED_NOTE + notPressed).strip() : LATER_NOTE);
+            return Optional.of(waited.delivered() ? (WorkResultSource.stoppedNote(set) + " " + notPressed).strip()
+                : set.part(InstructionCatalog.DELEGATE_RESULT, "later"));
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
-            return Optional.of(ASKED_NOTE.formatted(askedNext(lines)));
+            return Optional.of(set.part(InstructionCatalog.DELEGATE_RESULT, "asked", Map.of("next", askedNext(set, lines))));
         }
-        return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : RUNNING_NOTE);
+        return Optional.of(waited.needsPerson() ? set.part(InstructionCatalog.DELEGATE_RESULT, "needs-user") : runningNote(set));
     }
 
 
     /** 사용자가 결제를 닫은 구매에는 다시 맡기라는 안내를 주지 않는다. 구매 단추 앞에서 멈춘 까닭으로도 다시 맡기지 않게 먼저 알린다. */
-    private static String failedNext(List<WorkLine> failed, String notPressed) {
+    private static String failedNext(InstructionSet set, List<WorkLine> failed, String notPressed) {
         if (failed.stream().allMatch(WorkLine::paymentClosed)) {
             return CLOSED_PAYMENT_NEXT;
         }
-        String next = WorkResultSource.STOPPED_NOTE + notPressed + "그 밖에는 " + RETRY_NEXT;
+        String next = set.part(InstructionCatalog.DELEGATE_RESULT, "failed-after-stopped",
+            Map.of("stopped", WorkResultSource.stoppedNote(set), "purchase", notPressed, "next", retryNextNote(set)));
         if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
             next = WorkResultSource.BLOCKED_PURCHASE.strip() + BUY_IN_THIS_QUESTION + " 다른 까닭으로 실패했으면 " + next;
         }

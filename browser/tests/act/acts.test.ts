@@ -897,6 +897,8 @@ function fakeWindows(
   };
   const page = {
     url: () => URL_NOW,
+    on: () => {},
+    off: () => {},
     locator: () => ({
       click: async () => {
         calls.push("click");

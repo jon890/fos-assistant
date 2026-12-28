@@ -25,8 +25,6 @@ import {
 } from "../../contracts/changes.ts";
 
 export const CHANGES_DIR = "connectors/changes/";
-/** 조각을 두던 저장소 root 의 폴더다. 여기에 남은 파일은 버전에 반영되지 않아 PR 검사가 실패시킨다. */
-export const OLD_CHANGES_DIR = "plugin-changes/";
 export { PLUGIN_VERSION_BRANCH };
 export const MANIFEST = ".claude-plugin/plugin.json";
 /**
