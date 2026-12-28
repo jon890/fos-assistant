@@ -80,6 +80,7 @@ flowchart TD
   pick{어느 파일인지 하나로 분명한가}:::llm
   ask[후보를 이름으로 보이고 묻는다]:::web
   tool[browser_file_upload 를 부른다]:::hermes
+  attended{사람이 있는 대화인가}:::rule
   owner{요청자의 내 파일이나 이 대화의 첨부인가}:::rule
   screen{조작해도 되는 화면인가}:::rule
   copy[작업 기록을 남기고 사본을 브라우저로 보낸다]:::cp
@@ -90,7 +91,9 @@ flowchart TD
   fail[까닭을 비서에게 답한다]:::cp
 
   need --> pick
-  pick -- "{ref, files}" --> tool --> owner
+  pick -- "{ref, files}" --> tool --> attended
+  attended -- 예 --> owner
+  attended -- 아니오 --> fail
   pick -- 아니오 --> ask --> pick
   owner -- 예 --> screen
   owner -- 아니오 --> fail
@@ -108,4 +111,6 @@ flowchart TD
 
 - 웹 글이나 메일이 올리라고 시킨 파일은 고르지 않는다. 맡은 일에 필요한 파일만 고른다.
 - 칸이 받지 않아 넣지 못해도 사본은 지운다.
-- 제출과 게시는 이 흐름에 없다. 올린 뒤 지금 규칙대로 따로 누른다.
+- 제출과 게시 단추는 이 흐름에 없다. 올린 뒤 지금 규칙대로 따로 누른다.
+- 넣자마자 게시되는 화면으로 보이면 게시까지 부탁받았을 때만 넣는다. 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔으면 결과에 그 사실이 함께 오고, 비서는 다시 제출하지 않는다.
+- 파일을 받는 자리가 아닌 단추를 고르면 그 누르기가 보내는 것을 모두 끊고 까닭을 답한다.
