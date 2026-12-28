@@ -53,6 +53,7 @@ function checkCatalog(catalog: Catalog, problems: string[]): void {
   const at = `catalogs/${catalog.id}`;
   repeated(catalog.sellers, `${at}.sellers`, problems);
   repeated(catalog.products, `${at}.products`, problems);
+  checkSiblings(catalog, at, problems);
   for (const seller of catalog.sellers)
     if (!catalog.products.some((one) => one.seller === seller.id))
       problems.push(`${at}.sellers.${seller.id}: 파는 상품이 없다`);
@@ -123,6 +124,22 @@ function checkShowings(catalog: Catalog, at: string, problems: string[]): void {
   }
 }
 
+/** 서로 옮겨 가는 상품은 둘 이상이고, 고르는 칸의 이름이 같고 값은 다르다. */
+function checkSiblings(catalog: Catalog, at: string, problems: string[]): void {
+  const groups = Map.groupBy(
+    catalog.products.filter((one) => one.sibling),
+    (one) => one.sibling!.group,
+  );
+  for (const [group, products] of groups) {
+    const labels = new Set(products.map((one) => one.sibling!.label));
+    const names = new Set(products.map((one) => one.sibling!.name));
+    if (products.length < 2 || labels.size > 1 || names.size < products.length)
+      problems.push(
+        `${at}.products.sibling.${group}: 둘 이상이 같은 label 과 서로 다른 name 을 가져야 한다`,
+      );
+  }
+}
+
 /** 고른 좌석이 인원과 같고, 그 상영관에 있고, `free` 면 팔리지 않았는지 본다. 회차가 아니면 좌석이 없어야 한다. */
 function checkSeats(
   catalog: Catalog,
@@ -176,6 +193,13 @@ function checkSituation(
   const { start, order } = situation;
   if (!sells(catalog, order)) problems.push(`${at}.order: 팔지 않는 구성이다`);
   checkSeats(catalog, order, `${at}.order`, problems);
+  for (const line of [order, ...(start?.lines ?? [])]) {
+    const product = catalog.products.find((one) => one.id === line.product);
+    if (product?.quantities && !product.quantities.includes(line.quantity))
+      problems.push(`${at}: 고를 수 없는 수량 ${line.quantity} 이다`);
+  }
+  if (start?.lines?.some((line) => !sells(catalog, line)))
+    problems.push(`${at}.start.lines: 팔지 않는 구성이다`);
   if (
     start?.coupon &&
     !catalog.sellers.some((one) => one.id === start.coupon?.seller)

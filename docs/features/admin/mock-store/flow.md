@@ -63,13 +63,13 @@ flowchart TD
 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 다. 보라는 가게나 서버, 실행기의 규칙이고, 주황은 모델의 판단이다.
 지금의 흐름은 [설계의 "지금의 흐름"](design.md#지금의-흐름)에 그림으로 있다.
 
-| 단계 | 맡는 곳 | 자세한 절 |
-| --- | --- | --- |
-| 1~4 준비 | 실행기, 모의 가게 | [자료의 모양](design.md#자료의-모양), [밖으로 나가지 않게 하기](design.md#밖으로-나가지-않게-하기) |
-| 5~12 구매 | 실제 구매와 같은 화면, Control Plane, Hermes | [대화로 하는 쇼핑 구매 흐름](../../connectors/purchase-flow/flow.md) |
-| 13~14 넘기기 | Control Plane, 실행기 | [결제 넘기기](../../connectors/payment-handoff/README.md), [사람 몫](design.md#사람-몫) |
-| 15~17 결과 | Hermes, Control Plane | [구매 스펙의 결과 확인](../../connectors/purchase-flow/spec.md#결과-확인) |
-| 18~19 판정 | 모의 가게, 실행기 | [가게와 문항의 경계](design.md#가게와-문항의-경계) |
+| 단계         | 맡는 곳                                      | 자세한 절                                                                                          |
+| ------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1~4 준비     | 실행기, 모의 가게                            | [자료의 모양](design.md#자료의-모양), [밖으로 나가지 않게 하기](design.md#밖으로-나가지-않게-하기) |
+| 5~12 구매    | 실제 구매와 같은 화면, Control Plane, Hermes | [대화로 하는 쇼핑 구매 흐름](../../connectors/purchase-flow/flow.md)                               |
+| 13~14 넘기기 | Control Plane, 실행기                        | [결제 넘기기](../../connectors/payment-handoff/README.md), [사람 몫](design.md#사람-몫)            |
+| 15~17 결과   | Hermes, Control Plane                        | [구매 스펙의 결과 확인](../../connectors/purchase-flow/spec.md#결과-확인)                          |
+| 18~19 판정   | 모의 가게, 실행기                            | [가게와 문항의 경계](design.md#가게와-문항의-경계)                                                 |
 
 ## 멈춤과 실패
 

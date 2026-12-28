@@ -50,6 +50,16 @@ td {
 input[name="quantity"] {
   width: 80px;
 }
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 0;
+}
+[aria-current="page"],
+[aria-pressed="true"] {
+  font-weight: bold;
+}
 .primary {
   background: #234;
   color: #fff;
