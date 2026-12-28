@@ -60,6 +60,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,7 +163,6 @@ class McpTaskOverlayTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         TestPlaybookData.seed(jdbc);
         owner = users.save(AppUser.of("overlay-owner-" + UUID.randomUUID() + "@example.com", "검사사용자", 1L, UserRole.ADMIN));
         other = users.save(AppUser.of("overlay-other-" + UUID.randomUUID() + "@example.com", "다른사용자", 1L, UserRole.ADMIN));
@@ -178,24 +178,16 @@ class McpTaskOverlayTest {
 
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
-        for (Long id : List.of(owner.id(), other.id())) {
-            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", id);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", id);
-        }
         allowedPeople.delete(ownerEntry);
         allowedPeople.delete(otherEntry);
-        clear();
     }
 
 
     @Test
     @DisplayName("쓰기 도구의 스키마 파일이 알리는 overlay 한도는 저장이 보는 설정 값과 같다. 다르면 schemas/task_knowledge_write.json 을 설정에 맞춘다")
     void schemaStatesConfiguredOverlayLimits() {
-        JsonNode overlay = json.valueToTree(registry.find(McpToolName.TASK_KNOWLEDGE_WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
+        JsonNode overlay = json.valueToTree(registry.definitions().stream()
+            .filter(tool -> tool.name() == McpToolName.TASK_KNOWLEDGE_WRITE).findFirst().orElseThrow().inputSchema()).path("properties").path("overlay");
         JsonNode line = overlay.path("items").path("properties");
 
         assertThat(new TaskOverlayProperties(overlay.path("maxItems").asInt(), line.path("about").path("maxLength").asInt(), line.path("text").path("maxLength").asInt()))
@@ -340,6 +332,68 @@ class McpTaskOverlayTest {
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
         assertThat(write(next)).contains("공용 제안을 저장했다");
         assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("승인이나 카드를 마친 뒤 이어 간 실행은 앞 실행이 읽은 제안을 다시 읽지 않고 고친다. 빠지면 로그인을 마친 비서의 첫 저장이 거절된다")
+    void continuedRunKeepsReadsOfPreviousRun() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("공용 제안을 저장했다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("아래쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("사용자가 부탁한 일은 카드를 마친 뒤의 실행이 같은 질문을 이으므로 앞에서 읽은 제안을 고친다. 다른 질문의 답은 다시 읽는다")
+    void sameQuestionKeepsReadsOfPreviousRun() throws Exception {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "내역을 확인해 줘", Instant.now()));
+        ChatMessage another = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "다른 일도 해 줘", Instant.now()));
+        questions.link(run.id(), question.id());
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+        questions.link(run.id(), another.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("다른 질문").contains("검토 전 제안이 있다");
+
+        continueRun(false);
+        questions.link(run.id(), question.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("같은 질문").contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이라도 앞 실행이 읽은 뒤 제안이 바뀌었으면 다시 읽게 한다. 빠지면 그 사이 바뀐 내용이 사라진다")
+    void continuedRunRereadsChangedProposal() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+        jdbc.update("UPDATE memory SET revision = revision + 1 WHERE id = ?", open().getFirst().id());
+
+        continueRun(true);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
+        assertThat(open()).singleElement().satisfies(row -> assertThat(row.content()).contains("위쪽 메뉴"));
+    }
+
+
+    @Test
+    @DisplayName("이어 간 실행이 아닌 다음 답은 같은 session 이어도 앞 답이 읽은 것으로 고치지 못하고 다시 읽는다")
+    void ordinaryNextRunDoesNotKeepReads() throws Exception {
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).contains("검토 전 제안이 있다");
     }
 
 
@@ -619,7 +673,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         String pending = "proposal:" + open().getFirst().id() + "@r1";
         read(site(SECTION));
         assertThat(result("failed", null, pending)).contains("1개");
@@ -639,7 +693,7 @@ class McpTaskOverlayTest {
         ObjectNode proposal = proposal(SECTION, "위쪽 메뉴에서 내역을 연다.");
         trail.visitHost(run.id(), "https://www.coupang.com");
         write(proposal);
-        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
+        writer.submitFromExecution(user(other), new ProposalRequest(-1L, null, null, Set.of(), SITE, SECTION, "위쪽 메뉴에서 내역을 연다.", true, true));
         Long id = open().getFirst().id();
         read(site(SECTION));
 
@@ -923,16 +977,12 @@ class McpTaskOverlayTest {
     void readsBrowserCommon() throws Exception {
         TestPlaybookData.seedCommon(jdbc);
         Long id = jdbc.queryForObject("SELECT id FROM memory WHERE document_key = 'browser--file--main'", Long.class);
-        try {
-            assertThat(write(overlay("popups", "광고 창", "다시 보지 않기를 고른다").put("site", "browser"))).contains("overlay 를 남겼다");
-            assertThat(read(json.createObjectNode().put("site", "browser")))
-                .contains("## 먼저 화면 읽기", "\"overlays\"", "다시 보지 않기를 고른다", "file:" + id + "#all@r1");
-            trail.visitScreen(run.id(), "https://www.example.com/");
-            assertThat(write(proposal("popups", "닫기 단추가 아래에 있을 수 있다.").put("site", "browser"))).contains("공용 제안을 저장했다");
-            assertThat(read(json.createObjectNode().put("site", "browser"))).contains("\"pendings\"", "닫기 단추가 아래에");
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE id = ?", id);
-        }
+        assertThat(write(overlay("popups", "광고 창", "다시 보지 않기를 고른다").put("site", "browser"))).contains("overlay 를 남겼다");
+        assertThat(read(json.createObjectNode().put("site", "browser")))
+            .contains("## 먼저 화면 읽기", "\"overlays\"", "다시 보지 않기를 고른다", "file:" + id + "#all@r1");
+        trail.visitScreen(run.id(), "https://www.example.com/");
+        assertThat(write(proposal("popups", "닫기 단추가 아래에 있을 수 있다.").put("site", "browser"))).contains("공용 제안을 저장했다");
+        assertThat(read(json.createObjectNode().put("site", "browser"))).contains("\"pendings\"", "닫기 단추가 아래에");
     }
 
 
@@ -1049,6 +1099,18 @@ class McpTaskOverlayTest {
     private void nextRun() {
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    /** 같은 session 의 다음 실행이다. {@code linked} 면 카드를 마친 뒤 앞 실행을 이어 간 실행으로 적는다. */
+    private void continueRun(boolean linked) {
+        Long before = run.id();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = started_at WHERE id = ?", before);
+        run = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, root);
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        if (linked) {
+            questions.continueFrom(run.id(), before);
+        }
     }
 
 
@@ -1173,9 +1235,4 @@ class McpTaskOverlayTest {
         return new CurrentUser(account.id(), account.email(), account.displayName(), account.groupId(), account.role());
     }
 
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 }

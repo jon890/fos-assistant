@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class BrowserLeftTabs {
 
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserWindowLink targets;
     private final BrowserTabControl control;
 
@@ -39,11 +39,11 @@ public class BrowserLeftTabs {
     /**
      * 그 탭이 없어진 것이 확실한가. 브라우저가 {@code since} 뒤에 다시 켜졌거나 꺼졌거나, 탭 목록에 그 탭이 없으면 참이다.
      *
-     * <p>서비스 기준 주소를 모르거나 탭 목록을 읽지 못하면 판정할 수 없어 거짓이다. 잘못 이어 가도 플러그인이 같은 화면에서 다시 넘긴다(설계
+     * <p>브라우저를 부를 길이 없거나 탭 목록을 읽지 못하면 판정할 수 없어 거짓이다. 잘못 이어 가도 플러그인이 같은 화면에서 다시 넘긴다(설계
      * DECISION5).
      */
     public boolean gone(BrowserKey browserKey, String tab, Instant since) {
-        Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId());
+        Optional<UserBrowser> found = browsers.find(browserKey);
         if (found.isEmpty() || !runningSince(found.get(), since)) {
             return true;
         }
@@ -68,11 +68,11 @@ public class BrowserLeftTabs {
 
     /**
      * 그 사용자 브라우저의 탭 주소를 한 번에 읽는다. 넘기기 목록 응답이 넘기기마다 탭 목록을 다시 읽지 않게 한다(docs/features/browser/handoff-screen/
-     * design.md 의 「서버의 비서 글(3번)」 4). 브라우저가 켜져 있지 않거나, 서비스 기준 주소를 모르거나, 탭 목록을 읽지 못하면 빈 값이다.
+     * design.md 의 「서버의 비서 글(3번)」 4). 브라우저가 켜져 있지 않거나, 브라우저를 부를 길이 없거나, 탭 목록을 읽지 못하면 빈 값이다.
      */
     public Optional<LeftTabUrls> urls(BrowserKey browserKey) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId())
+            Optional<UserBrowser> found = browsers.find(browserKey)
                 .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.screenSince() != null);
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isEmpty()) {
@@ -93,11 +93,11 @@ public class BrowserLeftTabs {
      */
     public void close(BrowserKey browserKey, String tab, Instant since) {
         try {
-            Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId()).filter(browser -> runningSince(browser, since));
+            Optional<UserBrowser> found = browsers.find(browserKey).filter(browser -> runningSince(browser, since));
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
                 List<BrowserWindow> pages = targets.windows(endpoint.get());
-                if (pages.size() <= 1 || control.blocked(browserKey, new RunningBrowser(found.orElseThrow(), endpoint.get().cdp()), pages).contains(tab)) {
+                if (pages.size() <= 1 || control.blocked(browserKey, new RunningBrowser(found.orElseThrow()), pages).contains(tab)) {
                     return;
                 }
 
@@ -111,7 +111,7 @@ public class BrowserLeftTabs {
 
 
     private Optional<Target> target(UserBrowser browser) {
-        return Optional.ofNullable(browser.containerId()).flatMap(id -> runtime.cdpAddress(id).map(address -> new Target(id, address)));
+        return Optional.ofNullable(browser.browserRef()).filter(host::locate).map(Target::new);
     }
 
 

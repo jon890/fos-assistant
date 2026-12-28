@@ -61,20 +61,19 @@ class MemorySummaryRuleTest {
 
 
     @Test
-    @DisplayName("짧은 개인 사실은 요약 = 본문이고, 긴 본문과 보관, 늘 싣기, 그룹, 문서, 제안은 빈 글이다")
+    @DisplayName("짧은 개인 사실은 요약 = 본문이고, 긴 본문과 보관, 늘 싣기, 문서, 제안은 빈 글이다")
     void createdRowsFollowRule() {
         Memory shortFact = memories.create(ADMIN, MemoryScope.USER, "짧은 사실", "짧은 본문", false);
         Memory atLimit = memories.create(ADMIN, MemoryScope.USER, "상한 사실", "나".repeat(200), false);
         Memory longFact = memories.create(ADMIN, MemoryScope.USER, "긴 사실", "다".repeat(201), false);
         Memory archived = memories.create(ADMIN, MemoryScope.USER, "보관 사실", "보관 본문", "core", MemoryRetrieval.ARCHIVE);
         Memory always = memories.create(ADMIN, MemoryScope.USER, "늘 싣는 사실", "늘 본문", true);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹 사실", "그룹 본문", false);
         Memory document = memories.createDocument(ADMIN, "core", "doc-rule", "문서", "문서 본문");
         Memory proposal = memories.proposeUser(ADMIN, "제안 사실", "제안 본문", null);
 
         assertThat(reread(shortFact).summary()).isEqualTo("짧은 본문");
         assertThat(reread(atLimit).summary()).isEqualTo("나".repeat(200));
-        for (Memory other : List.of(longFact, archived, always, group, document, proposal)) {
+        for (Memory other : List.of(longFact, archived, always, document, proposal)) {
             Memory read = reread(other);
             assertThat(read.storedSummary()).as(other.title()).isNotNull();
             assertThat(read.summary()).as(other.title()).isEmpty();

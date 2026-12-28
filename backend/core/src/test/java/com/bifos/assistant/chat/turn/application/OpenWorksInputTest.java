@@ -1,11 +1,13 @@
 package com.bifos.assistant.chat.turn.application;
 
+import static com.bifos.assistant.instruction.domain.InstructionCatalog.OPEN_WORKS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
@@ -13,6 +15,8 @@ import com.bifos.assistant.chat.turn.application.port.MidTurnTestUsers;
 import com.bifos.assistant.chat.turn.application.port.OpenWorksSource;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -20,6 +24,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -28,6 +33,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 class OpenWorksInputTest {
 
     private static final CurrentUser DAD = new CurrentUser(7L, "dad@example.com", "dad", 1L, UserRole.MEMBER);
+    private static final InstructionSet SET = InstructionTestSupport.sets().current();
     private static final OpenWork SEARCH = new OpenWork("work:12", "운동화 찾기", "RUNNING",
         List.of(new OpenWork.Line("가격 비교", "RUNNING")));
 
@@ -41,7 +47,8 @@ class OpenWorksInputTest {
         MidTurnSwitch midTurn = new MidTurnSwitch(
             LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(enabled, ModelTier.INSTANT, Duration.ofSeconds(10))),
             new StaticListableBeanFactory().getBeanProvider(MidTurnTestUsers.class));
-        return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks);
+        return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks,
+            new StaticListableBeanFactory().getBeanProvider(WaitingConnectionsSource.class));
     }
 
 
@@ -51,7 +58,7 @@ class OpenWorksInputTest {
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of(SEARCH));
         when(asks.waiting(7L, 3L)).thenReturn(List.of());
 
-        String lead = input(true).prependTo("[대화방 요약]\n", DAD, 3L, new TurnIntent.Fresh(List.of(), List.of(), "질문", null, null, null));
+        String lead = input(true).prependTo("[대화방 요약]\n", DAD, 3L, new TurnIntent.Fresh(List.of(), List.of(), "질문", null, null, null), SET);
 
         assertThat(lead).startsWith("# 이 대화에서 맡긴 일").endsWith("[대화방 요약]\n");
         assertThat(lead).contains("기존 일에 구매 맡김이 없", "replaces 를 쓰지 않는다", "새 구매 계획 카드");
@@ -65,10 +72,10 @@ class OpenWorksInputTest {
     void addsUserLabelOrLeavesLeadAlone() {
         when(asks.waiting(7L, 3L)).thenReturn(List.of());
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of(SEARCH));
-        assertThat(input(true).prependTo("", DAD, 3L, null)).endsWith(MentionInputs.USER_MESSAGE_LABEL);
+        assertThat(input(true).prependTo("", DAD, 3L, null, SET)).endsWith(MentionInputs.USER_MESSAGE_LABEL);
 
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of());
-        assertThat(input(true).prependTo("앞", DAD, 3L, null)).isEqualTo("앞");
+        assertThat(input(true).prependTo("앞", DAD, 3L, null, SET)).isEqualTo("앞");
     }
 
 
@@ -79,7 +86,7 @@ class OpenWorksInputTest {
         when(asks.waiting(7L, 3L)).thenReturn(List.of(new WaitingAsk(12L, 41L, "가격 비교", "쇼핑", Instant.EPOCH, List.of(new WaitingAsk.Question("예산", "얼마까지요?", List.of())))));
         OpenWorksInput enabled = input(true);
 
-        assertThat(enabled.prependTo("", DAD, 3L, null)).contains("agent_ask_answer", "work_id 12, ask_id 41", "예산: 얼마까지요?");
+        assertThat(enabled.prependTo("", DAD, 3L, null, SET)).contains("agent_ask_answer", "work_id 12, ask_id 41", "예산: 얼마까지요?");
         assertThat(enabled.replacesWaitingAsks(DAD)).isTrue();
     }
 
@@ -87,7 +94,7 @@ class OpenWorksInputTest {
     @Test
     @DisplayName("맡긴 일 구역도 여러 질문 가운데 하나만 답한 글이면 받은 답을 바로 넘기고 나머지를 되묻지 않게 안내한다")
     void forwardsPartialAnswer() {
-        assertThat(OpenWorksInput.HEADER).contains("일부에만 답했어도", "받은 답을 바로 넘기고", "나머지를 사용자에게 되묻지 않는다");
+        assertThat(SET.part(OPEN_WORKS, "rules", Map.of("purchase", ""))).contains("일부에만 답했어도", "받은 답을 바로 넘기고", "나머지를 사용자에게 되묻지 않는다");
     }
 
 
@@ -96,10 +103,10 @@ class OpenWorksInputTest {
     void skipsWhenDisabledProactiveOrFailing() {
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of(SEARCH));
         when(asks.waiting(7L, 3L)).thenReturn(List.of());
-        assertThat(input(false).prependTo("앞", DAD, 3L, null)).isEqualTo("앞");
+        assertThat(input(false).prependTo("앞", DAD, 3L, null, SET)).isEqualTo("앞");
         assertThat(input(false).replacesWaitingAsks(DAD)).isFalse();
 
         when(source.openWorks(eq(DAD), eq(3L), any())).thenThrow(new IllegalStateException("down"));
-        assertThat(input(true).prependTo("앞", DAD, 3L, null)).isEqualTo("앞");
+        assertThat(input(true).prependTo("앞", DAD, 3L, null, SET)).isEqualTo("앞");
     }
 }

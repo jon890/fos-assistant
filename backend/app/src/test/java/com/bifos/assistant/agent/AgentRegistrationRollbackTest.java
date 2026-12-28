@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentRegistrationService;
 import com.bifos.assistant.agent.application.dto.AgentRegistration;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -22,6 +21,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +47,9 @@ class AgentRegistrationRollbackTest {
     AgentRepository agents;
 
     @Autowired
+    AppUserRepository users;
+
+    @Autowired
     HermesToolsetClient toolsets;
 
     @Autowired
@@ -57,6 +62,8 @@ class AgentRegistrationRollbackTest {
     @Test
     @DisplayName("저장 뒤 실행 공간 갱신이 거절되면 에이전트 행이 없고 기본 도구 작업이 시작하지 않는다")
     void rollsBackRegistrationWhenSandboxRewriteIsRejected() {
+        String ownerEmail = "roll-" + UUID.randomUUID() + "@example.com";
+        AppUser owner = users.save(AppUser.of(ownerEmail, "주인", 7_403L, UserRole.MEMBER));
         String code = "roll-" + UUID.randomUUID().toString().substring(0, 8);
         doNothing().when(endpointProbe).requireReachable(anyString(), anyString());
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("terminal"));
@@ -68,7 +75,7 @@ class AgentRegistrationRollbackTest {
                 .when(toolsets)
                 .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        assertThatThrownBy(() -> registration.register(registrationOf(code)))
+        assertThatThrownBy(() -> registration.register(registrationOf(code, owner.email())))
             .isInstanceOf(ApiException.class)
             .extracting(thrown -> ((ApiException)thrown).code())
             .isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
@@ -79,7 +86,7 @@ class AgentRegistrationRollbackTest {
     }
 
 
-    private static AgentRegistration registrationOf(String code) {
+    private static AgentRegistration registrationOf(String code, String ownerEmail) {
         return new AgentRegistration(
             code,
             code,
@@ -87,7 +94,6 @@ class AgentRegistrationRollbackTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null);
+            ownerEmail);
     }
 }

@@ -110,7 +110,6 @@ class McpMemorySearchToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         repository.deleteAll();
         AppUser owner = users.save(AppUser.of(
             "search-" + UUID.randomUUID() + "@example.test", "검색 검사", 10L, UserRole.ADMIN));

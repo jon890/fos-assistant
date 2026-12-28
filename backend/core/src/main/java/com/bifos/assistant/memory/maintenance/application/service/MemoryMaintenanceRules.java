@@ -1,0 +1,97 @@
+package com.bifos.assistant.memory.maintenance.application.service;
+
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
+import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
+import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
+import com.bifos.assistant.shared.util.Sha256;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 바로 보관할 문서를 고르는 규칙이다. 읽기만 하고 기억을 바꾸지 않는다. 보관은 {@link MemoryMaintenanceJob} 이 한다.
+ *
+ * <p>규칙이 본 신호 값은 보관 사건의 근거(JSON)에 남는다. 규칙을 바꾸면 {@link #RULE_VERSION} 을 올린다.
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+final class MemoryMaintenanceRules {
+
+    /**
+     * 규칙의 버전이다. 보관 사건의 근거에 남는다. 2 는 바로 보관과 쓰는 중인 개인 맥락 주제 문서만 보는 규칙이고, 3 은 이어서 할 일 습관 문서를, 4 는 예매와 딸린 기록의 묶음을
+     * 대상에서 뺀다.
+     */
+    static final int RULE_VERSION = 4;
+
+
+    /** 규칙이 고른 후보 하나다. 근거는 그때의 신호 값이다. */
+    record Proposal(Memory memory, MaintenanceAction action, MaintenanceEvidence evidence) {
+    }
+
+
+    /**
+     * {@code ARCHIVE}: 보관하지 않았고 기간 전에 만든 문서 가운데 기간 안에 실리지도 읽히지도 않았고, 「관련 없음」 이나 「틀림」 이 한 번 이상 눌린 것.
+     *
+     * @param accepted 쓰는 중인 개인 맥락 주제 문서
+     * @param loaded 기간 안에 한 번이라도 실리거나 읽힌 기억의 번호
+     * @param unwanted 부정 단추 사건의 수. 기억 번호별이다
+     */
+    static List<Proposal> archive(
+        List<Memory> accepted, Set<Long> loaded, Map<Long, Long> unwanted, int idleDays, Instant now) {
+        Instant createdBefore = now.minus(Duration.ofDays(idleDays));
+        List<Proposal> proposals = new ArrayList<>();
+        for (Memory memory : accepted) {
+            long marks = unwanted.getOrDefault(memory.id(), 0L);
+            if (memory.retrieval() == MemoryRetrieval.ARCHIVE
+                || loaded.contains(memory.id())
+                || marks < 1
+                || !memory.createdAt().isBefore(createdBefore)) {
+                continue;
+            }
+            proposals.add(new Proposal(memory, MaintenanceAction.ARCHIVE, new Idle(idleDays, marks, memory.retrieval())));
+        }
+        return proposals;
+    }
+
+
+    /**
+     * {@code DEDUP}: 같은 주인, 같은 collection 과 같은 지문(제목과 본문의 해시)을 가진 쓰는 중인 문서가 둘 이상이면 오래된 쪽을 남기고 새 쪽을 고른다.
+     * collection 이 다르면 받는 에이전트가 달라 겹친 것으로 보지 않는다. 풀지 못한 문서는 보지 않는다.
+     */
+    static List<Proposal> dedup(List<Memory> accepted) {
+        Map<String, List<Memory>> byFingerprint = new LinkedHashMap<>();
+        for (Memory memory : accepted) {
+            if (!memory.readable()) {
+                continue;
+            }
+            String fingerprint = Sha256.hex(
+                memory.scope() + "\u0000" + memory.ownerUserId() + "\u0000" + memory.collection() + "\u0000" + memory.title() + "\u0000"
+                    + memory.content());
+            byFingerprint.computeIfAbsent(fingerprint, key -> new ArrayList<>()).add(memory);
+        }
+        List<Proposal> proposals = new ArrayList<>();
+        for (List<Memory> same : byFingerprint.values()) {
+            if (same.size() < 2) {
+                continue;
+            }
+            List<Memory> ordered = same.stream()
+                .sorted(Comparator.comparing(Memory::createdAt).thenComparing(Memory::id))
+                .toList();
+            Memory keep = ordered.get(0);
+            for (Memory duplicate : ordered.subList(1, ordered.size())) {
+                proposals.add(new Proposal(duplicate, MaintenanceAction.DEDUP, new Duplicate(keep.id(), ordered.size())));
+            }
+        }
+        return proposals;
+    }
+
+}

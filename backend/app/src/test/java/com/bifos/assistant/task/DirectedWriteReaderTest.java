@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -25,7 +24,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskAgentRequests;
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -130,7 +129,7 @@ class DirectedWriteReaderTest {
         owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         String code = "directed-" + UUID.randomUUID().toString().substring(0, 8);
         agent = agents.save(Agent.of(code, "비서", code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         primaries.make(user, agent);
         ConnectorConnection connection = ConnectorConnection.pending(user.id(), "demo-mail", NOW);
         connection.ready(NOW);

@@ -17,10 +17,8 @@ AgentPurgeWriter
 AgentPurger
 AgentRegistrationService
 AgentRunner
-AgentRunningExecutionLookup
 AgentRuntimeSetting
 AgentRuntimes
-AgentSandboxRelocation
 AgentSandboxSweep
 AgentService
 AgentTokenService
@@ -87,7 +85,6 @@ BrowserHandoffCards
 BrowserHtmlRead
 BrowserHumanCharge
 BrowserHumanStops
-BrowserImageVersions
 BrowserLeftTabs
 BrowserLoginDriver
 BrowserLoginHold
@@ -170,7 +167,6 @@ CheckResultFields
 CheckResultLines
 CheckResultMessages
 CheckResultParser
-CheckRunSpots
 CheckSpotAnswerResults
 CheckoutDrafts
 CheckoutPreparationGrants
@@ -256,14 +252,6 @@ ConnectorInterruptibleWork
 ConnectorListings
 ConnectorManifests
 ConnectorNameLookup
-ConnectorOAuthAlerts
-ConnectorOAuthApps
-ConnectorOAuthConnections
-ConnectorOAuthFlows
-ConnectorOAuthPassage
-ConnectorOAuthSigner
-ConnectorOAuthSigning
-ConnectorOAuthTokens
 ConnectorPaymentContexts
 ConnectorPolicyCredentials
 ConnectorPolicyService
@@ -288,7 +276,6 @@ ContinuedRuns
 ControlPlaneApprovals
 ControlPlaneConnection
 ConversationAccess
-ConversationAgentPurge
 ConversationBrowserRefusals
 ConversationEntry
 ConversationEventHub
@@ -299,8 +286,6 @@ ConversationLinks
 ConversationMemoryRefs
 ConversationNotices
 ConversationPublicIdLookup
-ConversationPurgeWriter
-ConversationPurger
 ConversationSessions
 ConversationWriter
 CostEstimator
@@ -342,9 +327,6 @@ DeployCheckRuns
 DeployCheckService
 DeployIntake
 DeployIntakeClock
-DirectedWriteChecks
-DirectedWriteJudge
-DirectedWriteReader
 DocumentInputSection
 DraftImageCopies
 ElsewhereWaits
@@ -538,9 +520,6 @@ MemoryHeldRevisions
 MemoryItems
 MemoryJobChecks
 MemoryLinks
-MemoryMaintenanceApplier
-MemoryMaintenanceJob
-MemoryMaintenanceRules
 MemoryMaintenanceSchedule
 MemoryMerges
 MemoryOrganizeCheck
@@ -562,7 +541,6 @@ MemoryTexts
 MemoryTopicKeys
 MemoryTopicSimilarity
 MemoryUseService
-MemoryUserPurge
 MemoryVectorCache
 MentionInputs
 MentionLines
@@ -862,7 +840,6 @@ UserBrowserRevival
 UserBrowserService
 UserBrowserSweeper
 UserConversationActivity
-UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
@@ -941,6 +918,5 @@ RelayToolRecorder
 RestoredTargets
 RunWrites
 SharedQuotaGate
-TaskRunWrites
 WaitingConnections
 YieldedLoginCards

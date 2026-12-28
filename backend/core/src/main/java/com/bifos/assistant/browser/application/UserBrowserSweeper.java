@@ -5,26 +5,24 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.BrowserServiceLink;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.BrowserHost;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -58,14 +56,13 @@ public class UserBrowserSweeper {
     private final UserBrowserService service;
     private final BrowserScreens screens;
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserUsage usage;
     private final UserAccessPolicy access;
     private final BrowserWaitDemand waits;
     private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
-    private final BrowserServiceLink serviceLink;
     private final PlatformTransactionManager transactions;
     private final UserBrowserRevival revival;
 
@@ -93,31 +90,13 @@ public class UserBrowserSweeper {
      */
     void forgetLostKeys() {
         try {
-            if (serviceLink.keysPersist()) {
+            if (host.controlsEarlierBrowsers()) {
                 return;
             }
-            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearServiceContainers());
+            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearControlledRefs());
             log.info("user browser service keys forgotten count={}", cleared);
         } catch (RuntimeException ex) {
             log.warn("user browser service key reset failed error={}", name(ex));
-        }
-    }
-
-
-    /**
-     * 한 시간에 한 번 모든 브라우저의 프로필 폴더에서 보존 기간이 지난 서비스 동작 기록 파일을 지운다
-     * (docs/features/browser/browser-service/design.md 의 「동작 기록」). 꺼진 브라우저는 컨테이너가 없어 스스로 지우지 못하므로 여기서 지운다.
-     * 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 남기고 다음으로 넘어간다.
-     */
-    @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
-    public void pruneServiceLogs() {
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        for (UserBrowser browser : browsers.findAllByOrderByIdAsc()) {
-            try {
-                serviceLink.pruneLogs(browser.profileKey(), today);
-            } catch (RuntimeException ex) {
-                log.warn("user browser service log cleanup failed id={} error={}", browser.id(), name(ex));
-            }
         }
     }
 
@@ -227,7 +206,7 @@ public class UserBrowserSweeper {
 
     /** 끄다 실패해 컨테이너가 남은 {@code FAILED} 를 다시 끈다. 남은 컨테이너가 동시 수와 메모리를 쥐고 있지 않게 한다. */
     void retryFailedStops() {
-        for (UserBrowser browser : browsers.findByStatusAndContainerIdIsNotNull(UserBrowserStatus.FAILED)) {
+        for (UserBrowser browser : browsers.findByStatusAndBrowserRefIsNotNull(UserBrowserStatus.FAILED)) {
             try {
                 service.stopById(browser.id());
                 log.info("user browser leftover container stopped id={}", browser.id());
@@ -241,9 +220,9 @@ public class UserBrowserSweeper {
     /** 실제 컨테이너와 표를 견준다. 목록을 먼저 읽고 줄을 읽어, 목록 뒤에 켜진 줄을 사라진 것으로 보지 않는다. */
     void reconcile() {
         Instant listedAt = clock.instant();
-        List<RuntimeContainer> containers;
+        List<HostedBrowser> containers;
         try {
-            containers = runtime.list();
+            containers = host.list();
         } catch (RuntimeException ex) {
             log.warn("user browser reconcile skipped: cannot list containers error={}", name(ex));
             return;
@@ -255,41 +234,41 @@ public class UserBrowserSweeper {
         for (UserBrowser browser : byKey.values()) {
             reconcileRow(browser, containers, listedAt, deferred);
         }
-        for (RuntimeContainer container : containers) {
+        for (HostedBrowser container : containers) {
             if (deferred.contains(container.profileKey())) {
                 continue;
             }
             if (orphan(container, Optional.ofNullable(container.profileKey()).map(byKey::get))) {
-                removeQuietly(container.id());
+                removeQuietly(container.browser());
             }
         }
     }
 
 
-    private void reconcileRow(UserBrowser browser, List<RuntimeContainer> containers, Instant listedAt, Set<String> deferred) {
+    private void reconcileRow(UserBrowser browser, List<HostedBrowser> containers, Instant listedAt, Set<String> deferred) {
         try {
-            List<RuntimeContainer> own = containers.stream()
+            List<HostedBrowser> own = containers.stream()
                 .filter(container -> browser.profileKey().equals(container.profileKey()))
                 .toList();
             boolean changedAfterListing = !browser.updatedAt().isBefore(listedAt);
             switch (browser.status()) {
                 case RUNNING -> {
                     boolean alive = own.stream()
-                        .anyMatch(container -> container.running() && container.id().equals(browser.containerId()));
+                        .anyMatch(container -> container.running() && container.browser().equals(browser.browserRef()));
                     // 지우면 종료 코드를 다시 읽지 못한다. 서비스가 거듭 죽어 끝났는지를 지우기 전에 본다
                     if (!alive && !changedAfterListing) {
                         ServiceFailure failure = revival.serviceFailed(browser);
                         if (failure == ServiceFailure.CONFLICT) {
                             deferred.add(browser.profileKey());
                         } else if (failure == ServiceFailure.NOT_SERVICE) {
-                            own.forEach(container -> runtime.remove(container.id()));
+                            own.forEach(container -> host.discard(container.browser()));
                             reset(browser, "container gone");
                         }
                     }
                 }
                 case STARTING, STOPPING -> {
                     if (browser.updatedAt().isBefore(listedAt.minus(STUCK_AFTER))) {
-                        own.forEach(container -> runtime.remove(container.id()));
+                        own.forEach(container -> host.discard(container.browser()));
                         reset(browser, "transition stuck");
                     }
                 }
@@ -317,22 +296,22 @@ public class UserBrowserSweeper {
 
 
     /** 줄이 없거나, 멈춘 줄이거나, 켜진 줄과 실패한 줄이 가리키지 않는 컨테이너다. 전이 중인 줄의 컨테이너는 두지 않는다. */
-    private static boolean orphan(RuntimeContainer container, Optional<UserBrowser> row) {
+    private static boolean orphan(HostedBrowser container, Optional<UserBrowser> row) {
         if (row.isEmpty()) {
             return true;
         }
         UserBrowser browser = row.get();
         return switch (browser.status()) {
             case STOPPED -> true;
-            case RUNNING, FAILED -> !container.id().equals(browser.containerId());
+            case RUNNING, FAILED -> !container.browser().equals(browser.browserRef());
             case STARTING, STOPPING -> false;
         };
     }
 
 
-    private void removeQuietly(String containerId) {
+    private void removeQuietly(BrowserRef browser) {
         try {
-            runtime.remove(containerId);
+            host.discard(browser);
             log.info("orphan browser container removed");
         } catch (RuntimeException ex) {
             log.warn("orphan browser container removal failed error={}", name(ex));
@@ -341,7 +320,7 @@ public class UserBrowserSweeper {
 
 
     private static String name(RuntimeException ex) {
-        return ex.getClass().getSimpleName();
+        return FailureCause.summarize(ex);
     }
 
 

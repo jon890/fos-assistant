@@ -73,8 +73,6 @@ const MESSAGES: Record<string, string> = {
   ACCESS_REVOKED: "사용이 중지된 계정이에요. 관리자에게 문의해 주세요.",
   PERSONA_STALE:
     "그사이 다른 사용자가 이 성격을 고쳤어요. 최신 본문을 다시 불러왔어요.",
-  AGENT_TOOLS_REQUIRE_PRIVATE:
-    "그룹 공개 에이전트에는 사진, 브라우저, 지난 대화 검색 도구를 켤 수 없어요.",
   AGENT_TOOLS_NOT_APPLIED:
     "도구 설정을 적용하지 못했어요. 현재 목록을 다시 읽었어요.",
   AGENT_BUSY: "다른 설정 변경이 끝날 때까지 기다린 뒤 다시 시도해 주세요.",
@@ -121,6 +119,10 @@ const MESSAGES: Record<string, string> = {
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",
+  PAYMENT_WORK_ENDED:
+    "맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요.",
+  PAYMENT_WORK_WAITING:
+    "맡긴 일이 아직 기다리는 것이 있어요. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인해 주세요.",
   BROWSER_NOT_FOUND: "브라우저가 없어요. 화면을 다시 열어 주세요.",
   BROWSER_AGENT_CONTROL_OFF: "관리자가 에이전트의 브라우저 조작을 꺼 두었어요.",
   SAVED_LOGIN_NOT_FOUND:
@@ -197,6 +199,10 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  QUALITY_EVAL_IMPORT_CONFLICT:
+    "같은 번호로 내용이 다른 평가 결과가 이미 있어 올리지 못했어요.",
+  QUALITY_EVAL_IMPORT_TOO_LARGE:
+    "평가 결과가 너무 커서 올리지 못했어요. 문항을 나눠 다시 돌려 주세요.",
   QUALITY_STORE_UNAVAILABLE:
     "평가 기록을 두는 곳에 연결하지 못했어요. 비서는 그대로 쓸 수 있어요. 잠시 뒤 다시 열어 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:

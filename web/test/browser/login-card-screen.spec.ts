@@ -10,6 +10,7 @@ import {
 import { advanceClockUntil } from "./helpers.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
 import { enterLogin } from "./login-input.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 /** 비서가 로그인 알림에 쓴 40자 글이다. 서버가 이미 40자로 잘라 「…」 를 붙였다. */
 const GUIDE =
@@ -36,10 +37,16 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
           json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
         }),
     );
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       closes.push(route.request().postDataJSON());
       open = false;
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      await resumeByServer(
+        page,
+        conversationId,
+        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        executionId,
+      );
+      return route.fulfill({ json: { result: "RESUMED" } });
     });
     // 로그인 탭을 열 수 없는 화면이라 서버가 멈춘 탭을 돌려주고, 제출 감지가 없어 마치면 저장할 것이 없다
     await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
@@ -469,7 +476,7 @@ test("원격 화면이 열린 동안 상태를 읽지 않고 값을 받지 못�
         site: "naver.com",
       },
     ]);
-    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(closes).toEqual([{ outcome: "DONE_AUTO" }]);
   });
 });
 
@@ -566,7 +573,7 @@ test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 
       () => closes.length > 0,
       "끝난 로그인을 다시 읽어 넘기기를 닫지 않았다",
     );
-    await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
+    await expect.poll(() => closes).toEqual([{ outcome: "DONE_AUTO" }]);
     expect(dones).toBe(1);
     // 마친 카드는 대화를 이어 간다. 그 답이 끝난 뒤에 다음 조건의 대화를 만든다.
     await expect(page.getByTestId("assistant-message").last()).toContainText(

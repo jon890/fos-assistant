@@ -22,7 +22,6 @@ import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,12 +69,6 @@ class WorkLogReadsTest {
         owner = fixture.user();
         agent = fixture.agent(owner, "비서");
         room = fixture.room(owner, agent, FROM.minusSeconds(86400));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 

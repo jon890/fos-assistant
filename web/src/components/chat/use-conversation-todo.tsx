@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { joinCardLists, looseInOrder } from "@/lib/card-list";
+import { handoffLines } from "@/lib/handoff";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -17,6 +18,7 @@ import { scrollToFlowTodo, useFlowTodoSeek } from "./todo-entry-focus";
 import {
   taskActive,
   taskCardKey,
+  waitingKeys,
   taskEnded,
   type TaskCard,
 } from "@/lib/task-card";
@@ -79,7 +81,6 @@ export function useConversationTodo({
   conversationId,
   refreshKey,
   setPanelTarget,
-  submit,
   turns,
   selectedVersions,
   sending,
@@ -99,7 +100,6 @@ export function useConversationTodo({
   refreshKey: number;
   /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
-  submit: (text: string, originExecutionId?: number) => void;
   turns: Turn[];
   selectedVersions: Record<number, number>;
   sending: boolean;
@@ -293,10 +293,10 @@ export function useConversationTodo({
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey: `${refreshKey}:${changes.revision}`,
-    submit,
     attached: attachedHandoffs,
     shownAnswers,
     placesReady: !messagesLoading && tasks.answered,
+    ...handoffLines(turns),
     writable: conversation?.writable !== false,
     onReopened: tasks.reload,
   });
@@ -548,7 +548,9 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => delivery.afterMessageId ?? "").join(",")}|${deliveryRetrying}`,
+      cardsVersion: `${lists.version}|${browserCards.version}`,
+      waitingVersion: waitingKeys(tasks).join(","),
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */

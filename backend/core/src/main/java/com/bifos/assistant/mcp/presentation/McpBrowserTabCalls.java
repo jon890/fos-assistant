@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
+import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -223,10 +224,12 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
-        return withoutPurpose(caller, given).filter(args -> args.size() == 1 && REF.matcher(args.path("ref").asString("")).matches())
+        return withoutPurpose(caller, given).filter(args -> args.size() == 2 && REF.matcher(args.path("ref").asString("")).matches()
+            && args.path("purchase_button").isBoolean())
             .map(args -> response(id, isolated(caller)
                 ? synthetic.invoke(caller, List.of(PageStep.click(args.path("ref").asString())), false)
-                : tools.click(caller, args.path("ref").asString())))
+                : args.path("purchase_button").asBoolean() ? tools.purchaseClick(caller, args.path("ref").asString())
+                    : tools.click(caller, args.path("ref").asString())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 
@@ -259,7 +262,8 @@ public class McpBrowserTabCalls {
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
-        if (sheet != null && !payment) {
+        // 결제 묶음으로 넘길 것이면 넘기는 까닭을 적지 않았어도 주문 요약을 받는다. 결제 쪽 거절이 주문 요약을 더해 다시 넘기라고 안내한다
+        if (sheet != null && !payment && !MoneyPressGate.handsMoney(steps.get(), stop, press)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         if (submission != null) {

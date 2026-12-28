@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -25,7 +26,6 @@ import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -894,15 +894,12 @@ class ChatAttachmentTurnTest {
 
 
     @Test
-    @DisplayName("다른 사용자 소유 그룹 에이전트는 사진을 받지 않고 실행도 시작하지 않는다")
-    void groupAgentOwnedByAnotherUserRejectsPhotos() {
+    @DisplayName("주인이 다른 에이전트는 사진을 받지 않고 실행도 시작하지 않는다")
+    void agentOwnedByAnotherUserRejectsPhotos() {
         CurrentUser mom = member("mom@example.com");
-        Agent shared = otherAgentOf(dad, "shared");
-        shared.changeAccess(true, AgentVisibility.GROUP, dad.id());
-        agents.save(shared);
-        assertThat(shared.acceptsAttachments()).isFalse();
-        // 새 대화는 기본 비서로만 열리므로 그룹 에이전트와의 지난 대화를 바로 저장한다(스펙 assistant-hub REQ4).
-        Long conversationId = conversations.save(Conversation.startedForRoom(mom.id(), "", shared.id(), Instant.now())).id();
+        Agent others = otherAgentOf(dad, "others");
+        // 새 대화는 기본 비서로만 열리므로 남의 에이전트를 가리키는 대화를 바로 저장한다(스펙 assistant-hub REQ4).
+        Long conversationId = conversations.save(Conversation.startedForRoom(mom.id(), "", others.id(), Instant.now())).id();
         ChatAttachment photo = upload(mom, conversationId, "b.png");
 
         assertRejected(() -> chat.send(mom, conversationId, "사진 봐", null, List.of(photo.id())));
@@ -923,7 +920,7 @@ class ChatAttachmentTurnTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
         Agent changed = agents.findByCode("dad").orElseThrow();
         CurrentUser mom = member("mom@example.com");
-        changed.changeAccess(true, AgentVisibility.PRIVATE, mom.id());
+        ReflectionTestUtils.setField(changed, "ownerUserId", mom.id());
         agents.save(changed);
 
         assertRejected(() -> chat.retryQuestion(dad, conversationId, event -> {
@@ -1090,7 +1087,6 @@ class ChatAttachmentTurnTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 

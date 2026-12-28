@@ -129,6 +129,43 @@ public final class ArchitectureRules {
             .and(resideOutsideOfPackages("com.bifos.assistant.user..", "com.bifos.assistant.shared..")))
         .as("user 는 shared 밖의 기능에 의존하지 않는다");
 
+    /**
+     * 클래스 파일이 user 모듈에 있다.
+     *
+     * <p>패키지 이름이 {@code user} 가 아닌 저장 클래스도 이 모듈에 둔다. 테스트가 규칙이 그 클래스를 보는지 확인한다.
+     */
+    static final DescribedPredicate<JavaClass> IN_USER_MODULE = new DescribedPredicate<>("user 모듈에 있다") {
+        @Override
+        public boolean test(JavaClass type) {
+            return type.getSource()
+                .map(source -> source.getUri().toString().contains("/user/build/"))
+                .orElse(false);
+        }
+    };
+
+    /**
+     * user 와 shared 패키지 밖이고 클래스 파일도 user 모듈에 없다.
+     *
+     * <p>같은 모듈의 subscription 클래스는 서로 부를 수 있다. 배열은 원소 타입으로 본다. enum 의 {@code values()} 가 자기 타입의 배열을 쓰기
+     * 때문이다. JDK 와 Spring 은 assistant 패키지가 아니라 대상이 아니다.
+     */
+    static final DescribedPredicate<JavaClass> OUTSIDE_USER_MODULE_BOUNDARY = new DescribedPredicate<>("user 모듈 밖이면서 user 와 shared 패키지 밖이다") {
+        @Override
+        public boolean test(JavaClass type) {
+            JavaClass element = type.getBaseComponentType();
+            return resideInAPackage("com.bifos.assistant.(*)..").test(element)
+                && resideOutsideOfPackages("com.bifos.assistant.user..", "com.bifos.assistant.shared..").test(element)
+                && !IN_USER_MODULE.test(element);
+        }
+    };
+
+    /** rule-3: 까닭과 예외는 docs/code-rules/rule-3.md를 본다. */
+    public static final ArchRule USER_MODULE_USES_ONLY_USER_AND_SHARED = noClasses()
+        .that(IN_USER_MODULE)
+        .should()
+        .dependOnClassesThat(OUTSIDE_USER_MODULE_BOUNDARY)
+        .as("user 모듈은 user 와 shared 밖의 기능에 의존하지 않는다");
+
     /** rule-5: 까닭과 예외는 docs/code-rules/rule-5.md를 본다. */
     public static final ArchRule LAYER_DIRECTION = PackageLayoutRules.layerDirection(PackageLayoutRules.PRODUCTION_ROOT);
 
@@ -181,6 +218,26 @@ public final class ArchitectureRules {
         .dependOnClassesThat()
         .resideInAPackage("com.bifos.assistant.acp..")
         .as("acp 밖은 ACP 구현에 의존하지 않는다");
+
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
+    public static final ArchRule ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER = noClasses()
+        .that()
+        .resideOutsideOfPackage("com.bifos.assistant.browser.docker..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("com.bifos.assistant.browser.docker..")
+        .as("browser.docker 밖은 브라우저를 Docker 로 띄우는 구현에 의존하지 않는다");
+
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
+    public static final ArchRule ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES = noClasses()
+        .that()
+        .resideOutsideOfPackages("com.bifos.assistant.browser.service..", "com.bifos.assistant.browser.docker..")
+        .should()
+        .dependOnClassesThat(resideInAPackage("com.bifos.assistant.browser.service..")
+            .and(simpleName("BrowserServiceRoutes")
+                .or(simpleName("ServiceRoute"))
+                .or(simpleName("BrowserServiceClient"))))
+        .as("browser.service 와 브라우저를 띄우는 구현 밖은 브라우저 서비스의 주소와 열쇠에 의존하지 않는다");
 
     /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE = noClasses()

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.UUID;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -28,10 +29,11 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserKeys;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.docker.infra.ContainerView;
+import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -43,7 +45,6 @@ import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
-import java.net.URI;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.time.Clock;
@@ -51,7 +52,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -291,7 +291,7 @@ class UserBrowserControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
-        BrowserRuntime runtime = runtime();
+        DockerProxyBrowserRuntime runtime = runtime();
         browsers = UserBrowserServiceTestFactory.create(
             repository,
             runtime,
@@ -328,60 +328,48 @@ class UserBrowserControllerTest {
 
 
     /** 만든 컨테이너 번호만 기억하는 대역 proxy 다. 켜기와 끄기의 순서는 서비스 검사가 본다. */
-    private BrowserRuntime runtime() {
-        return new BrowserRuntime() {
+    private DockerProxyBrowserRuntime runtime() {
+        return new DockerProxyBrowserRuntime(null, null) {
             @Override
-            public String create(String profileKey) {
+            public BrowserRef create(String profileKey) {
                 containers.add("c" + containers.size());
-                return containers.get(containers.size() - 1);
+                return new BrowserRef(containers.get(containers.size() - 1));
             }
 
 
             @Override
-            public void start(String containerId) {
+            public void start(BrowserRef browser) {
                 // 대역은 켜진 것으로 본다
             }
 
 
             @Override
-            public void stop(String containerId) {
+            public void stop(BrowserRef browser) {
                 // 대역은 멈춘 것으로 본다
             }
 
 
             @Override
-            public void remove(String containerId) {
-                containers.remove(containerId);
+            public void remove(BrowserRef browser) {
+                containers.remove(browser.value());
             }
 
 
             @Override
-            public Optional<URI> cdpAddress(String containerId) {
-                return Optional.of(URI.create("http://192.0.2.10:9999"));
+            public Optional<ContainerView> look(BrowserRef browser) {
+                return Optional.of(new ContainerView(null, null, true));
             }
 
 
             @Override
-            public Optional<String> image(String containerId) {
-                return Optional.empty();
-            }
-
-
-            @Override
-            public OptionalInt exitCode(String containerId) {
-                return OptionalInt.empty();
-            }
-
-
-            @Override
-            public List<RuntimeContainer> list() {
+            public List<HostedBrowser> list() {
                 return List.of();
             }
         };
     }
 
 
-    private static BrowserProfileStore profiles() {
+    private static FileBrowserProfileStore profiles() {
         return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {

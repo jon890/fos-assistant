@@ -283,14 +283,14 @@ async function nextFireAt(page: Page, id: string): Promise<string | null> {
   return ((await fetched.json()) as { nextFireAt: string | null }).nextFireAt;
 }
 
-test("멈추기와 다시 켜기가 배지를 바꾼다", async ({ page }) => {
+test("멈추면 멈춤 배지가 생기고 다시 켜면 사라진다", async ({ page }) => {
   const id = await createTaskByApi(page, "아침 요약");
   await page.goto(`/tasks/${id}`);
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "멈추기" }).click();
   await expect(page.getByText("멈춤", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "다시 켜기" }).click();
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "멈추기" })).toBeVisible();
+  await expect(page.getByText("멈춤", { exact: true })).toHaveCount(0);
 });
 
 test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 저장을 거절하고 쓰던 글을 남긴다", async ({
@@ -379,7 +379,6 @@ test("이어서 두 번 고쳐 저장할 수 있다", async ({ page }) => {
 test("지우기를 확인하면 목록에서 사라진다", async ({ page }) => {
   const id = await createTaskByApi(page, "지울 작업");
   await page.goto(`/tasks/${id}`);
-  await expect(page.getByText("켜짐", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "지우기", exact: true }).click();
   await page
     .getByRole("alertdialog")

@@ -38,4 +38,8 @@ public interface ArtifactVaultRow {
 
     /** 들어온 길. 자동 보관과 「보관」 단추는 null 이다. */
     VaultOrigin getVaultOrigin();
+
+
+    /** 만든 에이전트의 번호. 모르면 null 이다. */
+    Long getAgentId();
 }

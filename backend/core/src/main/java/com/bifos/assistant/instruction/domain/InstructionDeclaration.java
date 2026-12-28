@@ -35,6 +35,12 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
     }
 
 
+    /** 이 지시문을 절 하나로 넣을 때의 제목 줄이다. 제목은 선언이 갖고 글에는 적지 않는다. */
+    public String heading() {
+        return "# " + title;
+    }
+
+
     /** 글이 이 선언과 어긋난 점이다. 문장과 자리, 이름만 적고 본문은 적지 않는다. 맞으면 빈 목록이다. */
     public List<String> problems(String body) {
         if (body.isBlank()) {
@@ -69,6 +75,16 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
         if (text == null) {
             throw new IllegalArgumentException(id + " 에 없는 문장이다: " + name);
         }
+        return fill(text, values);
+    }
+
+
+    /**
+     * 이 지시문의 글에서 자리를 값으로 채운 글이다. 채운 값 안의 글은 자리로 다시 읽지 않는다.
+     *
+     * @throws IllegalArgumentException 자리에 넣을 값이 없을 때. 메시지에 본문을 담지 않는다
+     */
+    public String fill(String text, Map<String, String> values) {
         return SLOT.matcher(text).replaceAll(slot -> {
             String value = values.get(slot.group(1));
             if (value == null) {

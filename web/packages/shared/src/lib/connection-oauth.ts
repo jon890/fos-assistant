@@ -1,3 +1,4 @@
+import { safeBrowserLogin } from "./connection-browser-login.ts";
 import type { components } from "../../build/contracts/control-plane.ts";
 import {
   CONNECTOR_ID_PATTERN,
@@ -52,6 +53,8 @@ export const OAUTH_REASON_PARAM = "reason";
 const PROVIDER_NAMES: Record<string, string> = {
   github: "GitHub",
   google: "Google",
+  // 드라이브와 시트가 쓰는 전용 Google 앱이다. 사용자에게는 같은 Google 이다.
+  "google-agent": "Google",
 };
 
 const PROVIDER_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
@@ -408,6 +411,7 @@ export function safeConnectionExtras(item: Record<string, unknown>) {
   return {
     auth: safeAuth(item.auth),
     oauthRevoke: safeRevoke(item.oauthRevoke),
+    browserLogin: safeBrowserLogin(item.browserLogin),
     attachment: safeAttachment(item.attachment),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
     secretCopied: item.secretCopied !== false,

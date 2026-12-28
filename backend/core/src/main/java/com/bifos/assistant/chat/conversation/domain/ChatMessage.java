@@ -22,6 +22,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+/**
+ * 대화에 남은 메시지 한 줄이다.
+ *
+ * <p>이전 버전({@link #replacesMessageId} 가 가리키는 줄)은 지우지 않는다. 화면이 넘겨 보고, 그 버전을 만든 실행이 그 줄을 가리킨다.
+ */
 @Entity
 @Table(name = "chat_message")
 @Accessors(fluent = true)
@@ -69,17 +74,17 @@ public class ChatMessage {
     @Transient
     private MessageContentOpener opener;
 
-    /** 이 메시지를 쓴 사용자다. 답 메시지는 비어 있다. */
+    /** 이 메시지를 쓴 사용자다. 답 메시지와 {@code SYSTEM} 줄은 비어 있다. */
     @Column(name = "sender_user_id")
     @Getter
     private Long senderUserId;
 
-    /** 이 메시지를 만든 실행이다. 사용자 메시지는 비어 있다. */
+    /** 이 메시지를 만든 실행이다. 사용자 메시지는 비어 있다. {@code SYSTEM} 줄은 기본 대화의 결과 메시지({@link #fromResult})만 찬다. */
     @Column(name = "execution_id")
     @Getter
     private Long executionId;
 
-    /** 이 메시지가 대신한 바로 앞 판의 메시지 번호다. */
+    /** 이 메시지가 대신한 바로 앞 버전의 메시지 번호다. 다시 받은 답과 예전에 고친 사용자 메시지에 남아 있고, 지금은 새로 채우는 곳이 없다. */
     @Column(name = "replaces_message_id")
     @Getter
     private Long replacesMessageId;
@@ -94,7 +99,10 @@ public class ChatMessage {
     @Getter
     private SteerState steerState;
 
-    /** 끼워 넣은 turn 의 루트 실행이다. {@code execution_id} 는 사용자 메시지에서 비어 있다는 규칙을 지키려고 따로 둔다. */
+    /**
+     * 끼워 넣은 turn 의 루트 실행이다. {@code execution_id} 는 사용자 메시지에서 비어 있다는 규칙을 지키려고 따로 둔다. 답을 읽는 질의가
+     * {@code execution_id} 로 답을 고른다.
+     */
     @Column(name = "steer_execution_id")
     @Getter
     private Long steerExecutionId;
@@ -105,7 +113,7 @@ public class ChatMessage {
     @Getter
     private SteerChild steerChild;
 
-    /** 사용자가 집어 답장한 메시지 줄이다(스펙 chat-reference). 답장이 아니면 null 이다. */
+    /** 사용자가 집어 답장한 메시지 줄이다(스펙 chat-reference). 답장이 아니면 null 이다. 첨부와 그림 칸의 뜻은 {@link ReplyRef} 가 갖는다. */
     @Column(name = "reply_message_id")
     private Long replyMessageId;
 
@@ -120,7 +128,7 @@ public class ChatMessage {
     @Getter
     private Long notificationId;
 
-    /** 대기 줄에서 합쳐 저장한 사용자 메시지면 글마다의 경계다(instant-bubble 설계). 다른 메시지와 읽지 못한 값은 null 이다. */
+    /** 사용자 메시지에 든 글마다의 경계다. 어느 메시지에 있고 무엇을 담는지는 {@link SentParts} 가 갖는다. 다른 메시지와 읽지 못한 값은 null 이다. */
     @Convert(converter = SentPartsConverter.class)
     @Column(name = "sent_parts", updatable = false, columnDefinition = "TEXT")
     @Getter
@@ -128,7 +136,7 @@ public class ChatMessage {
 
     /**
      * 비서 답의 로그인이나 연결을 마친 뒤 서버가 사용자 메시지 없이 이어 간 답이면 잇는 앞 답이다. 화면이 두 답을 한 답으로 이어 그린다
-     * (multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 다른 메시지는 null 이다.
+     * (multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 다른 메시지와 앞 답이 없는 답은 null 이다.
      */
     @Column(name = "continues_message_id", updatable = false)
     @Getter

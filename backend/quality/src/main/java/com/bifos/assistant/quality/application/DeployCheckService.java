@@ -7,7 +7,7 @@ import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -19,7 +19,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
@@ -37,7 +36,7 @@ public class DeployCheckService {
     private final EvaluationUserService evaluationUsers;
     private final DeployCheckRuns runs;
     private final DeployCheckRunner runner;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final ExecutionTreeService trees;
     private final ExecutionResponseTimes responseTimes;
 
@@ -55,7 +54,7 @@ public class DeployCheckService {
     private StartedDeployCheck start(CurrentUser admin, QualityRunTrigger trigger) {
         AppUser evaluation = evaluationUsers.find(admin.groupId())
             .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "prepare the evaluation user first"));
-        OpenedDeployCheck opened = runs.open(evaluation.id(), trigger, admin.id());
+        OpenedDeployCheck opened = runs.open(evaluation.id(), trigger);
         if (opened.started().created()) {
             runner.launch(opened.runId(), evaluation.id());
         }
@@ -81,10 +80,10 @@ public class DeployCheckService {
      * @param cursor 앞 쪽의 {@code nextCursor}. 처음이면 null
      */
     public DeployCheckPage list(CurrentUser admin, String cursor) {
-        PageRequest page = PageRequest.of(0, PAGE_SIZE + 1);
+        int page = PAGE_SIZE + 1;
         List<QualityRun> found = cursor == null || cursor.isBlank()
-            ? rows.findByGroupIdAndKindOrderByIdDesc(admin.groupId(), QualityRunKind.DEPLOY_CHECK, page)
-            : rows.findByGroupIdAndKindAndIdLessThanOrderByIdDesc(
+            ? rows.findRecent(admin.groupId(), QualityRunKind.DEPLOY_CHECK, page)
+            : rows.findRecentBefore(
                 admin.groupId(), QualityRunKind.DEPLOY_CHECK, require(admin, parse(cursor)).id(), page);
         boolean more = found.size() > PAGE_SIZE;
         List<QualityRun> shown = more ? found.subList(0, PAGE_SIZE) : found;

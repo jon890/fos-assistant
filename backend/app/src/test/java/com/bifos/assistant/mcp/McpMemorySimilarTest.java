@@ -22,7 +22,6 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,22 +76,11 @@ class McpMemorySimilarTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-similar-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "similar").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
         conversationId = conversations.save(Conversation.startedBy(dad.id(), "비슷한 주제 검사", agent.id(), Instant.now())).id();
         newTurn();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -268,19 +256,16 @@ class McpMemorySimilarTest {
 
 
     @Test
-    @DisplayName("사람이 시작한 실행이 replaces 로 묶음을 주면 새 문서는 만들고 묶음은 대신하지 못한 번호로 알린다")
-    void linkedRecordIsNeverReplaced() throws Exception {
+    @DisplayName("사람이 시작한 실행이 일반 문서나 기억을 만들며 replaces 로 묶음을 주면 새 글은 만들고 묶음은 대신하지 못한 번호로 알린다")
+    void linkedRecordIsNotReplacedByOtherKinds() throws Exception {
         Long linked = created(call("knowledge_write", write("linked-record-movie-1", "딸린 기록: 영화 별빛 항해 예매", "영화 별빛 항해 예매 15시")));
-        ObjectNode document = write("linked-record-movies", "딸린 기록: 영화 모음", "영화 예매 모음");
+        ObjectNode document = write("movies", "영화 모음", "영화 예매 모음 문서");
         document.putArray("replaces").add(linked);
         ObjectNode memory = remember("영화 예매 모음", "영화 예매 모음");
         memory.putArray("replaces").add(linked);
-        ObjectNode sameKey = write("linked-record-movie-1", "딸린 기록: 새 영화", "새 영화 예매");
-        sameKey.putArray("replaces").add(linked);
 
         assertThat(text(call("knowledge_write", document))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
         assertThat(text(call("memory_remember", memory))).startsWith("saved=true status=created").contains(" not_replaced=" + linked + "\n");
-        assertThat(call("knowledge_write", sameKey).path("isError").asBoolean()).as("key 도 넘겨주지 않는다").isTrue();
 
         Memory kept = memories.findById(linked).orElseThrow();
         assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
@@ -351,12 +336,5 @@ class McpMemorySimilarTest {
 
     private static String text(JsonNode result) {
         return result.path("content").get(0).path("text").asString();
-    }
-
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 }

@@ -229,6 +229,9 @@ export function ApprovalCard({
   }
 
   const blocked = approvalBlocked(action);
+  // 승인과 거절을 고를 수 있는 동안이다. 그 밖의 상태에서 "확인해 주세요" 는 아래 상태 글과 어긋난다.
+  const deciding =
+    action.status === "PENDING" && action.browserQueue?.state !== "QUEUED";
 
   return (
     <section
@@ -240,7 +243,7 @@ export function ApprovalCard({
         "flex min-w-0 flex-col gap-3",
         grouped
           ? "border-t border-border pt-3"
-          : "rounded-lg border border-border bg-card p-4 shadow-card",
+          : "flow-card rounded-lg border border-border bg-card p-4 shadow-card",
       )}
     >
       {grouped ? null : (
@@ -253,9 +256,11 @@ export function ApprovalCard({
               {action.risk ? toolRiskLabel(action.risk) : "쓰기"}
             </Badge>
           </div>
-          <p className="text-sm text-muted-foreground">
-            에이전트가 이 동작을 하려고 해요. 내용을 확인해 주세요.
-          </p>
+          {deciding ? (
+            <p className="text-sm text-muted-foreground">
+              에이전트가 이 동작을 하려고 해요. 내용을 확인해 주세요.
+            </p>
+          ) : null}
         </>
       )}
       {action.requestedBy ? (
@@ -271,8 +276,7 @@ export function ApprovalCard({
           {browserQueueText(action.browserQueue)}
         </Notice>
       ) : null}
-      {action.status === "PENDING" &&
-      action.browserQueue?.state !== "QUEUED" ? (
+      {deciding ? (
         <ApprovalButtons
           action={action}
           blocked={blocked}

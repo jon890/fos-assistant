@@ -6,7 +6,7 @@ type Use = {
   executionId: number;
   memoryId: number;
   title: string;
-  scope: "USER" | "GROUP";
+  scope: "USER";
   toolCallIds?: string[];
 };
 
@@ -173,7 +173,7 @@ function threeUses(executionId: number): Use[] {
       executionId,
       memoryId: 40,
       title: "우리 집 규칙",
-      scope: "GROUP",
+      scope: "USER",
       toolCallIds: ["call-2"],
     },
     {
@@ -233,11 +233,9 @@ test("읽은 기억은 답 아래에 따로 나열하지 않고 작업 과정의
   const first = memoryLine(page, 0).getByTestId("activity-memory-use");
   await expect(first).toHaveCount(1);
   await expect(first).toContainText("딸 이름");
-  await expect(first).not.toContainText("그룹");
   const second = memoryLine(page, 1).getByTestId("activity-memory-use");
   await expect(second).toHaveCount(2);
   await expect(second.nth(0)).toContainText("우리 집 규칙");
-  await expect(second.nth(0)).toContainText("그룹");
   await expect(second.nth(1)).toContainText("경력 요약");
   // 따로 모은 「참고한 기억」 절은 없다
   await expect(block).not.toContainText("참고한 기억");

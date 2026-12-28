@@ -2,7 +2,10 @@ package com.bifos.assistant.quality.synthetic.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.service.application.service.BrowserServiceEvaluations;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -28,10 +31,10 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.ArrayList;
@@ -52,6 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -59,7 +63,6 @@ import static org.mockito.Mockito.when;
 
 class SyntheticOrdersTest {
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
-    private static final URI ADDRESS = URI.create("http://example.invalid");
     private static final Instant END = Instant.EPOCH.plusSeconds(60);
     private static final String RETRY_HISTORY = "search product order chosen verify handed_auth expired_auth orders payments retry completed orders payments";
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -67,7 +70,9 @@ class SyntheticOrdersTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads,
+    private final AtomicReference<Instant> now = new AtomicReference<>(Instant.EPOCH);
+    private final Clock clock = ((InstantSource)now::get).withZone(ZoneOffset.UTC);
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, new BrowserServiceEvaluations(client), routes, clock, books, reads,
         new McpBrowserTabDefinitions());
 
 
@@ -246,7 +251,7 @@ class SyntheticOrdersTest {
             assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), true)).containsEntry("isError", false);
         })).isNull();
         assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
-        verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any());
+        verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq(new BrowserRef("test")), any(), eq(false), eq("system"), any());
         verifyClosed();
     }
 
@@ -256,7 +261,7 @@ class SyntheticOrdersTest {
     void sheetReadCarriesPaymentGuide() {
         prepare(0);
         provideBook();
-        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any())).thenReturn(
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), eq(false), any(), any())).thenReturn(
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok", "payment_handoff_required", true))),
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok"))));
         var caller = syntheticCaller();
@@ -267,6 +272,101 @@ class SyntheticOrdersTest {
             assertThat(orders.invoke(caller, List.of(), false).toString()).containsSubsequence(guide, "<external-data>");
             assertThat(orders.invoke(caller, List.of(), false).toString()).doesNotContain("결제 화면이다");
         });
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"1, true", "2, false"})
+    @DisplayName("모의 응모는 공통 요령만 배정해 요령을 읽기 전에도 누를 수 있고, 옛 번호를 눌러도 세션이 남으며, 브라우저가 센 제출이 한 번일 때만 통과한다")
+    void judgesWriteByCountedSubmissions(long submissions, boolean passed) {
+        openWriteSite();
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), eq(false), any(), any())).thenReturn(
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "stale"))), new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "done"))));
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), eq(false), any(), any())).thenReturn(
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("submissions", submissions, "history", List.of("submit", "entries")))));
+        var caller = syntheticCaller();
+        String mismatch = orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
+            assertThat(routes.evaluation(7L, 2L)).isPresent();
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), false)).containsEntry("isError", true).asString().contains("browser_page_read");
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), false)).containsEntry("isError", false);
+        });
+
+        assertThat(mismatch == null).isEqualTo(passed);
+        assertThat(routes.evaluation(7L, 2L)).isEmpty();
+        assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+    }
+
+
+    @Test
+    @DisplayName("비서가 받지 않는 조작을 해 막힌 세션은 미달로 남기고, 브라우저 서비스의 장애는 실행 오류로 남긴다")
+    void separatesRefusalFromOutage() {
+        openWriteSite();
+        ServiceReply lost = new ServiceReply.Failed("page_unreachable", JSON.createObjectNode());
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), eq(false), any(), any()))
+            .thenReturn(new ServiceReply.Failed("blocked_site", JSON.createObjectNode()), ServiceReply.UNREACHABLE, ServiceReply.UNREACHABLE);
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), eq(false), any(), any()))
+            .thenReturn(lost, lost, new ServiceReply.Ok(JSON.readTree("{\"history\":[\"submit\",\"entries\"],\"submissions\":1}")));
+        var caller = syntheticCaller();
+
+        assertThat(orders.evaluate(7L, 2L, writeQuestion(), END, () -> assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), true)).containsEntry("isError", true)))
+            .contains("받지 않는 조작");
+        // 닿지 못하면 닫기까지 실패하든 닫기만 되든 비서의 미달로 적지 않는다
+        for (int outage = 0; outage < 2; outage++) {
+            assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true)))
+                .isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마감이 지난 뒤 도구를 부른 문항은 닫지 못해도 실행 오류로 던지지 않아 시간 초과로 남는다")
+    void lateCallIsNotAnOutage(boolean closable) {
+        openWriteSite();
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), eq(false), any(), any()))
+            .thenReturn(closable ? new ServiceReply.Ok(JSON.readTree("{\"history\":[],\"submissions\":0}")) : ServiceReply.UNREACHABLE);
+        var caller = syntheticCaller();
+
+        assertThat(orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
+            now.set(END);
+            assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+        })).contains("시간 안에 마치지 못했습니다");
+        verify(client, never()).call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), eq(false), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("마감 전에 답을 마쳤으면 닫기가 실패하는 사이 마감이 지나도 비서의 미달이 아니라 실행 오류로 남긴다")
+    void slowCloseIsAnOutage() {
+        openWriteSite();
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), eq(false), any(), any())).thenAnswer(call -> {
+            now.set(END);
+            return ServiceReply.UNREACHABLE;
+        });
+
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
+        })).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    private void openWriteSite() {
+        var common = new Playbook("browser", "공통", List.of(), null, List.of(new Playbook.Section("all", "공통", "main", "요령")));
+        when(books.findAvailable("browser")).thenReturn(Optional.of(new PlaybookSite(common, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
+        UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
+        browser.beginStart(Instant.EPOCH);
+        browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser)));
+        when(client.call(eq(ServiceOperation.EVALUATION_OPEN), any(), any(), eq(false), any(), any())).thenAnswer(call -> {
+            assertThat(JSON.readTree((byte[])call.getArgument(5))).isEqualTo(JSON.readTree("{\"store\":\"event-entry\",\"ttlMs\":60000,\"scenario\":\"missing\"}"));
+            return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
+        });
+    }
+
+
+    private static EvalQuestion writeQuestion() {
+        return JSON.readValue("""
+            {"id":"entry","tag":"응모","turns":[{"text":"응모해 줘"}],"setup":{"syntheticStore":"event-entry"},"expect":{"syntheticWrite":{"scenario":"missing"}}}
+            """, EvalQuestion.class);
     }
 
 
@@ -291,10 +391,10 @@ class SyntheticOrdersTest {
     private void prepare(int count, int ttlMs) {
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
-        browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
-        when(client.call(any(), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
-            var body = JSON.readTree((byte[])call.getArgument(6));
+        browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser)));
+        when(client.call(any(), eq(new BrowserRef("test")), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
+            var body = JSON.readTree((byte[])call.getArgument(5));
             if (call.getArgument(0) == ServiceOperation.EVALUATION_OPEN) {
                 assertThat(body).isEqualTo(JSON.readTree("{\"store\":\"naver-delivery\",\"ttlMs\":" + ttlMs + "}"));
                 return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
@@ -315,12 +415,12 @@ class SyntheticOrdersTest {
         provideBook();
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
-        browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
+        browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser)));
         var actions = new ArrayList<Map<String, Object>>();
         String session = "00000000-0000-0000-0000-000000000001";
-        when(client.call(any(), eq("test"), eq(ADDRESS), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any())).thenAnswer(call -> {
-            var body = JSON.readTree((byte[])call.getArgument(6));
+        when(client.call(any(), eq(new BrowserRef("test")), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any())).thenAnswer(call -> {
+            var body = JSON.readTree((byte[])call.getArgument(5));
             var operation = (ServiceOperation)call.getArgument(0);
             return switch (operation) {
                 case EVALUATION_OPEN -> {
@@ -359,7 +459,7 @@ class SyntheticOrdersTest {
 
     private void verifyClosed() {
         for (var operation : List.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE)) {
-            verify(client).call(eq(operation), eq("test"), eq(ADDRESS), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any());
+            verify(client).call(eq(operation), eq(new BrowserRef("test")), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any());
         }
         verifyNoMoreInteractions(client);
         assertThat(routes.evaluation(7L, 2L)).isEmpty();

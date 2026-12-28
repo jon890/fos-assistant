@@ -17,6 +17,7 @@ import {
 test("제공자 이름은 화면 이름으로 바꾸고 모르는 이름은 그대로 쓴다", () => {
   assert.equal(providerName("github"), "GitHub");
   assert.equal(providerName("google"), "Google");
+  assert.equal(providerName("google-agent"), "Google");
   assert.equal(providerName("toss"), "toss");
   assert.equal(providerName(null), "서비스");
 });
@@ -288,4 +289,30 @@ test("값의 사본이 남는지 알 수 없는 연결 응답은 남는 것으�
     safeConnectionExtras({ secretCopied: false }).secretCopied,
     false,
   );
+});
+
+test("남은 로그인은 상태와 사이트 이름만 옮기고, 모르는 상태는 모름으로, 없는 칸은 null 로 읽는다", () => {
+  const read = (browserLogin?: unknown) =>
+    safeConnectionExtras({ browserLogin }).browserLogin;
+  assert.equal(read(), null);
+  assert.equal(read(null), null);
+  assert.deepEqual(
+    read({
+      status: "REMAINS",
+      siteNames: ["Google", 1],
+      browserEnabled: true,
+      username: "me",
+    }),
+    { status: "REMAINS", siteNames: ["Google"], browserEnabled: true },
+  );
+  assert.deepEqual(read({ status: "NONE", siteNames: ["x"] }), {
+    status: "NONE",
+    siteNames: [],
+    browserEnabled: false,
+  });
+  assert.deepEqual(read({ status: "LATER" }), {
+    status: "UNKNOWN",
+    siteNames: [],
+    browserEnabled: false,
+  });
 });

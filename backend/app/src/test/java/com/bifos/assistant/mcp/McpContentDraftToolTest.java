@@ -121,7 +121,7 @@ class McpContentDraftToolTest {
         clock.set(Instant.parse("2026-10-10T01:00:00Z"));
         owner = users.save(AppUser.of(UUID.randomUUID() + "@example.test", "원고 주인", 1L, UserRole.MEMBER));
         people.save(AllowedPerson.of(owner.email(), "원고 주인", PROFILE));
-        var agent = McpCallSigner.agentFor(agents, PROFILE);
+        var agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedBy(owner.id(), "원고", agent.id(), clock.instant()));
         token = tokens.issue(PROFILE, "원고 시험").rawToken();
         root = McpCallSigner.newRoot();
@@ -135,8 +135,6 @@ class McpContentDraftToolTest {
         requests.deleteAll();
         revisions.deleteAll();
         drafts.deleteAll();
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("update agent set enabled=true,deleted_at=null,hermes_profile=? where id=?", PROFILE, origin.agentId());
     }
 

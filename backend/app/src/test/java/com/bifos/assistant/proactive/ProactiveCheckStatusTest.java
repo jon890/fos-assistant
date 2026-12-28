@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -109,7 +108,7 @@ class ProactiveCheckStatusTest {
     }
 
 
-    private Agent agent(AgentVisibility visibility) {
+    private Agent savedAgent() {
         String code = "status-" + UUID.randomUUID();
         Agent saved = agents.save(Agent.of(
             code,
@@ -118,7 +117,6 @@ class ProactiveCheckStatusTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             owner.id()));
         createdAgents.add(saved.id());
         return saved;
@@ -144,14 +142,14 @@ class ProactiveCheckStatusTest {
     @Test
     @DisplayName("결과를 읽지 못한 마지막 살펴보기는 그 까닭을 함께 받는다")
     void ownerSeesInvalidReasonOfLastCheck() throws Exception {
-        Agent groupAgent = agent(AgentVisibility.GROUP);
-        Conversation ownersCheck = checkConversationOf(owner, groupAgent);
-        ProactiveCheck check = ProactiveCheck.started(owner.id(), groupAgent.id(), ownersCheck.id(), CheckTrigger.MANUAL, false, NOW);
+        Agent agent = savedAgent();
+        Conversation ownersCheck = checkConversationOf(owner, agent);
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), ownersCheck.id(), CheckTrigger.MANUAL, false, NOW);
         check.succeedInvalid(CheckInvalidReason.EMPTY_ANSWER, 0, 0, NOW.plusSeconds(30));
         createdChecks.add(checks.save(check).id());
         when(currentUser.require()).thenReturn(owner);
 
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", groupAgent.code()))
+        mvc.perform(get("/api/v1/agents/{code}/proactive-check", agent.code()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.lastCheck.status").value("SUCCEEDED"))
             .andExpect(jsonPath("$.lastCheck.outcome").value("INVALID_RESULT"))
@@ -160,12 +158,12 @@ class ProactiveCheckStatusTest {
 
 
     @Test
-    @DisplayName("다른 사용자의 비공개 에이전트는 404 AGENT_NOT_FOUND 이고 Hermes 를 부르지 않는다")
+    @DisplayName("다른 사용자의 에이전트는 404 AGENT_NOT_FOUND 이고 Hermes 를 부르지 않는다")
     void othersPrivateAgentIsNotFound() throws Exception {
-        Agent privateAgent = agent(AgentVisibility.PRIVATE);
+        Agent agent = savedAgent();
         when(currentUser.require()).thenReturn(other);
 
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", privateAgent.code()))
+        mvc.perform(get("/api/v1/agents/{code}/proactive-check", agent.code()))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("AGENT_NOT_FOUND"));
         verifyNoInteractions(toolsets, skillClient);
@@ -175,10 +173,10 @@ class ProactiveCheckStatusTest {
     @Test
     @DisplayName("살펴보기가 없으면 lastCheck 가 null 이고 conversationId 칸이 없으며 시작할 수 있다")
     void noCheckConversationGivesNullIds() throws Exception {
-        Agent privateAgent = agent(AgentVisibility.PRIVATE);
+        Agent agent = savedAgent();
         when(currentUser.require()).thenReturn(owner);
 
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", privateAgent.code()))
+        mvc.perform(get("/api/v1/agents/{code}/proactive-check", agent.code()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.available").value(true))
             .andExpect(jsonPath("$.blockers.length()").value(0))
@@ -190,11 +188,11 @@ class ProactiveCheckStatusTest {
     @Test
     @DisplayName("막는 까닭이 있으면 까닭 코드와 끌 toolset 이름을 싣는다")
     void blockersCarryCodeAndToolsets() throws Exception {
-        Agent privateAgent = agent(AgentVisibility.PRIVATE);
+        Agent agent = savedAgent();
         when(currentUser.require()).thenReturn(owner);
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "other-mcp"));
 
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", privateAgent.code()))
+        mvc.perform(get("/api/v1/agents/{code}/proactive-check", agent.code()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.available").value(false))
             .andExpect(jsonPath("$.blockers.length()").value(1))
@@ -204,30 +202,15 @@ class ProactiveCheckStatusTest {
 
 
     @Test
-    @DisplayName("같은 그룹 공개 에이전트를 다른 사용자가 조회해도 남의 살펴보기가 보이지 않는다")
-    void otherUserDoesNotSeeOwnersCheckConversation() throws Exception {
-        Agent groupAgent = agent(AgentVisibility.GROUP);
-        Conversation ownersCheck = checkConversationOf(owner, groupAgent);
-        failedCheck(owner, groupAgent, ownersCheck);
-        when(currentUser.require()).thenReturn(other);
-
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", groupAgent.code()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.conversationId").doesNotExist())
-            .andExpect(jsonPath("$.lastCheck").value(nullValue()));
-    }
-
-
-    @Test
     @DisplayName("주인은 자기 마지막 살펴보기를 받고 점검 자리 식별자, 실행 번호, session, 오류 코드, profile 은 받지 않는다")
     void ownerSeesOwnCheckWithoutInternalValues() throws Exception {
-        Agent groupAgent = agent(AgentVisibility.GROUP);
-        Conversation ownersCheck = checkConversationOf(owner, groupAgent);
-        checkConversationOf(other, groupAgent);
-        failedCheck(owner, groupAgent, ownersCheck);
+        Agent agent = savedAgent();
+        Conversation ownersCheck = checkConversationOf(owner, agent);
+        checkConversationOf(other, agent);
+        failedCheck(owner, agent, ownersCheck);
         when(currentUser.require()).thenReturn(owner);
 
-        mvc.perform(get("/api/v1/agents/{code}/proactive-check", groupAgent.code()))
+        mvc.perform(get("/api/v1/agents/{code}/proactive-check", agent.code()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.conversationId").doesNotExist())
             .andExpect(content().string(not(containsString(ownersCheck.publicId().toString()))))
@@ -239,6 +222,6 @@ class ProactiveCheckStatusTest {
             .andExpect(content().string(not(containsString("987654"))))
             .andExpect(content().string(not(containsString("root-session-secret"))))
             .andExpect(content().string(not(containsString("HERMES_UNAVAILABLE"))))
-            .andExpect(content().string(not(containsString(groupAgent.hermesProfile()))));
+            .andExpect(content().string(not(containsString(agent.hermesProfile()))));
     }
 }

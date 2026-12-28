@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -54,7 +53,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -224,17 +222,6 @@ class ConnectorBindingDriftTest {
             .containsExactly(demo.id(), plain.id());
         applier = applier(properties);
         clearInvocations(connector);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE group_id = ?)", GROUP);
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        jdbc.update("DELETE FROM allowed_person WHERE email IN (SELECT email FROM app_user WHERE group_id = ?)", GROUP);
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", GROUP);
     }
 
 
@@ -624,7 +611,6 @@ class ConnectorBindingDriftTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id()));
     }
 

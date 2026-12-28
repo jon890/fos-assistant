@@ -76,7 +76,7 @@ public class LoginScreens {
 
 
     /**
-     * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 브라우저 서비스가 실제 호출 목적을 동작 기록에 남기도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
+     * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 실제 호출 목적이 동작 로그에 남도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
      * 읽지 못하면 빈 값이다.
      */
     public Optional<LoginScreenDigest> systemDigest(BrowserKey browserKey, String tab) {
@@ -121,7 +121,7 @@ public class LoginScreens {
      * 보냈는지까지 알린다. 브라우저 서비스는 클릭 도중의 오류도 누르기 전 거절과 같은 코드로 돌려줘, 요청을 보낸 뒤의 실패는 눌렸는지 모르는 것으로 본다.
      */
     public PressOutcome attempt(BrowserKey browserKey, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
-        if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
+        if (!loginHold.guarded(browserKey).contains(tab.tab())) {
             return PressOutcome.NOT_SENT;
         }
         boolean[] sent = {false};
@@ -172,7 +172,7 @@ public class LoginScreens {
      * @param site 로그인 탭의 사이트(등록 도메인)
      */
     public boolean pressLabel(BrowserKey browserKey, LoginTab tab, String site, String name, String label) {
-        if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
+        if (!loginHold.guarded(browserKey).contains(tab.tab())) {
             return false;
         }
         try (BrowserUsageHandle ignored = driver.agentHold(browserKey, tab.tab())) {

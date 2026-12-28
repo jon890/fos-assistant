@@ -250,6 +250,26 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     }
 
 
+    @ParameterizedTest(name = "질문에 모두 적음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 카드에서 넘긴 화면을 새 카드에서 확인하다 애매해 물었으면, 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받은 때만 다시 확인하지 않고 결제한다")
+    void answerCoversScreensOfEarlierCard(boolean shown) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기");
+        assertThat(pay()).as("앞 카드의 화면을 확인하기 전").isFalse();
+        var orders = IntStream.range(0, shown ? 1 : 20).mapToObj(index -> line("order-" + index, 18900L)).toList();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(checked(true, orders)).contains("ask_user 로 한 번 묻는다");
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+
+        assertThat(pay()).as(refusal).isEqualTo(shown);
+        assertThat(clicks).hasValue(shown ? 1 : 0);
+    }
+
+
     @Test
     @DisplayName("돌려받은 주문서 때문에 새 카드를 열 수 없는 구매는 내역이 애매해도 이번 주문인지 고르게 묻지 않고, 새 카드도 열지 않는다")
     void keptApprovalAsksNoDoubt() {

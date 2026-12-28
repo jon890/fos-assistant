@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.oauth.presentation;
 
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthPassage;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthPassage;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthRefresh;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.TokenView;
 import lombok.RequiredArgsConstructor;

@@ -24,7 +24,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,16 +65,9 @@ class ElsewhereWaitsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         owner = users.save(AppUser.of("elsewhere-waits@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
         room = conversations.save(Conversation.startedForRoom(owner.id(), "다른 대화 검사 방", agent.id(), NOW));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        cleanup();
     }
 
 
@@ -175,13 +167,5 @@ class ElsewhereWaitsTest {
 
     private CurrentUser user() {
         return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = ?", CONNECTOR);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title LIKE '다른 대화 검사%'");
-        jdbc.update("DELETE FROM app_user WHERE email = 'elsewhere-waits@example.com'");
     }
 }

@@ -8,6 +8,7 @@ import {
   rejectedText,
   safeLoginCardState,
   hintText,
+  clearedText,
   refusedText,
   unpressedText,
   withRo,
@@ -495,6 +496,19 @@ test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 �
       safeLoginCardState({ ...STATE, refusedReason: unknown })?.refusedReason,
       null,
     );
+});
+
+test("넣던 값을 비운 안내는 지금 사이트의 값만 넣으라고 하고, 앞 사이트의 값을 다시 넣으라는 말로 읽히지 않는다", () => {
+  assert.equal(
+    clearedText("password", "example.net"),
+    "로그인 화면이 example.net 화면으로 바뀌어 넣던 비밀번호를 비웠어요. 여기에는 example.net 의 비밀번호만 넣어 주세요.",
+  );
+  assert.equal(
+    clearedText("code", "example.net"),
+    "로그인 화면이 example.net 화면으로 바뀌어 넣던 인증번호를 비웠어요. example.net 에서 새로 받은 번호만 넣어 주세요.",
+  );
+  for (const kind of ["password", "code", "answer"] as const)
+    assert.doesNotMatch(clearedText(kind, "example.net"), /다시/);
 });
 
 test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메인과 다음에 할 일을 알린다", () => {

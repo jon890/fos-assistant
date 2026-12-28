@@ -1,10 +1,12 @@
 import {
   expect,
+  hideOnboarding,
   PERSONA_AGENT_CODE,
   setSession,
   test,
   waitForStreamedContentAfterLoad,
 } from "./fixtures.ts";
+import { TEST_EMAIL } from "./settings.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 // 메뉴에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
@@ -28,10 +30,16 @@ function frame(page: Page) {
   return page.locator('main [data-slot="page-frame"]');
 }
 
+/** 요소의 자리를 잰다. 본문이 갈아 끼워지는 사이에는 자리가 없으므로 읽힐 때까지 기다린다. */
 async function boxOf(page: Page, selector: string): Promise<Box> {
-  const box = await frame(page).locator(selector).first().boundingBox();
-  if (!box) throw new Error(`${selector} 의 자리를 읽지 못했다`);
-  return box;
+  const target = frame(page).locator(selector).first();
+  let box: Box | null = null;
+  await expect
+    .poll(async () => (box = await target.boundingBox()), {
+      message: `${selector} 의 자리를 읽지 못했다`,
+    })
+    .not.toBeNull();
+  return box!;
 }
 
 function overlaps(a: Box, b: Box): boolean {
@@ -239,6 +247,7 @@ const CLIENT_LISTS = [
       usedBytes: 0,
       quotaBytes: 5 * GIB,
       full: false,
+      agents: [],
     },
     // 사진과 파일 묶음이 저마다 안내를 보인다(스펙 workspace DECISION43).
     emptyText: "아직 사진이 없어요",
@@ -416,4 +425,46 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
       );
     }
   });
+});
+
+test("본문을 받는 중에 화면 틀이 준비돼도 에이전트 상세의 뼈대를 새로 만들지 않는다", async ({
+  context,
+  hermes,
+}) => {
+  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
+  await hideOnboarding(context);
+  // 본문이 다 오기 전의 화면을 보므로 스트리밍이 끝나기를 기다리는 `page` 대신 새 탭을 쓴다.
+  const tab = await context.newPage();
+  await tab.addInitScript(() => {
+    const skeletons = new Set<Element>();
+    (window as Window & { skeletons?: Set<Element> }).skeletons = skeletons;
+    new MutationObserver(() => {
+      for (const node of document.querySelectorAll(
+        'main [data-testid="page-skeleton"]',
+      ))
+        skeletons.add(node);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await hermes.holdNextSoul();
+  try {
+    await tab.goto(`/agents/${PERSONA_AGENT_CODE}`, { waitUntil: "commit" });
+    await expect(
+      tab.locator('main [data-testid="page-skeleton"]').first(),
+    ).toBeVisible();
+    // 본문은 아직 오지 않았고 화면 틀만 준비됐다.
+    await expect(tab.locator('main[aria-busy="false"]')).toBeAttached();
+  } finally {
+    await hermes.releaseHeldSoul();
+  }
+  await expect(
+    frame(tab).getByRole("heading", { level: 1, name: "성격 비서" }),
+  ).toBeVisible();
+  // 새로 만들면 목록 화면의 뼈대가 끼어들거나 뒤로 가기가 새 요소로 바뀌어 누르기가 사라진다.
+  expect(
+    await tab.evaluate(
+      () => (window as Window & { skeletons?: Set<Element> }).skeletons?.size,
+    ),
+    "화면에 나온 뼈대의 수",
+  ).toBe(1);
+  await tab.close();
 });

@@ -158,7 +158,6 @@ class BriefingResumeTest {
 
     @BeforeEach
     void setUp() {
-        PendingQueueFixtures.clearAll(jdbc);
         stub().reset();
         stub().willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
         fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
@@ -173,11 +172,6 @@ class BriefingResumeTest {
     void tearDown() {
         stub().releaseSubmits();
         awaitIdle();
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        fixture.cleanup();
     }
 
 
@@ -507,7 +501,7 @@ class BriefingResumeTest {
             "UPDATE connector_action SET connector_id = ?, tool_name = ?, hermes_tool = ?, args_json = ?, handoff_tab = ?, login_site_display = ?"
                 + " WHERE public_id = ?",
             ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT,
-            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), new ServiceConnectArgs(SITE, true).json(), "GONE", display,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT), new ServiceConnectArgs(SITE).json(), "GONE", display,
             FinishedWorkFixture.bytes(handoff));
         return new Work(handoff, briefing("action:" + handoff, turn));
     }

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -23,8 +24,12 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RelayTools {
-    /** {@code relay_tools} 칸({@code TEXT})에 들어가는 바이트 수의 상한이다. */
-    static final int STORED_MAX_BYTES = 65_535;
+    /** 쓸 때마다 바뀌는 표식의 이름이다. 도구 목록의 내용이 아니다. */
+    private static final String MARK = "mark";
+    /** {@link #marked} 가 더하는 {@code ,"mark":"<UUID>"} 의 바이트 수다. */
+    private static final int MARK_BYTES = 46;
+    /** 목록 글의 바이트 수 상한이다. 표식을 더해도 {@code relay_tools} 칸({@code TEXT}, 65,535바이트)에 들어간다. */
+    static final int STORED_MAX_BYTES = 65_535 - MARK_BYTES;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
@@ -94,6 +99,20 @@ public final class RelayTools {
     }
 
 
+    /** 도구를 선언한 플러그인인데 서버의 목록에 선언한 도구가 하나도 없는가. 선언하지 않은 도구를 묻고 여는 플러그인도 같다. */
+    public static boolean lacksEveryDeclared(ConnectorManifest manifest, JsonNode result) {
+        if (!ConnectorToolPolicies.declaresTools(manifest) || manifest.tools().isEmpty()) {
+            return false;
+        }
+        for (JsonNode tool : result.path("tools")) {
+            if (declared(manifest, tool)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
     /**
      * {@code relay_tools} 칸에 쓸 JSON 이다. {@code outputSchema} 를 빼고, 그래도 상한을 넘을 때만 선언한 도구로 줄인다. 상한 안이면 선언하지
      * 않은 도구도 남긴다. 목록 요청에 인증을 요구하는 서버에서, 뒤에 더한 선언이 다시 확인하지 않아도 보이게 하려는 것이다.
@@ -131,6 +150,28 @@ public final class RelayTools {
         kept.set("initialize", stored.path("initialize"));
         keep((ObjectNode)kept.path("tools"), tool -> opens(manifest, tool) && callable(manifest, stored.path("tools"), name(tool)));
         return bytes(kept) > STORED_MAX_BYTES ? closed(received) : JSON.writeValueAsString(kept);
+    }
+
+
+    /**
+     * 칸에 쓸 글에 새 표식을 넣는다. 도구가 열렸다 닫혀 내용이 처음으로 돌아와도 글이 달라, 그 사이 다른 요청이 쓴 것을 알 수 있다. 순번은
+     * 해제하고 다시 연결하면 겹칠 수 있어 무작위 값을 쓴다.
+     */
+    public static String marked(String text) {
+        return JSON.writeValueAsString(((ObjectNode)JSON.readTree(text)).put(MARK, UUID.randomUUID().toString()));
+    }
+
+
+    /** 표식을 뺀 내용이 같은가. 한쪽만 없으면 다르다. */
+    public static boolean sameContent(String one, String other) {
+        return one == null || other == null ? one == null && other == null : content(one).equals(content(other));
+    }
+
+
+    private static JsonNode content(String text) {
+        ObjectNode content = (ObjectNode)JSON.readTree(text);
+        content.remove(MARK);
+        return content;
     }
 
 

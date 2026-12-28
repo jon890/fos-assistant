@@ -13,6 +13,6 @@ public enum PendingToolsetOutcome {
      * 관리자에게 한 번 알린다.
      */
     PROFILE_CONFLICT,
-    /** 그룹에 공개했거나 주인이 없어 기다리는 도구 가운데 켤 수 있는 것이 없다. 기다리지 않는다. */
+    /** 로컬 실행 공간 기본 도구 설정이 꺼져 있어 기다리는 도구 가운데 켤 수 있는 것이 없다. 기다리지 않는다. */
     NOT_ALLOWED
 }

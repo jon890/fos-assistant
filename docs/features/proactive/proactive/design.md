@@ -1,6 +1,7 @@
 # 사건 감지형 살펴보기 기술 설계
 
 스펙은 [spec.md](spec.md), 지금 동작은 [기능 파일](README.md)이 갖는다.
+메일이 살펴보기 turn 을 여는 이 구조는 목록을 조회한 뒤 작은 모델이 해당 메일만 읽어 판단하는 구조로 바꾼다. [중요한 메일 기술 설계](../mail-watch/design.md)
 새 신뢰 경계(실행 밖의 메일 목록 조회)의 결정과 근거는 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md) 가 갖는다.
 
 ## 지금 구조
@@ -126,7 +127,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 그 밖은 모두 묻는다. `delegate_task`, `terminal`, `process_manage`, 파일 도구 넷, `execute_code`, `manage_connections`(원격 커넥터 실행과 계정 인가), `browser_*`, `cronjob_manage`, `session_search`, `clarify`, 생성 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 이 등록한 도구가 여기 든다. 안전 목록을 두는 까닭은 Hermes 를 올려 생긴 새 도구도 묻게 하기 위해서다. 그 대신 보통 대화에서도 이 도구들은 호출마다 Control Plane 을 한 번 부른다.
 
-**질의와 답.** `POST /internal/hermes/tool-guard`, 인증은 `connector-policy` 와 같은 profile 토큰이다. 주소는 `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것이라 운영 환경 값을 더하지 않는다. 본문은 `{v, root_session_id, session_id, tool_call_id, hermes_tool, sig}` 이고 서명할 글은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 줄바꿈으로 잇는다. 답은 `connector-policy` 와 같은 `{"decision": "allow" | "block", "message"}` 다. 제한 시간은 `POLICY_TIMEOUT` 이고 한 번만 부른다.
+**질의와 답.** `POST /internal/hermes/tool-guard`, 인증은 `connector-policy` 와 같은 profile 토큰이다. 주소는 `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것이라 운영 환경 값을 더하지 않는다. 본문은 `{v, root_session_id, session_id, tool_call_id, hermes_tool, sig}` 이고 서명할 글은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 줄바꿈으로 잇는다. 답의 정본은 fos-ctx README 의 "도구 판정"이다. `allow` 는 `modelTier` 와 `modelLabel` 을 더 가질 수 있다. 제한 시간은 `POLICY_TIMEOUT` 이고 한 번만 부른다.
 
 **hook 이 막는 경우.** Control Plane 이 `allow` 로 답하지 않았다(404 만 예외, 아래 「실패와 일관성」 의 배포 순서), 주소나 토큰이 없다, tool_call_id 가 없다, 무엇이든 예외가 났다. 예외는 hook 안에서 잡아 정해 둔 글로 막는다. callback 예외도 Hermes 가 막지만 그때는 예외 본문 일부가 모델에게 간다. 새 Control Plane 은 이 경로에서 404 를 내지 않는다. 판정 중의 어떤 예외든 200 의 `block` 으로 답하고, 본문을 읽지 못하거나 서명이 틀리면 다른 거절과 같은 `TOOL_GUARD_REJECTED`(403)다.
 

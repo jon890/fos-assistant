@@ -3,7 +3,6 @@ package com.bifos.assistant.user.application;
 import com.bifos.assistant.user.application.dto.UserPurgeOutcome;
 import com.bifos.assistant.user.application.dto.UserPurgeStep;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.domain.NoAdminToTakeOverException;
 import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
@@ -30,8 +29,7 @@ import org.springframework.stereotype.Component;
  * 예약을 비운다. 허용 목록 줄은 꺼진 채 남는다. 대화 정리를 기다리는 사람은 5분 뒤에 다시 본다.
  *
  * <p>어느 단계든 실패하면 다음 차례에 첫 단계부터 다시 한다. 단계마다 이미 지운 것을 다시 지워도 같은 결과다. 실패가 이어지는 사람은
- * 기다리는 간격을 한 시간까지 두 배씩 늘리고, 다섯 번 잇달아 실패하면 error 로그를 남긴다. 넘겨받을 관리자가 없을 때도 이 경로로
- * 알린다. 이 간격은 메모리에만 둔다.
+ * 기다리는 간격을 한 시간까지 두 배씩 늘리고, 다섯 번 잇달아 실패하면 error 로그를 남긴다. 이 간격은 메모리에만 둔다.
  */
 @Component
 @RequiredArgsConstructor
@@ -166,9 +164,8 @@ public class UserPurger {
         Duration next = previous == null ? FIRST_BACKOFF : min(previous.interval().multipliedBy(2), MAX_BACKOFF);
         int attempts = previous == null ? 1 : previous.attempts() + 1;
         backoffs.put(personId, new Backoff(now.plus(next), next, attempts));
-        // 예외 메시지에는 원격 응답이 섞일 수 있어 적지 않는다. 넘겨받을 관리자가 없는 것은 code 로 가른다.
-        String code = ex instanceof ApiException api ? api.code().name()
-            : ex instanceof NoAdminToTakeOverException ? "NO_ADMIN_TO_TAKE_OVER" : "-";
+        // 예외 메시지에는 원격 응답이 섞일 수 있어 적지 않는다.
+        String code = ex instanceof ApiException api ? api.code().name() : "-";
         if (attempts == ALERT_ATTEMPTS) {
             log.error(
                 "예약한 사용자를 잇달아 정리하지 못했다 personId={} attempts={} error={} code={}",

@@ -152,7 +152,9 @@ test("답이 도는 중 보낸 글은 맨 아래 대기 말풍선이 되고, 받
   // 앞 질문은 비서가 읽고 답하는 중이라 그 아래 "읽음" 이 남는다.
   await expect(page.getByTestId("read-marker")).toHaveCount(1);
   await expect(
-    page.locator("li", { has: page.getByTestId("read-marker") }),
+    page.locator("li[data-message-id]", {
+      has: page.getByTestId("read-marker"),
+    }),
   ).toContainText("대기 줄 첫 질문");
 
   await releaseAndSettle(page, hermes, 2);
@@ -167,7 +169,9 @@ test("답이 도는 중 보낸 글은 맨 아래 대기 말풍선이 되고, 받
     await expect(page.getByTestId("queued-status")).toHaveCount(0);
     await expect(page.getByTestId("read-marker")).toHaveCount(1);
     await expect(
-      page.locator("li", { has: page.getByTestId("read-marker") }),
+      page.locator("li[data-message-id]", {
+        has: page.getByTestId("read-marker"),
+      }),
     ).toContainText("2명");
     await expect(page.getByTestId("assistant-message")).toHaveCount(2);
   };
@@ -219,7 +223,9 @@ test("중지하면 대기하던 글만 다음 차례로 한 번 가고, 대기�
     await expect(page.getByTestId("queued-status")).toHaveCount(0);
     await expect(page.getByTestId("pending-release")).toHaveCount(0);
     await expect(
-      page.locator("li", { has: page.getByTestId("read-marker") }),
+      page.locator("li[data-message-id]", {
+        has: page.getByTestId("read-marker"),
+      }),
     ).toContainText("함께 갈 글");
   };
   await expectSentOnce();
@@ -307,6 +313,11 @@ test("대기 메시지를 보내지 못하면 입력창 위에 까닭을 알리�
       }),
   );
   let eventRequests = 0;
+  // 다시 붙는 연결은 멈춘 줄을 다 본 뒤에 푼다. 가상 시계도 흐르므로, 느린 컴퓨터에서 보는 사이 줄이 비지 않게 한다.
+  let letReconnect = () => {};
+  const checkedHeld = new Promise<void>((resolve) => {
+    letReconnect = resolve;
+  });
   await page.route(
     `**/api/chat/conversations/${conversationId}/events`,
     async (route) => {
@@ -329,6 +340,7 @@ test("대기 메시지를 보내지 못하면 입력창 위에 까닭을 알리�
         queue = "held";
       } else {
         // 끊긴 사이의 변화는 다시 연결할 때부터 보인다. 그 `pending` 사건은 화면에 닿지 않는다.
+        await checkedHeld;
         queue = "sent";
       }
       // 다시 붙은 연결도 응답을 준다. 화면은 응답 머리글을 받아야 다시 붙었다고 본다. 붙잡아 두면 끝내 붙지 않는다.
@@ -357,6 +369,7 @@ test("대기 메시지를 보내지 못하면 입력창 위에 까닭을 알리�
     "보내지 못한 대기 글",
   );
   await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+  letReconnect();
 
   // 다시 읽은 줄에서 빠졌지만 기록에도 없는 글이라 확인 읽기 뒤 말풍선이 사라진다.
   await advanceClockUntil(

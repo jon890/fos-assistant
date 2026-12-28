@@ -1,5 +1,8 @@
 package com.bifos.assistant.chat.artifact.application;
 
+import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultAgent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultPage;
@@ -20,6 +23,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 「내 파일」 목록을 거르고 찾아 한 쪽씩 준다(스펙 workspace REQ10~REQ13, REQ17).
+ * 「내 파일」 목록을 거르고 찾아 한 쪽씩 준다(스펙 workspace REQ10~REQ13, REQ17, REQ29).
  *
  * <p>제목, 설명, 대화 제목은 사용자별 key 로 암호화돼 있어 데이터베이스가 찾지 못한다. 그 사용자의 살아 있는 보관 뿌리 행을 본문 없이
  * 모두 읽고 메모리에서 거른다. 종류와 대화는 경로와 대화 번호로 거르고, 낱말이 있을 때만 남은 행의 제목과 대화 제목을 푼다. 쪽은 번호
@@ -42,11 +46,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ArtifactVaultFinder {
 
+    /** 지운 에이전트를 고르는 값이다. 지운 에이전트는 이름 없이 하나로 묶는다. 에이전트 code 와 겹치지 않게 code 에 쓰지 않는 글자로 시작한다. */
+    private static final String DELETED_AGENT = "~deleted";
+
     private final ChatArtifactRepository rows;
     private final ArtifactVaultMeta metas;
     private final ConversationRepository conversations;
     private final ArtifactVaultProperties properties;
     private final ArtifactPutVaultIds putVaultIds;
+    private final AgentService agents;
 
 
     /** 그 대화에서 넣기 도구로 넣은 보관본의 번호다. 지운 것은 없다. 주인과 대화는 부르는 쪽이 정했다. */
@@ -60,10 +68,13 @@ public class ArtifactVaultFinder {
     @Transactional(readOnly = true)
     public ArtifactVaultPage page(Long ownerUserId, ArtifactVaultQuery query) {
         Lookup lookup = new Lookup(ownerUserId);
-        List<ArtifactVaultRow> matched = rows.listVaulted(ownerUserId).stream()
+        List<ArtifactVaultRow> all = rows.listVaulted(ownerUserId);
+        Map<Long, ArtifactVaultAgent> makers = makersOf(ownerUserId, all);
+        List<ArtifactVaultRow> matched = all.stream()
             .filter(row -> query.before() == null || row.getId() < query.before())
             .filter(row -> query.kind() == null || isKind(row, query.kind()))
             .filter(row -> query.conversationId() == null || query.conversationId().equals(row.getConversationId()))
+            .filter(row -> query.agent() == null || madeBy(makers.get(row.getAgentId()), query.agent()))
             .filter(row -> query.since() == null || !row.getCreatedAt().isBefore(query.since()))
             .filter(row -> query.until() == null || row.getCreatedAt().isBefore(query.until()))
             .toList();
@@ -77,7 +88,37 @@ public class ArtifactVaultFinder {
         Long nextCursor = matched.size() > page.size() ? page.getLast().getId() : null;
         ArtifactVaultUsage usage = usage(ownerUserId);
         return new ArtifactVaultPage(
-            page.stream().map(lookup::entry).toList(), nextCursor, usage.usedBytes(), usage.quotaBytes(), usage.full());
+            page.stream().map(lookup::entry).toList(), nextCursor, usage.usedBytes(), usage.quotaBytes(), usage.full(),
+            makers.values().stream()
+                .distinct()
+                .sorted(Comparator.comparing(ArtifactVaultAgent::name, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(ArtifactVaultAgent::key))
+                .toList());
+    }
+
+
+    private static boolean madeBy(ArtifactVaultAgent maker, String key) {
+        return maker != null && maker.key().equals(key);
+    }
+
+
+    /**
+     * 파일을 만든 에이전트마다 화면에 보일 값이다. 지웠거나 행까지 정리된 에이전트는 이름 없는 하나로 묶는다. 요청자가 볼 수 없는 에이전트는
+     * 이름이 드러나지 않게 뺀다. 그 파일은 전체에서만 보인다.
+     */
+    private Map<Long, ArtifactVaultAgent> makersOf(Long ownerUserId, List<ArtifactVaultRow> all) {
+        List<Long> ids = all.stream().map(ArtifactVaultRow::getAgentId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, Agent> found = agents.byIds(ids);
+        Map<Long, ArtifactVaultAgent> makers = new HashMap<>();
+        for (Long id : ids) {
+            Agent agent = found.get(id);
+            if (agent == null || agent.isDeleted()) {
+                makers.put(id, new ArtifactVaultAgent(DELETED_AGENT, null));
+            } else if (agent.isReadableBy(ownerUserId)) {
+                makers.put(id, new ArtifactVaultAgent(agent.code(), agent.name()));
+            }
+        }
+        return makers;
     }
 
 

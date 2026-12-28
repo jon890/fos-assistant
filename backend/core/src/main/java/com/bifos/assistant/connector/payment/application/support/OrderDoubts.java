@@ -107,20 +107,6 @@ public class OrderDoubts {
     }
 
 
-    /** 읽은 주문을 질문에 다 적지 못한 채 다른 주문이라고 고른 선택들이다. 그 뒤의 질문에 모두 적어 답을 받았으면 비어 있다. 그 선택에서 확인해야 했던 화면은 새로 승인해도 다시 확인한다. */
-    public List<LastChoice> unshown(Long subtaskId) {
-        List<LastChoice> left = new ArrayList<>();
-        otherChoices(subtaskId).forEach(choice -> {
-            if (!choice.orderCheck().partial()) {
-                left.clear();
-            } else {
-                left.add(choice);
-            }
-        });
-        return left;
-    }
-
-
     /** 사용자가 카드에서 다른 주문이라고 고른 선택들이다. 앞선 것부터 준다. */
     public Stream<LastChoice> otherChoices(Long subtaskId) {
         return offers.doubts(subtaskId).stream().filter(choice -> asks.pickedDoubt(subtaskId, choice.orderCheck().lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent());

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -196,7 +195,7 @@ class FollowedAccountTurnTest {
         member = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         String code = "followed-" + suffix;
         agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, member.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, member.id()));
 
         ModelProviderDeclaration declaration = new ModelProviderDeclaration(CATEGORY, "개인 구독", "개인 구독 이름", PROVIDER,
             List.of(new ModelProviderDeclaration.Model(MODEL, "Personal", List.of("low"))), List.of(), true,

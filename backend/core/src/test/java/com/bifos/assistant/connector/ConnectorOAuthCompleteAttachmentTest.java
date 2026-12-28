@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthFlows;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthFlows;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion.Outcome;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;

@@ -1,15 +1,26 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.jspecify.annotations.Nullable;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
+import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.instruction.domain.ToolInstructions;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -22,15 +33,20 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.domain.NoArguments;
+import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
+import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 도구를 등록하는 규칙과, 인자 record 하나로 만드는 스키마와 인자 검사가 어긋나지 않는지 확인한다(ADR-20261225 / mcp-tool-registry). */
 class McpToolRegistryTest {
@@ -40,14 +56,66 @@ class McpToolRegistryTest {
 
 
     @Test
+    @DisplayName("중첩 인자 오류는 목록의 순서와 틀린 칸의 이름을 알려 주고 입력값을 되돌려 주지 않는다")
+    void explainsNestedArgumentErrorsWithoutValues() {
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"id\": 2, \"known\": \"private-value\""),
+            "items[1] 에 없는 칸입니다. known");
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"count\": 2"), "빠진 칸입니다. items[1].id");
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"id\": \"private-value\""), "items[1].id 칸은 정수여야 합니다.");
+    }
+
+
+    @Test
+    @DisplayName("정한 글자와 길이를 벗어난 칸 이름과 그 값은 오류 안내에 넣지 않는다")
+    void masksUnknownArgumentNames() {
+        for (String name : List.of("개인 정보", "private key", "private\nkey", "x".repeat(65))) {
+            var arguments = JSON.readTree(ORDER);
+            var item = (ObjectNode)arguments.path("items").path(1);
+            item.put(name, "private-value");
+            assertArgumentDetail(arguments.toString(), "items[1] 에 없는 칸입니다. 이름을 알 수 없는 칸");
+        }
+    }
+
+
+    @Test
+    @DisplayName("필수 칸의 null은 값을 채우고 선택 칸의 null은 칸을 빼라는 안내대로 고치면 인자를 받는다")
+    void guidesRetryAfterNullFields() {
+        record Arguments(String title, @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable String note) {
+        }
+
+        var arguments = (ObjectNode)JSON.readTree("{\"title\":null,\"note\":null}");
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, arguments))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains("title 칸은 필수입니다. 값을 채워 주세요."));
+
+        arguments.put("title", "견본");
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, arguments))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains("note 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."));
+
+        arguments.remove("note");
+        assertThat(ToolArguments.read(Arguments.class, arguments)).isEqualTo(new Arguments("견본", null));
+    }
+
+
+    private static void assertArgumentDetail(String arguments, String detail) {
+        assertThatThrownBy(() -> ToolArguments.read(SampleOrderArguments.class, JSON.readTree(arguments)))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> {
+                assertThat(rejected.reason()).isEqualTo(McpArgumentsRejected.MALFORMED_REASON);
+                assertThat(rejected.getMessage()).isEqualTo(McpArgumentsRejected.MALFORMED_REASON);
+                assertThat(rejected.guide().text()).isEqualTo(
+                    "인자 형식이 올바르지 않습니다.\n" + detail + "\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            });
+    }
+
+
+    @Test
     @DisplayName("새 도구는 도구 클래스와 인자 record, 지시문 파일만으로 목록에 나오고 불린다")
     void addsToolWithThreeFiles() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
         McpToolDefinition definition = registry.definitions().getFirst();
-        McpToolResult result = registry.call(McpToolName.TASK_LIST, null, JSON.readTree(ORDER));
+        McpToolResult result = registry.call(McpToolName.ASK_USER, null, JSON.readTree(ORDER));
 
-        assertThat(definition.name()).isEqualTo(McpToolName.TASK_LIST);
+        assertThat(definition.name()).isEqualTo(McpToolName.ASK_USER);
         assertThat(definition.description()).isEqualTo("Take a sample order. 견본 주문을 받는다. 번호는 다시 쓰지 않는다.");
         assertThat(definition.rules()).containsExactly(McpToolRule.RETRYABLE);
         assertThat(result.error()).isFalse();
@@ -59,7 +127,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
     void buildsSchemaFromRecord() {
-        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find(McpToolName.TASK_LIST).orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.definition(TestToolCatalogs.registryOf(new SampleOrderTool()), McpToolName.ASK_USER);
 
         assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["title", "size", "items"], "properties": {
@@ -88,7 +156,7 @@ class McpToolRegistryTest {
     void rejectsArguments(String arguments) {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        assertThatThrownBy(() -> registry.call(McpToolName.TASK_LIST, null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> registry.call(McpToolName.ASK_USER, null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
     }
 
 
@@ -97,7 +165,7 @@ class McpToolRegistryTest {
     void treatsNullAndBlankAsAbsent() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        McpToolResult result = registry.call(McpToolName.TASK_LIST, null, JSON.readTree("""
+        McpToolResult result = registry.call(McpToolName.ASK_USER, null, JSON.readTree("""
             {"title": "견본", "size": "small", "items": [{"id": 1}], "due_day": " ", "gift": null}"""));
 
         assertThat(JSON.readTree(result.text()).get("dueDay").isNull()).isTrue();
@@ -231,9 +299,39 @@ class McpToolRegistryTest {
 
         assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{}"))).isEqualTo(new DefaultArguments(10));
         assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 3}"))).isEqualTo(new DefaultArguments(3));
-        for (String rejected : List.of("{\"limit\": null}", "{\"limit\": 51}")) {
-            assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": null}")))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text())
+                .contains("limit 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."));
+        assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 51}"))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @ParameterizedTest(name = "{0} 칸의 생략, null, 정상값을 각각 읽는다")
+    @DisplayName("필수, 선택, 기본값이 있는 칸마다 생략과 null을 구별해 값이나 수정 안내를 준다")
+    @CsvSource(value = {
+        "required | | 빠진 칸입니다. required | required 칸은 필수입니다. 값을 채워 주세요.",
+        "nullable | | |",
+        "optional | | | optional 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.",
+        "limit | 10 | | limit 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."
+    }, delimiter = '|')
+    void classifiesOmittedNullAndPresentFields(String field, @Nullable Integer omittedValue, @Nullable String omissionGuide, @Nullable String nullGuide) {
+        ObjectNode omitted = JSON.createObjectNode().put("required", 1);
+        omitted.remove(field);
+
+        assertField(omitted, field, omittedValue, omissionGuide);
+        assertField(omitted.deepCopy().putNull(field), field, null, nullGuide);
+        assertField(omitted.deepCopy().put(field, 3), field, 3, null);
+    }
+
+
+    private static void assertField(ObjectNode given, String field, @Nullable Integer expected, @Nullable String guide) {
+        if (guide != null) {
+            assertThatThrownBy(() -> ToolArguments.read(AbsenceArguments.class, given))
+                .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains(guide));
+            return;
         }
+        JsonNode actual = JSON.valueToTree(ToolArguments.read(AbsenceArguments.class, given));
+        assertThat(actual.path(field)).isEqualTo(JSON.valueToTree(expected));
     }
 
 
@@ -251,30 +349,30 @@ class McpToolRegistryTest {
     @DisplayName("이름이 겹치면 시작하지 않는다")
     void refusesDuplicateName() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: task_list");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: ask_user");
     }
 
 
     @Test
     @DisplayName("인터페이스로 만든 도구와 표시를 붙인 도구가 한 목록에 순서대로 나오고, 이름이 겹치면 시작하지 않는다")
     void joinsBothWays() {
-        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.TASK_READ));
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.ACCOUNT_LIST));
 
-        assertThat(registry.definitions()).extracting(McpToolDefinition::name).containsExactly(McpToolName.TASK_READ, McpToolName.TASK_LIST);
-        assertThat(registry.call(McpToolName.TASK_READ, null, JSON.createObjectNode()).text()).isEqualTo("불렀다");
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.TASK_LIST)))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: task_list");
+        assertThat(registry.definitions()).extracting(McpToolDefinition::name).containsExactly(McpToolName.ACCOUNT_LIST, McpToolName.ASK_USER);
+        assertThat(registry.call(McpToolName.ACCOUNT_LIST, null, JSON.createObjectNode()).text()).isEqualTo("불렀다");
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.ASK_USER)))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: ask_user");
     }
 
 
     @Test
     @DisplayName("인자를 받지 않는 도구는 빈 필수 목록을 알리고, 칸이 든 인자를 보내면 인자 오류다")
     void refusesArgumentsForNoArgumentTool() {
-        McpToolRegistry registry = TestToolCatalogs.registryOf(new Implemented(McpToolName.TASK_READ));
+        McpToolRegistry registry = TestToolCatalogs.registryOf(new Implemented(McpToolName.ACCOUNT_LIST));
 
         assertThat(JSON.readTree(JSON.writeValueAsString(registry.definitions().getFirst().inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "properties": {}, "required": []}"""));
-        assertThatThrownBy(() -> registry.call(McpToolName.TASK_READ, null, JSON.readTree("{\"memo\": \"x\"}"))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> registry.call(McpToolName.ACCOUNT_LIST, null, JSON.readTree("{\"memo\": \"x\"}"))).isInstanceOf(McpArgumentsRejected.class);
     }
 
 
@@ -291,6 +389,65 @@ class McpToolRegistryTest {
     void refusesUnfilledPlaceholder() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new Placeholder()))
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("{sampleMax}");
+    }
+
+
+    @Test
+    @DisplayName("설명을 DB 로 옮긴 도구는 판이 바뀌면 새 글과 요지를 내고, 판이 그대로면 다시 만들지 않는다")
+    void followsStoredText() {
+        InstructionSets sets = mock(InstructionSets.class);
+        InstructionSet first = stored("Search old talks.", "첫 줄.\n\n둘째 줄.\\n셋째 줄.");
+        InstructionSet second = stored("Find old talks.", "고친 줄.");
+        when(sets.current()).thenReturn(first, first, second);
+        var registry = new McpToolRegistry(List.of(new McpConversationSearchTool(null, new PastConversationCalls(null))), new StaticListableBeanFactory(), sets);
+
+        McpToolDefinition definition = registry.definitions().getFirst();
+
+        assertThat(definition.description()).as("빈 줄은 빈칸 하나로, 글자 \\n 은 줄바꿈으로").isEqualTo("Search old talks. 첫 줄. 둘째 줄.\n셋째 줄.");
+        assertThat(registry.definitions().getFirst()).isSameAs(definition);
+        assertThat(TestToolCatalogs.definition(registry, McpToolName.CONVERSATION_SEARCH).description()).isEqualTo("Find old talks. 고친 줄.");
+    }
+
+
+    @Test
+    @DisplayName("함께 쓰는 지시문을 고치면 그 글을 싣는 도구의 설명이 바뀌고, 두 글의 자리를 모두 채운다")
+    void followsSharedText() {
+        InstructionDeclaration update = ToolInstructions.of(McpToolName.TASK_UPDATE).orElseThrow();
+        InstructionSet first = mock(InstructionSet.class);
+        InstructionSet second = mock(InstructionSet.class);
+        for (InstructionSet set : List.of(first, second)) {
+            when(set.lead(update)).thenReturn("Update a task.");
+            when(set.body(update)).thenReturn("앞 글.\n{{write-rules}}\n뒤 글.");
+        }
+        when(first.body(InstructionCatalog.TASK_WRITE_RULES)).thenReturn("첫 줄.\n{{start-text-max}}자까지.");
+        when(second.body(InstructionCatalog.TASK_WRITE_RULES)).thenReturn("고친 {{start-text-max}}자.");
+        InstructionSets sets = mock(InstructionSets.class);
+        when(sets.current()).thenReturn(first, second);
+        var registry = new McpToolRegistry(List.of(new McpTaskUpdateTool(null, null, null, null)), new StaticListableBeanFactory(), sets);
+
+        assertThat(registry.definitions().getFirst().description()).isEqualTo("Update a task. 앞 글. 첫 줄. " + TaskToolInput.START_TEXT_MAX + "자까지. 뒤 글.");
+        assertThat(registry.definitions().getFirst().description()).isEqualTo("Update a task. 앞 글. 고친 " + TaskToolInput.START_TEXT_MAX + "자. 뒤 글.");
+    }
+
+
+    @Test
+    @DisplayName("DB 로 옮긴 설명의 자리와 도구가 주는 값이 다르면 시작하지 않는다")
+    void refusesMismatchedSlots() {
+        McpTaskUpdateTool tool = mock(McpTaskUpdateTool.class, CALLS_REAL_METHODS);
+        for (ToolVariant wrong : List.of(ToolVariant.FIXED, ToolVariant.builder().fills(ToolVariant.fill("unknown", 1)).build())) {
+            doReturn(wrong).when(tool).variant();
+            assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("자리와 넣을 값이 다르다");
+        }
+    }
+
+
+    private static InstructionSet stored(String lead, String body) {
+        InstructionDeclaration declaration = ToolInstructions.of(McpToolName.CONVERSATION_SEARCH).orElseThrow();
+        InstructionSet set = mock(InstructionSet.class);
+        when(set.lead(declaration)).thenReturn(lead);
+        when(set.body(declaration)).thenReturn(body);
+        return set;
     }
 
 
@@ -339,6 +496,10 @@ class McpToolRegistryTest {
     private record DefaultArguments(@ToolField(min = 1, max = 50, defaults = "10") int limit) {
     }
 
+    private record AbsenceArguments(int required, @Nullable Integer nullable,
+        @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Integer optional, @ToolField(defaults = "10") int limit) {
+    }
+
     private record TextListArguments(@ToolField(minLength = 1, maxLength = 3) List<String> refs) {
     }
 
@@ -368,7 +529,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
         public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
             return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
         }
@@ -456,7 +617,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ACCOUNT_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -470,7 +631,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -481,7 +642,7 @@ class McpToolRegistryTest {
         private ToolVariant variant = ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build();
 
 
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -495,7 +656,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapResult {
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public Map<String, Object> call(McpCaller caller) {
             return Map.of();
         }
@@ -503,7 +664,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapArguments {
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
             return null;
         }
@@ -511,7 +672,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoCaller {
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public McpToolResult call(SampleOrderArguments arguments) {
             return null;
         }
@@ -529,7 +690,7 @@ class McpToolRegistryTest {
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Arguments arguments) {
             return null;
         }

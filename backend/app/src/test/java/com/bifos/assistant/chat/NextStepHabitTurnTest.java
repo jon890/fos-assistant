@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -37,6 +36,11 @@ import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -138,6 +142,9 @@ class NextStepHabitTurnTest {
     @Autowired
     HermesRunsClient hermes;
 
+    @Autowired
+    McpAccountListTool accountList;
+
     private CurrentUser dad;
     private Agent chief;
     private Agent worker;
@@ -155,7 +162,6 @@ class NextStepHabitTurnTest {
         awaitAllIdle();
         stub().reset();
         testResults.reset();
-        jdbc.update("DELETE FROM hermes_session_binding");
         deliveries.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -279,6 +285,49 @@ class NextStepHabitTurnTest {
         assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
         retry();
         assertHabit(false);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 로그인으로 멈췄다가 이어진 실행은 저장한 계좌의 목록을 받지 못하고, 사람 대화에서 로그인 뒤 이어진 실행은 받는다")
+    void continuationReadsAccountsOnlyFromPerson() {
+        stub().willReturn(result("run", "completed", "로그인해 주세요"));
+        continueAfterLogin(scheduledTurn());
+        assertReadsAccounts(false);
+
+        continueAfterLogin(chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId());
+        assertReadsAccounts(true);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업의 지시를 다시 시도한 실행은 저장한 계좌의 목록을 받지 못하고, 사람의 질문을 다시 시도한 실행은 받는다")
+    void retryReadsAccountsOnlyFromPerson() {
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(this::scheduledTurn).isInstanceOf(ApiException.class);
+        retry();
+        assertReadsAccounts(false);
+
+        stub().willReturn(result("run", "failed", null));
+        assertThatThrownBy(() -> chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad")).isInstanceOf(ApiException.class);
+        retry();
+        assertReadsAccounts(true);
+    }
+
+
+    @Test
+    @DisplayName("사람의 메시지에 답하는 실행은 계좌를 저장하는 문장을 받고, 사람이 맡긴 일의 결과를 전하는 답은 처음에도 다시 전할 때도 받지 않는다")
+    void delegationResultHasNoAccountGuide() {
+        stub().willReturn(result("run", "completed", "확인했어요"));
+        chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad");
+        assertThat(lastInstructions()).contains("# 기억\n\n", "account_save");
+        int before = stub().received().size();
+
+        deliverTwice(delegated(root, false));
+
+        List<HermesRunCommand> sent = stub().received().subList(before, stub().received().size());
+        assertThat(sent).as("첫 전달과 다시 전달").hasSize(2);
+        assertThat(sent).allSatisfy(command -> assertThat(command.instructions()).contains("# 기억\n\n").doesNotContain("account_save"));
     }
 
 
@@ -562,6 +611,17 @@ class NextStepHabitTurnTest {
     }
 
 
+    /** 마지막 실행이 부른 것처럼 계좌 목록을 부른다. 사람이 시작한 일인지는 MCP 입구와 같은 판정을 쓴다. */
+    private void assertReadsAccounts(boolean expected) {
+        AgentExecution run = latest();
+        assertThat(run.unattended()).as("이어진 실행에는 무인 표시가 없다").isFalse();
+        McpToolResult answer = accountList.call(
+            new McpCaller(dad, run, mock(McpCallContext.class), run.startedFromUnattendedWork(executions::findById)), new NoArguments());
+        assertThat(answer.error()).as(answer.text()).isEqualTo(!expected);
+        assertThat(answer.text().contains("not_human_turn")).isEqualTo(!expected);
+    }
+
+
     private void assertNoLinkedRecords(boolean expected) {
         assertThat(lastInstructions().contains(UnattendedInstructions.NO_LINKED_RECORDS)).as("시키지 않은 맞추기를 하지 말라는 글").isEqualTo(expected);
     }
@@ -693,7 +753,6 @@ class NextStepHabitTurnTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

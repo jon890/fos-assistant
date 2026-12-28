@@ -102,7 +102,7 @@ class BrowserHandoffFinishFlowTest {
         cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("give-back@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         // 사람이 이어 쓸 수 있는 기본 대화다. 서버가 넣은 글은 대기 메시지로 간다
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
         origin = executions.save(AgentExecution.builder()
@@ -122,13 +122,13 @@ class BrowserHandoffFinishFlowTest {
 
 
     @Test
-    @DisplayName("먼저 뜬 카드에 막힌 일의 카드에서 「다 했어요」 를 누르면 카드를 닫고, 이어 가는 글은 그 대화의 화면이 보내므로 서버는 넣지 않는다")
-    void blockedCardDoneContinuesFromScreen() {
+    @DisplayName("먼저 뜬 카드에 막힌 일의 카드에서 「다 했어요」 를 누르면 카드를 닫고, 서버가 사용자 메시지 없이 이어 간다")
+    void blockedCardDoneContinuesOnServer() {
         UUID card = card("HUMAN_BROWSER", now.minus(Duration.ofMinutes(4)));
 
         HandoffCloseResult result = buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
 
-        assertThat(result).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(outcomeOf(card)).isEqualTo("DONE");
         assertThat(sent()).noneMatch(text -> text.contains(CONTINUED));
     }
@@ -192,7 +192,7 @@ class BrowserHandoffFinishFlowTest {
 
         HandoffCloseView view = buttons.view(user(), conversation.id(), shown, HandoffCloseOutcome.DONE);
 
-        assertThat(view.result()).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(view.result()).isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(outcomeOf(shown)).isEqualTo("DONE");
         assertThat(outcomeOf(other)).isNull();
     }

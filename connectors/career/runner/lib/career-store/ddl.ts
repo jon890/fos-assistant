@@ -409,4 +409,122 @@ CREATE TABLE interview_personal_questions (
 CREATE INDEX idx_interview_personal_questions_type ON interview_personal_questions (drill_type, enabled);
 `;
 
-export const SCHEMA_STEPS: readonly string[] = [STEP_1, STEP_2];
+/**
+ * 면접 질문 출처와 그 기본값이다. 단계는 파일마다 한 번만 적용되므로 사용자가 끈 기본 출처가 되살아나지 않는다.
+ * 공부 자료의 `study_sources` 와는 같은 발행처를 따로 켜고 끄고, 칸과 어댑터도 달라 표를 나눈다.
+ */
+const STEP_3 = `
+CREATE TABLE interview_sources (
+  source_key TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  source_class TEXT NOT NULL,
+  usages_json TEXT NOT NULL,
+  topics_json TEXT NOT NULL,
+  url TEXT NOT NULL,
+  feed_url TEXT,
+  adapter TEXT NOT NULL,
+  enabled INTEGER NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+INSERT INTO interview_sources
+  (source_key, title, source_class, usages_json, topics_json, url, feed_url, adapter, enabled, created_at, updated_at)
+SELECT column1, column2, column3, column4, column5, column6, column7, column8, 1,
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM (VALUES
+  ('spring-framework-docs', 'Spring Framework Reference', 'official-reference', '["answer-authority","coverage-map"]', '["java-spring"]', 'https://docs.spring.io/spring-framework/reference/', NULL, 'page'),
+  ('postgresql-docs', 'PostgreSQL Documentation', 'official-reference', '["answer-authority","coverage-map"]', '["database"]', 'https://www.postgresql.org/docs/current/', NULL, 'page'),
+  ('kubernetes-docs', 'Kubernetes Documentation', 'official-reference', '["answer-authority","coverage-map"]', '["operations","system-design"]', 'https://kubernetes.io/docs/concepts/', NULL, 'page'),
+  ('opensearch-docs', 'OpenSearch Documentation', 'official-reference', '["answer-authority","coverage-map"]', '["database","ai-platform"]', 'https://docs.opensearch.org/latest/', NULL, 'page'),
+  ('vllm-docs', 'vLLM Documentation', 'official-reference', '["answer-authority","coverage-map"]', '["operations","ai-platform"]', 'https://docs.vllm.ai/en/latest/', NULL, 'static'),
+  ('mcp-specification', 'Model Context Protocol Specification', 'official-reference', '["answer-authority","coverage-map"]', '["system-design","ai-platform"]', 'https://modelcontextprotocol.io/specification/', NULL, 'page'),
+  ('anthropic-engineering', 'Anthropic Engineering', 'engineering-practice', '["scenario-discovery"]', '["operations","system-design","ai-platform"]', 'https://www.anthropic.com/engineering', NULL, 'page'),
+  ('toss-tech', '토스 tech', 'engineering-practice', '["scenario-discovery"]', '["java-spring","database","operations","system-design","ai-platform"]', 'https://toss.tech/tech', 'https://toss.tech/rss.xml', 'feed'),
+  ('woowahan-tech', '우아한형제들 기술 블로그', 'engineering-practice', '["scenario-discovery"]', '["java-spring","database","operations","system-design"]', 'https://techblog.woowahan.com/', NULL, 'page'),
+  ('naver-d2', '네이버 D2', 'engineering-practice', '["scenario-discovery"]', '["java-spring","database","cs","operations","system-design","ai-platform"]', 'https://d2.naver.com/home', 'https://d2.naver.com/d2.atom', 'feed'),
+  ('line-engineering', 'LINE Engineering', 'engineering-practice', '["scenario-discovery"]', '["java-spring","database","operations","system-design","ai-platform"]', 'https://engineering.linecorp.com/ko', 'https://engineering.linecorp.com/ko/feed/', 'feed'),
+  ('netflix-techblog', 'Netflix Technology Blog', 'engineering-practice', '["scenario-discovery"]', '["database","operations","system-design","ai-platform"]', 'https://netflixtechblog.com/', 'https://medium.com/feed/netflix-techblog', 'feed'),
+  ('aws-architecture-blog', 'AWS Architecture Blog', 'engineering-practice', '["scenario-discovery"]', '["operations","system-design","ai-platform"]', 'https://aws.amazon.com/blogs/architecture/', 'https://aws.amazon.com/blogs/architecture/feed/', 'feed'),
+  ('goto-conferences', 'GOTO Conferences', 'conference-talk', '["scenario-discovery"]', '["java-spring","database","cs","operations","system-design","ai-platform"]', 'https://www.youtube.com/@GOTO-', NULL, 'youtube'),
+  ('devoxx', 'Devoxx', 'conference-talk', '["scenario-discovery"]', '["java-spring","cs","operations","system-design","ai-platform"]', 'https://www.youtube.com/@DevoxxForever', NULL, 'youtube'),
+  ('system-design-primer', 'System Design Primer', 'open-source-guide', '["coverage-map"]', '["database","cs","operations","system-design"]', 'https://github.com/donnemartin/system-design-primer', NULL, 'static'),
+  ('coding-interview-university', 'Coding Interview University', 'open-source-guide', '["coverage-map"]', '["cs","system-design"]', 'https://github.com/jwasham/coding-interview-university', NULL, 'static'),
+  ('tech-interview-handbook', 'Tech Interview Handbook', 'open-source-guide', '["coverage-map"]', '["cs","system-design","behavioral"]', 'https://github.com/yangshun/tech-interview-handbook', NULL, 'static')
+);
+`;
+
+/**
+ * 원티드 상세를 하루 몇 건까지 다시 불렀는지 소스 행에 센다.
+ * 공고 행의 detail_asked_at 은 마지막으로 상세를 물어본 시각이다.
+ * 상태와 확인 시각과는 따로라, 응답이 없어도 다음 날 맨 앞으로 오지 않는다.
+ */
+const STEP_4 = `
+ALTER TABLE position_sources ADD COLUMN detail_recheck_day TEXT;
+ALTER TABLE position_sources ADD COLUMN detail_recheck_used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE positions ADD COLUMN detail_asked_at TEXT;
+`;
+
+/**
+ * 분석은 고치지 않고 더한다. 같은 공고 판의 유일 제약을 풀고 모델 칸을 더한다.
+ * 옛 줄의 값과 유효 기간은 그대로 옮긴다.
+ * 원티드 상세를 다시 부른 횟수 칸이 4단계이므로 이 옮기기는 5단계다.
+ */
+const STEP_5 = `
+CREATE TABLE position_analyses_v5 (
+  analysis_id TEXT PRIMARY KEY,
+  position_id TEXT NOT NULL,
+  position_version_id TEXT NOT NULL,
+  candidate_context_version TEXT NOT NULL,
+  contract_version INTEGER NOT NULL,
+  created_by_analysis_run_id TEXT,
+  analyzed_at TEXT NOT NULL,
+  valid_until TEXT,
+  company_tier_at_analysis INTEGER NOT NULL,
+  decision TEXT NOT NULL,
+  fit_score INTEGER NOT NULL,
+  role_fit INTEGER NOT NULL,
+  scope_upside INTEGER NOT NULL,
+  company_opportunity INTEGER NOT NULL,
+  constraints_score INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  details_json TEXT NOT NULL,
+  next_actions_json TEXT NOT NULL,
+  analyzed_model TEXT,
+  analyzed_model_tier TEXT
+);
+INSERT INTO position_analyses_v5 (
+  analysis_id, position_id, position_version_id, candidate_context_version,
+  contract_version, created_by_analysis_run_id, analyzed_at, valid_until,
+  company_tier_at_analysis, decision, fit_score, role_fit, scope_upside,
+  company_opportunity, constraints_score, reason, details_json, next_actions_json,
+  analyzed_model, analyzed_model_tier
+)
+SELECT
+  analysis_id, position_id, position_version_id, candidate_context_version,
+  contract_version, created_by_analysis_run_id, analyzed_at, valid_until,
+  company_tier_at_analysis, decision, fit_score, role_fit, scope_upside,
+  company_opportunity, constraints_score, reason, details_json, next_actions_json,
+  NULL, NULL
+FROM position_analyses;
+DROP TABLE position_analyses;
+ALTER TABLE position_analyses_v5 RENAME TO position_analyses;
+CREATE INDEX idx_position_analyses_position ON position_analyses (position_id);
+CREATE INDEX idx_position_analyses_lookup
+  ON position_analyses (position_version_id, candidate_context_version, contract_version, analyzed_at);
+
+ALTER TABLE position_analysis_runs ADD COLUMN analyzed_model TEXT;
+ALTER TABLE position_analysis_runs ADD COLUMN analyzed_model_tier TEXT;
+ALTER TABLE position_recommendation_runs ADD COLUMN previous_basis_json TEXT;
+ALTER TABLE position_recommendation_runs ADD COLUMN save_nudge_shown INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE position_collection_runs ADD COLUMN relook_json TEXT;
+`;
+
+export const SCHEMA_STEPS: readonly string[] = [
+  STEP_1,
+  STEP_2,
+  STEP_3,
+  STEP_4,
+  STEP_5,
+];

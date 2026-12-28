@@ -80,12 +80,6 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
 
 
     @Override
-    public String lead() {
-        return "Put an artifact or workspace file into the user file space (my files).";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.CHECK_CONVERSATION_ONLY);
     }
@@ -128,21 +122,21 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
         AgentExecution origin, Long userId, Long conversationId, String path, String title, String description) {
         Optional<String> folderPath = putFiles.folderPathOf(conversationId, path);
         if (folderPath.isPresent()) {
-            return putFiles.putFromFolder(userId, conversationId, folderPath.get(), title, description, WAIT);
+            return putFiles.putFromFolder(userId, conversationId, origin.agentId(), folderPath.get(), title, description, WAIT);
         }
         if (!path.startsWith(WORKSPACE_PREFIX)) {
             throw notFound();
         }
         String relative = path.substring(WORKSPACE_PREFIX.length());
-        // 권한과 실행 공간 키를 같은 행에서 판정한다. 그룹 공개일 때 시작한 실행이 비공개로 되돌린 뒤 부르면 그 사용자는 더 읽지 못하고,
-        // 키는 주인 공간을 가리키므로 거절한다.
+        // 권한과 실행 공간 키를 같은 행에서 판정한다. 키가 주인 공간을 가리키므로 주인이 아니면 거절한다.
         Agent agent = Optional.ofNullable(origin.agentId())
             .flatMap(agents::findById)
             .filter(found -> !found.isDeleted() && found.isReadableBy(userId))
             .orElseThrow(McpFileSpacePut::notFound);
         SandboxFile file = sandboxFiles.read(agent.sandboxOwner(), relative, putFiles.maxFileBytes());
         return switch (file.status()) {
-            case FOUND -> putFiles.putFromWorkspace(userId, conversationId, relative, file.bytes(), title, description, WAIT);
+            case FOUND -> putFiles.putFromWorkspace(
+                userId, conversationId, origin.agentId(), relative, file.bytes(), title, description, WAIT);
             case TOO_LARGE -> throw new ApiException(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, "this file is larger than the vault limit");
             case MISSING -> throw notFound();
         };

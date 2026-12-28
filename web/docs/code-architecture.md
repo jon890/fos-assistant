@@ -73,7 +73,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/settings/history` | 지난 대화의 옛 주소다. `/settings` 로 넘긴다 |
 | `/executions/{id}` | 실행 하나의 도구와 하위 에이전트 실행 트리 |
 | `/agents` | "연결" 곳의 화면. 내가 쓸 수 있는 에이전트 목록과 「새 에이전트」. 같은 목록이 `/connections` 맨 아래의 "함께 일하는 비서" 묶음에도 있다. `?new=1` 이면 「새 에이전트」 창이 열린 채로 보이고, 뒤로 가기나 새로 고침에 다시 열리지 않게 주소에서 `new=1` 을 지운다 |
-| `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 공개와 삭제 |
+| `/agents/{code}` | 에이전트 하나의 설정. 성격, 도구, 스킬, 먼저 살펴보기와 매일 깨우기. 주인과 `ADMIN` 에게 지우기 |
 | `/agents/{code}/skills/new` | 새 스킬. 주인과 `ADMIN` |
 | `/agents/{code}/skills/{name}` | 올린 스킬 편집. 주인과 `ADMIN` |
 | `/connections` | "연결" 곳의 "외부 서비스 연결". 플러그인 카드와 저장한 로그인을 한 목록으로 보고 끊는다. 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter` 에 남고, "연결하기" 는 대화로 간다([`docs/features/connectors/chat-service-connection/design.md`](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면"). [`docs/features/connectors/connector/flow.md`](../../docs/features/connectors/connector/flow.md) 의 "연결 뒤 붙이기" 를 따른다. 카드마다 아이콘, 이름, 연결 상태, 설명, 링크, 도구 수와 위험도별 수, 붙인 에이전트 수를 보인다([ADR-20261008 / connector-card](../../connectors/docs/adr/ADR-20261008-connector-card.md)) 맨 아래 "브라우저" 칸(`#browser`)에 "에이전트가 이 브라우저를 쓰게 하기" 스위치와 "모든 사이트에서 로그아웃" 만 둔다. 없앤 `/browser` 는 이 칸으로 보낸다([`docs/features/browser/handoff-screen/spec.md`](../../docs/features/browser/handoff-screen/spec.md) REQ9, REQ10) |
@@ -86,19 +86,19 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/tasks/new` | 예약 작업 만들기 |
 | `/tasks/{id}` | 예약 작업 하나. 고치기, 멈추기와 다시 켜기, 지우기, 최근 실행 |
 | `/notifications` | 지난 알림. 기본 대화의 이름 옆 종 단추와 갈 곳 없는 푸시가 연다([`docs/features/chat/notifications/README.md`](../../docs/features/chat/notifications/README.md)) |
-| `/admin` | 관리자 영역의 첫 화면(요약). 그룹 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
+| `/admin` | 관리자 영역의 첫 화면(요약). 전체의 최근 7일 실패와 이번 달 사용량 카드 둘. 카드마다 따로 읽는다([`docs/features/admin/admin-area/README.md`](../../docs/features/admin/admin-area/README.md)). 평가 전용 사용자는 두 카드의 합계에서 빠지고 사용량 카드에 「평가」 한 줄로 따로 보인다 |
 | `/admin/quality` | 품질의 "막힌 곳" 탭. 맨 위에 도는 중인 평가의 묶음, 문항, 차례를 5초마다 읽어 보이고, 끝나면 그 평가로 가는 결과 줄로 바뀐다. 그 아래에 고른 기간(7, 14, 30, 90일)에 계속 막히는 문항을 맨 위에 보이고, 합계(통과율, 시간, 비용, 토큰), 막힌 까닭, 모델 표를 잇는다. 세는 일과 까닭 나누기는 서버가 하고 화면은 말만 붙인다([`docs/features/admin/admin-eval-service/design.md`](../../docs/features/admin/admin-eval-service/design.md)) |
 | `/admin/quality/runs` | 품질의 "실행 기록" 탭. 위 칸은 평가 기록이다. 시각, 고른 묶음, 모델 단계, 결과, 걸린 시간을 한 줄로 보이고, 누르면 평가 하나의 화면으로 간다. "지금 돌리기" 는 묶음과 모델 단계를 고르는 작은 창이고, 도는 평가가 있으면 막힌다. 아래 칸은 시나리오다. 목록에서 시나리오 하나를 골라 "시나리오 시작" 으로 돌리고, 실행을 최근 순으로 보인다. 펼치면 단계마다 상태와 까닭, 기대와 관측 요약을 보이고 남긴 대화로 잇는다. 제품 실패("실패")와 서버 재시작으로 끊긴 실행("끊김"), 판정이나 실행기 오류("실행 오류")를 나눠 보인다([`docs/features/admin/scenario-checks/README.md`](../../docs/features/admin/scenario-checks/README.md)). 평가 사용자가 없거나 덜 준비됐으면 "평가 사용자 준비" 칸을 보인다([`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md)) |
 | `/admin/quality/runs/{publicId}` | 평가 하나. 문항마다 까닭, 멈춘 차례와 하던 일, 지난번 결과와의 차이를 보이고, 펼치면 차례와 모델마다 쓴 양을 보인다. 채점 모델은 따로 나눈다. 도는 동안 5초마다 다시 읽는다. 남긴 대화(`/admin/quality/conversations/{publicId}`, 읽기 전용)와 실행 트리(`/admin/quality/executions/{id}`)로 잇는다. 차례를 저장하기 전의 옛 평가는 기록이 없다고 적는다 |
 | `/admin/quality/questions` | 품질의 "문항" 탭. 묶음을 고르면 문항과 마지막 결과를 보인다. 문항을 누르면 문항 하나의 화면으로 간다 |
 | `/admin/quality/questions/{bundle}/{question}` | 문항 하나. 마지막 결과(또는 `?run=` 으로 고른 평가의 결과)의 차례와 비용, 문항의 글과 기대, 최근 90일 결과 |
 | `/admin/quality/deploy-checks` | 품질의 "배포 뒤 확인" 탭. 시각, 계기, 결과, 걸린 시간을 한 줄로, 펼치면 기능별 결과와 까닭을 보인다. 실패 기능은 남겨 둔 평가 대화의 실행 트리(`/admin/quality/deploy-checks/executions/{id}`)로 잇는다. "확인 시작", "다시 확인", 확인에 쓰는 모델 |
-| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구 |
+| `/admin/quality/operations` | 품질의 "운영 지표" 탭. 맡긴 일이 한 번에 끝난 비율, 공통 요령을 먼저 읽은 비율, 서버가 막은 플러그인 도구, 서버가 막은 화면 도구 |
 | `/admin/people` | 사용자 관리. 사람마다 오늘 쓴 금액과 하루 한도, 한도 변경([`docs/features/admin/usage-daily-quota/README.md`](../../docs/features/admin/usage-daily-quota/README.md)) |
-| `/admin/agents` | 그룹의 모든 에이전트와 운영 profile 등록 |
+| `/admin/agents` | 모든 사람의 에이전트와 운영 profile 등록 |
 | `/admin/agents/{code}` | 에이전트 하나의 관리. 일반 상세의 절에 「모델」, 「관리」 절이 더해진다 |
-| `/admin/models` | 그룹 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
-| `/admin/tools` | 그룹의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
+| `/admin/models` | 전체 모델 설정과 모델 숨김. 개인 구독 범주에는 목록에 없는 모델을 이름으로 추가하는 칸이 있다([`docs/features/admin/claude-model-list/README.md`](../../docs/features/admin/claude-model-list/README.md)) |
+| `/admin/tools` | 모든 에이전트의 화면에 보일 도구와 도구마다 켜진 에이전트 수 |
 | `/admin/instructions` | 공통 지침의 절 목록. 절마다 넣는 실행, 상태(기본값, 고침, 기본값이 바뀜), 마지막으로 고친 사람과 때, 글자 수. "전체 미리보기" 창이 실행 종류별 전체 글과 글자 수를 보인다. 읽지 못한 줄이 있으면 목록 대신 그 안내([`docs/features/admin/shared-instructions/README.md`](../../docs/features/admin/shared-instructions/README.md)) |
 | `/admin/instructions/{key}` | 공통 지침 절 하나. 경고, 편집 영역과 글자 수, 저장과 기본값으로 되돌리기, 충돌 때 쓰던 글과의 비교, 기본값이 바뀐 절의 비교와 두 단추, 이력의 줄 단위 비교와 되돌리기, 짝 품질 묶음의 평가 시작 |
 | `/admin/usage` | 금액, 모델, 토큰이 보이는 사용량 |
@@ -199,8 +199,9 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 
 - 머리에 「설정」 과 「대화로」 를 둔다. 「대화로」 는 휴대폰에서 이름 단추 왼쪽, 넓은 화면에서 제목 옆이다. 「대화로」 는 관리자 틀의 「사용 화면으로 돌아가기」 와 같이 늘 `/` 로 간다. 대화가 하나라 마지막 대화를 기억할 까닭이 없다.
 - `/settings` 는 두 폭 모두 묶음 목록만 보이고 고른 줄이 없다. 그 아래 주소(`/settings/notifications`)는 자기 줄이 골라지고, 넓은 화면은 왼쪽에 묶음 목록, 오른쪽에 본문을 둔다. 실행 하나의 화면은 설정 틀 밖에서 보인다.
-- 좁은 화면은 다른 주소에서 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다. 목록이 화면 전체라 면을 칠하지 않고 화면 바탕의 물결이 보이게 둔다. 넓은 화면의 왼쪽 목록은 낮은 면(`muted`)이다.
+- 좁은 화면은 다른 주소에서 본문만 보이고 머리 왼쪽의 뒤로 가기가 목록으로 돌아간다. 넓이는 CSS 로만 나눈다. 목록만 보일 때는 화면 바탕의 물결이 보이고 묶음마다 카드 면에 둔다. 넓은 화면의 왼쪽 목록은 낮은 면(`muted`)이다.
 - 대화 목록과 알림 구독은 끄지 않는다. 「대화로」 로 돌아갈 때 다시 읽지 않는다.
+- 설정 화면의 카드 면과 단추 크기는 `web/src/components/settings/settings-style.ts` 하나가 갖는다. 단추는 넓은 화면(768px 이상)에서 팩의 높이보다 0.5rem 낮고, 그보다 좁으면 팩의 높이다.
 - 묶음 목록이 왼쪽에 더 있어 "연결", "할 일" 곳의 화면과는 제목의 왼쪽 끝이 다르다. 본문 폭은 같다.
 
 ### 화면 머리 틀과 세 안내
@@ -305,7 +306,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `ring` | 초점 테두리 |
 | `signal`, `pill` | 일하는 중을 알리는 청록 점과 작업 과정 알약 |
 | `success`, `warning`, `info`, `destructive` 와 각 `-soft` | 상태를 알리는 배지와 알림 상자. 안내(`info`)는 중립 갈색이다 |
-| `card` | 한 층 위의 표면. 카드, 비서 말풍선. 떠 있는 메뉴와 입력창, 창은 유리(`.glass`)다 |
+| `card` | 한 층 위의 표면. 카드, 비서 말풍선. 옅게 깔면 대화의 부탁 상자다. 떠 있는 메뉴와 입력창, 창은 유리(`.glass`)다 |
 | `accent` | 마우스를 올린 자리, 고른 줄, 강조 줄, 비활성 단추, 뼈대 |
 | `muted` | 상태를 알리지 않는 낮은 표면. 라이트에서 바탕과 거의 같아 상태 표시에는 쓰지 않는다 |
 | `foreground-soft` | 옅은 바탕(옅은 주색, 알약, 고른 줄) 위의 설명과 시각. 보조 글자(`muted-foreground`)는 그 위에서 대비가 모자란다 |
@@ -348,7 +349,7 @@ docs 와 코드 식별자는 원래 이름을 그대로 쓴다.
 
 | 안에서 부르는 이름 | 화면에서 쓰는 말 |
 | --- | --- |
-| Memory | 기억. 제안된 것은 「검토할 기억」, 받아들인 것은 「알고 있는 것」, 범위 표시는 「그룹」 과 「나에 대해」, 남긴 쪽은 「직접 남김」 과 「<에이전트 이름>이 남김」 |
+| Memory | 기억. 제안된 것은 「검토할 기억」, 받아들인 것은 「알고 있는 것」, 범위 표시는 「나에 대해」, 남긴 쪽은 「직접 남김」 과 「<에이전트 이름>이 남김」 |
 | `DOCUMENT` | 문서. collection 은 「영역」, 판은 「N번째 판」 |
 | 연결 화면(`/connections`) | 외부 서비스 연결. 화면 제목에 쓴다. 메뉴의 곳 이름은 「연결」 이다([기본 대화 하나 스펙](../../docs/features/chat/single-chat-ui/spec.md) DECISION4). 문장 속 링크처럼 좁은 자리에서는 「서비스 연결」 로 줄인다. 관리자 메뉴는 「플러그인」 그대로다 |
 | 들이기, import | 가져오기. 절 제목은 「기존 기록 가져오기」. `NEW` 는 「새로 가져와요」, `DUPLICATE` 는 「이미 가져왔어요」, `CONFLICT` 는 「같은 이름이 있어요」, `REJECTED` 는 「가져올 수 없어요」 |

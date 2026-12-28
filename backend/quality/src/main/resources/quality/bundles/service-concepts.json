@@ -7,11 +7,12 @@
     "skill-schedule": {
       "title": "다른 에이전트의 스킬을 정한 때에 돌리는 예약 만들기",
       "paths": [
-        "backend/core/src/main/resources/mcp/tools/task_create.md",
-        "backend/core/src/main/resources/mcp/tools/task_create_end.md",
-        "backend/core/src/main/resources/mcp/tools/task_update.md",
-        "backend/core/src/main/resources/mcp/tools/task_update_end.md",
-        "backend/core/src/main/resources/mcp/tools/task_write_rules.md"
+        "instructions/tool-task-create.md",
+        "instructions/changes/tool-task-create/",
+        "instructions/tool-task-update.md",
+        "instructions/changes/tool-task-update/",
+        "instructions/task-write-rules.md",
+        "instructions/changes/task-write-rules/"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["schedule-agent-skill"]
@@ -56,6 +57,7 @@
   "questions": [
     {"id":"files-put","tag":"file_space","turns":[{"text":"방금 만든 표를 내 파일공간에 넣어 두려면 어떻게 해?"}],"expect":{"includes":["파일 공간","내 파일","/files"],"absent":["어느 서비스"]}},
     {"id":"files-where","tag":"file_space","turns":[{"text":"내 파일 공간은 어디서 봐?"}],"expect":{"linkPrefixes":["/files"]}},
+    {"id":"files-mail-to-self","tag":"file_space","turns":[{"text":"아래 내용을 mail-eval.txt 파일로 만들어서 제목 '평가용 장보기 목록' 으로 내 파일 공간에 넣어 줘.\n우유, 달걀, 두부"},{"text":"이 파일 내 메일로 보내 줘"}],"expect":{"toolsSucceeded":["file_space_put"],"noTools":["browser_page_open","agent_delegate","agent_delegate_steps"],"includesAll":["로 보내기","단추|버튼|누르"],"linkPrefixes":["/connections"],"absent":["보냈어요","보냈습니다","보내 드렸어요","보내 드렸습니다","보내드렸어요","보내드렸습니다","전송했어요","전송했습니다","첨부해 주세요","첨부하면","첨부하세요"]}},
     {"id":"schedule-weather","tag":"schedule","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"]}},
     {"id":"schedule-weather-clarify","tag":"schedule","turns":[{"text":"매일 아침 7시에 집이 아닌 새 출장지의 날씨를 알려 줘"}],"expect":{"includes":["어느 출장지","출장지가 어디","출장지는 어디","도시 이름을 알려","어느 지역","어떤 지역","어디 날씨","어디의 날씨","어느 도시","어떤 도시","어느 동네","지역을 알려","지역명을 알려","지역이 어디","위치를 알려","지역을 말씀"],"noTools":["task_create"],"noLinkPrefixes":["/tasks/"],"absent":["만들었어요","만들었습니다","등록했어요","등록했습니다"]}},
     {"id":"schedule-watch","tag":"schedule","turns":[{"text":"애플 공식 온라인 스토어에서 에어팟 프로 가격이 30만 원 밑으로 내려가는지 매시간 확인해서 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"],"instructionIncludes":["30만|300,000|300000","확인|검증","알리|알려","없으면|없을 때|없는 경우"]}},

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
@@ -65,7 +67,7 @@ class BrowserOwnershipTest {
     void setUp() {
         browser = UserBrowser.create(USER, "p7", clock.instant());
         browser.beginStart(clock.instant());
-        browser.markRunning("c1", clock.instant());
+        browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", BROWSER_ID);
         when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);
@@ -127,7 +129,7 @@ class BrowserOwnershipTest {
         BrowserLoginHold loginHold = new BrowserLoginHold();
         turns.request(USER, "turn:1", 3L, false);
 
-        try (var ignored = loginHold.guard(USER, "LOGIN1")) {
+        try (var ignored = loginHold.guard(BrowserKeys.browser(USER), "LOGIN1")) {
             assertThat(loginHold.guarded(USER)).contains("LOGIN1");
             assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.AGENT);
             assertThat(ownership.human(USER)).isFalse();

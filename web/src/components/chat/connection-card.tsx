@@ -9,8 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { SecretNotice } from "@/components/connector/secret-notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import { useConnectionCard } from "./use-connection-card";
+import { finishSent, type FinishEnd } from "./use-auto-finish";
 import { actionSentence, examplesSentence } from "@/lib/connection-explain";
 import { oauthSetupMessage, providerName } from "@/lib/connection-oauth";
 import {
@@ -38,6 +40,7 @@ export function ConnectionCard({
   jump,
   jumpFromNotice,
   error,
+  onActed,
   onDone,
 }: {
   conversationId: string;
@@ -45,11 +48,16 @@ export function ConnectionCard({
   jump?: boolean;
   jumpFromNotice?: boolean;
   error?: string;
-  onDone: (handoff: Handoff, action: HandoffAction) => void;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
+  onDone: (handoff: Handoff, action: HandoffAction) => Promise<FinishEnd>;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [done, stop] = handoffActions("CONNECTION");
-  const [expanded, setExpanded] = useState(Boolean(jump || jumpFromNotice));
+  const [expanded, setExpanded] = useState(
+    // 이미 마침을 보낸 카드가 아직 열려 있으면 펼쳐 다시 누를 단추를 보인다
+    () => Boolean(jump || jumpFromNotice) || finishSent(handoff.handoffId),
+  );
   if ((jump || jumpFromNotice) && !expanded) setExpanded(true);
   const {
     card,
@@ -57,7 +65,7 @@ export function ConnectionCard({
     setValues,
     busy,
     failure,
-    finished,
+    finish,
     save,
     connect,
     begin,
@@ -68,12 +76,11 @@ export function ConnectionCard({
     handoff.handoffId,
     expanded,
     () => onDone(handoff, done),
-    error === undefined,
+    onActed,
   );
 
   useEffect(() => {
-    if (jump || jumpFromNotice)
-      ref.current?.scrollIntoView({ block: "nearest" });
+    if (jump || jumpFromNotice) showCard(ref.current);
   }, [jump, jumpFromNotice]);
 
   const title = `${card?.connectorTitle ?? handoff.connectorTitle} 연결이 필요해요`;
@@ -91,9 +98,14 @@ export function ConnectionCard({
     inputs.every((field) => !field.required || values[field.key]?.trim()) &&
     (button || inputs.some((field) => values[field.key]?.trim()));
 
-  const shown = error ?? failure;
+  const finished = card?.saved === true;
+  const shown = finished ? finish.reason : (error ?? failure);
   const stopButton = (
-    <Button size="sm" variant="ghost" onClick={() => onDone(handoff, stop)}>
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => finish.stopping(onDone(handoff, stop))}
+    >
       {stop.label}
     </Button>
   );
@@ -109,10 +121,10 @@ export function ConnectionCard({
       status={handoff.connectorTitle}
     >
       {shown ? <Notice variant="error">{shown}</Notice> : null}
-      {finished && error ? (
+      {finished && finish.left ? (
         // 저장은 끝났는데 카드를 닫지 못했다(다른 대화의 이어 가기 거절 등). 다시 닫을 단추를 둔다
         <div className="flex flex-wrap gap-x-2 gap-y-3">
-          <Button size="sm" onClick={() => onDone(handoff, done)}>
+          <Button size="sm" onClick={finish.byHand}>
             {done.label}
           </Button>
           {stopButton}

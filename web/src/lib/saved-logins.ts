@@ -80,18 +80,17 @@ export function deleteSavedLogin(site: string): Promise<Response> {
   });
 }
 
-/** 저장한 값을 다시 확인해야 하는지 표시한다. */
+/** 저장한 값을 다시 확인해야 하는지 표시한다. 저장했다는 사실은 목록 제목 「저장한 로그인」 이 이미 말하므로 그 밖에는 null 이다(ui-redesign 스펙 REQ10). */
 export function savedLoginStatusView(item: SavedLoginItem): {
   label: string;
-  variant: "success" | "warning";
-} {
+  variant: "warning";
+} | null {
   if (item.status === "RECHECK")
     return { label: "다시 확인 필요", variant: "warning" };
-  // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 "로그인 저장됨" 이 된다
+  // 그 값으로 로그인한 적이 없다. 자동 로그인에는 쓰고 한 번 되면 배지가 사라진다
   if (item.status === "UNVERIFIED")
     return { label: "확인 안 됨", variant: "warning" };
-  // 로그인을 저장했다는 뜻이다. 그 사이트의 일을 모두 할 수 있다고 읽히지 않게 저장한 사실만 말한다
-  return { label: "로그인 저장됨", variant: "success" };
+  return null;
 }
 
 const KIND_TEXT: Record<string, string> = {

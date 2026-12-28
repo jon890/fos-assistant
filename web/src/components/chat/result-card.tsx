@@ -39,7 +39,7 @@ export function ResultCard({
       data-testid="result-card"
       data-layout={layout}
       aria-label={block.title}
-      className="my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+      className="flow-card my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       {layout === "lines" ? (
         <LinesBody
