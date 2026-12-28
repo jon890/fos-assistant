@@ -1,0 +1,4 @@
+name: grok-subscription
+kind: model-provider
+version: 1.0.0
+description: 사용자가 연결한 Grok 구독으로 모델을 부른다

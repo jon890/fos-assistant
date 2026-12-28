@@ -55,8 +55,11 @@ flowchart TD
   poll{회사의 답}:::rule
   ended[취소, 만료, 거절을 카드에 보인다]:::web
   try[그 구독으로 짧은 요청을 한 번 보낸다]:::hermes
-  usable{구독이 거절됐나}:::rule
+  usable{확인의 답}:::rule
   refused[이 계정의 구독으로는 쓸 수 없어요]:::web
+  again[몇 초 뒤 같은 토큰으로 한 번 더 확인한다]:::hermes
+  accepted{둘째 확인의 답}:::rule
+  failed[연결하지 못했어요. 받은 토큰은 버린다]:::web
   store[갱신 토큰까지 암호화해 저장한다]:::cp
   write[비공개 에이전트마다 접근 토큰만 쓴다]:::hermes
   pick[대화에서 그 구독을 고른다]:::web
@@ -73,8 +76,12 @@ flowchart TD
   poll -- 아직 --> poll
   poll -- 취소, 만료, 거절 --> ended -- 다시 연결 --> press
   poll -- 승인 --> try --> usable
-  usable -- 예 --> refused -- 다시 연결 --> press
-  usable -- 아니오 --> store --> write --> pick --> fresh
+  usable -- 구독이 거절됐다 --> refused -- 다시 연결 --> press
+  usable -- 토큰이 거절됐다 --> again --> accepted
+  accepted -- 토큰 거절, 회사 장애, 연결 실패 --> failed -- 다시 연결 --> press
+  accepted -- 구독이 거절됐다 --> refused
+  accepted -- 성공, 한도 소진, 모델 이름 거절 --> store
+  usable -- 그 밖 --> store --> write --> pick --> fresh
   fresh -- 아니오 --> run
   fresh -- 예 --> renew
   renew -- 성공 --> run
@@ -90,7 +97,7 @@ flowchart TD
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
 | 코드 받기, 기다리기, 취소 | 화면, Control Plane, Hermes 대시보드 plugin | [로그인의 흐름](design.md#로그인의-흐름) |
-| 연결 직후 확인 | Hermes 대시보드 plugin | [연결 직후 확인](design.md#연결-직후-확인) |
+| 연결 직후 확인 | Control Plane, Hermes 대시보드 plugin | [연결 직후 확인](design.md#연결-직후-확인) |
 | 저장과 에이전트에 쓰기 | Control Plane, Hermes 대시보드 plugin | [저장](design.md#저장) |
 | 구독 고르기 | 화면, Control Plane | [Claude 구독의 스펙](../claude-subscription/spec.md) |
 | 갱신 | Control Plane, Hermes 대시보드 plugin | [토큰의 갱신](design.md#토큰의-갱신) |
@@ -100,6 +107,6 @@ flowchart TD
 
 - 화면을 닫아도 Control Plane 이 회사의 답을 계속 묻는다. Control Plane 이 다시 떠도 저장한 상태로 이어서 묻는다.
 - 취소한 뒤에 온 승인은 저장하지 않는다.
-- 이미 연결한 구독을 다시 연결하는 동안에는 앞 연결을 그대로 쓴다. 새 연결이 끝나면 바꾼다.
+- 이미 연결한 구독을 다시 연결하는 동안에는 앞 연결을 그대로 쓴다. 새 연결이 끝나면 바꾸고, 새 연결이 거절되면 앞 연결이 남는다.
 - 갱신이 네트워크 문제로 실패하면 연결을 끊지 않고 1분 뒤에 다시 한다.
 - 답을 만들다 구독이 실패하면 다른 구독이나 공용 계정으로 넘어가지 않고 까닭을 보인다.
