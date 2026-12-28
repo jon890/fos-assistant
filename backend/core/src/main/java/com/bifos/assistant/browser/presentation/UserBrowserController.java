@@ -93,13 +93,13 @@ public class UserBrowserController {
     public SseEmitter screen(@RequestParam UUID handoffId, @RequestParam(defaultValue = "false") boolean reconnect) {
         Long userId = currentUser.require().id();
         requireEnabled();
-        Long owner = browserOf(userId, handoffId).userId();
+        BrowserKey browserKey = browserOf(userId, handoffId);
         BrowserScreenStream stream = new BrowserScreenStream();
-        var endpoint = revival.ensureUsable(owner, BrowserUse.HUMAN_SCREEN).endpoint();
+        var endpoint = revival.ensureUsable(browserKey, BrowserUse.HUMAN_SCREEN).endpoint();
         if (!reconnect) {
-            owners.screenOpened(owner);
+            owners.screenOpened(browserKey.userId());
         }
-        browsers.openScreen(owner, handoffId, endpoint, stream);
+        browsers.openScreen(browserKey, handoffId, endpoint, stream);
         return sseShutdown.register(stream.emitter());
     }
 
@@ -108,8 +108,7 @@ public class UserBrowserController {
     @PostMapping("/screen/input")
     public ResponseEntity<Void> input(@RequestParam UUID handoffId, @RequestBody(required = false) String body) {
         Long userId = currentUser.require().id();
-        browserOf(userId, handoffId);
-        browsers.screenInput(userId, handoffId, ScreenInputRequest.parse(body));
+        browsers.screenInput(browserOf(userId, handoffId), handoffId, ScreenInputRequest.parse(body));
         return ResponseEntity.noContent().build();
     }
 

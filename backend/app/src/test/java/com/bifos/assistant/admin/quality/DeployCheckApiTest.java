@@ -243,7 +243,6 @@ class DeployCheckApiTest {
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").isNull()).isTrue();
         } finally {
             modelSettings.update(current -> before);
-            jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'DEPLOY_CHECK_MODEL'");
         }
     }
 
@@ -271,7 +270,6 @@ class DeployCheckApiTest {
             assertThat(fixed.path("tier").asString()).isEqualTo("MEDIUM");
         } finally {
             modelSettings.update(current -> before);
-            jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'DEPLOY_CHECK_MODEL'");
         }
     }
 
@@ -379,15 +377,11 @@ class DeployCheckApiTest {
         AppUser evaluation = evaluationUser();
         Long evalRun = plainExecution(evaluation.id());
         Long adminRun = plainExecution(admin.id());
-        try {
-            HttpResponse<String> found = api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", admin);
-            assertThat(found.statusCode()).isEqualTo(200);
-            assertThat(json.readTree(found.body()).path("measured").asBoolean()).isFalse();
-            assertThat(api("GET", "/api/v1/admin/quality/executions/" + adminRun + "/response-time", admin).statusCode()).isEqualTo(404);
-            assertThat(api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", member).statusCode()).isEqualTo(403);
-        } finally {
-            jdbc.update("DELETE FROM agent_execution WHERE id IN (?, ?)", evalRun, adminRun);
-        }
+        HttpResponse<String> found = api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", admin);
+        assertThat(found.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(found.body()).path("measured").asBoolean()).isFalse();
+        assertThat(api("GET", "/api/v1/admin/quality/executions/" + adminRun + "/response-time", admin).statusCode()).isEqualTo(404);
+        assertThat(api("GET", "/api/v1/admin/quality/executions/" + evalRun + "/response-time", member).statusCode()).isEqualTo(403);
     }
 
 

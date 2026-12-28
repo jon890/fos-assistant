@@ -32,7 +32,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,12 +86,6 @@ class InstructionDocumentsTest {
         groupId = NEXT_GROUP.incrementAndGet();
         admin = user("관리자 가");
         second = user("관리자 나");
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", groupId);
     }
 
 

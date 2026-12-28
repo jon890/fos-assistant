@@ -7,6 +7,8 @@ import type { FaceLook } from "@/lib/avatar-look";
 type Props = {
   /** 보일 글자다. 화면이 정한 제목이 없으면 앱 이름이다 */
   title: string;
+  /** 비서에게 지은 이름이다. 짓기 전이면 null 이고, `title` 처럼 앱 이름으로 바꾸지 않는다. 얼굴이 답 줄과 같은 모습이어야 한다 */
+  assistantName: string | null;
   /** 대화 경로다. 기본 대화면 위 막대 없이 비서 묶음을 띄운다(assistant-presence 스펙 REQ1, DECISION26) */
   face: boolean;
   /** 얼굴의 모습이다. 기본 대화가 답의 상태로 정한다(assistant-presence 스펙 REQ4) */
@@ -31,6 +33,7 @@ type Props = {
  */
 export function MobileTopBar({
   title,
+  assistantName,
   face,
   faceLook,
   presence,
@@ -46,6 +49,7 @@ export function MobileTopBar({
             data-testid="top-bar-presence"
             className="absolute inset-x-[64px] top-1"
             look={faceLook}
+            name={assistantName}
             title={title}
             lineRef={onSubtitleSlot}
             onOpen={float.onOpen}

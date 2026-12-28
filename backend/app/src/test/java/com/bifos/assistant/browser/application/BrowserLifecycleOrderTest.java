@@ -7,6 +7,7 @@ import static com.bifos.assistant.browser.application.BrowserHostServers.PROFILE
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -107,13 +108,13 @@ class BrowserLifecycleOrderTest {
     @DisplayName("이미 켜진 브라우저를 쓸 때는 주소만 한 번 묻고, 쿠키 삭제가 밀렸으면 껐다 켜며 열쇠를 지운 뒤 쿠키를 지운다")
     void restartsForPendingCookies() {
         start();
-        host.browsers.ensureRunning(USER);
+        host.browsers.ensureRunning(BrowserKeys.browser(USER));
         assertThat(servers.events()).containsExactly("inspect c1");
         servers.forget();
         servers.answer("cookies.clear", ignored -> "{\"cleared\":true}");
         host.pendingCookies.set(true);
 
-        host.browsers.ensureRunning(USER);
+        host.browsers.ensureRunning(BrowserKeys.browser(USER));
 
         assertThat(servers.events()).isEqualTo(flow(stopped("c1"), started("c2"), List.of("c2 cookies.clear", "inspect c2")));
     }
@@ -242,11 +243,11 @@ class BrowserLifecycleOrderTest {
         start();
         jdbc.update("UPDATE user_browser SET service_container_id = NULL WHERE user_id = ?", USER);
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c1"), restarted("c1", "c2")));
         servers.forget();
         servers.container("c2").lacking = true;
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c2", "c2 ready"), restarted("c2", "c3")));
     }
@@ -260,11 +261,11 @@ class BrowserLifecycleOrderTest {
         start();
         servers.container("c1").image = "example/browser:old";
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c1", "inspect c1"), restarted("c1", "c2")));
         servers.forget();
         servers.container("c2").commit = "b".repeat(40);
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c2", "inspect c2", "c2 ready"), restarted("c2", "c3")));
     }
@@ -276,7 +277,7 @@ class BrowserLifecycleOrderTest {
         start();
         servers.container("c1").chromium = false;
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c1", "c1 ready", "inspect c1", "inspect c1", "c1 ready"), restarted("c1", "c2")));
     }
@@ -289,7 +290,7 @@ class BrowserLifecycleOrderTest {
         servers.container("c1").chromium = false;
         servers.when("inspect c1", () -> servers.container("c1").chromium = servers.events().size() == 4);
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isFalse();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isFalse();
 
         assertThat(servers.events()).containsExactly("inspect c1", "c1 ready", "inspect c1", "inspect c1", "c1 ready");
     }
@@ -301,7 +302,7 @@ class BrowserLifecycleOrderTest {
         start();
         servers.container("c1").address = false;
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(Collections.nCopies(3, "inspect c1"), restarted("c1", "c2")));
     }
@@ -313,7 +314,7 @@ class BrowserLifecycleOrderTest {
         start();
         servers.lose("c1");
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(Collections.nCopies(3, "inspect c1"), restarted("c1", "c2")));
     }
@@ -325,7 +326,7 @@ class BrowserLifecycleOrderTest {
         start();
         exit("c1", BrowserFailureCode.SERVICE_FAILED_EXIT);
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
 
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c1", "inspect c1", "remove c1"), started("c2"), List.of("inspect c2")));
     }
@@ -337,11 +338,11 @@ class BrowserLifecycleOrderTest {
         start();
         servers.container("c1").mute = 2;
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isFalse();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isFalse();
         assertThat(servers.events()).containsExactly("inspect c1", "c1 ready", "c1 ready", "c1 ready");
         servers.forget();
         servers.container("c1").mute = 1_000;
-        assertThat(host.revival.ensureReachable(USER).restarted()).isFalse();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isFalse();
 
         // 처음 한 번 뒤에 10초 동안 0.5초마다 다시 묻는다
         assertThat(servers.events()).isEqualTo(flow(List.of("inspect c1"), Collections.nCopies(21, "c1 ready"), List.of("inspect c1")));
@@ -357,7 +358,7 @@ class BrowserLifecycleOrderTest {
         for (BrowserUse use : List.of(BrowserUse.AUTOMATION, BrowserUse.HUMAN_SCREEN)) {
             loseWhileAsking(onlyAddress);
 
-            assertCode(() -> host.revival.ensureUsable(USER, use), ErrorCode.BROWSER_START_FAILED);
+            assertCode(() -> host.revival.ensureUsable(BrowserKeys.browser(USER), use), ErrorCode.BROWSER_START_FAILED);
 
             assertThat(row().browserRef().value()).as("%s 는 브라우저를 그대로 둔다", use).isEqualTo("c1");
             assertThat(row().status()).isEqualTo(UserBrowserStatus.RUNNING);
@@ -367,7 +368,7 @@ class BrowserLifecycleOrderTest {
         }
         loseWhileAsking(onlyAddress);
 
-        assertThat(host.revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(host.revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         assertThat(row().browserRef().value()).isEqualTo("c2");
     }
 
@@ -389,8 +390,8 @@ class BrowserLifecycleOrderTest {
     void answersUnavailableWhenProxyIsLostWhileAsking() throws IOException {
         start();
         servers.container("c1").mute = 1_000;
-        List<ThrowingCallable> entries = List.of(() -> host.revival.ensureUsable(USER, BrowserUse.AUTOMATION),
-            () -> host.revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN), () -> host.revival.ensureReachable(USER));
+        List<ThrowingCallable> entries = List.of(() -> host.revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.AUTOMATION),
+            () -> host.revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.HUMAN_SCREEN), () -> host.revival.ensureReachable(BrowserKeys.browser(USER)));
         for (ThrowingCallable entry : entries) {
             AtomicBoolean down = new AtomicBoolean();
             servers.when("c1 ready", () -> {

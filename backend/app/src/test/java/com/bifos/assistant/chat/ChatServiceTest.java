@@ -614,6 +614,24 @@ class ChatServiceTest {
     }
 
 
+    @Test
+    @DisplayName("카드를 마치고 이어 가는 답은 카드를 띄운 답이 쓰던 브라우저의 열쇠를 그대로 쓰고, 여러 번 이어 가도 첫 답의 열쇠다")
+    void continuationKeepsBrowserOfTheAnswerThatOpenedTheCard() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        AgentExecution next = continueFrom(dad, asked);
+        chat.runContinuation(dad, asked.conversationId(), null, "인증을 마쳤어요. 이어 가세요", next.id(), event -> {
+        });
+        AgentExecution last = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+
+        assertThat(last.id()).isNotEqualTo(next.id());
+        assertThat(AgentExecution.browserWork(next)).isEqualTo("turn:" + asked.executionId());
+        assertThat(AgentExecution.browserWork(last)).isEqualTo("turn:" + asked.executionId());
+    }
+
+
     private AgentExecution continueFrom(CurrentUser user, ChatTurn turn) {
         chat.runContinuation(user, turn.conversationId(), null, "로그인을 마쳤어요. 이어 가세요", turn.executionId(), event -> {
         });
@@ -727,24 +745,20 @@ class ChatServiceTest {
         CurrentUser mom = member("mom@example.com", "mom");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         clock.set(Instant.parse("2026-11-18T03:00:00Z"));
-        try {
-            ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
-            openFollowUp(dad, "병원 예약하기");
-            openFollowUp(mom, "엄마의 할 일");
-            ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        openFollowUp(dad, "병원 예약하기");
+        openFollowUp(mom, "엄마의 할 일");
+        ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
 
-            List<HermesRunCommand> received = stub().received();
-            assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
-            String instructions = received.get(1).instructions();
-            assertThat(instructions)
-                .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
-                .doesNotContain("엄마의 할 일")
-                .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
-            assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
-                .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
-        } finally {
-            jdbc.update("DELETE FROM follow_up");
-        }
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
+        String instructions = received.get(1).instructions();
+        assertThat(instructions)
+            .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
+            .doesNotContain("엄마의 할 일")
+            .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
+            .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
     }
 
 

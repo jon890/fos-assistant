@@ -35,15 +35,10 @@ public final class MemorySummaryRows {
     }
 
 
-    /** 기억 조립 예산을 정한다. 같은 컨텍스트의 다른 테스트로 새지 않게 {@link #clearBudget} 으로 지운다. */
+    /** 기억 조립 예산을 정한다. 이미 정한 예산이 있으면 바꾼다. */
     public static void useBudget(JdbcTemplate jdbc, String json) {
-        clearBudget(jdbc);
+        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'MEMORY_CONTEXT'");
         jdbc.update(
             "INSERT INTO installation_setting (setting_key, setting_value) VALUES ('MEMORY_CONTEXT', ?)", json);
-    }
-
-
-    public static void clearBudget(JdbcTemplate jdbc) {
-        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'MEMORY_CONTEXT'");
     }
 }
