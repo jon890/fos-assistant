@@ -231,12 +231,6 @@ public final class TestToolCatalogs {
 
 
         @Override
-        public String lead() {
-            return real.lead();
-        }
-
-
-        @Override
         public Set<McpToolRule> rules() {
             return real.rules();
         }
