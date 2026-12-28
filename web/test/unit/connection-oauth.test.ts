@@ -17,6 +17,7 @@ import {
 test("제공자 이름은 화면 이름으로 바꾸고 모르는 이름은 그대로 쓴다", () => {
   assert.equal(providerName("github"), "GitHub");
   assert.equal(providerName("google"), "Google");
+  assert.equal(providerName("google-agent"), "Google");
   assert.equal(providerName("toss"), "toss");
   assert.equal(providerName(null), "서비스");
 });
