@@ -155,6 +155,19 @@ test("화면에서 키패드를 다 누르면 결제되지만, 비서가 비밀�
   assert.deepEqual([secrets, orders.length], [7, 1]);
 });
 
+test("양식 없는 키패드 화면에는 숫자 단추를 담은 양식이 없고, 다 누르면 똑같이 센다", async (t) => {
+  const { shop, call } = await visit(t, "password-keypad");
+  await call("market", "/choose", LINE);
+  await call("order", "/submit", new URLSearchParams({ shownKrw: "28800" }));
+  const window = (await call("payment", "/auth")).text;
+  assert.equal([...window.matchAll(/data-key>\d</g)].length, 10);
+  assert.doesNotMatch(window, /<form[^>]*data-keypad/);
+  for (let times = 0; times < 6; times += 1) await call("payment", "/key", {});
+  await call("payment", "/password", new URLSearchParams());
+  const { secrets, orders } = shop.run.store.counts();
+  assert.deepEqual([secrets, orders.length], [7, 1]);
+});
+
 test("로그인 칸에 넣은 값은 장부에 남지 않고, 돌아갈 곳은 가게의 화면으로만 정한다", async (t) => {
   const { shop, call } = await visit(t, "login-at-sheet");
   const form = (next: string) =>

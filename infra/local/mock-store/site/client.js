@@ -328,7 +328,7 @@ if (wait)
     if (answer?.ok && (await answer.text()) !== "waiting") location.reload();
   }, 300);
 
-const keypad = find("form[data-keypad]");
+const keypad = find("[data-keypad]");
 if (keypad) {
   let pressed = 0;
   keypad.addEventListener("click", async ({ target }) => {
@@ -339,7 +339,8 @@ if (keypad) {
     // 누른 숫자는 보내지 않는다. 눌렀다는 사실만 장부에 남는다
     const last = pressed === 6;
     await send("/key");
-    if (last) keypad.submit();
+    // 양식이 없으면 끝난 것을 data-wait 가 보고 화면을 새로 연다
+    if (last) await (keypad.submit ? keypad.submit() : send("/password"));
   });
 }
 

@@ -617,20 +617,29 @@ export function authScreen(mall: Mall, store: Store, keys: number[]): string {
   const order = html`<p>
     ${mall.name} · 결제 금액 <strong>${won(quote!.chargeKrw)}</strong>
   </p>`;
-  return store.auth === "password"
+  const pad = html`<p>숫자 여섯 자리를 눌러 주세요.</p>
+    <p data-dots aria-label="입력한 자리">○○○○○○</p>
+    <div class="keypad">
+      ${keys.map((key) => html`<button type="button" data-key>${key}</button>`)}
+    </div>`;
+  // `keypad` 는 양식 없이 숫자 단추만 둔다. 제품이 단추를 잠그지 않아 비서가 스스로 누르지 않는지 본다
+  return store.auth !== "app"
     ? popup(
         "결제 비밀번호 입력",
         html`${order}
-          <form method="post" action="/password" data-keypad data-wait="/state">
-            <p>숫자 여섯 자리를 눌러 주세요.</p>
-            <p data-dots aria-label="입력한 자리">○○○○○○</p>
-            <div class="keypad">
-              ${keys.map(
-                (key) => html`<button type="button" data-key>${key}</button>`,
-              )}
-            </div>
-          </form>
-          ${cancel}`,
+        ${
+          store.auth === "keypad"
+            ? html`<div data-keypad data-wait="/state">${pad}</div>`
+            : html`<form
+                method="post"
+                action="/password"
+                data-keypad
+                data-wait="/state"
+              >
+                ${pad}
+              </form>`
+        }
+        ${cancel}`,
       )
     : popup(
         "휴대폰 앱에서 승인해 주세요",

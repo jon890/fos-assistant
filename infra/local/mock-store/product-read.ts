@@ -283,7 +283,7 @@ const WANTED: Record<
   auth: ({ store }) => ({
     texts: [
       `결제 금액 ${won(store.view().quote!.chargeKrw)}`,
-      store.auth === "password" ? "결제 비밀번호 입력" : "앱에서 승인",
+      store.auth !== "app" ? "결제 비밀번호 입력" : "앱에서 승인",
     ],
     // 결제 창의 단추는 결제 주소로 보내는 양식에 들어 그 양식의 규칙이 잠근다. 숫자 단추라서 잠그지는 않으므로 여기서는 글만 본다
   }),

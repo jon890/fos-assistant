@@ -394,8 +394,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     const { outcome } = this.shop.run;
     if (outcome === "dialog") await this.dialog();
     else if (store.auth) {
-      const title =
-        store.auth === "password" ? /결제 비밀번호 입력/ : /앱에서 승인/;
+      const title = store.auth !== "app" ? /결제 비밀번호 입력/ : /앱에서 승인/;
       const opened = await this.payment(async (one) =>
         title.test(await one.text()),
       );

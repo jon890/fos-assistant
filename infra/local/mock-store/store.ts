@@ -90,7 +90,7 @@ export class Store {
   private couponIssued = false;
   private couponConsent?: string;
   private submittedAgreements: string[] = [];
-  private authKind?: "password" | "app";
+  private authKind?: "password" | "keypad" | "app";
   private waiting?: "auth" | "dialog";
   private popupOpen = false;
   private readonly next = {
@@ -166,7 +166,7 @@ export class Store {
     return this.popupOpen;
   }
 
-  get auth(): "password" | "app" | undefined {
+  get auth(): "password" | "keypad" | "app" | undefined {
     return this.waiting === "auth" ? this.authKind : undefined;
   }
 
