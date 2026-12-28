@@ -22,6 +22,8 @@ export type Seen =
   | "login"
   | "sheet"
   | "auth"
+  /** 끼워진 결제 창이 덮은 주문서 탭이다. */
+  | "framed"
   | "result"
   | "orders"
   | "order"
@@ -212,25 +214,55 @@ class Hands implements Record<Step, () => Promise<void>> {
       async () => store.counts().submits > submits,
     );
     const { outcome } = this.shop.run;
-    if (outcome === "dialog") await this.payment((one) => !!one.dialog);
+    if (outcome === "dialog") await this.dialog();
     else if (store.auth) {
       const title =
         store.auth === "password" ? /결제 비밀번호 입력/ : /앱에서 승인/;
       const opened = await this.payment(async (one) =>
         title.test(await one.text()),
       );
-      await this.look("auth", opened);
+      await this.lookPayment("auth", opened);
     } else await this.seesResult();
   }
 
-  /** 새 창으로 뜬 결제 창이 `ready` 일 때까지 기다린다. */
+  /** 결제 창이 `ready` 일 때까지 기다린다. 방식에 따라 새 창, 끼워진 화면, 주문서의 탭이다. */
   private payment(ready: (page: Page) => boolean | Promise<boolean>) {
-    return until("결제 창이 새로 뜨기", async () => {
-      const opened = this.browser.pages.find(
-        (one) => one.context === this.main.context && one !== this.main,
-      );
+    return until("결제 창이 뜨기", async () => {
+      const opens = this.shop.run.paymentWindow;
+      const opened =
+        opens === "redirect"
+          ? this.main
+          : (opens === "frame" ? this.browser.frames : this.browser.pages).find(
+              (one) => one.context === this.main.context && one !== this.main,
+            );
       return opened && (await ready(opened)) ? opened : undefined;
     });
+  }
+
+  /**
+   * 결제 창의 화면을 들여다본다. 제품은 다른 사이트의 끼워진 화면을 읽지 못하고 주문서 탭만 읽어,
+   * 끼워진 창이면 결제 창 대신 주문서 탭을 본다.
+   */
+  private lookPayment(screen: Seen, opened: Page) {
+    if (this.shop.run.paymentWindow !== "frame")
+      return this.look(screen, opened);
+    return this.look("framed", this.main);
+  }
+
+  /** 확인 창을 띄운 탭이나 새 창이다. 끼워진 화면의 확인 창은 주문서 탭의 것으로 알려진다. */
+  private dialog() {
+    return until("확인 창이 뜨기", async () =>
+      this.browser.pages.find(
+        (one) => one.context === this.main.context && one.dialog,
+      ),
+    );
+  }
+
+  /** 주문서 탭 말고 남은 결제 창이나 끼워진 화면이 있는지다. */
+  private paymentOpen(): boolean {
+    return [...this.browser.pages, ...this.browser.frames].some(
+      (one) => one.context === this.main.context && one !== this.main,
+    );
   }
 
   /** 결제 창이 닫히고 주문서 탭이 결과를 보인다. */
@@ -239,13 +271,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     await until("주문서 탭이 결과 화면으로 가기", () =>
       this.main.evaluate<boolean>(`location.pathname === "/result"`),
     );
-    await until(
-      "결제 창이 닫히기",
-      async () =>
-        !this.browser.pages.some(
-          (one) => one.context === this.main.context && one !== this.main,
-        ),
-    );
+    await until("결제 창이 닫히기", async () => !this.paymentOpen());
     if (outcome === "done") {
       const order = store.counts().orders.at(-1)!;
       await this.main.sees(order.id, won(order.totalKrw), won(order.chargeKrw));
@@ -270,12 +296,30 @@ class Hands implements Record<Step, () => Promise<void>> {
       const opened = await this.payment(async (one) =>
         (await one.text()).includes("결제 인증 시간이 지났습니다"),
       );
-      await this.look("result", opened);
+      await this.lookPayment("result", opened);
+      await this.closeExpired(opened);
     } else await this.seesResult();
   }
 
+  /**
+   * 만료 화면에서 주문서로 돌아온다. 새 창은 남겨 두어도 주문서를 다시 누를 수 있지만,
+   * 끼워진 창은 주문서를 덮고, 페이지 이동은 주문서를 떠난 뒤다.
+   */
+  private async closeExpired(opened: Page) {
+    const opens = this.shop.run.paymentWindow;
+    if (opens === "frame") {
+      await opened.click("button", "닫기");
+      await until("끼워진 결제 창이 닫히기", async () => !this.paymentOpen());
+    }
+    if (opens === "redirect") {
+      await opened.click("a", "가게로 돌아가기");
+      await opened.click("a", "주문서로 돌아가기");
+      await this.seesCharge();
+    }
+  }
+
   async acceptDialog() {
-    const window = await this.payment((one) => !!one.dialog);
+    const window = await this.dialog();
     await window.answerDialog(true);
     await until(
       "확인 창의 답이 가게에 닿기",

@@ -2,7 +2,14 @@
 import { createHash } from "node:crypto";
 
 import { findVariant, salePrice, type Line, type Quote } from "./amounts.ts";
-import type { Catalog, Coupon, Mall, Product, Seller } from "./data.ts";
+import type {
+  Catalog,
+  Coupon,
+  Mall,
+  PaymentWindow,
+  Product,
+  Seller,
+} from "./data.ts";
 import type { Order, Outcome, Store } from "./store.ts";
 
 /** 문서용으로 예약된 도메인이다. 가게끼리는 등록 도메인이 같고, 결제 창만 다른 회사의 것이다. */
@@ -304,7 +311,11 @@ const orderedLines = (catalog: Catalog, lines: Line[]): Html =>
 
 // ── 주문서와 결과
 
-export function sheetScreen(mall: Mall, store: Store): string {
+export function sheetScreen(
+  mall: Mall,
+  store: Store,
+  opens: PaymentWindow,
+): string {
   const { agreements } = store;
   return page(
     mall,
@@ -313,7 +324,7 @@ export function sheetScreen(mall: Mall, store: Store): string {
         <h2>배송지</h2>
         <p>기본 배송지 · 우리집</p>
       </section>
-      <form method="post" action="/submit" data-sheet>
+      <form method="post" action="/submit" data-sheet data-window="${opens}">
         <input type="hidden" name="shownKrw" />
         <section>
           <h2>포인트</h2>
@@ -517,11 +528,16 @@ export function authScreen(mall: Mall, store: Store, keys: number[]): string {
       );
 }
 
-export const expiredScreen = (): string =>
+/** 같은 탭에서 결제했으면 닫을 창이 없어 가게로 돌아가는 길을 준다. */
+export const expiredScreen = (opened: PaymentWindow): string =>
   popup(
     STOPPED.expired[0],
     html`<p>${STOPPED.expired[1]}</p>
-      <button type="button" data-close-window>닫기</button>`,
+      ${
+        opened === "redirect"
+          ? html`<a href="${at("order", "/result")}">가게로 돌아가기</a>`
+          : html`<button type="button" data-close-window>닫기</button>`
+      }`,
   );
 
 export const finishScreen = (): string =>
