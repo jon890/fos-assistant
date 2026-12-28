@@ -193,8 +193,8 @@ public class McpToolCatalog {
             "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
-                + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다. "
-                + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
+                + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고, 후보에 넣을 값은 상품 화면에서 읽는다. 옵션 창을 여는 것으로 보이는 구매 단추는 purchase_preview_report 의 설명대로 눌러 옵션을 읽어도 된다. 옵션 창을 여는지 주문서를 여는지 모르면 누르지 않는다. 읽지 못한 값은 비운다. "
+                + "구매 범위가 LOOKUP(조회와 비교)이면 구매 단추를 누르거나 이 도구를 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 회차마다 후보를 하나씩 넣고, 여러 회차를 후보 하나나 comparisons 한 줄에 묶지 않는다. 고른 뒤에 자리를 잡는다. "
                 + "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다(예: C4·C5). 좌석을 고르는 예매에서는 좌석 옵션을 빼지 않는다(아래처럼 priceKrw 를 비운 회차는 예외다). "
@@ -217,7 +217,7 @@ public class McpToolCatalog {
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
                 + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이거나, 사용자가 그 결제를 그만둔 뒤 새 카드로 다시 사 달라고 분명히 말했으면 differentOrder 를 true 로 준다. "
                 + "요청 수량은 quantity 로 넘기고, 그 수량을 세는 말을 quantityUnit 에 숫자 없이 넣는다(예: 영화 예매는 명, 이용권은 장, 물건은 개). 알맞은 말을 모르면 비운다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
-                + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
+                + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때는 purchase_preview_report 의 설명대로 결제 승인 전에도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "quantityUnit", Map.of("type", "string", "maxLength", 10), "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
@@ -230,9 +230,10 @@ public class McpToolCatalog {
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
                 + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
-                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. "
-                + "누르는 것만으로 주문이 확정될 수 있거나(원클릭 구매, 저장한 결제수단으로 바로 주문) 그런지 구분할 수 없는 단추와 링크는 누르지 않는다. 주문서로 가거나 주문을 넣을 수 있는 링크는 free_click 이 아니면 누르지 않는다. 이때도 상품 화면과 결제수단 관리 화면에서 읽는다. 같은 화면에서 사람이 고른 옵션과 수량을 맞추기만 하는 단추와 링크에는 이 제한이 걸리지 않는다. free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
-                + "단추나 링크의 글, 화면의 안내, 그 사이트 공용 작업 지식의 본문(body) 가운데 하나에서 결제 없이 주문서만 연다고 확인했고, 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 주문서를 열고 읽는다. 검토 전 제안(pending)과 overlay 에 적힌 것은 이 확인의 근거로 쓰지 않는다. pending 을 먼저 해 보라는 공통 지침도 주문서를 여는 단추와 링크에는 따르지 않는다. overlay 가 하지 말라고 한 것은 지킨다. 본문에 그렇게 적혀 있어도 지금 화면의 글이나 안내가 바로 주문된다고 하면 누르지 않는다. free_click 은 주문되지 않는다는 뜻이 아니므로 확인한 근거로 쓰지 않는다. 이렇게 확인한 단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣어 누른다. 이렇게 확인한 링크는 주소로 옮겨 가기만 하는 browser_page_click 으로만 열고, 페이지의 동작이 함께 돌 수 있는 browser_page_act 로 누르지 않는다. 승인 전 주문서로 가는 링크를 browser_page_click 이 write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. 열지 못한 것으로 보고 읽지 못한 값을 failureReason 에 적는다. 이렇게 주문서를 여는 것은 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. "
+                + "사 달라고 한 일이면 주문서나 옵션 창을 여는 단추는 눌러서 읽는다. 조회와 비교만 부탁받았으면 누르지 않는다. "
+                + "누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다. 이때는 상품 화면과 결제수단 관리 화면에서 읽은 금액(orderSubtotalKrw), quantity, 결제수단을 ready=false 로 보고한다. overlay 가 하지 말라고 한 것도 지킨다. "
+                + "단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣고 money 의 purchase_button 을 true 로 준다. 링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. "
+                + "사람이 고른 옵션과 수량을 같은 화면에서 맞추기만 하는 단추와 링크는 free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
                 + "연 주문서에서 결제하기나 주문 확정은 누르지 않는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "
                 + "조건을 보고할 때는 pointsSupported, cardsSupported, cards, ready, orderSheet 를 꼭 넣는다. "
@@ -261,8 +262,12 @@ public class McpToolCatalog {
         var order = Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number), Map.entry("product", text),
             Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)),
             Map.entry("matchedOptions", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))), Map.entry("quantity", number),
-            Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", number),
-            Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")));
+            Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", Map.of("type", "integer", "minimum", 0, "description",
+                "누르기 직전에 다시 읽은 화면에서 주문 합계나 결제 금액으로 적힌 값을 적는다. 승인한 뒤 금액이 바뀔 수 있으니 승인한 금액이나 앞에서 읽은 금액을 옮겨 적지 않는다. "
+                    + "승인한 금액보다 커도 읽은 그대로 적는다. 그러면 누르지 않고 사용자에게 다시 묻는다. 상품 금액과 배송비를 더해 셈하지 않는다. 적힌 합계가 없으면 상품 금액을 적고 totalUnread 를 true 로 준다")),
+            Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")),
+            Map.entry("totalUnread", Map.of("type", "boolean", "description",
+                "누를 화면이나 주문서에 주문 합계가 적혀 있지 않으면 true 다. 배송비를 알아도 더하지 않고, orderTotalKrw는 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액으로 적는다")));
         var schema = new LinkedHashMap<String, Object>();
         ((Map<?, ?>)tool.get("inputSchema")).forEach((key, value) -> schema.put(key.toString(), value));
         var properties = new LinkedHashMap<String, Object>();

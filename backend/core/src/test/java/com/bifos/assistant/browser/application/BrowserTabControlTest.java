@@ -149,6 +149,23 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("같은 켜기의 열린 탭만 그대로라고 하고, 탭이 닫혔거나 다시 켜졌거나 사람이 쥐었거나 확인하지 못하면 아니라고 한다")
+    void tellsWhetherTabStays() {
+        BrowserKey key = browser(OWNER);
+        Instant since = control.screenSince(key).orElseThrow();
+        assertThat(control.stillOpen(key, "A1", since)).isTrue();
+        assertThat(control.stillOpen(key, "A9", since)).as("닫힌 탭").isFalse();
+        assertThat(control.stillOpen(key, "A1", since.minusSeconds(1))).as("다시 켜진 화면").isFalse();
+
+        ownerCdp.failOpeners = true;
+        assertThat(control.stillOpen(key, "A1", since)).as("확인하지 못함").isFalse();
+        ownerCdp.failOpeners = false;
+        when(holds.human(key)).thenReturn(true);
+        assertThat(control.stillOpen(key, "A1", since)).as("사람이 쥠").isFalse();
+    }
+
+
+    @Test
     @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없다")
     void hidesAndKeepsHeldAndKeptTabs() {
         agentTabs.hold(11L, "A1");

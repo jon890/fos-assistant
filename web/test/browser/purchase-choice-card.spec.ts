@@ -1905,6 +1905,181 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
       },
     },
     {
+      name: "합계와 결제수단을 다 읽지 못해도 읽은 금액이 있으면 모르는 값을 알리고 그 금액으로 구매를 맡긴다",
+      offers: [
+        offer(
+          ready({
+            conditions: {
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+              failureReason: "주문서를 열지 못했어요.",
+            },
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const terms = card.getByTestId("purchase-choice-terms");
+        for (const name of ["배송지", "배송비", "결제수단"])
+          await expect(terms).toContainText(`${name}확인하지 못했어요`);
+        await expect(
+          card.getByTestId("purchase-choice-order-total"),
+        ).toContainText("17,000원");
+        await expect(card.getByTestId("purchase-choice-partly")).toContainText(
+          "주문서를 열지 못했어요. 모르는 값이 있어도",
+        );
+        await expect(terms).toContainText("읽은 금액");
+        await expect(terms).not.toContainText("주문 합계");
+        await expect(card).not.toContainText("주문 합계");
+        await expect(
+          card.getByTestId("purchase-choice-unread-warning"),
+        ).toHaveText([
+          "배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요. 배송비를 더하면 예산 20,000원을 넘을 수도 있어요.",
+          "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.",
+        ]);
+        await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
+        await expect(card.getByTestId("purchase-choice-blocked")).toHaveCount(
+          0,
+        );
+        const commit = card.getByTestId("purchase-choice-commit");
+        await expect(commit).toHaveText("17,000원 구매 진행");
+        const sent = await answer(page, "commit-choice", () =>
+          offer(choice({ stage: "CHOSEN", revision: 4, orderTotalKrw: 17000 })),
+        );
+        await commit.click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0]).toMatchObject({ pointsKrw: 0 });
+        expect(sent[0]).not.toHaveProperty("cardId");
+      },
+    },
+    {
+      name: "읽은 상품 금액으로 승인할 수 없는 카드도 주문 합계라고 하지 않고 모르는 배송비와 배송지를 알린다",
+      offers: [
+        offer(
+          ready({
+            conditions: {
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+              failureReason: "주문서를 열지 못했어요.",
+            },
+            orderTotalKrw: 21000,
+            chargeKrw: 21000,
+            canCommit: false,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const terms = card.getByTestId("purchase-choice-terms");
+        await expect(terms).toContainText("읽은 금액21,000원");
+        for (const name of ["배송지", "배송비", "결제수단"])
+          await expect(terms).toContainText(`${name}확인하지 못했어요`);
+        await expect(card).not.toContainText("주문 합계");
+        await expect(card.getByTestId("purchase-choice-partly")).toHaveCount(0);
+        await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+      },
+    },
+    {
+      name: "다 읽지 못한 금액이 올라 다시 물을 때도 주문 합계라고 하지 않고 배송비를 모른다고 알린다",
+      offers: [
+        offer(
+          choice({
+            stage: "PRICE",
+            conditions: {
+              pointsSupported: false,
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+            },
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
+            change: {
+              previousTotalKrw: 17000,
+              previousChargeKrw: 17000,
+              orderTotalKrw: 18000,
+              chargeKrw: 18000,
+              totalUnread: true,
+            },
+            canConfirmPrice: true,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const summary = card.getByTestId("purchase-choice-summary");
+        await expect(summary).toContainText("읽은 금액 17,000원 → 18,000원");
+        await expect(summary).toContainText("배송비를 확인하지 못했어요.");
+        await expect(card).not.toContainText("주문 합계");
+      },
+    },
+    {
+      name: "다 읽지 못한 채 승인한 뒤 읽은 주문 합계로 다시 물으면 주문 합계라고 하고 배송비를 모른다고 하지 않는다",
+      offers: [
+        offer(
+          choice({
+            stage: "PRICE",
+            candidateId: "mug",
+            optionIds: ["white"],
+            conditions: {
+              pointsSupported: false,
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+            },
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
+            change: {
+              previousTotalKrw: 17000,
+              previousChargeKrw: 17000,
+              orderTotalKrw: 18000,
+              chargeKrw: 18000,
+            },
+            canConfirmPrice: true,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const summary = card.getByTestId("purchase-choice-summary");
+        await expect(summary).toContainText(
+          "읽은 금액 17,000원 → 주문 합계 18,000원",
+        );
+        await expect(card).not.toContainText("배송비를 확인하지 못했어요.");
+        await expect(
+          card.getByTestId("purchase-choice-chosen-candidate"),
+        ).toContainText("읽은 금액17,000원");
+      },
+    },
+    {
+      name: "다 읽고 승인한 카드도 합계를 읽지 못한 금액으로 다시 물으면 주문 합계라고 하지 않고 계산한 금액이라고 알린다",
+      offers: [
+        offer(
+          ready({
+            stage: "PRICE",
+            orderTotalKrw: 18900,
+            chargeKrw: 18900,
+            change: {
+              previousTotalKrw: 18900,
+              previousChargeKrw: 18900,
+              orderTotalKrw: 19400,
+              chargeKrw: 19400,
+              totalUnread: true,
+            },
+            canConfirmPrice: true,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const summary = card.getByTestId("purchase-choice-summary");
+        await expect(summary).toContainText("읽은 금액 18,900원 → 19,400원");
+        await expect(summary).toContainText("주문 합계를 읽지 못해");
+        await expect(card).not.toContainText("배송비를 확인하지 못했어요.");
+        await expect(
+          card.getByTestId("purchase-choice-chosen-candidate"),
+        ).toContainText("읽은 금액18,900원");
+      },
+    },
+    {
       name: "주문 합계를 읽지 못하면 주문 합계와 청구액을 표시하지 않고 구매를 막는다",
       offers: [
         offer(

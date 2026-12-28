@@ -11,7 +11,7 @@ import java.util.List;
  * @param screen 방금 읽은 화면
  * @param pressed 실제로 누르거나 고를 단계. 글자 넣기와 사람에게 넘길 마지막 단계는 없다
  * @param submits 승인한 구매의 결제 제출인가. 승인 조건은 제출 경로가 대조한다
- * @param money 비서가 낸 결과. 승인한 구매를 이어 가는 호출이면 없을 수 있다
+ * @param money 비서가 낸 결과. 결제를 제출하는 호출이면 없을 수 있다
  */
 public record MoneyPressAsk(McpCaller caller, ScreenRead screen, List<PageStep> pressed, boolean submits, MoneyPress money) {
 }
