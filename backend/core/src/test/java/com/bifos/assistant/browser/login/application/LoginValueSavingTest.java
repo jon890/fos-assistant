@@ -1221,13 +1221,16 @@ class LoginValueSavingTest {
 
 
     @ParameterizedTest
-    @CsvSource({"waiting, false", "ended, false", "before, true"})
-    @DisplayName("값을 낸 뒤 다른 대화의 간편인증이 승인을 기다리거나 끝났으면 저장하지 않고, 값을 내기 전에 끝났으면 저장한다")
+    @CsvSource({"waiting, false", "ended, false", "handedBack, false", "before, true"})
+    @DisplayName("값을 낸 뒤 다른 대화의 간편인증이 승인을 기다리거나 끝났거나 비서가 이어서 마칠 수 있으면 저장하지 않고, 값을 내기 전에 끝났으면 저장한다")
     void simpleAuthMovedFirst(String when, boolean stores) {
         now = NOW.minusSeconds(5);
         logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", true));
         if ("before".equals(when)) {
             logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", false));
+        }
+        if ("handedBack".equals(when)) {
+            logins.simpleAuthMoved(new SimpleAuthMoved(OWNER, "other.example.org", false, NOW.plusSeconds(600)));
         }
         now = NOW;
         LoginEntry entry = sentByCard(UUID.randomUUID(), BOT);

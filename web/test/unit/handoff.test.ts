@@ -57,6 +57,19 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
     assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
 });
 
+test("비서가 결제를 이미 보냈다는 표시는 참일 때만 남고, 없으면 결제 전 안내를 그대로 쓴다", () => {
+  const payment = { ...row, need: "PAYMENT" };
+  assert.equal(
+    safeHandoff({ ...payment, paymentSent: true })?.paymentSent,
+    true,
+  );
+  for (const paymentSent of [false, "true", undefined])
+    assert.equal(
+      safeHandoff({ ...payment, paymentSent })?.paymentSent,
+      undefined,
+    );
+});
+
 test("앞서 보낸 인증 요청이 갔는지 모른다는 표시는 참일 때만 남고 비서의 한 줄을 바꾸지 않는다", () => {
   const stuck = { ...row, need: "UNEXPECTED_PAGE", note: "진행하지 못했어요" };
   const unsure = safeHandoff({ ...stuck, authUnconfirmed: true });
@@ -243,6 +256,17 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
     assert.ok(handoffDoneHint(need).includes("「그만할래요」"));
   }
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
+});
+
+test("비서가 결제를 이미 보낸 결제 카드는 결제 인증 카드와 같은 단추를 쓰고, 사지 않겠다는 안내 대신 결과를 내역으로 확인한다고 알린다", () => {
+  assert.deepEqual(
+    handoffActions("PAYMENT", true),
+    handoffActions("PAYMENT_AUTH"),
+  );
+  assert.equal(
+    handoffDoneHint("PAYMENT", true),
+    "결제 결과는 주문 내역으로 확인해 알려 드려요.",
+  );
 });
 
 test("다른 카드를 사람이 처리하는 동안 멈춘 일의 카드는 화면을 열지 않고 「다 했어요」 와 「그만할래요」 만 둔다", () => {

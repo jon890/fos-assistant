@@ -153,11 +153,11 @@ class ClaudeCodeModelsTest(support.ProfileApiRouteTest):
     def test_missing_executable_and_timeout(self):
         """Claude Code 가 없거나 제한 시간을 넘기면 빈 목록과 읽지 못했다는 표시를 낸다"""
         with mock.patch.object(self.module.shutil, "which", return_value=None):
-            self.assertEqual(self.catalog(), ([], None, False))
+            self.assertEqual(self.catalog(), ([], None, False, ()))
         self.install(answer(ROWS))
         expired = self.module.subprocess.TimeoutExpired("claude", 10)
         with mock.patch.object(self.module.subprocess, "run", side_effect=expired):
-            self.assertEqual(self.catalog(), ([], None, False))
+            self.assertEqual(self.catalog(), ([], None, False, ()))
 
     def test_requests_share_one_read_and_do_not_wait_past_the_limit(self):
         """읽는 동안 온 요청은 새로 띄우지 않고, 기다릴 시간이 지나면 지금 가진 목록으로 답한다"""

@@ -51,12 +51,6 @@ public class McpAgentStopTool implements McpTool<AgentStopArguments> {
 
 
     @Override
-    public String lead() {
-        return "Stop delegated agent work, a subtask, or a single execution.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }
@@ -71,8 +65,8 @@ public class McpAgentStopTool implements McpTool<AgentStopArguments> {
     /** 계획 카드를 껐으면 {@code work_id} 를 알리지 않는다. */
     @Override
     public ToolVariant variant() {
-        return properties.current().planPreview() ? ToolVariant.builder().instructions(List.of(name().wire(), "agent_stop_plan")).build()
-            : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+        return properties.current().planPreview() ? ToolVariant.builder().parts(List.of("rules", "plan")).build()
+            : ToolVariant.builder().parts(List.of("rules")).schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
     }
 
 

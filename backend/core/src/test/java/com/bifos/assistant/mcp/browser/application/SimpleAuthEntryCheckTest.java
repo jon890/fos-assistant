@@ -48,7 +48,8 @@ class SimpleAuthEntryCheckTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final LoginPages pages = mock(LoginPages.class);
-    private final SimpleAuthEntryCheck check = new SimpleAuthEntryCheck(tabs, ownedSites, pages);
+    private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+    private final SimpleAuthEntryCheck check = new SimpleAuthEntryCheck(tabs, ownedSites, pages, purchase);
     private final McpCaller caller = mock(McpCaller.class);
 
 
@@ -98,6 +99,7 @@ class SimpleAuthEntryCheckTest {
         screen(element("link", "간편인증", Map.of("human_only", true, "reason", "blocked")));
 
         assertThat(check.check(caller, TAB, "e2").refusal()).isEmpty();
+        verify(purchase).guard(eq(caller), any());
     }
 
 

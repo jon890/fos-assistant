@@ -12,6 +12,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.RoomSummaryAhead;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
+import com.bifos.assistant.chat.turn.application.dto.SkillScope;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -137,7 +138,7 @@ class RoomReadBeforeRollTest {
         String oldSession = conversations.findById(roomId).orElseThrow().hermesSessionId();
         clock.set(DAY_TWO);
         String text = "그중 제일 싼 걸로";
-        Routed routed = routing.routeSend(dad, roomId, text, null, List.of(), null, null);
+        Routed routed = routing.routeSend(dad, roomId, text, null, List.of(), null, null, SkillScope.typed(text));
 
         ahead.runOnce();
         runner.runTurn(dad, routed, text, new TurnIntent.Fresh(), event -> {

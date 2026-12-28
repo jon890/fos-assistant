@@ -33,12 +33,6 @@ public class McpWorkTreeReadTool implements McpTool<WorkTreeReadArguments> {
 
 
     @Override
-    public String lead() {
-        return "Read one work tree item with its steps, results, and linked notes.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

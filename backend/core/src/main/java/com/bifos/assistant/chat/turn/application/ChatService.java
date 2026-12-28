@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.RunningTurn;
+import com.bifos.assistant.chat.turn.application.dto.SkillScope;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.PlanEditTargets;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -42,6 +43,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -54,6 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -89,6 +94,7 @@ public class ChatService {
     private final ConversationAccess access;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
+    private final ExecutionSkillUseRepository skillUses;
     private final AttachmentService attachments;
     private final TurnCancellation turns;
     private final Clock clock;
@@ -112,6 +118,32 @@ public class ChatService {
     }
 
 
+    /** 받은 사용자 메시지마다 마지막 차례가 커맨드로 적용한 스킬을 찾는다. 카드를 마친 뒤 이어 간 실행도 그 질문에 이어지지만 질문을 다시 보낸 것이 아니라 뺀다. */
+    public Map<Long, String> appliedSkillNames(Long conversationId, List<ChatMessage> history) {
+        List<Long> questionIds = history.stream()
+            .filter(message -> message.role() == MessageRole.USER && message.steerState() == null && message.content().contains("/"))
+            .map(ChatMessage::id)
+            .toList();
+        if (questionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> executionByQuestion = executions.findByConversationIdAndQuestionMessageIdIn(conversationId, questionIds)
+            .stream()
+            .filter(execution -> execution.parentExecutionId() == null && !execution.continuesEarlierTurn())
+            .collect(Collectors.toMap(AgentExecution::questionMessageId, AgentExecution::id, Math::max));
+        if (executionByQuestion.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> skillsByExecution = skillUses
+            .findByExecutionIdInOrderByExecutionIdAscSkillNameAsc(executionByQuestion.values()).stream()
+            .filter(use -> use.source() == SkillUseSource.COMMAND)
+            .collect(Collectors.toMap(ExecutionSkillUse::executionId, ExecutionSkillUse::skillName, (first, second) -> first));
+        return executionByQuestion.entrySet().stream()
+            .filter(entry -> skillsByExecution.containsKey(entry.getValue()))
+            .collect(Collectors.toMap(Map.Entry::getKey, entry -> skillsByExecution.get(entry.getValue())));
+    }
+
+
     /** 첨부가 거절되면 메시지나 대화를 저장하지 않는다. */
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds) {
         return send(user, conversationId, text, agentCode, attachmentIds, null);
@@ -127,7 +159,7 @@ public class ChatService {
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         PlanEdit planEdit) {
-        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, null);
+        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, null, SkillScope.typed(text));
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         return chatTurnRunner.runTurn(user, routed, text, new TurnIntent.Fresh().withPlanEdit(planEdit.section("")), event -> {
         }, false, null);
@@ -174,7 +206,8 @@ public class ChatService {
 
     private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, TextSource source, Long askMessageId, boolean evaluation, Consumer<ChatEvent> onEvent) {
-        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
+        Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply,
+            SkillScope.ofSent(source, askMessageId != null, text));
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
         SentParts pressed = SentParts.of(source, text, clock.instant());
@@ -183,7 +216,9 @@ public class ChatService {
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
             List<Long> followed = followCard(handle, routed.conversation().id(), askMessageId, reply, text);
-            TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed)
+            // 열린 카드의 답으로 확인하지 못해도 카드의 답으로 보낸 글이라는 표시는 남긴다. 다시 시도할 때 스킬을 같게 찾는다
+            SentParts sent = pressed == null && askMessageId != null && followed.isEmpty() ? SentParts.ofCardAnswer(null, false, text, clock.instant()) : pressed;
+            TurnIntent intent = (sent == null ? fresh : fresh.withParts(sent)).withFollowed(followed)
                 .withAnsweredCard(followed.isEmpty() ? null : askMessageId);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));
@@ -279,7 +314,7 @@ public class ChatService {
     /** 예약 작업 종류를 turn 에 넘겨 결과 답의 표시를 정한다. */
     public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String instruction,
         TurnIntent.Scheduled scheduled, Consumer<ChatEvent> onEvent) {
-        Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
+        Routed routed = chatTurnRouting.routeScheduled(owner, conversationId, instruction);
         ChatTurn turn = chatTurnRunner.runTurn(
             owner, routed, instruction, scheduled, onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));
@@ -394,7 +429,7 @@ public class ChatService {
             }
             queue = queue.forOneAccount(followedTiers::accountOfRoot);
             String text = queue.merged();
-            Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
+            Routed routed = chatTurnRouting.routeQueued(owner, conversationId, queue);
             List<Long> ids = queue.batchIds();
             StoppedQuestionRef stopped = stoppedQuestionOf(owner, conversationId, queue);
             SentParts parts = queue.questionParts();
@@ -478,7 +513,7 @@ public class ChatService {
             List<ChatAttachment> attached = attachments.allOf(conversation.id()).stream()
                 .filter(attachment -> question.id().equals(attachment.messageId()) && attachment.isVisible())
                 .toList();
-            Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question.content(), question.reply(), requestReceivedAt);
+            Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question, requestReceivedAt);
             TurnIntent intent = new TurnIntent.RetryQuestion(question);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle,
                 stoppedQuestionInput(user, conversation.id(), question.sentParts() == null ? null : question.sentParts().stoppedQuestion()));

@@ -36,8 +36,8 @@ public interface GroupSettingRepository extends JpaRepository<GroupSetting, Grou
         @Param("updatedAt") Instant updatedAt);
 
 
-    /** 한 그룹에서 설정 종류가 접두어로 시작하는 줄을 모두 읽는다. 공통 지침처럼 한 기능이 줄을 여럿 둘 때 쓴다. */
-    List<GroupSetting> findByIdGroupIdAndIdSettingKeyStartingWith(Long groupId, String prefix);
+    /** 한 그룹의 모든 줄이다. */
+    List<GroupSetting> findByIdGroupId(Long groupId);
 
 
     /** 설정 종류가 접두어로 시작하는 줄을 가진 그룹 번호다. */
