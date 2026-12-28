@@ -8,7 +8,7 @@ import type { MemoryApiResult } from "@/lib/memory-api";
 export type Loaded<T> =
   | { status: "loading" }
   | { status: "failed"; message: string }
-  | { status: "ready"; data: T };
+  | { status: "ready"; data: T; refreshFailure?: string };
 
 /**
  * 「할 일」 보드의 한 열을 읽는다. 처음, 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`), 새 알림 사건(`NOTIFICATIONS_CHANGED_EVENT`),
@@ -52,7 +52,7 @@ export function useReload<T>(
         // 앞 목록을 둔 실패도 새 응답으로 알려 다음 조회를 예약하게 한다.
         setLoaded((previous) =>
           keepOnRefreshFailure && previous.status === "ready"
-            ? { ...previous }
+            ? { ...previous, refreshFailure: result.message }
             : { status: "failed", message: result.message },
         );
         return;

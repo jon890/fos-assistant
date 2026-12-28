@@ -929,3 +929,34 @@ test("진행 중인 할 일을 자동으로 다시 읽다 실패해도 카드를
   assert.equal(screen.one("todo-running").all("follow-up-card").length, 0);
   assert.equal(screen.one("todo-waiting").all("follow-up-card").length, 2);
 });
+
+test("하지 않기가 성공한 뒤 목록을 읽지 못하면 다시 읽기로 닫힌 할 일을 반영한다", async (t) => {
+  const row = followUp("waiting", "수리 문의");
+  let unavailable = false;
+  const { server, screen } = await board(t, {
+    followUps: [row],
+    first: (request) => {
+      if (request.path === "/api/follow-ups/waiting/drop") {
+        unavailable = true;
+        server.followUps = [];
+        return { ...row, status: "DROPPED" };
+      }
+      if (unavailable && isList(request))
+        return refused(503, "SERVICE_UPDATING");
+    },
+  });
+
+  const waiting = screen.one("todo-waiting");
+  await waiting.one("follow-up-card").click("하지 않기");
+  assert.equal(waiting.buttons("다시 읽기").length, 1);
+  assert.equal(
+    waiting.one("follow-up-card").buttons("하지 않기")[0]!.disabled,
+    true,
+  );
+
+  unavailable = false;
+  await waiting.click("다시 읽기");
+
+  assert.equal(waiting.all("follow-up-card").length, 0);
+  assert.equal(waiting.buttons("다시 읽기").length, 0);
+});

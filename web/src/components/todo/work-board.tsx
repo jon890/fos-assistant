@@ -153,7 +153,11 @@ export function WorkBoard({
             tree={tree.loaded}
             onRetryTree={tree.retry}
             followUps={followUps.loaded}
-            onRetryFollowUps={followUps.retry}
+            onRetryFollowUps={
+              followUps.loaded.status === "ready"
+                ? followUps.refresh
+                : followUps.retry
+            }
             state={waitingState}
             items={waiting}
             open={waitingFollowUps}
@@ -271,6 +275,12 @@ function WaitingColumn({
   open: FollowUpView[];
 }) {
   const [adding, setAdding] = useState(false);
+  const followUpError =
+    followUps.status === "failed"
+      ? followUps.message
+      : followUps.status === "ready"
+        ? followUps.refreshFailure
+        : undefined;
   return (
     <Column
       id="todo-waiting"
@@ -290,8 +300,8 @@ function WaitingColumn({
       {items.map((item) => (
         <WorkCard key={item.key} item={item} />
       ))}
-      {followUps.status === "failed" ? (
-        <LoadFailure message={followUps.message} onRetry={onRetryFollowUps} />
+      {followUpError ? (
+        <LoadFailure message={followUpError} onRetry={onRetryFollowUps} />
       ) : null}
       {open.map((row) => (
         <FollowUpCard key={row.id} followUp={row} />
