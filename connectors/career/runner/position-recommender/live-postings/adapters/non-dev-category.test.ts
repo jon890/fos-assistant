@@ -1,8 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { coupangCareersAdapter } from "./coupang-careers.ts";
+import { kakaomobilityAdapter } from "./kakaomobility.ts";
 import { parseKraftonJob } from "./krafton-careers.ts";
+import { parseKurlyPosting } from "./kurly-careers.ts";
 import { naverCareersAdapter } from "./naver-careers.ts";
 import { samsungCareersAdapter } from "./samsung-careers.ts";
+import { parseWoowahanRecruit } from "./woowahan-careers.ts";
 import type { AdapterCollectionResult, SourceAdapter } from "../types.ts";
 
 const originalFetch = globalThis.fetch;
@@ -80,4 +83,31 @@ test("삼성 마케팅 공고에 기술 직무 분류가 붙지 않는다", asyn
     category: "",
     summary: "브랜드 마케팅 조직",
   });
+});
+
+const marketingHtml =
+  "<html><head><title>마케팅 담당</title></head><body><p>지원하기 브랜드 광고</p></body></html>";
+
+test("컬리, 우아한형제들 마케팅 공고에 기술 직무 분류가 붙지 않는다", () => {
+  expect(
+    parseKurlyPosting(
+      "https://kurly.career.greetinghr.com/ko/o/1",
+      marketingHtml,
+    ),
+  ).toMatchObject({ category: "" });
+  expect(
+    parseWoowahanRecruit(
+      { recruitSeq: 1, recruitNumber: "R1", recruitName: "마케팅 담당" },
+      "<p>브랜드 광고</p>",
+    ),
+  ).toMatchObject({ category: "" });
+});
+
+test("카카오모빌리티 마케팅 공고에 기술 직무 분류가 붙지 않는다", async () => {
+  const posting = await firstPosting(kakaomobilityAdapter, (requested) =>
+    requested.includes("/o/")
+      ? new Response(marketingHtml)
+      : new Response('<a href="/ko/o/1">채용 공고</a>'),
+  );
+  expect(posting).toMatchObject({ category: "" });
 });
