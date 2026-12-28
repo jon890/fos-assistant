@@ -91,6 +91,7 @@ class ConnectorRelayOAuthTest {
     private static final String OLD = "access-token-for-test-old";
     private static final String NEW = "access-token-for-test-new";
     private static final String OTHER_TOKEN = "access-token-for-test-other";
+    private static final String BROKEN = "access-token-for-test-broken";
     private static final String REFRESH = "refresh-token-for-test-1";
     private static final String LISTED = "{\"tools\":[{\"name\":\"search\",\"annotations\":{\"readOnlyHint\":true}},{\"name\":\"create\"},"
         + "{\"name\":\"undeclared\"}]}";
@@ -151,9 +152,26 @@ class ConnectorRelayOAuthTest {
     private final Set<String> accepted = ConcurrentHashMap.newKeySet();
     /** 0 이 아니면 대역 원격 서버가 도구 호출에 이 상태로 답한다. 본문은 성공한 도구 결과다. */
     private volatile int callStatus;
+    /** 대역 원격 서버가 도구 호출을 받은 뒤 답을 끊는 방식이다. */
+    private volatile Cut cut = Cut.NONE;
+    /** 마지막 도구 호출의 인자다. */
+    private volatile String arguments;
     private HttpServer remote;
     private Linked owner;
 
+
+    /** 도구를 실행한 뒤 답이 오지 않는 모양이다. */
+    private enum Cut {
+        NONE,
+        /** 답의 머리도 없이 연결을 닫는다 */
+        BEFORE_HEAD,
+        /** 본문을 쓰다 만다 */
+        MID_BODY,
+        /** 도구의 답이 없는 이벤트만 보내고 스트림을 끝낸다 */
+        NO_MESSAGE,
+        /** 본문을 쓰다 멈추고 연결은 열어 둔다 */
+        STALL
+    }
 
     /** 한 사용자의 연결과 바인딩, 진행 중인 실행이다. */
     private record Linked(AppUser user, String profile, String root, ConnectorConnection connection, long bindingId) {
@@ -255,6 +273,59 @@ class ConnectorRelayOAuthTest {
         assertThat(call(owner, "create")).contains("done");
         assertThat(seen).last().isEqualTo("tools/call Bearer " + NEW);
         verify(oauth, times(2)).refresh(any(), eq(REMOTE), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("쓰기의 답이 끊기거나 멈추거나 서비스가 5xx 로 답하면 다시 보내지 않고, 실행됐는지 모르니 읽어 확인하고 사용자에게 물으라고 답한다")
+    void lostWriteAnswerIsUnknownAndNeverResent() throws Exception {
+        refreshAnswers(owner, NEW);
+        for (Cut each : List.of(Cut.BEFORE_HEAD, Cut.MID_BODY, Cut.NO_MESSAGE, Cut.STALL)) {
+            cut = each;
+            seen.clear();
+            assertUnanswered(errorText(call(owner, "create")));
+            assertThat(seen).as("%s", each).containsExactly("tools/call Bearer " + NEW);
+        }
+        cut = Cut.NONE;
+        callStatus = 503;
+        seen.clear();
+        assertUnanswered(errorText(call(owner, "create")));
+        assertThat(seen).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("쓰기의 헤더 값이 틀려 보내지 못하면 읽기와 같이 502 로 답하고, 그 값을 답과 로그에 남기지 않는다")
+    void brokenHeaderValueOfAWriteIsNeverLogged(CapturedOutput output) throws Exception {
+        refreshAnswers(owner, BROKEN + "\n");
+
+        HttpResponse<String> read = send(owner, toolCall("search", ticket(owner)));
+        HttpResponse<String> write = send(owner, toolCall("create", ticket(owner)));
+
+        assertThat(read.statusCode()).isEqualTo(502);
+        assertThat(write.statusCode()).isEqualTo(502);
+        assertThat(seen).isEmpty();
+        assertThat(read.body() + write.body() + output.getAll()).doesNotContain(BROKEN);
+    }
+
+
+    private static void assertUnanswered(String text) {
+        assertThat(text).contains("(unanswered)").contains("실행됐는지 모른다").contains("스스로 다시 부르지 않는다").contains("다시 할지 묻고");
+    }
+
+
+    @Test
+    @DisplayName("쓰기의 여러 줄은 받은 순서와 모양 그대로 한 번에 간다")
+    void writeKeepsItsRows() throws Exception {
+        refreshAnswers(owner, NEW);
+        String rows = "[[\"1\",\"사과\",3],[\"2\",\"배\",4],[\"3\",\"감\",5],[\"4\",\"귤\",6],[\"5\",\"포도\",7]]";
+
+        String body = post(owner, rpc("tools/call", "{\"name\":\"create\",\"arguments\":{\"values\":" + rows + ",\"_fos_credential\":\""
+            + ticket(owner) + "\"}}"));
+
+        assertThat(body).contains("done");
+        assertThat(json.readTree(arguments)).isEqualTo(json.readTree("{\"values\":" + rows + "}"));
+        assertThat(seen).hasSize(1);
     }
 
 
@@ -392,6 +463,13 @@ class ConnectorRelayOAuthTest {
         String auth = exchange.getRequestHeaders().getFirst("Authorization");
         seen.add(method + " " + auth);
         boolean call = "tools/call".equals(method);
+        if (call) {
+            arguments = body.path("params").path("arguments").toString();
+        }
+        if (call && cut != Cut.NONE) {
+            cutAnswer(exchange);
+            return;
+        }
         boolean known = auth != null && accepted.contains(auth.substring("Bearer ".length()));
         int status = !call ? 200 : callStatus != 0 ? callStatus : known ? 200 : 401;
         String result = call ? "{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}" : LISTED;
@@ -400,6 +478,22 @@ class ConnectorRelayOAuthTest {
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+
+    private void cutAnswer(HttpExchange exchange) throws IOException {
+        if (cut != Cut.BEFORE_HEAD) {
+            boolean events = cut == Cut.NO_MESSAGE;
+            byte[] part = (events ? "event: ping\n\n" : "{\"jsonrpc\":\"2.0\",").getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", events ? "text/event-stream" : "application/json");
+            exchange.sendResponseHeaders(200, events ? part.length : part.length + 100L);
+            exchange.getResponseBody().write(part);
+            exchange.getResponseBody().flush();
+        }
+        if (cut == Cut.STALL) {
+            return;
+        }
         exchange.close();
     }
 

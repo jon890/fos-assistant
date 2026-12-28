@@ -14,11 +14,12 @@ public record PaymentJudgement(Screen screen, boolean productMatches, Long paidK
     }
 
 
-    /** 화면 상태다. 판단이 실패해도 {@code UNREADABLE} 이다. */
+    /** 화면 상태다. 판단이 실패해도 {@code UNREADABLE} 이다. {@code ORDERS} 는 결제를 보낸 탭을 볼 때만 나온다. */
     public enum Screen {
         COMPLETED,
         EXPIRED,
         ACTIVE,
+        ORDERS,
         UNREADABLE
     }
 }

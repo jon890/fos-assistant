@@ -98,14 +98,14 @@ class CheckResultMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("Gmail 성공과 웹 읽기는 확인 줄, 예시 쇼핑 실패는 연결 화면 링크가 붙은 실패 줄, 플러그인과 이어지지 않는 출처 글은 링크 없는 경고 줄이다")
+    @DisplayName("Gmail 성공과 웹 읽기는 확인 줄, 예시 쇼핑 실패는 연결 화면 링크가 붙은 실패 줄, 플러그인 id 가 없는 출처 실패는 링크 없는 경고 줄이다")
     void sourceFactsBecomeLines() throws InterruptedException {
         streams(
             tool("mcp__gmail__search", false, null),
             tool("web_extract", false, "{\"results\":[{\"url\":\"" + READ_URL + "\",\"content\":\"본문\"}]}"),
             tool("mcp__sample_shopping__orders", true, null));
 
-        startManual(user, agent, findingOutput(READ_URL, "[\"사내 위키가 응답하지 않았다\"]", ""));
+        startManual(user, agent, findingOutput(READ_URL, "[{\"text\":\"사내 위키가 응답하지 않았다\"}]", ""));
 
         RoomResult result = onlyResult();
         assertThat(result.lines()).extracting(Line::type, Line::text).containsExactly(
@@ -122,6 +122,21 @@ class CheckResultMessageTest extends ProactiveTestSupport {
         assertThat(result.lines().get(4).source().kind()).isEqualTo("WARNING");
         assertThat(result.lines().get(4).link()).isNull();
         assertThat(result.agent().code()).isEqualTo(agent.code());
+    }
+
+
+    @Test
+    @DisplayName("모델이 성공한 플러그인의 id 를 출처 실패에 적으면 확인 줄 대신 그 플러그인의 실패 줄과 연결 화면 링크가 된다")
+    void reportedConnectorIdBecomesPluginFailure() throws InterruptedException {
+        streams(tool("mcp__gmail__search", false, null));
+
+        startManual(user, agent, findingOutput(READ_URL, "[{\"connectorId\":\"gmail\",\"text\":\"본문 권한이 없다\"}]", ""));
+
+        RoomResult result = onlyResult();
+        assertThat(result.lines()).extracting(Line::type, Line::text)
+            .containsExactly(tuple("FINDING", "카프카 정확히 한 번 처리"), tuple("SOURCE_FAILURE", "Gmail 을 확인하지 못했어요"));
+        assertThat(result.lines().getLast().source().connectorId()).isEqualTo("gmail");
+        assertThat(result.lines().getLast().link().kind()).isEqualTo("CONNECTIONS");
     }
 
 

@@ -234,7 +234,7 @@ class DocumentAttachmentTest {
         String directory = AttachmentStore.agentConversationDirectory(properties.agentRoot(), user.id(), conversationId);
         assertThat(input.text())
             .contains("[이 대화의 문서 참조]")
-            .contains("- 1번째 문서: 파일=" + directory + "/" + document.storedName() + " (올린 이름: 이력서.pdf, 형식: PDF)")
+            .contains("- 1번째 문서: attachment_id=" + document.id() + ", 파일=" + directory + "/" + document.storedName() + " (올린 이름: 이력서.pdf, 형식: PDF)")
             .contains("- 2번째 문서 [보관 종료] (올린 이름: 옛 메모.md, 형식: MD)")
             .contains("셸이나 파일 도구")
             .contains("- 1번째 사진: attachment_id=" + photo.id())

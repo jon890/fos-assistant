@@ -31,11 +31,7 @@ import type {
   SourceDiagnostic,
   SourceSelection,
 } from "./live-postings/types.ts";
-import {
-  createPostingEligibilityPolicy,
-  dedupe,
-  filterEligiblePostings,
-} from "./live-postings/validator.ts";
+import { dedupe, filterEligiblePostings } from "./live-postings/validator.ts";
 import {
   configuredSourceIds,
   selectAdapters,
@@ -94,7 +90,6 @@ function requireNonNegativeInteger(
 export function parseArgs(argv: string[]): CliArgs {
   let jsonOut: string | undefined;
   let source: SourceSelection = "all";
-  let targetRoleOnly = true;
   let wantedLimit = 120;
   let includeTossArticles = false;
   let maxFailedSources: number | undefined;
@@ -114,11 +109,6 @@ export function parseArgs(argv: string[]): CliArgs {
       source = s as SourceSelection;
     } else if (arg === "--max-wanted") {
       wantedLimit = requireNonNegativeInteger(arg, argv[++i]);
-    } else if (
-      arg === "--all-development-roles" ||
-      arg === "--no-server-only"
-    ) {
-      targetRoleOnly = false;
     } else if (arg === "--include-toss-articles") {
       includeTossArticles = true;
     } else if (arg === "--max-failed-sources") {
@@ -136,7 +126,6 @@ export function parseArgs(argv: string[]): CliArgs {
   return {
     jsonOut,
     source,
-    targetRoleOnly,
     wantedLimit,
     includeTossArticles,
     maxFailedSources: maxFailedSources ?? defaultMaxFailed,
@@ -164,7 +153,6 @@ export async function collectLivePostings(
   const {
     jsonOut,
     source,
-    targetRoleOnly,
     wantedLimit,
     includeTossArticles,
     maxFailedSources,
@@ -178,7 +166,7 @@ export async function collectLivePostings(
 
   for (const adapter of adapters) {
     try {
-      const result = await adapter.collect({ targetRoleOnly, wantedLimit });
+      const result = await adapter.collect({ wantedLimit });
       if (isAdapterCollectionResult(result)) {
         collected.push(...result.postings);
         sourceDiagnostics.push({ ...result.diagnostics, importedCount: 0 });
@@ -218,15 +206,10 @@ export async function collectLivePostings(
   }
 
   const evaluatedAt = new Date();
-  const policy = createPostingEligibilityPolicy({ targetRoleOnly });
-  const eligibility = filterEligiblePostings(collected, evaluatedAt, policy);
-  // 직무 때문에 빠진 공식 공고는 원티드 공고를 지우지 않는다. 마감처럼 지원할 수 없어 빠진 공고는 지운다.
-  const officialEvidence = collected.filter(
-    (posting) =>
-      policy.evaluate(posting, evaluatedAt).rejectionCode !== "not_target_role",
-  );
+  const eligibility = filterEligiblePostings(collected, evaluatedAt);
+  // 마감이 지나 빠진 공식 공고도 같은 회사와 제목의 원티드 공고를 지우는 근거로 쓴다.
   const personalFilter = filterExcludedPostings(
-    dedupe(eligibility.eligible, officialEvidence),
+    dedupe(eligibility.eligible, collected),
     exclusions,
   );
   const personalExcludedCount = [

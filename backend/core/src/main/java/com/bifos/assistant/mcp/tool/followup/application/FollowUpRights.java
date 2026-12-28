@@ -99,7 +99,7 @@ public class FollowUpRights {
 
 
     /**
-     * 사람이 보낸 메시지로 시작한 루트 실행인가. 예약 작업의 시작 글을 저장하거나 고쳐도 되는지 본다(docs/features/connectors/card-statement/design.md 의
+     * 사람이 보낸 메시지로 시작한 루트 실행인가. 기억을 지우거나 프로필을 바꿔도 되는지와, 예약 작업의 시작 글을 저장하거나 고쳐도 되는지 본다(docs/features/connectors/card-statement/design.md 의
      * 「할 일에서 시작하기」). 바깥 글을 읽었는지는 보지 않는다. 예약 실행, 그 지시를 다시 시도한 실행, 먼저 살펴보기, 맡긴 실행, 질문을 올려 따로 도는 하위 작업,
      * 비서가 쓴 제안의 시작 글로 시작한 실행은 거짓이다.
      */

@@ -14,7 +14,8 @@ public enum FollowUpReplyStatus {
     CONFIRM_EXISTS,
     ALREADY_CLOSED,
     NOT_DIRECTED,
-    AMBIGUOUS,
+    /** 번호가 아니라 고를 할 일 목록을 돌려주었다. */
+    ID_REQUIRED,
     NOT_ACCEPTED,
     NOT_FOUND,
     TOO_MANY,

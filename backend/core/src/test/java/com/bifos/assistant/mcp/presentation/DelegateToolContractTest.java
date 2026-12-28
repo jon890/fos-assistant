@@ -14,8 +14,11 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.StepsRequest;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -218,6 +221,10 @@ class DelegateToolContractTest {
             single(calls, line(SubtaskStatus.PAUSED, 5L, null, null, false), true, false, true, false);
             when(calls.waits.waitingOn(11L)).thenReturn(List.of("로그인", "승인"));
         }));
+        all.put("delegate: 질문과 로그인을 함께 기다림", new Case("agent_delegate", DELEGATE, calls -> {
+            single(calls, line(SubtaskStatus.RUNNING, 5L, null, "<질문>", false), true, false, true, false);
+            when(calls.waits.waitingOn(11L)).thenReturn(List.of("로그인"));
+        }));
         all.put("delegate: 브라우저 차례", new Case("agent_delegate", DELEGATE,
             calls -> single(calls, line(SubtaskStatus.BROWSER_WAIT, 5L, null, null, false), true, false, true, false)));
         all.put("delegate: 도는 중", new Case("agent_delegate", DELEGATE,
@@ -360,6 +367,7 @@ class DelegateToolContractTest {
         all.put("status: 예약에서 올라온 질문", new Case("agent_status", "{\"execution_id\":5}", calls -> {
             found(calls, ExecutionStatus.RUNNING);
             when(calls.asks.askingUnder(5L, 42L)).thenReturn(true);
+            when(calls.asks.questionsUnder(5L, 42L)).thenReturn(List.of("예산 (묻는 까닭: 상한이 없어요)"));
             when(calls.membership.inPromotedWork(5L)).thenReturn(true);
         }));
         all.put("status: 일 목록", new Case("agent_status", "{}", calls -> {
@@ -368,10 +376,27 @@ class DelegateToolContractTest {
         }));
         all.put("status: 빈 일 목록", new Case("agent_status", "{\"work_id\":null}", calls -> {
         }));
+        all.put("status: 맡긴 일 없이 카드만 남음", new Case("agent_status", "{}", calls -> when(calls.cards.open(7L, 9L)).thenReturn(List.of(
+            new WaitingCard(Kind.HANDOFF, "쇼핑몰 로그인", DelegateToolCalls.NOW, true), new WaitingCard(Kind.APPROVAL, "메일 보내기", DelegateToolCalls.NOW, false)))));
+        all.put("status: 브라우저를 기다리는 일", new Case("agent_status", "{}", calls -> {
+            when(calls.views.open(7L, 9L)).thenReturn(List.of(List.of(line(SubtaskStatus.BROWSER_WAIT, null, null, null, false))));
+            when(calls.browserTurns.holder(7L, "subtask:11"))
+                .thenReturn(Optional.of(new BrowserHolder(BrowserHolder.Kind.CONVERSATION, "장보기", BrowserHolder.State.WORKING, "/chat/c1", null)));
+        }));
+        all.put("status: 브라우저를 기다리는 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
+            when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.BROWSER_WAIT, null, null, null, false))));
+            when(calls.browserTurns.holder(7L, "subtask:11"))
+                .thenReturn(Optional.of(new BrowserHolder(BrowserHolder.Kind.CONVERSATION, "장보기", BrowserHolder.State.WORKING, "/chat/c1", null)));
+        }));
         all.put("status: 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
             when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false))));
             when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null, null));
             when(calls.waits.waitingOn(11L)).thenReturn(List.of("승인"));
+        }));
+        all.put("status: 질문과 로그인을 함께 기다림", new Case("agent_status", "{\"work_id\":1}", calls -> {
+            when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, "<질문>", false))));
+            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), false, false, null, null));
+            when(calls.waits.waitingOn(11L)).thenReturn(List.of("로그인"));
         }));
         all.put("status: 없는 일", new Case("agent_status", "{\"work_id\":1}", calls -> when(calls.views.work(anyLong(), anyLong(), anyLong(), anyInt())).thenReturn(Optional.empty())));
         all.put("status: 일을 만들지 않는 실행", new Case("agent_status", "{\"work_id\":1}", calls -> when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.PLAIN)));

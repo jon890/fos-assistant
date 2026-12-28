@@ -354,6 +354,13 @@ export function checks(
           "origin/main",
         ),
       );
+      step(
+        "instructions",
+        script(
+          "scripts/checks/repo/check-instruction-changes.ts",
+          "origin/main",
+        ),
+      );
       if (plan.tests.includes(contractFragments))
         step(contractFragments, fastTests[contractFragments]);
     }

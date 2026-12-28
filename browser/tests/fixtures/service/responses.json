@@ -47,7 +47,8 @@
           "cookies.clear",
           "file.latest",
           "file.read",
-          "file.remove"
+          "file.remove",
+          "file.put"
         ],
         "chromium": true,
         "attached": true,
@@ -102,7 +103,8 @@
           "cookies.clear",
           "file.latest",
           "file.read",
-          "file.remove"
+          "file.remove",
+          "file.put"
         ],
         "chromium": false,
         "attached": false,

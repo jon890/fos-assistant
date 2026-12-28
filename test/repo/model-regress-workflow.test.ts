@@ -47,11 +47,16 @@ const permissionsOf = (job: string) =>
     .trim()
     .split(/\n\s*/);
 
-test("사람이 PR 번호와 읽은 커밋, 시나리오를 적거나 main 의 CI 가 끝날 때만 시작한다", () => {
+test("사람이 PR 번호와 읽은 커밋, 시나리오를 적거나 main 의 CI 가 끝날 때, 하루 한 번의 예약으로만 시작한다", () => {
   const on = /^on:\n((?: .*\n)+)/m.exec(workflow)?.[1] ?? "";
   assert.deepEqual(
     [...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]),
-    ["workflow_run", "workflow_dispatch"],
+    ["workflow_run", "schedule", "workflow_dispatch"],
+  );
+  // 예약은 하나고, 한국 시각 새벽이다
+  assert.deepEqual(
+    [...on.matchAll(/cron: "(.+)"/g)].map((match) => match[1]),
+    ["37 19 * * *"],
   );
   assert.match(
     on,
@@ -59,26 +64,28 @@ test("사람이 PR 번호와 읽은 커밋, 시나리오를 적거나 main 의 C
   );
   assert.deepEqual(
     [...on.matchAll(/^ {6}(\w+):/gm)].map((match) => match[1]),
-    ["pr_number", "commit", "scenario"],
+    ["pr_number", "commit", "scenario", "force"],
   );
   assert.equal([...on.matchAll(/^ {8}required: true$/gm)].length, 3);
+  assert.match(on, / {6}force:\n.*\n {8}type: boolean\n {8}default: false\n/);
 });
 
-test("토큰을 받는 job 은 기본 브랜치에서만 돌고, 저절로는 main push 의 CI 뒤에 시작하기로 했을 때만 돈다", () => {
+test("토큰을 받는 job 은 기본 브랜치에서만 돌고, 시작하기로 했을 때만 돈다", () => {
   assert.deepEqual([...jobs.keys()], ["plan", "regress", "record"]);
   // CI 는 PR 에서도 끝난다. 포크의 main 브랜치에서 연 PR 은 branches 조건에 맞으므로 push 인지 본다
   assert.equal(
     conditionOf("plan"),
-    "github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'",
+    "github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'",
   );
   assert.equal(
     conditionOf("regress"),
-    "${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'workflow_dispatch' || needs.plan.outputs.start == 'true') }}",
+    "${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.plan.outputs.start == 'true' }}",
   );
   assert.match(regress, /^ {4}needs: plan$/m);
+  // 사람이 고른 PR 의 실행은 상태를 남기지 않는다. PR 의 코드가 꾸민 통과를 main 이 믿지 않게 한다
   assert.equal(
     conditionOf("record"),
-    "always() && needs.plan.outputs.start == 'true'",
+    "always() && github.event_name != 'workflow_dispatch' && needs.plan.outputs.start == 'true'",
   );
   // 이벤트가 알려 주는 커밋과 브랜치는 PR 이 정할 수 있다. 어느 단계도 쓰지 않는다
   assert.doesNotMatch(
@@ -98,7 +105,11 @@ test("다른 workflow 는 실제 모델 회귀를 부르지 않는다", () => {
 
 test("토큰을 받는 job 의 권한은 읽기뿐이고, 이슈를 쓰는 권한은 토큰이 없는 job 만 갖는다", () => {
   assert.match(workflow, /^permissions: \{\}$/m);
-  assert.deepEqual(permissionsOf("plan"), ["contents: read", "actions: read"]);
+  assert.deepEqual(permissionsOf("plan"), [
+    "contents: read",
+    "actions: read",
+    "pull-requests: read",
+  ]);
   assert.deepEqual(permissionsOf("regress"), [
     "contents: read",
     "pull-requests: read",
@@ -147,6 +158,10 @@ test("입력은 셸에 끼워 넣지 않고 환경 변수로만 넘긴다", () =
   assert.deepEqual(
     [...workflow.matchAll(/^.*\$\{\{ inputs\..*$/gm)].map((m) => m[0].trim()),
     [
+      "PR_NUMBER: ${{ inputs.pr_number }}",
+      "READ_COMMIT: ${{ inputs.commit }}",
+      "SCENARIO: ${{ inputs.scenario }}",
+      "FORCE: ${{ inputs.force }}",
       "SCENARIO: ${{ inputs.scenario }}",
       "PR_NUMBER: ${{ inputs.pr_number }}",
       "READ_COMMIT: ${{ inputs.commit }}",
@@ -235,6 +250,6 @@ test("토큰을 받는 job 은 하나뿐이고 동시에 하나만 돌며 시간
   // 저절로 시작한 것끼리는 앞 실행이 상태를 남긴 뒤에 다음 것이 판정한다. push 가 아닌 CI 의 완료와는 묶음을 나눈다
   assert.match(
     workflow,
-    /^concurrency:\n {2}group: model-regress-\$\{\{ github\.event\.workflow_run\.event \|\| github\.run_id \}\}$/m,
+    /^concurrency:\n {2}group: model-regress-\$\{\{ github\.event_name == 'schedule' && 'push' \|\| github\.event\.workflow_run\.event \|\| github\.run_id \}\}$/m,
   );
 });

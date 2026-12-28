@@ -21,6 +21,24 @@ export async function serverName(root: string): Promise<string> {
   return names[0];
 }
 
+/**
+ * .mcp.json 의 서버가 남이 운영하는 원격 서버인가. 우리가 띄울 코드가 없어 dist/ 와 의존성이 없다.
+ * 실행 선언을 섞거나 주소가 HTTPS 가 아니면 거절한다. 헤더는 토큰을 Control Plane 중계가 넣으므로 받지 않는다.
+ */
+export async function isRemote(root: string): Promise<boolean> {
+  const mcp = JSON.parse(await readFile(join(root, ".mcp.json"), "utf8"));
+  const server = mcp.mcpServers?.[await serverName(root)];
+  if (server?.type === undefined && server?.url === undefined) return false;
+  if (
+    Object.keys(server).sort().join() !== "type,url" ||
+    server.type !== "http" ||
+    typeof server.url !== "string" ||
+    !/^https:\/\/[a-z0-9.-]+(?:\/[A-Za-z0-9._/-]*)?$/.test(server.url)
+  )
+    throw new Error("INVALID_CONNECTOR_ENTRY");
+  return true;
+}
+
 async function bundle(
   entry: string,
   filename: string,
@@ -111,10 +129,11 @@ async function extraBundles(root: string): Promise<ExtraBundle[]> {
   return declared;
 }
 
-/** 플러그인이 dist/ 에 만드는 파일 이름과 그 빌드 함수다. MCP entry 가 늘 첫 칸이다. */
+/** 플러그인이 dist/ 에 만드는 파일 이름과 그 빌드 함수다. MCP entry 가 늘 첫 칸이다. 원격 플러그인은 만들 파일이 없어 비어 있다. */
 export async function distBuilds(
   root: string,
 ): Promise<Record<string, Builder>> {
+  if (await isRemote(root)) return {};
   const builds: Record<string, Builder> = {
     [`${await serverName(root)}-mcp.js`]: (outdir) => buildBundle(root, outdir),
   };

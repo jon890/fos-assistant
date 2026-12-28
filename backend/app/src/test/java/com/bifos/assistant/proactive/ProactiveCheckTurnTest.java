@@ -342,7 +342,7 @@ class ProactiveCheckTurnTest {
     void rendersSourceFailuresForNothingNew() {
         stub().willAnswer(command -> answer(block("""
                 {"version":1,"outcome":"NOTHING_NEW","findings":[],
-                 "sourceFailures":["시험 출처를 읽지 못했어요 [링크](https://example.com)"]}
+                 "sourceFailures":[{"text":"시험 출처를 읽지 못했어요 [링크](https://example.com)"}]}
                 """)));
 
         Conversation conversation = runCheck();

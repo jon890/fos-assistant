@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -61,7 +62,8 @@ class SubtaskStartFailureTest {
         SubtaskTexts texts = mock(SubtaskTexts.class);
         SubtaskRunner runner = new SubtaskRunner(rows, attempts, mock(DelegationRuns.class), mock(DelegationRunner.class), children, agents, conversations, mock(ChatMessageRepository.class), mock(), users, executions,
             mock(SubtaskExecutionRepository.class), mock(ExecutionOutputs.class), mock(ExecutionQuestions.class), texts,
-            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAskResumes.class), null, mock(UnattendedOrigins.class));
+            plans, sentTexts, attachments, views, mock(SubtaskWaits.class), mock(BrowserTurns.class), mock(DelegatedAskResumes.class), null, mock(UnattendedOrigins.class),
+            InstructionTestSupport.sets());
         DelegatedSubtask row = mock(DelegatedSubtask.class);
         when(texts.task(row)).thenReturn("맡긴 일");
         Instant now = Instant.now();

@@ -3,15 +3,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isIneligibleEmployment,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://career.kakaopaysec.com";
@@ -148,15 +140,11 @@ function postingFromDetail(url: string, html: string): Posting | null {
     .filter(Boolean)
     .join(", ");
   const text = htmlText(html);
-  const roleSignal = `${title} ${norm(jobGroup.title)} ${careerText(recruitment.career)} ${employment}`;
-  const fullText = `${roleSignal} ${text}`;
+  const fullText = `${title} ${norm(jobGroup.title)} ${careerText(recruitment.career)} ${employment} ${text}`;
 
   if (!title) return null;
   if (status !== "in_progress") return null;
   if (!/지원하기/.test(text)) return null;
-  if (isIneligibleEmployment(title, employment)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(roleSignal) && !isTargetRole(fullText)) return null;
 
   const id = url.match(/\/job_posting\/([A-Za-z0-9]+)/)?.[1] ?? url;
   return {

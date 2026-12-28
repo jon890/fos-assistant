@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recordCollection } from "./collection_status.ts";
 import {
   LAUNCHD_LABEL,
   LEGACY_LAUNCHD_LABELS,
@@ -170,6 +171,55 @@ describe("manageLaunchd", () => {
     expect(text).toContain(`launchctl bootstrap gui/${uid}`);
   });
 
+  test("mise 바이너리의 버전 디렉터리 대신 latest 경로를 등록한다", () => {
+    deps.bunPath = join(home, "mise/installs/bun/1.4.5/bin/bun");
+    const latest = join(home, "mise/installs/bun/latest/bin");
+    mkdirSync(latest, { recursive: true });
+    writeFileSync(join(latest, "bun"), "");
+    expect(manageLaunchd(["install", "--dry-run"], deps)).toBe(0);
+    expect(output.join("\n")).toContain(join(latest, "bun"));
+  });
+
+  test("asdf에 latest가 없으면 설치된 Bun 경로를 쓴다", () => {
+    deps.bunPath = join(home, ".asdf/installs/bun/1.4.5/bin/bun");
+    expect(manageLaunchd(["install", "--dry-run"], deps)).toBe(0);
+    expect(output.join("\n")).toContain(deps.bunPath);
+  });
+
+  test("설치에는 Grok 홈과 사용량 파일만 넘기고 상태는 설치한 파일을 본다", () => {
+    const snapshots = join(home, "actual.json");
+    deps.environment = {
+      GROK_HOME: join(home, "grok & sessions"),
+      CAREER_AGENT_USAGE_FILE: snapshots,
+      OTHER: "제외할 예시 값",
+    };
+    manageLaunchd(["install"], deps);
+    const environment = dictToMap(
+      (
+        parsePlist(readFileSync(plistPath(), "utf8")).get(
+          "EnvironmentVariables",
+        ) as Node
+      ).dict as Node[],
+    );
+    expect(textOf(environment.get("GROK_HOME"), "string")).toBe(
+      deps.environment.GROK_HOME!,
+    );
+    expect(textOf(environment.get("CAREER_AGENT_USAGE_FILE"), "string")).toBe(
+      snapshots,
+    );
+    expect(environment.has("OTHER")).toBe(false);
+
+    recordCollection(snapshots, new Date("2026-12-06T01:00:00Z"));
+    deps.now = new Date("2026-12-09T01:00:00Z");
+    deps.environment.CAREER_AGENT_USAGE_FILE = join(home, "other.json");
+    deps.run = (command) => ({
+      status: 0,
+      stdout: command === "plutil" ? snapshots : "",
+    });
+    manageLaunchd(["status"], deps);
+    expect(output.join("\n")).toContain("수집 지연");
+  });
+
   test("uninstall --dry-run 은 plist 를 남기고 실행하지 않는다", () => {
     mkdirSync(join(home, "Library", "LaunchAgents"), { recursive: true });
     writeFileSync(plistPath(), "x");
@@ -268,6 +318,22 @@ describe("manageLaunchd", () => {
     expect(
       output.some((line) => line.startsWith("CLEANUP_PERIOD_UNKNOWN")),
     ).toBe(true);
+  });
+
+  test("status 는 마지막 수집에서 48시간을 넘겼을 때만 수집 지연을 알린다", () => {
+    const usageFile = join(home, "snapshots.json");
+    deps.environment = { CAREER_AGENT_USAGE_FILE: usageFile };
+    recordCollection(usageFile, new Date("2026-12-06T01:00:00Z"));
+    deps.now = new Date("2026-12-08T01:00:00Z");
+    manageLaunchd(["status"], deps);
+    expect(output.join("\n")).not.toContain("수집 지연");
+    deps.now = new Date("2026-12-08T01:00:01Z");
+    manageLaunchd(["status"], deps);
+    expect(output.join("\n")).toContain("수집 지연");
+    recordCollection(usageFile, deps.now);
+    output.length = 0;
+    manageLaunchd(["status"], deps);
+    expect(output.join("\n")).not.toContain("수집 지연");
   });
 
   test("모르는 명령은 2 다", () => {

@@ -50,14 +50,13 @@ public final class SuggestionBlock {
     static final int READ_FROM_MAX = 80;
     /** 예약 카드가 댈 수 있는 부탁 수다. 입력에 넣는 부탁의 상한과 같다. */
     public static final int ASKS_MAX = 200;
-    /** 이만큼 이어진 숫자는 계좌, 카드, 주문 번호일 수 있어 버린다. 숫자 사이의 쉼표는 세지 않는다. */
+    /** 이만큼 이어진 숫자는 계좌, 카드, 주문 번호일 수 있어 버린다. */
     static final int LONG_NUMBER = 7;
 
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final Pattern FORMAT_CHARS = Pattern.compile("\\p{Cf}+");
     private static final Pattern NEWLINES = Pattern.compile("\\s*\\R\\s*");
-    private static final Pattern AMOUNT = Pattern.compile("\\d[\\d,.]*\\s*(?:[만천억]\\s*)?원|₩\\s*\\d");
-    private static final Pattern DIGITS = Pattern.compile("\\d(?:[\\d,]*\\d)?");
+    private static final Pattern LONG_DIGITS = Pattern.compile("\\d{" + LONG_NUMBER + ",}");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)0\\d{1,2}[-.\\s)]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)");
 
@@ -286,19 +285,16 @@ public final class SuggestionBlock {
     }
 
 
-    /** 글에 든 개인 정보 꼴의 이름이다. 없으면 비어 있다. 사람 이름과 주소는 모양으로 알 수 없어 지시와 품질 묶음이 본다. */
+    /** 글에 든 개인 정보 꼴의 이름이다. 없으면 비어 있다. 금액은 비서가 지시대로 쓰지 않고, 사람 이름과 주소는 모양으로 알 수 없어 지시와 품질 묶음이 본다. */
     static List<String> sensitive(String text) {
         List<String> kinds = new ArrayList<>();
-        if (AMOUNT.matcher(text).find()) {
-            kinds.add("금액");
-        }
         if (EMAIL.matcher(text).find()) {
             kinds.add("메일 주소");
         }
         if (PHONE.matcher(text).find()) {
             kinds.add("전화번호");
         }
-        if (DIGITS.matcher(text).results().anyMatch(digits -> digits.group().replace(",", "").length() >= LONG_NUMBER)) {
+        if (LONG_DIGITS.matcher(text).find()) {
             kinds.add("이어진 숫자 " + LONG_NUMBER + "자리 이상");
         }
         return kinds;

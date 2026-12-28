@@ -127,4 +127,5 @@ components:
       - RISK_NOT_OPEN
       - ATTENDED_ONLY
       - ARGS_TOO_LARGE
+      - FORMULA_REFUSED
       - READ_ONLY_RUN

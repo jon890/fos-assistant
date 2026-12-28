@@ -98,7 +98,7 @@ public class MemoryService {
 
 
     /**
-     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
+     * 문서를 바로 승인하고 검색 대상으로 둔다. key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서나 합치기 대기 문서가 있어도 거절한다. 검사와 저장을
      * 도구 쓰기와 같은 사용자 잠금 안에서 해 동시에 다른 collection 에 같은 key 가 생기지 않게 한다({@code docs/features/memory/memory-topic-thread/design.md}).
      */
     @Transactional
@@ -119,7 +119,7 @@ public class MemoryService {
         boolean takenElsewhere = memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection)
             .stream()
             .anyMatch(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE);
-        if (takenElsewhere && MemoryTopics.topicCollection(collection)) {
+        if (MemoryTopics.topicCollection(collection) && (takenElsewhere || merges.heldElsewhere(user.id(), collection, documentKey))) {
             throw documentExists();
         }
         try {

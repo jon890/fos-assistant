@@ -123,7 +123,7 @@ contracts/
 ### 웹 타입 생성 (REQ4)
 
 - `web/scripts/generate-contracts.mts` 가 `openapi-typescript`(7.x, `immutable: true`)로 공용 웹 패키지의 `web/packages/shared/build/contracts/control-plane.ts` 에 타입을 한 번 만든다. 같은 실행에서 `web/src/lib/contracts/generated/` 에 공용 타입을 다시 내보내는 파일과 `ErrorCode` 배열, SSE 이벤트 별칭을 쓴다. 생성 폴더는 `.gitignore` 에 넣는다.
-- `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node` 가 `pnpm generate` 로 생성을 부른다. 이 명령은 테마 팩의 CSS 도 함께 만든다. 브라우저 테스트와 E2E 는 `dev` 나 `build` 를 거치므로 따로 걸지 않는다.
+- `package.json` 의 `predev`, `prebuild`, `pretypecheck`, `pretest:node`, `pretest:browser`, `pretest:browser:pure` 가 `pnpm generate` 로 생성을 부른다. 이 명령은 테마 팩의 CSS 도 함께 만든다. 브라우저 테스트는 생성 파일을 직접 읽는데 CI 의 shard 는 웹 빌드를 캐시에서 받아 `build` 를 건너뛸 수 있어 따로 건다. E2E 는 `dev` 나 `build` 를 거치므로 걸지 않는다.
 - 지금 `callControlPlane(path)` 는 `/api/v1/x/${id}` 처럼 값이 채워진 문자열을 받아 그 문자열로는 계약의 경로 키를 고를 수 없다. 그래서 `web/src/lib/control-plane.ts` 에 새 함수 `callContract(method, template, { params, query, body })` 를 더한다. `template` 은 계약의 경로 키(`/api/v1/x/{id}`)이고 함수가 `params` 로 주소를 채운다. 응답 타입은 `paths[template][method]` 의 2xx 응답 본문이다. 결과는 지금처럼 `ControlPlaneResult` 로 돌려준다.
 - `requestControlPlane` 과 `forwardControlPlane` 으로 응답을 그대로 넘기는 Next 경로는 서버 쪽에서 본문을 읽지 않는다. 그 응답을 읽는 브라우저 코드가 직접 쓴 타입 대신 생성된 `components["schemas"]` 타입을 쓴다. 영역 PR 이 그 영역의 브라우저 쪽 타입도 함께 바꾼다.
 - 라우트는 `callContract` 를 쓴다. `callControlPlane` 은 그 함수가 응답 본문을 읽는 구현으로 `web/src/lib/control-plane.ts` 안에만 남는다.
@@ -159,7 +159,7 @@ contracts/
 
 ### 버전과 변경 기록 (스펙 DECISION9, DECISION17, REQ7)
 
-- 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 쌓는다.
+- 진입 파일 `info.version` 은 1.0.0 에서 시작한다. `info.description` 맨 위에 `X.Y.Z 은 …` 기록 줄을 새것이 위로 오게 넣고, `apply` 가 최근 다섯 줄(`KEPT_RECORDS`)만 남긴다. 계약을 여는 에이전트가 옛 기록까지 읽지 않게 하려는 것이다(사용자 결정 2026-12-28).
 - PR 은 `contracts/changes/<이름>.<등급>.md` 를 더한다. 이름은 브랜치 이름에서 `jon890/` 을 뺀 슬러그다. 본문은 기록 줄 문장이다.
 - `test/repo/doc-files.test.ts` 는 `docs/` 밖의 Markdown 을 정해진 자리만 허용한다. PR1 이 `OUTSIDE_DOCS` 에 `^contracts/changes/[a-z0-9._-]+\.(major|minor|patch)\.md$` 를 더하고, 까닭(계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다)을 주석으로 남긴다. 맞는 이름과 틀린 이름(등급 없음, 하위 폴더)의 테스트도 함께 더한다. `contracts/README.md` 는 이미 README 규칙이 허용한다.
 - `scripts/contracts/changes.ts check --base <SHA> --head <SHA>` 가 아래를 본다. CI 의 `quality` 잡에서 PR 이벤트일 때만 돌고, base 는 체크아웃한 merge 커밋의 첫째 부모(`HEAD^1`, CI 가 합친 main)로 고정한다. 이벤트의 `pull_request.base.sha` 는 그 뒤 main 에 들어온 커밋을 빠뜨려 그 변경을 이 PR 의 변경으로 잡을 수 있어 쓰지 않는다(2026-12-10 개정, 마이그레이션과 플러그인 버전 검사도 같은 기준을 쓴다). 필수 검사 목록을 늘리지 않으려고 새 잡을 만들지 않는다.

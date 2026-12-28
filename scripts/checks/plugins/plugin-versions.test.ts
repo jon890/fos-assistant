@@ -271,50 +271,6 @@ test("이미 main 에 있는 조각을 고치면 실패한다", () => {
   );
 });
 
-const OLD_FRAGMENT = "plugin-changes/mail/search.minor.md";
-
-test("옛 자리에 조각을 더하면 새 자리를 알리며 실패한다", () => {
-  const repo = recorded();
-  repo.write(`${MAIL}/src/server.ts`, "export const changed = 1;\n");
-  repo.write(OLD_FRAGMENT, "- 고쳤어요\n");
-  repo.commit();
-  const errors = repo.check().join("\n");
-  assert.ok(
-    errors.includes(`${OLD_FRAGMENT} 를 ${MAIL_FRAGMENT} 로 옮긴다`),
-    errors,
-  );
-});
-
-test("main 에 남은 옛 자리의 조각은 그 파일을 건드리지 않는 PR 과 버전 PR 에서도 실패한다", () => {
-  const repo = repository({ ...RECORDED, [OLD_FRAGMENT]: "- 고쳤어요\n" });
-  repo.write(`${MAIL}/README.md`, "# 메일 설명\n");
-  repo.commit();
-  for (const pull of [{}, BOT])
-    assert.ok(
-      repo.check("base", pull).join("\n").includes(`${OLD_FRAGMENT} 를`),
-    );
-});
-
-test("옛 자리의 조각을 내용 그대로 옮기기만 한 PR 은 통과하고, 내용을 바꿔 옮기면 실패한다", () => {
-  const repo = repository({ ...RECORDED, [OLD_FRAGMENT]: "- 고쳤어요\n" });
-  repo.remove(OLD_FRAGMENT);
-  repo.write(MAIL_FRAGMENT, "- 고쳤어요\n");
-  repo.commit();
-  assert.deepEqual(repo.check(), []);
-  repo.write(MAIL_FRAGMENT, "- 다르게 썼어요\n");
-  repo.commit();
-  assert.match(repo.check().join("\n"), /조각만 더했다/);
-});
-
-test("옮긴 조각은 설치되는 파일을 바꾼 PR 의 조각으로 세지 않는다", () => {
-  const repo = repository({ ...RECORDED, [OLD_FRAGMENT]: "- 고쳤어요\n" });
-  repo.remove(OLD_FRAGMENT);
-  repo.write(MAIL_FRAGMENT, "- 고쳤어요\n");
-  repo.write(`${MAIL}/src/server.ts`, "export const changed = 1;\n");
-  repo.commit();
-  assert.match(repo.check().join("\n"), /바뀐 점 조각이 없다/);
-});
-
 test("base 에 CHANGELOG.md 가 없던 플러그인은 첫 기록이라 버전과 첫 항목을 직접 쓴다", () => {
   const before = {
     ...RECORDED,

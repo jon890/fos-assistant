@@ -116,7 +116,7 @@ public final class LoginJudgmentReader {
             throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin(flow(root, List.of(), null), screen.shownText(root.path("title")), line(root.path("message")));
+            return LoginJudgment.notLogin(flow(root, List.of(), null, null), screen.shownText(root.path("title")), line(root.path("message")));
         }
         boolean secondPassword = secondPassword(root);
         // 2차 비밀번호 칸은 카드로 받지 않는다. 답이 로그인 칸 단계여도 사람이 화면에서 넣을 단계로 본다
@@ -162,7 +162,7 @@ public final class LoginJudgmentReader {
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
-            flow(root, buttons, stage));
+            flow(root, buttons, stage, signedOutAccount(screen.shownText(root.path("signedOutAccount")), stage, username, password, picture)));
     }
 
 
@@ -171,13 +171,19 @@ public final class LoginJudgmentReader {
      * 이어 가기({@code continue})이거나 {@link #loneCodeRequest} 여야 하고, 아니면 비운다. 답이 어긋나 다시 보내기나 다른 쓰임의 단추일 수 있어도 비운다({@link #clear}).
      * 간편 로그인 단추로도 고른 번호면 비운다({@link #provider}).
      */
-    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage) {
+    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons, JudgeStage stage, Integer signedOutAccount) {
         JsonNode auto = root.path("auto");
         Integer pressed = auto.isInt() && clear(root, auto.asInt()) && !provider(root, auto.asInt()) && (buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             || (stage == JudgeStage.CODE && loneCodeRequest(root, auto.asInt()))) ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed, pressed == null && !auto.isNull() && !auto.isMissingNode(),
-            root.path("pageError").isBoolean() && root.path("pageError").asBoolean(), secondPassword(root));
+            root.path("pageError").isBoolean() && root.path("pageError").asBoolean(), secondPassword(root), signedOutAccount);
+    }
+
+
+    /** 비밀번호 칸 하나만 묻는 로그인 화면에서만 받는 계정 글 번호다. 아이디 칸이나 보안문자가 함께 있거나 틀렸다는 화면이면 비운다. 화면에 없는 번호도 비운다. */
+    private static Integer signedOutAccount(Integer picked, JudgeStage stage, Integer username, Integer password, LoginJudgment.Captcha captcha) {
+        return stage == JudgeStage.CREDENTIALS && username == null && password != null && captcha == null ? picked : null;
     }
 
 

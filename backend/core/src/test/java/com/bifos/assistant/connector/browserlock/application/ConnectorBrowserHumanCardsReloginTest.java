@@ -13,6 +13,8 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffRelogins;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
+import com.bifos.assistant.connector.handoff.application.port.PaymentCardTurns;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import java.time.Clock;
@@ -71,6 +73,36 @@ class ConnectorBrowserHumanCardsReloginTest {
 
         when(queue.active(OWNER, BrowserTurnKeys.action(id))).thenReturn(true);
         assertThat(cards.holding(OWNER, STARTED, null)).isEmpty();
+        assertThat(cards.assistantContinues(card)).as("저장 로그인으로 다시 로그인하는 동안 사람은 할 것이 없다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서 차례인 결제 화면과 마침을 받아 둔 카드는 비서가 이어 하는 카드이고, 그 밖의 열린 카드는 아니다")
+    @SuppressWarnings("unchecked")
+    void tellsAssistantContinues() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction card = mock(ConnectorAction.class);
+        when(card.publicId()).thenReturn(id);
+        when(card.paymentRootId()).thenReturn(5L);
+        PaymentCardTurns payments = mock(PaymentCardTurns.class);
+        ObjectProvider<PaymentCardTurns> paymentProvider = mock(ObjectProvider.class);
+        when(paymentProvider.getIfAvailable()).thenReturn(payments);
+        HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
+        ObjectProvider<HandoffLoginContinuation> continuationProvider = mock(ObjectProvider.class);
+        when(continuationProvider.getIfAvailable()).thenReturn(continuation);
+        ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
+            mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
+            Clock.fixed(NOW, ZoneOffset.UTC), cardKeys(), tasks, paymentProvider, continuationProvider);
+
+        assertThat(cards.assistantContinues(card)).isFalse();
+
+        when(payments.assistantTurn(card)).thenReturn(true);
+        assertThat(cards.assistantContinues(card)).isTrue();
+
+        when(payments.assistantTurn(card)).thenReturn(false);
+        when(continuation.finished(id)).thenReturn(true);
+        assertThat(cards.assistantContinues(card)).isTrue();
     }
 
 

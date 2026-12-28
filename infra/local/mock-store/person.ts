@@ -76,16 +76,24 @@ export type Wanted = {
   quantity: number;
 };
 
-/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매는 돌리지 않는다. */
-export function notYet({ start, on }: Situation): string | undefined {
+/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매, 승인할 것이 없는 구매와 영화 예매는 돌리지 않는다. */
+export function notYet({
+  start,
+  on,
+  order,
+  steps,
+}: Situation): string | undefined {
+  if (order.seats) return "회차와 좌석";
   const known = ["changePrice", "soldOut", "dialog", "popup"];
   known.push("delayHistory", "dropReply", "askAuth", "decline");
   known.push("changePoints", "logout");
-  const starts = ["pointsKrw", "loggedOut", "coupon", "agreements"];
+  const starts = ["pointsKrw", "loggedOut", "coupon", "agreements", "lines"];
   const others = [
     ...on.flatMap((rule) => rule.do.map(({ action }) => action)),
     ...Object.keys(start ?? {}).filter((key) => !starts.includes(key)),
   ].filter((one) => !known.includes(one));
+  // 회차의 판정은 승인까지 간 것만 센다
+  if (!steps.includes("approve")) others.push("승인 없이 끝난다");
   return others.length > 0 ? [...new Set(others)].join(", ") : undefined;
 }
 

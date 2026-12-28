@@ -178,7 +178,8 @@ class OrderChecks {
 
 
     private static LastChoice.Price price(Order order) {
-        return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
+        // 합계를 읽지 못한 주문은 승인한 금액으로 확인한다
+        return order == null || order.totalUnread() ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
     }
 
 
@@ -264,9 +265,10 @@ class OrderChecks {
                     yield !sheetReturned(caller, approved) ? NOT_ORDERED : approved.row().actionId() == null ? HANDED_NOT_ORDERED : HANDED_NOT_REOPENABLE;
                 }
                 case FOUND -> {
-                    ordered(caller, approved, verdict.line(report));
+                    var line = verdict.line(report);
+                    var settlement = ordered(caller, approved, line, flows.approvedKrw(caller.userId(), flow, line, verdict.matchedOrder()));
                     paid(caller, target, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()));
-                    yield ALREADY_ORDERED;
+                    yield ALREADY_ORDERED + settlement.over();
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
@@ -332,7 +334,7 @@ class OrderChecks {
      */
     private PaymentFlow expected(AgentExecution caller, ApprovedPurchase approved, OrderCheck check) {
         Instant since = firstHanded(handedSince(caller, approved.choice(), approved.choice().orderPrice(check.price())), check);
-        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).distinct()
+        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).filter(Objects::nonNull).distinct()
             .map(price -> ChoiceSubmissions.attempt(approved.order(), since).at(price.orderTotalKrw(), price.chargeKrw())).toList();
         var attempt = attempts.getFirst();
         var first = offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
@@ -353,14 +355,14 @@ class OrderChecks {
 
 
     /** 이미 들어간 주문을 결제 묶음의 완료로 남긴다. 카드가 묶음에 붙어 그 승인으로 다시 제출할 수 없다. */
-    private void ordered(AgentExecution caller, ApprovedPurchase approved, PaymentOrderReport.Line line) {
+    private PaymentSettlement ordered(AgentExecution caller, ApprovedPurchase approved, PaymentOrderReport.Line line, Long approvedKrw) {
         Instant now = clock.instant();
         // 앞서 비서가 보낸 결제가 있으면 그 주문이 늦게 나타난 것일 수 있어 사람이 냈다고 정하지 않는다
         boolean submitted = approved.row().actionId() != null || reapproving(caller).isPresent();
         boolean byPerson = !submitted && line != null && line.orderedAt() != null
             && handedSince(caller, approved.choice(), approved.choice().orderPrice(null)).stream().anyMatch(screen -> screen.covers(line.orderedAt()));
         var settlement = new PaymentSettlement(byPerson ? PaymentSettlement.Payer.PERSON : PaymentSettlement.Payer.UNKNOWN, submitted,
-            line == null ? null : line.amountKrw());
+            line == null ? null : line.amountKrw(), approvedKrw);
         var row = approved.row();
         Long rootId = row.actionId();
         if (rootId == null) {
@@ -375,6 +377,7 @@ class OrderChecks {
             row.attach(rootId);
         }
         flows.closeFound(flows.lock(rootId).orElseThrow(), settlement, now);
+        return settlement;
     }
 
 

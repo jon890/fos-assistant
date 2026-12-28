@@ -34,8 +34,13 @@ export function orderShipping(
   const fee = choice.conditions?.shippingKrw;
   if (fee === undefined) return null;
   if (fee > 0) return won(fee);
-  return choice.candidates.find((row) => row.id === choice.candidateId)
-    ?.noShipping
-    ? null
-    : "무료";
+  return shipped(choice) ? "무료" : null;
+}
+
+/** 고른 후보에 배송이 있는가. 비서가 배송이 없는 상품이라고 알리지 않았으면 있는 것으로 본다 */
+export function shipped(
+  choice: Pick<LastChoice, "candidates" | "candidateId">,
+): boolean {
+  return !choice.candidates.find((row) => row.id === choice.candidateId)
+    ?.noShipping;
 }

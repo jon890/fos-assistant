@@ -1,0 +1,17 @@
+{
+  "session": {
+    "totalTokens": 1500
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "endedAt": "2026-03-31T23:54:00Z",
+      "totalTokens": 1000
+    },
+    {
+      "turnNumber": 2,
+      "endedAt": "2026-04-01T00:05:00Z",
+      "totalTokens": 500
+    }
+  ]
+}

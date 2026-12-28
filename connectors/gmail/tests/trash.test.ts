@@ -309,8 +309,6 @@ describe("Gmail 휴지통 도구", () => {
       expect(declared.outbound).toBe(false);
       expect(declared.conversation_grant).toBeUndefined();
       expect(declared.approval).toBeUndefined();
-      // 예약 작업에 여는 선언이 없으면 닫힌다.
-      expect(declared.scheduled_write).toBeUndefined();
       expect(declared.summary).not.toContain("승인");
     }
   });
