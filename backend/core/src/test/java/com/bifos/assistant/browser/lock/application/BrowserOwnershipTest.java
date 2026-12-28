@@ -107,8 +107,8 @@ class BrowserOwnershipTest {
 
 
             @Override
-            public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
-                return Optional.of(new BrowserHandedWork(CARD_WORK, 1));
+            public Optional<BrowserHandedWork> handed(Long userId, Set<HumanCard> seatCards, Instant since, Instant humanActiveAt) {
+                return seatCards.contains(new HumanCard("turn:1", 99L)) ? Optional.of(new BrowserHandedWork(CARD_WORK, 1)) : Optional.empty();
             }
         };
         ObjectProvider<BrowserOwnerLabels> provider = mock(ObjectProvider.class);

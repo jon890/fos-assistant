@@ -139,7 +139,7 @@ public class BrowserOwnership {
         if (known.startedAt() == null) {
             return new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0);
         }
-        return named(() -> labels().handed(seat.userId(), known.startedAt(), known.activeAt()))
+        return named(() -> labels().handed(seat.userId(), known.cards(), known.startedAt(), known.activeAt()))
             .map(handed -> new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, handed.work(), handed.more()))
             .orElseGet(() -> new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0));
     }

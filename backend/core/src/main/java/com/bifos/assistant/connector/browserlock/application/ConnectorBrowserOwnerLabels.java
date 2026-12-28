@@ -4,6 +4,8 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -52,6 +55,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     private final ProductOfferRepository offers;
     private final ConnectorHandoffRepository handoffs;
     private final ConnectorBrowserHumanCards humanCards;
+    private final CardBrowserKeys keys;
     private final HandoffSiteNames siteNames;
     private final ConnectorToolNames toolNames;
 
@@ -89,10 +93,11 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
 
 
     @Override
-    public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
+    public Optional<BrowserHandedWork> handed(Long userId, Set<HumanCard> seatCards, Instant since, Instant humanActiveAt) {
         // 사이트 이름이 탭 주소를 읽을 수 있어 트랜잭션 밖에서 부른다(HandoffSiteNames)
         List<ConnectorAction> cards = handoffs.findOpenHandoffsSince(userId, since).stream()
             .filter(card -> humanCards.charges(card, since, humanActiveAt))
+            .filter(card -> seatCards.contains(new HumanCard(keys.of(card).work(), card.conversationId())))
             .toList();
         if (cards.isEmpty()) {
             return Optional.empty();
