@@ -36,6 +36,8 @@ import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -83,6 +85,7 @@ public class ChatTurnRunner {
 
     private final ExecutionRecorder executions;
     private final ContextAssembler contextAssembler;
+    private final InstructionSets instructionSets;
     private final AttachmentService attachments;
     private final ArtifactStore artifactStore;
     private final WorkFolderNotice workFolder;
@@ -205,11 +208,14 @@ public class ChatTurnRunner {
             // 거절될 요청이 요약 실행이나 질문을 남기지 않게 가장 먼저 하루 한도를 본다
             StartKind kind = evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent);
             SharedQuotaDecision quota = judgeQuota(user, routed, intent, kind);
+            // 이 실행의 모든 글을 한 벌로 만든다. 살펴보기는 시작할 때 이미 골랐다
+            InstructionSet chosenSet = intent instanceof TurnIntent.ProactiveCheck check ? check.check().instructionSet() : null;
+            InstructionSet set = chosenSet == null ? instructionSets.current() : chosenSet;
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
             String lead = leadOf(roomLead(user, routed, intent, evaluation, quota), mentionInputs.lead(conversation, intent), carriesRequest(intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
-            lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
+            lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent, set);
             Optional<WaitingNotice> waiting = openWorks.waitingConnections(user, conversation.id(), text, intent);
             lead = OpenWorksInput.prepend(waiting, lead);
             // 날이 바뀌면 위의 roomLead 가 session 을 먼저 바꾸므로 새 session 이 읽은 것만 본다
@@ -249,8 +255,7 @@ public class ChatTurnRunner {
             // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork,
-                !(intent instanceof TurnIntent.DelegationResults),
-                intent instanceof TurnIntent.ProactiveCheck chosen ? chosen.check().instructionSet() : null,
+                !(intent instanceof TurnIntent.DelegationResults), set,
                 !(intent instanceof TurnIntent.ProactiveCheck listing) || listing.check().listsPlaybooks());
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
