@@ -11,16 +11,15 @@ import {
 export class PolicyRepository {
   async findPolicy(client: DbClient): Promise<AnalysisPolicy | undefined> {
     const rows = await client.queryRaw<RawRow[]>`
-      SELECT daily_analysis_limit, stale_after_days, default_company_tier, daily_company_tier_limit,
+      SELECT daily_analysis_limit, default_company_tier, daily_company_tier_limit,
              company_tier_stale_after_days
       FROM position_analysis_policy WHERE singleton_id = 1
     `;
     const row = rows[0];
     if (!row) return undefined;
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       dailyAnalysisLimit: number(row.daily_analysis_limit),
-      staleAfterDays: number(row.stale_after_days),
       defaultCompanyTier: number(row.default_company_tier),
       dailyCompanyTierLimit: number(row.daily_company_tier_limit),
       companyTierStaleAfterDays: number(row.company_tier_stale_after_days),
@@ -32,7 +31,7 @@ export class PolicyRepository {
     await tx.queryRaw`SELECT singleton_id FROM position_analysis_policy WHERE singleton_id = 1 `;
   }
 
-  /** `priority_slots` 와 `aging_slots` 는 이제 쓰지 않는다. NOT NULL 이라 새 행에만 0 을 넣고, 이미 저장된 값은 건드리지 않는다. */
+  /** `priority_slots`, `aging_slots`, `stale_after_days` 는 이제 쓰지 않는다. NOT NULL 이라 새 행에만 0 을 넣고, 이미 저장된 값은 건드리지 않는다. */
   async upsertPolicy(
     policy: AnalysisPolicy,
     now: string,
@@ -44,12 +43,11 @@ export class PolicyRepository {
          aging_slots, stale_after_days, default_company_tier, daily_company_tier_limit,
          company_tier_stale_after_days, updated_at)
       VALUES (1, ${policy.dailyAnalysisLimit},
-              0, 0, ${policy.staleAfterDays},
+              0, 0, 0,
               ${policy.defaultCompanyTier}, ${policy.dailyCompanyTierLimit},
               ${policy.companyTierStaleAfterDays}, ${at(now)})
       ON CONFLICT(singleton_id) DO UPDATE SET
         daily_analysis_limit = excluded.daily_analysis_limit,
-        stale_after_days = excluded.stale_after_days,
         default_company_tier = excluded.default_company_tier,
         daily_company_tier_limit = excluded.daily_company_tier_limit,
         company_tier_stale_after_days = excluded.company_tier_stale_after_days,

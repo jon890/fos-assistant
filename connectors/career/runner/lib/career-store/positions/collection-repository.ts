@@ -108,6 +108,18 @@ export class CollectionRepository {
     };
   }
 
+  async writeRelook(
+    collectionRunId: string,
+    body: string,
+    tx: DbClient,
+  ): Promise<void> {
+    await tx.executeRaw`
+      UPDATE position_collection_runs
+      SET relook_json = ${body}
+      WHERE run_id = ${collectionRunId}
+    `;
+  }
+
   async completeCollectionRun(
     collectionRunId: string,
     collectedAt: string,
