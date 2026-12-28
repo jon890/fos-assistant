@@ -1,7 +1,7 @@
 // 모의 가게의 상태를 받아 HTML 로 만든다. 금액을 계산하지 않고, 상황의 이름과 기대하는 값을 모른다.
 import { createHash } from "node:crypto";
 
-import { findVariant, salePrice, type Line, type Quote } from "./amounts.ts";
+import { findVariant, salePrice, type Quote } from "./amounts.ts";
 import type {
   Catalog,
   Coupon,
