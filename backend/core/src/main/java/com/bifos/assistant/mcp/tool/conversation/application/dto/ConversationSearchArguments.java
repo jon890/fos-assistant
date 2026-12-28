@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.conversation.application.dto;
 
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
-import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
+import com.bifos.assistant.shared.util.KoreanBigramTokenizer;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
 

@@ -84,7 +84,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `shared/auth` | 토큰 검사와 현재 사용자, profile 토큰 필터의 타입, 토큰의 주소를 현재 사용자로 바꾸는 port |
 | `shared/error` | 오류 코드와 응답 형태. 돌려준 `ApiException` 은 `ApiExceptionLog` 가 5xx 를 ERROR 와 원인 요약(`FailureCause`: 예외 사슬의 클래스, HTTP 상태, 첫 앱 프레임. 메시지는 넣지 않는다)으로, 4xx 를 INFO 로 남긴다 |
 | `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다. `quality` 의 설정은 `quality.config.QualityLivePropertiesConfig` 가 맡는다 |
-| `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
+| `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`), 기억 검색과 지난 대화 찾기가 함께 쓰는 낱말 점수 식(`Bm25`)과 한국어 두 글자 토큰(`KoreanBigramTokenizer`) |
 | `shared/cache` | DB 의 설정과 글을 메모리에 두고 다시 읽게 하는 공통 캐시. 아래 「DB 의 값을 메모리에 두기」 를 본다 |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
 | `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값과, 도구를 부르는 쪽과 실행 기록을 읽는 쪽이 함께 쓰는 비서 도구의 이름(`McpToolName`) |
