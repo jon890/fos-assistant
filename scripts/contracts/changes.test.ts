@@ -16,6 +16,7 @@ import {
   ENTRY_FILE,
   fragmentOrder,
   fragmentSentence,
+  KEPT_RECORDS,
   readRecordLines,
   readVersion,
   VERSION_BRANCH,
@@ -268,6 +269,31 @@ test("apply 는 먼저 들어온 조각부터 버전을 올리고 기록 줄을 
   ]);
   assert.equal(applied.has(older), false);
   assert.equal(applied.has(newer), false);
+});
+
+test("apply 는 기록 줄을 최근 다섯만 남기고 계약의 다른 줄은 그대로 둔다", () => {
+  const names = Array.from(
+    { length: KEPT_RECORDS + 2 },
+    (_, index) => `contracts/changes/add-${index}.minor.md`,
+  );
+  const base = tree({
+    ...Object.fromEntries(BASE),
+    ...Object.fromEntries(
+      names.map((file, index) => [file, `경로 ${index} 를 더했다.\n`]),
+    ),
+  });
+  const entry = applyTree(base, names).get(ENTRY_FILE) ?? "";
+  assert.equal(readVersion(entry), "1.7.0");
+  assert.deepEqual(readRecordLines(entry), [
+    "    1.7.0 은 경로 6 를 더했다.",
+    "    1.6.0 은 경로 5 를 더했다.",
+    "    1.5.0 은 경로 4 를 더했다.",
+    "    1.4.0 은 경로 3 를 더했다.",
+    "    1.3.0 은 경로 2 를 더했다.",
+  ]);
+  const others = (text: string) =>
+    text.split("\n").filter((line) => !/^ {4}\d|^ {2}version:/.test(line));
+  assert.deepEqual(others(entry), others(BASE.get(ENTRY_FILE) ?? ""));
 });
 
 test("major 조각은 주 버전만 올리고 나머지는 0 으로 둔다", () => {

@@ -7,6 +7,7 @@ import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -33,8 +34,10 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class WorkStates {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
-    static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
-        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다";
+    private static final String RETRY_NEXT = "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
+        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다";
+    /** 앞에 {@link WorkResultSource#STOPPED_NOTE} 가 없는 자리에 준다. */
+    static final String FAILED_NEXT = WorkResultSource.NOT_DONE_NOTE + RETRY_NEXT;
     static final String RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
     /** 하위 작업 실행이 붙기를 다시 보는 간격이다. */
@@ -51,10 +54,25 @@ public class WorkStates {
     private static final String PURCHASE_MISSING_NOTE = "구매를 등록하지 못해 이 일은 부탁한 구매 권한 없이 만들어졌다. 한 질문에서는 구매를 한 번만 등록한다. "
         + "사용자가 사 달라고 했으면 이 일로는 비서가 결제하지 못한다고 알리고 구매를 다시 부탁해 달라고 한다. 이번 질문에서 다시 맡기지 않는다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
+    /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
+    static final String ASKED_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기. (3) 답을 받으면 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
+    /** 질문한 줄이 로그인 같은 사람 손도 함께 기다릴 때의 안내다. 답만 해서는 이어 가지 않는다. */
+    private static final String ASKED_AND_WAITING_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. "
+        + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마치기. (3) 둘을 모두 마쳐야 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다. "
+    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. %s "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
-    private static final String TIMED_OUT_NOTE = "이 카드의 선택 기한이 지났다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
+    private static final String TIMED_OUT_NOTE = "카드의 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
+        + "이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
+    /** 카드의 기한이 지났고 결제했는지도 모르는 줄의 안내다. 새로 부탁하면 두 번 결제할 수 있어 {@link #TIMED_OUT_NOTE} 대신 준다. */
+    private static final String TIMED_OUT_UNKNOWN_PAYMENT_NOTE = "카드의 기한이 지나 멈췄다. %s 사용자의 다음 행동: 주문 내역에서 이번 결제가 있는지 확인하기. "
+        + "이 일을 답할 때는 멈춘 까닭, 결제 결과를 모른다는 것, 이 다음 행동을 함께 적는다. 결과를 알기 전에는 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다. "
+        + "사용자가 내역을 확인한 뒤 이어 가겠다고 하면 일 카드의 「다시 찾기」를 누르게 한다.";
+    /** 결제를 할 일로 내려 멈춘 줄의 안내다. 남은 카드나 질문을 마쳐도 저절로 이어 가지 않는다. */
+    private static final String DEFERRED_PAYMENT_NOTE = "맡긴 일이 멈췄다. %s 결제됐다거나 안 됐다고 말하지 않는다. 사용자의 다음 행동: 할 일에서 \"지금 하기\" 를 누르면 이어 간다. "
+        + "waiting_for 나 questions 가 있으면 일 카드에서 그것부터 마친 뒤 누른다. 이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다.";
+    /** 상태 조회에서 로그인이나 승인처럼 사람 손을 기다리는 줄의 안내다. */
+    private static final String PERSON_NOTE = "사용자의 다음 행동: 일 카드에서 waiting_for 에 적힌 것을 마치면 이어 간다. 이 일을 답할 때는 무엇을 기다리는지와 이 다음 행동을 함께 적는다.";
 
     private final WorkViews views;
     private final SubtaskWaits waits;
@@ -82,17 +100,41 @@ public class WorkStates {
         boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return WorkSubtask.builder().subtaskId(line.subtaskId()).name(line.name()).agentCode(line.agentCode())
-            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(timedOut ? TIMED_OUT_NOTE : null)
+            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(nextOf(line, waiting, timedOut))
             .after(line.after().isEmpty() ? null : line.after()).error(failed ? line.result() : null).output(failed ? null : line.result())
             .ask(line.asking() == null ? null : askLabel(AskState.OPEN)).questions(line.asking())
             .waitingFor(timedOut ? null : waitingFor(List.of(line)).orElse(null)).build();
     }
 
 
-    /** 멈춘 줄이 무엇을 기다리는지다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
+    /** 멈춘 까닭과 사용자의 다음 행동이다. 사용자가 할 것이 없는 줄이면 null 이다. */
+    private String nextOf(WorkLine line, @Nullable SubtaskWaitState waiting, boolean timedOut) {
+        Optional<String> deferred = waiting == null ? Optional.empty() : views.paymentDeferred(line.subtaskId());
+        if (deferred.isPresent()) {
+            return DEFERRED_PAYMENT_NOTE.formatted(deferred.get());
+        }
+        if (timedOut) {
+            return views.unknownPayment(line.subtaskId()).map(TIMED_OUT_UNKNOWN_PAYMENT_NOTE::formatted).orElse(TIMED_OUT_NOTE);
+        }
+        if (line.asking() != null) {
+            return askedNext(List.of(line));
+        }
+        return waiting != null && waiting.human() ? PERSON_NOTE : null;
+    }
+
+
+    /** 질문한 줄의 다음 행동이다. 그 줄이 로그인이나 승인도 함께 기다리면 둘 다 마쳐야 한다고 알린다. */
+    private String askedNext(List<WorkLine> lines) {
+        boolean waiting = lines.stream().filter(line -> line.asking() != null).anyMatch(line -> !waits.waitingOn(line.subtaskId()).isEmpty());
+        return waiting ? ASKED_AND_WAITING_NEXT : ASKED_NEXT;
+    }
+
+
+    /** 멈춘 줄이 무엇을 기다리는지다. 질문한 줄은 실행이 정리되는 동안에도 준다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
     public Optional<String> waitingFor(List<WorkLine> lines) {
         List<String> waiting = lines.stream().flatMap(line -> switch (line.status()) {
             case PAUSED -> waits.waitingOn(line.subtaskId()).stream();
+            case RUNNING -> line.asking() == null ? Stream.empty() : waits.waitingOn(line.subtaskId()).stream();
             case BROWSER_WAIT -> Stream.of(BROWSER_TURN);
             default -> Stream.empty();
         }).distinct().toList();
@@ -140,7 +182,7 @@ public class WorkStates {
     }
 
 
-    private static Optional<String> noteOf(@Nullable WorkWait waited, List<WorkLine> lines) {
+    private Optional<String> noteOf(@Nullable WorkWait waited, List<WorkLine> lines) {
         if (waited == null || !waited.waited()) {
             return Optional.empty();
         }
@@ -158,7 +200,7 @@ public class WorkStates {
             return Optional.of(waited.delivered() ? (WorkResultSource.STOPPED_NOTE + notPressed).strip() : LATER_NOTE);
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
-            return Optional.of(ASKED_NOTE);
+            return Optional.of(ASKED_NOTE.formatted(askedNext(lines)));
         }
         return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : RUNNING_NOTE);
     }
@@ -169,7 +211,7 @@ public class WorkStates {
         if (failed.stream().allMatch(WorkLine::paymentClosed)) {
             return CLOSED_PAYMENT_NEXT;
         }
-        String next = WorkResultSource.STOPPED_NOTE + notPressed + "그 밖에는 " + FAILED_NEXT;
+        String next = WorkResultSource.STOPPED_NOTE + notPressed + "그 밖에는 " + RETRY_NEXT;
         if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
             next = WorkResultSource.BLOCKED_PURCHASE.strip() + BUY_IN_THIS_QUESTION + " 다른 까닭으로 실패했으면 " + next;
         }

@@ -266,7 +266,7 @@ Java 파일 32개, 30,105자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
-| `instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 읽기 전에 먼저 맡기라는 문장을 뺌) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
+| `instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁히고 `3.md` 가 읽기 전에 먼저 맡기라는 문장을 뺌) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
 | `instructions/changes/tool-agent-delegate-steps/1.md`(옮김. `2.md` 가 읽기 전에 먼저 맡기라는 문장을 빼고 사 달라는 부탁은 사용자의 말에서만 읽게 함) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
 | `instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |

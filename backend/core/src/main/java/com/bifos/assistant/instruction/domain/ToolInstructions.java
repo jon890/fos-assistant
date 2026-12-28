@@ -79,7 +79,7 @@ public final class ToolInstructions {
             "cards", "accepted", "problems", "field", "problem")),
         Map.entry(McpToolName.AGENT_LIST, tool("tool-agent-list", "도구: 맡길 에이전트 읽기",
             "code", "description", "connectors", "skills", "detached_connectors")),
-        Map.entry(McpToolName.AGENT_DELEGATE, withParts(2, "tool-agent-delegate", "도구: 일 맡기기",
+        Map.entry(McpToolName.AGENT_DELEGATE, withParts(3, "tool-agent-delegate", "도구: 일 맡기기",
             Set.of("wait", "nowait", "rules", "wait.end", "nowait.end", "plan"), Set.of("waitSeconds", "tier-rules"),
             "agent_list", "agent_delegate_steps", "agent_ask_answer", "ask_user", "agent_code", "task", "purchase_scope", "note", "output", "wait", "title",
             "with_user_message")),
