@@ -88,6 +88,14 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
     await expect(button).toBeEnabled();
   });
 
+  await test.step("성공 응답의 본문을 읽지 못해도 단추가 다시 켜지고 까닭을 보인다", async () => {
+    answer = (route) =>
+      route.fulfill({ contentType: "application/json", body: '{"caches":' });
+    await button.click();
+    await expect(page.getByText("요청을 처리하지 못했어요.")).toBeVisible();
+    await expect(button).toBeEnabled();
+  });
+
   await test.step("MEMBER 역할이 지시문 주소를 열면 홈으로 넘어간다", async () => {
     await setSession(context, {
       email: "member@example.com",
