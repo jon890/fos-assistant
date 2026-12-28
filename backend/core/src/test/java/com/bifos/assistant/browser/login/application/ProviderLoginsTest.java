@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -149,7 +151,7 @@ class ProviderLoginsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final FakeCdp cdp = new FakeCdp();
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserOwnership humans = mock(BrowserOwnership.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
@@ -700,7 +702,7 @@ class ProviderLoginsTest {
         assertThat(state.fields()).containsExactly("username", "password");
         assertThat(state.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(state.tab()).isEqualTo(POPUP);
-        assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB, POPUP);
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).contains(LOGIN_TAB, POPUP);
         assertThat(loginHold.held(OWNER, "example.com")).isTrue();
         assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
         assertThat(loginHold.held(OWNER, "other.example")).isFalse();
@@ -716,8 +718,8 @@ class ProviderLoginsTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
         assertThat(cdp.closed).contains(LOGIN_TAB);
     }
 
@@ -847,13 +849,13 @@ class ProviderLoginsTest {
     @DisplayName("간편 로그인 단추를 누른 뒤 사람이 다른 원격 화면에서 입력한 제공자 창은 카드 읽기가 새로 열지 않고, 누르기 전의 입력뿐이면 새로 연다")
     void windowTypedOnOtherScreenIsNotReopened(boolean typedAfter) {
         Instant before = Instant.parse("2026-12-25T00:00:00Z");
-        when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before));
+        when(humans.lastHumanInput(any())).thenReturn(Optional.of(before));
         failedJudges.set(100);
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         failedJudges.set(0);
         if (typedAfter) {
-            when(humans.lastHumanInput(OWNER)).thenReturn(Optional.of(before.plusSeconds(5)));
+            when(humans.lastHumanInput(any())).thenReturn(Optional.of(before.plusSeconds(5)));
         }
         // 앞의 실패 횟수와 무관하게 새 화면으로 다시 판단하게 한다
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password", "code"), List.of()));
@@ -1681,7 +1683,7 @@ class ProviderLoginsTest {
         assertThat(pending.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(savedSites).isEmpty();
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
-        assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).contains(LOGIN_TAB);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class));
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
@@ -2226,7 +2228,7 @@ class ProviderLoginsTest {
         LoginCardState card = approvals.retry(browser(OWNER), KEY, "STUCK");
 
         assertThat(card.hint()).isNotEqualTo(LoginCardMarks.NO_RESPONSE);
-        assertThat(loginHold.guarded(OWNER)).contains(POPUP);
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).contains(POPUP);
     }
 
 
@@ -2707,7 +2709,7 @@ class ProviderLoginsTest {
         remembered(LABEL);
         // 방식을 정하고 시도를 센 뒤, 단추를 누르기 전에 사람이 화면을 열었다
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
 
@@ -2728,7 +2730,7 @@ class ProviderLoginsTest {
             .when(saved).record(eq(OWNER), anyString(), any(), any());
         when(saved.lastNeededHuman(eq(OWNER), anyString())).thenAnswer(call -> history.get().lastNeededHuman());
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return null;
         }).when(saved).markAttempt(eq(OWNER), anyString());
         relogin.attempt(browser(OWNER), "STUCK", 45L);
@@ -2767,8 +2769,8 @@ class ProviderLoginsTest {
         logins.end(KEY, false);
 
         assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -2811,7 +2813,7 @@ class ProviderLoginsTest {
         assertThat(again.provider()).isNotNull();
         assertThat(providerPresses()).isEqualTo(2);
         assertThat(cdp.closed).contains(POPUP);
-        assertThat(loginHold.guarded(OWNER)).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).containsExactlyInAnyOrder(LOGIN_TAB, "POP2");
         // 처음 고른 간편 로그인의 꺼내기만 시도로 세고, 다시 요청으로 다시 누른 것은 세지 않는다
         verify(saved, times(1)).markAttempt(OWNER, "momo-id.net");
     }
@@ -2914,7 +2916,7 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).isNotEqualTo(LoginStep.DONE);
         assertThat(cdp.closed).doesNotContain(POPUP, LOGIN_TAB);
-        assertThat(loginHold.guarded(OWNER)).contains(POPUP);
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).contains(POPUP);
     }
 
 
@@ -2936,14 +2938,14 @@ class ProviderLoginsTest {
         closePopup(POPUP);
         assertThatThrownBy(() -> finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
-        assertThat(loginHold.held(OWNER)).isTrue();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isTrue();
 
         loginTabReturns();
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
         finish.confirmApproval(browser(OWNER), KEY, null, null, () -> false);
 
         assertThat(finish.loggedIn(browser(OWNER), KEY)).isTrue();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
     }
 
@@ -3036,15 +3038,15 @@ class ProviderLoginsTest {
         logins.end(KEY, false);
 
         assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
-        assertThat(loginHold.guarded(OWNER)).contains("LATE1");
-        assertThat(loginHold.held(OWNER)).isTrue();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).contains("LATE1");
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isTrue();
 
         cdp.unclosable.clear();
         logins.expire();
 
         assertThat(cdp.closed).contains("LATE1");
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3089,14 +3091,14 @@ class ProviderLoginsTest {
         logins.end(KEY, false);
 
         assertThat(cdp.closed).contains(LOGIN_TAB).doesNotContain("LATE1");
-        assertThat(loginHold.held(OWNER)).isTrue();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isTrue();
 
         cdp.failOpeners = false;
         logins.expire();
 
         assertThat(cdp.closed).contains("LATE1");
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
     }
 
 
@@ -3288,7 +3290,7 @@ class ProviderLoginsTest {
         assertThat(judgeInputs).anyMatch(input -> input.contains(PROVIDER_RETURN));
         verify(saved, never()).rememberProvider(any(), any(), any(), any());
         assertThat(cdp.closed).doesNotContain(LOGIN_TAB);
-        assertThat(loginHold.held(OWNER)).isTrue();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isTrue();
 
         // 카드를 다시 읽어도 같은 사이트 탭의 판단으로 남은 단계를 보인다
         assertThat(logins.view(browser(OWNER), KEY, "STUCK", 41L).step()).isEqualTo(LoginStep.HUMAN);
@@ -3513,7 +3515,7 @@ class ProviderLoginsTest {
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         assertThat(cdp.closed).contains(LOGIN_TAB);
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3530,7 +3532,7 @@ class ProviderLoginsTest {
         assertThat(service.requests(Action.PRESS)).isEmpty();
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3555,8 +3557,8 @@ class ProviderLoginsTest {
         logins.end(KEY, false);
 
         assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3569,8 +3571,8 @@ class ProviderLoginsTest {
         relogin.discard(browser(OWNER), relogin.attempt(browser(OWNER), "STUCK", 44L));
 
         assertThat(cdp.closed).contains(POPUP, LOGIN_TAB);
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3596,7 +3598,7 @@ class ProviderLoginsTest {
         verify(saved).recordValuesUsed(OWNER, "momo-id.net");
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 
@@ -3888,7 +3890,7 @@ class ProviderLoginsTest {
         assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
         verify(saved).recordValuesUsed(OWNER, "momo-id.net");
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
     }
 
 

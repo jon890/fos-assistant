@@ -194,9 +194,9 @@ public class McpBrowserActPlan {
         if (result.stoppedByDialog()) {
             return Optional.of(dialogOpen(result, true));
         }
-        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
+        Map<String, Object> body = withLoading(resources, withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
             resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE)),
-            result.toldDialogs());
+            result.toldDialogs()), result.loading());
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
     }
@@ -411,6 +411,18 @@ public class McpBrowserActPlan {
             result.put("closed_alerts", alerts);
             result.put("closed_alerts_notice", resources.text(BrowserToolText.NOTICE_ALERTS));
         }
+        return result;
+    }
+
+
+    /** 누르기가 띄운 화면이 아직 뜨는 중이면 그 사실과 다음 할 일을 결과에 더한다. */
+    public static Map<String, Object> withLoading(McpBrowserTabDefinitions resources, Map<String, Object> body, boolean loading) {
+        if (!loading) {
+            return body;
+        }
+        Map<String, Object> result = new LinkedHashMap<>(body);
+        result.put("page_loading", true);
+        result.put("page_loading_notice", resources.text(BrowserToolText.NOTICE_PAGE_LOADING));
         return result;
     }
 
@@ -719,13 +731,13 @@ public class McpBrowserActPlan {
         if (upload.isPresent()) {
             // 답에서 알릴 파일 이름과 사이트를 함께 준다
             UploadReply reply = upload.get();
-            var told = withDialogs(Map.of("status", reply.status(), "files", reply.files(), "site", request.site(), "message", resources.text(reply.message())),
-                result.toldDialogs());
+            var told = withLoading(resources, withDialogs(Map.of("status", reply.status(), "files", reply.files(), "site", request.site(), "message", resources.text(reply.message())),
+                result.toldDialogs()), result.loading());
             return reply.next() == null ? McpToolService.success(JSON.writeValueAsString(told))
                 : McpToolService.jsonFailure(told, ToolFailureText.alternative(status, resources.text(reply.next())));
         }
-        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
-            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
+        Map<String, Object> body = withLoading(resources, withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
+            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs()), result.loading());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
     }

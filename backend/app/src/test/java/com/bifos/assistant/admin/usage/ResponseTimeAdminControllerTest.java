@@ -83,7 +83,7 @@ class ResponseTimeAdminControllerTest {
     @Test
     @DisplayName("관리자마다 자기 사용자 번호로만 읽고, 채운 단계와 묶음 지표가 계약 모양으로 나온다")
     void readsOwnRunsOnly() throws Exception {
-        when(settings.read(10L)).thenReturn(setting());
+        when(settings.read()).thenReturn(setting());
         when(bundles.view(any(), any(), any(), any())).thenReturn(List.of(kind()));
 
         signIn(ADMIN);

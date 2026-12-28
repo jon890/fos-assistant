@@ -114,6 +114,7 @@ export function candidateOffer(
   choice: LastChoice,
   candidate: ChoiceCandidate,
   configuration: ChoiceConfiguration,
+  { productOnly = false }: { productOnly?: boolean } = {},
 ): CandidateOffer {
   const comparison = comparisonOf(choice, candidate, configuration);
   const shown = filledOptions(
@@ -128,7 +129,7 @@ export function candidateOffer(
     totalKrw:
       unit === undefined
         ? undefined
-        : (comparison?.expectedTotalKrw ??
+        : ((productOnly ? undefined : comparison?.expectedTotalKrw) ??
           unit + extra * configuration.quantity),
     comparison,
   };
@@ -170,23 +171,17 @@ export function effectivePrice(
     : Math.max(0, totalKrw - rewardKrw);
 }
 
-/**
- * 후보와 연결하지 못한 비교만 있는 예전 카드다. 후보 옆에 보일 값이 없으므로 비교 목록을 접지 않고 전처럼 보인다. 비교에서 뺀 상품뿐이면
- * 예전 카드로 보지 않는다.
- */
-export function unlinkedComparisons(choice: LastChoice): boolean {
-  const rows = choice.comparisons ?? [];
-  return (
-    rows.some((row) => row.excludedReason === undefined) &&
-    rows.every((row) => row.candidateId === undefined)
-  );
-}
-
-/** 접힌 목록에 두는 비교다. 비교에서 뺀 상품과 후보에 붙이지 못한 비교만 남긴다 */
-export function foldedComparisons(choice: LastChoice): ChoiceComparison[] {
-  return (choice.comparisons ?? []).filter(
-    (row) => row.excludedReason !== undefined || row.candidateId === undefined,
-  );
+/** 같은 상품 구성의 소식 받기 동의는 수량을 바꿔도 판매처 단위로 알린다. */
+export function candidateCoupon(
+  choice: LastChoice,
+  candidate: ChoiceCandidate,
+  optionIds: readonly string[],
+): number | undefined {
+  if (choice.requestedQuantity === undefined) return undefined;
+  return comparisonOf(choice, candidate, {
+    optionIds,
+    quantity: choice.requestedQuantity,
+  })?.consentCouponKrw;
 }
 
 /**

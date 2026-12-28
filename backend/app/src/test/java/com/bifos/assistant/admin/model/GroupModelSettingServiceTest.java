@@ -72,12 +72,12 @@ class GroupModelSettingServiceTest {
     @BeforeEach
     void setUp() {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(10L)).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         ModelTierService tiers = new ModelTierService(
             store, mock(AppUserRepository.class), mock(ModelOptionsService.class), visibility, catalog,
             mock(ModelCategoryAvailability.class), new ModelCategoryChoices(mock(ModelCategoryAvailability.class)), Clock.systemUTC(), mock(SharedModelPolicy.class), mock(EvaluationModelPins.class));
         service = new GroupModelSettingService(store, tiers, new ModelProviderDeclarations(answer, new TestClock()), publisher);
-        when(catalog.catalogFor(10L)).thenReturn(new GroupModelCatalog(
+        when(catalog.catalog()).thenReturn(new GroupModelCatalog(
             List.of(
                 new HermesModelCatalog.Provider("openai-codex", "ChatGPT", List.of("fast"), Map.of()),
                 new HermesModelCatalog.Provider("anthropic", "Anthropic", List.of("claude-direct"), Map.of())),
@@ -255,7 +255,7 @@ class GroupModelSettingServiceTest {
         answer.list = List.of(catalogDeclaration());
 
         add(" claude-opus-5-5 ");
-        verify(publisher).publishEvent(new PersonalModelsChanged(10L));
+        verify(publisher).publishEvent(new PersonalModelsChanged());
         saveClaude("claude-opus-5-5", null);
 
         GroupModelTiers.PersonalCategoryView view = service.read(ADMIN).personal().getFirst();

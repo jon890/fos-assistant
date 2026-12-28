@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.BrowserWindow;
@@ -97,6 +98,7 @@ class McpBrowserPageReadTest {
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
@@ -937,8 +939,28 @@ class McpBrowserPageReadTest {
     }
 
 
+    @Test
+    @DisplayName("보이는데 읽지 못한 끼워진 화면이 있으면 까닭과 수, 까닭마다의 다음 할 일을 알리고, 없으면 칸을 두지 않는다")
+    void readReportsUnreadFrames() {
+        PageRead page = new PageRead(PageReadStatus.OK, "shop.example.com", "관리", "메뉴", false, List.of(), false, "S1");
+        var json = JsonMapper.builder().build();
+        screenOn(new ScreenRead("A1", page, null, "", "", null, PageDialogs.NONE, ScreenRead.TextRest.NONE,
+            List.of(new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 1, List.of("office.example.net")),
+                new UnreadFrames(UnreadFrames.Reason.LOADING, 2, List.of()))));
+
+        var body = json.readTree(text(tools.read(caller)));
+
+        assertThat(body.path("unread_frames").toString())
+            .isEqualTo("[{\"reason\":\"other_site\",\"count\":1,\"sites\":[\"office.example.net\"]},{\"reason\":\"loading\",\"count\":2}]");
+        assertThat(body.path("unread_frames_notice").asString()).contains("없다고 답하지 말고", "other_site: ", "browser_handoff", "loading: ", "다시 부른다")
+            .doesNotContain("protected: ", "limit: ");
+        screenOn("A1", page);
+        assertThat(json.readTree(text(tools.read(caller))).has("unread_frames")).isFalse();
+    }
+
+
     private static ScreenRead rest(PageRead read, ScreenRead.TextRest rest) {
-        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest);
+        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest, List.of());
     }
 
 
@@ -982,15 +1004,26 @@ class McpBrowserPageReadTest {
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
             .with(new PageDialogs(new PageDialog("confirm", ""), List.of())));
 
-        assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+        assertThat(tools.screenTarget(caller, "current")).isEqualTo(ScreenTarget.unread("A1"));
         verify(tabs, never()).read(any(), any(), any());
         verify(purchase, times(2)).guard(eq(caller), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current")).as("맡긴 구매와 이어진 화면의 창도 카드로 넘긴다").isEqualTo(new ScreenTarget("A1", null));
+        assertThat(tools.screenTarget(caller, "current")).as("맡긴 구매와 이어진 화면의 창도 카드로 넘긴다").isEqualTo(ScreenTarget.unread("A1"));
 
         screenOn(new ScreenRead("B1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null));
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
+    }
+
+
+    @Test
+    @DisplayName("이미 사람에게 넘긴 탭은 다시 읽지 않고 읽지 못한 화면으로 돌려준다")
+    void handedOffTabCountsAsUnread() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("A1", "", "https://shop.example.com/")));
+        when(requests.handedOff(caller.user(), "A1")).thenReturn(true);
+
+        assertThat(tools.screenTarget(caller, "current")).isEqualTo(ScreenTarget.unread("A1"));
+        verify(tabs, never()).readLeavingAlerts(any(), any(), any());
     }
 
 
@@ -1201,7 +1234,7 @@ class McpBrowserPageReadTest {
     private McpBrowserTabTools tools() {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
+        return new McpBrowserTabTools(control, tabs, requests, sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginBoundary, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
             new MoneyPressGate(null, null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);

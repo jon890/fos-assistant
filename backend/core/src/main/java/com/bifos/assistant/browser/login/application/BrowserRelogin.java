@@ -193,8 +193,8 @@ public class BrowserRelogin {
             return Relogin.skipped("");
         }
         // 시작한 뒤 사람이 카드의 원격 화면을 열면 그 브라우저에 더 넣거나 누르지 않는다. 시작하기 전에 연 화면은 차례 줄이 이미 보았다
-        long opens = owners.screenOpens(browserKey.userId());
-        BooleanSupplier taken = () -> owners.screenOpens(browserKey.userId()) != opens;
+        long opens = owners.screenOpens(browserKey);
+        BooleanSupplier taken = () -> owners.screenOpens(browserKey) != opens;
         Optional<LoginForm> read = driver.inspect(browserKey, tab);
         if (read.isEmpty()) {
             return Relogin.skipped("");
@@ -530,8 +530,8 @@ public class BrowserRelogin {
 
 
     /** 사람이 카드에서 원격 화면을 연 횟수다. 다시 로그인을 부르기 전의 값과 다르면 그사이 사람이 화면을 열었다. */
-    public long screenOpens(Long userId) {
-        return owners.screenOpens(userId);
+    public long screenOpens(BrowserKey browserKey) {
+        return owners.screenOpens(browserKey);
     }
 
 

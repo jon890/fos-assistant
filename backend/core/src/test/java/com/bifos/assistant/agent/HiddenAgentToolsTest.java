@@ -61,7 +61,7 @@ class HiddenAgentToolsTest {
                 new ToolsetCatalogEntry("web", "Web", "웹"),
                 new ToolsetCatalogEntry("spotify", "Spotify", "음악"),
                 new ToolsetCatalogEntry("skills", "Skills", "스킬")));
-        when(visibility.hiddenFor(1L)).thenReturn(Set.of("spotify"));
+        when(visibility.hidden()).thenReturn(Set.of("spotify"));
         when(agents.findByCode(agent.code())).thenReturn(Optional.of(agent));
         when(agents.findByCodeForUpdate(agent.code())).thenReturn(Optional.of(agent));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("spotify"));
@@ -117,7 +117,7 @@ class HiddenAgentToolsTest {
     @Test
     @DisplayName("셸과 스킬을 숨겨도 연결 안내에 쓰는 실제 활성 여부는 남긴다")
     void keepsActualEnabledFlagsWhenShellAndSkillsAreHidden() {
-        when(visibility.hiddenFor(1L)).thenReturn(Set.of("terminal", "skills", "spotify"));
+        when(visibility.hidden()).thenReturn(Set.of("terminal", "skills", "spotify"));
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("terminal", "skills"));
         var view = service.read(owner, agent);
         assertThat(view.toolsets()).extracting(AgentToolView::name).doesNotContain("terminal", "skills");
@@ -133,7 +133,7 @@ class HiddenAgentToolsTest {
     @Test
     @DisplayName("올린 스킬이 있는 숨김 skills는 보존하며 중복 요청 검증도 유지한다")
     void preservesHiddenSkillsAndStillRejectsDuplicateRequests() {
-        when(visibility.hiddenFor(1L)).thenReturn(Set.of("skills"));
+        when(visibility.hidden()).thenReturn(Set.of("skills"));
         when(skills.hasUploaded(agent.hermesProfile())).thenReturn(true);
         when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
             .thenReturn(List.of("skills"), List.of("web", "skills"));

@@ -55,8 +55,8 @@ VALUES (900000001, 900000001, 900000001, 900000001, 900000001, 'CREATED', '2020-
 INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type, status, title, content, retrieval, changed_at)
 VALUES (900000001, 1, 'UPDATED', 'USER', 900000001, 'coverage-900000001', 'MEMORY', 'ACCEPTED', 'coverage-900000001', 'coverage-900000001', 'ALWAYS', '2020-01-01 00:00:00');
 
-INSERT INTO group_setting (group_id, setting_key, setting_value)
-VALUES (900000001, 'coverage-900000001', '{}');
+INSERT INTO installation_setting (setting_key, setting_value)
+VALUES ('900000001', '{}');
 
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');

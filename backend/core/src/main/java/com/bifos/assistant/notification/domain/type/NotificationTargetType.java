@@ -25,7 +25,9 @@ public enum NotificationTargetType {
     /** 실행 기록 화면. 공개 식별자 대신 루트 실행 번호({@code target_execution_id})로 가리킨다. */
     EXECUTION,
     /** 기본 대화에 남은 결과 메시지. 그 결과를 낸 루트 실행 번호({@code target_execution_id})로 가리킨다. */
-    RESULT_MESSAGE;
+    RESULT_MESSAGE,
+    /** 기본 대화의 저장한 계좌 카드. 카드의 공개 식별자로 가리킨다. */
+    ACCOUNT_CARD;
 
 
     /** 루트 실행 번호로 가리키는 갈 곳인가. */

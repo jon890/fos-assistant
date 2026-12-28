@@ -22,13 +22,9 @@ type S = components["schemas"];
 /**
  * 연결 라우트(`connection-route.ts`)가 플러그인 목록과 연결 응답을 옮겨 만드는 화면 타입이다.
  * 시작 사례의 `id` 는 화면이 쓰지 않아 옮기지 않는다.
- * 함께 연결하면 좋은 플러그인(`companions`)은 연결 화면이 보이기 시작하는 PR 이 받는다.
  */
 export const CONNECTION_CONTRACT_FIELDS: [
-  ContractFieldsCovered<
-    Omit<S["ConnectorView"], "companions">,
-    ConnectorSummary
-  >,
+  ContractFieldsCovered<S["ConnectorView"], ConnectorSummary>,
   ContractFieldsCovered<S["ConnectorFieldView"], ConnectorField>,
   ContractFieldsCovered<S["ConnectorToolView"], ConnectorTool>,
   ContractFieldsCovered<S["BoundAgentView"], BoundAgent>,
