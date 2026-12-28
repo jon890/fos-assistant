@@ -89,21 +89,111 @@ export const screenParts = () => {
   };
 
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
-  const baseSelector =
-    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
-  const widget = '[role="combobox" i], [role="menuitem" i]';
-  const cell = '[role="gridcell" i]';
-  const explicitSelection =
-    '[aria-selected="true" i], [aria-selected="false" i]';
+  const base =
+    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [contenteditable]:not([contenteditable=false])";
+  const selector = `${base}, [role=option]`;
   const popup =
-    ':not([role]):is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
-  const customSelector = [
-    widget,
-    `${cell}:is([tabindex], ${explicitSelection})`,
-    popup,
-    "[tabindex]:not([role])",
-  ].join(", ");
-  const selector = `${baseSelector}, ${customSelector}`;
+    ':is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
+  const extra = `[role=combobox], [role=gridcell], ${popup}`;
+  const action = `${selector}, ${extra}, [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
+  const customControl = (el) => !dom.matches(el, base);
+  const associated = (el) =>
+    (dom.attr(el, "aria-labelledby") || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => dom.root(el).getElementById?.(id))
+      .map((label) => label && dom.content(label))
+      .join(" ");
+  const names = (el) => [
+    dom.attr(el, "aria-label"),
+    associated(el),
+    dom.text(el),
+    dom.attr(el, "title"),
+  ];
+  const customLabel = (el) =>
+    names(el)
+      .map((name) => (name || "").trim())
+      .find(Boolean);
+  const risky =
+    /결제|구매|주문|이체|송금|확정|삭제|해지|탈퇴|\b(?:pay(?:ment|now)?|checkout|purchase|buy|order|transfer|remit|confirm|delete|remove|unsubscribe|terminate|close\s+account)\b/i;
+  const riskyName = (el) =>
+    [
+      ...names(el),
+      dom.attr(el, "alt"),
+      dom.matches(el, "svg title") && dom.content(el),
+    ].some((name) =>
+      risky.test(
+        (name || "")
+          .normalize("NFKC")
+          .replace(/(?<=[가-힣])\s+(?=[가-힣])/g, ""),
+      ),
+    );
+  const actionAncestor = (el) =>
+    dom.matches(el, action) ||
+    (dom.has(el, "tabindex") && getComputedStyle(el).cursor === "pointer");
+  const eligibleCustom = (el) => {
+    const label = customLabel(el);
+    if (!label || dom.closest(el, '[aria-hidden="true" i],[inert]'))
+      return false;
+    const combo = dom.matches(el, "[role=combobox]");
+    if (dom.matches(el, "[role=option]")) {
+      const list = dom.closest(el, "[role=listbox]");
+      if (!list || !visible(list)) return false;
+    } else if (dom.matches(el, "[role=gridcell]")) {
+      if (
+        !dom.closest(el, "table,[role=grid]") ||
+        !/^(?:[1-9]|[12][0-9]|3[01])\s*(?:일)?$/.test(
+          (dom.text(el) || label).trim(),
+        ) ||
+        getComputedStyle(el).cursor !== "pointer"
+      )
+        return false;
+    } else if (
+      !combo &&
+      (!dom.matches(el, popup) || getComputedStyle(el).cursor !== "pointer")
+    )
+      return false;
+
+    // 안을 확인할 수 있는 독립 조작 칸만 번호를 받는다.
+    for (const node of [el, ...dom.all(el, "*")]) {
+      if (
+        dom.shadow(node) ||
+        dom.has(node, "is") ||
+        dom.tag(node).includes("-") ||
+        dom.matches(node, "iframe,frame,object,embed") ||
+        riskyName(node)
+      )
+        return false;
+      if (node === el || !actionAncestor(node)) continue;
+      const clear =
+        combo &&
+        dom.matches(node, "button,[role=button]") &&
+        /^(?:(?:선택\s*)?(?:지우기|해제)|초기화|clear(?:\s+selection)?|reset)$/i.test(
+          customLabel(node) || "",
+        );
+      if (!clear) return false;
+    }
+    for (
+      let parent = dom.parent(el);
+      parent && parent !== document.body;
+      parent = dom.parent(parent)
+    ) {
+      if (dom.matches(parent, base)) return false;
+      if (
+        (actionAncestor(parent) ||
+          getComputedStyle(parent).cursor === "pointer") &&
+        [
+          parent,
+          ...dom.all(
+            parent,
+            "[aria-label],[aria-labelledby],[title],img[alt],svg title",
+          ),
+        ].some(riskyName)
+      )
+        return false;
+    }
+    return true;
+  };
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -116,114 +206,13 @@ export const screenParts = () => {
       "";
     return (
       !name.trim() ||
-      !!el.querySelector(baseSelector) ||
+      !!el.querySelector(selector) ||
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
-  const customLabels = new Map();
-  const customNames = (el) => {
-    if (customLabels.has(el)) return customLabels.get(el);
-    const names = [];
-    const nameFrom = (node) => {
-      const labelled = (dom.attr(node, "aria-labelledby") || "")
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((id) => dom.root(node).getElementById?.(id))
-        .map((named) => named && dom.content(named))
-        .join(" ");
-      names.push(
-        dom.attr(node, "aria-label"),
-        labelled,
-        dom.attr(node, "title"),
-        dom.attr(node, "alt"),
-      );
-    };
-    nameFrom(el);
-    names.push(dom.text(el));
-    const read = (node) => {
-      if (
-        dom.matches(node, "[aria-label],[aria-labelledby],[title],img[alt]") &&
-        visible(node)
-      )
-        nameFrom(node);
-      if (dom.matches(node, "svg title") && visible(dom.parent(node)))
-        names.push(dom.content(node));
-      const shadow = dom.shadow(node);
-      if (!shadow) return;
-      const shadowText = Array.from(shadow.childNodes, (child) => {
-        if (dom.type(child) === Node.TEXT_NODE) return dom.content(child);
-        if (
-          dom.type(child) === Node.ELEMENT_NODE &&
-          visible(child) &&
-          !dom.matches(child, "style,script")
-        )
-          return dom.text(child);
-        return "";
-      }).filter(Boolean);
-      names.push(...shadowText, shadowText.join(""));
-      for (const child of shadow.querySelectorAll("*")) read(child);
-    };
-    read(el);
-    for (const child of dom.all(el, "*")) read(child);
-    const found = [
-      ...new Set(names.map((name) => (name || "").trim()).filter(Boolean)),
-    ];
-    customLabels.set(el, found);
-    return found;
-  };
-  const hasCustomAffordance = (el) => {
-    if (dom.matches(el, baseSelector)) return false;
-    const tabStop = dom.has(el, "tabindex") && dom.get(el, "tabIndex") >= 0;
-    const selectableCell =
-      dom.matches(el, cell) &&
-      (tabStop ||
-        dom.attr(el, "tabindex")?.trim() === "-1" ||
-        dom.matches(el, explicitSelection));
-    const pointerControl =
-      (selectableCell ||
-        dom.matches(el, popup) ||
-        (tabStop && !dom.has(el, "role"))) &&
-      getComputedStyle(el).cursor === "pointer";
-    if (!dom.matches(el, widget) && !pointerControl) return false;
-    if (!visible(el)) return false;
-    const innerSelector = dom.matches(el, '[role="combobox" i]')
-      ? "input:not([type=hidden],[type=button],[type=submit],[type=reset],[type=image]),textarea,[contenteditable]:not([contenteditable=false])"
-      : baseSelector;
-    // 입력 칸이 든 선택기는 입력 칸을 남긴다. 지우기 단추만 든 선택기는 목록을 여는 별도 조작이다.
-    return (
-      !dom.closest(dom.parent(el) ?? el, baseSelector) &&
-      !Array.from(dom.all(el, innerSelector)).some(
-        (inner) => visible(inner) && !deadAnchor(inner),
-      )
-    );
-  };
-  let custom;
-  const customControls = () => {
-    if (custom) return custom;
-    custom = new Set();
-    const wrappers = new Set();
-    for (const el of Array.from(
-      document.querySelectorAll(customSelector),
-    ).reverse()) {
-      if (
-        (wrappers.has(el) && !dom.matches(el, '[role="combobox" i]')) ||
-        !hasCustomAffordance(el)
-      )
-        continue;
-      custom.add(el);
-      for (
-        let wrapper = dom.parent(el);
-        wrapper && !wrappers.has(wrapper);
-        wrapper = dom.parent(wrapper)
-      )
-        wrappers.add(wrapper);
-    }
-    return custom;
-  };
-  const customControl = (el) => customControls().has(el);
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
-    for (const el of document.querySelectorAll(selector)) {
+    for (const el of document.querySelectorAll(`${selector}, ${extra}`)) {
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -232,11 +221,10 @@ export const screenParts = () => {
         dom.get(parent, "isContentEditable")
       )
         continue;
-      if (!visible(el)) continue;
       if (
-        dom.matches(el, baseSelector)
-          ? !deadAnchor(el)
-          : customControl(el) && customNames(el).length
+        visible(el) &&
+        !deadAnchor(el) &&
+        (!customControl(el) || eligibleCustom(el))
       )
         yield el;
     }
@@ -297,7 +285,7 @@ export const screenParts = () => {
     const names = dom.all(parent, ":scope > p");
     return names.length === 1 &&
       visible(names[0]) &&
-      dom.all(parent, baseSelector).length === 1
+      dom.all(parent, selector).length === 1
       ? names[0].innerText
       : "";
   };
@@ -725,10 +713,9 @@ export const screenParts = () => {
     shorten,
     dom,
     visible,
-    baseSelector,
-    customSelector,
+    selector,
     customControl,
-    customNames,
+    customLabel,
     listed,
     labelText,
     nearTexts,

@@ -3,6 +3,7 @@
 export const pageList = ({
   command,
   limits,
+  customAllowed,
   purchaseAssigned,
   reading,
   authentication,
@@ -150,14 +151,18 @@ export const pageList = ({
     seen++;
     const kind = kindOf(el);
     const custom = parts.customControl(el);
+    if (custom && !customAllowed) continue;
     const past = custom
       ? ++customSeen > customLimit
       : ++baseSeen > MAX_ELEMENTS;
+    const customLabel = custom ? clip(parts.customLabel(el)) : undefined;
     if (past && custom) {
       more = true;
-      const label = labelOf(el, kind);
-      if (matchOf(label) < 0) {
-        if (remembered.has(label)) incomplete.add(label);
+      if (
+        matchOf(customLabel) < 0 &&
+        (floats.length >= MAX_FLOATING || !floating(el))
+      ) {
+        if (remembered.has(customLabel)) incomplete.add(customLabel);
         continue;
       }
     }
@@ -185,7 +190,7 @@ export const pageList = ({
       !find
     )
       continue;
-    const label = labelOf(el, kind);
+    const label = customLabel ?? labelOf(el, kind);
     if (kind === "button" || kind === "link") {
       const shape = shapeOf(kind, label);
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
@@ -321,7 +326,7 @@ export const pageList = ({
       }
       row.options = names;
     }
-    if (freeOf(el, kind, row)) row.free_click = true;
+    if (!custom && freeOf(el, kind, row)) row.free_click = true;
     row.effect = effectOf(el, row);
     if (
       kind === "button" &&

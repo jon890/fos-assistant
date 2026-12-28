@@ -11,15 +11,7 @@ export const pageCommand = ({
   payment,
   list,
 }) => {
-  const {
-    dom,
-    baseSelector,
-    customControl,
-    customSelector,
-    above,
-    holds,
-    topAt,
-  } = parts;
+  const { dom, selector, above, holds, topAt } = parts;
   const { cut, clip } = text;
   const { formAction, searchInput, roleOf } = traits;
   const { coverOf, areaOf } = cover;
@@ -176,13 +168,8 @@ export const pageCommand = ({
     // 이름표 안에 약관 링크 같은 다른 조작 요소가 있으면 그것이 눌릴 수 있어 이름표를 누르지 않는다
     const safe =
       label &&
-      Array.from(
-        dom.all(label, `${baseSelector},[onclick],${customSelector}`),
-      ).every(
-        (inner) =>
-          inner === el ||
-          (!dom.matches(inner, `${baseSelector},[onclick]`) &&
-            !customControl(inner)),
+      Array.from(dom.all(label, selector + ",[onclick]")).every(
+        (inner) => inner === el,
       );
     return { ok: true, el: safe ? label : el, url: location.href };
   }

@@ -2,9 +2,9 @@
 // 여기의 headings 는 이 화면의 제목 목록이다. 칸 하나의 제목을 찾는 screen-parts.ts 의 parts.headings 와 다르다.
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않고 page-read.ts 가 넘긴 값만 쓴다.
 export const pageHeading = ({ parts, text, traits }) => {
-  const { dom, visible, baseSelector } = parts;
+  const { dom, visible, selector } = parts;
   const { clip } = text;
-  const { keySelector, actionCandidates, actionNames, withoutHash } = traits;
+  const { keySelector, kindOf, labelOf, withoutHash } = traits;
 
   // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
   const HEADING =
@@ -42,9 +42,6 @@ export const pageHeading = ({ parts, text, traits }) => {
   // 이체를 뜻하는 낱말이 있는가. 글자만 겹치는 말을 뺀 나머지에서 찾는다
   const mentionsTransfer = (text) =>
     /이체|송금|transfer/i.test((text || "").replace(NOT_TRANSFER, " "));
-  // 주문서의 결제 수단이다. 돈을 바로 보내는 "즉시이체" 는 여기에 들지 않는다.
-  const paymentMethod = (name) =>
-    /^(?:(?:실시간)?계좌이체(?:\(.*\))?|무통장입금.*)$/.test(name);
   // 메뉴 말고 화면에 보이는 이체 신호다. 하나라도 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
   const transferOutside = (area) => {
     // 제목이 이체 화면이라고 알리면 단추 이름이 "다음" 이나 "승인" 이어도 신호다. 내역이나 안내 화면의 제목은 뺀다
@@ -55,35 +52,37 @@ export const pageHeading = ({ parts, text, traits }) => {
         !/(?:내역|조회|안내)$/.test(name),
     );
     if (titled) return true;
+    // 주문서의 결제 수단을 고르는 칸이다. "즉시이체" 처럼 돈을 바로 보내는 이름은 넣지 않는다
+    const PAY_METHOD = /^(?:(?:실시간)?계좌이체(?:\(.*\))?|무통장입금.*)$/;
     const CHOICE =
-      "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox],[role=option]";
+      "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox]";
     // 이체 화면이라면 확정으로 볼 요소와, 이름에 이체 낱말이 든 단추나 칸이다. 다른 화면으로 가는 링크는 이름이 메뉴 항목이면 둔다.
     // 지금 보는 화면을 가리키는 링크는 단추처럼 본다
-    const confirming = actionCandidates(baseSelector + ",[onclick]").some(
-      (el) => {
-        if (dom.contains(el, area) || !visible(el)) return false;
-        // 그림으로만 이름을 단 단추도 있어 안쪽 그림의 이름을 함께 본다
-        const labels = [
-          ...actionNames(el),
-          ...Array.from(dom.all(el, "img[alt]"), (image) => image.alt),
-        ];
-        const leaves =
-          /^https?:$/.test(el.protocol) &&
-          withoutHash(el.href) !== withoutHash(location.href) &&
-          !dom.matches(el, "[onclick],[role=button],[role=tab]");
-        const item = area.contains(el)
-          ? /^(?:계좌)?(?:이체|송금)(?:하기)?$/
-          : /^(?:이체|송금)$/;
-        const choice = dom.matches(el, CHOICE) || !!dom.one(el, CHOICE);
-        return labels.some((label) => {
-          const name = label.replace(/\s/g, "");
-          if (choice && paymentMethod(name)) return false;
-          return leaves
-            ? confirmsTransfer(name, true) && !item.test(name)
-            : confirmsTransfer(name, true) || mentionsTransfer(label);
-        });
-      },
-    );
+    const confirming = Array.from(
+      document.querySelectorAll(selector + ",[onclick]"),
+    ).some((el) => {
+      if (dom.contains(el, area) || !visible(el)) return false;
+      // 그림으로만 이름을 단 단추도 있어 안쪽 그림의 이름을 함께 본다
+      const labels = [
+        labelOf(el, kindOf(el)),
+        ...Array.from(dom.all(el, "img[alt]"), (image) => image.alt),
+      ];
+      const leaves =
+        /^https?:$/.test(el.protocol) &&
+        withoutHash(el.href) !== withoutHash(location.href) &&
+        !dom.matches(el, "[onclick],[role=button],[role=tab]");
+      const item = area.contains(el)
+        ? /^(?:계좌)?(?:이체|송금)(?:하기)?$/
+        : /^(?:이체|송금)$/;
+      const choice = dom.matches(el, CHOICE) || !!dom.one(el, CHOICE);
+      return labels.some((label) => {
+        const name = label.replace(/\s/g, "");
+        if (choice && PAY_METHOD.test(name)) return false;
+        return leaves
+          ? confirmsTransfer(name, true) && !item.test(name)
+          : confirmsTransfer(name, true) || mentionsTransfer(label);
+      });
+    });
     if (confirming || /보낼까요|보내시겠/.test(document.body.innerText))
       return true;
     // 제목 목록은 이름 없는 대화 상자, shadow DOM, 끼운 화면 안을 보지 않는다. 그 안의 이체 문구를 찾는다
@@ -213,7 +212,6 @@ export const pageHeading = ({ parts, text, traits }) => {
     headings,
     withoutAmount,
     confirmsTransfer,
-    paymentMethod,
     transferArea,
     paymentArea,
   };

@@ -75,6 +75,14 @@ const readScreen = (command, functions, parts) => {
   const list = functions.pageList({
     command,
     limits,
+    customAllowed:
+      !purchaseAssigned &&
+      !locked &&
+      !hasSecret &&
+      !authentication &&
+      !paymentArea &&
+      !transferArea &&
+      !orderScreen(),
     purchaseAssigned,
     reading,
     authentication,

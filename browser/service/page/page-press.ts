@@ -13,8 +13,8 @@ export const pagePress = ({
   const { dom, visible } = parts;
   const {
     submitSelector,
-    actionCandidates,
-    actionNames,
+    kindOf,
+    labelOf,
     formAction,
     searchInput,
     roleOf,
@@ -118,18 +118,16 @@ export const pagePress = ({
       paymentArea ||
       transferArea ||
       orderHeading ||
-      actionCandidates(`${submitSelector},[role=option]`).some(
+      Array.from(document.querySelectorAll(submitSelector)).some(
         (el) =>
           visible(el) &&
-          actionNames(el).some((name) =>
-            /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
-              name
-                .replace(/\s/g, "")
-                .replace(
-                  /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
-                  "",
-                ),
-            ),
+          /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
+            labelOf(el, kindOf(el))
+              .replace(/\s/g, "")
+              .replace(
+                /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
+                "",
+              ),
           ),
       ));
 

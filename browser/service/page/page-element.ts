@@ -7,14 +7,6 @@ export const pageElement = ({ parts, text }) => {
   const keySelector =
     "button,input[type=button],input[type=submit],[role=button]";
   const submitSelector = keySelector + ",a";
-  const actionControl = (el, selector) =>
-    dom.matches(el, selector) || parts.customControl(el);
-  const actionCandidates = (selector, root = document) =>
-    Array.from(
-      root === document
-        ? document.querySelectorAll(`${selector},${parts.customSelector}`)
-        : dom.all(root, `${selector},${parts.customSelector}`),
-    ).filter((el) => actionControl(el, selector));
   const kindOf = (el) => {
     const tag = dom.tag(el).toLowerCase();
     if (
@@ -33,7 +25,6 @@ export const pageElement = ({ parts, text }) => {
     return "button";
   };
   const labelOf = (el, kind) => {
-    if (parts.customControl(el)) return clip(parts.customNames(el)[0]);
     const aria = dom.attr(el, "aria-label");
     if (aria) return clip(aria);
     if (kind === "input" || kind === "select" || kind === "textarea") {
@@ -53,12 +44,6 @@ export const pageElement = ({ parts, text }) => {
         dom.attr(el, "alt") ||
         parts.caption(el),
     );
-  };
-  const actionNames = (el) => {
-    const label = labelOf(el, kindOf(el));
-    if (parts.customControl(el) || dom.matches(el, "[role=option]"))
-      return [...new Set([label, ...parts.customNames(el)])];
-    return [label];
   };
   // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
   const formAction = (form) =>
@@ -246,9 +231,6 @@ export const pageElement = ({ parts, text }) => {
   return {
     keySelector,
     submitSelector,
-    actionControl,
-    actionCandidates,
-    actionNames,
     kindOf,
     labelOf,
     formAction,

@@ -10,12 +10,10 @@ export const pagePayment = ({
   authSignals,
   heading,
 }) => {
-  const { dom, visible, baseSelector, customControl } = parts;
+  const { dom, visible, selector } = parts;
   const {
     keySelector,
     submitSelector,
-    actionCandidates,
-    actionNames,
     kindOf,
     labelOf,
     searchInput,
@@ -31,7 +29,6 @@ export const pagePayment = ({
     headings,
     withoutAmount,
     confirmsTransfer,
-    paymentMethod,
     transferArea,
     paymentArea,
   } = heading;
@@ -53,45 +50,36 @@ export const pagePayment = ({
       withoutHash(outer.href) !== withoutHash(location.href)
     );
   };
-  const names = (el) => actionNames(el).map((name) => name.replace(/\s/g, ""));
-  const option = (el) => roleOf(el) === "option";
-  const expands = (el, name) =>
-    dom.has(el, "aria-expanded") && withoutAmount(name) === name;
-  const transfer = (el, name) =>
-    !(option(el) && paymentMethod(name)) &&
-    confirmsTransfer(name, transferArea);
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
-    return names(el).some((name) => {
-      const payment =
-        !purchaseAssigned &&
-        (!option(el) || withoutAmount(name) !== "결제") &&
-        /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
-          name,
-        );
-      return (
-        (transfer(el, name) || payment) &&
-        (paymentArea ||
-          transferArea ||
-          (dom.get(el, "form") && dom.get(el, "type") === "submit") ||
-          ((dom.matches(el, keySelector) || customControl(el) || option(el)) &&
-            !expands(el, name)) ||
-          actsLikeButton(el) ||
-          (el.tagName === "A" &&
-            (!el.hasAttribute("href") ||
-              el.protocol === "javascript:" ||
-              el.getAttribute("href")?.trim() === "#" ||
-              el.hasAttribute("onclick"))))
+    const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
+    const transfer = confirmsTransfer(name, transferArea);
+    const payment =
+      !purchaseAssigned &&
+      /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
+        name,
       );
-    });
+    return (
+      (transfer || payment) &&
+      (paymentArea ||
+        transferArea ||
+        (dom.get(el, "form") && dom.get(el, "type") === "submit") ||
+        (dom.matches(el, keySelector) &&
+          (withoutAmount(name) !== name || !dom.has(el, "aria-expanded"))) ||
+        actsLikeButton(el) ||
+        (el.tagName === "A" &&
+          (!el.hasAttribute("href") ||
+            el.protocol === "javascript:" ||
+            el.getAttribute("href")?.trim() === "#" ||
+            el.hasAttribute("onclick"))))
+    );
   };
   // 이체 창 밖에서 금액이 없는 빠른 메뉴만 단추 하나로 보호한다.
   const transferMenu = (el) =>
     !transferArea &&
-    names(el).some(
-      (name) =>
-        transfer(el, name) && /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(name),
+    /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(
+      labelOf(el, kindOf(el)).replace(/\s/g, ""),
     );
   const paymentControls = Array.from(
     document.querySelectorAll(
@@ -147,24 +135,23 @@ export const pagePayment = ({
     el.tagName === "A" &&
     !el.matches(keySelector) &&
     (historyHeading || !!el.closest("nav,[role=navigation]")) &&
-    !actionCandidates(baseSelector + ",[onclick],[tabindex]", el).length &&
+    !el.querySelector(selector + ",[onclick],[tabindex]") &&
     labelOf(el, kindOf(el)).replace(/\s/g, "") === "결제";
   const confirmTargets = new Set(
-    actionCandidates(`${submitSelector},${roleSelector},[role=option]`).filter(
+    Array.from(
+      document.querySelectorAll(submitSelector + "," + roleSelector),
+    ).filter(
       (el) =>
         submitLike(el) ||
         (transferMenu(el) &&
-          (dom.matches(el, submitSelector) ||
-            actsLikeButton(el) ||
-            customControl(el) ||
-            option(el))),
+          (dom.matches(el, submitSelector) || actsLikeButton(el))),
     ),
   );
   const submits = Array.from(confirmTargets).filter(
     (el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el),
   );
   const transferSubmit = submits.some((el) =>
-    names(el).some((name) => transfer(el, name)),
+    confirmsTransfer(labelOf(el, kindOf(el)).replace(/\s/g, ""), transferArea),
   );
   const LAYERS =
     "dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]";
@@ -236,10 +223,7 @@ export const pagePayment = ({
           ...[
             [
               "amount",
-              () =>
-                submits.some((el) =>
-                  names(el).some((name) => /[1-9]/.test(name)),
-                ),
+              () => submits.some((el) => /[1-9]/.test(labelOf(el, kindOf(el)))),
             ],
             [
               "form",
