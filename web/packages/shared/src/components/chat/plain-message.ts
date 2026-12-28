@@ -23,6 +23,8 @@ const TOO_DEEP = /^(?:\s*(?:>|[-+*](?=\s)|\d{1,9}[.)](?=\s))){9}/;
 const BARE_QUOTE = /^((?:\s*(?:>|[-+*]|\d{1,9}[.)])\s)*\s*)>(?=\S)/;
 /** 구분선으로 읽히는 줄 가운데 `---` 만 구분선으로 그린다. `****` 나 `* * *` 는 쓴 글자다. */
 const OTHER_RULE = /^(\s*)(?=(?:\*\s*){3,}$|(?:_\s*){3,}$|-\s+(?:-\s*){2,}$)/;
+/** 선으로 그리는 구분선이다. */
+const DASH_RULE = /^\s*-{3,}\s*$/;
 /** 울타리 뒤의 낱말을 언어 이름으로 볼 목록이다. 없는 낱말은 화면에서 사라지지 않게 코드의 첫 줄로 옮긴다. */
 const LANGUAGES = new Set(
   (
@@ -70,6 +72,11 @@ function readFence(
   let end = rest.findIndex((next) => unquoted(next) || closes(next));
   const closed = end >= 0 && !unquoted(rest[end]);
   if (!closed && inside === "list") end = rest.findIndex(outdented);
+  // 내어 쓴 줄에서 끝낸, 목록 안에 들여쓴 울타리다. 항목의 글보다 얕게 들여쓰면(번호 목록의 두 칸) 마크다운이 목록 밖의
+  // 울타리로 읽어 글 끝까지 코드로 만들므로 닫는 줄을 넣는다. 기호 줄에서 연 것은 항목과 함께 끝나거나 글자로 남아,
+  // 닫는 줄을 넣으면 새 울타리가 열린다. 마크다운이 들여쓰기로 읽지 않는 빈칸(전각 빈칸)으로 시작한 것도 같다.
+  const cut =
+    !closed && inside === "list" && end >= 0 && /^[ \t]+$/.test(prefix);
   let body = end < 0 ? rest : rest.slice(0, end);
 
   const literal = (text: string) => text.replace(mark, GUARD + mark);
@@ -85,6 +92,8 @@ function readFence(
     };
 
   if (closed) body = [...body, rest[end]];
+  // 넣는 닫는 줄 앞의 빈 줄은 코드 밖에 남긴다.
+  if (cut) body = body.slice(0, body.findLastIndex((next) => next.trim()) + 1);
   const used = body.length;
   // 목록 안에서 연 울타리의 내용을 들여쓰지 않고 썼어도 닫는 줄까지는 그 코드다.
   if (closed && inside === "list" && body.some(outdented))
@@ -94,7 +103,9 @@ function readFence(
     " ".repeat(marker.length),
   );
   const head = known ? [line] : [`${prefix}${mark}`, `${under}${info}`];
-  return { lines: [...head, ...body], used, code: true, inside };
+  // 여는 줄의 들여쓰기를 그대로 쓴다. 탭을 빈칸으로 세면 항목 밖으로 나간다.
+  const tailLines = cut ? [prefix + mark] : [];
+  return { lines: [...head, ...body, ...tailLines], used, code: true, inside };
 }
 
 function keepIndent(line: string): string {
@@ -128,6 +139,9 @@ export function plainMessageSource(source: string): string {
     const opening = FENCE.exec(raw);
     if (opening) {
       const block = readFence(opening, lines.slice(index + 1), list);
+      // 글자로 둔 울타리 줄은 보통 줄이라, 바로 위의 목록, 인용, 표 안으로 들어가지 않게 뗀다.
+      if (!block.code && !block.inside && above !== null && above !== "text")
+        result.push("");
       result.push(...block.lines);
       index += block.used;
       list = block.inside === "list";
@@ -161,8 +175,7 @@ export function plainMessageSource(source: string): string {
     }
     line = line
       .replace(DATE_HEAD, `$1${GUARD}$2`)
-      .replace(/^(\s*)(#{1,6})$/, `$1${GUARD}$2`)
-      .replace(/^(\s*#{1,6}\s.*\s)(#+)$/, `$1${GUARD}$2`);
+      .replace(/^(\s*)(#{1,6})$/, `$1${GUARD}$2`);
     if (ITEM.test(line)) {
       result.push(line);
       above = "list";
@@ -270,6 +283,32 @@ function withMarks(node: MdNode, source: string): MdNode[] {
   ];
 }
 
+/** 블록을 쓴 글자 그대로의 문단으로 바꾼다. */
+function literalBlock(node: MdNode, source: string): MdNode {
+  return { type: "paragraph", children: [rawText(node, source)] };
+}
+
+/** 내용이 없는 인용인가. `>` 만 쓴 줄은 빈 상자가 되어 글자가 사라진다. */
+function blankQuote(node: MdNode): boolean {
+  return node.type === "blockquote" && (node.children ?? []).every(blankQuote);
+}
+
+/** 제목에서 사라지는 `#` 을 남긴다. 내용이 없으면 통째로 글자로 두고, 끝에 쓴 `#` 은 제목의 글에 붙인다. */
+function plainHeading(node: MdNode, source: string): MdNode {
+  if (!node.children?.length) return literalBlock(node, source);
+  const raw = rawText(node, source).value?.trimEnd() ?? "";
+  const closing = /[ \t]+#+$/.exec(raw)?.[0];
+  if (closing) node.children.push({ type: "text", value: closing });
+  return node;
+}
+
+/** 링크 안의 링크를 글로 푼다. 링크로 감싼 그림은 그림을 링크로 바꾸면 링크가 겹친다. */
+function unlinked(node: MdNode): MdNode[] {
+  if (node.type === "link") return (node.children ?? []).flatMap(unlinked);
+  node.children = node.children?.flatMap(unlinked);
+  return [node];
+}
+
 /** 쓴 표시(`1)`, `3.`, `+`)를 항목에 남긴다. `-` 와 `*` 는 점으로 그린다. 할 일 칸은 글자로 그린다. */
 function markItem(item: MdNode, source: string): void {
   const head = source.slice(item.position?.start.offset);
@@ -283,8 +322,16 @@ function markItem(item: MdNode, source: string): void {
 }
 
 function plainNodes(node: MdNode, source: string): MdNode[] {
+  // 겹친 인용(`> >`)은 바깥까지 글자로 둬야 해서 자식보다 먼저 본다.
+  if (blankQuote(node)) return [literalBlock(node, source)];
   node.children = node.children?.flatMap((child) => plainNodes(child, source));
   if (node.type === "listItem") markItem(node, source);
+  if (node.type === "heading") return [plainHeading(node, source)];
+  // 줄 머리의 다른 구분선은 plainMessageSource 가 막는다. 인용과 목록 안의 것은 읽은 결과에서 되돌린다.
+  if (node.type === "thematicBreak")
+    return DASH_RULE.test(rawText(node, source).value ?? "")
+      ? [node]
+      : [literalBlock(node, source)];
   if (["strong", "emphasis", "delete"].includes(node.type))
     return literalMark(node, source) ? withMarks(node, source) : [node];
   // 여러 줄을 감싼 백틱은 줄바꿈이 빈칸으로 합쳐지므로 원문으로 되돌린다.
@@ -297,7 +344,7 @@ function plainNodes(node: MdNode, source: string): MdNode[] {
     const [head, ...rows] = node.children ?? [];
     const width = head?.children?.length ?? 0;
     return rows.some((row) => (row.children?.length ?? 0) > width)
-      ? [{ type: "paragraph", children: [rawText(node, source)] }]
+      ? [literalBlock(node, source)]
       : [node];
   }
   if (node.type !== "link" && node.type !== "image") return [node];
@@ -306,7 +353,10 @@ function plainNodes(node: MdNode, source: string): MdNode[] {
     return [rawText(node, source)];
   if (node.type === "link") {
     if (!node.children?.length) return [rawText(node, source)];
-    return source[node.position?.start.offset ?? 0] === "<"
+    node.children = node.children.flatMap(unlinked);
+    // 대괄호 안의 주소처럼 파서가 나중에 찾은 링크는 위치가 없다. 그런 링크에는 꺾쇠를 붙이지 않는다.
+    const start = node.position?.start.offset;
+    return start !== undefined && source[start] === "<"
       ? [{ type: "text", value: "<" }, node, { type: "text", value: ">" }]
       : [node];
   }

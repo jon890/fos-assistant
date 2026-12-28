@@ -588,9 +588,6 @@ OwnConversations
 OwnTaskProposals
 PageReadScript
 PastAsks
-PastConversationReader
-PastConversationSearch
-PastLineViews
 PaymentApprovals
 PaymentContinuations
 PaymentFlows

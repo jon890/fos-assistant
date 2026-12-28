@@ -365,6 +365,24 @@
         "guide-cleared"
       ],
       "repeat": 3
+    },
+    "briefing-empty-sections": {
+      "title": "알릴 것이 없는 서비스의 절을 빼고, 읽지 못한 서비스만 확인하지 못했다고 알리기",
+      "questions": [
+        "empty-calendar-left-out",
+        "unconnected-service-left-out",
+        "direct-read-blocked-service",
+        "expired-connection-told",
+        "guide-asks-empty-calendar"
+      ],
+      "repeat": 3,
+      "note": "문항이 브리핑 지시문의 규칙을 옮겨 담는다. 지시문의 그 규칙을 바꾸면 문항의 글도 같이 바꾼다. 실제 계정의 메일과 일정은 읽지 않는다",
+      "paths": [
+        "instructions/changes/briefing/",
+        "backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/proactive/check/briefing/application/BriefingInput.java",
+        "backend/core/src/main/java/com/bifos/assistant/connector/briefing/application/BriefingConnections.java"
+      ]
     }
   }
 }

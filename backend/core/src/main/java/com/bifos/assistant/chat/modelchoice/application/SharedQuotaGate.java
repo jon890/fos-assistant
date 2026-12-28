@@ -8,10 +8,13 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision.Outcome;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaFallback;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaSwitched;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind.WhenExhausted;
+import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -63,11 +66,27 @@ public class SharedQuotaGate {
             return SharedQuotaDecision.kept(resolved);
         }
         if (kind.whenExhausted() == WhenExhausted.STOP) {
-            return SharedQuotaDecision.exhausted();
+            return SharedQuotaDecision.exhausted(resetsAt.get());
         }
         return ownSubscription(user, agent, kind, resolved)
             .map(model -> SharedQuotaDecision.switched(model, resetsAt.get()))
-            .orElseGet(SharedQuotaDecision::exhausted);
+            .orElseGet(() -> SharedQuotaDecision.exhausted(resetsAt.get()));
+    }
+
+
+    /**
+     * 지금 그 에이전트에서 공용 범주로 새 부탁({@link StartKind#NEW_REQUEST})을 보내면 판정이 무엇을 할지다. {@link #decide} 를 그대로 부르며, 읽기만 하고 실행 줄도 알림도 만들지 않는다.
+     *
+     * @return 오늘 한도를 다 쓰지 않았으면 비어 있다
+     */
+    public Optional<SharedQuotaFallback> fallback(CurrentUser user, Agent agent) {
+        // 판정은 범주가 null 이면 공용으로 돌 차례로 본다. 넘길 범주는 단계와 모델에 달려 있지 않아 비운다
+        SharedQuotaDecision decision = decide(user, agent, StartKind.NEW_REQUEST, new ResolvedModelTier(ModelChoice.defaults(), null));
+        return switch (decision.outcome()) {
+            case KEPT -> Optional.empty();
+            case SWITCHED -> Optional.of(SharedQuotaFallback.switchTo(decision.model().category()));
+            case EXHAUSTED -> Optional.of(SharedQuotaFallback.stop());
+        };
     }
 
 
@@ -91,7 +110,7 @@ public class SharedQuotaGate {
         }
         SharedQuotaDecision decision = decide(user, agent, kind, resolved);
         if (decision.outcome() == Outcome.EXHAUSTED) {
-            throw exhaustedError();
+            throw exhaustedError(decision.resetsAt());
         }
         return decision;
     }
@@ -108,20 +127,22 @@ public class SharedQuotaGate {
     SharedQuotaDecision settle(CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision before, Supplier<ResolvedModelTier> resolve) {
         if (before != null && before.outcome() == Outcome.SWITCHED) {
             if (!usable(user, agent, settings.read(), kind, before.model().category())) {
-                throw exhaustedError();
+                throw exhaustedError(before.resetsAt());
             }
             return before;
         }
         ResolvedModelTier resolved = resolve.get();
         if (before != null) {
-            if (before.model().category() != null && resolved.category() == null && exhaustedUntil(user).isPresent()) {
-                throw exhaustedError();
+            if (before.model().category() != null && resolved.category() == null) {
+                exhaustedUntil(user).ifPresent(resetsAt -> {
+                    throw exhaustedError(resetsAt);
+                });
             }
             return SharedQuotaDecision.kept(resolved);
         }
         SharedQuotaDecision decision = decide(user, agent, kind, resolved);
         if (decision.outcome() == Outcome.EXHAUSTED) {
-            throw exhaustedError();
+            throw exhaustedError(decision.resetsAt());
         }
         return decision;
     }
@@ -161,7 +182,7 @@ public class SharedQuotaGate {
             .filter(it -> agents.stream().allMatch(agent -> usable(user, agent, setting, StartKind.NEW_REQUEST, it.id())))
             .findFirst()
             .map(it -> new AcceptedQuota(new AcceptedAccount(it.id()), resetsAt.get()))
-            .orElseThrow(SharedQuotaGate::exhaustedError);
+            .orElseThrow(() -> exhaustedError(resetsAt.get()));
     }
 
 
@@ -171,8 +192,8 @@ public class SharedQuotaGate {
     }
 
 
-    private static ApiException exhaustedError() {
-        return new ApiException(ErrorCode.SHARED_QUOTA_EXHAUSTED, "the shared usage of today is used up");
+    private static ApiException exhaustedError(Instant resetsAt) {
+        return new SharedQuotaExhaustedException(resetsAt);
     }
 
 

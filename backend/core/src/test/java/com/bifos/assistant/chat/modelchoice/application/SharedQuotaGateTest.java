@@ -18,8 +18,10 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaFallback;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaSwitched;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
+import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -204,9 +206,32 @@ class SharedQuotaGateTest {
     }
 
 
+    @Test
+    @DisplayName("다 썼을 때 할 일은 새 요청의 판정과 같은 갈래와 범주이고, 남았으면 없으며, 알림을 내지 않는다")
+    void reportsFallbackAsNewRequestWouldBeDecided() {
+        assertThat(gate.fallback(USER, agent)).contains(SharedQuotaFallback.switchTo("first"));
+
+        when(modelTiers.startingChoice(USER)).thenReturn(new CategoryChoice("second", ModelTier.MEDIUM));
+        assertThat(gate.fallback(USER, agent)).contains(SharedQuotaFallback.switchTo("second"));
+
+        // 새 요청은 거절된 토큰도 보내 보므로 이어 간다고 알린다
+        when(availability.rejectedOrExpired(any(), any())).thenReturn(true);
+        assertThat(gate.fallback(USER, agent)).contains(SharedQuotaFallback.switchTo("second"));
+
+        when(availability.judge(any(), any(), any(), any())).thenReturn(CategoryUse.NO_CREDENTIAL);
+        assertThat(gate.fallback(USER, agent)).contains(SharedQuotaFallback.stop());
+
+        used(99);
+        assertThat(gate.fallback(USER, agent)).isEmpty();
+        verifyNoInteractions(events);
+    }
+
+
     private static void assertExhausted(ThrowingCallable work) {
-        assertThatThrownBy(work).isInstanceOfSatisfying(ApiException.class,
-            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED));
+        assertThatThrownBy(work).isInstanceOfSatisfying(SharedQuotaExhaustedException.class, ex -> {
+            assertThat(ex.code()).isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED);
+            assertThat(ex.resetsAt()).isEqualTo(RESETS_AT);
+        });
     }
 
 
