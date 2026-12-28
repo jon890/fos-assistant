@@ -120,8 +120,15 @@ export function PurchaseChoiceCard({
       choice.stage !== "DECLINED" &&
       Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
-  // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
-  const inDiscount = stage === "READY" ? discountConsents(choice, pick) : [];
+  const browsingCandidates =
+    value.showCandidates &&
+    choice.canPreview &&
+    (stage === "READY" || stage === "OPTIONS");
+  // 결제 조건을 접거나 만료되면 할인 아래에 두던 동의도 카드 아래에 보인다.
+  const inDiscount =
+    stage === "READY" && !browsingCandidates
+      ? discountConsents(choice, pick)
+      : [];
   const live = !expired && !sending;
   useExpiryReload(expired && choice.stage !== "EXPIRED", onChanged);
   const candidate = choice.candidates.find(
@@ -162,7 +169,7 @@ export function PurchaseChoiceCard({
         offer.snapshot.title
       }
       head={
-        stage === "CANDIDATES" || stage === "OPTIONS" ? (
+        stage === "CANDIDATES" || stage === "OPTIONS" || browsingCandidates ? (
           <>
             {showtimeTitle(choice.candidates) && stage === "CANDIDATES" ? (
               <h3 className="wrap-anywhere text-sm font-semibold">
@@ -170,7 +177,7 @@ export function PurchaseChoiceCard({
               </h3>
             ) : null}
             <p className="sr-only" role="status">
-              {stageText(stage, candidate)}
+              {stageText(browsingCandidates ? "CANDIDATES" : stage, candidate)}
             </p>
           </>
         ) : undefined
@@ -193,16 +200,27 @@ export function PurchaseChoiceCard({
           {choice.closedNote}
         </p>
       ) : null}
+      {browsingCandidates && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => update({ showCandidates: false })}
+        >
+          고른 상품으로 돌아가기
+        </Button>
+      )}
       <CandidateSection
         choice={choice}
         stage={stage}
+        browsingCandidates={browsingCandidates}
         value={value}
         totalKrw={shownTotal(choice, pick)}
         live={live}
         update={update}
         preview={preview}
       />
-      {stage === "OPTIONS" && candidate ? (
+      {stage === "OPTIONS" && candidate && !browsingCandidates ? (
         <OptionPicker
           candidate={candidate}
           draft={value}
@@ -219,14 +237,20 @@ export function PurchaseChoiceCard({
             : `비서가 ${candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고 있어요.`}
         </p>
       ) : null}
-      {stage === "READY" && candidate && unpriced(candidate) ? (
+      {stage === "READY" &&
+      candidate &&
+      !browsingCandidates &&
+      unpriced(candidate) ? (
         <UnreadShowtime
           choice={choice}
           live={live}
           onRead={() => preview(candidate.id, [], choice.quantity)}
         />
       ) : null}
-      {stage === "READY" && candidate && !unpriced(candidate) ? (
+      {stage === "READY" &&
+      candidate &&
+      !browsingCandidates &&
+      !unpriced(candidate) ? (
         <ReadyStep
           choice={choice}
           pick={pick}
@@ -339,6 +363,7 @@ function useChoiceSend(
 function CandidateSection({
   choice,
   stage,
+  browsingCandidates,
   value,
   totalKrw,
   live,
@@ -347,6 +372,7 @@ function CandidateSection({
 }: {
   choice: LastChoice;
   stage: LastChoice["stage"];
+  browsingCandidates: boolean;
   value: ChoiceDraft;
   /** 고른 카드와 포인트에서 읽은 주문 합계다 */
   totalKrw: number | undefined;
@@ -365,8 +391,7 @@ function CandidateSection({
   // 맡긴 뒤(CHOSEN)와 인상 확인 중(PRICE)에는 다시 고르는 단추를 두지 않는다. 한 번 눌러 맡긴 구매가 바로 끝나지 않게 한다.
   const reopenable =
     choice.canPreview && live && (stage === "OPTIONS" || stage === "READY");
-  return stage === "CANDIDATES" ||
-    (value.showCandidates && choice.canPreview) ? (
+  return stage === "CANDIDATES" || browsingCandidates ? (
     <CandidateList
       choice={choice}
       configuration={configuration}

@@ -1645,6 +1645,37 @@ test("수량을 바꾸거나 비교하지 않은 옵션을 고르면 앞 조합�
   ).not.toContainText("12,300원");
 });
 
+test("다른 후보를 살펴보는 동안 결제 단추가 사라지고 고른 후보로 돌아가면 복구된다 @both", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      ready({
+        candidateId: cup.id,
+        optionIds: [],
+        recommendation: {
+          candidateId: mug.id,
+          optionIds: ["white"],
+          reason: "합성 추천 이유",
+        },
+        orderTotalKrw: 9900,
+        chargeKrw: 9900,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  const commit = card.getByTestId("purchase-choice-commit");
+  const chosen = card.getByTestId("purchase-choice-chosen-candidate");
+  await expect(chosen).toContainText(cup.title);
+  await expect(commit).toHaveText("9,900원 구매 진행");
+  await card.getByRole("button", { name: "다른 후보 보기" }).click();
+  await expect(card.locator("[data-featured]")).toContainText(mug.title);
+  await expect(commit).toHaveCount(0);
+  await card.getByRole("button", { name: "고른 상품으로 돌아가기" }).click();
+  await expect(chosen).toContainText(cup.title);
+  await expect(commit).toHaveText("9,900원 구매 진행");
+});
+
 /** 포인트 2,000원과 합성카드를 비서가 미리 고른 마지막 카드다 */
 const REASON = "기억한 카드와 포인트로 골랐어요";
 const defaults = (
