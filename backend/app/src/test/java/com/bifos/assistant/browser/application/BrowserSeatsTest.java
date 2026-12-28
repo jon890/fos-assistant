@@ -22,8 +22,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,19 +43,6 @@ class BrowserSeatsTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-
-    @BeforeEach
-    void setUp() {
-        jdbc.update("DELETE FROM user_browser");
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'browser-seats-%'");
-    }
 
 
     @Test
