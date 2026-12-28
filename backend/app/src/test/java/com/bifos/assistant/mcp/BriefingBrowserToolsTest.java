@@ -638,6 +638,32 @@ class BriefingBrowserToolsTest {
 
 
     @Test
+    @DisplayName("브리핑이 값을 넣기만 하고 로그인 단추를 직접 눌러 거절된 뒤, 같은 값은 다음 브리핑이 내지 않고 사용자가 새 값을 저장하면 낸다")
+    void fillsNewPasswordAfterPressedLoginWasRejected() throws Exception {
+        saveLogin("synthetic-user", "synthetic-password");
+        openLoginPage();
+        cdp.onSavedValueFill = request -> "filled";
+        assertThat(text(call("browser_secret_fill", json.valueToTree(new LoginPicks(loginPicks().fields(), null, null))))).contains("filled");
+        cdp.pageRead = LOGIN_PAGE.replace("\"label\":\"로그인\"}", "\"label\":\"로그인\",\"effect\":\"blocked\"}");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        JsonNode pressed = call("browser_page_click", click("e3"));
+        assertThat(isError(pressed)).as(text(pressed)).isFalse();
+        cdp.pageRead = screen("https://mail.example.com/login", "비밀번호가 맞지 않아요");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "rejected")))).isFalse();
+        cdp.onSavedValueFill = request -> "submitted";
+
+        nextBriefing();
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("같은 값").contains("already_rejected");
+        clock.advance(Duration.ofSeconds(1));
+        saveLogin("synthetic-user", "synthetic-new-password");
+        nextBriefing();
+
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).as("새 값").contains("submitted");
+    }
+
+
+    @Test
     @DisplayName("간편 로그인 새 창에 값을 내자마자 창이 닫혀 앞 탭으로 돌아와도, 로그인됐다고 알리면 제공자에 남긴 표시를 지운다")
     void signedInAfterLoginWindowClosed() throws Exception {
         savedLogins.save(dad.id(), "example.org", "login.example.org", new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8),
@@ -677,6 +703,31 @@ class BriefingBrowserToolsTest {
         };
         assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted");
 
+        assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
+
+        service.current = null;
+        assertThat(savedLogins.hint(dad.id(), "example.org", null).orElseThrow().neededHuman()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 낸 새 창의 화면을 읽은 뒤에도, 그 창이 열린 채 다른 탭을 읽고 로그인됐다고 알리면 표시를 지우지 않는다")
+    void otherTabDoesNotSettleReadLoginWindow() throws Exception {
+        savedLogins.save(dad.id(), "example.org", "login.example.org", new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8),
+            "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        openLoginPage();
+        cdp.pages.addFirst(new BrowserWindow("POPUP", "로그인", "https://login.example.org/", "TAB1"));
+        cdp.pageRead = LOGIN_PAGE.replace("https://mail.example.com/login", "https://login.example.org/");
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+        cdp.onSavedValueFill = request -> {
+            cdp.pageRead = screen("https://login.example.org/verify", "인증번호를 넣어 주세요");
+            return "submitted";
+        };
+        assertThat(text(call("browser_secret_fill", json.valueToTree(loginPicks())))).contains("submitted", "인증번호");
+
+        service.current = "TAB1";
+        cdp.pageRead = CALENDAR;
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         assertThat(isError(call("browser_page_read", json.createObjectNode().put("login_result", "signed_in")))).isFalse();
 
         service.current = null;

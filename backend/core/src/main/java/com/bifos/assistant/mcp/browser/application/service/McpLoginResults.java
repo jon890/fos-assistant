@@ -67,9 +67,14 @@ public class McpLoginResults {
         boolean returned = waited != null && !Objects.equals(waited.tab(), screen.tabId()) && Objects.equals(waited.opener(), screen.tabId())
             && closed.test(waited.tab());
         synchronized (this) {
-            pending.computeIfPresent(caller.browserKey(), (key, now) -> Objects.equals(now.tab(), screen.tabId()) || returned && now.equals(waited)
-                ? new Pending(screen.tabId(), returned ? null : now.opener(), now.filledSite(), LoginSites.urlSite(screen.documentUrl()).orElse(null), caller.executionId())
-                : now);
+            pending.computeIfPresent(caller.browserKey(), (key, now) -> {
+                if (Objects.equals(now.tab(), screen.tabId()) || returned && now.equals(waited)) {
+                    return new Pending(screen.tabId(), returned ? null : now.opener(), now.filledSite(),
+                        LoginSites.urlSite(screen.documentUrl()).orElse(null), caller.executionId());
+                }
+                // 새 창이 열린 채 다른 탭을 읽었다. 앞서 본 새 창의 화면으로 이 탭의 알림을 받지 않는다
+                return now.opener() == null ? now : new Pending(now.tab(), now.opener(), now.filledSite(), null, null);
+            });
         }
     }
 

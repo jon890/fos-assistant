@@ -465,8 +465,8 @@ class SavedValueFillsTest {
 
 
     @Test
-    @DisplayName("사용자가 없는 실행이 비밀번호를 내고 거절을 알리면 표시를 함께 지우고, 넣기만 했거나 아이디만 냈거나 사람이 필요하다고 먼저 알렸으면 남긴다")
-    void unattendedRejectionClearsMarkOnlyAfterSending() {
+    @DisplayName("사용자가 없는 실행이 비밀번호를 내거나 넣은 뒤 거절을 알리면 표시를 함께 지우고, 아이디만 냈거나 사람이 필요하다고 먼저 알렸으면 남긴다")
+    void unattendedRejectionClearsMark() {
         when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
         unattended(USERNAME, PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
@@ -485,7 +485,7 @@ class SavedValueFillsTest {
         answer = "{\"status\":\"filled\"}";
         unattended(USERNAME, PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved, times(2)).rejected(OWNER, SITE, SAVED_AT, false);
+        verify(saved, times(2)).rejected(OWNER, SITE, SAVED_AT, true);
         verify(saved, never()).clearUnattended(any(), any());
     }
 
