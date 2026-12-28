@@ -90,6 +90,28 @@ class RelayToolsTest {
     }
 
 
+    @Test
+    @DisplayName("선언만으로 여는 도구에는 선언의 설명을 서버 설명 앞에 붙이고, 읽기 표시로 여는 도구의 설명은 서버가 준 그대로 둔다")
+    void declaredDescriptionLeadsOnlyForUnmarkedTools() {
+        ConnectorTool lookup = new ConnectorTool("lookup", "READ", "none", null, null, List.of(), "이름은 빼고 찾습니다.", Map.of(), null,
+            null, null, false, false, false, false, List.of(), null, null, true);
+        ConnectorTool search = new ConnectorTool("search", "READ", "none", null, null, List.of(), "선언의 설명", Map.of(), null,
+            null, null, false, false, false, false, List.of(), null, null, false);
+        ConnectorManifest manifest = manifest(null, List.of(lookup, search));
+        ObjectNode both = (ObjectNode)JSON.readTree("{\"tools\":[{\"name\":\"lookup\",\"description\":\"문장을 그대로 넣는다.\"},"
+            + "{\"name\":\"search\",\"description\":\"서버의 설명\",\"annotations\":{\"readOnlyHint\":true}}]}");
+        ObjectNode silent = (ObjectNode)JSON.readTree(listed("lookup\""));
+
+        RelayTools.show(manifest, both);
+        RelayTools.show(manifest, silent);
+
+        assertThat(both.path("tools").get(0).path("description").asString())
+            .startsWith("이름은 빼고 찾습니다.").contains("위와 다르면 위를 따릅니다.").endsWith("문장을 그대로 넣는다.");
+        assertThat(both.path("tools").get(1).path("description").asString()).isEqualTo("서버의 설명");
+        assertThat(silent.path("tools").get(0).path("description").asString()).isEqualTo("이름은 빼고 찾습니다.");
+    }
+
+
     /** 도구 하나를 이름 뒤의 글까지 그대로 넣은 목록이다. */
     private static String listed(String nameAndRest) {
         return "{\"tools\":[{\"name\":\"" + nameAndRest + "}]}";
