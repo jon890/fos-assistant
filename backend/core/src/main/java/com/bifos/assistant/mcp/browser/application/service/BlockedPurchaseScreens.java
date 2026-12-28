@@ -3,7 +3,10 @@ package com.bifos.assistant.mcp.browser.application.service;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.chat.conversation.application.service.UserWords;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.application.service.FirstRequests;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
@@ -16,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -37,8 +41,11 @@ import org.springframework.stereotype.Component;
 public class BlockedPurchaseScreens implements BlockedPurchases {
     /** 기억하는 화면 수다. 넘으면 오래된 것부터 비운다. */
     private static final int LIMIT = 1024;
+    /** 판단에 넣는 대화의 글 수다. 나중 글이 뜻을 정하므로 최근 것부터 센다. */
+    private static final int WRITTEN_LIMIT = 10;
     private final ExecutionQuestions questions;
-    private final UserWords words;
+    private final FirstRequests requests;
+    private final TypedMessages typed;
     private final DelegatedAsks asks;
     private final TakeoverJudge takeovers;
     private final Clock clock;
@@ -119,19 +126,34 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
         if (blocked == null || blocked.ask().conversationId() == null) {
             return TakeoverVerdict.NO;
         }
-        Long userId = caller.user().id();
-        Stream<TakeoverWords> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> TakeoverWords.written(said.at(), said.text()));
-        Stream<TakeoverWords> answered = blocked.subtaskId() == null ? Stream.empty()
-            : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
-        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
+        return takesOver(caller, blocked.ask().conversationId(), blocked.subtaskId(), blocked.since());
     }
 
 
-    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 아니다. */
+    /**
+     * 지금 일을 부탁한 글부터, 사용자가 대화의 글이나 이 일의 질문 카드에서 구매 화면을 직접 하겠다고 했는가. 본인 인증 같은 카드를 마친 뒤 이어 간 실행이면 처음 부탁부터 본다.
+     * 사람의 글로 연 부탁이 아니면 아니다.
+     */
     public TakeoverVerdict askedToTakeOver(McpCaller caller) {
-        Ask ask = ask(caller);
-        return ask.question() == null || ask.conversationId() == null ? TakeoverVerdict.NO : takeovers.takesOver(caller,
-            words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> TakeoverWords.written(said.at(), said.text())).toList());
+        AgentExecution origin = caller.originExecution();
+        return requests.askedAt(origin.treeRootId(), caller.user().id(), origin.conversationId())
+            .map(asked -> takesOver(caller, origin.conversationId(), origin.subtaskId(), asked)).orElse(TakeoverVerdict.NO);
+    }
+
+
+    /**
+     * 그 시각부터 사용자가 대화에 직접 쓴 글과 그 하위 작업의 질문 카드에 한 답을 함께 판단 모델에 묻는다. 단추가 대신 넣은 글은 사용자의 말이 아니라 넣지 않는다.
+     *
+     * @param subtaskId 답을 볼 하위 작업. 하위 작업이 아니면 null 이다
+     */
+    private TakeoverVerdict takesOver(McpCaller caller, Long conversationId, Long subtaskId, Instant since) {
+        Long userId = caller.user().id();
+        List<ChatMessage> said = typed.since(userId, conversationId, since);
+        Stream<TakeoverWords> written = said.subList(Math.max(0, said.size() - WRITTEN_LIMIT), said.size()).stream()
+            .map(message -> TakeoverWords.written(message.createdAt(), String.join(PendingMessages.SEPARATOR, message.typed())));
+        Stream<TakeoverWords> answered = subtaskId == null ? Stream.empty()
+            : asks.answeredSince(userId, subtaskId, since).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
+        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
     }
 
 

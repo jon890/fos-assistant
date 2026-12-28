@@ -573,7 +573,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+     * @param handed 누르지 않고 사람에게 넘길 마지막 단추. 넘기지 않으면 null
      * @param sheet 결제로 넘길 때 비서가 화면에서 읽은 주문서 요약. 없으면 null
      * @param money 비서가 낸 누르기의 결과. 누르기나 고르기가 있는데 없으면 거절한다
      */

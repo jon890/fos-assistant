@@ -4,6 +4,9 @@ import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.Map;
@@ -305,6 +308,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    ExecutionQuestions executionQuestions;
 
     @Autowired
     LoginScreens loginScreens;
@@ -3424,6 +3430,56 @@ class McpBrowserTabToolsTest {
         ask("옵션만 골라 줘. 구매하기는 내가 누를게");
 
         assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "부탁={0}, 카드의 답={1} -> 넘김={2}")
+    @CsvSource({"옵션만 골라 줘. 구매하기는 내가 누를게,그만둘게,false", "옵션만 골라 줘,내가 직접 할게,true"})
+    @DisplayName("확인을 거치지 않은 구매 단추는 부탁한 글 뒤에 질문 카드에서 한 답도 함께 본다. 처음에 자기가 누르겠다고 했어도 카드에서 그만두면 넘기지 않고, 카드에서만 직접 하겠다고 해도 넘긴다")
+    void followsCardAnswerAfterFirstWords(String request, String picked, boolean handed) throws Exception {
+        startPurchasePlan();
+        var worker = owners.resolve(PROFILE, root, root);
+        judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        ask(request);
+        answerCard(worker.id(), picked, Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains(handed ? "handed_off" : "purchase_handoff_refused");
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "카드에서 그만둠={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("본인 인증 같은 카드를 마친 뒤 이어 간 차례는 처음 부탁에서 자기가 누르겠다고 한 말을 보고 구매 단추를 넘기고, 카드에서 그만둔 뒤의 차례는 넘기지 않는다")
+    void looksAtFirstWordsAfterFinishedCard(boolean stopped) throws Exception {
+        productScreen(run -> PRESSABLE);
+        ask("옵션만 골라 줘. 구매하기는 내가 누를게");
+        var before = run;
+        answerInAnotherRun();
+        if (stopped) {
+            executionQuestions.stopFrom(run.id(), before.id());
+        } else {
+            executionQuestions.continueFrom(run.id(), before.id());
+        }
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains(stopped ? "purchase_handoff_refused" : "handed_off");
+    }
+
+
+    @Test
+    @DisplayName("카드 단추가 대신 넣은 글은 사용자의 말로 판단 모델에 보내지 않아, 앞에서 자기가 누르겠다고 한 말이 그대로 마지막 말이다")
+    void skipsTextWrittenByCardButton() throws Exception {
+        productScreen(run -> PRESSABLE);
+        ask("옵션만 골라 줘. 구매하기는 내가 누를게");
+        String pressed = HandoffNeed.DEVICE_CHECK.done();
+        messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), pressed, Instant.now()).withSentParts(SentParts.of(TextSource.CARD, pressed, Instant.now())));
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+        assertThat(takeoversAsked).hasValue(1);
     }
 
 
