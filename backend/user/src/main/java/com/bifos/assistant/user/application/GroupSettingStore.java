@@ -1,5 +1,7 @@
 package com.bifos.assistant.user.application;
 
+import com.bifos.assistant.shared.cache.RefreshableCache;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -7,11 +9,10 @@ import com.bifos.assistant.user.domain.GroupSettingId;
 import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,34 +24,45 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없어 잠그지 않는다. 같은 줄의 첫 저장
  * 둘이 겹치면 MySQL 에서는 유일 key 가 하나만 남기고 진 쪽이 실패하지만, H2 는 트랜잭션 안에서 다시 읽을 때 다른 쪽이 커밋한 줄을 보므로
  * {@link #write} 가 그 줄을 고쳐 덮을 수 있다. 첫 저장이 겹치면 안 되는 기능은 줄이 없다고 읽었을 때 {@link #insert} 로 쓴다.
+ *
+ * <p>{@link #read} 와 {@link #readByPrefix} 는 그룹마다 한 번에 읽어 메모리에 둔 값을 준다. {@code group_setting} 은 이 클래스로만 고친다. 다른 길로 고치면
+ * 메모리의 값이 옛것으로 남는다. {@link #readForUpdate} 와 쓰기, 그 뒤 같은 트랜잭션의 읽기는 늘 DB 를 읽는다.
  */
 @Service
-@RequiredArgsConstructor
 public class GroupSettingStore {
 
     private final GroupSettingRepository settings;
     private final Clock clock;
 
+    /** 그룹 번호에서 그 그룹의 모든 줄로의 표다. 줄이 없는 그룹은 빈 표다. */
+    private final RefreshableCache<Long, Map<String, String>> rows;
+
+
+    public GroupSettingStore(GroupSettingRepository settings, Clock clock, RefreshableCaches caches) {
+        this.settings = settings;
+        this.clock = clock;
+        this.rows = caches.create("group-settings", groupId -> settings.findByIdGroupId(groupId).stream()
+            .collect(Collectors.toUnmodifiableMap(row -> row.id().settingKey(), GroupSetting::settingValue)));
+    }
+
 
     /** 줄이 없으면 비어 있다. */
-    @Transactional(readOnly = true)
     public Optional<String> read(Long groupId, String settingKey) {
-        return settings.findById(new GroupSettingId(groupId, settingKey)).map(GroupSetting::settingValue);
+        return Optional.ofNullable(rowsOf(groupId).get(settingKey));
     }
 
 
     /**
      * 한 그룹에서 설정 종류가 {@code prefix} 로 시작하는 줄을 한 번에 읽는다. 열쇠는 설정 종류 전체다. 줄이 없으면 빈 맵이다.
-     *
-     * @param prefix SQL {@code LIKE} 의 와일드카드({@code %}, {@code _})가 없는 접두어
      */
-    @Transactional(readOnly = true)
     public Map<String, String> readByPrefix(Long groupId, String prefix) {
-        Map<String, String> values = new LinkedHashMap<>();
-        for (GroupSetting row : settings.findByIdGroupIdAndIdSettingKeyStartingWith(groupId, prefix)) {
-            values.put(row.id().settingKey(), row.settingValue());
-        }
-        return values;
+        return rowsOf(groupId).entrySet().stream().filter(row -> row.getKey().startsWith(prefix))
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+
+    private Map<String, String> rowsOf(Long groupId) {
+        return groupId == null ? Map.of() : rows.get(groupId);
     }
 
 
@@ -72,6 +84,8 @@ public class GroupSettingStore {
         if (!settings.existsById(id)) {
             return Optional.empty();
         }
+        // 잠근 뒤에는 앞 저장이 방금 커밋한 값이 보여야 한다. 메모리의 값은 아직 비워지지 않았을 수 있다
+        rows.changing(groupId);
         return settings.findForUpdate(id).map(GroupSetting::settingValue);
     }
 
@@ -87,6 +101,7 @@ public class GroupSettingStore {
         settings.findById(new GroupSettingId(groupId, settingKey)).ifPresentOrElse(
             row -> row.change(settingValue, now),
             () -> add(GroupSetting.of(groupId, settingKey, settingValue, now)));
+        rows.changing(groupId);
     }
 
 
@@ -107,5 +122,6 @@ public class GroupSettingStore {
     @Transactional
     public void insert(Long groupId, String settingKey, String settingValue) {
         settings.insert(groupId, settingKey, settingValue, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        rows.changing(groupId);
     }
 }
