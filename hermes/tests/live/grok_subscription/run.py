@@ -157,9 +157,12 @@ def failure_kind(result):
     return next((failure["kind"] for failure in DECLARATION["failures"] if re.search(failure["pattern"], text)), None)
 
 
+# 토큰이 끝났다는 답이다. 주 실행은 토큰을 한 번 다시 읽는다.
+REJECTED = ("401", "403-expired", "stream-expired")
 # 회사의 답마다 실행의 실패 글이 나뉘어야 하는 종류다.
 KINDS = {"401": "AUTH", "402": "BILLING", "403": "AUTH", "403-quota": "QUOTA", "403-spending": "BILLING", "403-expired": "AUTH",
-         "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "QUOTA"}
+         "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "QUOTA", "stream-401": "AUTH",
+         "stream-expired": "AUTH", "stream-429": "QUOTA"}
 
 
 class Measured:
@@ -256,6 +259,8 @@ def measure_login(measured, server, login, token):
     measured.add("경로", "갱신", refreshed == ["REFRESHED", "RELOGIN", "UNSUPPORTED", "UNAVAILABLE"], ", ".join(refreshed))
     expected = {None: "SUCCESS", "401": "AUTH", "402": "UNSUPPORTED", "403": "UNSUPPORTED", "403-quota": "UNSUPPORTED",
                 "403-expired": "AUTH", "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "UNSUPPORTED",
+                "stream-401": "AUTH", "stream-expired": "AUTH", "stream-429": "UNAVAILABLE",
+                "stream-billing": "UNAVAILABLE",
                 "drop": "UNAVAILABLE", "500": "UNAVAILABLE"}
     for failure, outcome in expected.items():
         server.failing = {token: failure} if failure else {}
@@ -299,8 +304,9 @@ def check(root, server, measured):
         issued.add(token)
         return answer["changed"]
 
-    failing = [name for name in FAILURES if name not in ("401", "403-expired", "500", "drop")]
-    names = ["main", "renew-401", "renew-403-expired", "same-401", "same-403-expired", "missing", "shared", *(f"fail-{name}" for name in failing)]
+    failing = [name for name in FAILURES if name not in (*REJECTED, "500", "drop", "stream-billing")]
+    names = ["main", *(f"{turn}-{name}" for turn in ("renew", "same") for name in REJECTED), "missing", "shared",
+             *(f"fail-{name}" for name in failing)]
     for profile in names:
         directory = home / "profiles" / profile
         write_home(directory)
@@ -337,7 +343,7 @@ def check(root, server, measured):
                                                   if call.host == GROK and call.path.endswith("/responses")))
 
         # 2, 3. 도는 중에 토큰이 거절되면 그사이 `.env` 에 쓴 새 토큰으로 이어 간다.
-        for failure in ("401", "403-expired"):
+        for failure in REJECTED:
             profile = f"renew-{failure}"
             old, new = tokens[profile], jwt(profile + "-renewed")
             server.failing[old] = failure
@@ -376,7 +382,7 @@ def check(root, server, measured):
             server.failing[tokens[profile]] = failure
             result, calls = attempt(profile)
             passed = result["status"] == "failed" and personal_only(calls, tokens[profile]) and failure_kind(result) == KINDS[failure]
-            measured.add(1, f"주 실행 {failure}", passed, f"요청 {len(calls)}건, {failure_kind(result)}")
+            measured.add(1, f"주 실행 {failure}", passed, f"요청 {len(calls)}건, {failure_kind(result)}" + ("" if passed else f" {result}"))
         result, calls = attempt("missing")
         measured.add(1, "개인 토큰이 없으면 요청 없이 실패한다",
                      result["status"] == "failed" and not calls and failure_kind(result) == "CONNECT_FAILED",

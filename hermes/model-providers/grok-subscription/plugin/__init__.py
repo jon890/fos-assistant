@@ -33,7 +33,7 @@ def _token() -> str:
 
 
 def _classify(error, *, status_code, error_code, message, body, model):
-    """로그인과 한도의 실패를 나누고, 다른 로그인과 다른 provider 로 넘기기를 끈다. 그 밖의 실패는 Hermes 가 나눈다.
+    """로그인과 한도의 실패를 나누고, 어떤 실패에서도 다른 로그인과 다른 provider 로 넘기지 않게 한다.
 
     `message` 는 Hermes 가 소문자로 바꾼 글이다. 한도와 결제를 함께 `billing` 으로 답하는 까닭은 그래야 회사의 글이 실행 결과에
     남기 때문이다. Control Plane 은 그 글을 선언의 `failures` 로 다시 나눈다.
@@ -45,9 +45,17 @@ def _classify(error, *, status_code, error_code, message, body, model):
     if status_code == 429:
         # 잠깐 몰린 요청일 수 있어 같은 토큰으로 몇 번 다시 보내는 Hermes 의 기본 동작을 둔다.
         return {"reason": "rate_limit", **stay}
-    if status_code in (401, 403):
+    if status_code in (401, 403) or EXPIRED in text:
         return {"reason": "auth", "retryable": False, **stay}
-    return None
+    # 200 스트림 안의 오류는 상태 코드가 없고 글도 정해져 있지 않다. Hermes 가 스스로 나눈 결과를 받아 넘기기만 끈다.
+    # provider 이름을 주지 않아 이 훅을 다시 부르지 않는다.
+    from agent.error_classifier import classify_api_error
+
+    found = classify_api_error(error, model=model or "")
+    if not (found.should_rotate_credential or found.should_fallback):
+        return None
+    return {"reason": found.reason, "retryable": found.retryable, "should_compress": found.should_compress,
+            "error_context": found.error_context, **stay}
 
 
 class GrokSubscription(ProviderProfile):
@@ -67,7 +75,8 @@ class GrokSubscription(ProviderProfile):
         return (token, None) if token else None
 
     def is_stale_credential_error(self, *, status_code, message):
-        return status_code == 403 and EXPIRED in (message or "").lower()
+        # 스트림 안의 오류로 오면 상태 코드가 없다.
+        return status_code in (None, 403) and EXPIRED in (message or "").lower()
 
 
 register_provider(GrokSubscription(

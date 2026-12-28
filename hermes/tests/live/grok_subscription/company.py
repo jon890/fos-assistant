@@ -26,6 +26,8 @@ CHATGPT = "chatgpt.com"
 LOGIN = "auth.x.ai"
 REPLY = "fixture reply"
 QUOTA_TEXT = "You have run out of available resources or do not have an active Grok subscription."
+# Hermes 의 테스트가 옮겨 둔 xAI 의 만료 글이다.
+EXPIRED_TEXT = "The OAuth2 access token could not be validated. [WKE=unauthenticated:bad-credentials]"
 DEVICE_CODE = "fixture-device-code"
 # 회사가 답하는 실패다. 이름마다 (상태 코드, 오류 본문)이다. `stream-` 은 200 스트림 안의 오류이고, `drop` 은 연결을 끊는다.
 FAILURES = {
@@ -34,10 +36,15 @@ FAILURES = {
     "403": (403, {"error": {"message": "fixture forbidden"}}),
     "403-quota": (403, {"error": QUOTA_TEXT}),
     "403-spending": (403, {"code": "personal-team-blocked:spending-limit", "error": "fixture spending limit"}),
-    "403-expired": (403, {"code": "unauthenticated:bad-credentials", "error": "fixture token could not be validated"}),
+    "403-expired": (403, {"code": "unauthenticated:bad-credentials", "error": EXPIRED_TEXT}),
     "404": (404, {"error": {"message": "The model does not exist", "code": "model_not_found"}}),
     "429": (429, {"error": {"message": "fixture rate limited", "code": "rate_limit_exceeded"}}),
     "stream-quota": (200, {"type": "error", "message": QUOTA_TEXT}),
+    "stream-401": (200, {"type": "error", "code": "unauthorized", "message": "fixture unauthorized"}),
+    "stream-expired": (200, {"type": "error", "code": "unauthenticated:bad-credentials", "message": EXPIRED_TEXT}),
+    "stream-429": (200, {"type": "error", "code": "rate_limit_exceeded", "message": "fixture rate limited"}),
+    # 플러그인이 모르는 글이다. Hermes 가 스스로 나눠도 공용으로 넘어가지 않는지 본다.
+    "stream-billing": (200, {"type": "error", "code": "insufficient_quota", "message": "fixture insufficient credits"}),
     "drop": (None, None),
     "500": (500, {"error": {"message": "fixture server error"}}),
 }
