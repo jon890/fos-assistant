@@ -12,7 +12,6 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.memoryjob.application.dto.OrganizeRemainder;
-import com.bifos.assistant.proactive.check.memoryjob.application.service.MemoryOrganizeProgress;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.List;
 import java.util.Map;
