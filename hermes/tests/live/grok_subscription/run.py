@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import socket
 import subprocess
 import sys
@@ -22,7 +21,7 @@ import urllib.request
 
 import yaml
 
-from company import CHATGPT, FAILURES, GROK, LOGIN, RENEWED_SHARED, REPLY, company, jwt, owner
+from company import CHATGPT, DEVICE_CODE, FAILURES, GROK, LOGIN, RENEWED_SHARED, REPLY, company, jwt, owner
 
 HERMES = Path(__file__).resolve().parents[3]
 FOLDER = HERMES / "model-providers/grok-subscription"
@@ -33,15 +32,22 @@ PROVIDER, TOKEN_ENV = DECLARATION["hermesProvider"], DECLARATION["credential"]["
 SHARED = {"xai-oauth": (MODEL, GROK), "openai-codex": ("gpt-5.5", CHATGPT)}
 SHARED_TOKENS = {name: jwt("shared-" + name) for name in SHARED}
 SHARED_REFRESH = {name: "shared-refresh-" + name for name in SHARED}
+# Hermes 가 받아 두는 모델 정보의 모양이다. 글만 받는 모델과 그림을 만드는 모델을 하나씩 둔다.
+MODEL_INFO = {name: {"id": name, "reasoning": True, "tool_call": True, "modalities": {"input": inputs, "output": outputs},
+                     "limit": {"context": 500000, "output": 64000}} for name, inputs, outputs in (
+    (MODEL, ["text", "image"], ["text"]), ("grok-4.5", ["text", "image"], ["text"]), ("grok-text-1", ["text"], ["text"]),
+    ("grok-imagine-image", ["text", "image"], ["image"]))}
 TASKS = ("title_generation", "compression")
 
 
-def credentials():
+def dashboard():
     package = ModuleType("live_dashboard")
     package.__path__ = [str(HERMES / "plugins/dashboard-profile-api")]
     sys.modules[package.__name__] = package
-    from live_dashboard import model_provider_credentials
-    return model_provider_credentials
+    from live_dashboard import hermes_models, model_provider_credentials, model_providers, xai_login
+    # 저장소의 선언 폴더를 읽는다. 배포 묶음은 이 폴더를 plugin 옆에 복사한다.
+    model_providers.DECLARATION_ROOT = HERMES / "model-providers"
+    return SimpleNamespace(tokens=model_provider_credentials, login=xai_login, models=hermes_models)
 
 
 def shared_login():
@@ -60,7 +66,7 @@ def write_home(home):
     # 기동 중 모델과 플러그인 목록을 최신화하는 외부 조회를 막는다.
     (home / "cache").mkdir()
     (home / "cache/plugin-catalog.json").write_text('{"entries": [], "removed": []}')
-    (home / "models_dev_cache.json").write_text('{"fixture": {"id": "fixture", "models": {}}}')
+    (home / "models_dev_cache.json").write_text(json.dumps({"xai": {"id": "xai", "models": MODEL_INFO}}))
 
 
 class Gateway:
@@ -231,20 +237,56 @@ def measure_children(measured, directory, token):
     measured.add(5, "도구가 띄운 프로세스의 환경에 토큰이 없다", token not in passed_on.values() and "PATH" in passed_on)
 
 
+def measure_login(measured, server, login, token):
+    """대시보드 plugin 의 로그인, 갱신, 확인이 고정한 Hermes 의 상수와 함수로 끝까지 도는지 본다."""
+    started = login.start()
+    measured.add("경로", "코드 받기", started["outcome"] == "STARTED" and started["expiresInSeconds"] == 900
+                 and started["verificationUrl"].endswith("ABCD-1234"), started["outcome"])
+    renewed = {"access_token": token, "refresh_token": "fixture-refresh", "expires_in": 900, "token_type": "Bearer"}
+    server.logins = {
+        DEVICE_CODE: [(400, {"error": "authorization_pending"}), (400, {"error": "slow_down"}), (400, {"error": "access_denied"}),
+                      (400, {"error": "expired_token"}), (200, renewed)],
+        "fixture-refresh": [(200, {**renewed, "refresh_token": "fixture-refresh-2"}), (400, {"error": "invalid_grant"}),
+                            (403, {"error": "fixture forbidden"}), (503, {})]}
+    polled = [login.poll(started["login"])["outcome"] for _ in range(5)]
+    measured.add("경로", "승인 확인", polled == ["PENDING", "SLOW_DOWN", "DENIED", "EXPIRED", "APPROVED"], ", ".join(polled))
+    refreshed = [login.refresh("fixture-refresh")["outcome"] for _ in range(4)]
+    measured.add("경로", "갱신", refreshed == ["REFRESHED", "RELOGIN", "UNSUPPORTED", "UNAVAILABLE"], ", ".join(refreshed))
+    expected = {None: "SUCCESS", "401": "AUTH", "402": "UNSUPPORTED", "403": "UNSUPPORTED", "403-quota": "UNSUPPORTED",
+                "403-expired": "AUTH", "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "UNSUPPORTED",
+                "drop": "UNAVAILABLE", "500": "UNAVAILABLE"}
+    for failure, outcome in expected.items():
+        server.failing = {token: failure} if failure else {}
+        with seen(server) as calls:
+            answer = login.verify(token, MODEL)
+        measured.add("경로", f"구독 확인 {failure or '성공'}", answer == {"outcome": outcome} and len(calls) == 1, answer["outcome"])
+    server.failing = {}
+
+
+def measure_models(measured, reader):
+    """Hermes 의 모델 목록에서 사진을 받는 글 모델만 남고, 뺀 모델에는 까닭이 있다."""
+    listed = reader.catalog(DECLARATION["modelIdPattern"], 60)
+    omitted = {model["id"]: model["reason"] for model in listed.omitted}
+    efforts = {model["id"]: model["efforts"] for model in listed.models}
+    measured.add("모델", "사진을 받는 모델만 목록에 둔다",
+                 listed.read and efforts == {MODEL: ["low", "medium", "high", "xhigh"], "grok-4.5": ["low", "medium", "high"]}
+                 and omitted == {"grok-composer-2.5-fast": "UNKNOWN", "grok-imagine-image": "NO_TEXT_OUTPUT",
+                                 "grok-text-1": "NO_IMAGE_INPUT"}, f"{efforts} {omitted}")
+
+
 def check(root, server, measured):
     home = root / ".hermes"
     path = f"{root}{os.pathsep}{os.defpath}"
-    source = root / "providers"
-    shutil.copytree(FOLDER / "plugin", source / DECLARATION["plugin"])
     proxy = f"http://127.0.0.1:{server.server_port}"
     extra = {name: os.environ[name] for name in ("PYTHONPATH",) if os.environ.get(name)}
     os.environ.clear()
     os.environ.update(HOME=str(root), HERMES_HOME=str(home), PATH=path, TMPDIR=str(root), HTTP_PROXY=proxy, HTTPS_PROXY=proxy,
                       ALL_PROXY=proxy, NO_PROXY="127.0.0.1,localhost", SSL_CERT_FILE=str(server.certificate),
-                      REQUESTS_CA_BUNDLE=str(server.certificate), FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT=str(source), **extra)
+                      REQUESTS_CA_BUNDLE=str(server.certificate), **extra)
     write_home(home)
     (home / "auth.json").write_text(json.dumps(shared_login()))
-    api = credentials()
+    plugin = dashboard()
+    api = plugin.tokens
     # 지금 profile 마다의 토큰과, 지금까지 쓴 토큰 전부다.
     tokens, issued = {}, set()
 
@@ -267,6 +309,8 @@ def check(root, server, measured):
 
     measure_auxiliary(measured, server, home / "profiles/main", tokens["main"])
     measure_children(measured, home / "profiles/main", tokens["main"])
+    measure_login(measured, server, plugin.login, tokens["main"])
+    measure_models(measured, plugin.models.XAI_READER)
 
     with seen(server) as calls:
         answered = auxiliary(home / "profiles/missing", {"provider": PROVIDER, "model": MODEL}, "compression")
@@ -287,7 +331,7 @@ def check(root, server, measured):
                      result["status"] == "completed" and REPLY in str(result) and personal_only(calls, tokens["main"]), result["status"])
 
         measured.add(1, "회사가 요구하는 구독용 머리글이 붙는다",
-                     bool(server.headers) and all(headers.get("X-XAI-Token-Auth") for call, headers in zip(server.calls, server.headers)
+                     bool(server.headers) and all(headers.get("x-xai-token-auth") for call, headers in zip(server.calls, server.headers)
                                                   if call.host == GROK and call.path.endswith("/responses")))
 
         # 2, 3. 도는 중에 토큰이 거절되면 그사이 `.env` 에 쓴 새 토큰으로 이어 간다.

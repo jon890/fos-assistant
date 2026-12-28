@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from typing import NamedTuple
+import urllib.parse
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -25,6 +26,7 @@ CHATGPT = "chatgpt.com"
 LOGIN = "auth.x.ai"
 REPLY = "fixture reply"
 QUOTA_TEXT = "You have run out of available resources or do not have an active Grok subscription."
+DEVICE_CODE = "fixture-device-code"
 # 회사가 답하는 실패다. 이름마다 (상태 코드, 오류 본문)이다. `stream-` 은 200 스트림 안의 오류이고, `drop` 은 연결을 끊는다.
 FAILURES = {
     "401": (401, {"error": {"message": "fixture unauthorized", "code": "unauthorized"}}),
@@ -139,12 +141,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         call = Call(self.host, self.path, (self.headers.get("Authorization") or "").removeprefix("Bearer "),
                     raw.decode("utf-8", "replace"))
         self.server.calls.append(call)
-        self.server.headers.append(dict(self.headers))
+        self.server.headers.append({name.lower(): value for name, value in self.headers.items()})
         if call.host == LOGIN and call.path.endswith("/openid-configuration"):
             return self._answer(200, json.dumps({
                 "issuer": f"https://{LOGIN}", "authorization_endpoint": f"https://{LOGIN}/oauth2/authorize",
                 "token_endpoint": f"https://{LOGIN}/oauth2/token"}).encode())
+        if call.host == LOGIN and "device" in call.path:
+            return self._answer(200, json.dumps({
+                "device_code": DEVICE_CODE, "user_code": "ABCD-1234", "verification_uri": f"https://{LOGIN}/device",
+                "verification_uri_complete": f"https://{LOGIN}/device?user_code=ABCD-1234", "expires_in": 1800,
+                "interval": 5}).encode())
         if call.host == LOGIN and call.path == "/oauth2/token":
+            sent = {name: values[0] for name, values in urllib.parse.parse_qs(call.body).items()}
+            planned = self.server.logins.get(sent.get("device_code") or sent.get("refresh_token"))
+            if planned:
+                status, body = planned.pop(0)
+                return self._answer(status, json.dumps(body).encode())
             # 갱신을 막지 않는다. 막으면 공용 로그인으로 넘어가는 길이 여기서 끊겨 검사가 놓친다.
             return self._answer(200, json.dumps({
                 "access_token": RENEWED_SHARED, "refresh_token": "shared-refresh-renewed", "expires_in": 3600,
@@ -185,6 +197,8 @@ def company(directory):
         server.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server.tls.load_cert_chain(certificate, key)
         server.calls, server.headers, server.failing, server.hooks = [], [], {}, []
+        # 기기 코드나 갱신 토큰마다 차례로 낼 로그인 서버의 답이다.
+        server.logins = {}
         server.certificate = certificate
         thread = threading.Thread(target=server.serve_forever)
         thread.start()

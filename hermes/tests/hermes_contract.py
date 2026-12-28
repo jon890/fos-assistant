@@ -125,7 +125,39 @@ SYMBOLS = {
     # 둘 가운데 하나라도 원본 전달이 아니면 Hermes 가 사진을 보조 vision 호출로 다른 provider 에 보낸다.
     ("agent.image_routing", "decide_image_input_mode"): Call(positional=3, returns="str"),
     ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
+    # Grok 구독의 로그인과 갱신, 확인 요청이다(docs/features/admin/ai-subscription-providers/design.md 「로그인의 흐름」).
+    # 갱신 함수는 파일에 쓰지 않고, 회사가 거절한 까닭을 `AuthError` 의 `code` 와 `relogin_required` 로 알린다.
+    ("hermes_cli.auth_constants", "AuthError"): Call(positional=1, keywords=("code", "relogin_required")),
+    ("hermes_cli.auth_constants", "XAI_OAUTH_CLIENT_ID"): Value(),
+    ("hermes_cli.auth_constants", "XAI_OAUTH_DEVICE_CODE_URL"): Value(),
+    ("hermes_cli.auth_constants", "XAI_OAUTH_SCOPE"): Value(),
+    ("hermes_cli.auth_constants", "DEVICE_CODE_GRANT_TYPE"): Value(),
+    ("hermes_cli.auth_constants", "DEFAULT_XAI_OAUTH_BASE_URL"): Value(),
+    ("hermes_cli.auth_xai", "_xai_resolve_token_endpoint"): Call(positional=2, returns="str"),
+    ("hermes_cli.auth_xai", "_xai_jwt_exp"): Call(positional=1, returns="Optional[float]"),
+    ("hermes_cli.auth_xai", "refresh_xai_oauth_pure"): Call(
+        positional=2, keywords=("timeout_seconds",), returns="dict[str, Any]"),
+    ("hermes_cli.auth_xai", "xai_grok_proxy_headers_for"): Call(positional=1, returns="dict[str, str]"),
+    # Grok 의 모델 목록과 강도, 사진 지원이다(같은 설계 「사진 지원」). 로그인 없이 읽는다.
+    ("hermes_cli.models_catalog_static", "_xai_curated_models"): Call(returns="list[str]"),
+    ("agent.models_dev", "fetch_models_dev"): Call(returns="dict[str, Any]"),
+    ("agent.models_dev", "get_model_capabilities"): Call(positional=2, returns="Optional[ModelCapabilities]"),
+    ("agent.model_metadata", "is_grok_46_family"): Call(positional=1),
+    ("agent.model_metadata", "grok_supports_reasoning_effort"): Call(positional=1),
+    ("agent.reasoning_effort", "XAI_GROK46_EFFORTS"): Value(),
+    ("agent.reasoning_effort", "XAI_LEGACY_EFFORTS"): Value(),
 }
+
+# Grok 구독 provider 플러그인(hermes/model-providers/grok-subscription/plugin)이 채우는 훅과 부르는 함수다. 훅의 이름이나 인자가 바뀌면
+# 개인 실행이 말없이 공용 로그인으로 넘어갈 수 있다. 동작은 hermes/tests/live/grok_subscription/run.py 가 실제 gateway 로 본다.
+SUBSCRIPTION_PROVIDER_BASE = ("providers/base.py", "ProviderProfile")
+SUBSCRIPTION_PROVIDER_CALLS = {
+    ("hermes_cli/secret_snapshot.py", "current_profile_secret_snapshot"): Call(),
+    ("hermes_cli/auth_constants.py", "DEFAULT_XAI_OAUTH_BASE_URL"): Value(),
+    ("providers/__init__.py", "register_provider"): Call(positional=1),
+}
+# 훅의 답을 읽는 자리다. 보조 호출이 다른 로그인으로 넘어갈지를 이 함수들이 훅의 답으로 정한다.
+SUBSCRIPTION_AUXILIARY_POLICY = ("agent/auxiliary_error_policy.py", ("should_rotate_credential", "should_fallback"))
 
 # fos-ctx 의 `provider_check.py` 가 gateway 안에서 그 profile 의 provider 등록을 읽고 다시 훑게 하는 지점이다. 파일과 이름마다 부르는 모양이다.
 PROVIDER_CHECK_CALLS = {
@@ -333,6 +365,10 @@ OWN_ROUTES = frozenset({
     ("GET", "/api/profiles/{}/model-defaults"),
     ("GET", "/api/profiles/{}/sessions/{}/provider"),
     ("GET", "/api/model-providers"),
+    ("POST", "/api/model-provider-logins/start"),
+    ("POST", "/api/model-provider-logins/poll"),
+    ("POST", "/api/model-provider-credentials/refresh"),
+    ("POST", "/api/model-provider-credentials/verify"),
 })
 
 # 바인딩 설치가 재시작 없이 반영되는 데 기대는 지점이다(ADR-20261204 connector-apply).
