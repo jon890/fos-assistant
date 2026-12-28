@@ -121,6 +121,8 @@ assistant:
     max-concurrent-calls: 1
     # 검사는 같은 사용자로 짧은 시간에 여러 번 부른다. 제한 자체는 ConnectorCallLimiterTest 가 본다
     calls-per-minute: 1000
+    # 멈춘 답을 검사가 오래 기다리지 않게 줄인다
+    relay-write-limit: 5s
     financial:
       # 운영 값이 아니다. 검사 전용 금융 해시 key 파일이다
       digest-key-file: core/src/testFixtures/resources/financial/test-digest.key
