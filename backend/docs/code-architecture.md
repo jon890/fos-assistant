@@ -21,6 +21,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
 `shared` 와 `crypto` 는 한 모듈에 있어도 `shared` 패키지와 `user` 모듈은 `crypto` 를 쓰지 않는다. 컴파일은 막지 못하고 구조 규칙 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS`, `USER_USES_ONLY_SHARED`, `USER_MODULE_USES_ONLY_USER_AND_SHARED` 가 막는다. 마지막 규칙은 패키지 이름이 `user` 가 아니어도 클래스 파일이 `user` 모듈에 있으면 같은 경계를 본다.
 공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
+기억을 바꿔 끼울 수 있는 모듈로 떼는 계획은 [기억 런타임 설계](../../docs/features/memory/memory-runtime/design.md) 에 있다. 아직 구현하지 않았다.
 모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
 단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, `quality` 의 묶음 파일이나 모든 기능의 설정을 읽으면 `quality` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
 
