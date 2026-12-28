@@ -107,7 +107,9 @@
 - **멈춘 실행 끝내기**: `required` 는 일반 취소로 끝나지 않는다. `gh run cancel <번호> --force` 로 끝낸 뒤 다시 돌린다.
   첫 시도가 멈췄으면 새 커밋을 올려도 풀리지 않는다. 새 실행은 앞 실행의 `required` 가 끝나야 시작한다.
   새 커밋을 이미 올렸으면 앞 실행을 강제로 끝내기만 하면 되고 다시 돌릴 필요가 없다.
-- **받는 PR**: 이 저장소 브랜치의 PR 만 보낸다. 포크 PR, main, 정기 실행은 늘 GitHub 의 runner 에서 돈다.
+- **받는 PR**: 이 저장소 브랜치의 PR 만 보낸다. 포크 PR 과 정기 실행은 늘 GitHub 의 runner 에서 돈다.
+- **main push 의 `public-safe`**: 우리 runner 로 보낸다. 머지된 코드만 돌고, PR 에서 이미 같은 작업을 받는다.
+  GitHub 에 두었을 때 첫 job 인 `public-safe` 가 37분 넘게 기다려 그동안 배포가 멈췄다(2026-12-28).
 - **옮기지 않는 작업**: 비밀값이나 쓰기 권한이 있는 작업은 짧아도 새로 옮기지 않는다.
   자동 리뷰의 모델 job 은 구독 토큰을, 버전 workflow 셋은 App 의 key 를 쓴다.
   `ci-pr-requests`, `main-full-check`, `trim-gradle-cache` 는 실행이나 캐시를 바꾸는 `actions: write` 를 갖는다.
