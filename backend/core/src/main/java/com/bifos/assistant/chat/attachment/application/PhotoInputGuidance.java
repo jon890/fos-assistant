@@ -1,12 +1,16 @@
 package com.bifos.assistant.chat.attachment.application;
 
+import static com.bifos.assistant.instruction.domain.InstructionCatalog.PHOTO_INPUT;
+
 import com.bifos.assistant.chat.attachment.application.dto.AgentPhoto;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 실행 입력의 사진 참조 구역에 넣는 이번 메시지와 지난 사진의 안내다. {@link AttachmentService#agentInput} 이 쓴다. */
+/** 실행 입력의 사진 참조 구역에 넣는 이번 메시지와 지난 사진의 안내다. {@link AttachmentService#agentInput} 이 쓴다. 글은 {@code photo-input} 지시문이 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PhotoInputGuidance {
 
@@ -27,56 +31,46 @@ final class PhotoInputGuidance {
      *
      * @param toOpen 도구로 열 사진의 순번. 이번 메시지의 사진과 답장으로 집은 사진을 합쳐 순번 차례다
      */
-    static String of(List<AgentPhoto> photos, int pastCount, List<Integer> toOpen) {
+    static String of(InstructionSet set, List<AgentPhoto> photos, int pastCount, List<Integer> toOpen) {
         if (photos.isEmpty()) {
-            if (pastCount == 0) {
-                return "이번 메시지에 새로 붙인 사진은 없다. 앞서 보낸 사진은 보관이 끝나 하나도 볼 수 없다.\n";
-            }
-            return "이번 메시지에 새로 붙인 사진은 없다. 이 대화에는 앞서 보낸 사진 " + pastCount + "장이 있다.\n"
-                + "사진을 근거로 답하거나 글을 써야 하면 위 참조의 attachment_id로 attachment_inspect를 불러 필요한 사진을 직접 본다.\n"
-                + "보지 않은 사진의 내용을 사용자에게 설명해 달라고 하지 않는다.\n"
-                + stepGuidance(toOpen);
+            return pastCount == 0 ? line(set, "none", Map.of())
+                : line(set, "past-only", Map.of("count", String.valueOf(pastCount))) + stepGuidance(set, toOpen);
         }
-        StringBuilder guidance = new StringBuilder("이번 메시지의 사진은 ").append(photos.size()).append("장이다.\n");
+        StringBuilder guidance = new StringBuilder(line(set, "current", Map.of("count", String.valueOf(photos.size()))));
         if (pastCount > 0) {
-            guidance.append("이 대화에는 앞서 보낸 사진 ").append(pastCount)
-                .append("장도 있다. 지난 사진이 필요하면 위 참조의 attachment_id로 attachment_inspect를 불러 본다.\n");
+            guidance.append(line(set, "past", Map.of("count", String.valueOf(pastCount))));
         }
-        List<AgentPhoto> embedded = photos.stream().filter(AgentPhoto::embedded).toList();
+        List<Integer> embedded = photos.stream().filter(AgentPhoto::embedded).map(AgentPhoto::ordinal).toList();
         if (!embedded.isEmpty()) {
-            guidance.append("이 메시지에 이미지로 함께 실은 사진: ")
-                .append(embedded.stream()
-                    .map(photo -> photo.ordinal() + "번째")
-                    .collect(Collectors.joining(", ")))
-                .append(" 사진. 이미 보이므로 파일로 다시 읽지 않아도 된다.\n");
+            guidance.append(line(set, "embedded", Map.of("photos", ordinals(embedded))));
         }
-        List<AgentPhoto> notEmbedded = photos.stream().filter(photo -> !photo.embedded()).toList();
-        if (notEmbedded.isEmpty()) {
-            return guidance.append(stepGuidance(toOpen)).toString();
+        List<Integer> notEmbedded = photos.stream().filter(photo -> !photo.embedded()).map(AgentPhoto::ordinal).toList();
+        if (!notEmbedded.isEmpty()) {
+            guidance.append(line(set, "not-embedded", Map.of("count", String.valueOf(notEmbedded.size()), "photos", ordinals(notEmbedded))));
         }
-        guidance.append("입력에 넣지 못한 사진 ").append(notEmbedded.size()).append("장: ")
-            .append(notEmbedded.stream()
-                .map(photo -> photo.ordinal() + "번째")
-                .collect(Collectors.joining(", ")))
-            .append(" 사진. 아직 보이지 않는다. 답하기 전에 이 사진마다 attachment_inspect를 불러 ")
-            .append(notEmbedded.size())
-            .append("장을 모두 열어 본다. 일부만 열고 답하지 않는다. 열지 못한 사진은 판독하지 못했다고 알린다.\n");
-        return guidance.append(stepGuidance(toOpen)).toString();
+        return guidance.append(stepGuidance(set, toOpen)).toString();
+    }
+
+
+    private static String line(InstructionSet set, String part, Map<String, String> values) {
+        return set.part(PHOTO_INPUT, part, values) + "\n";
+    }
+
+
+    private static String ordinals(List<Integer> photos) {
+        return photos.stream().map(ordinal -> ordinal + "번째").collect(Collectors.joining(", "));
     }
 
 
     /** 한꺼번에 열면 앞 사진이 빠질 만큼 많으면 묶음을 정해 차례로 열게 하는 문장이다. 한 묶음이면 빈 글이다. */
-    private static String stepGuidance(List<Integer> toOpen) {
+    private static String stepGuidance(InstructionSet set, List<Integer> toOpen) {
         if (toOpen.size() <= PHOTOS_PER_STEP) {
             return "";
         }
-        StringBuilder guidance = new StringBuilder("한꺼번에 열면 먼저 연 사진이 다시 보이지 않게 된다. 아래 묶음 차례로 한 번에 한 묶음만 열고,")
-            .append(" 답에 필요한 내용을 사진 순번과 함께 글로 적은 뒤 다음 묶음을 연다. 같은 사진을 region으로 다시 볼 때는 한 장씩 연다.\n");
+        StringBuilder guidance = new StringBuilder(line(set, "steps", Map.of()));
         for (int from = 0; from < toOpen.size(); from += PHOTOS_PER_STEP) {
             guidance.append("- 묶음 ").append(from / PHOTOS_PER_STEP + 1).append(": ")
-                .append(toOpen.subList(from, Math.min(from + PHOTOS_PER_STEP, toOpen.size())).stream()
-                    .map(ordinal -> ordinal + "번째")
-                    .collect(Collectors.joining(", ")))
+                .append(ordinals(toOpen.subList(from, Math.min(from + PHOTOS_PER_STEP, toOpen.size()))))
                 .append('\n');
         }
         return guidance.toString();
