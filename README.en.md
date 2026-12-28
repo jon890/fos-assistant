@@ -66,7 +66,7 @@ The interface is in Korean only for now. Every name, shop, and amount below is m
 
 ![An approval card showing order details and the amount before payment](docs/images/tour-05-purchase-approval.png)
 
-**Passwords never reach the model.** When a site needs you to sign in, a card appears in the conversation. The server types the values into the site's fields itself, and if you save them, they are encrypted with your own key. They do not appear in model input or run records.
+**Passwords never reach the model.** When a site needs you to sign in, a card appears in the conversation. The server types the values into the site's fields itself, and if you save them, it keeps them encrypted with a separate key for each user. They do not appear in model input or run records.
 
 ![A sign-in card for a website inside the chat](docs/images/tour-06-login-card.png)
 
@@ -100,7 +100,7 @@ There are many good tools in this space, and several are far more mature than th
 | Option | What it does well | What this project chose instead |
 | --- | --- | --- |
 | Hosted assistants such as ChatGPT and Claude | Nothing to install, with the maker's best models and apps in one place | Runs on your server. Memory and connections are separate from the model vendor, so they stay when you switch models |
-| Self-hosted chat interfaces such as [Open WebUI](https://docs.openwebui.com/) and [LibreChat](https://www.librechat.ai/docs) | Many models on one screen, with mature setup and extensions | Built around finishing the job. Browser work, sign-in and payment cards, and scheduled tasks all continue in one conversation |
+| Self-hosted chat interfaces such as [Open WebUI](https://docs.openwebui.com/) and [LibreChat](https://www.librechat.ai/docs) | Many models on one screen, with mature setup and extensions | Built around finishing the job. Browser work, sign-in and payment cards, scheduled tasks, and proactive updates all continue in one conversation |
 | [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) on its own | A powerful agent you can use straight from a terminal or messenger | Lets several people share that agent. Adds per-person permissions and memory, a web interface, approvals, and cost records |
 
 ### The model decides, the server holds the line
@@ -146,7 +146,7 @@ This is an early-stage project, built while being used every day. The API and da
 | --- | --- |
 | Conversation and memory, handing off work, scheduled tasks, morning briefing, condition watching | Completing purchases on more sites, following up on delivery and cancellation |
 | Browser control and handover, sign-in inside the conversation | Google Drive and Sheets |
-| Plugins for Gmail, Google Calendar, GitHub, and Toss Securities | Connecting ChatGPT and Grok subscriptions |
+| Plugins for Gmail, Google Calendar, GitHub, and Toss Securities | Connecting your own ChatGPT and Grok subscriptions |
 | Shared AI accounts and personal Claude subscriptions | A step-by-step guide for self-hosting |
 
 Korean shopping and ticketing sites change often, and some block automated access. When that happens, the assistant does not work around the block; it hands the step to you. See the [feature documentation](docs/features/README.md) for the status of each feature and the [roadmap](docs/prd.md#로드맵) for what comes next.
