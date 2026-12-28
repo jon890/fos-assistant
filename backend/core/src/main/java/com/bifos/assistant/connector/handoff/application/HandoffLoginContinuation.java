@@ -326,7 +326,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         boolean[] started = new boolean[1];
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
-            loginTurns.awaitLoginSettled(userId);
+            loginTurns.awaitLoginSettled(userId, continuation.originExecutionId());
             chat.runContinuation(continuation.user(), conversationId, handle, continuation.text(), continuation.originExecutionId(),
                 event -> {
                     // 루트 실행이 생기면 Hermes 로 보내기 전에 카드를 띄운 turn 의 브라우저 차례 자리를 물려받는다

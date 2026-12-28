@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
@@ -80,28 +79,6 @@ public class SimpleAuthScreens {
     public SimpleAuthVerdict judge(BrowserKey browserKey, String tab, SimpleAuthRequest request) {
         return driver.onService(browserKey, target -> judge(target, tab, request))
             .orElseGet(() -> SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.UNREADABLE, ""));
-    }
-
-
-    /**
-     * 비서가 짚은 간편인증 여는 항목을 그 탭에서 읽어 서명과 화면 이름표로 바꾼다(설계 「PR8c 여는 항목 대신 누르기」). 서버가 그 항목을 대신 누른 뒤 인증 탭에서
-     * 같은 화면을 다시 만들 때 이 서명으로 찾는다. {@code https} 최상위 공개 웹 화면의 누를 수 있는 요소가 아니면 빈 값이다.
-     *
-     * @param ref 읽기 도구의 요소 번호
-     */
-    public Optional<SimpleAuthEntry> entry(BrowserKey browserKey, String tab, String ref) {
-        return driver.onService(browserKey, target -> {
-            LoginServiceScreen screen = work(target, tab, List.of(ref), List.of());
-            LoginScreenDigest digest = screen.digest();
-            if (!digest.https() || LoginSites.site(digest.host()).isEmpty() || BrowserTabControl.nonPublicAddress(digest.url())) {
-                return null;
-            }
-            return Optional.ofNullable(screen.refs().get(ref)).flatMap(digest::element)
-                .filter(element -> element.frame() == 0 && !element.disabled() && pressable(element))
-                .flatMap(element -> screen.pick(element.n())
-                    .map(pick -> new SimpleAuthEntry(digest.url(), new SimpleAuthPlan.Target(pick.signature(), element.label()))))
-                .orElse(null);
-        });
     }
 
 

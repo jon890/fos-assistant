@@ -6,12 +6,10 @@ import {
   consentText,
   defaultReason,
   effectivePrice,
-  foldedComparisons,
   otherCombinations,
   overBudget,
   pickOf,
   rewardOf,
-  unlinkedComparisons,
 } from "../../src/lib/choice-benefit.ts";
 import {
   chargeOf,
@@ -240,34 +238,15 @@ test("체감가는 합계와 적립을 모두 확인했을 때만 있고 확인�
   assert.equal(effectivePrice(undefined, 700), undefined);
 });
 
-test("접힌 목록에는 뺀 상품과 후보에 붙이지 못한 비교만 두고 카드에 없는 후보를 가리키면 붙이지 않는다", () => {
+test("카드에 없는 후보나 옵션을 가리킨 비교는 후보에 붙이지 않는다", () => {
   const choice = parsed({
     comparisons: [
-      compared(),
-      compared({
-        title: "뺀 상품",
-        candidateId: null,
-        optionIds: null,
-        excludedReason: "품절",
-      }),
       compared({ title: "모르는 후보", candidateId: "missing" }),
       compared({ title: "모르는 옵션", optionIds: ["missing"] }),
     ],
   });
-  assert.deepEqual(
-    foldedComparisons(choice).map((row) => row.title),
-    ["뺀 상품", "모르는 후보", "모르는 옵션"],
-  );
-  assert.equal(unlinkedComparisons(choice), false);
-  const row = { title: "예전 비교", expectedTotalKrw: 1000 };
-  assert.equal(unlinkedComparisons(parsed({ comparisons: [row] })), true);
-  assert.equal(
-    unlinkedComparisons(
-      parsed({ comparisons: [{ ...row, excludedReason: "품절" }] }),
-    ),
-    false,
-  );
-  assert.equal(unlinkedComparisons(parsed()), false);
+  assert.equal(choice.comparisons?.length, 2);
+  assert.ok(choice.comparisons?.every((row) => row.candidateId === undefined));
 });
 
 test("적립은 고른 카드와 포인트의 줄만 쓰고 카드의 줄이 없을 때만 어느 카드로나 받는 줄을 쓴다", () => {

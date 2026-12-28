@@ -108,9 +108,9 @@ public class BrowserTabControl {
     }
 
 
-    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 한 사용자의 작업을 직렬화한다. */
+    /** 로그인 잠금을 잡는 순간과 비서의 화면 접근이 겹치지 않도록 같은 자리의 작업을 직렬화한다. */
     public <T> T withScreenAccess(BrowserKey browserKey, Supplier<T> action) {
-        browsers.awaitScreenInputs(browserKey.userId());
+        browsers.awaitScreenInputs(browserKey);
         return loginHold.withScreen(browserKey, () -> {
             if (loginHold.held(browserKey)) {
                 throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "login in progress");

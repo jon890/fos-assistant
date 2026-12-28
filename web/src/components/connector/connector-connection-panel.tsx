@@ -16,6 +16,7 @@ import { ConnectorConnectedNotice } from "@/components/connector/connector-conne
 import { ScheduledTaskNotice } from "@/components/connector/scheduled-task-notice";
 import { ConnectorHeading } from "@/components/connector/connector-identity";
 import { ConnectorChanges } from "@/components/connector/connector-changes";
+import { ConnectorCompanions } from "@/components/connector/connector-companions";
 import { ConnectionAbilities } from "@/components/connector/connection-abilities";
 import { SecretNotice } from "@/components/connector/secret-notice";
 import { useConnectionPoll } from "@/components/connector/use-binding-poll";
@@ -416,6 +417,7 @@ export function ConnectorConnectionPanel({
             attachment={attachment ?? connection.attachment}
             reconnectRequired={auth.reconnectRequired}
           />
+          <ConnectorCompanions companions={connector?.companions ?? []} />
           <ConnectorChanges connector={connector} title={title} />
           {status !== "DISCONNECTED" ? (
             <Button

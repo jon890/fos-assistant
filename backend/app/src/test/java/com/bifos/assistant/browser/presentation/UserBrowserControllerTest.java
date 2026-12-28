@@ -8,10 +8,11 @@ import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import org.springframework.http.MediaType;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.any;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import com.bifos.assistant.admin.browser.presentation.UserBrowserAdminController;
 import static org.mockito.Mockito.mock;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -261,7 +263,7 @@ class UserBrowserControllerTest {
 
         mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString())).andExpect(status().isOk());
 
-        verify(owners).screenOpened(MEMBER.id());
+        verify(owners).screenOpened(argThat(key -> key.userId().equals(MEMBER.id())));
     }
 
 
@@ -276,7 +278,7 @@ class UserBrowserControllerTest {
 
         mvc.perform(get("/api/v1/browser/screen").param("handoffId", handoffId.toString()).param("reconnect", "true")).andExpect(status().isOk());
 
-        verify(owners, never()).screenOpened(anyLong());
+        verify(owners, never()).screenOpened(any());
     }
 
 
@@ -309,7 +311,7 @@ class UserBrowserControllerTest {
                 new SseShutdown(),
                 UserBrowserServiceTestFactory.revival(browsers, repository, runtime),
                 owners,
-                cards),
+                cards, key -> new BrowserSeat(key.userId(), 1)),
             new UserBrowserAdminController(browsers, names, currentUser, control))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();

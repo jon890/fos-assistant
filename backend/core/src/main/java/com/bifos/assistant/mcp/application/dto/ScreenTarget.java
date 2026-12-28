@@ -9,8 +9,9 @@ import java.util.Map;
  * @param refusal 넘기지 않는 까닭. 넘기거나 {@code stopped} 가 있으면 null
  * @param stopped 넘기기 전에 이미 멈춘 도구 결과. 있으면 그대로 비서에게 준다. 없으면 null
  * @param purchaseBlocked 이 화면의 구매 단추를 확인하다 막았는가. 진행할 수 없다는 까닭으로는 넘기지 않는다
+ * @param unread 이번에 화면을 읽지 못한 채 넘기는가. 어떤 화면인지 서버가 모르므로 비서가 적은 종류로 카드를 남기지 않는다
  */
-public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped, boolean purchaseBlocked) {
+public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped, boolean purchaseBlocked, boolean unread) {
 
     public ScreenTarget(String tab, Refusal refusal) {
         this(tab, refusal, null);
@@ -18,7 +19,7 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
 
 
     public ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped) {
-        this(tab, refusal, stopped, false);
+        this(tab, refusal, stopped, false, false);
     }
 
 
@@ -39,5 +40,11 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
 
     public static ScreenTarget refused(Refusal refusal) {
         return new ScreenTarget(null, refusal);
+    }
+
+
+    /** 화면을 읽지 못한 채 넘길 탭이다. */
+    public static ScreenTarget unread(String tab) {
+        return new ScreenTarget(tab, null, null, false, true);
     }
 }

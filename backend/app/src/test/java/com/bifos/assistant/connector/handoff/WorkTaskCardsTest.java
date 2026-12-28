@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.concurrent.Callable;
@@ -232,7 +233,7 @@ class WorkTaskCardsTest {
         prepareLoginLoop();
         var id = loginCard(null);
         clock.advance(Duration.ofMinutes(9));
-        humanCharge.humanInput(owner.id());
+        humanCharge.humanInput(new BrowserSeat(owner.id(), 1));
         clock.advance(Duration.ofMinutes(2));
         sweep.scheduledSweep();
         assertThat(loginTurns.touched(loginCards.findByPublicId(id).orElseThrow())).isTrue();
