@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/** 통합 검사에서 브라우저가 받은 파일을 흉내 낸다. 가장 늦게 넣은 파일이 가장 최근 파일이다. 파일마다 받은 대화를 적고 그 대화에만 보인다. */
+/** 통합 검사에서 브라우저가 받은 파일과 사이트에 올릴 파일의 사본을 흉내 낸다. 가장 늦게 넣은 파일이 가장 최근 파일이다. 파일마다 받은 대화를 적고 그 대화에만 보인다. */
 public final class FakeBrowserFiles implements BrowserFileLink {
 
     private record Held(ReceivedFile file, byte[] body, Long conversationId) {
@@ -17,6 +17,9 @@ public final class FakeBrowserFiles implements BrowserFileLink {
     /** 지금 파일을 받으면 그 파일을 받은 것으로 적힐 대화다. */
     private final Supplier<Long> actedBy;
     private final List<Held> files = new ArrayList<>();
+    /** 올리려고 보낸 사본이다. 보낸 차례다. */
+    private final List<UploadFile> copies = new ArrayList<>();
+    private boolean refusesCopies;
     private boolean downloading;
     private boolean broken;
 
@@ -65,6 +68,17 @@ public final class FakeBrowserFiles implements BrowserFileLink {
     }
 
 
+    /** 이 뒤로 사본 보내기가 실패한다. */
+    public synchronized void breakCopies() {
+        refusesCopies = true;
+    }
+
+
+    public synchronized List<UploadFile> copies() {
+        return List.copyOf(copies);
+    }
+
+
     /** 지우지 않고 남은 파일의 이름이다. */
     public synchronized List<String> names() {
         return files.stream().map(held -> held.file().name()).toList();
@@ -73,6 +87,8 @@ public final class FakeBrowserFiles implements BrowserFileLink {
 
     public synchronized void reset() {
         files.clear();
+        copies.clear();
+        refusesCopies = false;
         downloading = false;
         broken = false;
     }
@@ -105,6 +121,16 @@ public final class FakeBrowserFiles implements BrowserFileLink {
     @Override
     public synchronized Reply<Void> remove(Target target, ReceivedFile file) {
         files.removeIf(held -> held.file().equals(file) && target.conversationId().equals(held.conversationId()));
+        return new Done<>(null);
+    }
+
+
+    @Override
+    public synchronized Reply<Void> put(Target target, UploadFile file) {
+        if (refusesCopies || target.conversationId() == null) {
+            throw new IllegalStateException("browser file request failed");
+        }
+        copies.add(file);
         return new Done<>(null);
     }
 

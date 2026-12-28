@@ -96,6 +96,7 @@ const KINDS: Record<
       "file_space_read",
       "file_space_send",
       "browser_file_save",
+      "browser_file_upload",
     ],
   },
   "follow-up": {

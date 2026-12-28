@@ -165,10 +165,10 @@ public final class BrowserHostAssembly {
         });
         var checkout = mock(BrowserCheckoutPages.class);
         when(checkout.blocked()).thenReturn(url -> false);
-        acts = new BrowserPageActs(tabs, windows, screenLink, agentTabs, stops, owners, usage, browsers, workLogs, mock(WorkLogResults.class), background,
+        fileLink = new BrowserServiceFiles(client);
+        acts = new BrowserPageActs(tabs, windows, screenLink, fileLink, agentTabs, stops, owners, usage, browsers, workLogs, mock(WorkLogResults.class), background,
             checkout);
         leftTabs = new BrowserLeftTabs(repository, host, windows, tabs);
-        fileLink = new BrowserServiceFiles(client);
         files = new BrowserReceivedFiles(tabs, usage, fileLink);
         @SuppressWarnings("unchecked")
         ObjectProvider<BrowserScreens> remote = mock(ObjectProvider.class);
