@@ -24,7 +24,7 @@
 | `SavedIdentities` 와 `browser_saved_login` | `SIMPLE_AUTH` 줄 하나에 본인 정보 JSON 을 사용자의 데이터 key 로 암호화해 `identity_sealed` 에 둔다. 풀기 전에 `work_log` 에 값 없는 한 줄을 남긴다 | 같은 테이블에 종류 하나를 더한다 |
 | `WithheldToolContent` | 이름이 여기 있는 도구는 인자, 결과, 오류 글을 실행 기록에 남기지 않는다 | 새 도구를 더한다 |
 | `PersonalDataPatterns` | 하이픈이나 빈칸으로 나눈 계좌번호를 가린다. 붙여 쓴 번호는 주문 번호와 구분할 수 없어 가리지 않는다 | 바꾸지 않는다. 이것만으로는 부족하다는 근거다 |
-| `UserProfileChanges.grounded` | 프로필에 넣을 값이 이번 질문 글에 있는지 본다 | 같은 생각을 번호에 쓴다 |
+| `TurnQuestions.typedInQuestion` | 프로필을 바꾸라고 한 말이 이번에 직접 쓴 글에 있는지 본다 | 같은 생각을 번호에 쓴다 |
 
 ## 저장
 
