@@ -7,7 +7,9 @@ import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { ownSessions, wholeTree } from "../page/frame-tree.ts";
 import { frameRef } from "../page/frames.ts";
+import { within } from "../page/photo-check.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
@@ -129,14 +131,21 @@ function rules(body: Record<string, unknown>): SiteRules {
   };
 }
 
+/** 끼워진 화면을 누른 뒤 그 화면이 전송을 시작하기를 기다리는 시간이다. */
+const FRAMED_SETTLE_MS = 100;
+/** 시작한 이동이 끝나기를 기다리는 상한이다. */
+const FRAMED_LOAD_MS = 3_000;
+
 // 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
 // 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+// 끼워진 화면의 누르기(framed)도 같다. Playwright 는 최상위 화면의 이동만 기다려, 누르기가 끝난 뒤에 시작한 전송은 검사가 꺼진 뒤에 나간다.
 async function withSelectionNavigation<T>(
-  session: CDPSession,
+  sessions: CDPSession[],
   signal: AbortSignal,
   select: () => Promise<T>,
+  framed = false,
 ): Promise<T> {
-  await session.send("Page.enable");
+  for (const session of sessions) await session.send("Page.enable");
   const loaded = Promise.withResolvers<void>();
   let frame: string | undefined;
   const requested = (event: {
@@ -147,7 +156,7 @@ async function withSelectionNavigation<T>(
   }) => {
     if (
       event.disposition === "currentTab" &&
-      event.reason.startsWith("formSubmission") &&
+      (framed || event.reason.startsWith("formSubmission")) &&
       /^https?:/i.test(event.url)
     )
       frame = event.frameId;
@@ -155,22 +164,37 @@ async function withSelectionNavigation<T>(
   const stopped = (event: { frameId: string }) => {
     if (event.frameId === frame) loaded.resolve();
   };
-  session.on("Page.frameRequestedNavigation", requested);
-  session.on("Page.frameStoppedLoading", stopped);
-  session.on("Page.frameDetached", stopped);
+  for (const session of sessions) {
+    session.on("Page.frameRequestedNavigation", requested);
+    session.on("Page.frameStoppedLoading", stopped);
+    session.on("Page.frameDetached", stopped);
+  }
   const abort = () => loaded.resolve();
   signal.addEventListener("abort", abort, { once: true });
   try {
     signal.throwIfAborted();
     const result = await select();
+    if (framed) {
+      await pause(FRAMED_SETTLE_MS);
+      // 렌더러는 이동을 시작한다는 사건을 이 물음의 답보다 먼저 보낸다
+      await Promise.all(
+        sessions.map((session) =>
+          within(session.send("Page.getFrameTree")).catch(() => {}),
+        ),
+      );
+      // 목적지는 이동의 처음에 검사한다. 느린 화면이 다 뜰 때까지 기다리지 않는다
+      setTimeout(abort, FRAMED_LOAD_MS).unref();
+    }
     if (frame) await loaded.promise;
     return result;
   } finally {
     signal.removeEventListener("abort", abort);
-    session.off("Page.frameRequestedNavigation", requested);
-    session.off("Page.frameStoppedLoading", stopped);
-    session.off("Page.frameDetached", stopped);
-    await session.send("Page.disable").catch(() => {});
+    for (const session of sessions) {
+      session.off("Page.frameRequestedNavigation", requested);
+      session.off("Page.frameStoppedLoading", stopped);
+      session.off("Page.frameDetached", stopped);
+      await session.send("Page.disable").catch(() => {});
+    }
   }
 }
 
@@ -968,6 +992,8 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
+              // 다른 렌더러에서 도는 끼워진 화면의 세션이다
+              let apart: CDPSession[] = [];
               // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
               const written = new Set<string>();
 
@@ -986,7 +1012,14 @@ export class ScreenService {
                 press = writing ? pressed : undefined;
 
                 try {
-                  const outcome = await click(command, timeout);
+                  const outcome = await (frameRef(command.ref)
+                    ? withSelectionNavigation(
+                        [session, ...apart],
+                        signal,
+                        () => click(command, timeout),
+                        true,
+                      )
+                    : click(command, timeout));
                   pressed.ok = outcome === "ok";
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
@@ -1002,8 +1035,10 @@ export class ScreenService {
                   return command(operation);
                 writing = true;
                 try {
-                  return await withSelectionNavigation(session, signal, () =>
-                    command(operation),
+                  return await withSelectionNavigation(
+                    [session, ...apart],
+                    signal,
+                    () => command(operation),
                   );
                 } finally {
                   writing = false;
@@ -1051,6 +1086,18 @@ export class ScreenService {
                   }),
               );
               guards.push(guard);
+              signal.throwIfAborted();
+              // 다른 렌더러의 화면이 보내는 문서 요청은 창의 세션에 오지 않는다. 그 안을 누르기 전에 같은 판정을 켠다
+              if (act.steps.some(({ target }) => frameRef(target.ref))) {
+                const { frameTree } = await session.send("Page.getFrameTree");
+                const whole = await wholeTree(
+                  selected.page,
+                  session,
+                  frameTree,
+                );
+                apart = ownSessions(whole.tree);
+                for (const own of apart) await guard.cover(own);
+              }
               signal.throwIfAborted();
               if (writes)
                 try {

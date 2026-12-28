@@ -654,7 +654,7 @@ export function playwrightDriver(
   let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string, inner?: InnerFrame) {
-    if (inner) return evaluateIn(session, inner.id, expression);
+    if (inner) return evaluateIn(inner.session, inner.id, expression);
     const { frameTree } = await session.send("Page.getFrameTree");
     const { executionContextId } = await session.send(
       "Page.createIsolatedWorld",
@@ -805,7 +805,7 @@ export function playwrightDriver(
         return value;
       }
       const { frameTree } = await session.send("Page.getFrameTree");
-      frames = await mergeFrames(session, frameTree, value, merging);
+      frames = await mergeFrames(page, session, frameTree, value, merging);
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },

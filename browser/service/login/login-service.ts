@@ -442,8 +442,14 @@ export class LoginService {
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r, this.keeping, () =>
-        active.drop(),
+      const page = new LoginPage(
+        session,
+        signal,
+        r,
+        this.keeping,
+        () => active.drop(),
+        // 비서의 조작을 판정하는 읽기는 비서가 읽는 화면을 모두 본다
+        op === "login.read" && caller === "tool" ? active.page : undefined,
       );
       switch (op) {
         case "login.release": {

@@ -14,6 +14,8 @@ export interface DocumentRequest {
 export interface NavigationGuard {
   /** 지금 시작해 있는 최상위 이동이 끝났는가. 리다이렉트 사이에는 거짓이다. */
   idle(): boolean;
+  /** 다른 렌더러에서 도는 끼워진 화면의 문서 요청도 같은 판정으로 본다. 끄면 함께 꺼진다. */
+  cover(inner: CDPSession): Promise<void>;
   /** 끈다. 여러 번 불러도 같다. */
   stop(): Promise<{ cut: number; closed: number }>;
 }
@@ -186,7 +188,8 @@ function answerPaused(
 
 /**
  * CDP 로 켜는 장치다. Fetch 로 그 창의 문서 요청을 요청 단계와 응답 단계에서 멈춰 세운다. 리다이렉트는 단계마다 새 요청으로
- * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 출처의 끼워진 화면은 다른 프로세스라 여기서 보지 못한다.
+ * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 프로세스에서 도는 끼워진 화면은 cover 로 그 화면의
+ * 세션을 더해야 본다.
  * 켜 둔 동안 보낸 이동은 끈 뒤에 응답이 와도 끝날 때까지 리다이렉트를 같은 판정으로 본다.
  *
  * @param top 맨 위 프레임의 번호다. 아직 멈춰 있는 새 창은 렌더러에 물을 수 없어 부른 쪽이 준다
@@ -241,13 +244,20 @@ export async function fetchGuard(
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
+  const covered: NavigationGuard[] = [];
   return {
     idle: () => rule.flying.size === 0,
+    cover: async (inner) => {
+      const none = async () => async () => 0;
+      covered.push(await fetchGuard(inner, none, allowed, rule.top));
+    },
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);
         await off();
-        return { cut: rule.cut, closed };
+        let { cut } = rule;
+        for (const each of covered) cut += (await each.stop()).cut;
+        return { cut, closed };
       })()),
   };
 }

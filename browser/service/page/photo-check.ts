@@ -108,7 +108,8 @@ export const photoSafe = (screenParts, codes = []) => {
 /** 읽기와 같은 실행 공간에서 돌리는 식이다. codes 는 사용자가 넣은 값인지 서비스가 견준다(typed-codes.ts). */
 export const photoExpression = `((codes) => ({ url: location.href, safe: (${photoSafe.toString()})(${screenParts.toString()}, codes), codes }))([])`;
 
-const within = <T>(work: Promise<T>): Promise<T> => {
+/** 끼워진 화면의 답을 상한까지만 기다린다. 넘으면 timeout 으로 던진다. */
+export const within = <T>(work: Promise<T>): Promise<T> => {
   let timer: NodeJS.Timeout;
   work.catch(() => {});
   return Promise.race([
