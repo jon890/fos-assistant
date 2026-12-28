@@ -11,6 +11,7 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ class TaskRunFinisher {
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final RunWrites runWrites;
+    private final AppUserRepository users;
 
 
     /**
@@ -100,6 +102,8 @@ class TaskRunFinisher {
             transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
                 .filter(run -> run.status() == TaskRunStatus.RUNNING)
                 .ifPresent(run -> {
+                    // 함께 건너뛴 발화가 하루 하나인 알림을 둘 만들지 않게, 알림을 읽기 전에 주인을 잠근다
+                    users.findByIdForUpdate(run.ownerUserId());
                     run.forgetConversation();
                     run.skip(TaskRunReason.SHARED_QUOTA_EXHAUSTED, clock.instant());
                     notices.announce(tasks.findById(run.taskId()).orElseThrow(), run);
