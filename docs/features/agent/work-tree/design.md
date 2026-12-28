@@ -149,7 +149,7 @@ REQ10 과 스펙 DECISION16 의 길마다 원본 상태가 바뀌어 다음 읽�
 
 | 거절한 자리와 까닭 | 까닭 코드 | 다시 시도 |
 | --- | --- | --- |
-| 다시 판정한 정책이 `DENIED` 이고 `ActionDenyReason` 이 `UNDECLARED`, `RISK_NOT_OPEN`, `ATTENDED_ONLY`, `READ_ONLY_RUN`, `ARGS_TOO_LARGE`, `FORMULA_REFUSED` | `policy_denied` | 없음 |
+| 다시 판정한 정책이 `DENIED` 이고 `ActionDenyReason` 이 `UNDECLARED`, `RISK_NOT_OPEN`, `ATTENDED_ONLY`, `READ_ONLY_RUN`, `ARGS_TOO_LARGE` | `policy_denied` | 없음 |
 | 다시 판정한 정책이 `DENIED` 이고 `ActionDenyReason` 이 `NOT_READY`(연결이나 바인딩 미비), `POLICY_UNAVAILABLE`(카탈로그를 읽지 못한 일시 장애) | `not_executable` | 있음 |
 | 바인딩이나 manifest 가 없음, 인자 본문이 빔(`executableArgs` 없음) | `not_executable` | 있음 |
 | 원고 저장 시작(`ContentDraftSaveStart`)의 정책 판정 실패 | 위 두 줄과 같은 기준(`ActionDenyReason`) | 위와 같음 |
