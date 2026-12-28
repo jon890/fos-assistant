@@ -77,7 +77,7 @@ export const RULES = [
   // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 저장소 단위 테스트가 검사한다.
-  [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  [/^\.github\/workflows\/publish-(?:images|start)\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 전체 검사를 시작할지 정한다. 모양과 판정은 저장소 단위 테스트가 검사한다.
@@ -90,7 +90,7 @@ export const RULES = [
   [/^\.github\/workflows\/model-regress\.yml$/, NONE],
   [/^scripts\/ci\/run\/model-regress\.ts$/, NONE],
   [/^scripts\/ci\/release\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
-  [/^scripts\/ci\/release\/wait-ci\.ts$/, NONE],
+  [/^scripts\/ci\/release\/publish-start\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
@@ -206,7 +206,7 @@ export const RULES = [
   ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
-  // 실제 서버 이미지의 파비콘 변환 검사는 backend-mysql 1/2 job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend job 하나가 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local\/check-local-actions\.ts$/, ["hermes"]],

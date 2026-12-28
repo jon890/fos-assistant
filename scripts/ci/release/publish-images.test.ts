@@ -13,66 +13,44 @@ function jobs(): Map<string, string> {
   return result;
 }
 
-test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () => {
+test("main push 의 커밋으로만 돌고, 첫 시도는 runner 를 받지 않고 건너뛴다", () => {
   const triggers =
     /^on:\n([\s\S]*?)\n\npermissions:/m.exec(text)?.[1] ??
     assert.fail("on 절이 없다");
-  assert.deepEqual(
-    [...triggers.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]),
-    ["push"],
+  // 다른 사건으로 돌면 출처 증명의 커밋이 이미지의 커밋과 달라진다. 문서만 바꾼 커밋은 publish-start.ts 가 거른다.
+  // 경로로 거르면 앞의 코드 커밋을 대신 게시할 실행이 생기지 않는다.
+  assert.equal(triggers, "  push:\n    branches: [main]");
+  assert.match(
+    jobs().get("publish") ?? "",
+    /^ {4}if: github\.run_attempt > 1$/m,
   );
-  assert.match(triggers, /branches: \[main\]/);
-  for (const pattern of [
-    "docs/**",
-    "tasks/**",
-    "backend/docs/**",
-    "web/docs/**",
-    "hermes/docs/**",
-    "connectors/*/docs/**",
-    "browser/docs/**",
-    "connectors/docs/**",
-    "connectors/changes/**",
-    "**/README.md",
-    "**/AGENTS.md",
-  ]) {
-    assert.ok(triggers.includes(`- '${pattern}'`), pattern);
-  }
 });
 
-test("digest 빌드와 CI 기다림을 겹치되 증명과 태그는 CI 가 통과한 뒤에만 붙이고, 쓰기 권한은 게시 job 에만 있다", () => {
+test("CI 통과를 확인한 뒤에만 빌드하고 증명과 태그를 붙이며, 쓰기 권한은 게시 job 에만 있다", () => {
   assert.match(text, /^permissions:\n {2}contents: read\n\n/m);
   const all = jobs();
   assert.deepEqual([...all.keys()], ["publish"]);
   const publish = all.get("publish") ?? assert.fail("publish job 이 없다");
-  // 검사를 다시 돌리지 않고 같은 commit 의 ci.yml push 실행을 기다린다. 운영 배포가 그 실행을 읽는다.
+  // 검사를 다시 돌리지 않고 같은 commit 의 ci.yml push 실행을 본다. 운영 배포가 그 실행을 읽는다.
   assert.doesNotMatch(publish, /uses: \.\/\.github\/workflows\/ci\.yml/);
   assert.doesNotMatch(publish, /if: always\(\)|continue-on-error/);
   assert.match(publish, /timeout-minutes: \d+/);
-  assert.match(publish, /actions: write/);
-  // 밀려난 commit 은 빌드하기 전에 끝낸다.
-  const early = publish.indexOf(
-    "run: node scripts/ci/release/wait-ci.ts --before-build\n",
+  assert.match(publish, /actions: read/);
+  const checked = publish.indexOf(
+    "run: node scripts/ci/release/publish-start.ts check\n",
   );
-  assert.ok(early > 0 && early < publish.indexOf("docker/build-push-action"));
-  const waiting = publish.indexOf("run: node scripts/ci/release/wait-ci.ts\n");
-  assert.ok(waiting > 0, "CI 를 기다리는 단계가 없다");
-  // 빌드는 기다림보다 앞서 CI 와 겹치고, 운영 쪽이 보는 증명과 태그는 기다림 뒤에만 온다.
-  assert.ok(
-    publish.indexOf("id: bundle") < waiting,
-    "digest 빌드가 기다림보다 앞이다",
-  );
-  assert.ok(
-    publish.indexOf("attest-build-provenance") > waiting,
-    "증명은 CI 통과 뒤다",
-  );
-  assert.ok(
-    publish.indexOf("imagetools create") > waiting,
-    "태그는 CI 통과 뒤다",
-  );
-  // 기다림과 그 뒤 단계(증명, 태그)는 조건 없이 기본 success() 로 돈다. `!cancelled()` 같은 조건이 붙으면
+  assert.ok(checked > 0, "CI 통과를 확인하는 단계가 없다");
+  for (const later of [
+    "docker/login-action",
+    "docker/build-push-action",
+    "attest-build-provenance",
+    "imagetools create",
+  ])
+    assert.ok(publish.indexOf(later) > checked, `${later} 는 확인 뒤다`);
+  // 확인과 그 뒤 단계는 조건 없이 기본 success() 로 돈다. `!cancelled()` 같은 조건이 붙으면
   // CI 가 실패해도 태그가 달린다.
-  const fromWait = publish.slice(publish.lastIndexOf("      - ", waiting));
-  assert.doesNotMatch(fromWait, /^ {8}if:/m, "기다림 뒤 단계에 if 조건이 없다");
+  const fromCheck = publish.slice(publish.lastIndexOf("      - ", checked));
+  assert.doesNotMatch(fromCheck, /^ {8}if:/m, "확인 뒤 단계에 if 조건이 없다");
   for (const scope of [
     "packages: write",
     "id-token: write",
@@ -206,8 +184,17 @@ test("main push 의 CI 와 게시는 저마다 묶음 하나를 쓰고, 도는 �
   assert.equal(kindOf("push"), "push");
   assert.equal(kindOf("pull_request"), "pull_request");
   assert.equal(group[2], "${{ github.event_name == 'pull_request' }}");
-  assert.match(
-    text,
-    /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false$/m,
-  );
+  const publishGroup =
+    /^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ (.+) \}\}\n {2}cancel-in-progress: false$/m.exec(
+      text,
+    )!;
+  const groupOf = (run_attempt: number, run_id: number) =>
+    new Function("github", `return ${publishGroup[1]};`)({
+      run_attempt,
+      run_id,
+      ref: "refs/heads/main",
+    });
+  // push 때마다 생겨 건너뛰는 첫 시도가 기다리던 게시를 밀어내지 않는다.
+  assert.equal(groupOf(1, 7), 7);
+  assert.equal(groupOf(2, 7), groupOf(3, 8));
 });
