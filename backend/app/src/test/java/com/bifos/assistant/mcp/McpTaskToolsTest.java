@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -486,6 +487,30 @@ class McpTaskToolsTest {
         assertThat(isError(call("task_create", create("300자", "0 7 * * *").put("start_text", "가".repeat(300))))).isFalse();
         assertThat(McpInvalidParams.is(call("task_create", create("301자", "0 7 * * *").put("start_text", "가".repeat(301))))).isTrue();
         assertThat(McpInvalidParams.is(call("task_create", create("빈 글", "0 7 * * *").put("start_text", " ")))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("쓸 시트의 이름은 1000자까지 저장하고 비서가 읽는 결과에 바깥 글로 감싸 그대로 보이며, 더 길거나 두 줄이면 인자 오류다")
+    void keepsLongSheetTitle() throws Exception {
+        askedByPerson();
+        String title = "가상 장부 " + "가".repeat(994);
+
+        JsonNode created = call("task_create", create("장부 적기", "0 7 * * *").set("write_target", json.valueToTree(sheet(title))));
+
+        assertThat(isError(created)).as(text(created)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.writeTarget().title()).isEqualTo(title));
+        JsonNode shown = json.readTree(text(call("task_read", update("장부 적기")))).path("task").path("write_target");
+        assertThat(shown.path("id").asString()).isEqualTo("sheet-made-up-1");
+        assertThat(shown.path("tab").asString()).contains("<external-data>\n기록\n</external-data>");
+        assertThat(shown.path("title").asString()).contains("<external-data>\n" + title + "\n</external-data>");
+        assertThat(McpInvalidParams.is(call("task_create", create("1001자", "0 7 * * *").set("write_target", json.valueToTree(sheet(title + "가")))))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", create("두 줄", "0 7 * * *").set("write_target", json.valueToTree(sheet("가상\n장부")))))).isTrue();
+    }
+
+
+    private static TaskWriteTarget sheet(String title) {
+        return new TaskWriteTarget("sheet-made-up-1", "기록", title);
     }
 
 
