@@ -83,10 +83,13 @@ class SkillCommandTest {
     void findsFirstEnabledSkillOutsideCode() {
         Set<String> names = Set.of("weekly-plan", "shopping");
         for (String text : new String[] {
-            "https://example.com/weekly-plan", "a/weekly-plan", "~/weekly-plan", "12/28", "```\n/weekly-plan\n```"
+            "https://example.com/weekly-plan", "a/weekly-plan", "~/weekly-plan", "12/28", "```\n/weekly-plan\n```",
+            "코드\n\n    /weekly-plan 실행", "코드\n\n\t/weekly-plan 실행"
         }) {
             assertThat(SkillCommand.findEnabled(text, names::contains)).as("「%s」", text).isEmpty();
         }
+        assertThat(SkillCommand.findEnabled("코드\n    run\n   /weekly-plan 끝", names::contains))
+            .as("들여 쓴 코드 다음 줄").contains(new SkillCommand("weekly-plan", "코드\n    run\n    끝"));
         assertThat(SkillCommand.findEnabled("/weekly-plan 끝", names::contains))
             .contains(new SkillCommand("weekly-plan", "끝"));
         assertThat(SkillCommand.findEnabled("앞\n/weekly-plan 끝", names::contains))

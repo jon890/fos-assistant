@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.reply.application.ReplyTargets;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
+import com.bifos.assistant.chat.turn.application.dto.SkillScope;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
@@ -18,6 +19,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -78,33 +80,35 @@ class ChatTurnRouting {
      * 번호도 있어야 하고, 그것을 대화를 만들기 전에 본다. 거절은 모두 {@code VALIDATION_FAILED} 다.
      *
      * <p>에이전트를 새 대화를 저장하기 전에 정한다. 새 대화는 요청자의 기본 비서({@link ConversationEntry}), 이어 쓰는 대화는
-     * 그 대화의 에이전트다. 글의 처음이나 빈칸, 줄바꿈 뒤의 {@code /이름} 가운데 켜진 스킬과 처음으로 정확히 일치하는 하나를
-     * 적용한다. 켜지지 않은 이름은 거절하지 않고 보통 글로 보낸다(ADR-035).
+     * 그 대화의 에이전트다.
+     *
+     * <p>이 경로는 스킬을 찾지 않고 목록도 읽지 않는다. 서버가 만든 글로 여는 turn 이 쓴다. 사람이 쓴 글이 있는 경로는 {@link SkillScope} 를
+     * 넘긴다(ADR-035).
      *
      * <p>새 대화를 저장하기 전에 사용자 자리가 남았는지 본다(ADR-069). 없으면 {@code USER_BUSY} 로 거절하고 아무것도
      * 저장하지 않는다. 그대로 저장하면 거절된 요청마다 그 글을 제목으로 한 빈 대화가 목록에 남는다.
      */
     Routed route(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds) {
-        return route(user, conversationId, text, agentCode, attachmentIds, null);
+        return route(user, conversationId, text, agentCode, attachmentIds, null, SkillScope.none());
     }
 
 
-    /** 답장으로 집은 것({@code reply})도 대화를 저장하기 전에 검사한다(스펙 chat-reference REQ9, REQ14). */
-    Routed route(
-        CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, ReplyPick reply) {
-        return route(user, conversationId, text, agentCode, attachmentIds, reply, false);
+    /** 대기 줄에서 꺼낸 글을 보낸다. 사람이 쓴 글의 자리에서만 스킬을 찾는다. */
+    Routed routeQueued(CurrentUser user, Long conversationId, PendingMessages queue) {
+        return route(user, conversationId, queue.merged(), null, List.of(), null, SkillScope.ofQueue(queue));
     }
 
 
     /** 예약 작업의 지시는 맨 앞의 {@code /이름} 만 본다. 켜진 스킬이 아니면 {@code SKILL_COMMAND_UNKNOWN} 으로 거절한다. */
     Routed routeScheduled(CurrentUser user, Long conversationId, String instruction) {
-        return route(user, conversationId, instruction, null, List.of(), null, true);
+        return route(user, conversationId, instruction, null, List.of(), null, new SkillScope.ScheduledInstruction());
     }
 
 
+    /** 답장으로 집은 것({@code reply})도 대화를 저장하기 전에 검사한다(스펙 chat-reference REQ9, REQ14). */
     private Routed route(
         CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, ReplyPick reply,
-        boolean scheduled) {
+        SkillScope skills) {
         Instant requestReceivedAt = clock.instant();
         boolean withAttachments = attachmentIds != null && !attachmentIds.isEmpty();
         if (withAttachments && conversationId == null) {
@@ -123,7 +127,7 @@ class ChatTurnRouting {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this agent does not accept attachments");
         }
         requireAttachmentOwner(user, agent, withAttachments);
-        SkillCommand command = scheduled ? scheduledCommandOf(agent, text) : commandOf(agent, text);
+        SkillCommand command = commandOf(agent, text, skills);
         ReplyRef replyRef = reply == null || existing == null ? null : replyTargets.resolve(existing, reply);
         if (existing == null && !limiter.hasTurnRoom(user.id())) {
             throw new ApiException(ErrorCode.USER_BUSY, "this user has reached the concurrent execution limit");
@@ -142,6 +146,8 @@ class ChatTurnRouting {
      * <p>{@code @} 로 다른 에이전트에게 바로 맡기는 길은 없앴다(비서 중심 대화 스펙 REQ6). 맡길 에이전트가 오면 아무것도 저장하기
      * 전에 {@code VALIDATION_FAILED} 로 거절한다. 답장은 이어 쓰는 대화에서만 받는다. 기본 대화가 아닌 대화(읽기 전용)도
      * {@code VALIDATION_FAILED} 다. 대화 번호가 없으면 기본 대화다.
+     *
+     * @param skills 이 글에서 스킬을 찾을 자리. 사람이 쓴 글에서만 찾는다
      */
     Routed routeSend(
         CurrentUser user,
@@ -150,7 +156,8 @@ class ChatTurnRouting {
         String agentCode,
         List<Long> attachmentIds,
         String delegateTo,
-        ReplyPick reply) {
+        ReplyPick reply,
+        SkillScope skills) {
         if (delegateTo != null && !delegateTo.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "delegating with @ is no longer supported");
         }
@@ -164,7 +171,7 @@ class ChatTurnRouting {
         // AGENT_NOT_FOUND 다.
         Long target = conversationId != null ? conversationId : rooms.findOrCreate(user).id();
         requireWritable(user, access.requireOwn(user, target));
-        return route(user, target, text, agentCode, attachmentIds, reply);
+        return route(user, target, text, agentCode, attachmentIds, reply, skills);
     }
 
 
@@ -211,13 +218,18 @@ class ChatTurnRouting {
 
 
     /**
-     * 사람이 보낸 글에서 적용할 스킬 하나를 고른다. 없으면 {@code null} 이다.
+     * 적용할 스킬 하나를 고른다. 없으면 {@code null} 이다. 사람이 쓴 글에서는 {@code /이름} 가운데 켜진 스킬과 처음으로 정확히 일치하는 하나이고, 켜지지 않은 이름은
+     * 보통 글로 둔다. 질문 카드의 답은 맨 앞만 본다. 서버가 만든 글과 바깥에서 온 글에서는 찾지 않는다.
      *
      * <p>켜진 스킬 목록을 읽다 Hermes 가 실패하면 그 예외가 그대로 올라간다. 그 에이전트를 쓸 수 있는지는 부르기 전에 이미
      * 판정했으므로 목록을 읽을 때 다시 보지 않는다.
      */
-    private SkillCommand commandOf(Agent agent, String text) {
-        return SkillCommand.findEnabled(text, name -> skillCommands.enabledNames(agent).contains(name)).orElse(null);
+    private SkillCommand commandOf(Agent agent, String text, SkillScope skills) {
+        return switch (skills) {
+            case SkillScope.None ignored -> null;
+            case SkillScope.ScheduledInstruction ignored -> scheduledCommandOf(agent, text);
+            case SkillScope.Typed typed -> SkillCommand.findEnabled(text, typed, name -> skillCommands.enabledNames(agent).contains(name)).orElse(null);
+        };
     }
 
 
@@ -247,13 +259,16 @@ class ChatTurnRouting {
     }
 
 
-    /** 다시 시도할 대화의 에이전트를 정한다. 저장된 질문이 스킬 커맨드이면 보낼 때와 같게 판별한다. */
+    /**
+     * 다시 시도할 대화의 에이전트를 정한다. 저장된 질문의 스킬은 처음 보낼 때와 같게 판별한다.
+     *
+     * @throws ApiException 예약 작업의 지시 맨 앞에 적은 스킬이 켜져 있지 않으면 {@code SKILL_COMMAND_UNKNOWN}
+     */
     Routed routeExisting(
         CurrentUser user,
         Conversation conversation,
         List<ChatAttachment> attached,
-        String question,
-        ReplyRef reply,
+        ChatMessage question,
         Instant requestReceivedAt) {
         Agent agent = agents.requireById(conversation.agentId());
         if (agent.isDeleted()) {
@@ -263,8 +278,8 @@ class ChatTurnRouting {
             throw new ApiException(ErrorCode.AGENT_DISABLED, "this agent is disabled");
         }
         requireAttachmentOwner(user, agent, !attached.isEmpty());
-        return new Routed(
-            conversation, agent, attached, commandOf(agent, question), requestReceivedAt, false, reply);
+        SkillCommand command = commandOf(agent, question.content(), SkillScope.ofQuestion(question.content(), question.sentParts()));
+        return new Routed(conversation, agent, attached, command, requestReceivedAt, false, question.reply());
     }
 
 
