@@ -78,8 +78,8 @@ class ChatTurnRouting {
      * 번호도 있어야 하고, 그것을 대화를 만들기 전에 본다. 거절은 모두 {@code VALIDATION_FAILED} 다.
      *
      * <p>에이전트를 새 대화를 저장하기 전에 정한다. 새 대화는 요청자의 기본 비서({@link ConversationEntry}), 이어 쓰는 대화는
-     * 그 대화의 에이전트다. 스킬 커맨드의 이름이 그 에이전트의 켜진 스킬이 아니면 대화를 만들기 전에
-     * {@code SKILL_COMMAND_UNKNOWN} 으로 거절한다. 거절한 커맨드는 대화도 메시지도 실행도 남기지 않는다.
+     * 그 대화의 에이전트다. 글의 처음이나 빈칸, 줄바꿈 뒤의 {@code /이름} 가운데 켜진 스킬과 처음으로 정확히 일치하는 하나를
+     * 적용한다. 켜지지 않은 이름은 거절하지 않고 보통 글로 보낸다(ADR-035).
      *
      * <p>새 대화를 저장하기 전에 사용자 자리가 남았는지 본다(ADR-069). 없으면 {@code USER_BUSY} 로 거절하고 아무것도
      * 저장하지 않는다. 그대로 저장하면 거절된 요청마다 그 글을 제목으로 한 빈 대화가 목록에 남는다.
@@ -96,6 +96,7 @@ class ChatTurnRouting {
     }
 
 
+    /** 예약 작업의 지시는 맨 앞의 {@code /이름} 만 본다. 켜진 스킬이 아니면 {@code SKILL_COMMAND_UNKNOWN} 으로 거절한다. */
     Routed routeScheduled(CurrentUser user, Long conversationId, String instruction) {
         return route(user, conversationId, instruction, null, List.of(), null, true);
     }
@@ -209,6 +210,12 @@ class ChatTurnRouting {
     }
 
 
+    /**
+     * 사람이 보낸 글에서 적용할 스킬 하나를 고른다. 없으면 {@code null} 이다.
+     *
+     * <p>켜진 스킬 목록을 읽다 Hermes 가 실패하면 그 예외가 그대로 올라간다. 그 에이전트를 쓸 수 있는지는 부르기 전에 이미
+     * 판정했으므로 목록을 읽을 때 다시 보지 않는다.
+     */
     private SkillCommand commandOf(Agent agent, String text) {
         return SkillCommand.findEnabled(text, name -> skillCommands.enabledNames(agent).contains(name)).orElse(null);
     }
