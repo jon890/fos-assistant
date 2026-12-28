@@ -12,7 +12,7 @@ import {
   RESPONSE_MAX_BYTES,
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
-import { GithubError } from "./errors.ts";
+import { GithubError, type GithubErrorCode } from "./errors.ts";
 import { wholeNumber } from "./inputs.ts";
 import type { ReadFailure } from "../../core/runtime/retry.ts";
 import {
@@ -76,6 +76,13 @@ export interface GithubData {
   in_reply_to_id?: number;
   path?: string;
   line?: number | null;
+  default_branch?: string;
+  object?: GithubData;
+  tree?: GithubData;
+  type?: string;
+  encoding?: string;
+  content?: string;
+  size?: number;
 }
 
 export interface GithubResponse {
@@ -95,6 +102,8 @@ export interface RequestOptions {
   repo?: string;
   /** 참이면 422 도 닿는 저장소인지로 나눈다. GitHub 검색은 닿지 못하는 저장소를 422 로 답한다. */
   unprocessableMeansRepo?: boolean;
+  /** 409 와 422 를 인자 오류 대신 이 코드로 답한다. branch 이동에서는 그 사이 다른 커밋이 올라왔다는 뜻이다. */
+  conflictCode?: GithubErrorCode;
 }
 
 /** 프로세스 하나가 쓰는 설정이다. 토큰과 시간 상한은 도구 호출마다 새로 만드는 `GithubCall` 이 갖는다. */
@@ -203,6 +212,8 @@ export class GithubCall {
         outcomeUnknown: response.outcomeUnknown,
         retry: response.retry,
       });
+    if (options.conflictCode && (status === 409 || status === 422))
+      return new GithubError(options.conflictCode, diagnostic);
     const repoMatters =
       status === 403 ||
       status === 404 ||

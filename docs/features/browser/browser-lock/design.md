@@ -92,7 +92,7 @@ BrowserOwnership.owner(userId) =
 
 ### 차례 줄의 바뀜
 
-`BrowserTurns` 는 사용자마다 쥔 쪽 하나와 기다리는 줄을 메모리에 두는 지금 구조를 그대로 쓴다. 청하기(`request`, `await`)는 대화 번호를 함께 받는다(`AgentExecution` 의 대화). 칸 셋을 더한다.
+`BrowserTurns` 는 브라우저 자리마다 쥔 쪽 하나와 기다리는 줄을 메모리에 둔다. 자리가 여럿일 때 어느 줄에 서는지는 [일마다 브라우저를 나누는 설계](../browser-per-subtask/design.md)가 갖는다. 청하기(`request`, `await`)는 대화 번호를 함께 받는다(`AgentExecution` 의 대화). 칸 셋을 더한다.
 
 | 칸 | 뜻 |
 | --- | --- |

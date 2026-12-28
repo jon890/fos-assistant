@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
@@ -159,6 +161,13 @@ class RepositoryQueryMysqlTest {
                 "MediaObservationRepository.findCleanupCandidates",
                 "MediaObservationRepository.findByAttachmentIdAndRequestId",
                 "TaskKnowledgeRepository.record");
+    }
+
+
+    @Test
+    @DisplayName("일의 열쇠로 브라우저를 찾는 조회가 실제 MySQL 에서 실행된다")
+    void executesBrowserLookupByWork() {
+        assertThatCode(() -> context.getBean(UserBrowserRepository.class).find(new BrowserKey(1L, "turn:1"))).doesNotThrowAnyException();
     }
 
 

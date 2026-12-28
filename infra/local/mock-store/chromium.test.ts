@@ -62,9 +62,9 @@ test("답하지 않는 Chromium 은 끄고 한 번 더 띄우며, 그래도 답�
   await assert.rejects(
     Chromium.checked({ port: 1, controlPort: 2, spki: "x" }, [], {
       program,
-      answerMs: 500,
+      answerMs: 2_000,
     }),
-    /0\.5초 안에 답하지 않는다/,
+    /2초 안에 답하지 않는다/,
   );
   assert.equal(readFileSync(launched, "utf-8"), ".\n.\n");
 });

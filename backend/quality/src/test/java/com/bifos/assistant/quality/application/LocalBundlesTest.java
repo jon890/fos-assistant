@@ -42,6 +42,10 @@ class LocalBundlesTest {
         List<String> localOnly = new ArrayList<>();
         for (ObjectNode source : sources) {
             for (JsonNode question : source.path("questions")) {
+                // 쉬는 문항은 묶음을 읽을 때 빠진다
+                if (question.path("resting").asBoolean(false)) {
+                    continue;
+                }
                 (question.path("local").asBoolean(false) ? localOnly : expected).add(question.path("id").asString());
             }
         }
