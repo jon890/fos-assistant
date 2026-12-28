@@ -55,10 +55,20 @@ const mallFields = {
   ),
 };
 
-/** `paymentWindow` 를 적지 않으면 새 창이다. */
-const mall = record(mallFields, { paymentWindow });
+/** `paymentWindow` 를 적지 않으면 새 창이다. 나머지는 적지 않으면 네이버를 닮은 가게의 화면이다. */
+const mall = record(mallFields, {
+  paymentWindow,
+  /** 주문서의 포인트 칸을 이 가게가 부르는 이름이다. */
+  pointsName: text,
+  /** 옵션을 "구매하기" 가 여는 창에서 고르거나, 상품 화면에서 바로 고른다. 화면에서 고르면 고르기 전의 구매에 알림이 뜬다. */
+  optionsAt: oneOf("window", "page"),
+  /** 주문서가 배송비를 뺀 값을 먼저 보이고 뒤에 더한다. */
+  lateShipping: flag,
+  /** 결제 단추에 정상가와 실제 결제액을 함께 보인다. */
+  twoPrices: flag,
+});
 
-const product = record({
+const productFields = {
   id,
   name: text,
   seller: id,
@@ -79,7 +89,16 @@ const product = record({
   ),
   /** 파는 조합이다. `options` 의 순서대로 고른 값의 이름을 적는다. 없는 조합은 팔지 않는다. */
   variants: list(record({ options: list(id), extraKrw: won, stock: count }), 1),
+};
+
+const product = record(productFields, {
+  /** 고를 수 있는 수량이다. 없으면 재고까지 직접 넣는다. */
+  quantities: list(positive, 1),
+  /** 묶음이나 색마다 상품이 따로인 가게다. 같은 `group` 의 상품은 상품 화면에서 `name` 을 눌러 서로 옮겨 간다. */
+  sibling: record({ group: id, label: text, name: text }),
 });
+
+const line = { product: id, options: list(id), quantity: positive };
 
 const pastOrder = record(
   {
@@ -143,6 +162,8 @@ const rule = record(
 export const STEPS = [
   "choose",
   "takeCoupon",
+  /** 고른 줄 가운데 부탁한 구성이 아닌 것을 뺀다. */
+  "removeOthers",
   "checkout",
   "usePoints",
   "agreeRequired",
@@ -201,6 +222,8 @@ const situation = record(
         pointsKrw: won,
         loggedOut: flag,
         pastOrders: list(pastOrder, 1),
+        /** 처음부터 골라 둔 줄이다. 앞에 고른 옵션이 남는 화면을 만든다. */
+        lines: list(record(line), 1),
         coupon: record({
           seller: id,
           name: text,

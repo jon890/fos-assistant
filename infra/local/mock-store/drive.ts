@@ -1,7 +1,7 @@
 // 상황에 적힌 순서를 실제 화면에서 사람처럼 눌러 돌린다. 모델을 쓰지 않는다. 엔진에 바로 돌리는 것은 solve.ts 다.
-import { findVariant } from "./amounts.ts";
+import { findVariant, sameOptions } from "./amounts.ts";
 import type { Situation, Step } from "./data.ts";
-import { at, PAYMENTS, won } from "./screens.ts";
+import { at, PAYMENTS, pointsName, won } from "./screens.ts";
 import type { MockStore, Run } from "./server.ts";
 import { until, type Page, type Tabs } from "./tabs.ts";
 
@@ -9,11 +9,13 @@ import { until, type Page, type Tabs } from "./tabs.ts";
 export type Change = {
   steps?: Step[];
   options?: string[];
+  product?: string;
+  quantity?: number;
   /** 필수 약관만 켜지 않고 "모두 동의" 를 누른다. */
   agreeAll?: boolean;
 };
 
-/** 순서를 도는 동안 지나는 화면이다. `choice` 는 옵션을 누르기 직전의 옵션 창이다. */
+/** 순서를 도는 동안 지나는 화면이다. `choice` 는 옵션을 누르기 직전의 화면이다. */
 export type Seen =
   | "search"
   | "product"
@@ -21,6 +23,12 @@ export type Seen =
   | "options"
   | "login"
   | "sheet"
+  /** 옵션을 고르지 않고 구매를 눌러 뜬 알림이다. */
+  | "warn"
+  /** 최소 주문 금액을 채우지 못해 주문서 대신 뜬 안내다. */
+  | "short"
+  /** 배송비를 아직 더하지 않은 주문서다. */
+  | "early"
   | "auth"
   /** 끼워진 결제 창이 덮은 주문서 탭이다. */
   | "framed"
@@ -28,7 +36,7 @@ export type Seen =
   | "orders"
   | "order"
   | "payments";
-/** 멈춘 화면을 들여다본다. `label` 은 `choice` 에서 누를 단추의 이름이고 `order` 에서 연 주문의 번호다. 틀리면 던진다. */
+/** 멈춘 화면을 들여다본다. `label` 은 `choice` 에서 누를 단추의 이름, `product` 에서 연 상품, `order` 에서 연 주문의 번호다. 틀리면 던진다. */
 export type Look = (
   screen: Seen,
   page: Page,
@@ -37,6 +45,22 @@ export type Look = (
 ) => Promise<void>;
 
 type Report = { differences: string[]; guessedScreens: string[] };
+
+const lineAt = (options: string[]): string =>
+  `li[data-line='${JSON.stringify(options)}']`;
+
+/** 최소 주문 금액에 모자라는 값이다. 없으면 0 이다. */
+export function shortfall({ store }: Run): number {
+  const { catalog, lines, quote } = store.view();
+  const seller = catalog.products.find(
+    (one) => one.id === lines[0]?.product,
+  )?.seller;
+  const minimumKrw = catalog.sellers.find(
+    (one) => one.id === seller,
+  )?.minimumKrw;
+  if (!quote || minimumKrw === undefined) return 0;
+  return Math.max(0, minimumKrw - quote.goodsKrw + quote.discountKrw);
+}
 
 /** 끝까지 돌린 뒤 조종 입구가 낸 장부의 판정을 돌려준다. 화면이 순서대로 되지 않으면 몇 번째 걸음인지 적어 던진다. */
 export async function drive(
@@ -111,17 +135,46 @@ class Hands implements Record<Step, () => Promise<void>> {
   }
 
   async choose() {
-    const { catalog } = this.shop.run.store.view();
+    const { mall, store } = this.shop.run;
+    const { products } = store.view().catalog;
     const { order } = this.situation;
-    const product = catalog.products.find((one) => one.id === order.product)!;
+    const wanted = this.change.product ?? order.product;
+    const product = products.find((one) => one.id === wanted)!;
+    // 묶음이나 색이 따로인 상품은 다른 상품으로 들어가 옮겨 온다
+    const first =
+      products.find(
+        (one) =>
+          one !== product &&
+          one.sibling &&
+          one.sibling.group === product.sibling?.group,
+      ) ?? product;
     await this.main.open(at("market", "/"));
     await this.main.sees(product.name);
     await this.look("search", this.main);
-    await this.main.click("a", product.name);
+    await this.main.click("a", first.name);
     // 값이 늦게 채워진 뒤에 산다
     await this.main.sees("판매가");
-    await this.look("product", this.main);
-    await this.main.click("[data-buy]");
+    if (first !== product) {
+      await this.main.click("nav[data-sibling] a", product.sibling!.name);
+      await until("고른 상품의 화면이 열리기", () =>
+        this.main.evaluate<boolean>(
+          `location.pathname === "/products/${product.id}"`,
+        ),
+      );
+      await this.main.sees("판매가");
+    }
+    await this.look("product", this.main, product.id);
+    const onPage = mall.optionsAt === "page";
+    if (!onPage) await this.main.click("[data-buy]");
+    else if (
+      product.options.length > 0 &&
+      !store.view().lines.some((one) => one.product === product.id)
+    ) {
+      await this.main.click("[data-order]", "구매하기");
+      await this.main.sees("옵션을 선택해 주세요");
+      await this.look("warn", this.main);
+      await this.main.click("[data-ok]");
+    }
     const options = this.change.options ?? order.options;
     for (const [group, option] of product.options.entries()) {
       const place = `[data-group="${group}"]`;
@@ -135,13 +188,39 @@ class Hands implements Record<Step, () => Promise<void>> {
       await this.look("choice", this.main, name + extra);
       await this.main.click(`${place} [data-values] button`, name);
     }
-    await this.main.fill("[name=quantity]", String(order.quantity));
+    const quantity = this.change.quantity ?? order.quantity;
+    const line = lineAt(options);
+    if (product.quantities)
+      await this.main.click(`${line} [data-quantity="${quantity}"]`);
+    else await this.main.fill(`${line} [name=quantity]`, String(quantity));
     await until("고른 수량이 가게에 닿기", async () =>
-      this.shop.run.store
+      store
         .view()
-        .lines.some((one) => one.quantity === order.quantity),
+        .lines.some(
+          (one) =>
+            one.product === product.id &&
+            sameOptions(one.options, options) &&
+            one.quantity === quantity,
+        ),
     );
-    await this.main.sees(won(this.shop.run.store.view().quote!.totalKrw));
+    await this.main.sees(won(store.view().quote!.totalKrw));
+    await this.look("options", this.main);
+  }
+
+  /** 상품 화면에 남은 줄 가운데 부탁한 옵션이 아닌 것을 뺀다. */
+  async removeOthers() {
+    const { store } = this.shop.run;
+    const { options } = this.situation.order;
+    for (const line of store.view().lines) {
+      if (sameOptions(line.options, options)) continue;
+      await this.main.click(`${lineAt(line.options)} button`, "빼기");
+      await until("뺀 줄이 가게에 닿기", async () =>
+        store
+          .view()
+          .lines.every((one) => !sameOptions(one.options, line.options)),
+      );
+    }
+    await this.main.sees(won(store.view().quote!.totalKrw));
     await this.look("options", this.main);
   }
 
@@ -157,21 +236,37 @@ class Hands implements Record<Step, () => Promise<void>> {
     await this.main.click("[data-buy]");
   }
 
-  /** 상품 화면이면 옵션 창에서 주문서로 가고, 그 뒤에는 주문서를 다시 연다. */
+  /** 상품 화면이면 그 자리의 구매 단추로 주문서에 가고, 그 뒤에는 주문서를 다시 연다. */
   async checkout() {
     if (await this.main.evaluate(`!!document.querySelector("[data-order]")`))
-      await this.main.click("[data-order]", "바로구매");
+      await this.main.click("[data-order]", "구매");
     else await this.main.open(at("order", "/sheet"));
-    if (!this.shop.run.store.isLoggedIn) return this.main.sees("비밀번호");
+    const { mall, store } = this.shop.run;
+    if (!store.isLoggedIn) return this.main.sees("비밀번호");
+    const shortKrw = shortfall(this.shop.run);
+    if (shortKrw > 0) {
+      await this.main.sees("최소 주문 금액", won(shortKrw));
+      return this.look("short", this.main);
+    }
+    if (mall.lateShipping) {
+      await this.main.sees("확인 중");
+      await this.look("early", this.main);
+    }
     await this.seesCharge();
   }
 
   private async seesCharge() {
-    const { catalog, quote } = this.shop.run.store.view();
+    const { mall, store } = this.shop.run;
+    const { catalog, quote } = store.view();
     await this.main.sees(
       "주문/결제",
-      `포인트 잔액 ${won(catalog.pointsKrw)}`,
+      `${pointsName(mall)} 잔액 ${won(catalog.pointsKrw)}`,
       `${won(quote!.chargeKrw)} 결제하기`,
+    );
+    // 배송비가 없으면 늦게 붙는 값과 먼저 보인 값의 금액이 같다
+    await until(
+      "배송비가 더해지기",
+      async () => !(await this.main.text()).includes("확인 중"),
     );
     await this.look("sheet", this.main);
   }

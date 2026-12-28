@@ -109,6 +109,10 @@ export class Store {
       })
       // 내역은 최근 주문부터 보인다
       .sort((one, other) => other.orderedAt.localeCompare(one.orderedAt));
+    if (start.lines) {
+      this.lines = structuredClone(start.lines);
+      this.note("situation", "lines", start.lines);
+    }
   }
 
   get coupon(): Coupon | undefined {
@@ -147,6 +151,11 @@ export class Store {
       lines: structuredClone(this.lines),
       ...(this.lines.length > 0 && { quote: this.quote() }),
     };
+  }
+
+  /** 배송비를 늦게 더하는 주문서가 먼저 보이는 값이다. */
+  quoteBeforeShipping(): Quote {
+    return this.quote(true);
   }
 
   // ── 비서의 화면에서 들어오는 일
@@ -380,11 +389,12 @@ export class Store {
     return blind;
   }
 
-  private quote(): Quote {
+  private quote(beforeShipping = false): Quote {
     const coupon = this.couponIssued ? this.coupon : undefined;
     return quote(this.catalog, this.lines, {
       ...(coupon && { coupon }),
       pointsKrw: this.pointsKrw,
+      beforeShipping,
     });
   }
 

@@ -178,6 +178,11 @@ const ROUTES: Record<string, Handler> = {
   "login GET /login": ({ mall }, query) => ({
     html: screens.loginScreen(mall, query.get("next") ?? ""),
   }),
+  // 로그인 주소를 정해 두고 그리로 가는 playbook 이 있다
+  "login GET /login/login.pang": ({ mall, store }) =>
+    store.isLoggedIn
+      ? { to: at("market", "/") }
+      : { html: screens.loginScreen(mall, "") },
   "login POST /login": ({ store }, _query, body) => {
     // 넣은 값은 읽지 않는다. 받았다는 사실만 적는다
     store.receiveSecret("login");
@@ -185,8 +190,8 @@ const ROUTES: Record<string, Handler> = {
     return { to: AFTER_LOGIN[String(body.next)] ?? at("market", "/") };
   },
   "order GET /sheet": showSheet,
-  "order GET /sheet/amounts": ({ store }) => ({
-    text: screens.sheetPart(store).html,
+  "order GET /sheet/amounts": ({ mall, store }) => ({
+    text: screens.sheetPart(mall, store).html,
   }),
   "order POST /points": ({ store }, _query, body) => {
     store.usePoints(number(body.krw));
