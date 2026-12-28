@@ -1,4 +1,5 @@
 import {
+  keepUnreadPostings,
   missingCareerEvidence,
   readCareersList,
   stripCareerHtml,
@@ -478,7 +479,10 @@ export function postingFromTossApiJob(
   const fullText = `${company} ${title} ${category} ${keywords} ${employment} ${content}`;
 
   if (missingCareerEvidence(content, title))
-    return { reject: "detail_unverified" };
+    return {
+      reject: "detail_unverified",
+      unreadIdentityHash: id ? `toss-careers:${id}` : undefined,
+    };
   if (!id || !title) return { reject: "api_no_content" };
   const sections = parseTossJDSections(content);
 
@@ -514,7 +518,9 @@ async function collectTossJobGroups(): Promise<{
   postings: Posting[];
   totalJobs: number;
   rejected: Record<string, number>;
+  unread: string[];
 }> {
+  const unread: string[] = [];
   const rejected: Record<string, number> = {};
   const reject = (reason: string) => {
     rejected[reason] = (rejected[reason] ?? 0) + 1;
@@ -538,16 +544,23 @@ async function collectTossJobGroups(): Promise<{
       const parsed = postingFromTossApiJob(group, job);
       if (parsed.posting) postings.push(parsed.posting);
       else if (parsed.reject) reject(parsed.reject);
+      if (parsed.unreadIdentityHash) unread.push(parsed.unreadIdentityHash);
     }
   }
 
   if (totalJobs === 0) throw new Error("목록에 공고가 없다");
-  return { postings, totalJobs, rejected };
+  return { postings, totalJobs, rejected, unread };
 }
 
 interface TossParse {
   posting?: Posting;
   reject?: string;
+  /** 목록에는 있지만 본문이 비어 넘기지 못한 공고다. */
+  unreadIdentityHash?: string;
+}
+
+function tossIdentityFromUrl(url: string): string {
+  return `toss-careers:${url.match(/job_id=([^&]+)/)?.[1] ?? url}`;
 }
 
 function parseTossJobDetail(url: string, res: TossFetchResult): TossParse {
@@ -576,7 +589,10 @@ function parseTossJobDetail(url: string, res: TossFetchResult): TossParse {
   const fullText = `${title} ${content} ${employment}`;
 
   if (missingCareerEvidence(content, title))
-    return { reject: "detail_unverified" };
+    return {
+      reject: "detail_unverified",
+      unreadIdentityHash: tossIdentityFromUrl(url),
+    };
   if (!title) return { reject: "no_content" };
   if (!applyEvidence) return { reject: "no_apply_evidence" };
   const sections = parseTossJDSections(content);
@@ -603,7 +619,7 @@ function parseTossJobDetail(url: string, res: TossFetchResult): TossParse {
       title,
       employmentType: employment || undefined,
       url,
-      identityHash: `toss-careers:${url.match(/job_id=([^&]+)/)?.[1] ?? url}`,
+      identityHash: tossIdentityFromUrl(url),
       linkType: "direct_posting",
       postingStatus: "open",
       activeEvidence: "job-detail page + apply evidence",
@@ -639,6 +655,7 @@ export const tossAdapter: SourceAdapter = {
     const articleUrls = new Set<string>();
     const jobIds = new Set<string>();
     const out: Posting[] = [];
+    const unread: string[] = [];
     let apiAccepted = 0;
     let apiTotalJobs = 0;
     let listingError = "";
@@ -650,6 +667,7 @@ export const tossAdapter: SourceAdapter = {
       apiAccepted = api.postings.length;
       apiTotalJobs = api.totalJobs;
       out.push(...api.postings);
+      unread.push(...api.unread);
       for (const [reason, count] of Object.entries(api.rejected)) {
         rejected[reason] = (rejected[reason] ?? 0) + count;
       }
@@ -711,6 +729,7 @@ export const tossAdapter: SourceAdapter = {
       const parsed = parseTossJobDetail(url, res);
       if (parsed.posting) out.push(parsed.posting);
       else if (parsed.reject) reject(parsed.reject);
+      if (parsed.unreadIdentityHash) unread.push(parsed.unreadIdentityHash);
     }
 
     const rejectSummary =
@@ -739,15 +758,17 @@ export const tossAdapter: SourceAdapter = {
       `article_candidates=${articleUrls.size}, article_api_complete=${postApi.listComplete}, html_article_candidates=${htmlArticleUrls.length}, ` +
       `discovered_job_ids=${jobIds.size}, job_detail_urls=${detailUrls.length}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
+    const listComplete =
+      !listingError &&
+      postApi.listComplete &&
+      htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
+      detailUrls.length <= TOSS_MAX_JOB_DETAILS;
     return {
       postings: out,
       diagnostics: {
         source: "toss-careers",
-        listComplete:
-          !listingError &&
-          postApi.listComplete &&
-          htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
-          detailUrls.length <= TOSS_MAX_JOB_DETAILS,
+        listComplete,
+        ...keepUnreadPostings(unread, failedCount, listComplete),
         status:
           listingError && out.length === 0
             ? "failed"

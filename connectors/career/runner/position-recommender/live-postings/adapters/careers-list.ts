@@ -39,6 +39,22 @@ export function stripCareerHtml(html: string): string {
     .replace(/<[^>]+>/g, " ");
 }
 
+/**
+ * 목록을 끝까지 읽었고 실패가 본문이 빈 공고뿐이면, 그 공고는 남기고 목록에서 사라진 공고만 내리게 한다.
+ * 본문이 빈 공고 하나 때문에 닫힌 공고가 활성으로 남지 않게 한다.
+ */
+export function keepUnreadPostings(
+  unreadIdentityHashes: string[],
+  failedCount: number,
+  listComplete: boolean,
+): { listedIdentityHashes?: string[] } {
+  return listComplete &&
+    unreadIdentityHashes.length > 0 &&
+    unreadIdentityHashes.length === failedCount
+    ? { listedIdentityHashes: unreadIdentityHashes }
+    : {};
+}
+
 /** 공고를 제외할 근거 없이 본문도 비어 있다면 확인 실패로 기록한다. */
 export function missingCareerEvidence(
   body: string,

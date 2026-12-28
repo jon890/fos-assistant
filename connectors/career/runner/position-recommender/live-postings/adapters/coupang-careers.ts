@@ -24,6 +24,8 @@ export const MAX_DETAIL_FETCH = 600;
 const DETAIL_CONCURRENCY = 4;
 /** 상세를 이 횟수만큼 연속으로 실패하면 막힌 것으로 보고 남은 공고를 부르지 않는다. */
 export const DETAIL_FAILURE_LIMIT = 5;
+/** 상세 조회 전체에 쓰는 시간이다. 넘으면 남은 공고를 부르지 않아 다른 소스의 결과까지 잃지 않게 한다. */
+export const DETAIL_TIME_LIMIT_MS = 120_000;
 
 interface SitemapUrl {
   loc?: string;
@@ -363,9 +365,11 @@ async function enrichPostings(postings: Posting[]): Promise<{
   const errors: string[] = [];
   let consecutiveFailures = 0;
   let checkedCount = 0;
+  const deadline = Date.now() + DETAIL_TIME_LIMIT_MS;
   while (
     checkedCount < postings.length &&
-    consecutiveFailures < DETAIL_FAILURE_LIMIT
+    consecutiveFailures < DETAIL_FAILURE_LIMIT &&
+    Date.now() < deadline
   ) {
     const batch = postings.slice(
       checkedCount,
@@ -412,7 +416,7 @@ async function enrichPostings(postings: Posting[]): Promise<{
   const uncheckedCount = postings.length - checkedCount;
   if (uncheckedCount > 0)
     errors.push(
-      `coupang-careers detail: 연속 실패 이후 확인하지 않은 공고 ${uncheckedCount}건`,
+      `coupang-careers detail: 연속 실패나 시간 상한 때문에 확인하지 않은 공고 ${uncheckedCount}건`,
     );
   return { postings: enriched, failedCount, uncheckedCount, errors };
 }

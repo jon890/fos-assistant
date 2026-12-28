@@ -1,4 +1,8 @@
-import { missingCareerEvidence, stripCareerHtml } from "./careers-list.ts";
+import {
+  keepUnreadPostings,
+  missingCareerEvidence,
+  stripCareerHtml,
+} from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -206,6 +210,7 @@ export const naverCareersAdapter: SourceAdapter = {
     const postings: Posting[] = [];
     let skippedCount = 0;
     let failedCount = listing.failedCount;
+    const unread: string[] = [];
 
     for (const item of items) {
       const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
@@ -223,7 +228,10 @@ export const naverCareersAdapter: SourceAdapter = {
           body === undefined
             ? undefined
             : missingCareerEvidence(body, item.title);
-        if (reason) throw new Error(`공고 ${item.id}: ${reason}`);
+        if (reason) {
+          unread.push(`naver-careers:${item.id}`);
+          throw new Error(`공고 ${item.id}: ${reason}`);
+        }
         const posting = postingFromAnnouncement(item, body);
         if (posting) postings.push(posting);
         else skippedCount++;
@@ -245,6 +253,11 @@ export const naverCareersAdapter: SourceAdapter = {
             ? "partial"
             : "ok",
         listComplete: listing.listComplete && !blocked,
+        ...keepUnreadPostings(
+          unread,
+          failedCount,
+          listing.listComplete && !blocked,
+        ),
         collectedCount: postings.length,
         skippedCount,
         failedCount,

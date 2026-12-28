@@ -1,5 +1,6 @@
 import {
   failedCareersList,
+  keepUnreadPostings,
   missingCareerEvidence,
   readCareersList,
 } from "./careers-list.ts";
@@ -180,11 +181,13 @@ export const daangnCareersAdapter: SourceAdapter = {
     const { rows: jobs, listComplete } = listing;
     const postings: Posting[] = [];
     const errors: string[] = [];
+    const unread: string[] = [];
     let skippedCount = 0;
     for (const job of jobs) {
       const body = decodeGreenhouseContent(job.content ?? "");
       const reason = missingCareerEvidence(body, job.title, !isKoreaJob(job));
       if (reason) {
+        unread.push(`daangn-careers:${job.id}`);
         errors.push(`daangn-careers detail ${job.id}: ${reason}`);
         continue;
       }
@@ -199,6 +202,7 @@ export const daangnCareersAdapter: SourceAdapter = {
         source: "daangn-careers",
         status: errors.length > 0 ? "partial" : "ok",
         listComplete,
+        ...keepUnreadPostings(unread, errors.length, listComplete),
         collectedCount: postings.length,
         skippedCount,
         failedCount: errors.length,

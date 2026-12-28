@@ -104,6 +104,7 @@ export const postingCandidateSchema = postingSchema
  * `endedIdentityHashes` 는 상세로 끝난 것을 확인한 공고 식별자다.
  * 저장은 이 소스의 활성 공고만 내린다. 없으면 내리지 않는다.
  * `listedIdentityHashes` 는 확인한 전체 원본 목록의 공고 식별자다.
+ * 넘긴 공고는 저장이 따로 남기므로, 목록에 있지만 넘기지 못한 공고만 담아도 된다.
  * 이 값이 있으면 저장은 상세 수집 결과와 별개로 목록에서 사라진 공고만 내린다.
  */
 export const sourceDiagnosticSchema = z

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { contextVersion } from "../../lib/career-store/context.ts";
 import { PositionStore } from "../../lib/career-store/positions/store.ts";
 import {
@@ -8,11 +8,14 @@ import {
 import {
   coupangCareersAdapter,
   DETAIL_FAILURE_LIMIT,
+  DETAIL_TIME_LIMIT_MS,
   MAX_DETAIL_FETCH,
 } from "./adapters/coupang-careers.ts";
 import { kakaomobilityAdapter } from "./adapters/kakaomobility.ts";
 import { kakaopayAdapter } from "./adapters/kakaopay.ts";
 import { kurlyCareersAdapter } from "./adapters/kurly-careers.ts";
+import { daangnCareersAdapter } from "./adapters/daangn-careers.ts";
+import { samsungCareersAdapter } from "./adapters/samsung-careers.ts";
 import { naverCareersAdapter } from "./adapters/naver-careers.ts";
 import { tossAdapter } from "./adapters/toss.ts";
 import { buildPostingCandidatePool } from "./candidate_pool.ts";
@@ -22,6 +25,7 @@ import type { AdapterCollectionResult, SourceAdapter } from "./types.ts";
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  setSystemTime();
   cleanupCareerWorkspaces();
 });
 
@@ -325,6 +329,92 @@ test("쿠팡은 제목과 무관하게 최근에 바뀐 공고부터 상세를 �
   });
   expect(result.errors?.at(-1)).toContain("확인하지 않은 공고");
 });
+
+test("쿠팡은 상세 조회 시간이 상한을 넘으면 멈추고 남은 공고 수를 알린다", async () => {
+  let detailCount = 0;
+  const { result } = await collectAndSave(coupangCareersAdapter, (url) => {
+    if (url.endsWith("/sitemap.xml"))
+      return sitemap(Array.from({ length: 50 }, (_, index) => index + 1));
+    detailCount++;
+    setSystemTime(new Date(Date.now() + DETAIL_TIME_LIMIT_MS));
+    return new Response("<main>Location New York Apply now</main>");
+  });
+  expect(detailCount).toBeLessThan(50);
+  expect(result.diagnostics.listComplete).toBe(false);
+  expect(result.errors?.at(-1)).toContain(
+    `확인하지 않은 공고 ${50 - detailCount}건`,
+  );
+});
+
+const emptyBodyCases: [string, SourceAdapter, (url: string) => Response][] = [
+  [
+    "네이버",
+    naverCareersAdapter,
+    (url) =>
+      url.includes("loadJobList")
+        ? Response.json({
+            result: "Y",
+            totalSize: 1,
+            list: [{ annoId: 1, annoSubject: "마케팅 담당" }],
+          })
+        : new Response("<html><body></body></html>"),
+  ],
+  [
+    "당근",
+    daangnCareersAdapter,
+    () =>
+      Response.json({
+        jobs: [
+          {
+            id: 1,
+            title: "마케팅 담당",
+            content: "",
+            location: { name: "SEOUL" },
+          },
+        ],
+        meta: { total: 1 },
+      }),
+  ],
+  [
+    "토스",
+    tossAdapter,
+    (url) => {
+      if (url.includes("job-groups"))
+        return Response.json({
+          success: [{ jobs: [{ id: 1, title: "마케팅 담당", content: "" }] }],
+        });
+      if (url.includes("/posts"))
+        return Response.json({ success: { results: [], next: null } });
+      return new Response("<html></html>");
+    },
+  ],
+  [
+    "삼성",
+    samsungCareersAdapter,
+    (url) =>
+      url.includes("detail.data")
+        ? Response.json({
+            data: { result: { title: "마케팅 담당" }, items: [] },
+          })
+        : new Response(
+            '<ul><li><div><a data-value="1"></a><h3 class="title">마케팅 담당</h3></div></li></ul>',
+          ),
+  ],
+];
+
+for (const [company, adapter, respond] of emptyBodyCases) {
+  test(`${company}는 본문이 빈 공고는 남기고 목록에서 사라진 공고는 내린다`, async () => {
+    const { result, lifecycles } = await collectAndSave(adapter, respond, [
+      "1",
+      "2",
+    ]);
+    expect(result.diagnostics).toMatchObject({
+      status: "partial",
+      listComplete: true,
+    });
+    expect(lifecycles).toEqual({ "1": "active", "2": "not_seen" });
+  });
+}
 
 for (const [name, stop, failure, complete] of [
   ["조회 상한에서 다음 쪽이 남으면 지난 공고를 유지한다", 40, false, false],

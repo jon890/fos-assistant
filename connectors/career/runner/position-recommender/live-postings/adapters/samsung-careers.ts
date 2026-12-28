@@ -1,4 +1,8 @@
-import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
+import {
+  keepUnreadPostings,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -274,6 +278,7 @@ export const samsungCareersAdapter: SourceAdapter = {
     let listComplete = true;
     let hasReadableList = false;
     let failedCount = 0;
+    const unread: string[] = [];
 
     for (const companyCode of TARGET_COMPANIES) {
       try {
@@ -297,6 +302,7 @@ export const samsungCareersAdapter: SourceAdapter = {
           const reason = detail && missingCareerEvidence(body, title);
           if (reason) {
             failedCount++;
+            unread.push(`samsung-careers:${item.seq}`);
             errors.push(`samsung-careers detail ${item.seq}: ${reason}`);
             continue;
           }
@@ -319,6 +325,7 @@ export const samsungCareersAdapter: SourceAdapter = {
             ? "partial"
             : "ok",
         listComplete,
+        ...keepUnreadPostings(unread, failedCount, listComplete),
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
         skippedCount: 0,
