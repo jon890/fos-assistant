@@ -124,7 +124,7 @@ public class McpAgentDelegateStepsTool implements McpTool<AgentDelegateStepsArgu
         return reachNotices.keepUnlessFailed(notice, () -> {
             WorkWait waited = waiter.awaitWork(origin, created.workId());
             return McpToolResult.json(new WorkState(created.workId(), states.subtasks(waited.lines()), notice.body(),
-                states.note(created.workId(), waited, waited.lines()).orElse(null)));
+                states.note(created.workId(), waited, waited.lines()).orElse(null), null));
         });
     }
 }

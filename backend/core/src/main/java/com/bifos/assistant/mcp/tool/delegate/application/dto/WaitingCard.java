@@ -20,6 +20,9 @@ public record WaitingCard(Kind kind, String name, Instant since, @JsonProperty("
         /** 승인하거나 거절한다 */
         @JsonProperty("approval")
         APPROVAL,
+        /** 승인한 실행의 결과를 알 수 없어 그 서비스에서 확인한다. 다시 실행하지 않는다 */
+        @JsonProperty("result_check")
+        RESULT_CHECK,
         /** 상품을 고르거나 읽은 주문서의 결제를 정한다 */
         @JsonProperty("purchase_choice")
         PURCHASE_CHOICE

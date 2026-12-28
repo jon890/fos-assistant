@@ -378,6 +378,11 @@ class DelegateToolContractTest {
             when(calls.browserTurns.holder(7L, "subtask:11"))
                 .thenReturn(Optional.of(new BrowserHolder(BrowserHolder.Kind.CONVERSATION, "장보기", BrowserHolder.State.WORKING, "/chat/c1", null)));
         }));
+        all.put("status: 브라우저를 기다리는 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
+            when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.BROWSER_WAIT, null, null, null, false))));
+            when(calls.browserTurns.holder(7L, "subtask:11"))
+                .thenReturn(Optional.of(new BrowserHolder(BrowserHolder.Kind.CONVERSATION, "장보기", BrowserHolder.State.WORKING, "/chat/c1", null)));
+        }));
         all.put("status: 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
             when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false))));
             when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null, null));

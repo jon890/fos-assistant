@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -99,7 +100,7 @@ public class McpAgentStatusTool implements McpTool<AgentStatusArguments> {
             return McpToolResult.json(openIn(caller.user().id(), origin.conversationId()));
         }
         return views.work(caller.user().id(), origin.conversationId(), arguments.workId(), STATUS_RESULT_CHARS)
-            .map(lines -> McpToolResult.json(new WorkState(arguments.workId(), states.subtasks(lines), null, null)))
+            .map(lines -> McpToolResult.json(new WorkState(arguments.workId(), states.subtasks(lines), null, null, holder(caller.user().id(), lines.stream()))))
             .orElseGet(WorkLookupFailure::notFound);
     }
 
@@ -107,9 +108,14 @@ public class McpAgentStatusTool implements McpTool<AgentStatusArguments> {
     /** 이 대화에 남은 일과 사용자를 기다리는 카드다. 브라우저 차례를 기다리는 하위 작업이 있으면 지금 쓰는 일도 준다. */
     private WorkList openIn(Long userId, Long conversationId) {
         List<List<WorkLine>> open = views.open(userId, conversationId);
-        BrowserHolder holder = open.stream().flatMap(List::stream).filter(line -> line.status() == SubtaskStatus.BROWSER_WAIT).findFirst()
+        return new WorkList(open.stream().map(lines -> new WorkState(lines.getFirst().workId(), states.subtasks(lines), null, null, null)).toList(),
+            cards.open(userId, conversationId), holder(userId, open.stream().flatMap(List::stream)));
+    }
+
+
+    /** 브라우저 차례를 기다리는 줄이 있으면 지금 브라우저를 쓰는 일이다. */
+    private BrowserHolder holder(Long userId, Stream<WorkLine> lines) {
+        return lines.filter(line -> line.status() == SubtaskStatus.BROWSER_WAIT).findFirst()
             .flatMap(line -> browserTurns.holder(userId, BrowserTurnKeys.subtask(line.subtaskId()))).orElse(null);
-        return new WorkList(open.stream().map(lines -> new WorkState(lines.getFirst().workId(), states.subtasks(lines), null, null)).toList(),
-            cards.open(userId, conversationId), holder);
     }
 }

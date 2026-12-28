@@ -162,6 +162,28 @@ class ConnectorBrowserOwnerLabelsTest {
 
 
     @Test
+    @DisplayName("결과를 모르는 승인은 확인할 것으로 남기고, 사용자가 확인했거나 실행 중인 승인과 실행 중인 줄의 열린 넘기기는 넣지 않는다")
+    void waitingCardsFollowNeedsAction() {
+        status(card(owner, null, NOW.minusSeconds(60)), "UNKNOWN");
+        UUID acknowledged = card(owner, null, NOW.minusSeconds(50));
+        status(acknowledged, "UNKNOWN");
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(acknowledged));
+        status(card(owner, null, NOW.minusSeconds(40)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(30)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(20)), "WAITING");
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.RESULT_CHECK, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(20), false));
+    }
+
+
+    private void status(UUID card, String status) {
+        jdbc.update("UPDATE connector_action SET status = ? WHERE public_id = ?", status, bytes(card));
+    }
+
+
+    @Test
     @DisplayName("승인 카드를 띄운 일이 차례를 쥔 동안에는 그 카드가 브라우저를 잡고 있다고 답한다")
     void waitingCardHoldsBrowser() {
         pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
