@@ -12,11 +12,13 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaReader;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ChatResponseContract;
+import com.bifos.assistant.testsupport.PersonalAccountChoice;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -80,6 +82,8 @@ class ModelTierSharedQuotaTest {
 
     private final JsonMapper json = JsonMapper.builder().build();
     private MockMvc mvc;
+    /** 자기 구독을 만든 검사에만 있다. */
+    private PersonalAccountChoice account;
 
 
     @BeforeEach
@@ -94,6 +98,9 @@ class ModelTierSharedQuotaTest {
 
     @AfterEach
     void tearDown() {
+        if (account != null) {
+            account.clear();
+        }
         clock.reset();
     }
 
@@ -116,6 +123,26 @@ class ModelTierSharedQuotaTest {
         assertThat(quota.path("remainingPercent").asInt()).isEqualTo(percent);
         assertThat(quota.path("status").asString()).isEqualTo(status);
         assertThat(Instant.parse(quota.path("resetsAt").asString())).isEqualTo(NEXT_MIDNIGHT);
+        assertThat(quota.path("exhausted").isNull()).as("다 썼을 때만 할 일이 있다").isEqualTo(!"EXHAUSTED".equals(status));
+    }
+
+
+    @Test
+    @DisplayName("다 쓴 뒤 새 글이 할 일은 쓸 자기 구독이 있으면 그 범주로 이어 감이고, 토큰을 지우면 멈춤이다")
+    void tellsWhatNextRequestDoes() throws Exception {
+        AppUser user = userWithAgent(UserRole.MEMBER);
+        account = new PersonalAccountChoice(context, new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()),
+            agents.findByCode(user.displayName()).orElseThrow());
+        spend(user, 50_000_000L);
+
+        JsonNode switched = tiers(user).path("sharedQuota").path("exhausted");
+        assertThat(switched.path("action").asString()).isEqualTo("SWITCH");
+        assertThat(switched.path("category").asString()).isEqualTo(PersonalAccountChoice.CATEGORY);
+
+        account.removeSubscription();
+        JsonNode stopped = tiers(user).path("sharedQuota").path("exhausted");
+        assertThat(stopped.path("action").asString()).isEqualTo("STOP");
+        assertThat(stopped.path("category").isNull()).isTrue();
     }
 
 
@@ -128,7 +155,7 @@ class ModelTierSharedQuotaTest {
 
         JsonNode body = tiers(user);
 
-        assertThat(body.path("sharedQuota").propertyNames()).containsExactlyInAnyOrder("remainingPercent", "status", "resetsAt");
+        assertThat(body.path("sharedQuota").propertyNames()).containsExactlyInAnyOrder("remainingPercent", "status", "resetsAt", "exhausted");
         assertThat(body.toString()).doesNotContainIgnoringCase("micros").doesNotContainIgnoringCase("cost")
             .doesNotContain("19000000").doesNotContain("50000000");
     }
@@ -140,8 +167,8 @@ class ModelTierSharedQuotaTest {
         DailyQuotaService unavailable = mock(DailyQuotaService.class);
         when(unavailable.today(anyCollection())).thenThrow(new DataAccessResourceFailureException("unavailable"));
 
-        assertThat(new SharedQuotaReader(unavailable).read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER)))
-            .isNull();
+        assertThat(new SharedQuotaReader(unavailable, mock(SharedQuotaGate.class))
+            .read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER), mock(Agent.class))).isNull();
     }
 
 

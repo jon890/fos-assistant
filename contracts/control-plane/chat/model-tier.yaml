@@ -201,7 +201,7 @@ components:
       type: object
       nullable: true
       description: 요청자가 오늘 공용 계정으로 쓸 수 있는 양이다. 역할과 상관없이 금액은 담지 않는다. 오늘 쓴 양을 읽지 못하면 null 이다
-      required: [remainingPercent, status, resetsAt]
+      required: [remainingPercent, status, resetsAt, exhausted]
       properties:
         remainingPercent:
           type: integer
@@ -215,6 +215,25 @@ components:
           type: string
           format: date-time
           description: 한도가 다시 채워지는 서비스 시간대의 다음 0시다
+        exhausted:
+          $ref: '#/components/schemas/SharedQuotaExhausted'
+    SharedQuotaExhausted:
+      type: object
+      nullable: true
+      description: >-
+        한도를 다 쓴 지금 공용 범주로 새 글을 보내면 서버가 할 일이다. 대화가 고른 범주와 상관없이 준다. status 가 EXHAUSTED 가 아니면 null 이다
+      required: [action, category]
+      properties:
+        action:
+          type: string
+          description: SWITCH 는 자기 구독으로 이어 간다. STOP 은 쓸 자기 구독이 없어 SHARED_QUOTA_EXHAUSTED 로 거절한다
+          enum:
+          - SWITCH
+          - STOP
+        category:
+          type: string
+          nullable: true
+          description: 이어 갈 자기 구독의 범주 id 다. STOP 이면 null 이다
     SharedQuotaStatus:
       type: string
       description: AVAILABLE 은 80% 보다 적게 썼을 때, LOW 는 80% 이상 썼을 때, EXHAUSTED 는 한도를 다 썼을 때다

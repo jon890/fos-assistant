@@ -133,7 +133,7 @@ flowchart TD
 
 ### 오늘 공용 사용량
 
-`GET /api/v1/chat/model-tiers` 의 `sharedQuota` 가 오늘 공용 계정의 남은 비율, 상태, 다시 채워지는 시각을 준다. 금액과 한도는 `ADMIN` 역할에게도 주지 않는다. 세는 범위와 상태의 기준은 [하루 한도 설계](../usage-daily-quota/design.md#오늘-금액) 가 갖는다.
+`GET /api/v1/chat/model-tiers` 의 `sharedQuota` 가 오늘 공용 계정의 남은 비율, 상태, 다시 채워지는 시각을 준다. 다 썼으면 `exhausted` 에 새 글을 보낼 때 자기 구독으로 이어 가는지(`SWITCH` 와 그 범주) 멈추는지(`STOP`)도 준다. 금액과 한도는 `ADMIN` 역할에게도 주지 않는다. 세는 범위와 상태의 기준은 [하루 한도 설계](../usage-daily-quota/design.md#오늘-금액) 가 갖는다.
 한도를 다 쓰면 새 부탁은 자기 구독으로 넘어가거나 멈추고, 하던 일은 시작한 계정으로 끝까지 간다([하루 한도](../usage-daily-quota/README.md#한도를-다-쓰면)).
 
 | 상태 | 모델 목록 | 입력창 안 글 칸 위의 안내 |

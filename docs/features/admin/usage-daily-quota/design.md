@@ -191,7 +191,7 @@ covers: `docs/features/admin/usage-daily-quota/spec.md`
 | `PUT /api/v1/admin/people/{id}/daily-quota`(새 경로) | 한도를 바꾼다. 0 이상이고, 빈 값은 기본값으로 되돌린다 | PR2 |
 | 관리자 모델 목록 | provider 마다 가격을 모르는 모델. 가격표를 읽지 못했으면 빈 값이고 화면은 알리지 않는다 | PR2 |
 | `GET /api/v1/chat/model-tiers` | 남은 비율, 상태, 채워지는 시각. 역할과 상관없이 금액은 없다 | PR3 |
-| 같은 응답 | 다 썼을 때 할 일(이어 감과 그 범주, 멈춤). 판정을 켠 backend 부터 채운다. 비었으면 화면은 PR3 의 안내를 그대로 보인다 | PR4 |
+| 같은 응답의 `sharedQuota.exhausted` | 다 썼을 때 할 일(이어 감과 그 범주, 멈춤). 비었으면 화면은 PR3 의 안내를 그대로 보인다 | PR4 |
 | 보내기와 대기 저장 요청 | 카드 답 표시 `askMessageId`(선택). 카드가 든 답의 번호다. 답장을 가리키는 `replyMessageId` 와 따로 둔다. 마지막 카드의 답은 답장이 아니기 때문이다 | PR4 |
 | 넘기기 닫기 응답 | 이어 가는 카드는 모두 `RESUMED` 를 준다. `CONTINUE` 는 없앴다 | 구현 |
 | 오류 코드, 발화 까닭, 알림 종류 | 한도 소진 값 하나씩 | PR4 |
@@ -219,7 +219,7 @@ PR1 부터 PR3 까지는 판정을 부르는 자리가 없어 아무도 멈추�
 | 받을 때 정한 계정을 하위 작업 줄에 적는 backend | 구현. `quota_scope` 와 새 칸 `model_category` 에 적는다. 스킬은 `SkillDelegations` 가 `DelegatedModelTiers.accept` 로 대화의 계정을, 계획은 `WorkPlanStarts` 가 `FollowedModelTiers.choice` 로 계획을 만든 실행의 계정을 정해 적는다. 하위 작업은 `SubtaskRunner`, 결과 답은 `WorkResultSource` 가 읽어 넘긴다 |
 | 판정(`SharedQuotaGate`)을 부르는 backend | 구현. 실행을 바로 시작하는 자리는 저장하기 전에 `before` 로 판정하고 그 결과를 `ModelExecutionStart` 까지 들고 가 `settle` 이 잠금 안에서 다시 본다. 스킬 맡기기와 계획의 시작은 `accept` 로 한 번 판정해 하위 작업 줄에 적는다. 계획은 모든 단계의 에이전트가 쓸 수 있는 구독이 있을 때만 넘긴다. 자리마다 남는 것은 [README](README.md#한도를-다-쓰면) 가 갖는다 |
 | 이어 감과 건너뜀을 하루 한 번 알리는 backend | 구현. 위 "하루 한 번" 이 갖는다 |
-| 단계 응답의 새 칸을 더하는 backend | 남음 |
+| 단계 응답의 새 칸을 더하는 backend | 구현. `sharedQuota.exhausted` 에 새 글을 보내면 할 일(`SWITCH`, `STOP`)과 이어 갈 범주를 준다. 구독은 `SharedQuotaGate` 가 실제 판정과 같은 규칙으로 고르고, 한도가 남았으면 비운다 |
 | 새 칸을 그리고 "AI 구독" 화면 문구를 더하는 web | 남음. 건너뛴 까닭의 이름은 새 값과 함께 넣었다 |
 
 화면은 모델 목록을 열 때, 답이 끝났을 때, 채워지는 시각이 지났을 때 단계 응답을 다시 읽는다. 80% 안내는 고른 범주가 공용인 대화에만 보인다.

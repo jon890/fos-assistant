@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision.Outcome;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaExhausted;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaSwitched;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind.WhenExhausted;
@@ -165,6 +166,14 @@ public class SharedQuotaGate {
     }
 
 
+    /** 한도를 다 쓴 사용자가 공용 범주로 새 글을 보내면 할 일이다. 실제로 보낼 때의 {@link #decide} 와 같은 규칙으로 구독을 고른다. */
+    SharedQuotaExhausted nextRequest(CurrentUser user, Agent agent) {
+        return ownCategory(user, agent, StartKind.NEW_REQUEST, settings.read(user.groupId()))
+            .map(it -> SharedQuotaExhausted.switchTo(it.id()))
+            .orElseGet(SharedQuotaExhausted::stop);
+    }
+
+
     /** 한도 때문에 시작하지 않은 것인가. 부르는 쪽이 바쁨이나 고장과 나눠 다룬다. */
     public static boolean stopped(RuntimeException ex) {
         return ex instanceof ApiException api && api.code() == ErrorCode.SHARED_QUOTA_EXHAUSTED;
@@ -188,10 +197,14 @@ public class SharedQuotaGate {
 
     private Optional<ResolvedModelTier> ownSubscription(CurrentUser user, Agent agent, StartKind kind, ResolvedModelTier resolved) {
         ModelSetting setting = settings.read(user.groupId());
+        return ownCategory(user, agent, kind, setting).map(it -> ModelCategoryChoices.personal(setting, it, resolved.tier()));
+    }
+
+
+    private Optional<ModelProviderDeclaration> ownCategory(CurrentUser user, Agent agent, StartKind kind, ModelSetting setting) {
         return ownCategories(user)
             .filter(it -> usable(user, agent, setting, kind, it.id()))
-            .findFirst()
-            .map(it -> ModelCategoryChoices.personal(setting, it, resolved.tier()));
+            .findFirst();
     }
 
 
