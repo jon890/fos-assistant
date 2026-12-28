@@ -139,6 +139,7 @@ function ShellBody({
               <>
                 <MobileTopBar
                   title={title ?? appName}
+                  assistantName={title}
                   face={face}
                   faceLook={faceLook}
                   presence={presence}

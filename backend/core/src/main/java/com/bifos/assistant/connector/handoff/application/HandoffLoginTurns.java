@@ -144,8 +144,9 @@ public class HandoffLoginTurns {
 
 
     /**
-     * 로그인을 마치고 이어 가는 turn 이 그 카드를 띄운 실행의 차례 자리를 물려받게 한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 이어 가는 turn 은 루트
-     * 실행이 새로 생겨 열쇠가 다르다. 물려받지 않으면 카드를 띄운 turn 의 열쇠가 쓰지 않는 것으로 풀리고, 이어 가는 turn 은 그사이 줄에 선 일의 뒤에 선다.
+     * 로그인을 마치고 이어 가는 turn 이 그 카드를 띄운 실행의 차례 자리를 물려받게 한다(multi-task-card 설계 「비서의 먼저 로그인(PR4)」). 이어 가는
+     * turn 은 카드를 띄운 답과 열쇠가 같고, 하위 작업이 띄운 카드에서 이어 갈 때만 열쇠가 다르다. 물려받지 않으면 카드를 띄운 쪽의 자리가 풀리거나 앞 실행의 기억이 남아, 이어 가는
+     * turn 이 그사이 줄에 선 일의 뒤에 설 수 있다.
      * 실패해도 이어 가기는 그대로 한다.
      */
     public void continued(Long userId, Long originExecutionId, Long executionId) {

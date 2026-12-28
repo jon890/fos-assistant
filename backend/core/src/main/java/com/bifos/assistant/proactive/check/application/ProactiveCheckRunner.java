@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
-import com.bifos.assistant.chat.purge.application.CheckRunSpots;
+import com.bifos.assistant.chat.purge.application.service.CheckRunSpots;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;

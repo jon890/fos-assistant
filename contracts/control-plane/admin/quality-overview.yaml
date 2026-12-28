@@ -129,7 +129,7 @@ paths:
       - name: source
         in: query
         required: false
-        description: OPERATIONS 면 이 서버가 돌린 평가만, ALL 이면 개발자가 올린 로컬 결과도 함께 센다. 계속 막히는 문항(stuck)은 ALL 이어도 로컬 결과를 세지 않는다
+        description: OPERATIONS 면 이 서버가 돌린 평가만, ALL 이면 개발자가 올린 로컬 결과도 함께 센다. 계속 막히는 문항(stuck)과 모델마다의 평균 시간(averageElapsedMs)은 ALL 이어도 로컬 결과를 세지 않는다
         schema:
           $ref: '#/components/schemas/EvalOverviewSource'
       responses:
@@ -425,7 +425,7 @@ components:
           type: integer
           nullable: true
           format: int64
-          description: 보내서 시간을 잰 문항의 평균 시간. 그런 문항이 없으면 null 이다
+          description: 이 서버가 보내서 시간을 잰 문항의 평균 시간. 로컬 결과는 source=ALL 이어도 넣지 않는다. 그런 문항이 없으면 null 이다
         inputTokens:
           type: integer
           format: int64
@@ -620,6 +620,7 @@ components:
       required:
       - runPublicId
       - attempt
+      - definitionVersion
       - source
       - startedAt
       - status
@@ -648,6 +649,11 @@ components:
           format: int32
           minimum: 1
           description: 그 평가에서 이 문항을 돌린 회차
+        definitionVersion:
+          type: integer
+          format: int32
+          nullable: true
+          description: 돈 문항 글의 버전. 이 칸이 생기기 전의 기록과 버전을 찾지 못한 로컬 결과는 null 이다
         startedAt:
           type: string
           format: date-time

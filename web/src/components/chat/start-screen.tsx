@@ -94,7 +94,12 @@ function StartAssistant({
     >
       <div className="size-24">
         {ready ? (
-          <AvatarFigure mood="idle" motion="blink" className="size-full" />
+          <AvatarFigure
+            mood="idle"
+            motion="blink"
+            name={name}
+            className="size-full"
+          />
         ) : null}
       </div>
       <p

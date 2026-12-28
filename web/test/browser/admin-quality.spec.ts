@@ -1,6 +1,11 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { clickAndWaitForResponse, openAdminScreen } from "./helpers.ts";
+import {
+  clickAndWaitForResponse,
+  expectNoOverlap,
+  narrowDesktop,
+  openAdminScreen,
+} from "./helpers.ts";
 
 /**
  * 품질의 「실행 기록」, 「배포 뒤 확인」, 「운영 지표」 탭이다. 확인 기록과 평가 사용자 상태는 대역으로 답한다.
@@ -794,6 +799,7 @@ const BUNDLES = [
 ];
 
 const FINISHED_EVAL = {
+  source: "OPERATIONS",
   publicId: "0195f1aa-0000-7000-8000-0000000000e1",
   trigger: "ADMIN",
   status: "FAILED",
@@ -978,6 +984,30 @@ test("「지금 돌리기」 는 고른 묶음과 단계로 평가를 시작하�
       page.getByTestId("quality-eval").getByText("평가 중", { exact: true }),
     ).toBeVisible();
   });
+});
+
+test("실행 기록은 로컬에서 올린 평가에만 로컬이라고 적는다 @both", async ({
+  page,
+}) => {
+  await narrowDesktop(page);
+  await fakeQuality(page, () => READY, []);
+  await fakeEvals(page, () => [
+    {
+      ...FINISHED_EVAL,
+      publicId: "0195f1aa-0000-7000-8000-0000000000e2",
+      source: "LOCAL",
+    },
+    FINISHED_EVAL,
+  ]);
+  await page.goto("/admin/quality/runs");
+  const rows = page.getByTestId("quality-eval");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByText("로컬", { exact: true })).toBeVisible();
+  await expect(rows.nth(1)).not.toContainText("로컬");
+  await expectNoOverlap(rows.nth(0).locator("a > span > span"));
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 });
 
 test("평가 대화는 보낸 글과 답을 읽기 전용으로 보이고, 지운 대화는 없다고 알린다", async ({

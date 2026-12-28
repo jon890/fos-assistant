@@ -1,1 +1,0 @@
-사건 확인 결과 `EventWatchResult` 와 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `SHARED_QUOTA_EXHAUSTED`(사용자가 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없다)를 더한다. 예약 작업의 발화 까닭에도 같은 값이 오고, 서버가 오류 코드 `SHARED_QUOTA_EXHAUSTED` 를 내기 시작한다
