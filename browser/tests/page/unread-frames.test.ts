@@ -955,7 +955,9 @@ for (const framed of [true, false])
         await enter();
         const { loading } = await press(await look(body), label, framed);
         assert.equal(loading, true, label);
-        await press(await look(body), "세기", framed);
+        // 앞 누르기가 띄운 화면은 이번 누르기의 답에 넣지 않는다
+        const next = await press(await look(body), "세기", framed);
+        assert.equal(next.loading, undefined, label);
         await asked("POST /count");
         assert.ok(!site.requests.includes("GET /stayed"), label);
         await refused(label);
@@ -1000,6 +1002,49 @@ test(
       assert.equal(loading, true);
       await press(await look("본문"), label, false, { effect });
       await asked(sent);
+    }
+  },
+);
+
+test(
+  "아직 뜨는 중인 끼워진 화면 안의 승인한 단추가 보내는 전송은 나간다",
+  { skip, timeout: 60_000 },
+  async (t) => {
+    const { pages, site, enter, look, press, asked } = await service(t);
+    const spawn = `const f=document.createElement('iframe');f.src='https://office.example.com/order';f.width=300;document.body.append(f)`;
+    pages.set("www.example.com/admin", {
+      body: `<p>본문</p><button onclick="${spawn}">띄우기</button>
+        <button aria-expanded="false" onclick="this.ariaExpanded='true';${spawn}">펼치기</button>`,
+    });
+    pages.set("office.example.com/wait", { body: "", wait: 9_000 });
+    for (const headers of [undefined, ALONE]) {
+      pages.set("office.example.com/order", {
+        headers,
+        body: `<p>안쪽 본문</p><form method="post" action="/next" onsubmit="this.action='/payment/approve'"><button>글 등록</button></form><script>fetch('/wait')</script>`,
+      });
+      for (const first of ["띄우기", "펼치기"]) {
+        site.requests.length = 0;
+        await enter();
+        const seen = await look("본문");
+        const { effect } = seen.page.elements.find(
+          ({ label }) => label === first,
+        )!;
+        const { loading } = await press(
+          seen,
+          first,
+          false,
+          first === "펼치기" ? { effect, free: true } : { effect: "write" },
+        );
+        assert.equal(loading, true, first);
+        const { loading: again } = await press(
+          await look("안쪽 본문"),
+          "글 등록",
+          true,
+          { effect: "approved" },
+        );
+        assert.equal(again, undefined);
+        await asked("POST /payment/approve");
+      }
     }
   },
 );

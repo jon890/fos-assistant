@@ -409,6 +409,8 @@ export class LoginService {
     }
     // 간편인증과 결제의 본인 정보는 비서가 준비한 작업 창에 넣는다
     check(dedicated === (r.purpose === "login"));
+    // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+    if (op === "login.auth") w.kept(tab.id).release();
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {

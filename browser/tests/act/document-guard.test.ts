@@ -468,10 +468,11 @@ async function stoppedWhileLoading(judge: Judge) {
   );
   const kept = new KeptFrames();
   const followed = new FollowedFrames("TOP", judge, false, false);
+  let cover!: (own: CDPSession) => Promise<void>;
   await guard.cover({
     kept,
     sessions: [],
-    watch: async () => {},
+    watch: async (each: typeof cover) => void (cover = each),
     rest: () => {},
     keep: () => kept.take(followed),
   } as unknown as ApartFrames);
@@ -490,7 +491,7 @@ async function stoppedWhileLoading(judge: Judge) {
     });
     return fake.sent.at(-1) === `Fetch.continueRequest ${requestId}`;
   };
-  return { kept, goes, last: () => `r${id}` };
+  return { kept, goes, last: () => `r${id}`, cover };
 }
 
 test("장치를 끈 뒤에도 끝나지 않은 화면이 있으면 결제 주소로 보내는 전송은 어느 화면으로 가든 막고 일반 전송은 보낸다", async () => {
@@ -532,4 +533,17 @@ test("장치를 끈 뒤에도 끝나지 않은 화면이 있으면 결제 주소
   kept.release();
   assert.equal(kept.active, false);
   assert.equal(goes("TOP", "/payment/approve"), true);
+});
+
+test("장치를 끈 뒤에 뜬 화면은 처음부터 끈 뒤의 규칙으로 본다", async () => {
+  const judge: Judge = ({ url }) => !url.includes("/owned");
+  const { cover } = await stoppedWhileLoading(judge);
+  const { session, sent, paused } = fakeSession();
+  await cover(session);
+  const request = { url: "https://shop.example.com/owned", method: "POST" };
+  paused({ requestId: "1", frameId: "NEW", request });
+  assert.equal(sent.at(-1), "Fetch.continueRequest 1");
+  const paying = { ...request, url: "https://shop.example.com/payment" };
+  paused({ requestId: "2", frameId: "NEW", request: paying });
+  assert.equal(sent.at(-1), "Fetch.failRequest 2");
 });

@@ -174,6 +174,8 @@ export interface ActDriver {
   framed?(
     command: ElementCommand,
   ): { command: ElementCommand; frameId: string } | undefined;
+  /** 요소가 든 끼워진 화면의 번호다. 합쳐 읽은 요소도 찾는다. 최상위 화면의 요소면 없다. */
+  frameId?(command: ElementCommand): string | undefined;
 }
 
 function validEffect(step: ActStep, actual: unknown) {
@@ -623,6 +625,7 @@ export function untilExpired(
     command: guard(driver.command),
     goto: guard(driver.goto),
     framed: driver.framed,
+    frameId: driver.frameId,
   };
 }
 
@@ -834,6 +837,7 @@ export function playwrightDriver(
         ? { command: place.command, frameId: place.inner.id }
         : undefined;
     },
+    frameId: (command) => placed(command)?.inner?.id,
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };

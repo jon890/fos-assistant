@@ -307,7 +307,7 @@ export async function fetchGuard(
         inside.rule.covers = true;
         if (!stopped) return void covered.push(inner);
         // 끈 뒤에 뜬 화면이다. 이어서 보는 화면의 요청만 본다
-        void inner.stop().catch(() => {});
+        await inner.stop().catch(() => {});
         settle(own);
       };
       const all = () => [fetching, ...frames.sessions];

@@ -189,6 +189,13 @@ export class KeptFrames {
     return [...this.frames.values()].some((frame) => !frame.sealed);
   }
 
+  /** 그 판정으로 누른 조작이 남긴 화면 가운데 아직 끝나지 않은 것이 있는가. */
+  left(judge: Judge): boolean {
+    return [...this.frames.values()].some(
+      (frame) => !frame.sealed && frame.judge === judge,
+    );
+  }
+
   holds(frameId: string | undefined): boolean {
     return frameId !== undefined && this.frames.has(frameId);
   }

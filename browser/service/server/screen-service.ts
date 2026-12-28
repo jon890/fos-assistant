@@ -1015,10 +1015,12 @@ export class ScreenService {
               );
             // 앞 누르기에 답한 뒤에도 감시를 이어 가는 화면이다
             const kept = windows.kept(id);
+            // 이번 조작의 판정이다. 답할 때 이번 조작이 남긴 화면을 가려낸다
+            let own: Judge | undefined;
             if (act?.steps.some((step) => step.effect === "approved")) {
               // 승인받은 단추가 든 화면의 전송은 막지 않는다. 다른 화면은 이어서 본다
               const taking = (command: ElementCommand) => {
-                kept.approve(driver.framed?.(command)?.frameId);
+                kept.approve(driver.frameId?.(command));
               };
               const { click, command } = driver;
               driver.click = (target, timeout) => {
@@ -1072,6 +1074,7 @@ export class ScreenService {
                 );
               };
 
+              own = judge;
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 const framed = frameRef(command.ref) !== null;
@@ -1094,8 +1097,7 @@ export class ScreenService {
                 writing = command.effect === "write";
                 const pressed = { ok: false };
                 press = writing ? pressed : undefined;
-                if (writing && framed)
-                  kept.renew(driver.framed?.(command)?.frameId);
+                if (writing && framed) kept.renew(driver.frameId?.(command));
                 // 맡긴 구매의 주문 화면은 스스로 주문을 보낸다. 누른 뒤에 지켜보지 않는다
                 const followed = delegated
                   ? undefined
@@ -1159,7 +1161,7 @@ export class ScreenService {
                 }
                 await frames.answers(ANSWER_MS);
                 writing = true;
-                if (framed) kept.renew(driver.framed?.(operation)?.frameId);
+                if (framed) kept.renew(driver.frameId?.(operation));
                 const followed = frames.follow(judge, true, framed);
                 const until = waiting();
                 try {
@@ -1261,7 +1263,7 @@ export class ScreenService {
             // 끝나지 않은 화면은 답한 뒤에도 이어서 본다. 사람이 넘겨받았으면 그만둔다
             if (this.taken(actId)) apart?.release();
             else apart?.keep();
-            const loading = act !== null && kept.loading;
+            const loading = own !== undefined && kept.left(own);
             // 창이 열렸다는 사건이 감시를 켠 뒤에 늦게 왔을 수 있다
             if (opened) await shutStrays(opened);
             if (openedTabId && !dialogs.left) {
