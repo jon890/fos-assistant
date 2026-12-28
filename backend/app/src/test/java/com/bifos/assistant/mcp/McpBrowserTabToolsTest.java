@@ -910,7 +910,7 @@ class McpBrowserTabToolsTest {
             var picks = fields.putArray("fields");
             picks.addObject().put("ref", "e1").put("kind", "username");
             picks.addObject().put("ref", "e2").put("kind", "password");
-            var fill = call("browser_secret_fill", fields);
+            var fill = call("browser_secret_fill", money(fields, "none", false));
             var confirmed = call("browser_page_read", json.createObjectNode().put("login_result", "signed_in"));
 
             assertThat(text(fill)).contains("submitted");
@@ -926,6 +926,31 @@ class McpBrowserTabToolsTest {
             logger.setLevel(before);
             logger.detachAppender(appender);
         }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"money_required", "payment_handoff_required", "transfer_handoff_required"})
+    @DisplayName("로그인 단추의 누르기 결과가 빠졌거나 돈이 나가면 저장한 값을 화면으로 보내지 않는다")
+    void refusesSecretPressBeforeSendingValues(String expected) throws Exception {
+        turnOn(dad);
+        savedLogins.save(dad.id(), "example.com", "mail.example.com",
+            new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
+        cdp.pageRead = page("https://mail.example.com/login", """
+            {"ref":"e1","kind":"input","label":"아이디","input_type":"text"},
+            {"ref":"e2","kind":"button","label":"로그인"}""").replace("\"title\":", "\"document\":\"D1\",\"title\":");
+        cdp.onSavedValueFill = request -> {
+            throw new AssertionError("거절한 호출이 브라우저 서비스에 닿았다");
+        };
+        readBeforeAction();
+        var args = json.createObjectNode().put("submit_ref", "e2");
+        args.putArray("fields").addObject().put("ref", "e1").put("kind", "username");
+        if (!"money_required".equals(expected)) {
+            money(args, expected.substring(0, expected.indexOf('_')), false);
+        }
+
+        assertThat(text(call("browser_secret_fill", args))).contains(expected);
+        assertThat(jdbc.queryForList("SELECT id FROM work_log WHERE user_id = ?", dad.id())).isEmpty();
     }
 
 

@@ -250,6 +250,7 @@ browser_secret_fill
   fields: [{ref, kind}]   kind: username, password, name, birth, phone_prefix, phone, carrier, gender
   submit_ref?             누를 제출 단추. 없으면 넣기만 한다
   keep_ref?               로그인 상태 유지 선택
+  money?                  고른 단추를 누를 때의 결과. submit_ref 또는 keep_ref 가 있으면 필수
 결과
   status: submitted, filled, submitted_unknown, reopened, 또는 거절 까닭
   screen: 바뀐 화면의 읽기

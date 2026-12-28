@@ -185,11 +185,10 @@ const RESTARTED_NOTICE =
 
 /** 로그인 화면이라 거절할 때의 다음 행동이다. */
 const LOGIN_NEXT =
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다";
+  "대화에서는 로그인 칸을 읽고 browser_secret_fill 로 저장한 값을 넣는다. 사람이 해야 하거나 저장한 값이 없으면 browser_login_needed 로 카드를 띄운다";
 
 const LOGIN_MESSAGE =
-  "로그인 화면이라 누르거나 글자를 넣지 않았다. 간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않는다. " +
-  "browser_login_needed 로 현재 화면이 로그인 화면이라고 알린다.";
+  "로그인 화면이라 누르거나 글자를 넣지 않았다. " + LOGIN_NEXT + ".";
 
 /** 간편인증 카드 도구가 켜져 있으면 로그인 거절에 덧붙인다. */
 const SIMPLE_AUTH_MESSAGE =
@@ -906,11 +905,14 @@ export const texts: Readonly<Record<string, string>> = {
   "login_screen.simple_auth.next":
     "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + LOGIN_NEXT,
   "login_check_failed.message":
-    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 browser_login_needed 로 " +
-    "알린다.",
+    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 화면을 다시 읽는다. " +
+    LOGIN_NEXT +
+    ".",
   "login_check_limit.message":
     "이 실행에서 화면이 로그인 화면인지 확인할 수 있는 횟수를 다 써서 처음 보는 화면은 조작하지 않았다. 다시 해도 같다. " +
-    "로그인 화면이면 browser_login_needed 로 알리고, 아니면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
+    "로그인 화면이면 " +
+    LOGIN_NEXT +
+    ". 다른 화면이면 사용자에게 그 화면에서 직접 해 달라고 알린다.",
   "login_card_waiting.message":
     "이 화면에서 사용자가 로그인 카드나 간편인증을 하는 중이라 누르지 않았다.",
   "login_card_waiting.next":

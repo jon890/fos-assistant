@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.tool.browserlogin.application.dto;
 
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
+import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
@@ -15,7 +17,8 @@ public record BrowserSecretFillArguments(
     @ToolField(minItems = 1, maxItems = 2) List<Field> fields,
     @ToolField(name = "submit_ref", pattern = REF) @Nullable String submitRef,
     @ToolField(name = "keep_ref", pattern = REF) @Nullable String keepRef,
-    @ToolField(name = "login_result") @Nullable LoginResult loginResult) {
+    @ToolField(name = "login_result") @Nullable LoginResult loginResult,
+    @ToolField("제출 또는 로그인 유지 단추를 누를 때의 결과다.") @Nullable MoneyPress money) {
 
 
     private static final String REF = "^e[1-9][0-9]{0,3}$";
@@ -36,6 +39,11 @@ public record BrowserSecretFillArguments(
 
     public List<String> refs() {
         return refs(fields, submitRef, keepRef);
+    }
+
+
+    public List<PageStep> presses() {
+        return Stream.of(submitRef, keepRef).filter(Objects::nonNull).map(PageStep::click).toList();
     }
 
 

@@ -62,8 +62,9 @@ public class McpBrowserSecretFillTool implements McpTool<BrowserSecretFillArgume
             return McpToolResult.failed(ToolFailureText.alternative("not_allowed_page", "이 작업에는 기존 로그인 절차를 사용한다."));
         }
         browser.reportLogin(caller, arguments.loginResult());
-        SecretFillScreen result = browser.fillSecret(caller, arguments.refs(), screen -> fill(new ValueFillRequest(caller.browserKey(),
-            caller.browserKey().work(), caller.executionId(), screen, arguments.picked(), arguments.submitRef(), arguments.keepRef())));
+        SecretFillScreen result = browser.fillSecret(caller, arguments.refs(), arguments.presses(), arguments.money(),
+            screen -> fill(new ValueFillRequest(caller.browserKey(), caller.browserKey().work(), caller.executionId(), screen,
+                arguments.picked(), arguments.submitRef(), arguments.keepRef())));
         if (result.status() == null) {
             return result.screen();
         }

@@ -123,7 +123,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
     public static final int MAX_FIND = 80;
     /** 누르면 생길 일({@link MoneyPress#effect()})의 글자 수 상한이다. */
-    public static final int MAX_EFFECT = 200;
+    public static final int MAX_EFFECT = MoneyPress.MAX_EFFECT;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
@@ -497,27 +497,36 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 평소 화면 읽기와 같은 경계에서 현재 문서와 고른 요소를 확인한 뒤 값을 넣는다. */
-    public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, Function<ScreenRead, ValueFillStatus> fill) {
+    public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, List<PageStep> presses, MoneyPress money,
+        Function<ScreenRead, ValueFillStatus> fill) {
         AtomicReference<ValueFillStatus> filled = new AtomicReference<>();
-        Map<String, Object> result = runTool(caller, ACT,
-            () -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
+        Map<String, Object> result = runTool(caller, ACT, () -> moneyGate.secretRefusal(caller, presses, money)
+            .orElseGet(() -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
                 Map<String, Object> failure = new LinkedHashMap<>();
                 ScreenRead screen = readPage(caller, null, failure, false, null, Asked.NONE);
                 if (screen == null) {
                     return failure;
                 }
-                ValueFillStatus status = fillOnScreen(caller, refs, fill, screen);
+                ValueFillStatus status = fillRefusal(caller, refs, screen);
+                if (status == null) {
+                    var checked = moneyGate.check(new MoneyPressAsk(caller, screen, presses, false, money),
+                        unread -> readPage(caller, screen.tabId(), unread, false, null, Asked.NONE));
+                    if (checked.refusal() != null) {
+                        return checked.refusal();
+                    }
+                    status = fill.apply(checked.screen());
+                }
                 filled.set(status);
                 if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
                     loginResults.submitted(caller, screen);
                 }
                 return readPage(caller, null, null, Asked.NONE);
-            }));
+            })));
         return new SecretFillScreen(filled.get(), BrowserToolAccess.typed(loginBoundary.withoutIdentity(caller, result)));
     }
 
 
-    private ValueFillStatus fillOnScreen(McpCaller caller, List<String> refs, Function<ScreenRead, ValueFillStatus> fill, ScreenRead screen) {
+    private ValueFillStatus fillRefusal(McpCaller caller, List<String> refs, ScreenRead screen) {
         if (requests.handedOff(caller.user(), screen.tabId()) || loginBoundary.heldByCard(caller, screen.tabId()).isPresent()) {
             return ValueFillStatus.HUMAN_HELD;
         }
@@ -525,7 +534,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             || purchase.purchaseRelated(caller, screen.tabId(), screen.documentUrl())) {
             return ValueFillStatus.NOT_ALLOWED_PAGE;
         }
-        return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : fill.apply(screen);
+        return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
     }
 
 
