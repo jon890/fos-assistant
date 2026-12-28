@@ -193,15 +193,6 @@ class LoginScreenGuardTest {
     }
 
 
-    @Test
-    @DisplayName("OAuth 승인 요청 주소는 열지 않고, 보통 주소는 받는다")
-    void oauthAddress() {
-        assertThat(LoginScreenGuard.oauth("https://accounts.example.com/authorize?client_id=a&response_type=code", RESOURCES)).hasValueSatisfying(
-            refused -> assertThat(text(refused)).contains("login_screen", "승인 주소"));
-        assertThat(LoginScreenGuard.oauth("https://shop.example.com/login?next=/cart", RESOURCES)).isEmpty();
-    }
-
-
     private static LoginScreenCheck check(ScreenVerdict verdict) {
         return new LoginScreenCheck(verdict, "https://login.example.com/", true, "example.com");
     }

@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 연결 화면의 저장한 로그인 줄에 공용 작업 지식의 요약과 약관 안내를 준다(docs/features/connectors/connection-guide/design.md 의 「사이트와 작업 지식의
  * 대응」). 공통 요령이 아닌 공용 작업 지식 가운데 앞머리 {@code domains} 의 어느 호스트든 등록 도메인이 줄의 사이트와 같은 것을 모두 고른다. 개인 요령은
- * 읽지 않는다. 캐시를 두지 않아 관리자가 고친 글이 다음 목록에 바로 보인다.
+ * 읽지 않는다. 관리자가 고친 글이 다음 목록에 바로 보인다.
  */
 @Slf4j
 @Service

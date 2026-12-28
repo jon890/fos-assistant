@@ -56,7 +56,7 @@ export type SimpleAuthCardState = {
   fields: SimpleAuthField[];
   app: string | null;
   saved: boolean;
-  /** 이 카드에 넣은 값을 마친 뒤 저장하는가. FORM 에서만 뜻이 있다. */
+  /** 이 카드에 넣은 값을 인증 요청이 나가면 저장하는가. FORM 에서만 뜻이 있다. */
   saving: boolean;
   notice: SimpleAuthNotice | null;
   tab: string | null;
@@ -198,30 +198,25 @@ export function simpleAuthApprovalLine(
   };
 }
 
-/** 끝난 카드의 한 줄이다. 요청이 갔는지 몰랐으면 화면이 넘어간 것만 알므로 마쳤다고 하지 않는다. */
+/** 끝난 카드의 한 줄이다. 서버는 화면이 바뀐 것만 알므로 마쳤다고 하지 않고, 비서가 이어서 본다고 알린다. */
 export function simpleAuthDoneLine(
   state: SimpleAuthCardState,
   name: string,
 ): SimpleAuthLineText {
-  if (state.notice === "unsure")
-    return {
-      title: `${name} 화면이 바뀌었어요`,
-      sub: "간편인증이 끝났는지 비서가 화면을 보고 확인해요.",
-    };
   if (state.notice === "refused")
     return {
       title: `${name} 인증 요청이 나가지 않았어요`,
       sub: "사이트가 요청을 받지 않았어요. 비서가 까닭을 확인하고 이어서 해요.",
     };
-  return { title: `${name} 간편인증을 마쳤어요`, sub: doneText(state) };
+  return { title: `비서가 ${name} 화면을 이어서 봐요`, sub: doneText(state) };
 }
 
 function doneText(state: SimpleAuthCardState): string {
   if (state.notice === "saved")
-    return "본인 정보를 저장했어요. 다음부터 어느 사이트에서든 다시 써요.";
+    return "본인 정보를 저장했어요. 다음부터 묻지 않고 어느 사이트에서든 다시 써요.";
   if (state.notice === "save_unavailable")
-    return "간편인증을 마쳤어요. 지금은 본인 정보를 저장할 수 없어요.";
-  return "간편인증을 마쳤어요.";
+    return "지금은 본인 정보를 저장할 수 없어요. 간편인증이 끝났는지 비서가 확인해요.";
+  return "간편인증이 끝났는지 비서가 확인하고 이어서 해요.";
 }
 
 /**
