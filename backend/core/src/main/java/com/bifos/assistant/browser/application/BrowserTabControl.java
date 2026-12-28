@@ -151,6 +151,18 @@ public class BrowserTabControl {
     }
 
 
+    /** 사람이 쥐지 않았고, {@code since} 에 켜진 화면 그대로이며, 그 탭이 아직 열려 있는가. 확인하지 못하면 거짓이다. */
+    public boolean stillOpen(BrowserKey browserKey, String tab, Instant since) {
+        try {
+            return !owners.human(browserKey) && running(browserKey).filter(browser -> since.equals(browser.browser().screenSince()))
+                .filter(browser -> targets.windows(browser.target()).stream().anyMatch(page -> page.id().equals(tab))).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("browser tab check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
     /**
      * 지금 화면을 빈 화면으로 보낸다. 읽기만 하는 일이 연 화면을 일이 끝날 때 남기지 않으려고 쓴다(briefing-personalization 설계 「브리핑이 연 화면 닫기」). 꺼져
      * 있으면 아무것도 하지 않고 켜지 않는다. 브라우저 서비스의 빈 화면 동작을 부른다. 페이지를 읽거나 다루지 않는다.

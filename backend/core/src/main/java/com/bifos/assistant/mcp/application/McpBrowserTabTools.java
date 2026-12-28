@@ -883,7 +883,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 글도 버린다.
      *
      * @param told {@code failure} 를 도구의 답으로 돌려주는가. 버리면 사람이 가져간 때 멈춘 일을 적지 않는다({@link #unlessTaken})
-     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
+     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다. {@code PAGE_CHANGED} 는 화면이 넘어가는 중이라 읽지 못한 때뿐이다. 사람이 쥐었거나, 다른 탭이거나,
+     * 플러그인이 맡는 사이트거나, 서비스에 닿지 못했으면 {@code UNKNOWN_TAB} 이다
      */
     private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean told) {
         AtomicReference<ScreenRead> met = new AtomicReference<>();
@@ -897,12 +898,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         ScreenRead unread = met.get();
         if (unread == null || unread.connectorId() != null) {
-            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
         }
         if (unread.read().status() != PageReadStatus.OK) {
             return ScreenRead.failed(unread.read().status()).with(unread.dialogs());
         }
-        return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
+        return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
     }
 
 

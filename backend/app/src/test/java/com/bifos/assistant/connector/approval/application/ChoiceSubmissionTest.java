@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -227,6 +228,16 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     String stillToPress;
     /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
     String openedTab;
+    /** 누른 뒤 화면이 넘어가는 중이라 읽지 못하는 횟수다. */
+    int movingReads;
+    /** 누른 뒤 화면을 읽은 횟수다. */
+    final AtomicInteger reads = new AtomicInteger();
+    /** 사람이 넘겨받지 않았고 탭도 열려 있는가. */
+    boolean tabStays = true;
+    Runnable whileMoving = () -> {
+    };
+    Runnable whileJudging = () -> {
+    };
     String status;
     /** 마지막 제출이 비서에게 알려 준 카드다. 알리지 않은 칸은 null 이다. */
     ToldCard told;
@@ -459,6 +470,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
         when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
+        when(tabs.stillOpen(eq(actor.browserKey()), any(), eq(now))).thenAnswer(call -> tabStays);
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
@@ -481,7 +493,16 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1"), (before, now) -> Optional.ofNullable(stillToPress));
+            next -> {
+                if (reads.incrementAndGet() <= movingReads) {
+                    whileMoving.run();
+                    return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+                }
+                return new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1");
+            }, (before, now) -> {
+                whileJudging.run();
+                return Optional.ofNullable(stillToPress);
+            });
         status = String.valueOf(outcome.body().get("status"));
         told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
         refusal = String.valueOf(outcome.body().get("message"));
@@ -818,6 +839,84 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().settlement().submitted()).isFalse();
         assertThat(paymentFact()).contains("결제 완료로 닫았다").doesNotContain("비서가 결제를 제출한 기록은 있지만", "번 제출했다", "비서가 제출한 결제다");
         assertThat(clicks).as("주문서를 연 누르기뿐이다").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("누른 뒤 화면이 넘어가는 중이라 읽지 못했으면 다시 읽고, 주문서만 열렸으면 같은 승인으로 이어 간다")
+    void rereadsMovingScreenAndContinues() {
+        choose(0);
+        opensSheet(null);
+        movingReads = 1;
+        whileMoving = () -> assertThat(flow().phase()).as("다시 읽는 동안에도 보낸 기록이 남아 있다").isEqualTo(PaymentPhase.RESUBMITTING);
+
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+
+        assertThat(status).isEqualTo("purchase_continues");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
+        assertThat(clicks).as("단추는 다시 누르지 않는다").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 읽은 화면에서 결제가 끝났으면 보낸 것으로 두고 주문 내역을 본다")
+    void rereadsMovingScreenAndKeepsRecord() {
+        choose(0);
+        movingReads = 1;
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).as("결제가 끝난 화면").isEqualTo("checking_orders");
+        assertThat(reads).hasValue(2);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("화면이 계속 넘어가는 중이면 정한 수만 다시 읽고 보낸 것으로 둔다")
+    void stopsRereadingAfterLimit() {
+        choose(0);
+        opensSheet(null);
+        movingReads = Integer.MAX_VALUE;
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(reads).hasValue(3);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면을 넘겨받았거나 탭이 닫혔으면 다시 읽지 않고 보낸 것으로 둔다")
+    void doesNotRereadTakenOrClosedTab() {
+        choose(0);
+        opensSheet(null);
+        movingReads = 1;
+        tabStays = false;
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(reads).hasValue(1);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("다시 읽거나 화면을 판단하는 사이 사용자가 그만두면 주문서가 보여도 보내지 않은 것으로 바꾸지 않는다")
+    void keepsRecordWhenStoppedAfterPress(boolean moving) {
+        choose(0);
+        opensSheet(null);
+        Runnable stop = () -> jdbc.update("update agent_execution set status = 'CANCELLED' where id = ?", caller.id());
+        if (moving) {
+            movingReads = 1;
+            whileMoving = stop;
+        } else {
+            whileJudging = stop;
+        }
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
     }
 
 

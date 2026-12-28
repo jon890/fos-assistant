@@ -32,6 +32,8 @@ import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -72,6 +74,10 @@ public class BrowserPurchaseGrant {
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
         PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED, PageActStatus.PAGE_WAITING);
+    /** 누른 뒤 화면이 넘어가는 중이면 다시 읽기 전에 쉬는 시간이다. 이 수만큼만 다시 읽는다. */
+    private static final List<Duration> REREAD_PAUSES = List.of(Duration.ofSeconds(1), Duration.ofSeconds(2));
+    /** 누른 뒤 처음 읽기 시작한 때부터 이 시간이 지나면 새로 읽지 않는다. */
+    private static final Duration REREAD_LIMIT = Duration.ofSeconds(10);
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -624,13 +630,15 @@ public class BrowserPurchaseGrant {
             }
             if (result.done() == 1) {
                 String pressed = result.openedTabId() == null ? grant.tab() : result.openedTabId();
-                var read = after.apply(pressed);
+                var read = readPressed(caller, pressed, grant.since(), after);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
                 boolean same = read != null && pressed.equals(read.tabId()) && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent();
                 if (same && read.read().authenticationRequired()) {
                     verify = pressed;
                 } else if (same && dialogs.open() == null && read.read().status() == PageReadStatus.OK
-                    && onlyOpened.apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()) {
+                    && onlyOpened.apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()
+                    // 읽고 판단하는 사이 사용자가 그만뒀으면 기록을 풀지 않는다
+                    && attended(caller)) {
                     opened = pressed;
                 }
             }
@@ -653,6 +661,38 @@ public class BrowserPurchaseGrant {
             dialogs.open() != null ? resources.text(BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT)
                 : verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."),
             dialogs));
+    }
+
+
+    /**
+     * 누른 뒤의 화면을 읽는다. 화면이 넘어가는 중이라 읽지 못했으면 잠시 쉬고 같은 탭을 다시 읽는다. 읽기만 되풀이하고 단추는 다시 누르지 않는다. 시도 기록은 누르기 전에 남겼고 여기서 바꾸지
+     * 않는다. 사람이 화면을 넘겨받았거나 탭이 닫혔거나 사용자가 그만뒀으면 더 읽지 않는다.
+     */
+    private ScreenRead readPressed(McpCaller caller, String tab, Instant since, Function<String, ScreenRead> after) {
+        long started = System.nanoTime();
+        var read = after.apply(tab);
+        for (Duration pause : REREAD_PAUSES) {
+            if (read == null || read.read().status() != PageReadStatus.PAGE_CHANGED
+                || Duration.ofNanos(System.nanoTime() - started).plus(pause).compareTo(REREAD_LIMIT) > 0
+                || !slept(pause) || !attended(caller) || !tabs.stillOpen(caller.browserKey(), tab, since)) {
+                return read;
+            }
+            var next = after.apply(tab);
+            // 앞 읽기가 닫은 알림창의 글을 잃지 않는다
+            read = next == null ? read : next.with(read.dialogs().and(next.dialogs()));
+        }
+        return read;
+    }
+
+
+    private static boolean slept(Duration pause) {
+        try {
+            Thread.sleep(pause);
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
 

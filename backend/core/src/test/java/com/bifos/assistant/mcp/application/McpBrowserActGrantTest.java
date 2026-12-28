@@ -289,7 +289,7 @@ class McpBrowserActGrantTest {
         var met = new AtomicReference<PageDialogs>();
         when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
             ScreenRead after = call.<Function<String, ScreenRead>>getArgument(5).apply("T1");
-            assertThat(after.read().status()).isNotEqualTo(PageReadStatus.OK);
+            assertThat(after.read().status()).as("다시 읽을 수 있게 까닭을 남긴다").isEqualTo(PageReadStatus.PAGE_CHANGED);
             met.set(after.dialogs());
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
@@ -308,7 +308,7 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
         when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
-            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).isNotEqualTo(PageReadStatus.OK);
+            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).as("사람이 쥔 화면은 다시 읽지 않는다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
 
