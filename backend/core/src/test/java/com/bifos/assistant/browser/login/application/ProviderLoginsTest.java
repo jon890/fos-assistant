@@ -79,6 +79,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -3579,6 +3580,70 @@ class ProviderLoginsTest {
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    /** 저장값을 제출한 직후 전체 기다림을 넘기고, 마지막에 볼 화면을 준비한다. */
+    private Relogin reloginPastDeadline(String lastUrl) {
+        AtomicLong elapsed = new AtomicLong();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ofSeconds(15), () -> System.nanoTime() + elapsed.get());
+        remembered(LABEL);
+        when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
+        when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        onFormSubmit = () -> {
+            if (lastUrl.equals(ACCOUNT_LOGIN)) {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            } else {
+                closePopup(POPUP);
+                loginTabReturnsTo(lastUrl);
+            }
+            elapsed.addAndGet(Duration.ofSeconds(61).toNanos());
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
+        assertThat(judgeInputs.getLast()).contains(lastUrl).contains("\"submitted\":true");
+        return result;
+    }
+
+
+    @Test
+    @DisplayName("저장한 비밀번호를 제출한 뒤 시간 상한에 닿아도 마지막 화면에서 로그인 완료를 확인하면 카드 없이 이어 간다")
+    void reloginCompletesAtDeadline() {
+        Relogin result = reloginPastDeadline(SITE_HOME);
+
+        assertThat(result.done()).isTrue();
+        assertThat(result.tab()).isNull();
+        assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+        verify(saved).recordValuesUsed(OWNER, "momo-id.net");
+        verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
+        assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("시간 상한 뒤에도 마지막 화면에 비밀번호 칸이 남으면 비밀번호를 다시 넣지 않고 카드에 이어 준다")
+    void reloginDoesNotFillAgainAtDeadline() {
+        Relogin result = reloginPastDeadline(ACCOUNT_LOGIN);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
+        verify(saved, never()).recordValuesUsed(OWNER, "momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("시간 상한 뒤 마지막 화면을 판단하지 못하면 카드에 이어 준다")
+    void reloginOpensCardWhenDeadlineJudgmentFails() {
+        Relogin result = reloginPastDeadline(SITE_BROKEN);
+
+        assertThat(result.done()).isFalse();
+        assertThat(result.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
+        verify(saved, never()).recordValuesUsed(OWNER, "momo-id.net");
     }
 
 

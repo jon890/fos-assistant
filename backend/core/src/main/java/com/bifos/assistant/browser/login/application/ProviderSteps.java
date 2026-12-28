@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,14 +70,20 @@ public class ProviderSteps {
 
 
     /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
-    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15));
+    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15),
+            System::nanoTime);
     }
 
 
     /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
     void timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        this.timing = new Timing(poll, stable, moving, limit);
+        timing(poll, stable, moving, limit, System::nanoTime);
+    }
+
+
+    void timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        this.timing = new Timing(poll, stable, moving, limit, now);
     }
 
 
@@ -476,7 +483,7 @@ public class ProviderSteps {
     private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch, boolean count) {
         ProviderStage stage = entry.provider;
         long deadline = deadline(timing.limit());
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             sleep(timing.poll());
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(BrowserWindow::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
@@ -504,10 +511,13 @@ public class ProviderSteps {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
         long pressedSince = 0;
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             LoginTab tab = pick(entry);
             stage.current = tab;
             Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
+            if (now() >= deadline) {
+                break;
+            }
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
                 judged(entry, shown.get());
@@ -516,7 +526,7 @@ public class ProviderSteps {
             // 화면 요약을 아직 읽지 못한 탭(빈 새 창)은 넘어가는 중과 같이 다시 본다
             JudgeStatus status = judgment == null ? JudgeStatus.MOVING : LoginJudgment.statusOf(judgment, true);
             if (status == JudgeStatus.MOVING) {
-                long now = System.nanoTime();
+                long now = now();
                 movingSince = movingSince == 0 ? now : movingSince;
                 if (now - movingSince > timing.moving().toNanos()) {
                     log.info("provider login screen kept moving site={}", entry.site);
@@ -572,14 +582,37 @@ public class ProviderSteps {
                 }
             }
             if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
-                pressedSince = System.nanoTime();
+                pressedSince = now();
                 sleep(timing.poll());
                 continue;
             }
             log.info("provider login step site={} service={} step={}", entry.site, judgment.flow().service(), step);
             return new Judged(step, null, entry.progress);
         }
-        return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        return finishAfterDeadline(entry);
+    }
+
+
+    /** 전체 상한 뒤에는 지금 화면이 원래 사이트의 로그인 완료인지 확인하고 판단만으로 끝낸다. */
+    private Judged finishAfterDeadline(LoginEntry entry) {
+        log.info("provider login tracking deadline reached");
+        ProviderStage stage = entry.provider;
+        LoginTab tab = pick(entry);
+        stage.current = tab;
+        Optional<JudgeSlot.Result> completed = judging.afterProviderDeadline(entry, tab.tab())
+            .filter(result -> result.judgment() != null && result.judgment().flow().service() == LoginJudgment.Service.SITE
+                && (!stage.onAccount(result.digest().host()) || onSite(entry, result.digest().host()))
+                && LoginJudgment.statusOf(result.judgment(), true) == JudgeStatus.DONE);
+        if (completed.isEmpty()) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        JudgeSlot.Result result = completed.get();
+        judged(entry, result);
+        seen(entry, tab.tab(), result, driver);
+        entry.shown = result;
+        entry.shownTab = tab.tab();
+        log.info("provider login completed after tracking deadline");
+        return new Judged(LoginStep.DONE, null, entry.progress);
     }
 
 
@@ -591,7 +624,7 @@ public class ProviderSteps {
      */
     private boolean awaitsPressed(LoginEntry entry, LoginTab tab, JudgeSlot.Result shown, JudgeStatus status, long pressedSince) {
         if (pressedSince == 0 || status == JudgeStatus.DONE || !LoginJudging.autoPressed(entry, tab, shown)
-            || System.nanoTime() - pressedSince >= timing.moving().toNanos()) {
+            || now() - pressedSince >= timing.moving().toNanos()) {
             return false;
         }
         entry.judges.again(LoginJudging.printOf(entry, shown.digest()));
@@ -811,8 +844,13 @@ public class ProviderSteps {
     }
 
 
-    private static long deadline(Duration limit) {
-        return System.nanoTime() + limit.toNanos();
+    private long deadline(Duration limit) {
+        return now() + limit.toNanos();
+    }
+
+
+    private long now() {
+        return timing.now().getAsLong();
     }
 
 
