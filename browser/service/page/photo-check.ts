@@ -94,16 +94,6 @@ export const photoSafe = (screenParts, codes = []) => {
       (/^\d{1,8}$/.test(value) && near(el))
     );
   };
-  // 붙여 쓴 열세 자리는 상품 번호일 수도 있어 검증 숫자까지 맞을 때만 주민등록번호로 본다
-  const checked = (digits) =>
-    (11 -
-      ([2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5].reduce(
-        (total, weight, index) => total + weight * Number(digits[index]),
-        0,
-      ) %
-        11)) %
-      10 ===
-    Number(digits[12]);
   // 등본처럼 칸이 아니라 글로 적힌 주민등록번호가 있는 자리다
   const residents = (text) =>
     Array.from(
@@ -111,7 +101,7 @@ export const photoSafe = (screenParts, codes = []) => {
         /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(\s*[-\u2010-\u2015\u2212\uff0d]\s*|[ \u00a0])?[1-8]\d{6}(?!\d)/g,
       ),
     )
-      .filter((found) => found[1] || checked(found[0]))
+      .filter((found) => found[1] || parts.residentDigits(found[0]))
       .map((found) => [found.index, found.index + found[0].length]);
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 숫자와 줄표만 있는 글은 이어 본다. 이으면 옆 칸의 날짜나 순번이 붙어 번호로 보이지 않을 수
   // 있어 글 하나하나도 따로 본다
@@ -121,18 +111,31 @@ export const photoSafe = (screenParts, codes = []) => {
       root,
       NodeFilter.SHOW_TEXT,
     );
+    // shadow root 바로 아래의 글은 부모 요소가 없고, display: contents 인 부모는 상자가 없다. 이때는 글이 그려진 자리를 잰다
     const seen = (node) => {
-      const owner = dom.parent(node);
-      return Boolean(owner) && parts.visible(owner);
+      const parent = dom.parent(node);
+      if (parent && parts.visible(parent)) return true;
+      const owner = parent ?? dom.root(node).host;
+      if (!owner) return false;
+      const style = getComputedStyle(owner);
+      if (parent && style.display !== "contents") return false;
+      const range = new Range();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && style.visibility !== "hidden";
     };
     let text = "";
     const pieces = [];
     for (let node; (node = walker.nextNode());) {
-      if (residents(node.data).length && seen(node)) return true;
-      const joined = /^[\d\s\-\u2010-\u2015\u2212\uff0d*]*$/.test(node.data);
+      // 판정할 때만 전각 숫자와 줄표를 바꾼다. 글의 길이는 그대로다
+      const data = node.data.replace(/[０-９－　]/g, (char) =>
+        char.normalize("NFKC"),
+      );
+      if (residents(data).length && seen(node)) return true;
+      const joined = /^[\d\s\-\u2010-\u2015\u2212\uff0d*]*$/.test(data);
       if (!joined) text += "|";
       pieces.push({ at: text.length, node });
-      text += node.data;
+      text += data;
       if (!joined) text += "|";
     }
     return residents(text).some(([from, to]) =>
