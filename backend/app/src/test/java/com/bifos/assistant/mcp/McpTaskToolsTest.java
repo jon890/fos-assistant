@@ -417,7 +417,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 예약 작업을 지우고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 지우지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 지우지 못한다")
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 예약 작업을 지우고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 지우지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 지우지 못한다. 원고 임시저장과 계좌 목록은 글이 들어가도 열리지 않는다")
     void personTypingIntoRunningAnswerDeletesTask() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
         jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
@@ -432,6 +432,9 @@ class McpTaskToolsTest {
         assertUnattended();
         assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
         session = null;
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertThat(text(call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))).contains(UNATTENDED);
+        assertThat(text(call("account_list", json.createObjectNode()))).contains("not_human_turn");
         JsonNode deleted = call("task_delete", update("아침 날씨"));
 
         assertThat(isError(deleted)).as(text(deleted)).isFalse();
