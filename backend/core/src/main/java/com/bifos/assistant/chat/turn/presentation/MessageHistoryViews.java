@@ -101,7 +101,7 @@ public class MessageHistoryViews {
         Map<Long, RoomNoticeLink> links = noticeLinks(user, history);
         Map<Long, UUID> taskRuns = scheduledRuns.byExecution(user.id(), history.stream().filter(it -> it.role() == MessageRole.ASSISTANT)
             .map(ChatMessage::executionId).filter(Objects::nonNull).distinct().toList());
-        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, answerStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links, taskRuns);
+        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, answerStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links, taskRuns, chat.appliedSkillNames(conversationId, history));
     }
 
 
@@ -147,7 +147,8 @@ public class MessageHistoryViews {
             it.notificationId() == null ? null : found.links().getOrDefault(it.notificationId(), RoomNoticeLink.GONE),
             it.sentParts() == null || it.sentParts().byServer() ? null : it.sentParts().parts(),
             it.continuesMessageId(),
-            it.role() == MessageRole.ASSISTANT && it.executionId() != null ? found.taskRuns().get(it.executionId()) : null);
+            it.role() == MessageRole.ASSISTANT && it.executionId() != null ? found.taskRuns().get(it.executionId()) : null,
+            found.appliedSkillNames().get(it.id()));
     }
 
 
@@ -171,7 +172,8 @@ public class MessageHistoryViews {
         MentionMarks mentions,
         Map<Long, String> nativeStatuses,
         Map<Long, RoomNoticeLink> links,
-        Map<Long, UUID> taskRuns) {
+        Map<Long, UUID> taskRuns,
+        Map<Long, String> appliedSkillNames) {
     }
 
 

@@ -22,6 +22,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. GitHub API 가 바뀌면 "실제 �
 | REQ10 | 2026-12-26 | 쓰기 도구 `update_github_issue`, `create_github_label`. 아래 "도구" |
 | REQ11 | 2026-12-26 | 조회 도구 `list_github_pull_request_review_comments` 와 쓰기 도구 `reply_github_pull_request_review_comment`. 아래 "코드 리뷰 도구(PR2)" |
 | REQ12, REQ13 | 2026-12-27 | 둘째 스킬 `feedback`. 도구와 서버 코드는 그대로다. 아래 "스킬" 과 "/feedback 을 대역으로 확인" |
+| REQ14, REQ15 | 2026-12-28 | 조회 도구 `get_github_profile`, `get_github_file` 과 쓰기 도구 `update_github_profile`. 아래 "프로필과 파일 도구" |
 
 ## 책임과 경계
 
@@ -48,7 +49,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. GitHub API 가 바뀌면 "실제 �
 | `tier` | 적지 않는다(실험, spec DECISION13) |
 | `link`, `icon` | `https://github.com/`, 직접 그린 단순한 도형의 `icon.svg` |
 | `owned_sites` | 적지 않는다(spec DECISION11) |
-| `fields` | `github_token` 하나. env `GITHUB_CONNECTOR_TOKEN`, `secret: true`, `required: true`. `guide` 는 고른 저장소의 Issues 와 Pull requests 를 읽기와 쓰기로 둔 token 을 만드는 화면을 가리킨다(spec DECISION12) |
+| `fields` | `github_token` 하나. env `GITHUB_CONNECTOR_TOKEN`, `secret: true`, `required: true`. `guide` 는 고른 저장소의 Issues, Pull requests, Contents 를 읽기와 쓰기로 둔 token 을 만드는 화면을 가리킨다(spec DECISION12) |
 | `oauth` | `{"provider": "github", "fields": ["github_token"], "token_env": "GITHUB_CONNECTOR_TOKEN_URL"}` |
 | `verify.tool` | `check_github_connection` |
 | `use_cases` | 이슈 등록, 이슈 찾기, PR 리뷰, 비서의 불편 알리기 사례. 시작 글은 기본 대화로 가므로 스킬 커맨드를 넣지 않는다 |
@@ -56,15 +57,15 @@ PR1, PR1 화면, PR2 를 모두 구현했다. GitHub API 가 바뀌면 "실제 �
 토큰은 도구를 부를 때마다 `GITHUB_CONNECTOR_TOKEN_URL` 의 토큰 통로에서 받고, 주소가 비었으면 `GITHUB_CONNECTOR_TOKEN` 을 쓴다. 파일과 로그에 쓰지 않는다.
 받는 방식은 Gmail 의 `gmail-client.ts` 와 같다. 값 없이 떠서 도구 목록을 내고 프로세스 안의 상태에 기대지 않는다.
 
-**App 권한.** 이 플러그인이 쓰는 것은 Issues 읽기와 쓰기, Pull requests 읽기와 쓰기, Metadata 읽기다. 저장소 내용 권한은 쓰지 않는다.
-커리어와 같은 App 을 쓰면 토큰이 저장소 내용 쓰기도 가지므로(spec DECISION6), 서버가 부르는 메서드와 경로를 허용 목록으로 두고 테스트가 목록 밖 호출을 실패시킨다.
-더 작은 권한을 못 쓰는 까닭은 이렇다. 이슈 등록과 댓글, 라벨은 Issues 쓰기가, PR 리뷰와 PR 대화 댓글은 Pull requests 쓰기가 가장 작은 권한이다.
+**App 권한.** 이 플러그인이 쓰는 것은 Issues 읽기와 쓰기, Pull requests 읽기와 쓰기, Contents 읽기와 쓰기, Metadata 읽기다.
+Contents 권한은 App 을 설치하며 고른 저장소 모두에 걸리는데 쓰기는 프로필 저장소에만 해야 하므로(spec DECISION19), 서버가 부르는 메서드와 경로를 허용 목록으로 두고 테스트가 목록 밖 호출을 실패시킨다.
+더 작은 권한을 못 쓰는 까닭은 이렇다. 이슈 등록과 댓글, 라벨은 Issues 쓰기가, PR 리뷰와 PR 대화 댓글은 Pull requests 쓰기가, 프로필 커밋은 Contents 쓰기가 가장 작은 권한이다. GitHub 은 저장소 하나나 파일 하나로 좁힌 Contents 권한을 주지 않는다.
 
 서비스 중립 검사(`test/repo/connector-neutral.test.ts`)의 금지 낱말에는 `GITHUB_CONNECTOR_` 와 도구 이름의 `github_issue`, `github_pull_request` 를 더한다. `github` 만으로는 더하지 않는다. 연결 단추의 제공자 이름으로 Control Plane 과 대시보드 plugin 이 이미 쓰기 때문이다.
 
 ### 도구
 
-도구 이름은 다른 플러그인과 겹치지 않게 `github` 을 담는다. 커리어에 `check_connection`, Gmail 에 `list_labels` 가 이미 있다.
+도구 이름은 다른 플러그인과 겹치지 않게 `github` 을 담는다. 프로필 도구 둘만 커리어와 잠시 겹친다(아래 "프로필과 파일 도구"). 커리어에 `check_connection`, Gmail 에 `list_labels` 가 이미 있다.
 저장소 인자 `repo` 는 `소유자/이름` 꼴의 글이고 모양을 검사한다. 번호 인자는 양의 정수다.
 쓰기 도구는 모두 `WRITE`, `"outbound": true`, `"grant": false` 로 선언한다. 저장소를 보는 다른 사람에게 글이 보이기 때문이다. 지금 정책에서는 선언과 상관없이 승인 없이 실행된다.
 
@@ -163,7 +164,11 @@ flowchart TD
 | `GITHUB_UNAUTHORIZED` | GitHub 이 401 로 답했다 | `credential_rejected`, `reconnect` | 다시 연결해 달라고 한다 |
 | `GITHUB_REPO_NOT_ACCESSIBLE` | 저장소 호출이 403 이나 404 이고, 그 저장소가 이 연결이 닿는 저장소 목록에 없다. 저장소가 없거나 App 이 설치되지 않았다 | `invalid_input`, `fix_input` | 저장소 이름을 확인하고, 맞다면 "GitHub 에서 저장소 바꾸기" 로 그 저장소에 App 을 설치해 달라고 한다. `list_github_repositories` 로 지금 쓸 수 있는 저장소를 알려 준다 |
 | `GITHUB_PERMISSION_MISSING` | 403 이고 호출 한도가 아니며, 그 저장소가 이 연결이 닿는 저장소 목록에 있다. App 권한이 꺼졌거나 사용자가 그 저장소에 쓸 권한이 없다 | `forbidden`, `reconnect` | App 의 Issues 와 Pull requests 권한과 권한 변경 수락을 확인해 달라고 한다 |
-| `GITHUB_NOT_FOUND` | 저장소는 있는데 이슈나 PR 번호가 없다 | `invalid_input`, `fix_input` | 번호를 확인한다 |
+| `GITHUB_CONTENTS_PERMISSION_MISSING` | 프로필과 파일 도구가 닿는 저장소에서 403 을 받았거나, 커밋을 만드는 쓰기가 404 를 받았다. 오류에 `repo` 와 `required_permission` 을 붙인다 | `forbidden`, `reconnect` | App 의 Contents 권한과 권한 변경 수락을 확인해 달라고 한다. 직접 입력이면 token 의 저장소 선택과 Contents 권한이다 |
+| `GITHUB_NOT_FOUND` | 저장소는 있는데 이슈나 PR 번호, 파일이 없다. 프로필 도구에서는 프로필 저장소에 커밋이 하나도 없다 | `invalid_input`, `fix_input` | 번호나 경로를 확인한다. 프로필이면 README 를 먼저 만들어 달라고 한다 |
+| `GITHUB_PROFILE_CHANGED` | 프로필을 읽은 뒤 기본 branch 나 head 가 바뀌었거나, GitHub 이 branch 이동을 409 나 422 로 거절했고 head 가 그대로인 것을 확인하지 못했다 | `invalid_input`, `recheck` | 프로필을 다시 읽고 새 `head` 로 한 번 더 부른다 |
+| `GITHUB_PROFILE_TOO_LARGE` | 읽은 README 나 올릴 README 가 Hermes 가 재는 길이로 45,000 을 넘는다. 읽기 오류에는 `repo` 를 붙인다 | `invalid_input` | 고치지 않고, GitHub 에서 직접 고치거나 줄여 달라고 한다 |
+| `GITHUB_BRANCH_PROTECTED` | GitHub 이 branch 이동을 409 나 422 로 거절했는데 다시 읽은 head 가 그대로다. branch 규칙이 막은 것으로 본다 | `forbidden` | 다시 부르지 않고 저장소의 branch 규칙을 확인해 달라고 한다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨 이름이다 | `invalid_input`, `fix_input` | `list_github_labels` 의 라벨을 알려 주고, 고르거나 새로 만들지 묻는다 |
 | `GITHUB_INVALID_INPUT` | 인자 모양이 틀렸거나, 이슈 고치기가 PR 번호를 받았거나, GitHub 이 422 로 답했다 | `invalid_input`, `fix_input` | 인자를 고친다 |
 | `GITHUB_RATE_LIMITED` | 호출 한도에 걸렸다(429, 또는 한도 머리말이 있는 403) | `unavailable`, `retry_later` | 잠시 뒤 다시 한다고 답한다 |
@@ -175,7 +180,7 @@ flowchart TD
 - 리디렉션은 따르지 않는다. 이름이 바뀌었거나 옮겨진 저장소는 `GITHUB_REPO_NOT_ACCESSIBLE` 이다
 - 라벨 쓰기가 일부만 된 뒤 실패하면 오류 대신 다시 읽은 라벨과 `complete: false` 를 결과로 준다. 오류에는 코드와 정수만 가므로 실제 라벨을 전할 길이 결과뿐이다
 - 까닭은 표준 오류에 진단 줄(`github_diagnostic`)로 남긴다. 단계와 HTTP 상태 숫자만 담고 응답 본문, 주소, 토큰, 사용자 글은 담지 않는다
-- 읽기 도구는 token 이 비었거나 401 이면 오류 대신 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff: {code, need: "connection"}` 결과를 내 대화에 연결 카드가 뜨게 한다([플러그인 만들기](../../../../connectors/README.md)의 연결 칸 넘기기 계약). 단추 연결 플러그인의 선례는 커리어의 `get_github_profile` 이다
+- 읽기 도구는 token 이 비었거나 401 이면 오류 대신 `status: "HUMAN_ACTION_REQUIRED"` 와 `handoff: {code, need: "connection"}` 결과를 내 대화에 연결 카드가 뜨게 한다([플러그인 만들기](../../../../connectors/README.md)의 연결 칸 넘기기 계약). 단추 연결 플러그인의 선례는 커리어의 같은 이름 도구 `get_github_profile` 이다
 - 댓글 쓰기가 답을 받지 못하면 그 이슈의 최근 댓글에서 이 사용자가 방금 쓴 같은 본문을 찾는다. 있으면 성공으로 답하고 없으면 `GITHUB_WRITE_UNKNOWN` 이다. 이번 요청보다 2분 넘게 앞서 쓰인 댓글은 이번에 쓴 것으로 보지 않는다. 2분은 이 머신과 GitHub 의 시계 차이로 봐주는 폭이다
 
 ### 스킬
@@ -227,6 +232,25 @@ flowchart TD
 - 스킬에 리뷰 순서(PR 정보, 파일 쪽마다 읽기와 `head_sha` 확인, 읽은 `head_sha` 로 한 리뷰 올리기), `GITHUB_PULL_REQUEST_CHANGED` 면 바뀐 내용을 다시 읽고 올린다는 것과 "잘린 파일은 읽지 못했다고 밝힌다" 를 더한다
 - 오류 표에 `GITHUB_PULL_REQUEST_CHANGED`(`invalid_input`, `recheck`)를 더한다. 스킬은 바뀐 내용을 다시 읽고 새 `head_sha` 로 올리게 한다
 
+### 프로필과 파일 도구
+
+프로필 저장소는 `GET /user` 의 계정 이름으로 정한 `<계정>/<계정>` 이다. 저장소가 없으면 만들지 않고 오류에 이름을 붙인다.
+
+| 도구 | 위험도 | 인자 | 결과 | GitHub 호출 |
+| --- | --- | --- | --- | --- |
+| `get_github_profile` | `READ` | 없음 | `repo`, 기본 `branch`, 그 끝 커밋 `head`, `readme`(없으면 null), `url` | `GET /repos/{repo}`, `GET .../git/ref/heads/{branch}`, 그 `head` 로 `GET .../contents/README.md` |
+| `update_github_profile` | `WRITE` | `readme`(전체, 65,536바이트까지), `chart`(선택, SVG 65,536바이트까지), `expectedBranch`, `expectedHead` | `repo`, `branch`, `changed`, `commit_sha`, `url`, `verified`(올라간 README 가 보낸 글과 같다) | 지금 branch 와 head 를 대조한 뒤 `POST .../git/blobs`, `trees`, `commits`, 끝에 `PATCH .../git/refs/heads/{branch}` 한 번. 올린 커밋의 README 를 다시 읽는다 |
+| `get_github_file` | `READ` | `repo`, `path`, `ref`(선택) | `text`, `truncated`, `size`, `url`. 글로 읽지 못하면 `text` 가 null 이고 `reason`(`binary`, `directory`, `too_large`, `not_a_file`) | `GET /repos/{repo}/contents/{path}` |
+
+- **쓰기는 프로필 저장소에만 간다.** 도구가 저장소를 인자로 받지 않고, `ALLOWED_CALLS` 도 소유자와 이름이 같은 저장소에만 Git 쓰기를 연다. branch 를 만들거나 지우는 호출은 목록에 없고 `force` 는 늘 거짓이다
+- **읽은 때의 저장소에만 쓴다.** `expectedBranch` 나 `expectedHead` 가 지금과 다르면 아무것도 쓰지 않는다. 대조 뒤에 올라온 커밋은 GitHub 이 강제가 아닌 이동을 거절해 막는다. 둘 다 `GITHUB_PROFILE_CHANGED` 다
+- **branch 이동은 한 번만 보낸다.** 응답을 잃으면 branch 를 읽어 시도한 커밋이면 성공으로, 읽지 못하거나 다른 커밋이면 `GITHUB_WRITE_UNKNOWN` 으로 끝낸다. 그 앞의 실패는 프로필이 바뀌지 않은 것이라 결과를 모른다고 하지 않는다
+- 내용이 지금과 같으면 빈 커밋을 만들지 않고 `changed` 가 거짓이다
+- 프로필의 `readme` 는 자르지 않는다. 모델이 잘린 글을 고쳐 올리면 뒷부분이 지워진다. Hermes 가 앞부분의 미리보기로 바꿀 만큼 길면 글과 `head` 를 주지 않고 `GITHUB_PROFILE_TOO_LARGE` 로 끝낸다. 문맥 창이 작은 모델은 그 기준이 더 낮아, 스킬이 미리보기로 온 결과는 저장된 파일을 끝까지 읽고 고치게 한다. 글로 읽지 못한 README 도 없는 것으로 답하지 않고 `GITHUB_UNAVAILABLE` 로 끝낸다
+- `get_github_file` 의 글은 Hermes 가 재는 길이로 40,000 에서 자른다. GitHub 이 본문을 주지 않는 큰 파일은 `too_large` 다
+- 경로의 `.`, `..`, 빈 조각은 거절한다. 주소를 풀며 저장소 밖의 API 로 바뀌지 않게 한다
+- 도구 이름 `get_github_profile`, `update_github_profile` 은 커리어의 도구를 지울 때까지 두 플러그인에 함께 있다. 공통 계약 검사가 이 둘만 예외로 둔다
+
 ## 실패와 일관성
 
 - **쓰기는 한 번만 보낸다.** 서버가 쓰기 요청을 스스로 다시 보내지 않는다. 답을 받지 못하면 읽기로 확인하고, 확인하지 못하면 `GITHUB_WRITE_UNKNOWN` 이다. 모델이 등록을 다시 불러도 같은 제목 찾기가 두 번째 이슈를 막는다
@@ -252,6 +276,8 @@ flowchart TD
 | REQ9 | 플러그인 테스트 | 요청의 `event` 가 늘 `COMMENT` 다. 요청의 `commit_id` 가 인자와 같고, PR 의 `head_sha` 가 인자와 다르면 리뷰 요청이 가지 않고 `GITHUB_PULL_REQUEST_CHANGED` 다. 줄 댓글의 경로와 줄이 인자와 같다. 422 에서 `GITHUB_INVALID_INPUT` 이다 |
 | REQ10 | 플러그인 테스트 | 닫기는 상태와 까닭만 보낸다. 본문은 옛 글이 한 번 나올 때만 그 부분을 바꾸고, 그사이 바뀐 본문과 뒤가 잘려 읽히는 본문의 나머지를 남긴다. 옛 글이 없거나 여러 번 나오면 쓰기 요청이 가지 않는다. 이미 닫힌 이슈는 `already`, 달라진 것이 없으면 `not_applied` 다. PR 번호는 `GITHUB_INVALID_INPUT` 이다. 답을 받지 못하면 다시 보내지 않고 읽어서 확인한다. 같은 이름의 라벨이 있으면 만들지 않는다 |
 | REQ11 | 플러그인 테스트 | 답글의 `thread_id` 는 스레드 첫 댓글의 번호다. 답글은 그 스레드에 한 번만 보내고 다시 읽어 `verified` 를 답한다. 답을 받지 못하면 그 스레드에 방금 단 내 답글만 성공으로 보고, 없으면 `GITHUB_WRITE_UNKNOWN` 이다 |
+| REQ14 | 플러그인 테스트 | 다른 저장소 이름을 함께 줘도 쓰기가 연결한 계정의 프로필 저장소로만 간다. 허용 목록이 다른 저장소의 Git 쓰기와 branch 만들기, 지우기를 막는다. head 나 기본 branch 가 바뀌면 쓰기 요청이 없다. 이동의 응답을 잃어도 이동과 커밋은 한 번이다. Contents 권한이 없으면 켤 권한을 알린다 |
+| REQ15 | 플러그인 테스트 | 경로와 `ref` 가 그대로 간다. 긴 글은 상한에서 잘리고 표시가 붙는다. 글이 아닌 파일과 폴더, 큰 파일은 까닭을 답한다. 저장소를 벗어나는 경로는 요청 없이 거절한다 |
 
 ### 실제 계정으로 확인
 

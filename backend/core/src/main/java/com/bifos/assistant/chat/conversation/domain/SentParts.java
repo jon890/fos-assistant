@@ -90,10 +90,17 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
      * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
      * @param askMessageId 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호, 아니면 null 이다. 답장이 아닌 답에도 있다. 화면이 그 답을 카드가 있던 부탁에 잇는다
+     * @param cardAnswer 화면이 질문 카드의 답으로 보낸 글이면 참, 아니면 null 이다. 열린 카드의 답으로 확인하지 못했어도 적는다. 스킬을 글 중간에서 찾지 않는 데 쓴다. 화면에는 보내지 않는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
-        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId) {
+        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId, @JsonIgnore Boolean cardAnswer) {
+
+        public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card, Boolean button,
+            Long originExecutionId, Long askMessageId) {
+            this(pendingId, length, sentAt, replyMessageId, resume, line, card, button, originExecutionId, askMessageId, null);
+        }
+
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
             this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null, null);
@@ -122,7 +129,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
         /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. */
-        boolean pressed() {
+        public boolean pressed() {
             return resume != null || Boolean.TRUE.equals(card) || Boolean.TRUE.equals(button);
         }
     }
@@ -145,11 +152,11 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     /**
      * 대기 줄을 거치지 않고 바로 보낸 질문 카드의 답의 경계다.
      *
-     * @param askMessageId 답한 카드가 든 답
+     * @param askMessageId 답한 카드가 든 답. 열린 카드의 답으로 확인하지 못했으면 null 이다
      * @param pointed 그 카드를 가리킨 글로도 남기는가. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때다
      */
     public static SentParts ofCardAnswer(Long askMessageId, boolean pointed, String content, Instant sentAt) {
-        return new SentParts(List.of(new Part(0L, content.length(), sentAt, pointed ? askMessageId : null, null, null, null, null, null, askMessageId)));
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt, pointed ? askMessageId : null, null, null, null, null, null, askMessageId, true)));
     }
 
 
@@ -307,7 +314,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
-                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
+                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId(), part.askMessageId(), part.cardAnswer()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null, scheduled ? true : null,
             newRequest ? true : null));
@@ -327,7 +334,8 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
+                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId(), part.askMessageId(),
+                    part.cardAnswer()))
                 .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()),
                 Boolean.TRUE.equals(stored.scheduled()), Boolean.TRUE.equals(stored.newRequest()));
         } catch (JacksonException | DateTimeParseException ex) {
@@ -357,7 +365,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line, Boolean card,
-        Boolean button, Long originExecutionId, Long askMessageId) {
+        Boolean button, Long originExecutionId, Long askMessageId, Boolean cardAnswer) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

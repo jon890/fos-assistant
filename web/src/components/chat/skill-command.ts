@@ -11,23 +11,9 @@ import {
  * 보지 않는 글에 칩이 붙고 `/` 목록이 닫혀 둘이 어긋난다.
  */
 const COMMAND_SPACE = /[ \t\n\v\f\r]/;
-const LEADING_COMMAND_SPACE = /^[ \t\n\v\f\r]+/;
-
-/**
- * 메시지 맨 앞의 스킬 커맨드다. Control Plane 의 `SkillCommand` 판별식과 같다.
- *
- * <p>이름 뒤에 공백이나 끝이 올 때만 커맨드다. `/usr/bin` 은 커맨드가 아니다.
- */
-const SKILL_COMMAND_PATTERN = /^\/([a-z0-9][a-z0-9-]{0,63})([ \t\n\v\f\r]|$)/;
-
-/** 메시지가 스킬 커맨드이면 그 이름과 이름 뒤의 글을 돌려준다. 이름 뒤 공백 하나는 뺀다 */
-export function parseSkillCommand(
-  text: string,
-): { name: string; rest: string } | null {
-  const match = SKILL_COMMAND_PATTERN.exec(text);
-  if (!match) return null;
-  return { name: match[1]!, rest: text.slice(match[0].length) };
-}
+/** 울타리를 친 코드 블록과, 네 칸 이상이나 탭으로 들여 쓴 줄이다. Control Plane 의 `SkillCommand` 와 같다. */
+const CODE =
+  /(?:^|(?<=[\r\n]))[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*(?:\r\n|[\r\n]|$)[\s\S]*?(?:(?:^|(?<=[\r\n]))[ \t]{0,3}\1[`~]*[ \t]*(?=[\r\n]|$)|(?![\s\S]))|(?:^|(?<=[\r\n]))(?: {4}| {0,3}\t)[^\r\n]*/g;
 
 /**
  * 커맨드로 부를 수 있는 이름이다. `skills` toolset 이 꺼져 있으면 없다.
@@ -41,15 +27,41 @@ export function commandSkillNames(list: SkillListView): string[] {
     .map((skill) => skill.name);
 }
 
-/**
- * 글이 `/` 로 시작하고 커서가 첫 낱말 안에 있으면 `/` 와 커서 사이의 글자를 돌려준다.
- *
- * <p>커서 앞에 공백이 있으면 이름을 다 친 것으로 보고 목록을 닫는다.
- */
-export function findSkillQuery(value: string, caret: number): string | null {
-  if (!value.startsWith("/") || caret < 1) return null;
-  const query = value.slice(1, caret);
-  return COMMAND_SPACE.test(query) ? null : query;
+/** Control Plane 과 같은 이름 경계에서, 코드 블록 밖의 첫 켜진 스킬을 찾는다. */
+export function findAppliedSkill(text: string, names: readonly string[]) {
+  const pattern =
+    /(?:^|(?<=[ \t\n\v\f\r]))\/([a-z0-9][a-z0-9-]{0,63})(?=[ \t\n\v\f\r]|$)(?! · )/g;
+  for (const match of text.matchAll(pattern)) {
+    const name = match[1]!;
+    if (!names.includes(name) || inCodeBlock(text, match.index)) continue;
+    return { name, start: match.index, end: match.index + match[0].length };
+  }
+  return null;
+}
+
+function inCodeBlock(text: string, offset: number): boolean {
+  for (const block of text.matchAll(CODE)) {
+    const end = block.index + block[0].length;
+    if (offset >= block.index && offset <= end) return true;
+  }
+  return false;
+}
+
+/** 커서가 속한 슬래시 낱말의 전체 범위와 커서 앞 검색어다. */
+export function findSkillQuery(value: string, caret: number) {
+  let start = caret;
+  while (start > 0 && !COMMAND_SPACE.test(value.charAt(start - 1))) start--;
+  if (
+    caret <= start ||
+    value.charAt(start) !== "/" ||
+    inCodeBlock(value, start)
+  )
+    return null;
+  let end = caret;
+  while (end < value.length && !COMMAND_SPACE.test(value.charAt(end))) end++;
+  const token = value.slice(start + 1, end);
+  if (/[\/\x60]/.test(token)) return null;
+  return { start, end, query: value.slice(start + 1, caret) };
 }
 
 /** 이름에 `query` 가 들어 있는 스킬이다. 빈 `query` 는 전부다 */
@@ -74,18 +86,19 @@ export function skillDescriptionLine(description: string | undefined): string {
   return (description ?? "").replace(/\s+/g, " ").trim();
 }
 
-/** 고른 이름으로 글의 첫 낱말을 바꾼다. 커서는 돌려준 글의 `/이름 ` 바로 뒤에 둔다 */
+/** 고른 이름으로 낱말만 바꾸고 공백이나 줄바꿈 뒤에 커서를 둔다. */
 export function withSkillCommand(
   value: string,
+  token: { start: number; end: number },
   name: string,
 ): { value: string; caret: number } {
-  const tokenEnd = value.search(COMMAND_SPACE);
-  const rest =
-    tokenEnd < 0
-      ? ""
-      : value.slice(tokenEnd).replace(LEADING_COMMAND_SPACE, "");
-  const command = `/${name} `;
-  return { value: command + rest, caret: command.length };
+  const after = value.slice(token.end);
+  const command = value.slice(0, token.start) + `/${name}`;
+  const suffix = after || " ";
+  return {
+    value: command + suffix,
+    caret: command.length + (suffix.startsWith("\r\n") ? 2 : 1),
+  };
 }
 
 export function skillOptionId(listId: string, index: number): string {

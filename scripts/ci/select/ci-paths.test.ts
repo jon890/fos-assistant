@@ -128,11 +128,12 @@ test("손으로 부르는 고른 테스트 workflow 와 스크립트는 무거�
   );
 });
 
-test("사람이 시작하는 실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
+test("실제 모델 회귀 workflow 와 그 도구는 무거운 job 을 돌리지 않는다", () => {
   assert.deepEqual(
     running([
       ".github/workflows/model-regress.yml",
       "scripts/ci/run/model-regress.ts",
+      "scripts/ci/run/model-regress-main.ts",
       "scripts/ci/run/model-regress.test.ts",
     ]),
     [],

@@ -820,6 +820,26 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("다시 뜬 뒤 점검은 간편인증의 본인 정보가 든 작업 창을 작업 창으로 닫고, 열린 결제 카드의 탭과 보통 탭은 둔다")
+    void sweepClosesSimpleAuthWindow() {
+        List.of("AUTH", "PAYMENT").forEach(id -> cdp.pages.add(new BrowserWindow(id, "", LOGIN)));
+        service.handler = (action, request) -> {
+            boolean auth = "auth".equals(request.get("purpose"));
+            if (action == Action.MARKED) {
+                return Map.of("marked", List.of(), "auth", List.of("AUTH", "PAYMENT"));
+            }
+            return action == Action.CLOSE && auth ? Map.of("closed", true) : serve(action, request);
+        };
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+
+        assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of("PAYMENT"))).isEqualTo(1);
+
+        assertThat(service.requests(Action.CLOSE)).extracting(request -> request.get("tabId") + ":" + request.get("purpose"))
+            .containsExactly("AUTH:auth", "STUCK:login");
+    }
+
+
+    @Test
     @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 지키지 않는 탭마다 닫기를 보내 남은 전용 로그인 창만 닫고, 서비스가 거절한 보통 탭은 둔다")
     void sweepClosesUnfilledLoginTab() {
         open();

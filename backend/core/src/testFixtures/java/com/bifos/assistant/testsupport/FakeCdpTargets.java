@@ -28,6 +28,8 @@ public final class FakeCdpTargets implements BrowserWindowLink {
     public volatile String pageRead;
     /** 브라우저 서비스의 로그인 판정 식 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
     public volatile String loginForm;
+    /** 로그인 화면을 읽는 도중에 한 번 돌 일이다. */
+    public volatile Runnable onLoginRead;
     /** 비서가 고른 칸에 저장한 값을 넣는 요청을 받아 서비스의 상태 글자를 답한다. 없으면 화면이 바뀐 것으로 거절한다. */
     public volatile Function<JsonNode, String> onSavedValueFill;
     /** 로그인 화면 요약 식의 답(JSON 글)이다. 없으면 {@link #pageRead} 의 주소로 빈 요약을 만든다. */
@@ -104,6 +106,7 @@ public final class FakeCdpTargets implements BrowserWindowLink {
         sent.clear();
         pageRead = null;
         loginForm = null;
+        onLoginRead = null;
         onSavedValueFill = null;
         loginScreen = null;
     }
