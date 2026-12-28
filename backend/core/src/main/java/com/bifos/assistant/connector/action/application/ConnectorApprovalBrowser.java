@@ -235,8 +235,14 @@ public class ConnectorApprovalBrowser {
 
 
     public boolean held(Long userId, UUID actionId) {
+        return assignedHold(userId, actionId).orElse(false);
+    }
+
+
+    /** 자리를 확인한 경우에만 그 자리를 사람이 쥐었는지 돌려준다. */
+    public Optional<Boolean> assignedHold(Long userId, UUID actionId) {
         return actions.findByPublicId(actionId).filter(action -> userId.equals(action.userId()))
-            .map(keys::of).filter(browsers::hasAssignedSeat).filter(owners::human).isPresent();
+            .map(keys::of).filter(browsers::hasAssignedSeat).map(owners::human);
     }
 
 

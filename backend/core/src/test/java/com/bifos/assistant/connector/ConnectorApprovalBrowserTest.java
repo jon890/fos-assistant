@@ -128,6 +128,7 @@ class ConnectorApprovalBrowserTest {
         when(browsers.hasAssignedSeat(KEY)).thenReturn(false);
 
         assertThat(approvalBrowser.held(USER.id(), ACTION)).isFalse();
+        assertThat(approvalBrowser.assignedHold(USER.id(), ACTION)).isEmpty();
         verify(holds, never()).human(KEY);
     }
 
