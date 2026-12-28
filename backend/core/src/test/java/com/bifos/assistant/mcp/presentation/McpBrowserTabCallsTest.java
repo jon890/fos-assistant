@@ -10,11 +10,21 @@ import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import java.util.function.Supplier;
 import java.util.UUID;
+import static org.mockito.ArgumentMatchers.any;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.io.IOException;
+import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
+import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
+import com.bifos.assistant.mcp.application.McpToolService;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,26 +61,23 @@ class McpBrowserTabCallsTest {
         var answer = Map.<String, Object>of("status", "verification_required");
         when(synthetic.submit(caller, click, order)).thenReturn(answer);
 
-        assertThat(calls.act(caller, json.valueToTree(1), request)).containsEntry("result", answer);
+        assertThat(calls.act(caller, request)).isEqualTo(answer);
         verify(synthetic).submit(caller, click, order);
         verifyNoInteractions(real);
     }
 
 
     @Test
-    @DisplayName("화면 글이 담길 수 있는 도구의 답은 모두 경계를 지나고 인자 오류는 그대로다")
+    @DisplayName("화면 글이 담길 수 있는 도구의 결과는 모두 경계를 지난다")
     void guardsEveryScreenAnswer() {
         var boundary = mock(LoginBoundary.class);
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, new McpBrowserTabDefinitions(), null, boundary);
         var caller = mock(McpCaller.class);
         when(boundary.withoutIdentity(caller, Map.of("content", "화면"))).thenReturn(Map.of("content", "가림"));
-        var body = Map.<String, Object>of("id", 1, "result", Map.of("content", "화면"));
 
         assertThat(McpBrowserTabCalls.SCREEN_ANSWERS).containsAll(BrowserScreenTools.NAMES).contains(McpBrowserTabCalls.LOGIN_NEEDED,
             McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT, "browser_handoff").doesNotContain("memory_search");
-        assertThat(calls.guarded(caller, body)).containsEntry("result", Map.of("content", "가림")).containsEntry("id", 1);
-        var error = Map.<String, Object>of("id", 1, "error", "인자");
-        assertThat(calls.guarded(caller, error)).isSameAs(error);
+        assertThat(calls.guarded(caller, Map.of("content", "화면"))).isEqualTo(Map.of("content", "가림"));
     }
 
 
@@ -83,10 +90,10 @@ class McpBrowserTabCallsTest {
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 
-        calls.act(caller, json.valueToTree(1), json.readTree("""
+        calls.act(caller, json.readTree("""
             {"steps":[{"action":"dialog","dialog":3,"accept":true,"text":"장보기"}],"money":{"kind":"none","purchase_button":false,"effect":"이름을 저장한다"}}
             """));
-        calls.act(caller, json.valueToTree(2), json.readTree("{\"steps\":[{\"action\":\"dialog\",\"dialog\":4,\"accept\":false}]}"));
+        calls.act(caller, json.readTree("{\"steps\":[{\"action\":\"dialog\",\"dialog\":4,\"accept\":false}]}"));
 
         verify(tools).answerDialog(caller, 3, true, "장보기", new MoneyPress(MoneyPress.Kind.NONE, false, "이름을 저장한다"));
         verify(tools).answerDialog(caller, 4, false, null, null);
@@ -122,7 +129,7 @@ class McpBrowserTabCallsTest {
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 
-        assertThat(calls.act(caller, json.valueToTree(1), json.readTree("{\"steps\":" + steps + "}"))).containsKey("error");
+        assertThat(rejected(() -> calls.act(caller, json.readTree("{\"steps\":" + steps + "}")))).startsWith("invalid_arguments");
         verifyNoInteractions(tools);
     }
 
@@ -141,13 +148,13 @@ class McpBrowserTabCallsTest {
         var caller = mock(McpCaller.class);
         var run = mock(AgentExecution.class);
         when(caller.originExecution()).thenReturn(run);
-        assertThat(calls.act(caller, json.valueToTree(1), json.readTree(step.formatted("가".repeat(501))))).containsKey("error");
+        assertThat(rejected(() -> calls.act(caller, json.readTree(step.formatted("가".repeat(501)))))).startsWith("invalid_arguments");
         verifyNoInteractions(tools);
-        calls.act(caller, json.valueToTree(2), json.readTree(step.formatted("가".repeat(500))));
+        calls.act(caller, json.readTree(step.formatted("가".repeat(500))));
         verify(tools).answerDialog(caller, 3, true, "가".repeat(500), null);
 
         when(run.hermesSessionId()).thenReturn(RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID())));
-        assertThat(calls.act(caller, json.valueToTree(3), json.readTree(step.formatted("글")))).containsKey("error");
+        assertThat(rejected(() -> calls.act(caller, json.readTree(step.formatted("글"))))).startsWith("invalid_arguments");
         verifyNoMoreInteractions(tools, synthetic);
     }
 
@@ -165,12 +172,12 @@ class McpBrowserTabCallsTest {
         when(tools.read(caller)).thenReturn(answer);
         when(tools.readOn(caller, "0a1b2c3d-19990")).thenReturn(answer);
 
-        assertThat(calls.read(caller, json.valueToTree(4), json.valueToTree(Map.of("text_from", "0a1b2c3d-19990")))).containsEntry("result", answer);
-        assertThat(calls.read(caller, json.valueToTree(1), json.valueToTree(Map.of("find", " H1.* ")))).containsEntry("result", answer);
-        assertThat(calls.read(caller, json.valueToTree(2), json.createObjectNode())).containsEntry("result", answer);
+        assertThat(calls.read(caller, json.valueToTree(Map.of("text_from", "0a1b2c3d-19990")))).isEqualTo(answer);
+        assertThat(calls.read(caller, json.valueToTree(Map.of("find", " H1.* ")))).isEqualTo(answer);
+        assertThat(calls.read(caller, json.createObjectNode())).isEqualTo(answer);
         for (var bad : List.of(Map.of("find", " "), Map.of("find", 3), Map.of("find", "가".repeat(81)), Map.of("name", "H11"), Map.of("find", "H11", "name", "x"),
             Map.of("text_from", "19990"), Map.of("text_from", 3), Map.of("text_from", "0a1b2c3d-0"), Map.of("find", "H11", "text_from", "0a1b2c3d-19990"))) {
-            assertThat(calls.read(caller, json.valueToTree(3), json.valueToTree(bad))).as(bad.toString()).containsKey("error");
+            assertThat(rejected(() -> calls.read(caller, json.valueToTree(bad)))).as(bad.toString()).startsWith("invalid_arguments");
         }
     }
 
@@ -258,15 +265,15 @@ class McpBrowserTabCallsTest {
         var caller = mock(McpCaller.class);
         when(tool.notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders")).thenReturn(Map.of("isError", false));
 
-        var accepted = calls.loginNeeded(caller, json.valueToTree(1),
+        var accepted = calls.loginNeeded(caller,
             json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", "https://www.example-shop.com/my/orders")));
-        var onlyAccount = calls.loginNeeded(caller, json.valueToTree(2), json.valueToTree(Map.of("account", "https://www.example-shop.com/my/orders")));
-        var blank = calls.loginNeeded(caller, json.valueToTree(3), json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", " ")));
+        var onlyAccount = rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("account", "https://www.example-shop.com/my/orders"))));
+        var blank = rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", " "))));
 
-        assertThat(accepted).doesNotContainKey("error");
+        assertThat(accepted).isEqualTo(Map.of("isError", false));
         verify(tool).notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders");
-        assertThat(onlyAccount).containsKey("error");
-        assertThat(blank).containsKey("error");
+        assertThat(onlyAccount).startsWith("invalid_arguments");
+        assertThat(blank).startsWith("invalid_arguments");
     }
 
 
@@ -274,5 +281,32 @@ class McpBrowserTabCallsTest {
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();
         return calls;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"'' | missing_app", "',\"app\":null' | requested", "',\"app\":\"e3\"' | requested"})
+    @DisplayName("간편인증의 앱 칸을 빠뜨린 부름만 되묻고, 말하지 않아 null 로 적은 부름은 SDK 를 지나도 빠뜨린 것이 되지 않는다")
+    void tellsMissingAppFromNullThroughSdk(String app, String expected) throws IOException {
+        var json = JsonMapper.builder().build();
+        var simpleAuth = mock(McpBrowserSimpleAuthRequestTool.class);
+        when(simpleAuth.request(any(), any())).thenReturn(McpToolService.success("requested"));
+        var calls = new McpBrowserTabCalls(null, null, null, null, simpleAuth, null, null, null, null);
+        var server = TestToolCatalogs.server();
+        var request = (JSONRPCRequest)server.read("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"a_tool\","
+            + "\"arguments\":{\"apps\":[\"e3\"],\"fields\":[],\"submit\":\"e9\"" + app + "}}}");
+
+        var answer = server.answer(request, List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object"))),
+            asked -> calls.simpleAuth(mock(McpCaller.class), json.valueToTree(asked).path("arguments")));
+
+        assertThat(json.writeValueAsString(answer)).contains(expected);
+    }
+
+
+    /** 받지 않은 인자의 사유와 모델이 받는 글이다. 받았으면 실패한다. */
+    private static String rejected(Supplier<?> call) {
+        var rejected = catchThrowableOfType(McpArgumentsRejected.class, call::get);
+        assertThat(rejected).isNotNull();
+        return rejected.reason() + "\n" + rejected.guide().text();
     }
 }

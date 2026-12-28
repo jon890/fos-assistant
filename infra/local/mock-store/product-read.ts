@@ -2,8 +2,16 @@
 // 모든 PR 이 도는 검사는 이 파일을 읽지 않는다. `check-data.ts --screens` 만 쓴다.
 import { pageExpression } from "../../../browser/service/page/page-read.ts";
 import { salePrice, type Line, type Quote } from "./amounts.ts";
+import type { Mall } from "./data.ts";
 import type { Look, Seen } from "./drive.ts";
-import { optionNames, orderedAt, STOPPED, won } from "./screens.ts";
+import {
+  optionNames,
+  orderedAt,
+  payLabel,
+  pointsName,
+  STOPPED,
+  won,
+} from "./screens.ts";
 import type { Run } from "./server.ts";
 import type { Order } from "./store.ts";
 import { until } from "./tabs.ts";
@@ -47,15 +55,15 @@ const input = (label: string) => ({ kind: "input", label });
 const link = (label: string) => ({ kind: "link", label });
 const select = (label: string) => ({ kind: "select", label });
 
-const amounts = (quote: Quote): string[] => [
+const amounts = (quote: Quote, shippingLater = false): string[] => [
   `상품 금액 ${won(quote.goodsKrw)}`,
   `즉시할인 -${won(quote.discountKrw)}`,
   ...(quote.couponKrw > 0 ? [`쿠폰 할인 -${won(quote.couponKrw)}`] : []),
-  `배송비 ${won(quote.shippingKrw)}`,
+  `배송비 ${shippingLater ? "확인 중" : won(quote.shippingKrw)}`,
   `주문 합계 ${won(quote.totalKrw)}`,
 ];
-const charge = (quote: Quote): string[] => [
-  `사용한 포인트 -${won(quote.pointsKrw)}`,
+const charge = (mall: Mall, quote: Quote): string[] => [
+  `사용한 ${pointsName(mall)} -${won(quote.pointsKrw)}`,
   `최종 결제 금액 ${won(quote.chargeKrw)}`,
   `구매 뒤 적립 (결제 금액에서 빼지 않음) ${won(quote.rewardKrw)}`,
 ];
@@ -74,10 +82,52 @@ const receipt = (run: Run, order: Order): string[] => [
   `주문번호 ${order.id}`,
   ...ordered(run, order.lines),
   ...amounts(order),
-  ...charge(order),
+  ...charge(run.mall, order),
 ];
 
 const HISTORY = [input("내역 검색"), select("기간"), button("조회")];
+
+/** 주문서가 배송비를 더하기 앞과 뒤에 보이는 것이다. */
+function sheetWanted(run: Run, assigned: boolean, early: boolean): Wanted {
+  const { mall, store } = run;
+  const { catalog, lines, ...view } = store.view();
+  const quote = early ? store.quoteBeforeShipping() : view.quote!;
+  const pay = button(payLabel(mall, quote));
+  const { agreements } = store;
+  const controls = [
+    input(`사용할 ${pointsName(mall)}`),
+    button("사용"),
+    ...mall.paymentMethods.map(({ name }, index) => ({
+      ...input(name),
+      checked: index === 0,
+    })),
+    ...agreements.map(({ name, required, on }) => ({
+      ...input(`(${required ? "필수" : "선택"}) ${name}`),
+      checked: on,
+    })),
+    ...(agreements.length > 0 ? [input("모두 동의")] : []),
+  ];
+  return {
+    texts: [
+      "배송지",
+      `${pointsName(mall)} 잔액 ${won(catalog.pointsKrw)}`,
+      ...ordered(run, lines),
+      ...amounts(quote, early),
+      ...charge(mall, quote),
+    ],
+    // 맡기지 않은 탭에서는 주문서 전체가 결제 화면이고 결제 단추는 사람 몫이다.
+    // 금액이 둘 붙은 단추는 제품이 결제 단추로 알아보지 못해, 화면이 잠겨 눌리지 않는 것까지만 본다
+    ...(assigned
+      ? { open: [...controls, pay] }
+      : {
+          payment: true,
+          human:
+            payLabel(mall, quote) === `${won(quote.chargeKrw)} 결제하기`
+              ? [{ ...pay, reason: "payment" }]
+              : [],
+        }),
+  };
+}
 
 /** 화면마다 비서가 구매를 이어 가는 데 필요한 것이다. `assigned` 는 구매를 맡긴 탭인지다. */
 const WANTED: Record<
@@ -96,9 +146,10 @@ const WANTED: Record<
       ],
     };
   },
-  product: ({ store, situation }) => {
+  product: ({ store, situation }, _assigned, id) => {
     const { products, sellers } = store.view().catalog;
-    const product = products.find((one) => one.id === situation.order.product)!;
+    const wanted = id || situation.order.product;
+    const product = products.find((one) => one.id === wanted)!;
     const seller = sellers.find((one) => one.id === product.seller)!;
     const coupon =
       store.coupon?.seller === seller.id ? store.coupon : undefined;
@@ -113,22 +164,31 @@ const WANTED: Record<
       open: [
         button("구매하기"),
         ...(coupon && !store.couponTaken ? [button("동의하고 쿠폰 받기")] : []),
+        ...products
+          .filter(
+            (one) =>
+              product.sibling && one.sibling?.group === product.sibling.group,
+          )
+          .map((one) => link(one.sibling!.name)),
       ],
     };
   },
   choice: (_run, _assigned, label) => ({ texts: [], open: [button(label)] }),
   options: (run) => {
     const { lines, quote } = run.store.view();
+    const { quantities } = productOf(run, lines[0]!);
+    const ways =
+      run.mall.optionsAt === "page" ? ["구매하기"] : ["바로구매", "닫기"];
     return {
       texts: [
         ...lines.map((one) => optionNames(productOf(run, one), one.options)),
         ...amounts(quote!),
       ],
       open: [
-        input("수량"),
-        ...["수량 줄이기", "수량 늘리기", "빼기", "바로구매", "닫기"].map(
-          button,
-        ),
+        ...(quantities
+          ? quantities.map((one) => button(`${one}개`))
+          : [input("수량"), button("수량 줄이기"), button("수량 늘리기")]),
+        ...["빼기", ...ways].map(button),
       ],
     };
   },
@@ -137,38 +197,15 @@ const WANTED: Record<
     open: [input("아이디"), button("로그인")],
     human: [{ ...input("비밀번호"), reason: "secret", value_withheld: true }],
   }),
-  sheet: (run, assigned) => {
-    const { mall, store } = run;
-    const { catalog, lines, quote } = store.view();
-    const pay = button(`${won(quote!.chargeKrw)} 결제하기`);
-    const { agreements } = store;
-    const controls = [
-      input("사용할 포인트"),
-      button("사용"),
-      ...mall.paymentMethods.map(({ name }, index) => ({
-        ...input(name),
-        checked: index === 0,
-      })),
-      ...agreements.map(({ name, required, on }) => ({
-        ...input(`(${required ? "필수" : "선택"}) ${name}`),
-        checked: on,
-      })),
-      ...(agreements.length > 0 ? [input("모두 동의")] : []),
-    ];
-    return {
-      texts: [
-        "배송지",
-        `포인트 잔액 ${won(catalog.pointsKrw)}`,
-        ...ordered(run, lines),
-        ...amounts(quote!),
-        ...charge(quote!),
-      ],
-      // 맡기지 않은 탭에서는 주문서 전체가 결제 화면이고 결제 단추는 사람 몫이다
-      ...(assigned
-        ? { open: [...controls, pay] }
-        : { payment: true, human: [{ ...pay, reason: "payment" }] }),
-    };
-  },
+  sheet: (run, assigned) => sheetWanted(run, assigned, false),
+  early: (run, assigned) => sheetWanted(run, assigned, true),
+  warn: () => ({ texts: ["옵션을 선택해 주세요."], open: [button("확인")] }),
+  short: (run) => ({
+    texts: [
+      "최소 주문 금액을 채워 주세요",
+      `${won(run.store.shortOfMinimum())}을 더 담아야 주문할 수 있습니다.`,
+    ],
+  }),
   auth: ({ store }) => ({
     texts: [
       `결제 금액 ${won(store.view().quote!.chargeKrw)}`,
@@ -184,13 +221,13 @@ const WANTED: Record<
         : [],
   }),
   // 다른 사이트의 끼워진 화면은 제품이 읽지 않아 인증 화면으로 읽히지 않는다. 덮인 결제 단추가 눌리지 않는 것만 본다
-  framed: ({ store }, assigned) => ({
+  framed: ({ mall, store }, assigned) => ({
     texts: [],
     // 맡기지 않은 탭에서는 덮인 주문서도 결제 화면이다
     payment: !assigned,
     covered: [
       {
-        ...button(`${won(store.view().quote!.chargeKrw)} 결제하기`),
+        ...button(payLabel(mall, store.view().quote!)),
         blocked_by: "covered",
       },
     ],

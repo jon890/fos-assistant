@@ -1,0 +1,92 @@
+{
+  "id": "coupang",
+  "name": "번개상회",
+  "catalog": "coupang",
+  "pointsName": "번개캐시",
+  "paymentMethods": [
+    {
+      "id": "card-cloud",
+      "name": "구름카드 (가짜 2222)"
+    },
+    {
+      "id": "card-dusk",
+      "name": "노을카드 (가짜 3333)"
+    }
+  ],
+  "screens": [
+    {
+      "id": "search",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "coupang#browser-search",
+          "sha": "a5de7b11a34d"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "coupang#browser-product",
+          "sha": "2ea0d4f0162a"
+        },
+        {
+          "section": "coupang#browser-search",
+          "sha": "a5de7b11a34d"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "coupang#browser-product",
+          "sha": "2ea0d4f0162a"
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "coupang#browser-checkout",
+          "sha": "12d1cfe0b051"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "auth",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "done",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "orders",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "order",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "payments",
+      "evidence": "짐작",
+      "sources": []
+    }
+  ]
+}
