@@ -33,7 +33,7 @@ class McpRetryLoggingTest {
         var callers = mock(McpCallerResolver.class);
         var guard = new TaskToolGuard(null);
         var list = new McpTaskListTool(requests, guard);
-        var state = new McpTaskStateTool(requests, guard, callers, null);
+        var state = new McpTaskStateTool(requests, guard, callers);
 
         try (var logs = LogCapture.of(TaskToolGuard.class)) {
             assertThat(list.call(caller, new NoArguments()).toString()).contains("remaining_attempts");

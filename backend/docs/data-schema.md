@@ -908,7 +908,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 ### eval_definition_version
 
-평가 DB 의 표다. 묶음이나 문항의 글을 고친 기록 하나가 한 줄이다. 고치거나 지우지 않는다. `eval_item.definition_version` 이 이 표의 `version` 이다.
+평가 DB 의 표다. 묶음이나 문항의 글을 고친 기록 하나가 한 줄이다. 고치거나 지우지 않는다. `eval_item.definition_version` 이 이 표의 `version` 이다. `author` 는 비서 사용자의 내부 번호다. 칸 주석은 공개 번호라고 적지만 사용자에게 공개 번호가 없다. API 로 내지 않는다.
 
 ### quality_model_call
 

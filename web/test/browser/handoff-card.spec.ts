@@ -114,7 +114,6 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       ...payment,
       handoffId: id("c1"),
       note: "추가 인증은 직접 진행해 주세요.",
-      showtime: SHOWTIME,
     },
     { ...payment, handoffId: id("c2") },
     {
@@ -124,10 +123,22 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       expectedTotalKrw: 13000,
       showtime: LONGEST,
     },
+    {
+      ...payment,
+      handoffId: id("c4"),
+      paymentSent: true,
+      showtime: SHOWTIME,
+    },
+    {
+      ...payment,
+      handoffId: id("c5"),
+      paymentSent: true,
+      note: "추가 인증은 직접 진행해 주세요.",
+    },
   ]);
   await page.goto(`/chat/${conversationId}`);
   const cards = page.getByTestId("handoff-card");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(6);
   const cardOf = (handoffId: string) =>
     cards.filter({
       has: page.locator(`[data-handoff-open="${handoffId}"]`),
@@ -147,12 +158,6 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
     await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
     await expect(card).not.toContainText("결제 차례예요");
     await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
-    await expect(card.getByTestId("handoff-showtime")).toHaveText(
-      `고른 회차: ${SHOWTIME}`,
-    );
-    await expect(cardOf(id("c2")).getByTestId("handoff-showtime")).toHaveCount(
-      0,
-    );
     await expect(card).not.toContainText("주문서까지 채웠고");
   });
 
@@ -182,6 +187,37 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
         ].some((row) => row.scrollWidth > row.clientWidth),
       })),
     ).toEqual({ page: false, card: false, showtime: false });
+  });
+
+  await test.step("비서가 결제를 보낸 화면은 결제 전이라고 하지 않고 남은 단계만 마치라고 안내한다", async () => {
+    for (const last of ["c4", "c5"]) {
+      const card = cardOf(id(last));
+      await expect(card).toContainText("결제를 보냈어요");
+      await expect(card).toContainText(
+        "결제 요청은 이미 보냈어요. 화면을 열어 인증 같은 남은 단계를 마쳐 주세요. 다시 결제하지 마세요.",
+      );
+      await expect(card).not.toContainText("결제 전 화면이에요");
+      await expect(card).not.toContainText("결제하기 전에");
+      await expect(card).toContainText(
+        "결제 결과는 주문 내역으로 확인해 알려 드려요.",
+      );
+      await expect(card).not.toContainText("사지 않을");
+      await expect(
+        card.getByRole("button", { name: "인증을 마쳤어요" }),
+      ).toBeVisible();
+      await expect(
+        card.getByRole("button", { name: "인증하지 않을래요" }),
+      ).toBeVisible();
+    }
+    await expect(cardOf(id("c4")).getByTestId("handoff-showtime")).toHaveText(
+      `고른 회차: ${SHOWTIME}`,
+    );
+    await expect(cardOf(id("c2")).getByTestId("handoff-showtime")).toHaveCount(
+      0,
+    );
+    await expect(cardOf(id("c5")).getByTestId("handoff-note")).toContainText(
+      "추가 인증은 직접 진행해 주세요",
+    );
   });
 });
 

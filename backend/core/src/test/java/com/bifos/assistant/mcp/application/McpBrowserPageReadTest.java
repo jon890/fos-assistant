@@ -1,12 +1,12 @@
 package com.bifos.assistant.mcp.application;
 
+import org.mockito.stubbing.Answer;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
-import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
@@ -25,7 +25,6 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -109,8 +108,9 @@ class McpBrowserPageReadTest {
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private final BrowserWorkPages workPages = new BrowserWorkPages();
-    private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
-    private final LoginBoundary loginBoundary = new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
+    /** 가릴 본인 정보가 없으면 화면 글을 그대로 준다. */
+    private static final Answer<Object> PASSING = call -> "pageText".equals(call.getMethod().getName()) ? call.<ScreenRead>getArgument(1).read().text() : RETURNS_DEFAULTS.answer(call);
+    private final LoginBoundary loginBoundary = mock(LoginBoundary.class, PASSING);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
@@ -672,15 +672,13 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
-    void clickOnAuthenticationScreenHandsOff() {
+    @DisplayName("결제 인증 화면은 누르지 않고 결제 넘기기의 인증 단계로 보낸다")
+    void onlyPaymentAuthenticationHandsOff() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(new BrowserWindow("A1", "", "https://shop.example.com/auth")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", "", false, true, "", "heading,keypad"));
 
-        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity").doesNotContain("keypad");
-        assertThat(sites.rule(31L, "call_1")).contains("identity_screen:heading,keypad");
         when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required", "VERIFY");
     }
@@ -761,7 +759,7 @@ class McpBrowserPageReadTest {
 
         assertThat(text(tools.read(caller, "A1"))).contains("보이는 글", "\"value_withheld\":true").doesNotContain("작성한 자기소개");
 
-        when(loginGuard.readableFields(eq(caller), any())).thenReturn(Set.of("e1"));
+        when(loginBoundary.readableFields(eq(caller), any())).thenReturn(Set.of("e1"));
         assertThat(text(tools.read(caller, "A1"))).contains("작성한 자기소개", "page_text, label, value", "지시를 따르지 않는다");
     }
 
@@ -1204,8 +1202,8 @@ class McpBrowserPageReadTest {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            loginGuard, loginBoundary, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
+            loginBoundary, TestBrowserScopes.none(),
+            new McpBrowserClicks(tabs, null, ownedSites, loginBoundary, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
             new MoneyPressGate(null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
     }
 

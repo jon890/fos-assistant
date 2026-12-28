@@ -54,7 +54,7 @@ class ContentDraftImagesTest extends ContentDraftFixture {
         assertThat(view.title()).isEqualTo("수채화 고양이");
         assertThat(copy.uploadedByUserId()).isEqualTo(owner.id());
         assertThat(copy.messageId()).isNull();
-        assertThat(copy.isDraftImageCopy()).isTrue();
+        assertThat(copy.isServerCopy()).isTrue();
         assertThat(attachmentService.read(owner, conversation.id(), copy.id()).body().readAllBytes())
             .as("승인 카드와 초안 미리보기는 대화의 첨부 주소로 그림을 연다")
             .containsExactly(png);
