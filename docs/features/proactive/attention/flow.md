@@ -171,7 +171,7 @@ flowchart TD
   section[열린 제안이 있으면 제목과 key 를 실행 입력에 싣는다]:::cp
   same{열린 제안과 같은 일인가}:::hermes
   work[제안은 그대로 두고 부탁한 일만 한다]:::hermes
-  call[follow_up_done 을 key 와 started 로 부른다]:::hermes
+  calls[follow_up_done 을 key 와 started 로 부른다]:::hermes
   check{요청자의 열린 제안이고 사람이 보낸 글로 시작한 실행인가}:::cp
   refuse[바꾸지 않는다. not_found 나 not_directed]:::cp
   open[받아들인 할 일로 바꾸고 내린 자리를 남긴다]:::cp
@@ -181,7 +181,7 @@ flowchart TD
 
   ask --> section --> same
   same -- 다르거나 확실하지 않음 --> work
-  same -- 같음 --> call --> check
+  same -- 같음 --> calls --> check
   check -- 아니요 --> refuse --> work
   check -- 예 --> open --> line
   open --> finish
