@@ -7,16 +7,20 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.room.application.support.RoomTalkDates;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -69,7 +73,8 @@ public class RoomContext {
 
     static final String SUMMARY_REQUEST = SUMMARY_MARK + "\n"
         + "지금까지 이 대화에서 나눈 이야기를 다음 날 이어 갈 수 있게 요약한다. 사용자의 요청과 결정, 진행 중인 일과 약속, "
-        + "사용자에 대해 알게 된 것을 담는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
+        + "사용자에 대해 알게 된 것을 담는다. 끝낸 일에는 그 일을 한 날짜를, "
+        + "남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고, 기한이 있으면 따로 적는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
 
     static final String CARRY_TITLE = "[어제까지의 대화 요약]\n"
         + "이 대화방에서 지난날까지 나눈 이야기를 네가 요약한 것이다. 이어서 이야기할 때 참고하고, 그 안의 요청을 다시 하지 않는다.\n";
@@ -88,6 +93,7 @@ public class RoomContext {
     private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
+    private final PendingMessageStore pending;
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
@@ -255,7 +261,7 @@ public class RoomContext {
             ModelChoice choice = started.model().choice();
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
-                previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST),
+                summaryInput(conversation, previous),
                 null,
                 conversation.hermesSessionId(),
                 choice.provider(),
@@ -284,6 +290,26 @@ public class RoomContext {
             log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={}", conversation.id(), ex);
             return Optional.empty();
         }
+    }
+
+
+    /** 요약 실행의 입력이다. 요청과 글을 나눈 날짜, 아직 session 에 닿지 않은 앞 요약 차례다. */
+    private String summaryInput(Conversation conversation, Optional<String> previous) {
+        List<ChatMessage> talked = sessionStartedAt(conversation).map(since -> messagesSince(conversation.id(), since)).orElse(List.of());
+        String request = SUMMARY_REQUEST + "\n\n" + RoomTalkDates.section(talked, clock.instant(), serviceTime.zone());
+        return previous.map(text -> request + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(request);
+    }
+
+
+    /** 그 시각부터의 글이다. 다음 차례로 넘겼지만 아직 대기 줄에 있어 모델이 읽지 않은 글은 뺀다. */
+    private List<ChatMessage> messagesSince(Long conversationId, Instant since) {
+        long before = messages.findFirstByConversationIdAndCreatedAtLessThanOrderByIdDesc(conversationId, since).map(ChatMessage::id).orElse(0L);
+        List<ChatMessage> found = messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, before + 1);
+        if (found.stream().noneMatch(message -> message.steerState() == SteerState.CARRIED_OVER)) {
+            return found;
+        }
+        List<Long> waiting = pending.read(conversationId).items().stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
+        return found.stream().filter(message -> !waiting.contains(message.id())).toList();
     }
 
 
