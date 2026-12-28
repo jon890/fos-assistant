@@ -110,6 +110,9 @@ public final class BrowserEffects {
         if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
             return false;
         }
+        if (BrowserScreenLink.UPLOAD.equals(step.action())) {
+            return "write".equals(step.effect()) && !step.free();
+        }
         if ("approved".equals(step.effect()) || "write".equals(step.effect())) {
             return !step.free() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
         }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
@@ -7,9 +8,11 @@ import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -60,7 +63,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final int CONVERSATION_BYTES = 64;
 
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
-    private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
+    private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED, REFUSED);
     private static final Set<String> ENTRY_STOPPED = Set.of(CHANGED, REFUSED, UNGUARDED, TAKEN, FAILED);
     private static final Set<String> DIALOG_KINDS = Set.of("alert", "confirm", "prompt", "beforeunload");
     /** 창 글의 글자 수 상한이다. 이미지의 {@code STREAM.dialogChars} 와 같다. */
@@ -337,8 +340,14 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (result.has("openedTabId") && (opened.isEmpty() || opened.equals(tab))) {
             return Optional.empty();
         }
+        Optional<FileRefusal> refused = Arrays.stream(FileRefusal.values())
+            .filter(each -> each.name().toLowerCase(Locale.ROOT).equals(result.path("refused").asString(""))).findFirst();
+        if (REFUSED.equals(stopped) != refused.isPresent()) {
+            return Optional.empty();
+        }
         return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null), readDialogs(result),
-            FAILED.equals(stopped) && steps.size() == count + 1 ? readCover(result.path("cover")) : null));
+            FAILED.equals(stopped) && steps.size() == count + 1 ? readCover(result.path("cover")) : null, refused.orElse(null),
+            result.path("moved").asBoolean(false)));
     }
 
 
@@ -538,6 +547,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         }
         if (step.allowHuman()) {
             row.put("allowHuman", true);
+        }
+        if (!step.files().isEmpty()) {
+            row.put("files", step.files().stream().map(UploadFile::id).toList());
         }
         return row;
     }
