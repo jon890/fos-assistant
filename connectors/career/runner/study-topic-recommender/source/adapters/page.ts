@@ -37,13 +37,17 @@ function decodeHtml(value: string): string {
     .trim();
 }
 
-function linkTitle(value: string): string {
+/** 링크 안의 제목 글자와, 그 글자를 머리글이나 title 클래스 요소에서 읽었는지를 돌려준다. */
+function linkTitle(value: string): { title: string; marked: boolean } {
   const heading = value.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i);
-  if (heading) return decodeHtml(heading[1]);
+  if (heading) return { title: decodeHtml(heading[1]), marked: true };
   const namedTitle = value.match(
     /<([a-z][a-z0-9]*)\b[^>]*\bclass\s*=\s*["'][^"']*title[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i,
   );
-  return decodeHtml(namedTitle?.[2] ?? value);
+  return {
+    title: decodeHtml(namedTitle?.[2] ?? value),
+    marked: namedTitle !== null,
+  };
 }
 
 function comparableHost(hostname: string): string {
@@ -57,10 +61,10 @@ export function extractPageLinks(
 ) {
   const source = new URL(sourceUrl);
   // 카드 하나가 같은 주소로 제목 링크와 단추를 함께 두므로, 주소마다 제목 링크를 고른다.
-  // 머리글 안이거나 머리글을 담은 링크가 먼저고, 그 조건이 같으면 글이 긴 쪽이다.
+  // 머리글 안이거나 제목 요소를 담은 링크가 먼저고, 그 조건이 같으면 글이 긴 쪽이다.
   const found = new Map<
     string,
-    { title: string; url: string; inHeading: boolean }
+    { title: string; url: string; marked: boolean }
   >();
   const headings = [...html.matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/gi)].map(
     (match) => [match.index, match.index + match[0].length] as const,
@@ -68,7 +72,7 @@ export function extractPageLinks(
   const pattern =
     /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(pattern)) {
-    const title = linkTitle(match[2] ?? "");
+    const { title, marked } = linkTitle(match[2] ?? "");
     if (title.length < 4 || NAVIGATION_TITLES.has(title.toLowerCase())) {
       continue;
     }
@@ -86,20 +90,20 @@ export function extractPageLinks(
       continue;
     }
     if (url.toString() === source.toString() || url.pathname === "/") continue;
-    const inHeading =
-      /<h[1-6]\b/i.test(match[2] ?? "") ||
+    const isTitle =
+      marked ||
       headings.some(([start, end]) => match.index > start && match.index < end);
     const key = canonicalizeReadingUrl(url.toString());
     const previous = found.get(key);
     if (
       previous &&
-      (previous.inHeading === inHeading
+      (previous.marked === isTitle
         ? title.length <= previous.title.length
-        : previous.inHeading)
+        : previous.marked)
     ) {
       continue;
     }
-    found.set(key, { title, url: url.toString(), inHeading });
+    found.set(key, { title, url: url.toString(), marked: isTitle });
   }
   // 뒤에 나오는 제목 링크까지 본 다음에 자른다. 순서는 주소가 처음 나온 순서다.
   return [...found.values()].slice(0, limit).map(({ title, url }) => ({

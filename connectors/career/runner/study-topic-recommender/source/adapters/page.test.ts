@@ -87,4 +87,15 @@ describe("페이지 읽을거리 어댑터", () => {
       [{ title: "분산 시스템 장애 복구기" }],
     );
   });
+
+  test("title 클래스로 찾은 제목은 더 긴 단추 글자에 밀리지 않는다", () => {
+    const html = `
+      <a href="/posts/one">Read the full article</a>
+      <a href="/posts/one"><span class="post-title">캐시 설계</span></a>
+      <a href="/posts/one">Continue reading this article</a>
+    `;
+    expect(extractPageLinks(html, "https://example.com/blog", 8)).toMatchObject(
+      [{ title: "캐시 설계" }],
+    );
+  });
 });
