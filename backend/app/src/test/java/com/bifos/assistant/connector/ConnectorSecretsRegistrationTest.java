@@ -63,7 +63,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -161,16 +160,6 @@ class ConnectorSecretsRegistrationTest {
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM work_log");
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        users.deleteAll();
     }
 
 

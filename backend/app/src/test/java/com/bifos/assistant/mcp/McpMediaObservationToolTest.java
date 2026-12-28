@@ -174,8 +174,6 @@ class McpMediaObservationToolTest {
         clock.set(Instant.parse("2026-10-10T01:00:00Z"));
         observations.deleteAll();
         attachments.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
         user = users.save(AppUser.of(UUID.randomUUID() + "@example.test", "주인", 1L, UserRole.MEMBER));
         people.save(AllowedPerson.of(user.email(), "주인", PROFILE));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -197,16 +195,6 @@ class McpMediaObservationToolTest {
 
     @AfterEach
     void cleanup() throws Exception {
-        observations.deleteAll();
-        attachments.deleteAll();
-        jdbc.update("delete from proactive_check where user_id=?", user.id());
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update(
-            "update agent set enabled=true, deleted_at=null, owner_user_id=?, hermes_profile=? where id=?",
-            user.id(),
-            PROFILE,
-            agent.id());
         for (Path directory : directories) {
             if (Files.exists(directory)) {
                 try (var files = Files.walk(directory)) {
