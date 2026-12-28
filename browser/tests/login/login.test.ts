@@ -2394,8 +2394,7 @@ test(
         const list =
           '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
         const count = "window.chosen=(window.chosen??0)+1;";
-        const box =
-          "const b=this.previousElementSibling;b.checked=!b.checked";
+        const box = "const b=this.previousElementSibling;b.checked=!b.checked";
         for (const [apps, state] of [
           [
             `<button type="button" aria-pressed="true" onclick="${count}this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'))">카카오톡</button>`,
