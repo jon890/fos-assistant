@@ -68,7 +68,7 @@ class McpFileSpaceSearchTest {
         var query = new FileSpaceSearchArguments("문서", null, null, null);
         var texts = mock(VaultFileTexts.class);
         when(texts.text(any(), any(), anyInt(), anyInt())).thenReturn(VaultFileText.of(VaultFileText.Status.BUSY));
-        var reader = new McpFileSpaceRead(texts, agents);
+        var reader = new McpFileSpaceRead(texts, agents, null);
 
         assertThat(search.call(caller, query).text()).contains("server_error", "\"remaining_attempts\":1").doesNotContain("private-data");
         assertThat(search.call(caller, query).text()).contains("retry_exhausted");

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -153,6 +154,6 @@ class HandoffDeferredSeatTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(5), Duration.ofHours(1));
         return new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), LiveProperties.fixed(BrowserTurnProperties.class, properties),
-            clock, mock(BrowserScreenLifecycle.class));
+            clock, mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
     }
 }

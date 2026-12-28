@@ -52,7 +52,8 @@ public class HandoffOpenings {
 
 
     /**
-     * 방금 넘기기를 적은 줄을 알리고 변경 사건을 낸다. 결과 판정이나 저장소 갱신이 넘기기를 적었을 때 쓴다. 알림 제목은 그 줄의 넘기기 종류가 정한다.
+     * 방금 넘기기를 적은 줄을 알리고 변경 사건을 낸다. 결과 판정이나 저장소 갱신이 넘기기를 적었을 때 쓴다. 알림 제목은 그 줄의 넘기기 종류가 정하고,
+     * 비서가 결제를 이미 보낸 넘기기는 {@link HandoffNotice#paymentSent} 의 제목을 쓴다.
      */
     public void announce(ConnectorAction action, HandoffNotice notice) {
         if (action.conversationId() != null) {
@@ -85,7 +86,7 @@ public class HandoffOpenings {
     private void notify(ConnectorAction action, HandoffNotice notice) {
         HandoffNeed need = action.handoff().need();
         conversations.publicIdOf(action.conversationId())
-            .ifPresent(conversation -> notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, need.title(),
+            .ifPresent(conversation -> notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, notice.title() == null ? need.title() : notice.title(),
                 notice.body(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 

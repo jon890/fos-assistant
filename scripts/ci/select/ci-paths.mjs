@@ -59,6 +59,8 @@ export const RULES = [
     ["backend", "browser", "e2e", "quality"],
   ],
 
+  // 커리어 플러그인의 테스트가 오류 코드 표를 이 흐름 문서에서 읽는다. 아래 문서 규칙보다 위에 둔다.
+  [/^docs\/features\/connectors\/connector\/flow\.md$/, ["hermes"]],
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
   // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다. 아래의 넓은 connectors/ 규칙보다 위에 둔다.
@@ -119,7 +121,8 @@ export const RULES = [
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   // hermes-python 이 읽는 backend 파일이다. 토스 플러그인 테스트와 Hermes 계약 테스트가 소스의 글자를 대조한다.
-  // 이름을 옮기거나 새로 읽으면 ci-paths.test.ts 가 실패한다. 모든 소스를 훑는 칸 이름 검사는 아래 changesAnswerFields 가 고른다.
+  // 한 줄에 `backend/….확장자` 로 적은 경로를 새로 읽거나 옮기면 ci-paths.test.ts 가 실패한다. `"backend" / "core"` 처럼 나눠 적은 경로는
+  // 그 테스트가 찾지 못하므로 여기에 직접 더한다. 모든 소스를 훑는 칸 이름 검사는 아래 changesAnswerFields 가 고른다.
   [
     /^backend\/app\/src\/test\/java\/com\/bifos\/assistant\/connector\/ConnectorExecutionClaimMvcTest\.java$/,
     ["backend", "e2e", "hermes", "quality"],

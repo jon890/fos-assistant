@@ -57,8 +57,8 @@ public class McpPaymentTools {
         + "구매를 부탁받았으면 agent_delegate_steps 로 맡기고, 맡은 일이면 purchase_candidates 로 후보 카드를 띄운다. 아니면 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다.";
     /** 판단이 실패했을 뿐인데 거절로 답하면, 직접 하겠다고 한 사용자에게 구매를 맡기라고 하게 된다. */
     static final String TAKEOVER_UNKNOWN = "사용자의 말을 확인하지 못해 넘기지 않았다. 같은 값으로 한 번 더 부른다.";
-    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
-    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
+    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. 결제를 보낸 카드의 단추 이름을 쓴다(웹의 {@code handoffActions}). */
+    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '인증을 마쳤어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
     public static final String REPORT = McpToolName.PAYMENT_ORDERS_REPORT.wire();
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
