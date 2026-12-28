@@ -95,14 +95,14 @@ public class LoginJudge {
         LoginScreenDigest masked = digest.masked(ask.held());
         Optional<LoginScreenDigest> fitted = fit(ask, masked);
         if (fitted.isPresent()) {
-            return call(ask, input(ask, fitted.get()), fitted.get());
+            return call(ask, input(ask, fitted.get()), fitted.get(), true);
         }
         Optional<LoginScreenDigest> fewer = fitElements(ask, masked).filter(kept -> keepsInputs(masked, kept));
         if (fewer.isEmpty()) {
             log.warn("로그인 판단 실패: kind=card, site={}, question={}, ms=0, failure=too_large", ask.site(), ask.question());
             return Optional.empty();
         }
-        Optional<LoginJudgment> judged = call(ask, input(ask, fewer.get()), fewer.get());
+        Optional<LoginJudgment> judged = call(ask, input(ask, fewer.get()), fewer.get(), true);
         if (judged.isPresent() && !endAnswer(judged.get())) {
             log.warn("로그인 판단 실패: kind=card_trimmed, site={}, question={}, failure=filling_stage", ask.site(), ask.question());
             return Optional.empty();
@@ -126,17 +126,20 @@ public class LoginJudge {
             log.warn("로그인 판단 실패: kind=screen, site={}, ms=0, failure=too_large", ask.site());
             return Optional.empty();
         }
-        return call(ask, input(ask, fitted.get()), fitted.get());
+        return call(ask, input(ask, fitted.get()), fitted.get(), false);
     }
 
 
-    private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown) {
+    private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown, boolean loginFlow) {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
         String failure = null;
         String dropped = "";
         try {
-            Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions(ask), input));
+            String instructions = instructions(ask);
+            LoginJudgeRun run = loginFlow ? LoginJudgeRun.screen(ask.userId(), ask.originExecutionId(), ask.child(), instructions, input)
+                : new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), instructions, input);
+            Optional<String> answer = runs.run(run);
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (ask.providerReturned()) {
