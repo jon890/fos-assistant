@@ -347,7 +347,9 @@ public class ConnectorRelay {
         Set<String> trueBooleanArguments = new HashSet<>();
         if (argumentObject) {
             for (var entry : arguments.properties()) {
-                presentArguments.add(entry.getKey());
+                if (!CREDENTIAL_ARG.equals(entry.getKey())) {
+                    presentArguments.add(entry.getKey());
+                }
                 if (entry.getValue().isString()) {
                     stringArguments.put(entry.getKey(), entry.getValue().asString());
                 } else if (entry.getValue().isBoolean() && entry.getValue().asBoolean()) {

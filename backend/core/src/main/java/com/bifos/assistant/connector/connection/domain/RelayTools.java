@@ -84,6 +84,10 @@ public final class RelayTools {
         if (!constraints.valid() || arguments == null || !arguments.object()) {
             return false;
         }
+        if (!constraints.argumentNames().isEmpty()
+            && arguments.present().stream().anyMatch(name -> !constraints.argumentNames().contains(name))) {
+            return false;
+        }
         for (var entry : constraints.allowedValues().entrySet()) {
             String given = arguments.strings().get(entry.getKey());
             if (given == null || !entry.getValue().contains(given)) {

@@ -65,9 +65,24 @@ final class ConnectorCatalogTools {
                 Map<String, List<String>> allowed = new LinkedHashMap<>();
                 Map<String, List<String>> optional = new LinkedHashMap<>();
                 List<ConnectorCallConstraints.ConditionalValue> requiredByMethod = new ArrayList<>();
+                List<String> argumentNames = new ArrayList<>();
                 ConnectorCallConstraints.ProfileFile profile = null;
                 boolean valid = declaration.isObject() && declaration.properties().stream()
-                    .allMatch(item -> List.of("allowed_values", "optional_values", "required_values_by_method", "profile_file").contains(item.getKey()));
+                    .allMatch(item -> List.of("allowed_values", "optional_values", "required_values_by_method", "argument_names", "profile_file").contains(item.getKey()));
+                if (declaration.has("argument_names")) {
+                    JsonNode names = declaration.path("argument_names");
+                    valid &= names.isArray() && !names.isEmpty();
+                    if (names.isArray()) {
+                        for (JsonNode name : names) {
+                            if (!name.isString() || name.asString().isBlank() || !name.asString().equals(name.asString().strip())) {
+                                valid = false;
+                            } else {
+                                argumentNames.add(name.asString());
+                            }
+                        }
+                        valid &= argumentNames.stream().distinct().count() == argumentNames.size();
+                    }
+                }
                 JsonNode values = declaration.path("allowed_values");
                 if (declaration.has("allowed_values")) {
                     valid &= values.isObject() && !values.isEmpty();
@@ -163,8 +178,8 @@ final class ConnectorCatalogTools {
                         valid = false;
                     }
                 }
-                valid &= !allowed.isEmpty() || !optional.isEmpty() || !requiredByMethod.isEmpty() || profile != null;
-                callConstraints = new ConnectorCallConstraints(valid, allowed, optional, requiredByMethod, profile);
+                valid &= !allowed.isEmpty() || !optional.isEmpty() || !requiredByMethod.isEmpty() || !argumentNames.isEmpty() || profile != null;
+                callConstraints = new ConnectorCallConstraints(valid, allowed, optional, requiredByMethod, argumentNames, profile);
             }
             tools.add(new ConnectorTool(
                 entry.getKey(),

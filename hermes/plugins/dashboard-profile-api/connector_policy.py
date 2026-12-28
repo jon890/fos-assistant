@@ -194,7 +194,7 @@ def _default_tool_policy(declared: dict) -> str:
 def _tool_call_constraints(tool: dict) -> dict:
     """중계가 토큰을 꺼내기 전에 검사할 MCP 인자 제한이다."""
     value = tool.get("call_constraints")
-    if not isinstance(value, dict) or set(value) - {"allowed_values", "optional_values", "required_values_by_method", "profile_file"}:
+    if not isinstance(value, dict) or set(value) - {"allowed_values", "optional_values", "required_values_by_method", "argument_names", "profile_file"}:
         raise ValueError("call_constraints 의 선언 칸이 올바르지 않다")
     result = {}
     allowed = value.get("allowed_values", {})
@@ -238,6 +238,12 @@ def _tool_call_constraints(tool: dict) -> dict:
         normalized_conditional[method] = field_values
     if normalized_conditional:
         result["required_values_by_method"] = normalized_conditional
+    names = value.get("argument_names", [])
+    if not isinstance(names, list) or any(not isinstance(name, str) or not name or name != name.strip() for name in names) \
+            or len(set(names)) != len(names):
+        raise ValueError("argument_names 는 중복 없는 공백 없는 문자열 목록이다")
+    if names:
+        result["argument_names"] = names
     profile = value.get("profile_file")
     if profile is not None:
         keys = {"identity_tool", "identity_result_path", "owner_arg", "repo_arg", "path_arg", "paths"}

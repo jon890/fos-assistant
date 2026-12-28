@@ -5,12 +5,13 @@ import java.util.Map;
 
 /** 원격 도구 호출에서 중계가 자격 값을 꺼내기 전에 확인할 제한이다. */
 public record ConnectorCallConstraints(boolean valid, Map<String, List<String>> allowedValues,
-    Map<String, List<String>> optionalValues, List<ConditionalValue> requiredValuesByMethod, ProfileFile profileFile) {
+    Map<String, List<String>> optionalValues, List<ConditionalValue> requiredValuesByMethod, List<String> argumentNames, ProfileFile profileFile) {
 
     public ConnectorCallConstraints {
         allowedValues = allowedValues == null ? Map.of() : Map.copyOf(allowedValues);
         optionalValues = optionalValues == null ? Map.of() : Map.copyOf(optionalValues);
         requiredValuesByMethod = requiredValuesByMethod == null ? List.of() : List.copyOf(requiredValuesByMethod);
+        argumentNames = argumentNames == null ? List.of() : List.copyOf(argumentNames);
     }
 
 

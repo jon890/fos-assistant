@@ -128,6 +128,7 @@
       ],
       "grant": false,
       "call_constraints": {
+        "argument_names": ["method", "owner", "repo", "name", "new_name", "color", "description"],
         "allowed_values": {"method": ["create", "update"]}
       }
     },
@@ -144,6 +145,7 @@
       ],
       "grant": false,
       "call_constraints": {
+        "argument_names": ["method", "owner", "repo", "pullNumber", "body", "event", "commitID"],
         "allowed_values": {"method": ["create", "submit_pending"]},
         "optional_values": {"event": ["COMMENT"]},
         "required_values_by_method": {"submit_pending": {"event": ["COMMENT"]}}
@@ -180,7 +182,7 @@
       "risk": "WRITE",
       "title": "프로필 README 와 사용량 차트 고치기",
       "summary": "부탁받은 내 GitHub 프로필 README 와 사용량 차트를 고쳐요.",
-      "description": "Create or update a profile file. get_me 로 확인한 계정의 계정/계정 저장소에 README.md 또는 agent-usage.svg 만 씁니다. 읽은 뒤 브랜치 끝이 바뀌면 쓰지 않습니다. 기존 파일은 읽은 blob SHA 를 넣습니다. 다른 경로, 다른 브랜치, 심볼릭 링크는 쓰지 않습니다.",
+      "description": "Create or update a profile file. get_me 로 확인한 계정의 계정/계정 저장소에 README.md 또는 agent-usage.svg 만 씁니다. 읽은 뒤 브랜치 끝이 바뀌면 쓰지 않습니다. 기존 파일은 읽은 blob SHA 를 넣고, 공식 도구 형식에 맞춰 branch 를 전달합니다. 심볼릭 링크는 쓰지 않습니다.",
       "outbound": true,
       "identifiers": [
         "owner",
@@ -189,6 +191,7 @@
       ],
       "grant": false,
       "call_constraints": {
+        "argument_names": ["owner", "repo", "path", "content", "message", "branch", "sha", "allow_symlink_write"],
         "profile_file": {
           "identity_tool": "get_me",
           "identity_result_path": "login",
