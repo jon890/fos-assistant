@@ -88,7 +88,7 @@ public class DraftImageCopies {
         String contentType, byte[] bytes, Duration retention) {
         String extension = AttachmentStore.extensionFor(contentType)
             .orElseThrow(() -> new ApiException(ErrorCode.IMAGE_SOURCE_GONE, "this image can not be used as a photo"));
-        ChatAttachment copy = attachments.save(ChatAttachment.draftImageCopy(conversationId, ownerUserId, artifactId,
+        ChatAttachment copy = attachments.save(ChatAttachment.serverCopy(conversationId, ownerUserId, artifactId,
             originalName(title, extension), contentType, bytes.length, clock.instant().plus(retention)));
         copy.nameStoredFile(AttachmentStore.storedName(copy.id(), extension));
         attachments.flush();

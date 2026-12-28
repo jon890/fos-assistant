@@ -12,6 +12,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultImports;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.chat.artifact.application.dto.VaultDocumentPlace;
+import com.bifos.assistant.chat.artifact.application.service.VaultDocumentCopies;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
 import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
@@ -19,8 +21,10 @@ import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
+import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
@@ -42,12 +46,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +64,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -118,6 +129,18 @@ class McpFileSpaceReadToolTest {
 
     @Autowired
     AttachmentCleaner cleaner;
+
+    @Autowired
+    VaultDocumentCopies documentCopies;
+
+    @Autowired
+    ConversationWriter conversationWriter;
+
+    @Autowired
+    ConversationPurger purger;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @Autowired
     HermesToolsetClient toolsets;
@@ -320,6 +343,66 @@ class McpFileSpaceReadToolTest {
         assertThat(copiesOf(id)).isEmpty();
         assertThatThrownBy(() -> attachmentStore.open(copy)).isInstanceOf(ApiException.class);
         assertThat(status(read("/files?item=" + id, null))).isEqualTo("NOT_FOUND");
+    }
+
+
+    @Test
+    @DisplayName("사본 파일을 지우지 못해도 내 파일에서 지우기는 끝나고, 다음 첨부 정리가 남은 사본을 지운다")
+    void failedCopyDeletionIsRetriedByTheCleaner() throws Exception {
+        long id = keep(dad, dadChat, "receipt.pdf", "%PDF-1.7 영수증".getBytes(StandardCharsets.UTF_8), "영수증", null);
+        read("/files?item=" + id, null);
+        ChatAttachment copy = copiesOf(id).getFirst();
+        Path file = copyFile(copy);
+        // 파일 자리에 비지 않은 폴더를 두면 지우기가 실패한다
+        Files.delete(file);
+        Files.createDirectory(file);
+        Path blocker = Files.createFile(file.resolve("blocker"));
+        try {
+            vault.delete(dad.id(), id);
+        } finally {
+            Files.delete(blocker);
+        }
+
+        assertThat(status(read("/files?item=" + id, null))).isEqualTo("NOT_FOUND");
+        assertThat(copiesOf(id)).singleElement().satisfies(left -> assertThat(left.deletionRequestedAt()).isNotNull());
+        assertThat(file).exists();
+        cleaner.cleanExpired(Instant.now());
+        assertThat(copiesOf(id)).isEmpty();
+        assertThat(file).doesNotExist();
+    }
+
+
+    @Test
+    @DisplayName("대화를 지우면 그 대화에 놓은 문서 사본의 행과 파일도 없어지고 내 파일의 원본은 남는다")
+    void purgingTheConversationDeletesTheCopy() throws Exception {
+        long id = keep(dad, dadChat, "plan.pptx", zip(), "발표 자료", null);
+        read("/files?item=" + id, null);
+        Path file = copyFile(copiesOf(id).getFirst());
+        assertThat(file).exists();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = ? WHERE id = ?", Timestamp.from(Instant.now()), rootRun.id());
+        conversationWriter.deleteIfActive(dadChat.id(), dad.id(), Instant.now().minusSeconds(60));
+
+        purger.purgeDue(Instant.now());
+
+        assertThat(copiesOf(id)).isEmpty();
+        assertThat(file).doesNotExist();
+        assertThat(vault.read(dad.id(), id).body()).isEqualTo(zip());
+    }
+
+
+    @Test
+    @DisplayName("문서를 놓으려는 순간 원본을 지우는 중이면 지우기를 기다렸다가 찾지 못한다고 답하고 사본을 남기지 않는다")
+    void placingWaitsForAConcurrentDeletion() throws Exception {
+        long id = keep(dad, dadChat, "race.pdf", "%PDF-1.7 경합".getBytes(StandardCharsets.UTF_8), null, null);
+        CompletableFuture<VaultDocumentPlace> placing = new TransactionTemplate(transactions).execute(status -> {
+            assertThat(rows.forgetVaulted(id, dad.id(), Instant.now())).isEqualTo(1);
+            var started = CompletableFuture.supplyAsync(() -> documentCopies.place(dad.id(), id, dadChat.id()));
+            assertThatThrownBy(() -> started.get(300, TimeUnit.MILLISECONDS)).as("지우기가 끝나기를 기다린다").isInstanceOf(TimeoutException.class);
+            return started;
+        });
+
+        assertThat(placing.get(10, TimeUnit.SECONDS).status()).isEqualTo(VaultDocumentPlace.Status.NOT_FOUND);
+        assertThat(copiesOf(id)).isEmpty();
     }
 
 
@@ -573,6 +656,11 @@ class McpFileSpaceReadToolTest {
         assertThat(csv.substring(offset)).startsWith(content(middle) + content(next));
         assertThat(content(middle)).endsWith("\n");
         assertThat(meta(next).path("offset").asInt()).isEqualTo(offset + meta(middle).path("returned").asInt());
+    }
+
+
+    private Path copyFile(ChatAttachment copy) {
+        return Path.of(attachmentProperties.root(), "users", AttachmentStore.userDirectoryKey(dad.id()), dadChat.id().toString(), copy.storedName());
     }
 
 

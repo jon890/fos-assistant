@@ -131,9 +131,10 @@ public class ChatAttachment extends CreatedAtEntity {
 
 
     /**
-     * 만든 그림의 원고용 사본을 만든다. 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
+     * 서버가 만드는 사본이다. 만든 그림의 원고용 사본과 비서가 읽을 「내 파일」 문서의 사본에 쓴다.
+     * 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
      */
-    public static ChatAttachment draftImageCopy(
+    public static ChatAttachment serverCopy(
         Long conversationId,
         Long ownerUserId,
         Long sourceArtifactId,
@@ -152,7 +153,7 @@ public class ChatAttachment extends CreatedAtEntity {
      * 서버가 만든 사본인가. 원고에 넣을 그림의 사본과 비서가 읽을 「내 파일」 문서의 사본이다. 문서 사본은 {@link #isPhoto()} 가
      * 거짓이라 원고에 들어가지 않는다. 사본은 사용자가 보낸 첨부로 세지 않는다.
      */
-    public boolean isDraftImageCopy() {
+    public boolean isServerCopy() {
         return sourceArtifactId != null;
     }
 
@@ -197,7 +198,7 @@ public class ChatAttachment extends CreatedAtEntity {
      * 입력창에서 바로 뺀 첨부는 하루 안에 요청이 들어와 여기 들지 않는다.
      */
     public boolean isUnsentCleanedFor(Long requesterId) {
-        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isDraftImageCopy()
+        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isServerCopy()
             && deletionRequestedAt != null && createdAt() != null
             && !deletionRequestedAt.isBefore(createdAt().plus(UNSENT_RETENTION));
     }

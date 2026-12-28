@@ -81,15 +81,7 @@ public class VaultFileTexts {
             return VaultDocumentPlace.of(VaultDocumentPlace.Status.BUSY);
         }
         try {
-            ChatArtifact root = rows.findByIdAndVaultUserIdAndVaultBundleIdIsNullAndDeletedAtIsNull(id, ownerUserId).orElse(null);
-            String type = root == null ? null : AttachmentDocuments.typeOf(root.path()).orElse(null);
-            if (type == null) {
-                return VaultDocumentPlace.of(VaultDocumentPlace.Status.NOT_FOUND);
-            }
-            if (!copies.fits(root)) {
-                return VaultDocumentPlace.of(VaultDocumentPlace.Status.TOO_LARGE);
-            }
-            return new VaultDocumentPlace(VaultDocumentPlace.Status.PLACED, copies.place(root, conversationId, type));
+            return copies.place(ownerUserId, id, conversationId);
         } finally {
             slots.release();
         }

@@ -253,7 +253,7 @@ public class AttachmentService {
             throw notAttachable();
         }
         List<ChatAttachment> blocked = found.stream()
-            .filter(it -> it.messageId() != null || it.isDraftImageCopy() || !it.isVisible()
+            .filter(it -> it.messageId() != null || it.isServerCopy() || !it.isVisible()
                 || !readable(it.id(), conversationId, it.uploadedByUserId()))
             .toList();
         if (!blocked.isEmpty()) {

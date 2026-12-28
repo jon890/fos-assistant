@@ -1,12 +1,15 @@
 package com.bifos.assistant.chat.artifact.application.service;
 
+import com.bifos.assistant.chat.artifact.application.dto.VaultDocumentPlace;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultBodies;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.DraftImageCopies;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.attachment.config.AttachmentProperties;
+import com.bifos.assistant.chat.attachment.domain.AttachmentDocuments;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
 import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import java.time.Clock;
@@ -25,6 +28,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class VaultDocumentCopies {
+    private final ChatArtifactRepository rows;
     private final ArtifactVaultBodies bodies;
     private final DraftImageCopies copies;
     private final ChatContentMutationCoordinator mutations;
@@ -34,21 +38,26 @@ public class VaultDocumentCopies {
     private final Clock clock;
 
 
-    /** 대화 첨부의 크기 상한 안인가. 본문을 풀기 전에 본다. */
-    public boolean fits(ChatArtifact root) {
-        return root.byteSize() <= properties.maxBytes();
-    }
-
-
     /**
-     * @param root 주인을 확인한 보관 뿌리 행
-     * @param conversationId 이 실행의 대화. 대화의 주인이 보관본의 주인과 다르면 거절된다
-     * @return 에이전트가 볼 파일 경로
+     * 보관 행을 쓰기 잠금으로 다시 읽고 놓는다. 먼저 지웠으면 놓지 않고, 놓는 동안 들어온 지우기는 기다렸다가 {@link #deleteOf} 로 사본까지
+     * 지운다. 그래서 지운 파일의 사본이 남지 않는다.
+     *
+     * @param conversationId 이 실행의 대화. 대화의 주인이 {@code ownerUserId} 와 다르면 거절된다
      */
-    public String place(ChatArtifact root, Long conversationId, String contentType) {
-        Long owner = root.vaultUserId();
-        return mutations.run(owner, new ChatContentMutationTarget(conversationId, List.of()),
-            () -> copies.placeDocument(owner, conversationId, root.id(), contentType, () -> bodies.open(root)));
+    public VaultDocumentPlace place(Long ownerUserId, Long artifactId, Long conversationId) {
+        return mutations.run(ownerUserId, new ChatContentMutationTarget(conversationId, List.of()), () -> {
+            ChatArtifact root = rows.findVaultedForUpdate(artifactId, ownerUserId).orElse(null);
+            String type = root == null ? null : AttachmentDocuments.typeOf(root.path()).orElse(null);
+            if (type == null) {
+                return VaultDocumentPlace.of(VaultDocumentPlace.Status.NOT_FOUND);
+            }
+            // 본문을 풀기 전에 대화 첨부의 크기 상한을 본다
+            if (root.byteSize() > properties.maxBytes()) {
+                return VaultDocumentPlace.of(VaultDocumentPlace.Status.TOO_LARGE);
+            }
+            return new VaultDocumentPlace(VaultDocumentPlace.Status.PLACED,
+                copies.placeDocument(ownerUserId, conversationId, root.id(), type, () -> bodies.open(root)));
+        });
     }
 
 
