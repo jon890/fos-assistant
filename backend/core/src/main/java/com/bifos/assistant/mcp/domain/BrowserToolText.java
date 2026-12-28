@@ -74,6 +74,7 @@ public enum BrowserToolText {
     NOTICE_COVER("notice.cover"),
     NOTICE_OPEN_DIALOG("notice.open_dialog"),
     NOTICE_ALERTS("notice.alerts"),
+    NOTICE_PAGE_LOADING("notice.page_loading"),
     NOTICE_RECHECK_REASON("notice.recheck_reason"),
     READ_FAILURE_NEXT("read_failure.next"),
     SHOT_FAILURE_NEXT("shot_failure.next"),

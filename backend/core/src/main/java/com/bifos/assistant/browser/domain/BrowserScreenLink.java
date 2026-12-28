@@ -271,8 +271,14 @@ public interface BrowserScreenLink {
      * @param steps 시작한 단계마다 한 줄
      * @param dialogs 조작이 만난 창. 닫지 않은 창이 있고 멈춘 단계의 줄이 있으면 그 단계는 눌렸을 수 있다
      * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
+     * @param loading 누르기가 띄운 화면이 답할 때까지 다 뜨지 않았거나 할 일이 남았는가
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, boolean loading) {
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, false);
+        }
+
+
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
             this(tabId, done, stopped, steps, openedTabId, PageDialogs.NONE);
         }

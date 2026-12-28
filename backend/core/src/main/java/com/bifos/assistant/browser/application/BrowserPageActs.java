@@ -248,9 +248,11 @@ public class BrowserPageActs {
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
-            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
+            return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs())
+                .loading(result.loading());
         }
-        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+        return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()).loading(result.loading())
+            : result;
     }
 
 
@@ -490,7 +492,7 @@ public class BrowserPageActs {
                     : count == 0 ? PageActStatus.SCREEN_CHANGED : PageActStatus.STOPPED, count, tabId, acted.openedTabId());
             }
         };
-        return result.with(BrowserScreenReplies.dialogs(sent));
+        return result.with(BrowserScreenReplies.dialogs(sent)).loading(BrowserScreenReplies.loading(sent));
     }
 
 
@@ -641,7 +643,7 @@ public class BrowserPageActs {
             BrowserScreenLink.PageDialogs dialogs = BrowserScreenReplies.dialogs(sent);
             return new PageClick(status, site, dialogs, dialogs.open() != null
                 && sent.reply() instanceof BrowserScreenLink.Done<Acted> done && !done.value().steps().isEmpty(),
-                status == PageClick.Status.COVERED ? BrowserScreenReplies.cover(sent) : null);
+                status == PageClick.Status.COVERED ? BrowserScreenReplies.cover(sent) : null, BrowserScreenReplies.loading(sent));
         }
     }
 

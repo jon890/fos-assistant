@@ -158,7 +158,8 @@ class McpBrowserActPlanTest {
     void paymentPopupDecidesBeforePurchaseGrant() {
         var acts = Mockito.mock(BrowserPageActs.class);
         Mockito.when(acts.dismissPaymentPopup(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.anyString(),
-            Mockito.any(PageActLog.class), Mockito.any())).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+            Mockito.any(PageActLog.class), Mockito.any())).thenReturn(new PageActResult(PageActStatus.DONE, 1).loading(true))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 1));
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
@@ -176,10 +177,12 @@ class McpBrowserActPlanTest {
             .contains("page_changed");
         Mockito.verifyNoInteractions(acts);
         assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
-            .contains("payment_popup", "done");
+            .contains("payment_popup", "done", "page_loading", "같은 단추를 다시 누르지 않는다");
+        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
+            .as("다 끝난 누르기").contains("payment_popup", "done").doesNotContain("page_loading");
         var scope = caller(7L).browserTabScope();
         BrowserKey browserKey = caller(7L).browserKey();
-        Mockito.verify(acts).dismissPaymentPopup(browserKey, view, "e3", log, scope);
+        Mockito.verify(acts, Mockito.times(2)).dismissPaymentPopup(browserKey, view, "e3", log, scope);
     }
 
 

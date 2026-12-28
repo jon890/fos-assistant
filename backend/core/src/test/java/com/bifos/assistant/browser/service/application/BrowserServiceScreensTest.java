@@ -494,11 +494,11 @@ class BrowserServiceScreensTest {
             assertThat(acted.steps()).hasSize(1);
         });
         service.answerResult("screen.act", JSON.readTree("""
-            {"tabId":"A","openedTabId":"B","done":1,"stopped":"changed","steps":[
+            {"tabId":"A","openedTabId":"B","loading":true,"done":1,"stopped":"changed","steps":[
             {"beforeUrl":"https://screen.example/","document":"1","target":{"ref":"e1","kind":"input","label":"이름","human":false,"state":""}}]}
             """));
         assertThat(screens.act(TARGET, two, RULES)).isInstanceOfSatisfying(Done.class,
-            done -> assertThat(((Acted)done.value()).openedTabId()).isEqualTo("B"));
+            done -> assertThat((Acted)done.value()).returns("B", Acted::openedTabId).returns(true, Acted::loading));
         service.answerWith("screen.act", "screen.act_taken");
         assertThat(screens.act(TARGET, two, RULES)).isEqualTo(new Done<>(new Acted("A", 0, BrowserScreenLink.TAKEN, List.of())));
 

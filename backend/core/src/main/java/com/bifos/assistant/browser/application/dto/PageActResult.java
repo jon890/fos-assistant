@@ -10,18 +10,20 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
  * @param tabId 조작이 본 창의 번호. 화면을 읽지 못하고 끝났으면 null 이다
  * @param dialogs 조작하는 동안 만난 창. 글은 사이트가 쓴 것이다
  * @param cover 대상을 덮은 요소. {@link PageActStatus#COVERED} 에만 있고 글은 사이트가 쓴 것이다
+ * @param loading 누르기가 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가
  * @param block 화면이 달라진 것이 아니라 서버가 첫 단계를 보내지 않은 까닭. 아니면 null 이다
  */
-public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover, PageActBlock block) {
+public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover, PageActBlock block,
+    boolean loading) {
 
     public PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover) {
-        this(status, done, tabId, openedTabId, dialogs, cover, null);
+        this(status, done, tabId, openedTabId, dialogs, cover, null, false);
     }
 
 
     /** 서버가 첫 단계를 보내지 않았다. */
     public static PageActResult blocked(String tabId, PageActBlock block) {
-        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId, null, PageDialogs.NONE, null, block);
+        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId, null, PageDialogs.NONE, null, block, false);
     }
 
 
@@ -42,7 +44,12 @@ public record PageActResult(PageActStatus status, int done, String tabId, String
 
 
     public PageActResult with(PageDialogs met) {
-        return new PageActResult(status, done, tabId, openedTabId, met, cover, block);
+        return new PageActResult(status, done, tabId, openedTabId, met, cover, block, loading);
+    }
+
+
+    public PageActResult loading(boolean left) {
+        return new PageActResult(status, done, tabId, openedTabId, dialogs, cover, block, left);
     }
 
 

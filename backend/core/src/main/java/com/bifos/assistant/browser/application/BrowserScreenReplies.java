@@ -180,6 +180,12 @@ final class BrowserScreenReplies {
     }
 
 
+    /** 누르기가 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가. 답을 받지 못했으면 모르므로 거짓이다. */
+    static boolean loading(Sent sent) {
+        return sent.reply() instanceof BrowserScreenLink.Done<Acted> done && done.value().loading();
+    }
+
+
     /** 조작이 만난 창이다. 답을 받지 못했으면 없다. */
     static PageDialogs dialogs(Sent sent) {
         return switch (sent.reply()) {

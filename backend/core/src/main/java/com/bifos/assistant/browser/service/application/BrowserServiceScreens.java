@@ -338,7 +338,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             return Optional.empty();
         }
         return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null), readDialogs(result),
-            FAILED.equals(stopped) && steps.size() == count + 1 ? readCover(result.path("cover")) : null));
+            FAILED.equals(stopped) && steps.size() == count + 1 ? readCover(result.path("cover")) : null, result.path("loading").asBoolean(false)));
     }
 
 

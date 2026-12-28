@@ -126,7 +126,8 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             return ControlPlaneActionOutcome.failed(why + " 아무것도 하지 않았어요. 화면을 열어 직접 해 주세요" + alerts, "act_blocked");
         }
         return switch (result.status()) {
-            case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts);
+            case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts
+                + (result.loading() ? ". 누른 뒤 열린 화면이 아직 뜨는 중이라 결과는 화면에서 확인해 주세요" : ""));
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")
                 + "마지막 단추는 직접 눌러 주세요" + alerts, tab);
             case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요" + alerts,
