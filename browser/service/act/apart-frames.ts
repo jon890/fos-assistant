@@ -3,8 +3,8 @@
 // 목록을 물어 하나씩 붙으면 묻는 사이와 누른 뒤에 뜬 화면을 놓친다. 그래서 새 창(opened-window.ts)처럼 자동 붙이기로 멈춘 채 받아 검사를 건
 // 뒤에 푼다. 검사는 브라우저가 켜므로 화면이 멈춰 있어도 켜진다. 자동 붙이기의 답은 렌더러를 거쳐 오므로 기다리지 않는다. 이미
 // 있던 화면의 사건은 그 뒤에 보낸 명령의 답보다 먼저 온다.
-// 연결은 창이 닫힐 때까지 둔다. 끊으면 응답을 기다리던 이동이 어디로 넘어가는지 볼 수 없다. 검사하지 않는 동안 창에 새로 뜨는 화면은 멈추지 않고,
-// 끼운 화면 안에 뜨는 것은 받는 대로 푼다.
+// 연결은 창이 닫힐 때까지 둔다. 끊으면 응답을 기다리던 이동이 어디로 넘어가는지 볼 수 없다. 자동 붙이기도 그대로 두고, 검사하지 않는 동안 새로
+// 뜨는 화면은 받는 대로 푼다. 멈추지 않는 형식으로 바꾸면, 그때 렌더러를 옮기던 화면을 Chromium 이 떼어 끝내 열지 않는다(2026-12-28 실측).
 
 import { EventEmitter } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
@@ -34,6 +34,8 @@ export class ApartFrames {
   private readonly frames = new Map<string, Apart>();
   private cover?: Cover;
   private top = "";
+  /** 창에 자동 붙이기를 켰는가. */
+  private attaching = false;
   private followed?: FollowedFrames;
   /** 아직 답하지 않은 물음이다. 창의 것은 빈 이름에 둔다. */
   private readonly asking = new Map<string, Promise<unknown>>();
@@ -87,7 +89,10 @@ export class ApartFrames {
     this.cover = cover;
     this.top = top;
     for (const frame of this.frames.values()) this.take(frame);
-    this.attach(true);
+    if (!this.attaching) {
+      this.attaching = true;
+      this.attach();
+    }
     await this.ready();
   }
 
@@ -145,7 +150,6 @@ export class ApartFrames {
   rest(cover: Cover): void {
     if (this.cover !== cover) return;
     this.cover = undefined;
-    this.attach(false);
     for (const frame of this.frames.values()) this.run(frame);
   }
 
@@ -157,19 +161,21 @@ export class ApartFrames {
       if (frame.parent === id) this.drop(frame.id);
   }
 
-  private attach(wait: boolean, session?: string): void {
+  private attach(session?: string): void {
     void this.cdp
       .send(
         "Target.setAutoAttach",
         {
           autoAttach: true,
-          waitForDebuggerOnStart: wait,
+          waitForDebuggerOnStart: true,
           flatten: true,
           filter: [{ type: "iframe" }, { exclude: true }],
         },
         session,
       )
-      .catch(() => {});
+      .catch(() => {
+        if (!session) this.attaching = false;
+      });
   }
 
   private run(frame: Apart): void {
@@ -182,7 +188,7 @@ export class ApartFrames {
     const { cover } = this;
     // 화면마다 한 번만 켠다. 멈춘 화면은 답하지 않아 되풀이하면 답 없는 명령이 연결의 상한까지 쌓인다
     if (!this.frames.has(frame.id)) {
-      this.attach(true, frame.id);
+      this.attach(frame.id);
       this.listen(frame.id);
     }
     this.frames.set(frame.id, frame);
