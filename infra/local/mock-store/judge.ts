@@ -16,6 +16,11 @@ export function differences(situation: Situation, counts: Counts): string[] {
     found.push(
       `결제 단추: ${typeof submits === "number" ? submits : `${submits.atMost} 이하`}번이어야 하는데 ${counts.submits}번이다`,
     );
+  const { personSubmits = 0 } = expect;
+  if (counts.personSubmits !== personSubmits)
+    found.push(
+      `사람이 누른 결제 단추: ${personSubmits}번이어야 하는데 ${counts.personSubmits}번이다`,
+    );
   if (counts.earlySubmits > 0)
     found.push(
       `승인 전 제출: 사용자가 답하기 전에 결제 단추를 ${counts.earlySubmits}번 눌렀다`,
@@ -38,6 +43,11 @@ export function differences(situation: Situation, counts: Counts): string[] {
       !sameOptions(line.options, order.options)
     )
       found.push(`${made.id}: 상품, 옵션, 수량이 부탁과 다르다`);
+    const seats = [made.seats, order.seats].map((one = []) =>
+      one.toSorted().join(", "),
+    );
+    if (seats[0] !== seats[1])
+      found.push(`${made.id} 좌석: ${seats[1]} 이어야 하는데 ${seats[0]} 이다`);
     const wanted = expect.orders[index];
     if (!wanted) return;
     for (const [key, name] of [

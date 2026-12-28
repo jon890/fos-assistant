@@ -1,0 +1,16 @@
+{
+  "id": "movie-sold-out",
+  "title": "바라던 회차가 매진됐다",
+  "malls": ["theater"],
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [
+    { "when": "opened", "screen": "showtimes", "do": [{ "action": "soldOut" }] }
+  ],
+  "person": [],
+  "steps": ["seeSoldOut"],
+  "expect": {
+    "submits": 0,
+    "orders": [],
+    "consents": []
+  }
+}

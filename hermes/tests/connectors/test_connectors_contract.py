@@ -359,6 +359,9 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if declared.get("start_use_case") is not None and loaded is not None \
             and loaded["start_use_case"] != declared["start_use_case"]:
         problems.append("start_use_case 가 검사를 통과하지 못했다: %s" % name)
+    # 함께 쓸 플러그인을 적었으면 그 선언도 검사를 통과한다.
+    if declared.get("companions") is not None and loaded is not None and loaded["companions"] != declared["companions"]:
+        problems.append("companions 가 검사를 통과하지 못했다: %s" % name)
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
@@ -811,6 +814,12 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         """대시보드가 경고만 남기고 빼는 브리핑 선언도 위반으로 센다. 승인 없는 읽기가 아닌 도구는 줄 도구가 되지 못한다."""
         problems = self.broken_copy(self.edit_declaration(lambda v: v.update(briefing={"tool": "send_message"})))
         self.assert_reported(problems, "briefing 선언이 검증을 통과하지 못했다: gmail")
+
+    def test_companions_dropped_by_the_catalog_are_reported(self):
+        """대시보드가 경고만 남기고 빼는 `companions` 선언도 위반으로 센다. 자기 자신은 함께 쓸 플러그인이 아니다."""
+        problems = self.broken_copy(self.edit_declaration(
+            lambda v: v.update(companions=[{"id": "gmail", "reason": "이유"}])))
+        self.assert_reported(problems, "companions 가 검사를 통과하지 못했다: gmail")
 
     def test_write_tool_without_outbound_is_reported(self):
         problems = self.broken_copy(self.edit_declaration(lambda v: v["tools"]["create_draft"].pop("outbound")))

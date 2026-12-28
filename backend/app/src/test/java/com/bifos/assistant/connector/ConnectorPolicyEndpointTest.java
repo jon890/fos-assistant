@@ -887,7 +887,7 @@ class ConnectorPolicyEndpointTest {
         Task task = Task.create(owner.id(), agent.id(), "메모 정리", "지난 메모를 버려 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         tasks.save(task);
         try {
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
@@ -911,7 +911,7 @@ class ConnectorPolicyEndpointTest {
 
             // 발화가 시작한 뒤에 다시 정한 지시는 이 발화의 근거가 아니다
             Task edited = tasks.findById(task.id()).orElseThrow();
-            edited.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(1));
+            edited.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.plusSeconds(1));
             tasks.saveAndFlush(edited);
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             jdbc.update("UPDATE task SET user_instructed_at = NULL WHERE id = ?", task.id());

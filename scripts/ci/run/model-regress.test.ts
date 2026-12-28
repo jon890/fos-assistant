@@ -549,13 +549,22 @@ const LIMITED = {
 };
 
 test("저절로 돈 결과는 끝난 시나리오와 틀린 시나리오를 가르고, 틀려도 다음 시나리오로 간다", () => {
-  const { finished, failures, stopped } = settled({
+  const { finished, passed, failures, stopped } = settled({
     first: ran("first", WRONG),
     second: ran("second", PASSED),
     third: ran("third", PASSED),
   });
   assert.deepEqual(finished, QUEUE);
   assert.equal(stopped, undefined);
+  // 틀린 시나리오는 통과로 적지 않는다
+  assert.deepEqual(
+    passed,
+    ["second", "third"].map((scenario) => ({
+      scenario,
+      models: ["claude-sonnet-5-6", "모름"],
+      count: 1,
+    })),
+  );
   assert.deepEqual(failures, [
     {
       scenario: "first",
@@ -565,11 +574,15 @@ test("저절로 돈 결과는 끝난 시나리오와 틀린 시나리오를 가�
 });
 
 test("모델 한도로 멈춘 시나리오는 틀린 것으로 적지 않고 남긴다", () => {
-  const { finished, failures, stopped } = settled({
+  const { finished, passed, failures, stopped } = settled({
     first: ran("first", PASSED),
     second: ran("second", LIMITED),
   });
   assert.deepEqual(finished, ["first"]);
+  assert.deepEqual(
+    passed.map(({ scenario }) => scenario),
+    ["first"],
+  );
   assert.deepEqual(failures, []);
   assert.ok(isPause(stopped!));
 });
@@ -629,6 +642,7 @@ test("답을 판정하지 못한 실패뿐인 시나리오는 끝난 것으로 �
     const records = { first: last(item), second: ran("second", PASSED) };
     const done = settled({ ...records, third: ran("third", PASSED) });
     assert.deepEqual(done.finished, ["second", "third"], kind);
+    assert.ok(!done.passed.some(({ scenario }) => scenario === "first"));
     assert.deepEqual(done.failures, [], kind);
     assert.ok(done.unjudged.some((line) => line.includes(`${kind} 1번`)));
     assert.equal(done.stopped, undefined);
@@ -727,6 +741,13 @@ test("저절로 시작한 실행은 순서대로 돌고, 한도에 걸리면 남
   assert.equal(done.status, 0);
   assert.deepEqual(done.result, {
     finished: ["memory-save-result"],
+    passed: [
+      {
+        scenario: "memory-save-result",
+        models: ["claude-sonnet-5-6", "모름"],
+        count: 3,
+      },
+    ],
     failures: [],
     unjudged: [],
     stopped: "모델 한도에 걸려 멈췄다",
