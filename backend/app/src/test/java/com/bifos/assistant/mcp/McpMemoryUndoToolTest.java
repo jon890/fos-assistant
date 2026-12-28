@@ -218,6 +218,33 @@ class McpMemoryUndoToolTest {
 
 
     @Test
+    @DisplayName("두 번 더 합친 사이의 가운데 문서나 마지막 문서를 고쳤으면, 되돌리다 중간에서 막히므로 마지막 합치기부터 되돌리라고 권하지 않는다")
+    void doesNotGuideThroughEditedMerges() throws Exception {
+        Long second = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
+        Long third = merge("trip-c", "여행 정리", memoryRepository.findById(second).orElseThrow());
+        edit(third, "여행 정리", "부산 여행 3박");
+        merge("trip-d", "여행 최종", memoryRepository.findById(third).orElseThrow());
+
+        assertThat(undo(second).text()).as("가운데 문서를 고쳤다")
+            .contains("마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다").doesNotContain("memory_undo 에");
+
+        Long walk = merge("walk-b", "산책", document("walk-a", "산책 메모", "아침 산책"));
+        Long lastWalk = merge("walk-c", "산책 정리", memoryRepository.findById(walk).orElseThrow());
+        assertThat(undo(walk).text()).as("고치기 전").contains("memory_undo 에 memory_id " + lastWalk);
+        edit(lastWalk, "산책 정리", "아침과 저녁 산책");
+
+        assertThat(undo(walk).text()).as("마지막 문서를 고쳤다")
+            .contains("마지막 합치기를 되돌려도 이 합치기는 되돌릴 수 없다").doesNotContain("memory_undo 에");
+    }
+
+
+    private void edit(Long memoryId, String title, String content) throws Exception {
+        ToolAnswer result = send("knowledge_write", new WriteCall(memoryId, null, null, title, content, null));
+        assertThat(result.error()).as(result.text()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("지운 기억은 다음 글을 보내기 전까지만 되돌리고, 다음 글을 보냈으면 확정하기 전이어도 이미 지워졌다고 답한다")
     void undoesForgetUntilNextMessage() throws Exception {
         Memory memory = document("company", "회사 이야기", "본문");
