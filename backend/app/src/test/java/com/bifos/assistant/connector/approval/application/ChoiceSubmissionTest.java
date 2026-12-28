@@ -534,6 +534,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
             assertThat(card.reopened()).isFalse();
             assertThat(card.showtime()).as("예매가 아닌 결제").isNull();
+            assertThat(card.paymentSent()).as("비서가 결제를 보냈다").isTrue();
         });
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
@@ -543,6 +544,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(submissions.handVerification(caller, "LATE")).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
             assertThat(card.reopened()).isTrue();
+            assertThat(card.paymentSent()).as("늦게 뜬 인증도 보낸 결제의 화면이다").isTrue();
             assertThat(card.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
         });
 
@@ -555,7 +557,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 그대로 뜬다")
+    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 결제를 보냈다는 표시와 함께 뜬다")
     void sentPaymentCarriesApprovedShowtime() {
         approveShowtime("BUY");
         click(order("컵", 0, 18900, true), true);
@@ -563,28 +565,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         jdbc.update("update product_offer set snapshot = 'broken' where public_id = ?", id);
         assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.paymentSent()).isTrue());
     }
 
 
     @ParameterizedTest
     @CsvSource({"BUY,컵,false", "PREPARE,컵,false", "BUY,팝콘,false", "BUY,팝콘,true"})
-    @DisplayName("결제를 보내기 전에 넘긴 주문서에는 승인한 영화든 다른 주문이든 회차를 싣지 않는다")
+    @DisplayName("결제를 보내기 전에 넘긴 주문서에는 승인한 영화든 다른 주문이든 회차도 결제를 보냈다는 표시도 싣지 않는다")
     void unsentSheetHasNoShowtime(String scope, String product, boolean differentOrder) {
         approveShowtime(scope);
         openSheet(caller, "tab", product, differentOrder);
         assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.paymentSent()).isFalse());
     }
 
 
     @Test
-    @DisplayName("영화 결제를 보낸 뒤 다른 탭의 다른 주문을 넘기면 영화 카드에만 회차를 싣는다")
+    @DisplayName("영화 결제를 보낸 뒤 다른 탭의 다른 주문을 넘기면 영화 카드에만 회차와 결제를 보냈다는 표시를 싣는다")
     void otherSheetAfterSentPaymentHasNoShowtime() {
         approveShowtime("BUY");
         click(order("컵", 0, 18900, true), true);
         UUID sent = handoffCards.open(user, conversationId()).getFirst().handoffId();
         openSheet(conversationRun(), "other", "팝콘", true);
         assertThat(handoffCards.open(user, conversationId())).hasSize(2)
-            .allSatisfy(card -> assertThat(card.showtime()).isEqualTo(card.handoffId().equals(sent) ? SHOWTIME : null));
+            .allSatisfy(card -> {
+                assertThat(card.showtime()).isEqualTo(card.handoffId().equals(sent) ? SHOWTIME : null);
+                assertThat(card.paymentSent()).isEqualTo(card.handoffId().equals(sent));
+            });
     }
 
 

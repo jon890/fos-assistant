@@ -806,6 +806,27 @@ test("회차 줄에 있는 말을 후보 이름에서 빼고, 고르기 전 카�
   assert.equal(showtimeTitle([row({ priceKrw: 9000 })]), undefined);
 });
 
+test("금액을 모두 읽은 카드도 회차가 여럿이면 고르기 전 제목에 첫 회차를 쓰지 않고, 상품 카드와 회차가 하나인 카드는 그대로다", () => {
+  const row = (overrides: Record<string, unknown> = {}) =>
+    showtime({ priceKrw: 9000, ...overrides }) as unknown as ChoiceCandidate;
+  const later = { id: "later", title: "합성 영화 11:50", slotLabel: "11:50" };
+  assert.equal(showtimeTitle([row(), row(later)]), "합성 영화");
+  assert.equal(
+    showtimeTitle([row(), row({ ...later, title: "다른 영화 11:50" })]),
+    "어느 회차로 볼까요?",
+  );
+  // 같은 회차의 자리만 다르면 회차를 묻지 않는다
+  assert.equal(
+    showtimeTitle([row(), row({ id: "seat", title: "합성 영화 09:20 뒷줄" })]),
+    undefined,
+  );
+  const goods = { slotGroup: undefined, slotLabel: undefined };
+  assert.equal(
+    showtimeTitle([row(goods), row({ ...later, ...goods })]),
+    undefined,
+  );
+});
+
 const showtimeTable = JSON.parse(
   readFileSync(
     new URL("../../../test/fixtures/showtime-names.json", import.meta.url),

@@ -276,7 +276,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         // 결제 단추를 누른 직후의 인증 넘기기와 같은 줄을 만든다. 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
         var row = action(caller, "last-choice-verify:" + locked.first().id() + ":" + now, tab, now);
         row.joinPayment(locked.first().id());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         bodies.noteHandoff(row, PaymentHandoffService.VERIFY_NOTE);
         flows.seal(locked.first(), locked.flow().handed(null), now);
         locked.first().restartPaymentClock(now);
@@ -298,7 +298,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         }
         var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
         row.joinPayment(claim.rootId());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         if (locked.flow().retried()) {
             bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
         }

@@ -399,8 +399,6 @@ public enum ErrorCode {
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 지켜보기를 만들거나 간격을 바꾸거나 다시 켜면 되풀이 작업의 하루 합계가 발화 상한을 넘는다(condition-watch 설계 「하루 한도」). */
     TASK_DAILY_LIMIT_REACHED(HttpStatus.CONFLICT),
-    /** 사이트가 막아 멈춘 지켜보기를 사용자가 없는 실행이 다시 켜려 했다. 사용자만 켠다. */
-    TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
     /** 지켜보기의 지시문은 대화에서만 바꾼다. */
     TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
     /** 예약 작업의 지시에 화면에 보이지 않는 문자가 있다. 사용자가 보지 못한 글을 확인하게 되므로 저장하지 않는다. */
@@ -525,6 +523,10 @@ public enum ErrorCode {
     QUALITY_EVAL_IMPORT_CONFLICT(HttpStatus.CONFLICT),
     /** 올린 로컬 평가 결과의 본문이나 문항 수가 한도를 넘었다. */
     QUALITY_EVAL_IMPORT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 저장하려는 평가 묶음이나 문항의 글이 검사에 걸렸다. 응답의 {@code reference} 가 칸의 자리, {@code reason} 이 까닭이다. */
+    EVAL_DEFINITION_INVALID(HttpStatus.BAD_REQUEST),
+    /** 화면이 읽은 평가 정의의 버전이나 기다리는 글이 지금 것이 아니거나, 더하려는 이름이 이미 있다. */
+    EVAL_DEFINITION_CHANGED(HttpStatus.CONFLICT),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */
     SHARED_INSTRUCTION_BLANK(HttpStatus.BAD_REQUEST),
     /** 화면이 읽은 공통 지침 절의 revision 이 지금 것이 아니거나, 첫 저장이 다른 저장과 겹쳤다(스펙 shared-instructions REQ7). */
