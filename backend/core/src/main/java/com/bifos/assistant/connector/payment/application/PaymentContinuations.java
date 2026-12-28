@@ -496,6 +496,18 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /**
+     * 주문서를 다시 여는 일이 로그인처럼 사람에게 넘긴 다른 카드를 기다리느라 시간이 모자랐는가. 그 카드가 열려 있거나 닫힌 지 시간 제한이 지나지 않았으면 참이다. 다시 열 차례가 된 때부터
+     * {@code holdLimit} 가 지나면 카드가 열려 있어도 그때 끝난 것으로 본다. 보는 카드는 {@link #blocked} 와 같다. 비서가 보낸 결제를 다시 준비하는 일은 늘리지 않는다.
+     *
+     * @param before 시간 제한이 지난 것으로 보는 시각
+     */
+    boolean reopeningHeldSince(ConnectorAction first, PaymentFlow flow, Instant before, Duration holdLimit) {
+        return flow.kind() == PaymentKind.ORDER_SHEET && !first.paymentWaitSince().plus(holdLimit).isBefore(before)
+            && actions.mayHaveHandedSince(first.userId(), first.id(), before);
+    }
+
+
     private Stream<ConnectorAction> otherRoots(ConnectorAction first) {
         return first.conversationId() == null ? Stream.empty()
             : actions.findPaymentRoots(first.userId(), first.conversationId()).stream().filter(other -> !other.id().equals(first.id()));
