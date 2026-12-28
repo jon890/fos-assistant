@@ -487,6 +487,57 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest(name = "다시 물음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("부모가 오류로 끝난 뒤 먼저 이어 간 손자가 다시 묻거나 브라우저 차례를 기다려 멈춰도, 다시 하는 부모는 못 한 까닭을 받는다")
+    void retriesFailedParentAfterGrandchildPauses(boolean asksAgain) throws Exception {
+        AgentExecution origin = originTurn();
+        String mark = held("[도는 중 실패할 부모]");
+        stub().willAnswer(command -> {
+            String input = instructionOf(command.input());
+            gates.entrySet().stream().filter(gate -> input.contains(gate.getKey())).forEach(gate -> await(gate.getValue()));
+            return result(command.sessionId(), input.contains(mark) ? "failed" : "completed", "절반까지 한 답");
+        });
+        Long workId = create(origin, step(mark));
+        AgentExecution parent = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parent, "[손자12]");
+        String holder = held("[차례를 쥔 일]");
+        if (!asksAgain) {
+            Long holding = create(origin, step(holder));
+            eventually(() -> submitted(holder), "브라우저를 쓰는 일이 제출된다");
+            assertThat(browserTurns.refusal(parentRun(holding))).isEmpty();
+        }
+        String session = asked.hermesSessionId();
+        stub().willAnswer(command -> {
+            if (session.equals(command.sessionId()) && runsIn(session).size() == 2) {
+                AgentExecution resuming = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
+                if (asksAgain) {
+                    transactions.execute(status -> askOpening.open(resuming.id(), CARD));
+                } else {
+                    assertThat(browserTurns.refusal(resuming)).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
+                }
+                return result(command.sessionId(), "completed", "멈춘 답");
+            }
+            return result(command.sessionId(), "completed", "마지막 답");
+        });
+
+        answer(origin, workId, asked.id(), "국민카드");
+        release(mark);
+        SubtaskStatus stopped = asksAgain ? SubtaskStatus.PAUSED : SubtaskStatus.BROWSER_WAIT;
+        eventually(() -> row(workId, 0).status() == stopped, "실패한 부모보다 먼저 이어 간 손자가 멈춘다");
+        assertThat(runsIn(parent.hermesSessionId())).as("부모는 아직 다시 하지 않았다").hasSize(1);
+        if (asksAgain) {
+            answer(origin, workId, row(workId, 0).currentExecutionId(), "현대카드");
+        }
+        release(holder);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자가 끝나고 부모가 다시 해 끝난다");
+        List<HermesRunCommand> parentRuns = runsIn(parent.hermesSessionId());
+        assertThat(parentRuns).hasSize(2);
+        assertThat(parentRuns.getLast().input()).contains(RETRY_HEADER, "오류 코드 FAILED");
+    }
+
+
     /** 부모의 첫 시도만 실패로 끝난다. 다시 하는 시도와 손자는 표지의 문이 열리면 답한다. */
     private void failFirstRun(String mark) {
         stub().willAnswer(command -> {
