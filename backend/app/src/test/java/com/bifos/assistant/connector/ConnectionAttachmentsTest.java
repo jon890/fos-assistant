@@ -23,18 +23,29 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.entity.DetachedCompanionId;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.repository.DetachedCompanionRepository;
+import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
+import com.bifos.assistant.connector.secret.application.ConnectorPolicyCredentials;
+import com.bifos.assistant.connector.secret.application.dto.CredentialRejection;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCompanion;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -43,6 +54,7 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -56,6 +68,8 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -65,6 +79,9 @@ import com.bifos.assistant.connector.connection.application.dto.AgentConnectionV
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment.Status;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usecase.application.UseCases;
 import com.bifos.assistant.usecase.application.dto.UseCaseCard;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -81,9 +98,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -133,6 +153,24 @@ class ConnectionAttachmentsTest {
     ConnectionAttachments attachments;
 
     @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    ConnectorPolicyService policies;
+
+    @Autowired
+    ConnectorPolicyCredentials policyCredentials;
+
+    @Autowired
+    ConnectorCredentials credentials;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    @Autowired
+    ConnectorActionRepository actions;
+
+    @Autowired
     AgentCapabilitiesReader capabilities;
 
     @Autowired
@@ -154,10 +192,19 @@ class ConnectionAttachmentsTest {
     ConnectorBindingService bindingService;
 
     @Autowired
+    ConnectorBindingApplier applier;
+
+    @Autowired
+    TestClock clock;
+
+    @Autowired
     ConnectorConnectionService connectionService;
 
     @Autowired
     ConnectorBindingRepository bindings;
+
+    @Autowired
+    DetachedCompanionRepository detachedCompanions;
 
     @Autowired
     ConnectorConnectionRepository connections;
@@ -216,10 +263,350 @@ class ConnectionAttachmentsTest {
             .map(Agent::hermesProfile)
             .forEach(createdProfiles::add);
         createdProfiles.forEach(keyStore::delete);
+        detachedCompanions.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
         agents.deleteAll();
         users.deleteAll();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("담당 비서와 동반 연결을 어느 순서로 준비해도 같은 연결이 두 비서에 붙는다")
+    void attachesCompanionInEitherOrder(boolean hostFirst) {
+        companionCatalog();
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        if (!hostFirst) {
+            connectAndAttach(owner, DEMO);
+        }
+        Agent specialist = connectSpecialist(owner);
+        if (hostFirst) {
+            connectAndAttach(owner, DEMO);
+        }
+
+        ConnectorBinding onSpecialist = companionOf(specialist);
+        assertThat(onSpecialist.origin()).isEqualTo(BindingOrigin.COMPANION);
+        assertThat(bindingsOf(primary)).singleElement().satisfies(binding -> {
+            assertThat(binding.connection().id()).isEqualTo(onSpecialist.connection().id());
+            assertThat(binding.origin()).isEqualTo(BindingOrigin.MANUAL);
+        });
+    }
+
+
+    @Test
+    @DisplayName("동반 연결이 만료되면 자동 설치만 거두고 다시 준비되면 예약 점검이 다시 붙인다")
+    void withdrawsExpiredCompanionAndRestoresIt() {
+        companionCatalog();
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        Long firstBindingId = companionOf(specialist).id();
+        transactions.executeWithoutResult(status -> connections.findByUserIdAndConnectorId(owner.id(), DEMO)
+            .orElseThrow().pending(Instant.now()));
+
+        attachments.retryMissing();
+
+        assertThat(bindingsOf(specialist)).extracting(binding -> binding.connection().connectorId()).containsExactly(SHELL);
+        assertThat(bindingsOf(primary)).hasSize(1);
+        verify(connector).unbindConnector(eq(specialist.hermesProfile()), eq(DEMO), nullable(String.class));
+
+        connect(owner, DEMO);
+        attachments.retryMissing();
+        assertThat(companionOf(specialist).id()).isNotEqualTo(firstBindingId);
+    }
+
+
+    @Test
+    @DisplayName("동반 연결을 해제하면 담당 비서와 기본 비서에서 모두 뗀다")
+    void disconnectRemovesCompanion() {
+        companionCatalog();
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+
+        connectionService.disconnect(owner, DEMO);
+        attachments.retryMissing();
+
+        assertThat(bindingsOf(specialist)).extracting(binding -> binding.connection().connectorId()).containsExactly(SHELL);
+        assertThat(bindingsOf(primary)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("담당 비서에서 직접 뗀 연결은 예약이 다시 붙이지 않고, 주인이 다시 붙인 줄은 확인 대기에도 거두지 않는다")
+    void remembersOwnerDetachAndKeepsManualBinding() {
+        companionCatalog();
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        attachments.retryMissing();
+
+        assertThat(bindingsOf(specialist)).extracting(binding -> binding.connection().connectorId()).containsExactly(SHELL);
+        assertThat(bindingsOf(primary)).hasSize(1);
+
+        bindingService.bind(owner, specialist.code(), DEMO);
+        transactions.executeWithoutResult(status -> connections.findByUserIdAndConnectorId(owner.id(), DEMO)
+            .orElseThrow().pending(Instant.now()));
+        attachments.retryMissing();
+
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 준비된 연결은 담당 비서에 붙이지 않는다")
+    void doesNotUseAnotherOwnersConnection() {
+        companionCatalog();
+        CurrentUser owner = member();
+        CurrentUser other = member();
+        primary(other);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(other, DEMO);
+
+        attachments.retryMissing();
+
+        assertThat(bindingsOf(specialist)).extracting(binding -> binding.connection().connectorId()).containsExactly(SHELL);
+    }
+
+
+    @Test
+    @DisplayName("함께 쓰는 선언이 없으면 준비된 일반 연결은 기본 비서에만 붙는다")
+    void undeclaredCompanionStaysOnPrimary() {
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+
+        assertThat(bindingsOf(specialist)).extracting(binding -> binding.connection().connectorId()).containsExactly(SHELL);
+        assertThat(bindingsOf(primary)).extracting(binding -> binding.connection().connectorId()).containsExactly(DEMO);
+    }
+
+
+    @Test
+    @DisplayName("동반 연결 설치가 연속 세 번 실패하면 멈추고 사용자가 연결을 다시 확인하면 재시도한다")
+    void stopsRepeatedCompanionInstallFailures() {
+        companionCatalog();
+        CurrentUser owner = member();
+        Agent primary = primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        connectAndAttach(owner, DEMO);
+        assertThat(companionView(owner, specialist).preparing()).isTrue();
+        for (int round = 0; round < 4; round++) {
+            attachments.retryMissing();
+        }
+
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
+        verify(connector, times(3)).bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        assertThat(bindingsOf(primary)).extracting(binding -> binding.connection().connectorId()).containsExactly(DEMO);
+
+        doReturn(new InstallResult(false, false, true)).when(connector)
+            .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        attachments.attachReady(owner, DEMO);
+
+        assertThat(companionOf(specialist).desiredEnabled()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("동반 연결의 첫 설치 응답이 끊겨도 이미 반영됐다면 재시도에서 준비 상태로 바꾼다")
+    void companionRetryConfirmsAlreadyInstalledBinding() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"))
+            .thenReturn(new InstallResult(false, false));
+
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("담당 비서의 주 연결이 설치 중일 때 예약이 동반 연결을 거두지 않는다")
+    void keepsCompanionWhileHostInstallationIsInFlight() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        Long companionId = companionOf(specialist).id();
+        transactions.executeWithoutResult(status -> bindings.findByAgentId(specialist.id()).stream()
+            .filter(binding -> binding.connection().connectorId().equals(SHELL))
+            .findFirst().orElseThrow().beginInstall(UUID.randomUUID(), Instant.now()));
+
+        attachments.retryMissing();
+
+        assertThat(companionOf(specialist).id()).isEqualTo(companionId);
+    }
+
+
+    @Test
+    @DisplayName("직접 다시 붙인 줄이 남으면 설치 호출이 끊겨도 직접 뗀 선택을 비운다")
+    void clearsDetachPreferenceWhenManualBindingSurvivesInstallFailure() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        DetachedCompanionId pair = new DetachedCompanionId(companionOf(specialist).connection().id(), specialist.id());
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        assertThatThrownBy(() -> bindingService.bind(owner, specialist.code(), DEMO)).isInstanceOf(ApiException.class);
+
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("직접 다시 붙인 연결은 뗀 기록을 지우고 예약 확인이 끊겨도 자동으로 복구한다")
+    void clearsDetachPreferenceAndRetriesScheduledCheck() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        DetachedCompanionId pair = new DetachedCompanionId(companionOf(specialist).connection().id(), specialist.id());
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        assertThat(detachedCompanions.existsById(pair)).isTrue();
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenReturn(new InstallResult(false, false, true))
+            .thenThrow(DashboardCallFailed.timeout())
+            .thenReturn(new InstallResult(false, false));
+
+        bindingService.bind(owner, specialist.code(), DEMO);
+
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+        Instant scheduledAt = companionOf(specialist).applyDueAt();
+        assertThat(scheduledAt).isNotNull();
+        clock.set(scheduledAt);
+        applier.applyDue();
+
+        ConnectorBinding retrying = companionOf(specialist);
+        assertThat(retrying.preparing(clock.instant())).isTrue();
+        assertThat(retrying.applyDueAt()).isAfter(scheduledAt);
+        clock.set(retrying.applyDueAt());
+        applier.applyDue();
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+    }
+
+
+    private AgentConnectionView companionView(CurrentUser owner, Agent agent) {
+        return bindingService.listForAgent(owner, agent.code()).connections().stream()
+            .filter(view -> view.connectorId().equals(DEMO)).findFirst().orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("두 담당 비서는 각자 연결 값만 받고 상대 연결 번호로 바꾼 요청은 거절한다")
+    void companionCredentialsStayWithTheirOwner() {
+        companionCatalog();
+        CurrentUser owner = member();
+        CurrentUser other = member();
+        primary(owner);
+        primary(other);
+        Agent specialist = connectSpecialist(owner);
+        Agent otherSpecialist = connectSpecialist(other);
+        String otherValue = "demo_other_9876543210";
+        connectAndAttach(owner, DEMO);
+        connectionService.register(other, DEMO, Map.of("token", otherValue));
+        attachments.attachReady(other, DEMO);
+        AgentExecution run = startCompanionRun(owner, specialist);
+        AgentExecution otherRun = startCompanionRun(other, otherSpecialist);
+        try {
+            ConnectorConnection mine = companionOf(specialist).connection();
+            ConnectorConnection theirs = companionOf(otherSpecialist).connection();
+
+            assertThat(mine.userId()).isEqualTo(owner.id());
+            assertThat(theirs.userId()).isEqualTo(other.id());
+            assertOnlyOwnCredentials(run, mine, theirs, VALUES.get("token"));
+            assertOnlyOwnCredentials(otherRun, theirs, mine, otherValue);
+        } finally {
+            jdbc.update("delete from work_log where execution_id in (?, ?)", run.id(), otherRun.id());
+            actions.deleteAll();
+            executions.deleteAll(List.of(run, otherRun));
+        }
+    }
+
+
+    private AgentExecution startCompanionRun(CurrentUser owner, Agent specialist) {
+        Long bindingId = companionOf(specialist).id();
+        transactions.executeWithoutResult(status -> bindings.findById(bindingId).orElseThrow().ready(Instant.now()));
+        return executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(specialist.id())
+            .conversationId(7L)
+            .profileName(specialist.hermesProfile())
+            .hermesSessionId("fos-" + UUID.randomUUID())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(Instant.now())
+            .build());
+    }
+
+
+    private void assertOnlyOwnCredentials(
+        AgentExecution run, ConnectorConnection own, ConnectorConnection foreign, String expectedValue) {
+        var accepted = credentials.redeem(companionTicket(run), own.vault(), DEMO);
+        assertThat(accepted.rejection()).isNull();
+        assertThat(accepted.values()).containsExactlyEntriesOf(Map.of("token", expectedValue));
+
+        var rejected = credentials.redeem(companionTicket(run), foreign.vault(), DEMO);
+        assertThat(rejected.rejection()).isEqualTo(CredentialRejection.CONNECTION_MISMATCH);
+        assertThat(rejected.values()).isNull();
+    }
+
+
+    private String companionTicket(AgentExecution run) {
+        String session = run.hermesSessionId();
+        String callId = UUID.randomUUID().toString();
+        var answer = policies.decide(run.profileName(), session, session, callId, "mcp__demo__list_scopes", "list_scopes", "{}");
+        assertThat(answer.allowed()).isTrue();
+        return policyCredentials.issue(answer, run.profileName(), session, session, callId).orElseThrow();
+    }
+
+
+    private void companionCatalog() {
+        ConnectorManifest host = new ConnectorManifest(
+            SHELL, "셸 메모", "", DEMO_MANIFEST.fields(), "list_scopes", "shell", 2, DEMO_MANIFEST.tools(), List.of(),
+            ConnectorAppearance.NONE, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null,
+            null, true, null, null, List.of(), null, List.of(new ConnectorCompanion(DEMO, "메모를 함께 읽어요.")));
+        when(connector.readCatalog()).thenReturn(List.of(host, DEMO_MANIFEST, SINGLE_MANIFEST));
+    }
+
+
+    private Agent connectSpecialist(CurrentUser owner) {
+        return agents.findByCode(connectAndAttach(owner, SHELL).agentCode()).orElseThrow();
+    }
+
+
+    private ConnectionAttachment connectAndAttach(CurrentUser owner, String connectorId) {
+        connect(owner, connectorId);
+        return attachments.attachReady(owner, connectorId);
+    }
+
+
+    private ConnectorBinding companionOf(Agent agent) {
+        return bindingsOf(agent).stream().filter(binding -> binding.connection().connectorId().equals(DEMO)).findFirst().orElseThrow();
     }
 
 
@@ -857,11 +1244,13 @@ class ConnectionAttachmentsTest {
 
         doReturn(List.of(SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();
         attachments.retryMissing();
+        ConnectorCatalogTimes.expire();
         assertThat(adminRow(primary).preparing()).as("꺼진 플러그인").isFalse();
         assertThat(adminRow(primary).installStalled()).isTrue();
 
         doThrow(new IllegalStateException("down")).when(connector).readCatalog();
         attachments.retryMissing();
+        ConnectorCatalogTimes.expire();
         assertThat(adminRow(primary).preparing()).as("카탈로그를 읽지 못했다").isTrue();
 
         doReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();

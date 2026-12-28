@@ -133,7 +133,7 @@ public class ConnectorBindingApplier {
                     }
                     continue;
                 }
-                Optional<ConnectorInstallResult> result = attempts.execute(work.attempt(), retry == null ? null : retry.dueAt());
+                Optional<ConnectorInstallResult> result = attempts.executeApplyDue(work.attempt(), retry == null ? null : retry.dueAt());
                 if (result.isPresent()) {
                     applied++;
                     if (retry != null && result.get().retryable()) {

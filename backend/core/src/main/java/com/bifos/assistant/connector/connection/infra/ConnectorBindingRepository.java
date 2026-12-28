@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.connection.domain.EventWatchTarget;
 import com.bifos.assistant.connector.connection.domain.ReadyBinding;
 import com.bifos.assistant.connector.connection.domain.RestartWaiting;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -67,6 +68,14 @@ public interface ConnectorBindingRepository extends JpaRepository<ConnectorBindi
 
     /** 관리자 목록이 같은 그룹 사용자의 바인딩을 한 번에 읽는다. */
     List<ConnectorBinding> findByConnectionUserIdIn(Collection<Long> userIds);
+
+
+    @EntityGraph(attributePaths = {"agent", "connection"})
+    List<ConnectorBinding> findByConnectionUserIdAndOrigin(Long userId, BindingOrigin origin);
+
+
+    @Query("select distinct b.connection.userId from ConnectorBinding b where b.origin = :origin")
+    List<Long> findUserIdsByOrigin(@Param("origin") BindingOrigin origin);
 
 
     /**
