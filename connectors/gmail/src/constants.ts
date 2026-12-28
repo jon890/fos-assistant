@@ -28,6 +28,17 @@ export const BODY_MAX_CHARS = 20_000;
  */
 export const BODY_CHUNK_CHARS = 1_000;
 export const BODY_CHUNKS_MAX = 20;
+/** 나눠 읽는 본문을 메모리에 두는 시간과 메일 수다. */
+export const BODY_KEEP_MS = 10 * 60_000;
+export const BODY_KEEP_MAX = 10;
+/**
+ * `quota_units` 로 알리는 건수다. 찾기 한 쪽과 메일 한 통을 각각 이만큼으로 센다. 안에서 나눠 보낸 요청 수가 아니다.
+ * 까닭은 docs/features/proactive/mail-watch/design.md 의 "감지와 판단이 쓰는 도구" 가 갖는다.
+ */
+export const LIST_QUOTA_UNITS = 10;
+export const READ_QUOTA_UNITS = 1;
+/** `list_new_messages` 가 한 쪽에 읽는 메일 수다. */
+export const NEW_MESSAGES_PAGE = 25;
 export const THREAD_BODY_MAX_CHARS = 5_000;
 export const THREAD_MAX_MESSAGES = 20;
 export const SEARCH_CONCURRENCY = 5;

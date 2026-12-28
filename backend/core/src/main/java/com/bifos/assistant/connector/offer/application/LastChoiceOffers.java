@@ -20,6 +20,9 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.TotalRequired;
@@ -96,6 +99,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final ConversationRepository conversations;
     private final DelegatedSubtaskRepository tasks;
     private final AgentExecutionRepository executions;
+    private final BrowserSeatMap browserSeats;
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
     private final ConnectorActionRepository actions;
@@ -658,6 +662,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
             return Optional.empty();
         }
+        var seat = browserSeats.assignedSeat(BrowserTurnKeys.browser(caller));
+        if (seat.isEmpty()) {
+            return Optional.empty();
+        }
+        int seatNo = seat.get().no();
         return new TransactionTemplate(transactions).execute(status -> {
             users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
             var rows = offers.findOfSubtask(caller.subtaskId());
@@ -680,10 +689,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.empty();
             }
             var previous = choice.tab();
-            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
+            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab)
+                || boundSeat(previous) != seatNo)) {
                 return Optional.empty();
             }
-            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false);
+            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false, seatNo);
             if (!next.equals(previous)) {
                 cards.save(row, choice.withTab(next));
             }
@@ -692,15 +702,26 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    private static int boundSeat(LastChoice.Tab tab) {
+        // 자리 번호를 기록하기 전에 묶인 화면은 첫 자리였다
+        return tab.seatNo() == null ? 1 : tab.seatNo();
+    }
+
+
+    private boolean inBoundSeat(AgentExecution caller, LastChoice.Tab tab) {
+        return browserSeats.assignedSeat(BrowserTurnKeys.browser(caller)).map(BrowserSeat::no).filter(no -> no == boundSeat(tab)).isPresent();
+    }
+
+
     void move(AgentExecution caller, Bound bound, String next) {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var state = lock(caller.userId(), bound.offerId(), bound.revision(), null);
             require(current(caller, state.task()) && state.row().bindingId() == null);
             var tab = state.choice().tab();
-            require(tab != null && tab.moving() == (next != null) && tab.since().equals(bound.since())
+            require(tab != null && inBoundSeat(caller, tab) && tab.moving() == (next != null) && tab.since().equals(bound.since())
                 && tab.current().equals(bound.tab()) && Objects.equals(tab.document(), bound.document()));
             cards.save(state.row(), state.choice().withTab(new LastChoice.Tab(tab.since(), tab.first(),
-                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null)));
+                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null, boundSeat(tab))));
         });
     }
 
@@ -718,7 +739,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
         var choice = state.choice();
         var tab = choice.tab();
-        require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
+        require(tab != null && inBoundSeat(caller, tab) && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
         handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
@@ -876,7 +897,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var next = choice.prepareAgain(now, retry);
         var tab = next.tab();
         if (opened != null && tab != null && !opened.equals(tab.current())) {
-            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false));
+            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false, boundSeat(tab)));
         }
         cards.save(row, next);
         return next.revision();

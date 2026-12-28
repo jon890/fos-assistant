@@ -140,7 +140,7 @@ class BrowserTabControlTest {
         UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
         when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+        when(repository.findByUserIdAndSeatNo(OWNER, 1)).thenReturn(Optional.of(firstBrowser));
 
         assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
         assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);

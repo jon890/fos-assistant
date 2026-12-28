@@ -1,8 +1,11 @@
 package com.bifos.assistant.connector.financial.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.connector.action.domain.ActionWaiting;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -45,22 +48,22 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
 
 
     @Override
-    public Optional<Grant> find(Long userId, BrowserTabScope scope, String tabId) {
+    public Optional<Grant> find(BrowserKey browserKey, BrowserTabScope scope, String tabId) {
         if (scope.conversationId() == null || tabId == null) {
             return Optional.empty();
         }
         try {
             var read = new TransactionTemplate(transactionManager);
             read.setReadOnly(true);
-            Optional<Approved> approved = read.execute(status -> actions
-                .findLatestInScope(userId, scope.conversationId(), ActionStatus.WAITING, scope.subtaskId()).stream().findFirst()
+            Optional<Approved> approved = read.execute(status -> browsers.find(browserKey).flatMap(current -> actions
+                .findLatestInScope(browserKey.userId(), scope.conversationId(), ActionStatus.WAITING, scope.subtaskId()).stream().findFirst()
                 .filter(action -> granted(action, tabId))
-                .filter(action -> browsers.findByUserId(userId).map(browser -> browser.screenSince() != null
-                    && action.waiting().since() != null && !browser.screenSince().isAfter(action.waiting().since())).orElse(false))
-                .flatMap(this::approved));
+                .filter(action -> sameScreen(action, current))
+                .flatMap(this::approved)));
             if (approved == null || approved.isEmpty()) {
                 return Optional.empty();
             }
@@ -72,6 +75,14 @@ class ConnectorPurchaseTabGrants implements PurchaseTabGrants {
             log.warn("구매 탭 허락을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+
+    private boolean sameScreen(ConnectorAction action, UserBrowser current) {
+        return current.screenSince() != null && action.waiting().since() != null
+            && !current.screenSince().isAfter(action.waiting().since())
+            && keys.ofExecution(action.userId(), action.originExecutionId()).flatMap(browsers::find)
+                .filter(browser -> browser.id().equals(current.id())).isPresent();
     }
 
 

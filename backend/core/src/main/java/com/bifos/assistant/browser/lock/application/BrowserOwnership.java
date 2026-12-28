@@ -72,13 +72,7 @@ public class BrowserOwnership {
 
     /** 지금 사람이 그 일의 브라우저를 쥐었는가. 같은 사람의 다른 브라우저를 쥔 것은 세지 않는다. DB 를 읽는다. */
     public boolean human(BrowserKey browserKey) {
-        return turns.seatCharge(browserKey.userId(), browserKey.work(), charge.read(browserKey.userId())).human();
-    }
-
-
-    /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
-    public boolean human(Long userId) {
-        return charge.human(userId);
+        return turns.assignedSeat(browserKey).map(seat -> charge.read(seat.userId()).seat(seat.no()).human()).orElse(true);
     }
 
 
@@ -171,13 +165,13 @@ public class BrowserOwnership {
 
     /** 사람이 카드에서 원격 화면을 열었다. 카드 종류와 상관없이 이때부터 10분을 다시 세고 주인을 다시 읽어, 뜬 지 오래된 카드의 화면에도 입력이 들어가게 한다. 승인한 실행이 도는 동안은 보기 전용으로 연다. */
     public void screenOpened(BrowserKey browserKey) {
-        charge.screenOpened(turns.seat(browserKey));
+        turns.assignedSeat(browserKey).ifPresent(charge::screenOpened);
     }
 
 
     /** 사람이 카드에서 원격 화면을 연 횟수다. 앞서 읽은 값과 다르면 그사이 사람이 화면을 열었다. 승인한 실행이 도는 동안 보기 전용으로 연 것은 세지 않는다. */
     public long screenOpens(BrowserKey browserKey) {
-        return charge.screenOpens(turns.seat(browserKey));
+        return turns.assignedSeat(browserKey).map(charge::screenOpens).orElse(0L);
     }
 
 
@@ -185,7 +179,7 @@ public class BrowserOwnership {
      * 사람이 원격 화면에 마지막으로 입력한 시각이다. 어느 화면으로 넣었든 세고, 카드가 닫혀도 지우지 않는다. 서버가 켜진 뒤 입력이 없었으면 빈 값이다.
      */
     public Optional<Instant> lastHumanInput(BrowserKey browserKey) {
-        return turns.lastHumanInput(turns.seat(browserKey));
+        return turns.assignedSeat(browserKey).flatMap(turns::lastHumanInput);
     }
 
 
