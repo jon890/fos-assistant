@@ -413,7 +413,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (choiceNext.isEmpty() && purchase.checkingOrders(caller).isEmpty()) {
                 body.put("payment_handoff_required", true);
             }
-            body.put("message", "결제 화면이다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
+            body.put("message", "결제 화면으로 읽었다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));

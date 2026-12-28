@@ -2563,6 +2563,72 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
+    @DisplayName("구매로 맡기지 않은 대화에서 장바구니가 결제 화면으로 읽히면, 누르지 않고 화면을 넘기는 대신 구매를 맡겨 카드로 이어 가라고 알린다")
+    void delegatesPurchaseFromLockedCart(String rule) throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
+        openLockedCart(rule);
+
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "agent_delegate_steps 로 구매를 맡겨", "그 밖의 결제 화면이고");
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("agent_delegate_steps");
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
+    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 구매를 맡겨야 한다고 결과에 적게 한다")
+    void reportsLockedCartFromSubtask(String rule) throws Exception {
+        startPurchasePlan();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", run.id());
+        openLockedCart(rule);
+
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "여기서 멈추고", "결과에 적는다");
+        assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("agent_delegate_steps"));
+    }
+
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @CsvSource({"BUY,payment_area:choice", "BUY,payment_submit:due", "PREPARE,payment_area:choice", "PREPARE,payment_submit:due"})
+    @DisplayName("구매나 주문서까지 맡은 일이 고르기 전에 장바구니를 결제 화면으로 읽으면, 담은 상품을 잡은 것으로 보지 않고 후보 카드를 띄우게 하며 그 카드를 받는다")
+    void offersChoiceFromLockedCart(String scope, String rule) throws Exception {
+        startPurchasePlan();
+        var caller = takeChoicePurchase(scope);
+        openLockedCart(rule);
+
+        assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).contains("purchase_candidates", "상품을 담았어도 아직 잡지 않은 것으로 본다"));
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("purchase_candidates");
+        assertThat(service.acts).isEmpty();
+        offerCup(caller);
+    }
+
+
+    @Test
+    @DisplayName("결제 화면으로 읽히지 않은 장바구니에서 바로 주문될 수 있는 단추는 누르지 않고 승인 카드로 안내한다")
+    void asksApprovalFromOpenCart() throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/cart", """
+            {"ref":"e1","kind":"button","label":"주문하기","effect":"blocked"}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("purchase_approval_required", "agent_delegate_steps");
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    /** 브라우저가 결제 화면으로 읽어 잠근 장바구니다. 까닭 코드와 단추는 {@code browser/tests/page/cart.test.ts} 의 견본이 낸 값이다. */
+    private void openLockedCart(String rule) {
+        boolean named = rule.startsWith("payment_submit");
+        cdp.pageRead = page("https://mail.example.com/cart", named ? """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""" : """
+            {"ref":"e1","kind":"button","label":"주문하기","effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"payment_rule\":\"" + rule + "\",\"elements\":");
+    }
+
+
     /** 결제 화면이거나, 결제 단추와 낼 금액이 함께 보여 잠근 좌석 고르기 화면이다. */
     private void openLockedScreen(boolean seat) {
         openPaymentScreen();
