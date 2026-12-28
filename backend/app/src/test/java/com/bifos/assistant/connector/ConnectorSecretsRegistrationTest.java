@@ -150,7 +150,7 @@ class ConnectorSecretsRegistrationTest {
             new ConnectorManifest(OPEN_REMOTE, "검사용", "", List.of(), null, "open", 2,
                 List.of(new ConnectorTool("search", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null, null,
                 null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
-                new ConnectorRemote("https://remote.example.test/mcp", List.of())),
+                new ConnectorRemote("https://remote.example.test/mcp", List.of(), true)),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
         when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));

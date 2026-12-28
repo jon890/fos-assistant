@@ -39,6 +39,7 @@ test("법제처 공식 서버에 칸과 단추, 확인 도구 없이 붙는다",
     url: "https://www.law.go.kr/lawmcp",
   });
   expect(declared.fields).toEqual([]);
+  expect(declared.login).toBe("none");
   for (const key of ["verify", "oauth", "headers"])
     expect(declared).not.toHaveProperty(key);
 });

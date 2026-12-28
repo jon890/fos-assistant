@@ -856,7 +856,7 @@ class ConnectorRelayTest {
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
             REMOTE, "열린 원격", "", List.of(), null, "remote", 2, List.of(search, unmarkedRead("save")), List.of(), null, false, false,
             null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
-            new ConnectorRemote(server.url(), List.of()))));
+            new ConnectorRemote(server.url(), List.of(), true))));
         ConnectorCatalogTimes.expire();
         jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
         pages = List.of("{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\"}},{\"name\":\"added\"},"
@@ -876,6 +876,9 @@ class ConnectorRelayTest {
         assertThat(seen.getFirst().body().path("params").path("arguments").has("_fos_credential")).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE user_id = ?", Long.class, owner.id()))
             .as("꺼낸 값이 없으면 값을 꺼냈다고 적지 않는다").isZero();
+        locked = true;
+        assertThat(errorText(post(call("search", ticket(PROFILE)), "s-1"))).as("넣은 값이 없어 다시 연결하라고 하지 않는다")
+            .contains("(service_refused)").contains("조금 뒤").doesNotContain("다시 연결");
     }
 
 

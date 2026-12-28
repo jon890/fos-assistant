@@ -238,11 +238,11 @@ class RemoteRelayBindingTest(RelayFixture):
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL, values={}).status_code, 400)
         self.assertEqual(self.tree("alice"), before)
 
-    def test_fieldless_remote_plugin_is_relayed_only_with_declared_tools(self):
-        """칸이 없는 원격 플러그인은 도구를 선언했으면 중계로만 설치하고, 선언하지 않았으면 중계로 설치하지 않는다."""
+    def test_fieldless_remote_plugin_is_relayed_only_when_declared_open(self):
+        """칸이 없는 원격 플러그인은 로그인 없는 서버라고 적었으면 중계로만 설치하고, 적지 않았으면 중계로 설치하지 않는다."""
         root = pathlib.Path(json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"])[REMOTE]["root"])
         declared = json.loads((root / "assistant.json").read_text(encoding="utf-8"))
-        declared["fields"] = []
+        declared.update(fields=[], login="none")
         (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
         mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
         mcp["mcpServers"]["remote"].pop("headers")
@@ -257,8 +257,7 @@ class RemoteRelayBindingTest(RelayFixture):
         self.assertEqual((definition["url"], definition["headers"]), (RELAY_URL, {}))
         self.assertIs(self.tool_map()["servers"]["remote"]["credential"], True)
 
-        declared.update(schema=1)
-        declared.pop("tools")
+        declared.pop("login")
         (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 400)
 
@@ -285,10 +284,9 @@ class RemoteRelayBindingTest(RelayFixture):
             declared[key] = "remote-twin"
             (twin / name).write_text(json.dumps(declared), encoding="utf-8")
         for root in (pathlib.Path(roots[REMOTE]["root"]), twin):
-            # 칸이 없으면 env 겹침 검사가 막지 않고 두 정의가 똑같다. 도구를 선언하면 중계로만 붙으므로 선언하지 않는다.
+            # 칸이 없으면 env 겹침 검사가 막지 않고 두 정의가 똑같다.
             declared = json.loads((root / "assistant.json").read_text(encoding="utf-8"))
-            declared.update(fields=[], schema=1)
-            declared.pop("tools")
+            declared["fields"] = []
             (root / "assistant.json").write_text(json.dumps(declared), encoding="utf-8")
             mcp = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
             mcp["mcpServers"]["remote"].pop("headers")

@@ -106,7 +106,7 @@ def _verify_tool(declared: dict, optional: bool) -> str | None:
     """`verify.tool` 이다. `optional` 이면 `verify` 를 아예 적지 않을 수 있고 그때 None 이다. 적었는데 틀리면 언제나 예외다.
 
     Control Plane 이 중계하는 원격 플러그인만 뺄 수 있다. Control Plane 이 원격 서버의 도구 목록을 받아 연결을 확인하기 때문이다.
-    칸도 단추도 없어 로그인 없이 쓰는 서버는 도구를 선언한 `schema: 2` 일 때 중계한다. 로컬 플러그인에는 그 길이 없다.
+    칸도 단추도 없는 서버는 `login: none` 을 적었을 때만 중계한다. 로컬 플러그인에는 그 길이 없다.
     """
     if optional and "verify" not in declared:
         return None
@@ -115,6 +115,18 @@ def _verify_tool(declared: dict, optional: bool) -> str | None:
             or not TOOL_NAME_RE.match(verify["tool"])):
         raise ValueError("verify.tool 은 도구 이름이다")
     return verify["tool"]
+
+
+def _open_login(declared: dict, remote: bool, fields: list) -> bool:
+    """`login` 이다. 로그인 없이 쓰는 원격 서버만 `none` 을 적는다. 적었는데 틀리면 예외다.
+
+    선언을 요구하는 까닭은 단추 선언을 빠뜨렸거나 틀린 플러그인이 로그인 없는 서버로 읽혀 토큰 없이 연결되지 않게 하려는 것이다.
+    """
+    if "login" not in declared:
+        return False
+    if declared["login"] != "none" or not remote or declared["schema"] != 2 or fields or "oauth" in declared:
+        raise ValueError("login 은 칸과 단추 없이 도구를 선언한 원격 플러그인의 none 만 받는다")
+    return True
 
 
 def _load_connector(connector_id: str, entry: dict) -> dict:
@@ -193,8 +205,9 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     if transport not in ("stdio", "http"):
         raise ValueError("MCP 서버 정의 모양이 올바르지 않다")
     remote = transport == "http"
+    open_login = not standard and _open_login(declared, remote, fields)
     verify_tool = None if standard else _verify_tool(
-        declared, remote and bool(fields or declared.get("oauth") or declared["schema"] == 2))
+        declared, remote and bool(fields or declared.get("oauth") or open_login))
     if remote:
         definition = _remote_server(entry, server, declared, fields)
     elif entry.get("url") is not None or "headers" in declared:
@@ -228,6 +241,9 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         except ValueError as error:
             # 틀린 선언은 단추만 뺀다. 플러그인 전체를 빼면 붙여 넣기 연결까지 끊긴다(스펙 DECISION11).
             logger.warning("dashboard-profile-api: %s 의 oauth 선언을 쓰지 않는다: %s", connector_id, error)
+    if remote and not standard and verify_tool is None and not fields and oauth is None and not open_login:
+        # 단추 선언이 틀려 빠졌는데 확인 도구도 없으면 아무것도 확인하지 않고 연결된다.
+        raise ValueError("연결할 칸도 쓸 수 있는 단추도 없고 login 이 none 도 아니다")
     for name, value in ({} if remote else server["env"]).items():
         # 비밀값 원문이나 다른 변수의 참조를 받지 않는다. 선택 칸만 빈 기본값 참조를 쓸 수 있다.
         if value != "${%s}" % name and not (name in optional_env and value == "${%s:-}" % name):
@@ -309,6 +325,8 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "mcp_server": mcp_server,
         # 대시보드 plugin 이 그 서버에 붙는 방식이다. 카탈로그 응답에는 싣지 않는다.
         "transport": transport,
+        # 로그인 없는 원격 서버인가. Control Plane 중계로만 설치한다.
+        "open_login": open_login,
         "operator_env": frozenset(operator_env),
         "owner_attachments_env": owner_attachments_env,
         "owner_output_env": owner_output_env,

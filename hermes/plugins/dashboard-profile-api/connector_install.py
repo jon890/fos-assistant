@@ -258,11 +258,11 @@ async def _connector_request(request):
                 values = {}
             elif relay_url is not None:
                 # 값은 Hermes 쪽에 두지 않는다. Control Plane 중계가 주인의 도구 호출에만 헤더 값을 넣는다.
-                # 칸도 단추도 없는 원격 플러그인도 도구를 선언했으면 중계한다. 지킬 값은 없지만 선언한 도구만 여는 자리가 중계다.
+                # 로그인 없는 서버라고 적은 원격 플러그인도 중계한다. 지킬 값은 없지만 선언한 도구만 여는 자리가 중계다.
                 if not remote:
                     return _rejected("로컬 플러그인은 relay_url 로 설치하지 않는다")
-                if not manifest["fields"] and manifest.get("oauth") is None and manifest["schema"] != 2:
-                    return _rejected("칸과 단추가 없고 도구를 선언하지 않은 원격 플러그인은 relay_url 로 설치하지 않는다")
+                if not manifest["fields"] and manifest.get("oauth") is None and not manifest["open_login"]:
+                    return _rejected("칸과 단추, 로그인 없는 서버라는 선언이 모두 없는 원격 플러그인은 relay_url 로 설치하지 않는다")
                 values = {}
             else:
                 if not remote:
@@ -270,9 +270,9 @@ async def _connector_request(request):
                 if manifest.get("oauth") is not None:
                     # access token 은 profile 에 복사하지 않는다. 중계만 토큰을 넣는다.
                     return _rejected("단추로 연결하는 원격 플러그인은 relay_url 로만 설치한다")
-                if not manifest["fields"] and manifest["schema"] == 2:
+                if manifest["open_login"]:
                     # Hermes 가 직접 붙으면 선언하지 않은 도구까지 목록에 보이고 서버의 쓰기 표시를 볼 곳이 없다.
-                    return _rejected("칸과 단추 없이 도구를 선언한 원격 플러그인은 relay_url 로만 설치한다")
+                    return _rejected("로그인 없는 원격 플러그인은 relay_url 로만 설치한다")
                 # 지금 manifest 에 없는 칸은 버린다. 칸을 뺀 플러그인의 옛 연결도 다시 설치된다. 남은 값은 지금처럼 검사한다.
                 fields = {field["key"] for field in manifest["fields"]}
                 values = _field_values(manifest, {key: value for key, value in body["bind"]["values"].items()

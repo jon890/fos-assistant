@@ -537,7 +537,8 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `fields[].pattern` | 있으면 Control Plane 과 대시보드가 모두 검사한다 |
 | `fields[].guide` | 선택. 사람이 그 값을 서비스에서 만드는 방법 `{url, text}`. `url` 은 만드는 화면의 `https://` 주소, `text` 는 고를 권한과 범위의 200자 안 짧은 글이다. 대화의 연결 카드가 "만드는 방법" 으로 보인다. 틀리면 Control Plane 이 그 칸의 방법만 버린다 |
 | `fields[].options` | 선택지 칸. `tool` 을 불러 결과의 `items` 배열에서 `value`, `label` 칸을 꺼낸다. `auto_select_single` 이 참이면 하나뿐일 때 화면이 고른다 |
-| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다. 칸이나 단추로 연결하거나 `schema: 2` 인 원격 플러그인은 인자 없이 부를 읽기 도구가 없으면 `verify` 를 적지 않는다. 그러면 원격 서버의 도구 목록을 받는 것으로 연결을 확인한다. 로그인 없이 목록을 주는 서버면 값이나 토큰이 쓰이는지는 첫 도구 호출에서야 안다 |
+| `verify.tool` | 등록 전에 후보 값으로 부르는 확인 도구. 성공하면 값이 유효하다고 본다. 칸이나 단추로 연결하거나 `login: none` 을 적은 원격 플러그인은 인자 없이 부를 읽기 도구가 없으면 `verify` 를 적지 않는다. 그러면 원격 서버의 도구 목록을 받는 것으로 연결을 확인한다. 로그인 없이 목록을 주는 서버면 값이나 토큰이 쓰이는지는 첫 도구 호출에서야 안다 |
+| `login` | 선택. 로그인 없이 쓰는 원격 서버만 `"none"` 을 적는다. 칸과 `oauth` 가 없고 `schema: 2` 여야 한다. 적었는데 이 조건에 맞지 않으면 플러그인이 카탈로그에서 빠진다. 연결할 칸과 쓸 수 있는 단추, 확인 도구가 모두 없는데 적지 않은 플러그인도 빠진다. 단추 선언을 빠뜨린 플러그인이 토큰 없이 연결되지 않게 하려는 것이다 |
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
 | `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](docs/adr/ADR-20261007-connector-owner-attachments.md)) |
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](docs/adr/ADR-20261008-connector-output-files.md)) |

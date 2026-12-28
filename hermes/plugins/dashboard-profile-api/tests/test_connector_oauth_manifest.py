@@ -160,16 +160,21 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
                 self.assertEqual("oauth" in entry, name == "button")
 
     def test_remote_plugin_without_login_may_omit_the_verify_tool(self):
-        """칸도 단추도 없는 원격 플러그인은 도구를 선언했으면 `verify` 없이 카탈로그에 오른다. 서버의 도구 목록으로 연결을 확인한다."""
-        self.list_remote(self.without_verify(remote_oauth_connector(self.base / "open"), drop=("oauth",)))
+        """로그인 없는 서버라고 적은 원격 플러그인은 `verify` 없이 카탈로그에 오른다. 서버의 도구 목록으로 연결을 확인한다."""
+        self.list_remote(self.without_verify(remote_oauth_connector(self.base / "open"), drop=("oauth",), login="none"))
         entry = self.catalog()[0]
         self.assertEqual((entry["id"], entry["verify"], entry["fields"], entry["remote"]),
-                         (REMOTE, None, [], {"url": "https://mcp.remote.test/mcp", "headers": []}))
+                         (REMOTE, None, [], {"url": "https://mcp.remote.test/mcp", "headers": [], "login": "none"}))
 
     def test_wrong_or_unneeded_omission_still_drops_the_plugin(self):
-        """원격이어도 `verify` 를 틀리게 적거나 칸과 단추, 도구 선언이 모두 없으면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
+        """원격이어도 `verify` 를 틀리게 적거나 연결할 칸과 쓸 수 있는 단추, `login` 이 모두 없거나 `login` 이 틀리면 빠지고, 로컬은 `verify` 가 언제나 있어야 한다."""
         for name, changes in (("null", {"verify": None}), ("no tool", {"verify": {}}), ("bad name", {"verify": {"tool": "a b"}}),
-                              ("no button and no tools", {"drop": ("oauth", "tools", "default_tool_policy"), "schema": 1})):
+                              ("nothing to connect with", {"oauth": None}), ("oauth left out", {"drop": ("oauth",)}),
+                              ("wrong provider", {"oauth": {**REMOTE_OAUTH, "provider": "nobody"}}),
+                              ("login beside a button", {"login": "none"}),
+                              ("login beside a wrong button", {"login": "none", "oauth": None}),
+                              ("unknown login", {"drop": ("oauth",), "login": "open"}),
+                              ("login without tools", {"drop": ("oauth", "tools", "default_tool_policy"), "schema": 1, "login": "none"})):
             with self.subTest(name):
                 self.list_remote(self.without_verify(remote_oauth_connector(self.base / name.replace(" ", "-")), **changes))
                 self.assertEqual(self.catalog(), [])

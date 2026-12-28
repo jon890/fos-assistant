@@ -37,6 +37,8 @@ final class ConnectorCatalogDecoder {
     private static final int SCHEMA_STANDARD = 3;
     /** 도구마다 정책을 선언하는 schema 값이다. {@code default_tool_policy} 는 이 schema 에서만 뜻이 있다. */
     private static final int SCHEMA_DECLARING = 2;
+    /** 로그인 없는 원격 서버라고 적은 {@code remote.login} 값이다. */
+    private static final String OPEN_LOGIN = "none";
     /** 칸의 「만드는 방법」 글의 상한이다. 카드에 짧게 보일 글이다. */
     static final int GUIDE_TEXT_MAX = 200;
 
@@ -152,7 +154,7 @@ final class ConnectorCatalogDecoder {
             }
             read.add(new ConnectorRemote.Header(name, prefix.asString(), field));
         }
-        return new ConnectorRemote(url, read);
+        return new ConnectorRemote(url, read, OPEN_LOGIN.equals(text(declared, "login")) && fields.isEmpty());
     }
 
 

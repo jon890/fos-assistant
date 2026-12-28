@@ -8,6 +8,7 @@
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/law-search/README.md",
   "changelog_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/law-search/CHANGELOG.md",
   "fields": [],
+  "login": "none",
   "default_tool_policy": "deny",
   "tools": {
     "search_situation": {

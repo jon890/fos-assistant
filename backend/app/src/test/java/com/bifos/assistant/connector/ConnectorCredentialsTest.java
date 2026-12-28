@@ -98,7 +98,7 @@ class ConnectorCredentialsTest {
         OPEN, "칸 없는 원격", "", List.of(), null, "open", 2,
         List.of(new ConnectorTool("read_open", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null,
         null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
-        new ConnectorRemote("https://remote.example.test/mcp", List.of()));
+        new ConnectorRemote("https://remote.example.test/mcp", List.of(), true));
 
     @LocalServerPort
     int port;

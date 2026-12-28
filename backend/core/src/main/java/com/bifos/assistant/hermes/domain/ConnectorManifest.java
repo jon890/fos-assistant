@@ -80,9 +80,6 @@ public record ConnectorManifest(
     /** 선언하지 않은 도구를 호출마다 묻는 {@link #defaultToolPolicy} 값이다. */
     public static final String DEFAULT_TOOL_POLICY_ASK = "ask";
 
-    /** 도구마다 정책을 선언하는 {@link #schema} 값이다. */
-    private static final int TOOLS_SCHEMA = 2;
-
 
     public ConnectorManifest {
         description = description == null ? "" : description;
@@ -175,12 +172,13 @@ public record ConnectorManifest(
 
 
     /**
-     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 카탈로그가 원격 주소와 헤더 틀을 냈으며, 연결 값(칸이나 단추 연결)이 있거나 도구를
-     * 선언했다({@code schema: 2}). 로그인 없이 쓰는 서버는 지킬 값이 없지만, 선언한 도구만 여는 자리가 중계라 함께 중계한다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
+     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 카탈로그가 원격 주소와 헤더 틀을 냈으며, 연결 값(칸이나 단추 연결)이 있거나 로그인
+     * 없는 서버라고 적었다({@code login: none}). 로그인 없는 서버는 지킬 값이 없지만, 선언한 도구만 여는 자리가 중계라 함께 중계한다. 단추 선언이
+     * 틀려 빠진 플러그인은 여기 들지 않는다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
      * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     public boolean relayed() {
-        return remote() && remoteServer != null && (holdsValues() || schema == TOOLS_SCHEMA);
+        return remote() && remoteServer != null && (holdsValues() || remoteServer.open());
     }
 
 
