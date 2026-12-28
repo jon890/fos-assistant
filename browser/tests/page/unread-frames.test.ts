@@ -15,6 +15,7 @@ import { LoginPage } from "../../service/login/login-page.ts";
 import type { LoginRequest } from "../../service/login/login-request.ts";
 import { frameNumber, type UnreadFrames } from "../../service/page/frames.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
+import { limits } from "../../service/page/read-values.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { RULES } from "../act/dialog-desk.ts";
 import { LiveBrowser, type Result, until } from "../support/live-browser.ts";
@@ -30,6 +31,10 @@ const ALONE = { "origin-agent-cluster": "?1" };
 
 const frame = (src: string, more = "") =>
   `<iframe src="${src}" style="width:300px;height:120px" ${more}></iframe>`;
+const many = (count: number, each: (at: number) => string) =>
+  Array.from({ length: count }, (_, at) => each(at)).join("");
+/** 역할 표시 없이 손 모양만 있는 칸이다. */
+const pointed = (label: string) => `<div style="cursor:pointer">${label}</div>`;
 /** 글을 웹 컴포넌트(shadow DOM) 안에 그린 영역이다. */
 const shadowed = (body: string, style = "height:900px") =>
   `<div style="${style}"><template shadowrootmode="open">${body}</template></div>`;
@@ -324,6 +329,35 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
         `<div style="height:900px"><template shadowrootmode="open"><style>p{color:red}</style><main><slot></slot></main></template><p>본문</p></div>`,
       {},
       ["바깥"],
+      [],
+    ],
+    [
+      "짧은 머리글만 안에 그리고 본문은 바깥에서 받는 웹 컴포넌트는 알리지 않는다",
+      `<div style="height:900px"><template shadowrootmode="open"><h1>머리글</h1><slot></slot></template><p>${"바깥에서 받은 본문입니다. ".repeat(5)}</p></div>`,
+      {},
+      ["바깥"],
+      [],
+    ],
+    [
+      "끼워진 화면의 자리는 기존 버튼에 먼저 주고, 역할 없는 칸은 남는 자리에 담는다",
+      frame(NEAR),
+      {
+        [NEAR]:
+          many(limits.MAX_FRAME_ELEMENTS, (at) => pointed(`칸 ${at}`)) +
+          many(
+            limits.MAX_FRAME_ELEMENTS - 2,
+            (at) => `<button>b${at}</button>`,
+          ),
+      },
+      [
+        "바깥",
+        "칸 0",
+        "칸 1",
+        ...Array.from(
+          { length: limits.MAX_FRAME_ELEMENTS - 2 },
+          (_, at) => `b${at}`,
+        ),
+      ],
       [],
     ],
     [
