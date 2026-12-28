@@ -17,6 +17,8 @@ on:
       - 'connectors/*/docs/**'
       - 'browser/docs/**'
       - 'connectors/docs/**'
+      # 플러그인 바뀐 점 조각은 배포 묶음에 들지 않는다. 조각만 더하거나 지운 commit 은 게시하지 않는다.
+      - 'connectors/changes/**'
       # 사용자 브라우저 이미지는 여기서 빌드하지 않지만 browser/ 만 바꾼 commit 도 게시한다.
       # 묶음의 browser_image_inputs 가 바뀌어야 운영 저장소가 그 commit 으로 이미지를 빌드한다.
       - '.github/workflows/browser-image.yml'

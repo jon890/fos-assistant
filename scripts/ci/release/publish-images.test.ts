@@ -31,6 +31,7 @@ test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () =
     "connectors/*/docs/**",
     "browser/docs/**",
     "connectors/docs/**",
+    "connectors/changes/**",
     "**/README.md",
     "**/AGENTS.md",
   ]) {
