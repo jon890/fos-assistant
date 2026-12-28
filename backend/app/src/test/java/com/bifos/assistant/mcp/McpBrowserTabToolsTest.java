@@ -3360,6 +3360,27 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "누르기의 결과={0}")
+    @ValueSource(strings = {"payment", "transfer"})
+    @DisplayName("구매 단추는 누르기의 결과를 결제나 송금이라고 적어도 사용자가 직접 하겠다고 하기 전에는 결제 카드를 띄우지 않고, 직접 하겠다고 하면 결제 카드로 넘긴다")
+    void handsPurchaseButtonAsPaymentOnlyWhenAsked(String kind) throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        ask("합계만 알려 줘");
+        ObjectNode arguments = withOrder(money(act("e3", "click", null).put("handoff_required", true).put("handoff_purchase_button", true), kind, true), true);
+
+        assertThat(text(call("browser_page_act", arguments))).contains("purchase_handoff_refused");
+        assertThat(actions.findAll()).isEmpty();
+
+        say("그 단추는 내가 누를게");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).as("결제 묶음의 카드").isEqualTo(card.id());
+    }
+
+
     @Test
     @DisplayName("사용자의 말을 보는 판단이 한 번 실패하면 막은 것으로 기억하지 않고, 다시 부르면 처음 한 말을 보고 넘긴다")
     void looksAtFirstWordsAgainAfterJudgeFailed() throws Exception {
