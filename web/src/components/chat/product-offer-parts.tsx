@@ -12,22 +12,26 @@ const won = (value: number) => `${WON.format(value)}원`;
 
 export function Quantity({
   value,
+  label = "수량",
+  unit,
   disabled,
   onChange,
 }: {
   value: number;
+  label?: string;
+  unit?: string;
   disabled: boolean;
   onChange: (value: number) => void;
 }) {
   return (
     <div className="min-w-0 space-y-1 text-xs">
-      <span className="block text-muted-foreground">수량</span>
+      <span className="block text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
         <Button
           type="button"
           variant="outline"
           size="icon-sm"
-          aria-label="수량 줄이기"
+          aria-label={`${label} 줄이기`}
           disabled={disabled || value <= 1}
           onClick={() => onChange(value - 1)}
         >
@@ -38,12 +42,13 @@ export function Quantity({
           className="min-w-6 text-center text-sm tabular-nums"
         >
           {value}
+          {unit}
         </span>
         <Button
           type="button"
           variant="outline"
           size="icon-sm"
-          aria-label="수량 늘리기"
+          aria-label={`${label} 늘리기`}
           disabled={disabled || value >= OFFER_QUANTITY_MAX}
           onClick={() => onChange(value + 1)}
         >

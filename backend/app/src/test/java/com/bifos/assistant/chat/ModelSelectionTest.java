@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
@@ -146,7 +146,7 @@ class ModelSelectionTest {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -196,8 +196,8 @@ class ModelSelectionTest {
 
     @AfterEach
     void tearDown() {
-        // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(groupSettings, transactions, user.groupId());
+        // 칸 정의는 설치 전체 설정 줄이라 다른 검사에 남는다.
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -387,7 +387,7 @@ class ModelSelectionTest {
         chat.send(user, conversationId, "안녕", null);
 
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, user.groupId(), user.id(), conversationId,
+            settings, conversations, transactions, user.id(), conversationId,
             ModelTier.INSTANT, new ModelChoice("openai-codex", "example-model", "low"));
         chat.send(user, conversationId, "하나 더", null);
 
@@ -474,7 +474,7 @@ class ModelSelectionTest {
     private Long conversationChoosing(ModelChoice choice) {
         Conversation conversation = freshRoom(user);
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, user.groupId(), user.id(), conversation.id(), ModelTier.HIGH, choice);
+            settings, conversations, transactions, user.id(), conversation.id(), ModelTier.HIGH, choice);
         return conversation.id();
     }
 
@@ -490,7 +490,7 @@ class ModelSelectionTest {
     }
 
 
-    /** 숨김을 바꾸는 관리자다. 숨김은 그룹 설정이라 같은 그룹이면 된다. */
+    /** 숨김을 바꾸는 관리자다. 숨김은 설치 전체 설정이라 어느 그룹이든 된다. */
     private CurrentUser admin() {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), UserRole.ADMIN);
     }

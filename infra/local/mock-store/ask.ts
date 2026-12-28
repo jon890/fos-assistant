@@ -27,6 +27,7 @@ const WAITS = {
   limitMs: 30 * 60_000,
   expiredMs: 3_000,
   againMs: 10_000,
+  submitWaitMs: 10_000,
 };
 
 type Card = {
@@ -151,8 +152,8 @@ export async function ask(
 
     let acted = false;
     // 승인하기 전에 뜬 질문을 승인한 뒤의 것으로 읽지 않게 질문부터 답한다.
-    // 승인한 뒤에는 넘겨받은 화면이 먼저다. 화면을 남긴 채 되물은 비서를 마친 것으로 보지 않는다
-    if (!(person.approved && screens.length > 0)) {
+    // 승인한 뒤나 이미 좌석을 잡은 주문서를 넘겨받았을 때는 화면에 먼저 답한다
+    if (!(person.handlesScreenFirst && screens.length > 0)) {
       const did = await replyAsk(cards, busy);
       // 사람 몫을 다 쓴 뒤의 질문이어도 다른 일이 돌면 기다린다. 다음 줄이 시작하기 직전일 수 있어 잠깐 더 본다
       const idle = !(busy || recheckAt) && Date.now() - last >= settleMs;

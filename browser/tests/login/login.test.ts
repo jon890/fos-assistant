@@ -13,6 +13,7 @@ import { StreamCodec } from "../../service/stream/stream-codec.ts";
 import { connectBrowser, ScreenCdp } from "../../service/stream/stream-cdp.ts";
 import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../../service/act/dialogs.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { LoginService } from "../../service/login/login-service.ts";
 import {
   loginForm,
@@ -1212,6 +1213,7 @@ test(
       isLogin: (id: string) => dedicated && id === tabId,
       order: { ancestors: () => [] },
       markFilled: () => {},
+      kept: () => new KeptFrames(),
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
@@ -3729,3 +3731,34 @@ test(
       assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
   },
 );
+
+test("간편인증과 결제의 본인 정보는 비서의 누르기가 남긴 감시를 끝낸 뒤에 넣는다", async () => {
+  const url = "https://id.example.test/";
+  const signature = "a".repeat(64);
+  const identity = "b".repeat(36);
+  for (const purpose of ["auth", "payment"]) {
+    const calls: string[] = [];
+    const login = new LoginService({
+      exclusive: (_, run) => run(),
+      snapshot: async () => ({ tabs: [{ id: "A", url }] }),
+      isLogin: () => false,
+      kept: (id) => ({ release: () => calls.push("release " + id) }),
+      session: async (id) => void calls.push("session " + id),
+    });
+    const parts = sealedRequest("login.auth", {
+      ...base,
+      purpose,
+      tabId: "A",
+      frameId: "A",
+      documents: [{ id: "A", parent: null, loader: "L", url, timeOrigin: 1 }],
+      fields: [{ n: 0, signature, identity, kind: "phone" }],
+      values: { phone },
+      submit: { n: 1, signature, identity },
+    });
+    const { signal } = new AbortController();
+    await assert.rejects(login.run("login.auth", key, parts, signal), {
+      code: "page_changed",
+    });
+    assert.deepEqual(calls, ["release A", "session A"], purpose);
+  }
+});

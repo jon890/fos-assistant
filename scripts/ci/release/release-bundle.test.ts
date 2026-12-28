@@ -297,6 +297,15 @@ test("커넥터 실행 정보는 묶음의 manifest 와 커넥터마다 선언, 
   });
   assert.deepEqual(Object.keys(connectorRuntime(bundle)), ["career", "gmail"]);
 
+  // 원격 플러그인은 띄울 실행 파일이 없어 목록에 넣지 않는다.
+  writeFileSync(
+    join(bundle, "hermes", "connectors", "gmail", ".mcp.json"),
+    JSON.stringify({
+      mcpServers: { gmail: { type: "http", url: "https://mcp.example.test/" } },
+    }),
+  );
+  assert.deepEqual(Object.keys(connectorRuntime(bundle)), ["career"]);
+
   writeFileSync(
     join(bundle, "hermes", "connectors", "gmail", ".mcp.json"),
     JSON.stringify({

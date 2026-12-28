@@ -21,6 +21,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
 `shared` 와 `crypto` 는 한 모듈에 있어도 `shared` 패키지와 `user` 모듈은 `crypto` 를 쓰지 않는다. 컴파일은 막지 못하고 구조 규칙 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS`, `USER_USES_ONLY_SHARED`, `USER_MODULE_USES_ONLY_USER_AND_SHARED` 가 막는다. 마지막 규칙은 패키지 이름이 `user` 가 아니어도 클래스 파일이 `user` 모듈에 있으면 같은 경계를 본다.
 공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
+기억을 바꿔 끼울 수 있게 해 최상위 `tools/memory` 모듈로 떼는 계획은 [기억 런타임 설계](../../docs/features/memory/memory-runtime/design.md) 에 있다. 아직 구현하지 않았다.
 모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
 단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, `quality` 의 묶음 파일이나 모든 기능의 설정을 읽으면 `quality` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
 
@@ -93,7 +94,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
 | `runtime` | 런타임에 묶이지 않는 실행 타입과 실행 port. 아래 순서 설명을 본다 |
 | `acp` | Agent Client Protocol 로 말하는 런타임의 실행 port 구현. 아래 순서 설명을 본다 |
-| `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
+| `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 설치 전체 설정(`installation_setting`) 줄을 읽고 쓰는 공통 저장소 |
 | `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
 | `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구 |
@@ -101,7 +102,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
 | `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
-| `memory` | 개인 Memory와 서비스 공용 글, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
+| `memory` | 개인 Memory와 서비스 공용 글, 제안과 승인, 판 기록, collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
 | `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때와 배포 전의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
@@ -292,7 +293,7 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 
 | 이름 | 담는 것 | 고치는 곳 |
 | --- | --- | --- |
-| `group-settings` | 그룹마다 `group_setting` 의 모든 줄 | `GroupSettingStore` |
+| `installation-settings` | 설정 종류마다 `installation_setting` 의 값. 줄이 없는 종류도 담는다 | `InstallationSettingStore` |
 | `playbooks` | 해석한 공용 playbook 의 목록. 마지막으로 쓴 날은 없다 | `ServicePlaybookEdits` |
 | `server-secrets` | 푼 서버 비밀값. 시간이 지나도 비우지 않는다(`createWithoutExpiry`) | `DatabaseServerSecrets` |
 | `instructions` | 지시문 한 벌. 값은 `InstructionSets` 가 갖고 실행마다 판 번호를 확인한다. 다시 읽기만 등록한다 | `InstructionStore` |

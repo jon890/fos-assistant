@@ -4,16 +4,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  hasKeyword,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 import { readPageText, readPostingSections } from "../posting-sections.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
@@ -170,7 +161,7 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-/** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
+/** 대상 회사의 열린 공고인지 목록의 값으로 확인한다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
 export function parseCjPosting(job: CjJob, detailHtml: string): Posting | null {
   const id = norm(job.zz_jo_num);
   const title = normalizeTitle(job);
@@ -179,15 +170,6 @@ export function parseCjPosting(job: CjJob, detailHtml: string): Posting | null {
   if (!TARGET_COMPANY_CODES.includes(norm(job.company))) return null;
   if (job.zz_open_yn !== "Y" || job.zz_close_yn === "Y") return null;
   if (String(job.dday ?? "") === "00000") return null;
-
-  const roleText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""}`;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (
-    !isTargetRole(roleText) &&
-    !hasKeyword(roleText, ["백엔드개발", "backend engineer"])
-  )
-    return null;
 
   const fullText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""} ${readPageText(detailHtml)}`;
   const due = job.zz_till_hire === "Y" ? "" : norm(job.zz_end_dt_str);

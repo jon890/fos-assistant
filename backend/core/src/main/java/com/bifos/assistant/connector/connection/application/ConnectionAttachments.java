@@ -9,8 +9,10 @@ import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.hermes.domain.ConnectorCompanion;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -19,6 +21,9 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -45,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ConnectionAttachments {
     private final SpecialistAgentCreator specialists;
+    private final HomeAgents homeAgents;
     private final ConnectorBindingService bindingService;
     private final PrimaryAgents primaryAgents;
     private final ConnectorConnectionRepository connections;
@@ -76,6 +82,23 @@ public class ConnectionAttachments {
      * 사용자가 연결하거나 다시 확인한 뒤 붙인다. 앞선 연속 실패를 지우고 처음부터 센다. 실패해도 연결은 그대로이고 예외를 던지지 않는다.
      */
     public ConnectionAttachment attachReady(CurrentUser user, String connectorId) {
+        ConnectionAttachment attachment = attachNormally(user, connectorId);
+        reconcileCompanions(user);
+        return attachment;
+    }
+
+
+    /** 연결 상태가 바뀐 뒤 담당 에이전트의 동반 연결을 맞춘다. 실패한 줄은 예약 점검이 다시 본다. */
+    public void reconcileCompanions(CurrentUser user) {
+        try {
+            reconcileCompanions(user, catalog());
+        } catch (RuntimeException failure) {
+            log.warn("동반 연결을 맞추지 못했다 error={}", failure.getClass().getSimpleName());
+        }
+    }
+
+
+    private ConnectionAttachment attachNormally(CurrentUser user, String connectorId) {
         Key key = new Key(user.id(), connectorId);
         forgetFailures(user, connectorId);
         if (!ready(key)) {
@@ -103,6 +126,7 @@ public class ConnectionAttachments {
     /** 연속 실패를 지우고 처음부터 센다. 사용자가 「연결 다시 확인」 을 누르면 확인 결과와 상관없이 먼저 부른다. */
     public void forgetFailures(CurrentUser user, String connectorId) {
         retries.forget(user.id(), connectorId);
+        retries.forgetCompanions(user.id(), connectorId);
     }
 
 
@@ -151,12 +175,9 @@ public class ConnectionAttachments {
      */
     public int retryMissing() {
         List<ConnectorConnection> ready = connections.findByStatus(ConnectionStatus.READY);
-        if (ready.isEmpty()) {
-            return 0;
-        }
         final Map<String, ConnectorManifest> catalog;
         try {
-            catalog = manifests.read().stream().collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (first, second) -> first));
+            catalog = catalog();
         } catch (ApiException unavailable) {
             return 0;
         }
@@ -173,7 +194,125 @@ public class ConnectionAttachments {
                 ConnectorBindingInstalls.warn("attach-retry", connection.connectorId(), ex);
             }
         }
+        reconcileCompanions(ready, catalog);
         return attached;
+    }
+
+
+    private void reconcileCompanions(List<ConnectorConnection> ready, Map<String, ConnectorManifest> catalog) {
+        Set<Long> owners = new HashSet<>(bindings.findUserIdsByOrigin(BindingOrigin.COMPANION));
+        ready.stream().filter(connection -> {
+            ConnectorManifest manifest = catalog.get(connection.connectorId());
+            return manifest != null && manifest.needsShell() && !manifest.companions().isEmpty();
+        }).map(ConnectorConnection::userId).forEach(owners::add);
+        for (Long owner : owners) {
+            try {
+                retries.activeOwner(owner).ifPresent(user -> reconcileCompanions(user, catalog));
+            } catch (RuntimeException failure) {
+                log.warn("동반 연결을 맞추지 못했다 error={}", failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+
+    private void reconcileCompanions(CurrentUser user, Map<String, ConnectorManifest> catalog) {
+        Map<String, Set<String>> hosts = companionHosts(catalog);
+        List<ConnectorBinding> installed = bindings.findByConnectionUserIdAndOrigin(user.id(), BindingOrigin.COMPANION);
+        if (hosts.isEmpty() && installed.isEmpty()) {
+            return;
+        }
+        Map<String, ConnectorConnection> ready = connections.findByUserId(user.id()).stream()
+            .filter(ConnectorBindingService::connectionReady)
+            .collect(Collectors.toMap(ConnectorConnection::connectorId, Function.identity()));
+        for (ConnectorBinding binding : installed) {
+            String connectorId = binding.connection().connectorId();
+            Set<String> hostIds = hosts.getOrDefault(connectorId, Set.of());
+            try {
+                bindingService.withdrawCompanion(user, binding.agent().code(), binding.id(), hostIds);
+            } catch (RuntimeException failure) {
+                log.warn("동반 연결을 거두지 못했다 connector={} error={}", connectorId, failure.getClass().getSimpleName());
+            }
+        }
+        for (ConnectorConnection host : ready.values()) {
+            ConnectorManifest manifest = catalog.get(host.connectorId());
+            if (manifest == null || !manifest.needsShell() || manifest.companions().isEmpty()) {
+                continue;
+            }
+            host.homeAgent().flatMap(id -> homeAgents.attachable(user, id))
+                .ifPresent(agent -> attachCompanions(user, host, agent, manifest, ready, hosts));
+        }
+    }
+
+
+    private void attachCompanions(
+        CurrentUser user, ConnectorConnection host, Agent agent, ConnectorManifest manifest,
+        Map<String, ConnectorConnection> ready, Map<String, Set<String>> hosts) {
+        Map<Long, ConnectorBinding> onAgent = bindings.findByAgentId(agent.id()).stream()
+            .collect(Collectors.toMap(binding -> binding.connection().id(), Function.identity()));
+        for (ConnectorCompanion companion : manifest.companions()) {
+            ConnectorConnection target = ready.get(companion.id());
+            if (target == null || !hosts.containsKey(companion.id())) {
+                continue;
+            }
+            ConnectorBinding current = onAgent.get(target.id());
+            if (current != null && (current.origin() != BindingOrigin.COMPANION || !current.installStalled(clock.instant()))) {
+                continue;
+            }
+            attachCompanion(user, agent, companion.id(), host.connectorId());
+        }
+    }
+
+
+    /** 같은 연결을 기본 비서에 붙이거나 동반으로 붙이는 요청이 겹쳐도 실패를 한 번씩 센다. */
+    private void attachCompanion(CurrentUser user, Agent agent, String connectorId, String hostId) {
+        ReentrantLock lock = locks.computeIfAbsent(new Key(user.id(), connectorId), ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            if (retries.companionStopped(user.id(), connectorId, agent.id())) {
+                return;
+            }
+            bindingService.bindCompanion(user, agent.code(), connectorId, hostId);
+            retries.forgetCompanion(user.id(), connectorId, agent.id());
+        } catch (ApiException failure) {
+            if (failure.code() != ErrorCode.CONNECTOR_NOT_CONNECTED && failure.code() != ErrorCode.AGENT_NOT_FOUND
+                && failure.code() != ErrorCode.CONNECTOR_UNAVAILABLE) {
+                recordCompanionFailure(user, agent, connectorId, failure.code());
+            }
+        } catch (RuntimeException failure) {
+            ConnectorBindingInstalls.warn("attach-companion", connectorId, failure);
+            recordCompanionFailure(user, agent, connectorId, ErrorCode.CONNECTOR_OPERATION_FAILED);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+
+    private void recordCompanionFailure(CurrentUser user, Agent agent, String connectorId, ErrorCode code) {
+        AttachFailure failure = retries.failedCompanion(user.id(), connectorId, agent.id(), code.name());
+        log.warn("동반 연결을 붙이지 못했다 connector={} code={} count={}", connectorId, code, failure.count());
+    }
+
+
+    private static Map<String, Set<String>> companionHosts(Map<String, ConnectorManifest> catalog) {
+        Map<String, Set<String>> hosts = new HashMap<>();
+        for (ConnectorManifest host : catalog.values()) {
+            if (!host.needsShell()) {
+                continue;
+            }
+            for (ConnectorCompanion companion : host.companions()) {
+                ConnectorManifest target = catalog.get(companion.id());
+                if (target != null && !target.singleBinding()) {
+                    hosts.computeIfAbsent(companion.id(), ignored -> new HashSet<>()).add(host.id());
+                }
+            }
+        }
+        return hosts;
+    }
+
+
+    private Map<String, ConnectorManifest> catalog() {
+        return manifests.read().stream()
+            .collect(Collectors.toMap(ConnectorManifest::id, Function.identity(), (first, second) -> first));
     }
 
 
@@ -200,7 +339,7 @@ public class ConnectionAttachments {
                     return failed(key, ErrorCode.CONNECTOR_OPERATION_FAILED, manifest);
                 }
             } else {
-                bindingService.bind(user, primary.code(), manifest.id());
+                bindingService.bindDefault(user, primary.code(), manifest.id());
             }
             retries.forget(key.userId(), key.connectorId());
             return ConnectionAttachment.attached(primary.code(), primary.name());

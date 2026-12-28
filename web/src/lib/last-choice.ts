@@ -26,6 +26,7 @@ export {
   candidateShipping,
   candidateTotal,
   orderShipping,
+  shipped,
 } from "./last-choice/shipping.ts";
 export {
   chargeOf,
@@ -44,11 +45,18 @@ export {
 } from "./last-choice/points.ts";
 export {
   commitBlocked,
+  cardWarning,
   commitLabel,
+  partlyBuyable,
+  partlyRead,
   pointsOver,
+  changedTotals,
+  changeWarning,
+  shippingWarning,
+  totalName,
+  totalUnread,
 } from "./last-choice/commit.ts";
 export {
-  showtimeGroups,
   nameBesideShowtime,
   showtimeNames,
   showtimeText,

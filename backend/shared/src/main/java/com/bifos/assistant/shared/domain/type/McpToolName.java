@@ -24,6 +24,7 @@ public enum McpToolName {
     MEMORY_REMEMBER("memory_remember"),
     MEMORY_SET_KINDS("memory_set_kinds"),
     MEMORY_FORGET("memory_forget"),
+    MEMORY_UNDO("memory_undo"),
     USER_PROFILE_READ("user_profile_read"),
     USER_PROFILE_UPDATE("user_profile_update"),
     ACCOUNT_LIST("account_list"),
@@ -85,6 +86,7 @@ public enum McpToolName {
     BROWSER_LOGIN_NEEDED("browser_login_needed"),
     BROWSER_SIMPLE_AUTH_REQUEST("browser_simple_auth_request"),
     BROWSER_FILE_SAVE("browser_file_save"),
+    BROWSER_FILE_UPLOAD("browser_file_upload"),
     BROWSER_HANDOFF("browser_handoff"),
     /** {@link #BROWSER_HANDOFF} 로 합친 옛 이름이다. 지난 대화를 이어 부르면 새 이름을 쓰라고 거절한다. */
     PAYMENT_HANDOFF("payment_handoff"),

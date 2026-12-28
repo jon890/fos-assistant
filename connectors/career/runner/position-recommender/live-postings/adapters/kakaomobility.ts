@@ -9,14 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kakaomobility.career.greetinghr.com";
@@ -95,9 +88,6 @@ function postingFromDetail(url: string, html: string): Posting | null {
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
   if (!title) return null;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   const isAlwaysOpen =

@@ -8,7 +8,6 @@ import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.CatalogRefres
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.ChangeAddedModelRequest;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.GroupModelCatalogView;
 import com.bifos.assistant.admin.model.presentation.ModelAdminDtos.HiddenModelsView;
-import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.pricing.application.CostEstimator;
@@ -64,9 +63,9 @@ public class ModelAdminController {
      */
     @GetMapping("/model-catalog")
     public GroupModelCatalogView groupModelCatalog() {
-        CurrentUser user = currentUser.requireAdmin();
+        currentUser.requireAdmin();
         try {
-            return GroupModelCatalogView.from(groupCatalog.catalogFor(user.groupId()), costs::unpricedModels);
+            return GroupModelCatalogView.from(groupCatalog.catalog(), costs::unpricedModels);
         } catch (ApiException ex) {
             log.warn("그룹 모델 목록을 읽지 못해 목록 없이 돌려준다 code={}", ex.code());
             return GroupModelCatalogView.missing();
@@ -88,8 +87,8 @@ public class ModelAdminController {
 
     @GetMapping("/model-hidden")
     public HiddenModelsView hiddenModels() {
-        CurrentUser user = currentUser.requireAdmin();
-        return HiddenModelsView.from(visibility.hiddenFor(user.groupId()));
+        currentUser.requireAdmin();
+        return HiddenModelsView.from(visibility.hidden());
     }
 
 

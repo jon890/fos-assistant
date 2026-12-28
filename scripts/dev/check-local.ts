@@ -23,7 +23,7 @@
 //
 // 사용법: node scripts/dev/check-local.ts [--fast | --no-ci [--all] | --skip-browser] [브라우저 spec ...]
 // --fast 는 push 전에 쓴다. 의존성을 설치하지 않는 가벼운 단계만 돈다.
-//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각, 바뀐 Java 파일의 중복 import, 백엔드의 타입 없는 Map 과 글자 비교 수 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
+//   공개 정보, PR 크기, 문서 길이 알림, 마이그레이션 버전과 새 SQL 의 COMMENT, 플러그인 버전 조각, 지시문 변경 파일, 바뀐 Java 파일의 중복 import, 백엔드의 타입 없는 Map 과 글자 비교 수 검사다. contracts/ 아래가 바뀌면 계약 변경 조각 검사도 돈다.
 //   공개 정보 검사는 push 하면 되돌릴 수 없으므로 빼지 않고 맨 앞에 둔다.
 //   이 검사는 추적 파일의 지금 내용만 본다. 커밋 메시지와 앞 커밋에 넣었다 지운 값은 push 전에 직접 확인한다.
 //   lint(oxlint)는 CI 의 quality job 이 lint 를 돌릴 변경이면 저장소 전체를 본다. web 의존성이 없으면 건너뛰고 알린다.

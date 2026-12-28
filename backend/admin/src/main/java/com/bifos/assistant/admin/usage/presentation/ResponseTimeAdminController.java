@@ -38,7 +38,7 @@ public class ResponseTimeAdminController {
         @RequestParam(required = false) String kind,
         @RequestParam(required = false) Integer before) {
         CurrentUser admin = currentUser.requireAdmin();
-        List<ResponseTimeTierView> tiers = modelSettings.read(admin.groupId()).tiers().stream()
+        List<ResponseTimeTierView> tiers = modelSettings.read().tiers().stream()
             .filter(stop -> !stop.isEmpty())
             .map(stop -> new ResponseTimeTierView(stop.tier().name(), ModelTierService.labelOf(stop.tier())))
             .toList();

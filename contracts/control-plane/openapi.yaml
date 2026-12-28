@@ -1,13 +1,13 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 70.0.0
+  version: 72.0.2
   description: |
-    70.0.0 은 파일을 본인에게 보내는 `POST /api/v1/file-sends` 가 확인 표 대신 `connectorId`, `fileId`, 누를 때마다 새로 만드는 `requestId` 를 받아 바로 보낸다. `POST /api/v1/file-sends/previews` 와 `FileSendPreviewRequest`, `FileSendPreviewView`, 오류 코드 `FILE_SEND_EXPIRED` 를 없앤다
-    69.7.0 은 관리자가 데이터베이스로 옮긴 모든 지시문을 읽고 고치는 `/api/v1/admin/instructions` 와 그 아래 한 지시문, 되돌리기 경로를 더한다. 바뀌거나 빠진 보호 문장을 확인하지 않은 저장은 `INSTRUCTION_CONFIRM_REQUIRED`(409)로 거절하고 오류 응답의 `instructionConfirm` 에 그 문장과 지키던 것을 담는다
-    69.6.0 은 `GET /api/v1/connectors` 의 항목에 함께 연결하면 좋은 플러그인 목록 `companions`(`id`, `title`, `reason`, `connected`)를 더한다.
-    69.5.1 은 작업의 `instructionUnconfirmed` 설명을 고친다. 대화에서 부탁해 만든 작업도 작업 화면에서 확인하기 전에는 참이다. 참이면 읽기만 하는 것이 아니라, 사용자가 대화에서 직접 쓴 글이 시킨 쓰기만 한다. 그런 글이 없거나 사람 없는 실행이 적은 지시면 읽기만 한다
-    69.5.0 은 예약 작업 응답(`TaskView`)에 `instructionFromRequest` 를 더한다. 확인하지 않은 지시(`instructionUnconfirmed`)에 사용자가 대화에서 직접 쓴 글이 근거로 있는지 알린다
+    72.0.2 은 - 동반 플러그인의 준비된 연결이 독립 기능의 담당 비서에도 붙는 조건을 설명한다.
+    72.0.1 은 `GET /api/v1/admin/caches` 의 설명에서 주지 않는 열쇠의 예를 그룹 번호에서 설정 종류로 바꾼다
+    72.0.0 은 알림의 갈 곳 종류 `NotificationTargetType` 에 저장한 계좌 카드 `ACCOUNT_CARD` 를 더한다. `targetId` 는 그 카드의 `cardId` 다. 계좌 카드의 알림은 대화(`CONVERSATION`) 대신 이 값을 쓴다
+    71.1.1 은 간편인증 카드 응답의 `saving` 설명을 고친다. 인증 요청이 나갔을 때만이 아니라, 화면 만료처럼 넣은 정보와 상관없는 까닭으로 거절됐을 때도 넣은 값을 저장한다.
+    71.1.0 은 마지막 선택 카드의 `ChoicePriceChange`에 바뀐 금액이 주문 합계를 읽지 못한 화면의 것인지를 알리는 선택 칸 `totalUnread`를 더한다. `canCommit`과 `orderTotalKrw` 설명에는 주문 합계나 결제수단을 다 읽지 못해도 읽은 금액이 있으면 구매를 맡길 수 있다고 적는다.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html

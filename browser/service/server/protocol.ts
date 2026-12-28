@@ -29,7 +29,6 @@ export const OPERATIONS = {
   "screen.navigate": "POST",
   "screen.act": "POST",
   "screen.stop": "POST",
-  "screen.entry": "POST",
   "screen.stream": "GET",
   "login.open": "POST",
   "login.reopen": "POST",
@@ -52,6 +51,7 @@ export const OPERATIONS = {
   "file.latest": "POST",
   "file.read": "POST",
   "file.remove": "POST",
+  "file.put": "POST",
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
@@ -102,8 +102,6 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.navigate": false,
   "screen.act": false,
   "screen.stop": true,
-  // 여는 항목 누르기도 한 번 눌린 뒤 다시 보내면 바뀐 화면의 다른 것을 누를 수 있다
-  "screen.entry": false,
   "screen.stream": false,
   "login.open": false,
   "login.reopen": false,
@@ -129,6 +127,8 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "file.latest": true,
   "file.read": true,
   "file.remove": true,
+  // 같은 조각을 다시 받으면 같은 자리에 다시 쓴다
+  "file.put": true,
 };
 
 /** 실패 응답의 원인 code 와 HTTP 상태 코드다. */

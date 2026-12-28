@@ -51,13 +51,13 @@ public class LoginEntrance {
      * @throws com.bifos.assistant.shared.error.ApiException 로그인 탭을 열 때 사람이 브라우저를 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
      */
     public Relogin enter(BrowserKey browserKey, String tab, String site, Long originExecutionId) {
-        long opens = owners.screenOpens(browserKey.userId());
+        long opens = owners.screenOpens(browserKey);
         Optional<LoginTab> opened = driver.open(browserKey, tab);
         if (opened.isEmpty()) {
             return notOpened(site, "tab");
         }
         LoginEntry entry = new LoginEntry(browserKey, clock.instant());
-        entry.taken = () -> owners.screenOpens(browserKey.userId()) != opens;
+        entry.taken = () -> owners.screenOpens(browserKey) != opens;
         entry.site = site;
         entry.judgeOrigin = originExecutionId;
         entry.originExecutionId = originExecutionId;

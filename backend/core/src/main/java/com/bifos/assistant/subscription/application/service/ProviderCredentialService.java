@@ -52,7 +52,7 @@ public class ProviderCredentialService {
      * 화면에 보일 줄이다. 관리자가 켠 개인 구독 범주와, 꺼졌거나 선언이 사라졌어도 토큰이 남은 범주다. 둘 다 없으면 비었고 화면이 없다.
      */
     public List<AiSubscription> list(CurrentUser user) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         ProviderCredentials stored = store.read(user.id());
         Map<String, AiSubscription> rows = new LinkedHashMap<>();
         for (ModelProviderDeclaration declaration : declarations.current().orElse(List.of())) {
@@ -89,7 +89,7 @@ public class ProviderCredentialService {
             throw new ApiException(ErrorCode.SUBSCRIPTION_TOKEN_UNSTORABLE, "provider declarations are unreadable");
         }
         ModelProviderDeclaration declaration = declarations.find(provider)
-            .filter(it -> it.credential() != null && offered(settings.read(user.groupId()), it))
+            .filter(it -> it.credential() != null && offered(settings.read(), it))
             .orElseThrow(() -> new ApiException(ErrorCode.SUBSCRIPTION_NOT_OFFERED, "this subscription is not offered"));
         String token = value == null ? null : value.strip();
         if (!declaration.credential().accepts(token)) {

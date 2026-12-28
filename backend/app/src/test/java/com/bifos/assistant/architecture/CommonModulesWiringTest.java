@@ -29,7 +29,7 @@ import com.bifos.assistant.user.application.PersonAccessService;
 import com.bifos.assistant.user.config.FirstAdminProperties;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.infra.repository.PurchaseReachRepository;
 import com.bifos.assistant.user.presentation.MeController;
@@ -86,7 +86,7 @@ class CommonModulesWiringTest {
     @DisplayName("crypto 와 user 와 quality 의 엔티티를 영속 모델에서 찾는다")
     void findsEntities() {
         assertThat(entityManagerFactory.getMetamodel().getEntities()).<Class<?>>extracting(Type::getJavaType)
-            .contains(UserDataKey.class, ServerSecret.class, AppUser.class, AllowedPerson.class, GroupSetting.class, QualityModelCall.class);
+            .contains(UserDataKey.class, ServerSecret.class, AppUser.class, AllowedPerson.class, InstallationSetting.class, QualityModelCall.class);
     }
 
 

@@ -69,7 +69,7 @@ public class ProviderCredentialExpiryNotice {
         if (user.isEmpty()) {
             return;
         }
-        ModelSetting setting = settings.read(user.get().groupId());
+        ModelSetting setting = settings.read();
         List<ProviderCredential> items = store.read(userId).items();
         for (ProviderCredential item : items) {
             Optional<ModelProviderDeclaration> declaration = declarations.find(item.provider());

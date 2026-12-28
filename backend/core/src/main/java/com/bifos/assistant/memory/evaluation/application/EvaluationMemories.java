@@ -62,7 +62,7 @@ public class EvaluationMemories {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "an evaluation memory has a secret");
         }
         limit.lockWrites(user);
-        boolean available = memoryService.collectionsFor(user).stream().map(MemoryCollection::key).anyMatch(memory.collection()::equals);
+        boolean available = memoryService.collections().stream().map(MemoryCollection::key).anyMatch(memory.collection()::equals);
         if (!available || MemoryCollection.KNOWLEDGE.key().equals(memory.collection())) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }

@@ -1,5 +1,5 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, resolve } from "node:path";
 import { z } from "zod";
 import { postingCandidatePoolSchema } from "./live-postings/contracts.ts";
 import type { RunDirectoryPaths } from "./run-dir.ts";
@@ -22,6 +22,20 @@ type OrderPaths = Pick<
   "postingCandidates" | "postingList" | "postingOrder"
 >;
 
+/** 모델이 한 번에 읽는 공고 줄 수다. 넘으면 목록 파일을 나누고 공고는 줄이지 않는다. */
+export const POSTING_LIST_MAX_LINES = 300;
+
+/** 첫 파일은 `postingList` 그대로고, 다음 파일부터 이름 끝에 `-2`, `-3` 을 붙인다. */
+function postingListPath(paths: OrderPaths, index: number): string {
+  if (index === 0) return paths.postingList;
+  const extension = extname(paths.postingList);
+  const stem = basename(paths.postingList, extension);
+  return resolve(
+    dirname(paths.postingList),
+    `${stem}-${index + 1}${extension}`,
+  );
+}
+
 function readPool(paths: OrderPaths) {
   return postingCandidatePoolSchema.parse(
     JSON.parse(readFileSync(paths.postingCandidates, "utf8")),
@@ -33,7 +47,7 @@ type ListAnalyzable = (
 ) => Promise<string[]>;
 
 /**
- * 볼 수 있는 공고의 번호, 회사, 제목 목록과 고른 순서를 쓸 틀을 만든다.
+ * 볼 수 있는 공고의 번호, 회사, 제목, 고용 형태 목록과 고른 순서를 쓸 틀을 만든다.
  *
  * 이미 분석한 공고처럼 골라도 새로 분석하지 않을 공고는 목록에서 뺀다.
  * 번호는 수집한 순서라 뺀 자리의 번호는 건너뛴다.
@@ -42,18 +56,32 @@ export async function writePostingOrderTemplate(
   paths: OrderPaths,
   listAnalyzable: ListAnalyzable = async (postings) =>
     postings.map((posting) => posting.id),
-): Promise<{ totalCount: number; listedCount: number }> {
+): Promise<{ totalCount: number; listedCount: number; listPaths: string[] }> {
   const pool = readPool(paths);
   const analyzable = new Set(await listAnalyzable(pool.candidates));
   const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
   const lines = pool.candidates.flatMap((posting, index) =>
     analyzable.has(posting.id)
       ? [
-          `${index + 1} | ${oneLine(posting.company)} | ${oneLine(posting.title)}\n`,
+          `${[index + 1, posting.company, posting.title, posting.employmentType]
+            .filter(Boolean)
+            .map((value) => oneLine(String(value)))
+            .join(" | ")}\n`,
         ]
       : [],
   );
-  writeFileSync(paths.postingList, lines.join(""), "utf8");
+  removePostingOrder(paths);
+  const listPaths: string[] = [];
+  do {
+    const path = postingListPath(paths, listPaths.length);
+    const start = listPaths.length * POSTING_LIST_MAX_LINES;
+    writeFileSync(
+      path,
+      lines.slice(start, start + POSTING_LIST_MAX_LINES).join(""),
+      "utf8",
+    );
+    listPaths.push(path);
+  } while (listPaths.length * POSTING_LIST_MAX_LINES < lines.length);
   const template: z.infer<typeof postingOrderSchema> = {
     schemaVersion: 1,
     collectionRunId: pool.collectionRunId,
@@ -64,11 +92,22 @@ export async function writePostingOrderTemplate(
     `${JSON.stringify(template, null, 2)}\n`,
     "utf8",
   );
-  return { totalCount: pool.candidates.length, listedCount: lines.length };
+  return {
+    totalCount: pool.candidates.length,
+    listedCount: lines.length,
+    listPaths,
+  };
 }
 
 export function removePostingOrder(paths: OrderPaths): void {
-  rmSync(paths.postingList, { force: true });
+  // 앞 수집이 나눠 쓴 목록이 남으면 다른 수집의 번호를 읽게 된다.
+  const names = new Set(readdirSync(dirname(paths.postingList)));
+  for (
+    let index = 0, path = paths.postingList;
+    index === 0 || names.has(basename(path));
+    path = postingListPath(paths, ++index)
+  )
+    rmSync(path, { force: true });
   rmSync(paths.postingOrder, { force: true });
 }
 

@@ -5,9 +5,11 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionAccess
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
+import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.secret.application.support.RelayWriteDeadline;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
 import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
@@ -54,6 +56,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class ConnectorRelay {
     static final String RELAY_SESSION = "fos-relay-";
     static final String CREDENTIAL_ARG = "_fos_credential";
+    /** 쓰기가 실행됐는지 모를 때의 안내다. 두 번 쓰지 않게, 바뀌지 않은 것을 확인해도 사용자에게 먼저 묻게 한다. */
+    private static final String CHECK_FIRST = "스스로 다시 부르지 않는다. 결과가 바뀌었는지 먼저 읽어 보고 사용자에게 알린다."
+        + " 바뀌지 않았으면 다시 할지 묻고, 읽지 못하면 실행됐는지 모른다고 알린다";
     private static final Duration CALL_TIMEOUT = Duration.ofMinutes(5);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -67,11 +72,12 @@ public class ConnectorRelay {
     private final TransactionTemplate transactions;
     private final RelayConnectSignals signals;
     private final RelayToolRecorder recorder;
+    private final RelayWriteDeadline writes;
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
         ConnectorCredentials credentials, ConnectionOAuth oauth, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
-        RelayConnectSignals signals, RelayToolRecorder recorder) {
+        RelayConnectSignals signals, RelayToolRecorder recorder, RelayWriteDeadline writes) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
@@ -82,6 +88,7 @@ public class ConnectorRelay {
         this.transactions.setReadOnly(true);
         this.signals = signals;
         this.recorder = recorder;
+        this.writes = writes;
     }
 
 
@@ -344,17 +351,42 @@ public class ConnectorRelay {
             return refused(target, id, "reconnect_required", request.sessionId());
         }
         byte[] body = JSON.writeValueAsBytes(message);
-        if (target.manifest().remoteOAuth()) {
-            boolean read = ConnectorToolPolicies.find(target.manifest(), message.path("params").path("name").asString(""))
-                .filter(policy -> policy.risk() == ToolRisk.READ).isPresent();
-            return callWithToken(target, request, headers.get(), body, id, relaySession, read);
+        Optional<ToolRisk> risk = ConnectorToolPolicies.find(target.manifest(), message.path("params").path("name").asString(""))
+            .map(ToolPolicy::risk);
+        boolean read = risk.filter(declared -> declared == ToolRisk.READ).isPresent();
+        CallAttempt attempt = () -> {
+            if (target.manifest().remoteOAuth()) {
+                return callWithToken(target, request, headers.get(), body, id, relaySession, read);
+            }
+            RelayAnswer answer = sendCall(target, request, headers.get(), body, id, relaySession);
+            if (answer.status() == 401 || answer.status() == 403) {
+                closeQuietly(answer);
+                return refused(target, id, "credential_rejected", request.sessionId());
+            }
+            return answer;
+        };
+        if (read || risk.isEmpty()) {
+            return attempt.send();
         }
-        RelayAnswer answer = sendCall(target, request, headers.get(), body, id, relaySession);
-        if (answer.status() == 401 || answer.status() == 403) {
-            closeQuietly(answer);
-            return refused(target, id, "credential_rejected", request.sessionId());
-        }
-        return answer;
+        // 쓰기는 답을 흘려보내지 않고 다 받은 뒤 넘긴다. 답이 끊겼거나 늦거나 읽을 수 없거나 5xx 면 실행됐는지 알 수 없다. 다시 보내지 않고 모른다고
+        // 답한다. 상태만 넘기면 비서가 실패로 읽고 같은 쓰기를 되풀이할 수 있다.
+        return writes.send(() -> {
+            RelayAnswer answer = attempt.send();
+            try {
+                if (answer.status() / 100 == 5) {
+                    closeQuietly(answer);
+                }
+                return answer.status() / 100 != 2 || answer.stream() == null ? answer : json(response(answer, id), answer.sessionId());
+            } catch (RemoteMcpFailure ex) {
+                throw new IOException(ex.getMessage(), ex);
+            }
+        }).filter(answer -> answer.status() / 100 != 5).orElseGet(() -> refused(target, id, "unanswered", request.sessionId()));
+    }
+
+
+    /** 도구 호출을 원격 서버에 한 번 보내는 일이다. */
+    private interface CallAttempt {
+        RelayAnswer send() throws IOException, InterruptedException;
     }
 
 
@@ -511,6 +543,7 @@ public class ConnectorRelay {
             case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
             case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
+            case "unanswered" -> "서비스의 답을 받지 못해 실행됐는지 모른다";
             default -> "연결 값을 받지 못했다";
         };
         String next = switch (reason) {
@@ -518,11 +551,11 @@ public class ConnectorRelay {
             case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
             case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
-            case "unconfirmed" -> "토큰은 새로 받았다. 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다";
+            case "unconfirmed" -> "토큰은 새로 받았다. " + CHECK_FIRST;
+            case "unanswered" -> CHECK_FIRST;
             case "unconfirmed_reconnect_required" -> "다시 부르지 않는다. 사용자에게 실행됐는지 모른다고 알리고, 연결 화면에서 이 연결을 다시 연결해 달라고 한다."
                 + " 연결한 뒤 결과가 바뀌었는지 먼저 읽어 본다";
-            case "unconfirmed_unavailable" -> "바로 다시 부르지 않는다. 잠시 뒤 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다."
-                + " 읽지 못하면 사용자에게 실행됐는지 모른다고 알린다";
+            case "unconfirmed_unavailable" -> "잠시 뒤에 확인한다. " + CHECK_FIRST;
             default -> "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
         };
         ObjectNode result = JSON.createObjectNode().put("isError", true);

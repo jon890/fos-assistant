@@ -96,7 +96,9 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
       pages: async () => ["B", "C"].map((id) => ({ id, url: "about:blank" })),
     },
     hiddenPages: () => new Set(),
+    kept: (id: string) => ({ release: () => released.push(id) }),
   } as unknown as BrowserWindows;
+  const released: string[] = [];
   const events: ScreenEvent[] = [];
   const session = new ScreenSession(
     123,
@@ -124,6 +126,7 @@ test("원격 화면은 창이 뜬 탭에서 창의 답만 받고, 막힌 탭이 
     seq: 0,
     input: old,
   });
+  assert.deepEqual(released, [], "보기만 하는 입력이다");
   const { promise, resolve } = Promise.withResolvers<void>();
   blocked.enter(
     { tabId: "C", askingTabId: "B", tabs: ["B"] },

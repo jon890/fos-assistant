@@ -125,7 +125,7 @@ export class Chromium {
     return Chromium.checked(store, flags);
   }
 
-  /** 시작하다 답이 없는 Chromium 은 끄고 한 번만 더 띄운다. */
+  /** 시작하다 꺼지거나 답이 없는 Chromium 은 한 번만 더 띄운다. 여기서 나온 오류는 다시 띄워도 같으므로 부른 쪽이 되풀이하지 않는다. */
   static async checked(
     store: { port: number; controlPort: number; spki: string },
     flags: string[],
@@ -147,8 +147,10 @@ export class Chromium {
           );
         return browser;
       } catch (error) {
+        // 스스로 꺼졌거나 답이 없어 끈 것만 다시 띄운다. 끄기 전에 봐야 지금 끄는 것과 가려진다
+        const died = browser.gone;
         await browser.stop();
-        if (!browser.silent || !again) throw error;
+        if (!died || !again) throw error;
       }
     }
   }

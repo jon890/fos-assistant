@@ -44,6 +44,7 @@ task_suggestion_check
 conversation_search
 conversation_read
 memory_forget
+memory_undo
 user_profile_read
 user_profile_update
 account_list
@@ -59,6 +60,7 @@ browser_page_click
 browser_page_act
 browser_simple_auth_request
 browser_file_save
+browser_file_upload
 knowledge_write
 knowledge_archive
 task_knowledge_read
