@@ -43,6 +43,8 @@ export const pageList = ({
   // 고르기 칸 하나와 한 화면에서 돌려줄 선택지 이름 수의 상한이다
   const MAX_OPTIONS = limits.MAX_OPTIONS;
   const MAX_ALL_OPTIONS = limits.MAX_ALL_OPTIONS;
+  // 파일 칸 하나에서 돌려줄, 이미 고른 파일 이름 수의 상한이다
+  const MAX_CHOSEN = 10;
   let optionCount = 0;
   const elements = [];
   const nodes = [];
@@ -253,6 +255,18 @@ export const pageList = ({
         ),
         20,
       );
+    const file = parts.fileField(el);
+    if (file) {
+      row.file = {
+        accept: cut(file.accept, 200),
+        multiple: file.multiple,
+        chosen: Array.from(file.files, ({ name }) => clip(name)).slice(
+          0,
+          MAX_CHOSEN,
+        ),
+      };
+      if (file.disabled) row.disabled = true;
+    }
     if (dom.get(el, "disabled")) row.disabled = true;
     if (dom.get(el, "readOnly")) row.readonly = true;
     // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.

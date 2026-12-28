@@ -107,9 +107,25 @@ export const screenParts = () => {
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
+  /** 파일을 고르는 칸이면 그 칸, 그 칸을 여는 이름표(label)면 이어진 칸이다. */
+  const fileField = (el) => {
+    const field = dom.matches(el, "label") ? el.control : el;
+    return field && dom.matches(field, "input[type=file i]") ? field : null;
+  };
+  // 파일 칸을 숨기고 이름표만 보이는 화면에서는 이름표를 눌러야 그 칸에 닿는다
+  const fileLabel = (el) => {
+    const field = fileField(el);
+    return !!field && !visible(field);
+  };
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
-    for (const el of document.querySelectorAll(selector)) {
+    for (const el of document.querySelectorAll(selector + ", label")) {
+      if (
+        dom.matches(el, "label") &&
+        !dom.matches(el, selector) &&
+        !fileLabel(el)
+      )
+        continue;
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -607,6 +623,7 @@ export const screenParts = () => {
     visible,
     selector,
     listed,
+    fileField,
     labelText,
     nearTexts,
     caption,

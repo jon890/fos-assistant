@@ -11,6 +11,7 @@ import { frameRef } from "../page/frames.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
+import { uploadCopies } from "../act/upload-copies.ts";
 import {
   isReadId,
   isTextPlace,
@@ -827,6 +828,11 @@ export class ScreenService {
       case "screen.act":
       case "screen.entry": {
         const act = op === "screen.act" ? (parseAct(body) ?? invalid()) : null;
+        const copies = act?.steps.flatMap((step) => step.files ?? []) ?? [];
+        const uploads = uploadCopies.open(body.conversation, copies);
+        // 조작이 어떻게 끝나든 사본을 두 번 쓰지 않는다. 넣은 파일은 화면이 따로 갖는다
+        uploadCopies.drop(copies);
+        if (!uploads) throw new ScreenFailure("page_changed");
         const entry =
           op === "screen.entry" ? (parseEntry(body) ?? invalid()) : null;
         const changing = act !== null || entry !== null;
@@ -916,6 +922,9 @@ export class ScreenService {
             expired.reject(new DeadlineExceeded());
           };
           signal.addEventListener("abort", abort, { once: true });
+          // 듣는 쪽이 있으면 누르기가 연 파일 고르기 창이 화면에 뜨지 않는다. 떠 있으면 그 탭이 닫힐 때까지 조작을 받지 않는다
+          const unopened = () => {};
+          if (act) selected.page.on("filechooser", unopened);
           // 닫지 않는 창이 뜨면 한 데까지를 돌려줘야 해서 던지지 않고 화면을 다루는 손만 끊는다
           const detach = () => void selected.drop();
           dialogs.signal.addEventListener("abort", detach, { once: true });
@@ -981,6 +990,7 @@ export class ScreenService {
                     () => remaining() - STEP_MARGIN_MS,
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                const before = writing;
                 writing = command.effect === "write";
                 const pressed = { ok: false };
                 press = writing ? pressed : undefined;
@@ -991,6 +1001,18 @@ export class ScreenService {
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
                   return outcome;
+                } finally {
+                  writing = before;
+                }
+              };
+              const upload = driver.upload;
+              driver.upload = async (...args) => {
+                // 파일을 넣자마자 양식을 보내는 화면이 있다. 고르기와 같게 본다
+                writing = true;
+                try {
+                  return await withSelectionNavigation(session, signal, () =>
+                    upload(...args),
+                  );
                 } finally {
                   writing = false;
                 }
@@ -1072,6 +1094,7 @@ export class ScreenService {
                   remaining,
                   // 새 창이 앞에 왔다. 남은 단계는 가려진 탭에서 하지 않고 화면을 다시 읽게 한다
                   () => openedTabId !== undefined || opened?.any === true,
+                  uploads,
                 )
               : runEntry(
                   guardedDriver(driver, dialogs),
@@ -1141,6 +1164,7 @@ export class ScreenService {
           } finally {
             signal.removeEventListener("abort", abort);
             dialogs.signal.removeEventListener("abort", detach);
+            if (act) selected.page.off("filechooser", unopened);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
             // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
             await opened?.close({
