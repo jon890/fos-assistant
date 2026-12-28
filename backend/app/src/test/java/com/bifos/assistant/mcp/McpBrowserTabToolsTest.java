@@ -1296,7 +1296,7 @@ class McpBrowserTabToolsTest {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
-        cdp.pageRead = page("https://mail.example.com/inbox", """
+        cdp.pageRead = orderPage(18_900, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
         var offer = offers.list(current(dad), conversation.id()).getFirst();
@@ -2338,7 +2338,7 @@ class McpBrowserTabToolsTest {
         startPurchasePlan();
         var caller = owners.resolve(PROFILE, root, root);
         choosePurchaseInCurrentTask(caller);
-        cdp.pageRead = page("https://mail.example.com/inbox", """
+        cdp.pageRead = orderPage(18_901, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
         call("browser_page_read", json.createObjectNode());
         var offer = offers.list(current(dad), conversation.id()).getFirst();
@@ -2438,7 +2438,7 @@ class McpBrowserTabToolsTest {
         assertPaymentScreenStep("승인받은 구매", "submission", "승인한 대로 결제할 수 없거나 사용자가 직접 결제하겠다고 넘겨 달라고 했으면", "handoff_required");
 
         // 승인에 묶인 화면은 브라우저가 구매용으로 읽어 결제 화면 표시 없이 맡길 수 있는 단추로 준다. 안내대로 제출하면 한 번 눌린다
-        cdp.pageRead = page("https://mail.example.com/inbox", """
+        cdp.pageRead = orderPage(18_900, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
         var offer = offers.list(current(dad), conversation.id()).getFirst();
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("\"purchase_available\":true");
@@ -2708,7 +2708,7 @@ class McpBrowserTabToolsTest {
 
     /** 사람이 고른 카드대로 결제 단추를 한 번 맡긴다. */
     private String submitChosen() throws Exception {
-        cdp.pageRead = page("https://mail.example.com/inbox", """
+        cdp.pageRead = orderPage(18_900, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","delegatable":true,"effect":"locked"}""");
         call("browser_page_read", json.createObjectNode());
         var offer = offers.list(current(dad), conversation.id()).getFirst();
@@ -3820,7 +3820,7 @@ class McpBrowserTabToolsTest {
         startPurchasePlan();
         choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
         List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
-        cdp.pageRead = page("https://mail.example.com/inbox", """
+        cdp.pageRead = orderPage(charge, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
 
@@ -3860,7 +3860,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
-        String sheet = page("https://mail.example.com/inbox", """
+        String sheet = orderPage(18_900, "https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         service.acting = act -> {
             cdp.pageRead = sheet;
@@ -4365,6 +4365,12 @@ class McpBrowserTabToolsTest {
 
 
     /** 읽기 식의 답이다. 요소 하나와 정해 둔 본문을 둔다. */
+    /** 주문 합계가 적힌 화면이다. */
+    private static String orderPage(int total, String url, String element) {
+        return page(url, element).replace("화면 본문", "주문 합계 %,d원".formatted(total));
+    }
+
+
     private static String page(String url, String element) {
         return "{\"result\":{\"value\":{\"url\":\"" + url + "\",\"title\":\"화면\",\"text\":\"화면 본문\",\"elements\":[" + element + "]}}}";
     }
