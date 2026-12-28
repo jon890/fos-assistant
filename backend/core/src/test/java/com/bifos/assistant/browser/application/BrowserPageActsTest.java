@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -161,7 +162,7 @@ class BrowserPageActsTest {
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
-            keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
+            keptTabs, owners, new BrowserUsage(), BrowserHolds.login(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, files, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);

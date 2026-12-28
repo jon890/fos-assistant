@@ -5,6 +5,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
@@ -65,7 +66,7 @@ public final class BrowserHostAssembly {
 
     public final TestClock clock = new TestClock();
     public final BrowserUsage usage = new BrowserUsage();
-    public final BrowserLoginHold loginHold = new BrowserLoginHold();
+    public final BrowserLoginHold loginHold = BrowserHolds.login();
     public final BrowserAgentTabs agentTabs = new BrowserAgentTabs();
     /** 켜기 전에 지울 쿠키가 남았는가. */
     final AtomicBoolean pendingCookies = new AtomicBoolean();

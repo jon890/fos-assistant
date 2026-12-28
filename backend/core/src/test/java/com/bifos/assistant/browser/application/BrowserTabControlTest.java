@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import static org.mockito.ArgumentMatchers.argThat;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -90,7 +91,7 @@ class BrowserTabControlTest {
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);

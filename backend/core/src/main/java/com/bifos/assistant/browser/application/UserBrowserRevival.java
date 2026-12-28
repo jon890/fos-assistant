@@ -308,14 +308,14 @@ public class UserBrowserRevival {
      * 카드가 열려 있으면 미룬다. 사람의 화면 열기는 로그인 칸을 채우는 중일 때만 미룬다.
      */
     private String deferReason(UserBrowser browser, BrowserUse use) {
-        if (loginHold.held(browser.userId())) {
+        if (loginHold.held(browser.seat())) {
             return "login_filling";
         }
         if (use == BrowserUse.HUMAN_SCREEN) {
             return null;
         }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
-        if (charge.cached(browser.userId()).human()) {
+        if (charge.cached(browser.userId()).seat(browser.seatNo()).human()) {
             return "human_held";
         }
         return waits.handoffOpen(browser.userId(), since) ? "handoff_open" : null;
@@ -404,7 +404,7 @@ public class UserBrowserRevival {
         if (row.get().browserRef() == null) {
             return "no_container";
         }
-        if (charge.cached(browserKey.userId()).human()) {
+        if (charge.cached(browserKey.userId()).seat(row.get().seatNo()).human()) {
             return "human_held";
         }
         return loginHold.held(browserKey) ? "login_filling" : "changed";
@@ -415,7 +415,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(BrowserKey browserKey) {
         return repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
-            .filter(browser -> !charge.cached(browserKey.userId()).human() && !loginHold.held(browserKey));
+            .filter(browser -> !charge.cached(browserKey.userId()).seat(browser.seatNo()).human() && !loginHold.held(browserKey));
     }
 
 
