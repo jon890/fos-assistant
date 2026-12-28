@@ -53,7 +53,7 @@ class SharedModelPolicyTest {
         ModelChoice found = policy.profileDefault(agent);
 
         assertThat(found.usesDefaultModel()).isTrue();
-        assertThatThrownBy(() -> policy.requireRunnable(1L, agent, found))
+        assertThatThrownBy(() -> policy.requireRunnable(agent, found))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
     }
 }

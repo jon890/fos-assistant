@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -464,7 +465,7 @@ class McpBrowserTabToolsTest {
         });
         try {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
-            assertThat(loginHold.held(dad.id())).isFalse();
+            assertThat(loginHold.held(BrowserKeys.browser(dad.id()))).isFalse();
         } finally {
             release.join();
             held.close();
@@ -832,14 +833,14 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 주문 번호가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
+    @DisplayName("읽은 링크는 정리한 주소만 비서에게 주고, 로그인 값과 무엇인지 모르는 코드가 든 원래 주소는 결과와 서버 로그에 남기지 않는다")
     void givesCleanedLinksWithoutLoggingOriginals() throws Exception {
         turnOn(dad);
         cdp.pageRead = """
             {"result":{"value":{"url":"https://mail.example.com/inbox","title":"목록","text":"머그컵","elements":[
             {"ref":"e1","kind":"link","label":"가상 머그컵","href":"https://shop.example.com/products/123?trackValue=raw91"},
             {"ref":"e2","kind":"link","label":"재설정","href":"https://shop.example.com/reset?token=raw92"},
-            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93"}]}}}""";
+            {"ref":"e3","kind":"link","label":"주문 상세","href":"https://shop.example.com/orders/raw93x7"}]}}}""";
         Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant");
         Level before = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -943,16 +944,12 @@ class McpBrowserTabToolsTest {
     @DisplayName("관리자가 그룹 전체를 끄면 열기, 닫기, 누르기를 거절한다")
     void adminOffRefuses() throws Exception {
         turnOn(dad);
-        control.setAdmin(dad.groupId(), false);
-        try {
-            assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
-            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
-            assertThat(cdp.closed).isEmpty();
-            assertThat(cdp.created).isEmpty();
-        } finally {
-            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
-        }
+        control.setAdmin(false);
+        assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
+        assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
+        assertThat(cdp.closed).isEmpty();
+        assertThat(cdp.created).isEmpty();
     }
 
 
@@ -4625,7 +4622,7 @@ class McpBrowserTabToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 
 
@@ -4633,6 +4630,6 @@ class McpBrowserTabToolsTest {
     private void closeHandoffs() {
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE handoff_need = 'HUMAN_STEP' AND handoff_closed_at IS NULL",
             Timestamp.from(Instant.now()));
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 }

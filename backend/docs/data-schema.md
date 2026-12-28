@@ -14,7 +14,7 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/migrations/ch
 
 사용자, 그룹, 에이전트에 1:1로 붙는 단순한 값은 `app_user`, `agent` 같은 본체의 컬럼에 둔다.
 동의, 기본값, 스위치, 현재 설정을 따로 나누면 같은 수명의 값을 읽고 바꾸는 데 조인과 별도 저장 흐름이 늘어난다.
-그룹의 설정은 `group_setting` 하나에 줄로 모으고 설정마다 테이블을 만들지 않는다(사용자 결정 2026-11-01).
+모든 사용자가 함께 쓰는 설정은 `installation_setting` 하나에 줄로 모으고 설정마다 테이블을 만들지 않는다(사용자 결정 2026-11-01).
 새 테이블은 본체와 1:N 관계이거나, 바뀌지 않아야 하는 감사 기록이거나, 본체와 수명이 다를 때만 만든다.
 예를 들어 사용자당 참/거짓 하나인 값은 `app_user` 컬럼에 둔다.
 `server_secret` 은 사용자, 그룹, 에이전트 어디에도 속하지 않는 서버 비밀값이라 예외로 더했다(서버 비밀값 스펙 DECISION5, 사용자 2026-11-20).
@@ -284,7 +284,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 | 담는 것 | 정의 |
 | --- | --- |
-| 사용자, 로그인 허용, 그룹 설정 | [app_user](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [group_setting](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) |
+| 사용자, 로그인 허용, 설치 전체 설정 | [app_user](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java), [allowed_person](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java), [installation_setting](../user/src/main/java/com/bifos/assistant/user/domain/entity/InstallationSetting.java) |
 | 사용자의 사이트 안내와 구매 단계 | [user_site_notice](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserSiteNotice.java), [user_purchase_reach](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserPurchaseReach.java) |
 | 에이전트와 그 토큰 | [agent](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java), [agent_token](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) |
 | 대화와 메시지 | [conversation](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/Conversation.java), [chat_message](../core/src/main/java/com/bifos/assistant/chat/conversation/domain/ChatMessage.java) |
@@ -378,13 +378,17 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 기본 비서와 위임 대상으로 쓰는 에이전트 하나가 한 줄이다. 엔티티는 [`Agent`](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java) 다.
 
+### installation_setting
+
+설치 전체에 하나인 설정의 종류 하나가 한 줄이고 값은 JSON 이다. 그룹이 다른 사용자도 같은 값을 쓴다. 엔티티는 [`InstallationSetting`](../user/src/main/java/com/bifos/assistant/user/domain/entity/InstallationSetting.java) 다.
+
 ### group_setting
 
-그룹의 설정 종류 하나가 한 줄이고 값은 JSON 이다. 엔티티는 [`GroupSetting`](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) 다.
+지운 표다. 그룹마다 두던 설정이고, 줄은 `installation_setting` 으로 옮겼다.
 
 ### toolset_hidden
 
-지운 표다. 그룹이 숨긴 toolset 은 `group_setting` 의 `TOOLSET` 줄이 갖는다.
+지운 표다. 관리자가 숨긴 toolset 은 `installation_setting` 의 `TOOLSET` 줄이 갖는다.
 
 ### agent_token
 

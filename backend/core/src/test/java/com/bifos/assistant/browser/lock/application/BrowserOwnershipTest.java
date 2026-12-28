@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -34,6 +36,7 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -74,8 +77,8 @@ class BrowserOwnershipTest {
         browser.beginStart(clock.instant());
         browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", BROWSER_ID);
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(browser));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock, noOtherSeats());
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> holderState.get(), event -> {
@@ -104,8 +107,8 @@ class BrowserOwnershipTest {
 
 
             @Override
-            public Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt) {
-                return Optional.of(new BrowserHandedWork(CARD_WORK, 1));
+            public Optional<BrowserHandedWork> handed(Long userId, Set<HumanCard> seatCards, Instant since, Instant humanActiveAt) {
+                return seatCards.contains(new HumanCard("turn:1", 99L)) ? Optional.of(new BrowserHandedWork(CARD_WORK, 1)) : Optional.empty();
             }
         };
         ObjectProvider<BrowserOwnerLabels> provider = mock(ObjectProvider.class);
@@ -117,11 +120,11 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("아무도 쓰지 않으면 주인이 없고, 비서 일이 차례를 쥐면 주인이 비서이며 차례를 쥔 동안은 도구 호출 사이에도 그대로다")
     void agentOwnsWhileHoldingTurn() {
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.NONE);
+        assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.NONE);
 
         turns.request(USER, "turn:1", 3L, false);
 
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
+        assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
         assertThat(BrowserOwner.AGENT.blocksHuman()).isTrue();
         assertThat(BrowserOwner.NONE.blocksHuman()).isTrue();
         assertThat(BrowserOwner.HUMAN.blocksHuman()).isFalse();
@@ -131,12 +134,12 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("저장한 로그인으로 다시 로그인하는 동안 잡는 로그인 잠금은 주인을 바꾸지 않아 사람 차지가 아니다")
     void reloginLockDoesNotChangeOwner() throws Exception {
-        BrowserLoginHold loginHold = new BrowserLoginHold();
+        BrowserLoginHold loginHold = BrowserHolds.login();
         turns.request(USER, "turn:1", 3L, false);
 
         try (var ignored = loginHold.guard(BrowserKeys.browser(USER), "LOGIN1")) {
-            assertThat(loginHold.guarded(USER)).contains("LOGIN1");
-            assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.AGENT);
+            assertThat(loginHold.guarded(BrowserKeys.browser(USER))).contains("LOGIN1");
+            assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
             assertThat(ownership.human(USER)).isFalse();
         }
     }
@@ -145,15 +148,15 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("사람이 원격 화면에 마지막으로 입력한 시각은 카드가 닫혀 사람 차지가 끝나도 남고, 입력한 적이 없으면 비어 있다")
     void lastHumanInputSurvivesClosedCard() {
-        assertThat(ownership.lastHumanInput(USER)).isEmpty();
+        assertThat(ownership.lastHumanInput(BrowserKeys.browser(USER))).isEmpty();
         cardOpen.set(true);
-        ownership.refreshed(USER);
-        ownership.humanInput(USER);
-        Optional<Instant> input = ownership.lastHumanInput(USER);
+        ownership.refreshed(new BrowserSeat(USER, 1));
+        ownership.humanInput(new BrowserSeat(USER, 1));
+        Optional<Instant> input = ownership.lastHumanInput(BrowserKeys.browser(USER));
         cardOpen.set(false);
 
-        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.NONE);
-        assertThat(ownership.lastHumanInput(USER)).isPresent().isEqualTo(input);
+        assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.NONE);
+        assertThat(ownership.lastHumanInput(BrowserKeys.browser(USER))).isPresent().isEqualTo(input);
     }
 
 
@@ -163,21 +166,21 @@ class BrowserOwnershipTest {
         approvedRun.set(true);
         turns.request(USER, "turn:1", 3L, false);
 
-        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.APPROVED);
+        assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.APPROVED);
     }
 
 
     @Test
     @DisplayName("owner 보기는 비서면 쥔 열쇠의 일 이름, 부탁받은 차례면 HANDED 와 가장 최근 카드와 남은 수, 아무도 없으면 NONE 이다")
     void ownerViewCarriesWorkAndHumanKind() {
-        assertThat(ownership.view(USER)).isEqualTo(BrowserOwnerView.NOBODY);
+        assertThat(ownership.view(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwnerView.NOBODY);
 
         turns.request(USER, "turn:1", 3L, false);
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, AGENT_WORK, 0));
+        assertThat(ownership.view(new BrowserSeat(USER, 1))).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, AGENT_WORK, 0));
 
         cardOpen.set(true);
-        ownership.refreshed(USER);
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, CARD_WORK, 1));
+        ownership.refreshed(new BrowserSeat(USER, 1));
+        assertThat(ownership.view(new BrowserSeat(USER, 1))).isEqualTo(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, CARD_WORK, 1));
     }
 
 
@@ -221,7 +224,7 @@ class BrowserOwnershipTest {
 
         labelsFail.set(false);
         cardOpen.set(true);
-        ownership.refreshed(USER);
+        ownership.refreshed(new BrowserSeat(USER, 1));
         assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork(null, CARD_WORK, true, 1));
     }
 
@@ -232,7 +235,7 @@ class BrowserOwnershipTest {
         labelsFail.set(true);
         turns.request(USER, "turn:1", 3L, false);
 
-        assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, null, 0));
+        assertThat(ownership.view(new BrowserSeat(USER, 1))).isEqualTo(new BrowserOwnerView(BrowserOwner.AGENT, null, null, 0));
     }
 
 
@@ -241,12 +244,12 @@ class BrowserOwnershipTest {
     void openCardMakesHumanChargeAndClosesRelaysOnce() {
         cardOpen.set(true);
 
-        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.HUMAN);
-        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.HUMAN);
         verify(stops, times(1)).stopAll(BROWSER_ID);
 
         cardOpen.set(false);
-        assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.NONE);
+        assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.NONE);
     }
 
 
@@ -254,14 +257,14 @@ class BrowserOwnershipTest {
     @DisplayName("비서가 차례를 쥔 동안 넘기기 카드가 열려도 사건을 받기 전에는 마지막 판정을 쓰고, 사건을 받으면 주인이 사람이다")
     void openCardWinsOverAgentAfterEvent() {
         turns.request(USER, "turn:1", 3L, false);
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
+        assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
 
         cardOpen.set(true);
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.AGENT);
+        assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
 
         ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
 
-        assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.HUMAN);
         assertThat(ownership.human(USER)).isTrue();
     }
 
@@ -271,8 +274,8 @@ class BrowserOwnershipTest {
     void stoppedBrowserHasNoCharge() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
         UserBrowser stopped = UserBrowser.create(USER, "p7", clock.instant());
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(stopped));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(stopped));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock, noOtherSeats());
 
         assertThat(charge.human(USER)).isFalse();
         verify(asked, never()).holding(anyLong(), any(), any());
@@ -284,9 +287,9 @@ class BrowserOwnershipTest {
     void passesHumanInputToCards() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
         when(asked.holding(any(), any(), any())).thenReturn(Set.of(new HumanCard("turn:1", 99L)));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock);
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock, noOtherSeats());
         charge.refresh(USER);
-        charge.humanInput(USER);
+        charge.humanInput(new BrowserSeat(USER, 1));
 
         charge.refresh(USER);
         verify(asked).holding(eq(USER), eq(browser.startedAt()), notNull());
@@ -303,19 +306,28 @@ class BrowserOwnershipTest {
     void openingScreenDuringApprovedRunOnlyWatches() {
         AtomicBoolean approved = new AtomicBoolean(true);
         BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null ? Set.of(new HumanCard("turn:1", 99L)) : Set.of();
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock);
-        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock, noOtherSeats());
+        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, turns, mock());
 
-        owners.screenOpened(USER);
-        assertThat(owners.screenOpens(USER)).as("승인한 실행이 도는 동안은 보기 전용이라 다시 로그인을 멈추지 않는다").isZero();
+        owners.screenOpened(BrowserKeys.browser(USER));
+        assertThat(owners.screenOpens(BrowserKeys.browser(USER))).as("승인한 실행이 도는 동안은 보기 전용이라 다시 로그인을 멈추지 않는다").isZero();
 
         assertThat(charge.cached(USER).human()).isFalse();
         assertThat(charge.cached(USER).approved()).isTrue();
         verify(stops, never()).stopAll(any());
 
         approved.set(false);
-        owners.screenOpened(USER);
-        assertThat(owners.screenOpens(USER)).isEqualTo(1);
+        owners.screenOpened(BrowserKeys.browser(USER));
+        assertThat(owners.screenOpens(BrowserKeys.browser(USER))).isEqualTo(1);
         assertThat(charge.cached(USER).human()).isTrue();
+    }
+
+
+    /** 브라우저가 하나인 사용자는 카드의 자리를 묻지 않는다. */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<BrowserTurns> noOtherSeats() {
+        ObjectProvider<BrowserTurns> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(mock(BrowserTurns.class));
+        return provider;
     }
 }

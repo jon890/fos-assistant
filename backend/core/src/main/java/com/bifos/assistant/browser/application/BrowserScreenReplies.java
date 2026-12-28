@@ -85,7 +85,7 @@ final class BrowserScreenReplies {
         return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
             : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
                 : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
-                    PageReadScript.rest(page));
+                    PageReadScript.rest(page), PageReadScript.unreadFrames(screen));
     }
 
 
@@ -179,6 +179,12 @@ final class BrowserScreenReplies {
                         : notStarted(done) ? PageClick.Status.TAKEN_BEFORE : PageClick.Status.TAKEN_OVER;
             }
         };
+    }
+
+
+    /** 누르기가 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가. 답을 받지 못했으면 모르므로 거짓이다. */
+    static boolean loading(Sent sent) {
+        return sent.reply() instanceof BrowserScreenLink.Done<Acted> done && done.value().loading();
     }
 
 

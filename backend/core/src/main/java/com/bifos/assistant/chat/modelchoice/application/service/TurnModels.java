@@ -66,17 +66,17 @@ public class TurnModels {
      */
     public OfferedTiers offered(CurrentUser user, Conversation conversation, Agent agent, TurnModelSource source, SharedQuotaDecision quota) {
         if (quota != null && quota.switched()) {
-            return delegatedTiers.offeredIn(user, conversation, new CategoryChoice(quota.model().category(), quota.model().tier()));
+            return delegatedTiers.offeredIn(conversation, new CategoryChoice(quota.model().category(), quota.model().tier()));
         }
         if (source.accepted() != null) {
-            return delegatedTiers.offeredIn(user, conversation,
+            return delegatedTiers.offeredIn(conversation,
                 new CategoryChoice(source.accepted().category(), tierOf(user, conversation, agent, source)));
         }
         Long followed = followedOf(source);
         if (followed != null) {
             var choice = followedTiers.choice(followed, tierOf(user, conversation, agent, source));
             if (choice.isPresent()) {
-                return delegatedTiers.offeredIn(user, conversation, choice.get());
+                return delegatedTiers.offeredIn(conversation, choice.get());
             }
         }
         return delegatedTiers.offeredIn(user, conversation, agent, source.followsConversation(), source.tier());

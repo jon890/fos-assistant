@@ -16,7 +16,7 @@ public enum SuggestionDropReason {
     STEPS,
     /** 근거가 없거나 정한 꼴이 아니다. */
     BASIS,
-    /** 금액, 긴 숫자, 메일 주소, 전화번호 꼴이 들었다. */
+    /** 긴 숫자, 메일 주소, 전화번호 꼴이 들었다. */
     SENSITIVE,
     /** 앞 카드와 근거가 같다. */
     DUPLICATE_BASIS,

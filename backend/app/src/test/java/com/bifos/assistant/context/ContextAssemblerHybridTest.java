@@ -182,7 +182,7 @@ class ContextAssemblerHybridTest {
         MemorySearchSection section = new MemorySearchSection(
             relevance, ApplicationSettings.of(MemorySearchSectionProperties.class), new QueryEmbedder(embedding, client));
         return new ContextAssembler(
-            memories, properties, groupId -> MemoryContextBudget.DEFAULTS, clock, section, TestContextAssemblers.sharedDefaults(),
+            memories, properties, () -> MemoryContextBudget.DEFAULTS, clock, section, TestContextAssemblers.sharedDefaults(),
             UserProfileInstructions.none());
     }
 

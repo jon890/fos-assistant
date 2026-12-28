@@ -74,6 +74,8 @@ export type ConnectorTool = {
   guarded: boolean;
 };
 
+export type ConnectorCompanion = S["ConnectorCompanionView"];
+
 /** 연결 목록의 카드 한 장이다. `available` 이 거짓이면 운영 목록에서 빠진 플러그인다. */
 export type ConnectorSummary = {
   id: string;
@@ -104,6 +106,7 @@ export type ConnectorSummary = {
   startUseCase: StartUseCase | null;
   /** 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽는다. */
   needsShell: boolean;
+  companions: ConnectorCompanion[];
 } & Partial<ConnectorRelease>;
 
 export type ConnectorOption = { value: string; label: string };

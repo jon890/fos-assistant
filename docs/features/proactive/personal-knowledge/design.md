@@ -7,7 +7,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | (PR1) 그룹의 collection 목록에 늘 붙는 고정 collection `knowledge` 를 둔다. 지식 문서는 그 collection 의 `DOCUMENT` 줄이다. `/memory` 의 문서 보기가 본문의 `[[key]]` 를 같은 주인의 지식 문서 링크로 그린다. 아래 "`knowledge` collection" 과 "`/memory` 화면" |
+| REQ1 | (PR1) collection 목록에 늘 붙는 고정 collection `knowledge` 를 둔다. 지식 문서는 그 collection 의 `DOCUMENT` 줄이다. `/memory` 의 문서 보기가 본문의 `[[key]]` 를 같은 주인의 지식 문서 링크로 그린다. 아래 "`knowledge` collection" 과 "`/memory` 화면" |
 | REQ2 | (PR1) 새 MCP 도구 `knowledge_write` 가 `memory_remember` 의 바로 저장 판정을 그대로 써서 문서를 바로 만들거나 고치고 `memory_capture` 기록을 남긴다. 기록은 지금 기억 카드로 답 아래 보이고 되돌린다. 아래 "모델이 지식 문서를 쓰는 길" |
 | REQ3 | (PR1) 바로 저장 조건이 아니면 `knowledge_write` 가 제안 줄을 만든다. 고치기는 옛 문서를 대신할 새 문서 제안이고, 받아들이면 `superseded_by_memory_id` 와 문서 key 를 새 문서로 옮긴다. `memory_remember` 는 `knowledge` collection 을 거절한다. 아래 "고치기 제안과 대체" |
 | REQ4 | 어느 에이전트든 요청한 사람의 모든 영역을 받으므로 `knowledge` 도 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)). 조립, 예산, 빠진 항목 표시, `memory_search`, `memory_read` 는 `MemoryService.accessOf` 를 읽는다 |
@@ -41,7 +41,7 @@
 
 ### `knowledge` collection(PR1)
 
-- `MemoryCollection` 에 `KNOWLEDGE`(key `knowledge`)를 둔다. `MemoryCollectionService.collectionsOf` 가 그룹 목록 끝에 늘 붙이고, 그룹 설정 줄에 같은 key 가 있으면 한 번만 낸다. 화면 이름은 구현 계획에서 정함.
+- `MemoryCollection` 에 `KNOWLEDGE`(key `knowledge`)를 둔다. `MemoryCollectionService.collections` 가 영역 목록 끝에 늘 붙이고, 설정 줄에 같은 key 가 있으면 한 번만 낸다. 화면 이름은 구현 계획에서 정함.
 - 에이전트를 찾은 실행은 모두 `knowledge` 를 받는다. 에이전트를 찾지 못했거나 에이전트가 없는 실행은 아무것도 받지 않는다(REQ4). 조립에서는 기억 저장 기준 PR2a 부터 지식 문서가 기억과 같은 주제 문서로 요약 구역에 주제 한 줄(요약이 없으면 제목만)로 들어간다. 그 규칙은 [기억 README](../../memory/memory/flow.md) 의 "요약 구역" 이 갖는다.
 - `memory_remember` 는 `collection = knowledge` 를 "지식은 knowledge_write 로 남긴다" 는 결과 글로 거절한다. `knowledge` collection 에 `MEMORY` 줄이 생기지 않게 한다.
 

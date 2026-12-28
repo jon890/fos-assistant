@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static org.mockito.Mockito.times;
@@ -991,7 +992,7 @@ class ProductOffersTest extends ProductOfferTestBase {
             + " select random_uuid(), user_id, agent_id, 'test-shop', 'open', 'open', 'READ', 'ALLOWED', true, 'SUCCEEDED', id, conversation_id, ?, ?, ?,"
             + " 'HUMAN_STEP', ? from agent_execution where id = ?",
             UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(now), Timestamp.from(now), origin));
-        browserOwners.refreshed(user.id());
+        browserOwners.refreshed(new BrowserSeat(user.id(), 1));
         markEvaluation();
 
         assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))

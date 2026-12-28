@@ -1,6 +1,6 @@
 package com.bifos.assistant.chat.search.domain;
 
-import com.bifos.assistant.memory.domain.KoreanBigramTokenizer;
+import com.bifos.assistant.shared.util.KoreanBigramTokenizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;

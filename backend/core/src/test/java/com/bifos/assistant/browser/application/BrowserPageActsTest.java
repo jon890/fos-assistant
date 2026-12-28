@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -19,7 +20,7 @@ import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -136,7 +137,7 @@ class BrowserPageActsTest {
     private BrowserPageActs acts;
     private final BrowserCheckoutPages checkoutPages = mock(BrowserCheckoutPages.class);
 
-    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
 
 
@@ -161,7 +162,7 @@ class BrowserPageActsTest {
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
-            keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
+            keptTabs, owners, new BrowserUsage(), BrowserHolds.login(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, files, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
@@ -442,6 +443,22 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("누르기가 띄운 화면이 아직 뜨는 중이면 다 한 결과에도 그 사실을 남긴다")
+    void keepsPageLoading() {
+        service.acting = act -> {
+            Acted all = FakeBrowserScreens.stoppedAt(act, act.steps().size(), null);
+            return new BrowserScreenLink.Done<>(new Acted(all.tabId(), all.done(), null, all.steps(), null, PageDialogs.NONE, null, null, false, true));
+        };
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1").loading(true));
+        assertThat(act(ELEMENTS, steps, true)).isEqualTo(new PageActResult(PageActStatus.HANDED_OFF, 1, "T1").loading(true));
+        show("""
+            [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.CLICKED, "booking.example.com", PageDialogs.NONE, false, null, true));
+    }
+
+
+    @Test
     @DisplayName("누르다 확인 창이 뜨면 눌렸을 수 있어 멈춤과 결과 모름으로 남기고, 누르기 전에 떠 있었으면 하지 않은 것으로 끝낸다")
     void mapsDialogDuringAndBeforeClick() {
         PageDialogs open = new PageDialogs(new PageDialog("confirm", "정말 신청할까요?"), List.of());
@@ -480,7 +497,7 @@ class BrowserPageActsTest {
 
         show("""
             [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
-        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.COVERED, "booking.example.com", PageDialogs.NONE, false, cover));
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.COVERED, "booking.example.com", PageDialogs.NONE, false, cover, false));
     }
 
 

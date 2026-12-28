@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import java.util.function.Predicate;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
@@ -17,6 +18,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -86,10 +88,11 @@ public class BrowserScreens implements AutoCloseable {
      *
      * @param card 화면을 넘긴 카드의 공개 번호
      */
-    public void open(Long browserId, Long userId, UUID card, Target target, BrowserScreenSink sink) {
+    public void open(Long browserId, BrowserSeat seat, UUID card, Target target, BrowserScreenSink sink) {
+        Long userId = seat.userId();
         BrowserScreenSession session = new BrowserScreenSession(
             browserId, userId, card, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
-            new BrowserScreenHold(owners, userId, card), background);
+            new BrowserScreenHold(owners, seat, card), background);
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
             previous.close(BrowserScreenSession.REPLACED);
@@ -111,18 +114,17 @@ public class BrowserScreens implements AutoCloseable {
 
 
     /** 요청자가 그 카드로 연 화면에만 입력을 보낸다. 다른 카드로 다시 열었거나 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
-    public void input(Long userId, UUID card, BrowserScreenInput input) {
-        screens.values().stream()
-            .filter(session -> session.userId().equals(userId) && session.card().equals(card) && !session.closed())
-            .findFirst()
+    public void input(Long browserId, Long userId, UUID card, BrowserScreenInput input) {
+        Optional.ofNullable(screens.get(browserId))
+            .filter(session -> session.userId().equals(userId) && card.equals(session.card()) && !session.closed())
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no open browser screen"))
             .input(input);
     }
 
 
-    /** 주인 변경 뒤 조작을 시작하기 전에 부른다. 줄의 잠금 밖에서 확인한다. */
-    public void awaitInputs(Long userId) {
-        screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(session -> session.awaitInputs());
+    /** 주인이 바뀐 브라우저에서 조작을 시작하기 전에 입력이 끝나기를 기다린다. */
+    public void awaitInputsOf(Long browserId) {
+        Optional.ofNullable(screens.get(browserId)).ifPresent(BrowserScreenSession::awaitInputs);
     }
 
 
