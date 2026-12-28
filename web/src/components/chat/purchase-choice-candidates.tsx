@@ -19,7 +19,7 @@ import {
   nameBesideShowtime,
   needsOptionStep,
   showtimeText,
-  totalUnread,
+  totalName,
   unpriced,
   won,
   type ChoiceCandidate,
@@ -257,9 +257,7 @@ function CandidateFacts({
         </>
       ) : read !== undefined ? (
         <p>
-          <span className="sr-only">
-            {totalUnread(choice) ? "읽은 금액" : "주문 합계"}
-          </span>
+          <span className="sr-only">{totalName(choice)}</span>
           <span className="text-foreground" data-testid="purchase-choice-total">
             {quantityText}
             {won(read)}

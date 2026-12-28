@@ -19,6 +19,7 @@ import {
   changedTotals,
   changeWarning,
   shippingWarning,
+  totalName,
   totalUnread,
   pointsLimit,
   prefilledOptions,
@@ -456,6 +457,17 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
   assert.equal(totalUnread(counted), true);
   assert.equal(changedTotals(counted), "읽은 금액 17,000원 → 18,000원");
   assert.match(changeWarning(counted) ?? "", /^주문 합계를 읽지 못해/);
+  // 답을 기다리거나 거절한 카드는 앞 금액을, 받은 뒤에는 바뀐 금액을 보인다.
+  for (const stage of ["PRICE", "DECLINED"]) {
+    assert.equal(totalName(read({}, { stage, change })), "읽은 금액");
+    assert.equal(totalName(parsed({ stage, change })), "주문 합계");
+    assert.equal(
+      totalName(parsed({ stage, change: unreadTotal })),
+      "읽은 금액",
+    );
+  }
+  assert.equal(totalName(read({}, { stage: "CHOSEN", change })), "주문 합계");
+  assert.equal(totalName(read({}, { stage: "CHOSEN" })), "읽은 금액");
   assert.equal(discountOf(read({}), none), undefined);
   assert.equal(discountOf(read({ discountKrw: 1000 }), none), 1000);
   const known = read({

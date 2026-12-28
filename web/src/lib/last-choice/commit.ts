@@ -29,6 +29,22 @@ export function totalUnread(
     : choice.change.totalUnread === true;
 }
 
+/** 바뀌기 전 금액의 이름이다. 뒤 금액의 합계를 읽지 못했거나 다 읽지 못한 채 승인했으면 "읽은 금액" 이다 */
+function previousName(
+  choice: Pick<LastChoice, "conditions" | "change">,
+): string {
+  return totalUnread(choice) || partlyRead(choice) ? "읽은 금액" : "주문 합계";
+}
+
+/** 카드가 지금 보이는 금액의 이름이다. 바뀐 금액의 답을 기다리거나 거절한 카드는 서버가 앞 금액을 보내므로 그 이름을 쓴다 */
+export function totalName(
+  choice: Pick<LastChoice, "conditions" | "change" | "stage">,
+): string {
+  if (choice.stage === "PRICE" || choice.stage === "DECLINED")
+    return previousName(choice);
+  return totalUnread(choice) ? "읽은 금액" : "주문 합계";
+}
+
 /** 바뀐 금액의 전과 뒤를 적은 글이다. 읽은 주문 합계만 "주문 합계" 라고 한다. 다 읽지 못한 채 승인한 앞 금액은 뒤에 합계를 읽었어도 "읽은 금액" 이다 */
 export function changedTotals(
   choice: Pick<LastChoice, "conditions" | "change">,
@@ -36,9 +52,8 @@ export function changedTotals(
   const change = choice.change;
   if (change === undefined) return null;
   const unread = totalUnread(choice);
-  const before = unread || partlyRead(choice) ? "읽은 금액" : "주문 합계";
   const after = unread || !partlyRead(choice) ? "" : "주문 합계 ";
-  return `${before} ${won(change.previousTotalKrw)} → ${after}${won(change.orderTotalKrw)}`;
+  return `${previousName(choice)} ${won(change.previousTotalKrw)} → ${after}${won(change.orderTotalKrw)}`;
 }
 
 /** 오른 금액이 주문 합계를 읽은 것이 아닐 때의 안내다. 승인할 때 배송비를 읽었으면 그 배송비를 더한 금액이라고 알린다 */

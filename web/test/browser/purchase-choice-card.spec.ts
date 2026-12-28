@@ -1993,8 +1993,8 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
               cards: [],
               ready: false,
             },
-            orderTotalKrw: 18000,
-            chargeKrw: 18000,
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
             change: {
               previousTotalKrw: 17000,
               previousChargeKrw: 17000,
@@ -2019,14 +2019,16 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         offer(
           choice({
             stage: "PRICE",
+            candidateId: "mug",
+            optionIds: ["white"],
             conditions: {
               pointsSupported: false,
               cardsSupported: false,
               cards: [],
               ready: false,
             },
-            orderTotalKrw: 18000,
-            chargeKrw: 18000,
+            orderTotalKrw: 17000,
+            chargeKrw: 17000,
             change: {
               previousTotalKrw: 17000,
               previousChargeKrw: 17000,
@@ -2043,6 +2045,9 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
           "읽은 금액 17,000원 → 주문 합계 18,000원",
         );
         await expect(card).not.toContainText("배송비를 확인하지 못했어요.");
+        await expect(
+          card.getByTestId("purchase-choice-chosen-candidate"),
+        ).toContainText("읽은 금액17,000원");
       },
     },
     {
@@ -2051,8 +2056,8 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         offer(
           ready({
             stage: "PRICE",
-            orderTotalKrw: 19400,
-            chargeKrw: 19400,
+            orderTotalKrw: 18900,
+            chargeKrw: 18900,
             change: {
               previousTotalKrw: 18900,
               previousChargeKrw: 18900,
@@ -2069,6 +2074,9 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         await expect(summary).toContainText("읽은 금액 18,900원 → 19,400원");
         await expect(summary).toContainText("주문 합계를 읽지 못해");
         await expect(card).not.toContainText("배송비를 확인하지 못했어요.");
+        await expect(
+          card.getByTestId("purchase-choice-chosen-candidate"),
+        ).toContainText("읽은 금액18,900원");
       },
     },
     {

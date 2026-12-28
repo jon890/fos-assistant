@@ -53,6 +53,7 @@ export {
   changedTotals,
   changeWarning,
   shippingWarning,
+  totalName,
   totalUnread,
 } from "./last-choice/commit.ts";
 export {

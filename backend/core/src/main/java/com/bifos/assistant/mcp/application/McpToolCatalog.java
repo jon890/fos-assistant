@@ -262,9 +262,11 @@ public class McpToolCatalog {
         var order = Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number), Map.entry("product", text),
             Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)),
             Map.entry("matchedOptions", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))), Map.entry("quantity", number),
-            Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", number),
+            Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", Map.of("type", "integer", "minimum", 0, "description",
+                "화면에 주문 합계나 결제 금액으로 적힌 값만 적는다. 상품 금액과 배송비를 더해 셈하지 않는다. 적힌 합계가 없으면 상품 금액을 적고 totalUnread 를 true 로 준다")),
             Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")),
-            Map.entry("totalUnread", Map.of("type", "boolean", "description", "주문 합계를 읽지 못했으면 true. orderTotalKrw는 배송비를 뺀 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액이다")));
+            Map.entry("totalUnread", Map.of("type", "boolean", "description",
+                "누를 화면이나 주문서에 주문 합계가 적혀 있지 않으면 true 다. 배송비를 알아도 더하지 않고, orderTotalKrw는 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액으로 적는다")));
         var schema = new LinkedHashMap<String, Object>();
         ((Map<?, ?>)tool.get("inputSchema")).forEach((key, value) -> schema.put(key.toString(), value));
         var properties = new LinkedHashMap<String, Object>();
