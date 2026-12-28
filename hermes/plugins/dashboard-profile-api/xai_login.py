@@ -104,10 +104,18 @@ async def _json(client, method: str, url: str, form=None, decided=()) -> tuple:
 
 
 def _checked(endpoint: str) -> str:
-    """토큰을 보낼 주소가 회사의 https 주소인지 본다. 아니면 Hermes 의 `AuthError` 다."""
+    """토큰을 보내거나 사용자가 열 주소가 회사의 https 주소인지 본다. 아니면 Hermes 의 `AuthError` 다."""
     from hermes_cli.auth_xai import _xai_validate_oauth_endpoint
 
     return _xai_validate_oauth_endpoint(endpoint, field="token_endpoint")
+
+
+def _host(address: str) -> str:
+    """로그에 남길 호스트다. 주소의 나머지에는 로그인 코드가 있어 옮기지 않는다."""
+    try:
+        return (urllib.parse.urlsplit(address).hostname or "")[:100]
+    except ValueError:
+        return ""
 
 
 async def _token_endpoint(client) -> str:
@@ -147,7 +155,7 @@ def _has(payload, *keys) -> bool:
 
 async def start() -> dict:
     """코드를 받는다. `login` 은 물을 때 그대로 돌려받는 내부 값이라 화면에 보이지 않고 암호화해 둬야 한다."""
-    from hermes_cli.auth_constants import XAI_OAUTH_CLIENT_ID, XAI_OAUTH_DEVICE_CODE_URL, XAI_OAUTH_SCOPE
+    from hermes_cli.auth_constants import AuthError, XAI_OAUTH_CLIENT_ID, XAI_OAUTH_DEVICE_CODE_URL, XAI_OAUTH_SCOPE
 
     async def talk(client):
         endpoint = await _token_endpoint(client)
@@ -156,7 +164,10 @@ async def start() -> dict:
         if status != 200 or not _has(body, "device_code", "user_code", "verification_uri"):
             return {"outcome": "UNAVAILABLE" if status == 200 or _unavailable(status) else "FAILED"}
         address = body["verification_uri_complete" if _has(body, "verification_uri_complete") else "verification_uri"]
-        if not address.startswith("https://"):
+        try:
+            _checked(address)
+        except AuthError:
+            logger.warning("dashboard-profile-api: xAI 승인 주소의 호스트가 회사의 것이 아니라 로그인을 시작하지 않는다: %r", _host(address))
             return {"outcome": "FAILED"}
         return {"outcome": "STARTED", "userCode": body["user_code"], "verificationUrl": address,
                 "intervalSeconds": _seconds(body.get("interval"), INTERVAL_SECONDS),

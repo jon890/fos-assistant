@@ -6,6 +6,7 @@
 
 import http.server
 import json
+import logging
 import pathlib
 import sys
 import threading
@@ -168,21 +169,31 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
     def test_start_answers_the_code_and_caps_the_wait(self):
         """코드와 주소를 답하고, 회사가 더 길게 줘도 15분에 끝낸다"""
         self.company.answers["/device"] = (200, {
-            "device_code": DEVICE, "user_code": "ABCD-1234", "verification_uri": "https://login.example/device",
-            "verification_uri_complete": "https://login.example/device?user_code=ABCD-1234", "expires_in": 1800, "interval": 7})
+            "device_code": DEVICE, "user_code": "ABCD-1234", "verification_uri": self.company.base + "/device-page",
+            "verification_uri_complete": self.company.base + "/device-page?user_code=ABCD-1234", "expires_in": 1800, "interval": 7})
 
         answer = self.post(LOGIN + "/start").body
 
         login = json.loads(answer.pop("login"))
         self.assertEqual(answer, {"outcome": "STARTED", "userCode": "ABCD-1234", "intervalSeconds": 7, "expiresInSeconds": 900,
-                                  "verificationUrl": "https://login.example/device?user_code=ABCD-1234"})
+                                  "verificationUrl": self.company.base + "/device-page?user_code=ABCD-1234"})
         self.assertEqual(login, {"deviceCode": DEVICE, "tokenEndpoint": self.company.base + "/token"})
 
-    def test_start_refuses_an_address_that_is_not_https(self):
-        """사용자가 누를 주소가 https 가 아니면 코드를 내지 않는다"""
-        self.company.answers["/device"] = (200, {"device_code": DEVICE, "user_code": "ABCD-1234",
-                                                 "verification_uri": "javascript:alert(1)"})
-        self.assertEqual(self.post(LOGIN + "/start").body, {"outcome": "FAILED"})
+    def test_start_refuses_an_address_outside_the_company(self):
+        """사용자가 열 주소가 회사의 것이 아니면 코드를 내지 않고, 로그에는 호스트만 남긴다"""
+        # 준비가 로그를 꺼 둔다. 경고를 읽는 동안만 켠다.
+        logging.disable(logging.NOTSET)
+        self.addCleanup(logging.disable, logging.CRITICAL)
+        for address, host in (("https://other.example/device?user_code=ABCD-1234", "other.example"), ("javascript:alert(1)", ""),
+                              ("https://[broken/device", "")):
+            self.company.answers["/device"] = (200, {"device_code": DEVICE, "user_code": "ABCD-1234",
+                                                     "verification_uri": address})
+            with self.assertLogs(self.plugin.logger, level="WARNING") as logs:
+                self.assertEqual(self.post(LOGIN + "/start").body, {"outcome": "FAILED"}, address)
+            written = "\n".join(logs.output)
+            self.assertIn(repr(host), written)
+            self.assertNotIn("ABCD-1234", written)
+            self.assertNotIn(DEVICE, written)
 
     def test_start_tells_an_outage_from_a_refusal(self):
         """회사 장애는 다시 해 볼 수 있는 답으로, 거절은 실패로 답한다"""
