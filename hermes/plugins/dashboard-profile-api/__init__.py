@@ -23,6 +23,8 @@ profile 관리 경로는 등록돼 있지 않다.
 | `POST /api/connectors/<id>/tools` | Control Plane 이 본문에 넣은 값으로 표준 플러그인(`schema: 3`)의 MCP 서버에 붙어 도구 이름과 읽기 표시만 받는다 |
 | `GET PUT /api/connectors` | 플러그인의 상태를 읽거나 profile 에 바인딩을 붙이고 뗀다. 붙이기는 값 없는 실행기 정의나 중계 정의를 쓰고 plugin 의 스킬을 그 profile 에 복사한다 |
 | `POST /api/connector-oauth/<경로>` | 단추 연결의 로그인 주소, 코드 교환, discard, 갱신, 취소를 한다. 파일을 쓰지 않는다. 경로마다의 계약은 README 의 표가 갖는다 |
+| `POST /api/model-provider-logins/<start, poll>` | 단추로 연결하는 구독의 코드를 받고 승인됐는지 한 번 묻는다 |
+| `POST /api/model-provider-credentials/<refresh, verify>` | 구독 토큰을 한 번 갱신하고, 모델 요청 한 번으로 구독을 확인한다 |
 | `POST /api/mcp/servers/<서버>/test` | 그 profile 에 설치한 플러그인의 MCP 서버만 probe 한다 |
 | `GET /api/profiles/<이름>/soul` | profile 의 SOUL.md 를 읽는다 |
 | `PUT /api/profiles/<이름>/soul` | profile 의 SOUL.md 를 쓴다 |
@@ -214,6 +216,7 @@ from .env import _check_env_update
 
 from .judge_profile import JUDGE_TEMPLATE_PATH, _apply_judge_template, _judge_readiness_response
 from .common import _write_managed_marker
+from .model_provider_logins import LOGIN_ACTIONS
 from .profiles import (
     FORBIDDEN_TOOLSETS,
     PROFILE_CREATE_KEYS,
@@ -370,6 +373,7 @@ def register(ctx) -> None:
     opened[CONNECTORS_PATH] = ["GET", "PUT"]
     opened[CATALOG_PATH] = ["GET"]
     opened.update({"/api/profiles/<이름>/model-defaults": ["GET"], "/api/model-providers": ["GET"]})
+    opened.update({path: ["POST"] for path in LOGIN_ACTIONS})
     opened["/api/profiles/<이름>/sessions/<session id>/provider"] = ["GET"]
     opened["/api/profiles/<이름>/sessions/<session id>/files"] = ["DELETE"]
     opened["/api/profiles/<이름>/judge-readiness"] = ["GET"]

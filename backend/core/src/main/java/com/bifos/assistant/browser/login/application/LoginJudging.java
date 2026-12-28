@@ -394,9 +394,20 @@ public class LoginJudging {
      * @return 판단 결과. 판단을 부를 실행을 모르거나, 호출 상한이거나, 기다림이 끝나도 없으면 빈 값이다
      */
     Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest read) {
+        return now(entry, read, false);
+    }
+
+
+    /** 간편 로그인의 전체 대기 상한 뒤에는 이전 판단을 보존하고, 마지막 화면을 별도로 한 번 판단한다. */
+    Optional<JudgeSlot.Result> afterProviderDeadline(LoginEntry entry, String tab) {
+        return elements.digest(entry.browserKey, tab).flatMap(digest -> now(entry, digest, true));
+    }
+
+
+    private Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest read, boolean afterDeadline) {
         LoginScreenDigest digest = entry.withDialog(read);
-        String print = printOf(entry, digest);
-        if (judgeable(entry)) {
+        String print = printOf(entry, digest) + (afterDeadline ? "#provider-deadline" : "");
+        if (!afterDeadline && judgeable(entry)) {
             entry.judges.retry(print);
         }
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
@@ -415,7 +426,10 @@ public class LoginJudging {
             return Optional.empty();
         }
         Optional<LoginJudgment> judged = Optional.empty();
-        LoginJudgeAsk ask = ask(entry, digest);
+        boolean returned = afterDeadline && entry.provider.accountStep && LoginSites.serviceSite(entry.site, digest.host()).isPresent();
+        LoginJudgeAsk ask = returned
+            ? ask(entry, JudgeQuestion.PROVIDER_RETURN, digest.host()).withProviderReturned(true)
+            : ask(entry, digest);
         logScreen(entry, ask, print);
         try {
             judged = judge(entry, ask, digest);

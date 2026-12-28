@@ -116,6 +116,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `send_file_to_self` | `WRITE` | 화면에서 확인 | 닫았다 | 내 Gmail 로 파일 보내기 | 비서에게 보이지 않는다. "내 파일" 의 파일을 연결한 계정의 주소로만 보낸다([설계](../../browser/browser-files/design.md#본인에게-보내기)) |
 | `reply_to_message` | `WRITE` | 필요 | 닫았다 | 답장 보내기 | 받은 메일의 스레드에 답장을 보낸다 |
 
+예약 작업에서는 사용자가 지시로 시켰을 때 `trash_messages`, `modify_labels`, `create_draft` 만 쓴다. 이 셋만 `scheduled_write` 를 선언했다([예약 작업의 쓰기 허용](../../proactive/scheduled-write-permission/design.md#도구-선언)). 옮길 메일과 남길 메일의 기준은 [Gmail 스킬](../../../../connectors/gmail/skills/gmail/SKILL.md) 의 「메일 정리의 기준」 이 갖는다.
+
 분류의 까닭이다.
 
 - 읽기 일곱은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
@@ -323,7 +325,7 @@ flowchart TD
 - 이 조회는 모두 옮기기 전에 끝낸다. 하나라도 실패하면 아무 메일도 옮기지 않는다.
 - 옮기기는 100통씩 `batchModify` 로 하고 처음 실패한 묶음에서 멈춘다. 답을 받지 못한 묶음은 옮겨졌는지 모르므로 `unconfirmed_count` 로 가른다. 한도 초과를 포함해 Gmail 이 3xx 나 4xx 로 거절한 묶음은 옮기지 않은 수에 든다. 첫 묶음을 Gmail 이 확실히 거절했으면 그 오류로 끝난다.
 - 묶음은 서버에 저장하지 않는다. 결과의 `message_ids` 와 `batch_hash` 를 `restore_messages` 에 그대로 넣어 되살린다. `batch_hash` 는 번호 묶음의 짧은 SHA-256 값이다. 모델이 번호를 하나라도 잘못 옮겨 적으면 값이 달라 아무것도 바꾸지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다. 개수만 보면 틀린 번호의 메일이 휴지통에 남은 채 모두 되살렸다고 답하게 된다.
-- 예약 작업은 `WRITE` 도구를 쓰지 못하고 `scheduled_write` 도 선언하지 않았으므로 이 도구를 부르지 못한다.
+- 예약 작업은 이 도구를 부르지 못한다. 대상의 제목을 받지 않아 `scheduled_write` 를 선언하지 않았다. 예약 작업은 `trash_messages` 를 25통씩 나눠 부른다.
 
 ## 라벨과 자동 분류
 

@@ -13,9 +13,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -340,7 +338,7 @@ public class McpBrowserActPlan {
 
 
     /**
-     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 비서가 답하지 않고 사람에게 넘기게 한다. 사람이 답하면 풀리는 상태라 실패로 돌려주지 않는다.
+     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 번호를 준 창이면 비서가 답하고 아니면 사람에게 넘기게 한다. 답하면 풀리는 상태라 실패로 돌려주지 않는다.
      *
      * @param acted 조작을 시작한 뒤 창이 떴는가. 그 누르기가 됐는지는 모른다
      * @param purchase 맡긴 구매와 이어진 화면인가. 결제 추적이 없는 화면 넘기기를 쓰지 않게 한다
@@ -366,7 +364,20 @@ public class McpBrowserActPlan {
         }
         body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
         return McpToolService.waiting(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
-            resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
+            dialogNext(resources, dialogs, purchase)));
+    }
+
+
+    /** 떠 있는 창에 다음으로 할 일이다. 번호를 준 창과 사람만 답할 창의 안내를 섞지 않는다. */
+    static String dialogNext(McpBrowserTabDefinitions resources, PageDialogs dialogs, boolean purchase) {
+        return resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT
+            : numbered(dialogs) ? BrowserToolText.DIALOG_OPEN_NEXT : BrowserToolText.DIALOG_OPEN_HUMAN_NEXT);
+    }
+
+
+    /** 비서가 답해도 되는 창이라 도구 결과에 번호를 담는가. */
+    private static boolean numbered(PageDialogs dialogs) {
+        return dialogs.open() != null && dialogs.answerable() && dialogs.open().number() != null;
     }
 
 
@@ -376,14 +387,21 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 창의 글을 넣을 때는 사이트가 쓴 글이라는 안내를 항상 함께 넣는다. 만난 창이 없으면 결과를 바꾸지 않는다. */
+    /**
+     * 창의 글을 넣을 때는 사이트가 쓴 글이라는 안내를 항상 함께 넣는다. 만난 창이 없으면 결과를 바꾸지 않는다. 창의 번호는 비서가 답해도 된다고 확인한
+     * 창({@link McpBrowserTabTools#offered})에만 담는다.
+     */
     public static Map<String, Object> withDialogs(McpBrowserTabDefinitions resources, Map<String, Object> body, PageDialogs dialogs) {
         if (dialogs.open() == null && dialogs.closed().isEmpty()) {
             return body;
         }
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
-            result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+            Map<String, Object> open = new LinkedHashMap<>(Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+            if (numbered(dialogs)) {
+                open.put("dialog", dialogs.open().number());
+            }
+            result.put("open_dialog", open);
             result.put("open_dialog_notice", resources.text(BrowserToolText.NOTICE_OPEN_DIALOG));
         }
         if (!dialogs.closed().isEmpty()) {
@@ -549,16 +567,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
-    Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
-        boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
-            .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
-            .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
-        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal(resources)) : Optional.empty();
-    }
-
-
-    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. 조작 앞 판단이 그 요소를 화면 요약에 꼭 담는다(in-chat-login 설계 「PR9 비서 도구 거절」). */
+    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. */
     static List<String> refs(List<PageStep> steps) {
         return steps.stream().map(PageStep::ref).filter(ref -> ref != null && !ref.isBlank()).distinct().toList();
     }
@@ -627,7 +636,7 @@ public class McpBrowserActPlan {
 
 
     /**
-     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment}), 화면 읽기가 결제
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼거나({@code handoff_reason} 이 {@code payment} 이거나 누르기의 결과를 결제나 송금으로 적음), 화면 읽기가 결제
      * 화면으로 본 곳에서 넘겼다. 단추 이름으로는 정하지 않는다(사용자 결정 2026-12-15)
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
@@ -660,9 +669,10 @@ public class McpBrowserActPlan {
      * 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다.
      *
      * @param shown 덮은 요소의 번호를 비서가 읽은 화면에 맞추는 것({@link BrowserPurchaseGrant#shown})
+     * @param offered 비서가 답할 수 있는 창인지 표시하는 것({@link McpBrowserTabTools#offered})
      */
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, Runnable acted) {
+        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, UnaryOperator<PageDialogs> offered, Runnable acted) {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
@@ -680,6 +690,7 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));
         }
+        result = result.with(offered.apply(result.dialogs()));
         if (result.stoppedByDialog()) {
             return dialogOpen(result, false);
         }

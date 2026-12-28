@@ -797,6 +797,7 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
   );
   await expect(live).toHaveCount(1);
   await expect(live).toHaveText("");
+  const before = await card.getByTestId("login-notice-live").elementHandle();
 
   await test.step("사이트를 잠시 읽지 못하면 값을 남기므로 안내도 없다", async () => {
     await show(UNKNOWN_SITE);
@@ -811,6 +812,10 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
     // 오류가 아니지만 화면 읽기 프로그램이 읽는다. 휴대폰은 카드를 덮은 입력창에서만 읽어 두 번 읽지 않는다
     await expect(live).toHaveCount(1);
     await expect(live).toHaveText(CLEARED_TEXT);
+    // 글은 비우기 전부터 있던 그 자리에 들어간다
+    expect(
+      await before!.evaluate((el) => [el.isConnected, el.textContent]),
+    ).toEqual([true, CLEARED_TEXT]);
     await expect(card.getByRole("alert")).toHaveCount(0);
     expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
@@ -858,6 +863,42 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
     await expect(kept).toBeVisible();
     await expect(text).toHaveCount(0);
   });
+});
+
+test("카드가 한 줄로 접혔다가 다시 펼쳐지며 비운 안내가 나와도, 접히기 전부터 있던 읽히는 자리에 넣는다 @both", async ({
+  page,
+}) => {
+  const { card, show, kept, text } = await typedCard(page);
+  await show(CHOICES);
+  // 휴대폰은 값을 넣은 입력창이 카드의 단추를 덮고 있다
+  const sheet = page.getByTestId("login-sheet");
+  if (await sheet.isVisible())
+    await sheet.getByRole("button", { name: "닫기" }).click();
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(`**/handoffs/${ID}/login/method`, async (route) => {
+    await answered;
+    await route.fulfill({ json: MOMO_ACCOUNT });
+  });
+  const live = card.getByTestId("login-notice-live");
+  const before = await live.elementHandle();
+  const held = () =>
+    before!.evaluate((el) => [el.isConnected, el.textContent] as const);
+
+  await card.getByRole("button", { name: "모모로 계속" }).click();
+  await expect(card.getByTestId("login-card-working")).toBeVisible();
+  await expect(live).toHaveAttribute("role", "status");
+  expect(await held()).toEqual([true, ""]);
+
+  answer();
+  await show(MOMO_ACCOUNT);
+  await expect(kept).toHaveValue("");
+  await expect(text).toHaveText(clearedPassword("momo-id.net"));
+  // 글과 함께 새로 생긴 자리는 화면 읽기 프로그램이 읽지 않을 수 있다
+  expect(await held()).toEqual([true, clearedPassword("momo-id.net")]);
+  await expect(live).toHaveAttribute("role", "status");
 });
 
 test("비밀번호를 비운 안내는 다른 기기에서 낸 로그인이 인증번호 단계로 넘어가면 사라지고, 비밀번호 칸이 다시 와도 나오지 않는다 @both", async ({

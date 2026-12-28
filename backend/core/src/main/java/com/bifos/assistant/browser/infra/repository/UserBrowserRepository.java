@@ -11,9 +11,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
+public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>, UserBrowserLookup {
 
-    Optional<UserBrowser> findByUserId(Long userId);
+    Optional<UserBrowser> findByUserIdAndSeatNo(Long userId, int seatNo);
+
+
+    List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
+
+
+    /** 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 {@link #find} 로 찾는다. */
+    default Optional<UserBrowser> findByUserId(Long userId) {
+        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
+    }
 
 
     /**
@@ -53,7 +62,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     List<UserBrowser> findByStatusAndBrowserRefIsNotNull(UserBrowserStatus status);
 
 
-    /** 관리자 목록과 상태 맞추기가 읽는다. 사용자 하나에 한 줄이라 가족 규모에서는 작다. */
+    /** 관리자 목록과 상태 맞추기가 읽는다. 자리마다 한 줄이라 가족 규모에서는 작다. */
     List<UserBrowser> findAllByOrderByIdAsc();
 
 

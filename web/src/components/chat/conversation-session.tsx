@@ -241,7 +241,6 @@ export function ConversationSession(props: ConversationSessionProps) {
             currentAgent={currentAgent}
             agentPending={agentPending}
             startScreen={startScreen}
-            skillCommandsEnabled={skillCommandsEnabled}
             skillNames={skillNames}
             skillDescriptions={skillDescriptions}
             starters={starters}

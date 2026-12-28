@@ -206,7 +206,7 @@ class SavedLoginCookieClearTest {
         });
         saved.delete(owner, SITE);
         assertThat(row(owner).cookieClearPending()).isTrue();
-        assertThatThrownBy(() -> browserService.ensureRunning(owner)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> browserService.ensureRunning(BrowserKeys.browser(owner))).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row(owner).cookieClearPending()).isTrue();
@@ -230,7 +230,7 @@ class SavedLoginCookieClearTest {
         rows.saveAndFlush(pending);
 
         starting = true;
-        browserService.ensureRunning(owner);
+        browserService.ensureRunning(BrowserKeys.browser(owner));
 
         assertThat(browser(owner).browserRef().value()).isNotEqualTo(oldContainer);
         assertThat(cleared).extracting(Target::browser).containsExactly(browser(owner).browserRef());

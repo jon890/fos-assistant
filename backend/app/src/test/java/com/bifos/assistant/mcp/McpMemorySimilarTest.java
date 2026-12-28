@@ -22,7 +22,6 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,22 +76,11 @@ class McpMemorySimilarTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-similar-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "similar").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
         conversationId = conversations.save(Conversation.startedBy(dad.id(), "비슷한 주제 검사", agent.id(), Instant.now())).id();
         newTurn();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -348,12 +336,5 @@ class McpMemorySimilarTest {
 
     private static String text(JsonNode result) {
         return result.path("content").get(0).path("text").asString();
-    }
-
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 }

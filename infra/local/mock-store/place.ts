@@ -23,7 +23,7 @@ export type Control = (
 
 const IMAGE = "node:26.15.1-trixie-slim";
 /** 두 컨테이너의 시각이 이보다 다르면 답하기 전의 제출을 가릴 수 없다. */
-const CLOCK_GAP_MS = 2_000;
+export const CLOCK_GAP_MS = 2_000;
 const START_MS = 120_000;
 const STOP_MS = 15_000;
 
@@ -152,13 +152,19 @@ export function leaks(seen: {
   return found;
 }
 
+const inBackend = (...command: string[]) =>
+  sh("docker", ["exec", `${CONTAINER_PREFIX}backend`, ...command]);
+
+/** 가게의 시각에서 Control Plane 의 시각을 뺀 값이다. 초 단위로 비교한다. */
+export async function clockGapMs(shop: Pick<Shop, "now">): Promise<number> {
+  const backendNow = Number(inBackend("date", "+%s"));
+  return Math.floor((await shop.now()) / 1_000) * 1_000 - backendNow * 1_000;
+}
+
 /** 비서의 브라우저와 같은 이미지와 망에서 확인한다. 하나라도 어긋나면 던진다. */
 export async function checkIsolation(shop: Shop, program: string) {
   const { host, address, port, controlPort } = shop.opened;
-  const backend = `${CONTAINER_PREFIX}backend`;
-  const ask = (...command: string[]) =>
-    sh("docker", ["exec", backend, ...command]);
-  const image = ask("printenv", "ASSISTANT_BROWSER_IMAGE");
+  const image = inBackend("printenv", "ASSISTANT_BROWSER_IMAGE");
   const probe = sh("docker", [
     ...["run", "--rm", "--network", NETWORK],
     ...["--volume", `${program}:/usr/local/bin/chromium:ro`],
@@ -174,13 +180,12 @@ export async function checkIsolation(shop: Shop, program: string) {
   const { Ports, Networks } = JSON.parse(
     sh("docker", ["inspect", "--format", "{{json .NetworkSettings}}", host]),
   );
-  const backendNow = Number(ask("date", "+%s"));
   const found = leaks({
     probe: JSON.parse(probe),
     ports: Ports,
     networks: Object.keys(Networks),
     network: NETWORK,
-    gapMs: Math.floor((await shop.now()) / 1_000) * 1_000 - backendNow * 1_000,
+    gapMs: await clockGapMs(shop),
   });
   if (found.length > 0)
     throw new Error(`격리를 확인하지 못했다: ${found.join(", ")}`);

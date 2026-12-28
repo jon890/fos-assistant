@@ -178,7 +178,7 @@ def _default_tool_policy(declared: dict) -> str:
     return value
 
 
-def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_server: str) -> dict:
+def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set, mcp_server: str) -> dict:
     """`assistant.json` 의 도구 정책을 검증해 `{도구 이름: {"risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers"}}` 로 낸다.
 
     틀리면 예외다.
@@ -202,7 +202,7 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
     정책에만 싣는다.
     """
-    call_tools = {verify_tool} | set(option_tools)
+    call_tools = set(option_tools) if verify_tool is None else {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
         if "tools" in declared or "default_tool_policy" in declared:
             raise ValueError("tools 와 default_tool_policy 는 schema 2 에서만 선언한다")

@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
-import test, { type TestContext } from "node:test";
+import {
+  describe,
+  test as nodeTest,
+  type TestContext,
+  type TestOptions,
+} from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 
 import { createProxy } from "./docker-proxy.ts";
@@ -23,6 +34,12 @@ const CHROMIUM = [
 if (process.env.CI && !CHROMIUM)
   throw new Error("CI 머신에 Chromium 이 없어 요청 막기를 확인하지 못한다");
 const live = { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 };
+
+// 테스트마다 가게와 중계, 브라우저를 따로 띄워 함께 돌린다. 모아 두었다가 이 파일 끝의 describe 가 부른다.
+type Run = (t: TestContext) => Promise<void>;
+const cases: [string, TestOptions, Run][] = [];
+const test = (name: string, ...rest: [Run] | [TestOptions, Run]) =>
+  void cases.push(rest.length === 1 ? [name, {}, rest[0]] : [name, ...rest]);
 
 const NETWORK = "fos-local-test";
 const PATTERNS = ["http://*/cart/add*", "http://*/order/*"];
@@ -117,6 +134,7 @@ async function fakeDocker(
   exec?: (stream: Duplex) => void,
 ): Promise<{ socket: string; box: Container; streams: Duplex[] }> {
   const box: Container = { cdp: 0, running: false };
+  const folders = [mkdtempSync(join(tmpdir(), "fos-block-"))];
   const streams: Duplex[] = [];
   let command: string[] = [];
   const end = async (signal: NodeJS.Signals) => {
@@ -132,6 +150,7 @@ async function fakeDocker(
     box.running = true;
     if (exec) return;
     const profile = mkdtempSync(join(tmpdir(), "fos-block-profile-"));
+    folders.push(profile);
     const chrome = spawn(
       CHROMIUM!,
       [
@@ -140,12 +159,21 @@ async function fakeDocker(
         "--no-first-run",
         "--disable-background-networking",
         "--disable-popup-blocking",
+        // 새 창에 가린 화면의 타이머를 1초 단위로 늦추지 않게 한다
+        "--disable-background-timer-throttling",
         "--site-per-process",
         "--remote-debugging-port=0",
         `--user-data-dir=${profile}`,
         "about:blank",
       ],
-      { stdio: "ignore" },
+      {
+        stdio: "ignore",
+        // 리눅스의 Chromium 은 끝나도 임시 폴더를 남겨 프로필과 함께 지운다. macOS 는 이 자리에 두면 소켓 경로가 길이 상한을 넘을 수 있다
+        env:
+          process.platform === "linux"
+            ? { ...process.env, TMPDIR: profile }
+            : process.env,
+      },
     );
     box.chrome = chrome;
     chrome.once("exit", () => (box.running = false));
@@ -200,7 +228,7 @@ async function fakeDocker(
     stream.once("close", () => guard.stdin.end());
     stream.resume();
   });
-  const socket = join(mkdtempSync(join(tmpdir(), "fos-block-")), "docker.sock");
+  const socket = join(folders[0], "docker.sock");
   server.listen(socket);
   await once(server, "listening");
   t.after(async () => {
@@ -208,6 +236,9 @@ async function fakeDocker(
     server.close();
     server.closeAllConnections();
     for (const stream of streams) stream.destroy();
+    // 끝나는 중인 Chromium 의 자식이 파일을 더 쓸 수 있어 다시 해 본다
+    for (const folder of folders)
+      rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
   });
   return { socket, box, streams };
 }
@@ -222,11 +253,14 @@ function frame(chunk: Buffer): Buffer {
 
 const READY = frame(Buffer.from('{"event":"ready"}\n'));
 
-const stateFile = () =>
-  join(mkdtempSync(join(tmpdir(), "fos-block-state-")), "block.json");
+function stateFile(t: TestContext): string {
+  const folder = mkdtempSync(join(tmpdir(), "fos-block-state-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  return join(folder, "block.json");
+}
 
 /** 회귀 실행기와 Control Plane 이 부르는 중계다. */
-async function proxyOver(t: TestContext, socket: string, file = stateFile()) {
+async function proxyOver(t: TestContext, socket: string, file = stateFile(t)) {
   const policy = { imagePrefix: "x", network: NETWORK, bindRoot: "/x" };
   const server = createProxy(
     socket,
@@ -327,7 +361,7 @@ test(
       끼운화면: "막힘",
       새창: "막힘",
     });
-    // 새 창에 가린 화면의 타이머는 늦게 돌아, 마지막의 폼 전송이 막히거나 새어 나갈 때까지 기다린다
+    // 폼은 답을 돌려준 뒤에 보내므로, 막히거나 새어 나갈 때까지 기다린다
     const formDone = async () =>
       reached(shop.hits).length > 0 ||
       (await ask("GET", "/request-block")).body.blocked.some(
@@ -437,7 +471,7 @@ test("새 창에 막기를 켜지 못했다고 알리면 브라우저를 강제�
 
 test("중계가 다시 떠도 막기가 이어지고, 앞의 횟수를 잃은 것을 알린다", async (t) => {
   const docker = await fakeDocker(t, (stream) => stream.write(READY));
-  const file = stateFile();
+  const file = stateFile(t);
   writeFileSync(file, JSON.stringify(PUT));
   const ask = await proxyOver(t, docker.socket, file);
   await ask("POST", "/containers/shop/start");
@@ -448,3 +482,11 @@ test("중계가 다시 떠도 막기가 이어지고, 앞의 횟수를 잃은 �
   await ask("DELETE", "/request-block");
   assert.equal(existsSync(file), false);
 });
+
+describe(
+  "요청 막기",
+  { concurrency: Math.min(4, availableParallelism()) },
+  () => {
+    for (const [name, options, run] of cases) nodeTest(name, options, run);
+  },
+);

@@ -27,6 +27,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -98,16 +99,6 @@ class McpAgentToolsTest {
     private static final String ORIGIN_CODE = "tools-origin";
 
     private static final List<String> CODES = List.of(HELPER_CODE, OWN_A_CODE, OWN_B_CODE, OFF_CODE, ORIGIN_CODE);
-    /** 검사가 실행 줄을 남기는 profile 이다. 위임 자식은 에이전트의 profile 로 돈다. */
-    private static final List<String> PROFILES = List.of(
-        SHARED,
-        PRIVATE_A,
-        TARGET,
-        profileOf(HELPER_CODE),
-        profileOf(OWN_A_CODE),
-        profileOf(OWN_B_CODE),
-        profileOf(OFF_CODE),
-        profileOf(ORIGIN_CODE));
 
     private static final Instant STARTED = Instant.parse("2026-09-30T00:00:00Z");
     private static final Long CONVERSATION = 930_001L;
@@ -179,7 +170,6 @@ class McpAgentToolsTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        McpCallSigner.clearRuns(jdbc, PROFILES);
         CODES.forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
         tokenRepository.deleteAll();
         users.deleteAll();
@@ -331,8 +321,8 @@ class McpAgentToolsTest {
             agentStatus(sharedToken, root, failed.id()),
             "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\","
                 + "\"error\":\"오류 코드 HERMES_RUN_FAILED: 에이전트 실행 서버가 실행을 끝내지 못했다\","
-                + "\"next\":\"까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다. "
-                + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않는다\"}");
+                + "\"next\":\"" + WorkResultSource.NOT_DONE_NOTE + "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
+                + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다\"}");
         assertStatus(
             agentStatus(sharedToken, root, cancelled.id()),
             "{\"execution_id\":" + cancelled.id() + ",\"status\":\"CANCELLED\"}");

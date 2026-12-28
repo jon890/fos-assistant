@@ -93,7 +93,7 @@ public class BrowserQueuedApprovals {
         }
         boolean human = turns.humanNow(userId);
         Optional<String> origin = turns.approvalOrigin(userId, key);
-        BrowserTurnAnswer answer = turns.change(userId, line -> {
+        BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin), line -> {
             origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
@@ -261,7 +261,7 @@ public class BrowserQueuedApprovals {
     private void runQueued(Slot slot, Waiting entry) {
         boolean requeued = false;
         try {
-            boolean held = turns.change(slot.userId(), line -> {
+            boolean held = turns.change(slot.userId(), slot.key(), line -> {
                 if (!line.holds(slot.key())) {
                     return false;
                 }
@@ -278,7 +278,7 @@ public class BrowserQueuedApprovals {
                     waiting.putIfAbsent(slot, entry);
                 }
                 // 다시 줄에 넣기 전에 사람 차지가 끝나 차례가 다시 왔으면 그 사건을 놓쳤다. 이미 쥐었으면 지금 시작한다
-                if (turns.holder(slot.userId()).filter(slot.key()::equals).isPresent()) {
+                if (turns.usable(slot.userId(), slot.key())) {
                     onGranted(new BrowserTurnGranted(slot.userId(), slot.key()));
                 }
                 return;
@@ -298,7 +298,7 @@ public class BrowserQueuedApprovals {
 
     /** 실행이 끝났다. 쥔 차례를 놓고 줄에서 뺀다. */
     private void finish(Slot slot) {
-        boolean cleanup = turns.change(slot.userId(), line -> {
+        boolean cleanup = turns.change(slot.userId(), slot.key(), line -> {
             boolean owned = line.holds(slot.key()) || line.reserved.containsKey(slot.key());
             if (line.holds(slot.key())) {
                 line.holder = null;

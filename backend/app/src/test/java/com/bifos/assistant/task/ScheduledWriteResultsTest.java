@@ -33,7 +33,6 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -63,7 +62,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -141,7 +139,6 @@ class ScheduledWriteResultsTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         doReturn(true).when(feedbackConversations).isActive(anyLong());
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
@@ -159,19 +156,13 @@ class ScheduledWriteResultsTest {
         Task task = Task.create(owner.id(), agent.id(), "메일 정리", "광고 메일을 치워 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         task = tasks.save(task);
         run = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
         run.start(NOW);
         run.directWrites(List.of(hermes(TRASH), hermes(LABEL)));
         run = runs.save(run);
         jdbc.update("UPDATE task_run SET execution_id = ? WHERE id = ?", scheduled.id(), run.id());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        clean();
     }
 
 
@@ -379,19 +370,5 @@ class ScheduledWriteResultsTest {
         Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "메일", agent.id(), NOW));
         return executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(conversation.id()).profileName(PROFILE)
             .hermesSessionId("fos-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW).build());
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM work_log");
-        jdbc.update("DELETE FROM decision_feedback_event");
-        jdbc.update("DELETE FROM connector_action");
-        runs.deleteAll();
-        tasks.deleteAll();
-        bindings.deleteAll();
-        connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        agents.deleteAll();
-        users.deleteAll();
     }
 }

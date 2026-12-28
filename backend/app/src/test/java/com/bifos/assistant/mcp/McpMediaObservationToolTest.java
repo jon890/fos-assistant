@@ -174,8 +174,6 @@ class McpMediaObservationToolTest {
         clock.set(Instant.parse("2026-10-10T01:00:00Z"));
         observations.deleteAll();
         attachments.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
         user = users.save(AppUser.of(UUID.randomUUID() + "@example.test", "주인", 1L, UserRole.MEMBER));
         people.save(AllowedPerson.of(user.email(), "주인", PROFILE));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -197,16 +195,6 @@ class McpMediaObservationToolTest {
 
     @AfterEach
     void cleanup() throws Exception {
-        observations.deleteAll();
-        attachments.deleteAll();
-        jdbc.update("delete from proactive_check where user_id=?", user.id());
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update(
-            "update agent set enabled=true, deleted_at=null, owner_user_id=?, hermes_profile=? where id=?",
-            user.id(),
-            PROFILE,
-            agent.id());
         for (Path directory : directories) {
             if (Files.exists(directory)) {
                 try (var files = Files.walk(directory)) {
@@ -222,7 +210,7 @@ class McpMediaObservationToolTest {
     @Test
     @DisplayName("도구 이름 순서와 중첩 schema는 기존 도구를 보존한다")
     void exposesSchemasWithoutRemovingOrDuplicatingExistingTools() throws Exception {
-        var list = json.readTree(send("/mcp", token, "{\"id\":1,\"method\":\"tools/list\"}", false)
+        var list = json.readTree(send("/mcp", token, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", false)
             .body())
             .path("result")
             .path("tools");
@@ -326,7 +314,7 @@ class McpMediaObservationToolTest {
             for (String method : List.of("tools/call", "initialize", "tools/list")) {
                 for (String tool : List.of(McpToolName.RECORD_MEDIA_OBSERVATION.wire(), "memory_remember", "agent_list")) {
                     for (String end : List.of("", " invalid}")) {
-                        String body = "{\"id\":37,\"method\":\"" + method + "\",\"params\":{\"name\":\"" + tool
+                        String body = "{\"jsonrpc\":\"2.0\",\"id\":37,\"method\":\"" + method + "\",\"params\":{\"name\":\"" + tool
                             + "\",\"arguments\":{\"observation\":\"" + SECRET + "\"" + end;
                         var response = send("/mcp", token, body, false);
                         assertThat(response.statusCode()).isEqualTo(200);

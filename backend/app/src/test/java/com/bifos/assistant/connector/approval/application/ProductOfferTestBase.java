@@ -167,10 +167,6 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     @AfterEach
     void forgetOffers() {
-        if (user != null) {
-            jdbc.update("delete from product_offer where user_id = ?", user.id());
-            jdbc.update("delete from user_browser where user_id = ?", user.id());
-        }
         resetCache();
     }
 

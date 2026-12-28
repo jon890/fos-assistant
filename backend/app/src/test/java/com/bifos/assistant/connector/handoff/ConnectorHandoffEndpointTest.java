@@ -390,7 +390,6 @@ class ConnectorHandoffEndpointTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
@@ -412,7 +411,6 @@ class ConnectorHandoffEndpointTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        cleanup();
     }
 
 
@@ -1488,19 +1486,5 @@ class ConnectorHandoffEndpointTest {
 
     private CurrentUser user() {
         return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM connector_action");
-        jdbc.update("DELETE FROM proactive_check WHERE user_id IN (SELECT id FROM app_user WHERE email = 'handoff-owner@example.com')");
-        jdbc.update("DELETE FROM connector_connection WHERE connector_id IN ('sample-shopping', 'demo-token')");
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화'))");
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM browser_saved_login");
-        notifications.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화')");
-        jdbc.update("DELETE FROM app_user WHERE email IN ('handoff-owner@example.com', 'handoff-stranger@example.com')");
     }
 }

@@ -3,7 +3,7 @@ import { QualityBrowserGuide } from "../quality-browser-guide.tsx";
 import { QualityTaskOutcomes } from "../quality-task-outcomes.tsx";
 import { QualityToolDenials } from "../quality-tool-denials.tsx";
 
-/** 품질의 「운영 지표」 탭이다. 평가가 아니라 실제 사용에서 나온 값 셋을 보인다. */
+/** 품질의 「운영 지표」 탭이다. 평가가 아니라 실제 사용에서 나온 값을 보인다. */
 export function QualityOperations() {
   return (
     <PageFrame

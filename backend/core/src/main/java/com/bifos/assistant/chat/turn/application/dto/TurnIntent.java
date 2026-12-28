@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.dto.TurnModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -277,18 +279,15 @@ public sealed interface TurnIntent {
      * @param inputSuffix Hermes 입력 끝에만 붙이는 글. 질문으로 저장하지 않는다. 연결이 만든 작업의 실행 시각 두 줄이다. 없으면 null
      * @param userTask 사용자가 만든 예약 작업이면 결과 답에 셸 사용을 표시한다
      * @param evaluation 품질 평가가 연 예약 turn 이다
-     * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기 도구의 등록 이름. 비면 바깥 서비스를 보기만 한다
+     * @param directedWrites 사용자의 지시가 시켜 묻지 않고 할 쓰기. 도구가 없으면 바깥 서비스를 보기만 한다
+     * @param quota 발화를 열며 본 하루 한도의 판정. 없으면 null 이고 turn 이 판정한다
      */
-    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, List<String> directedWrites)
+    record Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation, DirectedWriting directedWrites,
+        SharedQuotaDecision quota)
         implements
             TurnIntent {
-        public Scheduled {
-            directedWrites = List.copyOf(directedWrites);
-        }
-
-
         public Scheduled(String notice, ModelTier tier, String inputSuffix, boolean userTask, boolean evaluation) {
-            this(notice, tier, inputSuffix, userTask, evaluation, List.of());
+            this(notice, tier, inputSuffix, userTask, evaluation, DirectedWriting.NONE, null);
         }
 
 
@@ -371,6 +370,16 @@ public sealed interface TurnIntent {
             case LoginContinuation ignored -> StartKind.CONTINUATION;
             case Scheduled ignored -> StartKind.UNATTENDED;
             case ProactiveCheck proactive -> proactive.check().startedByPerson() ? StartKind.NEW_REQUEST : StartKind.UNATTENDED;
+        };
+    }
+
+
+    /** 이 turn 을 열기 전에 이미 본 하루 한도의 판정이다. 없으면 null 이다. */
+    static SharedQuotaDecision quota(TurnIntent intent) {
+        return switch (intent) {
+            case Scheduled scheduled -> scheduled.quota();
+            case ProactiveCheck proactive -> proactive.check().quota();
+            default -> null;
         };
     }
 

@@ -43,7 +43,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -77,7 +76,7 @@ class McpAccountToolsAccessTest {
         when(origin.conversationId()).thenReturn(77L);
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
-            checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
     }
 
 
@@ -88,7 +87,7 @@ class McpAccountToolsAccessTest {
             case ACCOUNT_CARD -> "{\"account_id\":\"a1\",\"action\":\"SHOW\"}";
             default -> "{}";
         }));
-        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody()).path("result");
+        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request.toString()).getBody()).path("result");
     }
 
 
@@ -104,7 +103,7 @@ class McpAccountToolsAccessTest {
     @EnumSource(value = McpToolName.class, names = {"ACCOUNT_LIST", "ACCOUNT_SAVE", "ACCOUNT_CARD"})
     @DisplayName("예약 작업과 그 작업이 맡긴 일은 계좌를 읽지도 저장하지도 못하고 카드도 띄우지 못한다")
     void refusesUnattended(McpToolName tool) {
-        when(callers.unattended(any())).thenReturn(true);
+        when(callers.withoutPerson(any())).thenReturn(true);
 
         JsonNode answer = call(tool);
 
@@ -126,7 +125,7 @@ class McpAccountToolsAccessTest {
 
 
     @Test
-    @DisplayName("무인 표시가 없어도 사람이 시작하지 않은 일에서 나온 실행이면 계좌 목록을 읽지 못한다")
+    @DisplayName("사람이 시작하지 않은 일에서 나온 실행이면 도는 중에 사용자의 글이 들어가 문턱을 지나도 계좌 목록을 읽지 못한다")
     void refusesListFromUnattendedWork() {
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(USER, origin, mock(McpCallContext.class), true));
 

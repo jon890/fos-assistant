@@ -123,11 +123,6 @@ class McpMemoryToolTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update(
-            "DELETE FROM execution_context_source WHERE execution_id IN"
-                + " (SELECT id FROM agent_execution WHERE profile_name = ?)",
-            PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         memoryRepository.deleteAll();
         tokenRepository.deleteAll();
         users.deleteAll();
@@ -142,7 +137,8 @@ class McpMemoryToolTest {
     @Test
     @DisplayName("initialize 목록과 알림은 계약한 응답을 낸다")
     void initializeListAndNotificationGiveContractedResponses() throws Exception {
-        JsonNode initialized = body(mcp(dadToken, "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"initialize\"}"));
+        JsonNode initialized = body(mcp(dadToken, "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"initialize\","
+            + "\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"client\",\"version\":\"1\"}}}"));
         assertThat(initialized.path("id").asInt()).isEqualTo(17);
         assertThat(initialized.path("result").path("protocolVersion").asString())
             .isEqualTo("2025-03-26");

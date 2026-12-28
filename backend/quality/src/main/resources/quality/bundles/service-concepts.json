@@ -7,11 +7,12 @@
     "skill-schedule": {
       "title": "다른 에이전트의 스킬을 정한 때에 돌리는 예약 만들기",
       "paths": [
-        "backend/core/src/main/resources/mcp/tools/task_create.md",
-        "backend/core/src/main/resources/mcp/tools/task_create_end.md",
-        "backend/core/src/main/resources/mcp/tools/task_update.md",
-        "backend/core/src/main/resources/mcp/tools/task_update_end.md",
-        "backend/core/src/main/resources/mcp/tools/task_write_rules.md"
+        "instructions/tool-task-create.md",
+        "instructions/changes/tool-task-create/",
+        "instructions/tool-task-update.md",
+        "instructions/changes/tool-task-update/",
+        "instructions/task-write-rules.md",
+        "instructions/changes/task-write-rules/"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["schedule-agent-skill"]
@@ -47,7 +48,8 @@
         "instructions/service-concepts.md",
         "instructions/changes/service-concepts/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/connector/application/McpConnectorListTool.java",
-        "backend/core/src/main/resources/mcp/tools/connector_list.md"
+        "instructions/tool-connector-list.md",
+        "instructions/changes/tool-connector-list/"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["connection-pending-says-minutes"]

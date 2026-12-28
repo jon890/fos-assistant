@@ -71,6 +71,15 @@ public class MoneyPressGate {
 
 
     /**
+     * 사람에게 넘기는 단추를 비서가 돈이 나가는 단추라고 적었는가. 넘기는 까닭을 결제로 적지 않았어도 결제로 넘긴다. 실제로 누르는 단계가 있으면 그 누르기를 적은 것이라 보지
+     * 않는다.
+     */
+    public static boolean handsMoney(List<PageStep> steps, boolean handoff, MoneyPress money) {
+        return handoff && money != null && money.kind() != Kind.NONE && pressed(steps, true).isEmpty();
+    }
+
+
+    /**
      * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 승인한 구매를 이어 가는 호출은 결과가 없어도 받는다.
      *
      * @param approved {@code purchase} 를 참으로 보낸 호출인가. 예전 방식의 구매 맡김은 승인으로 세지 않는다
@@ -117,6 +126,23 @@ public class MoneyPressGate {
     }
 
 
+    /**
+     * 창에 답하기 전에 인자만으로 거절할 까닭이다. 고른 답으로 돈이 나가거나 구매가 확정된다고 비서가 적었으면 누르기처럼 사람에게 넘긴다. 취소도 같게 본다. 창에는
+     * 누를 단추가 없어 다시 판단하는 모델을 부르지 않는다.
+     */
+    public Optional<Map<String, Object>> dialogRefusal(McpCaller caller, MoneyPress money) {
+        if (money == null) {
+            return Optional.of(refused("money_required", BrowserToolText.MONEY_REQUIRED_MESSAGE, BrowserToolText.MONEY_REQUIRED_NEXT));
+        }
+        if (money.kind() == Kind.NONE && !money.purchaseButton()) {
+            return Optional.empty();
+        }
+        String kind = money.kind() == Kind.TRANSFER ? "transfer" : "payment";
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_dialog:" + kind);
+        return Optional.of(refused(kind + "_handoff_required", BrowserToolText.MONEY_DIALOG_MESSAGE, BrowserToolText.MONEY_DIALOG_NEXT));
+    }
+
+
     /** 서버가 누르지 않고 사람에게 넘기는 단추인가. 누르지 않으므로 판단하지 않는다. */
     private static boolean personOnly(MoneyPressAsk ask) {
         return ask.screen().read().element(ask.pressed().getFirst().ref())
@@ -158,6 +184,7 @@ public class MoneyPressGate {
             // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
             sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
             blockedScreens.allow(caller, before.tabId());
+            purchase.pressesPurchase(caller, after);
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());

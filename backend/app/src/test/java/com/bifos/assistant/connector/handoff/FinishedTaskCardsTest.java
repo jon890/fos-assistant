@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -87,12 +86,6 @@ class FinishedTaskCardsTest {
         owner = fixture.user();
         agent = fixture.agent(owner, "쇼핑 도우미");
         room = fixture.room(owner, agent, FROM.minusSeconds(86400));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 

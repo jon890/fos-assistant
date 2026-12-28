@@ -13,7 +13,6 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.crypto.application.DataKeyService;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
@@ -44,7 +43,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -109,9 +107,6 @@ class MergedStartTextTest {
     TaskRunRepository runs;
 
     @Autowired
-    DataKeyService dataKeys;
-
-    @Autowired
     TestClock clock;
 
     @Autowired
@@ -126,26 +121,12 @@ class MergedStartTextTest {
     @BeforeEach
     void setUp() {
         clock.set(Instant.now());
-        PendingQueueFixtures.clearAll(jdbc);
         stub().reset();
         stub().willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
         fixture = new FinishedWorkFixture(jdbc, users, agents, conversations, executions, messages);
         owner = fixture.user();
         agent = primaries.make(owner, fixture.agent(owner, "비서"));
         room = fixture.room(owner, agent, Instant.now().minus(Duration.ofDays(30)));
-    }
-
-
-    @AfterEach
-    void tearDown() throws InterruptedException {
-        awaitIdle();
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
-        fixture.cleanup();
-        dataKeys.forgetCachedKeys();
     }
 
 
@@ -175,7 +156,7 @@ class MergedStartTextTest {
     /** 끝난 예약 발화가 남긴, 그 시작 글이 붙은 챙기는 할 일이다. */
     private UUID startable(String title, String startText) {
         Task task = tasks.createWithStartText(owner, new TaskInput(title + " 알림", "때가 되면 할 일을 남긴다",
-            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, InstructionSource.ASSISTANT).task();
+            new ScheduleInput(TriggerType.CRON, "0 9 1 * *", null, null), null, null, null, null), startText, List.of(), InstructionSource.ASSISTANT).task();
         AgentExecution run = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
         fixture.unattended(run);
         TaskRun row = runs.save(TaskRun.queued(task.id(), owner.id(), Instant.now().minusSeconds(60), Instant.now()));

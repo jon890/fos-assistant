@@ -36,6 +36,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -57,6 +58,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 class EventWatchPollerTest extends EventWatchTestSupport {
 
     @Autowired
+    DailyQuotaService quotas;
+
+    @Autowired
     TestPrimaryAgents primaries;
 
     @Autowired
@@ -64,6 +68,30 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
     @Autowired
     ChatMessageRepository messages;
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 새 소식으로 깨우지 않고 확인 결과에 까닭을 남기며, 한도가 채워진 뒤의 확인이 같은 소식을 다시 본다")
+    void keepsCheckpointWhenSharedQuotaIsExhausted() throws InterruptedException {
+        listing("m1");
+        Instant checkpoint = state().checkpoint();
+        quotas.changeLimit(user.id(), 0L);
+        clock.set(BASE.plus(Duration.ofMinutes(15)));
+
+        poller.checkAll();
+        awaitIdle();
+
+        assertThat(state().lastResult()).isEqualTo(EventWatchResult.SHARED_QUOTA_EXHAUSTED);
+        assertThat(state().checkpoint()).as("읽은 지점을 옮기지 않는다").isEqualTo(checkpoint);
+        assertThat(state().seen()).isEmpty();
+        assertThat(count("SELECT COUNT(*) FROM proactive_check WHERE user_id = ?")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM conversation WHERE user_id = ?")).isZero();
+        assertThat(stub().received()).isEmpty();
+
+        quotas.changeLimit(user.id(), null);
+        assertThat(wakeOnce().trigger()).isEqualTo(CheckTrigger.EVENT);
+        assertThat(state().lastResult()).isEqualTo(EventWatchResult.WOKE);
+    }
 
 
     @Test

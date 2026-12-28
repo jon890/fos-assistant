@@ -10,11 +10,15 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -52,7 +56,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -61,6 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>가짜 Hermes 는 받은 session 을 그대로 돌려주고, 요약 요청 표지가 있는 입력에는 요약을 답한다.
  */
 @BackendIntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 class RoomConversationTest {
 
     private static final String SUMMARY_MARK = "[대화 요약 요청]";
@@ -105,6 +113,12 @@ class RoomConversationTest {
 
     @Autowired
     HermesRunsClient hermes;
+
+    @Autowired
+    PendingMessageStore pending;
+
+    @Autowired
+    PendingMessageService pendingService;
 
     @Autowired
     TestClock clock;
@@ -333,6 +347,113 @@ class RoomConversationTest {
 
 
     @Test
+    @DisplayName("요약 요청은 자정에 걸친 글을 한국 날짜로 나눠 주고, 앞 session 의 글은 빼며, 요약에 담을 것과 길이는 그대로 둔다")
+    void summaryRequestDatesMessagesOfThisSession() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "지난 session 의 글", null);
+        clock.set(Instant.parse("2026-11-12T14:59:00Z"));
+        chat.send(dad, roomId, "화분에 물 줬어", null);
+        summaryFails.set(true);
+        clock.set(Instant.parse("2026-11-12T15:01:00Z"));
+        chat.send(dad, roomId, "우산 챙겼어", null);
+        summaryFails.set(false);
+        clock.set(Instant.parse("2026-11-13T15:01:00Z"));
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).hasSize(3);
+        assertThat(summaryRequests().getLast().input())
+            .contains("사용자의 요청과 결정, 진행 중인 일과 약속, 사용자에 대해 알게 된 것을 담는다", "2,000자 안으로 요약만 답한다")
+            .contains("끝낸 일에는 그 일을 한 날짜를, 남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고", "오늘은 2026-11-14(토요일)이다(한국 시간)")
+            .containsSubsequence("2026-11-12(목요일), 글 2개", "- 사용자: 화분에 물 줬어", "2026-11-13(금요일), 글 2개", "- 사용자: 우산 챙겼어")
+            .doesNotContain("지난 session 의 글", "안녕");
+    }
+
+
+    @Test
+    @DisplayName("다음 차례로 보낸 글은 그날의 글로 세고, 아직 대기 줄에 남은 글은 요약 요청의 날짜 단락에서 뺀다")
+    void summaryRequestSkipsOnlyWaitingCarriedMessage() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        queueCarried(roomId, "보낸 글");
+        sendPending(roomId);
+        queueCarried(roomId, "기다리는 글");
+        pending.hold(roomId, true);
+        clock.set(DAY_TWO);
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.input())
+            .contains("2026-11-11(수요일), 글 4개", "- 사용자: 보낸 글")
+            .doesNotContain("기다리는 글"));
+    }
+
+
+    @Test
+    @DisplayName("보내기 전에 취소한 글은 요약 요청의 날짜 단락에 세지 않는다")
+    void summaryRequestSkipsCancelledCarriedMessage() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        queueCarried(roomId, "취소할 글");
+        pending.hold(roomId, true);
+        pendingService.cancel(dad, roomId, pending.read(roomId).items().getFirst().id());
+        clock.set(DAY_TWO);
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.input())
+            .contains("2026-11-11(수요일), 글 2개")
+            .doesNotContain("취소할 글"));
+    }
+
+
+    @Test
+    @DisplayName("대기 줄의 저장값을 읽지 못해도 하루 요약은 끝나고, 보낸 글은 세며, 읽지 못한 글의 내용은 로그에 남기지 않는다")
+    void unreadableQueueDoesNotStopSummary(CapturedOutput output) {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        queueCarried(roomId, "보낸 글");
+        sendPending(roomId);
+        messages.save(ChatMessage.fromSteer(roomId, dad.id(), "보냈는지 모를 글", 1L, SteerState.CARRIED_OVER, null, clock.instant()));
+        String oldSession = conversations.findById(roomId).orElseThrow().hermesSessionId();
+        String unreadable = "{\"version\":9,\"held\":true,\"items\":[{\"id\":1,\"content\":\"읽지 못할 글\",\"createdAt\":\"2026-11-11T01:00:00Z\"}]}";
+        transactions.executeWithoutResult(status -> conversations.writePendingMessages(roomId, unreadable));
+        clock.set(DAY_TWO);
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.input())
+            .contains("2026-11-11(수요일), 글 4개", "- 사용자: 보낸 글")
+            .doesNotContain("보냈는지 모를 글", "읽지 못할 글"));
+        assertThat(conversations.findById(roomId).orElseThrow().hermesSessionId()).isNotEqualTo(oldSession);
+        assertThat(output).contains("대기 줄을 읽지 못해").doesNotContain("읽지 못할 글");
+    }
+
+
+    @Test
+    @DisplayName("자정을 넘겨 기다리다 새 질문과 함께 나간 글은 다음 요약의 날짜 단락에서 빠지지 않고 쓴 날짜로 남는다")
+    void summaryRequestKeepsMessageThatWaitedOvernight() {
+        Long roomId = rooms.findOrCreate(dad).id();
+        chat.send(dad, roomId, "다음 주에 등산 가", null);
+        queueCarried(roomId, "자정 전에 쓴 글");
+        pending.change(roomId, queue -> queue.append("자정 뒤에 쓴 글", DAY_TWO));
+        clock.set(DAY_TWO);
+        sendPending(roomId);
+        assertThat(summaryRequests()).singleElement().satisfies(summary -> assertThat(summary.input())
+            .as("아직 보내지 않은 글은 앞 session 의 요약에 들지 않는다")
+            .doesNotContain("자정 전에 쓴 글"));
+        clock.set(DAY_TWO.plus(Duration.ofDays(1)));
+
+        chat.send(dad, roomId, "안녕", null);
+
+        assertThat(summaryRequests()).hasSize(2);
+        assertThat(summaryRequests().getLast().input())
+            .containsSubsequence(
+                "2026-11-11(수요일), 글 1개", "- 사용자: 자정 전에 쓴 글", "2026-11-12(목요일), 글 2개", "- 사용자: 자정 뒤에 쓴 글");
+    }
+
+
+    @Test
     @DisplayName("요약을 붙인 turn 이 실패하면 다시 만들기와 다음 메시지가 요약을 다시 붙인다")
     void failedTurnCarriesSummaryAgain() {
         Long roomId = rooms.findOrCreate(dad).id();
@@ -352,6 +473,27 @@ class RoomConversationTest {
         chat.send(dad, roomId, "고마워", null);
 
         assertThat(stub().received().getLast().input()).doesNotContain("[어제까지의 대화 요약]");
+    }
+
+
+    /** 도는 답에 넣지 못해 다음 차례로 넘어온 말풍선을 만들고 대기 줄에 둔다. */
+    private void queueCarried(Long roomId, String text) {
+        ChatMessage bubble = messages.save(
+            ChatMessage.fromSteer(roomId, dad.id(), text, 1L, SteerState.CARRIED_OVER, null, clock.instant()));
+        pending.change(roomId, queue -> queue
+            .prependCarried(List.of(new PendingMessages.Carried(bubble.id(), bubble.content(), false)), clock.instant()));
+    }
+
+
+    /** 대기 줄의 글을 다음 차례 turn 으로 보낸다. */
+    private void sendPending(Long roomId) {
+        TurnHandle handle = turns.open(dad.id(), roomId);
+        try {
+            chat.runPendingMessages(dad, roomId, handle, event -> {
+            });
+        } finally {
+            turns.close(handle);
+        }
     }
 
 

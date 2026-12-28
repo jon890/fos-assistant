@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * 로그인 넘기기가 어느 길로 닫히든 카드 로그인의 진행 기록을 끝내는지 본다. 진행 기록이 로그인 탭과 로그인 잠금을 놓는 하나뿐인 출구다
@@ -75,7 +76,7 @@ class ConnectorHandoffsLoginEndTest {
             mock(CardPlaceMessages.class), mock(ExecutionAgentQuery.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
             mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class),
             mock(HandoffLoginDisplays.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), mock(LoginReopens.class),
-            cardKeys(), mock(DelegatedSubtaskRepository.class));
+            cardKeys(), mock(DelegatedSubtaskRepository.class), mock(PlatformTransactionManager.class));
     }
 
 

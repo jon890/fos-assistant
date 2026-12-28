@@ -68,7 +68,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -211,7 +210,7 @@ class ConnectorPolicyEndpointTest {
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         // 앞선 검사가 읽은 카탈로그가 남지 않게 보관 시간보다 멀리 옮긴다.
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DECLARING, MAIL_MANIFEST));
@@ -819,15 +818,6 @@ class ConnectorPolicyEndpointTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
-        notifications.deleteAll();
-        deleteRows();
-    }
-
-
     /** 사람이 시작하지 않아 바깥 서비스를 보기만 하는 실행의 종류다. 살펴보기는 계기마다, 예약 작업은 계기 없이 만든다. */
     private static Stream<Arguments> viewOnlyKinds() {
         return Stream.of(
@@ -876,7 +866,7 @@ class ConnectorPolicyEndpointTest {
         Task task = Task.create(owner.id(), agent.id(), "메모 정리", "지난 메모를 버려 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         tasks.save(task);
         try {
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
@@ -900,7 +890,7 @@ class ConnectorPolicyEndpointTest {
 
             // 발화가 시작한 뒤에 다시 정한 지시는 이 발화의 근거가 아니다
             Task edited = tasks.findById(task.id()).orElseThrow();
-            edited.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(1));
+            edited.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.plusSeconds(1));
             tasks.saveAndFlush(edited);
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             jdbc.update("UPDATE task SET user_instructed_at = NULL WHERE id = ?", task.id());
@@ -1586,13 +1576,11 @@ class ConnectorPolicyEndpointTest {
     }
 
 
-    /** 이 검사가 쓰는 표를 비운다. 컨텍스트를 함께 쓰는 다음 검사에 행을 남기지 않게 검사 뒤에도 부른다. */
-    private void deleteRows() {
-        jdbc.update("DELETE FROM connector_action");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         notifications.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE, PLAIN_PROFILE));
         agents.deleteAll();
         tokenRepository.deleteAll();
         users.deleteAll();

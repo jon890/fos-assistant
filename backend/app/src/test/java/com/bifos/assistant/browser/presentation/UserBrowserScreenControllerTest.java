@@ -58,7 +58,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -83,9 +82,6 @@ class UserBrowserScreenControllerTest {
     @Autowired
     UserBrowserRepository repository;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
     private BrowserScreens screens;
     private UserBrowserService browsers;
@@ -95,7 +91,6 @@ class UserBrowserScreenControllerTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         signIn(OWNER);
         when(cards.find(OWNER.id(), CARD)).thenReturn(Optional.of(BrowserKeys.browser(OWNER.id())));
     }
@@ -106,7 +101,6 @@ class UserBrowserScreenControllerTest {
         if (screens != null) {
             screens.close();
         }
-        jdbc.update("DELETE FROM user_browser");
         SecurityContextHolder.clearContext();
     }
 

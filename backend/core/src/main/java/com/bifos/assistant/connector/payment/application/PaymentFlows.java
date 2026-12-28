@@ -1941,8 +1941,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         var flow = locked.flow();
         Long amount = line == null ? null : line.amountKrw();
         return switch (flow.kind()) {
-            case ORDER_SHEET -> new PaymentSettlement(line != null && line.orderedAt() != null && line.orderedAt().isBefore(flow.orderSince().truncatedTo(ChronoUnit.MINUTES))
-                ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount);
+            case ORDER_SHEET -> PaymentSettlement.ofSheet(line, flow.orderSince(), serviceTime.zone());
             case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
                 : PaymentSettlement.Payer.UNKNOWN, true, amount, flow.choice().earlier(line != null && PaymentOrderMatch.onlyCurrent(flow.choice(), report, line, serviceTime.zone())));
@@ -2153,6 +2152,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     public Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs) {
         return handoffs.stream()
             .filter(row -> row.paymentRootId() != null && peek(row.paymentRootId()).filter(found -> reopenedSheet(found.flow(), row) || reopenedAuthentication(found.flow(), row)).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> sentPayments(Collection<ConnectorAction> handoffs) {
+        // 마지막 선택으로 산 묶음은 결제를 보낸 뒤에만 화면을 넘긴다. 주문서 묶음은 사람이 직접 결제한다
+        return handoffs.stream()
+            .filter(row -> row.handoff().need() == HandoffNeed.PAYMENT
+                && peek(row.paymentRootId()).filter(found -> found.flow().kind() == PaymentKind.LAST_CHOICE).isPresent())
             .map(ConnectorAction::id).collect(Collectors.toSet());
     }
 

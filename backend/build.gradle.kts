@@ -684,6 +684,8 @@ project(":shared") {
         // 계약(contracts/)을 읽어 경로와 오류 코드를 코드와 대조한다. 운영 코드는 계약을 읽지 않는다.
         add("testFixturesApi", catalog.swagger.parser)
         add("testFixturesImplementation", catalog.openapi.request.validator)
+        // DB 의 값을 메모리에 두는 공통 캐시(shared.cache)가 쓴다.
+        add("implementation", catalog.caffeine)
     }
     // 2단계(계약에서 응답 record 생성)를 마친 영역이다. 영역을 옮기는 PR 이 한 줄씩 더한다.
     val commonModels = setOf("ErrorResponse", "ConnectionStatusView", "AgentBindingStatus", "AgentConnectionResponse", "SkippedSkillResponse") + setOf(
@@ -691,7 +693,7 @@ project(":shared") {
         "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
         "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
         "PreparedActionDisplay", "Row", "Notice", "OfferView",
-        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceCombination", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
+        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceCombination", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceShowtimeChange", "ChoiceStage", "ChoiceIntent",
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",
@@ -785,6 +787,10 @@ project(":core") {
         add("implementation", catalog.jsvg)
         // 개수 상한이 있는 메모리 기억을 키마다 원자적으로 고친다. 엄격하게 오래된 순서로 버리지 않으므로, 하나가 먼저 사라지면 틀리는 곳에는 쓰지 않는다.
         add("implementation", catalog.caffeine)
+        // Control Plane 의 MCP 서버가 JSON-RPC 와 프로토콜을 맡긴다. 도구 인자는 등록부가 검사하므로 SDK 가 끌어오는 JSON Schema 검사기는 뺀다.
+        addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>("implementation", catalog.mcp.json.jackson3) {
+            exclude(group = "com.networknt", module = "json-schema-validator")
+        }
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {

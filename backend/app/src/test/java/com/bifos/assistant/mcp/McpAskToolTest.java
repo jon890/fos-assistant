@@ -168,14 +168,10 @@ class McpAskToolTest {
                 Thread.currentThread().interrupt();
             }
         });
-        jdbc.update("DELETE FROM delegated_subtask");
-        jdbc.update("DELETE FROM hermes_session_binding");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, TARGET_PROFILE));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();
         users.deleteAll();
         user = users.save(AppUser.of("ask-a@example.com", "가", 1L, UserRole.MEMBER));
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         sharedToken = tokens.issue(SHARED, "shared").rawToken();
         targetToken = tokens.issue(TARGET_PROFILE, "target").rawToken();
         agents.save(Agent.of(TARGET_CODE, "가계부 담당", TARGET_PROFILE, "http://agent-runtime.test/p/" + TARGET_CODE,
@@ -206,12 +202,13 @@ class McpAskToolTest {
         JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", line.executionId()), sharedToken,
             line.root(), line.root()));
         assertThat(status.path("ask").asString()).isEqualTo("질문 대기");
-        assertThat(status.path("note").asString()).contains("되풀이하지 말고");
+        assertThat(status.path("note").asString()).contains("일 카드에서 고르거나 이 대화에 답하기", "답을 받으면 맡긴 그 일을 이어서 한다는 것", "선택지는 되풀이하지 않는다");
+        assertThat(status.path("questions").asString()).as("맡은 에이전트가 쓴 묻는 까닭").contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요.");
         assertThat(status.has("output")).as("물은 실행의 정리 글은 결과가 아니다").isFalse();
         JsonNode works = result(call("agent_status", json.createObjectNode(), sharedToken, line.root(), line.root()));
         JsonNode listed = works.path("works").get(0).path("subtasks").get(0);
         assertThat(listed.path("ask").asString()).isEqualTo("질문 대기");
-        assertThat(listed.path("questions").asString()).contains("<external-data>", "결제 카드");
+        assertThat(listed.path("questions").asString()).contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요.");
         List<WaitingAsk> waiting = asks.waiting(user.id(), line.conversationId());
         assertThat(waiting).singleElement().satisfies(ask -> {
             assertThat(ask.agentName()).isEqualTo("가계부 담당");

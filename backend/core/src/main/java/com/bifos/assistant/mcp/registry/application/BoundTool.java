@@ -13,11 +13,15 @@ import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
@@ -41,7 +45,7 @@ final class BoundTool<A extends Record> {
 
 
     /**
-     * 파일에 있는 설명과 스키마를 확인한다. DB 로 옮긴 설명은 서버가 뜰 때 지시문 한 벌과 함께 확인한다.
+     * 파일에 있는 설명과 스키마를 확인한다. DB 로 옮긴 설명은 자리에 넣을 값이 선언과 맞는지만 보고, 글은 서버가 뜰 때 지시문 한 벌과 함께 확인한다.
      *
      * @throws IllegalStateException 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다
      */
@@ -51,6 +55,8 @@ final class BoundTool<A extends Record> {
         ToolVariant current = tool.variant();
         if (declaration == null) {
             fileDescription(current);
+        } else {
+            storedSlots(current, declaration);
         }
         schema(current);
     }
@@ -76,10 +82,42 @@ final class BoundTool<A extends Record> {
 
 
     private String storedDescription(ToolVariant current, InstructionDeclaration declared, InstructionSet instructions) {
-        if (current.lead() != null || !current.instructions().isEmpty() || !current.fills().isEmpty()) {
-            throw new IllegalStateException("DB 로 옮긴 도구 설명은 설정에 따라 바꾸지 못한다: " + tool.name());
+        storedSlots(current, declared);
+        Map<String, String> values = new HashMap<>();
+        current.fills().forEach(fill -> values.put(fill.name(), fill.value()));
+        // 함께 쓰는 글을 먼저 채운다. 도구의 글에 넣은 뒤에는 그 안의 자리를 다시 읽지 않는다
+        Map<String, String> sharedTexts = new HashMap<>();
+        current.shared().forEach(shared -> sharedTexts.put(shared.name(), shared.declaration().fill(instructions.body(shared.declaration()), values)));
+        values.putAll(sharedTexts);
+        String lead = current.leadPart() == null ? instructions.lead(declared) : oneLine(instructions.part(declared, current.leadPart(), values));
+        String text = current.parts().isEmpty()
+            ? declared.fill(instructions.body(declared), values)
+            : current.parts().stream().map(part -> instructions.part(declared, part, values)).collect(Collectors.joining("\n"));
+        return lead + " " + oneLine(text);
+    }
+
+
+    /**
+     * 도구가 주는 값이 도구의 글과 함께 쓰는 글의 자리와 꼭 맞는지, 고른 문장이 선언에 있는지 본다.
+     *
+     * @throws IllegalStateException 남거나 모자란 값이 있거나, 요지나 이을 파일을 정했거나, 고른 문장이 선언과 어긋날 때
+     */
+    private void storedSlots(ToolVariant current, InstructionDeclaration declared) {
+        if (current.lead() != null || !current.instructions().isEmpty()) {
+            throw new IllegalStateException("DB 로 옮긴 도구 설명은 요지와 이을 파일을 설정에 따라 바꾸지 못한다: " + tool.name());
         }
-        return instructions.lead(declared) + " " + oneLine(instructions.body(declared));
+        Set<String> given = Stream.concat(current.fills().stream().map(ToolVariant.Fill::name), current.shared().stream().map(ToolVariant.Shared::name))
+            .collect(Collectors.toSet());
+        Set<String> needed = Stream.concat(Stream.of(declared), current.shared().stream().map(ToolVariant.Shared::declaration))
+            .flatMap(text -> text.slots().stream()).collect(Collectors.toSet());
+        if (!given.equals(needed)) {
+            throw new IllegalStateException("도구 설명의 자리와 넣을 값이 다르다: " + tool.name() + " 자리 " + new TreeSet<>(needed) + " 값 " + new TreeSet<>(given));
+        }
+        Stream<String> chosen = Stream.concat(current.parts().stream(), Stream.ofNullable(current.leadPart()));
+        if (current.parts().isEmpty() != declared.parts().isEmpty() || !chosen.allMatch(declared.parts()::contains)) {
+            throw new IllegalStateException("도구 설명에서 고른 문장이 선언과 다르다: " + tool.name() + " 고른 문장 " + current.parts() + " 선언 "
+                + new TreeSet<>(declared.parts()));
+        }
     }
 
 

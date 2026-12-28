@@ -1,6 +1,5 @@
 package com.bifos.assistant.context;
 
-import org.junit.jupiter.api.AfterEach;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.MemorySummaryRows;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
@@ -32,7 +31,9 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.sql.Timestamp;
@@ -87,6 +88,9 @@ class ContextAssemblerTest {
     AgentRepository agents;
 
     @Autowired
+    RefreshableCaches caches;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -117,12 +121,6 @@ class ContextAssemblerTest {
                 CredentialScope.DEDICATED,
                 null)))
             .id();
-    }
-
-
-    @AfterEach
-    void clearBudget() {
-        MemorySummaryRows.clearBudget(jdbc, ADMIN.groupId());
     }
 
 
@@ -942,6 +940,7 @@ class ContextAssemblerTest {
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("짧은 요약");
 
         MemorySummaryRows.useBudget(jdbc, ADMIN.groupId(), "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
+        CacheTestSupport.clear(caches);
 
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).doesNotContain("짧은 요약").contains("- [" + fact.id() + "] (core) 짧은 사실");
     }

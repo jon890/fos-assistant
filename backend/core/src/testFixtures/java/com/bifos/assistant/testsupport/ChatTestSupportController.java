@@ -2,6 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -12,6 +13,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.util.Sha256;
@@ -60,6 +62,8 @@ public class ChatTestSupportController {
     private final AgentExecutionRepository executions;
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionBodies connectorActionBodies;
+    private final ConversationAccess access;
+    private final HandoffLoginContinuation continuations;
 
 
     /** 일반 쓰기를 바로 실행하기 전부터 기본 대화에 남아 있던 승인 카드의 상태를 준비한다. */
@@ -88,6 +92,27 @@ public class ChatTestSupportController {
     }
 
     public record LegacyApproval(UUID actionId) {
+    }
+
+
+    /**
+     * 카드를 마친 뒤 서버가 하는 이어 가기를 연다. 닫기 API 를 가로챈 브라우저 검사는 Control Plane 에 닫을 카드가 없어 이 길로 부른다. 사용자 메시지를 남기지 않는
+     * 운영의 이어 가기를 그대로 탄다.
+     */
+    @PostMapping("/conversations/{conversationId}/continuations")
+    public ResponseEntity<Void> continueByServer(@PathVariable UUID conversationId, @RequestBody ContinuationRequest request) {
+        CurrentUser user = currentUser.require();
+        Long id = access.requireOwnId(user, conversationId);
+        continuations.continueQuietly(user, id, request.originExecutionId(), request.text());
+        return ResponseEntity.accepted().build();
+    }
+
+
+    /**
+     * @param text Hermes 입력으로만 보내는 글
+     * @param originExecutionId 카드를 띄운 실행. 이어 간 답이 그 실행의 답에 붙는다. 없으면 null
+     */
+    public record ContinuationRequest(String text, Long originExecutionId) {
     }
 
 

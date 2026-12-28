@@ -566,6 +566,17 @@ final class LoginEntry {
 
 
     /**
+     * 서버가 원래 사이트에서 제공자의 단추를 눌러 시작한 간편 로그인이 지금 {@code site} 의 계정 단계에 있는가. 원래 사이트로 돌아왔거나, 계정 탭이 다른 등록 도메인으로 옮겨
+     * 갔거나, 제공자를 거치지 않은 팝업이면 거짓이다. 진행 기록과 함께 메모리에만 있어 흐름이 끝나면 사라진다.
+     *
+     * @param site 값을 넣으려는 제공자의 등록 도메인
+     */
+    boolean providerSignInStarted(String site) {
+        return provider != null && !provider.sameSite && provider.returned == null && provider.account != null && site.equals(provider.accountSite);
+    }
+
+
+    /**
      * 칸을 판정하고 값을 넣을 탭이다. 간편 로그인이 계정 단계를 마치고 원래 사이트로 돌아왔으면 돌아온 탭, 계정 로그인 탭이 있으면 그 탭, 아니면 로그인
      * 탭이다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」).
      */

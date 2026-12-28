@@ -43,10 +43,11 @@ import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -110,7 +111,6 @@ class ToolGuardEndpointTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         owner = users.save(AppUser.of("guard-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),
@@ -121,19 +121,6 @@ class ToolGuardEndpointTest {
             CredentialScope.SHARED_HOUSEHOLD,
             owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
-    }
-
-
-    /** 도는 것으로 남은 하루 정리 줄이 있으면 뒤에 도는 테스트의 하루 정리가 열리지 않는다. */
-    @AfterEach
-    void clear() {
-        String ofProfile = "(SELECT id FROM agent WHERE hermes_profile = ?)";
-        jdbc.update("DELETE FROM proactive_check WHERE agent_id IN " + ofProfile, PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE agent_id IN " + ofProfile, PROFILE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "guard-owner@example.com");
     }
 
 
@@ -495,6 +482,24 @@ class ToolGuardEndpointTest {
         // 하위 작업도 사람이 없는 실행의 되묻기 경계를 따른다.
         assertAllowed(ask("image_generate", subtaskRoot, subtaskRoot));
         assertBlocked(ask("clarify", subtaskRoot, subtaskRoot), "사람이 없는 실행");
+    }
+
+
+    @ParameterizedTest(name = "하위 작업={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("사람이 시작한 일을 맡은 실행이 내장 도구로 되물으면 막고, 사용자에게 카드가 가는 질문 도구를 쓰라고 알린다")
+    void delegatedRunIsToldToUseAskUser(boolean subtask) throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution turn = running(root, room.id(), null);
+        String childRoot = "fos-" + UUID.randomUUID();
+        AgentExecution child = running(childRoot, room.id(), turn.id());
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, " + (subtask ? "subtask_id = 123" : "delegation_key = 'ask-key'") + " WHERE id = ?",
+            turn.id(), child.id());
+
+        assertBlocked(ask("clarify", childRoot, childRoot), "ask_user(mcp__fos_assistant__ask_user)로 묻는다");
+        assertAllowed(ask("terminal", childRoot, childRoot));
+        assertAllowed(ask("clarify", root, root));
     }
 
 

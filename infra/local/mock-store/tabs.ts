@@ -137,6 +137,8 @@ export class Page {
 export class Tabs {
   /** 열린 탭과 창이다. 연 차례로 있다. */
   pages: Page[] = [];
+  /** 다른 출처로 끼워진 화면이다. 탭과 따로 붙는다. */
+  frames: Page[] = [];
   /** 화면이 부른 주소의 호스트다. */
   readonly hosts = new Set<string>();
   private readonly browser: Chromium;
@@ -192,6 +194,7 @@ export class Tabs {
       const gone = this.sessions.get(params.sessionId as string);
       this.sessions.delete(params.sessionId as string);
       this.pages = this.pages.filter((one) => one !== gone);
+      this.frames = this.frames.filter((one) => one !== gone);
     } else if (method === "Page.javascriptDialogOpening") {
       const page = this.sessions.get(sessionId!);
       if (page) page.dialog = params.message as string;
@@ -208,21 +211,40 @@ export class Tabs {
     const send = (method: string, more?: Params) =>
       this.browser.send(method, more, session);
     const page = new Page(target.targetId!, target.browserContextId!, send);
-    try {
-      if (target.type === "page") {
-        this.sessions.set(session, page);
-        await send("Page.enable");
-        await send("Network.enable");
-        await send("Emulation.setDeviceMetricsOverride", {
+    const list =
+      target.type === "page"
+        ? "pages"
+        : target.type === "iframe"
+          ? "frames"
+          : undefined;
+    // 멈춰 둔 창은 다시 돌기 전에는 답하지 않을 때가 있다. 답을 하나씩 기다리면 서로 기다리다 멈추므로 차례로 보내기만 하고 함께 기다린다.
+    // 보낸 차례대로 처리되므로 폭과 기록은 첫 요청 전에 켜진다
+    const sent: Promise<Params>[] = [];
+    if (list) {
+      this.sessions.set(session, page);
+      sent.push(send("Page.enable"), send("Network.enable"));
+      // 다른 출처의 끼워진 화면은 따로 붙어야 읽고, 그 화면이 부른 주소도 센다
+      sent.push(
+        send("Target.setAutoAttach", {
+          autoAttach: true,
+          waitForDebuggerOnStart: true,
+          flatten: true,
+        }),
+      );
+    }
+    if (list === "pages")
+      sent.push(
+        send("Emulation.setDeviceMetricsOverride", {
           width: this.width,
           height: 800,
           deviceScaleFactor: 1,
           mobile: this.width < 600,
-        });
-      }
-      await send("Runtime.runIfWaitingForDebugger");
-      if (target.type === "page" && this.sessions.has(session))
-        this.pages.push(page);
+        }),
+      );
+    sent.push(send("Runtime.runIfWaitingForDebugger"));
+    try {
+      await Promise.all(sent);
+      if (list && this.sessions.has(session)) this[list].push(page);
     } catch {
       // 붙는 사이에 닫힌 창이다
     }

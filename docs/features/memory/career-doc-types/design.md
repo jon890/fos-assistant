@@ -37,7 +37,7 @@ covers: `docs/features/memory/career-doc-types/spec.md`
 | 늘 넣는 기억(`ALWAYS`)이 검색에 나오는가 | 나오지 않고 `memory_read` 로도 읽히지 않는다. 본문이 이미 지시문에 있기 때문이다 | `MemoryQueries.injectable`, `MemoryService.readableByTool` |
 | 기억과 문서는 어느 도구로 고치는가 | 기억은 `memory_remember`, 문서는 `knowledge_write` 만 고친다. 바꿔 부르면 찾지 못했다고만 답하고, `memory_remember` 는 새로 남기라고까지 해 같은 내용의 문서가 하나 더 생긴다 | `MemoryCaptureService.updatable`, `McpMemoryRemember.resultOf` |
 | 실행기가 기준 버전을 언제 정하는가 | 수집 결과를 저장할 때 한 번 정하고 그 실행 줄에 적는다. 뒤 명령은 그 줄의 값을 쓴다 | `PositionsService.saveCollection` |
-| 기준 버전이 다른 분석이 서로 덮는가 | 덮지 않는다. 공고 판, 기준 버전, 계약 버전 셋이 유일 키다 | `career-store/ddl.ts` 의 `position_analyses` |
+| 기준 버전이 다른 분석이 서로 덮는가 | 덮지 않는다. 분석은 고치지 않고 줄을 더하며, 공고 판과 기준 버전, 계약 버전이 같은 줄 가운데 가장 늦은 것을 쓴다 | `career-store/ddl.ts` 의 `position_analyses` |
 | 하루 분석 상한이 하루의 합계를 막는가 | 아니다. 이름은 하루지만 실행마다 그 수만큼 고르고 같은 날의 앞 실행을 빼지 않는다 | `selectAnalysisQueue` 의 `LIMIT`, 회사 판정 큐 |
 | 같은 글을 두 번 저장하면 막히는가 | `memory_remember` 는 막고 `knowledge_write` 는 막지 않는다. 막을 때 요청자의 영역을 보지 않는다 | `MemoryCaptureService.existingOutcome`, `KnowledgeDocuments` 의 새 문서 만들기 |
 | 같은 글을 무엇으로 찾는가 | 제목과 본문의 HMAC 인 `proposal_dedup_key` 다. 문서에는 이 값이 없고 고쳐도 채우지 않는다. 값이 있는 기억을 고쳐 다른 기억과 같은 글이 되면 유일 제약에 걸려 저장이 오류로 끝난다 | `MemoryRevisionWriter.revise`, `uk_memory_proposal_dedup` |
@@ -189,7 +189,7 @@ saved=false status=similar_found
 - 합치기에서 대신하지 못한 번호는 첫 줄에 `not_replaced=<번호 목록>` 으로 적는다. 여러 문서 가운데 일부만 바뀐 것을 비서가 놓치지 않게 한다.
 - `isError` 는 지금 값을 둔다. `similar_found` 뒤에 같은 호출을 다시 부르는 것은 정상 경로인데, Hermes 는 `isError` 를 그 도구의 실패로 센다([계약](../../../../hermes/docs/contract/tool-hooks.md)). 저장 여부는 `saved` 만 말한다.
 - 첫 줄에는 고정 낱말, 번호, 종류 key 만 넣는다. 사용자의 글이 `saved=true` 를 흉내 내지 못한다.
-- 도구 정의는 `saved=true` 를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말하라고 적는다. 인자 오류와 서버 오류의 공통 자리(`McpRpc.asToolResult`, `McpController.serverFailure`)는 세 도구일 때만 두 값을 더한다.
+- 도구 정의는 `saved=true` 를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말하라고 적는다. 인자 오류와 서버 오류의 공통 자리(`McpToolService.rejectedArguments`, `McpController.serverFailure`)는 세 도구일 때만 두 값을 더한다.
 - 새 글과 고친 글의 저장 확인은 지금의 저장 기록(`memory_capture`)이 답 아래에 보인다. 종류만 바꾼 것은 기록이 없어 비서가 말로만 알린다.
 
 ### 합치기와 되돌리기
@@ -210,12 +210,13 @@ saved=false status=similar_found
 실행기는 작업 폴더의 `context/` 에 남은 파일 대신 이번 명령에 준 파일만 읽는다. 지난 실행의 가정이나 보관한 선호가 파일로 남아 다음 추천에 들어가지 않게 한다(REQ9). `position-preferences` 와 `application-state` 를 `context/` 에서 읽던 공고 추천 코드는 지운다. 다른 커리어 명령의 `context/` 읽기는 그대로다.
 
 ```text
-position collect [--preferences <파일> | --run-basis <파일>] [--application-state <파일>]
+position collect [--preferences <파일> --preferences-fingerprint <지문> | --run-basis <파일>] [--application-state <파일>]
 ```
 
 | 인자 | 담는 것 | 기준 버전에 드는가 |
 | --- | --- | --- |
-| `--preferences` | 확정된 선호. "역할 선호" 종류 문서의 본문을 번호 오름차순으로 그대로 이은 글 | 든다 |
+| `--preferences` | 확정된 선호. "역할 선호" 종류 문서의 본문을 번호 오름차순으로 그대로 이은 글 | 들지 않는다. 분석이 읽을 글로만 쓴다 |
+| `--preferences-fingerprint` | `memory_read` 가 준 본문 지문. 문서가 여럿이면 되풀이한다 | 든다 |
 | `--run-basis` | 이번에 따를 기준 전체. 비서가 확정된 선호에 이번 말과 가정을 합쳐 완성한 글이다. 쓰는 법은 아래 "이번에 따를 기준" 에 있다 | 든다 |
 | `--application-state` | "지원 이력" 종류 문서의 본문 | 지금처럼 들지 않는다 |
 
@@ -231,7 +232,7 @@ position collect [--preferences <파일> | --run-basis <파일>] [--application-
 
 | 받은 것 | 기준 버전 |
 | --- | --- |
-| 확정된 선호만 있다 | 지금과 같은 계산 `position-preferences:sha256:<해시>`. 문서가 하나면 저장된 분석을 그대로 다시 쓴다 |
+| 확정된 선호만 있다 | `position-preferences:sha256:<해시>`. 정렬해 이은 본문 지문으로 계산한다. 까닭은 [공고 분석 이어 쓰기 설계](../../connectors/career-analysis-carry/design.md#기준이-같은지) 가 갖는다 |
 | 이번 기준이 있다 | `position-run-basis:sha256:<해시>`. 기준 전체의 글로 계산한다 |
 | 둘 다 없거나 비었다 | `position-run-basis` 의 빈 글 해시. 거절하지 않는다 |
 
@@ -274,7 +275,7 @@ PR3 이 인자와 함께 아래 글을 고친다. 지금의 분석 지시와 RUL
 | --- | --- |
 | 추천 한 번의 공고 분석 | 5건 |
 | 추천 한 번의 회사 판정 | 5곳 |
-| 공고 분석, 회사 판정의 유효 기간 | 30일, 90일 |
+| 회사 판정의 유효 기간 | 90일. 공고 분석은 날짜로 만료하지 않는다 |
 | 판정 없는 회사의 등급 | 2등급 |
 
 **볼 공고.** 수집은 기술 직무를 넓게 모으므로, 직무를 보지 않고 상한만큼 뽑으면 모두 다른 직무로 차서 추천이 빈다. 그래서 정책이 있든 없든 모델이 먼저 고르고, 정책에서는 건수 상한만 쓴다.

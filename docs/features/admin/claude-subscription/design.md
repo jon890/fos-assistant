@@ -94,7 +94,7 @@ flowchart LR
 | `plugin` | 운영이 둔 고정 원본 안의 플러그인 폴더 이름. 설치 자리는 profile 의 `plugins/model-providers/<이름>/` 다 |
 | `credential.env`, `credential.pattern` | 토큰을 쓸 env 이름과 형식 정규식. 넣을 때 확인은 이 정규식뿐이다(스펙 DECISION9) |
 | `credential.lifetimeDays`, `credential.noticeBeforeDays` | 365 와 30. 만료 미리 알림의 날짜 계산에 쓴다 |
-| `credential.guide.howTo`, `credential.guide.notices` | "AI 구독" 화면이 그대로 보이는 토큰 만드는 방법과 늘 보이는 안내(한도를 함께 쓴다, 초과 사용을 꺼 둔다). Control Plane 과 웹이 서비스 이름을 모르게 선언이 갖는다(2026-12-02 개정, PR3) |
+| `credential.guide.howTo`, `credential.guide.notices` | "AI 구독" 화면이 그대로 보이는 토큰 만드는 방법과 안내(한도를 함께 쓴다, 초과 사용을 꺼 둔다). Control Plane 과 웹이 서비스 이름을 모르게 선언이 갖는다(2026-12-02 개정, PR3) |
 | `pluginSettings` | 토큰을 쓸 때 함께 쓸 provider 플러그인 설정. 초과 사용 알림, 여유 비율 95, 로그인 폴더를 profile 아래로 두는 값이 여기 있다. 대시보드 plugin 은 읽은 목록과 단계가 쓰는 모델마다 profile `config.yaml` 의 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 도 함께 쓰고 지운다(아래 "보조 호출과 하위 에이전트" 의 사진 입력). 고정 플러그인(`claude-subscription-directsdk`)은 profile `config.yaml` 의 `plugins.entries.<hermesProvider>.settings` 에서 읽으므로 그 자리에 쓴다. 값은 `extra_usage: notify`, `extra_usage_reserve_percent: "95"`, `claude_config_dir` 이고, 값 안의 `{profileHome}` 은 대시보드 plugin 이 그 profile 디렉터리로 바꾼다. notify 는 요청 전에 사용량을 조회하지 않고 여유 비율을 적용하지 않는다. 여유 비율은 ask 와 stop 에서만 요청을 막으므로 값은 남겨 둔다(2026-12-03 에 stop 으로 두고, 2026-12-05 에 notify 로 바꿈. 스펙 DECISION39) |
 | `modelSource` | 관리자가 단계에 고를 수 있는 모델과 강도를 읽는 곳. `claude-code` 는 설치된 Claude Code 다. 선언 파일에는 모델을 적지 않는다. 읽는 방법은 [새 모델 고르기 설계](../claude-model-list/design.md) 의 "목록 읽기" 가 갖는다 |
 | `modelIdPattern`, `modelNamePrefix` | 관리자가 직접 추가하는 모델 이름의 정규식과, 화면 이름을 만들 때 모델 id 에서 떼는 앞머리 |
@@ -196,6 +196,8 @@ v1 을 읽으면 `shared.tiers` 로 옮기고 `shared.name` 은 `null`, `persona
 | 배포 뒤 확인 | 관리자가 정한 범주와 단계의 모델. 정하지 않았으면 공용. 정한 모델을 쓸 수 없으면 공용으로 넘어가지 않고 실패한다 |
 
 사람 없는 새 실행은 사용자가 고른 적이 없으면 그룹 기본 범주로 돌고, 공용 범주를 골랐거나 그룹 기본도 공용이면 공용으로 돈다. 시작할 때 그 범주를 쓸 수 없거나(위 표의 조건, 인증됨 아님 포함) 토큰이 거절됨이거나 만료(넣은 날로부터 선언의 `lifetimeDays` 가 지남)됐거나 단계 칸이 비어도 실패하지 않고 공용으로 돈다. 이 실행들은 본인 에이전트(기본 비서, 또는 주인이 요청자인 에이전트)에서 돌아 다른 가족의 토큰을 쓰지 않는다.
+
+위 표가 공용을 고른 새 실행은 오늘 공용 사용량을 다 썼으면 자기 구독 범주로 넘어가거나 시작하지 않는다. 이미 시작한 일을 잇는 실행과 판단, 평가는 그대로 돈다. 종류마다의 결과는 [하루 한도 설계](../usage-daily-quota/design.md#시작-종류) 가 갖는다.
 
 ### 범주 고르기
 
@@ -411,8 +413,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 
 ## Codex 계정으로 넓힐 때
 
-다음 확장(각자 Codex 계정 연결)은 선언 파일 하나를 더해 같은 범주 장치로 붙는다. 범주 판정, 토큰 항목, 반영 경로가 모두 선언 id 로만 움직이기 때문이다.
-막힐 수 있는 곳은 두 가지다. Codex 로그인이 env 한 줄이 아니라 profile 의 로그인 파일이면 선언의 `credential` 에 파일 모양을 더하고 plugin 경로가 그 파일을 써야 한다. 공용 범주가 이미 그룹의 Codex 구독으로 돌므로 그 확장에서는 공용 provider 와 개인 provider 가 같은 Hermes provider 이름을 쓰지 않게 선언이 따로 이름을 가져야 한다. 둘 다 그 확장의 스펙이 정한다.
+[ChatGPT 와 Grok 구독 연결 설계](../ai-subscription-providers/design.md)가 갖는다.
 
 ## 결정
 

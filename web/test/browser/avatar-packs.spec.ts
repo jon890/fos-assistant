@@ -28,6 +28,8 @@ const BRIGHTNESS = [
 /** 기본 비서와 색마다의 전문 에이전트다. */
 const COLORS = [undefined, ...AGENT_COLORS];
 const AVATAR_MOODS = avatarMoods();
+/** 이름마다 다른 모습을 그리는 팩에서 볼 이름이다. 몸의 꼴이 서로 다른 것으로 골랐다. */
+const NAMES = ["달", "보리", "Mori", "하루", "42"];
 
 test.use({ deviceScaleFactor: 2 });
 
@@ -176,6 +178,37 @@ eachPack(
           );
         expect(same, `${pack.name} ${label}`).toEqual([]);
       }
+  },
+);
+
+eachPack(
+  "이름이 달라져도 일곱 상태가 색 없이 서로 다르다",
+  async (page, pack) => {
+    const [theme] = await loadThemePacks();
+    const cells = NAMES.flatMap((name) =>
+      AVATAR_MOODS.map((mood): SheetCell => ({
+        mood,
+        motion: "still",
+        size: 20,
+        name,
+      })),
+    );
+    const sheet = (dark: boolean, shown = cells) =>
+      avatarSheet(pack, shown, { dark, themePack: theme.name });
+    const unnamed = cells.map((cell) => ({ ...cell, name: undefined }));
+    // 이름을 보지 않는 팩은 위의 검사가 이미 같은 그림을 보았다.
+    if ((await sheet(false)) === (await sheet(false, unnamed))) return;
+    for (const { dark, label } of BRIGHTNESS) {
+      await page.setContent(await sheet(dark));
+      const { differences } = await measure(page);
+      const same = differences
+        .filter(({ share }) => share < MIN_DIFFERENCE)
+        .map(
+          ({ left, right, share }) =>
+            `${cells[left].name} ${cells[left].mood} 와 ${cells[right].mood}: ${share.toFixed(3)}`,
+        );
+      expect(same, `${pack.name} ${label}`).toEqual([]);
+    }
   },
 );
 

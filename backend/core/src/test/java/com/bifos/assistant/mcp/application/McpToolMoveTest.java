@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
@@ -70,7 +71,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpToolMoveTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 처음부터 {@code McpTool} 로 만들어 옛 선언이 없는 도구다. */
-    private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD);
+    private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD,
+        McpToolName.TASK_SUGGESTION_CHECK);
 
 
     @Test
@@ -392,16 +394,16 @@ class McpToolMoveTest {
         public ToolVariant variantOf(McpToolName tool) {
             DelegationProperties current = TestToolCatalogs.SETTINGS;
             return switch (tool) {
-                case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
-                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
-                    .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+                case TASK_CREATE -> ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+                    .fills(List.of(new ToolVariant.Fill("service-time", "Asia/Seoul"), new ToolVariant.Fill("start-text-max", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                case TASK_UPDATE -> ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+                    .fills(ToolVariant.fill("start-text-max", TaskToolInput.START_TEXT_MAX)).build();
                 case ASK_USER -> ToolVariant.builder().fills(List.of(new ToolVariant.Fill("titleRange", "1~40"), new ToolVariant.Fill("contentRange", "1~2000"),
                     new ToolVariant.Fill("questionsRange", "1~4"), new ToolVariant.Fill("optionsRange", "1~6"))).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
                 case AGENT_STOP -> current.planPreview()
-                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
-                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                    ? ToolVariant.builder().parts(List.of("rules", "plan")).build()
+                    : ToolVariant.builder().parts(List.of("rules")).schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
                 case AGENT_DELEGATE, AGENT_DELEGATE_STEPS -> delegateVariant(tool, current);
                 default -> ToolVariant.FIXED;
             };
@@ -412,17 +414,17 @@ class McpToolMoveTest {
             long waitSeconds = current.delegateWaitMax().toSeconds();
             boolean waits = waitSeconds > 0;
             boolean plan = current.planPreview();
-            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds))
+                .shared(List.of(new ToolVariant.Shared("tier-rules", InstructionCatalog.DELEGATION_TIER_RULES)));
             if (tool == McpToolName.AGENT_DELEGATE) {
-                return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), "agent_delegate_choice",
-                    waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
+                return variant.parts(parts(waits ? "wait" : "nowait", "rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : "")).build();
             }
-            return variant.instructions(files(tool.wire(), "agent_delegate_choice", waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
-                .lead(plan ? "Delegate a task split into steps, shown on a work card and started right away." : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
+            return variant.parts(parts("rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : ""))
+                .leadPart(plan ? "plan.lead" : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
         }
 
 
-        private static List<String> files(String... names) {
+        private static List<String> parts(String... names) {
             return Stream.of(names).filter(name -> !name.isEmpty()).toList();
         }
     }

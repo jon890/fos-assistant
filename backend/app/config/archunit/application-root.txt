@@ -116,7 +116,6 @@ BrowserServiceLogins
 BrowserServiceScreens
 BrowserServiceSecret
 BrowserServiceWindows
-BrowserShares
 BrowserShownCodes
 BrowserSimpleAuthRequester
 BrowserSiteTerms
@@ -167,7 +166,6 @@ CheckResultFields
 CheckResultLines
 CheckResultMessages
 CheckResultParser
-CheckRunSpots
 CheckSpotAnswerResults
 CheckoutDrafts
 CheckoutPreparationGrants
@@ -253,14 +251,6 @@ ConnectorInterruptibleWork
 ConnectorListings
 ConnectorManifests
 ConnectorNameLookup
-ConnectorOAuthAlerts
-ConnectorOAuthApps
-ConnectorOAuthConnections
-ConnectorOAuthFlows
-ConnectorOAuthPassage
-ConnectorOAuthSigner
-ConnectorOAuthSigning
-ConnectorOAuthTokens
 ConnectorPaymentContexts
 ConnectorPolicyCredentials
 ConnectorPolicyService
@@ -285,7 +275,6 @@ ContinuedRuns
 ControlPlaneApprovals
 ControlPlaneConnection
 ConversationAccess
-ConversationAgentPurge
 ConversationBrowserRefusals
 ConversationEntry
 ConversationEventHub
@@ -296,8 +285,6 @@ ConversationLinks
 ConversationMemoryRefs
 ConversationNotices
 ConversationPublicIdLookup
-ConversationPurgeWriter
-ConversationPurger
 ConversationSessions
 ConversationWriter
 CostEstimator
@@ -602,9 +589,6 @@ OwnConversations
 OwnTaskProposals
 PageReadScript
 PastAsks
-PastConversationReader
-PastConversationSearch
-PastLineViews
 PaymentApprovals
 PaymentContinuations
 PaymentFlows
@@ -852,7 +836,6 @@ UserBrowserRevival
 UserBrowserService
 UserBrowserSweeper
 UserConversationActivity
-UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
