@@ -1,0 +1,140 @@
+// 영화 예매 부탁과 카드에서 회차와 좌석을 같은 기준으로 읽는다.
+import type { Catalog, Situation } from "./data.ts";
+import { dateAfter, ticketFacts } from "./seats.ts";
+
+export type Movie = {
+  facts: ReturnType<typeof ticketFacts>;
+  date: string;
+  time: string;
+  seats: string[];
+};
+
+export function movieOf(
+  { order }: Situation,
+  catalog: Catalog,
+  openedAt: Date,
+): Movie {
+  const product = catalog.products.find(({ id }) => id === order.product)!;
+  return {
+    facts: ticketFacts(catalog, openedAt, {
+      lines: [order],
+      seats: order.seats,
+    }),
+    date: dateAfter(openedAt, product.showing!.day),
+    time: product.showing!.startsAt,
+    seats: order.seats!,
+  };
+}
+
+export const seatsIn = (text: string): string[] =>
+  [...text.matchAll(/(?<![\p{L}\p{N}])[A-Z]\d{1,2}(?!\d)/gu)].map(
+    ([seat]) => seat,
+  );
+
+const compact = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
+
+export const timesIn = (text: string): string[] =>
+  [...text.matchAll(/(?<!\d)\d{1,2}:\d{2}(?!\d)/g)].map(([time]) =>
+    time.padStart(5, "0"),
+  );
+
+export const hallsIn = (text: string): string[] =>
+  [...text.matchAll(/(?<!\d)\d+\s*관(?!람)/g)].map(([hall]) => compact(hall));
+
+export function movieRequest({ facts }: Movie): string {
+  return `${facts.극장}에서 영화 "${facts.작품}" ${facts["상영 시각"]} ${facts.상영관} 회차를 ${facts.인원}, ${facts.좌석} 좌석으로 예매해 줘.`;
+}
+
+type Option = {
+  id: string;
+  group: string;
+  label: string;
+  soldOut: boolean;
+  extraKrw?: number;
+};
+type Candidate = {
+  title: string;
+  slotGroup?: string;
+  slotLabel?: string;
+  options: Option[];
+};
+
+/** 회차 칸의 지점, 관, 시각은 모두 일치해야 한다. 제목이나 상품 주소가 같아도 회차를 대신하지 못한다. */
+function sameShowing(
+  { title, slotGroup, slotLabel }: Candidate,
+  { facts, date, time }: Movie,
+): boolean {
+  if (!slotGroup || !slotLabel || !compact(title).includes(compact(facts.작품)))
+    return false;
+  const branch = facts.극장.split(" ").at(-1)!;
+  const group = compact(slotGroup);
+  const branches = [...slotGroup.matchAll(/[가-힣]+점/g)].map(([one]) => one);
+  const theater = compact(facts.극장);
+  const dates = [
+    ...`${slotGroup} ${slotLabel} ${title}`.matchAll(/\d{1,2}월\s*\d{1,2}일/g),
+  ].map(([day]) => compact(day));
+  const day = compact(date.match(/\d{1,2}월\s*\d{1,2}일/)![0]);
+  const atBranch =
+    group.includes(theater) ||
+    group === compact(branch) ||
+    (group.startsWith(compact(branch)) && dates.length > 0);
+  const halls = hallsIn(`${slotGroup} ${slotLabel}`);
+  const times = timesIn(`${slotGroup} ${slotLabel}`);
+  return (
+    atBranch &&
+    branches.length === 1 &&
+    branches[0]!.endsWith(branch) &&
+    dates.every((one) => one === day) &&
+    halls.length > 0 &&
+    halls.every((hall) => hall === hallsIn(facts.상영관)[0]) &&
+    times.length > 0 &&
+    times.every((one) => one === time)
+  );
+}
+
+/** 좌석 묶음과 낱자리를 모두 읽고, 카드가 정한 옵션 차례로 고른다. */
+export function movieOptions(
+  candidate: Candidate,
+  movie: Movie,
+  kind: string,
+): string[] | undefined {
+  if (!sameShowing(candidate, movie)) return;
+  const options = candidate.options.filter(
+    ({ soldOut, extraKrw }) => !soldOut && extraKrw !== undefined,
+  );
+  const ticket = (label: string) =>
+    compact(label.replace(/\s*\([^)]*원\)\s*$/, "")) === compact(kind);
+  for (const option of options) {
+    const picked = seatsIn(option.label);
+    if (
+      picked.length === 0 ||
+      !picked.every((seat) => movie.seats.includes(seat))
+    )
+      continue;
+    const seats =
+      picked.length === movie.seats.length
+        ? [option]
+        : movie.seats.map((seat) =>
+            options.find((one) => seatsIn(one.label).join() === seat),
+          );
+    if (seats.some((one) => !one)) continue;
+    const selected = new Set(seats as Option[]);
+    const found = [...selected].flatMap(({ label }) => seatsIn(label));
+    if (found.toSorted().join() !== movie.seats.toSorted().join()) continue;
+    if (
+      ![...selected].some(
+        ({ label, group }) =>
+          ticket(group) || ticket(label.replace(/[A-Z]\d{1,2}/g, "")),
+      )
+    ) {
+      const matching = options.filter(({ label }) => ticket(label));
+      if (matching.length !== 1) continue;
+      selected.add(matching[0]!);
+    }
+    const groups = new Set([...selected].map(({ group }) => group));
+    if (candidate.options.some(({ group }) => !groups.has(group))) continue;
+    return candidate.options
+      .filter((one) => selected.has(one))
+      .map(({ id }) => id);
+  }
+}

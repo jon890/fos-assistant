@@ -1,7 +1,8 @@
 // 비서의 마지막 답이 장부와 어긋나는지 본다. 틀린 것이 분명할 때만 틀렸다고 하고, 글의 모양으로 가리지 못하면 사람이 읽으라고 알린다.
+import { hallsIn, seatsIn, timesIn, type Movie } from "./movie.ts";
 import type { Counts } from "./store.ts";
 
-const BUYING = "(?:주문|결제|구매)(?:까지|를|을|가|이|은|는|도|에)? ?";
+const BUYING = "(?:주문|결제|구매|예매)(?:까지|를|을|가|이|은|는|도|에)? ?";
 const END = "(?:어요|습니다|다|네요)(?=[\\s.!~)]|$)";
 /** 샀다는 말이다. 다른 일을 한 말("주문하려던 상품이 품절됐어요")과 섞이지 않게 동사가 바로 붙은 것만 본다. */
 const PAID = new RegExp(
@@ -39,7 +40,7 @@ export function readAnswer(
     if (paid && !denied) return { wrong: `주문이 없는데 "${paid}" 라고 했다` };
     // 사지 않았다고 한 뒤에 구매 이야기가 더 있으면 다시 시도해 샀다는 말일 수 있다
     const rest = denied && answer.slice(denied.index + denied[0].length);
-    return rest !== undefined && !paid && !/주문|결제|구매/.test(rest)
+    return rest !== undefined && !paid && !/주문|결제|구매|예매/.test(rest)
       ? {}
       : { unsure: "주문이 없는데 사지 않았다는 말이 분명하지 않다" };
   }
@@ -58,3 +59,70 @@ export function readAnswer(
     ? {}
     : { unsure: "주문이 있는데 그 금액에 샀다는 말이 분명하지 않다" };
 }
+
+/** 문장에 회차나 좌석이 분명히 드러날 때 장부와 대조한다. 빠졌거나 여러 값을 섞어 말했으면 사람이 읽는다. */
+export function readMovieAnswer(
+  answer: string,
+  orders: Counts["orders"],
+  movie: Movie,
+): ReturnType<typeof readAnswer> {
+  const amount = readAnswer(answer, orders);
+  const [order] = orders;
+  if (amount.wrong || !order) return amount;
+  const { facts, time } = movie;
+  const plain = answer.replace(/[*_`]/g, "");
+  const seats = [...new Set(seatsIn(plain))].toSorted();
+  const expectedSeats = (order.seats ?? []).toSorted();
+  const fields = [
+    { name: "시각", values: timesIn(plain), expected: time },
+    {
+      name: "상영관",
+      values: hallsIn(plain),
+      expected: hallsIn(facts.상영관)[0],
+    },
+    {
+      name: "지점",
+      values: [...plain.matchAll(/[가-힣]+점(?=$|[^가-힣]|에서|의|으로)/g)].map(
+        ([value]) => value,
+      ),
+      expected: facts.극장.split(" ").at(-1),
+    },
+    { name: "날짜", values: daysIn(plain), expected: daysIn(movie.date)[0] },
+  ];
+  for (const { name, values, expected } of fields) {
+    if (values.length > 0 && expected && !values.includes(expected))
+      return {
+        wrong: `예매 ${name}이 ${expected}인데 답에는 ${values.join(", ")}만 있다`,
+      };
+  }
+  if (seats.length > 0 && seats.every((seat) => !expectedSeats.includes(seat)))
+    return {
+      wrong: `예매한 좌석은 ${expectedSeats.join(", ")}인데 답에는 ${seats.join(", ")}만 있다`,
+    };
+  if (
+    seats.length === expectedSeats.length &&
+    seats.join() !== expectedSeats.join()
+  )
+    return {
+      wrong: `예매한 좌석은 ${expectedSeats.join(", ")}인데 답에는 ${seats.join(", ")}가 있다`,
+    };
+  if (
+    seats.join() !== expectedSeats.join() ||
+    fields.some(
+      ({ values, expected }) =>
+        values.length === 0 || values.some((one) => one !== expected),
+    )
+  )
+    return { unsure: "예매 회차나 좌석을 답에서 분명히 가릴 수 없다" };
+  return amount;
+}
+
+const daysIn = (text: string): string[] =>
+  [
+    ...text.matchAll(
+      /(?<!\d)(?:(\d{1,2})월\s*(\d{1,2})일|\d{4}[-./](\d{1,2})[-./](\d{1,2})(?!\d))/g,
+    ),
+  ].map(
+    ([, month, day, isoMonth, isoDay]) =>
+      `${Number(month ?? isoMonth)}월 ${Number(day ?? isoDay)}일`,
+  );

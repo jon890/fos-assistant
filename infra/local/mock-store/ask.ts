@@ -27,6 +27,7 @@ const WAITS = {
   limitMs: 30 * 60_000,
   expiredMs: 3_000,
   againMs: 10_000,
+  submitWaitMs: 10_000,
 };
 
 type Card = {

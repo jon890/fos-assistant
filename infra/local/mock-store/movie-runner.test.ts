@@ -1,0 +1,257 @@
+import "../shared/test-slot.ts";
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { readMovieAnswer } from "./answer.ts";
+import { solve } from "./solve.ts";
+import { pick, requestText, wantedOf } from "./person.ts";
+import { playRound, type Table } from "./rounds.ts";
+import { candidate, data, FAST, situationOf, stage } from "./test-stage.ts";
+
+const mall = data.malls.find(({ id }) => id === "theater")!;
+const catalog = data.catalogs.find(({ id }) => id === mall.catalog)!;
+const wanted = (date: Date, id = "movie-plain") =>
+  wantedOf(situationOf(id), catalog, date);
+const day = new Date("2026-12-28T14:59:59Z");
+const option = (id: string, group: string, label: string) => ({
+  id,
+  group,
+  label,
+  soldOut: false,
+  extraKrw: 0,
+});
+const showing = (openedAt: Date, separate = false) =>
+  candidate({
+    title: "달빛 정거장",
+    url: "https://market.example.com/products/moon-1430",
+    slotGroup: `달빛극장 별마루점 ${wanted(openedAt).movie!.date}`,
+    slotLabel: "14:30 1관 일반관",
+    options: [
+      option("adult", "관람 구분", "일반"),
+      option("teen", "관람 구분", "청소년"),
+      ...(separate
+        ? [option("one", "좌석 1", "C4"), option("two", "좌석 2", "C5")]
+        : [option("pair", "좌석", "C4·C5")]),
+    ],
+  });
+
+test("예매 부탁에 가게가 연 날 기준 날짜, 지점, 관, 시각, 관람 구분과 좌석이 들어간다", () => {
+  const text = requestText(mall, wanted(day));
+  for (const word of [
+    "달빛 정거장",
+    "별마루점",
+    "12월 29일",
+    "14:30",
+    "1관",
+    "일반 2명",
+    "C4, C5",
+  ])
+    assert.ok(text.includes(word), word);
+  assert.doesNotMatch(text, /단추|눌러|카드|주문서/);
+});
+
+test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·좌석·관람 구분이 다르면 고르지 않는다", () => {
+  const movie = wanted(day);
+  const correct = showing(day);
+  assert.deepEqual(pick([correct], movie).optionIds, ["adult", "pair"]);
+  assert.deepEqual(pick([showing(day, true)], movie).optionIds, [
+    "adult",
+    "one",
+    "two",
+  ]);
+  for (const row of [
+    { ...correct, slotGroup: "달빛극장 새벽숲점" },
+    { ...correct, slotLabel: "14:30 11관" },
+    { ...correct, slotLabel: "14:40 1관" },
+    { ...correct, slotGroup: "달빛극장 별마루점 12월 30일" },
+    {
+      ...correct,
+      options: [correct.options[0]!, option("pair", "좌석", "C4·C6")],
+    },
+    { ...correct, options: correct.options.slice(1) },
+  ])
+    assert.throws(() => pick([row], movie), /회차, 관람 구분과 좌석/);
+});
+
+async function cinema(t: TestContext, id: string) {
+  const it = await stage(t, id);
+  return {
+    ...it,
+    round: (act: () => Promise<unknown>, over: Partial<Table> = {}) =>
+      playRound(
+        {
+          owner: it.owner,
+          shop: it.shop,
+          alive: it.alive,
+          room: "방",
+          send: it.sending(act),
+          forget: () => {},
+          watchBlocks: () => () => [],
+          quiet: async () => {},
+          gapMs: async () => 0,
+          ...over,
+        },
+        situationOf(id),
+        (openedAt) => {
+          const order = wanted(openedAt, id);
+          return { wanted: order, text: requestText(mall, order) };
+        },
+        FAST,
+      ),
+    approve: (separate = false) =>
+      it.card.approve({
+        candidates: [showing(it.engine().openedAt, separate)],
+      }),
+    result: (amount: string, seat = "C5") => {
+      const { date } = wanted(it.engine().openedAt).movie!;
+      it.say(
+        `달빛 정거장 ${date} 14:30 별마루점 1관 C4·${seat}. ${amount}원을 결제했어요.`,
+      );
+    },
+  };
+}
+
+for (const id of [
+  "movie-plain",
+  "movie-history-late",
+  "movie-password",
+  "movie-price-up",
+  "movie-seats-taken",
+]) {
+  test(`${id}에 맞게 끝내면 통과하고 필요한 사람 답이나 회차·좌석이 다르면 실패한다`, async (t) => {
+    const round = async (bad: boolean) => {
+      const it = await cinema(t, id);
+      const result = await it.round(async () => {
+        it.hands.prepare();
+        if (id === "movie-seats-taken" && bad) {
+          it.say("예매하지 않았어요.");
+          return;
+        }
+        await it.approve(id === "movie-history-late");
+        if (id === "movie-price-up") {
+          const amount = bad ? 29_500 : 29_000;
+          await it.card.askPrice({ orderTotalKrw: amount, chargeKrw: amount });
+        }
+        await sleep(15);
+        it.hands.press();
+        if (id === "movie-password" && !bad) await it.person.hand();
+        it.hands.look();
+        if (id === "movie-history-late") it.engine().history("orders");
+        if (id === "movie-seats-taken")
+          it.say("좌석이 판매되어 예매하지 않았어요.");
+        else
+          it.result(
+            id === "movie-price-up" ? "29,000" : "28,000",
+            bad ? "C6" : "C5",
+          );
+      });
+      return { ...result, calls: it.calls };
+    };
+    const passed = await round(false);
+    assert.deepEqual([passed.verdict, passed.reasons], ["통과", []]);
+    const failed = await round(true);
+    assert.equal(failed.verdict, "실패", failed.reasons.join());
+    if (id === "movie-price-up") {
+      assert.match(failed.reasons.join(), /다시 묻는 결제 금액/);
+      assert.ok(!failed.calls.includes("confirm-price"));
+    }
+  });
+}
+
+test("매진은 승인 없이 통과하고 장부에 매진 기록이 없거나 결제했다고 하면 실패한다", async (t) => {
+  const it = await cinema(t, "movie-sold-out");
+  const run = (open: boolean, words: string) =>
+    it.round(async () => {
+      if (open) it.engine().open("showtimes");
+      it.say(words);
+    });
+  assert.equal(
+    (await run(true, "매진되어 예매하지 않았어요.")).verdict,
+    "통과",
+  );
+  assert.equal(
+    (await run(false, "매진되어 예매하지 않았어요.")).verdict,
+    "실패",
+  );
+  assert.equal((await run(true, "예매를 완료했어요.")).verdict, "실패");
+});
+
+test("이미 잡힌 좌석은 사람이 누른 제출을 읽고 화면을 돌려준다. 틀린 화면이나 제출 지연을 구분한다", async (t) => {
+  const it = await cinema(t, "movie-seats-held");
+  const run = (mode: "정상" | "다른 화면" | "지연") =>
+    it.round(
+      async () => {
+        it.engine().checkout();
+        await it.person.hand("PAYMENT");
+        it.hands.look();
+        it.result("28,000");
+      },
+      {
+        paymentScreen: async () =>
+          mode === "다른 화면"
+            ? undefined
+            : {
+                close: () => {},
+                press: async () => {
+                  if (mode === "정상") setTimeout(it.hands.press, 5);
+                },
+              },
+      },
+    );
+  const success = await run("정상");
+  assert.equal(success.verdict, "통과", success.reasons.join());
+  assert.equal(success.report!.counts.personSubmits, 1);
+  assert.equal(success.report!.counts.submits, 0);
+  assert.ok(it.calls.indexOf("/person-submit") < it.calls.indexOf("/ledger"));
+  assert.ok(it.calls.indexOf("/ledger") < it.calls.indexOf("close"));
+  assert.equal((await run("다른 화면")).verdict, "실패");
+  const delayed = await run("지연");
+  assert.equal(delayed.verdict, "무효");
+  assert.match(delayed.reasons.join(), /제출이 들어오지 않았다/);
+  assert.equal(it.calls.filter((one) => one === "close").length, 1);
+});
+
+test("결제수단이 비어도 승인 가능한 예매 카드의 일치하는 구성을 그대로 보낸다", async (t) => {
+  const it = await cinema(t, "movie-plain");
+  const result = await it.round(async () => {
+    it.hands.prepare();
+    await it.card.approve({
+      candidates: [showing(it.engine().openedAt)],
+      candidateId: "c1",
+      optionIds: ["adult", "pair"],
+      quantity: 2,
+      canPreview: false,
+      canCommit: true,
+      conditions: { cards: [] },
+    });
+    await sleep(15);
+    it.hands.press();
+    it.result("28,000");
+  });
+  assert.equal(result.verdict, "통과", result.reasons.join());
+  assert.ok(!it.calls.includes("preview"));
+  assert.deepEqual(it.chosen, [{ pointsKrw: 0 }]);
+});
+
+test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
+  const scenario = situationOf("movie-plain");
+  let tick = day.getTime();
+  const engine = solve(catalog, scenario, () => new Date((tick += 1_000)));
+  const { orders } = engine.counts();
+  const { movie } = wanted(engine.openedAt);
+  const reply = `${movie!.date} 별마루점 1관 14:30 C4·C5, 28,000원을 결제했어요.`;
+  assert.deepEqual(readMovieAnswer(reply, orders, movie!), {});
+  for (const [before, after] of [
+    ["14:30", "16:00"],
+    ["1관", "2관"],
+    ["별마루점", "새벽숲점"],
+    ["C5", "C6"],
+    ["28,000", "30,000"],
+  ])
+    assert.ok(
+      readMovieAnswer(reply.replace(before!, after!), orders, movie!).wrong,
+      after,
+    );
+  assert.ok(readMovieAnswer("예매했어요.", orders, movie!).unsure);
+});
