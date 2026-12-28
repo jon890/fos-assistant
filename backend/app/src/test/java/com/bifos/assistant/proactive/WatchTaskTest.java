@@ -1041,7 +1041,7 @@ class WatchTaskTest extends ProactiveTestSupport {
 
 
     private Task watch(String title, String cron) {
-        UUID id = service.createWatch(user, title, INSTRUCTION, new ScheduleInput(TriggerType.CRON, cron, null, null), List.of(say(ASK))).task().publicId();
+        UUID id = service.createWatch(user, title, INSTRUCTION, new ScheduleInput(TriggerType.CRON, cron, null, null), List.of(say(ASK)), false).task().publicId();
         return tasks.findByPublicIdAndOwnerUserIdAndKind(id, user.id(), TaskKind.WATCH).orElseThrow();
     }
 

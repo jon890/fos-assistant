@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -34,6 +35,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -413,6 +415,31 @@ class TaskAgentRequestsTest {
         assertThat(((TaskChangeReply)other).message()).contains("종료일", "end_date", "task_update");
         assertThat(((TaskChangeReply)same).message()).isNull();
         assertThat(only(owner).endDate()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("평가 실행이 만든 예약 작업과 지켜보기에는 평가 표시가 붙어 하루 한도에 들지 않고, 보통 대화와 옛 실행이 만든 작업에는 붙지 않는다")
+    void marksTasksMadeByEvaluation() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        Conversation conversation = conversationOf(owner, agent);
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "값이 내리면 알려 줘", NOW));
+        AgentExecution evaluated = executions.save(execution(owner, agent, conversation).quotaScope(QuotaScope.EVALUATION).build());
+        AgentExecution shared = executions.save(execution(owner, agent, conversation).quotaScope(QuotaScope.SHARED).build());
+        AgentExecution old = rootOf(owner, agent, conversation);
+
+        requests.create(owner, evaluated.id(), input("평가 작업", "0 7 * * *", null), false);
+        TaskToolResult watch = requests.create(owner, evaluated.id(), new TaskToolInput("평가 지켜보기", "값을 본다", "0 9 * * *", null, null, null, true,
+            List.of("값이 내리면 알려 줘"), List.of(), null, null), false);
+        requests.create(owner, shared.id(), input("보통 작업", "0 7 * * *", null), false);
+        requests.create(owner, old.id(), input("구분을 적기 전 실행의 작업", "0 7 * * *", null), false);
+
+        assertThat(watch.status()).isEqualTo(TaskToolStatus.CREATED);
+        assertThat(tasks.findByOwnerUserIdAndKindInAndStateNotOrderByIdDesc(owner.id(), TaskKind.USER_KINDS, TaskState.ARCHIVED))
+            .filteredOn(Task::evaluation)
+            .extracting(Task::title)
+            .containsExactlyInAnyOrder("평가 작업", "평가 지켜보기");
     }
 
 

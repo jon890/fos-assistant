@@ -102,14 +102,14 @@ public class TaskService {
      */
     @Transactional
     public TaskDetail create(CurrentUser user, TaskInput input, Long conversationId) {
-        return create(user, input, conversationId, null, List.of(), InstructionSource.ASSISTANT);
+        return create(user, input, conversationId, null, List.of(), InstructionSource.ASSISTANT, false);
     }
 
 
     /** 사용자가 작업 화면에서 만든다. 지시를 사용자가 정한 것으로 적는다. */
     @Transactional
     public TaskDetail createOnScreen(CurrentUser user, TaskInput input) {
-        return create(user, input, null, null, List.of(), InstructionSource.SCREEN);
+        return create(user, input, null, null, List.of(), InstructionSource.SCREEN, false);
     }
 
 
@@ -120,16 +120,17 @@ public class TaskService {
      * @param startText 이 작업의 발화가 처음 만든 할 일에 붙일 글. 없으면 null
      * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 부르는 쪽이 확인했다. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
+     * @param evaluation 만드는 실행이 품질 평가인가. 참이면 이 작업의 발화를 하루 한도에서 뺀다
      */
     @Transactional
     public TaskDetail createWithStartText(CurrentUser user, TaskInput input, String startText, List<Long> requestMessageIds,
-        InstructionSource source) {
-        return create(user, input, null, startText, requestMessageIds, source);
+        InstructionSource source, boolean evaluation) {
+        return create(user, input, null, startText, requestMessageIds, source, evaluation);
     }
 
 
     private TaskDetail create(CurrentUser user, TaskInput input, Long conversationId, String startText, List<Long> requestMessageIds,
-        InstructionSource source) {
+        InstructionSource source, boolean evaluation) {
         requireVisible(input.instruction());
         Instant now = clock.instant();
         lockForNewTask(user);
@@ -147,7 +148,7 @@ public class TaskService {
         MissedPolicy missed = missedOf(input);
         schedule.applyTo(task);
         task.changeMissedPolicy(missed);
-        return detailOf(tasks.save(task), agent);
+        return detailOf(saved(task, evaluation), agent);
     }
 
 
@@ -155,10 +156,12 @@ public class TaskService {
      * 조건 지켜보기를 만든다. 되풀이하는 시각만 받고, 켜진 되풀이 작업과 합친 하루 횟수가 상한을 넘으면 만들지 않는다(condition-watch 설계 「하루 한도」).
      *
      * @param requestMessageIds 처음 부탁이 담긴 사용자 메시지 번호. 부르는 쪽이 확인했다
+     * @param evaluation 만드는 실행이 품질 평가인가. 참이면 이 지켜보기의 확인을 하루 한도에서 뺀다
      * @throws ApiException 합계가 넘으면 {@code TASK_DAILY_LIMIT_REACHED}
      */
     @Transactional
-    public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input, List<Long> requestMessageIds) {
+    public TaskDetail createWatch(CurrentUser user, String title, String instruction, ScheduleInput input, List<Long> requestMessageIds,
+        boolean evaluation) {
         requireVisible(instruction);
         lockForNewTask(user);
         Agent agent = requirePrimary(user);
@@ -167,7 +170,17 @@ public class TaskService {
         requireDailyRoom(user.id(), null, schedule.cron());
         Task task = Task.watch(user.id(), agent.id(), title(title), instruction, requestMessageIds);
         schedule.applyTo(task);
-        return detailOf(tasks.save(task), agent);
+        return detailOf(saved(task, evaluation), agent);
+    }
+
+
+    /** 새 작업을 저장하고, 품질 평가가 만들었으면 같은 트랜잭션에서 표시한다. 표시는 엔티티가 아니라 전용 쿼리로만 바꾼다. */
+    private Task saved(Task task, boolean evaluation) {
+        Task saved = tasks.save(task);
+        if (evaluation) {
+            tasks.markEvaluation(saved.id());
+        }
+        return saved;
     }
 
 
@@ -216,9 +229,7 @@ public class TaskService {
     /** 품질 평가가 쓸 작업을 만든다. 검사는 {@link #create(CurrentUser, TaskInput)} 와 같고, 발화한 실행을 하루 한도에서 빼도록 표시한다. */
     @Transactional
     public TaskDetail createForEvaluation(CurrentUser user, TaskInput input) {
-        TaskDetail created = create(user, input, null);
-        tasks.markEvaluation(created.task().id());
-        return created;
+        return create(user, input, null, null, List.of(), InstructionSource.ASSISTANT, true);
     }
 
 

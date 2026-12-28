@@ -31,6 +31,7 @@ import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -122,12 +123,14 @@ public class TaskAgentRequests implements TaskRequests {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
             return input.watch() ? existingWatch(user, same.get(), input.endDate()) : exists(user, same.get(), input);
         }
+        // 평가 대화가 만든 작업의 발화가 평가용 사용자의 하루 한도를 써 뒤의 평가를 멈추지 않게 한다
+        boolean evaluation = origin.get().quotaScope() == QuotaScope.EVALUATION;
         try {
             ScheduleInput schedule = schedule(input.cron(), input.fireAt(), endDate(input.endDate()), serviceTime.zone());
             if (input.watch()) {
                 List<Long> request = requested(user, origin.get(), input, true);
                 return request.isEmpty() ? unquoted("만들지")
-                    : createdWatch(user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task());
+                    : createdWatch(user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request, evaluation).task());
             }
             Optional<TaskToolFailure> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
@@ -135,7 +138,8 @@ public class TaskAgentRequests implements TaskRequests {
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
-            TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), basis(user, origin.get(), List.of()), source(instructedByPerson));
+            TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), basis(user, origin.get(), List.of()), source(instructedByPerson),
+                evaluation);
             return withOutsideAccess(done(TaskToolStatus.CREATED, user, detail.task().publicId()), user, detail.task());
         } catch (ApiException ex) {
             return failure(user, ex);
