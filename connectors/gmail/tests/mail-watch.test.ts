@@ -277,6 +277,75 @@ describe("본문을 한 쪽씩 읽는 get_message", () => {
     }
   });
 
+  test.each([
+    [
+      "글 꼴에 안내만 있고 내용은 HTML 에만 있으면 HTML 을 읽는다",
+      [
+        text("HTML 로 보세요"),
+        text("<p>계약서를 오늘 6시까지 회신해 주세요</p>", "text/html"),
+      ],
+      ["계약서를 오늘 6시까지 회신해 주세요"],
+      ["HTML 로 보세요"],
+    ],
+    [
+      "HTML 이 그림과 함께 묶여 있어도 더 긴 쪽을 읽는다",
+      [
+        text("HTML 로 보세요"),
+        {
+          mimeType: "multipart/related",
+          parts: [
+            text("<p>계약서를 오늘 6시까지 회신해 주세요</p>", "text/html"),
+            separate("image/png", "logo"),
+          ],
+        },
+      ],
+      ["계약서를 오늘 6시까지 회신해 주세요"],
+      ["HTML 로 보세요"],
+    ],
+    [
+      "일정 조각은 본문을 밀어내지 않고 뒤에 이어 읽는다",
+      [
+        text("회의에 초대합니다"),
+        text("<p>회의에 초대합니다</p>", "text/html"),
+        text("BEGIN:VCALENDAR\nDTSTART:20270105T010000Z", "text/calendar"),
+      ],
+      ["회의에 초대합니다\nBEGIN:VCALENDAR", "DTSTART:20270105T010000Z"],
+      ["<p>"],
+    ],
+  ])("%s", async (_name, parts, shown, hidden) => {
+    const { fake, server } = setup();
+    fake.on("GET", "/gmail/messages/m1", mail(...parts));
+    try {
+      await withMcp(server, async (client) => {
+        const [page] = await readAll(client);
+        expect(page).toMatchObject({ body_complete: true, body_unread: null });
+        for (const value of shown) expect(page!.body).toContain(value);
+        for (const value of hidden) expect(page!.body).not.toContain(value);
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("일정 조각을 읽지 못하면 끝까지 읽었다고 하지 않는다", async () => {
+    const { fake, server } = setup();
+    fake.on(
+      "GET",
+      "/gmail/messages/m1",
+      mail(text("회의에 초대합니다"), separate("text/calendar", "broken")),
+    );
+    fake.on("GET", "/gmail/messages/m1/attachments/broken", {}, 503);
+    try {
+      await withMcp(server, async (client) => {
+        expect(await readAll(client)).toMatchObject([
+          { body_complete: false, body_unread: "missing" },
+        ]);
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("글 조각이 여럿이면 뒤 조각의 글까지 이어 읽고, 같은 글의 HTML 과 이름 있는 첨부는 넣지 않는다", async () => {
     const { fake, server } = setup();
     fake.on("GET", "/gmail/messages/m1", {

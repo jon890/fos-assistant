@@ -273,7 +273,8 @@ export async function message(
 }
 /**
  * 나눠 읽을 본문 전체다. `message` 와 달리 이름 없는 글 조각을 모두 이어 뒤 조각의 글도 빠뜨리지 않는다.
- * 같은 글의 다른 꼴(`multipart/alternative`)은 글이 있는 첫 조각만 쓴다.
+ * 같은 글의 다른 꼴(`multipart/alternative`)은 모두 읽어 글이 가장 많은 꼴을 쓰고, 같으면 앞의 것을 쓴다.
+ * 글 꼴에는 안내만 있고 내용은 HTML 에만 있는 메일이 있기 때문이다. 일정처럼 본문의 꼴이 아닌 글 조각은 뒤에 그대로 잇는다.
  * 읽지 못한 조각이 있으면 undefined 다. 다른 조각으로 바꾸면 쪽마다 다른 글을 잘라 사이가 빠진다.
  */
 async function wholeBody(
@@ -285,20 +286,38 @@ async function wholeBody(
   const mime =
     typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
   if (mime === "text/plain") return partText(part, messageId, source);
-  if (mime === "text/html") {
+  if (isHtml(mime)) {
     const html = await partText(part, messageId, source);
     return html === undefined ? undefined : plainHtml(html);
   }
+  if (!part.parts?.length && /^(text|message)\//.test(mime))
+    return partText(part, messageId, source);
   if (!mime.startsWith("multipart/") && !mime.startsWith("message/")) return "";
   const texts: string[] = [];
+  let chosen = "";
   for (const child of part.parts ?? []) {
     const text = await wholeBody(child, messageId, source);
     if (text === undefined) return undefined;
     if (!text.trim()) continue;
-    if (mime === "multipart/alternative") return text;
-    texts.push(text);
+    if (mime === "multipart/alternative" && isBodyForm(child)) {
+      if (visibleLength(text) > visibleLength(chosen)) chosen = text;
+    } else texts.push(text);
   }
-  return texts.join("\n");
+  return (chosen ? [chosen, ...texts] : texts).join("\n");
+}
+/** `text/html` 과 태그로 쓴 다른 꼴(`text/x-amp-html`)이다. */
+function isHtml(mime: string) {
+  return /^text\/(.*-)?html$/.test(mime);
+}
+/** `multipart/alternative` 안에서 본문의 한 꼴인 조각이다. 일정(`text/calendar`) 같은 글 조각은 본문의 꼴로 보지 않는다. */
+function isBodyForm(part: PartResource | null | undefined) {
+  const mime =
+    typeof part?.mimeType === "string" ? part.mimeType.toLowerCase() : "";
+  return mime === "text/plain" || isHtml(mime) || mime.startsWith("multipart/");
+}
+/** 공백을 뺀 길이다. HTML 을 글로 바꿀 때 늘어난 공백이 고르는 데 끼지 않게 한다. */
+function visibleLength(text: string) {
+  return codePoints(text.replace(/\s+/g, ""));
 }
 /**
  * 메일 한 통의 본문을 `start` 번째 글자(코드 포인트)부터 한 쪽만 낸다. 쪽을 차례로 이으면 원래 본문과 같다.
