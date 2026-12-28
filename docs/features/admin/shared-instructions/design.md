@@ -661,9 +661,9 @@ contract: 2
 
 ## 관리자 화면과 API
 
-API 는 구현했고 칸은 계약의 [`admin/instruction.yaml`](../../../../contracts/control-plane/admin/instruction.yaml) 이 갖는다. 화면은 다음 PR 이 만든다.
+API 칸은 [계약](../../../../contracts/control-plane/admin/instruction.yaml)이 갖는다.
 
-지금의 `/admin/instructions` 와 `/admin/instructions/[key]` 를 넓힌다. 메뉴 이름은 "지시문" 이다. 경로 `/api/v1/admin/shared-instructions` 는 `/api/v1/admin/instructions` 로 바꾼다. 화면이 새 경로를 부르는 PR 이 옛 경로와 그 코드를 함께 지운다. 그때까지 옛 화면으로는 보호 문장이 바뀌는 저장을 하지 못한다. 확인을 보일 자리가 없어서다.
+관리자 메뉴 "지시문"의 목록과 한 지시문 화면은 `/api/v1/admin/instructions`를 쓴다. 실행 종류별 전체 미리보기는 기존 공통 지침 경로에 남는다.
 
 목록은 코드의 선언(`InstructionCatalog`)에서 나온다. 지시문을 옮기며 선언을 더하면 목록에 나타나고, 화면에 이름을 따로 적지 않는다.
 
@@ -674,11 +674,11 @@ API 는 구현했고 칸은 계약의 [`admin/instruction.yaml`](../../../../con
 | `PUT /instructions/{key}` | `{body, revision, confirmed}`. 확인이 필요하면 409 `INSTRUCTION_CONFIRM_REQUIRED` 이고 오류 응답의 `instructionConfirm.guards` 에 문장과 지키던 것이 있다 |
 | `POST /instructions/{key}/restore` | `{toRevision, revision, confirmed}` |
 | `GET /instructions/editions/{번호}` | 지난 판의 지시문. 읽기만 한다. 아직 없다 |
-| `GET /instructions/preview?scope=` | 지금과 같다. 화면 PR 이 옛 경로에서 옮긴다 |
+| `GET /shared-instructions/preview?scope=` | 실행 종류별 전체 공통 지침 미리보기 |
 
-- `default-change` 와 `defaultBody`, `baseDefault`, 상태 `DEFAULT`, `MODIFIED`, `DEFAULT_CHANGED` 는 지운다.
+- 새 화면은 기본값 경로와 상태를 쓰지 않는다. 예전 API와 기본값 코드는 후속 PR에서 정리한다.
 - 모두 관리자만 부른다. 계약은 코드보다 먼저 고친다.
-- 지금 화면의 "기본값이 바뀜" 비교는 버전 비교로 바뀐다.
+- 이력은 지금 글과 고른 버전의 차이를 보여 준다.
 
 ## 옮기는 PR
 
