@@ -40,12 +40,6 @@ public class McpReportTool implements McpTool<ReportArguments> {
 
 
     @Override
-    public String lead() {
-        return "Report whether delegated work achieved its goal, the summary and changed fields.";
-    }
-
-
-    @Override
     public Class<ReportArguments> arguments() {
         return ReportArguments.class;
     }

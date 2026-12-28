@@ -62,7 +62,6 @@ function MessageBubbleRow({
   replyQuote,
   bubbleQuotes,
   onOpenArtifact,
-  skillCommandChip = false,
   liveActivity,
   liveImages = [],
   answerFooter,
@@ -100,8 +99,6 @@ function MessageBubbleRow({
   bubbleQuotes?: (ReplyQuote | null)[];
   /** 답 아래 결과물 줄을 누르면 옆 패널에 그 파일을 연다 */
   onOpenArtifact?(messageId: Turn["id"], path: string, name: string): void;
-  /** 사용자 메시지가 스킬 커맨드로 시작하면 그 이름을 칩으로 앞에 그린다 */
-  skillCommandChip?: boolean;
   /** 답이 흘러나오는 동안의 진행 중 작업 과정이다. 저장된 블록과 같은 자리에 그린다 */
   liveActivity?: React.ReactNode;
   /** 답이 흘러나오는 동안 받은, 아직 답에 묶이지 않은 그림 경로다 */
@@ -180,7 +177,6 @@ function MessageBubbleRow({
         unsaved={unsaved}
         canReply={canReply}
         pick={pick}
-        skillCommandChip={skillCommandChip}
         userVersion={userVersion}
         onVersionChange={onVersionChange}
         replyQuote={replyQuote}

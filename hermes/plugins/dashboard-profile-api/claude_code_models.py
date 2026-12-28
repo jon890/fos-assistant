@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Sequence
 
 from .common import _failure_kind, logger
 
@@ -35,11 +35,15 @@ ARGUMENTS = ("-p", "--input-format", "stream-json", "--output-format", "stream-j
 
 
 class Catalog(NamedTuple):
-    """`read` 는 지금 설치된 실행 파일에서 읽은 목록인가다. 거짓이면 `models` 는 마지막으로 읽은 목록이거나 비었다."""
+    """`read` 는 지금 설치된 실행 파일에서 읽은 목록인가다. 거짓이면 `models` 는 마지막으로 읽은 목록이거나 비었다.
+
+    `omitted` 는 목록에서 뺀 모델과 까닭이다. 빼지 않는 목록이면 비었다.
+    """
 
     models: list
     version: Optional[str]
     read: bool
+    omitted: Sequence = ()
 
 
 class UnexpectedAnswer(Exception):
