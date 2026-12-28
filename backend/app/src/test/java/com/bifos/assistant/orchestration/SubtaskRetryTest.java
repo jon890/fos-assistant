@@ -407,6 +407,21 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("하위 작업을 시작하는 입력의 보고 안내는 확인한 제출, 되지 않은 제출, 확인하지 못한 제출의 verified 와 evidence 를 채우는 법을 알린다")
+    void tellsHowToReportVerification() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> result(command.sessionId(), "completed", "답"));
+
+        Long work = create(origin, step("[응모]"));
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "하위 작업이 끝난다");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains("[응모] 를 한다") && !command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).containsSubsequence("확인만 못 했으면 false 가 아니라 achieved 를 비우고, verified 를 false 로 두고",
+                "되지 않은 것이 보여도 achieved 를 비우고 verified 를 false 로 두고", "완료 문구를 봤으면 true 로 두고", "evidence 에 이름, 주소, 주문 번호 같은 개인 식별 값은 적지 않는다"));
+    }
+
+
+    @Test
     @DisplayName("오류로 끝난 뒤 다시 하는 시도는 앞 시도가 이미 제출했을 수 있으면 다시 제출하지 않고 내역부터 읽으라는 안내를 받는다")
     void retryAfterErrorReadsHistoryBeforeSubmitting() {
         AgentExecution origin = originTurn();
