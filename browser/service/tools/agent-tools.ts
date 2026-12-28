@@ -137,6 +137,10 @@ const MONEY_FIELD =
 const DIALOG_HANDOFF =
   "browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고, 창의 글과 사용자가 고를 것을 한 문장으로 알린다";
 
+/** 사람만 답할 창의 안내 끝에 붙인다. 카드를 닫은 뒤 이어 가는 답이 말로만 끝내지 않게 한다. 다시 넘길지는 비서가 읽고 정한다. */
+const DIALOG_HANDOFF_AGAIN =
+  ". 앞에서 같은 창을 넘겼고 사용자가 카드를 닫았어도 창이 아직 떠 있으면 지금 다시 넘기고, 직접 누르라고 말로만 끝내지 않는다. 카드가 없으면 사용자가 그 화면을 열 수 없다";
+
 /** 번호가 있는 창에 비서가 답하는 기준이다. 도구 설명과 창의 안내가 함께 쓴다. 서버는 창의 글을 낱말로 나누지 않는다. */
 const DIALOG_JUDGMENT =
   "저장이나 로그아웃처럼 시킨 일을 마치려고 묻는 창이면 글을 읽고 확인과 취소 가운데 맞는 것으로 답한다. " +
@@ -554,9 +558,11 @@ export const texts: Readonly<Record<string, string>> = {
     "넘길 때는 " +
     DIALOG_HANDOFF,
   "dialog_open.human.next":
-    "사람만 답할 창이다. 질문 카드에는 화면이 없어 창에 답할 수 없으니 browser_handoff 로 이 탭의 화면을 넘긴다",
+    "사람만 답할 창이다. 질문 카드에는 화면이 없어 창에 답할 수 없으니 browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 이 탭의 화면을 넘긴다" +
+    DIALOG_HANDOFF_AGAIN,
   "dialog_open.purchase.next":
-    "같은 도구를 되풀이하거나 다시 누르지 않는다. 맡긴 구매와 이어진 화면이다. browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고, open_dialog 의 글을 알리며 창에만 답해 달라고 한다. 확인과 취소 가운데 무엇이 맞는지 대신 정하지 않는다. 답을 받은 뒤 browser_page_read 로 이어 간다",
+    "같은 도구를 되풀이하거나 다시 누르지 않는다. 맡긴 구매와 이어진 화면이다. browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 사람에게 넘기고, open_dialog 의 글을 알리며 창에만 답해 달라고 한다. 확인과 취소 가운데 무엇이 맞는지 대신 정하지 않는다. 답을 받은 뒤 browser_page_read 로 이어 간다" +
+    DIALOG_HANDOFF_AGAIN,
   // 비서가 창에 답한 뒤의 결과
   "dialog_answer.done.message":
     "창에 답했다. 시킨 일이 됐는지는 아직 모른다. 화면에서 확인하기 전에는 됐다고 말하지 않는다.",
@@ -568,14 +574,14 @@ export const texts: Readonly<Record<string, string>> = {
   "dialog_answer.changed.message":
     "그 번호의 창이 지금 떠 있는 창이 아니라 답하지 않았다.",
   "dialog_answer.changed.next":
-    "open_dialog 가 있으면 그 글을 새로 읽고 그 번호로 답할지 다시 고른다. 앞에서 고른 답을 그대로 쓰지 않는다. 번호가 없으면 넘기고, open_dialog 가 없으면 browser_page_read 로 화면을 읽는다",
+    "open_dialog 가 있으면 그 글을 새로 읽고 그 번호로 답할지 다시 고른다. 앞에서 고른 답을 그대로 쓰지 않는다. 번호가 없으면 browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 넘기고, open_dialog 가 없으면 browser_page_read 로 화면을 읽는다",
   "dialog_answer.watched.message":
     "사용자가 원격 화면으로 그 창을 보고 있어 답하지 않았다.",
   "dialog_answer.watched.next":
     "사용자에게 그 창에 직접 답해 달라고 한 문장으로 알리고 끝낸다. 이 단계를 다시 보내지 않는다",
   "dialog_answer.human_only.message":
     "구매나 결제, 인증과 이어졌거나 아직 읽지 않은 화면의 창이라 비서가 답하지 않는다. 답하지 않았다.",
-  "dialog_answer.human_only.next": DIALOG_HANDOFF,
+  "dialog_answer.human_only.next": DIALOG_HANDOFF + DIALOG_HANDOFF_AGAIN,
   "dialog_answer.not_allowed.message":
     "비서가 답할 수 있는 화면의 창이 아니라 답하지 않았다.",
   "dialog_answer.not_allowed.next":

@@ -130,7 +130,18 @@ test("조작의 창 답하기 단계는 번호와 고른 답, 글을 받고, 사
   );
   assert.equal(
     texts["dialog_open.human.next"],
-    "사람만 답할 창이다. 질문 카드에는 화면이 없어 창에 답할 수 없으니 browser_handoff 로 이 탭의 화면을 넘긴다",
+    "사람만 답할 창이다. 질문 카드에는 화면이 없어 창에 답할 수 없으니 browser_handoff 에 type 을 unknown_screen, tab 을 current 로 주어 이 탭의 화면을 넘긴다. 앞에서 같은 창을 넘겼고 사용자가 카드를 닫았어도 창이 아직 떠 있으면 지금 다시 넘기고, 직접 누르라고 말로만 끝내지 않는다. 카드가 없으면 사용자가 그 화면을 열 수 없다",
+  );
+  // 사람만 답할 창을 알리는 글은 모두 같은 도구와 type 을 적고, 카드가 닫혔어도 다시 넘기게 한다
+  for (const key of [
+    "dialog_open.human.next",
+    "dialog_open.purchase.next",
+    "dialog_answer.human_only.next",
+  ])
+    assert.match(texts[key], /창이 아직 떠 있으면 지금 다시 넘기고/, key);
+  assert.match(
+    texts["dialog_answer.changed.next"],
+    /번호가 없으면 browser_handoff 에 type 을 unknown_screen/,
   );
   assert.match(texts["dialog_answer.invalid_text.next"], /text 를 꼭 넣어/);
   assert.match(texts["dialog_answer.unknown.message"], /다시 답하지 않는다/);
