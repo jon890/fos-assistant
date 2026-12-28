@@ -176,7 +176,7 @@ class ConnectorOAuthRevokeTest {
     void revokesWithTheSealedRefreshToken() {
         ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
         transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
-            new OAuthGrant("github", "refresh-token-for-test-1", List.of())));
+            new OAuthGrant("github", "example-client", "refresh-token-for-test-1", List.of())));
         when(oauth.revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq("refresh-token-for-test-1"))).thenReturn(Outcome.OK);
 
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
@@ -191,7 +191,7 @@ class ConnectorOAuthRevokeTest {
     void disconnectHoldsTheRefreshLockWhileRevoking() throws Exception {
         ConnectorConnection connection = connection(PLUGIN, new ConnectionAuth("github", false));
         transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
-            new OAuthGrant("github", "refresh-token-for-test-1", List.of())));
+            new OAuthGrant("github", "example-client", "refresh-token-for-test-1", List.of())));
         AtomicBoolean refreshed = new AtomicBoolean();
         AtomicBoolean refreshedDuringRevoke = new AtomicBoolean(true);
         Thread[] refresh = new Thread[1];
@@ -332,9 +332,11 @@ class ConnectorOAuthRevokeTest {
 
 
     @Test
-    @DisplayName("다른 단추 연결의 앱 줄이 비어 읽지 못하면 같은 앱이 아닌 것으로 보고 취소한다")
+    @DisplayName("다른 단추 연결의 앱 줄을 지워도 발급 앱이 다르면 지금처럼 취소한다")
     void pluginAppWithoutAnAppRowIsRevoked() {
+        apps.save(OTHER_PLUGIN, "another-client", "client-secret-for-test-123", "other-app", owner.id());
         sealed(OTHER_PLUGIN, "github");
+        apps.clear(OTHER_PLUGIN, owner.id());
 
         assertRevoked();
     }
@@ -528,6 +530,35 @@ class ConnectorOAuthRevokeTest {
     }
 
 
+    @Test
+    @DisplayName("구글 앱을 바꾼 뒤 해제해도 옛 앱을 직접 입력한 다른 연결의 허락을 취소하지 않는다")
+    void changedGoogleAppKeepsManualConnectionUsingIssuedApp() {
+        manualGoogle(Map.of("client_id", "agent-client"));
+        sealed(AGENT, "google-agent");
+        apps.save(AGENT, "replacement-client", "replacement-secret-for-test", null, owner.id());
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("구글 앱을 바꿔도 새 앱을 쓰는 단추 연결만 남아 있으면 옛 앱의 마지막 허락을 취소한다")
+    void changedGoogleAppRevokesLastGrantOfIssuedApp() {
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        apps.save(AGENT, "replacement-client", "replacement-secret-for-test", null, owner.id());
+        sealed(OTHER_AGENT, "google-agent");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(drive.vault()), eq(AGENT), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
     private void manualGoogle(Map<String, String> values) {
         manual(owner, OTHER_SHARED, values);
     }
@@ -634,9 +665,12 @@ class ConnectorOAuthRevokeTest {
 
     /** refresh token 을 암호문에 둔 단추 연결이다. */
     private ConnectorConnection sealed(String connectorId, String provider) {
+        ConnectorManifest declared = hermes.readCatalog().stream()
+            .filter(manifest -> manifest.id().equals(connectorId)).findFirst().orElseThrow();
+        String clientId = apps.app(declared).orElseThrow().credentials().clientId();
         ConnectorConnection connection = connection(connectorId, new ConnectionAuth(provider, false));
         transactions.executeWithoutResult(status -> secrets.seal(connections.findById(connection.id()).orElseThrow(), Map.of(),
-            new OAuthGrant(provider, REFRESH_TOKEN, List.of())));
+            new OAuthGrant(provider, clientId, REFRESH_TOKEN, List.of())));
         return connection;
     }
 

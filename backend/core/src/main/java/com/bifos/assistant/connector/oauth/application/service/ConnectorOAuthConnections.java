@@ -19,7 +19,6 @@ import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
-import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.HermesConnectorOAuthClient;
 import java.util.List;
 import java.util.Map;
@@ -122,19 +121,26 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
         }
         ConnectionOAuthRevoke failed = new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl());
         try {
-            ConnectorOAuthApp app = apps.app(manifest.get()).orElse(null);
+            OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
+            if (grant == null || grant.clientId() == null || !declared.provider().equals(grant.provider())) {
+                return failed;
+            }
+            if (sharedByAnother(connection, declared, grant.clientId())) {
+                return new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl(), true);
+            }
+            ConnectorOAuthApp app = apps.app(manifest.orElseThrow()).orElse(null);
             if (app == null) {
                 return failed;
             }
-            if (sharedByAnother(connection, declared.appScope(), app) || sharedByManual(connection, declared, app)) {
-                return new ConnectionOAuthRevoke(Status.FAILED, declared.settingsUrl(), declared.installSettingsUrl(), true);
+            // Google 은 refresh token 만으로 허락을 취소한다. 앱 자격이 필요한 제공자에는 발급 앱의 자격이 있을 때만 요청한다.
+            boolean tokenOnlyRevoke = switch (grant.provider()) {
+                case "google", "google-agent" -> true;
+                default -> false;
+            };
+            if (!tokenOnlyRevoke && !grant.clientId().equals(app.credentials().clientId())) {
+                return failed;
             }
-            // 메모리의 access token 은 넘기지 않는다. 그 사이 갱신으로 무효가 됐거나 만료됐을 수 있다. 대시보드가 최신 refresh token 으로
-            // 새로 받아 취소한다. refresh token 은 암호문의 oauth 칸에서 꺼내 보낸다. 없으면 취소할 허락을 몰라 대시보드를 부르지 않는다.
-            OAuthGrant grant = secrets.openSecrets(connection).map(ConnectionSecrets::oauth).orElse(null);
-            Outcome outcome = grant == null
-                ? Outcome.MISSING
-                : oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null, grant.refreshToken());
+            Outcome outcome = oauth.revoke(connection.vault(), connection.connectorId(), app.credentials(), null, grant.refreshToken());
             if (outcome != Outcome.OK) {
                 log.warn("connector OAuth revoke did not succeed connection={} outcome={}", connection.id(), outcome);
                 return failed;
@@ -148,53 +154,41 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
     }
 
 
-    /**
-     * 같은 사용자의 다른 쓸 수 있는 단추 연결이 같은 앱을 쓰는가. 공유 앱은 제공자가 같으면 같은 앱이다. 플러그인마다 두는 앱은 관리자가 두
-     * 플러그인의 앱 줄에 같은 값을 넣었을 때만 같으므로 client ID 를 비교한다. 앱 줄을 읽지 못한 연결은 같은 앱이 아닌 것으로 본다.
-     */
-    private boolean sharedByAnother(ConnectorConnection connection, AppScope scope, ConnectorOAuthApp app) {
-        String provider = connection.fields().auth().provider();
-        List<String> others = connections.findByUserId(connection.userId()).stream()
-            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
-                && provider.equals(other.fields().auth().provider()))
-            .map(ConnectorConnection::connectorId)
+    /** 같은 사용자의 다른 준비된 연결에 같은 앱의 허락이 남는지 본다. 앱을 읽을 수 없는 같은 서비스 연결이 있으면 취소를 건너뛴다. */
+    private boolean sharedByAnother(ConnectorConnection connection, ConnectorOAuthDeclaration declared, String clientId) {
+        List<ConnectorConnection> others = connections.findByUserId(connection.userId()).stream()
+            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY)
             .toList();
-        if (scope == AppScope.SHARED || others.isEmpty()) {
-            return !others.isEmpty();
-        }
-        return apps.clientIds(others).containsValue(app.credentials().clientId());
-    }
-
-
-    /**
-     * 같은 사용자가 앱 자격을 직접 입력한 다른 쓸 수 있는 연결이 같은 앱을 쓰는가. 사용자는 그 서비스의 어느 앱 값이든 넣을 수 있어
-     * 제공자 이름은 보지 않는다. 다른 서비스의 연결과 client ID 칸이 없는 연결은 세지 않는다. 남은 연결 가운데 값을 읽지 못한 것은 같은 앱으로
-     * 본다.
-     */
-    private boolean sharedByManual(ConnectorConnection connection, ConnectorOAuthDeclaration declared, ConnectorOAuthApp app) {
-        List<ConnectorConnection> manuals = connections.findByUserId(connection.userId()).stream()
-            .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
-                && !other.fields().auth().usesOAuth())
-            .toList();
-        if (manuals.isEmpty()) {
+        if (others.isEmpty()) {
             return false;
         }
-        // 해제 트랜잭션이 사용자 행을 잠근 채 부른다. 카탈로그는 연결 수와 상관없이 한 번만 읽는다.
-        Map<String, String> clientIdFields = connectorManifests.read().stream()
-            .filter(manifest -> manifest.oauth() != null && manifest.oauth().clientIdField() != null && declared.sameService(manifest.oauth()))
-            .collect(Collectors.toMap(ConnectorManifest::id, manifest -> manifest.oauth().clientIdField(), (first, second) -> first));
-        return manuals.stream().anyMatch(other -> clientIdFields.containsKey(other.connectorId())
-            && sameApp(other, clientIdFields.get(other.connectorId()), app));
+        Map<String, ConnectorOAuthDeclaration> sameService = connectorManifests.read().stream()
+            .filter(manifest -> manifest.oauth() != null && declared.sameService(manifest.oauth()))
+            .collect(Collectors.toMap(ConnectorManifest::id, ConnectorManifest::oauth, (first, second) -> first));
+        return others.stream().anyMatch(other -> sharesApp(other, declared, sameService.get(other.connectorId()), clientId));
     }
 
 
-    private boolean sameApp(ConnectorConnection manual, String clientIdField, ConnectorOAuthApp app) {
+    private boolean sharesApp(
+        ConnectorConnection other, ConnectorOAuthDeclaration declared, ConnectorOAuthDeclaration otherDeclaration, String clientId) {
+        if (other.fields().auth().usesOAuth()) {
+            if (otherDeclaration == null && !declared.provider().equals(other.fields().auth().provider())) {
+                return false;
+            }
+            return matchingApp(other, clientId,
+                () -> secrets.openSecrets(other).map(ConnectionSecrets::oauth).map(OAuthGrant::clientId).orElse(null));
+        }
+        return otherDeclaration != null && otherDeclaration.clientIdField() != null
+            && matchingApp(other, clientId, () -> secrets.open(other).map(values -> values.get(otherDeclaration.clientIdField())).orElse(null));
+    }
+
+
+    private boolean matchingApp(ConnectorConnection other, String clientId, Supplier<String> readClientId) {
         try {
-            String clientId = secrets.open(manual).map(values -> values.get(clientIdField)).orElse(null);
-            return clientId == null || clientId.isBlank() || clientId.trim().equals(app.credentials().clientId());
+            String otherClientId = readClientId.get();
+            return otherClientId == null || otherClientId.isBlank() || otherClientId.trim().equals(clientId);
         } catch (IllegalStateException ex) {
-            // 풀지 못한 값이 섞이지 않게 예외 종류만 남긴다.
-            log.warn("connector OAuth client id read failed connection={} exception={}", manual.id(), ex.getClass().getSimpleName());
+            log.warn("connector OAuth client id read failed connection={} exception={}", other.id(), ex.getClass().getSimpleName());
             return true;
         }
     }

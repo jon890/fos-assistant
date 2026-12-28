@@ -74,6 +74,9 @@ public class ConnectorSecretStore {
         values.forEach(fields::put);
         if (oauth != null) {
             ObjectNode grant = root.putObject(OAUTH).put("provider", oauth.provider()).put("refresh_token", oauth.refreshToken());
+            if (oauth.clientId() != null) {
+                grant.put("client_id", oauth.clientId());
+            }
             ArrayNode scopes = grant.putArray("granted_scopes");
             oauth.grantedScopes().forEach(scopes::add);
         }
@@ -166,9 +169,11 @@ public class ConnectorSecretStore {
             return null;
         }
         JsonNode provider = node.get("provider");
+        JsonNode clientId = node.get("client_id");
         JsonNode refresh = node.get("refresh_token");
         JsonNode scopes = node.get("granted_scopes");
         if (!node.isObject() || provider == null || !provider.isString() || provider.asString().isBlank()
+            || clientId != null && (!clientId.isString() || clientId.asString().isBlank())
             || refresh == null || !refresh.isString() || refresh.asString().isBlank() || scopes == null || !scopes.isArray()) {
             throw unknownShape();
         }
@@ -179,7 +184,7 @@ public class ConnectorSecretStore {
             }
             granted.add(scope.asString());
         }
-        return new OAuthGrant(provider.asString(), refresh.asString(), granted);
+        return new OAuthGrant(provider.asString(), clientId == null ? null : clientId.asString(), refresh.asString(), granted);
     }
 
 

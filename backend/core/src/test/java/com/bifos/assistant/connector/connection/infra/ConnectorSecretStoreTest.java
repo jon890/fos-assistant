@@ -88,7 +88,7 @@ class ConnectorSecretStoreTest {
         ArgumentCaptor<String> plain = ArgumentCaptor.forClass(String.class);
         when(cipher.seal(eq(KeyOwner.user(5L)), eq("connector_connection.secrets:7:5"), plain.capture()))
             .thenReturn(Optional.of(new SealedText("sealed", 3L)));
-        store.seal(connection(), Map.of("scope", "a"), new OAuthGrant("github", "synthetic-refresh", List.of("repo")));
+        store.seal(connection(), Map.of("scope", "a"), new OAuthGrant("github", "example-client", "synthetic-refresh", List.of("repo")));
         store.seal(connection(), Map.of("scope", "a"));
         assertThat(plain.getAllValues().get(0)).contains("\"oauth\"").contains("synthetic-refresh");
         assertThat(plain.getAllValues().get(1)).doesNotContain("oauth").doesNotContain("synthetic-refresh");
@@ -98,7 +98,7 @@ class ConnectorSecretStoreTest {
             .thenReturn(Optional.of(plain.getAllValues().get(0)));
         ConnectionSecrets opened = store.openSecrets(7L, 5L).orElseThrow();
         assertThat(opened.values()).isEqualTo(Map.of("scope", "a"));
-        assertThat(opened.oauth()).isEqualTo(new OAuthGrant("github", "synthetic-refresh", List.of("repo")));
+        assertThat(opened.oauth()).isEqualTo(new OAuthGrant("github", "example-client", "synthetic-refresh", List.of("repo")));
         assertThat(opened.toString() + opened.oauth()).doesNotContain("synthetic-refresh");
         assertThat(store.open(7L, 5L)).contains(Map.of("scope", "a"));
 

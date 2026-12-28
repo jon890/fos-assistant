@@ -233,7 +233,7 @@ class ConnectorOAuthFlowTest {
         verify(oauth, never()).discard(any(), any(), any(), any(), any());
         ConnectionSecrets sealed = secrets.openSecrets(reserved.id(), owner.id()).orElseThrow();
         assertThat(sealed.values()).isEqualTo(Map.of("repo", "me/notes"));
-        assertThat(sealed.oauth()).isEqualTo(new OAuthGrant("github", REFRESH_TOKEN, List.of("repo")));
+        assertThat(sealed.oauth()).isEqualTo(new OAuthGrant("github", "example-client", REFRESH_TOKEN, List.of("repo")));
         String currentUrl = signer.currentUrl(reserved.id()).orElseThrow();
 
         String view = mvc.perform(get("/api/v1/connections/" + CONNECTOR))

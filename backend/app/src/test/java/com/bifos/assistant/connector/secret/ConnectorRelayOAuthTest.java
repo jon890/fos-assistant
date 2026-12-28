@@ -428,7 +428,7 @@ class ConnectorRelayOAuthTest {
             ConnectorConnection created = ConnectorConnection.pending(user.id(), REMOTE, now);
             created.connected(new ConnectionFields(Map.of(), Map.of(), new ConnectionAuth("google", false)), now);
             ConnectorConnection saved = connections.saveAndFlush(created);
-            secrets.seal(saved, Map.of(), new OAuthGrant("google", REFRESH, List.of()));
+            secrets.seal(saved, Map.of(), new OAuthGrant("google", "example-client", REFRESH, List.of()));
             return saved;
         });
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "remote", now);

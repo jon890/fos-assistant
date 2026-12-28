@@ -260,7 +260,8 @@ public class ConnectorOAuthFlows {
                 }
                 // 칸 값과 refresh token 을 연결 커밋과 같은 트랜잭션에서 쓴다. 대시보드에는 남는 파일이 없다.
                 connection.recordRelayTools(relayToolStore.save(connection.id(), manifest, before, relayTools));
-                secrets.seal(connection, flow.values(), new OAuthGrant(manifest.oauth().provider(), grant.refreshToken(), grant.grantedScopes()));
+                secrets.seal(connection, flow.values(), new OAuthGrant(
+                    manifest.oauth().provider(), app.credentials().clientId(), grant.refreshToken(), grant.grantedScopes()));
                 promoted.set(true);
                 tokens.promote(flow.connectionId(), flow.nonce());
                 alerts.reconnected(user.id(), flow.connectionId());

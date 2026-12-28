@@ -27,9 +27,10 @@ public record ConnectionSecrets(Map<String, String> values, OAuthGrant oauth) {
      * 단추 연결이 받은 허락이다.
      *
      * @param provider 제공자 이름. 대시보드 제공자 표의 이름이다
+     * @param clientId 허락을 받은 앱의 공개 식별자. 식별자가 없는 허락은 자동으로 취소하지 않는다
      * @param grantedScopes 교환 때 제공자가 준 scope. 갱신은 바꾸지 않는다
      */
-    public record OAuthGrant(String provider, String refreshToken, List<String> grantedScopes) {
+    public record OAuthGrant(String provider, String clientId, String refreshToken, List<String> grantedScopes) {
 
         public OAuthGrant {
             if (provider == null || provider.isBlank() || refreshToken == null || refreshToken.isBlank()) {
@@ -41,7 +42,7 @@ public record ConnectionSecrets(Map<String, String> values, OAuthGrant oauth) {
 
         /** 갱신으로 바뀐 refresh token 을 담은 값이다. */
         public OAuthGrant withRefreshToken(String rotated) {
-            return new OAuthGrant(provider, rotated, grantedScopes);
+            return new OAuthGrant(provider, clientId, rotated, grantedScopes);
         }
 
 
