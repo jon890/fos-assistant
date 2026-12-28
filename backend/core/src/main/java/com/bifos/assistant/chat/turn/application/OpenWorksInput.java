@@ -99,10 +99,12 @@ class OpenWorksInput {
 
     /** Hermes 가 알림이 든 입력을 받았다. 이 답을 늦게 멈춘 글을 {@link ContinuedRuns#stoppedLate} 가 알아보게 적어 둔다. 도는 답을 막지 않게 오류는 로그만 남긴다. */
     void told(Optional<WaitingNotice> notice, Long executionId) {
-        quietly(notice, (source, waiting) -> {
-            source.told(waiting, executionId);
-            questions.toldWaiting(executionId);
-        });
+        quietly(notice, (source, waiting) -> source.told(waiting, executionId));
+        try {
+            notice.ifPresent(waiting -> questions.toldWaiting(executionId));
+        } catch (RuntimeException ex) {
+            log.warn("told waiting not recorded executionId={} reason={}", executionId, ex.getClass().getSimpleName());
+        }
     }
 
 

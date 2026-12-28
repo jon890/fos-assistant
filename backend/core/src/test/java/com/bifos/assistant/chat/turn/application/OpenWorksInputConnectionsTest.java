@@ -103,6 +103,18 @@ class OpenWorksInputConnectionsTest {
     }
 
 
+    @Test
+    @DisplayName("기다림을 끝내지 못해도 안내받은 실행은 적어 두고, 적지 못해도 답을 막지 않는다")
+    void recordsToldRunApartFromWaiting() {
+        doThrow(new IllegalStateException("db")).when(source).told(NOTICE, 9L);
+        doThrow(new IllegalStateException("db")).when(questions).toldWaiting(9L);
+
+        assertThatCode(() -> input.told(Optional.of(NOTICE), 9L)).doesNotThrowAnyException();
+
+        verify(questions).toldWaiting(9L);
+    }
+
+
     private Optional<WaitingNotice> told(String text, TurnIntent intent) {
         return input.waitingConnections(DAD, 3L, text, intent);
     }

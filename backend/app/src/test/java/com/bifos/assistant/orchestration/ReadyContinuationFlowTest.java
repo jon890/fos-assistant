@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -402,7 +403,8 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         idle();
 
         assertThat(outcomeOf(card)).isEqualTo("DONE");
-        assertThat(resumed()).hasSize(1);
+        assertThat(resumed()).singleElement().satisfies(command -> assertThat(command.input()).as("다른 답을 멈추려던 글이라고 알린다")
+            .contains(ContinuedRuns.OTHER_STOP + " 아니 됐어"));
     }
 
 

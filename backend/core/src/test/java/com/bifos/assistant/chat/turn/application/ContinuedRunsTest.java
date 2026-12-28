@@ -277,6 +277,23 @@ class ContinuedRunsTest {
     }
 
 
+    @Test
+    @DisplayName("연결 준비를 기다리는 동안 다른 답을 멈추려고 쓴 글에는 그렇다고 적는다. 기다리던 일을 안내받은 답이나 카드를 닫을 때 이미 돌던 답을 멈추려 한 글에는 적지 않는다")
+    void marksStopOfOtherAnswer() {
+        run(1L, 1L, DAD);
+        ChatMessage before = lateStop(48L, 9L, CLOSED.minusSeconds(1));
+        ChatMessage other = lateStop(49L, 10L, CLOSED.plusSeconds(1));
+        ChatMessage told = lateStop(50L, 11L, CLOSED.plusSeconds(1));
+        ChatMessage plain = said(51L, ROOM, CLOSED.plusSeconds(3), "서울로 해 줘");
+        when(executionQuestions.wasToldWaiting(9L)).thenReturn(false);
+        when(executionQuestions.wasToldWaiting(10L)).thenReturn(false);
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(before, other, told, plain));
+
+        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED))
+            .containsExactly("아니 됐어", ContinuedRuns.OTHER_STOP + " 아니 됐어", "아니 됐어", "서울로 해 줘");
+    }
+
+
     private ChatMessage lateStop(Long id, Long executionId, Instant startedAt) {
         ChatMessage stop = said(id, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
         when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
