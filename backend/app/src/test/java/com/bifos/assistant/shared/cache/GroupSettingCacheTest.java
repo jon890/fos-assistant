@@ -106,6 +106,15 @@ class GroupSettingCacheTest {
 
 
     @Test
+    @DisplayName("설정을 읽는 서비스의 트랜잭션 안에서 처음 읽은 값도 담아 다음 요청이 DB 를 읽지 않는다")
+    void holdsValueReadInsideTransaction() {
+        transactions.executeWithoutResult(status -> settings.read(GROUP, "TEST.a"));
+
+        assertThat(queries(() -> settings.read(GROUP, "TEST.a"))).isZero();
+    }
+
+
+    @Test
     @DisplayName("한 그룹의 저장은 다른 그룹에 담은 설정을 비우지 않는다")
     void savingOneGroupKeepsOtherGroup() {
         settings.write(OTHER_GROUP, "TEST.a", "other");
