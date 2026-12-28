@@ -102,7 +102,7 @@ class TaskAgentLookup {
     TaskListReply list(CurrentUser user) {
         TaskOverview overview = service.overview(user);
         SortedMap<Long, String> requests = typed.originals(user.id(),
-            overview.tasks().stream().flatMap(detail -> detail.task().requestMessageIds().stream()).collect(Collectors.toSet()));
+            overview.tasks().stream().filter(detail -> detail.task().kind() == TaskKind.WATCH).flatMap(detail -> detail.task().requestMessageIds().stream()).collect(Collectors.toSet()));
         return new TaskListReply(overview.dailyUsed(), overview.dailyLimit(),
             overview.tasks().stream().map(detail -> withRequest(detail, requests)).toList());
     }
@@ -115,7 +115,10 @@ class TaskAgentLookup {
     @Transactional(readOnly = true)
     TaskReadReply read(CurrentUser user, UUID taskId) {
         TaskDetail detail = service.get(user, taskId);
-        TaskToolItem item = withRequest(detail, typed.originals(user.id(), Set.copyOf(detail.task().requestMessageIds())));
+        Map<Long, String> requests = detail.task().kind() == TaskKind.WATCH
+            ? typed.originals(user.id(), Set.copyOf(detail.task().requestMessageIds()))
+            : Map.of();
+        TaskToolItem item = withRequest(detail, requests);
         return new TaskReadReply(new TaskReadItem(item, ExternalData.wrap(detail.task().instruction()), detail.task().contentHash()));
     }
 

@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@fos/shared/components/ui/table.tsx";
+import { ServerReread } from "./server-reread.tsx";
 import { readInstructionResult } from "./shared-instruction-editor.tsx";
 import { SharedInstructionPreviewButton } from "./shared-instruction-preview.tsx";
 import { formatWhen } from "@fos/shared/lib/format.ts";
@@ -65,7 +66,11 @@ export function SharedInstructionList() {
     <PageFrame
       title="공통 지침"
       description="모든 에이전트 실행에 들어가는 공통 지침이에요. 절을 열어 글을 고치고, 이력이나 기본값으로 되돌려요. 고친 글은 모두에게 적용돼요."
-      action={<SharedInstructionPreviewButton />}
+      action={
+        <ServerReread>
+          <SharedInstructionPreviewButton />
+        </ServerReread>
+      }
     >
       {failure !== null ? (
         <LoadFailure

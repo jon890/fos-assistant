@@ -27,6 +27,8 @@ function problemsAfter(change: (data: StoreData) => void): string {
   return checkData(data).join("\n");
 }
 
+const naver = <Entry extends { id: string }>(entries: Entry[]): Entry =>
+  entries.find((one) => one.id === "naver-shopping")!;
 const situation = (data: StoreData, id: string) =>
   data.situations.find((one) => one.id === id)!;
 
@@ -44,14 +46,14 @@ const BROKEN: [
   [
     "상품의 값을 고치고 상황의 기대 금액을 그대로 두면",
     ({ catalogs }) => {
-      catalogs[0]!.products[0]!.priceKrw += 100;
+      naver(catalogs).products[0]!.priceKrw += 100;
     },
     /situations\/plain: .*28800원이어야 하는데 29000원/,
   ],
   [
     "없는 상품 자료를 가리키면",
     ({ malls }) => {
-      malls[0]!.catalog = "nowhere";
+      naver(malls).catalog = "nowhere";
     },
     /없는 상품 자료 nowhere/,
   ],
@@ -72,7 +74,7 @@ const BROKEN: [
   [
     "파는 조합이 없는 옵션 값이 있으면",
     ({ catalogs }) => {
-      catalogs[0]!.products[0]!.options[0]!.values.push({
+      naver(catalogs).products[0]!.options[0]!.values.push({
         id: "rose",
         name: "장미",
       });
@@ -108,14 +110,15 @@ const BROKEN: [
   [
     "짐작한 화면에 근거를 적지 않고 확인했다고 하면",
     ({ malls }) => {
-      malls[0]!.screens.find((one) => one.id === "done")!.evidence = "확인함";
+      naver(malls).screens.find((one) => one.id === "done")!.evidence =
+        "확인함";
     },
     /screens\.done: 짐작이면/,
   ],
   [
     "실제 쇼핑몰의 이름을 쓰면",
     ({ catalogs }) => {
-      catalogs[0]!.sellers[0]!.name = "쿠팡 직영";
+      naver(catalogs).sellers[0]!.name = "쿠팡 직영";
     },
     /실제 이름이 들어 있다: 쿠팡 직영/,
   ],
@@ -164,7 +167,7 @@ test("오타 난 칸, 엔진에 없는 동작, 소수 금액, 다른 파일 이�
 test("근거로 쓴 작업 지식의 절이 바뀌거나 없어지면 그 화면을 알린다", (t) => {
   const dir = copyOfData(t);
   const { malls } = readData().data;
-  const mall = malls[0]!;
+  const mall = naver(malls);
   mall.screens = [
     {
       id: "product",

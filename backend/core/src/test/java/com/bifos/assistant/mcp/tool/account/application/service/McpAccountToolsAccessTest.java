@@ -43,7 +43,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -77,7 +76,7 @@ class McpAccountToolsAccessTest {
         when(origin.conversationId()).thenReturn(77L);
         controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
-            checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
     }
 
 
@@ -88,7 +87,7 @@ class McpAccountToolsAccessTest {
             case ACCOUNT_CARD -> "{\"account_id\":\"a1\",\"action\":\"SHOW\"}";
             default -> "{}";
         }));
-        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody()).path("result");
+        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request.toString()).getBody()).path("result");
     }
 
 

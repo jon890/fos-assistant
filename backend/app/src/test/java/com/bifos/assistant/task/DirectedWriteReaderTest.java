@@ -7,7 +7,13 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.context.domain.DirectedWriting;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
@@ -48,12 +54,15 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 발화가 시작한 뒤 지시가 시킨 쓰기를 읽어 줄에 적는 것을 실제 DB 와 가짜 Hermes 로 본다(docs/features/proactive/scheduled-write-permission/design.md 의 「시킨 쓰기
@@ -102,6 +111,12 @@ class DirectedWriteReaderTest {
     AgentExecutionRepository executions;
 
     @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    ChatMessageRepository messages;
+
+    @Autowired
     TaskRepository tasks;
 
     @Autowired
@@ -139,7 +154,7 @@ class DirectedWriteReaderTest {
         task = Task.create(user.id(), agent.id(), "메일 정리", INSTRUCTION, ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         task = tasks.save(task);
         run = TaskRun.queued(task.id(), user.id(), NOW, NOW);
         run.start(NOW);
@@ -158,7 +173,7 @@ class DirectedWriteReaderTest {
     @Test
     @DisplayName("지시와 열린 도구만 새 session 에 물어, 목록에 있는 답만 발화 줄에 적고 판단 줄은 보기만 하는 실행으로 남긴다")
     void recordsDirectedWrites() {
-        assertThat(read()).containsExactly(TRASH);
+        assertThat(reading().tools()).containsExactly(new DirectedWriting.Tool(TRASH, "휴지통으로 옮기기"));
 
         assertThat(stored()).containsExactly(TRASH);
         assertThat(stub().judged()).singleElement().satisfies(sent -> {
@@ -187,7 +202,7 @@ class DirectedWriteReaderTest {
         when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", "ids", "restore"))));
         assertThat(reader.openTools(owner)).hasSize(1);
         Task unknown = tasks.findById(task.id()).orElseThrow();
-        unknown.instructedBy(InstructionSource.ASSISTANT, true, NOW);
+        unknown.instructedBy(InstructionSource.ASSISTANT, true, List.of(), NOW);
         tasks.saveAndFlush(unknown);
         assertThat(read()).isEmpty();
         assertThat(stub().judged()).isEmpty();
@@ -195,28 +210,119 @@ class DirectedWriteReaderTest {
 
 
     @Test
-    @DisplayName("판단이 도구를 부른 기록이 있으면 답이 맞아도 버린다")
+    @DisplayName("판단이 도구를 부른 기록이 있으면 답이 맞아도 버리고 다시 묻지 않으며, 판단하지 못한 것으로 답한다")
     void dropsAnswerThatCalledTool() {
         stub().willJudge(command -> {
             assertThat(judges.recordTool(judgeRow().id(), command.sessionId(), "call_1", "web_search", true, 1L)).isTrue();
             return ANSWER;
         });
 
-        assertThat(read()).isEmpty();
+        assertThat(reading()).isEqualTo(DirectedWriting.UNDECIDED);
         assertThat(stored()).isEmpty();
+        assertThat(stub().judged()).hasSize(1);
     }
 
 
     @Test
-    @DisplayName("판단이 실패하거나 모양이 다른 답을 주면 던지지 않고 빈 목록이다")
-    void failureLeavesReadOnly() {
-        stub().willJudge("휴지통으로 옮기라고 했어요");
-        assertThat(read()).isEmpty();
-        assertThat(judgeRow().status()).isEqualTo(ExecutionStatus.FAILED);
+    @DisplayName("첫 판단에서 답을 읽지 못하면 새 session 으로 한 번 더 묻고 그 답을 쓴다")
+    void asksOnceMoreAfterFailure() {
+        AtomicInteger asked = new AtomicInteger();
+        stub().willJudge(command -> asked.incrementAndGet() == 1 ? null : ANSWER);
 
-        stub().willJudge(command -> null);
-        assertThat(read()).isEmpty();
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(stored()).containsExactly(TRASH);
+        assertThat(stub().judged()).extracting(HermesRunCommand::sessionId).hasSize(2).doesNotHaveDuplicates();
+    }
+
+
+    @Test
+    @DisplayName("두 번 모두 실패하면 던지지 않고 판단하지 못한 것으로 답하고, 시키지 않았다는 답은 한 번만 묻는다")
+    void failureIsNotSameAsNotDirected() {
+        stub().willJudge("휴지통으로 옮기라고 했어요");
+        assertThat(reading()).isEqualTo(DirectedWriting.UNDECIDED);
+        assertThat(stub().judged()).hasSize(2);
+        assertThat(judgeRow().status()).isEqualTo(ExecutionStatus.FAILED);
         assertThat(stored()).isEmpty();
+
+        stub().willJudge("{\"writes\": []}");
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stub().judged()).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("비서가 적은 지시는 사용자가 직접 쓴 글을 함께 물어 그 답을 쓰고, 그 글이 지워졌으면 묻지 않고 읽기만 한다")
+    void assistantInstructionIsJudgedWithUserWords() {
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        String said = "광고 메일은 매일 휴지통에 버려 줘";
+        ChatMessage typed = messages.save(ChatMessage.fromUser(room.id(), owner.id(), said, NOW.minusSeconds(100)));
+        writtenByAssistant(List.of(typed.id()));
+
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(stub().judged()).singleElement().satisfies(sent -> assertThat(sent.input()).contains("\"requests\"", said, INSTRUCTION));
+
+        messages.delete(typed);
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stub().judged()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("직접 쓴 글로 시작해 만든 예약도 그 글을 함께 물어, 부탁한 것만 있으면 열고 부탁하지 않은 휴지통이 섞이면 열지 않는다")
+    void messageInstructionIsJudgedWithUserWords() {
+        // 가짜 판단은 판단 글의 규칙대로 지시와 사용자의 글이 모두 휴지통을 바랄 때만 고른다
+        stub().willJudge(command -> {
+            JsonNode input = JsonMapper.builder().build().readTree(command.input());
+            boolean asked = input.path("requests").isEmpty() || input.path("requests").valueStream().anyMatch(said -> said.asString().contains("휴지통"));
+            return input.path("instruction").asString().contains("휴지통") && asked ? ANSWER : "{\"writes\": []}";
+        });
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        ChatMessage summary = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "아침마다 메일을 요약해 줘", NOW.minusSeconds(100)));
+        ChatMessage trash = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "광고 메일은 휴지통에 버려 줘", NOW.minusSeconds(90)));
+
+        written(InstructionSource.MESSAGE, List.of(summary.id()));
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stored()).isEmpty();
+        assertThat(stub().judged()).singleElement().satisfies(sent -> assertThat(sent.input()).contains(INSTRUCTION, "아침마다 메일을 요약해 줘"));
+
+        written(InstructionSource.MESSAGE, List.of(summary.id(), trash.id()));
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(stored()).containsExactly(TRASH);
+    }
+
+
+    @Test
+    @DisplayName("비서의 물음에 그러라고만 답해 만든 예약은 닫히고 여는 방법을 주며, 화면에서 확인하면 지시만 보고 연다")
+    void shortConsentOpensAfterConfirming() {
+        stub().willJudge(command -> JsonMapper.builder().build().readTree(command.input()).path("requests").isEmpty() ? ANSWER : "{\"writes\": []}");
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        messages.save(ChatMessage.fromAssistant(room.id(), "광고 메일을 매일 휴지통으로 옮길까요?", null, NOW.minusSeconds(110)));
+        ChatMessage consent = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "응, 그렇게 해 줘", NOW.minusSeconds(100)));
+        written(InstructionSource.MESSAGE, List.of(consent.id()));
+
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stub().judged()).singleElement().satisfies(sent -> assertThat(sent.input()).contains("응, 그렇게 해 줘").doesNotContain("옮길까요"));
+        TaskToolInput rename = new TaskToolInput("광고 메일 정리", null, null, null, null, null);
+        var reply = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(reply.message()).contains("「이대로 하기」 를 누르면 지시대로 한다고 안내한다");
+
+        Task confirmed = tasks.findById(task.id()).orElseThrow();
+        assertThat(DirectedWriteScope.of(confirmed).awaitsConfirmation()).as("화면이 확인 단추를 보인다").isTrue();
+        confirmed.instructionConfirmed(NOW.minusSeconds(30));
+        tasks.saveAndFlush(confirmed);
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(DirectedWriteScope.of(tasks.findById(task.id()).orElseThrow()).awaitsConfirmation()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("플러그인 목록을 읽지 못하면 시키지 않은 것이 아니라 판단하지 못한 것으로 답한다")
+    void unreadableCatalogIsUndecided() {
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
+
+        assertThat(reading()).isEqualTo(DirectedWriting.UNDECIDED);
+        assertThat(stub().judged()).isEmpty();
     }
 
 
@@ -226,7 +332,7 @@ class DirectedWriteReaderTest {
         stub().willJudge(command -> {
             Task changed = tasks.findById(task.id()).orElseThrow();
             changed.edit(changed.agentId(), changed.title(), "메일을 요약해 줘", changed.conversationMode(), changed.notifyPolicy());
-            changed.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(5));
+            changed.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.plusSeconds(5));
             tasks.saveAndFlush(changed);
             return ANSWER;
         });
@@ -246,12 +352,16 @@ class DirectedWriteReaderTest {
         assertThat(open.scheduledWrites()).containsExactly("휴지통으로 옮기기");
 
         Task written = tasks.findById(task.id()).orElseThrow();
-        written.instructedBy(InstructionSource.ASSISTANT, true, NOW);
+        written.instructedBy(InstructionSource.ASSISTANT, true, List.of(), NOW);
         tasks.saveAndFlush(written);
         var closed = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
         assertThat(closed.outsideAccess()).isEqualTo(TaskOutsideAccess.READ_ONLY);
         assertThat(closed.scheduledWrites()).isNull();
-        assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
+        writtenByAssistant(List.of(1L));
+        var byRequest = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(byRequest.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
+        assertThat(byRequest.message()).contains("사용자가 이 대화에서 직접 쓴 글이 시킨 일", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
+        assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
     }
 
 
@@ -266,20 +376,37 @@ class DirectedWriteReaderTest {
         for (String instruction : List.of("/메일 비서 · clean 광고를 정리해 줘", "메일을 요약해 줘\u200B광고를 지워 줘")) {
             Task changed = tasks.findById(task.id()).orElseThrow();
             changed.edit(changed.agentId(), changed.title(), instruction, changed.conversationMode(), changed.notifyPolicy());
-            changed.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+            changed.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
             tasks.saveAndFlush(changed);
 
             var reply = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
             assertThat(reply.outsideAccess()).as(instruction).isEqualTo(TaskOutsideAccess.READ_ONLY);
             assertThat(reply.scheduledWrites()).as(instruction).isNull();
             assertThat(reply.message()).as(instruction).isNull();
-            assertThat(reader.read(owner, run.id(), instruction, false)).as(instruction).isEmpty();
+            assertThat(reader.read(owner, run.id(), instruction, false)).as(instruction).isEqualTo(DirectedWriting.NONE);
         }
         assertThat(stub().judged()).isEmpty();
     }
 
 
+    private void writtenByAssistant(List<Long> requests) {
+        written(InstructionSource.ASSISTANT, requests);
+    }
+
+
+    private void written(InstructionSource source, List<Long> requests) {
+        Task written = tasks.findById(task.id()).orElseThrow();
+        written.instructedBy(source, true, requests, NOW.minusSeconds(60));
+        tasks.saveAndFlush(written);
+    }
+
+
     private List<String> read() {
+        return reading().tools().stream().map(DirectedWriting.Tool::name).toList();
+    }
+
+
+    private DirectedWriting reading() {
         return reader.read(owner, run.id(), INSTRUCTION, false);
     }
 
