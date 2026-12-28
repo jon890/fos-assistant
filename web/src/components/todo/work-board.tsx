@@ -9,7 +9,10 @@ import {
 } from "react";
 import { FollowUpCard } from "@/components/chat/follow-up-card";
 import { FollowUpDialog } from "@/components/chat/follow-up-dialog";
-import { FollowUpRedirectNoticesProvider } from "@/components/chat/follow-up-redirect-notices";
+import {
+  FollowUpRedirectNotices,
+  useFollowUpRedirectNotices,
+} from "@/components/chat/follow-up-redirect-notices";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
@@ -63,6 +66,7 @@ export function WorkBoard({
   onSettled?: () => void;
 }) {
   const reportOpen = useReportOpenFollowUps();
+  const notices = useFollowUpRedirectNotices();
   const tree = useReload(readWorkTree);
   const pages = useFinishedPages();
   const finished = useReload(pages.read);
@@ -139,7 +143,7 @@ export function WorkBoard({
   }, [settled, onSettled]);
 
   return (
-    <FollowUpRedirectNoticesProvider>
+    <FollowUpRedirectNotices.Provider value={notices}>
       <ResumeNoticesProvider>
         <div
           data-testid="work-board"
@@ -179,7 +183,7 @@ export function WorkBoard({
           />
         </div>
       </ResumeNoticesProvider>
-    </FollowUpRedirectNoticesProvider>
+    </FollowUpRedirectNotices.Provider>
   );
 }
 

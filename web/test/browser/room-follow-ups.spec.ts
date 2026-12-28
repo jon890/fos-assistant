@@ -532,3 +532,59 @@ test("살펴보기의 승인과 넘기기, 로그인은 기본 대화에서 원�
     await expect(page.getByTestId("user-message")).toHaveCount(0);
   });
 });
+
+test("대화 끝의 제안이 챙기는 할 일로 바뀌어도 보내지 못한 방향과 대화 링크가 남는다", async ({
+  page,
+}, testInfo) => {
+  const roomId = await openRoom(page, testInfo);
+  const direction = "메일 대신 문자로 답해 줘";
+  let status: "PROPOSED" | "OPEN" = "PROPOSED";
+
+  await page.route(
+    `**/api/chat/conversations/${roomId}/follow-ups`,
+    (route: Route) =>
+      route.fulfill({
+        json: [
+          {
+            followUp: {
+              ...followUp(status),
+              startText: "우유가 있는 가게를 찾아 줘",
+              proposal: {
+                source: "메일",
+                reason: "우유가 필요해요.",
+                offer: "가게를 찾아요.",
+              },
+              runningConversationId: status === "OPEN" ? roomId : null,
+            },
+            answerExecutionId: null,
+          },
+        ],
+      }),
+  );
+  await page.route(
+    `**/api/follow-ups/${FOLLOW_UP}/redirect`,
+    (route: Route) => {
+      status = "OPEN";
+      return route.fulfill({
+        json: { outcome: "ALREADY_STARTED", conversationId: roomId },
+      });
+    },
+  );
+
+  await page.reload();
+  const card = page.getByTestId("follow-up-card");
+  await card.getByRole("button", { name: "다르게 하기" }).click();
+  await card.getByRole("textbox", { name: "다르게 할 내용" }).fill(direction);
+  await card.getByRole("button", { name: "보내기" }).click();
+
+  await expect(card).toHaveAttribute("data-follow-up-status", "OPEN");
+  await expect(card.getByRole("alert")).toContainText(
+    "적은 글을 보내지 않았어요",
+  );
+  await expect(card.getByRole("alert")).toContainText(direction);
+  await expect(
+    card.getByRole("link", { name: "대화에서 보기" }),
+  ).toHaveAttribute("href", `/chat/${roomId}`);
+  await card.getByRole("button", { name: "안내 닫기" }).click();
+  await expect(card).toHaveCount(0);
+});

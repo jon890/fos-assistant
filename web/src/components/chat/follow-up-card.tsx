@@ -159,16 +159,14 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
         if (result.data && "outcome" in result.data) {
           setStarted(result.data.conversationId);
           void startedInChat(result.data.conversationId);
-          if (direction !== undefined) {
-            unsent.setText(
-              result.data.outcome === "ALREADY_STARTED" ? direction : null,
-            );
-          }
-        } else if (action === "resume") {
-          setStarted(true);
-          setSettling(true);
+          if (result.data.outcome === "STARTED") unsent.setText(null);
+          else if (direction !== undefined) unsent.setText(direction);
         } else {
           setSettling(true);
+          if (action === "resume") {
+            setStarted(true);
+            unsent.setText(null);
+          }
         }
         if (action === "redirect") setDirectionOpen(false);
       } else {
@@ -191,7 +189,12 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   return (
     <>
       {running ? <RunningStatus conversation={running} /> : null}
-      {unsent.text ? <UnsentDirection text={unsent.text} /> : null}
+      {unsent.text ? (
+        <UnsentDirection
+          text={unsent.text}
+          onDismiss={() => unsent.setText(null)}
+        />
+      ) : null}
       {blocked ? (
         <p
           data-testid="follow-up-payment-blocked"
@@ -270,14 +273,23 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   );
 }
 
-function UnsentDirection({ text }: { text: string }) {
+function UnsentDirection({
+  text,
+  onDismiss,
+}: {
+  text: string;
+  onDismiss(): void;
+}) {
   return (
     <Notice variant="warning" role="alert" className="mt-2">
       <p>
-        이미 진행 중이라 적은 글을 보내지 않았어요. 대화에서 이어서 말할 수
+        그때 이미 진행 중이라 적은 글을 보내지 않았어요. 대화에서 이어서 말할 수
         있어요.
       </p>
       <p className="mt-1 break-words whitespace-pre-wrap">{text}</p>
+      <Button size="xs" variant="outline" className="mt-2" onClick={onDismiss}>
+        안내 닫기
+      </Button>
     </Notice>
   );
 }

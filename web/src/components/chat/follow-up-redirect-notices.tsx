@@ -1,40 +1,36 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 
 type UnsentDirections = {
-  texts: Readonly<Record<string, string | null>>;
+  texts: Readonly<Partial<Record<string, string>>>;
   setText(id: string, text: string | null): void;
 };
 
-const UnsentDirectionsContext = createContext<UnsentDirections | null>(null);
+export const FollowUpRedirectNotices = createContext<UnsentDirections>({
+  texts: {},
+  setText: () => undefined,
+});
 
-/** 보드의 할 일이 진행 중 열로 옮겨도 보내지 못한 글은 같은 할 일에 남긴다. */
-export function FollowUpRedirectNoticesProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+/** 카드가 다른 열로 옮겨 가거나 제안이 챙기는 할 일이 되어도 보내지 못한 글은 그 화면에 남긴다. */
+export function useFollowUpRedirectNotices(): UnsentDirections {
   const [texts, setTexts] = useState<UnsentDirections["texts"]>({});
-  return (
-    <UnsentDirectionsContext.Provider
-      value={{
-        texts,
-        setText: (id, text) =>
-          setTexts((current) => ({ ...current, [id]: text })),
-      }}
-    >
-      {children}
-    </UnsentDirectionsContext.Provider>
-  );
+  const setText = useCallback((id: string, text: string | null) => {
+    setTexts((current) => {
+      if ((current[id] ?? null) === text) return current;
+      const next = { ...current };
+      if (text === null) delete next[id];
+      else next[id] = text;
+      return next;
+    });
+  }, []);
+  return { texts, setText };
 }
 
 export function useUnsentFollowUpDirection(id: string) {
-  const shared = useContext(UnsentDirectionsContext);
-  const [local, setLocal] = useState<string | null>(null);
+  const { texts, setText } = useContext(FollowUpRedirectNotices);
   return {
-    text: shared ? (shared.texts[id] ?? null) : local,
-    setText: (text: string | null) =>
-      shared ? shared.setText(id, text) : setLocal(text),
+    text: texts[id],
+    setText: (text: string | null) => setText(id, text),
   };
 }
