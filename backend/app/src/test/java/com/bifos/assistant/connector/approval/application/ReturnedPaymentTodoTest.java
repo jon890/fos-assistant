@@ -38,6 +38,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -281,6 +282,32 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(waits.endedPayment(subtaskId, null).orElseThrow()).contains("사용자가 할 일을 닫았고 결제했는지는 모른다").doesNotContain("마쳤다고");
+    }
+
+
+    @Test
+    @DisplayName("비서의 끝내기 도구로 결제 할 일을 닫으면 그 구매가 함께 끝났고 남은 다른 구매가 없다는 사실을 준다")
+    void tellsPurchaseEndedWithTodo() throws Exception {
+        deferred(true);
+
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", true, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 닫을 때 주문하라고 맡긴 다른 일이 끝나지 않았으면 그 일의 이름을 남은 구매로 주고, 조회만 맡긴 일과 끝난 일은 넣지 않는다")
+    void tellsOtherPurchasesLeft() throws Exception {
+        deferred(true);
+        otherWork("세제 구매", "BUY", "RUNNING");
+        otherWork("휴지 가격 조회", "LOOKUP", "RUNNING");
+        otherWork("치약 구매", "BUY", "SUCCEEDED");
+
+        FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
+
+        assertThat(closed.payment().ended()).isTrue();
+        assertThat(closed.payment().others()).containsExactly(new ClosedPayment.OpenPurchase("세제 구매"));
     }
 
 
@@ -890,5 +917,17 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set work_id = ? where id = ?", id, id);
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where id = ?", id, "delegation-" + id, run.get("id"));
         return id;
+    }
+
+
+    /** 같은 사용자가 주문이나 조회로 맡긴 다른 일이다. */
+    private void otherWork(String name, String scope, String status) {
+        Timestamp at = Timestamp.from(clock.instant());
+        String key = "other-" + UUID.randomUUID();
+        jdbc.update("insert into delegated_subtask (work_id, seq, create_key, user_id, conversation_id, agent_id, name_text, task_text,"
+            + " depends_on, status, purchase_scope, queued_at, runtime_session_id, correlation_session_id, created_at, updated_at)"
+            + " select 0, 0, ?, user_id, conversation_id, agent_id, ?, '다른 일', '[]', ?, ?, ?, ?, ?, ?, ? from delegated_subtask where id = ?",
+            key, name, status, scope, at, key, key, at, at, subtaskId);
+        jdbc.update("update delegated_subtask set work_id = id where create_key = ?", key);
     }
 }

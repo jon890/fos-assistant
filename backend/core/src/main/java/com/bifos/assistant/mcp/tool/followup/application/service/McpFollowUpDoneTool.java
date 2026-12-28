@@ -4,6 +4,7 @@ import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
@@ -15,6 +16,7 @@ import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpFailure;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpItem;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeRefusal;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReply;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReplyStatus;
@@ -31,6 +33,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,6 +52,11 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String FINISHED = "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
     static final String PAYMENT_CLOSED = "할 일을 닫았고 결제됐는지는 확인하지 못했다. 이대로 알리고, 결제됐다거나 결제되지 않았다고 말하지 않는다. 이 결제를 다시 하거나 새로 맡기지 않는다.";
+    static final String PURCHASE_ENDED = " closed_purchase 가 이 할 일에 딸린 구매이고 할 일과 함께 끝났다.";
+    static final String PURCHASE_LEFT = " closed_purchase 가 이 할 일에 딸린 구매이고, 사용자가 결제 화면이나 승인 카드를 열어 두어 아직 끝나지 않았다.";
+    static final String NO_OTHER_PURCHASE = " 사용자가 맡긴 구매 가운데 이것 말고 남은 것은 없다.";
+    static final String OTHER_PURCHASES = " other_open_purchases 는 이것과 다른 구매이고 닫지 않아 그대로 남아 있다.";
+    private static final String UNNAMED_PURCHASE = "이름을 읽지 못한 구매";
     /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 하지 않음을 구분해 답한다.";
@@ -223,11 +231,24 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
         return switch (finished.status()) {
             case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));
-            case CLOSED -> completed(caller, new FollowUpReply(FollowUpReplyStatus.CLOSED, PAYMENT_CLOSED, replies.item(finished.matches().getFirst()), "/todo"));
+            case CLOSED -> completed(caller, closed(replies.item(finished.matches().getFirst()), finished.payment()));
             case ID_REQUIRED -> idRequired(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();
         };
+    }
+
+
+    /** 닫은 구매와 남은 구매를 서버가 아는 사실대로 함께 준다. 읽지 못했으면 있다거나 없다고 하지 않는다. */
+    private static FollowUpReply closed(FollowUpItem item, @Nullable ClosedPayment payment) {
+        if (payment == null) {
+            return new FollowUpReply(FollowUpReplyStatus.CLOSED, PAYMENT_CLOSED, item, "/todo");
+        }
+        String message = PAYMENT_CLOSED + (payment.ended() ? PURCHASE_ENDED : PURCHASE_LEFT)
+            + (payment.others().isEmpty() ? NO_OTHER_PURCHASE : OTHER_PURCHASES);
+        return new FollowUpReply(FollowUpReplyStatus.CLOSED, message, item, "/todo",
+            new FollowUpReply.ClosedPurchase(payment.product(), payment.site(), payment.ended()),
+            payment.others().stream().map(other -> new FollowUpReply.OpenPurchase(other.title() == null ? UNNAMED_PURCHASE : other.title())).toList());
     }
 
 
