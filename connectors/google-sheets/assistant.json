@@ -37,7 +37,8 @@
       "formula_free": "values",
       "scheduled_write": {
         "items": "range",
-        "target": "spreadsheetId"
+        "target": "spreadsheetId",
+        "target_link": "https://docs.google.com/spreadsheets/d/{target}/edit"
       },
       "title": "줄 추가하기",
       "summary": "표의 마지막 줄 뒤에 부탁한 줄을 바로 추가해요. 표 옆에 다른 값이 나란히 있거나 바로 아래에 합계 줄이 붙어 있으면 먼저 물어봐요.",

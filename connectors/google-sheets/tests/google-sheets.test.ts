@@ -39,6 +39,7 @@ test("줄 추가는 묻지 않는 쓰기이고 수식을 막으며 예약 작업
   expect(append.scheduled_write).toEqual({
     items: "range",
     target: "spreadsheetId",
+    target_link: "https://docs.google.com/spreadsheets/d/{target}/edit",
   });
   for (const tool of Object.values<{ risk: string }>(reads))
     expect(tool.risk).toBe("READ");
