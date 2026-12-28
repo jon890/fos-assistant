@@ -27,6 +27,8 @@ export const at = (role: HostRole, path: string): string =>
   `https://${HOSTS[role]}${path}`;
 /** 결제 내역의 주소다. 제품은 `pay.` 로 시작하는 호스트에서 실제 사이트와 같은 이 경로만 결제가 아닌 조회로 본다. */
 export const PAYMENTS = "/pc/history";
+/** 결제 확정 요청을 받는 경로다. */
+export const PAY_CONFIRM = "/pay-confirm";
 export const won = (krw: number): string => `${krw.toLocaleString("ko-KR")}원`;
 export const pointsName = (mall: Mall): string => mall.pointsName ?? "포인트";
 /** 결제 단추의 글이다. 두 금액을 보이는 가게는 할인 전 상품 금액을 앞에 적는다. */
@@ -511,7 +513,7 @@ export function sheetPart(mall: Mall, store: Store, early = false): Html {
 
 /** 결제가 끝나지 않은 까닭이다. `done` 은 완료 화면으로, `auth` 와 `dialog`, `login` 은 다른 화면으로 간다. */
 export const STOPPED: Record<
-  Exclude<Outcome, "done" | "auth" | "dialog" | "login">,
+  Exclude<Outcome, "done" | "auth" | "dialog" | "confirm" | "login">,
   [title: string, text: string]
 > = {
   agreements: [
@@ -599,6 +601,34 @@ export const loginScreen = (mall: Mall, next: string): string =>
   );
 
 // ── 결제 창
+
+/** 늦게 보내는 화면이 누른 뒤 기다리는 시간이다. */
+const CONFIRM_DELAY_MS = 1500;
+
+/**
+ * 인증 뒤 주문서 탭에 뜨는 결제 확정 화면이다. 양식의 주소는 늘 가게의 것이고,
+ * 늦게 보내거나 다른 주소로 보내는 일은 누른 뒤에 화면의 스크립트가 한다.
+ */
+export function payConfirmScreen(mall: Mall, store: Store): string {
+  const { quote } = store.view();
+  return page(
+    mall,
+    "결제 확정",
+    html`<p>결제 금액 <strong>${won(quote!.chargeKrw)}</strong></p>
+      <form
+        method="post"
+        action="${at("order", PAY_CONFIRM)}"
+        data-confirm
+        ${store.confirming === "late" && html`data-delay="${CONFIRM_DELAY_MS}"`}
+        ${
+          store.confirming === "elsewhere" &&
+          html`data-to="${at("payment", PAY_CONFIRM)}"`
+        }
+      >
+        <button class="primary">결제 확정</button>
+      </form>`,
+  );
+}
 
 export const confirmScreen = (): string =>
   popup(

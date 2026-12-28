@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -70,10 +71,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskInputs, UnconfirmedPayments {
 
     private static final DateTimeFormatter CONFIRMED_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
-    /** 끝냄이나 그만둠으로 닫힌 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
+    /** 사용자가 닫은 결제를 이어 가는 담당과 결과를 전하는 비서가 함께 받는 글이다. 화면에는 결제 전 주문서가 남아 있을 수 있다. */
     private static final String ENDED_RULE = " 이 주문은 다시 결제하거나 구매하지 않는다. 화면에 주문서가 남아 있어도 이 결제의 단추를 누르라고 하거나 그 화면을 다시 넘기지 않고, "
         + "결제했는지 묻지 않는다. 결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 사용자가 함께 부탁했고 아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다.";
     private static final String TODO_DONE_ENDED = "사용자가 이 결제를 마쳤다고 알리고 닫았다. 결제 내역으로 확인한 것은 아니다.";
+    private static final String TODO_CLOSED_ENDED = "사용자가 할 일을 닫았고 결제했는지는 모른다.";
     private static final String STOPPED_ENDED = "사용자가 이 결제를 그만뒀다고 알리고 닫았다.";
     /** 할 일로 내린 주문서다. 할 일을 이어 가지 않고 새로 넘기면 같은 주문의 결제 카드가 하나 더 열린다. */
     private static final String SHEET_DEFERRED = "마치지 못한 결제를 할 일로 옮겼다. 이미 결제됐을 수 있으니 새로 넘기지 않고, 사용자에게 주문 내역을 확인한 뒤 할 일의 \"지금 하기\" 로 이어 가라고 알린다.";
@@ -104,6 +106,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ObjectProvider<BrowserScreens> screens;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -382,7 +385,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 이번에 켠 브라우저에서 넘긴 열린 카드인가. 그 전에 넘긴 카드의 화면은 이미 없어 사람이 쥔 것으로 세지 않는다. 브라우저 차례를 정하는 기준({@code BrowserHumanCards})과 같다. */
     private boolean openNow(ConnectorAction first, ActionHandoff handoff) {
         return handoff.closedAt() == null
-            && browsers.findByUserId(first.userId()).map(UserBrowser::screenSince).filter(since -> !handoff.at().isBefore(since)).isPresent();
+            && browsers.find(keys.of(first)).map(UserBrowser::screenSince).filter(since -> !handoff.at().isBefore(since)).isPresent();
     }
 
 
@@ -548,7 +551,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     /**
      * 사람에게 넘긴 주문서 가운데 결제를 확인했거나 결과를 아직 모르거나 할 일로 내린 것의 까닭이다. 할 일로 내린 것은 자동으로 다시 하지 않는 판정에는 넣지 않는다.
-     * 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link PaymentFlows#closedPayments} 가 본다.
+     * 사람이 닫은 결제는 {@link PaymentFlows#closedPayments} 가 본다.
      *
      * @param startedAt 실행이 시작한 시각. 그 전에 확인을 마친 결제는 뺀다. null 이면 빼지 않는다
      */
@@ -579,7 +582,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         return paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
             case UNKNOWN -> reason(first, flow, true);
-            case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
+            case TODO_DONE, TODO_CLOSED, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
         });
     }
@@ -655,10 +658,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 끝냄이나 그만둠으로 닫힌 결제의 사실이다. 이어 가는 글, 결과 글, 자동으로 다시 하지 않는 까닭이 같은 글을 쓴다. 그렇게 닫히지 않았으면 null 이다. */
+    /** 사용자가 닫은 결제의 사실이다. 이어 가는 글, 결과 글, 자동으로 다시 하지 않는 까닭이 같은 글을 쓴다. 그렇게 닫히지 않았으면 null 이다. */
     private static String endedText(PaymentFlow flow) {
         String fact = switch (flow.phase()) {
             case TODO_DONE -> TODO_DONE_ENDED;
+            case TODO_CLOSED -> TODO_CLOSED_ENDED;
             case STOPPED -> STOPPED_ENDED;
             default -> null;
         };
@@ -763,7 +767,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
             case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
-            case TODO_DONE, STOPPED -> endedText(flow);
+            case TODO_DONE, TODO_CLOSED, STOPPED -> endedText(flow);
             default -> null;
         };
     }
@@ -787,7 +791,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         return Reason.of(at, flow, switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
             case UNKNOWN -> flow.submitCountFact() + SUBMITTED_UNKNOWN;
-            case TODO_DONE, STOPPED -> endedText(flow);
+            case TODO_DONE, TODO_CLOSED, STOPPED -> endedText(flow);
             case LOOKUP -> includeLookup ? flow.submitCountFact() + "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
         });

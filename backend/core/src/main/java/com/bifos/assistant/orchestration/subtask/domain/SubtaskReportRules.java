@@ -17,6 +17,7 @@ import java.util.Optional;
  *
  * @param summaryMaxChars 결과 한 줄의 길이 상한. 목표를 이루지 못한 보고는 {@link #UNACHIEVED_SUMMARY_MAX_CHARS} 까지 둔다
  * @param basisMaxChars 기준 한 줄의 길이 상한
+ * @param evidenceMaxChars 확인한 근거 한 줄의 길이 상한
  * @param fieldNameMaxChars 칸 이름의 길이 상한
  * @param fieldValueMaxChars 칸 전후 값의 길이 상한
  * @param waitLabelMaxChars 기다림 알약 글의 길이 상한
@@ -25,7 +26,7 @@ import java.util.Optional;
  * @param maxFields 칸 수 상한. 넘으면 거절한다
  */
 public record SubtaskReportRules(
-    int summaryMaxChars, int basisMaxChars, int fieldNameMaxChars, int fieldValueMaxChars, int waitLabelMaxChars,
+    int summaryMaxChars, int basisMaxChars, int evidenceMaxChars, int fieldNameMaxChars, int fieldValueMaxChars, int waitLabelMaxChars,
     int labelMaxChars, int urlMaxChars, int maxFields) {
 
 
@@ -78,7 +79,9 @@ public record SubtaskReportRules(
             null,
             raw.steps(),
             achieved,
-            siteBlocked);
+            siteBlocked,
+            raw.verified(),
+            hide(raw.evidence(), evidenceMaxChars));
     }
 
 

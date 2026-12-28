@@ -329,7 +329,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "tools": tools,
         "default_tool_policy": default_tool_policy,
         "snapshot": snapshot,
-        "event_watch": None if standard else _connector_event_watch(declared, tools),
+        "event_watch": None if standard else _connector_event_watch(declared, tools, fields),
         "file_send": None if standard else _connector_file_send(declared, tools, transport),
         "tool_descriptions": _tool_descriptions(declared),
         "tool_summaries": _tool_summaries(declared),

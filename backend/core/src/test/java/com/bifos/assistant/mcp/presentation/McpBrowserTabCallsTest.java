@@ -295,6 +295,26 @@ class McpBrowserTabCallsTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 알림의 check_only 는 참일 때만 카드 없는 확인으로 가고, 주소와 함께 오거나 불리언이 아니면 인자 오류로 거절한다")
+    void loginNeededCheckOnlyTakesNoAddress() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null, null);
+        var caller = mock(McpCaller.class);
+
+        calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", true)));
+        verify(tool).checkOnly(caller);
+        calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", false)));
+        verify(tool).notify(caller, null, null, null);
+
+        assertThat(rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", "true"))))).startsWith("invalid_arguments");
+        assertThat(rejected(() -> calls.loginNeeded(caller, json.valueToTree(Map.of("check_only", true, "url", "https://member.example-shop.com/login")))))
+            .startsWith("invalid_arguments");
+        verifyNoMoreInteractions(tool);
+    }
+
+
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();
