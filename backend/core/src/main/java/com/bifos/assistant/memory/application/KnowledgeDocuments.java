@@ -260,9 +260,13 @@ public class KnowledgeDocuments {
             inherits = false;
         }
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), collection, key).flatMap(memories::findByIdForUpdate);
+        // 다른 영역의 합치기 대기 문서가 가진 key 도 새로 쓰지 않는다. 쓰면 합치기를 되돌렸을 때 두 문서가 같은 key 를 갖는다
+        if (!inherits && sameKey.filter(row -> row.status() == MemoryStatus.ACCEPTED).isEmpty() && merges.heldElsewhere(user.id(), collection, key)) {
+            return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
+        }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
             // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
-            // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않고 다른 key 를 쓰게 한다
+            // 출처별 지우기와 합치기의 대기는 24시간 되돌리기를 지키려고 확정하지 않고 다른 key 를 쓰게 한다
             if (!forgetting.settleIfCaptured(sameKey.get().id())) {
                 return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
             }

@@ -44,6 +44,7 @@ task_suggestion_check
 conversation_search
 conversation_read
 memory_forget
+memory_undo
 user_profile_read
 user_profile_update
 account_list

@@ -24,6 +24,7 @@ public enum McpToolName {
     MEMORY_REMEMBER("memory_remember"),
     MEMORY_SET_KINDS("memory_set_kinds"),
     MEMORY_FORGET("memory_forget"),
+    MEMORY_UNDO("memory_undo"),
     USER_PROFILE_READ("user_profile_read"),
     USER_PROFILE_UPDATE("user_profile_update"),
     ACCOUNT_LIST("account_list"),

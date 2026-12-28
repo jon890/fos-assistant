@@ -104,6 +104,11 @@ export const LABELS: Record<string, Label> = {
     running: "기억을 지우고 있어요",
     done: "기억 지우기를 마쳤어요",
   },
+  // 되돌릴 수 없으면 바꾸지 않는다. 늘 되돌린 것처럼 읽히지 않게 쓴다.
+  memory_undo: {
+    running: "기억을 되돌리고 있어요",
+    done: "기억 되돌리기를 마쳤어요",
+  },
   user_profile_read: {
     running: "프로필을 읽고 있어요",
     done: "프로필을 읽었어요",
