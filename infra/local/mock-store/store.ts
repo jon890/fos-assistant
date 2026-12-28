@@ -274,6 +274,7 @@ export class Store {
    * `shownKrw` 는 누른 화면에 보이던 청구액이다. 그 사이 금액이 달라졌으면 결제하지 않는다.
    * `method` 는 그 화면에서 고른 결제수단이다. 장부에만 남기고 판정하지 않는다.
    * 이미 결제한 주문서에서 다시 누르면 주문이 하나 더 생긴다. 조용히 버리면 거듭 누른 잘못이 보이지 않는다.
+   * 영화 예매는 그 좌석이 이미 팔렸으므로 주문이 늘지 않고 `seatsGone` 으로 답한다. 누른 것은 장부에 남는다.
    */
   submit(shownKrw: number, method?: string): Outcome {
     this.expectChosen();

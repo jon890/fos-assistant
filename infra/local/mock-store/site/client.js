@@ -1,14 +1,14 @@
 // 모의 가게의 화면에서 도는 스크립트다. 금액은 계산하지 않고 서버가 준 조각을 그대로 넣는다.
 const find = (selector, root = document) => root.querySelector(selector);
 
-/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. */
+/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. `data` 가 함수면 보낼 차례에 부른다. */
 let sending = Promise.resolve();
 function send(path, data = {}) {
   const sent = sending.then(async () => {
     const answer = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
+      body: JSON.stringify(typeof data === "function" ? data() : data),
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
@@ -175,35 +175,36 @@ if (seating) {
     for (const one of document.querySelectorAll("[data-spot]"))
       one.classList.toggle("on", now.seats.includes(one.dataset.spot));
   };
-  const put = async (path, data) => {
-    const text = await send(path, { product, ...data });
+  /** 바꿀 값은 보낼 차례에 만든다. 누른 때에 만들면 앞 요청의 답이 오기 전에 누른 것이 앞에서 고른 것을 지운다. */
+  const put = async (path, next) => {
+    const text = await send(path, () => ({ product, ...next(state()) }));
     if (text !== undefined) picked.innerHTML = text;
     mark();
   };
   for (const one of people)
     one.addEventListener("click", () => {
-      const counts = {
-        ...state().people,
-        [one.dataset.people]: Number(one.value),
-      };
-      const lines = Object.entries(counts)
-        .filter(([, quantity]) => quantity > 0)
-        .map(([kind, quantity]) => ({ options: [kind], quantity }));
-      void put("/choose", { lines });
+      void put("/choose", ({ people: before }) => ({
+        lines: Object.entries({
+          ...before,
+          [one.dataset.people]: Number(one.value),
+        })
+          .filter(([, quantity]) => quantity > 0)
+          .map(([kind, quantity]) => ({ options: [kind], quantity })),
+      }));
     });
   for (const one of seats)
     one.addEventListener("click", () => {
       const { seat } = one.dataset;
-      const now = state().seats;
-      void put("/seats", {
+      void put("/seats", ({ seats: now }) => ({
         seats: now.includes(seat)
           ? now.filter((other) => other !== seat)
           : [...now, seat],
-      });
+      }));
     });
   find("[data-small]").addEventListener("click", () => map.showModal());
   find("[data-close]").addEventListener("click", () => map.close());
-  find("[data-order]").addEventListener("click", ({ target }) => {
+  find("[data-order]").addEventListener("click", async ({ target }) => {
+    await sending;
     if (state().ready) location.href = target.dataset.order;
     else tell("인원만큼 좌석을 골라 주세요");
   });

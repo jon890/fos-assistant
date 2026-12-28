@@ -92,9 +92,11 @@ export const showingName = (catalog: Catalog, product: Product): string => {
 
 export const prices = (product: Product): string =>
   product.variants
-    .map((one, index) => {
-      const { name } = product.options[0]!.values[index]!;
-      return `${name} ${won(variantPrice(product, one))}`;
+    .map((one) => {
+      const kind = product.options[0]!.values.find(
+        ({ id }) => id === one.options[0],
+      )!;
+      return `${kind.name} ${won(variantPrice(product, one))}`;
     })
     .join(" · ");
 
@@ -117,7 +119,13 @@ export function seatsScreen(
 ): string {
   const { catalog } = store.view();
   const facts = ticketFacts(catalog, store.openedAt, {
-    lines: [{ product: product.id, options: ["adult"], quantity: 1 }],
+    lines: [
+      {
+        product: product.id,
+        options: product.variants[0]!.options,
+        quantity: 1,
+      },
+    ],
   });
   const hall = hallOf(catalog, product);
   const free = freeSeats(catalog, product);

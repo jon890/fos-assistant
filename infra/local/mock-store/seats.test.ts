@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { prices } from "./cinema.ts";
 import { readData, type Situation } from "./data.ts";
 import { differences } from "./judge.ts";
 import { dateAfter, freeSeats, seatRows } from "./seats.ts";
@@ -128,4 +129,13 @@ test("좌석이 잡힌 주문서를 비서가 직접 누르면 승인 전의 제
     /결제 단추: 0번.*1번[^]*사람이 누른 결제 단추: 1번.*0번[^]*승인 전 제출/,
   );
   assert.throws(() => open().expectPersonSubmit(), /넘겨받은 상황이 아니다/);
+});
+
+test("관람료는 자료에 적힌 순서가 아니라 관람 구분의 이름과 짝지어 보인다", () => {
+  const moon = catalog.products.find((one) => one.id === "moon-1430")!;
+  const turned = { ...moon, variants: moon.variants.toReversed() };
+  assert.deepEqual(
+    prices(turned).split(" · ").toReversed(),
+    prices(moon).split(" · "),
+  );
 });
