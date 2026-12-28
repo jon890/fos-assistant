@@ -253,7 +253,7 @@ class ConnectorBrowserWaitDemandTest {
     @Test
     @DisplayName("끝났거나 그만둔 결제와 브라우저를 켜기 전에 시작한 결제는 기다림이 아니다")
     void ignoresEndedAndEarlierPayments() {
-        for (PaymentPhase ended : List.of(PaymentPhase.DONE, PaymentPhase.PAYMENT_CONFIRMED, PaymentPhase.TODO_DONE, PaymentPhase.NOT_SENT,
+        for (PaymentPhase ended : List.of(PaymentPhase.DONE, PaymentPhase.PAYMENT_CONFIRMED, PaymentPhase.TODO_DONE, PaymentPhase.TODO_CLOSED, PaymentPhase.NOT_SENT,
             PaymentPhase.STOPPED)) {
             payment(NOW.minus(Duration.ofMinutes(31)), ended);
             assertThat(demand.waiting(owner.id(), STARTED)).as(ended.name()).isFalse();
