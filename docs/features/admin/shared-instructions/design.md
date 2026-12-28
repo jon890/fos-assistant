@@ -176,8 +176,9 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
 | `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/support/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
-| `mcp/tool/delegate/application/support/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
+| `instructions/changes/delegate-result/1.md`(옮김) | — | 맡기기와 상태 도구의 결과 | 없음 | 일부 문장: 사실 |
+| `mcp/tool/delegate/application/support/SingleDelegations.java` | — | 이미 보낸 결제와 할 일로 옮긴 결제의 결과 안내 | 없음 | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | — | 결과를 모르는 결제의 재시도 금지와 다음 행동 안내 | 없음 | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
@@ -200,10 +201,11 @@ Java 파일 21개, 9,922자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `orchestration/delegation/application/AgentDelegationService.java` | 539 | 맡긴 실행, 결과 답 | `agent_report`, `connection_not_needed`, `executionId` | 아니오 |
-| `orchestration/delegation/application/ChildExecutionRunner.java` | 362 | 맡긴 실행, 결과 답 | `ask_user` | 아니오 |
+| `instructions/changes/child-ask/1.md`(옮김) | — | 맡은 에이전트의 질문 | `ask_user` | 일부 문장: 승인, 바깥 글 |
 | `orchestration/delegation/application/DelegationOutput.java` | 53 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
 | `orchestration/subtask/application/DelegatedAskResumes.java` | 1,460 | 맡긴 실행, 결과 답 | `ask_user` | 일부 문장: 승인, 결제 |
-| `orchestration/subtask/application/SubtaskRunner.java` | 2,563 | 맡긴 실행, 결과 답 | `ask_user`, `agent_report`, `skill_view` 외 7 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/subtask-input/1.md`(옮김) | — | 하위 작업에 보내는 글 | `achieved`, `site_blocked`, `sensitive` | 일부 문장: 승인, 이중 제출, 비밀값, 개인 정보 |
+| `orchestration/subtask/application/SubtaskRunner.java` | — | 승인 뒤 재개, 결제와 구매 제한, 로그인 중단 안내 | `agent_report`, `purchase_candidates` | 일부 문장: 승인, 결제 |
 | `orchestration/subtask/application/WorkViews.java` | 403 | 맡긴 실행, 결과 답 | `agent_delegate` | 일부 문장: 결제 |
 | `orchestration/subtask/application/dto/ReportOutcome.java` | 40 | 맡긴 실행, 결과 답 | 없음 | 아니오 |
 | `orchestration/subtask/application/dto/WorkStepOrder.java` | 259 | 맡긴 실행, 결과 답 | `agent_code` | 아니오 |
@@ -219,7 +221,8 @@ Java 파일 21개, 9,922자다.
 | `orchestration/work/application/WorkDelegations.java` | 294 | 맡긴 실행, 결과 답 | `work_id`, `agent_status` | 일부 문장: 승인 |
 | `orchestration/work/application/WorkPlanDrafts.java` | 269 | 맡긴 실행, 결과 답 | `work_id`, `agent_status`, `agent_code` 외 1 | 아니오 |
 | `orchestration/work/application/WorkPlans.java` | 171 | 맡긴 실행, 결과 답 | `work_id` | 아니오 |
-| `orchestration/work/application/WorkResultSource.java` | 1,424 | 맡긴 실행, 결과 답 | `purchase_not_granted`, `agent_delegate_steps` | 일부 문장: 승인, 결제, 바깥 글 |
+| `instructions/changes/work-result/1.md`(옮김) | — | 맡긴 일의 결과를 받는 대화 실행, 맡기기와 상태 도구의 결과 | `task`, `external-data` | 일부 문장: 승인, 바깥 글 |
+| `orchestration/work/application/WorkResultSource.java` | — | 구매와 결제 결과 안내, 승인 거절 뒤 재시도 제한 | `purchase_not_granted`, `agent_delegate_steps` | 일부 문장: 승인, 결제 |
 
 #### 플러그인, 승인, 결제, 로그인
 
