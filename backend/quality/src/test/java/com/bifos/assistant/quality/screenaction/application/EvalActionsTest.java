@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.ConfirmCard;
 import com.bifos.assistant.followup.application.dto.ConfirmCardState;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -31,6 +33,9 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.quality.domain.EvalAction;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -241,6 +246,46 @@ class EvalActionsTest {
 
         assertThat(run(new EvalAction(EvalActionType.APPROVAL_RETRY, null, null, null, null))).isEqualTo("서버가 거절했어요 CONNECTOR_ACTION_NOT_RETRYABLE");
         assertThat(actions.observe(USER, CONVERSATION, CONVERSATION_PUBLIC, new EvalActionTrail()).newApprovalCard()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("문항 준비는 끝난 할 일을 문항의 첫 대화에 만들고, 다른 준비가 실패하면 만들지 않으며, 서버가 거절하면 까닭을 돌려준다")
+    void preparesClosedFollowUps() {
+        EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
+            new EvalSetup(null, null, null, null, List.of(new EvalFollowUpSetup("분리수거 내놓기", 7, 6, true))));
+        when(outside.prepare(USER, question, trail)).thenReturn("요령을 준비하지 못했어요").thenReturn(null);
+
+        assertThat(actions.prepare(USER, CONVERSATION, question, trail, thing -> {
+        })).contains("요령을 준비하지 못했어요");
+        verifyNoInteractions(followUps);
+        assertThat(actions.prepare(USER, CONVERSATION, question, trail, thing -> {
+        })).isNull();
+        verify(followUps).prepareClosedForEvaluation(USER, CONVERSATION, "분리수거 내놓기", 7, 6, true);
+
+        doThrow(new ApiException(ErrorCode.FORBIDDEN, "forbidden")).when(followUps)
+            .prepareClosedForEvaluation(USER, CONVERSATION, "분리수거 내놓기", 7, 6, true);
+        assertThat(actions.prepare(USER, CONVERSATION, question, trail, thing -> {
+        })).contains("FORBIDDEN");
+    }
+
+
+    @Test
+    @DisplayName("남은 할 일은 그 대화의 줄만 돌려주고 다른 대화와 대화 없는 줄은 뺀다")
+    void readsOnlyThisConversationsFollowUps() {
+        FollowUpSnapshot own = followUp(CONVERSATION);
+        FollowUpSnapshot other = followUp(99L);
+        FollowUpSnapshot loose = followUp(null);
+        when(followUps.list(USER)).thenReturn(List.of(other, own, loose));
+
+        assertThat(actions.followUpsLeft(USER, CONVERSATION)).containsExactly(own);
+    }
+
+
+    private static FollowUpSnapshot followUp(Long conversationId) {
+        FollowUpSnapshot row = mock(FollowUpSnapshot.class);
+        when(row.conversationId()).thenReturn(conversationId);
+        return row;
     }
 
 

@@ -108,7 +108,6 @@ class UserBrowserServiceTest {
     AppUserRepository users;
 
     private FakeBrowserRuntime runtime;
-    /** 이 검사가 만든 평가 전용 사용자다. 검사 뒤 지운다. */
     private final Set<String> profileDirs = ConcurrentHashMap.newKeySet();
     private final List<String> profileCalls = Collections.synchronizedList(new ArrayList<>());
     private final AtomicBoolean cdpReady = new AtomicBoolean(true);
