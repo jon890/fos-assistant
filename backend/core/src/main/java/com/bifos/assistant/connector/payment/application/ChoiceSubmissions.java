@@ -142,7 +142,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     static ChoicePayment.Attempt attempt(Order order, Instant at) {
         return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
-            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw(), false, null, order.totalUnread());
+            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw(), false, null, order.totalUnread(), null);
     }
 
 
