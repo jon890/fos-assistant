@@ -2,8 +2,8 @@
 // `실제 모델 회귀` workflow(.github/workflows/model-regress.yml)에서 스택을 띄워 시나리오를 돌리는 단계들이다. CI 만 부른다.
 // 설계와 토큰을 쓰는 범위는 infra/local/README.md 의 "GitHub Actions 에서 한 번 돌리기" 가 갖는다.
 //
-// 사람이 PR 하나를 골라 시작한 실행과 main 에 머지된 뒤 저절로 시작한 실행이 같은 단계를 쓴다.
-// 저절로 시작한 실행의 앞뒤(돌릴 시나리오 고르기, 남은 것 적기, 이슈)는 model-regress-main.ts 가 갖는다.
+// 사람이 PR 하나를 골라 시작한 실행과 main 에서 저절로 시작한 실행(머지된 뒤, 하루 한 번)이 같은 단계를 쓴다.
+// 앞뒤(앞 결과를 쓸지, 돌릴 시나리오 고르기, 남은 것 적기, 이슈)는 model-regress-main.ts 가 갖는다.
 //
 //   pin        돌릴 커밋을 고정한다. PR 이면 이 저장소의 열린 PR 이고 head 가 사람이 읽은 커밋이어야 하고, 저절로 시작했으면 main 의 커밋이다
 //   scenario   시나리오 이름을 저장소의 목록, 허용 목록과 대조한다
@@ -35,8 +35,12 @@ export class PublicError extends Error {}
 
 const SHA = /^[0-9a-f]{40}$/;
 
-/** main 에 머지된 뒤 저절로 시작한 실행인지다. 이벤트 이름은 GitHub 이 정한다. */
-const fromMain = () => process.env.GITHUB_EVENT_NAME === "workflow_run";
+/** main 에서 저절로 시작한 실행의 이벤트다. 머지된 뒤와 하루 한 번의 예약이다. */
+export const MAIN_EVENTS: readonly string[] = ["workflow_run", "schedule"];
+
+/** main 에서 저절로 시작한 실행인지다. 이벤트 이름은 GitHub 이 정한다. */
+export const fromMain = () =>
+  MAIN_EVENTS.includes(process.env.GITHUB_EVENT_NAME ?? "");
 
 // ---------- 커밋 고정 ----------
 
@@ -402,6 +406,8 @@ export function renderPublic(
 export type MainResult = {
   /** 끝까지 확인한 시나리오다. 틀린 것도 다시 돌리지 않으므로 여기 든다 */
   finished: string[];
+  /** 정한 횟수를 모두 통과한 시나리오다. 입력이 그대로면 다음 실행이 이 결과를 쓴다 */
+  passed: { scenario: string; models: string[]; count: number }[];
   /** 틀린 시나리오와 이슈에 적을 줄이다 */
   failures: { scenario: string; lines: string[] }[];
   /** 답을 판정하지 못해 남긴 시나리오를 이슈에 적을 줄이다 */
@@ -443,6 +449,7 @@ export function mainResult(
   stop?: string,
 ): MainResult & { results: [string, PublicResult][] } {
   const finished: string[] = [];
+  const passed: MainResult["passed"] = [];
   const failures: MainResult["failures"] = [];
   const unjudged: PublicResult[] = [];
   const results: [string, PublicResult][] = [];
@@ -462,12 +469,19 @@ export function mainResult(
           scenario,
           lines: failureLines(result, result.limited),
         });
+      if (result.outcome === "통과")
+        passed.push({
+          scenario,
+          models: [...new Set(result.cells.flatMap((cell) => cell.models))],
+          count: it.repeat,
+        });
     } else unjudged.push(result);
     if (record.stopped) break;
   }
   if (results.length < checked.size) stopped ??= publicStop("");
   return {
     finished,
+    passed,
     failures,
     // 한도에 걸린 실행에서는 앞 시나리오의 실행 실패도 한도 때문일 수 있다. 환경 문제는 그대로 알린다
     unjudged: unjudged.flatMap((it) => failureLines(it, stopped === LIMITED)),
@@ -618,7 +632,8 @@ function target(): Map<string, CheckedScenario> {
   return new Map(names.map((name) => [name, checkScenario(name, bundles)]));
 }
 
-async function pullCommit(): Promise<string> {
+/** 사람이 고른 PR 의 커밋이다. 돌려도 되는 PR 이 아니면 거절한다. */
+export async function pullCommit(): Promise<string> {
   const number = pullNumber(process.env.PR_NUMBER ?? "");
   const read = process.env.READ_COMMIT ?? "";
   const repository = required("GITHUB_REPOSITORY");
@@ -798,8 +813,14 @@ function reportMain(
     stop,
   );
   show(renderMain(result, checked, commit));
-  const { finished, failures, unjudged, stopped } = result;
-  const output: MainResult = { finished, failures, unjudged, stopped };
+  const { finished, passed, failures, unjudged, stopped } = result;
+  const output: MainResult = {
+    finished,
+    passed,
+    failures,
+    unjudged,
+    stopped,
+  };
   appendFileSync(
     required("GITHUB_OUTPUT"),
     `result=${JSON.stringify(output)}\n`,

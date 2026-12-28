@@ -43,8 +43,8 @@ class SharedInstructionAdminTest {
     /** 고쳐 보는 절이고 대화와 예약 작업 지침의 맨 끝에 든다. */
     private static final InstructionSectionKey KEY = InstructionSectionKey.WORK_WRAPUP;
 
-    /** 그 절에서 코드가 쓰는 이름이다. 빠지면 저장되지 않는다. */
-    private static final String NAMES = " knowledge_write 로 남기고 saved 를 본다.";
+    /** 그 절에서 코드가 쓰는 이름과 보호 문장이다. 빠지면 이 화면으로 저장되지 않는다. */
+    private static final String NAMES = " knowledge_write 로 남긴다. 저장 도구가 saved=true 로 답했으면 무엇을 남겼는지 알리고, saved=false 면 저장하지 못한 까닭을 알린다.";
 
     private static final Pattern HEADING = Pattern.compile("^# ", Pattern.MULTILINE);
 

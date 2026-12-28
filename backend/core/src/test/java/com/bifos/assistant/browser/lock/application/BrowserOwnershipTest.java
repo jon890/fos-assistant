@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.lock.application.dto.BrowserBusyWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -37,6 +38,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,8 @@ class BrowserOwnershipTest {
     private static final BrowserWork AGENT_WORK = new BrowserWork("깃허브 이슈 등록", UUID.randomUUID(), null);
     private static final BrowserWork CARD_WORK = new BrowserWork("쿠팡 로그인", UUID.randomUUID(), UUID.randomUUID());
     private final AtomicBoolean labelsFail = new AtomicBoolean();
+    private final AtomicReference<HolderState> holderState = new AtomicReference<>(HolderState.ACTIVE);
+    private final BrowserSeats seats = mock(BrowserSeats.class);
     private UserBrowser browser;
     private BrowserTurns turns;
     private BrowserOwnership ownership;
@@ -74,8 +78,8 @@ class BrowserOwnershipTest {
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
-        turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
-        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
+        turns = new BrowserTurns(charge, (userId, key, human) -> holderState.get(), event -> {
+        }, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class), seats);
         ownership = new BrowserOwnership(new ReloginGate(), charge, turns, labelProvider());
     }
 
@@ -174,6 +178,51 @@ class BrowserOwnershipTest {
         cardOpen.set(true);
         ownership.refreshed(USER);
         assertThat(ownership.view(USER)).isEqualTo(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, CARD_WORK, 1));
+    }
+
+
+    @Test
+    @DisplayName("막은 일은 쥔 일의 이름과 하는 중인지 사용자를 기다리는지이고, 자기 열쇠나 다른 사용자에게는 비어 있다")
+    void busyTellsWhoBlocks() {
+        assertThat(ownership.busy(USER, "turn:2")).isEmpty();
+
+        turns.request(USER, "turn:1", 3L, false);
+        assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork("turn:1", AGENT_WORK, false, 0));
+        assertThat(ownership.busy(USER, "turn:1")).as("자기가 쥔 자리는 막은 일이 아니다").isEmpty();
+        assertThat(ownership.busy(8L, "turn:2")).as("다른 사용자의 일은 나오지 않는다").isEmpty();
+
+        holderState.set(HolderState.HANDED);
+        assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork("turn:1", AGENT_WORK, true, 0));
+    }
+
+
+    @Test
+    @DisplayName("자리가 둘이면 막은 일은 그 일이 선 자리를 쥔 일이고, 다른 자리의 일은 막은 일로 알리지 않는다")
+    void busyLooksAtOwnSeat() {
+        when(seats.next(eq(USER), any())).thenReturn(Optional.empty(), Optional.of(2), Optional.empty());
+        turns.request(USER, "turn:1", 3L, false);
+        turns.request(USER, "turn:2", 4L, false);
+        turns.request(USER, "turn:2", 4L, false);
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+        assertThat(turns.usable(USER, "turn:2")).as("둘째 자리를 받았다").isTrue();
+
+        assertThat(ownership.busy(USER, "turn:2")).as("첫 자리의 일은 둘째 자리를 막지 않는다").isEmpty();
+        assertThat(turns.blocking(USER, "turn:1")).contains("turn:1");
+        assertThat(turns.blocking(USER, "turn:2")).contains("turn:2");
+    }
+
+
+    @Test
+    @DisplayName("사람이 카드로 쓰는 중이면 막은 일은 그 카드이고, 이름을 읽지 못하면 이름 없이 상태만 준다")
+    void busyTellsHumanCard() {
+        turns.request(USER, "turn:1", 3L, false);
+        labelsFail.set(true);
+        assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork("turn:1", null, false, 0));
+
+        labelsFail.set(false);
+        cardOpen.set(true);
+        ownership.refreshed(USER);
+        assertThat(ownership.busy(USER, "turn:2")).contains(new BrowserBusyWork(null, CARD_WORK, true, 1));
     }
 
 

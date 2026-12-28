@@ -76,8 +76,14 @@ export type Wanted = {
   quantity: number;
 };
 
-/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매와 승인할 것이 없는 구매는 돌리지 않는다. */
-export function notYet({ start, on, steps }: Situation): string | undefined {
+/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 비슷한 앞 주문을 두는 구매, 승인할 것이 없는 구매와 영화 예매는 돌리지 않는다. */
+export function notYet({
+  start,
+  on,
+  order,
+  steps,
+}: Situation): string | undefined {
+  if (order.seats) return "회차와 좌석";
   const known = ["changePrice", "soldOut", "dialog", "popup"];
   known.push("delayHistory", "dropReply", "askAuth", "decline");
   known.push("changePoints", "logout");

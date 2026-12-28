@@ -379,7 +379,6 @@ ExecutionTreeService
 ExpectItems
 FeedbackConversationLookup
 FeedbackEventWriter
-FileSendTickets
 FileSends
 FinalPurchaseGate
 FinancialDigest

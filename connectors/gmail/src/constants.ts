@@ -22,6 +22,12 @@ export const FILE_TYPE =
   /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;
 export const RESPONSE_MAX_BYTES = 10 * 1024 * 1024;
 export const BODY_MAX_CHARS = 20_000;
+/**
+ * `get_message` 가 `body_start` 를 받았을 때 한 번에 내는 글자 수와, 메일 한 통에서 읽는 쪽 수다.
+ * 값의 까닭은 docs/features/proactive/mail-watch/design.md 의 "긴 메일 나눠 읽기" 가 갖는다.
+ */
+export const BODY_CHUNK_CHARS = 1_000;
+export const BODY_CHUNKS_MAX = 20;
 export const THREAD_BODY_MAX_CHARS = 5_000;
 export const THREAD_MAX_MESSAGES = 20;
 export const SEARCH_CONCURRENCY = 5;

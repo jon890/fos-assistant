@@ -144,8 +144,15 @@ test("카드의 답에는 그 카드가 든 답의 번호가 붙고 입력창에
     await sendText(page, "다른 일도 맡길게");
     await hermes.waitForHeldRun();
     await expect(stopButton(page)).toBeEnabled();
+    // 대기 말풍선은 사건으로 저장 응답보다 먼저 보일 수 있고, 응답을 받기 전의 다음 보내기는 받지 않는다
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.endsWith("/pending"),
+    );
     await pick(1, "김치찌개");
     await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+    await (await saved).finished();
     await sendText(page, "점심: 김치찌개");
     await expect.poll(() => queued.length).toBe(2);
     expect(queued[0]).toMatchObject({ text: "점심: 김치찌개" });

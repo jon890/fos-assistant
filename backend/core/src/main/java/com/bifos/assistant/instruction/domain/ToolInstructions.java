@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -30,6 +31,8 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool(2, "tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "path", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
+        Map.entry(McpToolName.FILE_SPACE_SEND, tool("tool-file-space-send", "도구: 내 파일을 내 메일로 보내기",
+            "file_space_search", "link", "connector_id", "connections", "confirmed", "name", "address", "isError")),
         Map.entry(McpToolName.MEMORY_READ, tool(3, "tool-memory-read", "도구: 기억 읽기",
             "memory_search", "ids")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
@@ -93,8 +96,9 @@ public final class ToolInstructions {
             "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested")),
         Map.entry(McpToolName.AGENT_ASK_ANSWER, tool("tool-agent-ask-answer", "도구: 맡은 에이전트의 질문에 답 넘기기",
             "work_id", "ask_id", "answers")),
-        Map.entry(McpToolName.AGENT_STATUS, withSlots("tool-agent-status", "도구: 맡긴 일 상태 읽기", Set.of("statusWaitMax"),
-            "work_id", "subtask_id", "execution_id", "wait_seconds", "TIMED_OUT", "ask", "note", "work_tree_read")),
+        Map.entry(McpToolName.AGENT_STATUS, withSlots(2, "tool-agent-status", "도구: 맡긴 일 상태 읽기", Set.of("statusWaitMax"),
+            "work_id", "subtask_id", "execution_id", "wait_seconds", "TIMED_OUT", "ask", "note", "work_tree_read",
+            "waiting_cards", "holds_browser", "browser_holder")),
         Map.entry(McpToolName.AGENT_REPORT, tool("tool-agent-report", "도구: 맡은 일 결과 보고",
             "ask_user", "agent_delegate", "summary", "achieved", "site_blocked", "site_refused", "web_extract", "connection_not_needed", "fields", "name",
             "before", "after", "state", "applied", "waiting", "not_yet", "wait_label", "sensitive", "kind", "profile", "resume", "shopping", "ledger",
@@ -134,6 +138,10 @@ public final class ToolInstructions {
         Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
             "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
 
+    static {
+        DECLARATIONS.replaceAll((tool, declaration) -> declaration.usedIn(InstructionKind.TOOL, "이 도구를 받은 실행"));
+    }
+
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
     public static Optional<InstructionDeclaration> of(McpToolName tool) {
@@ -153,7 +161,12 @@ public final class ToolInstructions {
 
     /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
     private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
+        return withSlots(1, key, title, slots, names);
+    }
+
+
+    private static InstructionDeclaration withSlots(int contract, String key, String title, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), slots, Set.of(names));
     }
 
 

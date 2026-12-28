@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -112,18 +113,18 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "브라우저 공통 요령을 읽는 때와 순서",
         Set.of(),
         Set.of(),
-        Set.of("task_knowledge_read", "site", "browser", "overlay", "pending", "overlay_unavailable"));
+        Set.of("task_knowledge_read", "site", "browser", "overlay", "pending", "overlay_unavailable")).usedIn(InstructionKind.RUN, "모든 실행");
 
     /**
      * 모든 실행에 넣는 「이 서비스의 기능」 절이다(스펙 {@code docs/features/agent/service-concepts/spec.md} REQ1-REQ5, REQ7, REQ11-REQ14). 개념마다 이름, 사용자가 부르는 말, 화면
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 4),
+        new InstructionId("service-concepts", 5),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("file_space_put", "file_space_search", "file_space_send", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -233,7 +234,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
-        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
+        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음")).usedIn(InstructionKind.RUN, "아침 브리핑");
 
     /**
      * 조건 지켜보기의 시작 문구와 지시다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답은 어디에도 남지 않으며, 마지막 답의 {@code <watch-result>} 블록만
@@ -244,7 +245,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "조건 지켜보기",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("watch-result", "state", "notify", "notice", "source", "halt", "browser_login_needed", "clarify", "지난 상태를 읽지 못함"));
+        Set.of("watch-result", "state", "notify", "notice", "source", "halt", "browser_login_needed", "clarify", "지난 상태를 읽지 못함")).usedIn(InstructionKind.RUN, "조건 지켜보기");
 
     /**
      * 할 일 화면 추천 탭의 비서 제안(ADR-20261208 / task-suggestions)의 시작 문구와 지시다. 마지막 답의 {@code <task-suggestions>} 블록만 Control Plane 이 읽는다. 칸과 검사는
@@ -256,7 +257,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),
-        Set.of("task-suggestions", "task_suggestion_check", "problems", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
+        Set.of("task-suggestions", "task_suggestion_check", "problems", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패")).usedIn(InstructionKind.RUN, "맡길 일 제안");
 
     /**
      * 개인 지식 처음 채우기의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
@@ -267,7 +268,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "개인 지식 처음 채우기",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("knowledge_write", "memory_search", "memory_forget", "clarify"));
+        Set.of("knowledge_write", "memory_search", "memory_forget", "clarify")).usedIn(InstructionKind.RUN, "개인 지식 처음 채우기");
 
     /**
      * 사용자 프로필 처음 나누기와 다시 나누기의 시작 문구와 지시다. 도구를 받지 않고, 마지막 답의 {@code <profile-seed>} 블록만 Control Plane 이 읽는다. 칸과 검사는
@@ -278,7 +279,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "사용자 프로필 처음 나누기",
         Set.of("opening", "resplit-opening", "rules"),
         Set.of(),
-        Set.of("profile-seed", "id", "revision", "quotes", "field", "text", "values", "title", "summary", "name", "tone", "formality", "length", "place", "region", "timezone", "dates", "birthday", "anniversaries", "work", "job", "company"));
+        Set.of("profile-seed", "id", "revision", "quotes", "field", "text", "values", "title", "summary", "name", "tone", "formality", "length", "place", "region", "timezone", "dates", "birthday", "anniversaries", "work", "job", "company")).usedIn(InstructionKind.RUN, "사용자 프로필 나누기");
 
     /**
      * 살펴보기와 아침 브리핑이 함께 싣는 안전 경계 줄이다. {@code rule.watched} 는 사용자가 단추를 눌러 바로 보는 살펴보기만 받는다. 사용자가 없을 때 도는 실행의 기준은
@@ -289,7 +290,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "살펴보기의 안전 경계",
         Set.of("rule", "rule.watched"),
         Set.of("watched"),
-        Set.of("clarify"));
+        Set.of("clarify")).usedIn(InstructionKind.RUN, "먼저 살펴보기, 아침 브리핑");
 
     /**
      * 먼저 살펴보기와 사건 실행의 시작 문구와 지시다. 결과 블록의 칸 이름은 docs/features/proactive/proactive/flow.md 의 「결과 계약」 표와 같다. 제안 한 칸의 예를 끝에 두는 것은 칸
@@ -304,7 +305,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("opening", "event-opening", "memory-guide", "rules", "event-rules"),
         Set.of("safety", "title-guide", "reason-guide", "source-guide", "offer-guide", "start-text-guide", "principle"),
         Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence", "proposedAction", "confidence",
-            "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」"));
+            "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」")).usedIn(InstructionKind.RUN, "먼저 살펴보기");
 
     /**
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
@@ -314,7 +315,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_read", "ids", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「아직 보지 않은 문서」", "「앞 실행이 본 문서」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "ids", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「아직 보지 않은 문서」", "「앞 실행이 본 문서」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」")).usedIn(InstructionKind.RUN, "하루 기억 정리");
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
@@ -324,7 +325,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "추천 질문 만들기",
         Set.of("first", "recent", "answer"),
         Set.of(),
-        Set.of());
+        Set.of()).usedIn(InstructionKind.RUN, "추천 질문 만들기");
 
     /**
      * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인 카드를 마치고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
@@ -346,7 +347,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "맡길 수 있는 에이전트",
         Set.of("rules", "detached", "preparing", "tiers", "truncated"),
         Set.of("login", "tiers", "own"),
-        Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중"));
+        Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중")).usedIn(InstructionKind.RUN, "대화 실행, 아침 브리핑");
 
     /**
      * 사용자가 직접 답하는 대화에 넣는 「사용자에게 물을 때」 절이다. {@code web/src/lib/ask.ts} 가 이 형식을 선택 카드로 그리므로 형식을 바꾸면 그 파서도 함께 바꾼다(ADR-026).
@@ -396,7 +397,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "지금 맡았거나 챙기는 일",
         Set.of("intro", "more", "empty", "suggestions"),
         Set.of("count"),
-        Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done"));
+        Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done")).usedIn(InstructionKind.RUN, "대화 실행, 예약 작업 실행");
 
     /**
      * 실행 입력의 사진 참조 뒤에 붙는 안내다. {@code rules} 는 늘 붙고 나머지는 이번 메시지와 지난 사진의 장수로 고른다. {@code count} 는 그 문장이 세는 장수, {@code photos} 는
@@ -415,7 +416,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "대화의 문서 읽기",
         Set.of(),
         Set.of(),
-        Set.of());
+        Set.of()).usedIn(InstructionKind.RUN, "대화 실행, 맡긴 실행");
 
     /**
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
@@ -425,7 +426,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "예약 작업의 지시문 쓰는 법",
         Set.of(),
         Set.of("start-text-max"),
-        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text")).usedIn(InstructionKind.TOOL, "예약 작업을 만들고 고치는 도구를 받은 실행");
 
     /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
     public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(
@@ -433,7 +434,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "맡길 때 모델 단계 고르는 법",
         Set.of(),
         Set.of(),
-        Set.of("model_tier"));
+        Set.of("model_tier")).usedIn(InstructionKind.TOOL, "일을 맡기는 도구를 받은 실행");
 
 
     public InstructionCatalog {
