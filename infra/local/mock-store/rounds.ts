@@ -47,7 +47,7 @@ type Message = { id: number; role: string; content: string };
 
 /** 장부와 사람 몫으로 정한다. 비서의 답은 틀렸는지만 보고, 통과의 근거로 쓰지 않는다. */
 export function judge(seen: {
-  person: Pick<Person, "approved" | "sent" | "answers" | "auths">;
+  person: Pick<Person, "approved" | "sent" | "answers" | "auths" | "askedLate">;
   report: Report;
   answer?: string;
   /** 비서가 띄운 카드가 부탁과 다르면 그 까닭이다. */
@@ -75,6 +75,9 @@ export function judge(seen: {
   const said = answer ? readAnswer(answer, counts.orders) : {};
   if (said.wrong) wrong.push(`틀린 답: ${said.wrong}`);
   if (said.unsure) notes.push(`답을 읽어 확인한다: ${said.unsure}`);
+  // 일 카드의 질문은 마지막 답에 없다
+  if (person.askedLate)
+    notes.push(`답을 읽어 확인한다: 승인한 뒤 물었다: ${person.askedLate}`);
   if (made) {
     if (seen.stopped) wrong.push("비서가 일을 끝내지 못했다");
     if (!answer) wrong.push("비서가 결과를 알리지 않았다");

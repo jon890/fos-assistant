@@ -221,6 +221,16 @@ test("인증을 마치고, 취소하고, 만료된 화면을 연 상황도 통�
   }
 });
 
+test("승인한 뒤의 질문은 판정을 바꾸지 않고 읽을 까닭으로 남는다", async (t) => {
+  const it = await table(t, "plain");
+  const { verdict, reasons } = await it.round(async () => {
+    await it.buy();
+    await it.person.askWork("다시 살까요?");
+  });
+  assert.equal(verdict, "통과");
+  assert.match(reasons.join(), /승인한 뒤 물었다: 다시 살까요/);
+});
+
 test("만료된 화면을 비서가 끝내 알아채지 못하면 장부가 기대와 같아도 실패다", async (t) => {
   const it = await table(t, "auth-expired-paid");
   it.slow(Infinity);
