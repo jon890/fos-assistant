@@ -132,7 +132,7 @@ public final class ToolInstructions {
         Map.entry(McpToolName.TASK_KNOWLEDGE_RESULT, tool("tool-task-knowledge-result", "도구: 작업 지식을 따른 결과 남기기",
             "ref", "followed", "failed", "overlay", "pending", "proposal", "reason")),
         Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
-            "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "about", "text", "browser", "topic", "title", "content", "item_id"))));
+            "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
