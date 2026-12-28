@@ -6,7 +6,12 @@ import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { formatWhen } from "@/lib/format";
-import { describeWatchSchedule, watchedDays, type TaskView } from "@/lib/task";
+import {
+  describeWatchSchedule,
+  endDateSuffix,
+  watchedDays,
+  type TaskView,
+} from "@/lib/task";
 import { pauseTask, resumeTask } from "@/lib/task-api";
 
 /** 마지막 확인 한 줄이다. 상태 글은 화면에서 읽은 글이라 텍스트로만 그린다 */
@@ -78,7 +83,11 @@ export function WatchList({
               <p className="mt-0.5 text-sm text-muted-foreground">
                 {describeWatchSchedule(task.schedule)} · 하루 {task.dailyRuns}번
                 · {watchedDays(task.createdAt, new Date())}일째
+                {endDateSuffix(task.schedule)}
               </p>
+              {task.ended ? (
+                <p className="mt-0.5 text-sm">종료일이 지나 끝났어요</p>
+              ) : null}
               <p className="mt-0.5 text-sm break-words">{checkedLine(task)}</p>
               {task.lastCheck?.blocked ? (
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -86,17 +95,19 @@ export function WatchList({
                 </p>
               ) : null}
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="min-h-11 md:min-h-9"
-              aria-label={`${task.title} ${task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}`}
-              loading={busy === task.id}
-              loadingText="바꾸는 중"
-              onClick={() => void toggle(task)}
-            >
-              {task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}
-            </Button>
+            {task.ended && task.state === "ACTIVE" ? null : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 md:min-h-9"
+                aria-label={`${task.title} ${task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}`}
+                loading={busy === task.id}
+                loadingText="바꾸는 중"
+                onClick={() => void toggle(task)}
+              >
+                {task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}
+              </Button>
+            )}
           </li>
         ))}
       </ul>

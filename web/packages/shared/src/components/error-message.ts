@@ -116,6 +116,10 @@ const MESSAGES: Record<string, string> = {
     "지시에 눈에 보이지 않는 글자가 섞여 있어 저장하지 못했어요. 붙여 넣은 글을 지우고 직접 적어 주세요.",
   TASK_SCHEDULE_INVALID:
     "실행 시각을 다시 확인해 주세요. 반복 간격은 15분보다 짧을 수 없어요.",
+  TASK_END_DATE_PAST:
+    "종료일이 이미 지난 날이에요. 오늘이나 그 뒤의 날을 골라 주세요.",
+  TASK_END_DATE_NO_RUN:
+    "종료일까지 한 번도 실행되지 않아요. 종료일이나 실행 시각을 바꿔 주세요.",
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",
