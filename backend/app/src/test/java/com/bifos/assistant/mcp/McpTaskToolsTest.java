@@ -327,6 +327,23 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("사람이 시작하지 않은 일에서 나와 따로 도는 실행도 예약 작업을 지우지 못하고 원고를 임시저장하지 못한다. 사용자가 대화에서 부탁한 실행은 지운다")
+    void refusesWorkStartedWithoutPerson() throws Exception {
+        askedByPerson();
+        call("task_create", create("아침 날씨", "0 7 * * *"));
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertUnattended();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", run.id());
+        JsonNode deleted = call("task_delete", update("아침 날씨"));
+        assertThat(isError(deleted)).as(text(deleted)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ARCHIVED));
+    }
+
+
+    @Test
     @DisplayName("사람이 시작한 대화에서 맡긴 일은 예약 작업을 카드 없이 지운다")
     void allowsDelegatedDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
