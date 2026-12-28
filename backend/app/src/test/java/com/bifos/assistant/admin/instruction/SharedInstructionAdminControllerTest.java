@@ -39,7 +39,7 @@ class SharedInstructionAdminControllerTest {
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_415_000_000L);
 
     /** 「확인을 마치고 답하기」 절에서 코드가 쓰는 이름이다. 빠지면 저장되지 않는다. 보호 문장은 이 절에 없다. */
-    private static final String NAMES = " 확인: web_search, browser_secret_fill";
+    private static final String NAMES = " 확인: web_search, browser_secret_fill, neededHuman";
 
     @Autowired
     SharedInstructionAdminController controller;

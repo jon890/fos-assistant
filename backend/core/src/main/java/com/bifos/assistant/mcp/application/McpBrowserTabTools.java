@@ -48,7 +48,6 @@ import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreen
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.dto.SecretFillScreen;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
-import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -540,10 +539,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen.read().paymentScreen() || purchase.paymentAuthentication(caller, screen)
             || purchase.purchaseRelated(caller, screen.tabId(), screen.documentUrl())) {
             return ValueFillStatus.NOT_ALLOWED_PAGE;
-        }
-        boolean briefing = briefing(caller);
-        if (briefing && loginResults.hint(caller, screen.documentUrl(), briefing).filter(SavedLoginHint::neededHuman).isPresent()) {
-            return ValueFillStatus.NEEDS_PERSON;
         }
         return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
     }

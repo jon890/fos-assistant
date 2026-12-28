@@ -42,7 +42,8 @@ public class McpLoginResults {
             return Optional.empty();
         }
         BrowserKey key = caller.browserKey();
-        return LoginSites.urlSite(documentUrl).flatMap(site -> saved.hint(key.userId(), site, key.work()));
+        return LoginSites.urlSite(documentUrl).flatMap(site -> saved.hint(key.userId(), site, key.work())
+            .map(hint -> fills.continuing(key.userId(), key.work(), site) ? hint.withoutNeededHuman() : hint));
     }
 
 

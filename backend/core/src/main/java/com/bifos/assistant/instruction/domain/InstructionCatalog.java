@@ -146,7 +146,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
-        Set.of("web_search", "browser_secret_fill"));
+        Set.of("web_search", "browser_secret_fill", "neededHuman"));
 
     /**
      * 대화 실행에 넣는 「문제를 말하면 고치기」 절이다. 원인 설명만 하고 멈추지 않고, 고치는 도구를 부르거나 그 도구를 가진 에이전트에게 맡기는 데까지 가게 한다. 쓰기는 승인 카드가 뜨는
@@ -234,7 +234,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
-        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_page_click", "browser_secret_fill", "browser_login_needed", "login_result", "signed_in", "neededHuman", "method", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음")).usedIn(InstructionKind.RUN, "아침 브리핑");
+        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_page_click", "browser_secret_fill", "browser_login_needed", "login_result", "signed_in", "rejected", "neededHuman", "method", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음")).usedIn(InstructionKind.RUN, "아침 브리핑");
 
     /**
      * 조건 지켜보기의 시작 문구와 지시다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답은 어디에도 남지 않으며, 마지막 답의 {@code <watch-result>} 블록만

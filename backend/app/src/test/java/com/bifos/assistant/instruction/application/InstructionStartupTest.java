@@ -464,7 +464,7 @@ class InstructionStartupTest {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
         // 첫 번호의 글은 비서가 직접 로그인하는 도구와 칸을 말하지 않는다
         Set<String> names = now.names().stream()
-            .filter(name -> !Set.of("browser_page_click", "browser_secret_fill", "login_result", "signed_in", "neededHuman", "method").contains(name)).collect(Collectors.toSet());
+            .filter(name -> !Set.of("browser_page_click", "browser_secret_fill", "login_result", "signed_in", "rejected", "neededHuman", "method").contains(name)).collect(Collectors.toSet());
         InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), names);
         return replaced(now, previous);
     }

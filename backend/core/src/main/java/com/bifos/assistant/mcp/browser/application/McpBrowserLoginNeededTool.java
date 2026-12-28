@@ -362,7 +362,7 @@ public class McpBrowserLoginNeededTool {
     /**
      * 브리핑 루트가 웹 서비스에 로그인하지 못했다고 알렸다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어 하기(PR3)」). 받을 사람이
      * 없으므로 넘기기 줄과 카드를 만들지 않는다. 로그인이 필요한지는 화면을 읽은 비서가 정했으므로 다시 판단하지 않고, 결과를 「로그인 필요」 로 두고 답에 안내하게 한다.
-     * 저장한 비밀번호를 넣고도 끝내지 못한 사이트면 사람이 필요했다고 남겨 다음 브리핑이 같은 값을 다시 넣지 않게 한다.
+     * 다음 브리핑이 같은 값을 다시 내지 않게 하는 표시는 값을 내기 전에 {@code SavedValueFills} 가 남겼다. 여기서는 지금 화면의 사이트에 이 브리핑이 이어 넣지도 않게 한다.
      */
     private Map<String, Object> leftForPerson(McpCaller caller, BrowserScopeRoot root) {
         Optional<Map<String, Object>> notOpened = scope.beforeScreen(root, caller.browserKey());

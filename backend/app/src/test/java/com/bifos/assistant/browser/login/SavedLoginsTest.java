@@ -130,7 +130,7 @@ class SavedLoginsTest {
         var fills = new SavedValueFills(savedLogins, workLogs, null, browser, null, null);
         var screen = new ScreenRead("T1", null, null, "https://login.example.com.example.org/sign-in", "D1");
         var request = new ValueFillRequest(BrowserKeys.browser(owner), "turn:1", 1L, screen,
-            List.of(new ValueFillRequest.Field("e1", "password")), null, null);
+            List.of(new ValueFillRequest.Field("e1", "password")), null, null, false);
 
         assertThat(fills.fill(request)).isEqualTo(ValueFillStatus.NO_SAVED_VALUE);
         verifyNoInteractions(browser);
@@ -157,6 +157,14 @@ class SavedLoginsTest {
         assertThat(savedLogins.hint(owner, "example.com", "turn:3").orElseThrow().neededHuman()).as("사람이 승인해 마쳤으면 남는다").isTrue();
         savedLogins.signedIn(owner, "example.com", "turn:3", filled, false);
         assertThat(savedLogins.hint(owner, "example.com", "turn:4").orElseThrow().neededHuman()).as("사람 없이 마치면 지운다").isFalse();
+
+        assertThat(savedLogins.markUnattended(owner, "example.com")).as("사용자가 없는 실행이 값을 내기 전에 남긴다").isTrue();
+        assertThat(savedLogins.markUnattended(owner, "example.com")).as("이미 있으면 값을 내지 않는다").isFalse();
+        savedLogins.recordValuesUsed(owner, "example.com");
+        assertThat(savedLogins.markUnattended(owner, "example.com")).as("사람이 카드로 마친 로그인에는 인증이 있었을 수 있어 남긴다").isFalse();
+        savedLogins.clearUnattended(owner, "example.com");
+        assertThat(savedLogins.markUnattended(owner, "example.com")).as("지운 뒤에는 다시 낸다").isTrue();
+        assertThat(savedLogins.markUnattended(owner, "none.example")).as("저장한 줄이 없는 사이트").isFalse();
 
         savedLogins.rejected(owner, "example.com", savedLogins.valuesSavedAt(owner, "example.com").orElseThrow());
         assertThat(savedLogins.valueStatus(owner, "example.com")).as("새 값을 넣었다가 거절되면 다시 확인").contains(SavedLoginStatus.RECHECK);

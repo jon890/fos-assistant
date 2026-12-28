@@ -107,7 +107,7 @@ class SavedValueFillsTest {
         List<Map<String, Object>> elements = List.of(Map.of("ref", "e1", "kind", "text", "label", "아이디"),
             Map.of("ref", "e2", "kind", "password", "label", "비밀번호"), Map.of("ref", "e3", "kind", "button", "label", "로그인"));
         PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "주소를 섞은 지문");
-        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null);
+        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null, false);
     }
 
 
@@ -149,7 +149,7 @@ class SavedValueFillsTest {
         JsonNode sample = ServiceFixtures.fill();
         ScreenRead screen = ServiceScreens.read("T1", sample.path("page"));
 
-        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null));
+        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null, false));
 
         assertThat(sent.getFirst()).isEqualTo(sample.path("request"));
     }
@@ -375,6 +375,77 @@ class SavedValueFillsTest {
 
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, true);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행은 값을 내기 전에 사람이 필요했다는 표시를 남기고, 이미 표시가 있으면 값을 꺼내지도 않는다")
+    void unattendedMarksBeforeSending() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        doAnswer(call -> {
+            verify(saved).markUnattended(OWNER, SITE);
+            return JSON.readTree(answer);
+        }).when(service).fillPicked(any(), any());
+        assertThat(unattended(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED);
+        verify(saved, never()).clearUnattended(any(), any());
+
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(false);
+        assertThat(fills.fill(unattended("turn:2", USERNAME, PASSWORD))).isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        verify(saved, times(1)).open(any(), any(), anySet());
+        verify(saved, never()).attempt(OWNER, SITE, "turn:2");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행의 표시는 값이 들어가지 않은 거절이면 지우고, 답이 끊겨 냈는지 모르면 남긴다")
+    void unattendedKeepsMarkOnlyWhenEntered() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        answer = "{\"status\":\"reopened\"}";
+        unattended(USERNAME, PASSWORD);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+
+        doThrow(new IllegalStateException("lost")).when(service).fillPicked(any(), any());
+        assertThat(unattended(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행이 아이디만 내고 로그인을 마쳤으면 표시를 지우고, 사람이 필요하다고 알렸으면 남기며 이어 넣지도 않는다")
+    void unattendedUsernameOnly() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, true, false);
+        unattended(USERNAME);
+        assertThat(fills.continuing(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+
+        unattended(USERNAME);
+        fills.needsPerson(OWNER, WORK, SITE);
+        verify(saved).neededPerson(OWNER, SITE);
+        assertThat(unattended(PASSWORD)).isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        fills.signedIn(OWNER, WORK, SITE);
+        verify(saved, times(1)).clearUnattended(OWNER, SITE);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 있는 대화에서는 표시를 미리 남기지 않고, 사용자가 없다는 것을 서비스에 알리지도 않는다")
+    void attendedNeverMarks() {
+        fill(USERNAME, PASSWORD);
+
+        verify(saved, never()).markUnattended(any(), any());
+        assertThat(sent.getFirst().has("unattended")).isFalse();
+    }
+
+
+    private ValueFillStatus unattended(Field... fields) {
+        return fills.fill(unattended(WORK, fields));
+    }
+
+
+    private static ValueFillRequest unattended(String work, Field... fields) {
+        ValueFillRequest request = request("https://login.example.com/", work, fields);
+        return new ValueFillRequest(request.browserKey(), work, request.executionId(), request.screen(), request.fields(), request.submitRef(), null, true);
     }
 
 

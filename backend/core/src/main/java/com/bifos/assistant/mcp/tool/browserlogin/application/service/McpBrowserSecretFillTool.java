@@ -65,7 +65,7 @@ public class McpBrowserSecretFillTool implements McpTool<BrowserSecretFillArgume
         browser.reportLogin(caller, arguments.loginResult());
         SecretFillScreen result = browser.fillSecret(caller, arguments.refs(), arguments.presses(), arguments.money(),
             screen -> fill(new ValueFillRequest(caller.browserKey(), caller.browserKey().work(), caller.executionId(), screen,
-                arguments.picked(), arguments.submitRef(), arguments.keepRef())));
+                arguments.picked(), arguments.submitRef(), arguments.keepRef(), browser.briefing(caller))));
         if (result.status() == null) {
             return result.screen();
         }
