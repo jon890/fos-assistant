@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.offer.domain;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,9 +53,10 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
+    /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있고 처음 나오는 시각이 같은가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
     private boolean covers(Showtime chosen) {
-        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel)) && keepsNumbers(slotLabel, chosen.slotLabel);
+        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel)) && sameNumbers(slotLabel, chosen.slotLabel)
+            && firstTime(slotLabel).equals(firstTime(chosen.slotLabel));
     }
 
 
@@ -73,7 +73,7 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
 
     private boolean samePlaceAndMovie(Showtime other) {
-        return words(slotGroup).equals(words(other.slotGroup)) && keepsNumbers(slotGroup, other.slotGroup) && keepsNumbers(other.slotGroup, slotGroup) && sameMovie(other);
+        return words(slotGroup).equals(words(other.slotGroup)) && sameNumbers(slotGroup, other.slotGroup) && sameMovie(other);
     }
 
 
@@ -95,25 +95,31 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
 
     /**
-     * 고른 글에서 숫자가 붙은 말마다 그 숫자가 새 글의 같은 말에도 붙어 있는가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 새 글에 상영 시간이나 끝나는 시각처럼
-     * 숫자가 더 있어도 되고, 그 말에 숫자가 하나도 붙지 않았으면 차례만 바뀐 것으로 본다.
+     * 두 글에 함께 있는 말마다 처음 붙은 숫자가 같은가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 뒤에 상영 시간이나 끝나는 시각의 숫자가 더 있어도 되고, 한쪽 말에
+     * 숫자가 붙지 않았으면 차례만 바뀐 것으로 본다.
      */
-    private static boolean keepsNumbers(String now, String chosen) {
-        var numbers = numbers(now);
-        return numbers(chosen).entrySet().stream().allMatch(row -> numbers.getOrDefault(row.getKey(), row.getValue()).containsAll(row.getValue()));
+    private static boolean sameNumbers(String one, String other) {
+        var numbers = numbers(other);
+        return numbers(one).entrySet().stream().allMatch(row -> numbers.getOrDefault(row.getKey(), row.getValue()).equals(row.getValue()));
     }
 
 
-    /** 띄어 쓴 숫자를 바로 뒤의 말로 찾는다. "12 월 1 일" 이면 월은 12, 일은 1 이다. "12 / 1" 의 1 처럼 뒤에 말이 없는 숫자는 빈 글로 찾는다. */
-    private static Map<String, Set<String>> numbers(String value) {
-        var found = new HashMap<String, Set<String>>();
+    /** 띄어 쓴 숫자를 바로 뒤의 말로 찾는다. 같은 말이 여러 번 나오면 처음 것이다. "12 월 1 일" 이면 월은 12, 일은 1 이다. "12 / 1" 의 1 처럼 뒤에 말이 없는 숫자는 빈 글로 찾는다. */
+    private static Map<String, String> numbers(String value) {
+        var found = new HashMap<String, String>();
         var words = bare(value).toList();
         for (int i = 0; i < words.size(); i++) {
             if (words.get(i).codePoints().allMatch(Character::isDigit)) {
-                found.computeIfAbsent(i + 1 < words.size() ? words.get(i + 1) : "", unit -> new HashSet<>()).add(words.get(i));
+                found.putIfAbsent(i + 1 < words.size() ? words.get(i + 1) : "", words.get(i));
             }
         }
         return found;
+    }
+
+
+    /** 처음 나오는 시각 모양의 낱말이다. "14:30 ~ 16:40" 은 16:40 회차가 아니다. */
+    private static Optional<String> firstTime(String value) {
+        return bare(value).filter(ShowtimeName::timed).findFirst();
     }
 
 
