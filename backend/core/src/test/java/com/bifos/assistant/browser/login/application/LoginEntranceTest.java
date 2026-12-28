@@ -294,6 +294,42 @@ class LoginEntranceTest {
     }
 
 
+    @Test
+    @DisplayName("간편 로그인 단추가 보여도 판단이 카드의 사이트로 보지 않은 화면이면 그 방법을 카드로 보이지 않고 로그인 탭을 닫는다")
+    void providersOutsideSiteAreNotOffered() {
+        screens.add(signupNotice(1));
+        answers.add(PRESS_ELSEWHERE.substring(0, PRESS_ELSEWHERE.lastIndexOf('}')) + ", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]}");
+
+        assertThat(enter().outcome()).isEqualTo(ReloginOutcome.NOT_OPENED);
+
+        verify(elements, never()).attempt(any(), any(), any(), any());
+        verify(driver, never()).reopen(any(), any());
+        verify(logins, never()).park(any());
+    }
+
+
+    @Test
+    @DisplayName("입구로 간 다른 등록 도메인의 화면을 판단이 카드의 사이트로 보고 간편 로그인을 골라도, 값을 받는 카드는 처음 사이트의 화면으로 돌아가 맡긴다")
+    void parksOnlyOnCardSite() {
+        String providers = ", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]}";
+        String notice = PRESS.substring(0, PRESS.lastIndexOf('}')) + providers;
+        screens.addAll(List.of(signupNotice(1), page("https://login.other.net/", 2, new LoginScreenDigest.Element(3, "button", "", "", "카카오로 시작하기"))));
+        answers.addAll(List.of(notice, "{\"login\": true, \"stage\": \"credentials\", \"service\": \"site\"" + providers));
+        when(driver.reopen(browser(OWNER), tab)).thenAnswer(call -> {
+            screens.clear();
+            screens.add(signupNotice(3));
+            answers.add(notice);
+            return TabReopen.OPENED;
+        });
+
+        Relogin result = enter();
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(result.tab().loginHost()).isEqualTo("m.example.com");
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고 같은 입구를 또 누르지 않으며, 다시 열지 못하면 로그인 탭을 닫는다")
     @CsvSource({"다른 등록 도메인으로 감, https://login.other.net/, OPENED, true", "눌러도 그대로임, https://m.example.com/, OPENED, true",

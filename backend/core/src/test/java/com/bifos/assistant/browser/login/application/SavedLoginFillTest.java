@@ -252,8 +252,7 @@ class SavedLoginFillTest {
         JudgeSlot.Result ad = screen(true, JudgeStage.CREDENTIALS, null, null);
         when(ad.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
         JudgeSlot.Result entrance = screen(true, JudgeStage.CREDENTIALS, null, null);
-        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
-        when(entrance.digest().host()).thenReturn(tab.loginHost());
+        when(entrance.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, 9));
         when(judging.autoPress(entry, tab, ad)).thenReturn(AutoPressResult.PRESSED);
         when(judging.autoPress(entry, tab, entrance)).thenReturn(AutoPressResult.PRESSED);
         screens(ad, entrance, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
@@ -261,6 +260,25 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
         assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
         assertThat(entry.entered).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("이어서 나온 화면을 판단이 원래 사이트로 보지 않으면 주소와 상관없이 더 누르지 않고 저장값도 넣지 않는다")
+    void stopsWhenNextScreenIsNotSite() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, LoginJudgment.Service.SITE, false, 7));
+        JudgeSlot.Result unknown = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(unknown.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(unknown.digest().host()).thenReturn(tab.loginHost());
+        when(judging.autoPress(entry, tab, start)).thenReturn(AutoPressResult.PRESSED);
+        screens(start, unknown);
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(entry, tab, unknown);
+        assertThat(filled).isEmpty();
     }
 
 
