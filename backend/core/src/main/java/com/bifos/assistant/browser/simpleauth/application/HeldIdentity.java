@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.simpleauth.application;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.browser.simpleauth.domain.ChoiceNames;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,10 +57,9 @@ final class HeldIdentity {
 
 
     HeldIdentity maskingChoices(List<String> choices) {
-        List<Pattern> labels = choices.stream().filter(label -> !label.isBlank()).map(label -> {
-            String exact = Pattern.quote(label);
-            return pattern(label.codePointCount(0, label.length()) == 1 ? "(?<![\\p{L}\\p{N}])" + exact + "(?![\\p{L}\\p{N}])" : exact);
-        }).toList();
+        // 본문에서는 두 글자가 넘는 이름을 조사가 붙은 꼴("여성으로")까지 가린다. 한 글자 이름만 단추와 같은 낱말 기준을 쓴다
+        List<Pattern> labels = choices.stream().filter(label -> !label.isBlank())
+            .map(label -> pattern(label.codePointCount(0, label.length()) == 1 ? ChoiceNames.word(label) : Pattern.quote(label))).toList();
         return new HeldIdentity(Stream.concat(whole.stream(), labels.stream()).toList(), cut);
     }
 

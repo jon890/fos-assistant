@@ -33,6 +33,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.browser.simpleauth.domain.ChoiceNames;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
@@ -680,8 +681,8 @@ public class SimpleAuths {
     public boolean genderChoicesHidden(Long userId, Long executionId, String tab, SimpleAuthPlan plan, SimpleAuthRequest request) {
         Optional<SimpleAuthRequest.Field> gender = request.fields().stream().filter(field -> field.gender() != null).findFirst();
         List<String> current = genderLabels(plan);
-        if (gender.isEmpty() || heldIdentities.choiceNames(userId, plan.host()).stream().flatMap(List::stream)
-            .noneMatch(name -> current.stream().anyMatch(label -> label.startsWith(name)))) {
+        if (gender.isEmpty() || heldIdentities.choiceNames(userId, plan.host()).stream()
+            .noneMatch(pair -> current.stream().anyMatch(ChoiceNames.of(pair, current)::matches))) {
             return false;
         }
         Map<String, List<String>> shown = heldIdentities.shownChoices(userId, executionId, tab, plan.host());

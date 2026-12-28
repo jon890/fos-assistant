@@ -427,21 +427,66 @@ export const screenParts = () => {
       dom.attr(el, "title"),
       el instanceof HTMLInputElement && el.type === "button" ? el.value : "",
       ...Array.from(el.labels ?? [], (label) => dom.text(label)),
+      // 아이콘만 있는 단추는 옆 문단이 이름이다
+      dom.text(el)?.trim() ? "" : caption(el),
     ]
       .filter(Boolean)
       .map((name) => name.trim())
       .filter(Boolean);
   };
+  const escaped = (value) =>
+    Array.from(value, (char) =>
+      "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char,
+    ).join("");
+  const choiceWord = (name) =>
+    `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`;
+  /**
+   * 글이 두 선택지 가운데 하나인지 보는 기준을 함께 보이는 글(texts)로 정한다. 서버의 ChoiceNames 와 같게 둔다.
+   *
+   * 이름이 같거나 독립된 낱말로 든 글이 선택지다. "남구" 와 "여권 발급" 은 "남", "여" 가 아니다. 사이트가 선택 표시를 띄어쓰기 없이 붙이면 그
+   * 이름만 찾지 못해 남은 한쪽만 달라 보인다. 그때는 찾지 못한 이름이 든 글도 선택지로 본다. 두 이름을 모두 찾지 못했을 때는 다른 낱말에 흔히
+   * 드는 한 글자 이름을 넓게 찾지 않는다.
+   */
+  const choiceMatcher = (texts) => {
+    const line = (text) => text.replace(/\s+/g, " ");
+    const words = choiceLabels.map(
+      (name) => new RegExp(choiceWord(name), "iu"),
+    );
+    const clear = words.map((word) =>
+      texts.some((text) => word.test(line(text))),
+    );
+    const loose = choiceLabels.map((name, index) =>
+      !clear[index] && (clear.includes(true) || Array.from(name).length > 1)
+        ? new RegExp(escaped(name), "iu")
+        : null,
+    );
+    return (text, index) =>
+      words[index].test(line(text)) ||
+      (loose[index]?.test(line(text)) === true &&
+        !words.some((word) => word.test(line(text))));
+  };
+  let shownControls;
+  // 단추와 라디오는 화면에 보이는 것끼리, 고르기 칸은 그 칸의 선택지끼리 기준을 정한다
+  const matcherOf = (el) =>
+    el instanceof HTMLSelectElement
+      ? choiceMatcher(choiceNames(el))
+      : (shownControls ??= choiceMatcher(
+          Array.from(document.querySelectorAll(choiceSelector))
+            .filter(
+              (each) => !(each instanceof HTMLSelectElement) && visible(each),
+            )
+            .flatMap(choiceNames),
+        ));
   const privateChoice = (el, label = "") => {
     if (!choiceLabels.length || !dom.matches(el, choiceSelector)) return false;
     const names = choiceNames(el);
-    if (el instanceof HTMLSelectElement)
-      return choiceLabels.every((name) =>
-        names.some((text) => text.startsWith(name)),
-      );
-    return [...names, label].some((text) =>
-      choiceLabels.some((name) => text.startsWith(name)),
-    );
+    const is = matcherOf(el);
+    // 고르기 칸은 두 이름이 모두 있을 때만 가린다. 지역 목록에 "남구" 나 "남" 만 있으면 그대로 준다
+    return el instanceof HTMLSelectElement
+      ? choiceLabels.every((_, index) => names.some((text) => is(text, index)))
+      : [...names, label].some((text) =>
+          choiceLabels.some((_, index) => is(text, index)),
+        );
   };
   // 이름이 그대로인 두 선택지의 이름만 읽을 수 있다. 켜짐과 누를 수 있는지는 따로 가린다.
   const shownChoiceNames = (el, label) => {
@@ -457,40 +502,44 @@ export const screenParts = () => {
     const peers = Array.from(document.querySelectorAll(choiceSelector)).filter(
       (each) => !(each instanceof HTMLSelectElement) && visible(each),
     );
-    return choiceLabels.every(
-      (name) =>
-        peers.filter((each) => choiceNames(each)[0] === name).length === 1,
-    )
-      ? [label]
-      : [];
+    // 두 선택지에서 제 이름을 뺀 나머지다. 한쪽에만 선택 표시가 붙었으면 다르고, 그때 이름을 주면 남은 쪽으로 고른 쪽을 안다
+    const rests = choiceLabels.map((name) => {
+      const found = peers.filter((each) => choiceNames(each)[0] === name);
+      return found.length === 1
+        ? JSON.stringify(
+            choiceNames(found[0]).map((text) => text.split(name).join("")),
+          )
+        : null;
+    });
+    return rests[0] !== null && rests[0] === rests[1] ? [label] : [];
   };
   const choicePattern = () => {
     const names = new Set(choiceLabels);
     for (const el of document.querySelectorAll(choiceSelector)) {
       if (!privateChoice(el)) continue;
+      const is = matcherOf(el);
       for (const name of choiceNames(el)) {
-        if (choiceLabels.some((label) => name.startsWith(label)))
-          names.add(name);
+        if (choiceLabels.some((_, index) => is(name, index))) names.add(name);
       }
     }
-    const escape = (value) =>
-      Array.from(value, (char) =>
-        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char,
-      ).join("");
-    const patterns = [...names]
-      .sort((a, b) => b.length - a.length)
-      .map((name) =>
-        Array.from(name).length === 1
-          ? `(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`
-          : escape(name),
-      );
-    return new RegExp(patterns.join("|"), "gu");
+    const sorted = [...names].sort((a, b) => b.length - a.length);
+    const any = (list) =>
+      `(?:(?:${list.map((name) => escaped(name).replace(/\s+/g, "\\s+")).join("|")})\\s*)+`;
+    const long = sorted.filter((name) => Array.from(name).length > 1);
+    // 선택 표시는 이름 앞뒤의 줄바꿈도 바꾼다. 이어진 이름과 그 사이의 공백을 한 덩어리로 가려야 어느 쪽에 붙었는지 남지 않는다
+    const patterns = [
+      `(?<![\\p{L}\\p{N}])${any(sorted)}(?![\\p{L}\\p{N}])`,
+      ...(long.length ? [any(long)] : []),
+    ];
+    return new RegExp(`\\s*(?:${patterns.join("|")})`, "giu");
   };
   let privateText;
   const maskedChoices = (text) =>
     !choiceLabels.length
       ? text
-      : text.replace((privateText ??= choicePattern()), "[가린 선택지]");
+      : text
+          .replace((privateText ??= choicePattern()), " [가린 선택지] ")
+          .trim();
   const insidePrivateChoice = (el) => {
     const control = dom.closest(el, choiceSelector);
     return control && privateChoice(control);

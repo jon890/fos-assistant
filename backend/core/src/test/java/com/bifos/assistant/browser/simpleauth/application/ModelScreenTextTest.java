@@ -107,6 +107,55 @@ class ModelScreenTextTest {
 
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"✓ %s", "선택됨 %s", "%s 선택됨", "%s선택됨", "선택%s", "%s"})
+    @DisplayName("선택 표시가 앞이나 뒤에 붙거나 띄어쓰기 없이 붙어도, 어느 쪽을 골랐는지에 따라 비서가 받는 글이 달라지지 않는다")
+    void answersTheSameForEitherChoice(String chosen) {
+        String host = "auth.example.test";
+        for (List<String> pair : List.of(List.of("남성", "여성"), List.of("남", "여"), List.of("Male", "Female"))) {
+            held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), host, pair);
+            for (String shape : List.of("button", "radio", "select")) {
+                String first = screens.result(OWNER, page(host, shape, chosen.formatted(pair.getFirst()), pair.getLast(), 0));
+                String second = screens.result(OWNER, page(host, shape, pair.getFirst(), chosen.formatted(pair.getLast()), 1));
+
+                assertThat(first).as("%s %s", pair, shape).isEqualTo(second).contains("value_withheld").doesNotContain("선택됨", "✓", "disabled", "checked");
+            }
+        }
+    }
+
+
+    /** 고른 쪽만 이름과 상태가 다른 화면이다. 본문은 화면 도구처럼 이름을 먼저 가려 둔다. */
+    private String page(String host, String shape, String male, String female, int chosen) {
+        String elements = "select".equals(shape)
+            ? """
+                {"ref":"e1","kind":"select","label":"성별 %s","options":["%s","%s"],"selected":"%s"}
+                """.formatted(chosen == 0 ? male : female, male, female, chosen == 0 ? male : female)
+            : """
+                {"ref":"e1","kind":"button","label":"%s"%s},{"ref":"e2","kind":"button","label":"%s"%s}
+                """.formatted(male, chosen == 0 ? ",\"disabled\":true" : "", female, chosen == 1 ? ",\"disabled\":true" : "");
+        if ("radio".equals(shape)) {
+            elements = elements.replace("\"kind\":\"button\"", "\"kind\":\"input\",\"radio\":true").replace("disabled", "checked");
+        }
+        String text = screens.part(OWNER, host, "", male.replace(" ", "\n") + "\n" + female.replace(" ", "\n"), "").replace("\n", "\\n");
+        return "{\"site\":\"" + host + "\",\"elements\":[" + elements.strip() + "],\"page_text\":\"" + text + "\"}";
+    }
+
+
+    @Test
+    @DisplayName("성별 선택지가 한 글자여도 그 글자로 시작하는 지역 목록과 다른 단추는 이름과 상태를 그대로 준다")
+    void keepsOtherControlsStartingWithTheSameLetter() {
+        held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), "auth.example.test", List.of("남", "여"));
+        String passport = "{\"ref\":\"e2\",\"kind\":\"button\",\"label\":\"여권 발급\",\"disabled\":true}";
+        String others = "{\"ref\":\"e1\",\"kind\":\"select\",\"label\":\"지역\",\"options\":[\"남구\",\"동구\"],\"selected\":\"남구\"}";
+        String choices = "{\"ref\":\"e3\",\"kind\":\"button\",\"label\":\"✓ 남\"},{\"ref\":\"e4\",\"kind\":\"button\",\"label\":\"여\"}";
+
+        String alone = "{\"site\":\"auth.example.test\",\"elements\":[" + others + "," + passport + "]}";
+        assertThat(screens.result(OWNER, alone)).isEqualTo(alone);
+        assertThat(screens.result(OWNER, "{\"site\":\"auth.example.test\",\"elements\":[" + others + "," + passport + "," + choices + "]}"))
+            .contains(others, passport).doesNotContain("✓");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
     @DisplayName("사이트가 구분 기호나 나라 번호를 넣거나 다른 값을 붙여 되보인 값을 가린다")
     @ValueSource(strings = {"01012345678", "010-1234-5678", "010\n1234\n5678", "+82 10-1234-5678", "+821012345678", "0082 1012345678", "***-1234-5678", "1234-5678",
         "19900101", "900101", "1990년 1월 1", "90.01.01", "900101-2345678", "9001012345678", "19900101-2345678", "가짜이름", "가 짜 이 름", "2345678"})

@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.domain.ChoiceNames;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,8 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -94,11 +97,8 @@ public class ModelScreenText {
                         shown = rows.stream().map(row -> choiceRow(row, userId, pageHost, choices)).toList();
                     } else if (ADDRESSES.contains(key) && each instanceof String url) {
                         shown = masked(url, userId, addressHost(url), false, 0, url.length());
-                    } else if (each instanceof String text && !choices.changedNames().isEmpty()) {
-                        for (String name : choices.changedNames()) {
-                            text = text.replace(name, LoginScreenDigest.MASK);
-                        }
-                        shown = text(userId, pageHost, text);
+                    } else if (each instanceof String text && choices.changed() != null) {
+                        shown = text(userId, pageHost, choices.changed().matcher(text).replaceAll(" " + LoginScreenDigest.MASK + " ").strip());
                     } else {
                         shown = value(each, userId, pageHost);
                     }
@@ -124,8 +124,8 @@ public class ModelScreenText {
     private record ChoiceRow(String ref, String label, List<String> options) {
     }
 
-    private record ChoiceRows(Map<String, List<String>> shown, Set<String> withheld, List<String> changedNames) {
-        private static final ChoiceRows EMPTY = new ChoiceRows(Map.of(), Set.of(), List.of());
+    private record ChoiceRows(Map<String, List<String>> shown, Set<String> withheld, @Nullable Pattern changed) {
+        private static final ChoiceRows EMPTY = new ChoiceRows(Map.of(), Set.of(), null);
     }
 
 
@@ -147,15 +147,21 @@ public class ModelScreenText {
         Map<String, List<String>> shown = new HashMap<>();
         Set<String> withheld = new HashSet<>();
         Set<String> changedNames = new HashSet<>();
+        List<String> labels = controls.stream().filter(row -> row.options().isEmpty()).map(ChoiceRow::label).toList();
         for (List<String> pair : pairs) {
-            List<ChoiceRow> matched = controls.stream().filter(row -> pair.stream().anyMatch(name -> row.options().isEmpty()
-                ? row.label().startsWith(name) : row.options().stream().anyMatch(option -> option.startsWith(name)))).toList();
-            for (ChoiceRow row : matched) {
-                withheld.add(row.ref());
-                if (row.options().isEmpty() && !pair.contains(row.label())) {
-                    changedNames.add(row.label());
+            ChoiceNames single = ChoiceNames.of(pair, labels);
+            List<ChoiceRow> matched = new ArrayList<>();
+            for (ChoiceRow row : controls) {
+                boolean list = !row.options().isEmpty();
+                List<String> texts = list ? row.options() : List.of(row.label());
+                ChoiceNames names = list ? ChoiceNames.of(pair, texts) : single;
+                if (list ? !names.allIn(texts) : !names.matches(row.label())) {
+                    continue;
                 }
-                if (row.options().containsAll(pair) && pair.stream().allMatch(name -> name.equals(text(userId, name)))) {
+                matched.add(row);
+                withheld.add(row.ref());
+                texts.stream().filter(text -> names.matches(text) && !pair.contains(text)).forEach(changedNames::add);
+                if (texts.containsAll(pair) && pair.stream().allMatch(name -> name.equals(text(userId, name)))) {
                     shown.put(row.ref(), pair);
                 }
             }
@@ -164,7 +170,14 @@ public class ModelScreenText {
             exact.values().stream().filter(group -> group.size() == pair.size() && group.stream().map(ChoiceRow::label).distinct().count() == pair.size())
                 .forEach(group -> group.forEach(row -> shown.put(row.ref(), List.of(row.label()))));
         }
-        return new ChoiceRows(shown, withheld, changedNames.stream().sorted(Comparator.comparingInt(String::length).reversed()).toList());
+        if (changedNames.isEmpty()) {
+            return new ChoiceRows(shown, withheld, null);
+        }
+        // 본문은 이름만 먼저 가려져 "[입력한 값] 선택됨" 으로 올 수 있어 그 꼴도 함께 찾는다
+        Set<String> written = new HashSet<>(Set.of(LoginScreenDigest.MASK));
+        pairs.forEach(written::addAll);
+        changedNames.forEach(name -> written.addAll(List.of(name, text(userId, host, name))));
+        return new ChoiceRows(shown, withheld, ChoiceNames.run(written));
     }
 
 
@@ -179,7 +192,7 @@ public class ModelScreenText {
                 return;
             }
             if ("label".equals(key)) {
-                shown.put(key, visible.contains(each) ? each : "select".equals(row.get("kind")) && !visible.isEmpty() ? text(userId, each.toString()) : LoginScreenDigest.MASK);
+                shown.put(key, visible.contains(each) ? each : "select".equals(row.get("kind")) && !visible.isEmpty() ? text(userId, host, each.toString()) : LoginScreenDigest.MASK);
             } else if ("options".equals(key)) {
                 shown.put(key, visible);
             } else if ("ref".equals(key)) {

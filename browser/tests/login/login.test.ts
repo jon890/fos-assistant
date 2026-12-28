@@ -3177,6 +3177,111 @@ test(
         },
       );
     }
+    // 성별 단추 둘과 다른 칸이 있는 인증 창에서 값을 넣고, 비서가 읽는 화면을 돌려준다
+    const pickGender = async (
+      [first, second]: string[],
+      value: string,
+      marking: string,
+      { attributes = "", others = "", gap = " " } = {},
+    ) => {
+      const result = await load(
+        `<script>window.presses=0;const mark=(el)=>{window.presses++;${marking}}</script>
+        <form onsubmit="event.preventDefault();window.sent=true"><button type="button" id="app">앱</button>
+        <button type="button" id="first" onclick="mark(this)">${first}</button>${gap}<button type="button" id="second" onclick="mark(this)" ${attributes}>${second}</button>
+        <button id="submit">인증 요청</button></form>${others}`,
+        "auth",
+      );
+      const { screen, frameId } = result.frames[0];
+      const element = (id: string) =>
+        screen.elements.find((row) => row.id === id);
+      const response = await call("auth", {
+        ...base,
+        purpose: "auth",
+        tabId,
+        documents: result.documents,
+        frameId,
+        app: element("app"),
+        submit: element("submit"),
+        fields: [
+          {
+            ...element("first"),
+            kind: "gender",
+            alternate: element("second"),
+          },
+        ],
+        values: { gender: value },
+      });
+      assert.equal(response.submitted, true, response.code);
+      const reading = await page.evaluate(
+        pageExpression({ op: "read", fieldValues: true }),
+      );
+      return {
+        seen: {
+          title: reading.title,
+          text: reading.text,
+          elements: reading.elements,
+        },
+        presses: await page.evaluate(() => window.presses),
+      };
+    };
+    for (const [shape, marking] of [
+      ["기호를 앞에 붙이는", "el.textContent='✓ '+el.textContent"],
+      ["낱말을 앞에 붙이는", "el.textContent='선택됨 '+el.textContent"],
+      ["낱말을 뒤에 붙이는", "el.textContent+=' 선택됨'"],
+      ["줄을 바꿔 뒤에 붙이는", "el.innerHTML+='<div>선택됨</div>'"],
+      ["띄어쓰기 없이 뒤에 붙이는", "el.textContent+='선택됨'"],
+      ["띄어쓰기 없이 앞에 붙이는", "el.textContent='선택'+el.textContent"],
+      [
+        "이름표만 바꾸는",
+        "el.setAttribute('aria-label',el.textContent+' 선택됨')",
+      ],
+      ["설명만 붙이는", "el.title='선택됨'"],
+      [
+        "이름은 두고 누르지 못하게 하는",
+        "el.setAttribute('aria-pressed','true');el.disabled=true",
+      ],
+    ])
+      for (const names of [
+        ["가온", "누리"],
+        ["남", "여"],
+      ])
+        await t.test(
+          `고른 단추에 선택 표시로 ${shape} 사이트에서 "${names.join(", ")}" 가운데 어느 쪽을 골라도 비서가 읽는 화면이 똑같다`,
+          async () => {
+            // 두 단추 사이에 공백이 없으면 본문에서 두 이름이 붙어 나온다. 한 글자 이름에서 가리기 가장 어렵다
+            const gap = names[0].length === 1 ? "" : " ";
+            const male = await pickGender(names, "MALE", marking, { gap });
+            const female = await pickGender(names, "FEMALE", marking, { gap });
+            assert.deepEqual([male.presses, female.presses], [1, 1]);
+            assert.deepEqual(male.seen, female.seen);
+            assert.doesNotMatch(JSON.stringify(male.seen), /선택됨|✓/);
+          },
+        );
+    await t.test(
+      "성별 선택지가 한 글자여도 그 글자로 시작하는 지역 목록과 다른 단추는 그대로 읽는다",
+      async () => {
+        const { seen } = await pickGender(
+          ["남", "여"],
+          "FEMALE",
+          "el.textContent='✓ '+el.textContent",
+          {
+            others:
+              '<select aria-label="지역"><option>남구</option><option>여주</option></select><button type="button">여권 발급</button>',
+          },
+        );
+        const labels = seen.elements.map((row) => row.label);
+        assert.ok(labels.includes("여권 발급"));
+        assert.deepEqual(
+          seen.elements.find((row) => row.kind === "select").options,
+          ["남구", "여주"],
+        );
+        assert.match(seen.text, /여권 발급/);
+        assert.equal(
+          labels.filter((label) => label === "가린 선택지").length,
+          2,
+        );
+      },
+    );
     await t.test(
       "작은 그림만 자르고, 유지 선택은 모델이 고른 체크 칸만 켜며 이름표의 낱말로 막지 않는다",
       async () => {
