@@ -125,7 +125,7 @@ public class McpFileSpaceRead implements McpTool<FileSpaceReadArguments> {
 
 
     /** {@code /files?item=<번호>} 와 그 앞에 서비스 주소가 붙은 꼴에서 번호를 꺼낸다. 경로가 {@code /files} 가 아니면 빈 값이다. */
-    static OptionalLong itemOf(String link) {
+    public static OptionalLong itemOf(String link) {
         try {
             URI uri = new URI(link.strip());
             if (!"/files".equals(uri.getPath()) || uri.getRawQuery() == null) {

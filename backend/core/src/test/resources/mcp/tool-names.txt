@@ -57,6 +57,7 @@ browser_page_click
 browser_page_act
 browser_simple_auth_request
 browser_file_save
+browser_file_upload
 knowledge_write
 knowledge_archive
 task_knowledge_read

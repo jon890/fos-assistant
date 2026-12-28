@@ -50,6 +50,6 @@ final class DocumentInputSection {
         if (!document.isVisible() || !document.expiresAt().isAfter(now)) {
             return head + " [보관 종료] (" + name + ")";
         }
-        return head + ": 파일=" + directory + "/" + document.storedName() + " (" + name + ")";
+        return head + ": attachment_id=" + document.id() + ", 파일=" + directory + "/" + document.storedName() + " (" + name + ")";
     }
 }

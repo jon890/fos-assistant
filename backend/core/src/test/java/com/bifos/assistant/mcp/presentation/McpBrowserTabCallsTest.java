@@ -83,7 +83,7 @@ class McpBrowserTabCallsTest {
             assertThat(calls.act(caller, json.valueToTree(1), request)).as(step).containsKey("error");
         }
         verifyNoInteractions(tools);
-        assertThat(new McpBrowserTabDefinitions().all().toString()).doesNotContain("\"dialog\"", "accept");
+        assertThat(json.writeValueAsString(new McpBrowserTabDefinitions().all())).as("인자와 동작 이름에 창의 답이 없다").doesNotContain("\"dialog\"", "\"accept\"");
     }
 
 

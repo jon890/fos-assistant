@@ -114,9 +114,9 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
 
     /**
-     * origin 실행의 에이전트가 요청자가 주인인 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
+     * origin 실행의 에이전트가 요청자가 주인인 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 파일을 읽는 도구와 사이트에 올리는 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
      */
-    static boolean allowed(AgentService agents, McpCaller caller) {
+    public static boolean allowed(AgentService agents, McpCaller caller) {
         Long userId = caller.user().id();
         return Optional.ofNullable(caller.originExecution().agentId())
             .flatMap(agents::findById)

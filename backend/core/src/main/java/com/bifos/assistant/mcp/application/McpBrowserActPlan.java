@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
@@ -703,10 +704,43 @@ public class McpBrowserActPlan {
                 request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
                 ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
+        Optional<Map<String, Object>> uploaded = uploaded(request, result, status);
+        if (uploaded.isPresent()) {
+            return uploaded.get();
+        }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
+    }
+
+
+    /** 파일을 넣었거나 화면이 받지 않은 결과다. 답에서 알릴 파일 이름과 사이트를 함께 준다. 파일 올리기가 아니거나 다른 까닭으로 멈췄으면 비어 있다. */
+    private Optional<Map<String, Object>> uploaded(BrowserActRequest request, PageActResult result, String status) {
+        PageStep step = request.steps().isEmpty() ? null : request.steps().getFirst().step();
+        if (step == null || step.action() != PageStep.Action.UPLOAD) {
+            return Optional.empty();
+        }
+        BrowserToolText message = switch (result.status()) {
+            case DONE -> BrowserToolText.UPLOAD_DONE_MESSAGE;
+            case FILE_TYPE_REFUSED -> BrowserToolText.UPLOAD_TYPE_MESSAGE;
+            case FILE_COUNT_REFUSED -> BrowserToolText.UPLOAD_COUNT_MESSAGE;
+            case NO_FILE_CHOOSER -> BrowserToolText.UPLOAD_NO_CHOOSER_MESSAGE;
+            case FILE_NOT_SENT -> BrowserToolText.UPLOAD_NOT_SENT_MESSAGE;
+            default -> null;
+        };
+        if (message == null) {
+            return Optional.empty();
+        }
+        var body = withDialogs(Map.of("status", result.status() == PageActStatus.DONE ? "uploaded" : status, "files",
+            step.files().stream().map(UploadFile::name).toList(), "site", request.site(), "message", resources.text(message)), result.toldDialogs());
+        return Optional.of(switch (result.status()) {
+            case DONE -> McpToolService.success(JSON.writeValueAsString(body));
+            case FILE_TYPE_REFUSED -> McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.UPLOAD_TYPE_NEXT)));
+            case FILE_COUNT_REFUSED -> McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.UPLOAD_COUNT_NEXT)));
+            case NO_FILE_CHOOSER -> McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.UPLOAD_NO_CHOOSER_NEXT)));
+            default -> McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.UPLOAD_NOT_SENT_NEXT)));
+        });
     }
 
 
