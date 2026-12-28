@@ -21,6 +21,8 @@ const options = (labels: string[]) =>
 const combo = (text: string) => `<div role="combobox">${text}</div>`;
 const period = (text: string, attrs = "") =>
   `<div aria-haspopup="dialog" aria-expanded="false" style="cursor:pointer" ${attrs}>${text}</div>`;
+const icon =
+  '<svg aria-hidden="true" width="16" height="16"><path d="M1 4l7 7 7-7"/></svg>';
 const calendar = (count: number) =>
   `<div role="grid" style="display:grid;grid-template-columns:repeat(7,40px)">${Array.from({ length: count }, (_, i) => `<div role="gridcell" ${i === 6 ? 'aria-disabled="true"' : ""}>${i + 1}일</div>`).join("")}</div>`;
 
@@ -69,7 +71,7 @@ test(
     };
 
     await t.test("기간을 열고 시작월 목록에서 월을 고른다", async () => {
-      await page.setContent(`${period("2026.01.01 ~ 2026.12.31", 'aria-label="조회 기간" onclick="picker.hidden=false"')}
+      await page.setContent(`${period(`2026년 3월 ${icon} 현재 ${icon}`, 'aria-label="조회 기간" onclick="picker.hidden=false"')}
       <div role="dialog" id="picker" hidden>
         <button role="combobox" aria-expanded="false" onclick="months.hidden=false">시작월</button>
         <div role="listbox" id="months" hidden><div role="option" onclick="result.value=this.textContent">4월</div></div>
@@ -101,14 +103,34 @@ test(
         "3월",
         "3개월",
         "2026.01.01 ~ 2026.12.31",
+        "2026.12.01 ~ 현재",
+        "2026년 3월 현재",
       ]) {
         await page.setContent(period(name));
         assert.deepEqual(await labels(), [name]);
       }
+      await page.setContent(period(`2026년 3월 ${icon} 현재 ${icon}`));
+      assert.deepEqual(await labels(), ["2026년 3월 현재"]);
       const omitted = [
         period("3개월 설명"),
         period("2026.12.01 900원"),
         period("3월", 'aria-label="설정"'),
+        period(`2026년 현재 ${icon}`),
+        period(`3월 현재 ${icon}`),
+        period(`3개월 현재 ${icon}`),
+        ...["900원", "결제", "주문", "동의"].flatMap((suffix) => [
+          period(`2026년 3월 현재 ${suffix} ${icon}`),
+          period(`2026년 3월 현재 ${icon}`, `aria-label="조회 기간 ${suffix}"`),
+        ]),
+        ...[
+          icon.replace('aria-hidden="true"', 'aria-hidden="false"'),
+          icon.replace("<svg ", '<svg aria-label="안내" '),
+          icon.replace("<path", "<title>안내</title><path"),
+          icon.replace("<path", "<text>안내</text><path"),
+          icon.replace("<path", '<a href="#안내"></a><path'),
+          icon.replace("<path", '<path onclick="void 0"'),
+        ].map((shape) => period(`2026년 3월 현재 ${shape}`)),
+        combo(`다른 값 ${icon}`),
         combo('<img alt="" width="20" height="20">다른 값'),
         combo(
           '<template shadowrootmode="open"><span>안내</span></template>다른 값',
@@ -176,6 +198,17 @@ test(
       assert.equal(await target(row, true).count(), 0);
       await page.setContent(combo("지역") + '<input type="password">');
       assert.equal(await target(row).count(), 0);
+
+      await page.setContent(
+        period(`2026년 3월 현재 ${icon}`, 'aria-label="조회 기간"'),
+      );
+      const [range] = (await read()).elements;
+      assert.equal(await target(range).count(), 1);
+      await page.locator("svg path").evaluate((shape) => {
+        shape.setAttribute("onclick", "void 0");
+      });
+      assert.deepEqual(await labels(), []);
+      assert.equal(await target(range).count(), 0);
     });
 
     await t.test(

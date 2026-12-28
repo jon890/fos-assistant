@@ -57,6 +57,7 @@ export const screenParts = () => {
     tag: own(Element, "tagName"),
     id: own(Element, "id"),
     attr: own(Element, "getAttribute"),
+    attributeNames: own(Element, "getAttributeNames"),
     has: own(Element, "hasAttribute"),
     closest: own(Element, "closest"),
     matches: own(Element, "matches"),
@@ -134,8 +135,13 @@ export const screenParts = () => {
     return calendars.get(grid);
   };
   const month = "(?:0?[1-9]|1[0-2])";
-  const date = String.raw`(?:\d{4}(?:[./-]${month}(?:[./-](?:0?[1-9]|[12]\d|3[01]))?\.?|년(?:\s*${month}월(?:\s*(?:0?[1-9]|[12]\d|3[01])일)?)?)?|${month}월|\d{1,3}개월)`;
-  const period = new RegExp(`^${date}(?:\\s*[~～–—]\\s*${date})?$`);
+  const dayOfMonth = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+  const yearMonth = String.raw`\d{4}(?:[./-]${month}(?:[./-]${dayOfMonth})?\.?|년\s*${month}월(?:\s*${dayOfMonth}일)?)`;
+  const date = String.raw`(?:${yearMonth}|\d{4}년?|${month}월|\d{1,3}개월)`;
+  const separator = String.raw`\s*[~～–—]\s*`;
+  const period = new RegExp(
+    String.raw`^(?:${date}(?:${separator}${date})?|${yearMonth}(?:\s+|${separator})현재)$`,
+  );
   const periodName =
     /^(?=.*(?:날짜|연도|기간|년|월|일))(?:(?:시작|종료|조회|날짜|연도|기간|선택|년|월|일)\s*)+$/;
   const nearby =
@@ -146,6 +152,31 @@ export const screenParts = () => {
     );
   const opaque = (el) =>
     dom.shadow(el) || dom.has(el, "is") || dom.tag(el).includes("-");
+  const decorativeSvg = (el) =>
+    !dom.content(el).trim() &&
+    [el, ...dom.all(el, "*")].every(
+      (node) =>
+        dom.matches(
+          node,
+          "svg,g,path,circle,rect,line,polyline,polygon,ellipse",
+        ) &&
+        !dom.matches(
+          node,
+          "[aria-label],[aria-labelledby],[aria-describedby],[title],[role],[tabindex],[focusable=true],[href],[xlink\\:href]",
+        ) &&
+        !dom.attributeNames(node).some((name) => /^on/i.test(name)) &&
+        ![
+          "onclick",
+          "onpointerdown",
+          "onpointerup",
+          "onmousedown",
+          "onmouseup",
+          "onkeydown",
+          "onkeyup",
+          "ontouchstart",
+          "ontouchend",
+        ].some((name) => dom.get(node, name)),
+    );
   const eligibleCustom = (el) => {
     const labels = customNames(el);
     if (
@@ -154,9 +185,11 @@ export const screenParts = () => {
       dom.root(el) !== document
     )
       return false;
-    if (dom.matches(el, "[role=gridcell]")) {
+    const isGridcell = dom.matches(el, "[role=gridcell]");
+    const isPeriod = !isGridcell && !dom.matches(el, "[role=combobox]");
+    if (isGridcell) {
       if (!inCalendar(el)) return false;
-    } else if (!dom.matches(el, "[role=combobox]")) {
+    } else if (isPeriod) {
       const visibleName = (dom.text(el) || "").trim();
       if (
         getComputedStyle(el).cursor !== "pointer" ||
@@ -174,6 +207,10 @@ export const screenParts = () => {
       )
         return false;
       if (node !== el && dom.matches(node, action)) return false;
+      if (isPeriod && dom.matches(node, 'svg[aria-hidden="true" i]')) {
+        if (!decorativeSvg(node)) return false;
+        continue;
+      }
       if (
         dom.matches(node, "img,svg,[role=img]") &&
         !customNames(node).length &&
