@@ -1,0 +1,170 @@
+{
+  "tools": [
+    {
+      "name": "append_values",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "properties": {
+          "range": {
+            "type": "string"
+          },
+          "spreadsheetId": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "spreadsheetId",
+          "range",
+          "values"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "batch_clear_values",
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "copy_sheet_to_another_spreadsheet",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_spreadsheet",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "commentsIncluded": {
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "includeGridData": {
+            "type": "boolean"
+          },
+          "ranges": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "spreadsheetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spreadsheetId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_values",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "range": {
+            "type": "string"
+          },
+          "spreadsheetId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spreadsheetId",
+          "range"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "insert_dimension",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_formulas",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_spreadsheet",
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    },
+    {
+      "name": "update_values",
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "inputSchema": {
+        "type": "object"
+      }
+    }
+  ]
+}

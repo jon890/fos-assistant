@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenTex
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -29,6 +30,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 비서가 로그인 화면을 직접 다룰 때 남긴 경계를 본다(docs/features/browser/assistant-login/design.md 의 「서버에 남긴 것」). */
 @DisplayName("비서가 다루는 로그인 화면의 경계")
@@ -97,6 +100,17 @@ class LoginBoundaryTest {
 
         assertThat(boundary.withoutIdentity(caller, Map.of("content", List.of(Map.of("type", "text", "text", "가짜이름 님"), image), "isError", true)))
             .isEqualTo(Map.of("content", List.of(Map.of("type", "text", "text", "[입력한 값] 님"), image), "isError", true));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("등록부의 결과도 글만 가린 글로 바꾸고 실패 표시는 그대로 둔다")
+    void masksRegistryResult(boolean error) {
+        when(screens.result(7L, "가짜이름 님")).thenReturn("[입력한 값] 님");
+
+        assertThat(boundary.withoutIdentity(caller, new McpToolResult("가짜이름 님", error)))
+            .isEqualTo(new McpToolResult("[입력한 값] 님", error));
     }
 
 

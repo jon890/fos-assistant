@@ -33,7 +33,8 @@
         "instructions/work-wrapup.md",
         "instructions/changes/work-wrapup/",
         "backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java",
+        "instructions/changes/child-ask/"
       ]
     },
     "next-step-habit-purchase": {
@@ -50,7 +51,8 @@
         "backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentContinuations.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java",
         "instructions/tool-failure.md",
-        "instructions/changes/tool-failure/"
+        "instructions/changes/tool-failure/",
+        "instructions/changes/child-ask/"
       ]
     }
   },

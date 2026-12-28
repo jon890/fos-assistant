@@ -10,7 +10,10 @@ import { join } from "node:path";
 const TIMEOUT_MS = 20_000;
 
 type Manifest = {
-  connectors: Record<string, { entry: string; files: Record<string, string> }>;
+  connectors: Record<
+    string,
+    { entry: string | null; files: Record<string, string> }
+  >;
 };
 
 type Answer = {
@@ -108,13 +111,13 @@ async function listTools(
   }
 }
 
-async function check(bundle: string, id: string, entry: string) {
+async function check(bundle: string, id: string, entry: string | null) {
   const installed = join(bundle, "hermes/connectors", id);
   for (const name of [
     ".mcp.json",
     ".claude-plugin/plugin.json",
     "assistant.json",
-    entry,
+    ...(entry === null ? [] : [entry]),
   ])
     if (!(await exists(join(installed, name))))
       fail(`${id}: ${name} 이 묶음에 없다`);
@@ -126,6 +129,11 @@ async function check(bundle: string, id: string, entry: string) {
     !(await exists(join(installed, metadata.agent_skills.path)))
   )
     fail(`${id}: ${metadata.agent_skills.path} 가 묶음에 없다`);
+  // 원격 플러그인은 띄울 서버가 없다. 남의 서버에는 CI 가 접속하지 않는다.
+  if (entry === null) {
+    console.log(`${id}: 원격 서버라 띄우지 않고 설치 선언만 확인했다`);
+    return;
+  }
   // 저장소의 node_modules 를 찾지 못하는 곳에서 띄운다.
   const work = await mkdtemp(join(tmpdir(), "connector-bundle-server-"));
   try {
