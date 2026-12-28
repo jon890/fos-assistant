@@ -32,6 +32,12 @@ public record WriteTarget(String id, String tab, String title, String link) {
     }
 
 
+    /** 자리는 {@code stored} 와 같고, 거기 비어 있는 링크를 이 값이 갖고 있는가. 플러그인 목록을 읽지 못한 때 저장한 곳이 그렇다. */
+    public boolean fillsLinkOf(WriteTarget stored) {
+        return samePlace(stored) && stored.link == null && link != null;
+    }
+
+
     /** 문서 번호와 이름을 로그에 남기지 않는다. */
     @Override
     public String toString() {

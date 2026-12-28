@@ -1,6 +1,8 @@
 package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -27,10 +29,12 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskAgentRequests;
+import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.task.domain.Task;
@@ -42,6 +46,7 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.task.presentation.TaskDtos.TaskView;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -53,6 +58,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -83,6 +89,9 @@ class DirectedWriteReaderTest {
 
     @Autowired
     TaskAgentRequests requests;
+
+    @Autowired
+    TaskService service;
 
     @Autowired
     HermesRunsClient hermes;
@@ -372,10 +381,7 @@ class DirectedWriteReaderTest {
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", null, null, "book_id", "https://books.example.com/d/{target}/edit"))));
         TaskToolInput rename = new TaskToolInput("장부 적기", null, null, null, null, null);
-        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
-        Long origin = executions.save(AgentExecution.builder().userId(owner.id()).conversationId(room.id()).agentId(agent.id())
-            .profileName(agent.hermesProfile()).costMode(CostMode.SUBSCRIPTION).model("example-model").status(ExecutionStatus.SUCCEEDED)
-            .timing(NOW, NOW).build()).id();
+        Long origin = chatRun();
 
         assertThat(reading()).isEqualTo(DirectedWriting.NONE);
         assertThat(stub().judged()).isEmpty();
@@ -388,7 +394,8 @@ class DirectedWriteReaderTest {
         var aimed = (TaskChangeReply)requests.update(owner, origin, task.publicId().toString(),
             new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), hash, chosen), false, true);
         assertThat(aimed.outsideAccess()).as("사용자의 글이 근거로 없어 지시를 새로 확인받아야 한다").isEqualTo(TaskOutsideAccess.READ_ONLY);
-        assertThat(aimed.task().writeTarget()).isEqualTo(chosen);
+        assertThat(aimed.task().writeTarget().id()).isEqualTo("book-made-up-1");
+        assertThat(aimed.task().writeTarget().title()).contains("가상 장부");
         Task confirmed = tasks.findById(task.id()).orElseThrow();
         confirmed.instructionConfirmed(NOW.minusSeconds(30));
         tasks.saveAndFlush(confirmed);
@@ -402,6 +409,60 @@ class DirectedWriteReaderTest {
         assertThat(writing.target()).isEqualTo(new DirectedWriting.Target("book-made-up-1", "기록", "가상 장부"));
         assertThat(stub().judged()).singleElement()
             .satisfies(sent -> assertThat(sent.input()).contains("\"target\"", "book-made-up-1", "가상 장부", "\"writes_to_target\":true"));
+    }
+
+
+    @Test
+    @DisplayName("플러그인 목록을 읽지 못해 링크 없이 저장한 쓸 곳은 같은 곳을 다시 정하면 화면과 비서의 답에 링크가 보이고, 근거와 확인은 그대로다")
+    void sameTargetFillsMissingLink() {
+        Long origin = chatRun();
+        TaskWriteTarget chosen = new TaskWriteTarget("book-made-up-1", "기록", "가상 장부");
+        TaskToolInput rename = new TaskToolInput("장부 적기", null, null, null, null, null);
+        ConnectorCatalogTimes.expire();
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog down"));
+        assertThat(requests.update(owner, origin, task.publicId().toString(), aimedAt(chosen), false, true).status()).isEqualTo(TaskToolStatus.UPDATED);
+        Task confirmed = tasks.findById(task.id()).orElseThrow();
+        confirmed.instructionConfirmed(NOW.minusSeconds(30));
+        tasks.saveAndFlush(confirmed);
+
+        ConnectorCatalogTimes.expire();
+        doReturn(List.of(manifest(new ConnectorScheduledWrite("subjects", null, null, "book_id", "https://books.example.com/d/{target}/edit"))))
+            .when(connector).readCatalog();
+        var linkless = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(linkless.message()).as("주소 없이 링크를 적으라고 하지 않는다").contains("write_target 에만 쓰고").doesNotContain("링크");
+        Task before = tasks.findById(task.id()).orElseThrow();
+        assertThat(before.writeTarget().link()).isNull();
+
+        var linked = (TaskChangeReply)requests.update(owner, origin, task.publicId().toString(), aimedAt(chosen), false, false);
+
+        String link = "https://books.example.com/d/book-made-up-1/edit";
+        assertThat(linked.message()).contains(link);
+        assertThat(linked.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
+        assertThat(TaskView.from(service.get(owner, task.publicId()), ZoneOffset.UTC).writeTarget().link()).isEqualTo(link);
+        Task after = tasks.findById(task.id()).orElseThrow();
+        assertThat(after.contentHash()).isEqualTo(before.contentHash());
+        assertThat(after.userInstructedAt()).isEqualTo(NOW.minusSeconds(30));
+        assertThat(after.instructionUnconfirmed()).isFalse();
+        assertThat(after.requestMessageIds()).isEqualTo(before.requestMessageIds());
+
+        ConnectorCatalogTimes.expire();
+        doThrow(new IllegalStateException("catalog down")).when(connector).readCatalog();
+        assertThat(requests.update(owner, origin, task.publicId().toString(), aimedAt(chosen), false, false).status()).isEqualTo(TaskToolStatus.UPDATED);
+        assertThat(tasks.findById(task.id()).orElseThrow().writeTarget().link()).as("다시 읽지 못해도 있던 링크를 지우지 않는다").isEqualTo(link);
+    }
+
+
+    /** 사용자가 연 대화의 실행이다. 쓸 곳은 이런 실행만 정할 수 있다. */
+    private Long chatRun() {
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        return executions.save(AgentExecution.builder().userId(owner.id()).conversationId(room.id()).agentId(agent.id())
+            .profileName(agent.hermesProfile()).costMode(CostMode.SUBSCRIPTION).model("example-model").status(ExecutionStatus.SUCCEEDED)
+            .timing(NOW, NOW).build()).id();
+    }
+
+
+    private TaskToolInput aimedAt(TaskWriteTarget target) {
+        return new TaskToolInput(null, null, null, null, null, null, false, List.of(), List.of(), tasks.findById(task.id()).orElseThrow().contentHash(), target);
     }
 
 

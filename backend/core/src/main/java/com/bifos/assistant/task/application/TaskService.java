@@ -287,7 +287,7 @@ public class TaskService {
      * 그대로 둔다.
      *
      * @param startText 새 시작 글. null 이면 그대로 두고 빈 글이면 지운다
-     * @param target 새로 쓸 곳. null 이면 그대로 둔다. 저장한 것과 다르면 지시를 바꾼 것과 같게 근거를 다시 적는다
+     * @param target 새로 쓸 곳. null 이면 그대로 둔다. 저장한 것과 다르면 지시를 바꾼 것과 같게 근거를 다시 적는다. 같은 곳이면 비어 있던 링크만 채운다
      * @param requestMessageIds 대화에서 적은 지시의 근거가 되는 사용자 메시지 번호. 없으면 빈 목록
      * @param source 지시를 저장하는 쪽
      */
@@ -327,7 +327,8 @@ public class TaskService {
         // 지켜보기의 대화 방식, 알림, 놓친 실행은 종류가 정하므로 받은 값을 쓰지 않는다
         task.edit(agent.id(), title(input.title()), input.instruction(), watch ? task.conversationMode() : modeOf(input),
             watch ? task.notifyPolicy() : notifyOf(input));
-        boolean targetChanged = target != null && !target.samePlace(task.writeTarget());
+        WriteTarget stored = task.writeTarget();
+        boolean targetChanged = target != null && !target.samePlace(stored);
         if (targetChanged) {
             requireVisible(target);
         }
@@ -352,7 +353,8 @@ public class TaskService {
         if (task.missedPolicy() != missed) {
             task.changeMissedPolicy(missed);
         }
-        if (targetChanged) {
+        // 빈 링크를 채우는 것은 쓸 곳을 바꾼 것이 아니라 근거와 확인은 위에서 그대로 두었다
+        if (targetChanged || target != null && target.fillsLinkOf(stored)) {
             aim(task, target);
         }
         return detailOf(task, agent);
