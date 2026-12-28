@@ -49,8 +49,8 @@ public class McpTaskStateTool implements McpTool<TaskStateArguments> {
 
     @Override
     public McpToolResult call(McpCaller caller, TaskStateArguments arguments) {
-        boolean unattended = callers.unattended(caller);
+        boolean paused = arguments.state() == TaskSwitch.PAUSED;
         return guard.repeatable(caller, McpToolName.TASK_SET_STATE,
-            () -> requests.setPaused(caller.user(), arguments.task(), arguments.state() == TaskSwitch.PAUSED, unattended));
+            () -> requests.setPaused(caller.user(), arguments.task(), paused, !paused && callers.withoutPerson(caller)));
     }
 }

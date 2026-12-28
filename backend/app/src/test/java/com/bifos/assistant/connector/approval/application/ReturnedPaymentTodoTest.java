@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -67,7 +69,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -108,6 +109,10 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     @Autowired
     PaymentTodos todos;
     @Autowired
+    WorkStates workStates;
+    @Autowired
+    WorkViews views;
+    @Autowired
     PaymentFlows flows;
     @Autowired
     AgentExecutionRepository executions;
@@ -139,11 +144,27 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private Long subtaskId;
 
 
-    @AfterEach
-    void cleanup() {
-        jdbc.update("delete from product_offer where user_id = ?", user.id());
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
+    @ParameterizedTest(name = "비서가 결제를 보냈나={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제를 할 일로 내려 멈춘 일의 상태 안내는 보낸 결제와 넘긴 주문서의 사실을 나눠 알리고 할 일에서 지금 하기를 누르라고 하며, 다시 이어 가면 사라진다")
+    void deferredPaymentTellsNextStep(boolean sent) throws Exception {
+        deferred(sent);
+
+        assertThat(note()).contains("결제됐다거나 안 됐다고 말하지 않는다", "할 일에서 \"지금 하기\" 를 누르면 이어 간다", "새 일로 맡기지도 않는다");
+        if (sent) {
+            assertThat(note()).contains("비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다", "결제 결과를 확인하지 않고 할 일로 옮겼어요").doesNotContain("마치지 못");
+        } else {
+            assertThat(note()).contains("이미 결제됐을 수 있으니 새로 넘기지 않고", "주문 내역을 확인한 뒤").doesNotContain("제출한 적이 있고");
+        }
+
+        resume();
+        assertThat(note()).isNull();
+    }
+
+
+    private String note() {
+        Long workId = jdbc.queryForObject("select work_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        return workStates.subtasks(views.work(user.id(), conversation, workId, 0).orElseThrow()).getFirst().note();
     }
 
 
@@ -777,7 +798,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "tab"));
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, after, null)).refused();
+            next -> new ScreenRead(next, after, null), (before, opened) -> Optional.empty()).refused();
     }
 
 

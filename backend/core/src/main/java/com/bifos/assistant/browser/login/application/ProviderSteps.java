@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,14 +70,20 @@ public class ProviderSteps {
 
 
     /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
-    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15));
+    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15),
+            System::nanoTime);
     }
 
 
     /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
     void timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        this.timing = new Timing(poll, stable, moving, limit);
+        timing(poll, stable, moving, limit, System::nanoTime);
+    }
+
+
+    void timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        this.timing = new Timing(poll, stable, moving, limit, now);
     }
 
 
@@ -178,6 +185,21 @@ public class ProviderSteps {
      * 받은 판정 그대로다. 저장값은 이미 넣은 흐름이라 다시 넣지 않는다. 받은 값을 넣고 제출했는지와 제출한 진행은 그대로 둔다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
+        return afterFill(entry, given, false);
+    }
+
+
+    /**
+     * {@link #afterFill} 과 같고, 사람이 카드에서 계정 항목을 누른 뒤다. 아직 값을 넣지 않은 흐름이면 서버가 기억한 계정을 누른 때처럼 고리가 그 계정의 저장값을 한 번
+     * 넣는다.
+     */
+    Judged afterAccount(LoginEntry entry, Judged given) {
+        return afterFill(entry, given, entry.provider != null && !entry.provider.filled);
+    }
+
+
+    /** @param fills 고리가 계정 사이트의 저장값을 한 번 넣어도 되는가. 넣으면 그 줄에 시도로 센다 */
+    private Judged afterFill(LoginEntry entry, Judged given, boolean fills) {
         if (entry.provider == null) {
             return given;
         }
@@ -185,7 +207,8 @@ public class ProviderSteps {
         if (running.isEmpty()) {
             return notEnded(given);
         }
-        entry.provider.filled = true;
+        entry.provider.filled = !fills;
+        entry.provider.passwordOnly = fills;
         // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 냈다고 적어야 이 흐름의 제출로 센다
         // 진행 자체는 앞당겨 적지 않는다. 적으면 따라가는 동안 인증번호를 청해도 되는 화면으로 읽혀 한 번 더 요청한다
         if (given.submitted()) {
@@ -197,11 +220,15 @@ public class ProviderSteps {
         Judged after;
         boolean kept;
         try {
-            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
+            after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), fills);
             // 탭을 새로 열었으면 account 가 거짓으로 바꾼다
             kept = entry.following;
         } finally {
             entry.following = false;
+        }
+        if (fills && after.submitted()) {
+            // 고리가 저장값을 넣고 끝까지 봤다. 누르기 전의 진행이 아니라 그 결과를 쓴다
+            return after;
         }
         LoginForm.Progress progress = given.progress();
         if (!wasBack && entry.provider != null && entry.provider.returned != null) {
@@ -443,7 +470,7 @@ public class ProviderSteps {
 
 
     /**
-     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤, 입구를 눌러 들어온 카드면 로그인 화면까지 다시 들어가 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
+     * 다시 요청이다. 팝업을 닫고 로그인 탭을 처음 주소로 다시 연 뒤, 입구를 눌러 들어온 카드면 로그인 화면까지, 들어가지 못한 카드면 간편 로그인 단추가 보이던 화면까지 다시 들어가 같은 글의 단추를 다시 누른다(설계 「PR7 고른 단추와 새 탭, 팝업」 의 다시 요청). 다시 연
      * 화면에 같은 글의 단추가 없으면 빈 값이고 간편 로그인 진행은 지운다. 저장값을 넣어도 시도로 세지 않는다.
      */
     Optional<Judged> again(LoginEntry entry) {
@@ -476,7 +503,7 @@ public class ProviderSteps {
     private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch, boolean count) {
         ProviderStage stage = entry.provider;
         long deadline = deadline(timing.limit());
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             sleep(timing.poll());
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(BrowserWindow::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
@@ -504,10 +531,13 @@ public class ProviderSteps {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
         long pressedSince = 0;
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             LoginTab tab = pick(entry);
             stage.current = tab;
             Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
                 judged(entry, shown.get());
@@ -516,7 +546,7 @@ public class ProviderSteps {
             // 화면 요약을 아직 읽지 못한 탭(빈 새 창)은 넘어가는 중과 같이 다시 본다
             JudgeStatus status = judgment == null ? JudgeStatus.MOVING : LoginJudgment.statusOf(judgment, true);
             if (status == JudgeStatus.MOVING) {
-                long now = System.nanoTime();
+                long now = now();
                 movingSince = movingSince == 0 ? now : movingSince;
                 if (now - movingSince > timing.moving().toNanos()) {
                     log.info("provider login screen kept moving site={}", entry.site);
@@ -531,6 +561,9 @@ public class ProviderSteps {
             judged(entry, shown.get());
             boolean provider = provider(shown.get());
             if (unplaced(entry, tab.tab(), shown.get())) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 // 제공자 화면을 처음 봤거나 다른 등록 도메인으로 옮겨 간 탭이다. 계정 로그인 탭으로 두고 다시 판단한다
                 if (!account(entry, tab, browserId, opensAfresh(entry, shown.get()))) {
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -558,6 +591,9 @@ public class ProviderSteps {
                 sleep(timing.stable());
                 continue;
             }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
                 judging.keep(entry, tab.tab(), shown.get());
             }
@@ -565,21 +601,102 @@ public class ProviderSteps {
             // 원래 사이트로 돌아온 뒤에는 판단이 제공자라고 잘못 답해도 계정 로그인 탭이 아니다
             boolean onAccountTab = stage.account != null && stage.returned == null;
             if (provider && onAccountTab && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 stage.filled = true;
-                Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
+                // 사람이 고른 계정이 저장한 계정이 아닐 수 있어, 그때는 화면의 계정과 비교하는 비밀번호만의 화면에만 넣는다
+                Optional<Judged> filled = stage.passwordOnly && (judgment.username() != null || judgment.password() == null) ? Optional.empty()
+                    : fillAccount(entry, browserId, deadline, count);
                 if (filled.isPresent()) {
                     return filled.get();
                 }
             }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
-                pressedSince = System.nanoTime();
+                pressedSince = now();
                 sleep(timing.poll());
                 continue;
             }
             log.info("provider login step site={} service={} step={}", entry.site, judgment.flow().service(), step);
             return new Judged(step, null, entry.progress);
         }
-        return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        return finishAfterDeadline(entry, Optional.empty());
+    }
+
+
+    /** 전체 상한 뒤에는 판단 답으로 단계만 정한다. 답이 없거나 처음 돌아온 화면의 완료 답 또는 전환 중이라는 답이면 한 번 더 판단한다. */
+    private Judged finishAfterDeadline(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        log.info("provider login tracking deadline reached");
+        if (entry.ended || entry.finished) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        ProviderStage stage = entry.provider;
+        if (needsLastJudgment(entry, shown)) {
+            if (entry.taken.getAsBoolean() || entry.screenHeld) {
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            stage.current = pick(entry);
+            shown = Optional.empty();
+            if (!entry.ended && !entry.finished && !entry.taken.getAsBoolean() && !entry.screenHeld) {
+                shown = judging.afterProviderDeadline(entry, stage.current.tab());
+            }
+        }
+        if (shown.isEmpty() || entry.ended || entry.finished) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        JudgeSlot.Result result = shown.get();
+        String tab = stage.current.tab();
+        judged(entry, result);
+        LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
+        String host = result.digest().host();
+        boolean originalSite = result.judgment() != null && result.judgment().flow().service() == LoginJudgment.Service.SITE && onSite(entry, host);
+        if (step == LoginStep.DONE) {
+            if (!originalSite && !(result.judgment().flow().service() == LoginJudgment.Service.SITE && stage.isReturned(tab, host))) {
+                entry.judges.forget(LoginJudging.printOf(entry, result.digest()));
+                if (entry.shown == result) {
+                    entry.shown = null;
+                }
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            log.info("provider login completed after tracking deadline");
+        }
+        if (originalSite) {
+            seen(entry, tab, result, driver);
+        }
+        entry.shown = result;
+        entry.shownTab = tab;
+        if (unverified(entry, result) && step != LoginStep.HUMAN) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        return new Judged(step, null, entry.progress);
+    }
+
+
+    /** 늦게 온 답이 처음 본 복귀 화면의 완료이면 복귀 물음으로 확인한다. 화면이 넘어가는 중이어도 한 번 더 본다. */
+    private boolean needsLastJudgment(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        if (shown.isEmpty()) {
+            return true;
+        }
+        JudgeSlot.Result result = shown.get();
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null) {
+            return false;
+        }
+        return switch (LoginJudgment.statusOf(judgment, true)) {
+            case MOVING -> true;
+            case DONE -> {
+                boolean firstReturn = judgment.flow().service() == LoginJudgment.Service.SITE && onSite(entry, result.digest().host())
+                    && seen(entry, entry.provider.current.tab(), result, driver);
+                if (firstReturn) {
+                    entry.shown = null;
+                }
+                yield firstReturn;
+            }
+            default -> false;
+        };
     }
 
 
@@ -591,7 +708,7 @@ public class ProviderSteps {
      */
     private boolean awaitsPressed(LoginEntry entry, LoginTab tab, JudgeSlot.Result shown, JudgeStatus status, long pressedSince) {
         if (pressedSince == 0 || status == JudgeStatus.DONE || !LoginJudging.autoPressed(entry, tab, shown)
-            || System.nanoTime() - pressedSince >= timing.moving().toNanos()) {
+            || now() - pressedSince >= timing.moving().toNanos()) {
             return false;
         }
         entry.judges.again(LoginJudging.printOf(entry, shown.digest()));
@@ -811,8 +928,13 @@ public class ProviderSteps {
     }
 
 
-    private static long deadline(Duration limit) {
-        return System.nanoTime() + limit.toNanos();
+    private long deadline(Duration limit) {
+        return now() + limit.toNanos();
+    }
+
+
+    private long now() {
+        return timing.now().getAsLong();
     }
 
 

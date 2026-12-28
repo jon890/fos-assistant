@@ -141,21 +141,15 @@ const claimSchemaOf = (evidence: EvidenceSchemaType) =>
     })
     .strict()
     .superRefine((claim, context) => {
-      const claimsOperationalDepth =
-        /주력|숙련|전문|노하우|트러블슈팅|운영(?=\s*(?:·|$)|했|하|해|경험|문제|역량)/.test(
-          claim.text,
-        );
       const requiresExperienceDepth =
-        claim.type === "timeline" ||
-        claim.type === "technology" ||
-        claimsOperationalDepth;
+        claim.type === "timeline" || claim.type === "technology";
 
       if (requiresExperienceDepth && !claim.experienceDepth) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["experienceDepth"],
           message:
-            "기술 범위·기간·운영·숙련도 주장에는 경험 깊이 판정이 필요합니다.",
+            "type 이 timeline 이나 technology 인 주장에는 경험 깊이 판정이 필요합니다.",
         });
       }
     });

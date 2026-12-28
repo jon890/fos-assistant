@@ -12,10 +12,9 @@ import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -87,7 +86,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -207,8 +206,8 @@ public class McpBrowserActPlan {
     static Map<String, Object> purchaseRequired() {
         return McpToolService.jsonFailure(Map.of("status", "purchase_required",
             "message", "맡은 구매의 주문서라 purchase 가 빠진 단추 누르기는 하지 않는다. 화면이 바뀐 것이 아니다. 아무것도 하지 않았다."),
-            ToolFailureText.alternative("purchase_required", "결제나 주문을 확정하는 단추면 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
-                + "확정하지 않는 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
+            ToolFailureText.alternative("purchase_required", "구매, 주문, 결제 단추면 바로 결제되는지 몰라도 그 클릭 하나에 purchase=true 와 방금 읽은 submission 을 넣어 browser_page_act 로 제출한다. "
+                + "그 밖의 단추면 purchase=true 만 넣어 부른다. 체크 칸과 고르기, 글자 넣기는 그 단추와 나눠 보낸다"));
     }
 
 
@@ -340,7 +339,7 @@ public class McpBrowserActPlan {
 
 
     /**
-     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 비서가 답하지 않고 사람에게 넘기게 한다. 사람이 답하면 풀리는 상태라 실패로 돌려주지 않는다.
+     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 번호를 준 창이면 비서가 답하고 아니면 사람에게 넘기게 한다. 답하면 풀리는 상태라 실패로 돌려주지 않는다.
      *
      * @param acted 조작을 시작한 뒤 창이 떴는가. 그 누르기가 됐는지는 모른다
      * @param purchase 맡긴 구매와 이어진 화면인가. 결제 추적이 없는 화면 넘기기를 쓰지 않게 한다
@@ -366,7 +365,20 @@ public class McpBrowserActPlan {
         }
         body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
         return McpToolService.waiting(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
-            resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
+            dialogNext(resources, dialogs, purchase)));
+    }
+
+
+    /** 떠 있는 창에 다음으로 할 일이다. 번호를 준 창과 사람만 답할 창의 안내를 섞지 않는다. */
+    static String dialogNext(McpBrowserTabDefinitions resources, PageDialogs dialogs, boolean purchase) {
+        return resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT
+            : numbered(dialogs) ? BrowserToolText.DIALOG_OPEN_NEXT : BrowserToolText.DIALOG_OPEN_HUMAN_NEXT);
+    }
+
+
+    /** 비서가 답해도 되는 창이라 도구 결과에 번호를 담는가. */
+    private static boolean numbered(PageDialogs dialogs) {
+        return dialogs.open() != null && dialogs.answerable() && dialogs.open().number() != null;
     }
 
 
@@ -376,14 +388,21 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 창의 글을 넣을 때는 사이트가 쓴 글이라는 안내를 항상 함께 넣는다. 만난 창이 없으면 결과를 바꾸지 않는다. */
+    /**
+     * 창의 글을 넣을 때는 사이트가 쓴 글이라는 안내를 항상 함께 넣는다. 만난 창이 없으면 결과를 바꾸지 않는다. 창의 번호는 비서가 답해도 된다고 확인한
+     * 창({@link McpBrowserTabTools#offered})에만 담는다.
+     */
     public static Map<String, Object> withDialogs(McpBrowserTabDefinitions resources, Map<String, Object> body, PageDialogs dialogs) {
         if (dialogs.open() == null && dialogs.closed().isEmpty()) {
             return body;
         }
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
-            result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+            Map<String, Object> open = new LinkedHashMap<>(Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+            if (numbered(dialogs)) {
+                open.put("dialog", dialogs.open().number());
+            }
+            result.put("open_dialog", open);
             result.put("open_dialog_notice", resources.text(BrowserToolText.NOTICE_OPEN_DIALOG));
         }
         if (!dialogs.closed().isEmpty()) {
@@ -549,16 +568,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 누르기 단계의 링크가 OAuth 승인 요청 주소로 가면 그 결과다(in-chat-login 설계 「PR9 비서 도구 거절」 의 탭 열기). 아니면 빈 값이다. */
-    Optional<Map<String, Object>> oauthLink(PageRead read, List<PageStep> steps) {
-        boolean authorize = steps.stream().filter(step -> step.action() == PageStep.Action.CLICK)
-            .map(step -> read.element(step.ref()).map(element -> element.get(PageRead.HREF)).orElse(null))
-            .anyMatch(href -> href instanceof String url && OAuthRequests.authorize(url));
-        return authorize ? Optional.of(LoginScreenGuard.oauthRefusal(resources)) : Optional.empty();
-    }
-
-
-    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. 조작 앞 판단이 그 요소를 화면 요약에 꼭 담는다(in-chat-login 설계 「PR9 비서 도구 거절」). */
+    /** 단계들이 누르거나 글자를 넣으려는 요소 번호다. */
     static List<String> refs(List<PageStep> steps) {
         return steps.stream().map(PageStep::ref).filter(ref -> ref != null && !ref.isBlank()).distinct().toList();
     }
@@ -660,9 +670,10 @@ public class McpBrowserActPlan {
      * 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다.
      *
      * @param shown 덮은 요소의 번호를 비서가 읽은 화면에 맞추는 것({@link BrowserPurchaseGrant#shown})
+     * @param offered 비서가 답할 수 있는 창인지 표시하는 것({@link McpBrowserTabTools#offered})
      */
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, Runnable acted) {
+        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, UnaryOperator<PageDialogs> offered, Runnable acted) {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
@@ -680,6 +691,7 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));
         }
+        result = result.with(offered.apply(result.dialogs()));
         if (result.stoppedByDialog()) {
             return dialogOpen(result, false);
         }
@@ -703,10 +715,45 @@ public class McpBrowserActPlan {
                 request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
                 ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
+        Optional<UploadReply> upload = UploadReply.of(request, result, status);
+        if (upload.isPresent()) {
+            // 답에서 알릴 파일 이름과 사이트를 함께 준다
+            UploadReply reply = upload.get();
+            var told = withDialogs(Map.of("status", reply.status(), "files", reply.files(), "site", request.site(), "message", resources.text(reply.message())),
+                result.toldDialogs());
+            return reply.next() == null ? McpToolService.success(JSON.writeValueAsString(told))
+                : McpToolService.jsonFailure(told, ToolFailureText.alternative(status, resources.text(reply.next())));
+        }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
+    }
+
+
+    /**
+     * 파일을 넣었거나 화면이 받지 않은 결과의 안내다.
+     *
+     * @param next 넣지 못했을 때 비서가 이어서 할 일. 넣었으면 null
+     */
+    private record UploadReply(String status, List<String> files, BrowserToolText message, BrowserToolText next) {
+
+        /** 파일 올리기가 아니거나 다른 까닭으로 멈췄으면 비어 있다. */
+        static Optional<UploadReply> of(BrowserActRequest request, PageActResult result, String status) {
+            PageStep step = request.steps().isEmpty() ? null : request.steps().getFirst().step();
+            if (step == null || step.action() != PageStep.Action.UPLOAD) {
+                return Optional.empty();
+            }
+            List<String> files = step.files().stream().map(UploadFile::name).toList();
+            return Optional.ofNullable(switch (result.status()) {
+                case DONE -> new UploadReply("uploaded", files, result.moved() ? BrowserToolText.UPLOAD_MOVED_MESSAGE : BrowserToolText.UPLOAD_DONE_MESSAGE, null);
+                case FILE_TYPE_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_TYPE_MESSAGE, BrowserToolText.UPLOAD_TYPE_NEXT);
+                case FILE_COUNT_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_COUNT_MESSAGE, BrowserToolText.UPLOAD_COUNT_NEXT);
+                case NO_FILE_CHOOSER -> new UploadReply(status, files, BrowserToolText.UPLOAD_NO_CHOOSER_MESSAGE, BrowserToolText.UPLOAD_NO_CHOOSER_NEXT);
+                case FILE_NOT_SENT -> new UploadReply(status, files, BrowserToolText.UPLOAD_NOT_SENT_MESSAGE, BrowserToolText.UPLOAD_NOT_SENT_NEXT);
+                default -> null;
+            });
+        }
     }
 
 

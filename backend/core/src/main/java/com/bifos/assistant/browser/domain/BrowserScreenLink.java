@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,7 @@ public interface BrowserScreenLink {
     String TYPE = "type";
     String SELECT = "select";
     String GOTO = "goto";
+    String UPLOAD = "upload";
 
     /** 조작이 끝까지 가지 못한 까닭이다. 대상이 없거나 달라졌다, 문단을 나누는 사이 편집기 글이 비었다, 멈춤을 받았다, 동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다. */
     String CHANGED = "changed";
@@ -34,8 +36,9 @@ public interface BrowserScreenLink {
     /** 창에 답을 보냈지만 전해졌는지 모른다. 다시 보내지 않는다. */
     String UNKNOWN = "unknown";
 
-    /** 여는 항목 누르기만 내는 까닭이다. 다시 읽은 요소나 목적지가 여는 항목의 경계 밖이다, 이동을 끊는 장치나 새 창 감시를 켜지 못했다. */
+    /** 여는 항목 누르기에서는 다시 읽은 요소나 목적지가 여는 항목의 경계 밖이다. 파일 올리기에서는 파일을 넣지 않았다. */
     String REFUSED = "refused";
+    /** 여는 항목 누르기만 내는 까닭이다. 이동을 끊는 장치나 새 창 감시를 켜지 못했다. */
     String UNGUARDED = "unguarded";
 
 
@@ -108,10 +111,23 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
-     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고 아니면 null 이다
+     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고, 아니거나 글이 잘렸으면 null 이다
      * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
+     * @param pageUrl 창이 뜬 순간 그 탭에 열려 있던 문서의 주소. 탭 목록의 주소는 아직 열리지 않은 새 주소일 수 있다. 번호와 함께만 있고, 모르는 앞 이미지면 null 이다. 비서
+     * 도구에는 내보내지 않는다
+     * @param arrived 이번에 주소를 열어 도착한 문서가 띄운 창인가. 주소를 연 응답에만 참이 있고, 모르면 거짓이다
      */
-    record PageDialog(String kind, String message, Long number, String tabId) {
+    record PageDialog(String kind, String message, Long number, String tabId, String pageUrl, boolean arrived) {
+        public PageDialog(String kind, String message, Long number, String tabId, String pageUrl) {
+            this(kind, message, number, tabId, pageUrl, false);
+        }
+
+
+        public PageDialog(String kind, String message, Long number, String tabId) {
+            this(kind, message, number, tabId, null);
+        }
+
+
         public PageDialog(String kind, String message) {
             this(kind, message, null, null);
         }
@@ -122,9 +138,22 @@ public interface BrowserScreenLink {
      *
      * @param open 닫지 않고 남긴 창. 사람이 답해야 화면을 다시 읽고 누를 수 있다. 없으면 null
      * @param closed 서비스가 확인으로 닫은 {@code alert} 들
+     * @param answerable 남긴 창에 비서가 답해도 된다고 확인했는가. 비서 도구가 확인하기 전에는 거짓이고, 거짓이면 창의 번호를 비서에게 주지 않는다
      */
-    record PageDialogs(PageDialog open, List<PageDialog> closed) {
+    record PageDialogs(PageDialog open, List<PageDialog> closed, boolean answerable) {
+
+
         public static final PageDialogs NONE = new PageDialogs(null, List.of());
+
+        public PageDialogs(PageDialog open, List<PageDialog> closed) {
+            this(open, closed, false);
+        }
+
+
+        /** 남긴 창에 비서가 답해도 된다고 확인한 것이다. */
+        public PageDialogs allowAnswer() {
+            return new PageDialogs(open, closed, true);
+        }
 
 
         /** 닫은 글만 남긴다. 사람이 이미 화면을 쥐었으면 남은 창은 그 사람이 본다. */
@@ -135,7 +164,8 @@ public interface BrowserScreenLink {
 
         /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
         public PageDialogs and(PageDialogs next) {
-            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());
+            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList(),
+                next.open() != null ? next.answerable() : answerable);
         }
     }
 
@@ -188,14 +218,21 @@ public interface BrowserScreenLink {
     /**
      * 조작 단계 하나다. 무엇을 해도 되는지는 Control Plane 이 이 칸으로 정해 보낸다.
      *
-     * @param action {@link #CLICK}, {@link #TYPE}, {@link #SELECT}, {@link #GOTO} 가운데 하나
+     * @param action {@link #CLICK}, {@link #TYPE}, {@link #SELECT}, {@link #GOTO}, {@link #UPLOAD} 가운데 하나
      * @param text 넣을 글. {@code type} 에만 있다
      * @param option 고를 선택지 이름. {@code select} 에만 있다
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     * @param files 넣을 파일. {@code upload} 에만 있고 서비스에는 번호만 보낸다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect,
+        List<UploadFile> files) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+            this(action, target, text, option, href, free, allowHuman, effect, List.of());
+        }
+
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
             this(action, target, text, option, href, free, allowHuman, null);
@@ -232,6 +269,16 @@ public interface BrowserScreenLink {
     record CoverElement(String ref, String kind, String label) {
     }
 
+    /** 화면이 파일을 받지 않은 까닭이다. 서비스는 소문자 이름으로 보낸다. */
+    enum FileRefusal {
+        /** 칸의 {@code accept} 에 맞지 않는 형식이다. */
+        ACCEPT,
+        /** 하나만 받는 칸에 여러 개를 넣으려 했다. */
+        MULTIPLE,
+        /** 눌렀지만 파일을 고르는 창이 열리지 않았거나 폴더를 고르는 칸이다. */
+        NO_CHOOSER
+    }
+
     /** 서비스가 시작한 단계 하나의 직전 주소, 문서가 열린 시각, 그때 본 대상 줄이다. */
     record ActedStep(String beforeUrl, String document, ActTarget target) {
     }
@@ -240,12 +287,25 @@ public interface BrowserScreenLink {
      * 조작의 결과다. 넣은 글과 화면 글은 없다.
      *
      * @param done 실제로 한 단계 수
-     * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
+     * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED}, {@link #REFUSED} 가운데 하나이고 다 했으면 null 이다
      * @param steps 시작한 단계마다 한 줄
      * @param dialogs 조작이 만난 창. 닫지 않은 창이 있고 멈춘 단계의 줄이 있으면 그 단계는 눌렸을 수 있다
      * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
+     * @param refused 파일을 넣지 않은 까닭. {@link #REFUSED} 에만 있고 아니면 null 이다
+     * @param moved 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. 화면의 코드가 따로 보낸 요청은 모르므로 거짓이어도 올라갔을 수 있다
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused, boolean moved) {
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, refused, false);
+        }
+
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, null);
+        }
+
+
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
             this(tabId, done, stopped, steps, openedTabId, PageDialogs.NONE);
         }

@@ -1,11 +1,14 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
+import java.util.List;
 import java.util.Set;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.orchestration.trace.application.DelegationParentResolver;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -44,10 +47,27 @@ public class McpCallerResolver {
     private final AppUserRepository users;
     private final DelegationParentResolver parents;
     private final AgentExecutionRepository executions;
+    private final TypedMessages typed;
 
 
     public boolean unattended(McpCaller caller) {
         return caller.unattended(executions::findById);
+    }
+
+
+    /**
+     * 부탁한 사용자가 없는 실행인가. {@link McpToolRule#ATTENDED_ONLY} 도구와 멈춘 예약 작업의 켜기가 함께 쓴다. 무인 표시가 없는 실행도 있어 출처까지 본다. 예약에서
+     * 이어진 답이라도 도는 중에 사용자가 직접 쓴 글이 들어갔으면 사람이 보고 부탁한 대화다.
+     */
+    public boolean withoutPerson(McpCaller caller) {
+        return (caller.fromUnattendedWork() || unattended(caller)) && !typedInto(caller);
+    }
+
+
+    /** 이 답에 사용자가 직접 쓴 글이 들어갔는가. Hermes 내장 위임의 자식은 부모 실행으로 풀리지만 그 글을 받지 않으므로 session 을 견주어 뺀다. */
+    private boolean typedInto(McpCaller caller) {
+        return caller.context().sessionId().equals(caller.context().rootSessionId())
+            && !typed.ofTurn(caller.user().id(), List.of(), List.of(caller.executionId())).isEmpty();
     }
 
 

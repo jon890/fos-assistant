@@ -1,11 +1,17 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.support.DelegationCalls;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -28,7 +34,6 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
-import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
@@ -108,15 +113,16 @@ class McpToolRegistryTest {
 
 
     @Test
-    @DisplayName("새 도구는 도구 클래스와 인자 record, 지시문 파일만으로 목록에 나오고 불린다")
+    @DisplayName("등록한 도구는 인자 스키마와 지시문 설명을 목록에 내고 불린다")
     void addsToolWithThreeFiles() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
         McpToolDefinition definition = registry.definitions().getFirst();
-        McpToolResult result = registry.call(McpToolName.ASK_USER, null, JSON.readTree(ORDER));
+        McpToolResult result = registry.call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(ORDER));
 
-        assertThat(definition.name()).isEqualTo(McpToolName.ASK_USER);
-        assertThat(definition.description()).isEqualTo("Take a sample order. 견본 주문을 받는다. 번호는 다시 쓰지 않는다.");
+        assertThat(definition.name()).isEqualTo(McpToolName.ACCOUNT_SAVE);
+        assertThat(definition.description()).startsWith("Save a bank account the user mentioned, or edit its labels or number. ")
+            .contains("번호 전체는 어느 칸에도 적지 않는다.");
         assertThat(definition.rules()).containsExactly(McpToolRule.RETRYABLE);
         assertThat(result.error()).isFalse();
         assertThat(JSON.readTree(result.text())).isEqualTo(JSON.readTree("""
@@ -127,7 +133,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
     void buildsSchemaFromRecord() {
-        McpToolDefinition definition = TestToolCatalogs.definition(TestToolCatalogs.registryOf(new SampleOrderTool()), McpToolName.ASK_USER);
+        McpToolDefinition definition = TestToolCatalogs.definition(TestToolCatalogs.registryOf(new SampleOrderTool()), McpToolName.ACCOUNT_SAVE);
 
         assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["title", "size", "items"], "properties": {
@@ -156,7 +162,7 @@ class McpToolRegistryTest {
     void rejectsArguments(String arguments) {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        assertThatThrownBy(() -> registry.call(McpToolName.ASK_USER, null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> registry.call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
     }
 
 
@@ -165,7 +171,7 @@ class McpToolRegistryTest {
     void treatsNullAndBlankAsAbsent() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        McpToolResult result = registry.call(McpToolName.ASK_USER, null, JSON.readTree("""
+        McpToolResult result = registry.call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree("""
             {"title": "견본", "size": "small", "items": [{"id": 1}], "due_day": " ", "gift": null}"""));
 
         assertThat(JSON.readTree(result.text()).get("dueDay").isNull()).isTrue();
@@ -349,7 +355,7 @@ class McpToolRegistryTest {
     @DisplayName("이름이 겹치면 시작하지 않는다")
     void refusesDuplicateName() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: ask_user");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: account_save");
     }
 
 
@@ -358,10 +364,10 @@ class McpToolRegistryTest {
     void joinsBothWays() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.ACCOUNT_LIST));
 
-        assertThat(registry.definitions()).extracting(McpToolDefinition::name).containsExactly(McpToolName.ACCOUNT_LIST, McpToolName.ASK_USER);
+        assertThat(registry.definitions()).extracting(McpToolDefinition::name).containsExactly(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE);
         assertThat(registry.call(McpToolName.ACCOUNT_LIST, null, JSON.createObjectNode()).text()).isEqualTo("불렀다");
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.ASK_USER)))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: ask_user");
+        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new Implemented(McpToolName.ACCOUNT_SAVE)))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: account_save");
     }
 
 
@@ -373,22 +379,6 @@ class McpToolRegistryTest {
         assertThat(JSON.readTree(JSON.writeValueAsString(registry.definitions().getFirst().inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "properties": {}, "required": []}"""));
         assertThatThrownBy(() -> registry.call(McpToolName.ACCOUNT_LIST, null, JSON.readTree("{\"memo\": \"x\"}"))).isInstanceOf(McpArgumentsRejected.class);
-    }
-
-
-    @Test
-    @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
-    void refusesMissingInstructions() {
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/sample_missing.md");
-    }
-
-
-    @Test
-    @DisplayName("지시문에 채우지 않은 자리가 남으면 시작하지 않고 그 자리를 알린다")
-    void refusesUnfilledPlaceholder() {
-        assertThatThrownBy(() -> TestToolCatalogs.registryOf(new Placeholder()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("{sampleMax}");
     }
 
 
@@ -442,29 +432,45 @@ class McpToolRegistryTest {
     }
 
 
+    @Test
+    @DisplayName("DB 로 옮긴 설명에서 고른 문장이 선언과 다르면 시작하지 않는다")
+    void refusesUnknownParts() {
+        McpAgentStopTool tool = mock(McpAgentStopTool.class, CALLS_REAL_METHODS);
+        for (ToolVariant wrong : List.of(ToolVariant.FIXED, ToolVariant.builder().parts(List.of("rules", "unknown")).build(),
+            ToolVariant.builder().parts(List.of("rules")).leadPart("unknown").build())) {
+            doReturn(wrong).when(tool).variant();
+            assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("고른 문장이 선언과 다르다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("영어 요지로 고른 문장도 자리를 채우고 한 줄로 잇는다")
+    void fillsLeadPart() {
+        InstructionDeclaration steps = ToolInstructions.of(McpToolName.AGENT_DELEGATE_STEPS).orElseThrow();
+        InstructionSet set = mock(InstructionSet.class);
+        when(set.body(InstructionCatalog.DELEGATION_TIER_RULES)).thenReturn("기준.");
+        when(set.part(eq(steps), eq("rules"), anyMap())).thenReturn("글.");
+        when(set.part(eq(steps), eq("plan.lead"), argThat((Map<String, String> values) -> values != null && values.containsKey("waitSeconds"))))
+            .thenReturn("Plan\nlead.");
+        InstructionSets sets = mock(InstructionSets.class);
+        when(sets.current()).thenReturn(set);
+        McpAgentDelegateStepsTool tool = mock(McpAgentDelegateStepsTool.class, CALLS_REAL_METHODS);
+        doReturn(ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", 0)).shared(List.of(DelegationCalls.TIER)).parts(List.of("rules"))
+            .leadPart("plan.lead").build()).when(tool).variant();
+        var registry = new McpToolRegistry(List.of(tool), new StaticListableBeanFactory(), sets);
+
+        assertThat(registry.definitions().getFirst().description()).isEqualTo("Plan lead. 글.");
+    }
+
+
     private static InstructionSet stored(String lead, String body) {
         InstructionDeclaration declaration = ToolInstructions.of(McpToolName.CONVERSATION_SEARCH).orElseThrow();
         InstructionSet set = mock(InstructionSet.class);
         when(set.lead(declaration)).thenReturn(lead);
         when(set.body(declaration)).thenReturn(body);
         return set;
-    }
-
-
-    @Test
-    @DisplayName("설정에 따라 정의가 달라지는 도구는 목록을 낼 때마다 지금 설정의 요지와 지시문, 스키마를 내고 자리를 채운다")
-    void followsVariant() {
-        var tool = new Variable();
-        McpToolRegistry registry = TestToolCatalogs.registryOf(tool);
-        assertThat(registry.definitions().getFirst().description()).isEqualTo("Sample. 한 번에 3건까지 받는다.");
-
-        tool.variant = ToolVariant.builder().lead("Other sample.").instructions(List.of("sample_order", "sample_placeholder")).schema("sample_note")
-            .fills(ToolVariant.fill("sampleMax", 5)).build();
-
-        McpToolDefinition definition = registry.definitions().getFirst();
-        assertThat(definition.description()).isEqualTo("Other sample. 견본 주문을 받는다. 번호는 다시 쓰지 않는다. 한 번에 5건까지 받는다.");
-        assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema())).at("/required/0").stringValue()).isEqualTo("text");
-        assertThat(registry.definitions().getFirst()).as("같은 설정이면 다시 만들지 않는다").isSameAs(definition);
     }
 
 
@@ -519,17 +525,11 @@ class McpToolRegistryTest {
     private record WrongChoice(String site) {
     }
 
-    /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
+    /** 목록과 호출을 확인할 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
     @McpToolBean
-    public static class SampleOrderTool implements VariableTools {
+    public static class SampleOrderTool {
 
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_order")).build();
-        }
-
-
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.ACCOUNT_SAVE, order = 20, rules = McpToolRule.RETRYABLE)
         public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
             return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
         }
@@ -586,20 +586,8 @@ class McpToolRegistryTest {
 
 
         @Override
-        public String lead() {
-            return "Sample.";
-        }
-
-
-        @Override
         public Class<NoArguments> arguments() {
             return NoArguments.class;
-        }
-
-
-        @Override
-        public ToolVariant variant() {
-            return ToolVariant.builder().instructions(List.of("sample_order")).build();
         }
 
 
@@ -610,53 +598,8 @@ class McpToolRegistryTest {
     }
 
     @McpToolBean
-    public static class NoInstructions implements VariableTools {
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_missing")).build();
-        }
-
-
-        @McpToolMethod(name = McpToolName.ACCOUNT_LIST, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class Placeholder implements VariableTools {
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_placeholder")).build();
-        }
-
-
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
-        }
-    }
-
-    @McpToolBean
-    public static class Variable implements VariableTools {
-        private ToolVariant variant = ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build();
-
-
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
-        public McpToolResult call(McpCaller caller) {
-            return null;
-        }
-
-
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return variant;
-        }
-    }
-
-    @McpToolBean
     public static class MapResult {
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ACCOUNT_SAVE, order = 1)
         public Map<String, Object> call(McpCaller caller) {
             return Map.of();
         }
@@ -664,7 +607,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapArguments {
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ACCOUNT_SAVE, order = 1)
         public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
             return null;
         }
@@ -672,25 +615,20 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoCaller {
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ACCOUNT_SAVE, order = 1)
         public McpToolResult call(SampleOrderArguments arguments) {
             return null;
         }
     }
 
     @McpToolBean
-    public static class MapField implements VariableTools {
-        @Override
-        public ToolVariant variantOf(McpToolName tool) {
-            return ToolVariant.builder().instructions(List.of("sample_order")).build();
-        }
-
+    public static class MapField {
 
         public record Arguments(Map<String, Object> values) {
         }
 
 
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 1, lead = "Sample.")
+        @McpToolMethod(name = McpToolName.ACCOUNT_SAVE, order = 1)
         public McpToolResult call(McpCaller caller, Arguments arguments) {
             return null;
         }

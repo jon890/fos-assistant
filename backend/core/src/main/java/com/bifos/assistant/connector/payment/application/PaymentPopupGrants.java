@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.PageAddress;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
@@ -86,14 +87,25 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
 
     /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
     private static boolean samePage(String left, String right) {
-        return right != null && page(left).equals(page(right));
+        return right != null && PageAddress.of(left).equals(PageAddress.of(right));
     }
 
 
-    private static String page(String address) {
-        int fragment = address.indexOf('#');
-        String page = (fragment < 0 ? address : address.substring(0, fragment)).strip();
-        return page.endsWith("/") ? page.substring(0, page.length() - 1) : page;
+    @Override
+    public boolean wrapping(AgentExecution caller, String tabId) {
+        return handed(caller, tabId).isPresent();
+    }
+
+
+    /** 이 대화에서 정리 중인 묶음 가운데 그 탭을 넘긴 것이다. 다른 일이 다시 쓰는 탭이면 비어 있다. */
+    private Optional<Handed> handed(AgentExecution caller, String tabId) {
+        return Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(caller.userId(), caller.conversationId()).stream()
+            .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
+            .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).filter(row -> tabId.equals(row.handoff().tab()))
+                .filter(row -> !reused(found, row, caller, tabId))
+                .map(row -> new Handed(found, row)).stream())
+            .findFirst()
+            .orElse(null)));
     }
 
 
@@ -103,13 +115,7 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
             return Decision.NONE;
         }
         Long userId = caller.userId();
-        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, caller.conversationId()).stream()
-            .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
-            .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).filter(row -> tabId.equals(row.handoff().tab()))
-                .filter(row -> !reused(found, row, caller, tabId))
-                .map(row -> new Handed(found, row)).stream())
-            .findFirst()
-            .orElse(null)));
+        Optional<Handed> handed = handed(caller, tabId);
         if (handed.isEmpty()) {
             return Decision.NONE;
         }

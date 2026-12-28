@@ -3,12 +3,12 @@ package com.bifos.assistant.context.application;
 import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.context.application.dto.InstructionUse;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +21,8 @@ import org.springframework.stereotype.Service;
 /**
  * 모든 실행에 넣는 공통 지침을 그룹마다 정한다({@code docs/features/admin/shared-instructions/design.md}).
  *
- * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 지금은 모든 절이 그렇다. 아래는 그룹마다 고치는 절의 규칙이고 해당하는 절이 없다.
- *
- * <p>절마다 그룹이 고친 글이 있으면 그 글을, 없으면 코드의 기본값을 쓴다. 고친 절은 {@code group_setting} 의 {@code INSTRUCTION.<열쇠>} 줄이다.
- * 실행을 조립할 때마다 DB 에서 읽고 캐시를 두지 않는다(설계 DECISION3). 줄이 없는 그룹의 글은 기본값 상수를 이어 붙인 글과 글자까지 같다.
+ * <p>DB 로 옮긴 절은 지금 판의 한 벌({@link InstructionSets})에서 읽는다. 온전한 한 벌이 없으면 예외가 나가 실행을 시작하지 않는다. 지금은 모든 절이 그렇다. 그래서 실행은 {@code group_setting} 의
+ * {@code INSTRUCTION.<열쇠>} 줄을 읽지 않는다. 그 줄을 받는 조립은 관리자 미리보기만 쓰고, 해당하는 절이 없다.
  */
 @Slf4j
 @Service
@@ -34,7 +32,6 @@ public class SharedInstructions {
     /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
     private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
 
-    private final GroupSettingStore settings;
     private final ServicePlaybooks playbooks;
     private final InstructionSets instructionSets;
 
@@ -42,12 +39,10 @@ public class SharedInstructions {
     /**
      * 그 그룹의 실행에 넣을 공통 지침 글이다. 범위에 드는 절을 절 목록의 순서대로 빈 줄 하나를 사이에 두고 이어 붙인다.
      *
-     * <p>읽지 못한 줄은 그 절만 기본값으로 조립하고 경고를 남긴다. 실행을 멈추면 그 그룹의 모든 대화가 멈추고, 보호 문장은 기본값에 있다(설계 DECISION4).
-     *
      * <p>「딸린 기록 맞추기」 와 「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
      * 이어진 로그인 뒤 답은 {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
      *
-     * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
+     * @param groupId 요청자의 그룹. 없으면 null
      * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
     public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
@@ -73,9 +68,25 @@ public class SharedInstructions {
      */
     public ComposedInstructions compose(
         Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
-        Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
-        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
+        return new ComposedInstructions(compose(groupId, Map.of(), scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
+    }
+
+
+    /** 관리자 화면에 보일, 그 지시문을 쓰는 실행과 고칠 때의 경고, 짝인 품질 묶음이다. 공통 지침 절이 아니면 선언이 적은 이름만 있다. */
+    public InstructionUse useOf(InstructionDeclaration declaration) {
+        return InstructionSections.all().stream().filter(section -> declaration.equals(section.declaration())).findFirst()
+            .map(section -> new InstructionUse(usedBy(section.scopeList()), section.warning(), section.qualityBundles()))
+            .orElseGet(() -> new InstructionUse(declaration.usedBy(), null, List.of()));
+    }
+
+
+    private static String usedBy(List<InstructionScope> scopes) {
+        return scopes.size() == InstructionScope.values().length ? "모든 실행" : scopes.stream().map(scope -> switch (scope) {
+            case CONVERSATION -> "대화 실행";
+            case SCHEDULED -> "예약 작업 실행";
+            case PROACTIVE -> "먼저 살펴보기 실행";
+        }).collect(Collectors.joining(", "));
     }
 
 

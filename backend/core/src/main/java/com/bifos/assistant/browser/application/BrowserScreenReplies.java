@@ -30,9 +30,11 @@ import tools.jackson.databind.JsonNode;
 @Slf4j
 final class BrowserScreenReplies {
 
+    /** 올릴 파일을 보내지 못해 조작 요청을 보내지 않았다. 서비스의 답이 아니라 {@link BrowserPageActs} 가 붙인다. */
+    static final String FILE_NOT_SENT = "file_not_sent";
     /** 서비스가 아무것도 하지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 밖의 실패는 단계가 됐는지 모른다. */
     static final Set<String> NOTHING_DONE = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "dialog_open", "page_waiting");
+        "dialog_open", "page_waiting", FILE_NOT_SENT);
 
 
     /** 서비스의 원인 code 를 옮기기 전 읽기 결과로 옮긴다(설계의 「사이트 판정 순서와 응답」 표). */

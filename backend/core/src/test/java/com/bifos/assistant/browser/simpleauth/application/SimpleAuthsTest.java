@@ -16,9 +16,8 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
-import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
+import com.bifos.assistant.browser.simpleauth.domain.type.SimpleAuthWindow;
 
-import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 
@@ -28,7 +27,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -49,6 +47,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -85,16 +84,13 @@ class SimpleAuthsTest {
     private static final String SITE = "example.com";
     private static final String HOST = "auth.example.com";
     private static final String STUCK = "STUCK1";
-    private static final String AUTH = "AUTH1";
     private static final String SECRET_BACK = "fake-rrn-back-0000000";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SimpleAuthScreens screens = mock(SimpleAuthScreens.class);
     private final SavedIdentities identities = mock(SavedIdentities.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
     private final AtomicInteger released = new AtomicInteger();
-    /** 인증 창을 작업 창으로 돌릴 때마다 그때까지 잠금을 놓은 횟수다. */
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
     private final Clock clock = new Clock() {
         @Override
@@ -117,7 +113,7 @@ class SimpleAuthsTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final SimpleAuthJudge judge = mock(SimpleAuthJudge.class);
     private final HeldIdentities held = new HeldIdentities(clock);
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, judge, identities, workLogs, held, clock, events);
+    private final SimpleAuths auths = new SimpleAuths(screens, judge, identities, workLogs, held, clock, events);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -129,17 +125,36 @@ class SimpleAuthsTest {
 
     @BeforeEach
     void setUp() {
-        when(driver.open(browser(OWNER), STUCK)).thenAnswer(call -> Optional.of(new LoginTab(AUTH, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
+        when(screens.adopt(browser(OWNER), STUCK, HOST)).thenAnswer(call -> Optional.of(new LoginTab(STUCK, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
-        when(screens.after(eq(browser(OWNER)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
+        when(screens.after(eq(browser(OWNER)), any(), any(), anyBoolean())).thenReturn(screen("승인을 기다려요"));
         judged(SimpleAuthJudged.Outcome.SENT, "");
         when(screens.clearAndClose(eq(browser(OWNER)), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());
         when(identities.reserveAttempt(OWNER, SITE, BrowserRelogin.MAX_ATTEMPTS)).thenReturn(true);
         when(identities.save(eq(OWNER), eq(SITE), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
         when(identities.saving(OWNER)).thenReturn(true);
+    }
+
+
+    private static Optional<LoginScreenDigest> screen(String text) {
+        return Optional.of(new LoginScreenDigest(List.of(new LoginScreenDigest.Text(0, text, 0, 0, false)), List.of()));
+    }
+
+
+    private void shows(String text) {
+        when(screens.after(eq(browser(OWNER)), any(), any(), anyBoolean())).thenReturn(screen(text));
+    }
+
+
+    /** 요청을 확인한 화면이 바뀌어 잠시 그대로인 뒤에 읽은 카드다. */
+    private SimpleAuthCardState viewMoved(String text) {
+        view();
+        shows(text);
+        view();
+        now = now.plusSeconds(2);
+        return view();
     }
 
 
@@ -184,7 +199,7 @@ class SimpleAuthsTest {
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("name", "rrn_back", "carrier");
         assertThat(view().step()).isEqualTo(Step.FORM);
         assertThat(auths.humanActivityAt(browser(OWNER), key)).contains(submitted);
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
@@ -202,6 +217,47 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("사용자가 대화에서 앱을 말했으면 저장한 본인 정보가 없어도 카드가 앱을 묻지 않고, 앱 없이 제출해도 말한 앱으로 요청한다. 빠지면 말한 앱과 다른 앱으로 요청이 간다")
+    void doesNotAskAppSaidInConversation() {
+        SimpleAuthPlan said = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), plan.apps().get(1));
+        when(screens.request(eq(browser(OWNER)), any(), eq(said), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
+
+        SimpleAuthCardState first = auths.view(browser(OWNER), key, SITE, said);
+        SimpleAuthCardState partial = auths.submit(browser(OWNER), key, SITE, said, STUCK, values("name", "가짜이름"), null, 40L);
+        SimpleAuthCardState sent = auths.submit(browser(OWNER), key, SITE, said, STUCK,
+            values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), null, 40L);
+
+        assertThat(first.apps()).as("처음 연 카드").isEmpty();
+        assertThat(first.fields()).hasSize(3);
+        assertThat(partial.apps()).as("일부만 넣어 다시 묻는 카드").isEmpty();
+        assertThat(sent.step()).isEqualTo(Step.APPROVAL);
+        verify(screens).request(eq(browser(OWNER)), any(), eq(said), eq("가짜패스"), any());
+    }
+
+
+    @Test
+    @DisplayName("말한 앱이 화면의 앱 목록에 없거나 앱을 말하지 않았으면 카드가 앱을 묻고, 앱 없이 제출하면 서버가 짐작해 고르지 않고 다시 묻는다")
+    void asksAppWhenSaidAppIsNotOnScreen() {
+        SimpleAuthPlan.Target absent = new SimpleAuthPlan.Target("sig-app-9", "없는패스");
+        SimpleAuthPlan elsewhere = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), absent);
+        SimpleAuthPlan noList = new SimpleAuthPlan(HOST, List.of(), plan.fields(), plan.submit(), absent);
+        // 받은 값은 제출이 끝나면 지워지므로 제출마다 새로 만든다
+        Supplier<SimpleAuthValues> withoutApp = () -> values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT");
+
+        for (SimpleAuthPlan each : List.of(elsewhere, plan)) {
+            UUID card = UUID.randomUUID();
+            assertThat(auths.view(browser(OWNER), card, SITE, each).apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+            SimpleAuthCardState again = auths.submit(browser(OWNER), card, SITE, each, STUCK, withoutApp.get(), null, 40L);
+            assertThat(again.step()).isEqualTo(Step.FORM);
+            assertThat(again.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+        }
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, noList, STUCK, withoutApp.get(), null, 40L).step()).as("앱 목록이 없는 화면").isEqualTo(Step.FORM);
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("값을 받으면 고른 앱의 화면 이름으로 요청하고 승인 기다림이 되며, 응답에 값이 없다")
     void requestsAndWaitsForApproval() {
         SimpleAuthCardState state = submit(full());
@@ -215,7 +271,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("승인을 기다리기 시작한 때와 승인을 받거나 카드가 닫혀 기다림이 끝난 때를 로그인 카드에 알린다")
+    @DisplayName("승인을 기다리기 시작한 때와 카드가 닫혀 기다림이 끝난 때를 로그인 카드에 알린다")
     void tellsLoginCardsWhenWaitingStartsAndEnds() {
         submit(full());
         verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, true));
@@ -224,6 +280,97 @@ class SimpleAuthsTest {
         auths.end(key, false);
 
         verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false));
+    }
+
+
+    @Test
+    @DisplayName("창을 비서에게 돌려주면 비서가 남은 단추를 누르는 동안 로그인이 끝날 수 있다고 로그인 카드에 알린다")
+    void tellsLoginCardsLoginMayFinishAfterHandBack() {
+        submit(full());
+
+        auths.end(key, true);
+
+        verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false, now.plus(SimpleAuths.LIFETIME)));
+    }
+
+
+    @Test
+    @DisplayName("비서에게 돌려주고 닫은 카드를 이어 가지 못해 다시 열면, 끝난 상태로 보이고 다시 눌러도 인증을 또 요청하지 않는다")
+    void reopenedCardDoesNotRequestAgain() {
+        submit(full());
+        auths.end(key, true);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        auths.end(key, true);
+        assertThatThrownBy(this::view).as("다시 마치면 닫힌다").isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 이어 가지 못해 다시 열린 카드를 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingReopenedCardClosesReturnedWindow() {
+        submit(full());
+        auths.end(key, true);
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.reopened(key);
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 다시 열린 카드는 10분이 지나도 빈 입력으로 돌아가 인증을 또 요청하지 않고, 그때 그만둬도 본인 정보가 든 창을 비우고 닫는다")
+    void reopenedCardStaysDoneAfterLifetime() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(4));
+        auths.end(key, true);
+        auths.reopened(key);
+
+        for (int i = 0; i < 3; i++) {
+            now = now.plus(Duration.ofMinutes(7));
+            auths.expire();
+            assertThat(view().step()).isEqualTo(Step.DONE);
+        }
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        now = now.plus(Duration.ofMinutes(11));
+        auths.end(key, false);
+
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("카드에서 보낸 요청을 사이트가 받지 않은 뒤 비서가 이어받기 전에 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingRefusedCardClosesWindow() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+        assertThat(view().notice()).isEqualTo("refused");
+        now = now.plus(Duration.ofMinutes(11));
+        auths.expire();
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("그만둬서 닫은 카드를 다시 열면 앞 기록 없이 새로 준비한다")
+    void reopenedCardAfterStopStartsOver() {
+        submit(full());
+        auths.end(key, false);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.FORM);
     }
 
 
@@ -241,41 +388,83 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("끝 판정이면 주민등록번호 뒷자리를 뺀 본인 정보를 받은 때와 함께 저장하고 인증 탭을 닫지 않은 채 잠금만 놓는다")
-    void savesAndKeepsTabWhenDone() {
+    @DisplayName("요청이 나간 것을 확인하면 승인을 기다리는 동안 주민등록번호 뒷자리를 뺀 본인 정보를 받은 때와 함께 저장한다")
+    void savesOnceRequested() {
         Instant received = now;
         submit(full());
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
 
-        SimpleAuthCardState state = view();
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
 
-        assertThat(state.step()).isEqualTo(Step.DONE);
-        assertThat(state.notice()).isEqualTo("saved");
         ArgumentCaptor<SimpleAuthValues> saved = ArgumentCaptor.forClass(SimpleAuthValues.class);
         verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), eq(EnumSet.of(IdentityCarrier.SKT, IdentityCarrier.KT)), eq(received));
         assertThat(saved.getValue().fields()).containsExactlyInAnyOrder("app", "name", "carrier");
         assertThat(new String(saved.getValue().get("app").orElseThrow(), StandardCharsets.UTF_8)).isEqualTo("가짜패스");
-        verify(screens, never()).clearAndClose(any(), any());
-        verify(screens).backToWork(eq(browser(OWNER)), any());
-        assertThat(released.get()).isEqualTo(1);
-        assertThat(JSON.writeValueAsString(state)).doesNotContain(SECRET_BACK);
+        assertThat(viewMoved("인증 완료를 눌러 주세요").notice()).isEqualTo("saved");
+        verify(identities).save(any(), any(), any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("끝난 인증 탭은 잠금을 놓기 전에 일반 탭으로 바꾸고, 바꾸다 실패해도 잠금은 놓는다")
-    void returnsTabBeforeReleasing() {
+    @DisplayName("승인을 기다리던 화면이 바뀌어 그대로면 끝났는지 판정하지 않고 창을 둔 채 잠금만 놓는다")
+    void handsWindowBackWhenScreenChanges() {
         submit(full());
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        doAnswer(call -> {
-            assertThat(released.get()).as("아직 잠겨 있다").isZero();
-            throw new IllegalStateException("실패");
-        }).when(screens).backToWork(eq(browser(OWNER)), any());
+        view();
+        shows("로그인을 유지할까요? 유지하면 광고 수신에도 동의합니다");
 
+        assertThat(view().step()).as("바뀐 직후에는 더 본다").isEqualTo(Step.APPROVAL);
+        now = now.plusSeconds(2);
         assertThat(view().step()).isEqualTo(Step.DONE);
 
-        verify(screens).backToWork(eq(browser(OWNER)), any());
+        verify(screens, never()).clearAndClose(any(), any());
+        verify(judge).judge(any(), any(), anyBoolean(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("남은 시간 숫자만 바뀌거나 화면을 잠시 읽지 못하면 비서를 다시 열지 않는다")
+    void keepsWaitingWhileOnlyNumbersChange() {
+        shows("남은 시간 04:59");
+        submit(full());
+        view();
+        shows("남은 시간 03:10");
+        view();
+        now = now.plusSeconds(2);
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
+
+        when(screens.after(eq(browser(OWNER)), any(), any(), anyBoolean())).thenReturn(Optional.empty());
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
+    }
+
+
+    @Test
+    @DisplayName("한 사이트에서 화면이 바뀐 것만으로는 비서를 세 번까지만 다시 열고, 그 뒤에는 사람이 마쳤다고 할 때 연다")
+    void returnsAtMostThreeTimes() {
+        for (int i = 0; i < 4; i++) {
+            UUID card = UUID.randomUUID();
+            shows("승인을 기다려요");
+            auths.submit(browser(OWNER), card, SITE, plan, STUCK, full(), null, 40L);
+            auths.view(browser(OWNER), card, SITE, plan);
+            shows("바뀐 화면");
+            auths.view(browser(OWNER), card, SITE, plan);
+            now = now.plusSeconds(2);
+            assertThat(auths.view(browser(OWNER), card, SITE, plan).step()).isEqualTo(i < 3 ? Step.DONE : Step.APPROVAL);
+            auths.end(card, true);
+        }
+        verify(screens, never()).clearAndClose(any(), any());
+        assertThat(released.get()).isEqualTo(4);
+    }
+
+
+    @Test
+    @DisplayName("새로 연 창이 아니면 값을 묻기 전에 새 창을 열고, 그 창에서 같은 사이트면 다시 열지 않는다")
+    void preparesFreshWindowOnce() {
+        when(screens.reopen(browser(OWNER), STUCK)).thenReturn(Optional.of("NEW1"));
+
+        assertThat(auths.prepare(browser(OWNER), STUCK, SITE)).isEqualTo(SimpleAuthWindow.REOPENED);
+        assertThat(auths.prepare(browser(OWNER), "NEW1", SITE)).isEqualTo(SimpleAuthWindow.READY);
+        assertThat(auths.prepare(browser(OWNER), "NEW1", "other.example")).as("다른 사이트로 옮겨 감").isEqualTo(SimpleAuthWindow.FAILED);
+        assertThat(auths.prepare(browser(8L), "NEW1", SITE)).as("다른 사용자").isEqualTo(SimpleAuthWindow.FAILED);
     }
 
 
@@ -320,7 +509,6 @@ class SimpleAuthsTest {
         assertThat(state.step()).isEqualTo(Step.EXPIRED);
         assertThat(state.notice()).isEqualTo("expired");
         verify(screens).clearAndClose(eq(browser(OWNER)), any());
-        verify(identities, never()).save(any(), any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -337,12 +525,11 @@ class SimpleAuthsTest {
     @DisplayName("응답을 잃은 요청 뒤 화면이 넘어가면 다시 누르지 않고, 마쳤다고 하거나 본인 정보를 저장하지 않은 채 탭을 남겨 비서가 읽게 한다")
     void leavesUnsureScreenToTheAssistant() {
         submitUnsure();
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD, SimpleAuthWatch.WAITING, SimpleAuthWatch.DONE);
 
-        assertThat(view().step()).as("서비스가 아직 답하지 않음").isEqualTo(Step.APPROVAL);
+        assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(submit(full()).step()).as("카드를 다시 눌러도 기다린다").isEqualTo(Step.APPROVAL);
         assertThat(view().notice()).as("요청했다고 하지 않는다").isEqualTo("unsure");
-        SimpleAuthCardState moved = view();
+        SimpleAuthCardState moved = viewMoved("바뀐 화면");
         assertThat(moved.step()).isEqualTo(Step.DONE);
         assertThat(moved.notice()).isEqualTo("unsure");
 
@@ -351,30 +538,6 @@ class SimpleAuthsTest {
         assertThat(released.get()).as("비서가 읽게 잠금을 놓는다").isEqualTo(1);
         verify(screens).request(any(), any(), any(), any(), any());
         verify(events, never()).publishEvent(any(SimpleAuthUnconfirmed.class));
-    }
-
-
-    @Test
-    @DisplayName("승인을 받지 못했거나 사람이 그만뒀으면 인증 창을 일반 탭으로 돌리지 않고, 갔는지 모른 채 화면이 넘어갔으면 비서가 이어 읽게 돌린다")
-    void keepsLoginMarkUnlessDone() {
-        submit(full());
-        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
-        assertThat(view().step()).isEqualTo(Step.EXPIRED);
-
-        UUID stopped = UUID.randomUUID();
-        auths.submit(browser(OWNER), stopped, SITE, plan, STUCK, full(), null, null);
-        auths.end(stopped, false);
-        verify(screens, never()).backToWork(any(), any());
-
-        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
-            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", true)));
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        UUID unsure = UUID.randomUUID();
-        auths.submit(browser(OWNER), unsure, SITE, plan, STUCK, full(), null, null);
-        assertThat(auths.view(browser(OWNER), unsure, SITE, plan).notice()).isEqualTo("unsure");
-
-        verify(screens).backToWork(any(), any());
-        assertThat(released.get()).isEqualTo(3);
     }
 
 
@@ -434,11 +597,12 @@ class SimpleAuthsTest {
     @DisplayName("보내지 못한 요청과 보낸 것이 확실한 요청이 끝날 때는 휴대폰을 확인하라고 알리지 않는다")
     void doesNotTellWhenResultIsKnown() {
         submit(full());
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.UNREAD);
-        assertThat(view().step()).as("보낸 뒤 탭을 읽지 못함").isEqualTo(Step.EXPIRED);
+        view();
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
+        assertThat(view().step()).isEqualTo(Step.EXPIRED);
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
-        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).as("보내지 못함").isEqualTo(Step.SCREEN);
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).as("보내지 못함").isEqualTo(Step.DONE);
 
         verify(events, never()).publishEvent(any(SimpleAuthUnconfirmed.class));
     }
@@ -482,7 +646,7 @@ class SimpleAuthsTest {
         auths.end(key, false);
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
-        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).isEqualTo(Step.SCREEN);
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, full(), null, 40L).step()).isEqualTo(Step.DONE);
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("보내지 못함").isPresent();
 
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any()))
@@ -516,9 +680,8 @@ class SimpleAuthsTest {
     @DisplayName("갔는지 모르는 요청 뒤 화면이 넘어가면 오류 화면일 수 있어 기억을 남기고, 끝났는지는 비서가 화면을 보고 정하게 한다")
     void keepsUnsureMemoryWhenScreenMoves() {
         submitUnsure();
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
 
-        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(viewMoved("바뀐 화면").step()).isEqualTo(Step.DONE);
 
         assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
         assertThat(auths.awaiting(OWNER, SITE)).as("다음 인증을 막지 않는다").isEmpty();
@@ -602,8 +765,7 @@ class SimpleAuthsTest {
 
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.UNSURE);
 
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        view();
+        viewMoved("바뀐 화면");
         verify(workLogs).finished(55L, WorkLogResult.UNKNOWN);
         verify(identities, never()).record(OWNER, SavedLoginEvent.USED, null);
     }
@@ -641,7 +803,7 @@ class SimpleAuthsTest {
         assertThatThrownBy(() -> submit(full())).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
 
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
@@ -656,15 +818,14 @@ class SimpleAuthsTest {
         assertThat(released.get()).isEqualTo(1);
         assertThatThrownBy(() -> submit(full())).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
-        verify(driver).open(browser(OWNER), STUCK);
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
     }
 
 
     @Test
-    @DisplayName("사람이 끝냈다고 닫을 때 끝 판정이면 저장하고 인증 탭을 남긴다")
-    void savesWhenClosedAsDoneAndScreenIsDone() {
+    @DisplayName("사람이 마쳤다고 닫으면 화면이 그대로여도 요청을 확인해 저장하고 창을 비서에게 돌려준다")
+    void handsBackWhenPersonIsDone() {
         submit(full());
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
 
         auths.end(key, true);
 
@@ -674,29 +835,15 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("새 문서에서 넣지 못했으면 인증 탭을 비우고 닫은 뒤 멈춘 탭의 원격 화면으로 넘긴다")
-    void fallsBackToRemoteScreen() {
+    @DisplayName("그사이 화면이 바뀌어 넣지 못했으면 창을 둔 채 비서가 다시 읽게 하고, 사이트가 거절했다고 하지 않는다")
+    void returnsWhenNotFilled() {
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.empty());
 
         SimpleAuthCardState state = submit(full());
 
-        assertThat(state.step()).isEqualTo(Step.SCREEN);
-        assertThat(state.tab()).isEqualTo(STUCK);
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
-        assertThat(released.get()).isEqualTo(1);
-    }
-
-
-    @Test
-    @DisplayName("새로 연 문서가 판정 때와 다른 호스트면 값을 넣지 않고 닫는다")
-    void doesNotFillTabOfOtherHost() {
-        when(driver.open(browser(OWNER), STUCK)).thenReturn(Optional.of(new LoginTab(AUTH, "other.example.com", released::incrementAndGet, "https://x", STUCK)));
-
-        SimpleAuthCardState state = submit(full());
-
-        assertThat(state.step()).isEqualTo(Step.SCREEN);
-        verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(driver).close(eq(browser(OWNER)), eq(AUTH), any());
+        assertThat(state.step()).isEqualTo(Step.DONE);
+        assertThat(auths.notFilled(key)).isTrue();
+        verify(screens, never()).clearAndClose(any(), any());
         assertThat(released.get()).isEqualTo(1);
     }
 
@@ -706,7 +853,7 @@ class SimpleAuthsTest {
     void rejectsUnknownOption() {
         assertThatThrownBy(() -> submit(values("app", "a0", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "없는통신")))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
@@ -725,8 +872,7 @@ class SimpleAuthsTest {
         assertThat(view().step()).isEqualTo(Step.APPROVAL);
         assertThat(view().saved()).isTrue();
 
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(viewMoved("바뀐 화면").step()).isEqualTo(Step.DONE);
         verify(identities).record(OWNER, SavedLoginEvent.USED, null);
         verify(identities, never()).save(any(), any(), any(), any(), any());
     }
@@ -741,8 +887,7 @@ class SimpleAuthsTest {
         doThrow(new IllegalStateException("db")).when(identities).record(any(), any(), any());
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
 
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.GONE);
-
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
         assertThat(view().step()).isEqualTo(Step.EXPIRED);
         verify(screens).clearAndClose(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
@@ -770,7 +915,7 @@ class SimpleAuthsTest {
 
         assertThat(view().saved()).isFalse();
         verify(identities, never()).open(any(), any(), any());
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
@@ -786,7 +931,7 @@ class SimpleAuthsTest {
         assertThat(state.saved()).isTrue();
         assertThat(state.apps()).isEmpty();
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("rrn_back", "carrier");
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
@@ -799,12 +944,12 @@ class SimpleAuthsTest {
         assertThatThrownBy(() -> submit(values("carrier", "선택지에 없는 값"))).isInstanceOf(ApiException.class);
 
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
-        verify(driver, never()).open(any(), any());
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("꺼낸 뒤 지웠거나 다른 카드가 남은 시도를 먼저 잡았으면 연 인증 탭을 닫고 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
+    @DisplayName("꺼낸 뒤 지웠거나 다른 카드가 남은 시도를 먼저 잡았으면 창을 둔 채 저장값을 넣지 않은 채 모든 칸과 앱을 다시 묻는다")
     void doesNotUseSavedWhenAttemptIsNotReserved() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(2)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
@@ -818,7 +963,7 @@ class SimpleAuthsTest {
         assertThat(state.apps()).isNotEmpty();
         assertThat(state.saved()).isFalse();
         verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(screens, never()).clearAndClose(any(), any());
         assertThat(released.get()).isEqualTo(1);
         verify(identities).record(OWNER, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
@@ -826,7 +971,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("시도를 잡는 쓰기가 실패해도 연 인증 탭을 닫고 잠금을 놓으며 저장값을 넣지 않는다")
+    @DisplayName("시도를 잡는 쓰기가 실패해도 잠금을 놓으며 저장값을 넣지 않는다")
     void closesTabWhenAttemptReserveThrows() {
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
         when(identities.open(OWNER, null, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(
@@ -837,7 +982,7 @@ class SimpleAuthsTest {
 
         assertThat(state.step()).isEqualTo(Step.FORM);
         verify(screens, never()).request(any(), any(), any(), any(), any());
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(screens, never()).clearAndClose(any(), any());
         assertThat(released.get()).isEqualTo(1);
         verify(workLogs).finished(55L, WorkLogResult.FAILED);
     }
@@ -857,7 +1002,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("요청 단추를 눌렀어도 사이트가 필수 동의를 하라며 받지 않았으면 승인을 기다리지 않고, 까닭을 남긴 채 인증 탭을 닫아 비서가 이어 가게 한다")
+    @DisplayName("요청 단추를 눌렀어도 사이트가 필수 동의를 하라며 받지 않았으면 승인을 기다리지 않고, 까닭과 창을 남겨 비서가 이어 가게 한다")
     void endsRefusedRequestWithReason() {
         judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
         submit(full());
@@ -868,9 +1013,62 @@ class SimpleAuthsTest {
         assertThat(state.notice()).isEqualTo("refused");
         assertThat(auths.refusal(key)).contains("필수항목 동의 하여야 합니다");
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("휴대폰을 확인하라고 하지 않는다").isEmpty();
-        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+        verify(screens, never()).clearAndClose(any(), any());
         verify(identities, never()).save(any(), any(), any(), any(), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 토큰 만료처럼 본인 정보와 상관없는 까닭으로 받지 않았으면 카드에 넣은 정보를 저장해, 다시 청할 때 또 묻지 않는다(2026-12-28 정부24)")
+    void savesIdentityWhenRefusalIsNotAboutIt() {
+        when(identities.save(any(), any(), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any()))
+            .thenReturn(new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "토큰 유효 시간이 만료되었습니다", true));
+        submit(full());
+
+        SimpleAuthCardState state = view();
+
+        assertThat(state.step()).isEqualTo(Step.DONE);
+        assertThat(state.notice()).isEqualTo("refused");
+        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), any());
+        assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    /** 저장값으로 바로 보낸 요청을 사이트가 받지 않은 뒤, 같은 사이트에 새로 청한 답이다. */
+    private SimpleAuthAuto autoAfterRefusal(boolean identityKept) {
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.open(eq(OWNER), any(), eq(SITE)))
+            .thenAnswer(ignored -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 55L)));
+        when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any()))
+            .thenReturn(new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "까닭", identityKept));
+        assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+        return auths.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 40L);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 저장한 본인 정보를 받지 않았으면 그 사이트의 다음 요청은 저장값을 다시 보내지 않고 카드로 모든 칸을 묻는다")
+    void asksAgainWhenSavedIdentityIsRefused() {
+        assertThat(autoAfterRefusal(false)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+
+        SimpleAuthCardState card = auths.view(browser(OWNER), UUID.randomUUID(), SITE, plan);
+        assertThat(card.saved()).isFalse();
+        assertThat(card.fields()).isNotEmpty();
+        verify(identities, times(1)).open(any(), any(), any());
+
+        when(identities.storedSince(eq(OWNER), any())).thenReturn(true);
+        assertThat(auths.auto(browser(OWNER), UUID.randomUUID(), SITE, plan, STUCK, 40L)).as("새 값을 저장하면 다시 저장값으로 보낸다").isEqualTo(SimpleAuthAuto.REFUSED);
+    }
+
+
+    @Test
+    @DisplayName("화면 만료처럼 정보와 상관없는 거절이면 다음 요청도 저장한 본인 정보로 보낸다")
+    void keepsUsingSavedIdentityWhenRefusalIsNotAboutIt() {
+        assertThat(autoAfterRefusal(true)).isEqualTo(SimpleAuthAuto.REFUSED);
+
+        verify(identities, times(2)).open(any(), any(), any());
     }
 
 
@@ -883,8 +1081,7 @@ class SimpleAuthsTest {
         assertThat(view().notice()).as("한 번은 더 본다").isNull();
         assertThat(view().notice()).isEqualTo("unsure");
         assertThat(auths.unconfirmedAt(OWNER, SITE)).isPresent();
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        assertThat(view().notice()).isEqualTo("unsure");
+        assertThat(viewMoved("바뀐 화면").notice()).isEqualTo("unsure");
         verify(judge, times(2)).judge(any(), any(), anyBoolean(), any(), any(), any());
         verify(identities, never()).save(any(), any(), any(), any(), any());
     }
@@ -911,7 +1108,9 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 5L)));
 
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+        auths.end(key, false);
 
+        verify(screens, never().description("비서가 그 창에서 고쳐 다시 청한다")).clearAndClose(any(), any());
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(identities).record(OWNER, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
     }
@@ -934,7 +1133,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("고르지 않은 동의가 켜져 멈춘 요청은 승인을 기다리지 않고 인증 탭을 닫은 뒤, 그 칸의 이름을 비서에게 준다")
+    @DisplayName("고르지 않은 동의가 켜져 멈춘 요청은 승인을 기다리지 않고 창을 둔 채, 그 칸의 이름을 비서에게 준다")
     void tellsAssistantWhenAgreeChanged() {
         when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"),
             List.of(new SimpleAuthToggle("r0123456789ab", "가짜이름 님의 성별 남 여 → 여")))));
@@ -964,7 +1163,6 @@ class SimpleAuthsTest {
     private void submitAgreed(SimpleAuthPlan agreed) {
         when(screens.request(eq(browser(OWNER)), any(), eq(agreed), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
-        when(screens.watch(eq(browser(OWNER)), any(), eq(agreed), any())).thenReturn(SimpleAuthWatch.WAITING);
         assertThat(auths.submit(browser(OWNER), key, SITE, agreed, STUCK, full(), null, 40L).step()).isEqualTo(Step.APPROVAL);
     }
 
@@ -996,12 +1194,12 @@ class SimpleAuthsTest {
 
     @ParameterizedTest(name = "카드를 닫음={0}")
     @ValueSource(booleans = {false, true})
-    @DisplayName("요청이 나갔는지 확인하지 못한 채 5분이 지난 뒤 카드를 읽거나 닫을 때 화면이 넘어가 있으면, 갔는지 모르는 것으로 두고 본인 정보를 저장하지 않는다")
+    @DisplayName("요청이 나갔는지 확인하지 못한 채 5분이 지난 뒤 카드를 읽거나 닫으면, 갔는지 모르는 것으로 두고 본인 정보를 저장하지 않는다")
     void keepsUnsureWhenMovedAfterExpiry(boolean close) {
         judged(SimpleAuthJudged.Outcome.UNKNOWN, "");
         submit(full());
         now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
-        when(screens.watch(eq(browser(OWNER)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
+        shows("바뀐 화면");
 
         if (close) {
             auths.end(key, true);
@@ -1011,7 +1209,7 @@ class SimpleAuthsTest {
 
         verify(identities, never()).save(any(), any(), any(), any(), any());
         assertThat(auths.unconfirmedAt(OWNER, SITE)).as("묻지 않고 다시 보내지 않는다").isPresent();
-        verify(screens).backToWork(eq(browser(OWNER)), any());
+        assertThat(released.get()).isEqualTo(1);
     }
 
 
@@ -1054,7 +1252,6 @@ class SimpleAuthsTest {
         SimpleAuthPlan radios = plan.withRadios(List.of(gender, new SimpleAuthPlan.Radio("r999999999999", "내외국인 → 내국인")));
         when(screens.request(eq(browser(OWNER)), any(), eq(radios), anyString(), any()))
             .thenAnswer(call -> Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false).withKeptRadios(kept)));
-        when(screens.watch(eq(browser(OWNER)), any(), eq(radios), any())).thenReturn(SimpleAuthWatch.WAITING);
         auths.submit(browser(OWNER), key, SITE, radios, STUCK, full(), null, 40L);
 
         auths.view(browser(OWNER), key, SITE, radios);

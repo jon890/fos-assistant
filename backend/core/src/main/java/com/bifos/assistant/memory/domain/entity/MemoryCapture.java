@@ -133,6 +133,12 @@ public class MemoryCapture extends CreatedAtEntity {
     }
 
 
+    /** 내용이 그대로인 채 항목의 버전만 올랐을 때 기준 버전을 옮긴다. 뒤 합치기를 되돌려 돌아온 문서의 앞 합치기가 쓴다. */
+    public void baseRevision(int revision) {
+        baseRevision = revision;
+    }
+
+
     /** 사람이 되돌렸다. 대화에 다시 그리지 않는다. */
     public void undo(Instant at) {
         undoneAt = at;

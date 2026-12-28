@@ -65,7 +65,7 @@
 
 | 판정 | 결과 |
 | --- | --- |
-| 넣었다 | `{"saved": true, "already": false, "title", "message"}` |
+| 넣었다 | `{"saved": true, "already": false, "title", "link", "message"}`. `link` 는 `file_space_send` 와 `file_space_read` 에 그대로 넘긴다 |
 | 같은 대화, 경로, 본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다음 답에 보관본의 파일 줄을 다시 붙인다. 옛 답의 줄은 사라진다 |
 | 받지 않는 형식, 머리 바이트가 형식과 맞지 않음 | `isError`, 까닭 `UNSUPPORTED_TYPE` |
 | 파일 하나나 묶음의 상한을 넘음 | `isError`, 까닭 `TOO_LARGE` |
@@ -199,7 +199,7 @@ HTML 쓰기가 성공하면 제목이 없어도 그 대화·경로의 「답에 
 | REQ3 | `recordTurn` 뒤 메시지 응답의 `FILE` 항목, 지운 뒤의 `deleted`, 같은 경로 HTML 과 겹칠 때 한 줄, 넣기 도구 없이 대화 폴더에 쓴 엑셀이 묶이지 않음. 화면은 브라우저 테스트(Playwright)로 파일 줄과 지운 안내를 본다 |
 | REQ6 | 제목 겹침의 번호, 제목 없는 파일, `artifact_write` 제목이 자동 보관본으로 옮겨짐, 목록 응답의 제목과 설명, 암호문이 평문 제목을 담지 않음 |
 | REQ7 | 실행 입력에 단락이 있음, 같은 파일을 두 번 넣어 한 건과 `already` |
-| 스키마 | PR CI 의 `backend-mysql` 이 마이그레이션과 쿼리를 MySQL 에서 본다 |
+| 스키마 | PR CI 의 실제 MySQL 검사가 마이그레이션과 쿼리를 MySQL 에서 본다 |
 | 운영 | 배포 뒤 실제 에이전트로 「내 파일 공간에 가져다 놔 줘」 를 한 번 왕복한다. 절차는 운영 저장소가 갖는다 |
 
 ## PR2: 내 파일 화면

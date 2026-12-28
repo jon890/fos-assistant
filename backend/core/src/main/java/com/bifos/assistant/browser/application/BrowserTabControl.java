@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.BrowserWindows;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -145,9 +146,34 @@ public class BrowserTabControl {
     }
 
 
+    /** 켜져 있는 브라우저의 모든 창이다. 비서에게 줄 목록은 {@link #list} 다. 꺼져 있으면 빈 값이고, 서비스에 닿지 못하면 예외다. */
+    public Optional<BrowserWindows> windows(BrowserKey browserKey) {
+        return running(browserKey).map(running -> new BrowserWindows(Sha256.hex(running.browser().browserRef().value()), targets.windows(running.target())));
+    }
+
+
+    /** 열려 있는 탭의 번호 모두다. 비서에게 감추는 탭도 넣어, 닫힌 탭과 감춘 탭을 가른다. 브라우저가 꺼져 있으면 비어 있다. */
+    public Set<String> openIds(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> targets.windows(browser.target()).stream().map(BrowserWindow::id).collect(Collectors.toSet()))
+            .orElse(Set.of());
+    }
+
+
     /** 그 사용자의 브라우저가 지금 화면으로 켜진 시각이다. 꺼져 있거나 화면 시각을 모르면 빈 값이다. 화면을 사람이 넘겨받았다 마치면 새로 적힌다. */
     public Optional<Instant> screenSince(BrowserKey browserKey) {
         return running(browserKey).map(browser -> browser.browser().screenSince());
+    }
+
+
+    /** 사람이 쥐지 않았고, {@code since} 에 켜진 화면 그대로이며, 그 탭이 아직 열려 있는가. 확인하지 못하면 거짓이다. */
+    public boolean stillOpen(BrowserKey browserKey, String tab, Instant since) {
+        try {
+            return !owners.human(browserKey) && running(browserKey).filter(browser -> since.equals(browser.browser().screenSince()))
+                .filter(browser -> targets.windows(browser.target()).stream().anyMatch(page -> page.id().equals(tab))).isPresent();
+        } catch (RuntimeException ex) {
+            log.warn("browser tab check failed kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
 

@@ -25,6 +25,7 @@ import { RequestVerifier } from "./auth.ts";
 import { filledValues } from "../act/filled-values.ts";
 import { LoginService } from "../login/login-service.ts";
 import { ReceivedFiles, SWEEP_MS } from "../act/files.ts";
+import { uploadCopies } from "../act/upload-copies.ts";
 import { installStream } from "../stream/stream.ts";
 import { typedCodes } from "../page/typed-codes.ts";
 import {
@@ -203,6 +204,18 @@ async function run(
       // 봉인하기 전에 가렸다
       return { status: 200, body: { ok: true, result } };
     }
+    // 사용자의 파일 이름을 화면에서 가린 글로 보고 되돌리지 않게 받은 그대로 쓴다
+    if (operation === "file.put")
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          result: uploadCopies.run(
+            operation,
+            JSON.parse(body.toString("utf8")),
+          ),
+        },
+      };
     if (operation.startsWith("file.")) {
       const result = await Promise.race([
         options.files!.run(
@@ -475,7 +488,10 @@ async function main(): Promise<void> {
   const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const files = new ReceivedFiles(undefined, undefined, values.restarted);
-  setInterval(() => files.sweep(), SWEEP_MS).unref();
+  setInterval(() => {
+    files.sweep();
+    uploadCopies.sweep();
+  }, SWEEP_MS).unref();
   const server = createService({
     evaluations,
     key,

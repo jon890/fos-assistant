@@ -145,6 +145,9 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case BROWSER_STOPPED -> ControlPlaneActionOutcome.failed("브라우저가 꺼져 있어 하지 않았어요", "browser_stopped");
             case UNKNOWN_TAB -> ControlPlaneActionOutcome.failed("탭이 없어졌거나 다른 작업이 쓰는 중이라 하지 않았어요", "unknown_tab");
             case NON_PUBLIC_ADDRESS -> ControlPlaneActionOutcome.failed("공개 웹이 아닌 주소라 하지 않았어요", "non_public_address");
+            // 승인 카드로는 파일을 올리지 않는다
+            case FILE_TYPE_REFUSED, FILE_COUNT_REFUSED, NO_FILE_CHOOSER, FILE_NOT_SENT -> ControlPlaneActionOutcome.failed("화면에 파일을 넣지 못했어요" + alerts,
+                "file_refused");
             case NOT_LOGGED -> ControlPlaneActionOutcome.failed((result.done() > 0 ? "조작 " + result.done() + "개를 한 뒤 " : "")
                 + "작업 기록을 남기지 못해 남은 조작을 하지 않았어요. 잠시 뒤 다시 부탁해 주세요", "work_log_unavailable");
         };

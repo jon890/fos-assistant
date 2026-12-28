@@ -33,12 +33,6 @@ public class McpWorkTreeListTool implements McpTool<WorkTreeListArguments> {
 
 
     @Override
-    public String lead() {
-        return "List or search work items on the user work tree board.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

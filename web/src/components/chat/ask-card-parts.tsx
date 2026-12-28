@@ -45,7 +45,7 @@ export function CustomAnswer({
       ) : null}
     </div>
   ) : text ? (
-    <p className="break-words rounded-md border border-border bg-background px-3 py-2 text-sm">
+    <p className="break-words rounded-md border border-border bg-muted px-3 py-2 text-sm">
       {text}
     </p>
   ) : null;

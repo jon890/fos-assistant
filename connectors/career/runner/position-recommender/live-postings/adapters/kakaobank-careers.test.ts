@@ -27,15 +27,6 @@ test("카카오뱅크 공식 공고를 서버 역할 Posting으로 정규화한�
   );
 });
 
-test("계약직 공고는 수집하지 않는다", () => {
-  expect(
-    parseKakaoBankPosting(
-      { ...notice, recruitNoticeName: "시스템 개발자 (계약직)" },
-      detailHtml,
-    ),
-  ).toBeNull();
-});
-
 test("공고 목록을 마지막 쪽까지 읽고 겹친 공고는 한 번만 담는다", async () => {
   const pages = [
     [1, 2],

@@ -78,13 +78,13 @@ export function unread(choice: LastChoice, pick: ChoicePick): boolean {
   );
 }
 
-/** 고른 조합의 주문 합계다. 읽지 않았거나 함께 쓸 수 없으면 없다. 준비만 맡긴 일은 결제수단을 고르지 않아 주문서의 합계를 쓴다 */
+/** 고른 조합의 주문 합계다. 읽지 않았거나 함께 쓸 수 없으면 없다. 준비만 맡긴 일은 결제수단을 고르지 않아 주문서의 합계를, 조건을 다 읽지 못했으면 읽은 만큼의 금액을 쓴다 */
 export function totalOf(
   choice: Pick<LastChoice, "intent" | "conditions" | "orderTotalKrw">,
   pick: ChoicePick,
 ): number | null {
   return (
-    (choice.intent === "PREPARE"
+    (choice.intent === "PREPARE" || choice.conditions?.ready === false
       ? choice.orderTotalKrw
       : combinationOf(choice, pick)?.orderTotalKrw) ?? null
   );

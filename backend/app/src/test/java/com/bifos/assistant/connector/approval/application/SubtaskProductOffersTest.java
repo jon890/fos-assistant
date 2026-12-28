@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
@@ -61,6 +62,7 @@ import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.shared.contract.common.LastChoiceView;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
 import com.bifos.assistant.shared.contract.common.PurchaseChoiceGroup;
@@ -236,8 +238,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(candidates.report(caller, productOnly)).contains("조건을 카드에");
         assertThat(reached("example.com")).isEqualTo("ITEM");
 
-        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "배송비를 읽지 못했다");
-        unread.remove("shippingKrw");
+        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "금액을 읽지 못했다");
+        unread.remove(List.of("shippingKrw", "orderSubtotalKrw", "orderTotalKrw"));
         assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
         assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
 
@@ -411,9 +413,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         Instant screen = clock.instant();
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("비서가 주문서를 준비하는 중").isEmpty();
 
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("오른 금액을 확인받는 중").singleElement().returns(id, ProductOffer::publicId);
+        assertThat(offerWaits.waitingOf(user.id() + 1, conversationId())).as("남의 카드").isEmpty();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
 
@@ -423,6 +428,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(now);
         offers.confirmPrice(user, id, 5, true);
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("확인한 카드").isEmpty();
     }
 
 
@@ -793,6 +799,119 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 고른 회차와 같은 극장과 날짜의, 금액을 읽은 회차다. */
+    private static LastChoice.Candidate pricedAt(String title, String slotLabel) {
+        return new LastChoice.Candidate("movie", title + " " + slotLabel, "극장 A", "https://example.com/movie", null, null, 12000L, null, true, null, null, null, true,
+            List.of(), "극장 A, 화요일", slotLabel, null);
+    }
+
+
+    /** 같은 대화의 다음 메시지로 새로 맡긴 구매의 실행이다. 앞 일의 실행은 끝났다. */
+    private AgentExecution purchaseAgain() {
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        subtaskId = newSubtask();
+        String next = sessionIn(subtaskId);
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", next);
+        var caller = owners.resolve(profile, next, next);
+        jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = 'BUY', status = 'RUNNING' where id = ?", caller.questionMessageId(), subtaskId);
+        return caller;
+    }
+
+
+    /** 가장 새 카드에서 그 후보를 골라 본 화면이다. */
+    private LastChoiceView pickNewest(String candidateId) {
+        var card = offers.list(user, conversationId()).getLast();
+        return offers.preview(user, card.offerId(), card.lastChoice().revision(), new LastChoice.Selection(candidateId, List.of(), 2, 0, null)).lastChoice();
+    }
+
+
+    @Test
+    @DisplayName("같은 영화의 예매를 새 일로 다시 맡기면 앞 일에서 고른 회차를 물려받아, 그만둔 일이어도 금액이 든 첫 카드의 회차가 다르면 알린다")
+    void newTaskTellsShowtimeMovedFromEarlierTask() {
+        pickShowtime(withChoice("BUY"));
+        jdbc.update("update product_offer set status = 'CANCELLED' where user_id = ?", user.id());
+        var again = purchaseAgain();
+        assertThat(receive(again, pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+        var moved = pickNewest("movie");
+        assertThat(moved.changedShowtime().picked()).isEqualTo("합성 영화 · 극장 A, 화요일 09:20");
+        assertThat(moved.changedShowtime().current()).contains("극장 A, 화요일 11:50");
+        assertThat(moved.canCommit()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("새 일의 첫 카드가 앞 일에서 고른 회차를 금액 없이 다시 보여도 막지 않고, 그 회차에서 상영관이 정해지기만 했으면 알리지 않는다")
+    void newTaskMayAskSameShowtimeAgain() {
+        pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), hall("2관"))).contains("사람이 고를 카드");
+        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "09:20 2관"))).contains("사람이 고를 카드");
+        assertThat(pickNewest("movie").changedShowtime()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("새 일의 첫 카드에서 앞 일보다 자세한 회차를 골랐어도, 이 일에서 묻지 않은 상영관은 한 번 더 고르게 한다")
+    void newTaskStillAsksHallOnce() {
+        pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), hall("IMAX"))).contains("사람이 고를 카드");
+        pickNewest("IMAX");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 2관"), hall("IMAX 5관"))).contains("사람이 고를 카드");
+        pickNewest("IMAX 5관");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 5관 일반"), hall("IMAX 5관 특별"))).as("이 일에서 이미 물었다").contains("이미 고른 회차");
+    }
+
+
+    @Test
+    @DisplayName("새 일에서 금액이 있는 회차를 누르기만 하고 다시 찾았어도, 앞 일에서 물려받은 회차로 상영관 고르기를 막지 않는다")
+    void inheritedPickNeverSettlesHall() {
+        pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+        pickNewest("movie");
+        jdbc.update("update product_offer set status = 'RETRIED' where public_id = ?", (Object)bytes(offers.list(user, conversationId()).getLast().offerId()));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX"))).contains("사람이 고를 카드");
+        pickNewest("IMAX");
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where subtask_id = ?", subtaskId);
+        assertThat(receive(resumedChoice(), hall("IMAX 2관"), hall("IMAX 5관"))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("같은 영화의 회차를 물려받은 새 일의 첫 카드는 후보마다 견줄 두 칸을 채우게 한다")
+    void newTaskNeedsShowtimeOfEveryCandidate() {
+        pickShowtime(withChoice("BUY"));
+        var again = purchaseAgain();
+        assertThat(candidates.receive(again, showtimes())).contains("candidates[2].slotGroup", "사람이 고른 회차");
+        assertThat(receive(again, pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("다른 영화이거나 예매가 아니거나 앞 카드를 읽지 못하면 앞 일에서 고른 회차와 견주지 않고 카드를 띄운다")
+    void newTaskLeavesUnrelatedPickAlone() {
+        UUID first = pickShowtime(withChoice("BUY"));
+        assertThat(receive(purchaseAgain(), pricedAt("다른 영화", "11:50"))).contains("사람이 고를 카드");
+        assertThat(pickNewest("movie").changedShowtime()).isNull();
+        assertThat(candidates.receive(purchaseAgain(), cupListing())).as("예매가 아니면 회차 칸을 요구하지 않는다").contains("사람이 고를 카드");
+
+        jdbc.update("delete from product_offer where public_id <> ?", (Object)bytes(first));
+        jdbc.update("update product_offer set checkout_draft = 'broken' where public_id = ?", (Object)bytes(first));
+        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).as("읽지 못하는 앞 카드").contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("하루가 지난 카드에서 고른 회차는 새 일의 카드와 견주지 않는다")
+    void newTaskForgetsPickAfterDay() {
+        pickShowtime(withChoice("BUY"));
+        clock.set(clock.instant().plus(Duration.ofDays(1)).plusSeconds(1));
+        assertThat(receive(purchaseAgain(), pricedAt("합성 영화", "11:50"))).contains("사람이 고를 카드");
+        assertThat(pickNewest("movie").changedShowtime()).isNull();
+    }
+
+
     @Test
     @DisplayName("회차를 고른 카드의 기한이 지나면 금액을 읽어 와도 카드를 표시했다고 하지 않고 다시 찾으라고 답한다")
     void expiredPickAsksToSearchAgain() {
@@ -1002,11 +1121,11 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추와 링크는 누르지 말라고 적는다")
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 주문서나 옵션 창을 여는 단추를 누르고, 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받으라고 적는다")
     void warnsLookupAboutInstantOrderButtons() {
         preview(openChoice(withChoice("BUY")), 1);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
-            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다.");
+            .contains("읽지 못한 값은 주문서나 옵션 창을 여는 단추를 눌러 읽는다. 누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다.");
     }
 
 
@@ -1150,7 +1269,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("합계를 읽지 못한 조회는 적립과 기본값을 저장하지 않고 그 사실을 답한다")
+    @DisplayName("합계를 읽지 못한 조회는 적립과 쓸 포인트를 저장하지 않고 그 사실을 답한다")
     void answersWhatUnreadTotalDrops() {
         var caller = withChoice("BUY");
         var report = preview(openChoice(caller), 1);
@@ -1158,7 +1277,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.put("ready", false).put("failureReason", "합계를 읽지 못했어요");
         report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
         report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
-        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred 전체");
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred.pointsKrw(조건을 다 읽지 못해");
     }
 
 
@@ -1756,14 +1875,6 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     @AfterEach
     void forget() {
-        if (user != null) {
-            jdbc.update("delete from product_offer where user_id = ?", user.id());
-            jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-            // 이 검사가 하위 작업에 붙인 실행 줄을 떼고 끝낸다. 도는 하위 작업 실행이 남으면 같은 JVM 의 뒤 검사(McpWorkWaitTest 등)가 그 실행이 끝나기를 기다린다
-            jdbc.update("update agent_execution set status = 'CANCELLED' where user_id = ? and status = 'RUNNING' and hermes_session_id <> ?",
-                user.id(), session);
-            jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        }
         resetCache();
     }
 
@@ -1804,6 +1915,34 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(card.state()).isEqualTo(TaskCardState.TIMED_OUT);
         assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.TIMED_OUT);
 
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
+        assertThat(line.waiting()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 이미 고른 카드의 기한이 지나면 상태 조회가 정하지 않았다고 하지 않고, 기한이 지난 것과 다시 찾기를 알린다")
+    void expiredPickedCardDoesNotBlameUser() {
+        pickShowtime(withChoice("BUY"));
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(onlyCard().lastChoice().stage().name()).isEqualTo("EXPIRED");
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다")
+            .doesNotContain("정하지 않", "고르지 않");
+    }
+
+
+    /** 새 대화 답이 상태 조회로 읽은 그 하위 작업의 줄이다. {@code waiting} 은 기다리는 것이 적혔는지다. */
+    private record StatusLine(String status, String note, boolean waiting) {
+    }
+
+
+    private StatusLine statusLine() {
         String answerSession = "new-request-" + UUID.randomUUID();
         var base = owners.resolve(profile, session, session);
         var answer = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(base.agentId()).profileName(profile)
@@ -1812,9 +1951,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
         var status = statusTool.call(actor, new AgentStatusArguments(null, subtaskId, null));
         var line = JSON.readTree(status.text()).path("subtasks").get(0);
-        assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
-        assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
-        assertThat(line.has("waiting_for")).isFalse();
+        return new StatusLine(line.path("status").asString(), line.path("note").asString(), line.has("waiting_for"));
     }
 
 

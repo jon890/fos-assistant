@@ -36,8 +36,9 @@ test("비서의 실행이나 다른 검사가 읽는 글은 문서로 보지 않
     "hermes/plugins/example/skills/example/SKILL.md",
     "hermes/docs/contract/runs-api.md",
     "connectors/github/README.md",
+    "docs/features/connectors/connector/flow.md",
     "playbook/browser/PLAYBOOK.md",
-    "plugin-changes/example.md",
+    "connectors/changes/example/one.patch.md",
   ])
     assert.equal(isDoc(file), false, file);
 });
@@ -68,6 +69,7 @@ test("문서만 바꾼 PR 은 문서를 읽는 테스트를 돌리고 나머지 
   const rest = [
     "마이그레이션 버전 검사",
     "평가 문항 rev 검사",
+    "지시문 변경 파일 검사",
     "플러그인 버전 조각 검사",
     "기능 문서 covers 검사",
     "계약 변경 조각 검사",

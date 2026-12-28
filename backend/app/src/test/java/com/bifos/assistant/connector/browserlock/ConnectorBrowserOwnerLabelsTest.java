@@ -5,14 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserOwnerLabels;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -24,9 +29,7 @@ import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,12 @@ class ConnectorBrowserOwnerLabelsTest {
 
     @Autowired
     ConnectorBrowserOwnerLabels labels;
+
+    @Autowired
+    WaitingCards waitingCards;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     AppUserRepository users;
@@ -76,7 +85,6 @@ class ConnectorBrowserOwnerLabelsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("owner-labels@example.com", "주인", 1L, UserRole.MEMBER));
         other = users.save(AppUser.of("owner-labels-other@example.com", "남", 1L, UserRole.MEMBER));
@@ -132,12 +140,58 @@ class ConnectorBrowserOwnerLabelsTest {
     }
 
 
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = ?", CONNECTOR);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title IN (?, ?)", TITLE, OTHER_TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'owner-labels%@example.com'");
+    @Test
+    @DisplayName("대화에 남은 카드는 열린 넘기기와 기한 안의 승인이고, 닫힌 카드와 기한이 지난 승인, 다른 대화와 남의 카드는 넣지 않는다")
+    void waitingCardsOfConversation() {
+        card(owner, "LOGIN", NOW.minusSeconds(60));
+        UUID closed = card(owner, "PAYMENT", NOW.minusSeconds(50));
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(closed));
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        pending(card(owner, null, NOW.minusSeconds(30)), NOW.minusSeconds(1));
+        Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
+        cardIn(owner, elsewhere, run(owner, elsewhere), "LOGIN", NOW.minusSeconds(20));
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.APPROVAL, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(40), false));
+        assertThat(waitingCards.open(other.id(), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결과를 모르는 승인은 확인할 것으로 남기고, 사용자가 확인했거나 실행 중인 승인과 실행 중인 줄의 열린 넘기기는 넣지 않는다")
+    void waitingCardsFollowNeedsAction() {
+        status(card(owner, null, NOW.minusSeconds(60)), "UNKNOWN");
+        UUID acknowledged = card(owner, null, NOW.minusSeconds(50));
+        status(acknowledged, "UNKNOWN");
+        jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(acknowledged));
+        status(card(owner, null, NOW.minusSeconds(40)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(30)), "EXECUTING");
+        status(card(owner, "LOGIN", NOW.minusSeconds(20)), "WAITING");
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.RESULT_CHECK, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(20), false));
+    }
+
+
+    private void status(UUID card, String status) {
+        jdbc.update("UPDATE connector_action SET status = ? WHERE public_id = ?", status, bytes(card));
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 쓰지 않는 플러그인의 승인은 띄운 일이 차례를 쥐었어도 그 카드가 브라우저를 잡고 있다고 답하지 않는다")
+    void plainApprovalDoesNotHoldBrowser() {
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        turns.request(owner.id(), BrowserTurnKeys.of(origin), conversation.id(), false);
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).singleElement().returns(false, WaitingCard::holdsBrowser);
+    }
+
+
+    private void pending(UUID card, Instant expiresAt) {
+        jdbc.update("UPDATE connector_action SET status = 'PENDING', expires_at = ? WHERE public_id = ?", Timestamp.from(expiresAt), bytes(card));
     }
 
 

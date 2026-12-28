@@ -26,6 +26,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient.Skipped
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCompanion;
 import com.bifos.assistant.hermes.domain.ConnectorErrorDetail;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
@@ -46,6 +47,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -572,6 +575,37 @@ class HttpHermesConnectorClientTest {
     }
 
 
+    @DisplayName("companions 는 선언 순서로 읽고, 규칙을 하나라도 어기면 칸 전체를 버리며, 선언이 없으면 빈 목록이다")
+    @Test
+    void readsCompanions() {
+        String url = BASE + "/api/connectors/catalog?include=standard";
+        String tail = "\"mcp_server\":\"demo\"";
+        String first = "{\"id\":\"other-1\",\"reason\":\"%s\"}".formatted("가".repeat(80));
+        String second = "{\"id\":\"other-2\",\"reason\":\"둘째 까닭\"}";
+        String six = IntStream.range(0, 6).mapToObj(index -> "{\"id\":\"more-" + index + "\",\"reason\":\"까닭\"}")
+            .collect(Collectors.joining(",", "[", "]"));
+        List<String> wrong = List.of(
+            "null", "\"other-1\"", second, "[\"other-2\"]", "[" + second + "," + second + "]",
+            "[{\"id\":\"demo-notes\",\"reason\":\"자기 자신\"}]", "[" + second + ",{\"id\":\"other-3\"}]",
+            "[{\"id\":\"other-3\",\"reason\":\" \"}]", "[{\"id\":\"other-3\",\"reason\":\"%s\"}]".formatted("가".repeat(81)), six);
+        server.expect(requestTo(url)).andRespond(withSuccess(
+            CATALOG.replace(tail, tail + ",\"companions\":[" + first + "," + second + "]"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(url)).andRespond(withSuccess(CATALOG, MediaType.APPLICATION_JSON));
+        for (String declared : wrong) {
+            server.expect(requestTo(url)).andRespond(withSuccess(
+                CATALOG.replace(tail, tail + ",\"companions\":" + declared), MediaType.APPLICATION_JSON));
+        }
+
+        assertThat(client.readCatalog().get(0).companions()).containsExactly(
+            new ConnectorCompanion("other-1", "가".repeat(80)), new ConnectorCompanion("other-2", "둘째 까닭"));
+        assertThat(client.readCatalog().get(0).companions()).isEmpty();
+        for (String declared : wrong) {
+            assertThat(client.readCatalog().get(0).companions()).as(declared).isEmpty();
+        }
+        server.verify();
+    }
+
+
     @DisplayName("사례의 steps 는 앞뒤 빈칸을 지워 읽고, 칸이 없으면 빈 목록이며, 1개나 5개, 빈 배열, null, 41자, 문자열 아님이면 그 사례만 뺀다")
     @Test
     void readsUseCaseSteps() {
@@ -819,6 +853,30 @@ class HttpHermesConnectorClientTest {
             .extracting(ConnectorTool::name, ConnectorTool::secretArguments)
             // 읽을 수 없는 선언을 빈 목록으로 읽으면 가리라고 한 값이 기록에 남는다.
             .containsExactly(tuple("absent", List.of()), tuple("named", List.of("approvalNumber")), tuple("word", null), tuple("number", null));
+        server.verify();
+    }
+
+
+    @DisplayName("도구의 formula_free 는 칸이 없으면 null, 인자 이름이면 그 이름이고 읽을 수 없으면 빈 글이다")
+    @Test
+    void readsFormulaFreeOfToolPolicies() {
+        String tail = "\"mcp_server\":\"demo\"";
+        String write = "{\"risk\":\"WRITE\",\"approval\":\"none\",\"outbound\":false";
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
+            .andRespond(withSuccess(
+                CATALOG.replace(
+                    tail,
+                    tail + ",\"schema\":2,\"tools\":{"
+                        + "\"absent\":" + write + "},"
+                        + "\"named\":" + write + ",\"formula_free\":\"values\"},"
+                        + "\"nothing\":" + write + ",\"formula_free\":null},"
+                        + "\"listed\":" + write + ",\"formula_free\":[\"values\"]}}"),
+                MediaType.APPLICATION_JSON));
+
+        assertThat(client.readCatalog().get(0).tools())
+            .extracting(ConnectorTool::name, ConnectorTool::formulaFree)
+            // 읽을 수 없는 선언을 없는 것으로 읽으면 막으라고 한 수식이 나간다.
+            .containsExactly(tuple("absent", null), tuple("named", "values"), tuple("nothing", ""), tuple("listed", ""));
         server.verify();
     }
 

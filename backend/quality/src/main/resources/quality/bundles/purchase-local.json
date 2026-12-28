@@ -244,6 +244,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
+        "instructions/tool-",
+        "instructions/changes/tool-",
         "backend/quality/src/main/resources/quality/bundles/purchase-flow.json"
       ]
     },

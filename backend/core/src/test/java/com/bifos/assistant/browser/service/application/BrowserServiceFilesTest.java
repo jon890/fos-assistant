@@ -20,15 +20,18 @@ import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 브라우저 서비스의 파일 응답 검증과 조각 모으기다. */
@@ -149,6 +152,45 @@ class BrowserServiceFilesTest {
             .thenReturn(new ServiceReply.Failed("timeout", JSON.createObjectNode()));
         assertThatThrownBy(() -> files.latest(TARGET)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> files.read(TARGET, file)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("올릴 파일은 조각으로 나눠 차례로 보내고 원본과 같은 바이트가 된다. 로그 글에는 이름이 없다")
+    void putsPartsInOrder() {
+        byte[] whole = new byte[512 * 1024 * 2 + 3];
+        Arrays.fill(whole, (byte)7);
+        whole[whole.length - 1] = 9;
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", whole);
+        ByteArrayOutputStream joined = new ByteArrayOutputStream();
+        when(call(ServiceOperation.FILE_PUT)).thenAnswer(invocation -> {
+            JsonNode body = JSON.readTree((byte[])invocation.getArgument(5));
+            assertThat(body.path("conversation").asString()).isEqualTo("7");
+            assertThat(body.path("id").asString()).isEqualTo(file.id()).matches("[0-9a-f]{32}");
+            assertThat(body.path("size").asInt()).isEqualTo(whole.length);
+            assertThat(body.path("offset").asInt()).isEqualTo(joined.size());
+            joined.writeBytes(Base64.getDecoder().decode(body.path("dataBase64").asString()));
+            return new ServiceReply.Ok(JSON.createObjectNode().put("received", joined.size()));
+        });
+
+        assertThat(files.put(TARGET, file)).isEqualTo(new Done<>(null));
+
+        assertThat(joined.toByteArray()).isEqualTo(whole);
+        assertThat(file.toString()).doesNotContain("모임 안내");
+    }
+
+
+    @Test
+    @DisplayName("받은 만큼이 다르거나 답이 없으면 사본을 보냈다고 하지 않고, 올리기가 없는 브라우저면 지원하지 않는다고 답한다")
+    void refusesIncompletePut() {
+        UploadFile file = UploadFile.of("a.pdf", "application/pdf", new byte[] {1, 2});
+        when(call(ServiceOperation.FILE_PUT)).thenReturn(new ServiceReply.Ok(JSON.createObjectNode().put("received", 1)), ServiceReply.UNREACHABLE);
+        assertThatThrownBy(() -> files.put(TARGET, file)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.put(TARGET, file)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.put(TARGET.of(null), file)).isInstanceOf(IllegalStateException.class);
+
+        when(call(ServiceOperation.FILE_PUT)).thenReturn(new ServiceReply.Failed("unknown_operation", JSON.createObjectNode()));
+        assertThat(files.put(TARGET, file)).isEqualTo(new Unsupported<>());
     }
 
 

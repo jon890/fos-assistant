@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.TotalRequired;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
@@ -87,6 +88,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
+    /** 다른 일에서 고른 회차를 새 일의 카드와 견줄 기간이다. 앞선 결제를 새 카드에 알리는 기간과 같다. */
+    private static final Duration PICK_KEPT = Duration.ofDays(1);
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -167,7 +170,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
-                if (Showtime.asksAgain(candidates, picked.get(), cards.listing(previous).picked())) {
+                if (Showtime.asksAgain(candidates, picked.get(), pickedHere(existing))) {
                     return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. "
                         + "상영관 없이 고른 회차인데 같은 시각에 상영관이 둘 이상이면 매진된 상영관까지 slotLabel 에 상영관을 붙여 모두 넣는다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
                 }
@@ -214,7 +217,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
             sheets.getObject().closedNote(caller).orElse(null), quantityUnit,
-            existing.isEmpty() ? null : cards.read(existing.getLast()).lastShowtime(cards.listing(existing.getLast())));
+            existing.isEmpty() ? pickedElsewhere(caller, candidates) : lastShowtime(existing.getLast()));
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (listing.picked() != null) {
@@ -234,9 +237,58 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    private Showtime lastShowtime(ProductOffer row) {
+        return cards.read(row).lastShowtime(cards.listing(row));
+    }
+
+
+    /** 마지막 카드보다 앞서 이 일에서 고른 회차다. 다른 일에서 물려받기만 한 회차로는 상영관을 이미 물었다고 볼 수 없어 null 이다. */
+    private Showtime pickedHere(List<ProductOffer> existing) {
+        boolean inherited = cards.listing(existing.getFirst()).picked() != null && existing.subList(0, existing.size() - 1).stream().noneMatch(row -> {
+            var choice = cards.read(row);
+            return choice.intent() != null || choice.unpricedPick(cards.listing(row));
+        });
+        return inherited ? null : cards.listing(existing.getLast()).picked();
+    }
+
+
+    /**
+     * 같은 예매를 새 일로 다시 맡겼을 때 견줄, 앞선 일에서 고른 회차다. 같은 대화에서 하루 안에 같은 영화의 회차를 고른 가장 최근 카드만 본다. 그 카드의 결제를 확인했으면 끝난 예매라
+     * 새 예매와 견주지 않는다. 결제를 보냈어도 그만뒀거나 결과를 모르면 견준다. 알리는 데만 쓰고, 고른 회차를 다시 묻는 것은 막지 않는다.
+     *
+     * @return 없으면 null
+     */
+    private Showtime pickedElsewhere(AgentExecution caller, List<Candidate> candidates) {
+        var shown = candidates.stream().flatMap(row -> Showtime.of(row).stream()).toList();
+        if (shown.isEmpty()) {
+            return null;
+        }
+        for (var row : offers.findByConversationIdAndUserIdAndLastChoiceTrueAndCreatedAtGreaterThanEqualOrderByIdDesc(caller.conversationId(), caller.userId(), clock.instant().minus(PICK_KEPT))) {
+            Showtime picked;
+            try {
+                picked = lastShowtime(row);
+            } catch (RuntimeException ex) {
+                // 다른 일의 카드라 읽지 못해도 이 일의 카드를 막지 않고 건너뛴다
+                log.warn("앞서 고른 회차를 읽지 못했다 offerId={} error={}", row.publicId(), ex.getClass().getSimpleName());
+                continue;
+            }
+            if (picked != null && shown.stream().anyMatch(picked::sameNamedMovie)) {
+                return row.actionId() != null && sheets.getObject().paid(row.actionId()) ? null : picked;
+            }
+        }
+        return null;
+    }
+
+
     /** 앞서 넘긴 화면에서 결제했는지 모르면 덧붙일 사실이다. 없으면 빈 글이다. */
     private String unknownPayment(AgentExecution caller) {
-        return sheets.getObject().unknownPayment(caller.userId(), caller.conversationId(), caller.subtaskId()).map(" "::concat).orElse("");
+        return unknownPayment(caller.userId(), caller.conversationId(), caller.subtaskId()).map(" "::concat).orElse("");
+    }
+
+
+    /** 앞서 넘긴 화면에서 결제했는지 모르면 비서에게 줄 사실이다. */
+    public Optional<String> unknownPayment(Long userId, Long conversationId, Long subtaskId) {
+        return sheets.getObject().unknownPayment(userId, conversationId, subtaskId);
     }
 
 
@@ -320,8 +372,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
+            boolean buying = "BUY".equals(state.listing().scope());
+            if (!terms.ready() && buying && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
+                return "읽은 금액이 몇 개의 금액인지 quantity 에 넣어 다시 보고한다.";
+            }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
-            if (terms.ready() && "BUY".equals(state.listing().scope()) && !saved.quoted()) {
+            if (terms.ready() && buying && !saved.quoted()) {
                 return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 빠진 조합: " + selected(saved) + ". 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
             }
             cards.save(state.row(), saved);
@@ -330,8 +386,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 reached(caller.userId(), state.listing(), saved, payable ? PurchaseStage.PAY_CARD : PurchaseStage.ORDER_SHEET);
             }
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
-                : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
-                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, "BUY".equals(state.listing().scope())) + unknownPayment(caller);
+                : saved.selectable(state.listing()) ? "읽은 금액과 확인하지 못한 값을 카드에 표시했다. 사람이 승인하거나 다시 읽기, 취소를 고를 때까지 기다린다."
+                    : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
+                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, buying) + unknownPayment(caller);
         });
     }
 
@@ -667,7 +724,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
+        if (order.totalUnread() && choice.approvedShipping().isEmpty()) {
+            throw new TotalRequired();
+        }
+        var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw(), order.chargeKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {
@@ -714,7 +774,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
         return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
-            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
+            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null,
+            choice.terms().orderTotalKrw() == null)));
     }
 
 
@@ -786,13 +847,31 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 화면이 바뀌어 누르지 않았으면 같은 탭에서 새 개정으로 주문서를 다시 읽는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void prepareAgain(Long userId, UUID id, Long rootId, Instant now, boolean retry) {
+        prepareOpened(userId, id, rootId, now, retry, null);
+    }
+
+
+    /**
+     * 누른 뒤 주문서나 옵션 창만 열렸으면 그 화면에서 새 개정으로 이어 가게 한다.
+     *
+     * @param opened 열린 화면의 탭. 누르기 전의 탭 그대로면 null 이다
+     * @return 새 개정
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long prepareOpened(Long userId, UUID id, Long rootId, Instant now, boolean retry, String opened) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         require(row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN);
         var choice = cards.read(row);
         if (!retry) {
             row.reopenAfterPaymentChanged(rootId);
         }
-        cards.save(row, choice.prepareAgain(now, retry));
+        var next = choice.prepareAgain(now, retry);
+        var tab = next.tab();
+        if (opened != null && tab != null && !opened.equals(tab.current())) {
+            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false));
+        }
+        cards.save(row, next);
+        return next.revision();
     }
 
 
@@ -945,16 +1024,24 @@ public class LastChoiceOffers implements PurchaseCandidates {
             // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
             var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
             return ended != null && ended.isObject()
-                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
+                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), ended.has("orderTotalKrw") ? new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()) : null,
+                    ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
                 : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, null, null, false, false);
         }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
     }
 
 
-    /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
+    /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 금액을 모르고 확인했으면 금액만 비운다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
     private static String checked(LastChoice.OrderCheck check, boolean answered) {
-        return check == null || check.price() == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED,
-            Map.of("at", check.startedAt().toString(), "orderTotalKrw", check.price().orderTotalKrw(), "chargeKrw", check.price().chargeKrw(), "answered", answered, "absent", check.absent())));
+        if (check == null) {
+            return "{}";
+        }
+        var ended = JsonMapper.shared().createObjectNode().put("at", check.startedAt().toString()).put("answered", answered).put("absent", check.absent());
+        // 합계를 모르고 보낸 시도의 확인에는 금액이 없다
+        if (check.price() != null) {
+            ended.put("orderTotalKrw", check.price().orderTotalKrw()).put("chargeKrw", check.price().chargeKrw());
+        }
+        return JsonMapper.shared().createObjectNode().set(CHECKED, ended).toString();
     }
 
 

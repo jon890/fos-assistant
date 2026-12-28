@@ -51,6 +51,7 @@ async def list_mail(query: str = "", max_results: int = 25, page_token: str = ""
     ], "next_page_token": None})
 '''
 
+TERMS = {"arg": "query", "until": "before:{until}", "sender": "from:{sender}"}
 WATCH = {"tool": "list_mail", "args": {"query": "in:inbox after:{since}", "max_results": 25},
          "items": "messages", "page_token": {"result": "next_page_token", "arg": "page_token"},
          "id": "id", "received_at": "date", "labels": "labels", "skip_labels": ["CATEGORY_PROMOTIONS"],
@@ -230,6 +231,17 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.declare(None)
         self.assertNotIn("event_watch", self.catalog()[0])
 
+    def test_reads_the_requested_search_and_its_terms(self):
+        """부탁한 항목의 검색과 끝 시각, 보낸 사람 조건을 읽고, 선언하지 않으면 비워 둔다. 카탈로그에는 싣지 않는다."""
+        requested = {"query": "in:inbox after:{since}", "max_results": 25}
+        self.declare({**WATCH, "requested_args": requested, "terms": TERMS})
+        watch = self.plugin._connector_manifest(base.DEMO)["event_watch"]
+        self.assertEqual((watch["requested_args"], watch["terms"]), (requested, TERMS))
+        self.assertEqual(self.catalog()[0]["event_watch"], {"tool": "list_mail", "noun": "메모", "link": WATCH["link"]})
+        self.declare(WATCH)
+        watch = self.plugin._connector_manifest(base.DEMO)["event_watch"]
+        self.assertEqual((watch["requested_args"], watch["terms"]), (None, None))
+
     def test_rejects_declarations_that_could_leak_or_write(self):
         """쓰기 도구, 승인이 필요한 도구, 정해 둔 셋 밖의 칸, https 가 아닌 링크를 선언한 플러그인은 카탈로그에서 뺀다."""
         cases = {
@@ -239,6 +251,14 @@ class ConnectorEventsTest(base.ConnectorGateCase):
             "다른 자리": {**WATCH, "args": {"query": "{subject}"}},
             "http 링크": {**WATCH, "link": "http://demo.test/{id}"},
             "자리 없는 링크": {**WATCH, "link": "https://demo.test/notes"},
+            "부탁한 검색의 다른 자리": {**WATCH, "requested_args": {"query": "{subject}"}},
+            "부탁한 검색이 미리 넣은 쪽 번호": {**WATCH, "requested_args": {"query": "x", "page_token": "p"}},
+            "없는 인자에 더하는 조건": {**WATCH, "terms": {**TERMS, "arg": "nothing"}},
+            "글이 아닌 인자에 더하는 조건": {**WATCH, "terms": {**TERMS, "arg": "max_results"}},
+            "부탁한 검색에 없는 인자에 더하는 조건": {**WATCH, "requested_args": {"text": "x"}, "terms": TERMS},
+            "자리 없는 끝 시각": {**WATCH, "terms": {**TERMS, "until": "before:"}},
+            "다른 자리가 섞인 보낸 사람": {**WATCH, "terms": {**TERMS, "sender": "from:{sender} {until}"}},
+            "보낸 사람 조건이 빠짐": {**WATCH, "terms": {"arg": "query", "until": "before:{until}"}},
         }
         for name, watch in cases.items():
             with self.subTest(name):

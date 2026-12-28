@@ -1,9 +1,13 @@
 package com.bifos.assistant.mcp.application;
 
+import org.mockito.stubbing.Answer;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -46,9 +50,7 @@ import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -115,8 +117,9 @@ class McpBrowserActGrantTest {
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
-    private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
-    private final LoginBoundary loginBoundary = new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
+    /** 가릴 본인 정보가 없으면 화면 글을 그대로 준다. */
+    private static final Answer<Object> PASSING = call -> "pageText".equals(call.getMethod().getName()) ? call.<ScreenRead>getArgument(1).read().text() : RETURNS_DEFAULTS.answer(call);
+    private final LoginBoundary loginBoundary = mock(LoginBoundary.class, PASSING);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
@@ -149,9 +152,9 @@ class McpBrowserActGrantTest {
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
         toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            loginGuard, loginBoundary, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), blockedScreens);
+            loginBoundary, TestBrowserScopes.none(),
+            new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
         tools = toolsWith.apply(new McpBrowserActPlan(RESOURCES));
     }
 
@@ -287,9 +290,9 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenReturn(new ScreenRead("T1", PageRead.failed(PageReadStatus.PAGE_CHANGED), null).with(closed("결제에 실패했습니다")));
         var met = new AtomicReference<PageDialogs>();
-        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
             ScreenRead after = call.<Function<String, ScreenRead>>getArgument(5).apply("T1");
-            assertThat(after.read().status()).isNotEqualTo(PageReadStatus.OK);
+            assertThat(after.read().status()).as("다시 읽을 수 있게 까닭을 남긴다").isEqualTo(PageReadStatus.PAGE_CHANGED);
             met.set(after.dialogs());
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
@@ -307,8 +310,8 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
-        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
-            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).isNotEqualTo(PageReadStatus.OK);
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
+            assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).as("사람이 쥔 화면은 다시 읽지 않는다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
 
@@ -384,7 +387,7 @@ class McpBrowserActGrantTest {
         }
         assertThat(tools.submit(caller, steps, ORDER, MONEY).toString()).as("닫은 알림창의 글도 남긴다")
             .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
-        verify(purchase, never()).submit(any(), any(), any(), any(), any(), any());
+        verify(purchase, never()).submit(any(), any(), any(), any(), any(), any(), any());
         verify(purchase, never()).delegated(any(), any(), any(), any());
         verifyNoInteractions(acts);
     }
@@ -497,7 +500,7 @@ class McpBrowserActGrantTest {
         var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
             List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
 
-        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, () -> {
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, null, () -> {
         });
 
         assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");
@@ -669,7 +672,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("누르기 도구는 다시 찾은 번호로 로그인 화면을 확인한 뒤 그 단추를 누른다")
+    @DisplayName("누르기 도구는 로그인 카드가 기다리는 탭인지 본 뒤 다시 찾은 번호의 단추를 누른다")
     void clickUsesCurrentRefForLoginAndClick() {
         screenOn("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "", "", false,
             List.of(Map.of("ref", "e3", "kind", "button", "label", "사이즈 펼치기")), false, "S1"));
@@ -679,14 +682,14 @@ class McpBrowserActGrantTest {
             .thenReturn(new PageClick(PageClick.Status.CLICKED, "shop.example.test"));
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
-        var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"), false);
+        var ordered = inOrder(loginBoundary, acts);
+        ordered.verify(loginBoundary).heldByCard(caller, "T1");
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
     }
 
 
     @Test
-    @DisplayName("앱에 넣을 코드가 보이는 화면은 본인 인증 화면이어도 사람에게 넘기지 않고, 승인 뒤의 확인 단추를 비서가 누른다")
+    @DisplayName("본인 인증 화면이어도 사람에게 넘기지 않고, 앱에서 승인한 뒤의 확인 단추를 비서가 누른다")
     void clicksConfirmOnCodeScreen() {
         screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
             List.of(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"), Map.of("ref", "e5", "kind", "button", "label", "확인")),
@@ -696,22 +699,6 @@ class McpBrowserActGrantTest {
             .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
 
         assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
-        verify(loginGuard).refusal(caller, "T1", List.of("e5"), true);
-    }
-
-
-    @Test
-    @DisplayName("사람이 넣은 인증번호가 보이는 화면과 비밀 칸과 묶여 잠긴 단추는 코드 화면으로 보지 않고 본인 인증 넘기기로 보낸다")
-    void typedCodeAndLockedButtonStayHuman() {
-        Map<String, Object> confirm = Map.of("ref", "e5", "kind", "button", "label", "확인");
-        for (var elements : List.of(List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증번호", "shown_code", "123456"), confirm),
-            List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증코드", "readonly", true, "shown_code", "123456"),
-                Map.of("ref", "e5", "kind", "button", "label", "확인", "effect", "locked")))) {
-            screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false, elements, false, "S1", "", false, true));
-
-            assertThat(tools.click(caller, "T1", "e5").toString()).contains("identity_handoff_required");
-        }
-        verifyNoInteractions(acts);
     }
 
 

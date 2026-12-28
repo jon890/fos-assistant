@@ -8,11 +8,14 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryKindMatches;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryTextMatches;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryKindsCursor;
 import com.bifos.assistant.memory.application.dto.MemoryKindsPage;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.application.dto.MemorySearchPage;
+import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -21,6 +24,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +43,7 @@ public class McpMemorySearchTool implements McpTool<MemorySearchArguments> {
     private static final String SEARCH_RESTART_REASON = "search_restart";
 
     private final MemoryService memories;
+    private final MemoryMerges merges;
     private final QueryEmbedder queryEmbedder;
     private final ServiceTimeProperties serviceTime;
 
@@ -81,9 +86,10 @@ public class McpMemorySearchTool implements McpTool<MemorySearchArguments> {
         // 질문 임베딩은 검색의 2초 트랜잭션 밖에서 한다. 늦거나 실패하면 키워드 점수만 쓴다
         // 키워드만으로 매긴 검색의 다음 페이지는 같은 규칙으로 잇도록 임베딩하지 않는다
         Optional<float[]> queryVector = cursor.needsQueryVector() ? queryEmbedder.embed(query) : Optional.empty();
+        MemoryAccess access = caller.memoryAccess(memories::accessOf);
         MemorySearchPage page;
         try {
-            page = memories.searchFor(caller.user(), caller.memoryAccess(memories::accessOf), query, arguments.limit(), cursor, queryVector);
+            page = memories.searchFor(caller.user(), access, query, arguments.limit(), cursor, queryVector);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.VALIDATION_FAILED) {
                 throw new McpArgumentsRejected(SEARCH_RESTART, SEARCH_RESTART_REASON);
@@ -91,8 +97,11 @@ public class McpMemorySearchTool implements McpTool<MemorySearchArguments> {
             throw ex;
         }
         log.info("memory search executionId={} resultCount={} selector={}", caller.executionId(), page.items().size(), page.selector());
+        Map<Long, UndoableMerge> undoable = merges.undoableMergesOf(caller.user(), access, page.items().stream().map(item -> item.id()).toList());
         List<MemoryTextMatches.Item> items = page.items().stream()
-            .map(item -> new MemoryTextMatches.Item(item.id(), item.title(), item.revision(), serviceTimeOf(item.updatedAt()), item.kinds())).toList();
+            .map(item -> new MemoryTextMatches.Item(item.id(), item.title(), item.revision(), serviceTimeOf(item.updatedAt()), item.kinds(),
+                undoUntil(undoable.get(item.id()))))
+            .toList();
         return McpToolResult.external(new MemoryTextMatches(items, page.nextCursor()));
     }
 
@@ -102,11 +111,20 @@ public class McpMemorySearchTool implements McpTool<MemorySearchArguments> {
         MemoryKinds kinds = new MemoryKinds(arguments.kinds());
         MemoryKindsCursor cursor = arguments.cursor() == null ? MemoryKindsCursor.first(kinds)
             : MemoryKindsCursor.parse(arguments.cursor(), kinds).orElseThrow(() -> new McpArgumentsRejected(SEARCH_RESTART, SEARCH_RESTART_REASON));
-        MemoryKindsPage page = memories.findByKinds(caller.user(), caller.memoryAccess(memories::accessOf), kinds, arguments.limit(), cursor);
+        MemoryAccess access = caller.memoryAccess(memories::accessOf);
+        MemoryKindsPage page = memories.findByKinds(caller.user(), access, kinds, arguments.limit(), cursor);
         log.info("memory kinds search executionId={} resultCount={}", caller.executionId(), page.items().size());
+        Map<Long, UndoableMerge> undoable = merges.undoableMergesOf(caller.user(), access, page.items().stream().map(item -> item.id()).toList());
         List<MemoryKindMatches.Item> items = page.items().stream()
-            .map(item -> new MemoryKindMatches.Item(item.id(), item.title(), item.kinds(), serviceTimeOf(item.updatedAt()))).toList();
+            .map(item -> new MemoryKindMatches.Item(item.id(), item.title(), item.kinds(), serviceTimeOf(item.updatedAt()),
+                undoUntil(undoable.get(item.id()))))
+            .toList();
         return McpToolResult.external(new MemoryKindMatches(items, page.nextCursor()));
+    }
+
+
+    private @Nullable String undoUntil(@Nullable UndoableMerge merge) {
+        return merge == null ? null : serviceTimeOf(merge.until());
     }
 
 

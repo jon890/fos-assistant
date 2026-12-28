@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -245,6 +246,50 @@ class UserBrowserSweeperTest {
 
 
     @Test
+    @DisplayName("사람이 38분 만에 답하면 비서가 이어받을 때까지 끄지 않고, 답한 뒤 10분을 더 쓰지 않으면 끈다(2026-12-28 간편인증 창이 사라진 일)")
+    void holdsBrowserAfterPersonAnswers() {
+        Long answered = running(201L);
+        Instant start = Instant.now();
+        AtomicReference<Instant> now = new AtomicReference<>(start);
+        Clock moving = mock(Clock.class);
+        when(moving.instant()).thenAnswer(call -> now.get());
+        UserBrowserSweeper later = new UserBrowserSweeper(
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, this::waiting, event -> {
+            },
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), moving, mock(PlatformTransactionManager.class), revivalOf(service));
+        ageActivity(answered, Duration.ofMinutes(38));
+        waiting.add(201L);
+        later.sweep();
+
+        waiting.remove(201L);
+        now.set(start.plus(Duration.ofMinutes(1)));
+        later.sweep();
+        assertThat(status(201L)).as("답한 직후").isEqualTo(UserBrowserStatus.RUNNING);
+
+        now.set(start.plus(Duration.ofMinutes(11)));
+        later.sweep();
+        assertThat(status(201L)).as("답하고 10분 넘게 쓰지 않음").isEqualTo(UserBrowserStatus.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 열어 둔 채 기다리다 답하고 화면을 닫아도, 비서가 이어받을 때까지 끄지 않는다")
+    void holdsBrowserAfterRemoteScreenCloses() {
+        Long answered = running(201L);
+        ageActivity(answered, Duration.ofMinutes(38));
+        waiting.add(201L);
+        BrowserUsageHandle screen = usage.open(answered);
+        sweeper.sweep();
+
+        waiting.remove(201L);
+        screen.close();
+        sweeper.sweep();
+
+        assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
     @DisplayName("답하지 않은 질문 카드나 구매 선택 카드가 있으면 10분 넘게 쓰지 않아도 끄지 않고, 기다릴 것이 없으면 끈다(2026-12-24 실측 재현)")
     void holdsBrowserForQuestionAndPurchaseCards() {
         Long asked = running(201L);
@@ -258,23 +303,17 @@ class UserBrowserSweeperTest {
             "sweeper-wait-root", null, askedAt));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
         jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
-        var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
+        offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
             service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, waits, event -> {
             },
             LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
 
-        try {
-            real.sweep();
+        real.sweep();
 
-            assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
-        } finally {
-            offers.deleteById(offer.id());
-            McpCallSigner.clearRuns(jdbc, List.of("sweeper-wait"));
-            subtasks.deleteById(line.id());
-        }
+        assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 

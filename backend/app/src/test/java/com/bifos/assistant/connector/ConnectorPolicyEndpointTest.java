@@ -126,6 +126,8 @@ class ConnectorPolicyEndpointTest {
             new ConnectorTool("share_note", "SENSITIVE", "required", null, null),
             new ConnectorTool("trash_note", "WRITE", "required", "메모 버리기", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
                 false, List.of(), new ConnectorScheduledWrite("titles", "ids", "write_note")),
+            new ConnectorTool("append_rows", "WRITE", "none", "줄 추가", null, List.of(), null, null, null, Boolean.FALSE, null, false, false, false,
+                false, List.of(), null, "values"),
             new ConnectorTool("mail_note", "WRITE", "required", null, Boolean.FALSE),
             new ConnectorTool("purge_notes", "DESTRUCTIVE", "always", null, null),
             new ConnectorTool("pay_invoice", "FINANCIAL", "always", null, null)));
@@ -491,6 +493,25 @@ class ConnectorPolicyEndpointTest {
 
         assertBlocked(response, "인자가 너무 커서 실행하지 않았다.\n다음 방법: 인자를 나눠서 다시 부른다");
         assertThat(onlyRow().get("DENY_REASON")).isEqualTo("ARGS_TOO_LARGE");
+    }
+
+
+    @Test
+    @DisplayName("수식을 받지 않는 도구는 = 로 시작하는 값이 든 호출만 block 이고 까닭을 알리며 FORMULA_REFUSED 줄을 남긴다")
+    void formulasAreBlockedOnlyWhereDeclared() throws Exception {
+        connect(true);
+        String rows = "{\"values\":[[\"1\",\"사과\",3],[\"2\",\"배\",4],[\"3\",\"감\",5],[\"4\",\"귤\",6],[\"5\",\"포도\",7]]}";
+        String formula = "{\"values\":[[\"1\",[\" =IMAGE(1)\"]]]}";
+
+        HttpResponse<String> refused = send(token, body(token, "mcp__demo__append_rows", "append_rows", root, newCall(), formula));
+        assertBlocked(refused, "넣으려는 값에 수식으로 읽힐 수 있는 글(= 이나 + 로 시작하거나, - 로 시작하는데 수나 전화번호가 아닌 글)이 있거나 값의 모양을 읽지 못해 하나도 쓰지 않았다.\n다음 방법: "
+            + "전화번호처럼 글 그대로 남겨야 하는 값은 앞에 작은따옴표(')를 붙이고, 증가율처럼 수면 + 를 빼고 다시 부른다. 수식을 넣으려던 것이면 넣지 않고 사용자에게 알린다. 그런 글이 없는데 막혔으면 값을 줄마다의 배열로 고쳐 다시 부른다");
+        assertThat(onlyRow().get("DENY_REASON")).isEqualTo("FORMULA_REFUSED");
+
+        HttpResponse<String> plain = send(token, body(token, "mcp__demo__append_rows", "append_rows", root, newCall(), rows));
+        HttpResponse<String> undeclared = send(token, body(token, "mcp__demo__append_note", "append_note", root, newCall(), formula));
+        assertThat(json.readTree(plain.body()).path("decision").asString()).isEqualTo("allow");
+        assertThat(json.readTree(undeclared.body()).path("decision").asString()).isEqualTo("allow");
     }
 
 
@@ -866,7 +887,7 @@ class ConnectorPolicyEndpointTest {
         Task task = Task.create(owner.id(), agent.id(), "메모 정리", "지난 메모를 버려 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         tasks.save(task);
         try {
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
@@ -890,7 +911,7 @@ class ConnectorPolicyEndpointTest {
 
             // 발화가 시작한 뒤에 다시 정한 지시는 이 발화의 근거가 아니다
             Task edited = tasks.findById(task.id()).orElseThrow();
-            edited.instructedBy(InstructionSource.SCREEN, true, NOW.plusSeconds(1));
+            edited.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.plusSeconds(1));
             tasks.saveAndFlush(edited);
             assertBlocked(askIn(started, TRASH, "trash_note", TRASH_ARGS), PROPOSE_WRITE_MESSAGE);
             jdbc.update("UPDATE task SET user_instructed_at = NULL WHERE id = ?", task.id());

@@ -13,10 +13,12 @@ public record FileSpaceFailure(Status status, String message) {
         NOT_FOUND,
         UNSUPPORTED_FORMAT,
         UNREADABLE_TEXT,
+        /** 문서가 대화 첨부의 크기 상한을 넘었다. */
+        TOO_LARGE,
         UNAVAILABLE
     }
 
-    /** 글로 읽지 못하는 형식의 파일이다. 제목과 설명은 준다. */
+    /** 읽지 못하는 형식이거나 놓지 못한 문서다. 제목과 설명은 준다. */
     public record Unsupported(Status status, String title, @Nullable String description, @Nullable String format, String link, String message) {
     }
 }

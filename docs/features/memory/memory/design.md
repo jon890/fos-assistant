@@ -93,7 +93,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 | `GET /api/v1/admin/memory-settings` | 요청자 그룹의 지금 값과 기본값, 허용 범위 |
 | `PUT /api/v1/admin/memory-settings` | 본문 `{summaryMaxChars, maxChars}`. 저장한 값을 낸다 |
 
-`ADMIN` 이 아니면 `FORBIDDEN` 이다. 바뀐 값은 다음 조립부터 쓰인다. 캐시를 두지 않는다.
+`ADMIN` 이 아니면 `FORBIDDEN` 이다. 바뀐 값은 다음 조립부터 쓰인다.
 
 ### `memory_remember`(PR1)
 
@@ -171,7 +171,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 | REQ9, REQ10 | PR2 의 화면 테스트와 API 테스트 |
 | REQ11, REQ12 | PR3 의 정비 루프 통합 테스트와 운영 평가 결과 |
 
-MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
+MySQL 의 새 칸은 PR CI 의 실제 MySQL 검사로 확인한다.
 
 ## 결정
 
@@ -179,7 +179,7 @@ MySQL 의 새 칸은 PR CI 의 `backend-mysql` 로 확인한다.
 | --- | --- | --- | --- | --- |
 | DECISION1 | 요약 저장 자리 | `memory`, `memory_revision` 의 새 칸 | 작성자 | revision 기록, 암호화, 권한이 기억 한 줄 단위로 맞는다(스펙 DECISION2). 본문 안에 섞으면 검색과 `memory_read` 가 모두 바뀐다 |
 | DECISION2 | 이 기능 전에 만든 줄의 표지 | 요약 칸 `NULL`. 이 기능 뒤 쓰기는 늘 빈 글이라도 적는다 | 작성자 | 따로 표지 칸이나 표를 두지 않는다 |
-| DECISION3 | 예산을 읽는 자리 | `group_setting` 의 `MEMORY_CONTEXT` 를 조립마다 읽는다. 캐시 없음 | 작성자 | 그룹 설정의 기존 방식이고 줄 하나 읽기라 비용이 작다. 저장 뒤 비울 캐시가 없다 |
+| DECISION3 | 예산을 읽는 자리 | `group_setting` 의 `MEMORY_CONTEXT` 를 `GroupSettingStore` 로 조립마다 읽는다. 그룹의 설정 줄은 메모리에 두고, 저장이 커밋되면 그 그룹만 비운다 | 작성자 | 그룹 설정의 공통 방식이다. 저장하면 다음 조립부터 새 값을 쓴다([DB 의 값을 메모리에 두기](../../../../backend/docs/code-architecture.md#db-의-값을-메모리에-두기)) |
 | DECISION4 | 넘친 요약의 기록 | 색인 항목의 선택 근거 이름 `summary-over-budget` | 작성자 | 기존 실행 기록 칸으로 남기고, 빠진 항목 수의 뜻(색인에서도 빠짐)을 바꾸지 않는다 |
 | DECISION5 | 제안 상태 합치기의 대신할 번호 | `memory_capture.replaced_memory_ids` 에 두고 받아들일 때 다시 판정 | 작성자 | 제안 카드가 받아들일 때까지 아무것도 바꾸지 않는다. 받아들이는 트랜잭션이 기록을 이미 읽는다 |
 | DECISION6 | 설정 파일의 기억 예산 값 | `max-chars`, `facts-max-chars`, `facts-item-max-chars` 를 지운다 | 작성자 | 같은 값의 원본이 둘이면 어느 쪽이 쓰이는지 헷갈린다(스펙 DECISION4) |

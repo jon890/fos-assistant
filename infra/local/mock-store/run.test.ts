@@ -372,7 +372,7 @@ test("상황마다 횟수를 받고, 적지 않으면 plain 을 3번 돌린다",
   assert.equal(plan("password", "--manual").manual, true);
 });
 
-test("없는 상황과 틀린 횟수, 로그인하거나 처음 상태를 바꾸는 상황은 켜기 전에 거절한다", () => {
+test("없는 상황과 틀린 횟수, 저절로 못 돌리는 상황, 가게가 다른 상황은 켜기 전에 거절한다", () => {
   const { situations } = readData().data;
   for (const [argv, why] of [
     [["없음"], /없는 상황이다: 없음/],
@@ -380,12 +380,22 @@ test("없는 상황과 틀린 횟수, 로그인하거나 처음 상태를 바꾸
     [["plain="], /횟수는/],
     [["plain", "plain=2"], /두 번 적었다/],
     [["plain", "price-up", "--manual"], /하나만/],
-    [["login-at-history"], /저절로 돌리지 못한다.*logout/],
-    [["points-some"], /저절로 돌리지 못한다.*pointsKrw/],
-    [["login-at-sheet"], /저절로 돌리지 못한다/],
-    [["similar-order"], /저절로 돌리지 못한다/],
+    [["similar-order"], /저절로 돌리지 못한다.*pastOrders/],
+    [["movie-plain"], /저절로 돌리지 못한다.*회차와 좌석/],
+    [["coupang-minimum"], /저절로 돌리지 못한다.*승인 없이/],
+    [["plain", "coupang-cash"], /한 가게의 상황만/],
   ] as const)
     assert.throws(() => planOf([...argv], situations), why);
+});
+
+test("비슷한 앞 주문과 승인이 없는 것, 영화 예매를 뺀 모든 상황은 가게마다 저절로 돌린다", () => {
+  const { situations } = readData().data;
+  const skipped = ["similar-order", "coupang-minimum"];
+  const auto = situations.filter(({ id }) => !id.startsWith("movie-"));
+  for (const [, own] of Map.groupBy(auto, (one) => one.malls[0]!)) {
+    const ids = own.map(({ id }) => id).filter((id) => !skipped.includes(id));
+    assert.equal(planOf(ids, situations).rounds.length, ids.length);
+  }
 });
 
 test("제안된 작업 메모만 지우고 센다. 0건이 아니거나 세지 못하면 던진다", () => {

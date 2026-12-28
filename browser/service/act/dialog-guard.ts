@@ -41,11 +41,15 @@ export interface OtherTabs {
 
 /**
  * 결과에 담는 창이다. 떠나기 확인이 아니면 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다.
- * id 와 tabId 는 비서가 답할 수 있는 창에만 있다. 답할 창의 번호와 그 창이 뜬 탭이고, 탭은 지금 탭과 다를 수 있다.
+ * id 와 tabId, truncated(글의 뒤가 잘렸는가), url(창이 뜬 순간 그 탭에 열려 있던 문서의 주소)은 비서가 답할 수 있는 창에만 있다. 답할 창의 번호와 그 창이 뜬 탭이고, 탭은 지금 탭과 다를 수 있다.
  */
 export type DialogView = {
   id?: number;
   tabId?: string;
+  truncated?: boolean;
+  url?: string;
+  /** 이번에 연 주소의 문서가 띄웠다. 주소를 연 응답에만 있다. */
+  arrived?: boolean;
   kind: string;
   message: string;
 };
@@ -73,6 +77,8 @@ export class DialogGuard {
   private leftTabId?: string;
   /** 비서가 읽어도 되는 창이라 번호를 알려도 되는가. */
   private leftMine = false;
+  /** 주소를 열기 전에 그 탭에 있던 문서의 번호다. 모르면 남긴 창을 새 문서의 것으로 보지 않는다. */
+  leaving?: string;
   private tabId?: string;
   private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
@@ -288,7 +294,20 @@ export class DialogGuard {
       ...(left
         ? {
             dialog: {
-              ...(numbered ? { id: left.id, tabId } : {}),
+              ...(numbered
+                ? {
+                    id: left.id,
+                    tabId,
+                    truncated: !!left.truncated,
+                    url: left.pageUrl,
+                    ...(this.leaving &&
+                    left.loader &&
+                    left.loader !== this.leaving &&
+                    tabId === this.tabId
+                      ? { arrived: true }
+                      : {}),
+                  }
+                : {}),
               ...view(left),
             },
           }
@@ -348,5 +367,6 @@ export function guardedDriver(
     insert: (...args) => dialogs.race(driver.insert(...args)),
     command: (...args) => dialogs.race(driver.command(...args)),
     goto: (...args) => dialogs.race(driver.goto(...args)),
+    upload: (...args) => dialogs.race(driver.upload(...args)),
   };
 }

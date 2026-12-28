@@ -115,12 +115,12 @@ public record LoginJudgment(
 
 
     /**
-     * 로그인 칸이나 간편 로그인 단추는 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 사람에게 넘기지 않고
-     * 서버가 누른다.
+     * 로그인 칸은 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 가입 안내창처럼 간편 로그인 단추가 함께
+     * 있어도 같다. 사람에게 넘기지 않고 서버가 누른다.
      */
     public boolean entrance() {
         return login && stage == JudgeStage.CREDENTIALS && !blocked && username == null && password == null && code == null && captcha == null
-            && consent == null && providers.isEmpty() && flow.auto() != null;
+            && consent == null && flow.auto() != null && providers.stream().noneMatch(provider -> flow.auto().equals(provider.n()));
     }
 
 
@@ -160,11 +160,13 @@ public record LoginJudgment(
      * @param autoDropped 판단은 번호를 골랐지만 위 조건이 아니어서 버렸는가. 로그의 까닭을 나누는 데만 쓴다
      * @param pageError 그 주소의 화면을 보여 주지 못한다는 사이트의 오류 페이지인가. 비서가 로그인을 요청한 물음에만 답한다
      * @param secondPassword 계좌 비밀번호나 PIN 처럼 로그인 비밀번호가 아닌 비밀번호를 묻는 화면인가. 참이면 사람이 화면에서 넣고, 그 값은 로그인 비밀번호로 저장하지 않는다
+     * @param signedOutAccount 보인 계정으로 로그인하려고 비밀번호만 묻는 화면(로그아웃된 사이트, 계정을 고른 뒤의 제공자)에서 그 계정의 아이디를 보인 글 덩어리. 이미 로그인된 채 본인인지 다시 묻는 화면이거나
+     * 계정이 보이지 않으면 null 이다. 저장한 아이디와 같은지는 서버가 글자로 비교한다({@link SignedOutAccount})
      */
     public record Flow(boolean moving, Service service, boolean done, Integer auto, boolean autoDropped, boolean pageError,
-        boolean secondPassword) {
+        boolean secondPassword, Integer signedOutAccount) {
         public Flow(boolean moving, Service service, boolean done, Integer auto) {
-            this(moving, service, done, auto, false, false, false);
+            this(moving, service, done, auto, false, false, false, null);
         }
 
 

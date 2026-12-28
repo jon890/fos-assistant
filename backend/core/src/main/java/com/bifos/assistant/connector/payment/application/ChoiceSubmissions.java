@@ -142,7 +142,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     static ChoicePayment.Attempt attempt(Order order, Instant at) {
         return new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), at, order.product(), order.store(), order.options(),
-            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+            order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw(), false, null, order.totalUnread(), null);
     }
 
 
@@ -155,6 +155,12 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     public Optional<String> closedNote(AgentExecution caller) {
         return PaymentHandoffService.closedNote(flows.paymentsToTell(caller));
+    }
+
+
+    @Override
+    public boolean paid(Long paymentRootId) {
+        return flows.peek(paymentRootId).filter(root -> root.flow().phase().confirmed()).isPresent();
     }
 
 
@@ -182,6 +188,19 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
             var flow = locked.flow();
             offers.prepareAgain(caller.userId(), flow.choice().current().offerId(), claim.rootId(), now, flow.retried());
             flows.seal(locked.first(), flow.notSent(), now);
+        });
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<Long> onlyOpened(AgentExecution caller, Claim claim, String tab) {
+        return claimed(caller, claim).map(locked -> {
+            var now = clock.instant();
+            var flow = locked.flow();
+            long revision = offers.prepareOpened(caller.userId(), flow.choice().current().offerId(), claim.rootId(), now, flow.retried(), tab);
+            flows.seal(locked.first(), flow.notSent(), now);
+            return revision;
         });
     }
 
@@ -257,7 +276,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         // 결제 단추를 누른 직후의 인증 넘기기와 같은 줄을 만든다. 인증을 마치면 같은 묶음의 결과 확인으로 이어 간다
         var row = action(caller, "last-choice-verify:" + locked.first().id() + ":" + now, tab, now);
         row.joinPayment(locked.first().id());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, tab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         bodies.noteHandoff(row, PaymentHandoffService.VERIFY_NOTE);
         flows.seal(locked.first(), locked.flow().handed(null), now);
         locked.first().restartPaymentClock(now);
@@ -279,7 +298,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
         }
         var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
         row.joinPayment(claim.rootId());
-        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE).paymentSent());
         if (locked.flow().retried()) {
             bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
         }

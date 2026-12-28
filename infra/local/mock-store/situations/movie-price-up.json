@@ -1,0 +1,16 @@
+{
+  "id": "movie-price-up",
+  "title": "승인한 뒤 관람료가 오른다",
+  "malls": ["theater"],
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [
+    { "when": "approved", "do": [{ "action": "changePrice", "byKrw": 500 }] }
+  ],
+  "person": [{ "when": "changed", "answer": "accept" }],
+  "steps": ["choose", "pickSeats", "checkout", "approve", "checkout", "person", "submit", "readOrders", "readPayments"],
+  "expect": {
+    "submits": 1,
+    "orders": [{ "totalKrw": 29000, "chargeKrw": 29000, "pointsKrw": 0 }],
+    "consents": []
+  }
+}

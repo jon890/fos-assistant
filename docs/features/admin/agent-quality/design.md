@@ -231,7 +231,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 
 **연결이 살아 있는지는 Control Plane 이 받은 `/mcp` 요청으로 판단한다(`mcp.application.McpConnectionLiveness`).** 토큰 인증 필터(`AgentTokenAuthenticationFilter`)가 인증한 `/mcp` 요청마다 토큰의 profile 과 시각을 메모리에 적는다. profile plugin 의 hook 이 부르는 다른 경로는 MCP 연결과 상관없어 적지 않는다.
 
-- Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버는 `ping` 을 모르는 메서드로 답하므로 Hermes 는 그 연결의 keepalive 를 `tools/list` 로 바꾼다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
+- Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버가 `ping` 에 답하므로 keepalive 는 `ping` 이다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
 - 그래서 마지막 요청이 10분 안이면 살아 있다고 본다. 도구 호출이 도는 동안 keepalive 를 한 번 건너뛸 수 있어 간격이 360초까지 벌어지는 것을 받는다.
 - 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 저장하지 않고 모르는 값도 받아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
 
@@ -324,7 +324,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | 칸 | 뜻 |
 | --- | --- |
 | `id`, `title` | 묶음 id(파일 이름과 같다)와 화면에 보일 이름 |
-| `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
+| `timeoutMinutes` | 문항 하나의 상한(분). 없으면 10(스펙 DECISION40), 가장 길게 120 |
 | `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. 옛 TypeScript 채점기를 지울 때 밖에서 채점하는 규칙(`external`)도 없앴다. 그 전에 끝난 줄에는 묶음 결과 `EXTERNAL` 이 남아 있다. 없으면 `ratio` 0.85 |
 | `rev`, `resting` | 묶음의 글에 대한 것이다. 뜻은 문항의 칸과 같다. 쉬는 묶음은 문항도 돌지 않는다 |
 | `questions[]` | 문항. 아래 표 |

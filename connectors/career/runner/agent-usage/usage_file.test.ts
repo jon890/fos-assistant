@@ -36,6 +36,7 @@ function measurement(month: string, claudeTokens = 1000): MonthlyMeasurement {
     month,
     claudeTokens,
     codexTokens: 2000,
+    grokTokens: 0,
     claudeCostUsd: 1.5,
     codexCostUsd: 2.5,
     sessions: 3,
@@ -120,24 +121,30 @@ describe("createUsageFileStore", () => {
     ]);
   });
 
-  test("사유를 줘도 다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 던지고 파일을 건드리지 않는다", async () => {
+  test("사유를 줘도 제공자별 토큰이 기록보다 작으면 던지고 파일을 건드리지 않는다", async () => {
     const file = usageFile();
     const store = createUsageFileStore(file);
-    await store.putMeasured(measurement("2026-02", 1000), "2026-03-01");
+    const recorded = { ...measurement("2026-02", 1000), grokTokens: 100 };
+    await store.putMeasured(recorded, "2026-03-01");
     const before = readFileSync(file, "utf8");
 
     await expect(
-      store.putMeasured(measurement("2026-02", 999), "2026-03-03", {
+      store.putMeasured({ ...recorded, claudeTokens: 999 }, "2026-03-03", {
         replaceNote: "다시 쟀다",
       }),
     ).rejects.toThrow(UsageShrinkError);
     await expect(
       store.putMeasured(
-        { ...measurement("2026-02", 5000), codexTokens: 1999 },
+        { ...recorded, claudeTokens: 5000, codexTokens: 1999 },
         "2026-03-03",
         { replaceNote: "다시 쟀다" },
       ),
     ).rejects.toThrow("Codex 기록 2,000, 다시 잰 값 1,999");
+    await expect(
+      store.putMeasured({ ...recorded, grokTokens: 99 }, "2026-03-03", {
+        replaceNote: "다시 쟀다",
+      }),
+    ).rejects.toThrow("Grok 기록 100, 다시 잰 값 99");
     expect(readFileSync(file, "utf8")).toBe(before);
   });
 

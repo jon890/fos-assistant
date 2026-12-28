@@ -58,6 +58,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/user-profile.ts",
   "src/lib/memory-change-diff.ts",
   "src/lib/work-card.ts",
+  "src/lib/work-plan.ts",
   "src/lib/work-report.ts",
   "src/themes/appearance.ts",
   "src/themes/default-theme-pack.ts",

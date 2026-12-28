@@ -72,7 +72,7 @@ class McpToolMoveTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 처음부터 {@code McpTool} 로 만들어 옛 선언이 없는 도구다. */
     private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD,
-        McpToolName.TASK_SUGGESTION_CHECK);
+        McpToolName.MEMORY_UNDO, McpToolName.BROWSER_FILE_UPLOAD, McpToolName.TASK_SUGGESTION_CHECK, McpToolName.FILE_SPACE_SEND);
 
 
     @Test
@@ -95,295 +95,295 @@ class McpToolMoveTest {
     /** 옮긴 도구의 옛 선언이다. 부르지 않는다. */
     @McpToolBean
     public static class Before implements VariableTools {
-        @McpToolMethod(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
+        @McpToolMethod(name = McpToolName.FILE_SPACE_PUT, order = 240, rules = McpToolRule.CHECK_CONVERSATION_ONLY)
         public McpToolResult filePut(McpCaller caller, FileSpacePutArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.FILE_SPACE_SEARCH, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.FILE_SPACE_SEARCH, order = 250, rules = McpToolRule.RETRYABLE)
         public McpToolResult fileSearch(McpCaller caller, FileSpaceSearchArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.FILE_SPACE_READ, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.FILE_SPACE_READ, order = 260, rules = McpToolRule.RETRYABLE)
         public McpToolResult fileRead(McpCaller caller, FileSpaceReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.MEMORY_READ, order = 10, lead = "Read the full body of a saved memory item by its id.",
+        @McpToolMethod(name = McpToolName.MEMORY_READ, order = 10,
             rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
         public McpToolResult memoryRead(McpCaller caller, MemoryReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.MEMORY_SEARCH, order = 290, lead = "Search saved memories and documents by text, or list career documents by kind.",
+        @McpToolMethod(name = McpToolName.MEMORY_SEARCH, order = 290,
             rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
         public McpToolResult memorySearch(McpCaller caller, MemorySearchArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.MEMORY_REMEMBER, order = 280, lead = "Remember a lasting fact or preference about the user as a memory.",
+        @McpToolMethod(name = McpToolName.MEMORY_REMEMBER, order = 280,
             rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
         public McpToolResult memoryRemember(McpCaller caller, MemoryRememberArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.MEMORY_SET_KINDS, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
+        @McpToolMethod(name = McpToolName.MEMORY_SET_KINDS, order = 300,
             rules = {McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE})
         public McpToolResult memorySetKinds(McpCaller caller, MemorySetKindsArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
+        @McpToolMethod(name = McpToolName.MEMORY_FORGET, order = 420,
             rules = {McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK})
         public McpToolResult memoryForget(McpCaller caller, MemoryForgetArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONNECTOR_LIST, order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
+        @McpToolMethod(name = McpToolName.CONNECTOR_LIST, order = 270,
             rules = McpToolRule.RETRYABLE)
         public McpToolResult connectorList(McpCaller caller) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_REPORT, order = 100, lead = "Report whether delegated work achieved its goal, the summary and changed fields.")
+        @McpToolMethod(name = McpToolName.AGENT_REPORT, order = 100)
         public McpToolResult agentReport(McpCaller caller, ReportArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
+        @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20)
         public McpToolResult artifactWrite(McpCaller caller, ArtifactWriteArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_WRITE, order = 580,
             rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
         public McpToolResult knowledgeWrite(McpCaller caller, KnowledgeWriteArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590,
             rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB})
         public McpToolResult knowledgeArchive(McpCaller caller, KnowledgeArchiveArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.USER_PROFILE_READ, order = 430, lead = "Read the user profile fields such as name, tone, place, and birthdays.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.USER_PROFILE_READ, order = 430, rules = McpToolRule.RETRYABLE)
         public McpToolResult userProfileRead(McpCaller caller) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.USER_PROFILE_UPDATE, order = 440, lead = "Update user profile fields when the user states a change about themselves.", rules = McpToolRule.WRITES_MEMORY)
+        @McpToolMethod(name = McpToolName.USER_PROFILE_UPDATE, order = 440, rules = McpToolRule.WRITES_MEMORY)
         public McpToolResult userProfileUpdate(McpCaller caller, UserProfileUpdateArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.WORK_TREE_LIST, order = 380, rules = McpToolRule.RETRYABLE)
         public McpToolResult workTreeList(McpCaller caller, WorkTreeListArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.WORK_TREE_READ, order = 390, rules = McpToolRule.RETRYABLE)
         public McpToolResult workTreeRead(McpCaller caller, WorkTreeReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, rules = McpToolRule.RETRYABLE)
         public McpToolResult listMediaObservations(McpCaller caller, MediaObservationListArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, rules = McpToolRule.RETRYABLE)
         public McpToolResult recordMediaObservation(McpCaller caller, MediaObservationRecordArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONNECTION_RESUME, order = 272, lead = "설명과 요지는 DB 가 갖는다",
+        @McpToolMethod(name = McpToolName.CONNECTION_RESUME, order = 272,
             rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
         public McpToolResult connectionResume(McpCaller caller, ConnectionResumeArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONVERSATION_SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
+        @McpToolMethod(name = McpToolName.CONVERSATION_SEARCH, order = 400,
             rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
         public McpToolResult conversationSearch(McpCaller caller, ConversationSearchArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONVERSATION_READ, order = 410, lead = "Read one past message with the lines around it.",
+        @McpToolMethod(name = McpToolName.CONVERSATION_READ, order = 410,
             rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
         public McpToolResult conversationRead(McpCaller caller, ConversationReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140)
         public McpToolResult contentDraftWrite(McpCaller caller, ContentDraftWriteArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160)
         public McpToolResult contentDraftImage(McpCaller caller, ContentDraftImageArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_READ, order = 150, rules = McpToolRule.RETRYABLE)
         public McpToolResult contentDraftRead(McpCaller caller, ContentDraftReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_PREVIEW, order = 170, lead = "Compile a draft revision into a fixed preview for saving to a connected service.")
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_PREVIEW, order = 170)
         public McpToolResult contentDraftPreview(McpCaller caller, ContentDraftPreviewArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_SAVE, order = 180, lead = "Start saving a draft preview to the connected service as a draft.",
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_SAVE, order = 180,
             rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
         public McpToolResult contentDraftSave(McpCaller caller, ContentDraftSaveArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, rules = McpToolRule.WRITES_MEMORY)
         public McpToolResult taskKnowledgeWrite(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, rules = McpToolRule.WRITES_MEMORY)
         public McpToolResult taskKnowledgeResult(McpCaller caller, TaskKnowledgeResultArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, rules = McpToolRule.RETRYABLE)
         public McpToolResult taskKnowledgeRead(McpCaller caller, TaskKnowledgeReadArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
+        @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, rules = McpToolRule.NOT_IN_CHECK)
         public McpToolResult browserFileSave(McpCaller caller, BrowserFileSaveArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115)
         public McpToolResult followUpPropose(McpCaller caller, FollowUpProposeArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_LIST, order = 360, rules = McpToolRule.RETRYABLE)
         public McpToolResult followUpList(McpCaller caller) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark follow-up done/started (user_said: user's own 'done'/'finish', not pasted).")
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370)
         public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_LIST, order = 310, lead = "List the scheduled tasks of the user.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 310, rules = McpToolRule.RETRYABLE)
         public McpToolResult taskList(McpCaller caller) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_READ, order = 311, lead = "Read one scheduled task of the user with its full instruction.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.TASK_READ, order = 311, rules = McpToolRule.RETRYABLE)
         public McpToolResult taskRead(McpCaller caller, TaskRefArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_CREATE, order = 312, lead = "Create a scheduled task that runs once or on a cron schedule.", rules = McpToolRule.OPENS_NEW_RUN)
+        @McpToolMethod(name = McpToolName.TASK_CREATE, order = 312, rules = McpToolRule.OPENS_NEW_RUN)
         public McpToolResult taskCreate(McpCaller caller, TaskCreateArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_UPDATE, order = 313, lead = "Update the title, instruction, schedule, or notify setting of a scheduled task.", rules = McpToolRule.OPENS_NEW_RUN)
+        @McpToolMethod(name = McpToolName.TASK_UPDATE, order = 313, rules = McpToolRule.OPENS_NEW_RUN)
         public McpToolResult taskUpdate(McpCaller caller, TaskUpdateArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_SET_STATE, order = 314, lead = "Pause or resume a scheduled task by setting its state.", rules = {McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN})
+        @McpToolMethod(name = McpToolName.TASK_SET_STATE, order = 314, rules = {McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN})
         public McpToolResult taskSetState(McpCaller caller, TaskStateArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.TASK_DELETE, order = 315, lead = "Delete a scheduled task the user asked to remove.", rules = {McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        @McpToolMethod(name = McpToolName.TASK_DELETE, order = 315, rules = {McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
         public McpToolResult taskDelete(McpCaller caller, TaskRefArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, rules = McpToolRule.RETRYABLE)
         public McpToolResult agentList(McpCaller caller, AgentListArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, rules = McpToolRule.RETRYABLE)
         public McpToolResult agentStatus(McpCaller caller, AgentStatusArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+        @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, rules = McpToolRule.RETRYABLE)
         public McpToolResult agentStop(McpCaller caller, AgentStopArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+        @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111)
         public McpToolResult agentAskAnswer(McpCaller caller, AgentAskAnswerArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31)
         public McpToolResult agentDelegate(McpCaller caller, AgentDelegateArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32)
         public McpToolResult agentDelegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
             return null;
         }
 
 
-        @McpToolMethod(name = McpToolName.ASK_USER, order = 110, lead = "Ask the user with a question card while doing delegated work.", rules = McpToolRule.ASKS_USER)
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 110, rules = McpToolRule.ASKS_USER)
         public McpToolResult askUser(McpCaller caller, AskUserArguments arguments) {
             return null;
         }
@@ -402,8 +402,8 @@ class McpToolMoveTest {
                     new ToolVariant.Fill("questionsRange", "1~4"), new ToolVariant.Fill("optionsRange", "1~6"))).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
                 case AGENT_STOP -> current.planPreview()
-                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
-                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                    ? ToolVariant.builder().parts(List.of("rules", "plan")).build()
+                    : ToolVariant.builder().parts(List.of("rules")).schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
                 case AGENT_DELEGATE, AGENT_DELEGATE_STEPS -> delegateVariant(tool, current);
                 default -> ToolVariant.FIXED;
             };
@@ -414,17 +414,17 @@ class McpToolMoveTest {
             long waitSeconds = current.delegateWaitMax().toSeconds();
             boolean waits = waitSeconds > 0;
             boolean plan = current.planPreview();
-            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds))
+                .shared(List.of(new ToolVariant.Shared("tier-rules", InstructionCatalog.DELEGATION_TIER_RULES)));
             if (tool == McpToolName.AGENT_DELEGATE) {
-                return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), "agent_delegate_choice",
-                    waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
+                return variant.parts(parts(waits ? "wait" : "nowait", "rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : "")).build();
             }
-            return variant.instructions(files(tool.wire(), "agent_delegate_choice", waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
-                .lead(plan ? "Delegate a task split into steps, shown on a work card and started right away." : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
+            return variant.parts(parts("rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : ""))
+                .leadPart(plan ? "plan.lead" : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
         }
 
 
-        private static List<String> files(String... names) {
+        private static List<String> parts(String... names) {
             return Stream.of(names).filter(name -> !name.isEmpty()).toList();
         }
     }

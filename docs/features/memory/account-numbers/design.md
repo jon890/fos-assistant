@@ -24,7 +24,7 @@
 | `SavedIdentities` 와 `browser_saved_login` | `SIMPLE_AUTH` 줄 하나에 본인 정보 JSON 을 사용자의 데이터 key 로 암호화해 `identity_sealed` 에 둔다. 풀기 전에 `work_log` 에 값 없는 한 줄을 남긴다 | 같은 테이블에 종류 하나를 더한다 |
 | `WithheldToolContent` | 이름이 여기 있는 도구는 인자, 결과, 오류 글을 실행 기록에 남기지 않는다 | 새 도구를 더한다 |
 | `PersonalDataPatterns` | 하이픈이나 빈칸으로 나눈 계좌번호를 가린다. 붙여 쓴 번호는 주문 번호와 구분할 수 없어 가리지 않는다 | 바꾸지 않는다. 이것만으로는 부족하다는 근거다 |
-| `UserProfileChanges.grounded` | 프로필에 넣을 값이 이번 질문 글에 있는지 본다 | 같은 생각을 번호에 쓴다 |
+| `TurnQuestions.typedInQuestion` | 프로필을 바꾸라고 한 말이 이번에 직접 쓴 글에 있는지 본다 | 같은 생각을 번호에 쓴다 |
 
 ## 저장
 
@@ -99,7 +99,7 @@ ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](
 | 그 대화가 맡긴 하위 작업 | 된다 | `not_human_turn` |
 | 사용자가 `/에이전트` 로 직접 맡긴 일 | 된다 | 된다. 사용자가 그 메시지를 직접 썼다 |
 | 예약 작업과 그 작업이 맡긴 일 | 거절(`McpToolRule.ATTENDED_ONLY`) | 거절 |
-| 예약 작업에서 이어졌거나 예약 지시를 다시 시도한 실행 | `not_human_turn` | `not_human_turn` |
+| 예약 작업에서 이어졌거나 예약 지시를 다시 시도한 실행 | 거절(`McpToolRule.ATTENDED_ONLY`). 도는 중에 사용자가 직접 쓴 글이 들어갔어도 `not_human_turn` | 거절. 도는 중에 사용자가 직접 쓴 글이 들어갔어도 `not_human_turn` |
 | 아침 브리핑, 먼저 살펴보기, 하루 정리 | 거절(`McpToolRule.NOT_IN_CHECK`) | 거절 |
 | 화면 조작의 합성 평가 | 거절(`McpCallerResolver`) | 거절 |
 
