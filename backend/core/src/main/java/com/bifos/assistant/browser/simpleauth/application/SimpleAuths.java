@@ -173,6 +173,8 @@ public class SimpleAuths {
         private Instant changedAt;
         /** 요청이 나갔거나 정보와 상관없이 거절됐으면 저장할 값이다. 카드에서 받은 값이 있을 때만 둔다. */
         private SimpleAuthValues pending;
+        /** 카드로 받은 통신사가 "알뜰폰" 처럼 하나로 정해지지 않아 {@code pending} 에 없다. */
+        private boolean carrierOnce;
         private boolean usedSaved;
         private Long workLogId;
         private String notice;
@@ -422,6 +424,8 @@ public class SimpleAuths {
             entry.workLogId = opened.map(SavedIdentityOpened::workLogId).orElse(null);
             // 카드로 받은 값만 둔다. 저장한 값을 함께 두면 기다리는 동안 지운 것이 되살아난다
             entry.pending = keep ? storable(given.keeping(kinds, app.get().getBytes(StandardCharsets.UTF_8))) : null;
+            entry.carrierOnce = keep && kinds.contains(IdentityKind.CARRIER.field()) && given.get(IdentityKind.CARRIER.field()).isPresent()
+                && entry.pending.get(IdentityKind.CARRIER.field()).isEmpty();
             entry.receivedAt = receivedAt;
             entry.notice = requested.get().unsure() ? UNSURE : null;
             entry.held = none.orElse(merged);
@@ -772,7 +776,7 @@ public class SimpleAuths {
             outcome = SaveOutcome.UNAVAILABLE;
         }
         Target target = new Target(entry.userId, entry.site);
-        if (outcome.keptCarrier()) {
+        if (outcome.keptCarrier() || entry.carrierOnce) {
             // 이 사이트가 받지 않은 통신사일 수 있다. 다른 칸을 방금 저장했어도 저장값을 다시 보내지 않게 지금으로 미룬다
             doubted.computeIfPresent(target, (key, at) -> clock.instant());
         } else if (outcome != SaveOutcome.UNAVAILABLE) {

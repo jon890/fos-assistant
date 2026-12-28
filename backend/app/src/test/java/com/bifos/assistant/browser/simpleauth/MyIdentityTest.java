@@ -405,13 +405,20 @@ class MyIdentityTest {
         String host = "cert.other.example";
         SimpleAuthPlan plan = plan(host, field("name"), carrierOf("SKT", "KT", "LG U+"));
 
+        SimpleAuthPlan budget = plan(host, field("name"), carrierOf("SKT", "KT", "LG U+", "알뜰폰"));
+
         for (String name : List.of("가짜이름", "새가짜이름")) {
-            identities.save(owner, null, values("app", "가짜톡", "name", "가짜이름", "carrier", "SKT"), EVERY, null);
-            SimpleAuths auths = refusedOnce(host, plan);
+            for (Map.Entry<SimpleAuthPlan, String> screen : Map.of(plan, "KT", budget, "알뜰폰").entrySet()) {
+                // 한 사이트의 한 시간 상한에 걸리지 않게 새 사용자로 한다
+                setUp();
+                identities.save(owner, null, values("app", "가짜톡", "name", "가짜이름", "carrier", "SKT"), EVERY, null);
+                SimpleAuths auths = refusedOnce(host, screen.getKey());
 
-            sendByCard(auths, plan, values("app", "a1", "name", name, "carrier", "KT"));
+                sendByCard(auths, screen.getKey(), values("app", "a1", "name", name, "carrier", screen.getValue()));
 
-            assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as(name).isEqualTo(SimpleAuthAuto.NOT_SENT);
+                assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", screen.getKey(), STUCK, null)).as(name + " " + screen.getValue())
+                    .isEqualTo(SimpleAuthAuto.NOT_SENT);
+            }
         }
     }
 
