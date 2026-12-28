@@ -151,6 +151,10 @@ export class Store {
     return this.couponIssued ? "issued" : "gone";
   }
 
+  get roleless() {
+    return this.situation.start?.roleless ?? false;
+  }
+
   get agreements() {
     return (this.situation.start?.agreements ?? []).map((one) => ({
       ...one,

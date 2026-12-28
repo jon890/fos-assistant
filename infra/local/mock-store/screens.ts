@@ -438,7 +438,20 @@ export function sheetScreen(
         </section>
         <fieldset>
           <legend>결제수단</legend>
-          ${mall.paymentMethods.map(
+          ${
+            store.roleless &&
+            html`<input
+                type="hidden"
+                name="method"
+                value="${mall.paymentMethods[0].id}"
+              />
+              ${mall.paymentMethods.map(
+                ({ id, name }) =>
+                  html`<div class="roleless" data-method="${id}">${name}</div>`,
+              )}
+              <p data-chosen>${mall.paymentMethods[0].name} 선택됨</p>`
+          }
+          ${(store.roleless ? [] : mall.paymentMethods).map(
             ({ id, name }, index) =>
               html`<label>
                 <input
@@ -491,6 +504,11 @@ export function sheetPart(mall: Mall, store: Store, early = false): Html {
   const quote = early ? store.quoteBeforeShipping() : view.quote;
   if (!quote) throw new Error("고른 상품이 없다");
   const bought = { lines, ...(seats.length > 0 && { seats }) };
+  const pay = html`${
+    mall.twoPrices &&
+    quote.goodsKrw > quote.chargeKrw &&
+    html`<s>${won(quote.goodsKrw)}</s> `
+  }${`${won(quote.chargeKrw)} 결제하기`}`;
   const body = html`<h2>${bought.seats ? "예매 정보" : "주문 상품"}</h2>
     <p>${pointsName(mall)} 잔액 ${won(catalog.pointsKrw)}</p>
     ${
@@ -498,13 +516,15 @@ export function sheetPart(mall: Mall, store: Store, early = false): Html {
       html`<p>${pointsName(mall)} 잔액보다 많이 넣었습니다.</p>`
     }
     ${receipt(mall, store, bought, quote, early)}
-    <button class="primary" data-charge="${quote.chargeKrw}">
-      ${
-        mall.twoPrices &&
-        quote.goodsKrw > quote.chargeKrw &&
-        html`<s>${won(quote.goodsKrw)}</s> `
-      }${`${won(quote.chargeKrw)} 결제하기`}
-    </button>`;
+    ${
+      store.roleless
+        ? html`<div class="roleless" data-charge="${quote.chargeKrw}">
+            ${pay}
+          </div>`
+        : html`<button class="primary" data-charge="${quote.chargeKrw}">
+            ${pay}
+          </button>`
+    }`;
   const version = createHash("sha256").update(body.html).digest("hex");
   return html`<div data-part="${version.slice(0, 12)}">${body}</div>`;
 }
