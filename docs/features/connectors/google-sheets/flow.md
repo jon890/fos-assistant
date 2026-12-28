@@ -2,15 +2,15 @@
 
 사용자가 시트에 관한 일을 시킨 때부터 비서가 시트를 바꾸고 무엇을 바꿨는지 답할 때까지의 흐름이다.
 
-대조: 2026-12-27 (main d41f7f4fb)
+대조: 2026-12-28
 
-요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤 그림은 **아직 구현하지 않았다.** 뒤 그림은 사용자가 2026-12-27 에 보고 승인했다.
+요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤 그림은 **확인 카드(14~18번)와 드라이브에서 찾기(7번)를 아직 구현하지 않았다.** 뒤 그림은 사용자가 2026-12-27 에 보고 승인했다.
 
-마름모는 판단하는 쪽이다. 파랑은 서버 규칙, 주황은 모델, 회색은 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 Hermes, 분홍은 플러그인과 구글 서버다. 회색 점선은 새로 만들 자리다.
+마름모는 판단하는 쪽이다. 파랑은 서버 규칙, 주황은 모델, 회색은 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 Hermes, 분홍은 플러그인과 구글 서버다. 회색 점선은 새로 만들 자리다. 두 그림의 파랑 마름모는 모두 Control Plane 이 정한다.
 
 ## 지금 흐름
 
-시트 플러그인이 없어 비서가 "내 브라우저" 로 시트 화면을 연다.
+읽기와 줄 추가만 된다. 카드 없이 넣고, 넣은 자리를 다시 읽어 알린다.
 
 ```mermaid
 ---
@@ -18,18 +18,44 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  ask[사용자가 목록을 시트에 채워 달라고 한다]:::web
-  way{쓸 도구를 고른다}:::llm
-  browser[내 브라우저로 시트 화면을 연다]:::hermes
-  login{로그인이 필요하면 사용자가 한다}:::human
-  type[표 전체를 글자로 쳐 넣는다]:::hermes
-  onecell[탭과 줄바꿈이 글자로 들어가 모든 줄이 한 칸에 들어간다]:::plugin
-  answer[채웠다고 답한다]:::web
+  ask[사용자가 시트에 관한 일을 시킨다]:::web
+  tool{시트 도구가 있는가}:::llm
+  card[시트 연결 카드를 보인다]:::web
+  connect{연결하는가}:::human
+  other[다른 방법을 고르고 한계를 알린다]:::hermes
+  can{읽기나 줄 추가인가}:::llm
+  notyet[아직 할 수 없다고 답하고 링크를 준다]:::web
+  address{시트 주소를 받았는가}:::llm
+  need[주소를 부탁한다]:::web
+  read[표 머리, 마지막 줄, 그 아래를 읽는다]:::hermes
+  below{표 아래가 비었는가}:::llm
+  talk{덮을 수 있는 값을 보고 대답한다}:::human
+  allow{사람이 있는 실행이고 수식이 없는가}:::rule
+  refuse[거절하고 까닭을 알린다]:::cp
+  google[구글 공식 서버가 줄을 더한다]:::plugin
+  known{결과를 받았는가}:::rule
+  check[다시 부르지 않고 시트를 읽는다. 없으면 다시 넣을지 묻는다]:::hermes
+  answer[다시 읽어 시트 이름, 범위, 내용, 링크로 답한다]:::web
 
-  ask --> way
-  way -- "{열 주소}" --> browser --> login --> type --> onecell --> answer
+  ask --> tool
+  tool -- "{플러그인 id}" --> card --> connect
+  connect -- 예 --> can
+  connect -- 아니오 --> other
+  tool -- "{시트 도구 이름}" --> can
+  can -- "{할 수 없는 일}" --> notyet
+  can -- "{할 일}" --> address
+  address -- "{물음}" --> need --> address
+  address -- "{스프레드시트 ID, 범위}" --> read --> below
+  below -- "{덮일 칸과 물음}" --> talk --> allow
+  below -- "{표의 범위, 줄마다의 값}" --> allow
+  allow -- 아니오 --> refuse
+  allow -- 예 --> google --> known
+  known -- 예 --> answer
+  known -- 아니오 --> check
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef hermes fill:#fef3c7,stroke:#b45309
   classDef plugin fill:#fce7f3,stroke:#be185d
   classDef llm fill:#ffedd5,stroke:#c2410c
