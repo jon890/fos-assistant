@@ -231,7 +231,7 @@ test("확인한 커밋과 남은 시나리오를 다음 실행이 읽을 파일�
     {
       startedAt: at,
       commit: SHA,
-      pending: ["workspace-shell", "connected-facts", "subtask-retry"],
+      pending: ["subtask-retry", "workspace-shell", "connected-facts"],
       results: {
         "connected-facts": BEFORE,
         "chat-today-date": {
@@ -464,6 +464,25 @@ test("끝내지 못한 재확인 하나가 다음 정기 검사에서 뒤의 재
     chooseQueue(merged.waiting, [], passOf, daily).queue,
     merged.waiting,
   );
+});
+
+test("입력이 달라진 시나리오 둘이 계속 멈춰도 이레가 지난 재확인은 돈다", () => {
+  const passOf = (name: string) =>
+    name.startsWith("x") ? undefined : passAt(8 * DAY);
+  const daily = { changed: ["x1", "x2"], old: ["b", "c"] };
+  // 맨 앞의 것이 x 면 거기서 멈추고, 아니면 재확인이 돈 것이다
+  let pending: string[] = [];
+  const heads = [];
+  for (let day = 0; day < 3; day += 1) {
+    const { queue } = chooseQueue(pending, [], passOf, daily);
+    heads.push(queue[0]);
+    pending = leftover(queue, []);
+    for (let merge = 0; merge < 2; merge += 1) {
+      const next = chooseQueue(pending, [], passOf);
+      pending = [...next.waiting, ...leftover(next.queue, [])];
+    }
+  }
+  assert.deepEqual(heads, ["x1", "b", "c"]);
 });
 
 test("상태에서 모양이 다른 결과와 허용하지 않은 시나리오의 결과는 버린다", () => {

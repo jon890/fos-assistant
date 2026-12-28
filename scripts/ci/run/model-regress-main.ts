@@ -233,7 +233,7 @@ export function dailyQueue(
 
 /**
  * 이번에 돌 순서(`queue`)와 앞 결과를 그대로 쓸 시나리오(`reused`)다. `daily` 는 정기 검사일 때만 준다.
- * 앞 정기 검사가 끝내지 못한 재확인은 남은 순서대로 먼저 돈다. 오래된 순서로 다시 세우면 멈춘 하나가 뒤의 것을 매일 막는다.
+ * 정기 검사는 남은 것을 종류로 나누지 않고 남은 순서대로 먼저 돈다. 다시 세우면 멈춘 하나가 뒤의 것을 매일 막는다.
  * 머지된 뒤의 실행은 그 재확인을 돌지 않고 `waiting` 으로 넘겨 순서를 지킨다.
  */
 export function chooseQueue(
@@ -244,14 +244,8 @@ export function chooseQueue(
 ): { queue: string[]; reused: string[]; waiting: string[] } {
   const wanted = nextQueue(pending, touched);
   const queue = nextQueue(
-    wanted.filter((name) => !passOf(name)),
-    daily
-      ? [
-          ...daily.changed,
-          ...pending.filter((name) => daily.old.includes(name)),
-          ...daily.old,
-        ]
-      : [],
+    wanted.filter((name) => !passOf(name) || daily?.old.includes(name)),
+    daily ? [...daily.changed, ...daily.old] : [],
   );
   return {
     queue,
@@ -527,9 +521,10 @@ function settle(): void {
   const state: State = {
     startedAt,
     commit,
+    // 재확인은 정기 검사에서만 돈다. 머지된 뒤에도 도는 나머지보다 앞에 두어 멈추는 것에 막히지 않게 한다
     pending: [
-      ...leftover(required("QUEUE").split(" "), result?.finished ?? []),
       ...(process.env.WAITING ?? "").split(" ").filter(Boolean),
+      ...leftover(required("QUEUE").split(" "), result?.finished ?? []),
     ],
     results: settledResults(
       JSON.parse(required("RESULTS")) as Results,
