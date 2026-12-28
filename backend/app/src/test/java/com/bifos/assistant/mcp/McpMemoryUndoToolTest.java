@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.McpInvalidParams;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -43,6 +44,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +54,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -179,7 +183,7 @@ class McpMemoryUndoToolTest {
     @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
     void refusesChangedMerge() throws Exception {
         Long merged = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
-        ToolAnswer edit = send("knowledge_write", json.createObjectNode().put("memory_id", merged).put("title", "여행").put("content", "부산 여행 3박").toString());
+        ToolAnswer edit = send("knowledge_write", new WriteCall(merged, null, null, "여행", "부산 여행 3박", null));
         assertThat(edit.error()).as(edit.text()).isFalse();
 
         ToolAnswer edited = undo(merged);
@@ -287,7 +291,7 @@ class McpMemoryUndoToolTest {
         assertThat(undo(merged).text()).isEqualTo(missing);
         assertThat(status(merged)).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(status(old.id())).isEqualTo(MemoryStatus.FORGOTTEN);
-        assertThat(send("memory_undo", "{}").invalidArguments()).isTrue();
+        assertThat(undo(null).invalidArguments()).isTrue();
     }
 
 
@@ -297,7 +301,7 @@ class McpMemoryUndoToolTest {
         Long merged = merge("trip-b", "합성표식 여행", document("trip-a", "여행 메모", "부산 여행"));
         Memory plain = document("fruit", "합성표식 과일", "사과");
 
-        String found = send("memory_search", json.createObjectNode().put("query", "합성표식").toString()).text();
+        String found = send("memory_search", new SearchCall("합성표식")).text();
         JsonNode items = json.readTree(found.substring(found.indexOf('{'), found.lastIndexOf('}') + 1)).path("items");
 
         assertThat(items.size()).isEqualTo(2);
@@ -346,12 +350,8 @@ class McpMemoryUndoToolTest {
 
     /** 비서가 부르는 것과 같은 도구로 합치고 새 문서의 번호를 낸다. */
     private Long merge(String key, String title, Memory... olds) throws Exception {
-        ObjectNode arguments = json.createObjectNode().put("document_key", key).put("title", title).put("content", title + " 을 하나로 모은 본문")
-            .put("collection", "core");
-        for (Memory old : olds) {
-            arguments.withArray("replaces").add(old.id());
-        }
-        ToolAnswer result = send("knowledge_write", arguments.toString());
+        WriteCall arguments = new WriteCall(null, key, "core", title, title + " 을 하나로 모은 본문", Stream.of(olds).map(Memory::id).toList());
+        ToolAnswer result = send("knowledge_write", arguments);
         assertThat(result.error()).as(result.text()).isFalse();
         return memoryRepository.findAll().stream().filter(row -> title.equals(row.title())).findFirst().orElseThrow().id();
     }
@@ -371,13 +371,13 @@ class McpMemoryUndoToolTest {
 
 
     private ToolAnswer undo(Long memoryId) throws Exception {
-        return send("memory_undo", json.createObjectNode().put("memory_id", memoryId).toString());
+        return send("memory_undo", new UndoCall(memoryId));
     }
 
 
-    private ToolAnswer send(String tool, String arguments) throws Exception {
+    private ToolAnswer send(String tool, Record arguments) throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
-        request.putObject("params").put("name", tool).set("arguments", json.readTree(arguments));
+        request.putObject("params").put("name", tool).set("arguments", json.valueToTree(arguments));
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
@@ -404,6 +404,22 @@ class McpMemoryUndoToolTest {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
+
+    /** {@code memory_undo} 의 인자다. 번호가 null 이면 칸을 뺀다. */
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record UndoCall(Long memoryId) {
+    }
+
+    /** {@code knowledge_write} 의 인자 가운데 이 테스트가 쓰는 칸이다. null 인 칸은 뺀다. */
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record WriteCall(Long memoryId, String documentKey, String collection, String title, String content, List<Long> replaces) {
+    }
+
+    /** {@code memory_search} 의 인자다. */
+    private record SearchCall(String query) {
+    }
 
     /** 도구가 돌려준 결과에서 이 테스트가 보는 값이다. */
     private record ToolAnswer(String text, boolean error, boolean invalidArguments) {
