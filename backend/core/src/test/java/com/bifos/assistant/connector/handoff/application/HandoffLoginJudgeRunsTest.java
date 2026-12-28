@@ -137,13 +137,17 @@ class HandoffLoginJudgeRunsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({
-        "지원하는 모델의 로그인 화면 판단은 중간 강도로 보내고 기록한다, true, true, medium",
-        "지원하지 않는 모델의 로그인 화면 판단은 설정 강도로 보낸다, true, false, high",
-        "같은 모델이어도 로그인 화면 판단이 아니면 설정 강도로 보낸다, false, true, high"
+    @DisplayName("로그인 화면 판단 여부와 모델이 지원하는 강도에 따라 실행 강도를 고른다")
+    @CsvSource(nullValues = "기본값", value = {
+        "지원하는 모델의 로그인 화면 판단은 중간 강도로 보내고 기록한다, true, true, high, medium",
+        "지원하지 않는 모델의 로그인 화면 판단은 설정 강도로 보낸다, true, false, high, high",
+        "같은 모델이어도 로그인 화면 판단이 아니면 설정 강도로 보낸다, false, true, high, high",
+        "설정 강도가 낮으면 그대로 보낸다, true, true, low, low",
+        "추론을 끄기로 한 설정을 따른다, true, true, none, none",
+        "설정 강도를 비웠으면 실행에서도 비운다, true, true, 기본값, 기본값"
     })
-    void screenEffortFollowsModelSupport(String scenario, boolean loginScreen, boolean supportsMedium, String expectedEffort) {
-        ModelChoice configured = ModelChoice.of("personal-provider", "personal-fast", "high");
+    void screenEffortFollowsModelSupport(String scenario, boolean loginScreen, boolean supportsMedium, String configuredEffort, String expectedEffort) {
+        ModelChoice configured = ModelChoice.of("personal-provider", "personal-fast", configuredEffort);
         ModelChoice expected = ModelChoice.of(configured.provider(), configured.model(), expectedEffort);
         ModelProviderDeclaration declaration = mock(ModelProviderDeclaration.class);
         when(providers.cachedByHermesProvider(configured.provider())).thenReturn(Optional.of(declaration));
