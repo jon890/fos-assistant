@@ -56,6 +56,10 @@ export function ApprovalGroup({
   // 한 장의 카드와 같은 제목이다. 선언한 제목이 없으면 도구 이름을 보인다.
   const title = actionDisplayTitle(first.title, first.toolName);
   const summary = actions.map(itemLabel).join(", ");
+  // 모두 브라우저 차례를 기다리면 고를 것이 없어 확인을 부탁하지 않는다. 묶음의 줄은 모두 `PENDING` 이다.
+  const deciding = actions.some(
+    (action) => action.browserQueue?.state !== "QUEUED",
+  );
 
   return (
     <section
@@ -87,9 +91,12 @@ export function ApprovalGroup({
       <div id={bodyId} className="flex min-w-0 flex-col gap-3">
         {open ? (
           <>
-            <p className="text-sm text-muted-foreground">
-              에이전트가 이 동작들을 하려고 해요. 한 건씩 내용을 확인해 주세요.
-            </p>
+            {deciding ? (
+              <p className="text-sm text-muted-foreground">
+                에이전트가 이 동작들을 하려고 해요. 한 건씩 내용을 확인해
+                주세요.
+              </p>
+            ) : null}
             {actions.map((action) => (
               <ApprovalCard
                 key={action.actionId}

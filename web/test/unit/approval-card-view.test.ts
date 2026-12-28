@@ -204,6 +204,24 @@ test("제목을 선언하지 않은 도구의 묶음도 도구 이름을 제목�
   );
 });
 
+test("묶음의 모든 줄이 브라우저 차례를 기다리면 확인을 부탁하지 않는다", () => {
+  const queued = { state: "QUEUED", ahead: 1 };
+  const groupText = (...rows: Action[]) =>
+    textOf(only(listOf(...rows), "approval-group"));
+  assert.ok(
+    !groupText(
+      labelAction(0, "업무", { browserQueue: queued }),
+      labelAction(1, "가족", { browserQueue: queued }),
+    ).includes("내용을 확인해 주세요"),
+  );
+  assert.ok(
+    groupText(
+      labelAction(0, "업무", { browserQueue: queued }),
+      labelAction(1, "가족"),
+    ).includes("내용을 확인해 주세요"),
+  );
+});
+
 test("상시 허락을 닫은 줄은 빈 인자를 빼고 접지 않고, 줄 수 있는 줄은 짧은 인자 둘만 위에 둔다", () => {
   const empty = "비어 있는 항목: background_color, text_color";
   const closed = cardOf(labelAction(0, "업무", { grantAllowed: false }));
