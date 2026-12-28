@@ -501,6 +501,15 @@ public class AgentExecution {
     }
 
 
+    /**
+     * 취소로 옮기기 전에 사람이 아니라 상한이 멈춘 까닭을 적는다. 사람이 멈췄으면 {@code reason} 은 null 이고 오류 코드가 비어 있다. 상태는 {@code CANCELLED}
+     * 로 둔다. 멈춘 뒤에 늦게 온 도구 호출은 그 상태를 보고 거절한다.
+     */
+    public void stoppedBy(String reason) {
+        this.errorCode = reason;
+    }
+
+
     /** 실제로 돈 모델과 끝난 시각을 채우고 CANCELLED 로 옮긴다. */
     public void markCancelled(String provider, String model, Instant finishedAt) {
         recordModel(provider, model);
