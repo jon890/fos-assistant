@@ -65,7 +65,7 @@ public final class WithheldToolContent {
      */
     public static final List<McpToolName> BROWSER_TOOLS = List.of(McpToolName.BROWSER_PAGE_READ, McpToolName.BROWSER_PAGE_OPEN,
         McpToolName.BROWSER_PAGE_ACT, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.BROWSER_PAGE_CLICK, McpToolName.SERVICE_CONNECT,
-        McpToolName.BROWSER_TURN_WAIT, McpToolName.BROWSER_LOGIN_NEEDED, McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, McpToolName.BROWSER_FILE_SAVE,
+        McpToolName.BROWSER_TURN_WAIT, McpToolName.BROWSER_LOGIN_NEEDED, McpToolName.BROWSER_SECRET_FILL, McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, McpToolName.BROWSER_FILE_SAVE,
         McpToolName.BROWSER_FILE_UPLOAD);
 
     /** 지금은 없고 지난 실행 기록에만 남은 탭 도구다. */
@@ -113,7 +113,7 @@ public final class WithheldToolContent {
 
     /** 끝내기 도구의 성공 결과에 있는 상태만 기록하고 평가할 수 있다. */
     public static boolean followUpDoneStatus(String status) {
-        return "done".equals(status) || "started".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
+        return "done".equals(status) || "closed".equals(status) || "revised".equals(status) || "started".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
     }
 
 

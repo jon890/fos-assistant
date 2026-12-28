@@ -21,6 +21,7 @@ export interface TargetRow {
   label: string;
   human: boolean;
   state: TargetState;
+  expanded?: boolean;
 }
 
 /** 화면 전체의 요소 줄 하나다. 차례는 번호, 종류, 이름, 사람 몫 여부다. */
@@ -114,6 +115,7 @@ export function screenRows(
           ? row.checked
           : "unknown"
         : "",
+      ...(typeof row.expanded === "boolean" ? { expanded: row.expanded } : {}),
       reason,
       href,
       ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
@@ -136,6 +138,7 @@ export function targetRow(row: TargetRow): TargetRow {
     label: row.label,
     human: row.human,
     state: row.state,
+    ...(row.expanded !== undefined ? { expanded: row.expanded } : {}),
   };
 }
 
@@ -219,7 +222,7 @@ function sameRows(
 }
 
 /**
- * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
+ * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태와 펼침 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
  * 요소 줄도 같아야 한다({@link sameRows}). 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
  *
  * @param drift 상한을 넘은 화면에서 담긴 줄이 조금 달라도 받는가. 승인, 구매, 결제의 조작에는 참을 주지 않는다
@@ -234,7 +237,8 @@ export function unchanged(
     !row ||
     !sameName(row, target) ||
     row.human !== target.human ||
-    row.state !== target.state
+    row.state !== target.state ||
+    row.expanded !== target.expanded
   )
     return null;
   const several = now.filter((each) => sameName(each, target)).length > 1;
@@ -255,7 +259,8 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
   return found.length === 1 &&
     frameOf(found[0].ref) === frameOf(target.ref) &&
     found[0].human === target.human &&
-    found[0].state === target.state
+    found[0].state === target.state &&
+    found[0].expanded === target.expanded
     ? found[0]
     : null;
 }
@@ -280,6 +285,7 @@ export function locateClick(
   | "kind,label"
   | "name_count"
   | "click_key"
+  | "expanded"
   | "human_only,state" {
   const names = now.filter((row) => sameName(row, target));
   if (names.length === 0) return "kind,label";
@@ -288,15 +294,16 @@ export function locateClick(
   if (exact) return { row: exact, requireClickKey: false };
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
-  return found[0].human || found[0].state !== ""
-    ? "human_only,state"
-    : { row: found[0], requireClickKey: true };
+  if (found[0].human || found[0].state !== "") return "human_only,state";
+  if (found[0].expanded !== target.expanded) return "expanded";
+  return { row: found[0], requireClickKey: true };
 }
 
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */
 export function parseTarget(input: unknown): Target | null {
   const target = (input ?? {}) as Record<string, unknown>;
   const state = target.state;
+  const expanded = target.expanded;
   if (
     typeof target.ref !== "string" ||
     !REF.test(target.ref) ||
@@ -304,7 +311,8 @@ export function parseTarget(input: unknown): Target | null {
     !KINDS.includes(target.kind) ||
     typeof target.label !== "string" ||
     typeof target.human !== "boolean" ||
-    !(typeof state === "boolean" || state === "unknown" || state === "")
+    !(typeof state === "boolean" || state === "unknown" || state === "") ||
+    (expanded !== undefined && typeof expanded !== "boolean")
   )
     return null;
   const parsed: Target = {
@@ -313,6 +321,7 @@ export function parseTarget(input: unknown): Target | null {
     label: target.label,
     human: target.human,
     state,
+    ...(typeof expanded === "boolean" ? { expanded } : {}),
   };
   if (target.clickMatch !== undefined) {
     const match = target.clickMatch as Partial<

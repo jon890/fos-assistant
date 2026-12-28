@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -98,7 +100,10 @@ class PaymentHeldLookupTest {
             return null;
         }).when(background).start(anyString(), any());
         UserBrowserRepository browsers = mock(UserBrowserRepository.class);
-        when(browsers.findByUserId(OWNER)).thenReturn(Optional.of(browser));
+        BrowserKey browserKey = new BrowserKey(OWNER, "turn:payment");
+        CardBrowserKeys keys = mock(CardBrowserKeys.class);
+        when(keys.of(any(ConnectorAction.class))).thenReturn(browserKey);
+        when(browsers.find(browserKey)).thenReturn(Optional.of(browser));
         when(browser.screenSince()).thenReturn(NOW.minusSeconds(600));
         AppUserRepository users = mock(AppUserRepository.class);
         AppUser user = mock(AppUser.class);
@@ -125,7 +130,7 @@ class PaymentHeldLookupTest {
             return true;
         });
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
-            time, background, mock(SubtaskExecutionRepository.class), provider, browsers, mock(PlatformTransactionManager.class),
+            time, background, mock(SubtaskExecutionRepository.class), provider, browsers, keys, mock(PlatformTransactionManager.class),
             Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class));
         ConnectorAction first = root(FIRST);
         ConnectorAction second = root(SECOND);

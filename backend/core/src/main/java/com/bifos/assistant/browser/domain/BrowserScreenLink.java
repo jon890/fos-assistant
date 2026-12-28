@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.domain;
 import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -195,17 +196,20 @@ public interface BrowserScreenLink {
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
      * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
+     * @param expanded 단추나 링크의 펼침 상태다. 화면에 표시가 없으면 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean expanded) {
 
         public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
-            this(ref, kind, label, human, state, rows, null);
+            this(ref, kind, label, human, state, rows, null, null);
         }
 
 
-        /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐 상태로 본다. */
+        /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐과 펼침 상태로 본다. */
         public boolean sameAs(ActTarget other) {
-            return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state);
+            return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state)
+                && Objects.equals(expanded, other.expanded);
         }
     }
 

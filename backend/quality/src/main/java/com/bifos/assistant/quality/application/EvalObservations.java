@@ -272,6 +272,12 @@ class EvalObservations {
         }
 
 
+        @Override
+        public Boolean reportVerified() {
+            return observer.lastReportVerified(target.id());
+        }
+
+
         /** 값은 풀지 않고 바뀌었는지만 본다. */
         @Override
         public Boolean savedLoginChanged(String site) {

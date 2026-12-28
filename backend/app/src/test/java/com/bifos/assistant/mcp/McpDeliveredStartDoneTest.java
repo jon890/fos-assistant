@@ -246,7 +246,7 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
-    @DisplayName("비서가 낸 제안의 「지금 바로 진행하기」 로 시작한 일의 결과가 자동으로 오면 다 했는지 묻지 않고 그 할 일만 끝낸다")
+    @DisplayName("비서가 낸 제안의 「지금 하기」 로 시작한 일의 결과가 자동으로 오면 다 했는지 묻지 않고 그 할 일만 끝낸다")
     void finishesWhenStartedFromProposal() throws Exception {
         Instant now = Instant.now();
         String text = "공과금을 확인해 줘";
@@ -254,6 +254,25 @@ class McpDeliveredStartDoneTest {
             .withSentParts(new SentParts(List.of(new SentParts.Part(1L, text.length(), now, null, ResumeRef.proposal(bill))))));
         String root = delivering(delegated(asked(start), ExecutionStatus.SUCCEEDED));
 
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기로 보낸 두 조각은 한 할 일의 부탁이라, 맡긴 일이 하나라도 실패하면 끝내지 못하고 모두 성공하면 그 할 일만 끝낸다")
+    void redirectedStartIsOneRequest() throws Exception {
+        String subject = "다르게 할 할 일: 공과금";
+        String direction = "문자로 확인해 줘";
+        Instant now = Instant.now();
+        AgentExecution started = asked(messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), subject + "\n\n" + direction, now).withSentParts(new SentParts(List.of(
+            new SentParts.Part(1L, subject.length(), now, null, ResumeRef.proposal(bill)), new SentParts.Part(2L, direction.length(), now, null, ResumeRef.direction(bill)))))));
+        AgentExecution succeeded = delegated(started, ExecutionStatus.SUCCEEDED);
+        assertRefused(delivering(succeeded, delegated(started, ExecutionStatus.FAILED)));
+
+        String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
         assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 

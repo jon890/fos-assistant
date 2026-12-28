@@ -20,10 +20,12 @@ import java.util.List;
  * @param siteBlocked 사이트가 접근을 막아 목표를 이루지 못하고 멈췄는지. 참이면 서버가 다시 시키지 않는다. 이전 형식의 보고에는 없고 거짓이다
  * @param steps 칸이 차례로 하는 단계다. 화면이 칸 목록 대신 단계 줄로 그린다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계
  * 보기(2026-12-07)」)
+ * @param verified 사이트에서 한 쓰기의 결과를 읽어 확인했는지. 참이면 된 것을 봤고, 거짓이면 제출했지만 되지 않은 것을 봤거나 확인하지 못했다. 쓰지 않은 일이면 비어 있다
+ * @param evidence 본 곳과 본 상태 한 줄. 확인하지 못했으면 그 까닭
  */
 public record SubtaskReport(
     String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId,
-    Instant reportedAt, Boolean steps, Boolean achieved, Boolean siteBlocked) {
+    Instant reportedAt, Boolean steps, Boolean achieved, Boolean siteBlocked, Boolean verified, String evidence) {
 
 
     /** 화면이 아이콘을 고르는 일 종류 코드다(docs/features/agent/multi-task-card/spec.md 의 DECISION39). */
@@ -49,6 +51,14 @@ public record SubtaskReport(
     }
 
 
+    /** 사이트에서 한 쓰기의 확인 여부를 적지 않은 보고다. */
+    public SubtaskReport(
+        String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId, Instant reportedAt,
+        Boolean steps, Boolean achieved, Boolean siteBlocked) {
+        this(kind, basis, summary, fields, nextAction, view, executionId, reportedAt, steps, achieved, siteBlocked, null, null);
+    }
+
+
     /** 사이트가 막지 않은 보고다. */
     public SubtaskReport(
         String kind, String basis, String summary, List<Field> fields, Link nextAction, Link view, Long executionId, Instant reportedAt,
@@ -64,9 +74,21 @@ public record SubtaskReport(
     }
 
 
-    /** 반영하지 않은 칸이 있는가. 끝난 일의 일부 끝남을 정한다(spec DECISION49). */
+    /** 이미 제출했지만 확인하지 못했다고 했는가. 다시 하면 같은 제출이 두 번 들어간다. */
+    public boolean unverified() {
+        return Boolean.FALSE.equals(verified);
+    }
+
+
+    /** 목표를 이루지 못해 다시 할 보고인가. 확인하지 못한 제출이면 {@code achieved} 가 거짓이어도 아니다. */
+    public boolean undone() {
+        return Boolean.FALSE.equals(achieved) && !unverified();
+    }
+
+
+    /** 반영하지 않은 칸이 있거나 제출한 결과를 확인하지 못했는가. 끝난 일의 일부 끝남을 정한다(spec DECISION49). */
     public boolean pending() {
-        return fields.stream().anyMatch(field -> !APPLIED.equals(field.state()));
+        return unverified() || fields.stream().anyMatch(field -> !APPLIED.equals(field.state()));
     }
 
 
@@ -78,7 +100,7 @@ public record SubtaskReport(
 
     /** 보고를 부른 실행과 저장 시각을 적은 값이다. */
     public SubtaskReport recorded(Long byExecutionId, Instant at) {
-        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved, siteBlocked);
+        return new SubtaskReport(kind, basis, summary, fields, nextAction, view, byExecutionId, at, steps, achieved, siteBlocked, verified, evidence);
     }
 
 

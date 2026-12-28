@@ -47,6 +47,7 @@ export interface Result {
       kind: string;
       label: string;
       human_only?: boolean;
+      expanded?: boolean;
       effect?: string;
     }[];
   };

@@ -32,6 +32,7 @@ import { readScreen } from "../../service/page/screenshot.ts";
 import { allowSite } from "../../service/server/sites.ts";
 import {
   locate,
+  locateClick,
   parseTarget,
   screenRows,
   targetRow,
@@ -308,6 +309,33 @@ const sizeClick = {
   }),
   effect: "write",
 };
+
+test("번호가 밀린 단추는 펼침 상태가 달라졌다는 이유를 따로 남긴다", () => {
+  const target = {
+    ref: "e1",
+    kind: "button",
+    label: "펼치기",
+    human: false,
+    state: "" as const,
+    expanded: false,
+    clickMatch: { key: "상품 선택", names: 1 },
+  };
+  const now = screenRows(
+    {
+      elements: [
+        {
+          ref: "e2",
+          kind: "button",
+          label: "펼치기",
+          expanded: true,
+          click_key: "상품 선택",
+        },
+      ],
+    },
+    () => true,
+  );
+  assert.equal(locateClick(now, target, target.clickMatch), "expanded");
+});
 
 test("화면이 그대로면 이름과 주변 글이 같은 단추가 여럿이어도 지정한 번호를 누른다", async () => {
   const screen = fakeScreen([

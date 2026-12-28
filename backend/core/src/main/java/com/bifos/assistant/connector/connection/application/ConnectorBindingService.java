@@ -14,10 +14,14 @@ import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.entity.DetachedCompanion;
+import com.bifos.assistant.connector.connection.domain.entity.DetachedCompanionId;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.repository.DetachedCompanionRepository;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
@@ -77,6 +81,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     private final ConnectorBindingProperties properties;
     private final ConnectorDetachments detachments;
     private final ConnectorAttachRetries retries;
+    private final DetachedCompanionRepository detachedCompanions;
 
 
     /**
@@ -107,7 +112,8 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         Clock clock,
         ConnectorBindingProperties properties,
         ConnectorDetachments detachments,
-        ConnectorAttachRetries retries) {
+        ConnectorAttachRetries retries,
+        DetachedCompanionRepository detachedCompanions) {
         this.bindings = bindings;
         this.connections = connections;
         this.agents = agents;
@@ -120,6 +126,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         this.properties = properties;
         this.detachments = detachments;
         this.retries = retries;
+        this.detachedCompanions = detachedCompanions;
     }
 
 
@@ -159,20 +166,35 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
      * 대시보드가 409 {@code sandbox_unavailable} 로 거절하면 실행 공간이 없다는 다른 오류로 옮긴다.
      */
     public AgentConnectionView bind(CurrentUser user, String agentCode, String connectorId) {
+        return bind(user, agentCode, connectorId, true, null);
+    }
+
+
+    AgentConnectionView bindDefault(CurrentUser user, String agentCode, String connectorId) {
+        return bind(user, agentCode, connectorId, false, null);
+    }
+
+
+    void bindCompanion(CurrentUser user, String agentCode, String connectorId, String hostId) {
+        bind(user, agentCode, connectorId, false, hostId);
+    }
+
+
+    private AgentConnectionView bind(CurrentUser user, String agentCode, String connectorId, boolean byOwner, String hostId) {
         Optional<ConnectorManifest> manifest = connectorManifests.find(connectorId);
         Agent found = requireOwned(user, agentCode, false);
         String profile = found.hermesProfile();
         Set<String> taken = manifest.filter(declared -> !declared.skills().isEmpty())
             .map(declared -> skills.list(profile).stream().map(HermesSkill::name).collect(Collectors.toSet()))
             .orElse(Set.of());
-        Bound started = attempts.start(() -> bindLocked(user, agentCode, connectorId, manifest, profile, taken));
+        Bound started = attempts.start(() -> bindLocked(user, agentCode, connectorId, manifest, profile, taken, byOwner, hostId));
         if (started.attempt() == null) {
             return started.view();
         }
         ConnectorBindingAttempt attempt = started.attempt();
         Optional<ResyncOutcome> outcome;
         try {
-            outcome = attempts.execute(attempt);
+            outcome = byOwner ? attempts.execute(attempt, this::forgetDetachedCompanion) : attempts.execute(attempt);
         } catch (ConnectorSandboxUnavailable ex) {
             if (attempts.reject(attempt)) {
                 throw new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE,
@@ -211,30 +233,44 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .flatMap(found -> bindings.findByAgentIdAndConnectionId(agent.id(), found.id()))
                 .filter(binding -> binding.installStalled(now()))
-                .map(binding -> {
-                    ConnectorBindingAttempt resumed = attempts.begin(
-                        binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE);
-                    binding.clearApplyFailed();
-                    return resumed;
-                })
+                .map(binding -> resumeInstall(binding, Optional.of(manifest)))
                 .orElse(null);
         });
         return attempt == null ? Optional.empty() : attempts.execute(attempt);
     }
 
 
+    private ConnectorBindingAttempt resumeInstall(ConnectorBinding binding, Optional<ConnectorManifest> manifest) {
+        ConnectorBindingAttempt resumed = attempts.begin(
+            binding, manifest, true, false, false, now(), true, CycleStep.NONE);
+        binding.clearApplyFailed();
+        return resumed;
+    }
+
+
     /** 소유자와 에이전트를 잠근 뒤 새 바인딩과 설치 입력을 함께 커밋한다. */
     private Bound bindLocked(CurrentUser user, String agentCode, String connectorId,
-        Optional<ConnectorManifest> manifest, String profile, Set<String> taken) {
+        Optional<ConnectorManifest> manifest, String profile, Set<String> taken, boolean byOwner, String hostId) {
         attempts.lockOwner(user.id());
         Agent agent = requireOwned(user, agentCode, true);
         ConnectorConnection connection = connections
             .findByUserIdAndConnectorId(user.id(), connectorId)
             .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
             .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
+        DetachedCompanionId pair = new DetachedCompanionId(connection.id(), agent.id());
+        if (hostId != null && (detachedCompanions.existsById(pair) || !isCompanionHost(user.id(), agent.id(), hostId, false))) {
+            return new Bound(null, null);
+        }
         Optional<ConnectorBinding> existing = bindings.findByAgentIdAndConnectionId(agent.id(), connection.id());
         if (existing.isPresent()) {
-            return new Bound(view(connection, existing.get(), manifest.orElse(null)), null);
+            ConnectorBinding binding = existing.get();
+            if (byOwner) {
+                binding.keepByOwner();
+                forgetDetachedCompanion(binding);
+            } else if (hostId != null && binding.origin() == BindingOrigin.COMPANION && binding.installStalled(now())) {
+                return new Bound(null, resumeInstall(binding, manifest));
+            }
+            return new Bound(view(connection, binding, manifest.orElse(null)), null);
         }
         ConnectorManifest declared = manifest.orElseThrow(ConnectorErrors::notFound);
         if (declared.singleBinding()
@@ -248,7 +284,11 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             throw new ApiException(ErrorCode.SKILL_NAME_TAKEN, "the agent already has a skill named like a skill of this connector");
         }
         Instant now = now();
-        ConnectorBinding binding = bindings.save(ConnectorBinding.pending(agent, connection, declared.mcpServer(), now));
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection, declared.mcpServer(), now);
+        if (hostId != null) {
+            binding.attachedAsCompanion();
+        }
+        bindings.save(binding);
         return new Bound(null, attempts.begin(binding, manifest, false, false, false, now));
     }
 
@@ -268,6 +308,45 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             return;
         }
         detachments.detachByOwner(user, agent, connection.get(), binding.get());
+        detachedCompanions.save(new DetachedCompanion(new DetachedCompanionId(connection.get().id(), agent.id())));
+    }
+
+
+    private void forgetDetachedCompanion(ConnectorBinding binding) {
+        detachedCompanions.deleteById(new DetachedCompanionId(binding.connection().id(), binding.agent().id()));
+    }
+
+
+    /** 사용자와 에이전트를 잠근 뒤에도 함께 쓰는 조건이 사라졌으면 자동으로 붙인 줄만 거둔다. */
+    void withdrawCompanion(CurrentUser user, String agentCode, Long bindingId, Set<String> hostIds) {
+        attempts.start(() -> {
+            attempts.lockOwner(user.id());
+            Agent agent = requireOwned(user, agentCode, true);
+            bindings.findById(bindingId)
+                .filter(binding -> binding.origin() == BindingOrigin.COMPANION && binding.agent().id().equals(agent.id()))
+                .filter(binding -> binding.connection().userId().equals(user.id()))
+                .filter(binding -> !binding.installInFlight(now()))
+                .filter(binding -> !connectionReady(binding.connection())
+                    || hostIds.stream().noneMatch(id -> isCompanionHost(user.id(), agent.id(), id, true)))
+                .ifPresent(detachments::detachCompanion);
+            return null;
+        });
+    }
+
+
+    private boolean isCompanionHost(Long userId, Long agentId, String hostId, boolean keepInFlight) {
+        return connections.findByUserIdAndConnectorId(userId, hostId)
+            .filter(ConnectorBindingService::connectionReady)
+            .filter(host -> host.homeAgent().filter(agentId::equals).isPresent())
+            .flatMap(host -> bindings.findByAgentIdAndConnectionId(agentId, host.id()))
+            .filter(binding -> binding.origin() != BindingOrigin.COMPANION)
+            .filter(binding -> binding.desiredEnabled() || keepInFlight && binding.installInFlight(now()))
+            .isPresent();
+    }
+
+
+    static boolean connectionReady(ConnectorConnection connection) {
+        return connection.status() == ConnectionStatus.READY && connection.valuesStored();
     }
 
 
@@ -354,6 +433,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     @Transactional
     public void detachAll(Agent agent) {
         detachments.detachAll(agent);
+        detachedCompanions.deleteByIdAgentId(agent.id());
     }
 
 

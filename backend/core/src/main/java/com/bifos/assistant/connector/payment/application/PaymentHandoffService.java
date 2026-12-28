@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.application.BrowserHandoffCards;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -53,6 +54,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
+    static final String CLOSED_PURCHASE = "사용자가 이 결제의 할 일을 닫았고 결제했는지는 모른다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다. 결제했는지 묻지 않고 주문 내역에서 확인해 보라고까지만 말한다.";
     /** 자리에는 닫은 결제들과, 함께 있으면 내역에서 확인한 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
     static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않고, "
         + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
@@ -228,6 +230,9 @@ public class PaymentHandoffService implements PaymentHandoffs {
         if (flows.stoppedPurchase(origin)) {
             return Optional.of(new Refusal(true, STOPPED_PURCHASE));
         }
+        if (flows.todoClosedPurchase(origin)) {
+            return Optional.of(new Refusal(true, CLOSED_PURCHASE));
+        }
         if (flows.submittedCard(origin)) {
             return Optional.of(Refusal.of(CARD_SUBMITTED));
         }
@@ -295,6 +300,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private static String closedText(PaymentFlow flow) {
         String facts = Stream.of(flow.siteName(), flow.amountKrw().map(amount -> amount + "원"), Optional.of(switch (flow.phase()) {
             case TODO_DONE -> "사용자가 마쳤다고 함";
+            case TODO_CLOSED -> "사용자가 할 일을 닫았고 결제했는지는 모름";
             case STOPPED -> "사용자가 그만둠";
             case DONE, PAYMENT_CONFIRMED -> "내역에서 결제를 확인함";
             case DEFERRED -> "사용자가 나중에 하기로 함";
@@ -334,7 +340,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 결제 결과를 아직 모르는가. */
     private static boolean unsettled(PaymentPhase phase) {
         return switch (phase) {
-            case DONE, PAYMENT_CONFIRMED, TODO_DONE, STOPPED, DEFERRED -> false;
+            case DONE, PAYMENT_CONFIRMED, TODO_DONE, TODO_CLOSED, STOPPED, DEFERRED -> false;
             default -> true;
         };
     }
@@ -353,12 +359,18 @@ public class PaymentHandoffService implements PaymentHandoffs {
         }
         List<PaymentOrderReport.Line> lines = read.orders().stream()
             .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
-                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind(), line.timeZoneShown()))
+                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind(), line.timeZoneShown(), site(line.site())))
             .toList();
         var empties = read.emptyHistories().stream()
-            .map(empty -> new PaymentOrderReport.EmptyHistory(PaymentOrderReport.Source.valueOf(empty.source()), empty.seenText(), empty.viewedRange())).toList();
+            .map(empty -> new PaymentOrderReport.EmptyHistory(PaymentOrderReport.Source.valueOf(empty.source()), empty.seenText(), empty.viewedRange(), site(empty.site()))).toList();
         var report = new PaymentOrderReport(read.readable(), lines, read.ordersReadable(), read.paymentsReadable(), empties);
         return Optional.ofNullable(lookupId).flatMap(id -> checks.report(origin, id, report))
             .orElseGet(() -> flows.report(userId, origin.conversationId(), originExecutionId, lookupId, report));
+    }
+
+
+    /** 비서가 적은 주소나 호스트의 등록 도메인이다. 시도의 사이트와 같은 꼴로 맞춘다. 가게 이름처럼 주소가 아니면 모르는 것으로 둔다. */
+    private static String site(String written) {
+        return written == null ? null : LoginSites.urlSite(written.contains("://") ? written.strip() : "https://" + written.strip()).orElse(null);
     }
 }

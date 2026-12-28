@@ -120,9 +120,9 @@ const PLACES: readonly (Place & { heading: string })[] = [
   },
   {
     row: "비서",
-    tab: "공통 지침",
+    tab: "지시문",
     path: "/admin/instructions",
-    heading: "공통 지침",
+    heading: "지시문",
   },
   {
     row: "사용자와 자원",
@@ -159,7 +159,7 @@ const PLACES: readonly (Place & { heading: string })[] = [
 /** 상세 주소도 목록의 자리가 골라진다. */
 const DETAILS: readonly Place[] = [
   { row: "비서", tab: "에이전트", path: "/admin/agents/browser" },
-  { row: "비서", tab: "공통 지침", path: "/admin/instructions/base" },
+  { row: "비서", tab: "지시문", path: "/admin/instructions/base" },
   { row: "비용", path: "/admin/executions/980" },
   { row: "품질", tab: "실행 기록", path: "/admin/quality/runs/1" },
   { row: "품질", tab: "실행 기록", path: "/admin/quality/conversations/1" },

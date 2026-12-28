@@ -241,7 +241,7 @@ class QualityRunTest {
             List.of("card=follow-up"), START, START.plusSeconds(3), 31L, UUID.randomUUID())));
 
         assertThat(run.modelCallCount()).isZero();
-        assertThat(run.scenarioResult().conversationIds()).containsExactly(31L);
+        assertThat(run.scenarioResult().steps()).extracting(ScenarioResult.StepResult::conversationId).contains(31L);
         assertThat(run.scenarioResult().version()).isEqualTo(2);
         assertThatThrownBy(run::evalResult).isInstanceOf(IllegalStateException.class);
     }

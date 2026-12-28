@@ -30,6 +30,7 @@ public record PriorPayment(PaymentFlow flow, Said said) {
     public String told() {
         return switch (flow.phase()) {
             case TODO_DONE -> "를 마쳤다고 하셨어요.";
+            case TODO_CLOSED -> "는 할 일을 닫으셨고, 결제됐는지 확인하지 못했어요.";
             case STOPPED -> "를 그만두셨어요.";
             case DONE, PAYMENT_CONFIRMED -> "를 내역에서 확인했어요.";
             default -> switch (said) {

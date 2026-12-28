@@ -1,5 +1,9 @@
 package com.bifos.assistant.quality.application;
 
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.notNull;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -17,7 +21,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
@@ -26,7 +29,8 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.chat.modelchoice.application.dto.PinnedRunFailed;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration.FailureKind;
@@ -54,6 +58,9 @@ import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
+import java.util.function.Supplier;
+import java.util.HashMap;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -79,6 +86,7 @@ class DeployCheckRunnerTest {
     private static final Long RUN = 1L;
     private static final Long CONVERSATION = 41L;
     private static final Long ROOM = 78L;
+    private static final UUID OWNER = UUID.randomUUID();
     private static final String PROFILE = "evaluation-profile";
     private static final ModelChoice CLAUDE = ModelChoice.of("claude-provider", "claude-model", "low");
 
@@ -92,7 +100,9 @@ class DeployCheckRunnerTest {
     private final DeployCheckCleaner cleaner = mock(DeployCheckCleaner.class);
     private final TaskService tasks = mock(TaskService.class);
     private final CheckModelResolver models = mock(CheckModelResolver.class);
-    private final EvaluationModelPins pins = spy(new EvaluationModelPins());
+    private final EvaluationSessions sessions = mock(EvaluationSessions.class);
+    /** 지금 대화마다 고정된 모델이다. 자리의 줄을 없애면 함께 없어진다. */
+    private final Map<Long, ModelChoice> pinned = new HashMap<>();
     private final PinnedRunFailures modelFailures = new PinnedRunFailures();
     private final EvalCards cards = mock(EvalCards.class);
     private DeployCheckRunner runner;
@@ -103,7 +113,7 @@ class DeployCheckRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
-            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, cards, modelFailures, mock(LiveQualityRuns.class),
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, sessions, cards, modelFailures, mock(LiveQualityRuns.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
@@ -121,6 +131,20 @@ class DeployCheckRunnerTest {
         TurnObservation turn = new TurnObservation("좋아하는 색은 청록이에요", "SUCCEEDED", null, List.of(), List.of(), List.of(), false);
         when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
         when(connection.atStart(PROFILE)).thenReturn(true);
+        when(runs.ownerOf(RUN)).thenReturn(OWNER);
+        Conversation room = mock(Conversation.class);
+        when(room.id()).thenReturn(ROOM);
+        when(chat.openRoom(any())).thenReturn(room);
+        when(cleaner.forgetCaptured(any(), any())).thenReturn(true);
+        when(cleaner.cleanFired(any(), any(), anyList())).thenReturn(true);
+        when(sessions.open(any(), eq(OWNER), any())).thenAnswer(call -> {
+            Conversation opened = call.<Supplier<Conversation>>getArgument(0).get();
+            pinned.put(opened.id(), call.getArgument(2));
+            return opened;
+        });
+        doAnswer(call -> pinned.put(call.getArgument(0), call.getArgument(3))).when(sessions).hold(any(), eq(OWNER), any(), any());
+        doAnswer(call -> pinned.remove(call.<Long>getArgument(0))).when(sessions).cleaned(any(), eq(OWNER), any());
+        doAnswer(call -> pinned.remove(call.<Long>getArgument(0))).when(sessions).unpin(any(), eq(OWNER));
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
     }
 
@@ -180,7 +204,7 @@ class DeployCheckRunnerTest {
 
 
     @Test
-    @DisplayName("모델을 정하지 않은 확인은 대화를 고정하지 않고 기본 대화를 미리 열지 않으며 결과의 모델 칸이 비어 있다")
+    @DisplayName("모델을 정하지 않은 확인은 대화를 고정하지 않고 비울 줄만 적으며 결과의 모델 칸이 비어 있다")
     void unchosenModelRunsAsBefore() {
         when(connection.atEnd(PROFILE)).thenReturn(true);
 
@@ -192,8 +216,9 @@ class DeployCheckRunnerTest {
             assertThat(result.model()).isNull();
             assertThat(result.servedModels()).isEmpty();
         });
-        verify(pins, never()).pin(any(), any());
-        verify(chat, never()).openRoom(any());
+        verify(sessions, never()).open(any(), any(), notNull());
+        verify(sessions).hold(eq(ROOM), eq(OWNER), any(), isNull());
+        assertThat(pinned).isEmpty();
     }
 
 
@@ -207,10 +232,9 @@ class DeployCheckRunnerTest {
         Map<QualityFeature, FeatureResult> results = run();
 
         // 예약 발화는 기본 대화에서 돌고 그림은 건너뛴다.
-        verify(pins, times(QualityFeature.values().length - 2)).pin(CONVERSATION, CLAUDE);
-        verify(pins).pin(ROOM, CLAUDE);
-        assertThat(pins.find(CONVERSATION)).isEmpty();
-        assertThat(pins.find(ROOM)).isEmpty();
+        verify(sessions, times(QualityFeature.values().length - 2)).open(any(), eq(OWNER), eq(CLAUDE));
+        verify(sessions).hold(eq(ROOM), eq(OWNER), any(), eq(CLAUDE));
+        assertThat(pinned).isEmpty();
         FeatureResult memory = results.get(QualityFeature.MEMORY_READ);
         assertThat(memory.status()).isEqualTo(FeatureStatus.PASSED);
         assertThat(memory.model()).isEqualTo(new PinnedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
@@ -381,7 +405,7 @@ class DeployCheckRunnerTest {
         when(observer.observe(any(), eq(CONVERSATION), eq(true))).thenReturn(new CheckObservation(List.of(), 0, false, null, null, true));
         when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
         when(driver.awaitStopped(CONVERSATION)).thenAnswer(call -> {
-            assertThat(pins.find(CONVERSATION)).contains(CLAUDE);
+            assertThat(pinned).containsEntry(CONVERSATION, CLAUDE);
             return stopped;
         });
 
@@ -392,7 +416,62 @@ class DeployCheckRunnerTest {
         order.verify(cards).stopOpenWork(any(), eq(CONVERSATION));
         order.verify(driver).stopConversation(any(), eq(CONVERSATION));
         order.verify(driver).awaitStopped(CONVERSATION);
-        assertThat(pins.find(CONVERSATION).isPresent()).isEqualTo(!stopped);
+        assertThat(pinned.containsKey(CONVERSATION)).isEqualTo(!stopped);
+        verify(sessions, times(stopped ? 0 : QualityFeature.values().length - 2)).deleteAfter(eq(CONVERSATION), any());
+    }
+
+
+    @Test
+    @DisplayName("기능이 연 대화는 비운 뒤 지울 때를 적고, 비우지 못한 대화는 줄을 남긴 채 지울 때만 적어 하루 정리가 다시 비우게 한다")
+    void uncleanedConversationKeepsItsLine() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        when(cleaner.forgetCaptured(any(), eq(CONVERSATION))).thenReturn(false);
+
+        run();
+
+        verify(sessions, never()).cleaned(eq(CONVERSATION), any(), any());
+        verify(sessions, atLeastOnce()).deleteAfter(eq(CONVERSATION), argThat(at -> at.isAfter(Instant.now().plus(Duration.ofDays(29)))));
+        verify(cleaner, never()).dropConversation(any(), any());
+        assertThat(pinned).containsKey(CONVERSATION);
+    }
+
+
+    @Test
+    @DisplayName("예약 발화는 작업을 만든 바로 뒤 그 번호를 기본 대화의 줄에 적고, 끝나면 그 발화가 만든 것만 비운다")
+    void taskFireRecordsAndCleansItsOwnTask() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        UUID taskId = UUID.randomUUID();
+        Task task = mock(Task.class);
+        when(task.publicId()).thenReturn(taskId);
+        when(tasks.createForEvaluation(any(), any())).thenReturn(new TaskDetail(task, null));
+
+        run();
+
+        InOrder order = inOrder(sessions, tasks, cleaner);
+        order.verify(sessions).hold(eq(ROOM), eq(OWNER), any(), any());
+        order.verify(tasks).createForEvaluation(any(), any());
+        order.verify(sessions).made(ROOM, OWNER, new MadeThing(DeployCheckCleaner.FIRED_TASK, taskId.toString()));
+        order.verify(cleaner).cleanFired(any(), eq(ROOM), eq(List.of(taskId)));
+        order.verify(sessions).cleaned(eq(ROOM), eq(OWNER), any());
+        verify(cleaner, never()).forgetCaptured(any(), eq(ROOM));
+    }
+
+
+    @Test
+    @DisplayName("예약 발화가 남긴 것을 비우지 못하거나 비우다 예외가 나도 기본 대화의 모델 고정은 풀고 줄은 남긴다")
+    void failedRoomCleanupStillUnpins() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        servedBy(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+        when(cleaner.cleanFired(any(), eq(ROOM), any())).thenReturn(false).thenThrow(new IllegalStateException("cannot clean"));
+
+        run();
+        assertThat(pinned).doesNotContainKey(ROOM);
+        runner.run(RUN, 7L);
+
+        assertThat(pinned).doesNotContainKey(ROOM);
+        verify(sessions, times(2)).unpin(ROOM, OWNER);
+        verify(sessions, never()).cleaned(eq(ROOM), any(), any());
     }
 
 
@@ -411,9 +490,6 @@ class DeployCheckRunnerTest {
 
     private void pinnedTo(CheckReason blocked) {
         when(models.resolve(any(), any())).thenReturn(new CheckModel(CLAUDE, blocked));
-        Conversation room = mock(Conversation.class);
-        when(room.id()).thenReturn(ROOM);
-        when(chat.openRoom(any())).thenReturn(room);
     }
 
 

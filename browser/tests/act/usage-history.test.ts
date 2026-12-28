@@ -118,6 +118,7 @@ test(
       text: string;
       text_truncated: boolean;
       elements_truncated: boolean;
+      elements: { ref: string; pressable: boolean }[];
     };
     const read = async () => (await driver.read()) as Read;
     const rowOf = (value: Read, label: string) =>
@@ -168,12 +169,95 @@ test(
     );
 
     await t.test(
+      "자기 라벨 안의 tabindex 꾸밈과 투명 라벨이 덮은 라디오도 고른다",
+      async () => {
+        for (const style of ["", "opacity:0"]) {
+          await show(
+            `<label style="position:absolute;left:20px;top:20px;width:120px;height:50px;${style}">
+              <input id="r" type="radio" name="period" onchange="window.period='12'">
+              <span tabindex="0">1년</span>
+            </label>`,
+          );
+          const before = await read();
+          assert.equal((await press(before, "1년")).done, 1, style);
+          assert.equal(await period(), "12", style);
+        }
+      },
+    );
+
+    await t.test(
+      "숨기거나 꾸밈으로 덮은 체크 칸은 보이는 이름표를 누르고 켜진 상태를 다시 읽는다",
+      async () => {
+        for (const style of [
+          "left:-9999px",
+          "width:1px;height:1px;opacity:0",
+          "left:80px;width:20px;height:20px",
+        ]) {
+          await show(
+            `<div style="position:relative;height:60px">
+              <input id="c" type="checkbox" style="position:absolute;${style}">
+              <span style="position:absolute;left:80px;width:40px;height:40px;background:#eee"></span>
+              <label for="c" style="position:absolute;left:140px" onclick="if(event.target===this) window.period='이름표'">동의</label>
+            </div>`,
+          );
+          left = 1_500;
+          const before = await read();
+          const checkbox = rowOf(before, "동의");
+          assert.equal(checkbox.state, false);
+          assert.equal(
+            before.elements.find((row) => row.ref === checkbox.ref)?.pressable,
+            true,
+          );
+          assert.equal((await press(before, "동의")).done, 1, style);
+          assert.equal(await period(), "이름표", style);
+          assert.equal(rowOf(await read(), "동의").state, true);
+        }
+      },
+    );
+
+    await t.test(
+      "화면 밖의 체크 칸 이름표에 약관 링크가 있으면 이름표와 링크를 누르지 않는다",
+      async () => {
+        await show(
+          `<input id="c" type="checkbox" style="position:absolute;left:-9999px">
+            <label for="c" onclick="window.period='이름표'">동의 <a href="/terms">약관</a></label>`,
+        );
+        left = 1_500;
+        assert.equal((await press(await read(), "동의 약관")).done, 0);
+        assert.equal(await period(), undefined);
+        assert.equal(page.url(), URL_NOW);
+        assert.equal(rowOf(await read(), "동의 약관").state, false);
+      },
+    );
+
+    await t.test(
+      "체크 칸 바깥 이름표를 감싼 링크나 단추가 칸을 감싸지 않으면 이름표를 누르지 않는다",
+      async () => {
+        for (const [tag, opening] of [
+          ["a", "<a href='/terms'>"],
+          ["button", "<button type='button'>"],
+        ]) {
+          await show(
+            `<input id="c" type="checkbox" style="position:absolute;left:-9999px">
+              ${opening}<label for="c" onclick="window.period='이름표'">동의</label></${tag}>`,
+          );
+          left = 1_500;
+          const before = await read();
+          assert.equal((await press(before, "동의")).done, 0, tag);
+          assert.equal(await period(), undefined, tag);
+          assert.equal(page.url(), URL_NOW, tag);
+          assert.equal(rowOf(await read(), "동의").state, false, tag);
+        }
+      },
+    );
+
+    await t.test(
       "라벨 안에 다른 링크가 있으면 라벨을 누르지 않고 라벨에 가렸다고 답한다",
       async () => {
         await show(
           `<div style="position:relative;height:60px"><input type="checkbox" id="c" style="position:absolute;inset:0;width:300px;height:60px"><label for="c" style="position:absolute;inset:0;width:300px;background:#eee">동의 <a href="/terms">약관</a></label></div>`,
         );
-        left = 1_000;
+        left = 15_000;
         const result = await press(await read(), "동의 약관");
         assert.deepEqual(
           [result.done, result.stopped, result.cover],

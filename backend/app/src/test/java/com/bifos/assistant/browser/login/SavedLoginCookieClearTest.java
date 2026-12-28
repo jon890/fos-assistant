@@ -283,6 +283,6 @@ class SavedLoginCookieClearTest {
 
 
     private UserBrowser browser(Long userId) {
-        return browsers.findByUserId(userId).orElseThrow();
+        return browsers.findByUserIdAndSeatNo(userId, 1).orElseThrow();
     }
 }
