@@ -25,8 +25,10 @@ public interface SimpleAuthRequests {
     String EXPIRED = "approval_expired";
     /** 카드가 화면이 넘어간 것을 봤다. 곧 닫혀 비서가 이어 간다. */
     String ENDED = "simple_auth_ended";
-    /** 화면에 카드가 받지 못하는 칸이 있어 원격 화면의 로그인 카드를 띄웠다. */
-    String REMOTE = "remote_screen";
+    /** 본인 정보를 새로 연 문서에만 넣으려고 새 창을 열었다. 비서가 그 창에서 화면을 다시 준비한다. */
+    String REOPENED = "reopened";
+    /** 화면에 카드가 받지 못하는 칸이 있어 카드를 띄우지 않았다. 까닭을 함께 준다. */
+    String UNSUPPORTED = "unsupported_screen";
     /** 비서가 적은 요소가 그 화면에 없거나 종류가 맞지 않는다. */
     String INVALID = "invalid_elements";
     /** 화면에 있는 고를 칸을 비서가 적지 않아 카드를 띄우지 않았다. 까닭에 그 칸의 이름표(사이트가 쓴 글)를 담는다. */
@@ -49,31 +51,13 @@ public interface SimpleAuthRequests {
 
     /**
      * 그 탭의 요소를 읽어 판정하고, 카드로 받을 수 있으면 {@code SIMPLE_AUTH} 넘기기 줄을 적는다. 같은 실행과 탭이면 줄은 하나다. 사람이 연 대화이고 그
-     * 사이트에 저장한 본인 정보가 있으면 그것으로 요청까지 한다. 카드로 받지 못하는 화면이면 로그인 카드의 원격 화면으로 넘긴다.
+     * 사이트에 저장한 본인 정보가 있으면 그것으로 요청까지 한다. 새로 연 창이 아니면 먼저 새 창을 열고 {@link #REOPENED} 를 준다.
      *
      * @param guide 사람이 무엇을 하면 되는지 비서가 쓴 원문. 없으면 null 이다
      * @param previousSettled 앞 요청이 정리됐다고(휴대폰에 온 것이 없음, 온 것을 확인하고 새로 원함, 앞 인증이 끝난 것을 화면에서 확인함) 비서가 판단했는가. 거짓이고 앞 요청이 갔는지 모르면 보내지 않고 {@link #PREVIOUS_UNCONFIRMED} 다
-     * @return 이 인터페이스의 상태 가운데 하나. 원격 화면으로 넘긴 로그인 카드가 줄 없이 끝났으면 {@link BrowserLoginRequests} 의 그 상태다
+     * @return 이 인터페이스의 상태 가운데 하나
      */
     SimpleAuthResult request(CurrentUser user, Long originExecutionId, String tabId, SimpleAuthRequest request, String guide, boolean previousSettled);
-
-
-    /**
-     * 같은 실행이 같은 탭으로 띄운 간편인증 카드가 있으면 그 카드의 지금 단계에 맞는 상태다. 닫혔으면 {@link #CLOSED} 다. 여는 항목을 서버가 대신 누르기 전에 본다.
-     * 카드가 이미 있으면 누르지 않는다.
-     */
-    Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId);
-
-
-    /**
-     * 간편인증 칸 앞의 화면에서 비서가 짚고 확인을 지난 여는 항목을 서버가 대신 눌러 열지 못했을 때의 요청이다(chat-service-connection 설계 「PR8 간편인증
-     * 카드」 의 「여는 항목 요청」, 설계 DECISION14). 같은 실행과 탭의 카드가 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘긴다.
-     *
-     * @param site 여는 항목을 확인한 화면의 사이트(등록 도메인). 앞서 보낸 요청이 갔는지 모르는지 볼 때 쓴다
-     * @param previousSettled {@link #request} 와 같다
-     * @return 이미 있는 카드의 상태({@link #entryCard}), {@link #REMOTE}, {@link #NO_CONVERSATION} 이나 원격 화면 카드가 줄 없이 끝난 {@link BrowserLoginRequests} 의 상태
-     */
-    SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled);
 
 
     /**

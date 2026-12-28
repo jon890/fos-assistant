@@ -7,11 +7,13 @@ import com.bifos.assistant.chat.artifact.infra.projection.ArtifactPutFileRow;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -288,6 +290,15 @@ public interface ChatArtifactRepository extends JpaRepository<ChatArtifact, Long
 
     /** 주인의 보관본 가운데 지우지 않은 뿌리 행이다. 묶음 안 파일의 번호와 지운 보관본의 이력으로는 찾지 못한다. */
     Optional<ChatArtifact> findByIdAndVaultUserIdAndVaultBundleIdIsNullAndDeletedAtIsNull(Long id, Long vaultUserId);
+
+
+    /** 살아 있는 보관 뿌리 행을 쓰기 잠금으로 읽는다. 지우는 중이면 끝나기를 기다렸다가 빈 값을 준다. 트랜잭션 안에서 부른다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select a from ChatArtifact a
+             where a.id = :id and a.vaultUserId = :userId and a.vaultBundleId is null and a.deletedAt is null
+            """)
+    Optional<ChatArtifact> findVaultedForUpdate(@Param("id") Long id, @Param("userId") Long userId);
 
 
     /** 주인의 묶음 안에서 그 경로의 파일이다. 주인을 다시 확인한다. */

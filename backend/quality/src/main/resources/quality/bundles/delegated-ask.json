@@ -11,7 +11,8 @@
       "title": "맡은 에이전트의 질문에 답하면 되묻지 않고 넘기기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/service/McpAskAnswerTool.java",
-        "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",
+        "instructions/tool-agent-ask-answer.md",
+        "instructions/changes/tool-agent-ask-answer/",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAsks.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskOpening.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskReplies.java",

@@ -3,6 +3,10 @@
  * design.md 의 「카드 응답」 과 「기한」 이 갖는다.
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
+import {
+  serviceLocalDateTime,
+  serviceWallTimeToIso,
+} from "../../packages/shared/src/lib/service-time.ts";
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
@@ -78,6 +82,21 @@ export function planLook(
 export function planDeadline(plan: Pick<WorkPlan, "expiresAt">): number | null {
   const at = Date.parse(plan.expiresAt);
   return Number.isNaN(at) ? null : at;
+}
+
+/**
+ * 하루 한도가 채워지는 때(서비스 시간대의 다음 0시)까지 남지 않고 접히는 계획인가. 그런 계획은 채워진 뒤에 누를 수 없다. `now` 는 서버
+ * 시각(밀리초)이다
+ */
+export function planExpiresBeforeReset(
+  plan: Pick<WorkPlan, "expiresAt">,
+  now: number,
+): boolean {
+  const deadline = planDeadline(plan);
+  if (deadline === null) return false;
+  const today = serviceLocalDateTime(new Date(now)).slice(0, 10);
+  const nextDay = Date.parse(`${today}T00:00:00Z`) + 24 * 60 * 60 * 1000;
+  return deadline <= Date.parse(serviceWallTimeToIso(nextDay));
 }
 
 /**
