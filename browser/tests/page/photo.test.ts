@@ -112,6 +112,12 @@ test(
           "따로 적힌 여섯 자리와 일곱 자리": [
             `<p>접수 900101</p><p>문서 1234567</p>`,
           ],
+          "날짜 칸이 붙어 있는 달력": [
+            `<div>${Array.from({ length: 31 }, (_, day) => `<button>${day + 1}</button>`).join("")}</div>`,
+          ],
+          "날짜 칸을 줄을 바꿔 적은 달력": [
+            `<table><tr>${Array.from({ length: 31 }, (_, day) => `<td>${day + 1}</td>`).join("\n  ")}</tr></table>`,
+          ],
           "날짜 옆의 금액": [
             `<table><tr><td>2025-12-28</td><td>1234567원</td></tr></table>`,
           ],
@@ -186,6 +192,9 @@ test(
           ],
           "한 글자씩 다른 요소에 적은 주민등록번호": [
             `<p>${Array.from("900101-1234567", (each) => `<span>${each}</span>`).join("")}</p>`,
+          ],
+          "줄을 바꿔 한 글자씩 칸에 적은 주민등록번호": [
+            `<table><tr>${Array.from("900101-1234567", (each) => `<td>${each}</td>`).join("\n  ")}</tr></table>`,
           ],
           "긴 들여쓰기 뒤에 뒷자리가 오는 주민등록번호": [
             `<p><span>900101</span><span>${" ".repeat(60)}1234567</span></p>`,

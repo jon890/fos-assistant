@@ -104,8 +104,8 @@ export const photoSafe = (screenParts, codes = []) => {
       .filter((found) => found[1] || parts.residentDigits(found[0]))
       .map((found) => [found.index, found.index + found[0].length]);
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
-  // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 한 글자씩 나눠 적은 열세 자리와
-  // 줄표까지 잇게 열여섯 개를 보고, 긴 들여쓰기에 밀리지 않게 빈칸은 한 칸으로 줄인다
+  // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 줄표나 빈칸 없이 이어진 번호는 앞 여섯
+  // 자리 바로 뒤에서 글이 갈릴 때만 번호로 본다. 달력의 날짜 칸(9, 10, 11, …)을 이으면 번호 모양이 되기 때문이다
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -125,7 +125,13 @@ export const photoSafe = (screenParts, codes = []) => {
       const box = range.getBoundingClientRect();
       return box.width > 0 && box.height > 0 && style.visibility !== "hidden";
     };
+    // 한 글자씩 나눠 적은 열세 자리와 줄표까지 잇게 열여섯 개를 기억한다
     const before = [];
+    const remember = (data, node) => {
+      before.unshift({ data, node });
+      before.length = Math.min(before.length, 16);
+    };
+    let gap = null;
     for (let node; (node = walker.nextNode());) {
       if (!node.data) continue;
       // 판정할 때만 전각 숫자와 줄표를 바꾼다. 글의 길이는 그대로다
@@ -133,7 +139,17 @@ export const photoSafe = (screenParts, codes = []) => {
         char.normalize("NFKC"),
       );
       if (residents(data).length && seen(node)) return true;
-      const packed = data.replace(/\s+/g, " ");
+      // 긴 들여쓰기에 밀리지 않게 빈칸은 한 칸으로 줄인다
+      let packed = data.replace(/\s+/g, " ");
+      if (packed === " ") {
+        gap = node;
+        continue;
+      }
+      // 한 글자씩 적은 칸 사이의 빈칸은 줄을 바꿔 적은 것이라 잇는 데 넣지 않는다
+      if (packed.trim().length === 1) packed = packed.trim();
+      if (gap && !(packed.length === 1 && before[0]?.data.length === 1))
+        remember(" ", gap);
+      gap = null;
       let text = packed.slice(0, 40);
       const pieces = [{ node, length: text.length }];
       for (const near of before) {
@@ -142,16 +158,18 @@ export const photoSafe = (screenParts, codes = []) => {
         pieces.unshift({ node: near.node, length: tail.length });
         for (const [from, to] of residents(text)) {
           let at = 0;
+          let shown = false;
+          let split = to - from > 13;
           for (const piece of pieces) {
-            if (at < to && at + piece.length > from && seen(piece.node))
-              return true;
+            split ||= at === from + 6;
+            shown ||= at < to && at + piece.length > from && seen(piece.node);
             at += piece.length;
           }
+          if (split && shown) return true;
         }
         if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
       }
-      before.unshift({ data: packed, node });
-      before.length = Math.min(before.length, 16);
+      remember(packed, node);
     }
     return false;
   };
