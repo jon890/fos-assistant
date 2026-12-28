@@ -51,7 +51,10 @@ public class UnattendedOrigins {
     }
 
 
-    /** {@link #writable(Long, Long)} 이면서 그 대화의 실행인가. 화면이 보낸 번호를 볼 때 쓴다. */
+    /**
+     * {@link #writable(Long, Long)} 이면서 그 대화의 실행인가. 이미 저장한 카드 글에만 있는 실행 번호를 볼 때 쓴다. 지금 서버가 여는 이어 가기는 {@link #viewOnly} 로 카드를 띄운
+     * 실행의 값을 물려받는다.
+     */
     public boolean writable(Long userId, Long conversationId, Long executionId) {
         return executionId != null && executions.findById(executionId).filter(execution -> Objects.equals(execution.conversationId(), conversationId)).isPresent()
             && writable(userId, executionId);
