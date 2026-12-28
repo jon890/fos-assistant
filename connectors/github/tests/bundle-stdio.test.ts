@@ -26,6 +26,14 @@ test("빌드한 entry의 stdio 도구 목록은 manifest와 정확히 같다", a
         manifest.tools[tool.name].risk === "READ",
       );
     }
+    // 프로필을 고치는 도구는 저장소를 인자로 받지 않는다.
+    const update = tools.find((tool) => tool.name === "update_github_profile");
+    expect(Object.keys(update?.inputSchema.properties ?? {}).sort()).toEqual([
+      "chart",
+      "expectedBranch",
+      "expectedHead",
+      "readme",
+    ]);
   } finally {
     await client.close();
   }

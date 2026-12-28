@@ -53,12 +53,6 @@ public class McpAgentStatusTool implements McpTool<AgentStatusArguments> {
 
 
     @Override
-    public String lead() {
-        return "Check the status of delegated work and its agent executions.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }
