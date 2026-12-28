@@ -53,12 +53,17 @@ public class SavedValueFills {
     private static final int MAX_WAITING = 512;
 
 
-    /** 넣었지만 비서가 아직 결과를 알리지 않은 로그인 하나다. 두 화면에 나눠 넣어도 하나다. */
+    /**
+     * 넣었지만 비서가 아직 결과를 알리지 않은 로그인 하나다. 두 화면에 나눠 넣어도 하나다.
+     *
+     * @param usernameSent 이 로그인에서 아이디를 냈는가. 넣기만 했으면 거짓이고, 냈는지 모르면 참이다
+     * @param passwordSent 이 로그인에서 비밀번호를 냈는가
+     */
     private record Waiting(Long userId, String work, String site, Long workLogId, boolean password, Instant savedAt, boolean person,
-        boolean unattended) {
+        boolean unattended, boolean usernameSent, boolean passwordSent) {
 
         private Waiting withPerson() {
-            return new Waiting(userId, work, site, workLogId, password, savedAt, true, unattended);
+            return new Waiting(userId, work, site, workLogId, password, savedAt, true, unattended, usernameSent, passwordSent);
         }
     }
 
@@ -102,9 +107,9 @@ public class SavedValueFills {
             return ValueFillStatus.ATTEMPTS_USED;
         }
         // 화면을 판단하지 않는다. 결과를 듣지 못하고 끝나도 남도록 값을 내기 전에 적고, 비서가 로그인됐다고 알리면 지운다
-        // 한 번 낸 뒤에는 아이디 다음의 비밀번호만 이어 받는다. 내자마자 승인을 요청하는 사이트에 같은 요청을 되풀이하지 않는다
+        // 이 일이 남긴 표시면 아직 내지 않은 값만 이어 받는다. 내자마자 승인을 요청하는 사이트에 같은 요청을 되풀이하지 않는다
         boolean password = request.fields().stream().anyMatch(field -> PASSWORD.equals(field.kind()));
-        boolean marking = request.unattended() && !(password && usernameOnly(userId, request.work(), site));
+        boolean marking = request.unattended() && !(markedHere(userId, request.work(), site) && unsent(waitingOf(userId, request.work(), site), password));
         if (marking && !saved.markUnattended(userId, site)) {
             return ValueFillStatus.NEEDS_PERSON;
         }
@@ -121,10 +126,16 @@ public class SavedValueFills {
     }
 
 
-    /** 사용자가 없는 이 일이 그 사이트에 아이디만 냈는가. 비밀번호 화면에서 스스로 남긴 표시로 멈추지 않게 한다. 비밀번호를 냈거나 사람이 필요하다고 알린 뒤에는 아니다. */
-    public boolean usernameOnly(Long userId, String work, String site) {
+    /** 비밀번호를 낸 뒤에는 무엇도, 아이디만 낸 뒤에는 아이디만 다시 내지 않는다. */
+    private static boolean unsent(Waiting before, boolean password) {
+        return before != null && !before.passwordSent() && (password || !before.usernameSent());
+    }
+
+
+    /** 그 사이트의 표시가 사용자가 없는 이 일이 스스로 남긴 것인가. 화면 읽기가 앞선 로그인의 사실로 알리지 않게 한다. 사람이 필요하다고 알린 뒤에는 아니다. */
+    public boolean markedHere(Long userId, String work, String site) {
         Waiting before = waitingOf(userId, work, site);
-        return before != null && before.unattended() && !before.password() && !before.person();
+        return before != null && before.unattended() && !before.person();
     }
 
 
@@ -167,7 +178,10 @@ public class SavedValueFills {
             return result;
         } finally {
             if (result.entered()) {
-                remember(new Waiting(userId, request.work(), site, workLogId, password, savedAt, false, request.unattended()));
+                boolean out = result != ValueFillStatus.FILLED;
+                boolean username = request.fields().stream().anyMatch(field -> USERNAME.equals(field.kind()));
+                remember(new Waiting(userId, request.work(), site, workLogId, password, savedAt, false, request.unattended(),
+                    out && username || before != null && before.usernameSent(), out && password || before != null && before.passwordSent()));
                 if (before != null && !joined) {
                     // 앞에 낸 비밀번호의 결과를 비서가 알리지 않은 채 다시 넣었다
                     workLogs.finished(before.workLogId(), WorkLogResult.UNKNOWN);

@@ -415,7 +415,7 @@ class SavedValueFillsTest {
     void unattendedUsernameOnly() {
         when(saved.markUnattended(OWNER, SITE)).thenReturn(true, true, false);
         unattended(USERNAME);
-        assertThat(fills.usernameOnly(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.markedHere(OWNER, WORK, SITE)).isTrue();
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved, times(1)).clearUnattended(OWNER, SITE);
 
@@ -436,10 +436,31 @@ class SavedValueFillsTest {
         assertThat(unattended(USERNAME)).isEqualTo(ValueFillStatus.SUBMITTED);
         assertThat(unattended(USERNAME)).as("아이디만 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
         assertThat(unattended(PASSWORD)).as("아이디 다음의 비밀번호").isEqualTo(ValueFillStatus.SUBMITTED);
-        assertThat(fills.usernameOnly(OWNER, WORK, SITE)).isFalse();
+        assertThat(fills.markedHere(OWNER, WORK, SITE)).as("이 일이 스스로 남긴 표시").isTrue();
         assertThat(unattended(PASSWORD)).as("비밀번호 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
         assertThat(unattended(USERNAME, PASSWORD)).as("처음부터 다시").isEqualTo(ValueFillStatus.NEEDS_PERSON);
         assertThat(sent).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행도 넣기만 한 다음에는 같은 일에서 이어 낼 수 있고, 낸 뒤에는 거절한다. 단추를 직접 눌렀을 수 있어 표시는 지우지 않는다")
+    void unattendedSubmitsAfterFillingOnly() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true, false);
+
+        answer = "{\"status\":\"filled\"}";
+        assertThat(unattended(USERNAME)).isEqualTo(ValueFillStatus.FILLED);
+        answer = "{\"status\":\"submitted\"}";
+        assertThat(unattended(USERNAME)).as("넣은 아이디를 낸다").isEqualTo(ValueFillStatus.SUBMITTED);
+        answer = "{\"status\":\"filled\"}";
+        assertThat(unattended(PASSWORD)).isEqualTo(ValueFillStatus.FILLED);
+        assertThat(unattended(USERNAME)).as("이미 낸 아이디").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        answer = "{\"status\":\"submitted_unknown\"}";
+        assertThat(unattended(PASSWORD)).as("넣은 비밀번호를 낸다").isEqualTo(ValueFillStatus.SUBMITTED_UNKNOWN);
+
+        assertThat(unattended(PASSWORD)).as("냈는지 모르면 낸 것으로 본다").isEqualTo(ValueFillStatus.NEEDS_PERSON);
+        assertThat(sent).hasSize(4);
+        verify(saved, never()).clearUnattended(any(), any());
     }
 
 
