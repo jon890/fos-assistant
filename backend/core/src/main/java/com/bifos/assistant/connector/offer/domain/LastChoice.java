@@ -140,7 +140,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    public record Tab(Instant since, String first, String current, String document, boolean moving, int seatNo) {
+    public record Tab(Instant since, String first, String current, String document, boolean moving, Integer seatNo) {
     }
 
 

@@ -704,7 +704,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     private static int boundSeat(LastChoice.Tab tab) {
         // 자리 번호를 기록하기 전에 묶인 화면은 첫 자리였다
-        return tab.seatNo() == 0 ? 1 : tab.seatNo();
+        return tab.seatNo() == null ? 1 : tab.seatNo();
     }
 
 

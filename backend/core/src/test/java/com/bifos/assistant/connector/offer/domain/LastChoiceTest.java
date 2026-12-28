@@ -482,6 +482,22 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("자리 번호를 저장하기 전에 화면을 묶은 구매 카드도 다시 읽을 수 있다")
+    void readsOlderTabWithoutSeatNumber() {
+        var choice = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW)
+            .withTab(new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false, 1));
+        var mapper = JsonMapper.builder().build();
+        ObjectNode saved = mapper.valueToTree(choice);
+        ((ObjectNode)saved.path("tab")).remove("seatNo");
+
+        var restored = mapper.treeToValue(saved, LastChoice.class);
+
+        assertThat(restored.tab().seatNo()).isNull();
+        assertThat(restored.tab().current()).isEqualTo("TAB1");
+    }
+
+
+    @Test
     @DisplayName("누가 이어 가게 했는지 적은 값은 저장했다 읽어도 같고, 그 값이 없던 카드는 읽히되 사람이 누른 것으로 보지 않는다")
     void readsWhoResumed() {
         var json = JsonMapper.builder().build();
