@@ -358,7 +358,7 @@ class ConnectionLastUsedTest {
 
         // 단추 연결의 토큰 갱신은 암호문만 바꿔 쓴다.
         new TransactionTemplate(transactions).executeWithoutResult(status -> secrets.seal(
-            connections.findById(mine.connectionId()).orElseThrow(), ACCOUNT_A, new OAuthGrant("demo", "example-client", "rotated-refresh", List.of())));
+            connections.findById(mine.connectionId()).orElseThrow(), ACCOUNT_A, new OAuthGrant("demo", "rotated-refresh", List.of())));
         assertThat(lastUsed(mine)).as("토큰 갱신").isEqualTo(used);
         assertThat(revision(mine)).as("토큰 갱신은 개정을 바꾸지 않는다").isEqualTo(revisionBefore);
 
@@ -383,7 +383,7 @@ class ConnectionLastUsedTest {
 
         clock.advance(Duration.ofMinutes(5));
         service.store(mine.user(), MANIFEST,
-            connection -> secrets.seal(connection, ACCOUNT_A, new OAuthGrant("demo", "example-client", "new-login-refresh", List.of())),
+            connection -> secrets.seal(connection, ACCOUNT_A, new OAuthGrant("demo", "new-login-refresh", List.of())),
             new ConnectionFields(Map.of(), Map.of("token", "demo")), null, false);
 
         assertThat(lastUsed(mine)).isNull();

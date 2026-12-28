@@ -517,7 +517,7 @@ class ConnectorOAuthTokenTest {
 
     private void seal(ConnectorConnection connection, String refreshToken) {
         transactions.executeWithoutResult(status -> secrets.seal(
-            connections.findById(connection.id()).orElseThrow(), Map.of(), new OAuthGrant("github", "example-client", refreshToken, List.of())));
+            connections.findById(connection.id()).orElseThrow(), Map.of(), new OAuthGrant("github", refreshToken, List.of())));
     }
 
 

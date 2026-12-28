@@ -283,7 +283,7 @@ class ConnectorOAuthCheckTest {
         connection.connected(new ConnectionFields(Map.of(), Map.of(), auth), clock.instant());
         ConnectorConnection saved = connections.save(connection);
         // 값과 refresh token 은 암호문 칸에만 있다. 붙여 넣은 연결은 refresh token 이 없다.
-        OAuthGrant grant = auth.usesOAuth() ? new OAuthGrant(auth.provider(), "example-client", REFRESH_TOKEN, List.of()) : null;
+        OAuthGrant grant = auth.usesOAuth() ? new OAuthGrant(auth.provider(), REFRESH_TOKEN, List.of()) : null;
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> secretStore.seal(saved, VALUES, grant));
         return saved;
     }

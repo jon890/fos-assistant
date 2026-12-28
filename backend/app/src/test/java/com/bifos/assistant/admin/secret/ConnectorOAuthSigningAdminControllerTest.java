@@ -142,7 +142,7 @@ class ConnectorOAuthSigningAdminControllerTest {
         String oldUrl = signer.currentUrl(ready.id()).orElseThrow();
         String oldSecret = secrets.read(ConnectorOAuthSigner.SECRET_NAME).orElseThrow();
         transactions.executeWithoutResult(status -> secretStore.seal(
-            connections.findById(ready.id()).orElseThrow(), Map.of(), new OAuthGrant("github", "example-client", REFRESH_TOKEN, List.of())));
+            connections.findById(ready.id()).orElseThrow(), Map.of(), new OAuthGrant("github", REFRESH_TOKEN, List.of())));
         when(oauth.refresh(eq(ready.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(new Grant(
             new Token(Outcome.OK, ACCESS_TOKEN, clock.instant().plus(Duration.ofHours(8))), REFRESH_TOKEN, List.of()));
         // 본 연결 표식은 값 받기 뒤에만 토큰을 받는다. 값 받기가 막 값을 내준 것처럼 연다.
