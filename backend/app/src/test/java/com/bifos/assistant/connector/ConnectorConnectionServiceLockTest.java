@@ -521,7 +521,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     @MysqlCase(MysqlCase.Reason.ROW_LOCK)
     @ParameterizedTest
     @ValueSource(strings = {"confirm", "scheduled", "drift"})
-    @DisplayName("관리자 확인과 예약 반영과 어긋남 재설치의 HTTP도 트랜잭션 밖에서 커밋된 시도를 본다")
+    @DisplayName("관리자 확인과 예약 반영과 어긋남 재설치의 HTTP가 커밋된 시도와 켜려는 의도를 본다")
     void observesCommittedAttemptOutsideTransaction(String entry) throws Exception {
         Target target = readyTarget();
         when(connector.readCatalog()).thenAnswer(invocation -> {
@@ -534,7 +534,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
                 Observed observed = observe(target.bindingId());
                 assertThat(observed.attempt()).isNotNull();
                 assertThat(observed.status()).isEqualTo("PENDING");
-                assertThat(observed.desired()).isFalse();
+                assertThat(observed.desired()).isEqualTo(entry.equals("scheduled"));
                 return INSTALLED;
             });
         AtomicInteger reads = new AtomicInteger();

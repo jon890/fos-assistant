@@ -26,6 +26,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorListings;
 import com.bifos.assistant.connector.connection.application.ConnectionAttachments;
@@ -53,6 +54,7 @@ import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -67,6 +69,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -187,6 +190,12 @@ class ConnectionAttachmentsTest {
 
     @Autowired
     ConnectorBindingService bindingService;
+
+    @Autowired
+    ConnectorBindingApplier applier;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     ConnectorConnectionService connectionService;
@@ -461,6 +470,41 @@ class ConnectionAttachmentsTest {
 
         assertThatThrownBy(() -> bindingService.bind(owner, specialist.code(), DEMO)).isInstanceOf(ApiException.class);
 
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("직접 다시 붙인 연결은 뗀 기록을 지우고 예약 확인이 끊겨도 자동으로 복구한다")
+    void clearsDetachPreferenceAndRetriesScheduledCheck() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        DetachedCompanionId pair = new DetachedCompanionId(companionOf(specialist).connection().id(), specialist.id());
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        assertThat(detachedCompanions.existsById(pair)).isTrue();
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenReturn(new InstallResult(false, false, true))
+            .thenThrow(DashboardCallFailed.timeout())
+            .thenReturn(new InstallResult(false, false));
+
+        bindingService.bind(owner, specialist.code(), DEMO);
+
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+        Instant scheduledAt = companionOf(specialist).applyDueAt();
+        assertThat(scheduledAt).isNotNull();
+        clock.set(scheduledAt);
+        applier.applyDue();
+
+        ConnectorBinding retrying = companionOf(specialist);
+        assertThat(retrying.preparing(clock.instant())).isTrue();
+        assertThat(retrying.applyDueAt()).isAfter(scheduledAt);
+        clock.set(retrying.applyDueAt());
+        applier.applyDue();
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
         assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
         assertThat(detachedCompanions.existsById(pair)).isFalse();
     }
