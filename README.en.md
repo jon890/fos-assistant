@@ -99,7 +99,7 @@ Several assistants already do work on your behalf, and most are far more mature 
 
 | Assistant | What it does well | What this project chose instead |
 | --- | --- | --- |
-| Pickle | Makes phone calls for you and [arranges plans with a friend's assistant](https://pickle.com/help/friends/pass-message) | Focuses on the browser instead of the phone. You and the assistant pass the same screen back and forth until the job is done |
+| Pickle | Makes phone calls for you and [arranges plans with a friend's assistant](https://pickle.com/help/friends/pass-message) | Focuses on the browser instead of the phone. What the assistant did is recorded on your own server |
 | [OpenAI dots](https://learn.chatgpt.com/docs/dots) | Looks through connected apps to suggest things first, and [tells you when something you bought drops in price](https://openai.com/index/bringing-dots-to-more-people-in-chatgpt/) | Lets you view, edit, delete, and restore each thing the assistant remembers |
 | Meta Muse | [Lets assistants arrange plans with each other, with sharing rules for each person](https://muse.ai/blog/how-we-built-muse-network) | One server shared by a family, with memory, accounts, and permissions kept separate for each person |
 | xAI Grok Bot | [Several bots with different roles work together](https://docs.grok.com/grok-bot/chat-and-collaboration), and [new mail or a changed web page can start a job](https://docs.grok.com/grok-bot/routine-triggers) | Keeps the assistant's role separate from the model it uses. Memory and connections stay when you switch models |
@@ -117,7 +117,7 @@ The model decides what to look for, in what order, and which button to press on 
 The server holds the lines the model cannot cross.
 
 - Spending stays within the details and amount you approved. The assistant never presses a transfer button; it hands the screen to you.
-- The assistant finishes everything it can. Only at a step that needs you, such as entering a payment password or an SMS code, does it hand the screen to you, and it picks up again when you are done.
+- The assistant finishes everything it can. It hands over only the steps that need you, and picks up again when you are done. For a payment password or payment verification it hands you the screen; for a login code it asks in a card in the chat.
 - Saved passwords are encrypted with a different key for each user. The server types them into the site itself and never shows them to the model. The key that unlocks them is kept outside the database.
 - Other people's memories and accounts never enter your assistant's runs. The permissions of a run come only from the person who asked for it.
 - Failed work is recorded too. If it cannot tell whether a payment went through, it says so instead of trying again.
