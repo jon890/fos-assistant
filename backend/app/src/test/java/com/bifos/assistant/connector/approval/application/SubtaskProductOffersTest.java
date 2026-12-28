@@ -1130,6 +1130,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("주문서까지만 맡긴 일에서 조건을 읽을 때는 바로 결제될 수 있는 단추를 누르지 말고 읽은 금액만 보고하라고 적고, 구매 승인을 받으면 누르라고 하지 않는다")
+    void neverPressesInstantOrderButtonWhenPreparing() {
+        preview(openChoice(withChoice("PREPARE")), 1);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("누르면 바로 결제될 수 있거나 알 수 없으면 누르지 않고 읽은 금액과 수량만 보고한다.").doesNotContain("승인받으면 누른다");
+    }
+
+
+    @Test
     @DisplayName("배송 없음, 배송비 0원, 배송비 모름을 따로 받아 카드에 보내고, 배송이 없다면서 배송비가 있는 후보는 받지 않는다")
     void separatesNoShippingFromFreeAndUnknown() {
         var caller = withChoice("BUY");

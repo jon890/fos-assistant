@@ -517,7 +517,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 새 후보 카드에 알릴 앞선 결제다. {@link #closedPayments} 를 앞에 두고, 새 메시지나 고친 지시로 다시 부탁한 구매도 알 수 있게 같은 대화에서 하루 안에 사용자가 그만뒀거나
-     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제를 더한다. 알리기만 하고 막지는 않는다.
+     * 마쳤다고 했지만 서버가 확인하지 못한 주문서 결제와, 내역에서 확인한 결제를 차례로 더한다. 알리기만 하고 막지는 않는다.
      */
     List<PriorPayment> paymentsToTell(AgentExecution origin) {
         Instant since = clock.instant().minus(TELL_WITHIN);
@@ -527,7 +527,16 @@ public class PaymentFlows implements PaymentFlowHooks {
             .flatMap(root -> Optional.ofNullable(answeredAt(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList()))
                 .filter(at -> at.isAfter(since)).map(at -> Map.entry(at, new PriorPayment(root.flow(), leftAt(root.first().id(), at) ? PriorPayment.Said.LEFT : PriorPayment.Said.PAID))).stream())
             .sorted(Map.Entry.<Instant, PriorPayment>comparingByKey().reversed()).map(Map.Entry::getValue);
-        return Stream.concat(closed.stream().map(PriorPayment::of), others).toList();
+        return Stream.of(closed.stream().map(PriorPayment::of), others, boughtPayments(origin).stream().map(PriorPayment::of)).flatMap(payments -> payments).toList();
+    }
+
+
+    /** 같은 대화에서 하루 안에 내역으로 결제를 확인한 결제다. 나중에 확인한 것이 앞이다. 산 상품이 장바구니에 남아 있어도 또 살지 묻지 않게 알리기만 한다. */
+    List<PaymentFlow> boughtPayments(AgentExecution origin) {
+        Instant since = clock.instant().minus(TELL_WITHIN);
+        return roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .filter(flow -> flow.phase().confirmed() && flow.confirmedAt() != null && flow.confirmedAt().isAfter(since))
+            .sorted(Comparator.comparing(PaymentFlow::confirmedAt).reversed()).toList();
     }
 
 
