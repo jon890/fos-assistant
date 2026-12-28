@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.memory.application.MemoryCollectionService;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +27,9 @@ class MemoryCollectionServiceTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    RefreshableCaches caches;
+
 
     @Test
     @DisplayName("줄이 없으면 기본 목록이고, 줄이 있으면 저장된 목록을 저장된 순서대로 낸다")
@@ -33,6 +38,7 @@ class MemoryCollectionServiceTest {
         jdbc.update("INSERT INTO installation_setting (setting_key, setting_value) VALUES ('MEMORY_COLLECTIONS', ?)",
             """
                 {"version":1,"collections":[{"key":"home","name":"우리 집"},{"key":"core","name":"기본"}]}""");
+        CacheTestSupport.clear(caches);
 
         assertThat(service.collections())
             .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"), MemoryCollection.KNOWLEDGE);

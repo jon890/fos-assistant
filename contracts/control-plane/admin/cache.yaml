@@ -1,0 +1,86 @@
+paths:
+  /api/v1/admin/caches:
+    get:
+      tags:
+      - admin
+      operationId: caches
+      responses:
+        '200':
+          description: 서버가 메모리에 둔 설정과 글의 목록이다. 이름 순이다. 담은 값과 그 열쇠(설정 종류, 비밀값의 이름)는 없다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CacheListView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/caches
+  /api/v1/admin/caches/refresh:
+    post:
+      tags:
+      - admin
+      operationId: refreshCaches
+      parameters:
+      - name: name
+        in: query
+        required: false
+        description: 다시 읽을 캐시의 이름이다. 없으면 모두 다시 읽는다. 목록에 없는 이름은 `VALIDATION_FAILED`(400)다
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 데이터베이스의 지금 값을 다시 읽게 했다. 다시 읽지 못한 캐시는 `kept` 에 있다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CacheRefreshView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/caches/refresh
+components:
+  schemas:
+    CacheListView:
+      type: object
+      required: [caches]
+      properties:
+        caches:
+          type: array
+          items:
+            $ref: '#/components/schemas/CacheView'
+    CacheRefreshView:
+      type: object
+      required: [caches, kept]
+      properties:
+        caches:
+          type: array
+          description: 다시 읽은 뒤 모든 캐시의 상태
+          items:
+            $ref: '#/components/schemas/CacheView'
+        kept:
+          type: array
+          description: 다시 읽지 못해 옛 값을 계속 쓰는 캐시의 이름. 모두 다시 읽었으면 빈 목록이다
+          items:
+            type: string
+    CacheView:
+      type: object
+      required: [name, size, refreshedAt]
+      properties:
+        name:
+          type: string
+          description: 캐시의 이름
+        size:
+          type: integer
+          format: int32
+          description: 지금 담은 수. 비운 뒤에는 0 이고 다음에 쓸 때 다시 담는다
+        refreshedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 이 경로로 마지막으로 다시 읽게 한 때. 서버가 뜬 뒤 없으면 null 이다. 저장이 값 하나를 비운 것은 넣지 않는다

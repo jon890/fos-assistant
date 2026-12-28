@@ -1,5 +1,7 @@
 package com.bifos.assistant.user.application.service;
 
+import com.bifos.assistant.shared.cache.RefreshableCache;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
@@ -7,7 +9,6 @@ import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,19 +20,30 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 줄이 아직 없으면 잠글 줄이 없어 잠그지 않는다. 같은 줄의 첫 저장
  * 둘이 겹치면 MySQL 에서는 유일 key 가 하나만 남기고 진 쪽이 실패하지만, H2 는 트랜잭션 안에서 다시 읽을 때 다른 쪽이 커밋한 줄을 보므로
  * {@link #write} 가 그 줄을 고쳐 덮을 수 있다.
+ *
+ * <p>{@link #read} 는 설정 종류마다 한 번 읽어 메모리에 둔 값을 준다. {@code installation_setting} 은 이 클래스로만 고친다. 다른 길로 고치면 메모리의 값이 옛것으로
+ * 남는다. {@link #readForUpdate} 와 쓰기, 그 뒤 같은 트랜잭션의 읽기는 늘 DB 를 읽는다.
  */
 @Service
-@RequiredArgsConstructor
 public class InstallationSettingStore {
 
     private final InstallationSettingRepository settings;
     private final Clock clock;
 
+    /** 설정 종류에서 값으로의 표다. 줄이 없는 종류도 빈 값으로 담는다. */
+    private final RefreshableCache<String, Optional<String>> values;
+
+
+    public InstallationSettingStore(InstallationSettingRepository settings, Clock clock, RefreshableCaches caches) {
+        this.settings = settings;
+        this.clock = clock;
+        this.values = caches.create("installation-settings", settingKey -> settings.findById(settingKey).map(InstallationSetting::settingValue));
+    }
+
 
     /** 줄이 없으면 비어 있다. */
-    @Transactional(readOnly = true)
     public Optional<String> read(String settingKey) {
-        return settings.findById(settingKey).map(InstallationSetting::settingValue);
+        return values.get(settingKey);
     }
 
 
@@ -45,6 +57,8 @@ public class InstallationSettingStore {
         if (!settings.existsById(settingKey)) {
             return Optional.empty();
         }
+        // 잠근 뒤에는 앞 저장이 방금 커밋한 값이 보여야 한다. 메모리의 값은 아직 비워지지 않았을 수 있다
+        values.changing(settingKey);
         return settings.findForUpdate(settingKey).map(InstallationSetting::settingValue);
     }
 
@@ -60,6 +74,7 @@ public class InstallationSettingStore {
         settings.findById(settingKey).ifPresentOrElse(
             row -> row.change(settingValue, now),
             () -> add(InstallationSetting.of(settingKey, settingValue, now)));
+        values.changing(settingKey);
     }
 
 

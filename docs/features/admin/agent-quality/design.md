@@ -324,7 +324,7 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | 칸 | 뜻 |
 | --- | --- |
 | `id`, `title` | 묶음 id(파일 이름과 같다)와 화면에 보일 이름 |
-| `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
+| `timeoutMinutes` | 문항 하나의 상한(분). 없으면 10(스펙 DECISION40), 가장 길게 120 |
 | `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. 옛 TypeScript 채점기를 지울 때 밖에서 채점하는 규칙(`external`)도 없앴다. 그 전에 끝난 줄에는 묶음 결과 `EXTERNAL` 이 남아 있다. 없으면 `ratio` 0.85 |
 | `rev`, `resting` | 묶음의 글에 대한 것이다. 뜻은 문항의 칸과 같다. 쉬는 묶음은 문항도 돌지 않는다 |
 | `questions[]` | 문항. 아래 표 |

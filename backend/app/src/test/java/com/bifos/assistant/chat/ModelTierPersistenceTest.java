@@ -165,6 +165,11 @@ class ModelTierPersistenceTest {
 
         assertThat(other.tiers()).isNotEmpty().isEqualTo(same.tiers());
         assertThat(other.groupDefaultTier()).isEqualTo(ModelTier.HIGH);
+
+        store.saveTiers(stops, ModelTier.MEDIUM);
+
+        assertThat(tiers.optionsFor(new CurrentUser(2L, "member@example.com", "사용자", GROUP_ID + 1, UserRole.MEMBER), AGENT).groupDefaultTier())
+            .as("이미 읽은 사용자도 저장 바로 뒤에 새 값을 본다").isEqualTo(ModelTier.MEDIUM);
     }
 
 

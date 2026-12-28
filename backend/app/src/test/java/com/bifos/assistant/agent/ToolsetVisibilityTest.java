@@ -10,7 +10,9 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
@@ -34,6 +36,9 @@ class ToolsetVisibilityTest {
 
     @Autowired
     TransactionTemplate transactions;
+
+    @Autowired
+    RefreshableCaches caches;
 
     @Autowired
     HermesToolsetClient toolsets;
@@ -112,14 +117,17 @@ class ToolsetVisibilityTest {
         transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("not json", Instant.parse("2026-11-02T00:00:00Z")));
+        CacheTestSupport.clear(caches);
         assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
         transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("{\"version\":1}", Instant.parse("2026-11-02T00:00:00Z")));
+        CacheTestSupport.clear(caches);
         assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
         transactions.executeWithoutResult(status -> settings.findById(InstallationSetting.TOOLSET)
             .orElseThrow()
             .change("null", Instant.parse("2026-11-02T00:00:00Z")));
+        CacheTestSupport.clear(caches);
         assertThatThrownBy(() -> visibility.hidden()).isInstanceOf(IllegalStateException.class);
     }
 }

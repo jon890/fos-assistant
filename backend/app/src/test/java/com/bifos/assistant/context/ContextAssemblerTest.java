@@ -31,7 +31,9 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.sql.Timestamp;
@@ -84,6 +86,9 @@ class ContextAssemblerTest {
 
     @Autowired
     AgentRepository agents;
+
+    @Autowired
+    RefreshableCaches caches;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -928,13 +933,14 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("그룹 설정의 요약 예산을 바꾸면 다음 조립부터 그 예산을 쓴다")
+    @DisplayName("설치 전체 설정의 요약 예산을 바꾸면 다음 조립부터 그 예산을 쓴다")
     void usesGroupBudgetOnNextAssembly() {
         Memory fact = memories.create(ADMIN, MemoryScope.USER, "짧은 사실", "짧은 본문", false);
         MemorySummaryRows.summarize(texts, jdbc, fact, "짧은 요약");
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("짧은 요약");
 
         MemorySummaryRows.useBudget(jdbc, "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
+        CacheTestSupport.clear(caches);
 
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).doesNotContain("짧은 요약").contains("- [" + fact.id() + "] (core) 짧은 사실");
     }

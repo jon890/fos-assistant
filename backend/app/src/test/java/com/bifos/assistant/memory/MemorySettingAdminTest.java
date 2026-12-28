@@ -15,7 +15,9 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.CacheTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,9 @@ class MemorySettingAdminTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    RefreshableCaches caches;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private CurrentUser admin;
@@ -89,6 +94,7 @@ class MemorySettingAdminTest {
         MemorySummaryRows.useBudget(jdbc, "{");
         assertThat(settings.budget()).isEqualTo(MemoryContextBudget.DEFAULTS);
 
+        CacheTestSupport.clear(caches);
         MemorySummaryRows.useBudget(jdbc, "{\"version\":9,\"summaryMaxChars\":2000,\"maxChars\":8000}");
         assertThat(settings.budget()).isEqualTo(MemoryContextBudget.DEFAULTS);
     }

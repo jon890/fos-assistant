@@ -945,15 +945,11 @@ class McpBrowserTabToolsTest {
     void adminOffRefuses() throws Exception {
         turnOn(dad);
         control.setAdmin(false);
-        try {
-            assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
-            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
-            assertThat(cdp.closed).isEmpty();
-            assertThat(cdp.created).isEmpty();
-        } finally {
-            jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
-        }
+        assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
+        assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
+        assertThat(cdp.closed).isEmpty();
+        assertThat(cdp.created).isEmpty();
     }
 
 

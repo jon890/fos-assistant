@@ -40,7 +40,6 @@ class InstallationSettingMigrationTest {
         source = new DriverManagerDataSource(database[0], database[1], database[2]);
         jdbc = new JdbcTemplate(source);
         Flyway.configure().dataSource(source).target(BEFORE).load().migrate();
-        jdbc.update("DELETE FROM group_setting");
     }
 
 

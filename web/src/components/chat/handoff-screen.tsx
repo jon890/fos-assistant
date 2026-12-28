@@ -135,8 +135,12 @@ export function HandoffScreen({
       void viewHandoff(conversationId, handoffId, "FOLDED");
     };
   }, [conversationId, handoffId, signals]);
-  const actions = handoffActions(handoff.need);
-  const [left, right] = stageActions({ kind: "handoff", need: handoff.need });
+  const actions = handoffActions(handoff.need, handoff.paymentSent);
+  const [left, right] = stageActions({
+    kind: "handoff",
+    need: handoff.need,
+    paymentSent: handoff.paymentSent,
+  });
   // 새로 띄운 결제 화면의 까닭은 화면을 닫을 때까지 남고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄이다
   // (payment-handoff 스펙 DECISION25)
   const reopened = paymentReopened(handoff) && !folded;
@@ -146,6 +150,7 @@ export function HandoffScreen({
     changed,
     doneLabel: left.label,
     reopened,
+    paymentSent: handoff.paymentSent,
   });
 
   return (
