@@ -16,9 +16,17 @@ import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledTask;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalFollowUpSetup;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +39,8 @@ class EvalSlotsTest {
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final ConnectorConnectionService connections = mock(ConnectorConnectionService.class);
     private final HermesConnectorClient connector = mock(HermesConnectorClient.class);
-    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, new ConnectorManifests(connector), mock(MidTurnSwitch.class));
+    private final EvalSlots slots = new EvalSlots(evaluationUsers, connections, new ConnectorManifests(connector), mock(MidTurnSwitch.class),
+        new ServiceTimeProperties("Asia/Seoul"), Clock.fixed(Instant.parse("2026-12-28T16:00:00Z"), ZoneOffset.UTC));
 
 
     @BeforeEach
@@ -79,6 +88,22 @@ class EvalSlotsTest {
         assertThat(slots.of(EVALUATION))
             .doesNotContainKey("declaredTaskInstruction")
             .containsEntry("connectorId", "calendar");
+    }
+
+
+    @Test
+    @DisplayName("첫 할 일을 남긴 날과 닫은 날을 서비스 시간대의 날짜로 채우고, 준비한 할 일이 없는 문항은 그대로 둔다")
+    void fillsFollowUpDays() {
+        Map<String, String> values = Map.of("connectorId", "book");
+
+        assertThat(slots.with(question(new EvalFollowUpSetup("첫째", 7, 6, false), new EvalFollowUpSetup("둘째", 3, 1, true)), values))
+            .containsOnly(Map.entry("connectorId", "book"), Map.entry("followUpMadeOn", "2026-12-22"), Map.entry("followUpClosedOn", "2026-12-23"));
+        assertThat(slots.with(question(), values)).isEqualTo(values);
+    }
+
+
+    private static EvalQuestion question(EvalFollowUpSetup... followUps) {
+        return new EvalQuestion("q", "tag", List.of(), null, false, null, null, new EvalSetup(null, null, null, null, List.of(followUps)));
     }
 
 
