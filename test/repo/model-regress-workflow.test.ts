@@ -209,6 +209,11 @@ test("저절로 시작한 실행의 앞뒤 job 은 스택과 고정한 커밋의
   assert.ok(
     record.indexOf("upload-artifact@") < record.indexOf(`${tool} issues`),
   );
+  // 옛 실행의 실패한 job 만 다시 돌리면 plan 의 옛 커밋이 그대로 온다. 새 상태를 덮지 않는다
+  assert.match(
+    record,
+    /if: needs\.plan\.outputs\.attempt == github\.run_attempt\n {8}uses: actions\/upload-artifact@/,
+  );
 });
 
 test("도구는 기본 브랜치의 것을 쓰고 PR 의 스크립트를 단계에서 바로 부르지 않는다", () => {

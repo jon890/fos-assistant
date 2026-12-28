@@ -55,6 +55,7 @@ jobs:
       start: ${{ steps.plan.outputs.start }}
       queue: ${{ steps.plan.outputs.queue }}
       started_at: ${{ steps.plan.outputs.started_at }}
+      attempt: ${{ steps.plan.outputs.attempt }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -191,7 +192,9 @@ jobs:
           STATE_FILE: ${{ runner.temp }}/state/state.json
         run: node scripts/ci/run/model-regress-main.ts settle
       # 커밋과 시나리오 이름, 시작한 시각만 든다. 누구나 읽어도 된다.
+      # 옛 실행의 실패한 job 만 다시 돌리면 plan 은 옛 결과 그대로다. 옛 커밋으로 상태를 되돌리지 않게 올리지 않는다.
       - name: 상태 올리기
+        if: needs.plan.outputs.attempt == github.run_attempt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: model-regress-state

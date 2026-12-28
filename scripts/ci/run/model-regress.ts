@@ -197,6 +197,8 @@ export type FailureKind = (typeof FAILURE_KINDS)[number];
 const LIMIT = /\b(?:PROVIDER_BLOCKED|MODEL_QUOTA_EXHAUSTED)\b/;
 /** 한도에 걸린 반복에서는 함께 돌던 문항의 실행과 판정 모델도 실패한다. 이 종류만으로는 답이 틀렸다고 보지 않는다. */
 const BY_LIMIT = ["모델 한도", "실행 실패", "판정 실행 실패"];
+/** 답을 판정하지 못한 실패다. 다시 돌면 통과할 수 있다. */
+const UNJUDGED_KINDS = [...BY_LIMIT, "환경 문제", "못 돌림"];
 
 /** 판정까지 가지 못한 문항의 까닭 코드다(`EvalRunner`, `CheckReason`). 여기 없는 까닭은 답이 기준에 못 미친 것으로 본다. */
 const UNJUDGED: Record<string, FailureKind> = {
@@ -402,6 +404,8 @@ export type MainResult = {
   finished: string[];
   /** 틀린 시나리오와 이슈에 적을 줄이다 */
   failures: { scenario: string; lines: string[] }[];
+  /** 답을 판정하지 못해 남긴 시나리오를 이슈에 적을 줄이다 */
+  unjudged: string[];
   /** 다 돌지 못한 까닭이다. 정해진 글만 담는다 */
   stopped?: string;
 };
@@ -430,7 +434,7 @@ function failureLines(result: PublicResult): string[] {
 
 /**
  * 돌린 순서대로 끝난 시나리오와 틀린 시나리오를 가른다. `read` 는 다 돈 기록만 돌려주고, 돌지 않았거나 끊긴 시나리오는 undefined 다.
- * 한도나 연이은 실행 실패로 멈춘 시나리오는 판정에서 떨어진 칸이 있을 때만 끝난 것으로 본다.
+ * 실패가 답을 판정하지 못한 것뿐이면 끝난 것으로 보지 않는다. 한도가 실행 실패로만 와서 마지막 한두 번이 깨질 때가 있다.
  */
 export function mainResult(
   checked: ReadonlyMap<string, CheckedScenario>,
@@ -440,6 +444,7 @@ export function mainResult(
 ): MainResult & { results: [string, PublicResult][] } {
   const finished: string[] = [];
   const failures: MainResult["failures"] = [];
+  const unjudged: string[] = [];
   const results: [string, PublicResult][] = [];
   let stopped = stop === undefined ? undefined : publicStop(stop);
   for (const [scenario, it] of checked) {
@@ -447,18 +452,25 @@ export function mainResult(
     if (record === undefined) break;
     const result = publicResult(record, { ...it, scenario }, commit);
     results.push([scenario, result]);
-    const wrong = result.cells.some((cell) =>
-      Object.keys(cell.failures).some((kind) => !BY_LIMIT.includes(kind)),
-    );
+    const kinds = result.cells.flatMap((cell) => Object.keys(cell.failures));
+    const wrong = kinds.some((kind) => !UNJUDGED_KINDS.includes(kind));
     if (record.stopped) stopped = result.limited ? LIMITED : HALTED;
-    if (record.stopped && !wrong) break;
-    finished.push(scenario);
-    if (result.outcome === "실패")
-      failures.push({ scenario, lines: failureLines(result) });
+    if (wrong || (kinds.length === 0 && !record.stopped)) {
+      finished.push(scenario);
+      if (result.outcome === "실패")
+        failures.push({ scenario, lines: failureLines(result) });
+    } else unjudged.push(...failureLines(result));
     if (record.stopped) break;
   }
-  if (finished.length < checked.size) stopped ??= publicStop("");
-  return { finished, failures, results, ...(stopped ? { stopped } : {}) };
+  if (results.length < checked.size) stopped ??= publicStop("");
+  return {
+    finished,
+    failures,
+    // 한도에 걸린 실행에서는 앞 시나리오의 실행 실패도 한도 때문일 수 있다
+    unjudged: stopped === LIMITED ? [] : unjudged,
+    results,
+    ...(stopped ? { stopped } : {}),
+  };
 }
 
 function renderMain(
@@ -471,17 +483,11 @@ function renderMain(
     `## main 확인: 끝낸 시나리오 ${finished.length}개, 틀린 시나리오 ${failures.length}개, 남은 시나리오 ${left.length}개`,
     "",
     `- 커밋: \`${commit}\``,
-    ...(stopped ? [`- 멈춘 까닭: ${stopped}`] : []),
-    ...(left.length > 0
-      ? [`- 다음 실행이 이어서 돌 시나리오: ${left.join(", ")}`]
-      : []),
+    `- 멈춘 까닭: ${stopped ?? "없음"}`,
+    `- 다음 실행이 이어서 돌 시나리오: ${left.join(", ") || "없음"}`,
     "",
     ...results.map(([scenario, result]) =>
-      renderPublic(result, {
-        commit,
-        scenario,
-        repeat: checked.get(scenario)!.repeat,
-      }),
+      renderPublic(result, { commit, scenario, ...checked.get(scenario)! }),
     ),
   ].join("\n");
 }
@@ -789,14 +795,16 @@ function reportMain(
     stop,
   );
   show(renderMain(result, checked, commit));
-  const { finished, failures, stopped } = result;
-  const output: MainResult = { finished, failures, stopped };
+  const { finished, failures, unjudged, stopped } = result;
+  const output: MainResult = { finished, failures, unjudged, stopped };
   appendFileSync(
     required("GITHUB_OUTPUT"),
     `result=${JSON.stringify(output)}\n`,
   );
   if (stopped) console.log(`::warning::${stopped}`);
-  return failures.length > 0 || (stopped && !isPause(stopped)) ? 1 : 0;
+  return failures.length + unjudged.length > 0 || (stopped && !isPause(stopped))
+    ? 1
+    : 0;
 }
 
 function show(text: string): void {

@@ -9,11 +9,11 @@ import test from "node:test";
 
 import {
   INTERVAL_MS,
-  decide,
   leftover,
   nextQueue,
   parseState,
   previousRun,
+  reasonToWait,
   reportable,
 } from "./model-regress-main.ts";
 
@@ -27,15 +27,21 @@ const state = (ago: number, pending: string[] = []) => ({
 
 test("앞 실행이 시작된 지 두 시간이 넘고 돌 시나리오가 있을 때만 시작한다", () => {
   assert.equal(INTERVAL_MS, 7_200_000);
-  assert.equal(decide(undefined, ["a"], false, NOW).start, true);
   const over = state(INTERVAL_MS + 1);
-  assert.equal(decide(over, ["a"], false, NOW).start, true);
-  assert.equal(decide(state(INTERVAL_MS), ["a"], false, NOW).start, false);
-  assert.equal(decide(over, [], false, NOW).start, false);
+  assert.equal(reasonToWait(undefined, ["a"], false, NOW), undefined);
+  assert.equal(reasonToWait(over, ["a"], false, NOW), undefined);
+  assert.match(
+    reasonToWait(state(INTERVAL_MS), ["a"], false, NOW)!,
+    /두 시간이 넘지 않았다/,
+  );
+  assert.match(reasonToWait(over, [], false, NOW)!, /시나리오가 없다/);
 });
 
 test("사람이 시작한 실행이 돌거나 기다리면 시작하지 않는다", () => {
-  assert.equal(decide(undefined, ["a"], true, NOW).start, false);
+  assert.match(
+    reasonToWait(undefined, ["a"], true, NOW)!,
+    /사람이 시작한 실행/,
+  );
 });
 
 test("지난번에 남은 시나리오를 먼저 돌고 새로 걸린 것을 뒤에 한 번만 붙인다", () => {
@@ -129,7 +135,10 @@ test("틀린 시나리오와 까닭을 모르는 멈춤만 이슈로 알리고, 
     "run 단계가 시간 상한 90분을 넘었다",
   ])
     assert.deepEqual(
-      reportable({ finished: ["a"], failures, stopped }, "failure"),
+      reportable(
+        { finished: ["a"], failures, unjudged: [], stopped },
+        "failure",
+      ),
       [wrong],
     );
   assert.deepEqual(
@@ -137,6 +146,7 @@ test("틀린 시나리오와 까닭을 모르는 멈춤만 이슈로 알리고, 
       {
         finished: ["a"],
         failures,
+        unjudged: ["- b/q: 통과 2/3, 실행 실패 1번"],
         stopped: "스택을 띄우지 못했다(build-images)",
       },
       "failure",
@@ -145,12 +155,15 @@ test("틀린 시나리오와 까닭을 모르는 멈춤만 이슈로 알리고, 
       wrong,
       {
         name: "(실행)",
-        lines: ["- 까닭: 스택을 띄우지 못했다(build-images)"],
+        lines: [
+          "- 까닭: 스택을 띄우지 못했다(build-images)",
+          "- b/q: 통과 2/3, 실행 실패 1번",
+        ],
       },
     ],
   );
-  assert.deepEqual(reportable(undefined, "cancelled"), []);
-  assert.deepEqual(reportable(undefined, "failure"), [
+  assert.deepEqual(reportable(null, "cancelled"), []);
+  assert.deepEqual(reportable(null, "failure"), [
     { name: "(실행)", lines: ["- 까닭: 앞 단계가 멈췄다(까닭 모름)"] },
   ]);
 });

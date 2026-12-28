@@ -603,6 +603,44 @@ test("한도인지 모르는 연이은 실행 실패는 시나리오의 결함�
   assert.equal(publicStop(stopped!), stopped);
 });
 
+test("답을 판정하지 못한 실패뿐인 시나리오는 끝난 것으로 적지 않고 다음 시나리오로 간다", () => {
+  const failed = {
+    status: "FAILED",
+    reasonCode: "RUN_FAILED",
+    usage: usage(["FAILED"]),
+  };
+  const last = (item: object) => {
+    const made = record([
+      { ...PASSED, question: "q" },
+      { ...PASSED, question: "q" },
+      { ...item, question: "q" },
+    ]);
+    return {
+      ...made,
+      cells: made.cells.map((cell) => ({ ...cell, scenario: "first" })),
+    };
+  };
+  for (const [item, kind] of [
+    [failed, "실행 실패"],
+    [{ status: "FAILED", reasonCode: "JUDGE_FAILED" }, "판정 실행 실패"],
+    [{ status: "FAILED", reasonCode: "ENVIRONMENT" }, "환경 문제"],
+    [{ status: "FAILED", reasonCode: "NOT_RUN" }, "못 돌림"],
+  ] as const) {
+    const records = { first: last(item), second: ran("second", PASSED) };
+    const done = settled({ ...records, third: ran("third", PASSED) });
+    assert.deepEqual(done.finished, ["second", "third"], kind);
+    assert.deepEqual(done.failures, [], kind);
+    assert.ok(done.unjudged.some((line) => line.includes(`${kind} 1번`)));
+    assert.equal(done.stopped, undefined);
+    // 뒤에서 한도가 확인되면 앞의 실행 실패도 한도 때문일 수 있어 알리지 않는다
+    const limited = settled({ ...records, third: ran("third", LIMITED) });
+    assert.deepEqual(limited.finished, ["second"]);
+    assert.deepEqual(limited.unjudged, []);
+  }
+  // 판정에서 떨어진 답이 하나라도 있으면 틀린 것이다
+  assert.deepEqual(settled({ first: ran("first", WRONG) }).finished, ["first"]);
+});
+
 test("시간 상한에 걸리면 끝난 시나리오까지만 적고, 까닭 없이 끊긴 실행은 멈춤으로 알린다", () => {
   const records = { first: ran("first", PASSED) };
   const cut = settled(records, "run 단계가 시간 상한 90분을 넘었다");
@@ -690,6 +728,7 @@ test("저절로 시작한 실행은 순서대로 돌고, 한도에 걸리면 남
   assert.deepEqual(done.result, {
     finished: ["memory-save-result"],
     failures: [],
+    unjudged: [],
     stopped: "모델 한도에 걸려 멈췄다",
   });
   assert.match(

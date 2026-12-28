@@ -77,24 +77,18 @@ export function leftover(queue: string[], finished: string[]): string[] {
   return [...rest.slice(1), ...rest.slice(0, 1)];
 }
 
-/** `human` 은 사람이 시작한 실행이 돌거나 기다릴 때 참이다. */
-export function decide(
+/** 지금 시작하지 않을 까닭이다. 시작해도 되면 undefined 다. `human` 은 사람이 시작한 실행이 돌거나 기다릴 때 참이다. */
+export function reasonToWait(
   state: State | undefined,
   queue: string[],
   human: boolean,
   now: number,
-): { start: boolean; reason: string } {
-  if (queue.length === 0)
-    return { start: false, reason: "바뀐 파일에 걸린 시나리오가 없다" };
+): string | undefined {
+  if (queue.length === 0) return "바뀐 파일에 걸린 시나리오가 없다";
   if (state && now - Date.parse(state.startedAt) <= INTERVAL_MS)
-    return {
-      start: false,
-      reason: "앞 실행이 시작된 지 두 시간이 넘지 않았다",
-    };
+    return "앞 실행이 시작된 지 두 시간이 넘지 않았다";
   // 함께 기다리면 GitHub 이 먼저 기다리던 쪽을 취소한다
-  if (human)
-    return { start: false, reason: "사람이 시작한 실행이 돌거나 기다린다" };
-  return { start: true, reason: `시나리오 ${queue.length}개를 돌린다` };
+  return human ? "사람이 시작한 실행이 돌거나 기다린다" : undefined;
 }
 
 type Artifact = {
@@ -136,21 +130,20 @@ export async function previousRun(
 export type Failure = { name: string; lines: string[] };
 
 /** 이슈로 알릴 실패다. 모델 한도와 시간 상한에서 멈춘 것은 넣지 않는다. */
-export function reportable(
-  result: MainResult | undefined,
-  job: string,
-): Failure[] {
+export function reportable(result: MainResult | null, job: string): Failure[] {
   // 결과 없이 끝난 실행이다. 취소는 실패가 아니다
   if (!result && job === "cancelled") return [];
   const stopped = result ? result.stopped : publicStop("");
+  const halted = [
+    ...(stopped && !isPause(stopped) ? [`- 까닭: ${publicStop(stopped)}`] : []),
+    ...(result?.unjudged ?? []),
+  ];
   return [
     ...(result?.failures ?? []).map(({ scenario, lines }) => ({
       name: scenario,
       lines,
     })),
-    ...(stopped && !isPause(stopped)
-      ? [{ name: "(실행)", lines: [`- 까닭: ${publicStop(stopped)}`] }]
-      : []),
+    ...(halted.length > 0 ? [{ name: "(실행)", lines: halted }] : []),
   ];
 }
 
@@ -171,10 +164,8 @@ const required = (key: string): string => {
 const output = (key: string, value: string | number | boolean) =>
   appendFileSync(required("GITHUB_OUTPUT"), `${key}=${value}\n`);
 
-const readResult = (): MainResult | undefined =>
-  process.env.RESULT
-    ? (JSON.parse(process.env.RESULT) as MainResult)
-    : undefined;
+const readResult = () =>
+  JSON.parse(process.env.RESULT || "null") as MainResult | null;
 
 const isAncestor = (commit: string, of: string) =>
   spawnSync("git", ["merge-base", "--is-ancestor", commit, of], {
@@ -229,17 +220,13 @@ async function plan(): Promise<void> {
     `repos/${required("GITHUB_REPOSITORY")}/actions/workflows/model-regress.yml/runs?event=workflow_dispatch&per_page=20`,
   )) as { workflow_runs: Run[] };
   const now = Date.now();
-  const { start, reason } = outdated
-    ? { start: false, reason: "더 새 커밋을 이미 확인했다" }
-    : decide(
-        state,
-        queue,
-        humans.some(({ status }) => status !== "completed"),
-        now,
-      );
+  const human = humans.some(({ status }) => status !== "completed");
+  const wait = outdated
+    ? "더 새 커밋을 이미 확인했다"
+    : reasonToWait(state, queue, human, now);
   const excluded = touched.filter((name) => !ALLOWED_SCENARIOS.includes(name));
   const text = [
-    `- 판정: ${reason}`,
+    `- 판정: ${wait ?? "시작한다"}`,
     `- 확인한 커밋: ${state?.commit ?? "없음"}`,
     `- 돌 차례: ${queue.join(", ") || "없음"}`,
     `- 걸렸지만 허용 목록에 없어 돌지 않는 시나리오: ${excluded.join(", ") || "없음"}`,
@@ -247,9 +234,10 @@ async function plan(): Promise<void> {
   ].join("\n");
   console.log(text);
   appendFileSync(required("GITHUB_STEP_SUMMARY"), text);
-  output("start", start);
+  output("start", wait === undefined);
   output("queue", queue.join(" "));
   output("started_at", new Date(now).toISOString());
+  output("attempt", required("GITHUB_RUN_ATTEMPT"));
 }
 
 function settle(): void {
