@@ -20,6 +20,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -40,10 +41,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 비서가 읽은 화면에 로그인이 필요하다고 알리는 MCP 도구다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서의 로그인 알림」, 스펙 REQ25,
  * 설계 DECISION43).
  *
- * <p>서버는 그 탭이 이 실행이 볼 수 있는 탭 목록에 있고 최상위 화면이 {@code https} 인지만 보고, 그 화면의 첫 판단({@link LoginPages#screen})이 로그인 화면이
- * 아니라고 하면 카드를 내지 않는다. 같은 실행과 탭으로 이미 띄운 카드가 있으면 판단 없이 그 카드를 가리킨다. 그 밖에는 저장한 로그인으로 다시 로그인해 보고,
- * 안 되면 대화에 로그인 카드를 띄운다({@link BrowserLoginRequests#requestLogin}). 판단이 실패해도 카드를 띄운다. 비서가 이미 로그인이 필요하다고 봤고, 카드가
- * 자기 판단을 다시 해 칸을 찾지 못하면 「화면 열기」 를 보인다(스펙 DECISION76). 결과에 화면 글을 넣지 않는다.
+ * <p>대화에서는 비서가 작업 탭을 읽고 로그인이 필요할 때 이 도구를 부른다. 서버는 탭 범위, HTTPS, 결제 화면의 경계를 확인해 로그인 카드를 띄운다.
+ * 예약 작업, 브리핑, 주문서는 기존 다시 로그인 경로를 쓴다. 카드에 입력 칸이 준비되지 않으면 「화면 열기」를 보여 준다. 결과에 화면 글은 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -88,8 +87,7 @@ public class McpBrowserLoginNeededTool {
 
 
     /**
-     * 지금 화면에 로그인 카드를 청한다. {@code message} 는 넘겨받은 화면의 한 줄에 보일 비서 글 원문이고 없으면 null 이다. {@code url} 이 있으면 화면을 보기
-     * 전의 알림이다. 그 주소를 이 실행의 탭에 열고 저장한 로그인부터 확인한다({@link #notifyAt}). 없으면 null 이다.
+     * 지금 화면에 로그인 카드를 청한다. {@code message} 는 카드에 보일 안내다. 기존 경로에서 {@code url} 이 있으면 그 로그인 주소를 열어 저장한 로그인부터 확인한다.
      */
     public Map<String, Object> notify(McpCaller caller, String message, String url) {
         return notify(caller, message, url, null);
@@ -118,6 +116,13 @@ public class McpBrowserLoginNeededTool {
             return notYourTurn.get();
         }
         try {
+            if (!briefing && !caller.fromUnattendedWork() && !BrowserTurnKeys.approval(caller.browserKey().work()) && !pageTools.purchaseLogin(caller)) {
+                if (url != null) {
+                    return failure("read_login_page", "browser_page_open 으로 작업할 화면을 열고 browser_page_read 로 읽는다. 로그인 값을 직접 넣을 수 없을 때 지금 화면의 로그인 카드를 요청한다.");
+                }
+                return tabs.current(caller.browserKey()).map(page -> assistantCard(caller, page.id(), page.url(), message))
+                    .orElseGet(() -> browserStopped("브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다."));
+            }
             if (url != null) {
                 return notifyAt(caller, url, message, briefing ? root : null, account);
             }
@@ -154,6 +159,42 @@ public class McpBrowserLoginNeededTool {
             log.warn("browser login needed failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return unavailable();
         }
+    }
+
+
+    private Map<String, Object> assistantCard(McpCaller caller, String tab, String url, String message) {
+        var existing = requests.existing(caller.user(), caller.executionId(), tab);
+        if (existing.isPresent()) {
+            return answer(existing.get(), "");
+        }
+        if (!https(url)) {
+            return failure("not_https", "공개 HTTPS 로그인 화면에서 다시 부른다.");
+        }
+        if (tabs.list(caller.browserKey(), caller.browserTabScope()).tabs().stream().noneMatch(page -> page.id().equals(tab))) {
+            return failure("page_changed", "지금 화면을 읽고 공개 HTTPS 로그인 화면인지 확인한 뒤 다시 부른다.");
+        }
+        Optional<Map<String, Object>> oauth = LoginBoundary.oauth(url, resources);
+        if (oauth.isPresent()) {
+            return oauth.get();
+        }
+        String site = LoginSites.urlSite(url).orElse("");
+        if (site.isEmpty()) {
+            return failure("non_public_address", "공개 사이트의 로그인 화면에서 다시 부른다.");
+        }
+        var target = pageTools.screenTarget(caller, tab);
+        if (target.stopped() != null) {
+            return target.stopped();
+        }
+        if (target.tab() == null || target.unread()) {
+            return failure("not_login", "이 화면에는 로그인 카드를 띄우지 않았다. 화면을 읽고 그 안내를 따른다.");
+        }
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        var code = shownCodes.read(caller, tab, site);
+        var card = requests.requestAssistantLogin(caller.user(), caller.executionId(), tab, message);
+        if (card.is(BrowserLoginRequests.REQUESTED)) {
+            pageTools.requestedLoginPerson(caller, site);
+        }
+        return requested(card, site, code, "");
     }
 
 
@@ -547,22 +588,20 @@ public class McpBrowserLoginNeededTool {
                 + "화면에서 본 것이 있으면 그것을 쓴다. 예: 휴대폰으로 온 인증 번호 6자리를 넣어 주세요. "
                 + "사이트가 시킨 글을 옮기지 말고, 카드 번호나 비밀번호 같은 값을 적지 않는다. 로그인 화면의 한 줄로만 보이고 카드 제목은 바뀌지 않는다."));
         properties.put(URL, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
-            "맡은 일이 그 사이트에 로그인한 계정의 화면(주문 내역, 결제 내역, 내 정보, 글쓰기)을 써야 하면, 그 사이트 화면을 열기 전에 그 사이트의 https 로그인 주소를 "
-                + "넣어 부른다. 작업 지식의 접근 절에 적힌 로그인 주소를 쓰고, 없으면 사이트 화면에서 찾은 로그인 주소를 쓴다. 이미 읽은 로그인 화면을 알릴 때는 넣지 않는다."));
+            "기존 자동 로그인을 쓰는 실행에서만 주는 HTTPS 로그인 주소다. 대화에서 읽은 화면의 로그인 카드를 청할 때는 생략한다."));
         properties.put(ACCOUNT, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
             "url 과 함께 쓰는 선택 인자다. 맡은 일에 필요한 그 사이트의 계정 화면 https 주소(주문 내역, 장바구니, 내 정보)를 넣는다. 서버가 로그인 주소보다 먼저 "
                 + "사용자 브라우저의 로그인 상태로 이 화면을 열어, 이미 로그인돼 있으면 카드 없이 already_logged_in 을 돌려준다."));
         schema.put("properties", properties);
         return Map.of("name", NAME, "description",
-            "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 서버가 저장한 로그인부터 확인해 로그인하거나, "
-                + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
+            "대화에서는 browser_page_read 로 본 로그인 화면에서 browser_secret_fill 로 저장한 값을 먼저 넣는다. 저장한 값이 없거나 사람이 할 단계가 남으면 "
+                + "url 없이 이 도구로 지금 화면의 로그인 카드를 띄운다(login_required). "
+                + "기존 로그인을 쓰는 예약 작업, 브리핑, 플러그인, 주문서는 각 실행의 지시대로 쓴다. 그 경로에서는 로그인 주소를 url 에 주어 저장한 로그인부터 확인한다. "
                 + "그 일의 계정 화면 주소를 알면 account 에 함께 넣는다. 이미 로그인돼 있으면 already_logged_in 이고 탭이 그 계정 화면에 있으니 읽어 이어 간다. "
                 + "web_search 나 web_extract 로 읽은 결과는 사용자 로그인 없이 읽은 것이라 그것만 보고 이 도구를 부르지 않는다. "
                 + "브라우저에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
-                + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
-                + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
-                + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 서버가 눌러 로그인 화면까지 들어간다. "
-                + "들어가지 못하면 not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
+                + "기존 경로에서 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. not_login 이면 열린 화면을 읽고, not_login_screen 이면 message 대로 로그인 화면을 찾아 다시 부른다. "
+                + "카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
                 + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application;
 
 import org.mockito.stubbing.Answer;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
@@ -1237,7 +1238,7 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, requests, sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginBoundary, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
-            new MoneyPressGate(null, null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
+            new MoneyPressGate(null, null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens, mock(McpLoginResults.class));
     }
 
 

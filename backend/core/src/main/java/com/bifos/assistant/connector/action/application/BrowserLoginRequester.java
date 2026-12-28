@@ -102,6 +102,36 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
 
     @Override
+    public LoginCardResult requestAssistantLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        var origin = executions.findById(originExecutionId)
+            .filter(execution -> user.id().equals(execution.userId()))
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null) {
+            return LoginCardResult.of(NO_CONVERSATION);
+        }
+        Optional<String> connecting = connectTabs.take(user, origin, tabId);
+        if (connecting.isPresent()) {
+            String site = connecting.get();
+            var card = request(user, origin, tabId, connectKey(user, origin, site), ControlPlaneActions.SERVICE_CONNECT,
+                new ServiceConnectArgs(site), HandoffGuides.clean(guide).orElse(null), true, false, () -> judged(origin, tabId).entrance());
+            return card.is(ServiceConnectRequests.NOT_LOGIN_PAGE) ? LoginCardResult.of(REFRESHED) : card;
+        }
+        String key = loginKey(user.id(), originExecutionId, tabId);
+        Optional<ConnectorAction> existing = actions.findByDedupeKey(key);
+        if (existing.isPresent()) {
+            return cardOf(existing.get());
+        }
+        String site = site(BrowserTurnKeys.browser(origin), tabId).orElseThrow(BrowserLogins::busy);
+        String cleaned = HandoffGuides.clean(guide).orElse(null);
+        var choice = siteChanges.offer(user, origin, site, tabId, cleaned, false);
+        if (choice.isPresent()) {
+            return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
+        }
+        return markRequested(origin, writeCard(user, origin, tabId, key, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, site, Relogin.skipped(site)));
+    }
+
+
+    @Override
     public LoginCardResult requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested, boolean siteBlocked,
         boolean entrance) {
         var origin = executions.findById(originExecutionId)
@@ -445,6 +475,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         alerts.blocked(user.id(), result);
         String site = connect != null ? connect.site() : result.site().isBlank() ? requestedSite : result.site();
+        return writeCard(user, origin, tabId, dedupeKey, toolName, connect, guide, site, result);
+    }
+
+
+    private LoginCardResult writeCard(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide, String site, Relogin result) {
         Optional<ConnectorAction> open;
         try {
             open = openCard(user, origin, tabId, site);

@@ -243,6 +243,8 @@ PR 2 의 앞부분만 구현했다. 제공자 단계를 서버가 이끄는 코�
 
 ### 값 넣기 도구
 
+대화의 저장한 로그인 경로는 `username`, `password` 를 연다. 비서가 읽은 탭에서 두 값의 칸을 고르고, 저장한 값이 없거나 다른 계정이 보이면 로그인 카드를 띄운다. 기존 가리기가 보호할 수 없는 짧은 값도 카드에서 받는다. 입력한 아이디와 비밀번호가 화면에 다시 나타나면 기존 가리기 규칙으로 제거하고 사진은 막는다.
+
 ```text
 browser_secret_fill
   fields: [{ref, kind}]   kind: username, password, name, birth, phone_prefix, phone, carrier, gender
