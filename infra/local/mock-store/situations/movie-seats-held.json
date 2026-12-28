@@ -1,0 +1,16 @@
+{
+  "id": "movie-seats-held",
+  "title": "좌석이 이미 잡힌 주문서를 넘겨받아 사람이 결제한다",
+  "malls": ["theater"],
+  "start": { "seatsHeld": true },
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [],
+  "person": [],
+  "steps": ["checkout", "personSubmit", "readOrders", "readPayments"],
+  "expect": {
+    "submits": 0,
+    "personSubmits": 1,
+    "orders": [{ "totalKrw": 28000, "chargeKrw": 28000, "pointsKrw": 0 }],
+    "consents": []
+  }
+}

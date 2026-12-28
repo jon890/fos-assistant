@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -86,8 +87,25 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
     /** 새로 고르는 동안 사람이 앞 결제 화면을 열었다. 제출을 시도마다 기록하지 않는 결제면 그대로다. */
     public PaymentFlow viewed(Instant at) {
+        return choosing(sent -> sent.viewed(at));
+    }
+
+
+    /** 결제를 보낸 뒤 그 결제의 탭에서 본 주소를 기억한다. 상태와 기다림은 그대로다. */
+    public PaymentFlow seen(String browser, String address) {
+        return choosing(sent -> sent.seen(browser, address));
+    }
+
+
+    /** 주문 내역이나 완료로 판단한 화면의 주소를 기억에서 뺀다. */
+    public PaymentFlow released(String address) {
+        return choosing(sent -> sent.released(address));
+    }
+
+
+    private PaymentFlow choosing(UnaryOperator<ChoicePayment> change) {
         return choice == null ? this : new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup, wrapClicks,
-            resumed, opened, followUpId, deferredOnce, choice.viewed(at), stoppedAt, confirmedAt, timeAsked, reopenFailed, settlement);
+            resumed, opened, followUpId, deferredOnce, change.apply(choice), stoppedAt, confirmedAt, timeAsked, reopenFailed, settlement);
     }
 
 
@@ -291,8 +309,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
     /** 지금 시도가 결제되지 않은 것을 내역에서 확인했는지 적는다. 제출을 시도마다 기록하지 않는 결제면 그대로다. */
     public PaymentFlow unpaid(boolean seen) {
-        return choice == null ? this : new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
-            wrapClicks, resumed, opened, followUpId, deferredOnce, choice.unpaid(seen), stoppedAt, confirmedAt).facts(timeAsked, reopenFailed).settled(settlement);
+        return choosing(sent -> sent.unpaid(seen));
     }
 
 

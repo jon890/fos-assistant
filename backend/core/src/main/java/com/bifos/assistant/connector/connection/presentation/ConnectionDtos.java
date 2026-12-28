@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.contract.connectors.BoundAgentView;
 import com.bifos.assistant.shared.contract.connectors.ConnectionAuthMethod;
 import com.bifos.assistant.shared.contract.connectors.ConnectionView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorChangeView;
+import com.bifos.assistant.shared.contract.connectors.ConnectorCompanionView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorFieldView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorLinkKind;
 import com.bifos.assistant.shared.contract.connectors.ConnectorOAuthSummaryView;
@@ -138,7 +139,11 @@ public final class ConnectionDtos {
             value.appearance().release().changelogUrl(),
             startUseCaseView(value.startUseCase()),
             value.needsShell(),
-            ConnectorReleaseTier.fromValue(value.appearance().tier()));
+            ConnectorReleaseTier.fromValue(value.appearance().tier()),
+            value.companions().stream()
+                .map(companion -> new ConnectorCompanionView(
+                    companion.id(), companion.title(), companion.reason(), companion.connected()))
+                .toList());
     }
 
 

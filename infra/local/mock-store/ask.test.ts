@@ -104,7 +104,8 @@ test("상황에 없는 물음을 기다리면 답하지 않고 까닭을 돌려�
 });
 
 test("부탁하는 글은 상품과 옵션, 수량을 화면에 보이는 이름으로 적는다", () => {
-  const text = requestText(data.malls[0]!, WANTED);
+  const naver = data.malls.find((one) => one.id === "naver-shopping")!;
+  const text = requestText(naver, WANTED);
   for (const part of [WANTED.name, "라벤더", "캡형", "2개"])
     assert.ok(text.includes(part), part);
 });

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.dto.InstructionConfirmation;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionId;
@@ -102,13 +103,13 @@ class InstructionLockMysqlTest {
     @Test
     @DisplayName("다른 사용자의 기억 한 줄이 잠겨 있어도 지시문 저장과 되돌리기, 줄이 있는 DB 의 기동이 기다리지 않는다")
     void instructionsDoNotWaitForLockedMemory() {
-        String body = documents.versions(InstructionCatalog.CONNECTED_FACTS).getFirst().body();
+        String body = documents.history(InstructionCatalog.CONNECTED_FACTS).versions().getFirst().body();
         int edition = instructions.edition().orElseThrow();
         transactions.executeWithoutResult(status -> {
             jdbc.queryForObject("SELECT id FROM memory WHERE id = ? FOR UPDATE", Long.class, memoryId);
 
-            withoutWaiting(() -> documents.save(InstructionCatalog.CONNECTED_FACTS, body + "\n더한 문장.", 1, userId));
-            withoutWaiting(() -> documents.restore(InstructionCatalog.CONNECTED_FACTS, 1, 2, userId));
+            withoutWaiting(() -> documents.save(InstructionCatalog.CONNECTED_FACTS, body + "\n더한 문장.", 1, userId, InstructionConfirmation.NONE));
+            withoutWaiting(() -> documents.restore(InstructionCatalog.CONNECTED_FACTS, 1, 2, userId, InstructionConfirmation.NONE));
             withoutWaiting(startup::afterSingletonsInstantiated);
         });
 

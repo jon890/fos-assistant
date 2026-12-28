@@ -408,14 +408,26 @@ public class WorkViews {
      * 다시 하는 시도에 줄 앞 시도의 까닭이다. 사람(질문의 답, 로그인, 고르기, 승인)이나 브라우저 차례를 기다렸다 이어 가는 시도는 실패한 일을 다시 하는 것이 아니라
      * 빈 값이다. 이때 까닭을 주면 맡은 에이전트가 이미 한 일을 다른 방법으로 되풀이한다.
      *
-     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답을 이번 시도에 넘기는가
+     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답, 답을 받아 이어 간 손자의 결과를 이번 시도에 넘기는가
      */
     Optional<String> retryCause(DelegatedSubtask row, boolean handed, int maxChars) {
         AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
-        // 멈춘 시각은 지우지 않으므로 마지막 실행 앞의 멈춤과 가린다. 실행이 도는 동안 기다림이 끝났으면 멈추지 않고 이어 간다
-        boolean waited = last != null && (row.pausedAt() != null && row.pausedAt().isAfter(last.startedAt())
-            || handed && last.status() == ExecutionStatus.SUCCEEDED);
+        // 실행이 도는 동안 기다림이 끝났으면 멈추지 않고 이어 간다
+        boolean waited = last != null && (pausedBy(row, last) || handed && last.status() == ExecutionStatus.SUCCEEDED);
         return waited ? Optional.empty() : attemptFailure(row, maxChars).flatMap(cause -> withNotes(row, cause));
+    }
+
+
+    /**
+     * 그 실행이 사람이나 브라우저 차례를 기다리며 끝나 줄이 멈췄는가. 멈춘 시각은 지우지 않으므로 그 실행 앞의 멈춤과 가린다. 실패한 실행 뒤에 시작한 손자가 멈춘 것도 같은 칸에
+     * 적히지만, 부모는 실패한 일을 다시 하는 것이라 뺀다.
+     */
+    private boolean pausedBy(DelegatedSubtask row, AgentExecution last) {
+        if (row.pausedAt() == null || !row.pausedAt().isAfter(last.startedAt())) {
+            return false;
+        }
+        return last.status() != ExecutionStatus.FAILED
+            || !subtaskExecutions.existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(subtaskExecutions.findIdsOf(row.id()), last.finishedAt(), row.pausedAt());
     }
 
 

@@ -36,6 +36,7 @@ import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummar
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.RemainingBrowserLogin;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorCompanionSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
 import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
@@ -155,7 +156,8 @@ class ConnectorConnectionControllerTest {
                 new ConnectorOAuthSummary("github", false, List.of("token"), "https://accounts.example.test/settings", null),
                 List.of(new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명", null, null)),
                 new ConnectorUseCase("start", "시작하기", "메모를 시작해 줘", "설명", null, null),
-                true)));
+                true,
+                List.of(new ConnectorCompanionSummary("demo-other", "다른 메모", "함께 연결하면 정리까지 해요", true)))));
 
         MvcResult result = mvc.perform(get("/api/v1/connectors"))
             .andExpect(status().isOk())
@@ -208,6 +210,10 @@ class ConnectorConnectionControllerTest {
             .andExpect(jsonPath("$[0].startUseCase.prompt").value("메모를 시작해 줘"))
             .andExpect(jsonPath("$[0].startUseCase.description").doesNotExist())
             .andExpect(jsonPath("$[0].needsShell").value(true))
+            .andExpect(jsonPath("$[0].companions[0].id").value("demo-other"))
+            .andExpect(jsonPath("$[0].companions[0].title").value("다른 메모"))
+            .andExpect(jsonPath("$[0].companions[0].reason").value("함께 연결하면 정리까지 해요"))
+            .andExpect(jsonPath("$[0].companions[0].connected").value(true))
             .andExpect(jsonPath("$[0].fields[0].env").doesNotExist())
             .andExpect(jsonPath("$[0].fields[1].options").doesNotExist())
             .andReturn();
@@ -246,7 +252,8 @@ class ConnectorConnectionControllerTest {
         assertThat(result.getResponse().getContentAsString()).contains("\"icon\":null", "\"link\":null", "\"readmeUrl\":null", "\"linkKind\":\"service\"");
         // 운영 목록에서 빠진 연결은 버전과 바뀐 점을 보이지 않는다(플러그인 버전 스펙 REQ7).
         assertThat(result.getResponse().getContentAsString()).contains("\"version\":null", "\"changes\":null", "\"changelogUrl\":null");
-        assertThat(result.getResponse().getContentAsString()).contains("\"startUseCase\":null", "\"needsShell\":false");
+        assertThat(result.getResponse().getContentAsString())
+            .contains("\"startUseCase\":null", "\"needsShell\":false", "\"companions\":[]");
     }
 
 

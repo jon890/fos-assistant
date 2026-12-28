@@ -12,6 +12,6 @@ Control Plane 이 Hermes 에 여는 도구는 MCP 서버 하나에 모인다. �
 처음 볼 곳은 이렇다.
 
 - 요청자 판정: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpCallerResolver.java`
-- MCP 서버와 도구 목록: `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java`
+- MCP 서버와 도구 목록: `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/server/presentation/McpSdkServer.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolService.java`
 - Hermes 쪽 서명과 session 등록: [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md)
 - 결정: [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md), [ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)

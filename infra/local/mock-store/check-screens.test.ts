@@ -28,3 +28,41 @@ test(
     );
   },
 );
+
+test(
+  "Chromium 이 꺼지면 새로 띄워 그 상황만 한 번 다시 돌리고, 또 꺼지면 실패로 남긴 뒤 다음 상황을 이어 돌린다",
+  { skip: CHROMIUM ? false : "Chromium 이 없다", timeout: 60_000 },
+  async () => {
+    const check = async (crashes: number) => {
+      const starts: string[] = [];
+      const problems = await checkScreens(readData().data, {
+        widths: [390],
+        // 한 브라우저가 차례로 도는 것은 셋에 하나다. 네 번째가 첫 번째의 다음 차례다
+        names: [
+          "naver-shopping plain",
+          "naver-shopping dialog",
+          "naver-shopping password",
+          "naver-shopping price-down",
+        ],
+        look: async (screen, page, run) => {
+          const { id } = run.situation;
+          if (screen !== "product" || !["plain", "price-down"].includes(id))
+            return;
+          if (starts.at(-1) !== id || id === "plain") starts.push(id);
+          if (id === "plain" && starts.length <= crashes)
+            await page["send"]("Browser.crash");
+        },
+      });
+      return { starts, problems };
+    };
+    const once = await check(1);
+    assert.deepEqual(once.problems, []);
+    const twice = await check(2);
+    assert.equal(twice.problems.length, 1);
+    assert.match(
+      twice.problems[0]!,
+      /^naver-shopping plain \(폭 390\): .*Chromium 이 꺼졌다/,
+    );
+    assert.equal(twice.starts.at(-1), "price-down");
+  },
+);

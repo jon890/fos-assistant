@@ -48,7 +48,9 @@ export function BrowserScreen({
   const { frame, closed, notice, send, reopen, dialog } = stream;
   // 사람 차례가 아니면 보기 전용이다. 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
   const viewOnly =
-    closed === null ? viewOnlyText(stream.owner, stream.passed) : null;
+    closed === null
+      ? viewOnlyText(stream.owner, stream.passed, stream.work?.label)
+      : null;
   const inputOff = closed !== null || viewOnly !== null;
   const pointer = useScreenPointer({
     areaRef,
@@ -71,7 +73,12 @@ export function BrowserScreen({
           imgRef={imgRef}
           fill={fill}
           frame={frame}
+          connected={stream.connected}
           closed={closed !== null}
+          onReopen={() => {
+            stream.drop();
+            (onReopen ?? reopen)();
+          }}
           pointer={pointer}
         >
           <ScreenKeyboard keysRef={keysRef} send={send} off={inputOff} />
@@ -79,6 +86,10 @@ export function BrowserScreen({
       }
       ctx={{
         viewOnly,
+        // 넘긴 화면이 이미 없는 카드의 글은 쓰는 일을 말하지 않는다
+        holderConversation: stream.passed
+          ? null
+          : (stream.work?.conversationId ?? null),
         inputOff,
         focusKeys: () => keysRef.current?.focus(),
         send,

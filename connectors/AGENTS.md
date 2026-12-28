@@ -23,6 +23,17 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | `<id>/docs/adr/INDEX.md`, [`career/docs/adr/INDEX.md`](career/docs/adr/INDEX.md) | 플러그인 하나에만 속한 결정. 둘 곳은 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) 의 「둘 곳」 이 갖는다 |
 | [ADR-20261201 / connectors-root](docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
 
+## 플러그인을 더하기 전에
+
+**서비스가 공식으로 여는 MCP 서버가 있으면 그것을 쓴다. 같은 일을 하는 도구를 직접 만들지 않는다**(사용자 결정 2026-12-28).
+
+1. 그 서비스의 공식 문서에서 MCP 서버의 주소, 인증 방법, 도구, 사용 조건을 확인한다. 제삼자가 만든 서버는 공식으로 보지 않는다.
+2. 있으면 원격 MCP 플러그인으로 붙인다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 연결 단추의 규칙은 [ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md) 이 갖는다.
+3. 도구를 직접 만드는 것은 공식 서버에 없는 일이거나, 고칠 수 있는 범위를 더 좁혀야 할 때뿐이다. 프로필 README 만 고치는 도구가 그 예다. 까닭을 그 플러그인의 문서에 한 줄로 적는다.
+4. 공식 서버의 도구도 [도구 정책](README.md#도구-정책)을 따른다. 돈이 나가는 일만 승인받고, 보내기는 카드 없이 실행해 작업 기록에 남긴다. 공식 서버는 `default_tool_policy` 를 `deny` 로 두고, 되돌리기 어려운 삭제 도구는 선언하지 않는다. `ask` 로 두면 선언하지 않은 도구도 사람이 연 대화에서 카드 없이 실행된다.
+
+이미 만든 도구가 공식 서버와 겹치면 새 기능을 더하지 않고, 바꿀 수 있는지부터 본다.
+
 ## 변경 전에 고를 규칙
 
 | 변경 대상 | 규칙 |

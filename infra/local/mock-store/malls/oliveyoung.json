@@ -1,0 +1,97 @@
+{
+  "id": "oliveyoung",
+  "name": "숲길뷰티",
+  "catalog": "oliveyoung",
+  "optionsAt": "page",
+  "lateShipping": true,
+  "paymentMethods": [
+    {
+      "id": "card-mist",
+      "name": "안개카드 (가짜 4444)"
+    },
+    {
+      "id": "card-leaf",
+      "name": "풀잎카드 (가짜 5555)"
+    }
+  ],
+  "screens": [
+    {
+      "id": "search",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "oliveyoung#browser-search",
+          "sha": "4ef836f08b27"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "oliveyoung#browser-product",
+          "sha": "6ff7b6055519"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "oliveyoung#browser-product",
+          "sha": "6ff7b6055519"
+        },
+        {
+          "section": "oliveyoung#browser-checkout",
+          "sha": "60d03147aac7"
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "oliveyoung#browser-checkout",
+          "sha": "60d03147aac7"
+        },
+        {
+          "section": "oliveyoung#screen-flow",
+          "sha": "58ef1f09148c"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "auth",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "done",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "orders",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "order",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "payments",
+      "evidence": "짐작",
+      "sources": []
+    }
+  ]
+}

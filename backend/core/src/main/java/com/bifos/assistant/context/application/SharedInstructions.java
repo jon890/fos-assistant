@@ -3,8 +3,10 @@ package com.bifos.assistant.context.application;
 import com.bifos.assistant.context.application.dto.ComposedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
+import com.bifos.assistant.context.application.dto.InstructionUse;
 import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import java.util.ArrayList;
@@ -68,6 +70,23 @@ public class SharedInstructions {
         Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
         return new ComposedInstructions(compose(groupId, Map.of(), scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
+    }
+
+
+    /** 관리자 화면에 보일, 그 지시문을 쓰는 실행과 고칠 때의 경고, 짝인 품질 묶음이다. 공통 지침 절이 아니면 선언이 적은 이름만 있다. */
+    public InstructionUse useOf(InstructionDeclaration declaration) {
+        return InstructionSections.all().stream().filter(section -> declaration.equals(section.declaration())).findFirst()
+            .map(section -> new InstructionUse(usedBy(section.scopeList()), section.warning(), section.qualityBundles()))
+            .orElseGet(() -> new InstructionUse(declaration.usedBy(), null, List.of()));
+    }
+
+
+    private static String usedBy(List<InstructionScope> scopes) {
+        return scopes.size() == InstructionScope.values().length ? "모든 실행" : scopes.stream().map(scope -> switch (scope) {
+            case CONVERSATION -> "대화 실행";
+            case SCHEDULED -> "예약 작업 실행";
+            case PROACTIVE -> "먼저 살펴보기 실행";
+        }).collect(Collectors.joining(", "));
     }
 
 
