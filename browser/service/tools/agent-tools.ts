@@ -905,7 +905,7 @@ export const texts: Readonly<Record<string, string>> = {
   "login_screen.simple_auth.next":
     "간편인증 화면이면 browser_simple_auth_request 로, 아니면 " + LOGIN_NEXT,
   "login_check_failed.message":
-    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 화면을 다시 읽는다. " +
+    "이 화면이 로그인 화면인지 확인하지 못해 하지 않았다. 잠시 뒤 다시 하고, 로그인 화면이면 " +
     LOGIN_NEXT +
     ".",
   "login_check_limit.message":
