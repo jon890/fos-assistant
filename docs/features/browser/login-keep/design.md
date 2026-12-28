@@ -76,7 +76,7 @@
 
 **동의가 섞인 선택.** 모델이 판단 지시문(`login-judge.txt`)에 따라 고르지 않는다. 선택이나 단추의 글, 유지 질문 단추가 든 대화 상자가 동의, 약관, 마케팅을 함께 말하면 `keep` 을 비운다. 같은 로그인 화면에 따로 있는 동의 체크와 약관 링크는 유지 선택을 막지 않는다(스펙 REQ7, DECISION13).
 
-서버가 스스로 누르는 단추(`auto`)는 `LoginJudging` 이 단추의 글에 동의 낱말(`ConsentWords`)이 있는지 계속 본다. 유지 질문의 유지 단추도 여기에 든다.
+서버가 스스로 누르는 단추(`auto`)도 같다. `LoginJudging` 은 모델이 동의라고 답했는지만 보고 단추의 글을 낱말로 다시 보지 않는다(2026-12-28 개정). 유지 질문의 유지 단추도 여기에 든다.
 
 **누른 뒤.**
 
@@ -246,7 +246,7 @@ Control Plane 이 다시 뜨면 진행 기록이 사라져 그 로그인의 사�
 
 | PR | 층 | 파일 | 테스트 |
 | --- | --- | --- | --- |
-| 1 | 판단과 화면 스크립트 | `login-judge.txt`, `login-screen.js`(`kind()` 차례 포함), 제출 감지 스크립트, `consent-words.txt`, `LoginJudgment`, `JudgeStage`, `LoginJudge`(결과 확인, `rank`, `endAnswer`) | 판단 결과 확인 단위 테스트, 합성 화면 스크립트 테스트 |
+| 1 | 판단과 화면 스크립트 | `login-judge.txt`, `login-screen.js`(`kind()` 차례 포함), 제출 감지 스크립트, `LoginJudgment`, `JudgeStage`, `LoginJudge`(결과 확인, `rank`, `endAnswer`) | 판단 결과 확인 단위 테스트, 합성 화면 스크립트 테스트 |
 | 1 | 켜기와 누르기 | `LoginFill`, `LoginSubmitWatch`(유지 누르는 중의 창 넘기기), `LoginJudging`(`state`), `LoginCardFollow`, `LoginEndCheck`, `BrowserLogins`(`view`, `screen`, `done`, `finish`), `SavedLoginFill`(`stepOf`), `ProviderSteps`, `AccountPicks`, `LoginEntry`, `LoginSites`(쿠팡 이름표), 새 포트 `LoginKeepRecords` | 길마다 켜는 자리 단위 테스트 |
 | 1 | 기록 | `usage.execution` 의 포트 구현, `ExecutionEventType.LOGIN_KEPT`, `StoredEnumNamesTest`(저장 enum 이름 목록), `user_site_notice` 마이그레이션과 엔티티, 리포지토리 | 리포지토리 통합 테스트(동시 더하기) |
 | 1 | 답 끝 안내 | `chat.turn` 의 `AnswerSiteNotices`(유지 줄), `ChatTurnLifecycle` | 대화, 결과 전달, 로그인 이어 가기, 예약 작업(알릴 것 없음 포함), 먼저 살펴보기 답과 알림 줄의 통합 테스트 |
@@ -259,7 +259,7 @@ PR1 은 판단 지시문을, PR2 는 비서 도구 결과 글을 바꾸므로 �
 
 | 문서 | 고칠 것 | 언제 |
 | --- | --- | --- |
-| [in-chat-login 설계](../in-chat-login/design.md) | 개정 줄. 서버가 사람 없이 누르는 것에 유지 선택, 기기 기억, 유지 질문 단추를 더하고, 동의 낱말 목록을 누르기를 막는 안전 경계로 둔다. 유지 누르기가 띄운 확인 창을 다루는 범위를 적는다 | 이 설계 PR |
+| [in-chat-login 설계](../in-chat-login/design.md) | 개정 줄. 서버가 사람 없이 누르는 것에 유지 선택, 기기 기억, 유지 질문 단추를 더한다. 유지 누르기가 띄운 확인 창을 다루는 범위를 적는다 | 이 설계 PR |
 | [in-chat-login 설계](../in-chat-login/design.md) | "PR8 값 넣기와 제출의 경계" 의 누르는 것 표에 개정 줄, "PR8 화면 요약" 에 켜짐 읽기와 숨은 체크 상자 개정 줄, "PR11 사이트 거부의 판단" 의 브라우저 확인 창 항목(2)과 설계 DECISION77, DECISION86 에 유지 누르기의 창 예외 개정 줄 | 이 설계 PR |
 | [이 기능의 스펙](spec.md) | REQ3 에 제공자 이름으로 알리는 개정 줄, REQ4 에 판단 없는 기본 칸 카드의 원격 화면 예외 개정 줄(둘 다 사용자 2026-12-13), PR 표에 약관 안내를 나누는 개정 줄 | 이 설계 PR |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `user_site_notice`(운영 조회 가림 표 포함)와 `execution_event` 의 `LOGIN_KEPT` | PR1 |
