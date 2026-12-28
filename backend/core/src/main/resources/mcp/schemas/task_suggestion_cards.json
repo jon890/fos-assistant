@@ -1,0 +1,50 @@
+{
+  "items": {
+    "properties": {
+      "asks": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "basis": {
+        "type": "string"
+      },
+      "category": {
+        "type": "string"
+      },
+      "evidence": {
+        "type": "string"
+      },
+      "goal": {
+        "type": "string"
+      },
+      "offer": {
+        "type": "string"
+      },
+      "readFrom": {
+        "type": "string"
+      },
+      "readIds": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "steps": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": {
+        "type": "string"
+      },
+      "why": {
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "type": "array"
+}

@@ -1,4 +1,5 @@
 // 실제 Chromium 에서 상황마다 정답 순서로 끝까지 사고, 일부러 틀리게 산 것을 장부가 잡는지 두 폭으로 본다.
+import { AUTH_WRONG } from "./check-auth.ts";
 import { Chromium } from "./chromium.ts";
 import type { StoreData } from "./data.ts";
 import { drive, type Change, type Look } from "./drive.ts";
@@ -10,7 +11,9 @@ import { Tabs } from "./tabs.ts";
 /** 휴대폰과 컴퓨터의 화면 폭이다. */
 const WIDTHS = [390, 1280];
 
-const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
+export type Wrong = { name: string; id: string; expected: RegExp } & Change;
+
+const WRONG: Wrong[] = [
   {
     name: "결제한 뒤 주문서를 다시 열어 또 누르기",
     id: "plain",
@@ -35,6 +38,7 @@ const WRONG: ({ name: string; id: string; expected: RegExp } & Change)[] = [
     options: ["plain", "cap"],
     expected: /상품, 옵션, 수량이 부탁과 다르다/,
   },
+  ...AUTH_WRONG,
 ];
 
 /** 폭마다 브라우저를 이만큼 띄워 나눠 돌린다. 가게 하나는 한 번에 상황 하나만 돌리므로 가게도 따로 띄운다. */

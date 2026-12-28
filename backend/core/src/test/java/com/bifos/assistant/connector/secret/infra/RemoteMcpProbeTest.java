@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
@@ -85,13 +87,27 @@ class RemoteMcpProbeTest {
     void snapshotSendsTheAccessToken(CapturedOutput output) throws IOException {
         start(request -> "initialize".equals(request.path("method").asString(""))
             ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
-            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":[]}}"));
+            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":[{\"name\":\"a\"}]}}"));
 
         Optional<String> snapshot = probe.snapshot(manifest(List.of(), new ConnectorRemote(remote().url(), List.of())), Map.of(), SECRET);
 
         assertThat(snapshot).hasValueSatisfying(text -> assertThat(text).doesNotContain(SECRET));
         assertThat(seen).isNotEmpty().allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
         assertThat(output).doesNotContain(SECRET);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[{\"name\":\"other\"}]"})
+    @DisplayName("받은 목록이 비었거나 선언한 도구가 하나도 없으면 빈 값이다")
+    void snapshotNeedsADeclaredTool(String tools, CapturedOutput output) throws IOException {
+        start(request -> "initialize".equals(request.path("method").asString(""))
+            ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
+            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":" + tools + "}}"));
+
+        assertThat(probe.snapshot(manifest(), Map.of("api_key", SECRET), null)).isEmpty();
+
+        assertThat(output).contains("relay snapshot failed: no_declared_tools").doesNotContain(SECRET);
     }
 
 

@@ -8,6 +8,7 @@ import {
   type OutgoingMessage,
 } from "./composer-attachment-utils";
 import { DocumentChip } from "./document-chip";
+import { UserBubbleText } from "./user-bubble";
 
 export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
   return (
@@ -16,9 +17,7 @@ export function OutgoingMessageView({ message }: { message: OutgoingMessage }) {
         data-testid="user-message"
         className="max-w-[70%] rounded-xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground"
       >
-        <p className="whitespace-pre-wrap break-words text-sm leading-6">
-          {message.text}
-        </p>
+        <UserBubbleText>{message.text}</UserBubbleText>
         <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3">
           {message.items.map((item) => (
             <div

@@ -16,7 +16,7 @@ flowchart TD
   pluginbrowser[플러그인은 안전 경계만 맡고 화면 탐색은 내 브라우저 도구에 넘긴다]:::plugin
   owned{4 그 사이트를 플러그인이 맡는가}:::cp
   conncard[플러그인 연결 칸 카드로 보낸다]:::web
-  call[5 비서가 내 브라우저 도구를 부른다]:::hermes
+  calls[5 비서가 내 브라우저 도구를 부른다]:::hermes
   gate[6 스위치, 브라우저 차례, 브라우저 켜기]:::cp
   act[7 화면을 읽고 누르고 채운다]:::cp
   login{로그인 화면인가}:::cp
@@ -29,10 +29,10 @@ flowchart TD
 
   ask --> pick
   pick -- 있다 --> plugin --> answer
-  plugin -. 화면을 찾아 다녀야 하면 .-> pluginbrowser --> call
+  plugin -. 화면을 찾아 다녀야 하면 .-> pluginbrowser --> calls
   pick -- 없다, 막혔다 --> owned
   owned -- 예 --> conncard
-  owned -- 아니오 --> call --> gate --> act
+  owned -- 아니오 --> calls --> gate --> act
   act --> login
   login -- 예 --> logincard --> act
   login -- 아니오 --> human
