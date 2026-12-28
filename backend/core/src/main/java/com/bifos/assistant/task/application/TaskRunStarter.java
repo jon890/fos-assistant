@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
 import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
@@ -49,7 +50,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -485,9 +485,9 @@ public class TaskRunStarter {
             // 거절될 발화가 쓰기 판단 실행을 만들지 않게 그 앞에서 하루 한도를 본다
             SharedQuotaDecision quota = chat.judgeScheduledQuota(prepared.owner(), conversationId, prepared.tier(), prepared.evaluation());
             // 시킨 쓰기는 바깥 글을 읽기 전에 정한다. 연결이 만든 작업은 사용자가 적은 지시가 아니다
-            List<String> writes = prepared.connector() == null
+            DirectedWriting writes = prepared.connector() == null
                 ? directedWrites.read(prepared.owner(), runId, prepared.instruction(), prepared.evaluation())
-                : List.of();
+                : DirectedWriting.NONE;
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
                 new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes, quota), onEvent);
