@@ -13,7 +13,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -182,7 +181,7 @@ class ConnectorPolicyWorkLogTest {
         owner = users.save(AppUser.of("work-log-policy@example.com", "주인", 1L, UserRole.MEMBER));
         me = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         agent = agents.save(Agent.of("work-log-" + UUID.randomUUID(), "기록 비서", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         Instant connectedAt = Instant.parse("2026-10-01T00:00:00Z");
         ConnectorConnection pending = ConnectorConnection.pending(owner.id(), DEMO, connectedAt);
         pending.ready(connectedAt);

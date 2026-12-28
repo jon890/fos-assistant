@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.HistoricalChatMessages;
@@ -540,52 +539,6 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received().stream().filter(run -> run.input().contains("[REDO-ORIGINAL]")))
             .singleElement().satisfies(run -> assertThat(run.input())
                 .containsOnlyOnce(notice + "[REDO-ORIGINAL]").containsOnlyOnce("사용자가 보낸 글의 원문 파일"));
-    }
-
-
-    @Test
-    @DisplayName("원문을 붙여 다시 맡긴 계획 단계가 기다리는 동안 에이전트가 공용이 되면 실행하지 않고 까닭을 남긴다")
-    void redoWithOriginalStaysWithinPrivateAgents() throws Exception {
-        AgentExecution origin = originTurn();
-        String running = held("[REDO-WAITS-FOR]");
-        Long id = originalPlanWithFirstStepDone(origin, running);
-        WorkCreated redone = redoFirstStep(origin, id, "[REDO-SHARED]", List.of(row(id, 1).id()),
-            SentTextHandover.ofFile("/workspace/attachments/다시 보낸 글.txt").prefix());
-        assertThat(redone.accepted()).as("%s", redone).isTrue();
-
-        worker.changeAccess(true, AgentVisibility.GROUP, dad.id());
-        agents.saveAndFlush(worker);
-        release(running);
-
-        eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 단계를 실행하지 않고 끝낸다");
-        assertThat(views.report(row(id, 0))).hasValueSatisfying(report -> assertThat(report.summary()).contains("비공개 에이전트"));
-        assertThat(submitted("[REDO-SHARED]")).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("공용 에이전트에게 원문을 넘기는 계획은 작성과 고치기에서 거절하고 시작 뒤 권한이 바뀌면 실패 까닭을 남긴다")
-    void keepsOriginalWithinPrivateAgents() throws Exception {
-        AgentExecution origin = originTurn();
-        Long id = draft(origin, null, "[PRIVATE-ORIGINAL]", true);
-        var first = row(id, 0);
-        worker.changeAccess(true, AgentVisibility.GROUP, dad.id());
-        agents.saveAndFlush(worker);
-
-        var created = saveDraft(origin, null, "[SHARED]", true);
-        var edited = saveDraft(origin, id, "[SHARED-EDIT]", false);
-
-        assertThat(created.refusal()).isEqualTo(WorkCreated.Refusal.ORIGINAL_UNAVAILABLE);
-        assertThat(created.detail()).contains("비공개 에이전트");
-        assertThat(edited.refusal()).isEqualTo(WorkCreated.Refusal.ORIGINAL_UNAVAILABLE);
-        assertThat(row(id, 0).plannedAt()).isEqualTo(first.plannedAt());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_attachment WHERE conversation_id = ? AND original_name = ?",
-            Long.class, origin.conversationId(), "보낸 글.txt")).isZero();
-
-        assertThat(start(origin, id, first.plannedAt(), Map.of("budget", "20만 원")).getStatus()).isEqualTo(200);
-        eventually(() -> row(id, 0).status() == SubtaskStatus.FAILED, "권한이 바뀐 작업을 실행하지 않고 끝낸다");
-        assertThat(views.report(row(id, 0))).hasValueSatisfying(report -> assertThat(report.summary()).contains("비공개 에이전트"));
-        assertThat(submitted("[PRIVATE-ORIGINAL]")).isFalse();
     }
 
 

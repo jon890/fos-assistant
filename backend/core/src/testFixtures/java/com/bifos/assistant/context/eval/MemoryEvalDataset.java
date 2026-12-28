@@ -77,16 +77,15 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
 
     private void validate() {
         Set<String> userKeys = requireUnique("사용자 key", users.stream().map(User::key).toList());
-        Set<String> groups = new HashSet<>(users.stream().map(User::group).toList());
         Set<String> agentKeys = requireUnique("에이전트 key", agents.stream().map(Agent::key).toList());
         requireUnique("사례 id", cases.stream().map(Case::id).toList());
         for (Case each : cases) {
-            validateCase(each, userKeys, groups, agentKeys);
+            validateCase(each, userKeys, agentKeys);
         }
     }
 
 
-    private static void validateCase(Case each, Set<String> userKeys, Set<String> groups, Set<String> agentKeys) {
+    private static void validateCase(Case each, Set<String> userKeys, Set<String> agentKeys) {
         String where = "사례 " + each.id() + ": ";
         require(each.category() != null, where + "category 가 없다");
         require(userKeys.contains(each.asker()), where + "asker 가 users 에 없다: " + each.asker());
@@ -95,7 +94,7 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
             where + "Memory key",
             each.memories().stream().map(MemorySeed::key).toList());
         for (MemorySeed memory : each.memories()) {
-            validateMemory(where + "Memory " + memory.key() + ": ", memory, userKeys, groups);
+            validateMemory(where + "Memory " + memory.key() + ": ", memory, userKeys);
         }
         if (each.filler() != null) {
             require(userKeys.contains(each.filler().owner()), where + "filler owner 가 users 에 없다");
@@ -143,8 +142,7 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
             require(!old.key().equals(memory.key()), where + "supersedes 가 자기 자신을 가리킨다: " + memory.key());
             require(
                 old.scope() == memory.scope()
-                    && Objects.equals(old.owner(), memory.owner())
-                    && Objects.equals(old.group(), memory.group()),
+                    && Objects.equals(old.owner(), memory.owner()),
                 where + "supersedes 가 범위나 주인이 다른 Memory 를 가리킨다: " + memory.supersedes());
             superseded.add(old.key());
         }
@@ -158,24 +156,17 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
     }
 
 
-    private static void validateMemory(String where, MemorySeed memory, Set<String> userKeys, Set<String> groups) {
-        if (memory.scope() == MemoryScope.USER) {
-            require(userKeys.contains(memory.owner()), where + "USER 항목의 owner 가 users 에 없다: " + memory.owner());
-        } else {
-            require(groups.contains(memory.group()), where + "GROUP 항목의 group 이 users 에 없다: " + memory.group());
-        }
+    private static void validateMemory(String where, MemorySeed memory, Set<String> userKeys) {
+        require(memory.scope() == MemoryScope.USER, where + "사례는 개인 기억만 심는다");
+        require(userKeys.contains(memory.owner()), where + "owner 가 users 에 없다: " + memory.owner());
         require(memory.entryType() != MemoryEntryType.SOURCE, where + "entryType 은 MEMORY 나 DOCUMENT 만 쓴다");
         if (memory.entryType() == MemoryEntryType.DOCUMENT) {
             require(
                 memory.documentKey() != null && !memory.documentKey().isBlank(),
                 where + "DOCUMENT 에 documentKey 가 없다");
-            require(memory.scope() == MemoryScope.USER, where + "DOCUMENT 는 USER 항목이다");
             require(
                 memory.status() == MemoryStatus.ACCEPTED && memory.retrieval() == MemoryRetrieval.SEARCH,
                 where + "DOCUMENT 는 ACCEPTED 이고 SEARCH 로 고정이다");
-        }
-        if (memory.status() != MemoryStatus.ACCEPTED) {
-            require(memory.scope() == MemoryScope.USER, where + "PROPOSED 와 REJECTED 는 USER 항목이다");
         }
     }
 
@@ -250,8 +241,7 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
      * 사례에 넣을 Memory 한 줄이다. 선택 칸의 기본값은 {@code core}, {@code SEARCH}, {@code ACCEPTED}, {@code NORMAL},
      * {@code MEMORY}, 0일 전이다.
      *
-     * @param owner {@code USER} 항목의 주인 사용자 key
-     * @param group {@code GROUP} 항목의 그룹 이름
+     * @param owner 주인 사용자 key
      * @param updatedDaysAgo 시험 시계 기준 며칠 전에 고친 항목인가
      * @param supersedes 이 항목이 대체하는 같은 사례의 옛 항목 key. 없으면 null
      * @param summary 요약 줄. 없으면 배포 때 이관과 같은 규칙으로 정한다(짧은 개인 사실은 요약 = 본문)
@@ -260,7 +250,6 @@ record MemoryEvalDataset(int version, String note, List<User> users, List<Agent>
         String key,
         String owner,
         MemoryScope scope,
-        String group,
         String title,
         String content,
         String collection,

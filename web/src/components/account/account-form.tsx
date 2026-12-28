@@ -49,6 +49,7 @@ export function AccountForm({
   busy,
   busyText = "저장하는 중",
   cancelText = "취소",
+  buttonClassName,
   onSubmit,
   onCancel,
 }: {
@@ -66,6 +67,8 @@ export function AccountForm({
   busy: boolean;
   busyText?: string;
   cancelText?: string;
+  /** 단추의 크기를 화면에 맞출 때 더하는 클래스다. 대화의 카드는 주지 않는다 */
+  buttonClassName?: string;
   onSubmit(input: Record<string, string>): void;
   onCancel(): void;
 }) {
@@ -151,12 +154,18 @@ export function AccountForm({
         <Button
           type="submit"
           data-account-focus="submit"
+          className={buttonClassName}
           loading={busy}
           loadingText={busyText}
         >
           저장
         </Button>
-        <Button variant="outline" disabled={busy} onClick={onCancel}>
+        <Button
+          variant="outline"
+          className={buttonClassName}
+          disabled={busy}
+          onClick={onCancel}
+        >
           {cancelText}
         </Button>
       </div>

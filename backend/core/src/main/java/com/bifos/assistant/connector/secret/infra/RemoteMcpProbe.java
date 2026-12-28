@@ -42,10 +42,12 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
      * {@value #TOOL_PAGES} 쪽까지 이어 받는다. 원격 session 이 있으면 끝에 닫는다.
      */
     @Override
-    public Optional<String> snapshot(ConnectorManifest manifest, Map<String, String> values) {
+    public Optional<String> snapshot(ConnectorManifest manifest, Map<String, String> values, String accessToken) {
         String connectorId = manifest.id();
         ConnectorRemote remote = manifest.remoteServer();
-        Optional<Map<String, String>> credentials = remote == null ? Optional.empty() : RemoteMcpTransport.credentialHeaders(remote, values);
+        Optional<Map<String, String>> credentials = remote == null ? Optional.empty()
+            : RemoteMcpTransport.credentialHeaders(remote, values)
+                .map(headers -> accessToken == null ? headers : RemoteMcpTransport.withBearer(headers, accessToken));
         if (credentials.isEmpty()) {
             log.warn("connector {} relay snapshot failed: missing_values", connectorId);
             return Optional.empty();

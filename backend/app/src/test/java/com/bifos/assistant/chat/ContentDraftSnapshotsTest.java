@@ -34,7 +34,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -122,7 +121,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         String profile = "preview-" + UUID.randomUUID();
         person = people.save(AllowedPerson.of(owner.email(), "주인", profile));
         var agent = agents.save(Agent.of(profile, "preview", profile, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.DEDICATED, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.DEDICATED, owner.id()));
         var connection = ConnectorConnection.pending(owner.id(), "snapshot-test", NOW);
         connection.ready(NOW);
         connection = connections.save(connection);

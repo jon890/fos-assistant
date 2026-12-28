@@ -1,7 +1,6 @@
 package com.bifos.assistant.shared;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -71,7 +70,7 @@ final class JpaAuditingEntityFixtures {
         long group = Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L) + 1000;
         AppUser user = add(entityManager, rows, AppUser.of(unique + "@audit.test", "감사 검사", group, UserRole.ADMIN));
         Agent agent = add(entityManager, rows, Agent.of(unique, "감사 검사", unique, "http://runtime.test",
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.PRIVATE, user.id()));
+            CostMode.API, CredentialScope.DEDICATED, user.id()));
         Conversation conversation = add(entityManager, rows, Conversation.startedBy(user.id(), "감사 검사", agent.id(), BUSINESS));
         AgentExecution execution = AgentExecution.builder().userId(user.id()).agentId(agent.id()).conversationId(conversation.id())
             .profileName(unique).status(ExecutionStatus.RUNNING).costMode(CostMode.API).startedAt(BUSINESS).build();
@@ -81,7 +80,7 @@ final class JpaAuditingEntityFixtures {
         ToolPolicyDecision decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
         ConnectorAction action = ConnectorAction.decided(connection, agent.id(), execution, "audit", "audit", decision, false, unique, "f".repeat(64), BUSINESS);
         entityManager.persist(action);
-        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), null, "기억", "본문",
+        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), "기억", "본문",
             MemoryPlacement.core(MemoryRetrieval.SEARCH), user.id(), BUSINESS));
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversation.id(), CheckTrigger.values()[0], false, BUSINESS);
         entityManager.persist(check);

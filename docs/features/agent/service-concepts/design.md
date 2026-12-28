@@ -201,7 +201,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 
 > 2026-12-06 대체: 기억 지우기는 승인 카드 없이 바로 지운다. 지금 계약은 [기억 저장 기준 설계](../../memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기" 와 [기억](../../memory/memory/flow.md) 의 "대화에서 기억 지우기" 가 갖는다. 아래는 카드 시절의 기록이고, 지난 카드가 카드로 보이도록 `ControlPlaneActions` 의 정책만 남았다.
 
-`memory_forget` 의 인자는 `memory_id` 하나다. 번호는 지시문의 요약 구역과 색인, `memory_search` 결과에 있다. 대상은 종류가 `MEMORY` 이고 상태가 `ACCEPTED`(알고 있는 것)나 `PROPOSED`(검토할 기억)인 항목이다. 문서와 출처 원문, 거절한 항목, 남의 항목은 없는 기억과 같은 `not_found` 다(스펙 DECISION25). 그룹 기억을 `ADMIN` 이 아닌 사용자가 청하면 카드 없이 `forbidden` 이다.
+`memory_forget` 의 인자는 `memory_id` 하나다. 번호는 지시문의 요약 구역과 색인, `memory_search` 결과에 있다. 대상은 종류가 `MEMORY` 이고 상태가 `ACCEPTED`(알고 있는 것)나 `PROPOSED`(검토할 기억)인 항목이다. 문서와 출처 원문, 거절한 항목, 남의 항목은 없는 기억과 같은 `not_found` 다(스펙 DECISION25).
 
 승인 줄은 PR2 의 Control Plane 승인 줄과 같았다. 다른 값만 적는다.
 
@@ -247,7 +247,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | REQ5 | `McpController` 웹 테스트가 인자 오류, 결과 모양, 다른 사용자의 연결이 보이지 않음, 비공개 에이전트의 `?agent=`, 그룹 공개 에이전트의 링크, 먼저 살펴보기 트리에서 받는 것을 본다 |
 | REQ6 | 판정의 단위 테스트와 문항 형식 테스트가 CI 에서 돈다. 실제 모델 결과는 아래 「평가를 돌리는 때」 |
 | REQ7-REQ10(PR2) | `TaskAgentRequestsTest` 가 기본값, 하루 발화 수 거절, 이름이 겹칠 때의 후보, 남의 작업, 매일 깨우기 제외, 승인 카드 없는 지우기를 본다. `McpTaskToolsTest` 가 HTTP 경계에서 인자 오류와 살펴보기의 쓰기 조건(지우기 포함)을 본다 |
-| REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 그룹 기억의 권한, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
+| REQ11-REQ14(PR3) | `McpFollowUpDirectToolTest` 가 HTTP 경계에서 실행 출처마다의 상태(사람이 보낸 메시지, 바깥 글을 읽은 대화, 예약 작업의 실행, 맡긴 실행, 살펴보기 트리), 제안 받아들이기, 끝내기와 후보, 남의 할 일을 본다. `McpMemoryForgetToolTest` 가 카드 줄과 내용, 승인 뒤 지움과 알림 줄, 거절, 남의 기억과 문서, 살펴보기에서 받는 것을 본다. 모델이 따르는지는 평가 세트의 할 일과 기억 문항이 본다 |
 | REQ15-REQ16(PR4) | 2026-12-24 에 붙이기 도구를 없앴다. [연결한 서비스를 기본 비서가 직접 쓰기](../../connectors/primary-connections/design.md) |
 | DECISION18 | 저장소 테스트가 `instructions/changes/service-concepts/` 의 변경 파일을 번호 순서로 적용한 글의 주소마다 `web/src/app` 아래 경로가, 도구 이름마다 `mcp/application` 의 Java 파일이 선언한 도구 이름(목록 정의의 이름과 도구 클래스의 이름 상수)에 있는지 본다. 질의 문자열(`?agent=`)은 떼고, `{id}` 나 `<code>` 같은 틀 자리는 동적 경로 폴더(`[id]`)와 맞춘다 |
 

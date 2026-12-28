@@ -1,7 +1,6 @@
 package com.bifos.assistant.context.eval;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -128,7 +127,6 @@ final class MemoryEvalFixture {
             rows.add(withSummary(Memory.accepted(
                 MemoryScope.USER,
                 owner,
-                null,
                 "보조 사실 " + n,
                 "가".repeat(filler.contentChars()),
                 MemoryPlacement.core(MemoryRetrieval.SEARCH),
@@ -143,9 +141,7 @@ final class MemoryEvalFixture {
         Instant at = now.minus(Duration.ofDays(seed.updatedDaysAgo()));
         String body = seed.content();
         MemoryPlacement placement = new MemoryPlacement(seed.collection(), seed.retrieval());
-        boolean group = seed.scope() == MemoryScope.GROUP;
-        Long ownerId = group ? null : userOf(seed.owner()).id();
-        Long groupId = group ? groupIdOf(seed.group()) : null;
+        Long ownerId = userOf(seed.owner()).id();
         if (seed.entryType() == MemoryEntryType.DOCUMENT) {
             return Memory.document(
                 ownerId, seed.collection(), seed.documentKey(), seed.title(), body, at);
@@ -155,11 +151,10 @@ final class MemoryEvalFixture {
                 Memory.accepted(
                     seed.scope(),
                     ownerId,
-                    groupId,
                     seed.title(),
                     body,
                     placement,
-                    group ? firstUserIdOfGroup(seed.group()) : ownerId,
+                    ownerId,
                     at),
                 seed.summary());
             case PROPOSED -> Memory.proposed(ownerId, seed.title(), body, placement, null, at);
@@ -204,7 +199,6 @@ final class MemoryEvalFixture {
                     "http://runtime.test/p/" + code,
                     CostMode.API,
                     CredentialScope.DEDICATED,
-                    AgentVisibility.GROUP,
                     null)))
                 .id();
             createdAgentIds.add(agentId);
@@ -227,14 +221,5 @@ final class MemoryEvalFixture {
             .distinct()
             .toList();
         return GROUP_ID_BASE + groups.indexOf(group);
-    }
-
-
-    private Long firstUserIdOfGroup(String group) {
-        return dataset.users().stream()
-            .filter(user -> user.group().equals(group))
-            .findFirst()
-            .map(user -> userOf(user.key()).id())
-            .orElseThrow();
     }
 }

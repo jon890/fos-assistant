@@ -139,6 +139,38 @@ class EvalRunStoreTest {
 
 
     @Test
+    @DisplayName("같은 문항을 여러 번 돌린 결과는 회차마다 한 줄로 적고, 고치면 그 회차의 줄만 바뀌며, 문항의 버전도 회차마다 남는다")
+    void keepsEveryAttempt() {
+        QualityRun run = eval(NOW);
+        run.recordEval(run.evalResult().replaceItems(List.of(item("q1", EvalItemStatus.PASSED).withDefinitionVersion(3), item("q2", EvalItemStatus.PASSED),
+            item("q1", EvalItemStatus.PASSED))));
+        store.save(run);
+        List<Long> before = itemIds();
+
+        List<ItemResult> changed = List.of(run.evalResult().items().get(0), run.evalResult().items().get(1), item("q1", EvalItemStatus.FAILED));
+        run.recordEval(run.evalResult().replaceItems(changed));
+        store.save(run);
+
+        assertThat(itemIds()).isEqualTo(before).hasSize(3);
+        assertThat(store.findById(run.id()).orElseThrow().evalResult().items()).isEqualTo(changed);
+        List<String> stored = database.query(jdbc -> jdbc.sql("select concat(question_key, '/', attempt, '/', status, '/', coalesce(definition_version, 0)) from eval_item"
+            + " order by id").query(String.class).list());
+        assertThat(stored).containsExactly("q1/1/PASSED/3", "q2/1/PASSED/0", "q1/2/FAILED/0");
+    }
+
+
+    @Test
+    @DisplayName("운영만 찾으면 로컬에서 올린 줄은 DB 에서부터 읽지 않는다")
+    void findsOperationsOnly() {
+        QualityRun operations = store.save(eval(NOW));
+        QualityRun local = store.save(QualityRun.uploaded(GROUP, UUID.randomUUID(), null, NOW.plusSeconds(1), NOW.plusSeconds(2), EvalResult.started(null, List.of())));
+
+        assertThat(store.findStartedSince(GROUP, QualityRunKind.EVAL, NOW)).extracting(QualityRun::id).containsExactly(operations.id(), local.id());
+        assertThat(store.findOperationsStartedSince(GROUP, QualityRunKind.EVAL, NOW)).extracting(QualityRun::id).containsExactly(operations.id());
+    }
+
+
+    @Test
     @DisplayName("서버의 시간대가 한국이어도 시각을 UTC 로 적고 그대로 읽는다")
     void keepsUtcInSeoul() {
         TimeZone before = TimeZone.getDefault();

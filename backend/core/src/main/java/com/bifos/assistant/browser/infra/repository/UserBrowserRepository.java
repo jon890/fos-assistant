@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.infra.repository;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -14,6 +15,17 @@ import org.springframework.data.repository.query.Param;
 public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
 
     Optional<UserBrowser> findByUserId(Long userId);
+
+
+    /**
+     * 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다.
+     *
+     * <p>{@code BrowserTabControl}, {@code BrowserLeftTabs}, {@code BrowserActivityTracker} 처럼 아직 {@link #findByUserId} 로 찾는 곳이 있다. 그 조회를 여기로 모은
+     * 뒤에 자리를 일에 배정한다. 먼저 배정하면 켠 브라우저와 조작하는 브라우저가 달라진다.
+     */
+    default Optional<UserBrowser> find(BrowserKey browserKey) {
+        return findByUserId(browserKey.userId());
+    }
 
 
     /**

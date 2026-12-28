@@ -35,15 +35,10 @@ public final class MemorySummaryRows {
     }
 
 
-    /** 그룹의 예산을 정한다. 같은 컨텍스트의 다른 테스트로 새지 않게 {@link #clearBudget} 으로 지운다. */
+    /** 그룹의 예산을 정한다. 이미 정한 예산이 있으면 바꾼다. */
     public static void useBudget(JdbcTemplate jdbc, Long groupId, String json) {
-        clearBudget(jdbc, groupId);
+        jdbc.update("DELETE FROM group_setting WHERE group_id = ? AND setting_key = 'MEMORY_CONTEXT'", groupId);
         jdbc.update(
             "INSERT INTO group_setting (group_id, setting_key, setting_value) VALUES (?, 'MEMORY_CONTEXT', ?)", groupId, json);
-    }
-
-
-    public static void clearBudget(JdbcTemplate jdbc, Long groupId) {
-        jdbc.update("DELETE FROM group_setting WHERE group_id = ? AND setting_key = 'MEMORY_CONTEXT'", groupId);
     }
 }

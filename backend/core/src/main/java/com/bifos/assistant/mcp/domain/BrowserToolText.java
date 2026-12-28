@@ -127,6 +127,8 @@ public enum BrowserToolText {
     MONEY_CHANGED_MESSAGE("money.changed.message"),
     MONEY_CHANGED_NEXT("money.changed.next"),
     MONEY_CHANGED_CARD_MESSAGE("money.changed_card.message"),
+    MONEY_BLOCKED_HANDOFF_MESSAGE("money.blocked_handoff.message"),
+    MONEY_BLOCKED_HANDOFF_NEXT("money.blocked_handoff.next"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),
     ACT_REFUSED_AFTER_STEPS_NEXT("act.refused_after_steps.next", "done"),
     ACT_NO_CARD_MESSAGE("act.no_card.message"),

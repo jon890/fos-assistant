@@ -75,6 +75,24 @@ def remote_connector(root: pathlib.Path, url: str | None = REMOTE_URL) -> pathli
     return root
 
 
+# 원격 플러그인의 단추 선언이다. 제공자 이름과 권한만 적는다.
+REMOTE_OAUTH = {"provider": "google", "scopes": ["https://www.googleapis.com/auth/demo.readonly"]}
+
+
+def remote_oauth_connector(root: pathlib.Path, oauth=None) -> pathlib.Path:
+    """칸과 헤더 없이 단추로만 연결하는 원격 플러그인으로 바꾼 `remote_connector` 다."""
+    remote_connector(root)
+    path = root / "assistant.json"
+    value = json.loads(path.read_text(encoding="utf-8"))
+    value.update(fields=[], oauth=REMOTE_OAUTH if oauth is None else oauth)
+    path.write_text(json.dumps(value), encoding="utf-8")
+    path = root / ".mcp.json"
+    value = json.loads(path.read_text(encoding="utf-8"))
+    value["mcpServers"]["remote"].pop("headers")
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return root
+
+
 # 대시보드 profile 의 `.env` 를 흉내 낸 가짜 값이다.
 LAUNCH_ENV = ("OPENAI_API_KEY=fake-ai\nTAVILY_API_KEY='fake search#1'\nGITHUB_TOKEN=fake-tool\n"
               "EXA_API_KEY=fake-exa # 사람이 적은 메모\n"

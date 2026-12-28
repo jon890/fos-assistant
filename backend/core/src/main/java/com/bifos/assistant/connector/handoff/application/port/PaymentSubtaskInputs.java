@@ -12,7 +12,17 @@ import java.util.Set;
 public interface PaymentSubtaskInputs {
 
     /** 그 하위 작업의 진행 중인 결제 묶음 상태다. 묶음이 없으면 빈 값이다. */
-    Optional<State> of(Long subtaskId);
+    default Optional<State> of(Long subtaskId) {
+        return of(subtaskId, null);
+    }
+
+
+    /**
+     * {@link #of(Long)} 와 같지만 한 묶음을 이어 가라고 한 것으로 보고 읽는다.
+     *
+     * @param resuming 할 일의 "지금 하기" 를 누른 것으로 보고 읽을 묶음의 번호. 누르기 전에 바로 시작할 수 있는지 볼 때 준다. 없으면 null 이다
+     */
+    Optional<State> of(Long subtaskId, Long resuming);
 
 
     /** 그 하위 작업에서 비서가 보냈고 결과가 아직 정해지지 않은 결제의 상태다. 사람이 직접 결제하는 주문서는 세지 않는다. */
@@ -44,7 +54,8 @@ public interface PaymentSubtaskInputs {
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다
      * @param input 비서가 이어 할 글. 없으면 null
      * @param delivered {@code input} 을 받은 실행이 이미 끝났다. 같은 글만으로는 다시 실행하지 않고 다른 글이 생길 때 함께 넘긴다
+     * @param resumed {@code input} 이 할 일의 "지금 하기" 로 이어 간 결제의 글이고 아직 전하지 않았다. 사람이 방금 시킨 일이라 시간이 지난 고르기 카드가 막지 않는다
      */
-    record State(Set<Long> roots, boolean busy, String input, boolean delivered) {
+    record State(Set<Long> roots, boolean busy, String input, boolean delivered, boolean resumed) {
     }
 }

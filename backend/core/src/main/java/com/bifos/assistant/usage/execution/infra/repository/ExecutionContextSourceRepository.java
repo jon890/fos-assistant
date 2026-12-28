@@ -14,6 +14,14 @@ import org.springframework.data.repository.query.Param;
 public interface ExecutionContextSourceRepository
     extends
         JpaRepository<ExecutionContextSource, ExecutionContextSourceId> {
+    /** 그 대화에서 그 루트 session 으로 돈 실행이 작업 지식을 읽은 줄이다. 하위 에이전트의 읽기를 빼는 조건까지 두 조회가 함께 쓴다. */
+    String SESSION_READS = "select distinct new com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow(source.sourceRef, execution.status)"
+        + " from ExecutionContextSource source, AgentExecution execution"
+        + " where source.id.executionId = execution.id and execution.conversationId = :conversationId"
+        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'"
+        + " and not exists (select child.sourceRef from ExecutionContextSource child where child.id.executionId = source.id.executionId"
+        + " and child.source = 'TASK_KNOWLEDGE_SUBAGENT' and child.sourceRef = source.sourceRef and child.toolCallId = source.toolCallId)";
+
 
     /** 실행 하나에 실은 항목을 실은 순서대로 읽는다. */
     List<ExecutionContextSource> findByIdExecutionIdOrderByIdPositionAsc(Long executionId);
@@ -54,22 +62,12 @@ public interface ExecutionContextSourceRepository
 
 
     /** 그 대화에서 그 루트 session 으로 돈 실행이 작업 지식을 읽은 참조다. 다른 session 으로 도는 하위 작업과 하위 에이전트의 읽기는 들지 않는다. */
-    @Query("select distinct new com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow(source.sourceRef, execution.status)"
-        + " from ExecutionContextSource source, AgentExecution execution"
-        + " where source.id.executionId = execution.id and execution.conversationId = :conversationId"
-        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'"
-        + " and not exists (select child.sourceRef from ExecutionContextSource child where child.id.executionId = source.id.executionId"
-        + " and child.source = 'TASK_KNOWLEDGE_SUBAGENT' and child.sourceRef = source.sourceRef and child.toolCallId = source.toolCallId)")
+    @Query(SESSION_READS)
     List<TaskKnowledgeReadRow> taskKnowledgeReadsInSession(@Param("conversationId") Long conversationId, @Param("sessionId") String sessionId);
 
 
     /** 그 실행들 가운데 그 대화에서 그 루트 session 으로 돈 것이 작업 지식을 읽은 참조다. 다른 session 으로 도는 하위 작업과 하위 에이전트의 읽기는 들지 않는다. */
-    @Query("select distinct new com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow(source.sourceRef, execution.status)"
-        + " from ExecutionContextSource source, AgentExecution execution"
-        + " where source.id.executionId = execution.id and execution.id in :executionIds and execution.conversationId = :conversationId"
-        + " and execution.hermesSessionId = :sessionId and source.source = 'TASK_KNOWLEDGE_READ'"
-        + " and not exists (select child.sourceRef from ExecutionContextSource child where child.id.executionId = source.id.executionId"
-        + " and child.source = 'TASK_KNOWLEDGE_SUBAGENT' and child.sourceRef = source.sourceRef and child.toolCallId = source.toolCallId)")
+    @Query(SESSION_READS + " and execution.id in :executionIds")
     List<TaskKnowledgeReadRow> taskKnowledgeReadsOfRuns(@Param("executionIds") Collection<Long> executionIds, @Param("conversationId") Long conversationId,
         @Param("sessionId") String sessionId);
 

@@ -15,6 +15,8 @@ components:
       - acceptedAt
       - closedAt
       - paymentResumable
+      - paymentWorkEnded
+      - paymentWorkWaiting
       - startText
       - proposal
       properties:
@@ -52,6 +54,12 @@ components:
         paymentResumable:
           type: boolean
           description: 결제 넘기기를 나중에 하기로 내린 결제 할 일이고, 그 결제를 "지금 하기" 로 이어 갈 수 있으면 참이다. 참일 때만 할 일 줄에 "지금 하기" 단추를 둔다
+        paymentWorkEnded:
+          type: boolean
+          description: 나중에 하기로 내린 결제 할 일이지만 맡긴 일이 이미 끝났거나 사용자가 그만둬 이어 갈 수 없으면 참이다. 참이면 단추 대신 그 까닭을 보인다. paymentResumable 과 함께 참이 되지 않는다
+        paymentWorkWaiting:
+          type: boolean
+          description: 나중에 하기로 내린 결제 할 일이지만 맡긴 일이 사용자의 다른 확인을 기다려 바로 이어 갈 수 없으면 참이다. 참이면 단추 대신 그 까닭을 보인다. paymentResumable, paymentWorkEnded 와 함께 참이 되지 않는다
         startText:
           type: string
           nullable: true

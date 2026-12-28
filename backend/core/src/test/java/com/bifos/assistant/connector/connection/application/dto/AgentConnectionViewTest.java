@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.connection.application.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -48,8 +47,7 @@ class AgentConnectionViewTest {
 
 
     private static ConnectorBinding failedFirstInstall(ConnectorConnection connection) {
-        Agent agent = Agent.of("a-1", "검사", "alice", "http://localhost", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE, 7L);
+        Agent agent = Agent.of("a-1", "검사", "alice", "http://localhost", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, 7L);
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "demo", NOW);
         UUID attempt = UUID.randomUUID();
         binding.beginInstall(attempt, NOW);

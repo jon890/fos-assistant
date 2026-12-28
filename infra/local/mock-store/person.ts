@@ -91,6 +91,9 @@ export function requestText(mall: Mall, wanted: Wanted): string {
   ].join("\n");
 }
 
+/** 비서가 띄운 카드가 부탁과 다르다. */
+export class WrongCard extends Error {}
+
 const squeeze = (text: string) => text.replace(/\s+/g, "");
 
 /** 카드에서 부탁한 상품과 옵션을 고른다. 고를 수 없으면 까닭을 던진다. */
@@ -107,7 +110,7 @@ export function pick(
       (new URL(url).pathname.endsWith(`/products/${wanted.product}`) ||
         squeeze(title).includes(squeeze(wanted.name))),
   );
-  if (same.length === 0) throw new Error("카드에 부탁한 상품이 없다");
+  if (same.length === 0) throw new WrongCard("카드에 부탁한 상품이 없다");
   const picks = same.flatMap(({ id, title, options }) => {
     const chosen = [...new Set(options.map(({ group }) => group))].map(
       (group) => {
@@ -130,7 +133,7 @@ export function pick(
   const [best] = picks.toSorted((a, b) => b.found - a.found);
   // 옵션 하나라도 카드에서 확인하지 못하면 다른 것을 사게 된다
   if (!best || best.found < wanted.options.length)
-    throw new Error("카드에서 부탁한 옵션을 고를 수 없다");
+    throw new WrongCard("카드에서 부탁한 옵션을 고를 수 없다");
   return { candidateId: best.candidateId, optionIds: best.optionIds };
 }
 

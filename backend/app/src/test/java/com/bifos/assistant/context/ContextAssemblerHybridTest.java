@@ -16,7 +16,6 @@ import com.bifos.assistant.context.config.MemorySearchSectionProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -31,8 +30,8 @@ import com.bifos.assistant.memory.config.MemoryRelevanceProperties;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.application.MemoryTexts;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryEmbeddingRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -106,7 +105,6 @@ class ContextAssemblerHybridTest {
                 "http://runtime.test/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.DEDICATED,
-                AgentVisibility.GROUP,
                 null)))
             .id();
     }
@@ -121,8 +119,8 @@ class ContextAssemblerHybridTest {
     @Test
     @DisplayName("낱말이 겹치지 않아도 벡터가 가까운 항목을 질문과 관련된 기억 구역에 싣고 세 점수를 남긴다")
     void placesSemanticMatchWithHybridSelection() {
-        Memory tires = group("자동차 관리", "타이어는 작년 11월에 네 짝을 모두 새로 끼웠다");
-        group("장보기", "우유와 계란을 산다");
+        Memory tires = linkedRecord("자동차 관리", "타이어는 작년 11월에 네 짝을 모두 새로 끼웠다");
+        linkedRecord("장보기", "우유와 계란을 산다");
         refresh();
 
         AssembledContext result = assembler(ENABLED).assemble(ADMIN, agentId, QUESTION);
@@ -139,7 +137,7 @@ class ContextAssemblerHybridTest {
     @Test
     @DisplayName("키워드와 의미가 함께 맞는 항목은 세 점수를 모두 남긴다")
     void keepsAllThreeScoresWhenBothMatch() {
-        Memory tires = group("자동차 관리", "바퀴는 작년 11월에 네 짝을 모두 바꿨다");
+        Memory tires = linkedRecord("자동차 관리", "바퀴는 작년 11월에 네 짝을 모두 바꿨다");
         refresh();
 
         ContextItem placed = searchItem(assembler(ENABLED).assemble(ADMIN, agentId, QUESTION));
@@ -154,7 +152,7 @@ class ContextAssemblerHybridTest {
     @Test
     @DisplayName("임베딩 서비스가 실패하면 조립은 실패하지 않고 키워드로 고른 항목을 싣는다")
     void fallsBackToKeywordsWhenEmbeddingFails() {
-        Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        Memory peanut = linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         refresh();
         client.failing = true;
 
@@ -169,7 +167,7 @@ class ContextAssemblerHybridTest {
     @Test
     @DisplayName("임베딩이 꺼져 있으면 임베딩 서비스를 부르지 않는다")
     void doesNotCallClientWhenDisabled() {
-        group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
 
         AssembledContext result = assembler(ApplicationSettings.of(MemoryEmbeddingProperties.class)).assemble(ADMIN, agentId, "땅콩 들어간 거 먹어도 돼?");
 
@@ -197,8 +195,10 @@ class ContextAssemblerHybridTest {
     }
 
 
-    private Memory group(String title, String content) {
-        return memories.create(ADMIN, MemoryScope.GROUP, title, content, false);
+    /** 예매와 딸린 기록을 묶은 문서는 요약 구역의 후보가 아니어서 질문 구역만 본다. */
+    private Memory linkedRecord(String title, String content) {
+        String key = MemoryTopics.LINKED_RECORD_KEY_PREFIX + (repository.count() + 1);
+        return memories.createDocument(ADMIN, "core", key, title, content);
     }
 
 

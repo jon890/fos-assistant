@@ -94,6 +94,22 @@ class TaskRunFinisher {
     }
 
 
+    /** 주인의 하루 한도가 다해 무엇도 남기기 전에 멈춘 줄을 건너뜀으로 닫는다. 한도가 다시 채워져도 다시 열지 않는다. */
+    void finishQuotaSkipped(Long runId) {
+        try {
+            transactions.executeWithoutResult(status -> runs.findByIdForUpdate(runId)
+                .filter(run -> run.status() == TaskRunStatus.RUNNING)
+                .ifPresent(run -> {
+                    run.forgetConversation();
+                    run.skip(TaskRunReason.SHARED_QUOTA_EXHAUSTED, clock.instant());
+                    notices.announce(tasks.findById(run.taskId()).orElseThrow(), run);
+                }));
+        } catch (RuntimeException ex) {
+            log.warn("한도로 건너뛴 예약 작업의 발화를 적지 못했다 taskRunId={}", runId, ex);
+        }
+    }
+
+
     /** 그 대화의 가장 최근 알림 줄 번호다. 없으면 0 이다. */
     Long latestSystemId(Long conversationId) {
         return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.SYSTEM, PageRequest.of(0, 1)).stream()

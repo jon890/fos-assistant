@@ -354,7 +354,7 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 그룹 문서와 작업 지식은 들지 않는다.
+     * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 작업 지식은 들지 않는다.
      *
      * @param organizing 하루 정리의 고치기다. 묶음은 고치지 않는다
      */
@@ -433,7 +433,7 @@ public class KnowledgeDocuments {
                 .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
                 .findFirst()
                 .or(() -> merges.resolveOldKey(user.id(), key).filter(found -> found.readable() && memoryService.readableByTool(found, access)))
-                .flatMap(found -> executionReads.forExecution(List.of(found), access.personalOnly()).stream().findFirst());
+                .flatMap(found -> executionReads.forExecution(List.of(found), access.organizing()).stream().findFirst());
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
         }

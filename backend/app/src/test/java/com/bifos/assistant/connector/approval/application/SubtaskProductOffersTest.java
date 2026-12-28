@@ -11,7 +11,6 @@ import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -2831,7 +2830,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     private void makeGrandchild() {
         String name = "owner-" + UUID.randomUUID();
         var parent = agents.saveAndFlush(Agent.of(name, "맡긴 비서", name, "http://localhost",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id()));
         var run = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(parent.id()).profileName(name)
             .conversationId(conversationId()).hermesSessionId(name).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
             .startedAt(clock.instant()).build());

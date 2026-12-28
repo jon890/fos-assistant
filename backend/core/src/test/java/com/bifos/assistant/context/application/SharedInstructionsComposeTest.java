@@ -180,6 +180,9 @@ class SharedInstructionsComposeTest {
                 .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
+            assertThat(composer.compose(GROUP, scope, false, false, null, false).text()).as("사이트 목록을 빼도 작업 지식 절은 그대로다")
+                .contains(moved.body(InstructionCatalog.TASK_KNOWLEDGE) + "\n" + moved.body(InstructionCatalog.BROWSER_GUIDE))
+                .doesNotContain("공용 playbook: ", "shop-example-com");
         }
     }
 

@@ -36,6 +36,7 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -169,7 +170,10 @@ public class AgentRunner {
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : input.task(), fromUnattendedWork);
         boolean promotedTree = parentExecutionId != null && promotedWorks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
-        context = contextAssembler.withResponseInstructions(context, user, scope);
+        // 브리핑이 맡긴 실행도 브리핑처럼 연결하지 않은 사이트가 든 목록을 받지 않는다
+        context = check.map(ProactiveCheck::trigger).filter(CheckTrigger.BRIEFING::equals).isPresent()
+            ? contextAssembler.withResponseInstructions(context, user, scope, false, false, null, false)
+            : contextAssembler.withResponseInstructions(context, user, scope);
         // 바깥 서비스를 보기만 하는 실행이 맡긴 일도 보기만 한다. 사용자가 단추로 연 살펴보기는 그 실행 줄의 값이 거짓이라 받지 않는다
         boolean viewOnly = unattended || known.viewOnly() || origins.viewOnly(parentExecutionId);
         context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly));
@@ -183,7 +187,7 @@ public class AgentRunner {
             viewOnly);
         StartedModelExecution<ChildStart> started;
         try {
-            started = modelExecutionStart.start(user, agent, startKind(kind, known, parentExecutionId),
+            started = modelExecutionStart.start(user, agent, startKind(kind, known, parentExecutionId), input.quota(),
                 current -> followedModel(user, conversation, current, parentExecutionId, input, tier, unattended)
                     .orElseGet(() -> resolveModel(user, conversation, current, parentExecutionId, input.picked(), tier, unattended)),
                 (current, resolved, quota) -> new ChildStart(current, startExecution(
