@@ -20,7 +20,7 @@ import com.bifos.assistant.chat.conversation.domain.RoomResults;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.search.application.PastConversationReader;
+import com.bifos.assistant.chat.search.application.service.PastConversationReader;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.domain.Task;

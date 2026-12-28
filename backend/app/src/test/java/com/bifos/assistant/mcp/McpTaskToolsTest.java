@@ -12,6 +12,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -241,6 +242,67 @@ class McpTaskToolsTest {
         jdbc.update("UPDATE agent_execution SET unattended = false WHERE id = ?", run.id());
         assertThat(isError(call("task_set_state", resume))).isFalse();
         assertThat(tasks.findById(watch.id()).orElseThrow().state()).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
+    @DisplayName("예약 실행과 그 실행이 맡긴 일, 예약에서 나와 따로 도는 일은 사용자가 멈춘 예약을 켜지 못하고, 사용자가 대화에서 부탁한 실행은 켠다")
+    void onlyPersonResumesPausedTask() throws Exception {
+        askedByPerson();
+        call("task_create", create("아침 메일 정리", "0 7 * * *"));
+        assertThat(isError(call("task_set_state", update("아침 메일 정리").put("state", "paused")))).isFalse();
+        String personRoot = root;
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        startChild();
+        assertResumeRefused();
+
+        root = personRoot;
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
+        JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(resumed)).as(text(resumed)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    @Test
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 멈춘 예약을 켜고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 켜지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 켜지 못한다")
+    void personTypingIntoRunningAnswerResumesTask() throws Exception {
+        call("task_create", create("아침 메일 정리", "0 7 * * *"));
+        call("task_set_state", update("아침 메일 정리").put("state", "paused"));
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE WHERE id = ?", run.id());
+        String text = "멈춘 아침 메일 정리 다시 켜 줘";
+        steered(dad.id(), text, SteerState.NOT_DELIVERED, null);
+        steered(dad.id(), text, SteerState.DELIVERED, SentParts.of(TextSource.BUTTON, text, Instant.now()));
+        steered(momsAgent.ownerUserId(), text, SteerState.DELIVERED, null);
+        assertResumeRefused();
+
+        steered(dad.id(), text, SteerState.DELIVERED, null);
+        String parentSession = session;
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
+        assertResumeRefused();
+        session = parentSession;
+        JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+
+        assertThat(isError(resumed)).as(text(resumed)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    private void steered(Long sender, String text, SteerState state, SentParts parts) {
+        messages.save(ChatMessage.fromSteer(conversation.id(), sender, text, run.id(), state, null, Instant.now()).withSentParts(parts));
+    }
+
+
+    private void assertResumeRefused() throws Exception {
+        JsonNode refused = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(refused)).as(text(refused)).isTrue();
+        assertThat(text(refused)).contains("user_only", "사용자에게 이 예약 작업은 멈춰 있고", "다음 대화");
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.PAUSED));
     }
 
 

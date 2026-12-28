@@ -2,6 +2,9 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -13,10 +16,14 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaReader;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ChatResponseContract;
+import com.bifos.assistant.testsupport.PersonalAccountChoice;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -32,6 +39,8 @@ import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +52,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -50,7 +60,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 모델 단계 응답이 오늘 공용 사용량을 남은 비율로만 알리고, 어느 역할에게도 금액을 주지 않는 것을 확인한다. */
+/** 모델 단계 응답이 오늘 공용 사용량을 남은 비율과 다 썼을 때 할 일로만 알리고, 어느 역할에게도 금액을 주지 않는 것을 확인한다. */
 @BackendIntegrationTest
 class ModelTierSharedQuotaTest {
 
@@ -77,6 +87,9 @@ class ModelTierSharedQuotaTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    NotificationRepository notifications;
 
     private final JsonMapper json = JsonMapper.builder().build();
     private MockMvc mvc;
@@ -111,11 +124,47 @@ class ModelTierSharedQuotaTest {
         AppUser user = userWithAgent(UserRole.MEMBER);
         spend(user, usedMicros);
 
-        JsonNode quota = tiers(user).path("sharedQuota");
+        JsonNode quota = tiers(user, user.displayName()).path("sharedQuota");
 
         assertThat(quota.path("remainingPercent").asInt()).isEqualTo(percent);
         assertThat(quota.path("status").asString()).isEqualTo(status);
         assertThat(Instant.parse(quota.path("resetsAt").asString())).isEqualTo(NEXT_MIDNIGHT);
+        assertThat(quota.path("whenExhausted").isNull()).as("다 썼을 때만 있다").isEqualTo(!"EXHAUSTED".equals(status));
+    }
+
+
+    @Test
+    @DisplayName("다 쓴 사용자는 자기 구독을 쓸 수 있는 에이전트에서 그 범주로 이어 가고, 쓸 수 없는 에이전트에서는 멈추며, 읽기만으로는 실행도 알림도 생기지 않는다")
+    void reportsFallbackOfTheAgent() throws Exception {
+        AppUser user = userWithAgent(UserRole.MEMBER);
+        Agent other = agent("other-" + user.displayName(), user.id());
+        spend(user, 50_000_000L);
+
+        JsonNode none = tiers(user, user.displayName()).path("sharedQuota").path("whenExhausted");
+
+        assertThat(none.path("action").asString()).as("연결한 구독이 없다").isEqualTo("STOP");
+        assertThat(none.path("category").isNull()).isTrue();
+
+        CurrentUser current = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        PersonalAccountChoice account = new PersonalAccountChoice(context, current, agents.findByCode(user.displayName()).orElseThrow());
+        HermesModelCatalog sharedOnly = new HermesModelCatalog(PersonalAccountChoice.SHARED_PROVIDER, "shared-model", List.of(
+            new HermesModelCatalog.Provider(PersonalAccountChoice.SHARED_PROVIDER, "공용", List.of("shared-model"), Map.of())));
+        doReturn(sharedOnly).when(context.getBean(HermesModelClient.class)).readCatalog(anyString(), eq(other.hermesProfile()));
+        try {
+            long executionsBefore = executions.count();
+            JsonNode body = tiers(user, user.displayName());
+            JsonNode own = body.path("sharedQuota").path("whenExhausted");
+
+            assertThat(own.path("action").asString()).isEqualTo("SWITCH");
+            assertThat(own.path("category").asString()).isEqualTo(PersonalAccountChoice.CATEGORY);
+            assertThat(body.path("categories").findValuesAsString("id")).contains(PersonalAccountChoice.CATEGORY);
+            assertThat(tiers(user, other.code()).path("sharedQuota").path("whenExhausted").path("action").asString())
+                .as("구독의 provider 가 없는 profile 의 에이전트에서는 멈춘다").isEqualTo("STOP");
+            assertThat(executions.count()).isEqualTo(executionsBefore);
+            assertThat(notifications.findByUserIdOrderByCreatedAtDescIdDesc(user.id(), PageRequest.of(0, 10))).isEmpty();
+        } finally {
+            account.clear();
+        }
     }
 
 
@@ -126,9 +175,10 @@ class ModelTierSharedQuotaTest {
         AppUser user = userWithAgent(role);
         spend(user, 19_000_000L);
 
-        JsonNode body = tiers(user);
+        JsonNode body = tiers(user, user.displayName());
 
-        assertThat(body.path("sharedQuota").propertyNames()).containsExactlyInAnyOrder("remainingPercent", "status", "resetsAt");
+        assertThat(body.path("sharedQuota").propertyNames())
+            .containsExactlyInAnyOrder("remainingPercent", "status", "resetsAt", "whenExhausted");
         assertThat(body.toString()).doesNotContainIgnoringCase("micros").doesNotContainIgnoringCase("cost")
             .doesNotContain("19000000").doesNotContain("50000000");
     }
@@ -140,19 +190,20 @@ class ModelTierSharedQuotaTest {
         DailyQuotaService unavailable = mock(DailyQuotaService.class);
         when(unavailable.today(anyCollection())).thenThrow(new DataAccessResourceFailureException("unavailable"));
 
-        assertThat(new SharedQuotaReader(unavailable).read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER)))
-            .isNull();
+        assertThat(new SharedQuotaReader(unavailable, null)
+            .read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER), null))
+                .isNull();
     }
 
 
-    private JsonNode tiers(AppUser user) throws Exception {
+    private JsonNode tiers(AppUser user, String agentCode) throws Exception {
         String jwt = Jwts.builder()
             .subject(user.email())
             .expiration(Date.from(Instant.now().plusSeconds(60)))
             .signWith(KEY)
             .compact();
         return json.readTree(mvc.perform(get("/api/v1/chat/model-tiers")
-            .param("agentCode", user.displayName())
+            .param("agentCode", agentCode)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
@@ -162,9 +213,14 @@ class ModelTierSharedQuotaTest {
     private AppUser userWithAgent(UserRole role) {
         String name = "tier-quota-" + UUID.randomUUID().toString().substring(0, 8);
         AppUser user = users.save(AppUser.of(name + "@example.com", name, 1L, role));
-        primaries.make(user, agents.save(Agent.of(
-            name, name, name, "http://agent-runtime.test/p/" + name, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id())));
+        primaries.make(user, agent(name, user.id()));
         return user;
+    }
+
+
+    private Agent agent(String name, Long ownerUserId) {
+        return agents.save(Agent.of(
+            name, name, name, "http://agent-runtime.test/p/" + name, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerUserId));
     }
 
 

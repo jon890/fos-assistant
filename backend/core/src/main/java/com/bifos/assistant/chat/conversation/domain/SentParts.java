@@ -83,10 +83,10 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
      * @param line 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. {@code CARRIED_OVER} 나 {@code STOPPED}, 아니면 null 이다(mid-turn-message 설계
      * 「다음 차례의 질문 행 조각」)
-     * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
+     * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 지금은 새로 만들지 않고 이미 저장한 글에만 있다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      * @param button 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이면 참, 아니면 null 이다. 화면은 다른 글처럼 그린다. 사용자가 직접 쓴 글로 세지
      * 않고, {@code originExecutionId} 를 어떻게 확인할지 정하는 데 쓴다
-     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다.
+     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 저장한 카드 글에는 화면이 보낸 값이 있어 읽는 쪽이 확인한다.
      * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
      * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
      * @param askMessageId 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호, 아니면 null 이다. 답장이 아닌 답에도 있다. 화면이 그 답을 카드가 있던 부탁에 잇는다
@@ -135,19 +135,10 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
+    /** 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다. */
     public static SentParts of(TextSource source, String content, Instant sentAt) {
-        return of(source, null, content, sentAt);
-    }
-
-
-    /**
-     * 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다.
-     *
-     * @param originExecutionId 카드 글이면 그 카드를 띄운 실행. 모르면 null 이다
-     */
-    public static SentParts of(TextSource source, Long originExecutionId, String content, Instant sentAt) {
         return source == TextSource.PERSON ? null
-            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), originExecutionId, null)));
+            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), null, null)));
     }
 
 

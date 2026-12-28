@@ -5,7 +5,7 @@ import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
-import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
+import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -38,6 +38,7 @@ import com.bifos.assistant.task.application.port.EvaluationBriefingNews;
 import com.bifos.assistant.task.config.BriefingResumeProperties;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -100,12 +101,12 @@ class BriefingTargets implements BriefingDelegateGuides {
 
 
     /**
-     * 판정을 지나면 살펴보기를 연다. 막히면 {@code skip} 을 부른다. 바쁘면 아무것도 하지 않아 발화가 {@code QUEUED} 로 남는다.
+     * 판정을 지나면 살펴보기를 연다. 막히면 {@code skip} 을 부르고, 주인의 하루 한도가 다해 막히면 {@code quotaSkip} 에 그 한도가 다시 채워지는 때를 넘긴다. 바쁘면 아무것도 하지 않아 발화가 {@code QUEUED} 로 남는다.
      *
      * @param link 저장한 살펴보기 줄의 번호와 대화로 발화 줄을 잇는다. 잇지 못하면 거짓
      * @return 살펴보기를 열었으면 참
      */
-    boolean start(CurrentUser owner, BiPredicate<Long, Long> link, Consumer<TaskRunReason> skip) {
+    boolean start(CurrentUser owner, BiPredicate<Long, Long> link, Consumer<TaskRunReason> skip, Consumer<Instant> quotaSkip) {
         Optional<Agent> primary = primaryAgents.of(owner);
         if (primary.isEmpty()) {
             skip.accept(TaskRunReason.AGENT_UNAVAILABLE);
@@ -160,8 +161,8 @@ class BriefingTargets implements BriefingDelegateGuides {
             if (ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY) {
                 return false;
             }
-            if (SharedQuotaGate.stopped(ex)) {
-                skip.accept(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+            if (ex instanceof SharedQuotaExhaustedException quota) {
+                quotaSkip.accept(quota.resetsAt());
                 return false;
             }
             // 살펴보기를 꺼 둔 설정은 에이전트 탓이 아니다. 나머지 거절(에이전트 꺼짐, 지움)은 에이전트를 쓸 수 없는 것이다.
