@@ -46,6 +46,8 @@ public enum NotificationKind {
     SUBSCRIPTION_TOKEN_EXPIRING,
     /** 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다. 관리자에게만 가고 읽지 않은 것이 있으면 더하지 않는다(Claude 구독 스펙 REQ7). */
     SUBSCRIPTION_UNAVAILABLE,
+    /** 오늘 공용 사용량을 다 써 새 부탁이 자기 구독으로 넘어갔다. 서비스 시간대의 하루에 하나만 간다(하루 한도 스펙 REQ5). */
+    SHARED_QUOTA_SWITCHED,
     /** 맡은 실행이 질문 카드를 올렸다. 답하거나 그 일이 끝나 질문이 닫히면 읽음이 된다(docs/features/agent/delegated-ask/design.md 의 「알림」). */
     DELEGATED_QUESTION,
     /** 사람이 없는 실행이 셸 계열을 썼다는 옛 알림이다. 2026-12-11 부터 만들지 않는다(알림 스펙 DECISION25). 저장된 옛 줄을 읽으려고 값을 남긴다. */
