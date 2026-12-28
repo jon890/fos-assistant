@@ -23,6 +23,7 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,6 +48,7 @@ class ChatConversationManagement {
     private final ConversationEntry entry;
     private final RoomConversations rooms;
     private final ApplicationEventPublisher events;
+    private final AppUserRepository users;
 
 
     /** 예약 작업 발화가 미리 만들었다가 쓰지 않은 대화만 부른다. 메시지가 있으면 지우지 않는다. */
@@ -80,6 +82,8 @@ class ChatConversationManagement {
         if (mode != ModelSelectionMode.TIER) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid model tier selection");
         }
+        // 아래에서 사용자의 기본 칸도 고친다. 「내 파일」 지우기처럼 사용자 행부터 잠그는 일과 서로를 기다리지 않게 대화 행보다 먼저 잠근다
+        users.findByIdForUpdate(user.id());
         Conversation conversation = conversations.findActiveForUpdate(conversationId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this conversation does not exist"));
         Agent agent = agents.requireStartable(
