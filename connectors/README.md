@@ -616,18 +616,26 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | 칸 | 뜻 |
 | --- | --- |
 | `tool` | 조회 도구. `tools` 에 `READ` 와 승인 `none` 으로 선언한 도구여야 한다. 대시보드가 부르기 전에 `tools/list` 의 `readOnlyHint: true` 도 본다 |
-| `args` | 도구 인자. 값은 글, 정수, boolean 이다. 글의 자리는 `{since}` 하나이고 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다 |
-| `requested_args` | 선택. 사용자가 부탁한 항목을 찾을 때 `args` 대신 넣는 도구 인자. 모양은 `args` 와 같다. 이 조회에는 `skip_labels` 를 적용하지 않는다 |
-| `terms` | 선택. `{"arg", "until", "sender"}`. `args` 와 `requested_args` 의 검색식 인자 이름과, 그 뒤에 띄어 덧붙일 조건 둘이다. `until` 의 `{until}` 은 조회 끝 시각(초 단위 epoch), `sender` 의 `{sender}` 는 주소 모양을 확인한 보낸 사람의 이메일 주소로 바꾼다 |
+| `args` | 도구 인자. 값은 글, 정수, boolean 이다. 값 전체가 `{since}` 이면 대시보드가 조회 시작 시각(밀리초 epoch 정수)으로 바꾼다. 글 안에 섞은 자리는 받지 않는다. 검색 문법은 도구 안에 둔다 |
 | `items` | 결과에서 항목 배열의 칸 이름 |
 | `page_token` | 선택. `{"result", "arg"}`. 결과의 다음 쪽 식별자 칸과 그 값을 넣을 인자 이름이다. 대시보드는 4쪽까지 읽고 넘으면 `truncated` 를 참으로 둔다 |
 | `id`, `received_at`, `labels` | 항목에서 읽을 칸 이름. 식별자는 영문, 숫자, `_`, `-` 128자까지만 받는다. 받은 시각은 RFC 2822, ISO-8601, 밀리초 epoch 를 읽어 UTC 로 맞춘다 |
 | `skip_labels` | 선택. 이 라벨이 붙은 항목은 돌려주지 않는다. 20개까지 |
+| `quota` | 선택. 그 서비스의 하루 한도다. 아래 표의 다섯 칸을 모두 갖는다 |
 | `noun` | 화면과 알림이 쓰는 항목 이름. 20자까지 |
 | `link` | 원문 링크 틀. `https://` 로 시작하고 `{id}` 자리가 하나 있다. 에이전트가 답에 원문 링크를 붙일 때 쓴다 |
 
 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `tool`, `noun`, `link` 만 실린다.
-`requested_args` 와 `terms` 는 지금 검증만 하고 부르지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
+
+| `quota` 의 칸 | 뜻 |
+| --- | --- |
+| `daily_limit` | 하루에 쓸 수 있는 건수 |
+| `reserved` | 그 가운데 대화와 브리핑의 몫으로 남길 건수. `daily_limit` 보다 작다 |
+| `reset_zone` | 이 시간대의 자정에 건수를 처음부터 센다. `America/Los_Angeles` 같은 이름이다 |
+| `project` | `{"field", "pattern"}`. 하루 한도를 함께 쓰는 연결을 묶는 규칙이다. `field` 는 비밀값이 아닌 연결 칸이고, 그 값에 `pattern` 을 맞춰 하나뿐인 묶음을 꺼낸다. 단추로 만든 연결은 그 칸이 비므로 로그인에 쓴 앱의 같은 값에 맞춘다 |
+| `unanswered` | `{"list", "read"}`. 답을 받지 못한 찾기와 읽기를 셀 건수. 답을 받으면 응답의 `quota_units` 로 센다 |
+
+`quota` 는 지금 검증만 하고 쓰지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md#하루-한도와-확인-간격)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
 
 ### 파일 보내기 선언
 

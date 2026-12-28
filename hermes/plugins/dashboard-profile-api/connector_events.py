@@ -20,6 +20,7 @@ from .connector.binding.launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
 from .connector.transport.mcp import (_UNREADABLE, _leaf_error_types, _mcp_sdk_problem, _mcp_sdk_version, _open_connector_session,
                                       _tool_error, _tool_payload)
+from .connector_policy import EVENT_SINCE
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
 from .connector_state import _connector_state
 
@@ -133,8 +134,7 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
     둘째 쪽부터 `EVENT_READ_SECONDS` 를 넘기면 그때까지 모은 항목을 `truncated` 와 `timed_out` 으로 돌려준다.
     """
     watch = manifest["event_watch"]
-    args = {key: value.replace("{since}", str(since)) if isinstance(value, str) else value
-            for key, value in watch["args"].items()}
+    args = {key: since * 1000 if value == EVENT_SINCE else value for key, value in watch["args"].items()}
     deadline = _event_clock() + EVENT_READ_SECONDS
     items, seen, truncated, timed_out, counted = [], set(), False, False, 0
     async with _open_connector_session(manifest, env, connector_run.CONNECTOR_CALL_TIMEOUT_SECONDS) as session:

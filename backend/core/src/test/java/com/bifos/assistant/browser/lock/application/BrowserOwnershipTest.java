@@ -140,7 +140,7 @@ class BrowserOwnershipTest {
         try (var ignored = loginHold.guard(BrowserKeys.browser(USER), "LOGIN1")) {
             assertThat(loginHold.guarded(BrowserKeys.browser(USER))).contains("LOGIN1");
             assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
-            assertThat(ownership.human(USER)).isFalse();
+            assertThat(ownership.human(BrowserKeys.browser(USER))).isFalse();
         }
     }
 
@@ -202,6 +202,7 @@ class BrowserOwnershipTest {
     @Test
     @DisplayName("자리가 둘이면 막은 일은 그 일이 선 자리를 쥔 일이고, 다른 자리의 일은 막은 일로 알리지 않는다")
     void busyLooksAtOwnSeat() {
+        when(seats.multipleAllowed()).thenReturn(true);
         when(seats.next(eq(USER), any())).thenReturn(Optional.empty(), Optional.of(2), Optional.empty());
         turns.request(USER, "turn:1", 3L, false);
         turns.request(USER, "turn:2", 4L, false);
@@ -265,7 +266,7 @@ class BrowserOwnershipTest {
         ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
 
         assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.HUMAN);
-        assertThat(ownership.human(USER)).isTrue();
+        assertThat(ownership.human(BrowserKeys.browser(USER))).isTrue();
     }
 
 
@@ -277,7 +278,7 @@ class BrowserOwnershipTest {
         when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(stopped));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock, noOtherSeats());
 
-        assertThat(charge.human(USER)).isFalse();
+        assertThat(charge.read(USER).human()).isFalse();
         verify(asked, never()).holding(anyLong(), any(), any());
     }
 
