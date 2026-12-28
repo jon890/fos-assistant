@@ -2,7 +2,10 @@ package com.bifos.assistant.mcp.tool.task.application.dto;
 
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 
-/** 예약 작업이 묻지 않고 써도 되는 곳 하나다. 도구가 받고 같은 모양으로 돌려준다. 서버는 {@code id} 만 견준다. */
+/**
+ * 예약 작업이 묻지 않고 써도 되는 곳 하나다. 도구가 받고 같은 모양으로 돌려준다. 돌려줄 때는 {@code tab} 과 {@code title} 을 바깥에서 온 글로 감싼다. 서버는
+ * {@code id} 만 견준다.
+ */
 public record TaskWriteTarget(
     @ToolField(value = "문서 번호. 주소가 아니라 그 도구에 넣는 번호를 그대로 준다.", pattern = "^[A-Za-z0-9_.@:-]{1,200}$") String id,
     @ToolField(value = "문서 안에서 쓸 탭의 이름", pattern = ONE_LINE) String tab,

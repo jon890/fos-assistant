@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskWriteTarget;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.task.application.TaskAgentRequests;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -382,7 +383,8 @@ class TaskAgentRequestsTest {
         TaskWriteTarget second = new TaskWriteTarget("sheet-made-up-2", "기록", "다른 장부");
 
         TaskToolResult created = requests.create(owner, origin.id(), aimed("장부 적기", "0 7 * * *", null, first), false);
-        assertThat(((TaskChangeReply)created).task().writeTarget()).isEqualTo(first);
+        assertThat(((TaskChangeReply)created).task().writeTarget()).as("이름과 탭은 바깥에서 온 글로 감싸고 번호는 그대로 준다")
+            .isEqualTo(new TaskWriteTarget("sheet-made-up-1", ExternalData.wrap("기록"), ExternalData.wrap("가상 장부")));
         TaskToolResult again = requests.create(owner, origin.id(), aimed("장부 적기", "0 7 * * *", null, second), false);
         assertThat(((TaskChangeReply)again).message()).contains("write_target 은 저장하지 않았다");
 

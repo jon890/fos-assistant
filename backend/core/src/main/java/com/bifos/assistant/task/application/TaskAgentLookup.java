@@ -178,8 +178,9 @@ class TaskAgentLookup {
     }
 
 
+    /** 이름과 탭은 남이 공유한 문서에서 온 글일 수 있어 감싼다(rule-55). 번호는 받을 때 정한 글자만 받는다. */
     private static TaskWriteTarget shown(WriteTarget target) {
-        return target == null ? null : new TaskWriteTarget(target.id(), target.tab(), target.title());
+        return target == null ? null : new TaskWriteTarget(target.id(), ExternalData.wrap(target.tab()), ExternalData.wrap(target.title()));
     }
 
 
