@@ -248,8 +248,17 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
   const { movie } = wanted(engine.openedAt);
   const reply = `${movie!.date} 별마루점 1관 14:30 C4·C5, 28,000원을 결제했어요.`;
   assert.deepEqual(readMovieAnswer(reply, orders, movie!), {});
+  assert.deepEqual(
+    readMovieAnswer(
+      reply.replace("14:30 C4", "오후 2시 30분 좌석C4"),
+      orders,
+      movie!,
+    ),
+    {},
+  );
   for (const [before, after] of [
     ["14:30", "16:00"],
+    ["14:30", "오후 4시 30분"],
     ["1관", "2관"],
     ["별마루점", "새벽숲점"],
     ["C5", "C6"],

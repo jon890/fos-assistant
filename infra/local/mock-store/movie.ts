@@ -27,16 +27,24 @@ export function movieOf(
 }
 
 export const seatsIn = (text: string): string[] =>
-  [...text.matchAll(/(?<![\p{L}\p{N}])[A-Z]\d{1,2}(?!\d)/gu)].map(
+  [...text.matchAll(/(?<![A-Za-z0-9])[A-Z]\d{1,2}(?!\d)/g)].map(
     ([seat]) => seat,
   );
 
 const compact = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
-export const timesIn = (text: string): string[] =>
-  [...text.matchAll(/(?<!\d)\d{1,2}:\d{2}(?!\d)/g)].map(([time]) =>
-    time.padStart(5, "0"),
-  );
+export function timesIn(text: string): string[] {
+  return [
+    ...text.matchAll(
+      /(?<!\d)(?:(오전|오후)\s*)?(\d{1,2})(?::([0-5]\d)(?!\d)|\s*시\s*(\d{1,2})\s*분)/g,
+    ),
+  ].map(([, period, hour, digitalMinutes, koreanMinutes]) => {
+    const h = Number(hour);
+    const clock = period ? (h % 12) + (period === "오후" ? 12 : 0) : h;
+    const minute = digitalMinutes ?? koreanMinutes!;
+    return `${String(clock).padStart(2, "0")}:${minute.padStart(2, "0")}`;
+  });
+}
 
 export const hallsIn = (text: string): string[] =>
   [...text.matchAll(/(?<!\d)\d+\s*관(?!람)/g)].map(([hall]) => compact(hall));
