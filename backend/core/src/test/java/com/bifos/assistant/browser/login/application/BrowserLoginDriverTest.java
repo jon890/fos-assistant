@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
@@ -109,7 +110,7 @@ class BrowserLoginDriverTest {
     private final Map<String, String> openings = new ConcurrentHashMap<>();
     /** 참이면 창을 연 뒤 응답을 잃는다. */
     private volatile boolean loseOpen;
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
     private volatile UnaryOperator<Page> onSubmit = UnaryOperator.identity();
@@ -415,7 +416,7 @@ class BrowserLoginDriverTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(browser(OWNER), key).orElseThrow().tab).isSameAs(loginTab);
         assertThat(cdp.closed).isEmpty();
-        assertThat(loginHold.guarded(OWNER)).containsExactly(loginTab.tab());
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).containsExactly(loginTab.tab());
 
         approved.set(true);
         pages.put(loginTab.tab(), page(workUrl));
@@ -428,7 +429,7 @@ class BrowserLoginDriverTest {
             assertThat(form.count("username") + form.count("password") + form.count("code")).isZero();
         });
         assertThat(cdp.closed).containsExactly(loginTab.tab());
-        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
         assertThat(turns.request(OWNER, "turn:2", null, false).granted()).as("자리를 잃은 일을 이어 가는 turn 은 빈 줄에서 바로 받는다").isTrue();
     }
 
@@ -607,8 +608,8 @@ class BrowserLoginDriverTest {
 
         assertThat(service.requests(Action.TABS)).singleElement().satisfies(lookup -> assertThat(lookup).containsKey("opening"));
         assertThat(cdp.closed).containsExactly("LOGIN1");
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
     }
 
 
@@ -694,8 +695,8 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
 
         assertThat(relayCloses).hasValue(1);
-        assertThat(loginHold.held(OWNER)).isTrue();
-        assertThat(loginHold.guarded(OWNER)).containsExactly(tab.tab());
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isTrue();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).containsExactly(tab.tab());
         assertThat(tab.loginHost()).isEqualTo("nid.naver.com");
         assertThat(service.requests(Action.OPEN)).singleElement().satisfies(open -> assertThat(open).containsEntry("tabId", "STUCK").containsKey("opening"));
         assertThat(navigations).containsExactly(tab.tab() + " " + LOGIN);
@@ -712,8 +713,8 @@ class BrowserLoginDriverTest {
 
         assertThat(driver.close(browser(OWNER), tab.tab(), Set.of())).isTrue();
         tab.release().close();
-        assertThat(loginHold.held(OWNER)).isFalse();
-        assertThat(loginHold.guarded(OWNER)).isEmpty();
+        assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
+        assertThat(loginHold.guarded(BrowserKeys.browser(OWNER))).isEmpty();
         assertThat(cdp.closed).containsExactly(tab.tab());
     }
 
@@ -812,7 +813,7 @@ class BrowserLoginDriverTest {
         assertThat(driver.closeLeftLoginTabs(browser(OWNER), Set.of())).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        BrowserLoginDriver restarted = driver(runningTabs(), BrowserHolds.login(), new BrowserWorkPages());
         assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(BrowserWindow::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(browser(99L), Set.of())).isZero();
@@ -830,7 +831,7 @@ class BrowserLoginDriverTest {
             }
             return action == Action.CLOSE && auth ? Map.of("closed", true) : serve(action, request);
         };
-        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        BrowserLoginDriver restarted = driver(runningTabs(), BrowserHolds.login(), new BrowserWorkPages());
 
         assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of("PAYMENT"))).isEqualTo(1);
 
@@ -844,7 +845,7 @@ class BrowserLoginDriverTest {
     void sweepClosesUnfilledLoginTab() {
         open();
 
-        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        BrowserLoginDriver restarted = driver(runningTabs(), BrowserHolds.login(), new BrowserWorkPages());
 
         assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(BrowserWindow::id).containsExactly("STUCK");
@@ -856,7 +857,7 @@ class BrowserLoginDriverTest {
     @DisplayName("기동 점검이 탭 목록을 모으는 중 새 로그인 잠금이 잡히면 기존 전용 창도 닫지 않는다")
     void sweepSkipsWhenLoginStartsDuringListing() {
         open();
-        BrowserLoginHold restartedHold = new BrowserLoginHold();
+        BrowserLoginHold restartedHold = BrowserHolds.login();
         BrowserLoginDriver restarted = driver(runningTabs(), restartedHold, new BrowserWorkPages());
         List<BrowserUsageHandle> handles = new ArrayList<>();
         service.handler = (action, request) -> {
@@ -879,7 +880,7 @@ class BrowserLoginDriverTest {
     @DisplayName("열린 결제 카드의 팝업과 그 팝업을 연 전용 창은 기동 점검이 닫지 않는다")
     void sweepKeepsPaymentPopupAndParent() {
         LoginTab tab = open();
-        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        BrowserLoginDriver restarted = driver(runningTabs(), BrowserHolds.login(), new BrowserWorkPages());
         service.handler = (action, request) -> action == Action.TABS && tab.tab().equals(request.get("tabId"))
             ? Map.of("tabs", List.of(Map.of("id", tab.tab()), Map.of("id", "PAYMENT"))) : serve(action, request);
 
@@ -964,7 +965,7 @@ class BrowserLoginDriverTest {
             stuck(url, "username", "password");
 
             assertThat(driver.open(browser(OWNER), "STUCK")).as(url).isEmpty();
-            assertThat(loginHold.held(OWNER)).isFalse();
+            assertThat(loginHold.held(BrowserKeys.browser(OWNER))).isFalse();
         }
         assertThat(typed).isEmpty();
     }

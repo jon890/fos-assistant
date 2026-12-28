@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import static org.mockito.ArgumentMatchers.argThat;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -90,7 +91,7 @@ class BrowserTabControlTest {
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
     private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
     private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
@@ -139,7 +140,7 @@ class BrowserTabControlTest {
         UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
         when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+        when(repository.findByUserIdAndSeatNo(OWNER, 1)).thenReturn(Optional.of(firstBrowser));
 
         assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
         assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);

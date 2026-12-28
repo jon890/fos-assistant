@@ -73,6 +73,28 @@ test("끝난 달의 빠진 날은 관측한 날의 평균으로 채운다", () =
   ]);
 });
 
+test("월 합계에서 Claude Code의 단가 미상 토큰만 추정하고 Grok은 관측값을 더한다", () => {
+  const common = { ...first, unpricedTokens: 13 };
+  const grokOnly = {
+    ...second,
+    claudeTokens: 0,
+    codexTokens: 0,
+    claudeCostUsd: 0,
+    codexCostUsd: 0,
+    sessions: 0,
+    grokTokens: 7,
+    unpricedTokens: 7,
+    grokOnly: true as const,
+  };
+  // 공통 기록의 Claude Code 토큰 10개를 31일로 추정하고, Grok 관측값 3개와 7개를 더한다.
+  expect(totalFromDays([common, grokOnly], measuredOn)[0]).toMatchObject({
+    estimated: true,
+    coveredDays: 1,
+    grokTokens: 10,
+    unpricedTokens: 320,
+  });
+});
+
 test("오래된 Grok 단독 날짜를 추가해도 기존 Claude 추정치와 관측 일수는 줄지 않는다", () => {
   const oldGrok = {
     ...second,

@@ -6,7 +6,7 @@ import java.util.Set;
 
 /**
  * 플러그인이 함께 연결하면 좋다고 적은 다른 플러그인 하나다. 칸과 상한은 {@code connectors/README.md} 의 「assistant.json」 이 갖고, 대시보드
- * plugin 이 검사한 뒤 카탈로그에 낸다. 권유일 뿐이라 연결과 붙이기, 도구 판정은 이 값을 읽지 않는다.
+ * plugin 이 검사한 뒤 카탈로그에 낸다. Control Plane 은 같은 사용자의 준비된 연결을 독립 기능의 담당 에이전트에도 붙일 때 이 선언을 읽는다.
  *
  * @param id 함께 연결하면 좋은 플러그인의 번호
  * @param reason 연결 화면에 그대로 보이는 한 문장

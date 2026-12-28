@@ -392,7 +392,7 @@ class BrowserLoginRequesterTest {
     @DisplayName("다시 로그인하는 사이 사람이 카드의 화면을 열었으면, 로그인을 마쳤거나 로그인 칸이 없었어도 사람이 쓰는 탭을 새로 고치지 않는다")
     void openedScreenIsNotReloaded() {
         AtomicLong opens = new AtomicLong();
-        when(relogin.screenOpens(OWNER.id())).thenAnswer(call -> opens.get());
+        when(relogin.screenOpens(any())).thenAnswer(call -> opens.get());
         for (ReloginOutcome outcome : List.of(ReloginOutcome.DONE, ReloginOutcome.NO_LOGIN_SCREEN)) {
             Relogin result = new Relogin(outcome, null, false, "example.com", LoginStep.DONE, null, null);
             when(relogin.attempt(browser(OWNER.id()), "TAB1", ORIGIN)).thenAnswer(call -> {
