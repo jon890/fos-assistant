@@ -167,7 +167,7 @@ flowchart TD
 | `GITHUB_CONTENTS_PERMISSION_MISSING` | 프로필과 파일 도구가 닿는 저장소에서 403 을 받았거나, 커밋을 만드는 쓰기가 404 를 받았다. 오류에 `repo` 와 `required_permission` 을 붙인다 | `forbidden`, `reconnect` | App 의 Contents 권한과 권한 변경 수락을 확인해 달라고 한다. 직접 입력이면 token 의 저장소 선택과 Contents 권한이다 |
 | `GITHUB_NOT_FOUND` | 저장소는 있는데 이슈나 PR 번호, 파일이 없다. 프로필 도구에서는 프로필 저장소에 커밋이 하나도 없다 | `invalid_input`, `fix_input` | 번호나 경로를 확인한다. 프로필이면 README 를 먼저 만들어 달라고 한다 |
 | `GITHUB_PROFILE_CHANGED` | 프로필을 읽은 뒤 기본 branch 나 head 가 바뀌었거나, GitHub 이 branch 이동을 409 나 422 로 거절했고 head 가 그대로인 것을 확인하지 못했다 | `invalid_input`, `recheck` | 프로필을 다시 읽고 새 `head` 로 한 번 더 부른다 |
-| `GITHUB_PROFILE_TOO_LARGE` | 프로필 README 가 Hermes 가 재는 길이로 45,000 을 넘는다. 오류에 `repo` 를 붙인다 | `invalid_input` | 고치지 않고, GitHub 에서 직접 고치거나 줄여 달라고 한다 |
+| `GITHUB_PROFILE_TOO_LARGE` | 읽은 README 나 올릴 README 가 Hermes 가 재는 길이로 45,000 을 넘는다. 읽기 오류에는 `repo` 를 붙인다 | `invalid_input` | 고치지 않고, GitHub 에서 직접 고치거나 줄여 달라고 한다 |
 | `GITHUB_BRANCH_PROTECTED` | GitHub 이 branch 이동을 409 나 422 로 거절했는데 다시 읽은 head 가 그대로다. branch 규칙이 막은 것으로 본다 | `forbidden` | 다시 부르지 않고 저장소의 branch 규칙을 확인해 달라고 한다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨 이름이다 | `invalid_input`, `fix_input` | `list_github_labels` 의 라벨을 알려 주고, 고르거나 새로 만들지 묻는다 |
 | `GITHUB_INVALID_INPUT` | 인자 모양이 틀렸거나, 이슈 고치기가 PR 번호를 받았거나, GitHub 이 422 로 답했다 | `invalid_input`, `fix_input` | 인자를 고친다 |

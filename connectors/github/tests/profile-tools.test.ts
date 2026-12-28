@@ -466,6 +466,22 @@ describe("프로필 고치기", () => {
     );
   });
 
+  test("올린 뒤 다시 읽지 못할 만큼 긴 README 는 요청 없이 거절한다", async () => {
+    await run(
+      tokenServer,
+      () => {},
+      async (client, fake) => {
+        await expectFailure(
+          client,
+          "GITHUB_PROFILE_TOO_LARGE",
+          "update_github_profile",
+          { ...update, readme: "a".repeat(45_001) },
+        );
+        expect(fake.requests).toHaveLength(0);
+      },
+    );
+  });
+
   test("지금과 같은 내용이면 커밋을 만들지 않고 changed 가 거짓이다", async () => {
     await run(
       tokenServer,

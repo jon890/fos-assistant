@@ -206,7 +206,7 @@
       "outbound": true,
       "title": "내 프로필 README 고치기",
       "summary": "연결한 GitHub 계정의 프로필 README 를 고쳐요. 읽은 뒤 저장소가 바뀌었으면 고치지 않아요.",
-      "description": "Update the GitHub profile README of the connected account in one commit. 사용자가 시킨 때만, 바꿀 줄을 대화에 보인 뒤 같은 차례에 부릅니다. 쓰는 곳은 연결한 계정의 프로필 저장소(계정/계정)뿐이고 다른 저장소는 고치지 못합니다. readme 는 바뀐 부분만이 아니라 README 전체이고 UTF-8 65,536바이트까지입니다. expectedBranch 와 expectedHead 는 get_github_profile 이 준 branch 와 head 입니다. chart 는 선택이며 README 와 같은 커밋에 agent-usage.svg 로 올릴 SVG 문서(65,536바이트까지)이고, 없으면 그 파일을 건드리지 않습니다. 읽은 뒤 branch 나 head 가 바뀌었으면 쓰지 않고 GITHUB_PROFILE_CHANGED 로 끝냅니다. changed(내용이 같아 커밋을 만들지 않았으면 거짓), commit_sha, url 과 올라간 README 를 다시 읽어 보낸 글과 같은지 verified 를 돌려줍니다. 결과를 확인할 수 없으면 GITHUB_WRITE_UNKNOWN 이고, 바로 다시 부르지 않고 프로필을 읽어 확인합니다.",
+      "description": "Update the GitHub profile README of the connected account in one commit. 사용자가 시킨 때만, 바꿀 줄을 대화에 보인 뒤 같은 차례에 부릅니다. 쓰는 곳은 연결한 계정의 프로필 저장소(계정/계정)뿐이고 다른 저장소는 고치지 못합니다. readme 는 바뀐 부분만이 아니라 README 전체이고 UTF-8 65,536바이트까지이며, 너무 길어 다시 읽을 수 없는 글은 GITHUB_PROFILE_TOO_LARGE 로 거절합니다. expectedBranch 와 expectedHead 는 get_github_profile 이 준 branch 와 head 입니다. chart 는 선택이며 README 와 같은 커밋에 agent-usage.svg 로 올릴 SVG 문서(65,536바이트까지)이고, 없으면 그 파일을 건드리지 않습니다. 읽은 뒤 branch 나 head 가 바뀌었으면 쓰지 않고 GITHUB_PROFILE_CHANGED 로 끝냅니다. changed(내용이 같아 커밋을 만들지 않았으면 거짓), commit_sha, url 과 올라간 README 를 다시 읽어 보낸 글과 같은지 verified 를 돌려줍니다. 결과를 확인할 수 없으면 GITHUB_WRITE_UNKNOWN 이고, 바로 다시 부르지 않고 프로필을 읽어 확인합니다.",
       "arg_labels": {
         "readme": "README 전체",
         "chart": "사용량 차트",

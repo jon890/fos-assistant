@@ -145,6 +145,10 @@ async function readmeAt(call: GithubCall, repo: string, head: string) {
   return text;
 }
 
+/** 전체를 모델에게 줄 수 있는 길이의 README 인가. 읽기와 쓰기에 같이 써서, 올린 뒤 다시 읽지 못하는 README 를 만들지 않는다. */
+const readmeFits = (readme: string) =>
+  measuredLength(readme) <= PROFILE_README_MAX_LENGTH;
+
 /** 프로필 파일로 올릴 글이다. 공백뿐인 글과 상한을 넘는 글을 거절한다. */
 function profileFileArg(value: string) {
   if (!value.trim()) throw invalid();
@@ -234,7 +238,7 @@ export function registerProfileTools(register: RegisterTool<GithubCall>) {
     const head = await headOf(call, repo, refPath);
     const readme = await readmeAt(call, repo, head);
     // 자르지 않는다. 모델이 앞부분만 보고 고쳐 올리면 뒷부분이 지워지므로, 다 줄 수 없으면 head 도 주지 않는다.
-    if (readme !== null && measuredLength(readme) > PROFILE_README_MAX_LENGTH)
+    if (readme !== null && !readmeFits(readme))
       throw new GithubError(
         "GITHUB_PROFILE_TOO_LARGE",
         { stage: "profile", reason: "readme_too_large" },
@@ -261,6 +265,7 @@ export function registerProfileTools(register: RegisterTool<GithubCall>) {
     async ({ readme, chart, expectedBranch, expectedHead }, call) => {
       const text = profileFileArg(readme);
       const svg = chartArg(chart);
+      if (!readmeFits(text)) throw new GithubError("GITHUB_PROFILE_TOO_LARGE");
       const reviewed = expectedHead.trim().toLowerCase();
       if (!expectedBranch || !COMMIT_SHA.test(reviewed)) throw invalid();
       const repo = await profileRepo(call);
