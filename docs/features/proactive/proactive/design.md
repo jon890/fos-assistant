@@ -30,7 +30,7 @@
 | --- | --- |
 | REQ1 | `task` 의 `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 켜진 바인딩을 차례로 본다. 목록 조회는 대시보드 plugin 의 새 경로 `POST /api/connectors/<id>/events` 이고 모델을 부르지 않는다. 결과는 바인딩 줄의 `event_watch_state` 컬럼 하나에 덮어쓴다. 새 항목이 없으면 `proactive_check` 줄도 실행 줄도 만들지 않고, 하루 실행 수도 세지 않는다 |
 | REQ2 | 확인 지점은 마지막으로 결과를 다 쓴 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(기본 30분) 앞부터 받고, 그 겹치는 구간에서 이미 본 식별자(`seen`)를 뺀다. 보낸 사람이 쓰는 메일의 `Date` 머리는 지점으로 쓰지 않는다. 미래 날짜 하나가 지점을 밀어 뒤의 메일을 모두 놓치게 하기 때문이다. 상태는 바인딩 줄에 있어 서버를 다시 띄워도 같은 값을 읽는다 |
-| REQ3 | 플러그인 선언 `event_watch.query` 가 분류를 빼는 검색식(`-category:promotions -category:social`)을 갖고, `skip_labels` 가 같은 분류의 라벨을 갖는다. plugin 이 결과에서 그 라벨이 붙은 항목을 한 번 더 뺀다. 남은 항목이 없으면 REQ1 의 「새 항목 없음」 이다 |
+| REQ3 | Gmail 의 `list_new_messages` 가 광고함과 소셜함을 빼고 찾고, 플러그인 선언 `event_watch.skip_labels` 가 같은 분류의 라벨을 갖는다. plugin 이 결과에서 그 라벨이 붙은 항목을 한 번 더 뺀다. 남은 항목이 없으면 REQ1 의 「새 항목 없음」 이다 |
 | REQ4 | 새 항목이 있으면 `ProactiveCheckService.startEvent` 가 계기 `EVENT` 로 살펴보기를 연다. (PR3) 메인 에이전트에서도 열린다. 입력에 「새 사건」 절(원천 이름, 새 항목 수, 식별자와 원문 링크 20개까지)을 `<external-data>` 로 감싸 싣고, 지시에 사건 실행 규칙(`proactive-check` 지시문의 `event-rules`)을 더한다. 분야 지침 스킬은 읽게 하지 않고 준비 판정에서도 보지 않는다. 지점과 `seen` 은 `startEvent` 의 `beforeRun` 으로 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 모델은 붙은 플러그인의 읽기 도구로 내용을 읽는다. 플러그인 도구 판정과 읽기 경계는 지금의 살펴보기 트리 그대로이고, (PR3) 그 밖의 도구 판정은 아래 「사건 실행의 도구 판정」 이다 |
 | REQ5 | (PR2) 결과 블록에 새 칸을 두지 않는다. 알릴 메일은 「새로 알릴 것」 으로 판정된 `findings` 가운데 `topicKey` 가 입력의 식별자인 것이다. 사건 실행에서는 입력 밖 식별자의 발견을 새 까닭 `NOT_IN_EVENT` 의 「참고」 로 내린다(`FindingJudgement.withinEvent`). 그래서 답에 보이는 「새로 알릴 것」 과 알림의 수가 같고, 침묵 판정도 같은 수로 한다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알림은 없다. 발견 상한이 5개라 한 실행이 알리는 메일도 5통까지이고 나머지 수는 `summary` 에 쓴다. 하나 이상이면 실행이 끝난 뒤 `EventCheckEnded` 사건을 받은 `EventWatchNotices` 가 알림 `EVENT_CHECK_REPORTED` 한 건(「새 메일 N건 중 M건 확인이 필요해요」, 제목 없음)을 점검 대화로 만든다. 답에 보일 메일 목록과 까닭, 원문 링크는 지시가 `findings` 한 칸씩 쓰게 하고 지금의 `CheckAnswerRenderer` 가 그린다. 제안은 지금의 `suggestions` 저장과 상한을 그대로 쓴다 |
 | REQ6 | (PR2) 실행이 끝난 시각이 받는 사람의 조용한 시간이면 알림을 만들지 않고 결과를 다음 아침 브리핑에 넘긴다([먼저 알리는 횟수와 때](flow.md#먼저-알리는-횟수와-때)). 다시 연결 알림은 조용한 시간에 내지 않고, 끝난 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
@@ -47,7 +47,7 @@
 | 모듈 | 맡는 것 |
 | --- | --- |
 | 대시보드 plugin | `event_watch` 선언 검증과 카탈로그 노출, `events` 경로. 그 profile 에 설치한 연결의 값으로 조회 도구를 부르고 식별자, 받은 시각, 라벨만 돌려준다. 서비스 이름을 모른다 |
-| Gmail 플러그인 | `assistant.json` 의 `event_watch` 선언 하나. 도구 코드는 바꾸지 않는다 |
+| Gmail 플러그인 | `assistant.json` 의 `event_watch` 선언과, 새 메일의 식별자, 받은 시각, 라벨만 주는 도구 `list_new_messages`([메일 감시](../mail-watch/design.md)) |
 | `hermes`(backend) | 새 port `HermesEventFeedClient` 와 HTTP 구현 `HttpHermesEventFeedClient`, 카탈로그의 `event_watch` 해석(`ConnectorEventWatch`) |
 | `connector.connection` | 바인딩 줄의 두 컬럼을 갖는다. `ConnectorEventWatches` 가 켜기 조건과 같은 연결의 하나뿐 규칙, 켜진 바인딩 목록, 잠금 아래 상태 갱신을 맡는다. 다른 패키지는 그 컬럼을 직접 쓰지 않는다 |
 | `proactive.check` | 계기 `EVENT`, `startEvent`, `checkEvent`, 입력의 「새 사건」 절, 지시의 사건 실행 규칙. (PR2) 끝날 때 알릴 메일 수를 실은 사건. 바인딩과 알림을 모른다 |

@@ -574,6 +574,28 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
     }
   });
 
+  test("첫 쪽은 둔 본문이 있어도 새로 받아 그 사이 바뀐 라벨을 준다", async () => {
+    const { fake, server } = setup();
+    const first = mail(text(content));
+    fake.on("GET", "/gmail/messages/m1", { ...first, labelIds: ["UNREAD"] });
+    try {
+      await withMcp(server, async (client) => {
+        expect((await page(client, "m1", 0)).body.labels).toEqual(["UNREAD"]);
+        fake.on("GET", "/gmail/messages/m1", { ...first, labelIds: ["INBOX"] });
+        expect((await page(client, "m1", 0)).body).toMatchObject({
+          labels: ["INBOX"],
+          quota_units: 1,
+        });
+        expect((await page(client, "m1", 1)).body).toMatchObject({
+          labels: ["INBOX"],
+          quota_units: 0,
+        });
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
   test("상한보다 긴 본문은 둔 것에서 답해도 끝까지 읽었다고 하지 않는다", async () => {
     const { fake, server } = setup();
     const limit = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
@@ -608,8 +630,8 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
             body: `${id} 의 본문`,
             quota_units: 1,
           });
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(0);
-        expect((await page(client, "m0", 0)).body.quota_units).toBe(1);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(0);
+        expect((await page(client, "m0", 1)).body.quota_units).toBe(1);
       });
     } finally {
       fake.stop();
@@ -624,9 +646,9 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
       await withMcp(server, async (client) => {
         await page(client, "m1", 0);
         now = BODY_KEEP_MS - 1;
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(0);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(0);
         now = BODY_KEEP_MS;
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(1);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(1);
       });
     } finally {
       fake.stop();
@@ -640,8 +662,9 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
     try {
       await withMcp(server, async (client) => {
         await page(client, "m1", 0);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(0);
         env.GMAIL_OAUTH_REFRESH_TOKEN = "another-refresh-token-for-tests";
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(1);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(1);
       });
     } finally {
       fake.stop();
@@ -658,13 +681,13 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
     try {
       await withMcp(server, async (client) => {
         await page(client, "m1", 0);
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(0);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(0);
         fake.on("GET", passage, { access_token: "another-access-token" });
-        expect((await page(client, "m1", 0)).body.quota_units).toBe(1);
+        expect((await page(client, "m1", 1)).body.quota_units).toBe(1);
         fake.on("GET", passage, {}, 404);
         await expectFailure(client, "GMAIL_UNAUTHORIZED", "get_message", {
           message_id: "m1",
-          body_start: 0,
+          body_start: 1,
         });
       });
     } finally {
@@ -682,8 +705,8 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
         fake.on("GET", "/gmail/messages/m1/attachments/part", {
           data: raw("다시 받은 글"),
         });
-        expect((await page(client, "m1", 0)).body).toMatchObject({
-          body: "다시 받은 글",
+        expect((await page(client, "m1", 1)).body).toMatchObject({
+          body: "시 받은 글",
           body_complete: true,
           quota_units: 1,
         });
@@ -694,7 +717,7 @@ describe("나눠 읽는 본문을 잠시 두기", () => {
   });
 });
 
-describe("하루 한도와 1분 한도", () => {
+describe("하루 한도와 그 밖의 호출 한도", () => {
   const limited = (reason: string) => ({
     error: { errors: [{ domain: "usageLimits", reason, message: "limit" }] },
   });

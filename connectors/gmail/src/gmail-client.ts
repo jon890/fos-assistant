@@ -60,14 +60,14 @@ async function bounded(response: Response, error: string): Promise<Uint8Array> {
   return result;
 }
 /**
- * Gmail 이 403 으로 답하는 1분 한도 초과의 까닭이다. 권한 문제가 아니라 잠시 뒤 다시 하면 되는 일이다.
+ * Gmail 이 403 으로 답하는, 하루 한도로 확인되지 않은 호출 한도의 까닭이다. 권한 문제가 아니라 잠시 뒤 다시 하면 되는 일이다.
  * https://developers.google.com/workspace/gmail/api/guides/handle-errors
  */
 const LIMIT_REASONS = new Set<unknown>([
   "userRateLimitExceeded",
   "rateLimitExceeded",
 ]);
-/** 하루 한도의 까닭이다. 초기화될 때까지 다시 불러도 되지 않는다. */
+/** 하루 한도의 까닭이다. 초기화되거나 앱 주인이 콘솔에서 한도를 올릴 때까지 다시 불러도 되지 않는다. */
 const DAILY_LIMIT_REASONS = new Set<unknown>(["dailyLimitExceeded"]);
 
 function hasReason(data: GmailResponse | undefined, reasons: Set<unknown>) {

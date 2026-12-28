@@ -143,11 +143,11 @@ export function registerReadTools(register: RegisterTool<Gmail>) {
       // 둔 본문으로 답할 때도 토큰은 받는다. 연결이 끊겼으면 메모리에 남은 메일을 내지 않는다.
       const accessToken = await gmail.token();
       const connection = gmail.connection(accessToken);
-      const kept =
-        body_start === undefined
-          ? undefined
-          : gmail.bodies.get(connection, messageId);
-      if (kept && body_start !== undefined)
+      // 첫 쪽은 늘 새로 받는다. 그 사이 바뀐 라벨을 옛 값으로 주지 않게 한다.
+      const kept = body_start
+        ? gmail.bodies.get(connection, messageId)
+        : undefined;
+      if (kept && body_start)
         return {
           ...messageChunk(kept, body_start),
           quota_units: 0,

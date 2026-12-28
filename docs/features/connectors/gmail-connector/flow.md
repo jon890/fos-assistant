@@ -232,8 +232,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_NOT_MOVED` | `invalid_input` | `recheck`, 세부 `starred_count`, `matched_count` | `trash_messages` 에 별표 메일이 섞였거나 `trash_messages_by_query` 가 옮기지 않고 멈췄다. 아무 메일도 옮기지 않았고 까닭은 `reason` 이다 |
 | `GMAIL_WRITE_UNKNOWN` | `outcome_unknown` | | 초안, 라벨, 필터, 휴지통, 되살리기의 쓰는 요청을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 됐는지 모른다. 토큰을 받거나 대상을 읽다 끝난 실패는 `GMAIL_UNAVAILABLE` 이다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
-| `GMAIL_DAILY_LIMIT` | `unavailable` | `retry_later`, 세부 `changed_count` | Gmail API 가 403 이나 429 로 답했고 본문의 까닭이 `dailyLimitExceeded` 다. 태평양 시간 자정에 초기화될 때까지 다시 불러도 되지 않는다. 본문 조각을 받다가 닿아도 이 코드로 끝난다 |
-| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded` 이면 1분 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
+| `GMAIL_DAILY_LIMIT` | `unavailable` | `retry_later`, 세부 `changed_count` | Gmail API 가 403 이나 429 로 답했고 본문의 까닭이 `dailyLimitExceeded` 다. 태평양 시간 자정에 초기화되거나 앱 주인이 콘솔에서 한도를 올릴 때까지 다시 불러도 되지 않는다. 실제 하루 한도의 응답은 받아 보지 못했고 문서의 모양을 따랐다. 본문 조각을 받다가 닿아도 이 코드로 끝난다 |
+| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded` 이면 하루 한도로 확인되지 않은 호출 한도라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
 오류가 싣는 칸은 가는 길에 따라 다르다.
 
