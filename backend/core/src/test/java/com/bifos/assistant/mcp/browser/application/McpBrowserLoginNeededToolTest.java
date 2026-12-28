@@ -53,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -98,10 +99,10 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 만 받으며 message 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 와 선택 불리언 check_only 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account", "check_only");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();
@@ -592,6 +593,25 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"relogged, relogged", "refreshed, refreshed", "unattended, unconfirmed"})
+    @DisplayName("쓴 결과를 확인하려는 화면이 로그인을 요구하면 저장한 로그인만 써 보고, 들어가지 못해도 카드를 띄우지 않고 확인하지 못했다고 알리게 한다")
+    void checkOnlyNeverShowsCard(String relogin, String expected) {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.reloginOnly(OWNER, 31L, "T1")).thenReturn(relogin);
+
+        Map<String, Object> result = tool.checkOnly(caller);
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(text(result)).contains("\"status\":\"" + expected + "\"").doesNotContain("login_required");
+        if (expected.equals("unconfirmed")) {
+            assertThat(text(result)).contains("\"card\":false", "다시 부르거나 화면을 넘기지 않고", "다시 제출하지 않는다", "직접 볼 링크");
+        }
+        verify(requests).reloginOnly(OWNER, 31L, "T1");
+        verifyNoCard();
+    }
+
+
     @Test
     @DisplayName("브리핑의 [이어 하기] 는 사람이 연 실행이어도 로그인 주소를 받아 저장한 로그인부터 확인한다. 값 넣기를 받지 않는 실행이라 막으면 로그인하지 못한다")
     void resumedBriefingUsesLoginAddress() {
@@ -601,6 +621,22 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(text(resumed.notify(caller, null, login))).contains("relogged").doesNotContain("read_login_page");
         verify(pageTools).open(caller, login);
+    }
+
+
+    @Test
+    @DisplayName("확인하려는 화면이 로그인 화면이 아니면 저장한 로그인을 쓰지 않고 다시 읽게 하고, 볼 수 없는 화면이거나 다시 로그인이 오류로 끝나면 확인하지 못했다고 한다")
+    void checkOnlyWithoutLoginScreen() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(check(ScreenVerdict.NOT_LOGIN), check(ScreenVerdict.UNREADABLE), check(ScreenVerdict.NOT_HTTPS), check(ScreenVerdict.LOGIN));
+        when(requests.reloginOnly(OWNER, 31L, "T1")).thenThrow(new IllegalStateException("unreachable"));
+
+        assertThat(text(tool.checkOnly(caller))).contains("not_login");
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("browser_handoff");
+        verifyNoCard();
     }
 
 
@@ -629,6 +665,40 @@ class McpBrowserLoginNeededToolTest {
         assertThat(text(tool.notify(caller, null, "https://www.linkedin.com/login")))
             .containsSubsequence("read_login_page", "browser_page_open", "browser_page_read", "browser_secret_fill", "url 없이 browser_login_needed")
             .doesNotContain("바로 알린다");
+        verify(pageTools, never()).open(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("사이트가 로그인을 막은 화면이거나 이 화면의 로그인 카드가 이미 닫혔으면 저장한 로그인을 써 보지 않고 확인하지 못했다고 한다")
+    void checkOnlyStopsWhenBlockedOrCardClosed() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://www.linkedin.com/login", true, "linkedin.com", true));
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
+
+        when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(LoginCardResult.of(BrowserLoginRequests.CLOSED)));
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("login_required");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verifyNoCard();
+    }
+
+
+    @Test
+    @DisplayName("확인하려는 화면이 이 실행이 볼 수 있는 탭이 아니면 저장한 로그인을 쓰지 않는다")
+    void checkOnlyStaysOnOwnTab() {
+        when(tabs.list(eq(caller.browserKey()), any())).thenReturn(new BrowserTabs(true, List.of()));
+
+        assertThat(text(tool.checkOnly(caller))).contains("page_changed");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verifyNoCard();
+    }
+
+
+    private void verifyNoCard() {
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
         verify(pageTools, never()).open(any(), anyString());
     }
 
