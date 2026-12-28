@@ -325,6 +325,44 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 다시 열린 카드는 10분이 지나도 빈 입력으로 돌아가 인증을 또 요청하지 않고, 그때 그만둬도 본인 정보가 든 창을 비우고 닫는다")
+    void reopenedCardStaysDoneAfterLifetime() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(4));
+        auths.end(key, true);
+        auths.reopened(key);
+
+        for (int i = 0; i < 3; i++) {
+            now = now.plus(Duration.ofMinutes(7));
+            auths.expire();
+            assertThat(view().step()).isEqualTo(Step.DONE);
+        }
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        now = now.plus(Duration.ofMinutes(11));
+        auths.end(key, false);
+
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("카드에서 보낸 요청을 사이트가 받지 않은 뒤 비서가 이어받기 전에 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingRefusedCardClosesWindow() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+        assertThat(view().notice()).isEqualTo("refused");
+        now = now.plus(Duration.ofMinutes(11));
+        auths.expire();
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
     @DisplayName("그만둬서 닫은 카드를 다시 열면 앞 기록 없이 새로 준비한다")
     void reopenedCardAfterStopStartsOver() {
         submit(full());
@@ -1017,7 +1055,9 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 5L)));
 
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+        auths.end(key, false);
 
+        verify(screens, never().description("비서가 그 창에서 고쳐 다시 청한다")).clearAndClose(any(), any());
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(identities).record(OWNER, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
     }

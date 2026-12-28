@@ -71,7 +71,7 @@ public class SimpleAuths {
 
     /** 휴대폰 승인을 기다리는 시간이다. 넘으면 칸을 비우고 인증 창을 닫는다. */
     static final Duration APPROVAL_LIMIT = Duration.ofMinutes(5);
-    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. */
+    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝났거나 창을 비서에게 돌려준 기록은 카드가 닫힐 때까지 둔다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
 
     /**
@@ -144,7 +144,7 @@ public class SimpleAuths {
         private final SimpleAuthPlan plan;
         private final ReentrantLock lock = new ReentrantLock();
         private volatile Step step = Step.FORM;
-        /** 진행 기록을 만들거나 인증을 요청한 때다. */
+        /** 진행 기록을 만들거나 인증을 요청한 때, 다시 연 카드가 기록을 되살린 때다. */
         private Instant retainedAt;
         /** 사람이 마지막으로 카드에서 제출한 때다. 자동 요청이나 조회만 있었으면 null 이다. */
         private volatile Instant humanActivityAt;
@@ -531,6 +531,10 @@ public class SimpleAuths {
             }
         }
         entry.tab.release().close();
+        if (!entry.child) {
+            // 카드에서 보낸 요청은 비서가 이어받기 전에 사람이 그만둘 수 있다. 비서가 바로 보낸 요청은 카드를 저절로 닫아도 비서가 그 창에서 이어 간다
+            entry.returned = entry.tab;
+        }
         entry.tab = null;
         log.info("simple auth refused site={}", entry.site);
     }
@@ -891,8 +895,10 @@ public class SimpleAuths {
                 end(key, entry);
             }
             if (!done && entry.returned != null) {
-                // 창은 돌려줬지만 카드가 아직 열려 있었으므로 비서가 이어받지 않았다. 본인 정보가 든 창을 남기지 않는다
+                // 창은 돌려줬지만 카드가 아직 열려 있었으므로 비서가 이어받지 않았다. 본인 정보가 든 창을 남기지 않는다. 열린 카드의 탭은 다른 일이 쓰지 못하므로
+                // 요청한 지 오래됐어도 닫는다
                 entry.unclosed = entry.returned;
+                entry.retainedAt = clock.instant();
             }
             closeAgain(entry);
             if (done && entry.step == Step.DONE) {
@@ -909,6 +915,12 @@ public class SimpleAuths {
     public void reopened(UUID key) {
         Entry entry = handedBack.remove(key);
         if (entry != null) {
+            entry.lock.lock();
+            try {
+                entry.retainedAt = clock.instant();
+            } finally {
+                entry.lock.unlock();
+            }
             entries.putIfAbsent(key, entry);
         }
         closed.remove(key);
@@ -932,8 +944,8 @@ public class SimpleAuths {
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(key, entry);
-                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
-                    // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
+                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.returned == null && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                    // 요청이 갔는지 모른 채 끝났거나 창을 비서에게 돌려준 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 빈 입력으로 돌아가 다시 요청하게 되고, 그만둬도 창을 닫지 못한다
                     entries.remove(key, entry);
                 } else if (closeAgain(entry)) {
                     freed.add(entry.userId);

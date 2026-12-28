@@ -38,6 +38,8 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -595,6 +597,30 @@ class SimpleAuthScreensTest {
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
+    }
+
+
+    @ParameterizedTest(name = "작업 창으로 돌림: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("새로 연 창을 비서의 작업 창으로 돌려주고, 서비스가 돌리기를 거절하면 그 창을 닫아 비서가 다시 부탁할 수 있게 한다")
+    void closesReopenedWindowWhenNotReleased(boolean released) {
+        service.handler = (action, request) -> switch (action) {
+            case OPEN -> Map.of("tabId", "NEW1");
+            case REOPEN -> screen(request);
+            case RELEASE -> {
+                if (!released) {
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
+                yield Map.of("released", true);
+            }
+            default -> answer(action, request);
+        };
+
+        assertThat(screens.reopen(browser(OWNER), TAB)).isEqualTo(released ? Optional.of("NEW1") : Optional.empty());
+
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(1);
+        assertThat(service.requests(BrowserLoginLink.Action.CLOSE)).extracting(request -> request.get("tabId"))
+            .isEqualTo(released ? List.of() : List.of("NEW1"));
     }
 
 

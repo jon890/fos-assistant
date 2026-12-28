@@ -529,6 +529,7 @@ async function fillSteps(
     for (const at of new Set([page.top.context, context]))
       await invoke(page.session, at, loginScreenSource, {
         op: auth ? "markIdentity" : "mark",
+        simpleAuth: r.purpose === "auth",
       });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다

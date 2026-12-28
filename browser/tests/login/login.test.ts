@@ -3024,6 +3024,11 @@ test(
         );
         const response = await call("auth", { ...request, approved: true });
         assert.equal(response.submitted, true, response.code);
+        // 다시 뜬 Control Plane 이 이 창을 찾아 닫는다. 사이트가 표시 하나를 지워도 찾는다
+        const left = { marked: [], auth: [tabId] };
+        assert.deepEqual(await call("marked", {}), left);
+        await page.evaluate(() => performance.clearMarks());
+        assert.deepEqual(await call("marked", {}), left);
         const frame = page.frames().at(-1)!;
         assert.ok(
           await frame.evaluate(
@@ -3162,6 +3167,11 @@ test(
               document.documentElement.hasAttribute("data-fos-login"),
             ]),
             [1, false],
+          );
+          assert.deepEqual(
+            await call("marked", {}),
+            { marked: [], auth: [] },
+            "결제 창은 닫을 창으로 주지 않는다",
           );
         } finally {
           dedicated = true;

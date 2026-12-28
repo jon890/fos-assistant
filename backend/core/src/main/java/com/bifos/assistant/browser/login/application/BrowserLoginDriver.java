@@ -646,7 +646,7 @@ public class BrowserLoginDriver {
     /**
      * Control Plane 이 다시 뜬 뒤 지킬 진행 기록 없이 남은 로그인 창을 닫는다(설계 「실패와 일관성」). 지금 로그인 잠금이 지키는 탭은 건너뛰고, 우리가 칸에 넣은
      * 표시가 남은 창({@code login.marked})과 나머지 탭마다 {@code login.close} 를 보낸다. 서비스가 전용 로그인 창과 그 창이 연 팝업만 닫고 보통 탭은 거절하므로,
-     * 값을 넣기 전에 다시 떴을 때 남은 전용 창도 닫힌다. 열린 결제 카드의 탭과 함께 닫힐 창은 남긴다. 던지지 않는다.
+     * 값을 넣기 전에 다시 떴을 때 남은 전용 창도 닫힌다. 간편인증은 비서의 작업 창에 본인 정보를 넣으므로 따로 받은 창({@code auth})을 작업 창으로 닫는다. 열린 결제 카드의 탭과 함께 닫힐 창은 남긴다. 던지지 않는다.
      *
      * @return 닫은 탭 수
      */
@@ -655,16 +655,20 @@ public class BrowserLoginDriver {
             return 0;
         }
         return onService(browserKey, target -> {
-            Set<String> candidates = new LinkedHashSet<>();
-            service.call(target, BrowserLoginLink.Action.MARKED, Map.of()).path("marked").forEach(marked -> candidates.add(marked.asString("")));
-            candidates.addAll(reads.tabIds(target));
+            // 창마다 닫을 용도다
+            Map<String, String> candidates = new LinkedHashMap<>();
+            JsonNode found = service.call(target, BrowserLoginLink.Action.MARKED, Map.of());
+            found.path("marked").forEach(marked -> candidates.put(marked.asString(""), "login"));
+            found.path("auth").forEach(marked -> candidates.put(marked.asString(""), "auth"));
+            reads.tabIds(target).forEach(tab -> candidates.putIfAbsent(tab, "login"));
             int closed = 0;
-            for (String tab : candidates) {
+            for (var candidate : candidates.entrySet()) {
+                String tab = candidate.getKey();
                 if (tab.isEmpty() || paymentTabs.contains(tab) || hasPaymentPopup(target, tab, paymentTabs)) {
                     continue;
                 }
                 if (loginHold.withScreen(browserKey,
-                    () -> !loginHold.held(browserKey) && !loginHold.guarded(browserKey).contains(tab) && closeLeft(target, tab))) {
+                    () -> !loginHold.held(browserKey) && !loginHold.guarded(browserKey).contains(tab) && closeLeft(target, tab, candidate.getValue()))) {
                     closed++;
                 }
             }
@@ -683,9 +687,9 @@ public class BrowserLoginDriver {
 
 
     /** 남은 로그인 창이면 닫는다. 서비스가 전용 창이 아니라고 거절한 탭은 보통 탭이라 조용히 넘긴다. */
-    private boolean closeLeft(Target target, String tab) {
+    private boolean closeLeft(Target target, String tab, String purpose) {
         try {
-            return service.call(target, BrowserLoginLink.Action.CLOSE, Map.of("tabId", tab, "purpose", "login")).path("closed").asBoolean(false);
+            return service.call(target, BrowserLoginLink.Action.CLOSE, Map.of("tabId", tab, "purpose", purpose)).path("closed").asBoolean(false);
         } catch (BrowserLoginLink.Refused refused) {
             if (!"page_changed".equals(refused.code())) {
                 log.warn("left login tab close refused code={}", refused.code());
