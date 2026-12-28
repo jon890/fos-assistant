@@ -42,6 +42,10 @@ public interface MemoryCaptureRepository extends JpaRepository<MemoryCapture, Lo
     Optional<MemoryCapture> findFirstByMemoryIdAndKindOrderByIdDesc(Long memoryId, MemoryCaptureKind kind);
 
 
+    /** 그 항목에 그 사용자가 남긴 마지막 기록 가운데 그 종류들의 것이다. 되돌린 기록도 낸다. 되돌리기 도구가 쓴다. */
+    Optional<MemoryCapture> findFirstByMemoryIdAndUserIdAndKindInOrderByIdDesc(Long memoryId, Long userId, Collection<MemoryCaptureKind> kinds);
+
+
     /** 그 실행들이 남긴 기록이다. 하루 정리의 하루 상한을 센다. */
     List<MemoryCapture> findByExecutionIdIn(Collection<Long> executionIds);
 

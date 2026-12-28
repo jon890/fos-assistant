@@ -48,6 +48,8 @@ public final class ToolInstructions {
             "already_saved", "unknown")),
         Map.entry(McpToolName.MEMORY_FORGET, tool(2, "tool-memory-forget", "도구: 기억 지우기",
             "memory_search", "memory_id", "user_said", "remaining_title", "remaining_content", "remaining_summary", "isError", "message")),
+        Map.entry(McpToolName.MEMORY_UNDO, tool("tool-memory-undo", "도구: 기억 되돌리기",
+            "memory_remember", "knowledge_write", "replaces", "memory_forget", "memory_id", "memory_search", "undoUntil", "isError")),
         Map.entry(McpToolName.MEMORY_SET_KINDS, tool(2, "tool-memory-set-kinds", "도구: 기억의 종류 바꾸기",
             "memory_search", "memory_id", "kinds", "saved", "unknown")),
         Map.entry(McpToolName.KNOWLEDGE_WRITE, tool(2, "tool-knowledge-write", "도구: 개인 지식 쓰기",
