@@ -536,6 +536,10 @@ test("브라우저를 켜는 동안은 여는 중이라고 하고, 화면이 열
   await expect(page.getByText("화면을 아직 받지 못했어요.")).toBeVisible();
   await page.getByRole("button", { name: "다시 열기" }).click();
   await expect.poll(fake.opens).toHaveLength(2);
+  // 사람이 연 것이라 스스로 다시 잇는 요청으로 보내지 않는다
+  expect(new URL((await fake.opens())[1]!).searchParams.has("reconnect")).toBe(
+    false,
+  );
   await expect(page.getByText("화면을 여는 중이에요…")).toBeVisible();
   await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
   await expect(

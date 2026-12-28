@@ -235,6 +235,12 @@ export function useScreenStream({
     };
   }, [areaRef, resize]);
 
+  /** 사람이 다시 열기 전에 지금 연결을 끊는다. 끊지 않으면 자리를 옮긴 화면으로 보아 사람이 연 것으로 세지 않는다. */
+  const drop = useCallback(() => {
+    open.current = false;
+    stream.current?.abort();
+  }, []);
+
   const reopen = useCallback(() => {
     setConnected(false);
     setClosed(null);
@@ -255,6 +261,7 @@ export function useScreenStream({
     notice,
     setNotice,
     send,
+    drop,
     reopen,
     dialog,
     owner,

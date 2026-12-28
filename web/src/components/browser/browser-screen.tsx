@@ -75,7 +75,10 @@ export function BrowserScreen({
           frame={frame}
           connected={stream.connected}
           closed={closed !== null}
-          onReopen={onReopen ?? reopen}
+          onReopen={() => {
+            stream.drop();
+            (onReopen ?? reopen)();
+          }}
           pointer={pointer}
         >
           <ScreenKeyboard keysRef={keysRef} send={send} off={inputOff} />
