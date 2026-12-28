@@ -5,6 +5,7 @@ import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatu
 import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
@@ -49,6 +50,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 class SubtaskRetryTest extends SubtaskTestSupport {
 
     private static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다";
+
+    @Autowired
+    private InstructionSets instructions;
 
     @Autowired
     WorkViews views;
@@ -210,7 +214,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
-                .containsSubsequence(WorkResultSource.STOPPED_NOTE, "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+                .containsSubsequence(stoppedNote(), "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
     }
 
 
@@ -571,5 +575,11 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
     private static WorkStep workStep(String mark) {
         return new WorkStep("a", mark + " 이름", WORKER, mark + " 를 한다", List.of(), List.of(), null);
+    }
+
+
+    /** 담당이 멈춘 까닭의 안내와 그 뒤 글 사이의 빈칸까지다. */
+    private String stoppedNote() {
+        return WorkResultSource.stoppedNote(instructions.current()) + " ";
     }
 }

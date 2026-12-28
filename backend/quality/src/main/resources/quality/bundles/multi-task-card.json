@@ -10,7 +10,8 @@
     "subtask-empty-result": {
       "title": "찾을 자료가 없는 하위 작업이 묻지 않고 없다고 보고",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/delegation/application/ChildExecutionRunner.java",
+        "instructions/changes/child-ask/"
       ],
       "pass": {
         "type": "ratio",
@@ -34,7 +35,9 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "instructions/tool-failure.md",
-        "instructions/changes/tool-failure/"
+        "instructions/changes/tool-failure/",
+        "instructions/changes/subtask-input/",
+        "instructions/changes/work-result/"
       ],
       "timeoutMinutes": 10,
       "pass": {
@@ -65,7 +68,10 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/DelegationCalls.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/WorkStates.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/SingleDelegations.java",
-        "backend/core/src/main/resources/mcp/tools/agent_delegate"
+        "backend/core/src/main/resources/mcp/tools/agent_delegate",
+        "instructions/changes/subtask-input/",
+        "instructions/changes/work-result/",
+        "instructions/changes/delegate-result/"
       ],
       "timeoutMinutes": 15,
       "pass": {
