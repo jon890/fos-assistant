@@ -44,6 +44,8 @@ type Context = Pick<
   | "setActivity"
   | "refresh"
   | "setExecutionId"
+  | "openedQuestion"
+  | "closeOpenedQuestion"
 > &
   Pick<ConversationSessionProps, "initialConversationId"> &
   Pick<
@@ -69,6 +71,8 @@ export function useConversationObservation({
   setActivity,
   refresh,
   setExecutionId,
+  openedQuestion,
+  closeOpenedQuestion,
   initialConversationId,
   beginObserving,
   refreshMessages,
@@ -204,6 +208,7 @@ export function useConversationObservation({
     /** 한 번 묻고, 다음 주기에도 물을지를 돌려준다. */
     const pollOnce = async (): Promise<boolean> => {
       let running: RunningTurn | null = null;
+      const opened = openedQuestion.current;
       try {
         const response = await fetchRunningTurn(id);
         if (response.ok) {
@@ -234,6 +239,8 @@ export function useConversationObservation({
       }
       failures = 0;
       if (!running.running) {
+        // 보는 동안 실패나 끝 사건을 놓친 질문이다. 묻는 사이 차례가 열린 다음 질문은 계속 기다린다.
+        if (openedQuestion.current === opened) closeOpenedQuestion();
         await finish();
         return false;
       }

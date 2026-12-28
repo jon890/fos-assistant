@@ -47,7 +47,6 @@ type Context = Pick<
   | "setPanelTarget"
   | "clearTurnFailure"
   | "settleHistoryRead"
-  | "closeOpenedQuestion"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -75,7 +74,6 @@ export function useConversationHistory({
   setPanelTarget,
   clearTurnFailure,
   settleHistoryRead,
-  closeOpenedQuestion,
   onConversationIdChange,
   agentCode,
 }: Context) {
@@ -299,8 +297,6 @@ export function useConversationHistory({
    */
   function releaseObserving(finishedExecutionId: number | null = null) {
     settleFinishedActivity(finishedExecutionId);
-    // 보는 동안 온 `started` 는 놓쳤을 수 있다. 끝난 답의 질문을 계속 기다리지 않는다.
-    closeOpenedQuestion();
     setSending(false);
     setObserving(null);
     observedTurnFilterRef.current = null;
