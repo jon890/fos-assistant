@@ -23,6 +23,8 @@ public enum ValueFillStatus {
     COVERED,
     HUMAN_HELD,
     ATTEMPTS_USED,
+    /** 지난번에 사람이 할 단계가 나온 사이트다. 사용자가 없는 실행이 받을 사람 없는 인증 요청을 보내지 않게 한다. */
+    NEEDS_PERSON,
     ALREADY_REJECTED;
 
 

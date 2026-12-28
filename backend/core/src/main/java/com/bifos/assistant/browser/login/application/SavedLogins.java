@@ -442,7 +442,7 @@ public class SavedLogins implements BrowserStartupCookies {
         return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
             .map(row -> new SavedLoginHint(row.hasValues() ? row.status() : null,
                 row.hasValues() && work != null ? row.readHistory().attemptsLeft(work, clock.instant()) : 0,
-                row.readHistory().needsPerson(), providerMethod(row).map(LoginMethod::label).orElse(null)))
+                row.readHistory().needsPerson() || row.readHistory().lastNeededHuman(), providerMethod(row).map(LoginMethod::label).orElse(null)))
             .filter(hint -> hint.status() != null || hint.method() != null);
     }
 

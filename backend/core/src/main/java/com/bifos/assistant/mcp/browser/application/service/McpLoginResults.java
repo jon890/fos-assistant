@@ -36,8 +36,9 @@ public class McpLoginResults {
     }
 
 
-    public Optional<SavedLoginHint> hint(McpCaller caller, String documentUrl) {
-        if (caller.fromUnattendedWork() || caller.originExecution().conversationId() == null) {
+    /** @param briefing 저장한 값을 스스로 넣는 아침 브리핑의 루트인가. 사용자가 없는 다른 실행에는 알리지 않는다 */
+    public Optional<SavedLoginHint> hint(McpCaller caller, String documentUrl, boolean briefing) {
+        if (!briefing && (caller.fromUnattendedWork() || caller.originExecution().conversationId() == null)) {
             return Optional.empty();
         }
         BrowserKey key = caller.browserKey();

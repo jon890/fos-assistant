@@ -48,6 +48,7 @@ import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreen
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.dto.SecretFillScreen;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -464,7 +465,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         purchase.remember(caller, screen);
         loginResults.viewed(caller, screen);
-        loginResults.hint(caller, screen.documentUrl()).ifPresent(hint -> body.put("login", hint));
+        loginResults.hint(caller, screen.documentUrl(), root != null && root.briefing()).ifPresent(hint -> body.put("login", hint));
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
@@ -504,17 +505,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, List<PageStep> presses, MoneyPress money,
         Function<ScreenRead, ValueFillStatus> fill) {
         AtomicReference<ValueFillStatus> filled = new AtomicReference<>();
-        Map<String, Object> result = runTool(caller, ACT, () -> moneyGate.secretRefusal(caller, presses, money)
+        // 브리핑 루트는 보기만 해서 화면 조작을 받지 않는다. 로그인에 필요한 값 넣기만 누르기처럼 이번에 연 화면에서 받는다
+        String rule = briefing(caller) ? CLICK : ACT;
+        Map<String, Object> result = runTool(caller, rule, () -> scoped(caller, true, root -> moneyGate.secretRefusal(caller, presses, money)
             .orElseGet(() -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
                 Map<String, Object> failure = new LinkedHashMap<>();
-                ScreenRead screen = readPage(caller, null, failure, false, null, Asked.NONE);
+                ScreenRead screen = readPage(caller, null, failure, false, root, Asked.NONE);
                 if (screen == null) {
                     return failure;
                 }
                 ValueFillStatus status = fillRefusal(caller, refs, screen);
                 if (status == null) {
                     var checked = moneyGate.check(new MoneyPressAsk(caller, screen, presses, false, money),
-                        unread -> readPage(caller, screen.tabId(), unread, false, null, Asked.NONE));
+                        unread -> readPage(caller, screen.tabId(), unread, false, root, Asked.NONE));
                     if (checked.refusal() != null) {
                         return checked.refusal();
                     }
@@ -524,8 +527,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
                     loginResults.submitted(caller, screen);
                 }
-                return readPage(caller, null, null, Asked.NONE);
-            })));
+                return readPage(caller, null, root, Asked.NONE);
+            }))));
         return new SecretFillScreen(filled.get(), BrowserToolAccess.typed(loginBoundary.withoutIdentity(caller, result)));
     }
 
@@ -538,7 +541,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             || purchase.purchaseRelated(caller, screen.tabId(), screen.documentUrl())) {
             return ValueFillStatus.NOT_ALLOWED_PAGE;
         }
+        boolean briefing = briefing(caller);
+        if (briefing && loginResults.hint(caller, screen.documentUrl(), briefing).filter(SavedLoginHint::neededHuman).isPresent()) {
+            return ValueFillStatus.NEEDS_PERSON;
+        }
         return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
+    }
+
+
+    /** 아침 브리핑의 루트 실행인가. 사용자가 없을 때 저장한 로그인 값을 넣을 수 있는 유일한 실행이다. */
+    public boolean briefing(McpCaller caller) {
+        BrowserScopeRoot root = briefingScope.access(caller).root();
+        return root != null && root.briefing();
     }
 
 
