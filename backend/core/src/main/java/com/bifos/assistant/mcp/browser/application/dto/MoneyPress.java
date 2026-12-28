@@ -11,6 +11,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public record MoneyPress(Kind kind, @ToolField(name = "purchase_button") boolean purchaseButton,
     @ToolField(minLength = 1, maxLength = MAX_EFFECT) String effect) {
+
+
     public static final int MAX_EFFECT = 200;
 
     /** 누르면 돈이 어떻게 되는지다. */

@@ -61,6 +61,7 @@ public record BrowserSecretFillArguments(
         @JsonProperty("password")
         PASSWORD("password");
 
+
         private final String wire;
 
 
