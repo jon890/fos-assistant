@@ -1117,6 +1117,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), EnumSet.allOf(PaymentOrderReport.Source.class), PaymentEntry.FINISH, now, false);
                 var requested = locked.flow().lookingUp(lookup);
                 seal(locked.first(), requested, now);
+                afterCommit(() -> continuations.told(rootId, requested));
                 return ReportTarget.reply(PaymentContinuations.instruction(requested, serviceTime.zone()));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
@@ -1462,7 +1463,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        return PaymentContinuations.instruction(reopening, serviceTime.zone());
+        afterCommit(() -> continuations.told(locked.first().id(), reopening));
+        return continuations.reopenText(locked.first(), reopening);
     }
 
 
@@ -1487,7 +1489,8 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         PaymentFlow reopening = flow.retrying(PaymentPhase.REOPENING);
         seal(locked.first(), reopening, now);
-        return PaymentContinuations.instruction(reopening, serviceTime.zone());
+        afterCommit(() -> continuations.told(locked.first().id(), reopening));
+        return continuations.reopenText(locked.first(), reopening);
     }
 
 
@@ -1564,6 +1567,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             after[0] = () -> {
                 continuations.ownerChanged(rootId);
                 continuations.resumeHeldLater(conversationId);
+                continuations.told(rootId, rechecking);
             };
             return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
         });

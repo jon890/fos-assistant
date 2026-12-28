@@ -19,6 +19,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
@@ -83,6 +84,7 @@ class PaymentHeldLookupTest {
     private final List<UUID> startedLookups = new CopyOnWriteArrayList<>();
     /** 지금까지 만든 내역 읽기 번호의 묶음이다. */
     private final Map<UUID, Long> lookupRoots = new HashMap<>();
+    private final SubtaskExecutionRepository executions = mock(SubtaskExecutionRepository.class);
     private boolean busy;
     private PaymentContinuations continuations;
 
@@ -109,7 +111,9 @@ class PaymentHeldLookupTest {
         when(time.zone()).thenReturn(ZoneId.of("Asia/Seoul"));
         when(conversations.continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any())).thenAnswer(call -> {
             String text = call.getArgument(3);
-            UUID lookupId = lookupRoots.keySet().stream().filter(id -> text.contains(id.toString())).findFirst().orElseThrow();
+            // 다시 여는 글에는 번호가 없다. 이 검사에서는 첫 결제만 다시 연다
+            UUID lookupId = text.startsWith("[결제 다시 열기]") ? lookupIds.get(FIRST)
+                : lookupRoots.keySet().stream().filter(id -> text.contains(id.toString())).findFirst().orElseThrow();
             BooleanSupplier ready = call.getArgument(4);
             Runnable open = () -> {
                 if (ready.getAsBoolean()) {
@@ -125,8 +129,8 @@ class PaymentHeldLookupTest {
             return true;
         });
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
-            time, background, mock(SubtaskExecutionRepository.class), provider, browsers, mock(PlatformTransactionManager.class),
-            Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class));
+            time, background, executions, provider, browsers, mock(PlatformTransactionManager.class),
+            Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class), new PaymentLeftScreens());
         ConnectorAction first = root(FIRST);
         ConnectorAction second = root(SECOND);
         when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(second, first));
@@ -360,6 +364,103 @@ class PaymentHeldLookupTest {
 
         assertThat(started).containsExactly(FIRST);
         assertThat(held(actions.findById(FIRST).orElseThrow(), NOW.plusSeconds(1))).as("시간 제한도 늘리지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("도구 결과로 받은 첫 결제의 확인을 하지 않고 둘째 결제 화면을 넘긴 채 답이 끝나면, 둘째가 끝난 뒤 첫 결제를 한 번 이어 확인한다")
+    void resumesLookupToldByToolAfterSecondEnds() {
+        continuations.told(FIRST, lookup(FIRST, PaymentEntry.OPEN));
+        continuations.resumeHeld();
+        assertThat(started).as("둘째 화면을 사람이 쥐었다").isEmpty();
+
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        continuations.resumeHeldLater(CONVERSATION);
+        continuations.resumeHeld();
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @ParameterizedTest(name = "도는 답이 끝나기 전에 일정이 돎={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("도구 결과로 받은 확인을 그 답 안에서 마쳤으면 둘째 결제가 끝나도 다시 시키지 않는다")
+    void doesNotResumeLookupFinishedInAnswer(boolean scheduled) {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        busy = true;
+        continuations.told(FIRST, lookup(FIRST, PaymentEntry.OPEN));
+        if (scheduled) {
+            continuations.resumeHeld();
+        }
+
+        flow(FIRST, orderSheet().withPhase(PaymentPhase.DONE), closed(NOW));
+        answerEnds();
+        continuations.resumeHeldLater(CONVERSATION);
+        continuations.resumeHeld();
+
+        assertThat(started).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 주문이라는 답을 받고 다시 열라는 일을 하지 않고 끝내면 모두 두 번까지만 이어 시키고, 다른 카드가 열려 있는 동안은 기다린다")
+    void reopensTwiceAtMost() {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        PaymentFlow reopening = reopening(41L);
+        flow(FIRST, reopening, open());
+        when(actions.mayHaveHandedSince(OWNER, FIRST, NOW)).thenReturn(true);
+        continuations.told(FIRST, reopening);
+        continuations.resumeHeld();
+        assertThat(started).as("로그인처럼 사람에게 넘긴 다른 카드가 열려 있다").isEmpty();
+
+        when(actions.mayHaveHandedSince(OWNER, FIRST, NOW)).thenReturn(false);
+        for (int i = 0; i < 4; i++) {
+            continuations.resumeHeld();
+        }
+
+        assertThat(started).containsExactly(FIRST, FIRST);
+    }
+
+
+    @Test
+    @DisplayName("이어 시킨 답이 주문서를 넘겼으면 다시 열라고 한 번 더 시키지 않는다")
+    void doesNotReopenAgainOnceHanded() {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        PaymentFlow reopening = reopening(41L);
+        flow(FIRST, reopening, open());
+        continuations.told(FIRST, reopening);
+        continuations.resumeHeld();
+
+        flow(FIRST, reopening.handed(null), open());
+        continuations.resumeHeld();
+        continuations.resumeHeld();
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @Test
+    @DisplayName("도구 결과로 일을 받은 답을 사용자가 멈췄으면 이어 시키지 않는다")
+    void doesNotContinueStoppedAnswer() {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        PaymentFlow reopening = reopening(41L);
+        flow(FIRST, reopening, open());
+        continuations.told(FIRST, reopening);
+        when(executions.lastAnswerStopped(CONVERSATION)).thenReturn(true);
+
+        continuations.resumeHeld();
+        when(executions.lastAnswerStopped(CONVERSATION)).thenReturn(false);
+        continuations.resumeHeld();
+
+        assertThat(started).isEmpty();
+    }
+
+
+    /** 그 실행이 다른 주문이라는 답을 받아 내역을 새로 확인했고, 이제 주문서를 다시 연다. */
+    private PaymentFlow reopening(Long answerId) {
+        lookup(FIRST, PaymentEntry.OPEN);
+        return orderSheet().recheckingOrders(new PaymentFlow.Lookup(lookupIds.get(FIRST), ORDERS, PaymentEntry.OPEN, NOW, false, answerId))
+            .retrying(PaymentPhase.REOPENING);
     }
 
 

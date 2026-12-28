@@ -99,7 +99,7 @@ class PaymentScreenTurnsTest {
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
             new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, mock(UserBrowserRepository.class),
-            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events);
+            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events, new PaymentLeftScreens());
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background, new PaymentLeftScreens());
     }
 

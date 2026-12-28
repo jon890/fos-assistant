@@ -85,6 +85,12 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
     }
 
 
+    /** 다른 주문이라는 답을 마지막으로 받은 실행이다. 답을 받은 적이 없으면 null 이다. */
+    public Long lastAnswer() {
+        return answerExecutionIds.isEmpty() ? null : answerExecutionIds.getLast();
+    }
+
+
     /** 물은 카드에서 벗어났다. 늦게 온 답이 다음 카드에 쓰이지 않게 질문을 비운다. */
     OrderAnswers closed() {
         return askedAt == null ? this : new OrderAnswers(null, null, List.of(), others, once, answered, unanswered, answerExecutionIds);

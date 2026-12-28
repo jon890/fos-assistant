@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application.support;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 
@@ -14,11 +15,12 @@ public class PaymentLeftScreens {
 
 
     /**
+     * @param sheet 처음 떠날 때 본 넘긴 화면의 주소. 그때 읽지 못했으면 null
      * @param handed 떠나기 전 넘긴 화면의 주소. 모르면 null
      * @param opened 비서가 넘긴 화면을 떠나 마지막으로 연 주소. 없으면 null
      * @param left 넘긴 화면을 떠나 비서가 연 화면에 있는가
      */
-    private record Screen(String handed, String opened, boolean left) {
+    private record Screen(String sheet, String handed, String opened, boolean left) {
     }
 
 
@@ -39,20 +41,26 @@ public class PaymentLeftScreens {
             boolean left = fresh || !returned && !stayed && !unknown;
             // 떠나지 못한 주소를 비서가 연 화면으로 적으면 같은 주소를 두 번 열어 풀 수 있다
             String opened = left ? arrived : known == null ? null : known.opened();
-            return new Screen(handed, opened, left);
+            return new Screen(known == null ? handed : known.sheet(), handed, opened, left);
         });
     }
 
 
     /** 사람이 그 카드의 화면을 다시 열었다. 거기서 결제할 수 있으므로 비서가 주소를 다시 열기 전까지 사람의 화면으로 본다. */
     public void viewed(Long handoffId) {
-        screens.computeIfPresent(handoffId, (id, known) -> new Screen(known.handed(), known.opened(), false));
+        screens.computeIfPresent(handoffId, (id, known) -> new Screen(known.sheet(), known.handed(), known.opened(), false));
     }
 
 
     public boolean left(Long handoffId) {
         Screen screen = screens.get(handoffId);
         return screen != null && screen.left();
+    }
+
+
+    /** 넘긴 화면을 처음 떠날 때 그 탭의 주소다. 그때 읽지 못했으면 빈 값이다. 비서가 받는 글에만 쓰고 로그에는 남기지 않는다. */
+    public Optional<String> handedAddress(Long handoffId) {
+        return Optional.ofNullable(screens.get(handoffId)).map(Screen::sheet);
     }
 
 
