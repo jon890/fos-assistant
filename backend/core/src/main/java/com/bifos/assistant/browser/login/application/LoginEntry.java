@@ -130,6 +130,8 @@ final class LoginEntry {
     volatile BooleanSupplier taken = () -> false;
     /** 로그인 입구를 눌러 들어온 로그인 탭이다. 처음 주소로 다시 열면 입구부터 다시 들어간다({@link LoginEntrance#reenter}). */
     boolean entered;
+    /** 입구를 눌러도 로그인 화면으로 들어가지 못해 처음 화면으로 돌아왔는가. 카드가 그 화면을 읽으며 같은 입구를 또 누르면 간편 로그인 단추가 사라지므로 더 누르지 않는다. */
+    boolean entranceLeft;
     /** 사람이 원격 화면에 마지막으로 입력한 시각을 읽는다({@link ProviderSteps#screenInput}). 카드의 진행 기록에만 붙인다. 붙이지 않았으면 알 수 없는 것이라 null 이다. */
     Supplier<Optional<Instant>> screenInput;
     /** 그때 뒤에 같은 브라우저의 다른 로그인이 끝났거나 아직 끝날 수 있는가. 카드의 진행 기록에만 붙인다. */
@@ -562,6 +564,17 @@ final class LoginEntry {
             return digest;
         }
         return digest.withDialog(text);
+    }
+
+
+    /**
+     * 서버가 원래 사이트에서 제공자의 단추를 눌러 시작한 간편 로그인이 지금 {@code site} 의 계정 단계에 있는가. 원래 사이트로 돌아왔거나, 계정 탭이 다른 등록 도메인으로 옮겨
+     * 갔거나, 제공자를 거치지 않은 팝업이면 거짓이다. 진행 기록과 함께 메모리에만 있어 흐름이 끝나면 사라진다.
+     *
+     * @param site 값을 넣으려는 제공자의 등록 도메인
+     */
+    boolean providerSignInStarted(String site) {
+        return provider != null && !provider.sameSite && provider.returned == null && provider.account != null && site.equals(provider.accountSite);
     }
 
 

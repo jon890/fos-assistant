@@ -17,7 +17,7 @@ flowchart TD
   refuse[SECRET_STORE_UNAVAILABLE 로 거절하고 관리자에게 알려 달라고 보인다]:::web
   cipher[주인의 데이터 key 로 감싸 연결 줄의 암호문 칸에 쓴다]:::cp
   install[바인딩을 값 없는 정의로 설치한다. 로컬은 값 받기 주소, 원격은 중계 주소다]:::hermes
-  call[주인의 실행 안에서 모델이 플러그인 도구를 부른다]:::hermes
+  calls[주인의 실행 안에서 모델이 플러그인 도구를 부른다]:::hermes
   guard[도구 판정이 허용하면 일회용 값 표식을 주고 fos-ctx 가 넣는다]:::cp
   local[로컬 실행기가 값 받기 경로에서 주인의 실행이 도는 동안만 값을 받는다]:::plugin
   relay[중계가 값 표식이 있는 도구 호출에만 헤더 값을 넣어 원격 서버로 보낸다]:::cp
@@ -26,7 +26,7 @@ flowchart TD
 
   enter --> keys
   keys -- 아니다 --> refuse
-  keys -- 그렇다 --> cipher --> install --> call --> guard
+  keys -- 그렇다 --> cipher --> install --> calls --> guard
   guard -- 로컬 --> local
   guard -- 원격 --> relay --> remote
   cipher --> outside --> remote

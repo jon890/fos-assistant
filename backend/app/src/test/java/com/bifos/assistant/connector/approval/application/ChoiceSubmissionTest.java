@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -164,8 +168,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     SubtaskWaits waits;
     @Autowired
-    SubtaskScheduler scheduler;
-    @Autowired
     DelegatedTaskStop taskStop;
     @Autowired
     WorkDelegations delegations;
@@ -173,6 +175,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     BrowserWaitDemand demand;
     @Autowired
     WorkViews views;
+    @Autowired
+    WorkStates workStates;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    TrackingBackgroundTasks background;
     @Autowired
     PaymentFlowCodec codec;
     @Autowired
@@ -240,16 +248,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         caller = withChoice("BUY");
         id = null;
         id = openChoice(caller);
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        if (user != null) {
-            jdbc.update("delete from product_offer where user_id = ?", user.id());
-            jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-            jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-        }
     }
 
 
@@ -512,6 +510,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
             assertThat(card.reopened()).isFalse();
             assertThat(card.showtime()).as("예매가 아닌 결제").isNull();
+            assertThat(card.paymentSent()).as("비서가 결제를 보냈다").isTrue();
         });
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
@@ -521,6 +520,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(submissions.handVerification(caller, "LATE")).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
             assertThat(card.reopened()).isTrue();
+            assertThat(card.paymentSent()).as("늦게 뜬 인증도 보낸 결제의 화면이다").isTrue();
             assertThat(card.note()).isEqualTo("추가 인증은 직접 진행해 주세요.");
         });
 
@@ -533,7 +533,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 그대로 뜬다")
+    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 결제를 보냈다는 표시와 함께 뜬다")
     void sentPaymentCarriesApprovedShowtime() {
         approveShowtime("BUY");
         click(order("컵", 0, 18900, true), true);
@@ -541,28 +541,59 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         jdbc.update("update product_offer set snapshot = 'broken' where public_id = ?", id);
         assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.paymentSent()).isTrue());
     }
 
 
     @ParameterizedTest
     @CsvSource({"BUY,컵,false", "PREPARE,컵,false", "BUY,팝콘,false", "BUY,팝콘,true"})
-    @DisplayName("결제를 보내기 전에 넘긴 주문서에는 승인한 영화든 다른 주문이든 회차를 싣지 않는다")
+    @DisplayName("결제를 보내기 전에 넘긴 주문서에는 승인한 영화든 다른 주문이든 회차도 결제를 보냈다는 표시도 싣지 않는다")
     void unsentSheetHasNoShowtime(String scope, String product, boolean differentOrder) {
         approveShowtime(scope);
         openSheet(caller, "tab", product, differentOrder);
         assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.paymentSent()).isFalse());
     }
 
 
     @Test
-    @DisplayName("영화 결제를 보낸 뒤 다른 탭의 다른 주문을 넘기면 영화 카드에만 회차를 싣는다")
+    @DisplayName("영화 결제를 보낸 뒤 다른 탭의 다른 주문을 넘기면 영화 카드에만 회차와 결제를 보냈다는 표시를 싣는다")
     void otherSheetAfterSentPaymentHasNoShowtime() {
         approveShowtime("BUY");
         click(order("컵", 0, 18900, true), true);
         UUID sent = handoffCards.open(user, conversationId()).getFirst().handoffId();
         openSheet(conversationRun(), "other", "팝콘", true);
         assertThat(handoffCards.open(user, conversationId())).hasSize(2)
-            .allSatisfy(card -> assertThat(card.showtime()).isEqualTo(card.handoffId().equals(sent) ? SHOWTIME : null));
+            .allSatisfy(card -> {
+                assertThat(card.showtime()).isEqualTo(card.handoffId().equals(sent) ? SHOWTIME : null);
+                assertThat(card.paymentSent()).isEqualTo(card.handoffId().equals(sent));
+            });
+    }
+
+
+    @ParameterizedTest(name = "결제 확인={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제를 보냈지만 확인되지 않은 예매를 새 일로 다시 맡기면 승인한 회차와 달라졌다고 알리고, 결제를 확인한 예매와는 견주지 않는다")
+    void newTaskComparesWithUnpaidShowtime(boolean paid) {
+        approveShowtime("BUY");
+        click(order("컵", 0, 18900, true), true);
+        var line = seen("컵", 18900L);
+        expired();
+        if (paid) {
+            foundOrder(line);
+        }
+        startsAgain();
+        offerShowtime("16:00 2관");
+        assertThat(offers.preview(user, id, 1, CUP).lastChoice().changedShowtime() == null).isEqualTo(paid);
+    }
+
+
+    /** 그 회차의 컵 후보 하나로 카드를 띄운다. */
+    private void offerShowtime(String slotLabel) {
+        var listing = cupListing();
+        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", slotLabel);
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
     }
 
 
@@ -571,10 +602,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
         id = null;
         caller = withChoice(scope);
-        var listing = (ObjectNode)cupListing();
-        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", "14:30 2관");
-        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
-        id = onlyCard().offerId();
+        offerShowtime("14:30 2관");
         if ("BUY".equals(scope)) {
             choose(0);
             return;
@@ -2326,6 +2354,44 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서"})
+    @DisplayName("결제 화면을 돌려받은 뒤 카드의 기한이 지나면, 상태 안내가 결제 결과를 모른다는 사실과 주문 내역 확인을 알리고 새로 부탁하라고 하지 않는다")
+    void expiredAfterReturnedScreenPointsToOrderHistory(String screen) throws Exception {
+        approvedOnTab();
+        handedAndReturned(screen);
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("결제", "사용자의 다음 행동: 주문 내역에서 이번 결제가 있는지 확인하기", "새 일로 맡기지도 않는다")
+            .doesNotContain("새로 부탁해도 된다", "새 일로 바로 맡긴다");
+    }
+
+
+    @Test
+    @DisplayName("돌려받은 화면의 주문이 내역에 없다고 확인한 뒤 카드의 기한이 지나면, 상태 안내가 다시 찾기와 새로 부탁하기를 알린다")
+    void expiredAfterOrderRuledOutAllowsAskingAgain() throws Exception {
+        approvedOnTab();
+        handedAndReturned("일반 화면");
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다").doesNotContain("주문 내역");
+    }
+
+
+    /** 카드의 기한이 지난 뒤 맡은 실행이 답을 내고 끝났을 때, 비서가 상태 조회에서 받는 안내다. */
+    private String noteAfterExpiry() throws Exception {
+        clock.advance(Duration.ofMinutes(61));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+        scheduler.onDelegationFinished(new DelegationFinished(conversationId(), caller.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        var row = jdbc.queryForMap("select work_id, status from delegated_subtask where id = ?", subtaskId);
+        assertThat(row.get("status")).isEqualTo("PAUSED");
+        var line = workStates.subtasks(views.work(user.id(), conversationId(), ((Number)row.get("work_id")).longValue(), 0).orElseThrow()).getFirst();
+        assertThat(line.status()).isEqualTo(WorkSubtaskStatus.TIMED_OUT);
+        return line.note();
+    }
+
+
     @ParameterizedTest(name = "내역을 보고하기 전에 돌려받음={0}")
     @ValueSource(booleans = {true, false})
     @DisplayName("내역 확인을 시작한 뒤 주문서를 다시 넘겨 돌려받았으면, 앞선 내역에 주문이 없고 사용자가 답했어도 새 카드를 열지 않고 내역을 새로 읽게 한다")
@@ -3656,12 +3722,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 같은 대화에서 새 하위 작업으로 구매를 맡겨 새 카드를 연다. */
     private void buysAgain() {
+        startsAgain();
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+    }
+
+
+    /** 같은 대화에서 새 하위 작업으로 구매를 맡긴다. 카드는 아직 없다. */
+    private void startsAgain() {
         session = conversationRun().hermesSessionId();
         linkPurchaseQuestion(session, true);
         subtaskId = inSubtask("RUNNING");
         caller = withChoice("BUY");
-        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
-        id = offers.list(user, conversationId()).getLast().offerId();
     }
 
 
@@ -4248,6 +4320,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         limits.closeOverdue(clock.instant());
         assertThat(flow().phase()).as("답한 지 11분").isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(notPaidAgainNotices()).as("사지 않겠다고 답해 다시 결제하지 않은 때도 같다").isEqualTo(1);
+        assertThat(waits.unconfirmedPayment(subtaskId, Instant.EPOCH)).as("결제되지 않은 것을 확인한 결제는 이어 가는 실행에 결과를 모른다고 하지 않는다").isEmpty();
         assertThat(unknownNotices()).isZero();
         assertThat(clicks).hasValue(1);
     }
@@ -4275,6 +4348,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         limits.closeOverdue(clock.instant());
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        if (!screen.equals("다른 하위 작업의 카드")) {
+            assertThat(waits.unconfirmedPayment(subtaskId, Instant.EPOCH).orElseThrow()).as("이어 가는 실행의 안내").contains("다시 결제하거나 구매하지 않는다");
+        }
         assertThat(unknownNotices()).isEqualTo(1);
         assertThat(notPaidAgainNotices()).isZero();
     }

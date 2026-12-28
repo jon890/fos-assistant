@@ -9,6 +9,9 @@ export type Reply = { status: number; body?: unknown };
 
 /** 화면 안의 가짜 SSE 다. 시험이 사건을 밀어 넣고 연결을 끝낸다. */
 type FakeScreen = {
+  /** 참이면 화면 열기의 응답을 `start` 를 부를 때까지 미룬다. 브라우저를 켜는 동안이다 */
+  starting: boolean;
+  start: () => void;
   opens: string[];
   fail: { status: number; body: string } | null;
   push(text: string): void;
@@ -41,6 +44,8 @@ export async function fakeScreen(
     const screen: FakeScreen = {
       opens: [],
       fail: null,
+      starting: false,
+      start: () => {},
       push: (text) => current?.enqueue(encoder.encode(text)),
       end: () => {
         current?.close();
@@ -75,11 +80,14 @@ export async function fakeScreen(
           });
         },
       });
-      return Promise.resolve(
-        new Response(body, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      );
+      const response = new Response(body, {
+        headers: { "Content-Type": "text/event-stream" },
+      });
+      if (!screen.starting) return Promise.resolve(response);
+      screen.starting = false;
+      return new Promise((resolve) => {
+        screen.start = () => resolve(response);
+      });
     };
   });
   await page.route("**/api/browser", (route) =>
@@ -121,6 +129,13 @@ export async function fakeScreen(
         (text) => (window as unknown as FakeWindow).__screen.push(text),
         sse(events),
       ),
+    /** 다음 화면 열기의 응답을 `started` 까지 미룬다. */
+    holdStart: () =>
+      page.evaluate(() => {
+        (window as unknown as FakeWindow).__screen.starting = true;
+      }),
+    started: () =>
+      page.evaluate(() => (window as unknown as FakeWindow).__screen.start()),
     end: () =>
       page.evaluate(() => (window as unknown as FakeWindow).__screen.end()),
     fail: (status: number, body: unknown) =>

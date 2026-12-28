@@ -30,11 +30,16 @@ const command = (name: string) =>
     .find((check) => check.name === name)
     ?.commands[0].args.join(" ") ?? "";
 
-test("플러그인과 계약 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
+test("지시문 변경 파일과 플러그인, 계약 조각 검사는 merge 커밋의 첫째 부모(HEAD^1)와 비교한다", () => {
   assert.equal(envLine("FRAGMENT_BASE"), "FRAGMENT_BASE: HEAD^1");
   assert.ok(
     command("플러그인 버전 조각 검사").includes(
       `check-plugin-versions.ts ${base} `,
+    ),
+  );
+  assert.ok(
+    command("지시문 변경 파일 검사").endsWith(
+      `check-instruction-changes.ts ${base}`,
     ),
   );
   assert.ok(command("계약 변경 조각 검사").includes(` --base ${base} `));

@@ -275,9 +275,9 @@ public enum ErrorCode {
     /** 올린 스킬 묶음이 검사를 통과하지 못했다. 메시지에 첫 문제의 까닭과 경로가 있다. */
     SKILL_PACKAGE_INVALID(HttpStatus.BAD_REQUEST),
     /**
-     * 메시지가 {@code /이름} 으로 시작했는데 그 이름이 그 에이전트의 켜진 스킬이 아니다.
+     * 예약 작업의 지시나 다른 에이전트에게 맡기는 글이 부른 스킬이 그 에이전트의 켜진 스킬이 아니다.
      *
-     * <p>Hermes 에 보내지 않고 대화, 메시지, 실행도 만들지 않는다. {@code skills} toolset 이 꺼진 에이전트는
+     * <p>Hermes 에 보내지 않는다. 예약 작업의 지시를 다시 시도할 때도 같다. 사람이 쓴 대화 글은 이 코드로 거절하지 않고 보통 글로 보낸다. {@code skills} toolset 이 꺼진 에이전트는
      * 켜진 스킬이 없는 것으로 본다. 근거는 ADR-035 다.
      */
     SKILL_COMMAND_UNKNOWN(HttpStatus.BAD_REQUEST),
@@ -329,8 +329,6 @@ public enum ErrorCode {
     CONNECTOR_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
     /** 파일이 그 연결로 보낼 수 있는 크기를 넘는다. 보내기 전에 거절한다. */
     FILE_SEND_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
-    /** 파일 보내기의 확인 표가 만료했거나 이미 썼거나, 확인한 뒤 연결한 계정이 바뀌었다. 보내지 않았다. */
-    FILE_SEND_EXPIRED(HttpStatus.GONE),
     /** 없는 승인 줄과 남의 승인 줄과 남의 상시 허락을 같은 응답으로 숨긴다. 관리자에게도 같다(ADR-050). */
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
@@ -399,8 +397,6 @@ public enum ErrorCode {
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 지켜보기를 만들거나 간격을 바꾸거나 다시 켜면 되풀이 작업의 하루 합계가 발화 상한을 넘는다(condition-watch 설계 「하루 한도」). */
     TASK_DAILY_LIMIT_REACHED(HttpStatus.CONFLICT),
-    /** 사이트가 막아 멈춘 지켜보기를 사용자가 없는 실행이 다시 켜려 했다. 사용자만 켠다. */
-    TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
     /** 지켜보기의 지시문은 대화에서만 바꾼다. */
     TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
     /** 예약 작업의 지시에 화면에 보이지 않는 문자가 있다. 사용자가 보지 못한 글을 확인하게 되므로 저장하지 않는다. */
@@ -525,6 +521,10 @@ public enum ErrorCode {
     QUALITY_EVAL_IMPORT_CONFLICT(HttpStatus.CONFLICT),
     /** 올린 로컬 평가 결과의 본문이나 문항 수가 한도를 넘었다. */
     QUALITY_EVAL_IMPORT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 저장하려는 평가 묶음이나 문항의 글이 검사에 걸렸다. 응답의 {@code reference} 가 칸의 자리, {@code reason} 이 까닭이다. */
+    EVAL_DEFINITION_INVALID(HttpStatus.BAD_REQUEST),
+    /** 화면이 읽은 평가 정의의 버전이나 기다리는 글이 지금 것이 아니거나, 더하려는 이름이 이미 있다. */
+    EVAL_DEFINITION_CHANGED(HttpStatus.CONFLICT),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */
     SHARED_INSTRUCTION_BLANK(HttpStatus.BAD_REQUEST),
     /** 화면이 읽은 공통 지침 절의 revision 이 지금 것이 아니거나, 첫 저장이 다른 저장과 겹쳤다(스펙 shared-instructions REQ7). */
@@ -535,6 +535,8 @@ public enum ErrorCode {
     SHARED_INSTRUCTION_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그룹의 공통 지침 줄이 모르는 버전이거나 깨졌다. 되돌린 배포의 옛 코드가 이력을 덮지 않게 읽기와 쓰기를 막는다. */
     SHARED_INSTRUCTION_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR),
+    /** 지시문의 보호 문장이 바뀌거나 빠졌는데 관리자가 확인하지 않았다(스펙 shared-instructions REQ14). */
+    INSTRUCTION_CONFIRM_REQUIRED(HttpStatus.CONFLICT),
     /** 처음 나누기가 끝나지 않아 이 사용자의 프로필이 아직 켜지지 않았다(사용자 프로필 설계 「켜지는 때」). */
     PROFILE_NOT_READY(HttpStatus.CONFLICT),
     /** 확인하려는 프로필 칸이 비었다. */
@@ -559,6 +561,6 @@ public enum ErrorCode {
 
     /** 선택 칸이 없는 오류 응답을 만든다. */
     public ErrorResponse response(String message) {
-        return new ErrorResponse(name(), message, null, null, null, null);
+        return new ErrorResponse(name(), message, null, null, null, null, null);
     }
 }

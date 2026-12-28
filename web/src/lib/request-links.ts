@@ -87,7 +87,10 @@ export function linkRequests(
       open(event) &&
       latest > (after.get(event.key) ?? latest) &&
       latest !== event.origin &&
-      !follows.has(latest)
+      // 서버가 적은 앞 답으로 먼저 묶인 실행도 그 넘기기가 이어 간 실행이다. 한 실행은 한 번만 쓴다.
+      (!follows.has(latest) ||
+        (follows.get(latest) === event.origin &&
+          ![...used.values()].includes(latest)))
     ) {
       follows.set(latest, event.origin);
       used.set(event.key, latest);

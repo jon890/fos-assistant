@@ -265,6 +265,28 @@ class AcceptedAccountTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("바뀐 계획이라 시작을 거절하면 자기 구독으로 넘어간다고 알리지 않고, 실제로 시작한 때에 하나만 알린다")
+    void announcesSwitchOnlyWhenPlanStarts() {
+        originOn(false);
+        quotas.changeLimit(dad.id(), 0L);
+        Long work = plan(planStep("a", "[알릴 계획]", WORKER));
+
+        assertThatThrownBy(() -> starts.request(dad, conversationId, work, Instant.EPOCH, Map.of())).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PLAN_CHANGED));
+        assertThat(switchedNotices()).isZero();
+
+        start(work);
+        assertThat(switchedNotices()).isOne();
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "구독으로 끝난다");
+    }
+
+
+    private long switchedNotices() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'SHARED_QUOTA_SWITCHED'", Long.class, dad.id());
+    }
+
+
+    @Test
     @DisplayName("공용으로 시작한 계획은 도는 동안 하루 한도를 다 써도 남은 단계까지 공용으로 돈다")
     void startedPlanFinishesOnSharedAfterQuotaRunsOut() {
         originOn(false);
@@ -295,6 +317,24 @@ class AcceptedAccountTest extends SubtaskTestSupport {
         assertThat(providersOf("[구독이 맡긴 일]")).containsExactly(PERSONAL_PROVIDER);
         eventually(() -> row(kept, 0).status() == SubtaskStatus.SUCCEEDED, "공용 비서가 맡긴 일은 끝난다");
         assertThat(providersOf("[공용이 맡긴 일]")).containsExactly(SHARED_PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("구독이 없어진 비서가 하루 한도를 다 쓴 뒤 맡긴 일은 자동으로 다시 하지 않고 한도를 까닭으로 실패한다")
+    void delegationFailsOnceWhenSubscriptionIsGoneAndQuotaIsExhausted() {
+        originOn(true);
+        account.removeSubscription();
+        quotas.changeLimit(dad.id(), 0L);
+
+        Long work = create(origin, step("[한도로 못 맡긴 일]"));
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.FAILED, "맡기기가 실패한다");
+        assertThat(row(work, 0).retryCount()).as("자동으로 다시 하지 않는다").isZero();
+        assertThat(executions.findById(row(work, 0).currentExecutionId()).orElseThrow().errorCode())
+            .isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED.name());
+        assertThat(providersOf("[한도로 못 맡긴 일]")).isEmpty();
+        deliverRemaining();
     }
 
 

@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/components/ui/use-media-query";
@@ -49,10 +51,14 @@ export function ScreenBar({
   /** 진입점이 보일 오류다. 예: 로그인 카드의 완료 실패 */
   notice?: ReactNode;
 }) {
+  const pathname = usePathname();
   const phone = useMediaQuery("(min-width: 1024px)") === false;
   // 첫 화면 사건 전(undefined)에는 비워 두고, 서버가 정하지 못한 null 일 때만 대신하는 글을 보인다
   const address =
     ctx.currentSite === undefined ? null : (ctx.currentSite ?? UNKNOWN_SITE);
+  // 쓰는 일이 이 카드의 대화면 갈 곳이 없어 링크를 두지 않는다
+  const holder = ctx.holderConversation && `/chat/${ctx.holderConversation}`;
+  const elsewhere = holder !== pathname ? holder : null;
   const shownKind = guide ? kind : null;
   return (
     <div
@@ -66,6 +72,14 @@ export function ScreenBar({
           className="rounded-md bg-muted px-3 py-2"
         >
           {ctx.viewOnly}
+          {elsewhere ? (
+            <>
+              {" "}
+              <Link href={elsewhere} className="underline underline-offset-4">
+                그 대화 열기
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {notice}

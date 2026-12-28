@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -67,7 +69,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -77,7 +78,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
 class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
@@ -108,6 +108,10 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PaymentFlowCodec codec;
     @Autowired
     PaymentTodos todos;
+    @Autowired
+    WorkStates workStates;
+    @Autowired
+    WorkViews views;
     @Autowired
     PaymentFlows flows;
     @Autowired
@@ -140,11 +144,27 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private Long subtaskId;
 
 
-    @AfterEach
-    void cleanup() {
-        jdbc.update("delete from product_offer where user_id = ?", user.id());
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
+    @ParameterizedTest(name = "비서가 결제를 보냈나={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제를 할 일로 내려 멈춘 일의 상태 안내는 보낸 결제와 넘긴 주문서의 사실을 나눠 알리고 할 일에서 지금 하기를 누르라고 하며, 다시 이어 가면 사라진다")
+    void deferredPaymentTellsNextStep(boolean sent) throws Exception {
+        deferred(sent);
+
+        assertThat(note()).contains("결제됐다거나 안 됐다고 말하지 않는다", "할 일에서 \"지금 하기\" 를 누르면 이어 간다", "새 일로 맡기지도 않는다");
+        if (sent) {
+            assertThat(note()).contains("비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다", "결제 결과를 확인하지 않고 할 일로 옮겼어요").doesNotContain("마치지 못");
+        } else {
+            assertThat(note()).contains("이미 결제됐을 수 있으니 새로 넘기지 않고", "주문 내역을 확인한 뒤").doesNotContain("제출한 적이 있고");
+        }
+
+        resume();
+        assertThat(note()).isNull();
+    }
+
+
+    private String note() {
+        Long workId = jdbc.queryForObject("select work_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        return workStates.subtasks(views.work(user.id(), conversation, workId, 0).orElseThrow()).getFirst().note();
     }
 
 
@@ -725,7 +745,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private void choose(AgentExecution caller) {
         assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
         UUID id = card().offerId();
-        assertThat(candidates.report(caller, preview(id))).contains("조건을 카드에");
+        assertThat(candidates.report(caller, JSON.valueToTree(preview(id)))).contains("조건을 카드에");
         var paid = card().lastChoice().conditions().cards().getFirst();
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
     }
@@ -741,19 +761,25 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    private ObjectNode preview(UUID id) {
+    private CheckoutReport preview(UUID id) {
         var view = offers.preview(user, id, 1L, CUP);
         String input = waits.of(subtaskId, Instant.EPOCH).inputs().stream().filter(line -> line.contains("lookupId")).findFirst().orElseThrow();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
-        var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
-            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
-            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
-            .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true)
-            .put("orderSheet", true);
-        report.putArray("options");
-        report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
-        report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
-        return report;
+        return new CheckoutReport(id.toString(), data.path("lookupId").asString(), view.lastChoice().revision(), 0, 0, 18900, 18900, "집", 1,
+            true, 20000, 18900, true, true, true, List.of(), List.of(new ReportedCard("가족카드", "1234")), List.of(new PointCombination(0, 0, 18900)));
+    }
+
+
+    /** 비서가 주문서에서 읽어 알리는 조건이다. 도구에 넘길 때만 JSON 으로 바꾼다. */
+    private record CheckoutReport(String offerId, String lookupId, long revision, long shippingKrw, long discountKrw, long orderSubtotalKrw,
+        long orderTotalKrw, String destination, int quantity, boolean pointsSupported, long balanceKrw, long usableKrw, boolean cardsSupported,
+        boolean ready, boolean orderSheet, List<String> options, List<ReportedCard> cards, List<PointCombination> combinations) {
+    }
+
+    private record ReportedCard(String issuer, String lastFour) {
+    }
+
+    private record PointCombination(long pointsKrw, long discountKrw, long orderTotalKrw) {
     }
 
 

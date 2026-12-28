@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.BrowserWindows;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -142,6 +143,19 @@ public class BrowserTabControl {
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !nonPublicAddress(page.url()))
             .toList());
+    }
+
+
+    /** 켜져 있는 브라우저의 모든 창이다. 비서에게 줄 목록은 {@link #list} 다. 꺼져 있으면 빈 값이고, 서비스에 닿지 못하면 예외다. */
+    public Optional<BrowserWindows> windows(BrowserKey browserKey) {
+        return running(browserKey).map(running -> new BrowserWindows(Sha256.hex(running.browser().browserRef().value()), targets.windows(running.target())));
+    }
+
+
+    /** 열려 있는 탭의 번호 모두다. 비서에게 감추는 탭도 넣어, 닫힌 탭과 감춘 탭을 가른다. 브라우저가 꺼져 있으면 비어 있다. */
+    public Set<String> openIds(BrowserKey browserKey) {
+        return running(browserKey).map(browser -> targets.windows(browser.target()).stream().map(BrowserWindow::id).collect(Collectors.toSet()))
+            .orElse(Set.of());
     }
 
 
@@ -382,7 +396,7 @@ public class BrowserTabControl {
     /** 그 사용자의 켜져 있는 브라우저다. 화면 동작이 부를 길을 여기서 찾는다. 길이 없거나 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
-        return loginHold.exclusive(browserKey, () -> repository.findByUserId(browserKey.userId())
+        return loginHold.exclusive(browserKey, () -> repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
             .filter(browser -> host.locate(browser.browserRef()))

@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -53,22 +52,20 @@ final class McpCallLog {
 
 
     /**
-     * 인자 오류 답이면 WARN 한 줄을 남긴다. 실행 번호와 도구 호출 번호는 MDC 칸으로 함께 나간다.
+     * 받지 않은 인자로 부른 호출을 WARN 한 줄로 남긴다. 실행 번호와 도구 호출 번호는 MDC 칸으로 함께 나간다.
      *
      * @param params {@code tools/call} 의 {@code params}. 도구 이름과 인자 키만 읽는다
-     * @param body handler 의 답
+     * @param reason 거절 사유의 영문 코드
      */
-    static void rejected(JsonNode params, Map<String, Object> body) {
-        McpRpc.invalidParamsReason(body).ifPresent(reason -> {
-            String tool = safeName(params.get("name"));
-            String keys = argumentKeys(params.get("arguments"));
-            log.atWarn()
-                .addKeyValue("tool_name", tool)
-                .addKeyValue("argument_keys", keys)
-                .addKeyValue("reject_reason", reason)
-                .log("MCP 도구 인자를 거절했다 tool={} executionId={} toolCallId={} argumentKeys={} reason={}",
-                    tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), keys, reason);
-        });
+    static void rejected(JsonNode params, String reason) {
+        String tool = safeName(params.get("name"));
+        String keys = argumentKeys(params.get("arguments"));
+        log.atWarn()
+            .addKeyValue("tool_name", tool)
+            .addKeyValue("argument_keys", keys)
+            .addKeyValue("reject_reason", reason)
+            .log("MCP 도구 인자를 거절했다 tool={} executionId={} toolCallId={} argumentKeys={} reason={}",
+                tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), keys, reason);
     }
 
 

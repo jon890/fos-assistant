@@ -2,27 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import {
   FILE_SEND_UNKNOWN,
+  fileNotSent,
   fileSendErrorMessage,
-  type FileSendPreview,
   type FileSendResult,
   type FileSendTarget,
 } from "@/lib/file-send";
-import {
-  fetchFileSendTargets,
-  previewFileSend,
-  sendFile,
-} from "@/lib/file-send-api";
+import { fetchFileSendTargets, sendFile } from "@/lib/file-send-api";
 import { formatSize } from "@/lib/workspace-file";
 
 /** 파일을 본인에게 보낼 수 있는 내 연결이다. 읽지 못하면 단추를 그리지 않을 뿐 파일 줄은 그대로 쓴다. */
@@ -45,46 +31,28 @@ export function useFileSendTargets(enabled: boolean): FileSendTarget[] {
   return targets;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function errorCode(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as {
     code?: string;
   } | null;
-  return fileSendErrorMessage(body?.code ?? "");
+  return body?.code ?? "";
 }
 
-type Step =
-  | { kind: "loading" }
-  | { kind: "confirm"; preview: FileSendPreview; sending: boolean }
-  | { kind: "done"; title: string; message: string };
-
-const failed = (message: string): Step => ({
-  kind: "done",
-  title: "보내지 못했어요",
-  message,
-});
-
-/** 서버가 요청을 거절한 4xx 만 보내지 않은 것이다. 나머지는 보냈을 수 있어 다시 보내라고 하지 않는다. */
-async function send(ticket: string): Promise<Step> {
-  const unknown: Step = {
-    kind: "done",
-    title: "보냈는지 알 수 없어요",
-    message: FILE_SEND_UNKNOWN,
-  };
+async function send(connectorId: string, fileId: number): Promise<string> {
   try {
-    const response = await sendFile(ticket);
-    if (response.status >= 400 && response.status < 500)
-      return failed(await errorMessage(response));
-    if (!response.ok) return unknown;
+    const response = await sendFile(connectorId, fileId);
+    if (!response.ok) {
+      const code = await errorCode(response);
+      return fileNotSent(response.status, code)
+        ? fileSendErrorMessage(code)
+        : FILE_SEND_UNKNOWN;
+    }
     const result = (await response.json()) as FileSendResult;
     return result.confirmed
-      ? {
-          kind: "done",
-          title: "보냈어요",
-          message: `${result.address} 로 보냈어요.`,
-        }
-      : unknown;
+      ? `${result.address} 로 보냈어요.`
+      : FILE_SEND_UNKNOWN;
   } catch {
-    return unknown;
+    return FILE_SEND_UNKNOWN;
   }
 }
 
@@ -116,7 +84,7 @@ export function FileSend({
   return <FileSendButton target={target} fileId={fileId} fileName={fileName} />;
 }
 
-/** 누르면 보낼 주소와 파일을 보이고, 한 번 더 눌러야 보낸다. */
+/** 누르면 확인 창 없이 바로 보내고 결과를 줄 아래에 보인다. 보내는 동안 다시 눌러도 한 번만 보낸다. */
 function FileSendButton({
   target,
   fileId,
@@ -126,109 +94,40 @@ function FileSendButton({
   fileId: number;
   fileName: string;
 }) {
-  const [step, setStep] = useState<Step | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  // 화면이 다시 그려지기 전에 이어 누른 것도 막는다
+  const busy = useRef(false);
 
-  async function open() {
-    if (step) return;
-    setStep({ kind: "loading" });
-    try {
-      const response = await previewFileSend(target.connectorId, fileId);
-      setStep(
-        response.ok
-          ? {
-              kind: "confirm",
-              preview: (await response.json()) as FileSendPreview,
-              sending: false,
-            }
-          : failed(await errorMessage(response)),
-      );
-    } catch {
-      setStep(failed(fileSendErrorMessage("")));
-    }
+  async function press() {
+    if (busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setMessage("");
+    setMessage(await send(target.connectorId, fileId));
+    setSending(false);
+    busy.current = false;
   }
 
   return (
     <>
       <button
-        ref={button}
         type="button"
         aria-label={`${target.label}: ${fileName}`}
-        // disabled 로 막으면 키보드 위치를 잃어 창을 닫은 뒤 돌아올 자리가 없다
-        aria-disabled={step?.kind === "loading"}
-        onClick={() => void open()}
+        // disabled 로 막으면 키보드 위치를 잃는다
+        aria-disabled={sending}
+        onClick={() => void press()}
         className="touch-area shrink-0 text-xs underline-offset-4 hover:underline aria-disabled:opacity-50"
       >
-        {target.label}
+        {sending ? "보내는 중" : target.label}
       </button>
-      {step && step.kind !== "loading" && (
-        <FileSendDialog
-          step={step}
-          onClose={() => setStep(null)}
-          onClosed={() => button.current?.focus()}
-          onSend={(preview) => {
-            setStep({ kind: "confirm", preview, sending: true });
-            void send(preview.ticket).then(setStep);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function FileSendDialog({
-  step,
-  onClose,
-  onClosed,
-  onSend,
-}: {
-  step: Exclude<Step, { kind: "loading" }>;
-  onClose(): void;
-  onClosed(): void;
-  onSend(preview: FileSendPreview): void;
-}) {
-  const sending = step.kind === "confirm" && step.sending;
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !sending) onClose();
-      }}
-    >
-      <AlertDialogContent
-        data-testid="file-send-dialog"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onClosed();
-        }}
+      <span
+        role="status"
+        data-testid="file-send-result"
+        className="basis-full text-xs break-all text-muted-foreground empty:hidden"
       >
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {step.kind === "confirm" ? "이 주소로 보낼까요?" : step.title}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="break-all">
-            {step.kind === "confirm"
-              ? `${step.preview.address} 로 ${step.preview.fileName} (${formatSize(step.preview.byteSize)}) 파일을 보내요.`
-              : step.message}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel asChild>
-            <Button variant="outline" disabled={sending}>
-              {step.kind === "confirm" ? "취소" : "닫기"}
-            </Button>
-          </AlertDialogCancel>
-          {step.kind === "confirm" && (
-            <Button
-              loading={sending}
-              loadingText="보내는 중"
-              onClick={() => onSend(step.preview)}
-            >
-              보내기
-            </Button>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        {message}
+      </span>
+    </>
   );
 }

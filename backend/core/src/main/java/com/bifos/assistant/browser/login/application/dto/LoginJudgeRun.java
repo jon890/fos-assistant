@@ -9,11 +9,22 @@ package com.bifos.assistant.browser.login.application.dto;
  * @param instructions 고정 지시문
  * @param input 물음과 맥락, {@code <external-data>} 로 감싼 화면 요약
  * @param toolless 도구를 모두 거절하는 판단인가. 사이트 글을 읽고 돈이 나가는 단추를 정하는 판단이 쓴다
+ * @param loginScreen 로그인 화면의 단계를 고르는 실행인가
  */
-public record LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input, boolean toolless) {
+public record LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input, boolean toolless, boolean loginScreen) {
 
     public LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input) {
-        this(userId, originExecutionId, child, instructions, input, false);
+        this(userId, originExecutionId, child, instructions, input, false, false);
+    }
+
+
+    public LoginJudgeRun(Long userId, Long originExecutionId, boolean child, String instructions, String input, boolean toolless) {
+        this(userId, originExecutionId, child, instructions, input, toolless, false);
+    }
+
+
+    public static LoginJudgeRun screen(Long userId, Long originExecutionId, boolean child, String instructions, String input) {
+        return new LoginJudgeRun(userId, originExecutionId, child, instructions, input, false, true);
     }
 
 

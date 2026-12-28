@@ -3,6 +3,9 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
+import com.bifos.assistant.browser.application.dto.DialogAnswered;
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -24,6 +27,7 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -47,7 +51,6 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
@@ -63,6 +66,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -103,6 +107,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public static final int MAX_OPTION = 80;
     /** 한 단계에 넣을 글의 글자 수 상한이다. 글 초안 한 편이 들어가는 길이다. */
     public static final int MAX_TEXT = 5000;
+    /** 창에 답하며 넣을 글의 글자 수 상한이다. 브라우저 서비스가 받는 상한과 같다. */
+    public static final int MAX_DIALOG = 500;
     /** 열 주소의 글자 수 상한이다. 카드가 읽을 수 있는 길이다. */
     public static final int MAX_URL = 2000;
     /** 열기, 읽기, 누르기, 조작이 받는 선택 인자 이름이다. 무엇을 위한 조작인지 한 줄이고 작업 과정에 보인다(multi-task-card 설계 「작업 과정과 조작 수」). */
@@ -125,6 +131,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         McpBrowserActPlan.NAVIGATION_CANCELED);
     /** 링크 누르기에는 비서가 결과를 적는 칸이 없어, 판단 모델에 하려는 일만 알린다. */
     private static final MoneyPress OPENS_LINK = new MoneyPress(MoneyPress.Kind.NONE, true, "이 링크의 주소로 옮겨 간다");
+    /** 파일 올리기에도 비서가 결과를 적는 칸이 없다. 구매를 시작하는 단추가 아니므로 구매 판단을 부르지 않는다. */
+    private static final MoneyPress OPENS_CHOOSER = new MoneyPress(MoneyPress.Kind.NONE, false, "파일을 고르는 칸에 파일을 넣는다");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -137,7 +145,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
-    private final LoginScreenGuard loginGuard;
     private final LoginBoundary loginBoundary;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
@@ -147,6 +154,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserWorkPages workPages;
     private final BrowserReadNotices readNotices;
     private final MoneyPressGate moneyGate;
+    private final McpBrowserDialogAnswers dialogAnswers;
     private final BlockedPurchaseScreens blockedScreens;
 
 
@@ -337,7 +345,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 창에 답하는 것이 사람의 일이라 막으면 사람이 이어 갈 길이 없다. 맡긴 구매와 이어진 탭도 이 카드로
+     * 확인 창이 떠 있어 읽지 못하는 화면이면 넘긴다. 비서가 답하지 않기로 한 창은 사람이 답해야 해서 막으면 사람이 이어 갈 길이 없다. 맡긴 구매와 이어진 탭도 이 카드로
      * 넘긴다. 그 밖의 까닭으로 읽지 못했으면 넘기지 않는다.
      */
     private ScreenTarget.Refusal checkDialog(McpCaller caller, String tab) {
@@ -346,6 +354,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return ScreenTarget.Refusal.NO_TAB;
         }
         ScreenRead screen = tabs.readLeavingAlerts(caller.browserKey(), caller.browserTabScope(), sites.get());
+        purchase.guard(caller, screen);
         Optional<BrowserWindow> page = tabs.current(caller.browserKey());
         if (screen.read().status() != PageReadStatus.DIALOG_OPEN || !tab.equals(screen.tabId()) || page.isEmpty() || !tab.equals(page.get().id())) {
             return ScreenTarget.Refusal.NO_TAB;
@@ -413,7 +422,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (choiceNext.isEmpty() && purchase.checkingOrders(caller).isEmpty()) {
                 body.put("payment_handoff_required", true);
             }
-            body.put("message", "결제 화면이다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
+            body.put("message", "결제 화면으로 읽었다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
@@ -455,7 +464,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         } else if (available) {
             body.put("purchase_available", true);
         }
-        var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
+        var readableFields = read.hasFieldValues() ? loginBoundary.readableFields(caller, screen) : Set.<String>of();
         List<String> found = find == null ? List.of() : read.refsNamed(find);
         PageLinks links = PageLinks.of(screen, read.modelElements(available, root != null, readableFields), found);
         links.putElements(body);
@@ -547,6 +556,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, boolean handoff, boolean paymentHandoff, PaymentHandoffs.Order sheet,
         MoneyPress money) {
         return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handoff, paymentHandoff, false, null, sheet, money)));
+    }
+
+
+    /** 파일 칸이나 파일을 고르는 단추에 파일을 넣는다. 화면 조작과 같은 판정을 지난다. 파일이 요청자의 것인지는 부르는 쪽이 확인한다. */
+    public McpToolResult upload(McpCaller caller, String ref, List<UploadFile> files) {
+        return BrowserToolAccess.typed(runTool(caller, ACT, () -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), false, false, false, null, null, OPENS_CHOOSER))));
     }
 
 
@@ -692,9 +708,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 resources.text(BrowserToolText.ACT_REFUSED_NEXT)));
         }
         try {
-            // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
-            Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps),
-                withoutLoginCheck(read, steps, handoff)));
+            Optional<Map<String, Object>> login = loginBoundary.heldByCard(caller, tabId);
             if (login.isPresent()) {
                 return login.get();
             }
@@ -724,8 +738,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 방금 읽은 결과를 조작에 넘겨 다시 읽지 않게 한다. 구매 단추를 판단했으면 그 뒤에 다시 읽은 화면이다
             PageActScreen view = PageActScreen.seen(checked.screen(), sites.get());
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
-            String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
-            var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+            var actLog = actLog(caller);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
                     next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
@@ -777,7 +790,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
             }
             return actPlan.execute(acts, requests, caller, request, actLog, view,
-                cover -> purchase.shown(caller, cover), () -> screenActed(caller, tabId));
+                cover -> purchase.shown(caller, cover), dialogs -> offered(caller, dialogs), () -> screenActed(caller, tabId));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
                 // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
@@ -793,6 +806,55 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return actUnavailable();
         }
+    }
+
+
+    /** 이 도구 호출의 작업 기록 자리다. */
+    private PageActLog actLog(McpCaller caller) {
+        String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
+        return new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+    }
+
+
+    /**
+     * 사이트가 띄운 창에 비서가 고른 답을 한 번 전한다(docs/features/browser/assistant-login/design.md 의 「확인 창」). 조작과 같은 검사를 지난다.
+     *
+     * @param number 결과의 {@code open_dialog} 가 준 번호
+     * @param text 글을 받는 창에 넣을 글. 없으면 null 이다
+     * @param money 고른 답으로 생길 일. 없으면 거절한다
+     */
+    public Map<String, Object> answerDialog(McpCaller caller, long number, boolean accept, String text, MoneyPress money) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> moneyGate.dialogRefusal(caller, money)
+            .orElseGet(() -> sendAnswer(caller, number, accept, text))));
+    }
+
+
+    private Map<String, Object> sendAnswer(McpCaller caller, long number, boolean accept, String text) {
+        try {
+            DialogAnswered answered = dialogAnswers.answer(caller, number, accept, text, actLog(caller));
+            return switch (answered.status()) {
+                case TAKEN -> humanHeld(caller, BrowserToolAccess.UNSURE);
+                case BROWSER_STOPPED -> actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
+                default -> McpBrowserDialogAnswers.reply(resources, answered.with(offered(caller, answered.dialogs())));
+            };
+        } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
+                return actUnavailable();
+            }
+            return ex.code() == ErrorCode.BROWSER_HUMAN_HELD ? humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_DONE)) : unavailable();
+        } catch (RuntimeException ex) {
+            log.warn("browser dialog answer tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
+            access.cdpFailed(caller, ex);
+            return actUnavailable();
+        }
+    }
+
+
+    /** 이 실행이 답할 수 있는 창에만 번호를 준다. 읽기만 하는 범위와 쓰기를 막은 실행, 결제를 넘긴 대화, 사람만 답할 창에는 주지 않는다. */
+    @Override
+    public PageDialogs offered(McpCaller caller, PageDialogs dialogs) {
+        return dialogs.open() != null && dialogs.open().number() != null && refuseWrite(caller).isEmpty() && actPlan.paymentHeld(caller).isEmpty()
+            && dialogAnswers.answerable(caller, dialogs.open()) ? dialogs.allowAnswer() : dialogs;
     }
 
 
@@ -843,16 +905,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Map<String, Object> actUnavailable() {
         return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
             ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
-    }
-
-
-    /**
-     * 로그인 화면이어도 받는 조작인가. 앱에 넣을 코드가 보이는 화면의 누르기와, 결제 화면에서 아무것도 누르지 않고 사람에게 넘기기만 하는 조작이다. 가게가 비밀번호를 다시 묻는 화면은
-     * 로그인 화면으로도 결제 화면으로도 읽힌다. 넘기기까지 막으면 어느 도구로도 사람에게 넘기지 못한다. 결제 화면이 아니면 로그인 카드로 가야 하므로 받지 않는다.
-     */
-    private static boolean withoutLoginCheck(PageRead read, List<PageStep> steps, boolean handoff) {
-        boolean onlyHands = handoff && steps.size() == 1 && read.paymentScreen();
-        return onlyHands || read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK);
     }
 
 
@@ -973,11 +1025,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽은 화면을 도구에 줄 수 있는지 판정하고 기록한다. 줄 수 없으면 {@code failure} 에 까닭을 채우고 {@code null} 이다. */
     private ScreenRead accept(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root, Supplier<ScreenRead> reading) {
-        ScreenRead screen = reading(caller, failure, reading);
-        if (screen == null) {
+        ScreenRead seen = reading(caller, failure, reading);
+        if (seen == null) {
             return null;
         }
-        purchase.guard(caller, screen);
+        purchase.guard(caller, seen);
+        ScreenRead screen = seen.with(offered(caller, seen.dialogs()));
         if (screen.connectorId() != null) {
             failure.putAll(ownedSites.refusalFor(caller, screen.connectorId()));
             return null;
@@ -1101,7 +1154,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return off.get();
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), WebHosts.host(url));
-        Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url, resources).or(() -> ownedSites.refusal(caller, url.strip()));
+        Optional<Map<String, Object>> owned = LoginBoundary.oauth(url, resources).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
         }
@@ -1127,6 +1180,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
+            PageDialog shown = page.get().dialogs().open();
+            // 도착한 화면이 스스로 옮겨 간 뒤 창을 띄웠을 수 있다. 그 창이 이번에 연 화면의 것이면 그 문서의 주소를 적는다
+            purchase.knows(caller, opened.get().id(), shown != null && shown.arrived() && shown.pageUrl() != null ? shown.pageUrl() : opened.get().url());
             actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
             String arrived = opened.get().url();
             try {
@@ -1137,7 +1193,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             } catch (IllegalArgumentException ex) {
                 return actPlan.readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             }
-            Optional<Map<String, Object>> blocked = LoginScreenGuard.oauth(arrived, resources).or(() -> ownedSites.refusal(caller, arrived));
+            Optional<Map<String, Object>> blocked = LoginBoundary.oauth(arrived, resources).or(() -> ownedSites.refusal(caller, arrived));
             if (blocked.isPresent()) {
                 return blocked.get();
             }
@@ -1158,25 +1214,29 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (started.restarted()) {
                 body.put("browser_restarted", resources.text(BrowserToolText.NOTICE_RESTARTED));
             }
-            PageDialogs dialogs = page.get().dialogs();
+            PageDialogs dialogs = offered(caller, page.get().dialogs());
             if (dialogs.open() != null) {
                 // 주소는 열렸어도 사람이 답하기 전에는 읽지 못한다. 읽기 실패와 같은 다음 행동을 준다
-                body.put("message", resources.text(purchase.purchaseRelated(caller, opened.get().id(), arrived)
-                    ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT));
+                body.put("message", McpBrowserActPlan.dialogNext(resources, dialogs, purchase.purchaseRelated(caller, opened.get().id(), arrived)));
             }
             return McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, dialogs)));
         } catch (BrowserNavigationException ex) {
             if ("owned_site".equals(ex.code())) {
                 return ownedSites.refusalFor(caller, ex.connectorId());
             }
+            if (ex.dialogs().open() != null && ex.dialogs().open().arrived() && ex.dialogs().open().pageUrl() != null) {
+                // 새 화면은 열렸고 그 화면이 띄운 창에 막혔다. 전부터 있던 화면의 창이면 비서가 연 탭으로 세지 않는다
+                purchase.knows(caller, ex.dialogs().open().tabId(), ex.dialogs().open().pageUrl());
+            }
             if (accountCheck && "page_unreachable".equals(ex.code())) {
-                return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, ex.dialogs());
+                return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, offered(caller, ex.dialogs()));
             }
             if (NOT_OPENED.contains(ex.code())) {
                 // 실패가 아닌 결과로 끝나지만 그 주소는 열지 못했다. 결제 내역 대조가 읽은 사이트로 세지 않게 지운다
                 toolSites.forget(caller.executionId(), caller.context().toolCallId());
             }
-            return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
+            return actPlan.navigationFailure(caller, url.strip(), new BrowserNavigationException(ex.code(), ex.connectorId(), offered(caller, ex.dialogs())),
+                root != null);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 toolSites.forget(caller.executionId(), caller.context().toolCallId());

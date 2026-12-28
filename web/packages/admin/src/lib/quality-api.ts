@@ -167,7 +167,7 @@ export function fetchBrowserGuide(weeks = 8): Promise<Response> {
   });
 }
 
-/** 서버가 플러그인 도구 호출을 거절한 횟수다. 이유와 도구 모두 많은 것부터 온다. 모든 그룹을 합친 값이고 사용자와 인자는 없다. */
+/** 서버가 플러그인 도구와 화면 도구의 호출을 거절한 횟수다. 이유와 도구 모두 많은 것부터 온다. 모든 그룹을 합친 값이고 사용자와 인자는 없다. */
 export type ToolDenialReport = components["schemas"]["ToolDenialReportView"];
 
 type ToolDenialReason = components["schemas"]["ToolDenialReason"];
@@ -180,6 +180,7 @@ const TOOL_DENIAL_LABELS: Record<ToolDenialReason, string> = {
   RISK_NOT_OPEN: "돈이 나가는 도구라 비서가 바로 쓸 수 없어요",
   ATTENDED_ONLY: "사람이 연 대화에서만 쓸 수 있는 도구예요",
   ARGS_TOO_LARGE: "도구에 넘긴 내용이 너무 길어요",
+  FORMULA_REFUSED: "표에 넣을 값에 수식이 있어 막았어요",
   READ_ONLY_RUN: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
 };
 
@@ -188,6 +189,46 @@ export function toolDenialLabel(reason: string): string {
   return Object.hasOwn(TOOL_DENIAL_LABELS, reason)
     ? TOOL_DENIAL_LABELS[reason as ToolDenialReason]
     : `아직 설명이 없는 이유예요 (${reason})`;
+}
+
+/**
+ * 화면 도구를 거절한 까닭 코드의 쉬운 말이다. 코드는 `:` 로 나눈 앞부분부터 갈래를 가리키므로 가장 긴 앞부분의 글을 쓴다.
+ * 코드는 서버 안전 경계가 바뀌면 늘거나 줄어 계약이 목록을 갖지 않는다.
+ */
+const BROWSER_DENIAL_LABELS: Record<string, string> = {
+  payment_screen: "결제 화면이라 누르거나 조작하지 않았어요",
+  identity_screen: "본인 인증 화면이라 사람에게 넘겨야 해요",
+  observation: "읽은 뒤 화면이 바뀌어 누르지 않았어요",
+  click_observation: "읽은 뒤 누를 대상이 바뀌어 누르지 않았어요",
+  // 아래 넷은 화면이 바뀐 것이 아니라 읽지 않고 조작한 것이다
+  "observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
+  "click_observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "click_observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
+  "money_press:transfer": "송금하는 단추라 사람에게 넘겨야 해요",
+  "money_press:payment": "돈이 나갈 수 있는 단추라 누르지 않았어요",
+  "money_press:submission": "결제로 이어지는 제출 단추라 누르지 않았어요",
+  "money_press:blocked_handoff":
+    "구매 단추를 막은 화면을 그대로 넘기려 해 거절했어요",
+  "money_recheck:purchase_button:may_charge":
+    "누르면 바로 결제될 수 있다고 판단했어요",
+  "money_recheck:purchase_button:unsure":
+    "눌러도 되는 단추인지 판단하지 못했어요",
+  "money_recheck:purchase_button:repeated":
+    "이미 막은 단추를 다시 누르려 했어요",
+  "money_recheck:purchase_button:page_changed":
+    "판단하는 사이에 화면이 바뀌어 누르지 않았어요",
+};
+
+/** 화면 도구를 거절한 코드 하나의 글이다. 화면은 코드를 늘 함께 보이므로 모르는 코드의 글에는 코드를 넣지 않는다. */
+export function browserDenialLabel(code: string): string {
+  const parts = code.split(":");
+  for (let length = parts.length; length > 0; length -= 1) {
+    const prefix = parts.slice(0, length).join(":");
+    if (Object.hasOwn(BROWSER_DENIAL_LABELS, prefix))
+      return BROWSER_DENIAL_LABELS[prefix];
+  }
+  return "아직 설명이 없는 이유예요";
 }
 
 export function fetchToolDenials(days = 30): Promise<Response> {

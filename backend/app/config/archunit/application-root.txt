@@ -27,7 +27,6 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
@@ -116,7 +115,6 @@ BrowserServiceLogins
 BrowserServiceScreens
 BrowserServiceSecret
 BrowserServiceWindows
-BrowserShares
 BrowserShownCodes
 BrowserSimpleAuthRequester
 BrowserSiteTerms
@@ -380,7 +378,6 @@ ExecutionTreeService
 ExpectItems
 FeedbackConversationLookup
 FeedbackEventWriter
-FileSendTickets
 FileSends
 FinalPurchaseGate
 FinancialDigest
@@ -590,9 +587,6 @@ OwnConversations
 OwnTaskProposals
 PageReadScript
 PastAsks
-PastConversationReader
-PastConversationSearch
-PastLineViews
 PaymentApprovals
 PaymentContinuations
 PaymentFlows
@@ -624,7 +618,6 @@ PersonalLayers
 PersonalRunFailures
 PersonalTaskKnowledgeReviews
 PhotoInputGuidance
-PhotoKeeper
 PinnedRunFailures
 PlanPreviewInstructions
 PlanPreviewSetting

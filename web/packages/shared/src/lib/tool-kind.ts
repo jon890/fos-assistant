@@ -94,7 +94,9 @@ const KINDS: Record<
       "file_space_put",
       "file_space_search",
       "file_space_read",
+      "file_space_send",
       "browser_file_save",
+      "browser_file_upload",
     ],
   },
   "follow-up": {
@@ -105,6 +107,7 @@ const KINDS: Record<
       "follow_up_done",
       "work_tree_list",
       "work_tree_read",
+      "task_suggestion_check",
     ],
   },
   skill: { name: "스킬", tools: ["skill_view", "skills_list", "skill_manage"] },

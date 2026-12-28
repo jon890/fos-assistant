@@ -57,6 +57,7 @@ export const screenParts = () => {
     tag: own(Element, "tagName"),
     id: own(Element, "id"),
     attr: own(Element, "getAttribute"),
+    attributeNames: own(Element, "getAttributeNames"),
     has: own(Element, "hasAttribute"),
     closest: own(Element, "closest"),
     matches: own(Element, "matches"),
@@ -72,6 +73,22 @@ export const screenParts = () => {
       namespace(el) === "http://www.w3.org/1999/xhtml"
         ? innerText(el)
         : undefined,
+  };
+
+  /** 주민등록번호 모양으로 붙여 쓴 열세 자리를 번호로 볼지 정한다. 글을 가리는 읽기와 사진 검사가 같은 답을 쓴다. */
+  const residentDigits = (digits) => {
+    const total = (weigh) =>
+      Array.from(digits).reduce(
+        (sum, digit, index) => sum + Number(digit) * weigh(index),
+        0,
+      );
+    const sum = total(
+      (index) => [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5, 0][index],
+    );
+    if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
+    // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 번호로 보고, EAN-13 이 맞는 한국 상품 바코드만 뺀다
+    const barcode = total((index) => (index % 2 ? 3 : 1)) % 10 === 0;
+    return !(digits.startsWith("880") && barcode);
   };
 
   const visible = (el) => {
@@ -91,6 +108,147 @@ export const screenParts = () => {
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
   const selector =
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const popup =
+    ':is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
+  const extra = `[role=combobox], [role=gridcell], ${popup}`;
+  const action = `${selector}, ${extra}, [tabindex], [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
+  const associated = (el) =>
+    (dom.attr(el, "aria-labelledby") || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => dom.root(el).getElementById?.(id))
+      .map((label) => label && dom.content(label))
+      .join(" ");
+  const names = (el) => [
+    dom.attr(el, "aria-label"),
+    associated(el),
+    dom.text(el),
+    dom.attr(el, "title"),
+  ];
+  const customNames = (el) =>
+    names(el)
+      .map((name) => (name || "").trim())
+      .filter(Boolean);
+  const day = (el) =>
+    Number(/^(\d{1,2})\s*일?$/.exec((dom.text(el) || "").trim())?.[1]);
+  const calendars = new Map();
+  const inCalendar = (el) => {
+    const grid = dom.closest(el, "[role=grid]");
+    if (!grid || !(day(el) >= 1 && day(el) <= 31)) return false;
+    if (!calendars.has(grid)) {
+      let last = 0;
+      calendars.set(
+        grid,
+        Array.from(dom.all(grid, "[role=gridcell]")).some((cell) => {
+          if (dom.closest(cell, "[role=grid]") !== grid || !visible(cell))
+            return false;
+          const next = day(cell);
+          last = next === last + 1 ? next : next === 1 ? 1 : 0;
+          return last >= 28;
+        }),
+      );
+    }
+    return calendars.get(grid);
+  };
+  const month = "(?:0?[1-9]|1[0-2])";
+  const dayOfMonth = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+  const yearMonth = String.raw`\d{4}(?:[./-]${month}(?:[./-]${dayOfMonth})?\.?|년\s*${month}월(?:\s*${dayOfMonth}일)?)`;
+  const date = String.raw`(?:${yearMonth}|\d{4}년?|${month}월|\d{1,3}개월)`;
+  const separator = String.raw`\s*[~～–—]\s*`;
+  const period = new RegExp(
+    String.raw`^(?:${date}(?:${separator}${date})?|${yearMonth}(?:\s+|${separator})현재)$`,
+  );
+  const periodName =
+    /^(?=.*(?:날짜|연도|기간|년|월|일))(?:(?:시작|종료|조회|날짜|연도|기간|선택|년|월|일)\s*)+$/;
+  const nearby =
+    /결제|이체|송금|주문|인증|확정|삭제|해지|\b(?:payment|transfer|order|authentication|confirm|delete|unsubscribe)\b/i;
+  const generated = (el, pseudo) =>
+    !/^(?:normal|none|["']\s*["'])?$/.test(
+      getComputedStyle(el, pseudo).content,
+    );
+  const opaque = (el) =>
+    dom.shadow(el) || dom.has(el, "is") || dom.tag(el).includes("-");
+  const decorativeSvg = (el) =>
+    !dom.content(el).trim() &&
+    [el, ...dom.all(el, "*")].every(
+      (node) =>
+        dom.matches(
+          node,
+          "svg,g,path,circle,rect,line,polyline,polygon,ellipse",
+        ) &&
+        !dom.matches(
+          node,
+          "[aria-label],[aria-labelledby],[aria-describedby],[title],[role],[tabindex],[focusable=true],[href],[xlink\\:href]",
+        ) &&
+        !dom.attributeNames(node).some((name) => /^on/i.test(name)),
+    );
+  const eligibleCustom = (el) => {
+    const labels = customNames(el);
+    if (
+      !labels.length ||
+      dom.closest(el, '[aria-hidden="true" i],[inert]') ||
+      dom.root(el) !== document
+    )
+      return false;
+    const isGridcell = dom.matches(el, "[role=gridcell]");
+    const isPeriod = !isGridcell && !dom.matches(el, "[role=combobox]");
+    if (isGridcell) {
+      if (!inCalendar(el)) return false;
+    } else if (isPeriod) {
+      const visibleName = (dom.text(el) || "").trim();
+      if (
+        getComputedStyle(el).cursor !== "pointer" ||
+        !period.test(visibleName) ||
+        labels.some((name) => name !== visibleName && !periodName.test(name))
+      )
+        return false;
+    }
+    for (const node of [el, ...dom.all(el, "*")]) {
+      if (
+        opaque(node) ||
+        dom.matches(node, "iframe,frame,object,embed") ||
+        generated(node, "::before") ||
+        generated(node, "::after")
+      )
+        return false;
+      if (node !== el && dom.matches(node, action)) return false;
+      if (isPeriod && dom.matches(node, 'svg[aria-hidden="true" i]')) {
+        if (!decorativeSvg(node)) return false;
+        continue;
+      }
+      if (
+        dom.matches(node, "img,svg,[role=img]") &&
+        !customNames(node).length &&
+        !dom.attr(node, "alt")?.trim() &&
+        !dom.one(node, "title")
+      )
+        return false;
+    }
+    for (
+      let parent = dom.parent(el), depth = 0;
+      parent;
+      parent = dom.parent(parent), depth++
+    ) {
+      if (opaque(parent) || dom.matches(parent, selector)) return false;
+      if (
+        depth < 3 &&
+        parent !== document.documentElement &&
+        customNames(parent).some(
+          (name) => name.length <= 80 && nearby.test(name),
+        )
+      )
+        return false;
+    }
+    return true;
+  };
+  let custom;
+  const customControls = () =>
+    (custom ??= new Set(
+      Array.from(document.querySelectorAll(extra)).filter(
+        (el) => !dom.matches(el, selector) && visible(el) && eligibleCustom(el),
+      ),
+    ));
+  const customControl = (el) => customControls().has(el);
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -107,9 +265,23 @@ export const screenParts = () => {
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
+  /** 파일을 고르는 칸이면 그 칸, 그 칸을 여는 이름표(label)면 이어진 칸이다. */
+  const fileField = (el) => {
+    const field = dom.matches(el, "label") ? el.control : el;
+    return field && dom.matches(field, "input[type=file i]") ? field : null;
+  };
+  // 파일 칸을 숨기고 이름표만 보이는 화면에서는 이름표를 눌러야 그 칸에 닿는다
+  const fileLabel = (el) => {
+    const field = fileField(el);
+    return !!field && !visible(field);
+  };
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
-    for (const el of document.querySelectorAll(selector)) {
+    const added = customControls();
+    for (const el of document.querySelectorAll(
+      added.size ? `${selector}, label, ${extra}` : `${selector}, label`,
+    )) {
+      const base = dom.matches(el, selector);
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -118,7 +290,11 @@ export const screenParts = () => {
         dom.get(parent, "isContentEditable")
       )
         continue;
-      if (visible(el) && !deadAnchor(el)) yield el;
+      if (
+        added.has(el) ||
+        ((base || fileLabel(el)) && visible(el) && !deadAnchor(el))
+      )
+        yield el;
     }
   };
 
@@ -604,9 +780,14 @@ export const screenParts = () => {
     altered,
     shorten,
     dom,
+    residentDigits,
     visible,
     selector,
+    hasCustomControls: () => customControls().size > 0,
+    customControl,
+    customNames,
     listed,
+    fileField,
     labelText,
     nearTexts,
     caption,

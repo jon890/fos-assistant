@@ -72,7 +72,6 @@ export async function POST(request: Request) {
       // 계획 카드의 「고칠게요」 로 고르던 조건과 그 계획의 일 번호다(plan-preview design 「계획 고치기」)
       ...(planChoices === undefined ? {} : { planChoices }),
       ...(planWorkId === undefined ? {} : { planWorkId }),
-      // 카드 단추가 만든 이어 가기 글이다. 화면이 그 말풍선을 그리지 않는다
       // 질문 카드의 답이면 그 카드가 든 답의 번호다. 서버가 정말 그 카드의 답인지 확인한다
       ...askFields(body),
       // 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 글에 표시만 남는다

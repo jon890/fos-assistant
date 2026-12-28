@@ -557,13 +557,15 @@ class LoginJudgmentReaderTest {
 
 
     @Test
-    @DisplayName("로그인 칸 없이 스스로 누를 이어 가기 단추만 고른 답은 로그인 입구이고, 로그인 칸이나 간편 로그인 단추가 있거나 사이트가 막았으면 입구가 아니다")
+    @DisplayName("로그인 칸 없이 스스로 누를 이어 가기 단추만 고른 답은 로그인 입구이고 간편 로그인 단추가 함께 있어도 같으며, 로그인 칸이 있거나 사이트가 막았거나 고른 단추가 간편 로그인 단추면 입구가 아니다")
     void readsEntrance() {
         String press = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}], \"auto\": 3";
 
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", " + press + "}").orElseThrow().entrance()).isTrue();
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}], " + press + "}").orElseThrow().entrance())
+            .as("가입 안내창").isTrue();
         for (String other : List.of("\"stage\": \"credentials\", \"username\": 1", "\"stage\": \"credentials\", \"blocked\": true",
-            "\"stage\": \"credentials\", \"providers\": [{\"n\": 4, \"site\": \"kakao.com\"}]", "\"stage\": \"human\"")) {
+            "\"stage\": \"credentials\", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]", "\"stage\": \"human\"")) {
             assertThat(read("{\"login\": true, " + other + ", " + press + "}").orElseThrow().entrance()).as(other).isFalse();
         }
         assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().entrance()).as("누를 단추를 고르지 않았다").isFalse();
@@ -577,5 +579,19 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": false, \"done\": true}").orElseThrow().unopened()).isFalse();
         assertThat(read("{\"login\": false, \"moving\": true}").orElseThrow().unopened()).isFalse();
         assertThat(read("{\"login\": true, \"stage\": \"credentials\"}").orElseThrow().unopened()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그아웃된 계정의 글 번호는 비밀번호 칸만 있는 로그인 화면에서만 받고, 아이디 칸이나 틀림, 2차 비밀번호가 있거나 화면에 없는 번호면 비운다")
+    void signedOutAccountOnlyOnPasswordScreen() {
+        String only = "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2, \"signedOutAccount\": 2";
+
+        assertThat(read(only + "}").orElseThrow().flow().signedOutAccount()).isEqualTo(2);
+        for (String other : List.of(only + ", \"username\": 1}", only + ", \"secondPasswordScreen\": true}", only.replace("\"credentials\"", "\"wrong\"") + "}",
+            only.replace("Account\": 2", "Account\": 77") + "}", only.replace("Account\": 2", "Account\": \"2\"") + "}",
+            "{\"login\": true, \"stage\": \"credentials\", \"passwordField\": 2}")) {
+            assertThat(read(other).orElseThrow().flow().signedOutAccount()).as(other).isNull();
+        }
     }
 }

@@ -1,5 +1,8 @@
 package com.bifos.assistant.proactive.check.application;
 
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TIME_LIMIT;
+import static com.bifos.assistant.proactive.check.domain.ProactiveCheck.TOOL_LIMIT;
+
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
@@ -55,12 +58,6 @@ class ProactiveCheckRun implements CheckTurn {
     static final String START_NOTICE = "먼저 살펴보기를 시작했어요";
     static final String TIME_LIMIT_NOTICE = "시간 한도에 닿아 살펴보기를 멈췄어요";
     static final String TOOL_LIMIT_NOTICE = "도구 호출 한도에 닿아 살펴보기를 멈췄어요";
-
-    /** 시간 상한으로 멈췄을 때 살펴보기 줄의 {@code error_code} 다. */
-    static final String TIME_LIMIT = "CHECK_TIME_LIMIT";
-
-    /** 도구 호출 상한으로 멈췄을 때 살펴보기 줄의 {@code error_code} 다. */
-    static final String TOOL_LIMIT = "CHECK_TOOL_LIMIT";
 
     /** 상한에 닿은 살펴보기에 멈추기를 부르는 최대 횟수다. 처음 한 번과 다시 시도를 모두 센다. */
     static final int STOP_ATTEMPTS = 3;
@@ -287,6 +284,12 @@ class ProactiveCheckRun implements CheckTurn {
             return TOOL_LIMIT_NOTICE;
         }
         return kind.stoppedNotice();
+    }
+
+
+    @Override
+    public String stopReason() {
+        return limits.stopReason();
     }
 
 

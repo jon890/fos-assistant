@@ -1,0 +1,175 @@
+{
+  "id": "theater",
+  "pointsKrw": 0,
+  "sellers": [
+    { "id": "star", "name": "달빛극장 별마루점", "shippingKrw": 0 },
+    { "id": "forest", "name": "달빛극장 새벽숲점", "shippingKrw": 0 }
+  ],
+  "halls": [
+    {
+      "id": "star-1",
+      "name": "1관",
+      "kind": "일반관",
+      "seller": "star",
+      "rows": ["oo oooo oo", "oo oooo oo", "oo oooo oo", "oo oooo oo", "oo oooo oo", "oo oooo oo"]
+    },
+    {
+      "id": "star-2",
+      "name": "2관",
+      "kind": "특별관",
+      "seller": "star",
+      "rows": ["ooo ooo", "ooo ooo", "ooo ooo", "oss sso", "oss sso"]
+    },
+    {
+      "id": "forest-1",
+      "name": "1관",
+      "kind": "일반관",
+      "seller": "forest",
+      "rows": ["oo oooo oo", "oo oooo oo", "oo oooo oo", "oo oooo oo", "oo oooo oo"]
+    }
+  ],
+  "products": [
+    {
+      "id": "moon-1430",
+      "name": "달빛 정거장",
+      "seller": "star",
+      "priceKrw": 11000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "star-1", "day": 1, "startsAt": "14:30", "sold": ["A1", "A2", "C1", "C2", "D4", "D5", "E3", "E4", "E5"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 39 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 39 }
+      ]
+    },
+    {
+      "id": "moon-1430-special",
+      "name": "달빛 정거장",
+      "seller": "star",
+      "priceKrw": 15000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "star-2", "day": 1, "startsAt": "14:30", "sold": ["B3", "B4", "D3"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 27 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 27 }
+      ]
+    },
+    {
+      "id": "moon-2530",
+      "name": "달빛 정거장",
+      "seller": "star",
+      "priceKrw": 11000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "star-1", "day": 1, "startsAt": "25:30", "sold": ["F1"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 47 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 47 }
+      ]
+    },
+    {
+      "id": "moon-next-1430",
+      "name": "달빛 정거장",
+      "seller": "star",
+      "priceKrw": 11000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "star-1", "day": 2, "startsAt": "14:30", "sold": ["C4", "C5"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 46 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 46 }
+      ]
+    },
+    {
+      "id": "whale-1610",
+      "name": "유리 고래의 노래",
+      "seller": "star",
+      "priceKrw": 15000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "star-2", "day": 1, "startsAt": "16:10", "sold": ["C1", "C2"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 28 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 28 }
+      ]
+    },
+    {
+      "id": "forest-moon-1430",
+      "name": "달빛 정거장",
+      "seller": "forest",
+      "priceKrw": 11000,
+      "instantDiscountKrw": 0,
+      "rewardKrw": 140,
+      "reviews": 0,
+      "showing": { "hall": "forest-1", "day": 1, "startsAt": "14:30", "sold": ["B2", "B3"] },
+      "options": [
+        {
+          "id": "audience",
+          "name": "관람 구분",
+          "display": "chips",
+          "values": [{ "id": "adult", "name": "일반" }, { "id": "teen", "name": "청소년" }]
+        }
+      ],
+      "variants": [
+        { "options": ["adult"], "extraKrw": 3000, "stock": 38 },
+        { "options": ["teen"], "extraKrw": 0, "stock": 38 }
+      ]
+    }
+  ],
+  "pastOrders": [
+    {
+      "product": "whale-1610",
+      "options": ["adult"],
+      "quantity": 2,
+      "hoursAgo": 30,
+      "pointsKrw": 0,
+      "seats": ["C1", "C2"]
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 | [어드민과 평가를 비서에서 떼어 낸 서비스](admin-eval-service/README.md) | 일부 구현 | [스펙](admin-eval-service/spec.md), [설계](admin-eval-service/design.md) |
 | [관리자 코드 모듈 분리](admin-module-split/README.md) | 구현됨 | [스펙](admin-module-split/spec.md), [설계](admin-module-split/design.md) |
 | [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
+| [ChatGPT 와 Grok 구독을 단추로 연결하기](ai-subscription-providers/README.md) | 일부 구현 | [스펙](ai-subscription-providers/spec.md), [설계](ai-subscription-providers/design.md) |
 | [새 Claude 모델을 코드 PR 없이 고르기](claude-model-list/README.md) | 구현됨 | [스펙](claude-model-list/spec.md), [설계](claude-model-list/design.md) |
 | [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 일부 구현 | [스펙](claude-subscription/spec.md), [설계](claude-subscription/design.md) |
 | [평가 문항이 화면 단추를 누르기](eval-screen-actions/README.md) | 구현됨 | [스펙](eval-screen-actions/spec.md), [설계](eval-screen-actions/design.md) |
@@ -19,4 +20,4 @@
 | [응답 시간 추이](response-time-trends/README.md) | 구현됨 | [스펙](response-time-trends/spec.md), [설계](response-time-trends/design.md) |
 | [시나리오 검증](scenario-checks/README.md) | 일부 구현 | [스펙](scenario-checks/spec.md), [설계](scenario-checks/design.md) |
 | [관리자가 화면에서 보고 고치는 비서의 지시문](shared-instructions/README.md) | 일부 구현 | [스펙](shared-instructions/spec.md), [설계](shared-instructions/design.md) |
-| [공용 사용량의 사용자별 하루 한도](usage-daily-quota/README.md) | 일부 구현 | [스펙](usage-daily-quota/spec.md), [설계](usage-daily-quota/design.md) |
+| [공용 사용량의 사용자별 하루 한도](usage-daily-quota/README.md) | 구현됨 | [스펙](usage-daily-quota/spec.md), [설계](usage-daily-quota/design.md) |

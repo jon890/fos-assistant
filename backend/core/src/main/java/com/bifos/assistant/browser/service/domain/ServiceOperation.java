@@ -79,7 +79,9 @@ public enum ServiceOperation {
     /** 받은 파일의 한 조각을 읽는다. */
     FILE_READ("file.read", "POST", true),
     /** 넘긴 임시 파일을 지운다. */
-    FILE_REMOVE("file.remove", "POST", true);
+    FILE_REMOVE("file.remove", "POST", true),
+    /** 사이트에 올릴 파일의 사본을 한 조각 보낸다. 같은 조각을 다시 보내도 같다. */
+    FILE_PUT("file.put", "POST", true);
 
 
     private final String operationName;

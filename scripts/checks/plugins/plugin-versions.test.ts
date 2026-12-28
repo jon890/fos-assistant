@@ -101,8 +101,8 @@ const RECORDED = {
 
 const recorded = copies(() => repository(RECORDED));
 
-const MAIL_FRAGMENT = "plugin-changes/mail/search.minor.md";
-const CAREER_FRAGMENT = "plugin-changes/career/local.patch.md";
+const MAIL_FRAGMENT = "connectors/changes/mail/search.minor.md";
+const CAREER_FRAGMENT = "connectors/changes/career/local.patch.md";
 
 test("설치되는 파일을 바꾸고 조각을 더하지 않으면 조각 자리를 알리며 실패한다", () => {
   const repo = recorded();
@@ -113,7 +113,7 @@ test("설치되는 파일을 바꾸고 조각을 더하지 않으면 조각 자�
     errors.join("\n"),
     /mail 의 설치되는 파일이 바뀌었는데 바뀐 점 조각이 없다/,
   );
-  assert.match(errors.join("\n"), /plugin-changes\/mail\//);
+  assert.match(errors.join("\n"), /connectors\/changes\/mail\//);
   assert.match(errors.join("\n"), /connectors\/mail\/src\/server\.ts/);
 });
 
@@ -218,13 +218,13 @@ for (const path of [
 for (const [name, path, text, message] of [
   [
     "등급이 없는 이름",
-    "plugin-changes/mail/search.md",
+    "connectors/changes/mail/search.md",
     "- 고쳤어요\n",
     /조각 이름은/,
   ],
   [
     "플러그인이 없는 폴더",
-    "plugin-changes/notes/search.patch.md",
+    "connectors/changes/notes/search.patch.md",
     "- 고쳤어요\n",
     /notes 에 맞는 플러그인이 없다/,
   ],

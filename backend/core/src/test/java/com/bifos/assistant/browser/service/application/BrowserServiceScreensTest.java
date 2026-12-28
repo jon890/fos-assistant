@@ -45,9 +45,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -256,13 +260,30 @@ class BrowserServiceScreensTest {
             Acted acted = (Acted)done.value();
             assertThat(acted.done()).isZero();
             assertThat(acted.steps()).as("누르기를 시작했다").hasSize(1);
-            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?", 7L, "A"));
+            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?", 7L, "A", "https://screen.example/form"));
         });
 
         service.answerResult("screen.navigate", JSON.readTree("""
             {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
             done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"500,false,true", "500,true,false", "501,false,false", "498,,true", "499,,false", "500,,false", "501,,false"})
+    @DisplayName("글이 잘린 창에는 번호를 주지 않고, 잘렸는지 알리지 않는 앞 이미지에서는 상한을 채운 글을 잘린 것으로 본다")
+    void dropsNumberOfTruncatedDialog(int length, Boolean truncated, boolean numbered) {
+        String cut = truncated == null ? "" : ",\"truncated\":" + truncated;
+        service.answerResult("screen.navigate", JSON.readTree("""
+            {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":{"id":7,"tabId":"A","kind":"confirm","message":"%s"%s}}"""
+            .formatted("가".repeat(length), cut)));
+
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class, done -> {
+            PageDialog open = ((BrowserScreenLink.Navigated)done.value()).dialogs().open();
+            assertThat(open.number()).isEqualTo(numbered ? 7L : null);
+            assertThat(open.message()).hasSize(Math.min(length, 500));
+        });
     }
 
 
@@ -337,6 +358,23 @@ class BrowserServiceScreensTest {
         assertThat(service.bodies()).extracting(body -> body.path("closeAlerts").asBoolean(false)).containsExactly(false, true, true, false, true);
         assertThat(service.bodies().get(3).has("excludedTabIds")).isFalse();
         assertThat(service.bodies().get(4).path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+    }
+
+
+    @Test
+    @DisplayName("주소로 가기의 응답에서 이번에 연 문서가 띄운 창인지 읽고, 그 칸이 없으면 아니라고 본다")
+    void readsWhetherOpenedDocumentShowedDialog() {
+        for (boolean arrived : List.of(true, false)) {
+            var result = JSON.createObjectNode().put("tabId", "A").put("beforeUrl", "about:blank").put("arrivedUrl", "https://screen.example/");
+            var dialog = result.putObject("dialog").put("kind", "confirm").put("message", "저장할까요?").put("id", 7).put("tabId", "A").put("truncated", false);
+            if (arrived) {
+                dialog.put("arrived", true);
+            }
+            service.answerResult("screen.navigate", result);
+
+            assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Navigated)done.value()).dialogs().open().arrived()).isEqualTo(arrived));
+        }
     }
 
 
@@ -477,6 +515,41 @@ class BrowserServiceScreensTest {
             "{\"tabId\":\"A\",\"done\":\"2\",\"steps\":[]}")) {
             service.answerResult("screen.act", JSON.readTree(broken));
             assertThat(screens.act(TARGET, two, RULES)).as(broken).isInstanceOf(Unreachable.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("파일 올리기는 사본의 번호만 보내고, 화면이 받지 않은 까닭과 넣은 뒤 화면이 옮겨 갔는지를 읽는다. 까닭이 없거나 모르거나 다른 멈춤에 붙었으면 닿지 못한 것으로 본다")
+    void actSendsUploadIdsAndReadsRefusal() {
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1});
+        ActTarget field = new ActTarget("e1", "input", "첨부", false, "", null);
+        Act upload = new Act("act-5", "A", "https://screen.example/", "1",
+            List.of(new ActStep(BrowserScreenLink.UPLOAD, field, null, null, null, false, false, "write", List.of(file))));
+        String reply = """
+            {"tabId":"A","done":0,"stopped":"%s"%s,"steps":[
+            {"beforeUrl":"https://screen.example/","document":"1","target":{"ref":"e1","kind":"input","label":"첨부","human":false,"state":""}}]}""";
+
+        for (FileRefusal refusal : FileRefusal.values()) {
+            service.answerResult("screen.act",
+                JSON.readTree(reply.formatted("refused", ",\"refused\":\"" + refusal.name().toLowerCase(Locale.ROOT) + "\"")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Acted)done.value()).refused()).isEqualTo(refusal));
+        }
+        String done = reply.replace("\"done\":0,\"stopped\":\"%s\"%s", "\"done\":1%s");
+        for (boolean moved : List.of(true, false)) {
+            service.answerResult("screen.act", JSON.readTree(done.formatted(moved ? ",\"moved\":true" : "")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                read -> assertThat(((Acted)read.value()).moved()).isEqualTo(moved));
+        }
+        JsonNode step = service.bodies().getFirst().path("steps").get(0);
+        assertThat(step.path("files").toString()).isEqualTo("[\"" + file.id() + "\"]");
+        assertThat(service.bodies().getFirst().toString()).doesNotContain("모임 안내");
+
+        for (String broken : List.of(reply.formatted("refused", ""), reply.formatted("refused", ",\"refused\":\"other\""),
+            reply.formatted("failed", ",\"refused\":\"accept\""))) {
+            service.answerResult("screen.act", JSON.readTree(broken));
+            assertThat(screens.act(TARGET, upload, RULES)).as(broken).isInstanceOf(Unreachable.class);
         }
     }
 

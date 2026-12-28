@@ -51,8 +51,14 @@ function runTo(out: number, command: string, args: string[]): Promise<number> {
   });
 }
 
+/** 남이 운영하는 원격 서버의 플러그인은 우리 코드가 없어 package.json 이 없다. 설치, 타입 검사, 빌드할 것이 없다. */
+function hasCode(dir: string): boolean {
+  return existsSync(join(dir, "package.json"));
+}
+
 // 타입 검사, 테스트, 묶음 검사를 차례로 돌리고 처음 실패한 종료 코드를 돌려준다.
 async function checkConnector(dir: string, out: number): Promise<number> {
+  if (!hasCode(dir)) return runTo(out, "bun", ["test", join(dir, "tests")]);
   for (const script of ["typecheck", "test", "check:bundle"]) {
     const code = await runTo(out, "bun", ["run", "--cwd", dir, script]);
     if (code !== 0) return code;
@@ -88,7 +94,7 @@ async function main(): Promise<number> {
     );
 
   // 설치는 Bun 의 전역 캐시를 함께 쓰므로 차례로 한다. 몇 초면 끝난다.
-  for (const dir of connectors)
+  for (const dir of connectors.filter(hasCode))
     must("bun", ["install", "--cwd", dir, "--frozen-lockfile"]);
 
   // 커넥터끼리는 파일과 포트를 공유하지 않으므로 타입 검사, 테스트, 묶음 검사를 커넥터마다 동시에 돈다.

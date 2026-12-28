@@ -125,21 +125,21 @@ public class PendingMessageService {
 
 
     /**
-     * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행을 함께 둔다.
+     * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지를 함께 둔다.
      *
      * @param askMessageId 질문 카드의 답이면 그 카드가 든 답의 번호. 아니면 null 이다. 열린 카드의 답이 맞을 때만 그 실행을 잇는 글로 적는다
      */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId) {
+        PlanEdit planEdit, TextSource source, Long askMessageId) {
         if (source == TextSource.PERSON) {
             Long id = access.requireOwn(user, conversationId).id();
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
             return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, askMessageId, null, planEdit,
                 TextSource.PERSON, null, false,
-                queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
+                queue -> askMessageId == null ? Followed.NONE
+                    : Followed.ofCardAnswer(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
-        // 화면이 보낸 실행 번호는 확인한 것이 아니라 잇는 실행으로 적지 않는다
-        return enqueuePressed(user, conversationId, text, source, originExecutionId, false, Followed.NONE);
+        return enqueuePressed(user, conversationId, text, source, false, Followed.NONE);
     }
 
 
@@ -150,9 +150,8 @@ public class PendingMessageService {
 
 
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
-    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation,
-        Followed followed) {
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> followed));
+    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, boolean evaluation, Followed followed) {
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, null, evaluation, queue -> followed));
     }
 
 

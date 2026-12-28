@@ -1,14 +1,14 @@
 // 모의 가게의 화면에서 도는 스크립트다. 금액은 계산하지 않고 서버가 준 조각을 그대로 넣는다.
 const find = (selector, root = document) => root.querySelector(selector);
 
-/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. */
+/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. `data` 가 함수면 보낼 차례에 부른다. */
 let sending = Promise.resolve();
 function send(path, data = {}) {
   const sent = sending.then(async () => {
     const answer = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
+      body: JSON.stringify(typeof data === "function" ? data() : data),
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
@@ -34,6 +34,7 @@ if (late) setTimeout(() => late.replaceWith(late.content), 300);
 const choices = find("#choices");
 if (choices) {
   const { product, groups, variants } = JSON.parse(choices.textContent);
+  // 창이 없는 가게는 상품 화면에서 바로 옵션을 고른다
   const dialog = find("dialog[data-options]");
   const lines = find("[data-lines]");
   const picked = [];
@@ -118,11 +119,13 @@ if (choices) {
     draw();
   };
 
-  find("[data-buy]").addEventListener("click", () => {
+  find("[data-buy]")?.addEventListener("click", () => {
     dialog.showModal();
     if (groups.length === 0 && !find("li", lines)) void choose([], 1);
   });
-  find("[data-close]").addEventListener("click", () => dialog.close());
+  find("[data-close]")?.addEventListener("click", () => dialog.close());
+  const warn = find("dialog[data-warn]");
+  find("[data-ok]")?.addEventListener("click", () => warn.close());
   for (const opener of document.querySelectorAll("[data-open]"))
     opener.addEventListener("click", () => {
       const values = find("[data-values]", opener.parentElement);
@@ -142,15 +145,79 @@ if (choices) {
   lines.addEventListener("click", ({ target }) => {
     if (!target.matches("button")) return;
     const { options, quantity } = lineOf(target);
-    if (target.dataset.step)
+    if (target.dataset.quantity)
+      void choose(options, Number(target.dataset.quantity));
+    else if (target.dataset.step)
       void choose(options, quantity + Number(target.dataset.step));
     else void put(chosen.filter((one) => !same(options)(one)));
   });
   find("[data-order]").addEventListener("click", async ({ target }) => {
-    if (chosen.length === 0) tell("옵션을 먼저 골라 주세요");
-    else if (await put(chosen)) location.href = target.dataset.order;
+    // 옵션이 없는 상품은 화면에서 바로 사도 한 개가 담긴다
+    if (chosen.length === 0 && groups.length === 0 && warn) await choose([], 1);
+    if (chosen.length === 0) {
+      if (warn) warn.showModal();
+      else tell("옵션을 먼저 골라 주세요");
+    } else if (await put(chosen)) location.href = target.dataset.order;
   });
   draw();
+}
+
+// ── 영화관의 인원과 좌석도
+
+const seating = find("[data-seating]");
+if (seating) {
+  const product = seating.dataset.seating;
+  const picked = find("[data-picked]");
+  const map = find("dialog");
+  const people = [...document.querySelectorAll("[data-people]")];
+  const seats = [...map.querySelectorAll("[data-seat]")];
+  const state = () => JSON.parse(picked.firstElementChild.dataset.state);
+  /** 두 좌석도와 인원 단추에 서버가 받은 것만 고른 것으로 표시한다. */
+  const mark = () => {
+    const now = state();
+    for (const one of people)
+      one.ariaPressed = String(
+        (now.people[one.dataset.people] ?? 0) === Number(one.value),
+      );
+    for (const one of seats)
+      one.ariaPressed = String(now.seats.includes(one.dataset.seat));
+    for (const one of document.querySelectorAll("[data-spot]"))
+      one.classList.toggle("on", now.seats.includes(one.dataset.spot));
+  };
+  /** 바꿀 값은 보낼 차례에 만든다. 누른 때에 만들면 앞 요청의 답이 오기 전에 누른 것이 앞에서 고른 것을 지운다. */
+  const put = async (path, next) => {
+    const text = await send(path, () => ({ product, ...next(state()) }));
+    if (text !== undefined) picked.innerHTML = text;
+    mark();
+  };
+  for (const one of people)
+    one.addEventListener("click", () => {
+      void put("/choose", ({ people: before }) => ({
+        lines: Object.entries({
+          ...before,
+          [one.dataset.people]: Number(one.value),
+        })
+          .filter(([, quantity]) => quantity > 0)
+          .map(([kind, quantity]) => ({ options: [kind], quantity })),
+      }));
+    });
+  for (const one of seats)
+    one.addEventListener("click", () => {
+      const { seat } = one.dataset;
+      void put("/seats", ({ seats: now }) => ({
+        seats: now.includes(seat)
+          ? now.filter((other) => other !== seat)
+          : [...now, seat],
+      }));
+    });
+  find("[data-small]").addEventListener("click", () => map.showModal());
+  find("[data-close]").addEventListener("click", () => map.close());
+  find("[data-order]").addEventListener("click", async ({ target }) => {
+    await sending;
+    if (state().ready) location.href = target.dataset.order;
+    else tell("인원만큼 좌석을 골라 주세요");
+  });
+  mark();
 }
 
 find("[data-coupon]")?.addEventListener("click", async () => {
@@ -160,9 +227,10 @@ find("[data-coupon]")?.addEventListener("click", async () => {
 
 // ── 주문서. 열어 둔 동안 바뀐 값을 스스로 따라간다
 
+// `data-after` 가 있으면 처음 보인 값을 그만큼 둔 뒤에 따라간다
 const follow = find("[data-follow]");
-if (follow)
-  setInterval(async () => {
+if (follow) {
+  const catchUp = async () => {
     const answer = await fetch(follow.dataset.follow).catch(() => undefined);
     if (!answer?.ok) return;
     const next = document.createElement("template");
@@ -170,7 +238,12 @@ if (follow)
     const part = next.content.firstElementChild;
     if (part.dataset.part !== follow.firstElementChild.dataset.part)
       follow.replaceChildren(part);
-  }, 300);
+  };
+  setTimeout(
+    () => setInterval(catchUp, 300),
+    Number(follow.dataset.after ?? 0),
+  );
+}
 
 const sheet = find("form[data-sheet]");
 if (sheet) {
@@ -193,6 +266,28 @@ if (sheet) {
     const krw = find("[name=points]").valueAsNumber;
     void send("/points", { krw });
   });
+  /** 결제 창을 주문서 위에 끼운다. 다시 누르면 앞 창을 버리고 새로 연다. */
+  const layFrame = () => {
+    find("[data-payment]")?.remove();
+    const layer = document.createElement("div");
+    layer.className = "layer";
+    layer.dataset.payment = "";
+    const frame = document.createElement("iframe");
+    frame.name = "payment";
+    frame.title = "결제 창";
+    layer.append(frame);
+    document.body.append(layer);
+  };
+  // 끼워진 결제 창은 다른 출처라 스스로 닫지 못해 주문서에 부탁한다
+  addEventListener("message", ({ source, data }) => {
+    const layer = find("[data-payment]");
+    if (
+      data === "close-payment" &&
+      layer &&
+      source === find("iframe", layer).contentWindow
+    )
+      layer.remove();
+  });
   // 양식의 칸에서 Enter 를 누르면 브라우저가 결제 단추를 대신 누른다. 단추를 눌렀을 때만 결제한다
   sheet.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !event.target.matches("input")) return;
@@ -203,8 +298,15 @@ if (sheet) {
     event.preventDefault();
     // 누른 순간 화면에 보이던 청구액을 보낸다
     sheet.elements.shownKrw.value = find("[data-charge]").dataset.charge;
-    const opened = window.open("", "payment", "popup,width=420,height=640");
-    if (opened) sheet.target = "payment";
+    // `redirect` 는 이 탭이 그대로 결제 창으로 간다
+    const opens = sheet.dataset.window;
+    if (opens === "frame") layFrame();
+    if (
+      opens === "frame" ||
+      (opens === "popup" &&
+        window.open("", "payment", "popup,width=420,height=640"))
+    )
+      sheet.target = "payment";
     await sending;
     sheet.submit();
   });
@@ -241,12 +343,19 @@ if (keypad) {
   });
 }
 
-find("[data-close-window]")?.addEventListener("click", () => window.close());
+find("[data-close-window]")?.addEventListener("click", () => {
+  if (window.parent !== window) window.parent.postMessage("close-payment", "*");
+  else window.close();
+});
 
-/** 결제 창이 끝나면 주문서 탭을 결과 화면으로 보내고 닫힌다. 새 창이 막혀 같은 탭에서 결제했으면 그 탭이 옮겨 간다. */
+/**
+ * 결제 창이 끝나면 주문서 탭을 결과 화면으로 보내고 닫힌다. 끼워진 창이면 바깥의 주문서가 옮겨 간다.
+ * 페이지 이동으로 왔거나 새 창이 막혔으면 그 탭이 옮겨 간다.
+ */
 const finish = find("[data-finish]");
 if (finish) {
-  if (window.opener && !window.opener.closed) {
+  if (window.parent !== window) window.parent.location.href = finish.href;
+  else if (window.opener && !window.opener.closed) {
     window.opener.location.href = finish.href;
     window.close();
   } else location.replace(finish.href);

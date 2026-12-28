@@ -20,6 +20,9 @@ import test_connector_manifest as base
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 CONNECTORS = REPO / "connectors"
+_RESERVED = json.loads((CONNECTORS / "core/reserved-dirs.json").read_text(encoding="utf-8"))
+# connectors/ 바로 아래에서 플러그인이 아닌 폴더다. 묶음 빌더와 같은 목록을 읽는다.
+NON_PLUGIN_DIRS = (*_RESERVED["shared_code"], *_RESERVED["repository_only"])
 SECRET_WORDS = ("TOKEN", "SECRET", "PASSWORD", "KEY")
 ALLOWED_IMPORTS = {"mcp", "mcp_types", "anyio"}
 SERVER_TIMEOUT_SECONDS = 30
@@ -47,14 +50,22 @@ KNOWN_GAPS = {
     ],
 }
 
+# 커리어의 GitHub 도구를 GitHub 플러그인으로 옮기는 동안만 겹치는 이름이다(이슈 3544). 두 도구는 같은 일을 하고
+# Hermes 의 등록 이름에는 서버 이름이 붙어 실행이 섞이지 않는다. 커리어의 도구를 지우는 PR 이 이 목록도 지운다.
+KNOWN_SHARED_TOOLS = [
+    "두 플러그인이 같은 도구 이름을 쓴다: %s ['career', 'github']" % tool
+    for tool in ("get_github_profile", "update_github_profile")
+]
+
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """바로 아래 플러그인 디렉터리다.
 
-    `docs/` 는 여러 플러그인에 걸친 결정을 두는 저장소 문서, `core/` 는 플러그인이 함께 쓰는 코드라 뺀다.
+    바뀐 점 조각 `changes/`, 여러 플러그인에 걸친 결정 문서 `docs/`, 함께 쓰는 코드 `core/` 는 뺀다.
+    그 목록은 묶음 빌더와 같은 `core/reserved-dirs.json` 이 갖는다.
     """
     return sorted(p for p in connectors.iterdir()
-                  if p.is_dir() and not p.name.startswith(".") and p.name not in ("docs", "core"))
+                  if p.is_dir() and not p.name.startswith(".") and p.name not in NON_PLUGIN_DIRS)
 
 
 def read_json(path: pathlib.Path):
@@ -127,6 +138,62 @@ def server_tools(server: dict, root: pathlib.Path) -> dict[str, tuple[bool, set[
     if command is None:
         raise ValueError("플러그인 실행 파일을 찾지 못한다")
     return asyncio.run(asyncio.wait_for(_list_tools(command, args, env), SERVER_TIMEOUT_SECONDS))
+
+
+def is_remote(root: pathlib.Path) -> bool:
+    """남이 운영하는 원격 MCP 서버를 가리키는 플러그인인가. 우리가 띄울 코드와 묶음 파일이 없다."""
+    try:
+        server = next(iter(read_json(root / ".mcp.json")["mcpServers"].values()))
+        return server.get("type") == "http"
+    except (OSError, ValueError, KeyError, AttributeError, StopIteration):
+        return False
+
+
+def local_connector_dirs() -> list[pathlib.Path]:
+    return [root for root in connector_dirs() if not is_remote(root)]
+
+
+def loader_entry(root: pathlib.Path) -> dict:
+    """로더에 넘길 운영 목록의 항목이다. 원격 플러그인은 실행 파일 대신 주소를 받는다."""
+    if is_remote(root):
+        return {"root": root, "url": PLACEHOLDER_BASE_URL + "/mcp", "command": None, "env": {}}
+    return {"root": root, "command": sys.executable, "env": {}}
+
+
+def recorded_tools(root: pathlib.Path) -> dict[str, tuple[bool, set[str], set[str]]]:
+    """원격 서버의 도구 목록을 적어 둔 `tests/server-tools.json` 을 `server_tools` 와 같은 모양으로 읽는다. 실제 서버를 부르지 않는다."""
+    return {tool["name"]: (tool.get("annotations", {}).get("readOnlyHint") is True,
+                           set(tool["inputSchema"].get("properties", {})),
+                           schema_argument_names(tool["inputSchema"]))
+            for tool in read_json(root / "tests/server-tools.json")["tools"]}
+
+
+def local_server_problems(server: dict, declared: dict, root: pathlib.Path) -> list[str]:
+    """우리가 띄우는 서버의 실행 선언과 묶음 파일의 위반이다."""
+    problems = []
+    if server.get("command") != "bun":
+        problems.append(".mcp.json 의 command 가 bun 이 아니다: %r" % server.get("command"))
+    entry = "dist/%s-mcp.js" % root.name
+    # 「내 브라우저」 를 쓰는 플러그인의 dotenv 차단은 필수다. 다른 옵션이나 인자 순서는 허용하지 않는다.
+    expected_args = ["--no-env-file"] if declared.get("owner_browser_env") else []
+    expected_args.append("${CLAUDE_PLUGIN_ROOT}/" + entry)
+    if server.get("args") != expected_args:
+        problems.append(".mcp.json 이 빌드한 묶음 파일 하나를 실행하지 않는다")
+    if not (root / entry).is_file():
+        problems.append("빌드한 묶음 파일이 없다: %s" % entry)
+    if not (root / "src/server.ts").is_file():
+        problems.append("TypeScript 서버 소스가 없다")
+    return problems
+
+
+def remote_server_problems(server: dict, root: pathlib.Path) -> list[str]:
+    """원격 서버 선언의 위반이다. 토큰은 Control Plane 이 넣으므로 주소 말고는 적지 않는다."""
+    problems = []
+    if set(server) != {"type", "url"} or not str(server.get("url", "")).startswith("https://"):
+        problems.append("원격 .mcp.json 은 type 과 https url 만 갖는다")
+    if (root / "package.json").exists() or (root / "src").exists() or (root / "dist").exists():
+        problems.append("원격 플러그인에 실행 코드가 있다")
+    return problems
 
 
 def imported_roots(source: str) -> set[str]:
@@ -236,7 +303,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     loaded = None
     served_args: set[str] = set()
     try:
-        loaded = load_connector(connector_id(root), {"root": root, "command": sys.executable, "env": {}})
+        loaded = load_connector(connector_id(root), loader_entry(root))
     except Exception as error:
         problems.append("manifest 검증 실패: %s" % error)
 
@@ -292,6 +359,15 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if declared.get("start_use_case") is not None and loaded is not None \
             and loaded["start_use_case"] != declared["start_use_case"]:
         problems.append("start_use_case 가 검사를 통과하지 못했다: %s" % name)
+    # 함께 쓸 플러그인을 적었으면 그 선언도 검사를 통과한다.
+    if declared.get("companions") is not None and loaded is not None and loaded["companions"] != declared["companions"]:
+        problems.append("companions 가 검사를 통과하지 못했다: %s" % name)
+    elif loaded is not None:
+        # 대시보드는 없는 id 를 거르지 않고 Control Plane 이 말없이 빼므로, 저장소에 있는 플러그인인지 여기서 본다.
+        known = {connector_id(path) for path in connector_dirs(repo / "connectors")}
+        unknown = sorted({item["id"] for item in loaded["companions"]} - known)
+        if unknown:
+            problems.append("companions 에 없는 플러그인이 있다: %s %s" % (name, unknown))
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
@@ -322,22 +398,15 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     if server is None:
         problems.append(".mcp.json 에 서버가 없다")
     else:
-        if server.get("command") != "bun":
-            problems.append(".mcp.json 의 command 가 bun 이 아니다: %r" % server.get("command"))
-        entry = "dist/%s-mcp.js" % name
-        # 「내 브라우저」 를 쓰는 플러그인의 dotenv 차단은 필수다. 다른 옵션이나 인자 순서는 허용하지 않는다.
-        expected_args = ["--no-env-file"] if declared.get("owner_browser_env") else []
-        expected_args.append("${CLAUDE_PLUGIN_ROOT}/" + entry)
-        if server.get("args") != expected_args:
-            problems.append(".mcp.json 이 빌드한 묶음 파일 하나를 실행하지 않는다")
-        if not (root / entry).is_file():
-            problems.append("빌드한 묶음 파일이 없다: %s" % entry)
-        if not (root / "src/server.ts").is_file():
-            problems.append("TypeScript 서버 소스가 없다")
+        remote = is_remote(root)
+        problems.extend(remote_server_problems(server, root) if remote else local_server_problems(server, declared, root))
         if (root / "server.py").exists():
             problems.append("Python MCP 서버는 허용하지 않는다")
         try:
-            served = server_tools(server, root)
+            served = recorded_tools(root) if remote else server_tools(server, root)
+            if remote and loaded is not None and loaded["default_tool_policy"] == "deny":
+                # 남의 서버는 도구를 줄이거나 늘린다. 열지 않은 도구는 판정이 거절하므로 선언한 것만 견준다.
+                served = {name: tool for name, tool in served.items() if name in tools}
             served_args = set().union(*(args for _, args, _ in served.values()))
         except Exception as error:
             problems.append("서버를 띄워 도구를 읽지 못한다: %r" % error)
@@ -362,6 +431,9 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
                 unknown = sorted(set(spec.get("secret_arguments", [])) - all_args)
                 if unknown:
                     problems.append("secret_arguments 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, unknown))
+                # 이름이 틀리면 Control Plane 이 배열을 찾지 못해 그 도구의 호출이 모두 거절된다.
+                if "formula_free" in spec and spec["formula_free"] not in top_args:
+                    problems.append("formula_free 에 서버의 입력 스키마에 없는 인자가 있다: %s %s" % (tool, spec["formula_free"]))
                 # 한 도구에서 비밀인 값은 같은 이름으로 받는 다른 도구에서도 비밀이다. 한쪽만 선언하면 다른 쪽의 기록에 남는다.
                 undeclared = sorted((secret_names & all_args) - set(spec.get("secret_arguments", [])))
                 if undeclared:
@@ -447,7 +519,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
                 self.assertEqual(tier_problems(read_json(path)), [])
 
     def test_tool_names_do_not_repeat_across_connectors(self):
-        self.assertEqual(cross_connector_problems(connector_dirs()), [])
+        self.assertEqual(cross_connector_problems(connector_dirs()), KNOWN_SHARED_TOOLS)
 
     def test_bundled_readme_links_survive_manifest_loading(self):
         for name in ("gmail", "github"):
@@ -582,7 +654,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         self.assertEqual(self.broken_copy(lambda root: None), [])
 
     def test_built_copies_keep_source_commands_args_and_entry_bytes(self):
-        for source in connector_dirs():
+        for source in local_connector_dirs():
             with self.subTest(connector=source.name):
                 def check_copy(root):
                     original = read_json(source / ".mcp.json")
@@ -662,7 +734,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         return change
 
     def test_changed_launch_declarations_are_reported(self):
-        for source in connector_dirs():
+        for source in local_connector_dirs():
             server = read_json(source / ".mcp.json")["mcpServers"][source.name]
             args = server["args"]
             bad_values = [[], ["--env-file", *args], [*args, "--arbitrary-flag"],
@@ -679,7 +751,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
                     lambda server: server.update(command="python3")), source), "command 가 bun")
 
     def test_missing_built_entry_is_reported(self):
-        for source in connector_dirs():
+        for source in local_connector_dirs():
             with self.subTest(connector=source.name):
                 self.assert_reported(self.broken_copy(
                     lambda root: (root / ("dist/%s-mcp.js" % root.name)).unlink(), source), "묶음 파일이 없다")
@@ -749,6 +821,21 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         problems = self.broken_copy(self.edit_declaration(lambda v: v.update(briefing={"tool": "send_message"})))
         self.assert_reported(problems, "briefing 선언이 검증을 통과하지 못했다: gmail")
 
+    def test_companions_dropped_by_the_catalog_are_reported(self):
+        """대시보드가 경고만 남기고 빼는 `companions` 선언도 위반으로 센다. 자기 자신은 함께 쓸 플러그인이 아니다."""
+        problems = self.broken_copy(self.edit_declaration(
+            lambda v: v.update(companions=[{"id": "gmail", "reason": "이유"}])))
+        self.assert_reported(problems, "companions 가 검사를 통과하지 못했다: gmail")
+
+    def test_unknown_companion_is_reported(self):
+        """폴더 이름이 아니라 플러그인 id 로 견준다. 있는 플러그인만 적으면 통과한다."""
+        def declare(*ids):
+            return self.broken_copy(self.edit_declaration(
+                lambda v: v.update(companions=[{"id": i, "reason": "함께 연결해요."} for i in ids])))
+        self.assertEqual(declare("github", connector_id(CONNECTORS / "career")), [])
+        self.assertEqual(declare("github", "no-such-plugin"),
+                         ["companions 에 없는 플러그인이 있다: gmail ['no-such-plugin']"])
+
     def test_write_tool_without_outbound_is_reported(self):
         problems = self.broken_copy(self.edit_declaration(lambda v: v["tools"]["create_draft"].pop("outbound")))
         self.assert_reported(problems, "outbound 를 boolean 으로 선언하지 않았다: create_draft")
@@ -805,6 +892,22 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             server = root / "scripts/third_party_probe.py"
             server.write_text("import requests\n", encoding="utf-8")
         self.assert_reported(self.broken_copy(change), "requests")
+
+    def test_remote_connector_violations_are_reported(self):
+        """원격 플러그인도 선언, 적어 둔 서버 도구 목록, 실행 코드가 없다는 약속을 함께 본다."""
+        remotes = [root for root in connector_dirs() if is_remote(root)]
+        self.assertTrue(remotes, "원격 플러그인을 찾지 못했다")
+        for source in remotes:
+            writes = [name for name, spec in read_json(source / "assistant.json")["tools"].items() if "formula_free" in spec]
+            with self.subTest(connector=source.name):
+                self.assertEqual(self.broken_copy(lambda root: None, source), [])
+                self.assert_reported(self.broken_copy(self.edit_server(
+                    lambda server: server.update(headers={"X-Test": "a"})), source), "type 과 https url 만")
+                self.assert_reported(self.broken_copy(lambda root: (root / "dist").mkdir(), source), "실행 코드가 있다")
+                self.assert_reported(self.broken_copy(self.edit_declaration(
+                    lambda v: v["tools"].update(get_missing_rows=v["tools"][writes[0]])), source), "get_missing_rows")
+                self.assert_reported(self.broken_copy(self.edit_declaration(
+                    lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
 
     def test_python_server_is_reported(self):
         def change(root):

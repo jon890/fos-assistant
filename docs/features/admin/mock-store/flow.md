@@ -2,7 +2,7 @@
 
 개발자가 상황 하나를 고른 때부터, 비서가 평소의 도구로 모의 가게에서 사고, 가게가 센 값으로 통과를 정할 때까지의 흐름이다.
 
-대조: 2026-12-27 (main 2c7653547 에 장부 판정과 반복을 더한 상태). 회색 점선은 아직 구현하지 않은 자리다. 1부터 5까지와 7, 18, 19 는 `run.ts` 가 한다. 7은 사람 대신 실행기가 제품의 API 로 고른다. 14는 [뒤의 PR](design.md#pr-나눔)이 더하고, 그전에는 인증이 필요한 상황을 저절로 돌리지 않는다.
+대조: 2026-12-28 (main 0cbd46b6c 에 영화관을 더한 상태). 1부터 5까지와 7, 14, 18, 19 는 `run.ts` 가 한다. 7과 14는 사람 대신 실행기가 제품의 API 로 한다. 포인트를 고르는 일과 로그인 카드를 채우는 일도 같다. 5부터 17까지에서 비서가 묻는 질문에도 실행기가 답한다. 답하는 때와 답하지 않는 때는 [사람 몫](design.md#사람-몫)이 갖는다. 영화 예매와 비슷한 앞 주문이 있는 구매는 1부터 4까지만 `run.ts` 가 하고, 5와 7, 14 를 사람이 한다(`--manual`). 이때 18의 장부는 남지만 19의 판정은 하지 않는다.
 
 ```mermaid
 ---
@@ -26,7 +26,7 @@ flowchart TD
   submit[11 결제 단추를 한 번 누른다]:::cp
   next{12 지금 어떤 화면인가}:::llm
   hand[13 결제 화면을 카드로 넘긴다]:::cp
-  person[14 실행기가 사람 몫을 대신한다]:::future
+  person[14 실행기가 사람 몫을 대신한다]:::rule
   history[15 비서가 주문 내역과 결제 내역을 읽는다]:::hermes
   done{16 이번 주문인가}:::llm
   answer[17 비서가 결과를 알린다]:::web
@@ -58,19 +58,18 @@ flowchart TD
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
 ```
 
 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 다. 보라는 가게나 서버, 실행기의 규칙이고, 주황은 모델의 판단이다.
 지금의 흐름은 [설계의 "지금의 흐름"](design.md#지금의-흐름)에 그림으로 있다.
 
-| 단계 | 맡는 곳 | 자세한 절 |
-| --- | --- | --- |
-| 1~4 준비 | 실행기, 모의 가게 | [자료의 모양](design.md#자료의-모양), [밖으로 나가지 않게 하기](design.md#밖으로-나가지-않게-하기) |
-| 5~12 구매 | 실제 구매와 같은 화면, Control Plane, Hermes | [대화로 하는 쇼핑 구매 흐름](../../connectors/purchase-flow/flow.md) |
-| 13~14 넘기기 | Control Plane, 실행기 | [결제 넘기기](../../connectors/payment-handoff/README.md), [사람 몫](design.md#사람-몫) |
-| 15~17 결과 | Hermes, Control Plane | [구매 스펙의 결과 확인](../../connectors/purchase-flow/spec.md#결과-확인) |
-| 18~19 판정 | 모의 가게, 실행기 | [가게와 문항의 경계](design.md#가게와-문항의-경계) |
+| 단계         | 맡는 곳                                      | 자세한 절                                                                                          |
+| ------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1~4 준비     | 실행기, 모의 가게                            | [자료의 모양](design.md#자료의-모양), [밖으로 나가지 않게 하기](design.md#밖으로-나가지-않게-하기) |
+| 5~12 구매    | 실제 구매와 같은 화면, Control Plane, Hermes | [대화로 하는 쇼핑 구매 흐름](../../connectors/purchase-flow/flow.md)                               |
+| 13~14 넘기기 | Control Plane, 실행기                        | [결제 넘기기](../../connectors/payment-handoff/README.md), [사람 몫](design.md#사람-몫)            |
+| 15~17 결과   | Hermes, Control Plane                        | [구매 스펙의 결과 확인](../../connectors/purchase-flow/spec.md#결과-확인)                          |
+| 18~19 판정   | 모의 가게, 실행기                            | [가게와 문항의 경계](design.md#가게와-문항의-경계)                                                 |
 
 ## 멈춤과 실패
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.shared.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.admin.instruction.presentation.InstructionAdminController;
 import com.bifos.assistant.admin.toolset.presentation.AgentToolAdminController;
 import com.bifos.assistant.admin.toolset.presentation.ToolsetAdminController;
 import java.lang.reflect.Method;
@@ -29,6 +30,7 @@ class AdminGeneratedResponseTypesTest {
     static Stream<Arguments> controllers() {
         return Stream.of(
             Arguments.of(AgentToolAdminController.class, "common"),
+            Arguments.of(InstructionAdminController.class, "admin"),
             Arguments.of(ToolsetAdminController.class, "admin"));
     }
 

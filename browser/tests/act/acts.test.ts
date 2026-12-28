@@ -897,6 +897,8 @@ function fakeWindows(
   };
   const page = {
     url: () => URL_NOW,
+    on: () => {},
+    off: () => {},
     locator: () => ({
       click: async () => {
         calls.push("click");
@@ -1084,7 +1086,6 @@ const waitingTab: OpenDialogs = {
   stopped: () => {},
   watch: () => () => {},
   dismiss: async () => false,
-  reply: async () => false,
   agentAnswer: async () => "changed",
 };
 

@@ -8,7 +8,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>계약은 {@code docs/features/connectors/connector/flow.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *
- * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null
+ * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null 이고, 칸이나 단추로
+ * 연결하는 원격 플러그인도 선언하지 않으면 null
  * @param mcpServer 설치가 그 profile 에 더하는 MCP 서버 이름
  * @param schema manifest 의 schema. 2 는 도구마다 정책을 선언하고, 3 은 {@code assistant.json} 이 없어 도구를 선언하지 않는다
  * @param tools 도구마다의 정책 선언. 카탈로그가 내지 않았으면 빈 목록
@@ -36,6 +37,8 @@ import tools.jackson.databind.JsonNode;
  * @param ownedSites 플러그인이 맡는 소문자 호스트. 적은 호스트와 그 아래 호스트를 맡는다(ADR-20261203 / plugin-owned-sites). 선언하지 않았거나 옛 대시보드
  * plugin 이면 빈 목록
  * @param fileSend 파일을 본인에게 보내는 선언. 선언하지 않았거나 모양이 틀리면 null
+ * @param companions 함께 연결하면 좋은 플러그인. 카탈로그에 그 번호가 있는지는 보지 않는다. 선언하지 않았거나 모양이 틀리거나 옛 대시보드
+ * plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -66,7 +69,8 @@ public record ConnectorManifest(
     ConnectorTransport transport,
     ConnectorRemote remoteServer,
     List<String> ownedSites,
-    ConnectorFileSend fileSend) {
+    ConnectorFileSend fileSend,
+    List<ConnectorCompanion> companions) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -87,6 +91,7 @@ public record ConnectorManifest(
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
         ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
+        companions = companions == null ? List.of() : List.copyOf(companions);
     }
 
 
@@ -118,7 +123,7 @@ public record ConnectorManifest(
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
-            remoteServer, ownedSites, null);
+            remoteServer, ownedSites, null, List.of());
     }
 
 

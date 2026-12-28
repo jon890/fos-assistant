@@ -79,7 +79,7 @@ fos-ctx REQUIRED_TOOLS에도 원고 도구가 모두 들어가며 살펴보기�
 memory_search가 합쳐진 기준에서는 그 정의, 서명, 살펴보기 허용과 이름, schema 기반 검사를 유지한다.
 도구 개수나 마지막 도구를 과거 값으로 고정하지 않는다.
 서명 규격과 native 자식 등록, Memory 도구의 인자, 권한, 본문 반환 규격은 바꾸지 않는다.
-McpController 한정 JSON 파싱 실패는 다른 도구에도 -32700/id=null을 반환하되 기존 인증 필터의 401/403은 유지한다.
+JSON 파싱 실패는 도구와 상관없이 -32700/id=null을, JSON 이지만 JSON-RPC 메시지가 아닌 본문은 -32600/id=null을 HTTP 200 으로 반환한다. 인증 필터의 401/403은 그보다 먼저다.
 파싱 실패와 유효 JSON의 인자 오류를 구분하고 입력 원문, 예외 cause를 로그에 남기지 않는다. 인자 오류의 응답 모양은 아래 [인자 오류](#인자-오류)가 갖는다.
 
 ## 요구
@@ -92,11 +92,30 @@ McpController 한정 JSON 파싱 실패는 다른 도구에도 -32700/id=null을
 결정은 [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 와 [ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) 에 있다.
 Hermes 쪽에서 서명하고 session 을 등록하는 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
 
+## 프로토콜은 공식 SDK 가 처리한다
+
+JSON-RPC 를 읽고 메서드를 나누는 일, `initialize` 와 `ping`, 도구 목록과 도구 결과의 모양은 공식 MCP Java SDK 의 상태 없는 서버가 만든다(사용자 결정 2026-12-27).
+우리 코드는 도구 정의를 SDK 에 넘기고, 부른 도구의 요청자와 권한을 확인해 돌린다. SDK 를 부르는 곳은 `McpSdkServer` 하나다.
+
+SDK 가 대신하지 못해 `McpController` 와 `McpToolListSessions` 에 남긴 것은 이렇다.
+
+| 남긴 것 | 까닭 |
+| --- | --- |
+| HTTP 요청을 SDK 에 잇는 일과 `Mcp-Session-Id` | SDK 의 세션 있는 전송은 모르는 세션을 404 로 거절한다. Control Plane 이 다시 떠도 Hermes 의 연결이 끊기지 않아야 한다 |
+| 목록이 바뀌었다는 알림을 답 앞에 끼우는 일 | SDK 는 알림을 `GET` 스트림으로만 보내고, 세션 없는 전송은 보내지 못한다. 알릴 때와 다시 알릴 때는 [Hermes 계약](../../../../hermes/docs/contract/mcp-connectors.md#도구-정의의-갱신)이 갖는다 |
+| 없는 도구와 모양이 틀린 호출의 답 | SDK 의 오류 글에는 모델이 고칠 방법이 없다 |
+| 인자 검사 | 등록부가 고칠 방법을 붙여 거절한다. SDK 의 스키마 검사는 껐다 |
+
+- 도구 정의는 설정과 지시문에 따라 달라지므로 SDK 의 서버를 요청마다 만든다. 도구를 부를 때는 이름만 있는 정의를 줘, 지시문을 읽지 못하는 동안에도 도구가 돈다.
+- 도구는 요청을 받은 스레드에서 돈다. 오래 기다리는 도구는 답할 때까지 그 HTTP 요청을 열어 둔다.
+- 도구 밖에서 난 예외는 -32603 과 고정된 글로 답하고 로그에는 예외의 종류만 남긴다. SDK 에 맡기면 클래스 이름과 보낸 값이 답과 로그에 나온다.
+- 프로토콜 버전은 실제 Hermes 와 맞춰 본 하나만 답한다. 값은 `McpSdkServer` 가 갖는다.
+
 ## 인자 오류
 
 도구 handler 가 인자를 거절하면(모르는 키, 모양, 길이, 경로와 확장자, 커서) Control Plane 은 JSON-RPC 오류가 아니라 `isError` 도구 결과로 답한다.
 Hermes 는 JSON-RPC `error.data` 를 버리고 `MCP call failed: MCPError: Invalid params` 만 모델에 넘겨, 모델이 고칠 방법을 받지 못하기 때문이다.
-handler 사이에서는 지금처럼 `McpRpc.invalidParams` 의 `-32602` 모양으로 오가고, `McpController` 가 답하기 직전에 한 곳에서 바꾼다.
+도구는 `McpArgumentsRejected` 를 던지고, `McpController` 가 한 곳에서 도구 결과로 바꾼다.
 `tools/call` 의 `name` 이 글이 아니거나 `arguments` 가 객체가 아닌 요청도 같은 결과다. 없는 도구(`-32601`)와 파싱 실패(`-32700`)는 JSON-RPC 오류 그대로다.
 
 결과의 글은 JSON 하나다.
@@ -167,7 +186,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 ### MCP 호출의 요청자를 정할 때
 
-`memory_read`, `memory_search`, `memory_set_kinds`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`, `file_space_search`, `file_space_read`가 모두 이 길을 지난다.
+`memory_read`, `memory_search`, `memory_set_kinds`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`, `file_space_search`, `file_space_read`, `file_space_send`가 모두 이 길을 지난다.
 그 호출의 session 에 하위 에이전트 등록이 있으면 등록의 origin 실행을, 없고 session 이 루트와 같으면 그 루트 session 으로 도는 실행 하나를 origin 으로 삼는다. 그 실행의 `user_id` 가 요청자다.
 
 같은 profile 에서 두 사용자의 실행이 함께 돌아도 섞이지 않는다.
@@ -191,7 +210,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 거절은 모두 **같은 도구 결과** 하나로 보인다. `isError: true` 와 `McpToolService.invalidContext()` 의 문구다.
 
-모델에게 가는 실패 글(도구 결과의 `isError` 참, JSON-RPC 인자 오류)은 "다음 방법: …" 이나 "사용자에게 바로 알린다." 한 줄로 끝난다. 실패 결과 함수(`McpToolService.failure`, `jsonFailure`, `McpRpc.invalidParams`)가 `ToolFailureText` 만 받아 끝 줄 없는 글은 컴파일되지 않는다. JSON 실패는 같은 줄을 `next` 칸에 둔다. 기준은 [도구 실패 뒤 다른 방법 설계](../../agent/tool-fallback/design.md) 의 "바꾸는 실패 글" 이다.
+모델에게 가는 실패 글(도구 결과의 `isError` 참, 없는 도구의 JSON-RPC 오류)은 "다음 방법: …" 이나 "사용자에게 바로 알린다." 한 줄로 끝난다. 실패 결과 함수(`McpToolService.failure`, `jsonFailure`)와 `McpArgumentsRejected` 가 `ToolFailureText` 만 받아 끝 줄 없는 글은 컴파일되지 않는다. JSON 실패는 같은 줄을 `next` 칸에 둔다. 기준은 [도구 실패 뒤 다른 방법 설계](../../agent/tool-fallback/design.md) 의 "바꾸는 실패 글" 이다.
 서명이 틀린 것과 남의 profile 이 도는 것을 밖에서 나누지 못하게 해, 다른 사용자가 지금 실행 중인지 훑어 알아내지 못하게 한다.
 까닭은 서버 로그에만 남는다. 압축 교체일 수 있는 경우(`DELEGATION_CONTEXT_UNAVAILABLE`), 등록이 없는 하위 에이전트(`SUBAGENT_SESSION_UNREGISTERED`), 중지된 origin(`ORIGIN_CANCELLED`)을 따로 남긴다.
 
@@ -227,12 +246,12 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 ### Control Plane MCP
 
 Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기와 지우기, 작업 지식 읽고 쓰기, 사용자 프로필 읽고 바꾸기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기와 맡은 일의 보고와 질문, 플러그인 목록 읽기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 서비스 연결 카드 띄우기, 사진 관찰 읽고 남기기, 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
-서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
+경로는 `McpController`, 서버 이름과 프로토콜 버전은 `McpSdkServer`, 도구 목록은 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
 **사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않되, 예약 작업 지우기와 원고 임시저장은 예외다(2026-12-21 개정). `McpController` 는 승인이 필요한 쓰기와 결제, 프로필 처음 나누기의 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
 
 - 읽기와 위임, 작업 지식과 기억 쓰기, 내 파일 찾기와 읽기, 예약 작업 만들기와 변경을 도구 자체의 권한에 따라 받는다.
-- 예약 작업 지우기와 원고 임시저장은 살펴보기와 사람이 없는 예약 실행에서 막는다. 그 실행이 맡긴 일도 막고, 사람이 대화에서 맡긴 일은 받는다.
+- 예약 작업 지우기와 원고 임시저장은 살펴보기와 사람이 시작하지 않은 일에서 나온 실행에서 막는다. 그 실행이 맡긴 일과 따로 도는 일도 막고, 사람이 대화에서 맡긴 일은 받는다. 연결을 기다린 일 이어 가기(`connection_resume`)와 계좌 도구도 같은 문턱(`McpToolRule.ATTENDED_ONLY`)을 쓴다. 판정은 [멈춘 예약 작업을 켤 때](../../proactive/schedule/flow.md#작업)와 같다. 원고 임시저장은 무인 실행이면 도는 중에 사용자가 쓴 글이 들어가도 막는다.
 - 브라우저 열기와 읽기는 사용자 스위치, 차례와 공개 웹 주소의 경계를 따른다. 비서 제안에서는 질문과 로그인 카드를 올리지 않는다.
 - 프로필 처음 나누기는 도구를 받지 않는다.
 - 맡은 에이전트의 질문에 답하는 `agent_ask_answer` 는 질문이 올라온 뒤 같은 사용자가 같은 대화에 쓴 글로 시작한 실행에서만 받는다.
@@ -254,6 +273,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` | [`docs/features/agent/agent-skill/flow.md`](../../agent/agent-skill/flow.md) 의 "다른 에이전트에게 맡기기" |
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되면 바로 끝내고, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
+| `task_suggestion_check` | [맡길 일 카탈로그 설계](../../agent/task-catalog/design.md#받지-못한-제안의-까닭-알리기) 의 "받지 못한 제안의 까닭 알리기". 비서 제안 실행의 카드 초안을 저장하지 않고 검사해, 받지 못할 칸과 까닭을 돌려준다. 그 실행 밖에서는 실패로 답한다 |
 | `conversation_search`, `conversation_read` | [지난 대화 찾기 설계](../../chat/conversation-search/design.md) 의 "인터페이스와 데이터". 요청자 자신의 지난 메시지를 찾고 그 앞뒤를 읽는다. 사용자가 시작한 turn 과 사용자가 등록한 예약 작업의 루트에서 부른 호출만 받고, 맡긴 일의 결과를 전하는 turn 과 살펴보기 트리를 비롯한 나머지는 거절한다. 남의 것, 없는 것, 지운 것은 응답이 같다. 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 검색어와 찾은 글은 실행 기록과 로그에 남기지 않는다 |
 | `account_list`, `account_save`, `account_card` | [저장한 계좌 설계](../../memory/account-numbers/design.md) 의 "비서 도구". 번호를 받거나 돌려주는 칸이 없고, 서버가 사용자가 이번 메시지에 직접 쓴 글에서 번호를 꺼낸다. 번호 바꾸기와 지우기, 말만 한 번호는 카드만 띄운다. `account_save` 와 `account_card` 는 사람이 직접 쓴 메시지에 답하는 루트 실행만, `account_list` 는 그 대화가 맡긴 하위 작업까지 받는다. 사람이 시작하지 않은 일에서 이어진 실행은 셋 다 받지 않는다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
@@ -264,6 +284,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `file_space_put` | 아래 "파일 공간에 넣는 도구" |
 | `file_space_search` | 아래 "파일 공간에서 찾는 도구" |
 | `file_space_read` | 아래 "파일 공간의 글을 읽는 도구" |
+| `file_space_send` | [받은 파일 설계](../../browser/browser-files/design.md) 의 "비서 도구 `file_space_send`". "내 파일" 의 파일 하나를 요청자가 연결한 본인 주소로 바로 보낸다. 받는 주소 인자가 없고, 쓸 수 있는 에이전트는 읽기와 같다. 살펴보기와 사람이 없는 실행, 예약 작업에서 이어진 실행은 받지 않는다 |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connection_resume` | [서비스 연결 설계](../../connectors/chat-service-connection/design.md#준비를-기다렸다가-이어-가기) 의 "준비를 기다렸다가 이어 가기". 준비 중인 서비스를 안내받은 답이, 준비가 끝난 뒤 앞서 부탁한 일을 저절로 이어 갈지 정한다. 살펴보기와 사람이 없는 실행은 받지 않는다 |
 | `task_list`, `task_read`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. `task_read` 는 작업 하나의 지시문까지 읽고, 그 내용은 실행 기록에 남기지 않는다. 지시문을 바꾸는 `task_update` 는 `task_read` 가 준 지문이 지금 값과 같을 때만 저장한다. 지우기도 승인 카드 없이 바로 한다. 기억의 출처 판정에서 `task_read` 는 바깥 글을 읽은 것으로 세고 나머지는 내부 도구다 |
@@ -293,7 +314,7 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 
 | 기능 | 찾기 | 읽기 | 만들기와 쓰기 | 고치기 | 지우기 |
 | --- | --- | --- | --- | --- | --- |
-| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | `file_space_read` 가 링크로 글 형식 파일의 글을 한 번에 40,000자까지 읽고 이어 읽는다. 쓸 수 있는 에이전트는 찾기와 같다([file-space-read 스펙](../../agent/file-space-read/spec.md)). 맡긴 일의 결과물은 지금처럼 `work_tree_read` 의 `file:<번호>` 로도 4,000자까지 읽는다. 실행 공간의 셸은 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
+| 내 파일(보관함) | `file_space_search`. 요청자가 주인인 에이전트에서만 찾고 링크까지만 준다([workspace 스펙](../../agent/workspace/spec.md) REQ19, REQ20) | `file_space_read` 가 링크로 글 형식 파일의 글을 한 번에 40,000자까지 읽고 이어 읽는다. PDF, 엑셀, 워드, 파워포인트는 실행 공간에 놓고 경로를 준다. 쓸 수 있는 에이전트는 찾기와 같다([file-space-read 스펙](../../agent/file-space-read/spec.md)). 맡긴 일의 결과물은 지금처럼 `work_tree_read` 의 `file:<번호>` 로도 4,000자까지 읽는다. 실행 공간의 셸은 이렇게 놓은 문서 말고는 보관한 파일을 보지 못한다. 본문이 데이터베이스 행에 암호화되어 있다([ADR-20261101 / artifact-vault](../../../adr/ADR-20261101-artifact-vault.md)) | `file_space_put`. 자동 보관은 `artifact_write` 의 HTML 과 `image_generate` 의 그림이다 | 길 없음(정하지 않음). 같은 파일을 다시 넣으면 "이미 있음" 으로 답한다 | 길 없음(막음, [workspace 스펙](../../agent/workspace/spec.md) DECISION11. 사용자 화면에서만 지운다) |
 | 에이전트 작업 폴더(`/workspace`) | 실행 공간의 셸 | 실행 공간의 셸. Control Plane 은 `file_space_put` 을 받았을 때만 읽기 전용으로 읽는다([ADR-20261119 / file-space-put](../../../adr/ADR-20261119-file-space-put.md)) | 실행 공간의 셸([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) | 실행 공간의 셸 | 실행 공간의 셸. 승인 카드는 없고 fos-ctx 가 Hermes 가 위험하다고 분류한 명령만 막는다 |
 | 대화 결과물(대화 폴더) | 길 없음(정하지 않음) | 길 없음(막음, 폴더를 셸에 붙이지 않는다. [실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)). 예외로 `work_tree_read` 가 맡긴 일의 결과 HTML 을 읽는다 | `artifact_write` | `artifact_write` 로 같은 경로를 덮어쓴다 | 길 없음(정하지 않음). 보관 기간이 지나면 정리하고 사용자는 화면에서 지운다 |
 | 사진과 문서 첨부 | 실행 입력의 사진 구역과 "[이 대화의 문서 참조]". 셸은 그 사용자의 첨부 디렉터리 전체를 읽기 전용으로 본다([ADR-091](../../../adr/ADR-091-사진-첨부는-사용자별로-저장하고-실행-공간에는-그-사용자만-붙인다.md)). 실행 입력은 이번 대화의 파일만 알려 주고, 셸로 다른 대화의 첨부를 읽는 것은 막지 않는다([첨부 스펙](../../chat/attachment/spec.md) DECISION5) | 사진은 fos-ctx 의 `attachment_inspect`(같은 대화의 사진만)와 `vision_analyze`, 문서는 실행 공간의 셸([사진 첨부 계약](../../chat/attachment/flow.md)) | 사용자가 올린 것만. `content_draft_image` 는 만든 그림의 첨부 사본을 만든다 | 길 없음(정하지 않음) | 길 없음(정하지 않음). 보낸 사진을 지우는 단추도 없다. 보내지 않은 첨부는 올린 지 하루가 지난 뒤 Control Plane 이 지운다([첨부 스펙](../../chat/attachment/spec.md) DECISION6) |
@@ -378,7 +399,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 - 인자는 `path`(필수), `title`, `description` 뿐이다. 대화와 사용자는 인자로 받지 않고 서명한 `_fos_ctx` 의 origin 실행에서 정한다
 - `path` 가 그 대화의 결과물 폴더 경로로 시작하거나 상대 경로면 결과물 폴더의 파일이다. `/workspace/` 로 시작하면 origin 실행의 에이전트가 쓰는 실행 공간(`Agent.sandboxOwner()`)의 파일이다. 그 밖의 절대 경로는 찾지 못한 것으로 답한다. `/workspace/` 가 아닌 경로에서 찾지 못하면 실패 글에 실행 공간에서 만든 파일은 `/workspace/` 경로로 다시 부르라는 안내를 덧붙인다. 실행 공간의 파일 도구가 결과물 폴더 경로에 쓴 파일은 Control Plane 에 보이지 않기 때문이다
 - 실행 공간은 Control Plane 이 읽기 전용으로 붙인 루트에서 링크를 따라가지 않고 읽는다. `mcp` 가 `workspace` 를 부르지 못해 `mcp.application.port.SandboxFiles` 를 `workspace` 가 구현한다
-- 결과는 성공이면 `saved`, `already`, `title`, `message` 를 담은 글이다. 실패면 `isError` 이고 "파일 공간에 넣지 못했다" 로 시작해 까닭(`UNSUPPORTED_TYPE`, `TOO_LARGE`, `QUOTA_FULL`, `NOT_FOUND`, `UNAVAILABLE`)과 "사용자에게 넣었다고 말하지 않는다" 를 담고 끝 줄로 끝난다. 호스트 경로와 내부 번호는 결과와 로그에 담지 않는다
+- 결과는 성공이면 `saved`, `already`, `title`, `link`, `message` 를 담은 글이다. 실패면 `isError` 이고 "파일 공간에 넣지 못했다" 로 시작해 까닭(`UNSUPPORTED_TYPE`, `TOO_LARGE`, `QUOTA_FULL`, `NOT_FOUND`, `UNAVAILABLE`)과 "사용자에게 넣었다고 말하지 않는다" 를 담고 끝 줄로 끝난다. 호스트 경로와 내부 번호는 결과와 로그에 담지 않는다
 - 보관 자리가 차 있으면 10초까지 기다린다
 
 ### 파일 공간에서 찾는 도구
@@ -398,7 +419,8 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 인자는 `FileSpaceReadArguments`, 링크 풀기와 쓸 수 있는 에이전트 판정과 결과의 크기 맞추기는 `McpFileSpaceRead`, 주인 확인과 글 풀기는 `VaultFileTexts` 가 갖는다.
 
 - 인자는 `link`(필수)와 `offset`(선택, 0 이상 코드 포인트 자리)이다. 링크 꼴이 아니면 `INVALID_LINK` 결과이고, 칸이 틀리면 인자 오류다
-- 글 형식(HTML 의 보이는 글, md, txt, csv, tsv, css)만 읽는다. UTF-8 이 아니면 CP949 로 푼다. 나머지 형식과 형식 표에 없는 옛 보관본은 `UNSUPPORTED_FORMAT` 에 제목과 설명만 준다
+- 글 형식(HTML 의 보이는 글, md, txt, csv, tsv, css)만 읽는다. UTF-8 이 아니면 CP949 로 푼다. 그림과 형식 표에 없는 옛 보관본은 `UNSUPPORTED_FORMAT` 에 제목과 설명만 준다
+- PDF, 엑셀, 워드, 파워포인트는 서버가 풀지 않는다. 대화 첨부와 같은 자리에 하루짜리 사본을 놓고 `format` 과 `path` 를 준다. 파일 도구와 셸이 꺼진 에이전트는 `UNSUPPORTED_FORMAT`, 첨부의 크기 상한을 넘으면 `TOO_LARGE` 이고 파일을 놓지 않는다
 - 결과는 메타 JSON 한 줄, `---` 줄, 파일 글이다. 본문은 한 번에 40,000자까지이고 Hermes 가 재는 결과 전체가 48,000자를 넘지 않게 줄 끝에서 자른다. 남으면 `next_offset` 을 준다
 - 쓸 수 있는 에이전트는 찾기와 같은 판정이다. 아니면 `NOT_ALLOWED` 다. 지운 파일, 남의 파일, 없는 번호는 같은 `NOT_FOUND` 다
 - 성공과 실패 결과를 모두 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 이 도구를 부른 대화는 바깥 글을 읽은 대화가 된다

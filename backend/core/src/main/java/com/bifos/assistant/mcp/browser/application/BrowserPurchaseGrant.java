@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -64,6 +66,8 @@ public class BrowserPurchaseGrant {
         + "결제하지 않았거나 그만두기로 했다고 알려 주면 새 후보 카드로 다시 승인받아 결제까지 대신 이어 갈 수 있다고 함께 말한다.";
     /** 돌려받은 주문서를 다시 여는 중이라 같은 주문서를 넘길 수 있을 때의 앞말이다. 구매용 조작은 결제 단추도 누를 수 있어 열지 않는다. */
     private static final String HANDED_OVER_REOPENING = "이 카드를 띄운 뒤 주문서를 사람에게 넘겼으므로 이 승인으로 누르지 않는다. purchase 없이 browser_page_open 으로 주문서를 다시 연다. ";
+    /** 상품을 담은 장바구니를 주문서까지 온 것으로 보고 넘기지 않게 한다. 어느 화면인지는 비서가 화면 글로 판단한다. */
+    private static final String CART_NOT_TAKEN = "화면 글로 보아 장바구니나 상품 화면이면 상품을 담았어도 아직 잡지 않은 것으로 본다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * 한 단계도 하지 못했다는 답과 함께 오면 제출 단추를 누르지 않은 것이 확실한 상태다. 조작을 보내기 전에 멈췄거나 브라우저 서비스가 아무것도 하지 않고 거절했을
@@ -71,6 +75,8 @@ public class BrowserPurchaseGrant {
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
         PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED, PageActStatus.PAGE_WAITING);
+    /** 한 실행이 주소를 기억하는 탭의 상한이다. 넘어서 읽은 탭은 견줄 수 없어 사람이 답할 창으로 본다. */
+    private static final int MAX_ADDRESSES = 64;
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -80,11 +86,19 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
+    /** 실행마다 탭별로 마지막으로 열거나 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 따로 1,024개까지 기억한다. */
+    private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
+    /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
+    private long lastForgotten;
+    /** 구매를 시작하는 단추를 누르게 한 탭이다. 누른 실행이 끝나고 다른 실행이 이어 가도 남는다. 어느 실행이든 그 탭을 다른 주소로 읽으면 지운다. */
+    private final Map<String, PurchasePress> purchasePresses = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
     /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
     private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
+    /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과, 어느 실행이든 마지막으로 열거나 읽은 주소다. 여기 없으면 어떻게 열린 탭인지 모른다. */
+    private final Map<String, KnownTab> knownTabs = new LinkedHashMap<>();
 
 
     /**
@@ -110,7 +124,7 @@ public class BrowserPurchaseGrant {
 
     /**
      * 마지막 선택 방식의 실행이 결제 화면에서 할 일이다. 화면을 읽거나 누를 때, 넘기기를 거절할 때 모두 이 글을 써 서로 다른 말을 하지 않게 한다. 서버는 기록만 알리고
-     * 좌석을 잡았는지는 비서가 판단한다. 이전 방식이면 비어 있다.
+     * 좌석을 잡았는지, 장바구니처럼 아직 주문서가 아닌지는 비서가 판단한다. 이전 방식이면 비어 있다.
      */
     public Optional<String> paymentScreenNext(McpCaller caller) {
         if (checkingOrders(caller).isPresent()) {
@@ -127,16 +141,14 @@ public class BrowserPurchaseGrant {
             return reopening;
         }
         return preparation.progress(caller.originExecution()).map(progress -> switch (progress) {
-            case NOT_PURCHASE -> submissions.confirmedSheets(caller.originExecution())
-                .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller) + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. "
-                + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
+            case NOT_PURCHASE -> notPurchaseNext(caller);
             case LOOKUP -> "조회만 맡은 일이다. 결제 단추를 누르거나 화면을 넘기지 않고 읽은 내용으로 답한다.";
             case PREPARE_NO_CHOICE -> closedPayments(caller) + "주문서까지만 맡은 일이고 사람이 아직 고르지 않았다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
-                + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. 이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
+                + "좌석이나 자리, 상품을 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. " + CART_NOT_TAKEN + "이미 주문서까지 왔으면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
             case PREPARE -> closedPayments(caller) + "주문서까지만 맡은 일이고 사람이 골랐다. 결제 단추를 누르지 않고, 사용자가 넘겨 달라고 하지 않았으면 화면을 넘기지 않는다. "
                 + "좌석 고르기처럼 아직 주문서가 아니면 고른 대로 주문서까지 이어 간다. 주문서면 주문서 상태를 알리고 끝낸다. " + handWhenAsked();
             case NO_CHOICE -> submissions.maybeOrdered(caller.originExecution()).orElseGet(() -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
-                + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment());
+                + CART_NOT_TAKEN + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment());
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
                 + "금액을 모르는 회차를 사람이 골랐다는 지시를 받았으면 읽은 금액과 좌석으로 purchase_candidates 를 부른다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
@@ -156,6 +168,27 @@ public class BrowserPurchaseGrant {
                 : submittedNext(caller);
             case SUBMITTED -> submittedNext(caller);
         });
+    }
+
+
+    /** 구매로 맡지 않은 실행의 다음 할 일이다. 장바구니는 넘기지 않고 사용자의 다음 질문에서 구매를 맡겨 카드로 이어 간다. 이 일에서 확인했거나 닫은 결제가 있으면 같은 주문일 수 있어 새로 맡기라고 하지 않는다. */
+    private String notPurchaseNext(McpCaller caller) {
+        String settled = submissions.confirmedSheets(caller.originExecution())
+            .map(names -> "이 일에서 이미 확인한 결제가 있다: " + names + ". 앞에 확인한 결제와 같은 주문이면 넘기지 않는다. ").orElse("") + closedPayments(caller);
+        String next = settled + "구매로 맡은 일이 아니다. 조회만 부탁받았으면 읽은 내용으로 답한다. ";
+        if (!settled.isEmpty()) {
+            return next + "사용자가 구매나 예매를 부탁했으면 " + handPayment();
+        }
+        // 화면을 읽은 질문에는 구매 범위를 등록하지 않는다(PurchaseRequests.beforeRead). 바깥 글이 구매를 시작하지 못하게 사용자의 다음 답을 받는다.
+        // 하위 작업은 일을 나눠 맡기지 못해 결과에 적는다. 하위 작업이 읽어도 같은 질문의 읽기로 남아, 결과를 받은 비서도 그 질문에서는 등록하지 못한다
+        return next + "사용자가 구매를 부탁했고 화면 글로 보아 장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다. "
+            + (caller.originExecution().subtaskId() == null
+                ? "화면을 이미 읽어 이 질문에서는 구매를 맡길 수 없다. 읽은 사이트와 상품, 옵션, 수량, 금액을 알리고 \"이대로 살까요?\" 라고 물은 뒤 답을 끝낸다. "
+                    + "사용자가 사겠다고 답하면 그 질문에서는 화면을 먼저 읽지 말고, 사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope 로 구매를 맡긴다. 선택과 승인은 카드로 받는다. "
+                    + "합계처럼 화면의 내용만 물었으면 살지 묻지 않고 답한다. "
+                : "여기서 멈추고, 읽은 사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다(장바구니에 담긴 상품이면 그 사실도). "
+                    + "결과에 \"이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다\" 도 적는다. ")
+            + "그 밖의 결제 화면이고 사용자가 구매나 예매를 부탁했으면 " + handPayment();
     }
 
 
@@ -252,6 +285,13 @@ public class BrowserPurchaseGrant {
     private record PurchaseTab(Long user, String site) {
     }
 
+    private record KnownTab(Long user, String address) {
+    }
+
+    /** @param executions 이 탭에서 누르게 한 실행 */
+    private record PurchasePress(Long user, String address, Set<Long> executions) {
+    }
+
 
     /** 구매로 등록한 일이 쓴 탭을 기억하고, 구매와 무관한 실행이 그 탭에서 다른 사이트로 옮겼으면 잊는다. */
     public void visited(McpCaller caller, String tabId, String site) {
@@ -291,6 +331,71 @@ public class BrowserPurchaseGrant {
             reads.remove(expired);
             assigned.remove(expired);
         }
+        String url = Objects.toString(screen.documentUrl(), "");
+        PurchasePress pressed = purchasePresses.get(screen.tabId());
+        if (pressed != null && moved(pressed.address(), url)) {
+            purchasePresses.remove(screen.tabId());
+        }
+        knows(caller, screen.tabId(), url);
+    }
+
+
+    /**
+     * 비서가 도구로 직접 열었거나 화면을 읽은 탭과 그 주소를 기억한다. 상한을 넘어 지워진 탭은 다시 모르는 탭이 된다.
+     *
+     * @param url 읽은 문서나 열어서 도착한 문서의 주소
+     */
+    public synchronized void knows(McpCaller caller, String tabId, String url) {
+        if (tabId == null) {
+            return;
+        }
+        knownTabs.remove(tabId);
+        knownTabs.put(tabId, new KnownTab(caller.user().id(), url));
+        if (knownTabs.size() > 1024) {
+            knownTabs.remove(knownTabs.keySet().iterator().next());
+        }
+        Map<String, String> urls = addresses.computeIfAbsent(caller.executionId(), id -> new LinkedHashMap<>());
+        if (urls.size() < MAX_ADDRESSES || urls.containsKey(tabId)) {
+            urls.put(tabId, url);
+        }
+        if (addresses.size() > 1024) {
+            Long expired = addresses.keySet().iterator().next();
+            addresses.remove(expired);
+            lastForgotten = Math.max(lastForgotten, expired);
+        }
+    }
+
+
+    /** 구매를 시작하는 단추를 확인하고 누르게 했다. 확인은 누르기 전의 화면만 본 것이라, 누르다 뜬 창은 사람이 답하게 기억한다. */
+    public synchronized void pressesPurchase(McpCaller caller, ScreenRead screen) {
+        PurchasePress before = purchasePresses.remove(screen.tabId());
+        Set<Long> executions = new HashSet<>(before == null ? Set.of() : before.executions());
+        executions.add(caller.executionId());
+        purchasePresses.put(screen.tabId(), new PurchasePress(caller.user().id(), Objects.toString(screen.documentUrl(), ""), executions));
+        if (purchasePresses.size() > 1024) {
+            purchasePresses.remove(purchasePresses.keySet().iterator().next());
+        }
+    }
+
+
+    /** 이 탭에서 구매를 시작하는 단추를 눌렀거나, 이 실행이 아직 열려 있는 다른 탭에서 눌렀는가. 누르다 새 탭이 열려 그 탭에 창이 뜰 수 있어 실행으로도 본다. */
+    private boolean pressedPurchase(McpCaller caller, String tabId) {
+        Set<String> pressed;
+        synchronized (this) {
+            PurchasePress press = purchasePresses.get(tabId);
+            if (press != null && press.user().equals(caller.user().id())) {
+                return true;
+            }
+            pressed = purchasePresses.entrySet().stream().filter(entry -> entry.getValue().executions().contains(caller.executionId()))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+        }
+        return !pressed.isEmpty() && !Collections.disjoint(pressed, tabs.openIds(caller.browserKey()));
+    }
+
+
+    /** 앞에서 본 주소와 다른 문서로 옮겨 갔는가. {@code #} 뒤는 보지 않는다. 앞의 주소를 모르면 거짓이다. */
+    private static boolean moved(String seen, String url) {
+        return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
     }
 
 
@@ -946,16 +1051,36 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
-     * 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 구매를
+     * 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 탭, 비서가 연 적도 읽은 적도 없어 모르는
+     * 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+            if (caller.user().id().equals(guardedTabs.get(tabId)) || !knownTabs.containsKey(tabId)
+                || !caller.user().id().equals(knownTabs.get(tabId).user())) {
                 return true;
             }
         }
-        return purchaseRelated(caller, tabId, url);
+        return pressedPurchase(caller, tabId) || purchaseRelated(caller, tabId, url);
+    }
+
+
+    /**
+     * 어느 실행이든 그 탭을 마지막으로 열거나 읽은 뒤, 또는 이 실행이 그렇게 한 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 이 실행의 기억이
+     * 밀려났을 수 있으면 참이다.
+     */
+    public synchronized boolean movedSinceRead(McpCaller caller, String tabId, String url) {
+        KnownTab known = knownTabs.get(tabId);
+        if (known != null && moved(known.address(), url)) {
+            return true;
+        }
+        Map<String, String> urls = addresses.getOrDefault(caller.executionId(), Map.of());
+        String seen = urls.get(tabId);
+        if (seen == null) {
+            return urls.size() >= MAX_ADDRESSES || caller.executionId() <= lastForgotten;
+        }
+        return moved(seen, url);
     }
 
 

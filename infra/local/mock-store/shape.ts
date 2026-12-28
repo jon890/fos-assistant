@@ -44,6 +44,16 @@ export const flag = check<boolean>(
   (value) => typeof value === "boolean",
   "true 나 false 여야 한다",
 );
+/** 상영 시각이다. 새벽 회차는 영화관처럼 앞날의 25:30 으로 적는다. */
+export const clock = check<string>(
+  (value) => typeof value === "string" && /^[0-2]\d:[0-5]\d$/.test(value),
+  "14:30 이나 25:30 같은 시각이어야 한다",
+);
+/** 좌석도의 한 줄이다. 좌석은 o, 특별석은 s, 통로는 빈칸이다. */
+export const seatRow = check<string>(
+  (value) => typeof value === "string" && /^[os]+( [os]+)*$/.test(value),
+  "좌석 o 와 특별석 s 를 통로인 빈칸으로 나눈 글이어야 한다",
+);
 
 export function oneOf<const T extends string>(...values: T[]): Shape<T> {
   return check<T>(

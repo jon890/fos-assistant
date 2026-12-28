@@ -32,6 +32,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>확인 도구를 선언한 커넥터는 그 도구를 부른다. 확인 도구가 없는 표준 플러그인({@code schema: 3})은 그 MCP 서버에 붙어
  * {@code tools/list} 가 성공하는지로 확인하고 받은 도구와 읽기 표시를 돌려준다(ADR-20261101 / plugin-without-assistant-json).
+ *
+ * <p>확인 도구를 선언하지 않은 중계 플러그인은 부를 도구가 없다. {@link #values} 와 {@link #stored} 는 그대로 지나가고, 이어서 원격 서버의 도구
+ * 목록을 받는 {@link #relayTools} 가 연결을 확인한다. 목록을 받지 못하면 그쪽이 실패로 끝낸다(ADR-20261120 / connector-oauth).
  */
 @Slf4j
 @Component
@@ -50,8 +53,7 @@ public class ConnectorVerifier {
     ListedTools values(long userId, ConnectorManifest manifest, Map<String, String> values) {
         ConnectorVerified verified = manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA
             ? listed(manifest, () -> connector.listTools(manifest.id(), values))
-            : called(manifest, () -> manifest.verifyTool() == null ? null
-                : connector.call(manifest.id(), manifest.verifyTool(), values));
+            : called(manifest, () -> connector.call(manifest.id(), manifest.verifyTool(), values));
         if (verified.failure() != null) {
             throw verified.failure();
         }
@@ -69,8 +71,7 @@ public class ConnectorVerifier {
         if (manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA) {
             return listed(manifest, () -> connector.listTools(manifest.id(), values));
         }
-        return called(manifest, () -> manifest.verifyTool() == null ? null
-            : connector.call(manifest.id(), manifest.verifyTool(), values, tokenUrl));
+        return called(manifest, () -> connector.call(manifest.id(), manifest.verifyTool(), values, tokenUrl));
     }
 
 
@@ -165,7 +166,7 @@ public class ConnectorVerifier {
     /**
      * 파일 하나를 연결한 계정 자신에게 한 번 보낸다.
      *
-     * @param address 사용자가 확인한 주소. 그사이 계정이 바뀌었는지 플러그인이 대조할 때만 쓴다
+     * @param address 보내기 직전에 읽은 본인 주소. 그사이 계정이 바뀌었는지 플러그인이 대조할 때만 쓴다
      * @throws ApiException 보내지 않은 것이 분명하다
      * @throws com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown 보냈는지 모른다. 다시 보내지 않는다
      */
@@ -213,8 +214,12 @@ public class ConnectorVerifier {
     }
 
 
-    /** @param call 확인 도구를 부른다. 확인 도구가 없으면 null 을 돌려준다 */
+    /** @param call 확인 도구를 부른다. 확인 도구가 없으면 부르지 않는다 */
     private static ConnectorVerified called(ConnectorManifest manifest, Supplier<CallResult> call) {
+        if (manifest.verifyTool() == null) {
+            // 중계하지 않으면 뒤에 받을 도구 목록도 없어 확인할 길이 없다.
+            return new ConnectorVerified(manifest.relayed() ? null : ConnectorErrors.unavailable(), null);
+        }
         final CallResult result;
         try {
             result = call.get();

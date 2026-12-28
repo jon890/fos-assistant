@@ -12,7 +12,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[모델이 플러그인 도구를 부른다]:::hermes
+  calls[모델이 플러그인 도구를 부른다]:::hermes
   hook[fos-ctx hook 이 원래 이름을 찾아 서명한 판정 요청을 보낸다]:::hermes
   check[Control Plane 이 session 으로 실행과 바인딩을 찾고 줄을 남긴다]:::cp
   fin{금융 준비 도구인가}:::cp
@@ -27,7 +27,7 @@ flowchart TD
   result[결과를 저장하고 알림 줄과 자동 turn 으로 전한다]:::cp
   stop[거절하면 줄을 끝낸다]:::cp
 
-  call --> hook --> check --> fin
+  calls --> hook --> check --> fin
   fin -- 예 --> intake --> card
   fin -- 아니오 --> decide
   decide -- 거절 --> deny
@@ -59,6 +59,7 @@ flowchart TD
 - 토큰이나 서명이 틀리면 403 이고 hook 이 막는다. 실행이나 바인딩을 찾지 못해도 줄 없이 막는다.
 - 바인딩이 `READY` 가 아니면 `NOT_READY` 로 막고, 모델에게 주는 글은 반영 예정, 재시작 대기, 그 밖으로 갈린다.
 - Control Plane 이 hook 의 기다리는 시간 안에 답하지 않으면 hook 이 막는다.
+- `formula_free` 를 선언한 도구의 인자에 수식으로 읽힐 글이 있거나 가리킨 인자의 모양을 읽지 못하면 `FORMULA_REFUSED` 로 거절하고 까닭을 모델에게 알린다.
 - 사람이 없는 실행에서 `attended_only` 도구는 `ATTENDED_ONLY`, 사람이 시작하지 않은 실행(예약 작업, 브리핑, 비서 제안, 하루 정리와 그 밖의 살펴보기)의 쓰기와 살펴보기 트리에서 승인 방식이 `none` 이 아닌 도구는 `READ_ONLY_RUN` 으로 거절하고 승인 줄을 만들지 않는다. 쓰기를 거절할 때는 카드로 제안하라고 알린다. 예외로, 도는 예약 작업의 루트 실행은 사용자가 정한 지시가 시킨 도구를 부를 때 `scheduled_write` 로 선언한 쓰기를 카드 없이 한다([설계](../../proactive/scheduled-write-permission/design.md#판정)).
 - 승인한 실행의 결과를 모르면(`UNKNOWN`) 다시 실행하지 않고 카드가 "확인했어요" 를 받는다.
 
@@ -191,6 +192,7 @@ metadata 없는 선언을 읽는 옛 plugin과 옛 Control Plane 응답은 원�
 | `tools.<이름>.control_plane_only` | 참이면 모델의 도구 목록에서 빼고 모델의 직접 호출을 거절한다. Control Plane 의 준비 경로에서는 보호 선언을 확인한 뒤에만 부른다. |
 | `tools.<이름>.pending` | `"replace"` 이면 그 도구의 새 승인 줄이 같은 사용자의 같은 도구에서 답을 기다리는 앞 줄을 닫는다. 값은 `"replace"` 하나이고, 없으면 줄이 저마다 남는다. `approval` 이 `required` 인 도구에만 선언한다(아래 「승인이 필요한 호출」). 이 칸을 모르는 옛 대시보드 plugin 은 그 플러그인을 카탈로그에서 빼므로 대시보드 plugin 을 먼저 배포한다 |
 | `tools.<이름>.scheduled_write` | 사용자가 지시로 시키면 예약 작업이 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기라는 선언. 없으면 닫힌다. `WRITE` 이고 `outbound` 를 거짓으로 적은 도구에만 선언한다. 선언하지 않은 쓰기는 지시가 시켰어도 `READ_ONLY_RUN` 으로 거절한다. Control Plane 이 읽을 수 없거나 조건에 맞지 않는 선언이면 플러그인은 두고 그 도구만 닫힌 것으로 읽는다([설계](../../proactive/scheduled-write-permission/design.md#도구-선언)) |
+| `tools.<이름>.formula_free` | 수식을 받지 않을 맨 위 인자 이름 하나. 그 인자는 글, 수, 참거짓, 빈 값만 든 배열(겹친 배열 포함)이어야 하고, 다른 인자의 글까지 하나라도 수식으로 읽힐 수 있으면 호출 전체를 거절한다. 앞 빈칸을 뺀 첫 글자가 `=` 이나 `+`(전각 포함)이거나, `-` 로 시작하는데 나머지가 수와 전화번호, 백분율의 글자뿐이 아닌 글이다. 작은따옴표로 시작하는 글은 받는다. `READ` 가 아닌 도구에만 선언한다 |
 | `default_tool_policy` | `tools` 에 없는 도구의 처리. `deny`(없을 때의 기본값)나 `ask` 만 받는다. 아래 「일부 도구만 선언하기」 |
 
 | 위험도 | 뜻 | 기본 `approval` | 하한 |
@@ -363,12 +365,22 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 
 #### 거절한 이유 모아 보기
 
-관리자 품질 화면의 "운영 지표" 탭 맨 아래 "서버가 막은 플러그인 도구" 칸이 `GET /api/v1/admin/quality/tool-denials` 로 최근 30일의 거절을 이유로 묶어 많은 것부터 보인다. 이유마다 플러그인, 도구 이름, 막은 횟수가 있다.
+관리자 품질 화면의 "운영 지표" 탭의 "서버가 막은 플러그인 도구" 칸이 `GET /api/v1/admin/quality/tool-denials` 로 최근 30일의 거절을 이유로 묶어 많은 것부터 보인다. 이유마다 플러그인, 도구 이름, 막은 횟수가 있다.
 
 - 이미 남긴 `connector_action` 의 `deny_reason` 을 읽을 때마다 센다(`ConnectorDenials`). 새로 저장하는 것은 없다. 줄을 남기지 않고 막은 호출은 들지 않는다
 - 모든 그룹을 합치고 평가 전용 사용자의 호출은 뺀다. 사용자, 그룹, 대화, 도구 인자, 메시지는 응답에 없다
 - 원래 도구 이름을 확인하지 못한 호출은 Hermes 등록 이름으로 센다
 - 이유의 쉬운 말은 `web/packages/admin/src/lib/quality-api.ts` 가 갖는다. 화면이 모르는 이유는 코드를 함께 적어 보인다. `ActionDenyReason` 에 값을 더하면 계약의 `ToolDenialReason` 과 이 글도 더한다
+
+그 칸 아래 "서버가 막은 화면 도구" 칸은 같은 응답의 `browser` 를 보인다. 서버가 잘못 막은 곳을 찾아 줄이려는 것이다. 이유마다 도구 이름과 막은 횟수가 있다.
+
+- `execution_event` 의 오류 요약에 이미 남긴 거절 까닭 코드를 읽을 때마다 센다(`BrowserDenials`). 새로 저장하는 것은 없다. 코드의 뜻은 [`execution_event`](../../../../backend/docs/data-schema.md#execution_event) 가 갖는다
+- 화면 도구의 실패한 `TOOL_COMPLETED` 줄 가운데 요약이 코드 모양(`BrowserToolSites.isRuleCode`)인 것만 센다. 접속 실패와 시간 초과의 요약은 가린 고정 글이거나 비어 있어 세지 않고, 그 글은 응답에 없다. 「그 밖」 으로도 묶지 않는다
+- 까닭 코드를 남기지 않는 거절(로그인 화면, 사람만 누르는 요소, 읽기만 하는 실행, 주소 범위, 순서가 틀린 호출 등)은 들지 않는다. 실제 도구 이름을 모르는 중계 호출도 들지 않는다
+- 결제 화면을 읽은 호출은 결제 화면 코드를 남긴다. 그 호출이 뒤에 다른 까닭으로 실패해도 결제 화면 거절로 센다
+- 기간은 거절한 시각이 아니라 실행을 시작한 시각이 기간에 드는지로 본다. `execution_event` 에 시각 색인이 없어 사용자, 실행, 사건의 순서로 색인을 타고 읽는다
+- 모든 그룹을 합치고 평가 전용 사용자의 실행은 뺀다. 사용자, 대화, 사이트, 도구 인자, 원문은 응답에 없다. 대화를 지우면 오류 요약이 비워져 그 대화의 거절은 빠진다
+- 화면은 코드의 앞부분으로 쉬운 말을 고르고 코드를 늘 함께 보인다. 계약은 코드 목록을 갖지 않는다
 
 ### 사용자별 호출 제한
 

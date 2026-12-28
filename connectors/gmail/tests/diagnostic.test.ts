@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { guard, logStartFailure } from "../src/errors.ts";
+import { Gmail } from "../src/gmail-client.ts";
 import { createGmailServer } from "../src/server.ts";
 import {
   FakeGoogle,
@@ -174,6 +175,40 @@ describe("Gmail 진단 줄", () => {
     expect(diagnostics()).toEqual([
       { tool: "get_profile", stage: "unknown", error_class: "typeerror" },
     ]);
+  });
+
+  test("메일함을 바꾸기 전에 모르는 예외로 멈추면 바뀐 메일이 0통이라고 답하고 예외는 종류만 남긴다", async () => {
+    const gmail = new Gmail({ env: credentials });
+    const failed = gmail.failure(new RangeError(upstreamText));
+    const result = await guard("modify_labels", () => Promise.reject(failed));
+    expect(JSON.parse(result.content[0]!.text)).toEqual({
+      error: { code: "GMAIL_UNAVAILABLE", changed_count: 0 },
+    });
+    expect(diagnostics()).toEqual([
+      {
+        tool: "modify_labels",
+        code: "gmail_unavailable",
+        stage: "unknown",
+        error_class: "rangeerror",
+      },
+    ]);
+    expect(written.join("")).not.toContain(upstreamText);
+  });
+
+  test("메일함을 바꿨을 수 있으면 그 뒤의 모르는 예외에 바뀐 수를 적지 않는다", async () => {
+    const gmail = new Gmail({
+      env: credentials,
+      send: () => Promise.reject(new TypeError(upstreamText)),
+    });
+    await gmail
+      .api("/messages/batchModify", "POST", undefined, {}, accessToken)
+      .catch(() => undefined);
+    const failed = gmail.failure(new RangeError(upstreamText));
+    const result = await guard("modify_labels", () => Promise.reject(failed));
+    expect(JSON.parse(result.content[0]!.text)).toEqual({
+      error: { code: "GMAIL_UNAVAILABLE" },
+    });
+    expect(written.join("")).not.toContain(upstreamText);
   });
 
   test("거절된 자격 증명처럼 까닭이 코드로 충분한 실패는 진단 줄을 남기지 않는다", async () => {

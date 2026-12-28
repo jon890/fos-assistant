@@ -135,6 +135,19 @@ def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
     return list(names)
 
 
+def _tool_formula_free(declared_tool: dict, risk: str) -> str:
+    """`tools.<이름>.formula_free` 를 검증해 인자 이름을 낸다. 틀리면 예외다.
+
+    그 인자(배열)에 `=` 로 시작하는 글이 있으면 Control Plane 이 호출을 거절하라는 선언이다. 쓰는 도구에만 둔다.
+    """
+    name = declared_tool["formula_free"]
+    if not isinstance(name, str) or not TOOL_IDENTIFIER_RE.fullmatch(name):
+        raise ValueError("formula_free 는 인자 이름 하나다")
+    if risk == "READ":
+        raise ValueError("formula_free 는 READ 가 아닌 도구에만 선언한다")
+    return name
+
+
 def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
 
@@ -178,7 +191,7 @@ def _default_tool_policy(declared: dict) -> str:
     return value
 
 
-def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_server: str) -> dict:
+def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set, mcp_server: str) -> dict:
     """`assistant.json` 의 도구 정책을 검증해 `{도구 이름: {"risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers"}}` 로 낸다.
 
     틀리면 예외다.
@@ -201,8 +214,9 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
     `secret_arguments` 는 기록에 남기면 안 되는 값을 받는 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
     `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
     정책에만 싣는다.
+    `formula_free` 는 수식으로 읽힐 글을 받지 않을 배열 인자의 이름이다. 무엇을 막는지는 Control Plane 이 정한다. 선언한 도구의 정책에만 싣는다.
     """
-    call_tools = {verify_tool} | set(option_tools)
+    call_tools = set(option_tools) if verify_tool is None else {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
         if "tools" in declared or "default_tool_policy" in declared:
             raise ValueError("tools 와 default_tool_policy 는 schema 2 에서만 선언한다")
@@ -223,10 +237,10 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
                 "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
-                "secret_arguments", "scheduled_write"}:
+                "secret_arguments", "scheduled_write", "formula_free"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
                              " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
-                             " secret_arguments, scheduled_write 만 갖는 객체다")
+                             " secret_arguments, scheduled_write, formula_free 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -276,6 +290,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
             policies[name]["secret_arguments"] = _tool_secret_arguments(declared_tool, identifiers)
         if "scheduled_write" in declared_tool:
             policies[name]["scheduled_write"] = _tool_scheduled_write(declared_tool, risk)
+        if "formula_free" in declared_tool:
+            policies[name]["formula_free"] = _tool_formula_free(declared_tool, risk)
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")
@@ -365,35 +381,48 @@ EVENT_NOUN_MAX_CHARS = 20
 EVENT_LINK_MAX_CHARS = 300
 
 
+def _event_args(args) -> bool:
+    """조회 도구에 넣을 인자의 모양이 맞는가. 글의 자리는 `{since}` 만 받는다."""
+    return (isinstance(args, dict) and all(isinstance(key, str) and EVENT_FIELD_RE.match(key) for key in args)
+            and all(type(value) in (str, int, bool) for value in args.values())
+            and all(not isinstance(value, str) or not value.replace("{since}", "").count("{") for value in args.values()))
+
+
 def _connector_event_watch(declared: dict, tools: dict):
     """`assistant.json` 의 `event_watch` 를 검증한다. 없으면 None 이고 틀리면 예외다(ADR-20261105 / event-watch).
 
     조회 도구는 `tools` 에 READ 와 none 으로 선언한 도구다. Control Plane 이 승인 없이 실행 밖에서 부르기 때문이다.
     `args` 의 글 값은 `{since}` 자리만 갖고, 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다.
+    `requested_args` 는 사용자가 부탁한 항목을 찾을 때 쓰는 인자이고 `args` 와 같은 모양이다. `terms` 는 두 인자의 검색식에 더할 끝 시각과 보낸 사람의 조건이다.
     돌려줄 칸은 `id`, `received_at`, `labels` 셋으로 고정이다. 제목과 본문 칸을 이 선언으로 내보낼 수 없다.
     """
     watch = declared.get("event_watch")
     if watch is None:
         return None
     required = {"tool", "args", "items", "id", "received_at", "labels", "noun", "link"}
-    if not isinstance(watch, dict) or not required <= set(watch) or set(watch) - required - {"page_token", "skip_labels"}:
+    if not isinstance(watch, dict) or not required <= set(watch) or set(watch) - required - {"page_token", "skip_labels", "requested_args", "terms"}:
         raise ValueError("event_watch 는 tool, args, items, id, received_at, labels, noun, link 와 선택 칸 page_token, "
-                         "skip_labels 만 갖는다")
+                         "skip_labels, requested_args, terms 만 갖는다")
     policy = tools.get(watch["tool"]) if isinstance(watch["tool"], str) else None
     if policy is None or policy["risk"] != "READ" or policy["approval"] != "none":
         raise ValueError("event_watch.tool 은 tools 에 READ 와 none 으로 선언한 도구다")
-    args = watch["args"]
-    if (not isinstance(args, dict) or any(not isinstance(key, str) or not EVENT_FIELD_RE.match(key) for key in args)
-            or any(type(value) not in (str, int, bool) for value in args.values())
-            or any(isinstance(value, str) and value.replace("{since}", "").count("{") for value in args.values())):
-        raise ValueError("event_watch.args 는 칸 이름과 글, 정수, boolean 값이고 글의 자리는 {since} 하나다")
+    args, requested = watch["args"], watch.get("requested_args")
+    if not _event_args(args) or requested is not None and not _event_args(requested):
+        raise ValueError("event_watch 의 args 와 requested_args 는 칸 이름과 글, 정수, boolean 값이고 글의 자리는 {since} 하나다")
+    terms = watch.get("terms")
+    if terms is not None and (not isinstance(terms, dict) or set(terms) != {"arg", "until", "sender"}
+                              or any(not isinstance(value, str) for value in terms.values())
+                              or any(not isinstance(item.get(terms["arg"]), str) for item in (args, requested) if item is not None)
+                              or any(terms[key].count("{%s}" % key) != 1 or terms[key].replace("{%s}" % key, "").count("{")
+                                     for key in ("until", "sender"))):
+        raise ValueError("event_watch.terms 는 검색식 인자 arg 와 자리 하나씩인 until, sender 조건이다")
     if any(not isinstance(watch[key], str) or not EVENT_FIELD_RE.match(watch[key])
            for key in ("items", "id", "received_at", "labels")):
         raise ValueError("event_watch 의 items, id, received_at, labels 는 칸 이름이다")
     page = watch.get("page_token")
     if page is not None and (not isinstance(page, dict) or set(page) != {"result", "arg"}
                              or any(not isinstance(value, str) or not EVENT_FIELD_RE.match(value) for value in page.values())
-                             or page["arg"] in args):
+                             or page["arg"] in args or page["arg"] in (requested or {})):
         raise ValueError("event_watch.page_token 은 결과 칸 result 와 args 에 없는 인자 arg 다")
     skip = watch.get("skip_labels", [])
     if (not isinstance(skip, list) or len(skip) > EVENT_SKIP_LABELS_MAX
@@ -405,7 +434,8 @@ def _connector_event_watch(declared: dict, tools: dict):
     if (not isinstance(link, str) or not link.startswith("https://") or len(link) > EVENT_LINK_MAX_CHARS
             or link.count("{id}") != 1 or link.replace("{id}", "").count("{") or any(ch.isspace() for ch in link)):
         raise ValueError("event_watch.link 는 {id} 자리 하나를 가진 https 주소다")
-    return {"tool": watch["tool"], "args": dict(args), "items": watch["items"], "id": watch["id"],
+    return {"tool": watch["tool"], "args": dict(args), "requested_args": None if requested is None else dict(requested),
+            "terms": None if terms is None else dict(terms), "items": watch["items"], "id": watch["id"],
             "received_at": watch["received_at"], "labels": watch["labels"], "page_token": page,
             "skip_labels": frozenset(skip), "noun": noun.strip(), "link": link}
 
@@ -418,7 +448,7 @@ FILE_SEND_LABEL_MAX_CHARS = 30
 def _connector_file_send(declared: dict, tools: dict, transport: str):
     """`assistant.json` 의 `file_send` 를 검증한다. 없으면 None 이고 틀리면 예외다.
 
-    보낼 도구는 모델에게 보이지 않는 쓰기 도구여야 한다. 사용자가 화면에서 확인한 파일만 보내고 모델이 부르지 못하게 한다.
+    보낼 도구는 모델에게 보이지 않는 쓰기 도구여야 한다. 주인과 받는 주소는 Control Plane 이 확인하므로 모델이 플러그인 도구를 직접 부르지 못하게 한다.
     """
     sending = declared.get("file_send")
     if sending is None:

@@ -81,7 +81,9 @@ public final class ConnectorToolPolicies {
         if (manifest.schema() != DECLARING_SCHEMA) {
             return true;
         }
-        if (manifest.tools().isEmpty() || !readWithoutApproval(manifest, manifest.verifyTool())) {
+        // 원격 플러그인은 확인 도구를 선언하지 않을 수 있다. 연결은 받은 도구 목록으로 확인한다.
+        boolean listVerified = manifest.verifyTool() == null && manifest.remote();
+        if (manifest.tools().isEmpty() || !listVerified && !readWithoutApproval(manifest, manifest.verifyTool())) {
             return false;
         }
         for (ConnectorField field : manifest.fields()) {
@@ -175,10 +177,12 @@ public final class ConnectorToolPolicies {
      * plugin 이 같은 조건을 먼저 검사하고, 여기서 밖으로 나가는 도구를 한 번 더 거른다.
      *
      * <p>비밀 인자 선언을 읽을 수 없으면 무엇을 가릴지 모르므로 빈 값이다(ADR-20261225 / plugin-secret-arguments).
+     * 수식을 받지 않는 인자의 선언도 읽을 수 없으면 무엇을 막을지 모르므로 빈 값이다.
      */
     public static Optional<ToolPolicy> policy(ConnectorTool tool) {
         ToolApproval approval = ToolApproval.fromWord(tool.approval());
-        if (approval == null || tool.secretArguments() == null) {
+        boolean formulaUnreadable = tool.formulaFree() != null && tool.formulaFree().isBlank();
+        if (approval == null || tool.secretArguments() == null || formulaUnreadable) {
             return Optional.empty();
         }
         for (ToolRisk risk : ToolRisk.values()) {
@@ -210,7 +214,8 @@ public final class ConnectorToolPolicies {
             tool.paymentContext(),
             required && tool.replacesPending(),
             Set.copyOf(tool.secretArguments()),
-            scheduledWrite(tool, risk));
+            scheduledWrite(tool, risk),
+            tool.formulaFree());
     }
 
 

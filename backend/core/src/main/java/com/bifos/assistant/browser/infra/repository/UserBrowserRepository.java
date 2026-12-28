@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.infra.repository;
 
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -12,19 +11,17 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
+public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>, UserBrowserLookup {
 
-    Optional<UserBrowser> findByUserId(Long userId);
+    Optional<UserBrowser> findByUserIdAndSeatNo(Long userId, int seatNo);
 
 
-    /**
-     * 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다.
-     *
-     * <p>{@code BrowserTabControl}, {@code BrowserLeftTabs}, {@code BrowserActivityTracker} 처럼 아직 {@link #findByUserId} 로 찾는 곳이 있다. 그 조회를 여기로 모은
-     * 뒤에 자리를 일에 배정한다. 먼저 배정하면 켠 브라우저와 조작하는 브라우저가 달라진다.
-     */
-    default Optional<UserBrowser> find(BrowserKey browserKey) {
-        return findByUserId(browserKey.userId());
+    List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
+
+
+    /** 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 {@link #find} 로 찾는다. */
+    default Optional<UserBrowser> findByUserId(Long userId) {
+        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
     }
 
 
@@ -65,7 +62,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     List<UserBrowser> findByStatusAndBrowserRefIsNotNull(UserBrowserStatus status);
 
 
-    /** 관리자 목록과 상태 맞추기가 읽는다. 사용자 하나에 한 줄이라 가족 규모에서는 작다. */
+    /** 관리자 목록과 상태 맞추기가 읽는다. 자리마다 한 줄이라 가족 규모에서는 작다. */
     List<UserBrowser> findAllByOrderByIdAsc();
 
 

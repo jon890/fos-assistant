@@ -79,6 +79,10 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
     AgentExecution findLastSucceededOwn(@Param("subtaskId") Long subtaskId);
 
 
+    /** 그 실행들 가운데 {@code from} 부터 {@code until} 앞까지 시작한 것이 있는가. */
+    boolean existsByIdInAndStartedAtGreaterThanEqualAndStartedAtLessThan(Collection<Long> executionIds, Instant from, Instant until);
+
+
     /**
      * 그 하위 작업 자신의 실행 가운데 마지막으로 성공하거나 실패한 것이다. 다시 하는 시도와 결과 답에 줄 실패 까닭의 기준이다. Hermes 가 바빠 실패한 시도는
      * 맡은 에이전트가 보지 못했으므로 뺀다. 없으면 null 이다.

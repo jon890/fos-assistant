@@ -57,12 +57,6 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
 
 
     @Override
-    public String lead() {
-        return "Delegate one task per unrelated result to another agent.";
-    }
-
-
-    @Override
     public Class<AgentDelegateArguments> arguments() {
         return AgentDelegateArguments.class;
     }
@@ -74,10 +68,9 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
         DelegationProperties current = properties.current();
         long waitSeconds = current.delegateWaitMax().toSeconds();
         boolean waits = waitSeconds > 0;
-        Stream<String> files = Stream.of(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", name().wire(), DelegationCalls.TIER,
-            waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end");
-        return ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds))
-            .instructions(current.planPreview() ? Stream.concat(files, Stream.of("agent_delegate_plan")).toList() : files.toList()).build();
+        Stream<String> parts = Stream.of(waits ? "wait" : "nowait", "rules", waits ? "wait.end" : "nowait.end");
+        return ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds)).shared(List.of(DelegationCalls.TIER))
+            .parts(current.planPreview() ? Stream.concat(parts, Stream.of("plan")).toList() : parts.toList()).build();
     }
 
 
@@ -104,7 +97,8 @@ public class McpAgentDelegateTool implements McpTool<AgentDelegateArguments> {
         WorkLine line = lines.stream().filter(it -> it.subtaskId().equals(subtaskId)).findFirst().orElse(lines.getFirst());
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return McpToolResult.json(DelegatedWork.builder().workId(created.workId()).subtaskId(subtaskId).executionId(line.executionId()).status(line.status())
-            .error(failed ? line.result() : null).output(failed ? null : line.result()).waitingFor(states.waitingFor(lines).orElse(null))
+            .error(failed ? line.result() : null).output(failed ? null : line.result()).questions(line.asking())
+            .waitingFor(states.waitingFor(lines).orElse(null))
             .note(states.note(created.workId(), waited, lines).orElse(null)).build());
     }
 }

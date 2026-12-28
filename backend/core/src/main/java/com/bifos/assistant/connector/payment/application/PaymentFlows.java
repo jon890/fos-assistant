@@ -2005,6 +2005,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             closed = closed.withFollowUp(null);
         }
         closed = closed.settled(settlement);
+        if (!done) {
+            // 이어 가는 실행에 결과를 모르는 결제로 알릴지 이 기록으로 가린다
+            closed = closed.unpaid(notPaidAgain);
+        }
         seal(first, closed, now);
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
@@ -2158,6 +2162,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> sentPayments(Collection<ConnectorAction> handoffs) {
+        // 마지막 선택으로 산 묶음은 결제를 보낸 뒤에만 화면을 넘긴다. 주문서 묶음은 사람이 직접 결제한다
+        return handoffs.stream()
+            .filter(row -> row.handoff().need() == HandoffNeed.PAYMENT
+                && peek(row.paymentRootId()).filter(found -> found.flow().kind() == PaymentKind.LAST_CHOICE).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
         Map<Long, String> out = new HashMap<>();
         for (ConnectorAction row : handoffs) {
@@ -2260,7 +2275,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * 사용자 줄과 묶음 첫 줄을 차례로 잠그고 상태를 연다. 일정과 기동 정리처럼 사용자를 모르고 묶음 번호만 가진 쪽이 쓴다. 트랜잭션 안에서 부른다. 사용자 번호는 엔티티를 올리지
      * 않는 값 조회로 읽는다. 잠금 전에 첫 줄 엔티티를 올려 두면 사용자 잠금을 기다리는 동안 다른 요청이 바꾼 상태를 잠금 조회가 덮지 못해 옛 상태로 판단한다(rule-68).
      */
-    Optional<PaymentRoot> lockWithUser(Long rootId) {
+    public Optional<PaymentRoot> lockWithUser(Long rootId) {
         Long userId = actions.findUserIdById(rootId).orElse(null);
         if (userId == null) {
             return Optional.empty();
@@ -2271,7 +2286,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /** 묶음 첫 줄과 상태를 잠그지 않고 읽는다. 잠금 순서를 지키지 않아도 되는 읽기에만 쓴다. */
-    Optional<PaymentRoot> peek(Long rootId) {
+    public Optional<PaymentRoot> peek(Long rootId) {
         return actions.findById(rootId).flatMap(first -> codec.open(first).map(flow -> new PaymentRoot(first, flow)));
     }
 

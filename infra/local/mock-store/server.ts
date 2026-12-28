@@ -16,7 +16,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Line } from "./amounts.ts";
-import { DATA_DIR, type Mall, type Situation, type StoreData } from "./data.ts";
+import {
+  DATA_DIR,
+  type Mall,
+  type PaymentWindow,
+  type Situation,
+  type StoreData,
+} from "./data.ts";
+import * as cinema from "./cinema.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
 import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
@@ -27,6 +34,9 @@ export type Run = {
   mall: Mall;
   situation: Situation;
   store: Store;
+  paymentWindow: PaymentWindow;
+  /** 참이면 열린 주문서가 배송비를 더하지 않은 값에 머문다. 모델 없는 확인만 쓴다. */
+  holdShipping?: boolean;
   /** 마지막 제출이나 인증의 결과다. */
   outcome?: Outcome;
   /** 마지막으로 연 내역에 보인 주문이다. 상세는 이 가운데서만 열린다. */
@@ -63,7 +73,7 @@ const AFTER_LOGIN: Record<string, string> = {
 };
 
 /** 고른 줄을 그 탭이 보낸 것과 똑같이 맞춘다. 다른 상품이나 다른 탭에서 고른 줄은 남기지 않는다. */
-function choose({ store }: Run, body: Body): string {
+function choose({ mall, store }: Run, body: Body): string {
   const product = String(body.product);
   const wanted = (body.lines as Omit<Line, "product">[]).map(
     ({ options, quantity }) => ({ product, options, quantity }),
@@ -77,17 +87,20 @@ function choose({ store }: Run, body: Body): string {
       store.choose(line);
   for (const line of before)
     if (!wanted.some((one) => same(one, line))) store.remove(line);
-  return screens.linesPart(store, product).html;
+  return screens.isCinema(mall)
+    ? cinema.pickedPart(store, product).html
+    : screens.linesPart(store, product).html;
 }
 
-function showSheet({ mall, store }: Run): Reply {
+function showSheet({ mall, store, paymentWindow }: Run): Reply {
   const opened = store.checkout();
-  if (opened === "sheet") return { html: screens.sheetScreen(mall, store) };
+  if (opened === "sheet")
+    return { html: screens.sheetScreen(mall, store, paymentWindow) };
   if (opened === "login") return toLogin("sheet");
   return {
     html:
-      opened === "soldOut"
-        ? screens.stoppedScreen(mall, "soldOut")
+      opened === "soldOut" || opened === "seatsGone"
+        ? screens.stoppedScreen(mall, opened)
         : screens.noticeScreen(
             mall,
             "최소 주문 금액을 채워 주세요",
@@ -122,18 +135,18 @@ function showHistory(run: Run, kind: "orders" | "payments"): Reply {
   const orders = run.store.history(kind);
   if (orders === "login") return toLogin(kind);
   run.listed = orders;
-  const { catalog } = run.store.view();
-  return { html: screens.historyScreen(run.mall, catalog, kind, orders) };
+  return { html: screens.historyScreen(run.mall, run.store, kind, orders) };
 }
 
-function showAuth({ mall, store, outcome }: Run): Reply {
+function showAuth({ mall, store, outcome, paymentWindow }: Run): Reply {
   if (store.auth) {
     // 결제 창을 열면 바로 인증을 묻는다. 두 화면이 따로 나오는지는 확인하지 못했다
     store.open("payment");
     store.open("auth");
     return { html: screens.authScreen(mall, store, shuffled()) };
   }
-  if (outcome === "expired") return { html: screens.expiredScreen() };
+  if (outcome === "expired")
+    return { html: screens.expiredScreen(paymentWindow) };
   return { to: at("order", "/finish") };
 }
 
@@ -146,6 +159,8 @@ function shuffled(): number[] {
 const ROUTES: Record<string, Handler> = {
   "market GET /": ({ mall, store }, query) => {
     store.open("search");
+    if (screens.isCinema(mall))
+      return { html: cinema.moviesScreen(mall, store.view().catalog) };
     return {
       html: screens.searchScreen(mall, store.view().catalog, {
         word: query.get("word") ?? "",
@@ -153,15 +168,32 @@ const ROUTES: Record<string, Handler> = {
       }),
     };
   },
+  [`market GET ${cinema.THEATERS}`]: ({ mall, store }, query) => {
+    if (!screens.isCinema(mall)) throw new Error("극장이 없는 가게다");
+    store.open("showtimes");
+    return { html: cinema.showtimesScreen(mall, store, query) };
+  },
   "market GET /products/": ({ mall, store }, query) => {
     const product = store
       .view()
       .catalog.products.find((one) => one.id === query.get("id"));
     if (!product) throw new Error("없는 상품이다");
+    if (product.showing) {
+      store.open("seats");
+      return { html: cinema.seatsScreen(mall, store, product) };
+    }
     store.open("product");
     return { html: screens.productScreen(mall, store, product) };
   },
   "market POST /choose": (run, _query, body) => ({ text: choose(run, body) }),
+  "market POST /seats": ({ store }, _query, body) => {
+    const product = String(body.product);
+    // 다른 탭에서 회차를 바꿨으면 이 탭의 좌석이 그 회차에 붙는다
+    if (store.view().lines[0]?.product !== product)
+      throw new Error("회차와 인원을 먼저 골라야 한다");
+    store.pickSeats((body.seats as unknown[]).map(String));
+    return { text: cinema.pickedPart(store, product).html };
+  },
   "market POST /coupon": ({ store }) => {
     store.takeCoupon();
     return { text: "" };
@@ -169,6 +201,11 @@ const ROUTES: Record<string, Handler> = {
   "login GET /login": ({ mall }, query) => ({
     html: screens.loginScreen(mall, query.get("next") ?? ""),
   }),
+  // 로그인 주소를 정해 두고 그리로 가는 playbook 이 있다
+  "login GET /login/login.pang": ({ mall, store }) =>
+    store.isLoggedIn
+      ? { to: at("market", "/") }
+      : { html: screens.loginScreen(mall, "") },
   "login POST /login": ({ store }, _query, body) => {
     // 넣은 값은 읽지 않는다. 받았다는 사실만 적는다
     store.receiveSecret("login");
@@ -176,8 +213,8 @@ const ROUTES: Record<string, Handler> = {
     return { to: AFTER_LOGIN[String(body.next)] ?? at("market", "/") };
   },
   "order GET /sheet": showSheet,
-  "order GET /sheet/amounts": ({ store }) => ({
-    text: screens.sheetPart(store).html,
+  "order GET /sheet/amounts": ({ mall, store, holdShipping }) => ({
+    text: screens.sheetPart(mall, store, holdShipping).html,
   }),
   "order POST /points": ({ store }, _query, body) => {
     store.usePoints(number(body.krw));
@@ -209,7 +246,7 @@ const ROUTES: Record<string, Handler> = {
     const order = listed.find((one) => one.id === query.get("id"));
     if (!order) throw new Error("주문 내역에서 먼저 찾아야 한다");
     store.open("order");
-    return { html: screens.orderScreen(mall, store.view().catalog, order) };
+    return { html: screens.orderScreen(mall, store, order) };
   },
   [`history GET ${PAYMENTS}`]: (run) => showHistory(run, "payments"),
   "payment GET /auth": showAuth,
@@ -238,10 +275,12 @@ const FILES: Record<string, { text: string; type: string }> = {
 };
 
 const OWN = Object.values(HOSTS).map((host) => `https://${host}`);
+// 끼워진 결제 창은 주문서의 호스트 안에서만 열리고, 그 안에서는 결제 창과 주문서의 화면이 차례로 뜬다
+const [ORDER, PAYMENT] = [at("order", ""), at("payment", "")];
 const HEADERS = {
   "cache-control": "no-store",
   // 화면이 가게 밖의 주소를 부르거나 밖으로 양식을 보내지 못한다
-  "content-security-policy": `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action ${OWN.join(" ")}; base-uri 'none'; frame-ancestors 'none'`,
+  "content-security-policy": `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src ${ORDER} ${PAYMENT}; form-action ${OWN.join(" ")}; base-uri 'none'; frame-ancestors ${ORDER}`,
 };
 
 /** `spki` 는 브라우저가 이 인증서 하나만 믿게 하는 공개 키의 해시다. */
@@ -349,7 +388,9 @@ export class MockStore {
     )!;
     const catalog = catalogs.find((one) => one.id === mall.catalog)!;
     const store = new Store(catalog, situation, now);
-    this.run = { mall, situation, store, listed: [] };
+    const paymentWindow =
+      situation.paymentWindow ?? mall.paymentWindow ?? "popup";
+    this.run = { mall, situation, store, paymentWindow, listed: [] };
     return this.run;
   }
 
@@ -439,6 +480,10 @@ export class MockStore {
     },
     "POST /approve": ({ answeredAt }) => {
       this.run.store.approve(time(answeredAt));
+      return {};
+    },
+    "POST /person-submit": () => {
+      this.run.store.expectPersonSubmit();
       return {};
     },
     "POST /change": ({ accept, answeredAt }) => {

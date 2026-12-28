@@ -98,6 +98,7 @@ from .sandbox import (
 from .session import _session_files_delete_response, _session_provider_response
 from .model_providers import _model_providers_response
 from .model_provider_credentials import CREDENTIAL_ROUTES, _model_provider_credential_request
+from .model_provider_logins import LOGIN_ACTIONS, _model_provider_login_request
 from .provider_restart import ensure_watching
 from .product_page_toolset import _keep_api_toolsets
 
@@ -128,7 +129,7 @@ TOOLS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/tools$")
 PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 # 사건 감지의 목록 조회 경로다(ADR-20261105 / event-watch).
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
-# 사용자가 확인한 파일을 연결한 계정 자신에게 보내는 경로다.
+# 사용자가 보내 달라고 한 파일을 연결한 계정 자신에게 보내는 경로다.
 FILE_SEND_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/send-file$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
@@ -318,6 +319,10 @@ def _install_gate() -> bool:
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             # 개인 구독 토큰 쓰기와 지우기는 profile 쓰기 잠금 안에서 한다.
             return await _model_provider_credential_request(request, PROFILE_WRITE_LOCK)
+        if method == "POST" and path in LOGIN_ACTIONS:
+            if not _service_token(request):
+                return _rejected("Control Plane 토큰이 필요하다", 401)
+            return await _model_provider_login_request(request, path)
         if method == "POST" and path.startswith(OAUTH_PREFIX) and path[len(OAUTH_PREFIX):] in OAUTH_ACTIONS:
             if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)

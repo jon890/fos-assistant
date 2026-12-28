@@ -69,9 +69,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.testsupport.FakeBrowserFiles;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentMatchers;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -114,6 +119,7 @@ class BrowserPageActsTest {
 
     private final FakeCdp cdp = new FakeCdp();
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
+    private final FakeBrowserFiles files = new FakeBrowserFiles();
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
@@ -144,7 +150,7 @@ class BrowserPageActsTest {
         browser.beginStart(NOW);
         browser.markRunning(new BrowserRef("c-owner"), NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
+        when(repository.find(any())).thenReturn(Optional.of(browser));
         when(host.locate(new BrowserRef("c-owner"))).thenReturn(true);
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
@@ -157,7 +163,7 @@ class BrowserPageActsTest {
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
-        acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
+        acts = new BrowserPageActs(tabs, cdp, service, files, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);
         service.acting = act -> {
             heldDuring.set(agentTabs.held(11L, "T1"));
@@ -1303,6 +1309,78 @@ class BrowserPageActsTest {
         assertThat(result.done()).isZero();
         assertThat(result.block()).isEqualTo(PageActBlock.CHECKOUT_UNCHECKED);
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("파일 올리기는 화면 판정과 작업 기록을 마친 뒤 사본을 보내고 파일 번호만 담은 쓰기 조작 하나로 한다. 작업 기록에는 개수만 있고 파일 이름이 없다")
+    void uploadsFilesAfterChecks() {
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1, 2, 3});
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(file)));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(files.copies()).containsExactly(file);
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("upload");
+            assertThat(step.effect()).isEqualTo("write");
+            assertThat(step.files()).containsExactly(file);
+        }));
+        assertThat(logged).singleElement().satisfies(entry -> {
+            assertThat(entry.summary()).isEqualTo("booking.example.com에서 파일을 올렸다");
+            assertThat(entry.toString()).contains("upload").doesNotContain("모임 안내");
+        });
+    }
+
+
+    @Test
+    @DisplayName("승인 카드, 주문서로 지정한 주소, 비밀 칸이 있는 화면에서는 파일 사본도 보내지 않는다")
+    void refusesUploadBeforeSendingCopies() {
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        assertThat(act(ELEMENTS, steps, false).done()).as("승인 카드").isZero();
+        when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(URL));
+        assertThat(acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG).done()).as("주문서 주소").isZero();
+        when(checkoutPages.blocked()).thenReturn(url -> false);
+        String locked = ELEMENTS.replace("blocked", "locked");
+        show(locked);
+        assertThat(acts.act(browser(OWNER), unread(), screen(locked, steps), steps, false, LOG).done()).as("비밀 칸").isZero();
+
+        assertThat(files.copies()).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사본을 보내지 못하면 화면을 만지지 않고 보내지 못했다고 답하며 작업 기록을 실패로 채운다")
+    void stopsWhenCopyIsNotSent() {
+        files.breakCopies();
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result).isEqualTo(new PageActResult(PageActStatus.FILE_NOT_SENT, 0, "T1"));
+        assertThat(service.acts).isEmpty();
+        verify(workLogResults).settle(101L, WorkLogResult.FAILED);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"ACCEPT,FILE_TYPE_REFUSED,FAILED", "MULTIPLE,FILE_COUNT_REFUSED,FAILED", "NO_CHOOSER,NO_FILE_CHOOSER,UNKNOWN"})
+    @DisplayName("화면이 파일을 받지 않으면 까닭마다 다른 상태로 답한다. 누른 뒤 창이 열리지 않은 것만 결과를 모르는 것으로 남긴다")
+    void tellsWhyFileWasRefused(FileRefusal refusal, PageActStatus status, WorkLogResult recorded) {
+        service.acting = act -> {
+            Acted stopped = FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.REFUSED);
+            return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), 0, stopped.stopped(), stopped.steps(), null, PageDialogs.NONE, null, refusal));
+        };
+        List<PageStep> steps = List.of(PageStep.upload("e2", List.of(UploadFile.of("a.pdf", "application/pdf", new byte[] {1}))));
+
+        PageActResult result = acts.act(browser(OWNER), unread(), screen(ELEMENTS, steps), steps, false, LOG);
+
+        assertThat(result.status()).isEqualTo(status);
+        assertThat(result.done()).isZero();
+        verify(workLogResults).settle(101L, recorded);
     }
 
 

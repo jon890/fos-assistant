@@ -1,6 +1,6 @@
 /** 하루 한도를 다 써 거절된 글이다. 대화 화면은 이 글 옆에 자기 구독을 연결하는 길을 함께 보인다(usage-daily-quota 스펙 REQ4). */
 export const SHARED_QUOTA_EXHAUSTED_MESSAGE =
-  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요.";
+  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요. 질문 카드가 있으면 카드의 단추로 답해 이어 갈 수 있어요.";
 
 /** Control Plane 의 오류 코드를 사용자가 행동할 수 있는 문구로 바꾼다. */
 const MESSAGES: Record<string, string> = {
@@ -209,6 +209,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
+  INSTRUCTION_CONFIRM_REQUIRED:
+    "안전을 지키는 문장이 바뀌거나 빠져 저장하지 않았어요. 이 화면에서는 아직 확인할 수 없으니 그 문장을 되돌린 뒤 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
   SHARED_INSTRUCTION_UNKNOWN:
     "없는 공통 지침 절이에요. 목록에서 다시 골라 주세요.",

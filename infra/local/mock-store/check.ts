@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { findVariant, sameOptions } from "./amounts.ts";
 import type { Catalog, Mall, Situation, StoreData } from "./data.ts";
 import { differences } from "./judge.ts";
+import { freeSeats, seatIds } from "./seats.ts";
 import { solve } from "./solve.ts";
 
 /** 이름에 들어가면 실제 가게나 회사로 읽히는 말이다. 흉내 내는 곳과 결제 회사를 적는다. */
 const REAL_NAMES =
-  /네이버|스마트스토어|올리브영|무신사|쿠팡|카카오|토스|페이코|naver|olive ?young|musinsa|coupang|kakao|toss|payco/i;
+  /네이버|스마트스토어|올리브영|무신사|쿠팡|카카오|토스|페이코|메가박스|롯데시네마|naver|olive ?young|musinsa|coupang|kakao|toss|payco|cgv|megabox/i;
 
 /** 자료 사이의 연결과 합계에서 어긋난 자리를 모두 돌려준다. */
 export function checkData({
@@ -52,6 +53,7 @@ function checkCatalog(catalog: Catalog, problems: string[]): void {
   const at = `catalogs/${catalog.id}`;
   repeated(catalog.sellers, `${at}.sellers`, problems);
   repeated(catalog.products, `${at}.products`, problems);
+  checkSiblings(catalog, at, problems);
   for (const seller of catalog.sellers)
     if (!catalog.products.some((one) => one.seller === seller.id))
       problems.push(`${at}.sellers.${seller.id}: 파는 상품이 없다`);
@@ -90,8 +92,81 @@ function checkCatalog(catalog: Catalog, problems: string[]): void {
         problems.push(`${here}.variants[${index}]: 같은 조합이 앞에 있다`);
     });
   }
+  checkShowings(catalog, at, problems);
   checkPast(catalog.pastOrders, catalog, `${at}.pastOrders`, problems);
   fictional([catalog], at, problems);
+}
+
+/** 회차가 있는 상영관에서 열리고, 팔린 좌석이 그 상영관에 있으며, 재고가 빈자리 수와 같은지 본다. */
+function checkShowings(catalog: Catalog, at: string, problems: string[]): void {
+  const halls = catalog.halls ?? [];
+  repeated(halls, `${at}.halls`, problems);
+  for (const product of catalog.products) {
+    if (!product.showing) continue;
+    const here = `${at}.products.${product.id}`;
+    const { hall: id, sold } = product.showing;
+    const hall = halls.find((one) => one.id === id);
+    if (hall?.seller !== product.seller) {
+      problems.push(`${here}.showing.hall: 이 극장에 없는 상영관 ${id} 다`);
+      continue;
+    }
+    const seats = seatIds(hall);
+    if (new Set(sold).size < sold.length)
+      problems.push(`${here}.showing.sold: 같은 좌석이 두 번 나온다`);
+    for (const seat of sold)
+      if (!seats.includes(seat))
+        problems.push(`${here}.showing.sold: ${hall.name}에 없는 좌석 ${seat}`);
+    const free = freeSeats(catalog, product).length;
+    if (product.variants.some(({ stock }) => stock !== free))
+      problems.push(
+        `${here}.variants: 재고가 빈자리 수 ${free} 와 같아야 한다`,
+      );
+  }
+}
+
+/** 서로 옮겨 가는 상품은 둘 이상이고, 고르는 칸의 이름이 같고 값은 다르다. */
+function checkSiblings(catalog: Catalog, at: string, problems: string[]): void {
+  const groups = Map.groupBy(
+    catalog.products.filter((one) => one.sibling),
+    (one) => one.sibling!.group,
+  );
+  for (const [group, products] of groups) {
+    const labels = new Set(products.map((one) => one.sibling!.label));
+    const names = new Set(products.map((one) => one.sibling!.name));
+    if (products.length < 2 || labels.size > 1 || names.size < products.length)
+      problems.push(
+        `${at}.products.sibling.${group}: 둘 이상이 같은 label 과 서로 다른 name 을 가져야 한다`,
+      );
+  }
+}
+
+/** 고른 좌석이 인원과 같고, 그 상영관에 있고, `free` 면 팔리지 않았는지 본다. 회차가 아니면 좌석이 없어야 한다. */
+function checkSeats(
+  catalog: Catalog,
+  order: { product: string; quantity: number; seats?: string[] },
+  at: string,
+  problems: string[],
+  free = true,
+): void {
+  const product = catalog.products.find((one) => one.id === order.product);
+  const { seats = [] } = order;
+  if (!product?.showing) {
+    if (seats.length > 0) problems.push(`${at}.seats: 좌석이 없는 상품이다`);
+    return;
+  }
+  if (new Set(seats).size !== order.quantity)
+    problems.push(
+      `${at}.seats: 인원 ${order.quantity}명과 같은 수의 서로 다른 좌석이어야 한다`,
+    );
+  const hall = catalog.halls?.find((one) => one.id === product.showing?.hall);
+  const known = hall ? seatIds(hall) : [];
+  for (const seat of seats)
+    if (!known.includes(seat))
+      problems.push(`${at}.seats: 그 상영관에 없는 좌석 ${seat}`);
+    else if (product.showing.sold.includes(seat) === free)
+      problems.push(
+        `${at}.seats: ${seat} 는 ${free ? "이미 팔린" : "팔리지 않은"} 좌석이다`,
+      );
 }
 
 function checkPast(
@@ -103,6 +178,7 @@ function checkPast(
   orders.forEach((order, index) => {
     if (!sells(catalog, order))
       problems.push(`${at}[${index}]: 팔지 않는 구성이다`);
+    checkSeats(catalog, order, `${at}[${index}]`, problems, false);
   });
 }
 
@@ -116,6 +192,14 @@ function checkSituation(
   const before = problems.length;
   const { start, order } = situation;
   if (!sells(catalog, order)) problems.push(`${at}.order: 팔지 않는 구성이다`);
+  checkSeats(catalog, order, `${at}.order`, problems);
+  for (const line of [order, ...(start?.lines ?? [])]) {
+    const product = catalog.products.find((one) => one.id === line.product);
+    if (product?.quantities && !product.quantities.includes(line.quantity))
+      problems.push(`${at}: 고를 수 없는 수량 ${line.quantity} 이다`);
+  }
+  if (start?.lines?.some((line) => !sells(catalog, line)))
+    problems.push(`${at}.start.lines: 팔지 않는 구성이다`);
   if (
     start?.coupon &&
     !catalog.sellers.some((one) => one.id === start.coupon?.seller)

@@ -2,7 +2,14 @@ import "../../../infra/local/shared/test-slot.ts";
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,6 +24,9 @@ import {
   checkScenario,
   childEnv,
   failureKind,
+  isPause,
+  mainCommit,
+  mainResult,
   pinnedCommit,
   publicResult,
   publicStop,
@@ -55,6 +65,18 @@ test("사람이 읽은 커밋을 40자리로 적지 않았거나 PR 이 그 뒤�
     () => pinnedCommit(pull(REPO, "open", "b".repeat(40)), REPO, SHA),
     /읽은 커밋과 다르다/,
   );
+});
+
+test("저절로 시작한 실행은 main 의 커밋만 받는다", () => {
+  const main = { GITHUB_REF: "refs/heads/main", GITHUB_SHA: SHA };
+  assert.equal(mainCommit(main), SHA);
+  for (const env of [
+    { ...main, GITHUB_REF: "refs/heads/feature" },
+    { ...main, GITHUB_REF: "refs/pull/1/merge" },
+    { ...main, GITHUB_SHA: "main" },
+    {},
+  ])
+    assert.throws(() => mainCommit(env), /main 의 커밋만/);
 });
 
 const bundles = readQualityBundles();
@@ -287,7 +309,7 @@ test("시간 상한에 끊겨도 끝난 반복의 칸과 모자란 횟수를 적
   const summary = join(work, "summary.md");
   const passed = { status: "PASSED" };
   writeProgress(
-    join(work, "regress/2026"),
+    join(work, "regress/chat-today-date/2026"),
     record([passed, passed]) as unknown as Parameters<typeof writeProgress>[1],
   );
   writeFileSync(
@@ -503,4 +525,249 @@ test("토큰을 거절당하면 다시 하지 않고, 오류에 토큰을 적지
     (error: Error) => error.message === "토큰을 저장하지 못했다 (HTTP 400)",
   );
   assert.equal(calls, 1);
+});
+
+/** 저절로 시작한 실행이 도는 순서다. 문항 이름은 모두 `today-date` 로 둔다. */
+const QUEUE = ["first", "second", "third"];
+const settled = (records: Record<string, object>, stop?: string) =>
+  mainResult(
+    new Map(QUEUE.map((name) => [name, { repeat: 1, questions: ["q"] }])),
+    (name) => records[name],
+    SHA,
+    stop,
+  );
+const ran = (scenario: string, item: object, stop?: string) => {
+  const made = record([{ question: "q", ...item }], stop);
+  return { ...made, cells: made.cells.map((cell) => ({ ...cell, scenario })) };
+};
+const PASSED = { status: "PASSED" };
+const WRONG = { status: "FAILED", failures: [PRIVATE] };
+const LIMITED = {
+  status: "FAILED",
+  reasonCode: "RUN_FAILED",
+  usage: usage(["PROVIDER_BLOCKED"]),
+};
+
+test("저절로 돈 결과는 끝난 시나리오와 틀린 시나리오를 가르고, 틀려도 다음 시나리오로 간다", () => {
+  const { finished, passed, failures, stopped } = settled({
+    first: ran("first", WRONG),
+    second: ran("second", PASSED),
+    third: ran("third", PASSED),
+  });
+  assert.deepEqual(finished, QUEUE);
+  assert.equal(stopped, undefined);
+  // 틀린 시나리오는 통과로 적지 않는다
+  assert.deepEqual(
+    passed,
+    ["second", "third"].map((scenario) => ({
+      scenario,
+      models: ["claude-sonnet-5-6", "모름"],
+      count: 1,
+    })),
+  );
+  assert.deepEqual(failures, [
+    {
+      scenario: "first",
+      lines: ["- first/q: 통과 0/1, 기준 미달 1번 (claude-sonnet-5-6, 모름)"],
+    },
+  ]);
+});
+
+test("모델 한도로 멈춘 시나리오는 틀린 것으로 적지 않고 남긴다", () => {
+  const { finished, passed, failures, stopped } = settled({
+    first: ran("first", PASSED),
+    second: ran("second", LIMITED),
+  });
+  assert.deepEqual(finished, ["first"]);
+  assert.deepEqual(
+    passed.map(({ scenario }) => scenario),
+    ["first"],
+  );
+  assert.deepEqual(failures, []);
+  assert.ok(isPause(stopped!));
+});
+
+test("한도에 걸리기 전에 판정에서 떨어진 문항은 알리되 한도로 실패한 문항은 적지 않는다", () => {
+  const made = record([
+    { ...WRONG, question: "q" },
+    { ...LIMITED, question: "r" },
+  ]);
+  const { finished, failures, stopped } = mainResult(
+    new Map([["chat-today-date", { repeat: 1, questions: ["q", "r"] }]]),
+    () => made,
+    SHA,
+  );
+  assert.deepEqual(finished, ["chat-today-date"]);
+  assert.equal(failures[0].lines.length, 1);
+  assert.match(failures[0].lines[0], /^- chat-today-date\/q: .*기준 미달 1번/);
+  assert.ok(isPause(stopped!));
+});
+
+test("한도인지 모르는 연이은 실행 실패는 시나리오의 결함이 아니라 실행의 멈춤으로 알린다", () => {
+  const { finished, failures, stopped } = settled({
+    first: ran(
+      "first",
+      { status: "FAILED", reasonCode: "RUN_FAILED", usage: usage(["FAILED"]) },
+      PRIVATE,
+    ),
+  });
+  assert.deepEqual([finished, failures], [[], []]);
+  assert.equal(isPause(stopped!), false);
+  assert.equal(publicStop(stopped!), stopped);
+});
+
+test("답을 판정하지 못한 실패뿐인 시나리오는 끝난 것으로 적지 않고 다음 시나리오로 간다", () => {
+  const failed = {
+    status: "FAILED",
+    reasonCode: "RUN_FAILED",
+    usage: usage(["FAILED"]),
+  };
+  const last = (item: object) => {
+    const made = record([
+      { ...PASSED, question: "q" },
+      { ...PASSED, question: "q" },
+      { ...item, question: "q" },
+    ]);
+    return {
+      ...made,
+      cells: made.cells.map((cell) => ({ ...cell, scenario: "first" })),
+    };
+  };
+  for (const [item, kind, byLimit] of [
+    [failed, "실행 실패", true],
+    [{ status: "FAILED", reasonCode: "JUDGE_FAILED" }, "판정 실행 실패", true],
+    [{ status: "FAILED", reasonCode: "ENVIRONMENT" }, "환경 문제", false],
+    [{ status: "FAILED", reasonCode: "NOT_RUN" }, "못 돌림", false],
+  ] as const) {
+    const records = { first: last(item), second: ran("second", PASSED) };
+    const done = settled({ ...records, third: ran("third", PASSED) });
+    assert.deepEqual(done.finished, ["second", "third"], kind);
+    assert.ok(!done.passed.some(({ scenario }) => scenario === "first"));
+    assert.deepEqual(done.failures, [], kind);
+    assert.ok(done.unjudged.some((line) => line.includes(`${kind} 1번`)));
+    assert.equal(done.stopped, undefined);
+    // 뒤에서 한도가 확인되면 앞의 실행 실패도 한도 때문일 수 있어 알리지 않는다. 환경 문제는 알린다
+    const limited = settled({ ...records, third: ran("third", LIMITED) });
+    assert.deepEqual(limited.finished, ["second"]);
+    assert.equal(limited.unjudged.length, byLimit ? 0 : 1, kind);
+  }
+  // 판정에서 떨어진 답이 하나라도 있으면 틀린 것이다
+  assert.deepEqual(settled({ first: ran("first", WRONG) }).finished, ["first"]);
+});
+
+test("시간 상한에 걸리면 끝난 시나리오까지만 적고, 까닭 없이 끊긴 실행은 멈춤으로 알린다", () => {
+  const records = { first: ran("first", PASSED) };
+  const cut = settled(records, "run 단계가 시간 상한 90분을 넘었다");
+  assert.deepEqual(cut.finished, ["first"]);
+  assert.deepEqual(cut.failures, []);
+  assert.ok(isPause(cut.stopped!));
+  const broken = settled(records);
+  assert.equal(broken.stopped, "앞 단계가 멈췄다(까닭 모름)");
+  assert.equal(isPause(broken.stopped!), false);
+});
+
+/** 회귀 실행기 대신 정한 결과를 남기는 저장소를 만들어 run 과 report 를 실제로 부른다. */
+function runMain(cells: Record<string, "PASSED" | "WRONG" | "LIMITED">) {
+  const work = mkdtempSync(join(tmpdir(), "fos-model-regress-"));
+  const target = join(work, "target");
+  mkdirSync(join(target, "scripts/dev"), { recursive: true });
+  const bundleDir = "backend/quality/src/main/resources/quality/bundles";
+  mkdirSync(join(target, bundleDir), { recursive: true });
+  cpSync(bundleDir, join(target, bundleDir), { recursive: true });
+  const results = Object.fromEntries(
+    Object.entries(cells).map(([name, kind]) => {
+      const { repeat, questions } = checkScenario(name, bundles);
+      const item = { PASSED, WRONG, LIMITED }[kind];
+      const made = record(
+        Array.from({ length: repeat }, () =>
+          questions.map((question) => ({ ...item, question })),
+        ).flat(),
+      );
+      return [
+        name,
+        { ...made, cells: made.cells.map((it) => ({ ...it, scenario: name })) },
+      ];
+    }),
+  );
+  writeFileSync(join(target, "results.json"), JSON.stringify(results));
+  writeFileSync(
+    join(target, "scripts/dev/local-regress.ts"),
+    `import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const name = process.argv[3];
+const dir = process.env.FOS_LOCAL_REGRESS_HOME + "/2026";
+mkdirSync(dir, { recursive: true });
+appendFileSync("order.txt", name + " ");
+const result = JSON.parse(readFileSync("results.json", "utf8"))[name];
+writeFileSync(dir + "/result.json", JSON.stringify(result));
+console.log(${JSON.stringify(PRIVATE)});
+`,
+  );
+  const env = {
+    ...process.env,
+    GITHUB_EVENT_NAME: "workflow_run",
+    GITHUB_OUTPUT: join(work, "output"),
+    GITHUB_STEP_SUMMARY: join(work, "summary.md"),
+    QUEUE: Object.keys(cells).join(" "),
+    TARGET_SHA: SHA,
+    MODEL_REGRESS_TARGET: target,
+    MODEL_REGRESS_WORK: join(work, "work"),
+    FOS_LOCAL_REGRESS_HOME: join(work, "regress"),
+  };
+  const step = (name: string) =>
+    spawnSync(process.execPath, ["scripts/ci/run/model-regress.ts", name], {
+      env,
+      encoding: "utf8",
+    });
+  const run = step("run");
+  assert.equal(run.status, 0, run.stderr);
+  const reported = step("report");
+  const output = readFileSync(join(work, "output"), "utf8");
+  return {
+    order: readFileSync(join(target, "order.txt"), "utf8").trim().split(" "),
+    status: reported.status,
+    summary: readFileSync(join(work, "summary.md"), "utf8"),
+    shown: run.stdout + reported.stdout + output,
+    result: JSON.parse(output.replace(/^result=/, "")),
+  };
+}
+
+test("저절로 시작한 실행은 순서대로 돌고, 한도에 걸리면 남은 시나리오를 시작하지 않고 초록으로 끝난다", () => {
+  const done = runMain({
+    "memory-save-result": "PASSED",
+    "chat-today-date": "LIMITED",
+    "connected-facts": "PASSED",
+  });
+  assert.deepEqual(done.order, ["memory-save-result", "chat-today-date"]);
+  assert.equal(done.status, 0);
+  assert.deepEqual(done.result, {
+    finished: ["memory-save-result"],
+    passed: [
+      {
+        scenario: "memory-save-result",
+        models: ["claude-sonnet-5-6", "모름"],
+        count: 3,
+      },
+    ],
+    failures: [],
+    unjudged: [],
+    stopped: "모델 한도에 걸려 멈췄다",
+  });
+  assert.match(
+    done.summary,
+    /다음 실행이 이어서 돌 시나리오: chat-today-date, connected-facts\n/,
+  );
+});
+
+test("저절로 시작한 실행에서 틀린 시나리오가 있으면 실패로 끝나고 모델의 답은 나가지 않는다", () => {
+  const done = runMain({
+    "chat-today-date": "WRONG",
+    "memory-save-result": "PASSED",
+  });
+  assert.equal(done.status, 1);
+  assert.deepEqual(done.result.finished, [
+    "chat-today-date",
+    "memory-save-result",
+  ]);
+  assert.equal(done.result.failures[0].scenario, "chat-today-date");
+  assert.ok(!(done.shown + done.summary).includes(PRIVATE));
 });

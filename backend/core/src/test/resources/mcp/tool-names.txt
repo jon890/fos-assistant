@@ -24,6 +24,7 @@ approval_resume
 file_space_put
 file_space_search
 file_space_read
+file_space_send
 connector_list
 connection_resume
 memory_remember
@@ -39,6 +40,7 @@ follow_up_list
 follow_up_done
 work_tree_list
 work_tree_read
+task_suggestion_check
 conversation_search
 conversation_read
 memory_forget
@@ -57,6 +59,7 @@ browser_page_click
 browser_page_act
 browser_simple_auth_request
 browser_file_save
+browser_file_upload
 knowledge_write
 knowledge_archive
 task_knowledge_read

@@ -136,7 +136,15 @@ async function fakeScenarios(page: Page, runs: () => unknown[]): Promise<void> {
     route.fulfill({ status: 200, json: { weeks: [] } }),
   );
   await page.route("**/api/admin/quality/tool-denials**", (route) =>
-    route.fulfill({ status: 200, json: { days: 30, total: 0, reasons: [] } }),
+    route.fulfill({
+      status: 200,
+      json: {
+        days: 30,
+        total: 0,
+        reasons: [],
+        browser: { total: 0, reasons: [] },
+      },
+    }),
   );
   await page.route("**/api/admin/quality/evaluation-user", (route) =>
     route.fulfill({ status: 200, json: READY }),
