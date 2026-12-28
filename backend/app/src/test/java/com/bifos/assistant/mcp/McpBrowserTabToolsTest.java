@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp;
 
-import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -1328,12 +1327,6 @@ class McpBrowserTabToolsTest {
             };
             return FakeBrowserScreens.allDone(act);
         };
-        return submission(offer);
-    }
-
-
-    /** 승인한 컵 주문의 결제를 보낼 인자다. */
-    private ObjectNode submission(OfferView offer) {
         ObjectNode submit = act("e1", "click", null).put("purchase", true);
         var order = submit.putObject("submission").put("offerId", offer.offerId().toString())
             .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
@@ -3407,7 +3400,7 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
         readBeforeAction();
-        ObjectNode submit = submission(offers.list(current(dad), conversation.id()).getFirst());
+        ObjectNode submit = submission(18900);
         call("browser_page_act", submit);
         assertThat(service.acts).as("승인한 결제를 보낸다").hasSize(1);
 
