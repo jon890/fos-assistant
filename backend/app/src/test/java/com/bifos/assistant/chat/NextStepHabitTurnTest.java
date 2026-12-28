@@ -162,7 +162,6 @@ class NextStepHabitTurnTest {
         awaitAllIdle();
         stub().reset();
         testResults.reset();
-        jdbc.update("DELETE FROM hermes_session_binding");
         deliveries.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();

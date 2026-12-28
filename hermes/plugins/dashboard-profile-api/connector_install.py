@@ -99,7 +99,7 @@ from .sandbox import (
 
 # 바인딩 설치 요청의 `bind` 모양이다(`guard`, `cycle` 은 선택). 옛 Control Plane 은 `vault` 만 보낸다.
 # `relay_url` 은 원격 플러그인을 Control Plane 중계로 붙이는 주소다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
-# 값의 자리는 로컬의 값 받기 주소, 칸 있는 원격의 중계 주소, 칸 없는 원격과 중계 전 원격의 값 가운데 하나다. 보관 파일로 설치하던
+# 값의 자리는 로컬의 값 받기 주소, 칸이나 단추가 있는 원격의 중계 주소, 둘 다 없는 원격과 중계 전 원격의 값 가운데 하나다. 보관 파일로 설치하던
 # `{vault}` 만의 모양은 지웠다(docs/features/platform/user-secret-store/design.md 의 「구현하며 정한 것」).
 BIND_SHAPES = ({"vault", "values_url"}, {"vault", "values"}, {"vault", "relay_url"})
 
@@ -258,15 +258,18 @@ async def _connector_request(request):
                 values = {}
             elif relay_url is not None:
                 # 값은 Hermes 쪽에 두지 않는다. Control Plane 중계가 주인의 도구 호출에만 헤더 값을 넣는다.
-                # 칸이 없는 원격 플러그인은 지킬 값이 없어 중계하지 않는다(설계 「값 표식」 의 발급 조건).
+                # 칸도 단추도 없는 원격 플러그인은 지킬 값이 없어 중계하지 않는다(설계 「값 표식」 의 발급 조건).
                 if not remote:
                     return _rejected("로컬 플러그인은 relay_url 로 설치하지 않는다")
-                if not manifest["fields"]:
-                    return _rejected("칸이 없는 원격 플러그인은 relay_url 로 설치하지 않는다")
+                if not manifest["fields"] and manifest.get("oauth") is None:
+                    return _rejected("칸과 단추가 없는 원격 플러그인은 relay_url 로 설치하지 않는다")
                 values = {}
             else:
                 if not remote:
                     return _rejected("로컬 플러그인은 values 로 설치하지 않는다")
+                if manifest.get("oauth") is not None:
+                    # access token 은 profile 에 복사하지 않는다. 중계만 토큰을 넣는다.
+                    return _rejected("단추로 연결하는 원격 플러그인은 relay_url 로만 설치한다")
                 # 지금 manifest 에 없는 칸은 버린다. 칸을 뺀 플러그인의 옛 연결도 다시 설치된다. 남은 값은 지금처럼 검사한다.
                 fields = {field["key"] for field in manifest["fields"]}
                 values = _field_values(manifest, {key: value for key, value in body["bind"]["values"].items()

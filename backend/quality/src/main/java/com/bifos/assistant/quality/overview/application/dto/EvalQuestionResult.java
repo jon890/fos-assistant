@@ -14,6 +14,7 @@ import java.util.UUID;
  *
  * @param source 이 서버가 돌렸는가, 개발자가 로컬에서 돌려 올렸는가
  * @param attempt 그 평가에서 이 문항을 돌린 회차. 1 부터다
+ * @param definitionVersion 돈 문항 글의 버전. 적기 전의 기록이거나 버전을 찾지 못한 로컬 결과면 null
  * @param cause 통과했거나 건너뛰었으면 null
  * @param rule {@code RULES} 일 때 처음 어긴 규칙의 이름
  * @param stoppedTurn 멈춘 차례의 번호. 멈춘 차례가 없거나 차례를 적기 전의 기록이면 null
@@ -23,6 +24,7 @@ import java.util.UUID;
 public record EvalQuestionResult(
     UUID runPublicId,
     int attempt,
+    Integer definitionVersion,
     EvalRunSource source,
     Instant startedAt,
     EvalItemStatus status,

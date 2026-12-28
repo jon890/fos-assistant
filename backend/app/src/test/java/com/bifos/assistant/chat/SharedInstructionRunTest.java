@@ -30,7 +30,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -102,12 +101,6 @@ class SharedInstructionRunTest {
         users.deleteAll();
         groupA = NEXT_GROUP.incrementAndGet();
         groupB = NEXT_GROUP.incrementAndGet();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM group_setting WHERE group_id IN (?, ?)", groupA, groupB);
     }
 
 

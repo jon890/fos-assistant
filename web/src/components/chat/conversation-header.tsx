@@ -55,6 +55,7 @@ export function ConversationHeader(props: Props) {
  * 이름과 한 줄이 길어도 메뉴와 겹치지 않는다. 이력을 읽는 동안과 새 대화 화면(`start`)은 묶음을 그리지 않는다(스펙 DECISION21).
  */
 function RoomHeader({
+  answerAgent,
   hideOnMobile,
   line = null,
   assistantName = null,
@@ -77,6 +78,8 @@ function RoomHeader({
           className="absolute top-[calc(0.5rem+var(--presence-drop,0px))] left-0 max-w-[min(20rem,calc(100%-3rem))]"
           align="start"
           look={face}
+          // 목록에서 온 `assistantName` 은 목록을 읽기 전과 비서가 꺼졌을 때 비어, 얼굴은 답 줄과 같은 대화 줄의 이름을 쓴다.
+          name={answerAgent.name}
           title={assistantName}
           line={line}
           onOpen={float?.onOpen}
