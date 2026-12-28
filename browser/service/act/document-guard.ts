@@ -11,69 +11,10 @@ export interface DocumentRequest {
   body?: string;
 }
 
-/** 누르기 하나가 띄우거나 옮긴 끼워진 화면이다. 응답을 받은 문서가 스스로 다시 옮겨 갈 수 있어 화면마다 조용해질 때까지 지켜본다. */
-export class FollowedFrames {
-  private readonly frames = new Map<
-    string,
-    { asked: Set<string>; at: number }
-  >();
-  private readonly gone = new Set<string>();
-  private open = true;
-  private left = false;
-
-  /** 화면을 더 받지 않는다. 화면이 스스로 띄우는 광고까지 기다리지 않게 한다. 지켜보는 화면이 끼운 화면은 받는다. */
-  close(): void {
-    this.open = false;
-  }
-
-  /** 지켜보는 화면 가운데 아직 응답을 기다리거나 quiet(ms) 안에 움직인 것이 있는가. 최상위 문서가 옮겨 갔으면 거짓이다. */
-  moving(quiet: number): boolean {
-    const since = performance.now() - quiet;
-    return (
-      !this.left &&
-      [...this.frames.values()].some(
-        ({ asked, at }) => asked.size || at > since,
-      )
-    );
-  }
-
-  /** 문서 요청 하나가 멈췄다. owner 는 그 요청을 본 세션의 화면이다. */
-  asked(frameId: string, owner: string, requestId: string, from?: string) {
-    if (this.gone.has(frameId)) return;
-    let frame = this.frames.get(frameId);
-    if (!frame) {
-      if (!this.open && !this.frames.has(owner)) return;
-      this.frames.set(frameId, (frame = { asked: new Set(), at: 0 }));
-    }
-    if (from !== undefined) frame.asked.delete(from);
-    frame.asked.add(requestId);
-    frame.at = performance.now();
-  }
-
-  /** 그 요청이 끝났거나 끊겼다. */
-  answered(frameId: string, requestId: string): void {
-    const frame = this.frames.get(frameId);
-    if (frame?.asked.delete(requestId)) frame.at = performance.now();
-  }
-
-  /** 화면이 창에서 빠졌다. 그 요청의 끝은 알려 오지 않는다. 요청의 사건이 뒤에 올 수도 있어 번호를 기억한다. */
-  removed(frameId: string): void {
-    this.gone.add(frameId);
-    this.frames.delete(frameId);
-  }
-
-  /** 최상위 문서가 옮겨 간다. */
-  leave(): void {
-    this.left = true;
-  }
-}
-
 /** 켜 둔 장치다. */
 export interface NavigationGuard {
   /** 지금 시작해 있는 최상위 이동이 끝났는가. 리다이렉트 사이에는 거짓이다. */
   idle(): boolean;
-  /** 지금부터 끼워진 화면이 시작하는 이동을 지켜본다. 앞의 것은 그만둔다. */
-  follow(): FollowedFrames;
   /**
    * 세션이 따로인 끼워진 화면의 문서 요청도 같은 판정으로 본다. 켜 둔 동안 새로 뜨는 화면도 본다. 지금 있는 화면에 켜지 못하면 던진다.
    * 끄면 함께 꺼지고, 그 화면이 답하기를 기다리지 않는다. 끊은 수에는 넣지 않는다.
@@ -140,10 +81,6 @@ interface Rule {
   cut: number;
   /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
   flying: Set<string>;
-  /** 이 세션의 화면이다. */
-  owner: string;
-  /** 지금 지켜보는 누르기다. 세션이 따로인 화면의 장치도 함께 쓴다. */
-  followed: { now?: FollowedFrames };
 }
 
 /** 세션마다 하나다. 장치를 끈 뒤에도 남아 멈춘 요청에 답한다. 답하지 않으면 그 화면은 끝내 열리지 않는다. */
@@ -205,9 +142,7 @@ function answerPaused(
     event.responseErrorReason !== undefined
   ) {
     if (!followed(event)) {
-      const rule = sent.get(requestId);
-      rule?.flying.delete(requestId);
-      rule?.followed.now?.answered(event.frameId, requestId);
+      sent.get(requestId)?.flying.delete(requestId);
       sent.delete(requestId);
     } else if (sent.has(requestId)) {
       // Chromium 은 다음 주소를 멈출지를 그때의 형식으로 다시 정한다. 장치를 껐으면 그 요청이 멈출 때까지만 다시 멈춰 세운다
@@ -234,9 +169,6 @@ function answerPaused(
     turned(from);
   }
   const top = event.frameId === rule.top;
-  const following = rule.followed.now;
-  if (top) following?.leave();
-  else following?.asked(event.frameId, rule.owner, requestId, from);
   let allowed = false;
   try {
     allowed = rule.allowed({
@@ -254,10 +186,7 @@ function answerPaused(
   if (allowed) {
     sent.set(requestId, rule);
     if (top) rule.flying.add(requestId);
-  } else {
-    rule.cut++;
-    following?.answered(event.frameId, requestId);
-  }
+  } else rule.cut++;
   void answer(allowed);
 }
 
@@ -268,24 +197,15 @@ function answerPaused(
  * 켜 둔 동안 보낸 이동은 끈 뒤에 응답이 와도 끝날 때까지 리다이렉트를 같은 판정으로 본다.
  *
  * @param top 맨 위 프레임의 번호다. 아직 멈춰 있는 새 창은 렌더러에 물을 수 없어 부른 쪽이 준다
- * @param apart 세션이 따로인 끼워진 화면이면 그 번호와, 창의 장치가 지켜보는 누르기다
  */
 export async function fetchGuard(
   session: CDPSession,
   opened: WatchOpened,
   allowed: (request: NavigationRequest) => boolean,
   top?: string,
-  apart?: { frameId: string; followed: Rule["followed"] },
 ): Promise<NavigationGuard> {
   top ??= (await session.send("Page.getFrameTree")).frameTree.frame.id;
-  const rule: Rule = {
-    top,
-    allowed,
-    cut: 0,
-    flying: new Set(),
-    owner: apart?.frameId ?? top,
-    followed: apart?.followed ?? {},
-  };
+  const rule: Rule = { top, allowed, cut: 0, flying: new Set() };
   // 멈춘 요청은 감시 세션이 다룬다. 창의 문서는 동작의 세션으로 물어, 답이 없을 때 마감이 끊게 한다
   const fetching = guardSession(session);
   let watching = watches.get(fetching);
@@ -332,19 +252,16 @@ export async function fetchGuard(
   let uncover = () => {};
   return {
     idle: () => rule.flying.size === 0,
-    follow: () => (rule.followed.now = new FollowedFrames()),
     cover: async (frames) => {
       if (stopped) return;
       const none = async () => async () => 0;
-      const cover = async (own: CDPSession, frameId: string) => {
-        const { followed } = rule;
-        const mine = { frameId, followed };
-        const inner = await fetchGuard(own, none, allowed, rule.top, mine);
+      const cover = async (own: CDPSession) => {
+        const inner = await fetchGuard(own, none, allowed, rule.top);
         covered.push(inner);
         if (stopped) void inner.stop().catch(() => {});
       };
       uncover = () => frames.rest(cover);
-      await frames.watch(cover, (id) => rule.followed.now?.removed(id));
+      await frames.watch(cover, rule.top);
     },
     stop: () =>
       (stopped ??= (async () => {

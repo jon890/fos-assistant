@@ -36,10 +36,11 @@ import {
   untilExpired,
 } from "../act/acts.ts";
 import {
+  type ApartFrames,
+  ASKED,
   type FollowedFrames,
-  type NavigationGuard,
-  fetchGuard,
-} from "../act/document-guard.ts";
+} from "../act/apart-frames.ts";
+import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
 import { parseEntry, runEntry } from "../login/entry.ts";
 import {
   described,
@@ -131,53 +132,42 @@ function rules(body: Record<string, unknown>): SiteRules {
   };
 }
 
-/** 누르기가 띄우거나 옮긴 끼워진 화면이 잠잠해지기를 기다리는 상한과, 잠잠하다고 보는 시간이다. */
-const FRAMES_MS = 3_000;
-const FRAMES_QUIET_MS = 300;
+/** 누른 뒤 끼워진 화면을 기다리는 상한이다. 아래의 기다림이 모두 이 안에서 끝난다. */
+const AFTER_MS = 3_000;
+/** 누르기가 띄우거나 옮긴 끼워진 화면이 잠잠하다고 보는 시간이다. */
+const QUIET_MS = 300;
 /** 끼워진 화면을 누른 뒤 그 화면이 이동이나 요청을 시작하기를 기다리는 시간이다. */
 const FRAMED_SETTLE_MS = 100;
-/** 누른 뒤 진행 중인 요청이 끝나기를 기다리는 상한이다. */
+/** 끼워진 화면을 누른 뒤 진행 중인 요청이 끝나기를 기다리는 상한이다. */
 const FRAMED_ASK_MS = 2_000;
 /** 응답을 받은 화면의 스크립트가 이어서 돌 시간이다. */
 const FRAMED_NEXT_MS = 50;
 /** 답하던 화면이 스크립트를 마치고 다시 답하기를 기다리는 상한이다. */
-const FRAMED_TOLD_MS = 1_500;
-/** 화면이 답하는지 보는 시간이다. */
+const TOLD_MS = 1_500;
+/** 누르기 전에 화면이 답하는지 보는 시간이다. */
 const ANSWER_MS = 200;
-/** 시작한 이동이 끝나기를 기다리는 상한이다. */
-const FRAMED_LOAD_MS = 3_000;
-
-/** 앞서 물은 것에 아직 답하지 않은 화면이다. 답할 때까지 다시 묻지 않는다. 물음이 쌓이면 연결이 다음 명령을 받지 않는다. */
-const silent = new WeakSet<CDPSession>();
-
-/** 끝나기를 기다리는 요청의 종류다. 문서는 이동으로 따로 보고, 계속 열어 두는 연결과 그림은 기다리지 않는다. */
-const ASKED = ["XHR", "Fetch", "Script"];
 
 // 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
 // 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
 // 끼워진 화면(framed)이면 누르기도 같다. Playwright 는 최상위 화면의 이동만 기다린다. 진행 중인 요청이 끝날 때까지도 상한 안에서 검사를 유지한다.
-// framed 는 답할 때까지 남은 시간이다. 누른 뒤의 기다림이 마감을 넘기면 누르기가 됐는데도 실패로 답하게 된다.
 async function withSelectionNavigation<T>(
-  sessions: CDPSession[],
+  session: CDPSession,
   signal: AbortSignal,
   select: () => Promise<T>,
-  framed?: () => number,
+  framed?: {
+    apart: ApartFrames;
+    /** 누른 뒤의 기다림이 끝나야 하는 때다. 마감을 넘기면 누르기가 됐는데도 실패로 답하게 된다. */
+    until: () => number;
+  },
 ): Promise<T> {
-  // 사건은 렌더러가 답해야 켜진다. 답이 없는 화면은 오래 기다리지 않고 뒤의 물음에서도 뺀다. 목적지의 검사는 브라우저가 하므로 그대로다
-  const tell = async (session: CDPSession, method: "enable" | "disable") => {
-    if (silent.has(session)) return;
-    // 끄기의 답은 기다리지 않는다. 곧바로 다시 켤 때 답이 없는 화면으로 보지 않는다
-    if (method === "enable") silent.add(session);
-    await Promise.allSettled([
+  const tell = (method: "enable" | "disable") =>
+    Promise.allSettled([
       session.send(`Page.${method}`),
       ...(framed ? [session.send(`Network.${method}`)] : []),
     ]);
-    if (method === "enable") silent.delete(session);
-  };
-  await Promise.race([
-    Promise.all(sessions.map((session) => tell(session, "enable"))),
-    pause(ANSWER_MS, undefined, { ref: false }),
-  ]);
+  await tell("enable");
+  // 세션이 따로인 화면은 사건을 늘 켜 둔다
+  const sessions = [session, ...(framed?.apart.sessions ?? [])];
   const moving = new Set<string>();
   const asked = new Set<string>();
   let open = true;
@@ -219,7 +209,7 @@ async function withSelectionNavigation<T>(
     const result = await select();
     let end = Infinity;
     if (framed) {
-      const last = performance.now() + Math.max(0, framed());
+      const last = framed.until();
       const upTo = (ms: number) => Math.min(last, performance.now() + ms);
       const asking = upTo(FRAMED_ASK_MS);
       await wait(upTo(FRAMED_SETTLE_MS), () => true);
@@ -228,17 +218,15 @@ async function withSelectionNavigation<T>(
         await wait(upTo(FRAMED_NEXT_MS), () => true);
         // 렌더러는 이동이나 요청을 시작한다는 사건을 이 물음의 답보다 먼저 보낸다
         let told = false;
-        void Promise.allSettled(
-          sessions
-            .filter((session) => !silent.has(session))
-            .map((session) => session.send("Page.getFrameTree")),
-        ).then(() => (told = true));
-        await wait(upTo(FRAMED_TOLD_MS), () => !told);
+        void Promise.all([
+          session.send("Page.getFrameTree").catch(() => {}),
+          framed.apart.answers(TOLD_MS),
+        ]).then(() => (told = true));
+        await wait(upTo(TOLD_MS), () => !told);
       } while (asked.size && !signal.aborted && performance.now() < asking);
       // 여기까지 시작한 이동만 기다린다. 화면이 스스로 계속 띄우는 광고까지 기다리면 늘 상한을 채운다
       open = false;
-      // 목적지는 이동의 처음에 검사한다. 느린 화면이 다 뜰 때까지 기다리지 않는다
-      end = upTo(FRAMED_LOAD_MS);
+      end = last;
     }
     await wait(end, () => moving.size > 0);
     return result;
@@ -252,7 +240,7 @@ async function withSelectionNavigation<T>(
       session.off("Network.loadingFailed", answered);
     }
     // 이미 누른 뒤다. 끄는 답을 기다리다 실패로 답하지 않는다
-    for (const session of sessions) void tell(session, "disable");
+    void tell("disable");
   }
 }
 
@@ -1050,6 +1038,7 @@ export class ScreenService {
                 } catch {
                   return "changed";
                 }
+                await apart.answers(ANSWER_MS);
                 if (confirmation)
                   return confirmation.click(
                     command,
@@ -1061,19 +1050,20 @@ export class ScreenService {
                 writing = command.effect === "write";
                 const pressed = { ok: false };
                 press = writing ? pressed : undefined;
-                const followed = guard.follow();
+                const followed = apart.follow();
+                const until = waiting();
 
                 try {
                   const outcome = await (framed
                     ? withSelectionNavigation(
-                        [session, ...apart.sessions],
+                        session,
                         signal,
                         () => click(command, timeout),
-                        () => remaining() - STEP_MARGIN_MS,
+                        { apart, until },
                       )
                     : click(command, timeout));
                   pressed.ok = outcome === "ok";
-                  if (pressed.ok) await framesSettled(followed);
+                  if (pressed.ok) await framesSettled(followed, until());
                   // 창이 열렸는지 알고 다음 단계로 간다
                   await opened?.sync();
                   return outcome;
@@ -1081,21 +1071,29 @@ export class ScreenService {
                   writing = false;
                 }
               };
-              // 누르기가 띄우거나 옮긴 끼워진 화면은 응답을 받은 뒤 스스로 다시 옮겨 갈 수 있다. 잠잠해질 때까지 상한 안에서 판정을 켜 둔다
-              const framesSettled = async (followed: FollowedFrames) => {
-                await Promise.all([
-                  apart.sync(),
-                  session.send("Target.getTargets").catch(() => {}),
-                ]);
+              // 처음 부른 때부터 센다. 한 누르기의 기다림이 차례로 더해지지 않게 모두 이 때까지만 기다린다
+              const waiting = () => {
+                let until: number | undefined;
+                return () =>
+                  (until ??=
+                    performance.now() +
+                    Math.min(AFTER_MS, remaining() - STEP_MARGIN_MS));
+              };
+              // 누르기가 띄우거나 옮긴 끼워진 화면은 다 뜬 뒤에도 스스로 다시 옮겨 갈 수 있다. 잠잠해질 때까지 상한 안에서 판정을 켜 둔다
+              const framesSettled = async (
+                followed: FollowedFrames,
+                until: number,
+              ) => {
+                if (delegated) return;
+                await apart.answers(
+                  Math.min(TOLD_MS, until - performance.now()),
+                );
                 followed.close();
-                const end =
-                  performance.now() +
-                  Math.min(FRAMES_MS, remaining() - STEP_MARGIN_MS);
                 while (
-                  !delegated &&
                   !signal.aborted &&
-                  performance.now() < end &&
-                  followed.moving(FRAMES_QUIET_MS)
+                  !dialogs.left &&
+                  performance.now() < until &&
+                  followed.moving(QUIET_MS)
                 )
                   await pause(10);
               };
@@ -1110,16 +1108,18 @@ export class ScreenService {
                 } catch {
                   return { ok: false };
                 }
+                await apart.answers(ANSWER_MS);
                 writing = true;
-                const followed = guard.follow();
+                const followed = apart.follow();
+                const until = waiting();
                 try {
                   const chosen = await withSelectionNavigation(
-                    framed ? [session, ...apart.sessions] : [session],
+                    session,
                     signal,
                     () => command(operation),
-                    framed ? () => remaining() - STEP_MARGIN_MS : undefined,
+                    framed ? { apart, until } : undefined,
                   );
-                  await framesSettled(followed);
+                  await framesSettled(followed, until());
                   return chosen;
                 } finally {
                   writing = false;
