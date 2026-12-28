@@ -22,7 +22,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | 어느 실행이 MCP 도구를 불렀는지는 profile plugin 이 서명한 값으로 찾는다 | `fos-ctx` plugin 이 MCP 도구의 인자에 대화 session 을 적고 서명한다. | Accepted |
 | [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | 토큰으로 사용자를 정하지 않는다. | Accepted |
 | [ADR-034](ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) | 올린 스킬은 Control Plane 이 새 디렉터리에 쓰고 Hermes 는 읽기만 한다 | 스킬을 저장할 때마다 그 profile 의 스킬 전체를 새 버전 디렉터리에 쓰고, Hermes 설정이 새 디렉터리를 가리키게 바꾼다. | Accepted |
-| [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | 입력창 맨 앞의 `/<스킬 이름>` 은 Control Plane 이 알아보고, 그 스킬을 읽고 따르라는 문장으로 바꿔 Hermes 에 보낸다. | Accepted |
+| [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | 글의 처음이나 중간에 쓴 `/<스킬 이름>` 은 Control Plane 이 알아보고, 그 스킬을 읽고 따르라는 문장으로 바꿔 Hermes 에 보낸다. | Accepted |
 | [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트가 누구의 것인지는 만들 때 등록해 정한다 | Hermes 가 하위 에이전트를 만드는 순간 plugin 이 그 session 을 Control Plane 에 등록한다. | Accepted |
 | [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 맡긴 일의 결과는 정한 시간까지 기다려 같은 답에 주고 늦으면 다음 turn 을 열어 전한다 | 비서가 일을 맡기면 Control Plane 이 상한까지만 기다린다. | Accepted |
 | [ADR-047](ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) | 도구가 주고받은 내용은 비밀값과 식별자를 가린 뒤에만 저장하고 보낸다 | Hermes 의 도구 사건을 읽는 자리에서 바로 가린다. | Accepted |

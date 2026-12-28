@@ -1,20 +1,40 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 비서에게 주는 화면 도구의 결과에서 서버가 지키는 경계다. 간편인증으로 넣은 본인 정보를 사이트가 화면에 되보여도 모델에 보내지 않는다. */
+/**
+ * 로그인 화면에서 서버가 지키는 경계다(docs/features/browser/assistant-login/design.md 의 「서버에 남긴 것」). 로그인 화면이라는 까닭으로 비서의 누르기를 막지 않는다.
+ * 사람이 쓰는 카드의 탭을 건드리지 않고, 승인 요청 주소를 주소로 열지 않으며, 일반 화면으로 확인하지 못한 문서의 입력값을 주지 않는다.
+ */
 @Service
 @RequiredArgsConstructor
 public class LoginBoundary {
 
+    /** 로그인 카드가 기다리는 탭이거나 승인 요청 주소라 하지 않은 결과의 {@code status} 다. */
+    public static final String LOGIN_SCREEN = "login_screen";
+    private final LoginPages pages;
+    private final BrowserLoginRequests requests;
+    private final BrowserTabControl tabs;
+    private final McpBrowserTabDefinitions resources;
     private final ModelScreenText screens;
 
 
@@ -39,5 +59,43 @@ public class LoginBoundary {
     /** 읽은 화면의 글이다. 긴 글을 나눠 줄 때 나눈 자리에 걸린 본인 정보도 가린다. */
     public String pageText(McpCaller caller, ScreenRead screen) {
         return screens.part(caller.user().id(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+    }
+
+
+    /** 로그인 카드가 그 탭에서 사람을 기다리면 그 결과다. 아니면 빈 값이다. */
+    public Optional<Map<String, Object>> heldByCard(McpCaller caller, String tabId) {
+        return requests.waiting(caller.user().id(), tabId) ? Optional.of(refuse(resources, BrowserToolText.LOGIN_CARD_WAITING_MESSAGE, BrowserToolText.LOGIN_CARD_WAITING_NEXT)) : Optional.empty();
+    }
+
+
+    /** 입력값은 읽은 그 문서를 일반 화면으로 확인했을 때만 모델에 보낸다. */
+    public Set<String> readableFields(McpCaller caller, ScreenRead screen) {
+        String tabId = screen.tabId();
+        if (tabId == null || requests.waiting(caller.user().id(), tabId) || !listed(caller, tabId)) {
+            return Set.of();
+        }
+        return pages.readableFields(caller.browserKey(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+    }
+
+
+    /** 그 탭이 그 실행의 탭 목록에 있는가. 목록을 읽지 못하면 거짓이다. */
+    private boolean listed(McpCaller caller, String tabId) {
+        try {
+            BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
+            return found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+
+    /** 그 주소가 OAuth 승인 요청이면 열지 않는 결과다. 아니면 빈 값이다. 화면의 단추나 링크를 눌러 가는 것은 막지 않는다. */
+    public static Optional<Map<String, Object>> oauth(String url, McpBrowserTabDefinitions resources) {
+        return OAuthRequests.authorize(url) ? Optional.of(refuse(resources, BrowserToolText.LOGIN_SCREEN_OAUTH_MESSAGE, BrowserToolText.LOGIN_SCREEN_OAUTH_NEXT)) : Optional.empty();
+    }
+
+
+    private static Map<String, Object> refuse(McpBrowserTabDefinitions resources, BrowserToolText message, BrowserToolText next) {
+        return McpToolService.jsonFailure(Map.of("status", LOGIN_SCREEN, "message", resources.text(message)), ToolFailureText.alternative(LOGIN_SCREEN, resources.text(next)));
     }
 }

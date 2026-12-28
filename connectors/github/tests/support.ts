@@ -25,7 +25,7 @@ export type Route =
 
 /**
  * 서버가 부를 수 있는 메서드와 경로의 전부다. 소스의 허용 목록과 따로 적어, 소스가 목록을 넓히면 이 테스트도 함께 고쳐야 통과한다.
- * 저장소 내용, PR 머지, 이슈 지우기, 리뷰 승인과 지우기 같은 경로는 여기에 없다.
+ * Git 쓰기는 소유자와 이름이 같은 프로필 저장소에만 있다. 다른 저장소의 내용 쓰기, branch 만들기와 지우기, PR 머지, 이슈 지우기, 리뷰 승인과 지우기 같은 경로는 여기에 없다.
  */
 const ALLOWED = [
   /^GET \/user$/,
@@ -50,6 +50,11 @@ const ALLOWED = [
   /^GET \/repos\/[^/]+\/[^/]+\/pulls\/\d+\/comments$/,
   /^GET \/repos\/[^/]+\/[^/]+\/pulls\/comments\/\d+$/,
   /^POST \/repos\/[^/]+\/[^/]+\/pulls\/\d+\/comments\/\d+\/replies$/,
+  /^GET \/repos\/[^/]+\/[^/]+\/contents\/.+$/,
+  /^GET \/repos\/([^/]+)\/\1\/git\/ref\/heads\/.+$/,
+  /^GET \/repos\/([^/]+)\/\1\/git\/commits\/[0-9a-f]{40}$/,
+  /^POST \/repos\/([^/]+)\/\1\/git\/(blobs|trees|commits)$/,
+  /^PATCH \/repos\/([^/]+)\/\1\/git\/refs\/heads\/.+$/,
   /^GET \/internal\/connector-token\/[A-Za-z0-9._-]+$/,
 ];
 
