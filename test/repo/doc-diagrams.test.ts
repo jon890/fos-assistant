@@ -12,8 +12,8 @@ const ROOT = join(import.meta.dirname, "../..");
 
 const QUOTED = /"[^"]*"/g;
 const LABEL = /\[[^\]]*\]|\{[^}]*\}|\([^)]*\)|\|[^|]*\|/g;
-/** 화살표에 적은 글이다. `-- 글 -->`, `-. 글 .->`, `== 글 ==>` 를 화살표만 남긴다. */
-const ARROW_TEXT = /(--|-\.|==) .*? (-->|\.->|==>)/g;
+/** 화살표에 적은 글이다. `-- 글 -->`, `-. 글 .->`, `== 글 ==>` 를 화살표만 남긴다. `---` 와 `===` 는 글 없는 선이라 뺀다. */
+const ARROW_TEXT = /(?<![-=])(--|-\.|==) .*? (-->|\.->|==>)/g;
 
 /** 흐름도의 틀린 줄 번호(1부터)와 까닭을 낸다. */
 export function findBroken(markdown: string): string[] {
@@ -56,6 +56,8 @@ test("흐름도의 예약어 칸 이름과 감싸지 않은 빗금을 잡고, �
   assert.equal(flow("  ask -- call 로 부른다 --> done"), 0);
   assert.equal(flow("  ask -. call 로 부른다 .-> done"), 0);
   assert.equal(flow("  ask -- 아니오 --> call --> done"), 1);
+  assert.equal(flow("  ask --- call --> done"), 1);
+  assert.equal(flow("  ask === call ==> done"), 1);
   assert.deepEqual(findBroken("call 은 예약어다"), []);
   assert.deepEqual(
     findBroken("```mermaid\nsequenceDiagram\n  A->>B: call 한다\n```"),
