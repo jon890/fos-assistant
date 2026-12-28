@@ -542,6 +542,10 @@ test("운영 목록에서 빠진 연결은 붙인 에이전트까지 쓸 수 없
   await expect(page.getByLabel("토큰", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "연결 해제" }).click();
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
+  const heading = main.getByRole("heading", {
+    name: "함께 연결하면 좋은 플러그인",
+  });
+  await expect(heading).toHaveCount(0);
 });
 
 const SHOWN_SINCE = "2026-10-01T00:00:00.123456Z";
