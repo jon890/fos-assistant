@@ -269,13 +269,13 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       [],
     ],
     [
-      "끼워진 화면에서도 이름이 결제인 고르는 칸은 읽지 않는다",
+      "끼워진 화면에서도 이름이 결제인 고르는 칸은 목록에 두되 화면을 잠그지 않는다",
       frame(NEAR) + frame(APART),
       {
         [NEAR]: inner + choice("결제"),
         [APART]: alone("<button>옆</button>" + choice("결제")),
       },
-      ["바깥", "안쪽", "옆"],
+      ["바깥", "안쪽", "결제", "옆", "결제"],
       [],
     ],
     ...[PAY, ORDER].flatMap((paying) =>

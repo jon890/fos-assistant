@@ -75,20 +75,8 @@ const readScreen = (command, functions, parts) => {
   const list = functions.pageList({
     command,
     limits,
-    customAllowed: (el, names) =>
-      !purchaseAssigned &&
-      !locked &&
-      !hasSecret &&
-      !authentication &&
-      !paymentArea &&
-      !transferArea &&
-      !orderScreen() &&
-      !payment.confirms(el) &&
-      !names.some(
-        (name) =>
-          press.reserved.test(name) ||
-          heading.confirmsTransfer(name.replace(/\s/g, ""), false),
-      ),
+    // 비밀 칸, 인증, 이체가 있는 화면에서는 역할 표시 없는 칸에 번호를 붙이지 않는다
+    customAllowed: !hasSecret && !authentication && !transferArea,
     purchaseAssigned,
     reading,
     authentication,

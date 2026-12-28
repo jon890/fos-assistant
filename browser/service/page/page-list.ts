@@ -58,6 +58,9 @@ export const pageList = ({
   const MAX_RETAINED = 6;
   // 요소 수 상한 뒤에서 남길 떠 있는 단추, 떠 있는 입력 칸, 사이트가 띄운 코드 각각의 수다
   const MAX_FLOATING = 10;
+  // 요소 수 상한 뒤에서 남길, 화면 위에 뜬 고르는 칸의 수다. 달력 하나의 날짜를 모두 담는다. 날짜끼리 먼저 자리를 바꾸고, 모자라면 기존
+  // 단추를 이 수까지만 뺀다
+  const MAX_FLOATING_CUSTOM = 31;
   // 이름의 숫자와 자리 글자만 다른 단추가 이보다 많으면 되풀이 묶음으로 본다. 좌석, 날짜, 회차가 해당한다
   const MAX_ALIKE = 30;
   // 되풀이 묶음의 자리를 내어 상한 뒤에서 담는, 묶음 밖 단추와 링크의 수다
@@ -160,13 +163,16 @@ export const pageList = ({
     const kind = kindOf(el);
     const custom = hasCustom && parts.customControl(el);
     const names = custom ? parts.customNames(el) : null;
-    if (custom && !customAllowed(el, names)) continue;
+    if (custom && !customAllowed) continue;
     const past = custom
       ? ++customSeen > customLimit
       : ++baseSeen > MAX_ELEMENTS;
     const customLabel = custom ? clip(names[0]) : undefined;
     const customPopup =
-      past && custom && customFloats.length < MAX_FLOATING && floating(el);
+      past &&
+      custom &&
+      customFloats.length < MAX_FLOATING_CUSTOM &&
+      floating(el);
     if (past && custom) {
       more = true;
       if (matchOf(customLabel) < 0 && !customPopup) {
@@ -232,10 +238,11 @@ export const pageList = ({
       past &&
       !sought &&
       (codeField ||
+        // 뜬 창의 고르는 칸은 이름에 "구매" 가 들어도(예: "구매 옵션") 구매 단추의 몫으로 보내지 않는다
+        (!reason && customPopup) ||
         (!reason &&
           !purchase &&
-          (customPopup ||
-            popupField ||
+          (popupField ||
             ((kind === "button" || kind === "link") &&
               !custom &&
               floats.length < MAX_FLOATING &&
@@ -422,6 +429,8 @@ export const pageList = ({
     if (matchOf(label) >= 0) return false;
     return (
       kind !== "button" ||
+      // 앞에서 본 날짜도 새로 뜬 달력의 날짜에 자리를 내준다
+      (hasCustom && parts.customControl(nodes[index])) ||
       !remembered.has(label) ||
       incomplete.has(label) ||
       repeated(elements[index])

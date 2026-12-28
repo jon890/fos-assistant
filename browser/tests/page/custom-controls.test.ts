@@ -14,6 +14,8 @@ type Row = {
   kind: string;
   pressable: boolean;
   effect?: string;
+  human_only?: boolean;
+  reason?: string;
 };
 
 const options = (labels: string[]) =>
@@ -21,6 +23,9 @@ const options = (labels: string[]) =>
 const combo = (text: string) => `<div role="combobox">${text}</div>`;
 const period = (text: string, attrs = "") =>
   `<div aria-haspopup="dialog" aria-expanded="false" style="cursor:pointer" ${attrs}>${text}</div>`;
+/** 역할도 초점도 없이 스크립트로만 누르기를 받는 칸이다. 사람에게는 손 모양으로만 보인다. */
+const plain = (text: string, attrs = "") =>
+  `<div style="cursor:pointer" ${attrs}>${text}</div>`;
 const icon =
   '<svg aria-hidden="true" width="16" height="16"><path d="M1 4l7 7 7-7"/></svg>';
 const calendar = (count: number) =>
@@ -110,61 +115,136 @@ test(
       assert.deepEqual(await labels(), ["종목", "가상 종목"]);
     });
 
-    await t.test("기간 형식과 조작 칸의 범위를 확인한다", async () => {
-      for (const name of [
-        "2026.12.01",
-        "2026년 12월",
-        "3월",
-        "3개월",
-        "2026.01.01 ~ 2026.12.31",
-        "2026.12.01 ~ 현재",
-        "2026년 3월 현재",
-      ]) {
-        await page.setContent(period(name));
-        assert.deepEqual(await labels(), [name]);
-      }
-      await page.setContent(period(`2026년 3월 ${icon} 현재 ${icon}`));
-      assert.deepEqual(await labels(), ["2026년 3월 현재"]);
-      const omitted = [
-        period("3개월 설명"),
-        period("2026.12.01 900원"),
-        period("3월", 'aria-label="설정"'),
-        period(`2026년 현재 ${icon}`),
-        period(`3월 현재 ${icon}`),
-        period(`3개월 현재 ${icon}`),
-        ...["900원", "결제", "주문", "동의"].flatMap((suffix) => [
-          period(`2026년 3월 현재 ${suffix} ${icon}`),
-          period(`2026년 3월 현재 ${icon}`, `aria-label="조회 기간 ${suffix}"`),
-        ]),
-        ...[
-          icon.replace('aria-hidden="true"', 'aria-hidden="false"'),
-          icon.replace("<svg ", '<svg aria-label="안내" '),
-          icon.replace("<path", "<title>안내</title><path"),
-          icon.replace("<path", "<text>안내</text><path"),
-          icon.replace("<path", '<a href="#안내"></a><path'),
-          icon.replace("<path", '<path onclick="void 0"'),
-        ].map((shape) => period(`2026년 3월 현재 ${shape}`)),
-        combo(`다른 값 ${icon}`),
-        combo('<img alt="" width="20" height="20">다른 값'),
-        combo(
-          '<template shadowrootmode="open"><span>안내</span></template>다른 값',
-        ),
-        `<x-view><template shadowrootmode="open"><slot></slot></template>${combo("다른 값")}</x-view>`,
-        `<style>.generated::after{content:"안내"}</style><div class="generated" role="combobox">다른 값</div>`,
-        `<div aria-label="인증">${combo("다른 값")}</div>`,
-        combo("결제"),
-        combo('<span tabindex="0">다른 값</span>'),
-      ];
-      for (const fixture of omitted) {
-        await page.setContent(`${fixture}<button>조회</button>`);
-        assert.deepEqual(await labels(), ["조회"]);
-      }
-      await page.setContent(
-        combo('<input aria-label="검색어">') +
-          combo("<button>기존 단추</button>"),
-      );
-      assert.deepEqual(await labels(), ["검색어", "기존 단추"]);
+    await t.test(
+      "사람이 눌러 여는 칸이면 글의 모양과 꾸밈에 상관없이 번호가 붙는다",
+      async () => {
+        for (const [html, label] of [
+          [period("2026.12.01 ~ 현재"), "2026.12.01 ~ 현재"],
+          // 끝월을 특정 월로 고르면 표기가 바뀐다
+          [
+            period(`2026년 3월 ${icon} 2026년 11월 ${icon}`),
+            "2026년 3월 2026년 11월",
+          ],
+          [period("2026.03 - 2026.11 (9개월)"), "2026.03 - 2026.11 (9개월)"],
+          [period(`가상전자 ${icon}`), "가상전자"],
+          [
+            plain(`<img alt="" width="20" height="20"><b>가상전자</b>`),
+            "가상전자",
+          ],
+          [plain('<img alt="가상페이" width="40" height="20">'), "가상페이"],
+          [
+            `<style>.open::after{content:"▾"}</style>${plain("정렬", 'class="open"')}`,
+            "정렬",
+          ],
+          [`<x-view>${combo(`지역 ${icon}`)}</x-view>`, "지역"],
+          [
+            '<label style="cursor:pointer"><input type="radio" style="display:none">신용카드</label>',
+            "신용카드",
+          ],
+        ]) {
+          await page.setContent(`${html}<button>조회</button>`);
+          assert.deepEqual(await labels(), [label, "조회"]);
+        }
+      },
+    );
+
+    await t.test(
+      "누를 수 없거나 이미 번호가 있는 요소는 다시 세지 않는다",
+      async () => {
+        for (const [html, ...expected] of [
+          ["<div>설명</div>"],
+          [plain(icon)],
+          [plain("숨긴 칸", "hidden")],
+          [plain("화면 낭독기에서 뺀 칸", 'aria-hidden="true"')],
+          [
+            plain(
+              '안을 볼 수 없는 칸 <span><template shadowrootmode="open">안내</template></span>',
+            ),
+          ],
+          [`<button>담기 ${plain("안쪽 글")}</button>`, "담기 안쪽 글"],
+          [plain("카드 <button>찜</button>"), "찜"],
+          [combo('<span tabindex="0">다른 값</span>')],
+          [
+            '<label style="cursor:pointer"><input type="radio">보이는 칸</label>',
+            "보이는 칸",
+          ],
+          [plain("<span>겉</span> <span>속</span>"), "겉 속"],
+          [combo('<input aria-label="검색어">'), "검색어"],
+        ]) {
+          await page.setContent(`${html}<button>조회</button>`);
+          assert.deepEqual(await labels(), [...expected, "조회"]);
+        }
+      },
+    );
+
+    await t.test("역할 없는 칸을 눌러 종목을 바꾼다", async () => {
+      await page.setContent(`${plain(`<span id="now">가상전자</span> ${icon}`, 'onclick="list.hidden=false"')}
+        <div id="list" hidden>${["가상전자 우선", "가상화학"].map((name) => plain(name, 'onclick="now.textContent=this.textContent;list.hidden=true"')).join("")}</div>`);
+      await press("가상전자");
+      assert.deepEqual(await labels(), [
+        "가상전자",
+        "가상전자 우선",
+        "가상화학",
+      ]);
+      await press("가상화학");
+      assert.deepEqual(await labels(), ["가상화학"]);
     });
+
+    await t.test(
+      "역할 없는 결제수단 글자는 번호가 붙고, 결제를 확정하는 글자는 단추처럼 사람 몫이다",
+      async () => {
+        const methods = ["신용카드", "가상페이", "휴대폰 결제"];
+        await page.setContent(`<h2>결제 수단</h2>
+          ${methods.map((name) => plain(name, 'onclick="result.value=this.textContent"')).join("")}
+          ${plain("12,000원 결제하기", 'id="pay"')}<output id="result"></output>`);
+        const rows = (await read()).elements;
+        assert.deepEqual(
+          rows.map(({ label, human_only, reason }) => [
+            label,
+            human_only,
+            reason,
+          ]),
+          [
+            ...methods.map((name) => [name, undefined, undefined]),
+            ["12,000원 결제하기", true, "payment"],
+          ],
+        );
+        assert.equal(await target(rows.at(-1)!).count(), 0);
+        await press("가상페이");
+        assert.equal(await page.locator("output").textContent(), "가상페이");
+
+        // 구매를 맡긴 탭에서는 이름이 같은 단추와 표시가 같다. 돈이 나가는지는 비서가 답하고 Control Plane 이 승인을 확인한다
+        const marks = async (html: string) => {
+          await page.setContent(`<h2>결제 수단</h2>${html}`);
+          return (await read(true)).elements.map(
+            ({ label, human_only, effect }) => [label, human_only, effect],
+          );
+        };
+        for (const name of ["결제하기", "신용카드", "계좌이체", "송금하기"])
+          assert.deepEqual(
+            await marks(plain(name)),
+            await marks(`<button>${name}</button>`),
+          );
+      },
+    );
+
+    await t.test(
+      "비밀 칸이 있거나 역할 없는 숫자 키패드가 뜬 화면에서는 번호를 붙이지 않는다",
+      async () => {
+        await page.setContent(
+          `<input type="password" aria-label="비밀번호">${plain("가입")}`,
+        );
+        assert.deepEqual(await labels(), ["비밀번호"]);
+        const keys = Array.from("4917305826", (key) => plain(key)).join("");
+        await page.setContent(`<p>여섯 자리를 누르세요</p>${keys}`);
+        assert.deepEqual(await labels(), []);
+        assert.deepEqual(await labels(true), []);
+        // 두 자리 수까지 있는 날짜와 좌석은 키패드가 아니다
+        const days = Array.from({ length: 28 }, (_, day) => String(day + 1));
+        await page.setContent(days.map((day) => plain(day)).join(""));
+        assert.deepEqual(await labels(), days);
+      },
+    );
 
     await t.test(
       "기존 목록 선택지는 화면의 용도가 달라도 번호가 붙는다",
@@ -208,8 +288,8 @@ test(
       await page.setContent(combo("지역"));
       const [row] = (await read()).elements;
       assert.equal(await target(row).count(), 1);
-      assert.deepEqual(await labels(true), []);
-      assert.equal(await target(row, true).count(), 0);
+      assert.deepEqual(await labels(true), ["지역"]);
+      assert.equal(await target(row, true).count(), 1);
       await page.setContent(combo("지역") + '<input type="password">');
       assert.equal(await target(row).count(), 0);
 
@@ -218,10 +298,13 @@ test(
       );
       const [range] = (await read()).elements;
       assert.equal(await target(range).count(), 1);
-      await page.locator("svg path").evaluate((shape) => {
-        shape.setAttribute("onclick", "void 0");
-      });
-      assert.deepEqual(await labels(), []);
+      await page
+        .locator("svg")
+        .first()
+        .evaluate((shape) => {
+          shape.outerHTML = "<button>지우기</button>";
+        });
+      assert.deepEqual(await labels(), ["지우기"]);
       assert.equal(await target(range).count(), 0);
     });
 
@@ -273,5 +356,71 @@ test(
       );
       assert.equal((await read()).elements_truncated, true);
     });
+
+    await t.test(
+      "뒤쪽 화면이 단추로 가득 차도 뜬 달력의 날짜를 모두 담고, 기존 단추는 날짜 수까지만 뺀다",
+      async () => {
+        const names = Array.from(
+          { length: limits.MAX_ELEMENTS + 20 },
+          (_, index) =>
+            `메뉴 ${String.fromCodePoint(0xac00 + index * 28)}${String.fromCodePoint(0xb098 + index * 28)}`,
+        );
+        const buttons = names.map((name) => `<button>${name}</button>`);
+        const popup = (inner: string) =>
+          `<div role="dialog" style="position:fixed;top:0;left:0;background:white">${inner}</div>`;
+        const days = Array.from({ length: 31 }, (_, index) => `${index + 1}일`);
+        const split = async () => {
+          const all = await labels();
+          const shown = all.filter((label) => days.includes(label));
+          return { all, shown, kept: all.filter((each) => /^메뉴/.test(each)) };
+        };
+
+        await page.setContent(
+          buttons.join("") + popup(`${calendar(31)}<button>적용</button>`),
+        );
+        const full = await split();
+        assert.deepEqual(full.shown, days);
+        assert.ok(full.all.includes("적용"));
+        assert.equal(full.all.length, limits.MAX_ELEMENTS);
+        assert.deepEqual(
+          full.kept,
+          names.slice(0, limits.MAX_ELEMENTS - days.length - 1),
+        );
+
+        // 앞 화면에 깔린 날짜가 있으면 기존 단추보다 먼저 자리를 내준다
+        const room = limits.MAX_ELEMENTS - days.length;
+        await page.setContent(
+          calendar(31) + buttons.slice(0, room).join("") + popup(calendar(31)),
+        );
+        const both = await split();
+        assert.deepEqual(both.shown, days);
+        assert.deepEqual(both.kept, names.slice(0, room));
+
+        // 두 달을 함께 띄워도 기존 단추를 더 빼지 않는다
+        await page.setContent(
+          buttons.join("") + popup(calendar(31) + calendar(31)),
+        );
+        assert.equal(
+          (await split()).kept.length,
+          limits.MAX_ELEMENTS - days.length,
+        );
+      },
+    );
+
+    await t.test(
+      "누를 것이 많은 상품 화면에 뜬 창에서 이름에 구매가 든 고르는 칸도 번호가 붙는다",
+      async () => {
+        const goods = Array.from(
+          { length: limits.MAX_ELEMENTS + 1 },
+          (_, index) => `<button>상품 ${index}</button>`,
+        ).join("");
+        await page.setContent(
+          `${goods}<div role="dialog" style="position:fixed;top:0;left:0;background:white">${combo("구매 옵션")}${plain("구매 수량")}</div>`,
+        );
+        const all = await labels();
+        assert.ok(all.includes("구매 옵션"));
+        assert.ok(all.includes("구매 수량"));
+      },
+    );
   },
 );

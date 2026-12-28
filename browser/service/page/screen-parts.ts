@@ -57,7 +57,6 @@ export const screenParts = () => {
     tag: own(Element, "tagName"),
     id: own(Element, "id"),
     attr: own(Element, "getAttribute"),
-    attributeNames: own(Element, "getAttributeNames"),
     has: own(Element, "hasAttribute"),
     closest: own(Element, "closest"),
     matches: own(Element, "matches"),
@@ -113,9 +112,7 @@ export const screenParts = () => {
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
   const selector =
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
-  const popup =
-    ':is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
-  const extra = `[role=combobox], [role=gridcell], ${popup}`;
+  const extra = "[role=combobox], [role=gridcell], [role=menuitem]";
   const action = `${selector}, ${extra}, [tabindex], [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
   const associated = (el) =>
     (dom.attr(el, "aria-labelledby") || "")
@@ -130,8 +127,9 @@ export const screenParts = () => {
     dom.text(el),
     dom.attr(el, "title"),
   ];
+  // 글 없이 그림만 든 칸은 그림의 이름을 쓴다
   const customNames = (el) =>
-    names(el)
+    [...names(el), ...Array.from(dom.all(el, "img[alt]"), (image) => image.alt)]
       .map((name) => (name || "").trim())
       .filter(Boolean);
   const day = (el) =>
@@ -155,104 +153,74 @@ export const screenParts = () => {
     }
     return calendars.get(grid);
   };
-  const month = "(?:0?[1-9]|1[0-2])";
-  const dayOfMonth = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
-  const yearMonth = String.raw`\d{4}(?:[./-]${month}(?:[./-]${dayOfMonth})?\.?|년\s*${month}월(?:\s*${dayOfMonth}일)?)`;
-  const date = String.raw`(?:${yearMonth}|\d{4}년?|${month}월|\d{1,3}개월)`;
-  const separator = String.raw`\s*[~～–—]\s*`;
-  const period = new RegExp(
-    String.raw`^(?:${date}(?:${separator}${date})?|${yearMonth}(?:\s+|${separator})현재)$`,
-  );
-  const periodName =
-    /^(?=.*(?:날짜|연도|기간|년|월|일))(?:(?:시작|종료|조회|날짜|연도|기간|선택|년|월|일)\s*)+$/;
-  const nearby =
-    /결제|이체|송금|주문|인증|확정|삭제|해지|\b(?:payment|transfer|order|authentication|confirm|delete|unsubscribe)\b/i;
-  const generated = (el, pseudo) =>
-    !/^(?:normal|none|["']\s*["'])?$/.test(
-      getComputedStyle(el, pseudo).content,
-    );
+  // 안을 볼 수 없는 요소다. 누르면 이름에 없는 것이 눌릴 수 있다
   const opaque = (el) =>
-    dom.shadow(el) || dom.has(el, "is") || dom.tag(el).includes("-");
-  const decorativeSvg = (el) =>
-    !dom.content(el).trim() &&
+    dom.shadow(el) || dom.matches(el, "iframe,frame,object,embed");
+  /** 파일을 고르는 칸이면 그 칸, 그 칸을 여는 이름표(label)면 이어진 칸이다. */
+  const fileField = (el) => {
+    const field = dom.matches(el, "label") ? el.control : el;
+    return field && dom.matches(field, "input[type=file i]") ? field : null;
+  };
+  // 이름표는 이어진 칸이 보이지 않을 때만 센다. 보이는 칸은 그 칸에 번호가 있고, 파일 칸은 fileLabel 이 센다
+  const spareLabel = (el) =>
+    dom.matches(el, "label") &&
+    !!el.control &&
+    (visible(el.control) || !!fileField(el));
+  const eligibleCustom = (el) =>
+    visible(el) &&
+    !dom.closest(el, '[aria-hidden="true" i],[inert]') &&
+    !(dom.matches(el, "[role=gridcell]") && !inCalendar(el)) &&
+    !(dom.parent(el) && dom.closest(dom.parent(el), selector)) &&
+    !spareLabel(el) &&
     [el, ...dom.all(el, "*")].every(
       (node) =>
-        dom.matches(
-          node,
-          "svg,g,path,circle,rect,line,polyline,polygon,ellipse",
-        ) &&
-        !dom.matches(
-          node,
-          "[aria-label],[aria-labelledby],[aria-describedby],[title],[role],[tabindex],[focusable=true],[href],[xlink\\:href]",
-        ) &&
-        !dom.attributeNames(node).some((name) => /^on/i.test(name)),
+        !opaque(node) &&
+        (node === el || !dom.matches(node, action) || !visible(node)),
     );
-  const eligibleCustom = (el) => {
-    const labels = customNames(el);
-    if (
-      !labels.length ||
-      dom.closest(el, '[aria-hidden="true" i],[inert]') ||
-      dom.root(el) !== document
-    )
-      return false;
-    const isGridcell = dom.matches(el, "[role=gridcell]");
-    const isPeriod = !isGridcell && !dom.matches(el, "[role=combobox]");
-    if (isGridcell) {
-      if (!inCalendar(el)) return false;
-    } else if (isPeriod) {
-      const visibleName = (dom.text(el) || "").trim();
-      if (
-        getComputedStyle(el).cursor !== "pointer" ||
-        !period.test(visibleName) ||
-        labels.some((name) => name !== visibleName && !periodName.test(name))
-      )
-        return false;
-    }
-    for (const node of [el, ...dom.all(el, "*")]) {
-      if (
-        opaque(node) ||
-        dom.matches(node, "iframe,frame,object,embed") ||
-        generated(node, "::before") ||
-        generated(node, "::after")
-      )
-        return false;
-      if (node !== el && dom.matches(node, action)) return false;
-      if (isPeriod && dom.matches(node, 'svg[aria-hidden="true" i]')) {
-        if (!decorativeSvg(node)) return false;
-        continue;
-      }
-      if (
-        dom.matches(node, "img,svg,[role=img]") &&
-        !customNames(node).length &&
-        !dom.attr(node, "alt")?.trim() &&
-        !dom.one(node, "title")
-      )
-        return false;
-    }
-    for (
-      let parent = dom.parent(el), depth = 0;
-      parent;
-      parent = dom.parent(parent), depth++
-    ) {
-      if (opaque(parent) || dom.matches(parent, selector)) return false;
-      if (
-        depth < 3 &&
-        parent !== document.documentElement &&
-        customNames(parent).some(
-          (name) => name.length <= 80 && nearby.test(name),
-        )
-      )
-        return false;
-    }
-    return true;
+  // 역할 표시 없이 스크립트로 누르기를 받는 칸이다. 사람에게 누를 수 있다고 알리는 손 모양으로 찾는다. 손 모양은 안쪽 요소로 물려
+  // 내려가므로 시작한 요소 하나만 센다. 글의 뜻은 보지 않는다
+  const pointed = () => {
+    const found = [];
+    if (!document.body) return found;
+    const walker = Document.prototype.createTreeWalker.call(
+      document,
+      document.body,
+      NodeFilter.SHOW_ELEMENT,
+      (el) => {
+        if (dom.matches(el, `${selector}, ${extra}, svg, [role=grid]`))
+          return NodeFilter.FILTER_REJECT;
+        const { display, cursor } = getComputedStyle(el);
+        if (display === "none") return NodeFilter.FILTER_REJECT;
+        if (cursor !== "pointer") return NodeFilter.FILTER_SKIP;
+        found.push(el);
+        return NodeFilter.FILTER_REJECT;
+      },
+    );
+    walker.nextNode();
+    return found;
   };
   let custom;
-  const customControls = () =>
-    (custom ??= new Set(
-      Array.from(document.querySelectorAll(extra)).filter(
-        (el) => !dom.matches(el, selector) && visible(el) && eligibleCustom(el),
-      ),
-    ));
+  const customControls = () => {
+    if (custom) return custom;
+    const roles = Array.from(document.querySelectorAll(extra)).filter(
+      (el) => !dom.matches(el, selector),
+    );
+    const named = [...roles, ...pointed()]
+      .filter(eligibleCustom)
+      .map((el) => [el, customNames(el)[0]])
+      .filter(([, name]) => name);
+    // 숫자 한 글자짜리 칸이 열 개 넘게 모였고 두 자리 수가 없으면 비밀번호 키패드일 수 있어 번호를 붙이지 않는다. 달력과 좌석에는 두 자리
+    // 수가 있다
+    const keys = named.filter(([, name]) => /^\d$/.test(name));
+    const keypad =
+      keys.length >= 10 && !named.some(([, name]) => /^\d{2}$/.test(name));
+    custom = new Set(
+      named
+        .filter(([, name]) => !keypad || !/^\d$/.test(name))
+        .map(([el]) => el),
+    );
+    return custom;
+  };
   const customControl = (el) => customControls().has(el);
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
@@ -270,11 +238,6 @@ export const screenParts = () => {
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
     );
   };
-  /** 파일을 고르는 칸이면 그 칸, 그 칸을 여는 이름표(label)면 이어진 칸이다. */
-  const fileField = (el) => {
-    const field = dom.matches(el, "label") ? el.control : el;
-    return field && dom.matches(field, "input[type=file i]") ? field : null;
-  };
   // 파일 칸을 숨기고 이름표만 보이는 화면에서는 이름표를 눌러야 그 칸에 닿는다
   const fileLabel = (el) => {
     const field = fileField(el);
@@ -284,9 +247,10 @@ export const screenParts = () => {
   const listed = function* () {
     const added = customControls();
     for (const el of document.querySelectorAll(
-      added.size ? `${selector}, label, ${extra}` : `${selector}, label`,
+      added.size ? "*" : `${selector}, label`,
     )) {
       const base = dom.matches(el, selector);
+      if (!base && !added.has(el) && !dom.matches(el, "label")) continue;
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -749,7 +713,6 @@ export const screenParts = () => {
     if (still || wide(hit) || (modal && !holds(modal, el))) return "covered";
     // 누르기를 받지 않는 요소의 자리에는 그 아래 요소가 잡힐 뿐이다
     if (passive) return "disabled";
-    residentChecked,
     const typed =
       dom.matches(el, "select, textarea, input") &&
       !["button", "submit", "reset", "image"].includes(el.type);
@@ -786,6 +749,7 @@ export const screenParts = () => {
     altered,
     shorten,
     dom,
+    residentChecked,
     residentDigits,
     visible,
     selector,
