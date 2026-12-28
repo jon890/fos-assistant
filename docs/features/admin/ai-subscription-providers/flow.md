@@ -58,7 +58,7 @@ flowchart TD
   usable{확인의 답}:::rule
   refused[이 계정의 구독으로는 쓸 수 없어요]:::web
   again[몇 초 뒤 같은 토큰으로 한 번 더 확인한다]:::hermes
-  accepted{또 토큰이 거절됐나}:::rule
+  accepted{둘째 확인의 답}:::rule
   failed[연결하지 못했어요. 받은 토큰은 버린다]:::web
   store[갱신 토큰까지 암호화해 저장한다]:::cp
   write[비공개 에이전트마다 접근 토큰만 쓴다]:::hermes
@@ -78,8 +78,9 @@ flowchart TD
   poll -- 승인 --> try --> usable
   usable -- 구독이 거절됐다 --> refused -- 다시 연결 --> press
   usable -- 토큰이 거절됐다 --> again --> accepted
-  accepted -- 예 --> failed -- 다시 연결 --> press
-  accepted -- 아니오 --> usable
+  accepted -- 토큰 거절, 회사 장애, 연결 실패 --> failed -- 다시 연결 --> press
+  accepted -- 구독이 거절됐다 --> refused
+  accepted -- 성공, 한도 소진, 모델 이름 거절 --> store
   usable -- 그 밖 --> store --> write --> pick --> fresh
   fresh -- 아니오 --> run
   fresh -- 예 --> renew
