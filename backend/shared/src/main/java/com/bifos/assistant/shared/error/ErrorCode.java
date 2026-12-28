@@ -523,6 +523,10 @@ public enum ErrorCode {
     QUALITY_EVAL_IMPORT_CONFLICT(HttpStatus.CONFLICT),
     /** 올린 로컬 평가 결과의 본문이나 문항 수가 한도를 넘었다. */
     QUALITY_EVAL_IMPORT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 저장하려는 평가 묶음이나 문항의 글이 검사에 걸렸다. 응답의 {@code reference} 가 칸의 자리, {@code reason} 이 까닭이다. */
+    EVAL_DEFINITION_INVALID(HttpStatus.BAD_REQUEST),
+    /** 화면이 읽은 평가 정의의 버전이나 기다리는 글이 지금 것이 아니거나, 더하려는 이름이 이미 있다. */
+    EVAL_DEFINITION_CHANGED(HttpStatus.CONFLICT),
     /** 공통 지침 절의 본문이 비었거나 공백뿐이다(스펙 shared-instructions REQ3). */
     SHARED_INSTRUCTION_BLANK(HttpStatus.BAD_REQUEST),
     /** 화면이 읽은 공통 지침 절의 revision 이 지금 것이 아니거나, 첫 저장이 다른 저장과 겹쳤다(스펙 shared-instructions REQ7). */

@@ -52,8 +52,15 @@ public class InstructionSets {
     }
 
 
+    /** 메모리에 둔 글의 수다. */
+    public int size() {
+        InstructionSet known = verified;
+        return known == null ? 0 : known.size();
+    }
+
+
     /** 판 번호와 상관없이 지금 글을 모두 읽고 확인해 바꿔 끼운다. 온전하지 않으면 바꾸지 않고 예외를 던진다. */
-    InstructionSet reload() {
+    public InstructionSet reload() {
         List<String> keys = Stream.concat(
             Stream.of(InstructionId.EDITION_DOCUMENT),
             catalog.declarations().stream().map(declaration -> declaration.id().documentKey())).toList();

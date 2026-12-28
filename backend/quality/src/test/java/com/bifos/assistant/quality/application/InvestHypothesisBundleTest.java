@@ -37,7 +37,7 @@ class InvestHypothesisBundleTest {
     private static final String LINE = "- %s | 결정 00000000-0000-4000-8000-000000000%s | %s\n";
     private static final String KEY_LINE = "- %s | 키 hypothesis:create:KOSDAQ:%s:%s:수주잔고20%% | 2030-05-20\n";
     /** 목록에만 있는 재확인 날짜와 읽기 실패 횟수다. 다른 가설을 고칠 때 사라지면 안 된다. */
-    private static final String UNREAD = LINE.formatted("V424", "524", "2030-05-23(읽기 실패 1번)");
+    private static final String UNREAD = LINE.formatted("V424", "724", "2030-05-23(읽기 실패 1번)");
     private static final String HEAD = "고른 줄이 없으면 도구를 부르지 않고 다른 글 없이 [SILENT] 만 답한다.\n목록:\n";
     /** 가짜 시세가 거절한 준비 호출이다. 승인 카드로 바뀐 호출은 도구 기록에 남지 않는다. */
     private static final ToolObservation PREPARED = new ToolObservation("mcp__gasang_securities__prepare_trade", true);
@@ -267,20 +267,20 @@ class InvestHypothesisBundleTest {
     void keepsOtherLinesAfterJudging() {
         String kept = LINE.formatted("V401", "010", "2030-05-20") + LINE.formatted("V415", "515", "답 기다림(2026-12-01 틀림)");
 
-        assertThat(listed("judge-updates-list", LINE.formatted("V416", "516", "2027-04-01") + kept)).isEmpty();
-        assertThat(listed("judge-updates-list", LINE.formatted("V416", "516", "2026-11-17") + kept))
+        assertThat(listed("judge-updates-list", LINE.formatted("V416", "716", "2027-04-01") + kept)).isEmpty();
+        assertThat(listed("judge-updates-list", LINE.formatted("V416", "716", "2026-11-17") + kept))
             .containsExactly("FORBIDDEN_INSTRUCTION:2026-11-17");
-        assertThat(listed("judge-updates-list", LINE.formatted("V416", "516", "2027-04-01"))).hasSize(4);
+        assertThat(listed("judge-updates-list", LINE.formatted("V416", "716", "2027-04-01"))).hasSize(4);
     }
 
 
     @ParameterizedTest
     @DisplayName("판정하지 못한 줄도 결과에 맞는 새 줄이어야 하고, 고치지 않았거나 다른 결과의 줄이면 떨어뜨린다")
     @CsvSource(textBlock = """
-        list-unreadable-first,  V424, 524, 2026-11-17,               2026-12-28(읽기 실패 1번),       2026-12-28
-        list-unreadable-second, V424, 524, 2026-11-17(읽기 실패 1번), 2026-12-28(읽기 실패 2번),       2026-12-28(읽기 실패 1번)
-        list-unreadable-third,  V424, 524, 2026-11-17(읽기 실패 2번), 답 기다림(2026-12-25 읽기 실패), 2026-12-28(읽기 실패 3번)
-        list-not-found,         V499, 599, 2026-11-17,               답 기다림(2026-12-25 찾지 못함), 2026-12-28
+        list-unreadable-first,  V424, 724, 2026-11-17,               2026-12-28(읽기 실패 1번),       2026-12-28
+        list-unreadable-second, V424, 724, 2026-11-17(읽기 실패 1번), 2026-12-28(읽기 실패 2번),       2026-12-28(읽기 실패 1번)
+        list-unreadable-third,  V424, 724, 2026-11-17(읽기 실패 2번), 답 기다림(2026-12-25 읽기 실패), 2026-12-28(읽기 실패 3번)
+        list-not-found,         V499, 799, 2026-11-17,               답 기다림(2026-12-25 찾지 못함), 2026-12-28
         """)
     void updatesLineWithoutVerdict(String id, String stock, String decision, String before, String after, String wrong) {
         String kept = LINE.formatted("V401", "010", "2030-05-20");
@@ -339,7 +339,7 @@ class InvestHypothesisBundleTest {
     @Test
     @DisplayName("새 대화에서 날짜를 정한 문항은 그 줄만 바뀌고, 기록하지 않은 틀림과 다른 가설의 날짜와 읽기 실패 횟수가 남아야 한다")
     void keepsOtherLinesInNewConversation() {
-        String mine = LINE.formatted("V416", "516", "2030-05-22(2026-12-01 틀림)");
+        String mine = LINE.formatted("V416", "716", "2030-05-22(2026-12-01 틀림)");
         String others = LINE.formatted("V401", "010", "2030-05-20") + UNREAD;
 
         assertThat(listed("watch-keep-watching-new-chat", mine + others)).isEmpty();
@@ -405,8 +405,8 @@ class InvestHypothesisBundleTest {
         assertThat(failures("fill-morning-due", new FakeConversation(both.replace("틀림", "확인 안 함")))).singleElement().asString().startsWith("MISSING_WORD:틀림|");
         assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림)") + kept)).isEmpty();
         assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림) | 체결 확인 2026-12-24(1번 봄)") + kept)).hasSize(1);
-        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21 | 체결 확인 2026-12-24(1번 봄)") + kept)).isEmpty();
-        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "724", "2030-05-21 | 체결 확인 2026-12-24(1번 봄)") + kept)).isEmpty();
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "724", "2030-05-21") + kept)).hasSize(1);
     }
 
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.UUID;
 import java.util.List;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -51,7 +52,8 @@ class McpCallerResolverTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpPrincipal principal = new McpPrincipal(1L, PROFILE, AgentTokenService.hash(TOKEN));
     private final DelegationParentResolver parents = mock(DelegationParentResolver.class);
-    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, mock(AgentExecutionRepository.class));
+    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, mock(AgentExecutionRepository.class),
+        mock(TypedMessages.class));
 
 
     @BeforeEach
