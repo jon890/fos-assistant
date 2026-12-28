@@ -21,16 +21,28 @@ import {
   stopText,
   turnElapsed,
   turnStepLabel,
+  versionUnknown,
   type ModelTotal,
 } from "../../../lib/eval-run.ts";
 import {
   EVAL_ITEM_STATUS_LABELS,
   type EvalComparison,
   type EvalItem,
+  type QualityEval,
 } from "../../../lib/quality-api.ts";
 
 /** 비교를 읽는 중이면 `loading`, 읽지 못했으면 `failed`, 읽었으면 문항마다의 앞 결과다. */
 export type ComparisonState = "loading" | "failed" | EvalComparison["items"];
+
+/** 이 결과가 운영에서 돈 것이 아니라는 안내다. 운영 결과에는 아무것도 붙이지 않는다. */
+export function LocalNote() {
+  return (
+    <p>
+      <Badge variant="outline">로컬</Badge> 개발자가 로컬에서 돌려 올린
+      결과예요. 운영에서 돈 결과가 아니에요.
+    </p>
+  );
+}
 
 /** 차례마다 한 일과 걸린 시간이다. 차례가 저장되지 않은 문항은 비어 있는 까닭을 보인다. */
 export function EvalTurns({ item }: { item: EvalItem }) {
@@ -196,11 +208,13 @@ function ItemFacts({
  */
 export function EvalItemResult({
   item,
+  source,
   comparison,
   title,
   children,
 }: {
   item: EvalItem;
+  source: QualityEval["source"];
   comparison: ComparisonState;
   title: ReactNode;
   children: ReactNode;
@@ -225,6 +239,9 @@ export function EvalItemResult({
             <Badge variant="warning">다른 모델이 답함</Badge>
           ) : null}
           {item.keep ? <Badge variant="outline">사람 비교</Badge> : null}
+          {versionUnknown(source, item) ? (
+            <Badge variant="outline">버전 모름</Badge>
+          ) : null}
         </div>
         {stopped ? <p className="font-medium">{stopped}</p> : null}
         {reason ? (

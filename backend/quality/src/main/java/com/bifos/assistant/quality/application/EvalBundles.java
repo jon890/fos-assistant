@@ -38,6 +38,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -159,8 +160,14 @@ public class EvalBundles {
     public static Set<String> duplicateIds(List<DefinitionBody> bodies) {
         Set<String> seen = new HashSet<>();
         return bodies.stream().map(DefinitionBody::node).filter(node -> !node.path("resting").asBoolean(false))
-            .flatMap(node -> expandStores(node).stream()).map(node -> node.path("id").asString("")).filter(id -> !seen.add(id))
+            .flatMap(EvalBundles::questionIds).filter(id -> !seen.add(id))
             .collect(Collectors.toSet());
+    }
+
+
+    /** 이 글로 도는 문항의 id 다. {@code {store}} 를 적은 글은 판매처마다 하나씩이다. */
+    public static Stream<String> questionIds(JsonNode question) {
+        return expandStores(question).stream().map(node -> node.path("id").asString(""));
     }
 
 
