@@ -4,6 +4,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.ArgumentMatchers.any;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
@@ -19,9 +21,9 @@ public final class TestBrowserOwners {
     /** 주인이 늘 {@link BrowserOwner#NONE} 인 판정이다. */
     public static BrowserOwnership nobody() {
         BrowserOwnership owners = mock(BrowserOwnership.class);
-        when(owners.owner(anyLong())).thenReturn(BrowserOwner.NONE);
-        when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.NONE);
-        when(owners.view(anyLong())).thenReturn(BrowserOwnerView.NOBODY);
+        when(owners.owner(any(BrowserSeat.class))).thenReturn(BrowserOwner.NONE);
+        when(owners.refreshed(any(BrowserSeat.class))).thenReturn(BrowserOwner.NONE);
+        when(owners.view(any(BrowserSeat.class))).thenReturn(BrowserOwnerView.NOBODY);
         return owners;
     }
 
@@ -29,9 +31,9 @@ public final class TestBrowserOwners {
     /** 사람이 늘 쥔 판정이다. 원격 화면의 입력이 가는 화면 테스트가 쓴다. 사람만 입력한다(browser-lock 스펙 DECISION27). */
     public static BrowserOwnership human() {
         BrowserOwnership owners = mock(BrowserOwnership.class);
-        when(owners.owner(anyLong())).thenReturn(BrowserOwner.HUMAN);
-        when(owners.refreshed(anyLong())).thenReturn(BrowserOwner.HUMAN);
-        when(owners.view(anyLong())).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0));
+        when(owners.owner(any(BrowserSeat.class))).thenReturn(BrowserOwner.HUMAN);
+        when(owners.refreshed(any(BrowserSeat.class))).thenReturn(BrowserOwner.HUMAN);
+        when(owners.view(any(BrowserSeat.class))).thenReturn(new BrowserOwnerView(BrowserOwner.HUMAN, BrowserOwnerView.HANDED, null, 0));
         return owners;
     }
 
@@ -40,6 +42,7 @@ public final class TestBrowserOwners {
     public static BrowserHumanCharge noCharge() {
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
         when(charge.cached(anyLong())).thenReturn(HumanCharge.NOBODY);
+        when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         return charge;
     }
 }

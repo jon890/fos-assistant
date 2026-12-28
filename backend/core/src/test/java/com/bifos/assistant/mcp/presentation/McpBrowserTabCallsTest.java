@@ -68,6 +68,24 @@ class McpBrowserTabCallsTest {
 
 
     @Test
+    @DisplayName("주문 합계를 읽지 못했다는 제출은 상품 금액이 있을 때만 비교할 금액이 있는 것으로 본다")
+    void readsUnknownTotal() {
+        var json = JsonMapper.builder().build();
+        var click = List.of(PageStep.click("e1"));
+        var body = """
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],"matchedOptions":[],
+            "quantity":1,"pointsKrw":0,"orderTotalKrw":%d,"chargeKrw":%d,"totalUnread":%s}""";
+
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(9900, 9900, true)), click)).hasValueSatisfying(order -> {
+            assertThat(order.totalUnread()).isTrue();
+            assertThat(order.priced()).isTrue();
+        });
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(0, 0, true)), click).orElseThrow().priced()).isFalse();
+        assertThat(McpBrowserTabCalls.order(json.readTree(body.formatted(9900, 9900, "1")), click)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("화면 글이 담길 수 있는 도구의 결과는 모두 경계를 지난다")
     void guardsEveryScreenAnswer() {
         var boundary = mock(LoginBoundary.class);

@@ -5,17 +5,9 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isIneligibleEmployment,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
-// Wanted의 개발 전체 직군이다. 백엔드와 AI Platform 후보는 후속 역할 경계에서 선별한다.
+// Wanted의 개발 전체 직군이다. 그 안에서 맞는 공고는 모델이 고른다.
 const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
 // limit 이 20 을 넘으면 HTTP 200 에 빈 data 를 준다. 50 이상에서 확인했다.
 const WANTED_PAGE_SIZE = 20;
@@ -83,7 +75,6 @@ export function postingFromWantedDetail(
   pid: number,
   detail: Record<string, unknown>,
   discoveryMode: DiscoveryMode,
-  targetRoleOnly: boolean,
   fallback?: {
     company?: string;
     title?: string;
@@ -120,9 +111,6 @@ export function postingFromWantedDetail(
   const fullText = `${company} ${title} ${fallback?.category ?? ""} ${employeeType} ${detailText}`;
 
   if (!company || !title) return null;
-  if (isIneligibleEmployment(title, employeeType)) return null;
-  if (targetRoleOnly && isNonTargetTitle(title)) return null;
-  if (targetRoleOnly && !isTargetRole(fullText)) return null;
   const identityHash = wantedIdentity(pid);
   if (identityHash === null) return null;
 
@@ -183,7 +171,7 @@ interface WantedCollection {
   /** 상세 요청이나 파싱이 실패해 판단하지 못한 공고 수. */
   failedCount: number;
   skippedCount: number;
-  /** 목록에서 중복을 빼고 읽은 수. 직무 필터 전이다. */
+  /** 목록에서 중복을 빼고 읽은 수. */
   listedCount: number;
   /** 첫 쪽이 비었거나 첫 요청이 실패했다. 개발 직군 목록이 0건이면 API 가 달라진 것이다. */
   listBroken: boolean;
@@ -191,7 +179,7 @@ interface WantedCollection {
   uncheckedCount: number;
   /** 상세 상태가 close 인 공고 식별자. 저장 단계가 이 공고만 내린다. */
   endedIdentityHashes: string[];
-  /** 목록에서 읽은 공고 식별자. 직무를 건너뛰거나 상세를 멈추기 전에 본 것도 포함한다. */
+  /** 목록에서 읽은 공고 식별자. 상세를 읽지 못한 것도 포함한다. */
   listedIdentityHashes: string[];
   /** 목록의 마지막 쪽까지 읽었고, 상세도 중간에 멈추지 않았다. */
   listComplete: boolean;
@@ -375,7 +363,6 @@ async function readWantedPages(
 async function fetchWanted(
   jobGroupId: number,
   limit = 120,
-  targetRoleOnly = true,
   includeDetail = true,
 ): Promise<WantedCollection> {
   const read = await readWantedPages(jobGroupId, limit);
@@ -398,15 +385,6 @@ async function fetchWanted(
     const company = norm(companyObj.name);
     const title = norm(item.position);
     const categoryText = norm(catTagObj.text);
-    const text = `${company} ${title} ${categoryText}`;
-    if (targetRoleOnly && isNonTargetTitle(`${title} ${categoryText}`)) {
-      skippedCount++;
-      continue;
-    }
-    if (targetRoleOnly && !isTargetRole(text)) {
-      skippedCount++;
-      continue;
-    }
     const pid = item.id as number;
     let detail: Record<string, unknown> = {};
     if (includeDetail && pid) {
@@ -433,7 +411,7 @@ async function fetchWanted(
       }
     }
     if (includeDetail && Object.keys(detail).length === 0) {
-      // 본문이 없으면 모집 여부를 판단하지 못한다. 직무가 달라 건너뛴 것과 구분한다.
+      // 본문이 없으면 모집 여부를 판단하지 못한다.
       failedCount++;
       errors.push(`wanted detail ${pid}: 상세가 비어 있다`);
       continue;
@@ -449,18 +427,12 @@ async function fetchWanted(
     }
 
     const addressObj = (item.address ?? {}) as Record<string, unknown>;
-    const posting = postingFromWantedDetail(
-      pid,
-      detail,
-      "broad",
-      targetRoleOnly,
-      {
-        company,
-        title,
-        category: categoryText,
-        summary: norm(addressObj.location),
-      },
-    );
+    const posting = postingFromWantedDetail(pid, detail, "broad", {
+      company,
+      title,
+      category: categoryText,
+      summary: norm(addressObj.location),
+    });
     if (posting) out.push(posting);
     else skippedCount++;
   }
@@ -481,10 +453,7 @@ async function fetchWanted(
 export const wantedAdapter: SourceAdapter = {
   id: "wanted",
   name: "wanted",
-  async collect({
-    targetRoleOnly,
-    wantedLimit,
-  }): Promise<AdapterCollectionResult> {
+  async collect({ wantedLimit }): Promise<AdapterCollectionResult> {
     const {
       postings,
       failedCount,
@@ -496,12 +465,7 @@ export const wantedAdapter: SourceAdapter = {
       endedIdentityHashes,
       listedIdentityHashes,
       errors,
-    } = await fetchWanted(
-      WANTED_DEVELOPMENT_JOB_GROUP_ID,
-      wantedLimit,
-      targetRoleOnly,
-      true,
-    );
+    } = await fetchWanted(WANTED_DEVELOPMENT_JOB_GROUP_ID, wantedLimit, true);
     return {
       postings,
       diagnostics: {

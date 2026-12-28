@@ -9,6 +9,7 @@ export type MonthlyMeasurement = {
   month: string;
   claudeTokens: number;
   codexTokens: number;
+  grokTokens: number;
   claudeCostUsd: number;
   codexCostUsd: number;
   sessions: number;
@@ -31,6 +32,7 @@ const measurementSchema = z.object({
       month: z.string().regex(/^\d{4}\.\d{2}$/),
       claude_tokens: count,
       codex_tokens: count,
+      grokTokens: count.default(0),
       claude_cost: cost,
       codex_cost: cost,
       sessions: count,
@@ -54,6 +56,7 @@ export function parseMeasurement(stdout: string): MonthlyMeasurement[] {
     month: row.month.replace(".", "-"),
     claudeTokens: row.claude_tokens,
     codexTokens: row.codex_tokens,
+    grokTokens: row.grokTokens,
     claudeCostUsd: row.claude_cost,
     codexCostUsd: row.codex_cost,
     sessions: row.sessions,

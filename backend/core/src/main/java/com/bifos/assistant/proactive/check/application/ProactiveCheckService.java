@@ -8,7 +8,7 @@ import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckReposi
 import com.bifos.assistant.proactive.check.watch.application.WatchChecks;
 import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestChecks;
 import com.bifos.assistant.proactive.check.briefing.application.BriefingChecks;
-import com.bifos.assistant.proactive.check.memoryjob.application.MemoryJobChecks;
+import com.bifos.assistant.proactive.check.memoryjob.application.service.MemoryJobChecks;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.agent.application.AgentService;
@@ -31,6 +31,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.CheckStatusView;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
+import com.bifos.assistant.proactive.check.application.port.CheckPlugins;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
@@ -89,6 +90,7 @@ public class ProactiveCheckService {
     private final FollowUpSuggestions suggestions;
     private final ReactionLedger reactions;
     private final WakeMemoryRead wakeMemory;
+    private final CheckPlugins plugins;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final BackgroundTasks backgroundTasks;
@@ -433,7 +435,7 @@ public class ProactiveCheckService {
 
 
     private ProactiveCheckRun.Deps deps() {
-        return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, messages, rooms, executions,
+        return new ProactiveCheckRun.Deps(properties, checks, followUps, suggestions, reactions, wakeMemory, plugins, messages, rooms, executions,
             contextAssembler, assistantName, parser, renderer, reportFactory, reports, chat, clock, backgroundTasks, serviceTime, transactions);
     }
 }

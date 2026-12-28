@@ -128,7 +128,7 @@ class ModelAdminResponseContractTest {
         signIn(ADMIN);
         var priced = new HermesModelCatalog.Provider("example", "Example", List.of("model-a", "model-b"), Map.of());
         var unknown = new HermesModelCatalog.Provider("other", "Other", List.of("model-c"), Map.of());
-        when(groupCatalog.catalogFor(ADMIN.groupId())).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
+        when(groupCatalog.catalog()).thenReturn(new GroupModelCatalog(List.of(priced, unknown), List.of("low")));
         when(costs.unpricedModels("example", List.of("model-a", "model-b"))).thenReturn(Optional.of(List.of("model-b")));
         when(costs.unpricedModels("other", List.of("model-c"))).thenReturn(Optional.empty());
 
@@ -146,7 +146,7 @@ class ModelAdminResponseContractTest {
         signIn(ADMIN);
         var provider = new HermesModelCatalog.Provider("example", "Example", List.of("model-a"), Map.of());
         var catalog = new GroupModelCatalog(List.of(provider), List.of("low"));
-        when(groupCatalog.catalogFor(ADMIN.groupId())).thenReturn(catalog);
+        when(groupCatalog.catalog()).thenReturn(catalog);
         when(groupCatalog.hideCandidates()).thenReturn(catalog);
 
         mvc.perform(get(CATALOG))
@@ -164,7 +164,7 @@ class ModelAdminResponseContractTest {
     void returnsNullCatalogWhenUnavailable() throws Exception {
         signIn(ADMIN);
         var unavailable = new ApiException(ErrorCode.HERMES_UNAVAILABLE, "목록을 읽지 못했다");
-        when(groupCatalog.catalogFor(ADMIN.groupId())).thenThrow(unavailable);
+        when(groupCatalog.catalog()).thenThrow(unavailable);
         when(groupCatalog.hideCandidates()).thenThrow(unavailable);
 
         mvc.perform(get(CATALOG)).andExpect(status().isOk()).andExpect(jsonPath("$.catalog").value(nullValue()));
@@ -179,7 +179,7 @@ class ModelAdminResponseContractTest {
     void readsAndReplacesHiddenModels() throws Exception {
         signIn(ADMIN);
         var provider = new HiddenModels.Entry("example", null);
-        when(visibility.hiddenFor(ADMIN.groupId())).thenReturn(new HiddenModels(List.of(provider)));
+        when(visibility.hidden()).thenReturn(new HiddenModels(List.of(provider)));
 
         mvc.perform(get(HIDDEN))
             .andExpect(status().isOk())

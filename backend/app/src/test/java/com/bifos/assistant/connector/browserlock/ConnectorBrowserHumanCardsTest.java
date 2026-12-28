@@ -3,6 +3,8 @@ package com.bifos.assistant.connector.browserlock;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -200,15 +202,15 @@ class ConnectorBrowserHumanCardsTest {
             + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "d".repeat(64), Timestamp.from(STARTED), Timestamp.from(STARTED),
             Timestamp.from(STARTED), Timestamp.from(STARTED));
         card(need, NOW.minus(Duration.ofMinutes(11)), null);
-        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+        assertThat(owners.refreshed(new BrowserSeat(owner.id(), 1))).isEqualTo(BrowserOwner.NONE);
 
-        owners.screenOpened(owner.id());
+        owners.screenOpened(BrowserKeys.browser(owner.id()));
 
-        assertThat(owners.owner(owner.id())).as("화면을 열면 바로 입력을 받는다").isEqualTo(BrowserOwner.HUMAN);
+        assertThat(owners.owner(new BrowserSeat(owner.id(), 1))).as("화면을 열면 바로 입력을 받는다").isEqualTo(BrowserOwner.HUMAN);
         clock.set(NOW.plus(Duration.ofMinutes(9)));
-        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.HUMAN);
+        assertThat(owners.refreshed(new BrowserSeat(owner.id(), 1))).isEqualTo(BrowserOwner.HUMAN);
         clock.set(NOW.plus(Duration.ofMinutes(11)));
-        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
+        assertThat(owners.refreshed(new BrowserSeat(owner.id(), 1))).isEqualTo(BrowserOwner.NONE);
     }
 
 
@@ -219,15 +221,15 @@ class ConnectorBrowserHumanCardsTest {
             + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", owner.id(), "d".repeat(64), Timestamp.from(STARTED), Timestamp.from(STARTED),
             Timestamp.from(STARTED), Timestamp.from(STARTED));
         UUID card = card("SIMPLE_AUTH", NOW.minus(Duration.ofMinutes(11)), null);
-        assertThat(owners.refreshed(owner.id())).isEqualTo(BrowserOwner.NONE);
-        assertThat(owners.screenPassed(owner.id(), card)).as("다른 일이 받기 전이면 다시 열어 입력할 수 있다").isFalse();
+        assertThat(owners.refreshed(new BrowserSeat(owner.id(), 1))).isEqualTo(BrowserOwner.NONE);
+        assertThat(owners.screenPassed(new BrowserSeat(owner.id(), 1), card)).as("다른 일이 받기 전이면 다시 열어 입력할 수 있다").isFalse();
 
         assertThat(turns.request(owner.id(), "turn:987654321", null, false).granted()).isTrue();
-        owners.screenOpened(owner.id());
+        owners.screenOpened(BrowserKeys.browser(owner.id()));
 
-        assertThat(owners.owner(owner.id())).as("사람 차지가 되지 않는다").isEqualTo(BrowserOwner.AGENT);
-        assertThat(owners.screenPassed(owner.id(), card)).isTrue();
-        assertThat(owners.screenPassed(owner.id(), UUID.randomUUID())).as("없는 카드").isFalse();
+        assertThat(owners.owner(new BrowserSeat(owner.id(), 1))).as("사람 차지가 되지 않는다").isEqualTo(BrowserOwner.AGENT);
+        assertThat(owners.screenPassed(new BrowserSeat(owner.id(), 1), card)).isTrue();
+        assertThat(owners.screenPassed(new BrowserSeat(owner.id(), 1), UUID.randomUUID())).as("없는 카드").isFalse();
     }
 
 

@@ -22,7 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,10 +67,10 @@ public final class PersonalAccountChoice {
             context.getBean(ModelOptionsService.class).invalidate(agent);
         }
         ModelSettingStore settings = context.getBean(ModelSettingStore.class);
-        ConversationTierChoice.define(settings, user.groupId(), ModelTier.MEDIUM, ModelChoice.of(SHARED_PROVIDER, SHARED_MODEL, null));
+        ConversationTierChoice.define(settings, ModelTier.MEDIUM, ModelChoice.of(SHARED_PROVIDER, SHARED_MODEL, null));
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, PERSONAL_MODEL, null));
-        settings.update(user.groupId(), current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        settings.update(current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
         context.getBean(ProviderCredentialStore.class).put(user.id(),
             ProviderCredential.saved(CATEGORY, 1L, "sealed", "sk-a", Instant.now(), "r1"));
     }
@@ -111,6 +111,6 @@ public final class PersonalAccountChoice {
 
 
     public void clear() {
-        ConversationTierChoice.clear(context.getBean(GroupSettingRepository.class), transactions, user.groupId());
+        ConversationTierChoice.clear(context.getBean(InstallationSettingRepository.class), transactions);
     }
 }

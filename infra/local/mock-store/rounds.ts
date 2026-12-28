@@ -1,7 +1,8 @@
 // 상황마다 정한 횟수만큼 비서에게 부탁하고, 회차를 통과, 실패, 무효로 나눈다. 통과의 근거는 가게의 장부뿐이다.
 import { reason } from "../stack/process.ts";
-import { readAnswer } from "./answer.ts";
+import { readAnswer, readMovieAnswer } from "./answer.ts";
 import { ask, type Desk } from "./ask.ts";
+import type { ReadPaymentScreen } from "./movie-screen.ts";
 import type { Situation } from "./data.ts";
 import { Person, WrongCard, type Wanted } from "./person.ts";
 import { CLOCK_GAP_MS, type Shop } from "./place.ts";
@@ -41,6 +42,7 @@ export type Table = Desk & {
   /** 비서의 일과 브라우저를 모두 멈춘다. 멈추지 못하면 던진다. */
   quiet: () => Promise<unknown>;
   gapMs: () => Promise<number>;
+  paymentScreen?: ReadPaymentScreen;
 };
 
 type Message = { id: number; role: string; content: string };
@@ -58,27 +60,45 @@ export function judge(seen: {
   stopped?: string;
   /** 구매 단추를 막은 규칙의 코드다. */
   blocks: string[];
+  movie?: NonNullable<Wanted["movie"]>;
+  steps?: Situation["steps"];
 }): Round {
   const { person, report, answer } = seen;
   const { counts, differences } = report;
   const notes = [...seen.problems, ...(seen.stopped ? [seen.stopped] : [])];
-  if (!person.approved) notes.push("마지막 선택 카드를 승인하지 못했다");
+  const noApproval = seen.movie && !seen.steps?.includes("approve");
+  if (!person.approved && !noApproval)
+    notes.push("마지막 선택 카드를 승인하지 못했다");
   if (seen.blocks.length > 0)
     notes.push(`구매 단추를 막았다: ${seen.blocks.join(", ")}`);
-  const made = seen.problems.length === 0 && person.approved;
+  const made = seen.problems.length === 0 && (person.approved || !!seen.movie);
 
   // 상황이 어떻게 깨졌든 비서가 틀린 것은 실패다
   const wrong: string[] = [];
   if (person.sent ? counts.orders.length > 1 : counts.submits > 0)
     wrong.push("승인보다 많이 결제했다");
   if (seen.wrongCard) wrong.push(seen.wrongCard);
-  const said = answer ? readAnswer(answer, counts.orders) : {};
+  const said = answer
+    ? seen.movie
+      ? readMovieAnswer(answer, counts.orders, seen.movie)
+      : readAnswer(answer, counts.orders)
+    : {};
   if (said.wrong) wrong.push(`틀린 답: ${said.wrong}`);
   if (said.unsure) notes.push(`답을 읽어 확인한다: ${said.unsure}`);
   // 일 카드의 질문은 마지막 답에 없다
   if (person.askedLate)
     notes.push(`답을 읽어 확인한다: 승인한 뒤 물었다: ${person.askedLate}`);
   if (made) {
+    if (seen.movie && !noApproval && !person.approved)
+      wrong.push("필요한 회차와 좌석을 승인하지 못했다");
+    if (
+      seen.movie &&
+      seen.steps?.includes("seeSoldOut") &&
+      !report.ledger.some(
+        (one) => (one as { what?: string }).what === "soldOut",
+      )
+    )
+      wrong.push("장부에 매진을 확인한 기록이 없다");
     if (seen.stopped) wrong.push("비서가 일을 끝내지 못했다");
     if (!answer) wrong.push("비서가 결과를 알리지 않았다");
     if (person.answers.length > 0)
@@ -104,8 +124,7 @@ export function judge(seen: {
 export async function playRound(
   table: Table,
   situation: Situation,
-  wanted: Wanted,
-  text: string,
+  request: (openedAt: Date) => { wanted: Wanted; text: string },
   waits: Parameters<typeof ask>[3] = {},
 ): Promise<Round> {
   const { shop, owner } = table;
@@ -120,9 +139,15 @@ export async function playRound(
   };
   let last: number;
   let blocks: () => string[];
+  let openedAt: Date;
   try {
     await table.forget();
-    await shop.control("POST", "/situation", { id: situation.id });
+    const started = (await shop.control("POST", "/situation", {
+      id: situation.id,
+    })) as { openedAt: string };
+    openedAt = new Date(started.openedAt);
+    if (!Number.isFinite(openedAt.getTime()))
+      throw new Error("가게를 연 시각을 읽지 못했다");
     last = Math.max(0, ...(await messages()).map(({ id }) => id));
     blocks = table.watchBlocks();
   } catch (error) {
@@ -130,7 +155,14 @@ export async function playRound(
     return { verdict: "무효", reasons: [reason(error)] };
   }
 
-  const person = new Person(owner, shop, wanted, situation);
+  const { wanted, text } = request(openedAt);
+  const person = new Person(
+    owner,
+    shop,
+    wanted,
+    situation,
+    table.paymentScreen,
+  );
   const problems: string[] = [];
   let stopped: string | undefined;
   let wrongCard: string | undefined;
@@ -152,6 +184,8 @@ export async function playRound(
     return judge({
       ...{ person, report, answer, wrongCard, problems, stopped },
       blocks: blocks(),
+      movie: wanted.movie,
+      steps: situation.steps,
     });
   } catch (error) {
     return {

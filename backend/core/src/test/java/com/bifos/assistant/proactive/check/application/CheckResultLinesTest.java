@@ -58,10 +58,10 @@ class CheckResultLinesTest {
 
 
     @Test
-    @DisplayName("실패만 한 플러그인과 그 이름이 든 블록 글은 줄 하나이고 연결 화면 링크를 붙인다")
-    void failedCallAndBlockTextOverlap() {
+    @DisplayName("실패만 한 플러그인과 모델이 그 id 를 적은 실패는 줄 하나이고 연결 화면 링크를 붙인다")
+    void failedCallAndReportedIdOverlap() {
         CheckResultMaterial material = new CheckResultMaterial(
-            List.of(), List.of(), List.of("네이버 쇼핑 주문 목록을 읽지 못했다"), "자세히");
+            List.of(), List.of(), List.of(failure("naver-shopping", "주문 목록을 읽지 못했다")), "자세히");
 
         Built built = build(material, facts(List.of(GMAIL, SHOP_FAILED), false, null));
 
@@ -76,17 +76,20 @@ class CheckResultLinesTest {
 
 
     @Test
-    @DisplayName("블록 글이 성공한 플러그인 하나를 가리키면 실패 줄이 되고 확인 줄에서 빠진다. 이름이 둘 든 글은 링크 없는 경고 줄이다")
-    void blockTextNamesPlugins() {
+    @DisplayName("모델이 성공한 플러그인의 id 를 적으면 실패 줄이 되고 확인 줄에서 빠진다. id 가 없거나 이 실행이 부르지 않은 id 면 글에 이름이 들어도 링크 없는 경고 줄이다")
+    void reportedIdPicksPlugin() {
         CheckResultMaterial material = new CheckResultMaterial(
-            List.of(), List.of(), List.of("Notion 페이지 권한이 없다", "Gmail 과 Notion 둘 다 느렸다", "  "), "자세히");
+            List.of(), List.of(), List.of(
+                failure("notion", "페이지 권한이 없다"), failure(null, "Gmail 이 느렸다"), failure("drive", "Drive 를 열지 못했다"), failure(null, "  ")),
+            "자세히");
 
         Built built = build(material, facts(List.of(GMAIL, NOTION), false, null));
 
         assertThat(built.lines()).extracting(Line::type, Line::text).containsExactly(
             tuple("CHECKED", "Gmail 을 확인했어요"),
             tuple("SOURCE_FAILURE", "Notion 을 확인하지 못했어요"),
-            tuple("SOURCE_FAILURE", "Gmail 과 Notion 둘 다 느렸다"));
+            tuple("SOURCE_FAILURE", "Gmail 이 느렸다"),
+            tuple("SOURCE_FAILURE", "Drive 를 열지 못했다"));
         Line warning = built.lines().getLast();
         assertThat(warning.source().kind()).isEqualTo("WARNING");
         assertThat(warning.link()).isNull();
@@ -97,7 +100,7 @@ class CheckResultLinesTest {
     @DisplayName("사건 실행은 사건 줄을 맨 앞에 두고, 사건의 플러그인이 실패로 잡히면 사건 줄은 두고 일부를 확인하지 못했다고 쓴다")
     void eventLine() {
         CheckResultMaterial material = new CheckResultMaterial(
-            List.of(), List.of(), List.of("Gmail 메일 두 건의 본문을 열지 못했다"), "자세히");
+            List.of(), List.of(), List.of(failure("gmail", "두 건의 본문을 열지 못했다")), "자세히");
 
         Built built = build(material, facts(List.of(GMAIL), false, MAIL_EVENT));
 
@@ -173,7 +176,8 @@ class CheckResultLinesTest {
     @DisplayName("확인하지 못한 출처가 셋을 넘으면 외 N곳 줄이고 자세히 보기 끝에 전체 절을 더한다")
     void failuresOverThreeExtendDetail() {
         Built built = build(
-            new CheckResultMaterial(List.of(), List.of(), List.of("가 출처", "나 출처", "다 출처", "라 출처"), "본문"),
+            new CheckResultMaterial(List.of(), List.of(), List.of(
+                failure(null, "가 출처"), failure(null, "나 출처"), failure(null, "다 출처"), failure(null, "라 출처")), "본문"),
             facts(List.of(SHOP_FAILED), false, null));
 
         assertThat(built.lines()).extracting(Line::type, Line::text).containsExactly(
@@ -228,6 +232,11 @@ class CheckResultLinesTest {
 
     private static CheckResultMaterial material(String question) {
         return new CheckResultMaterial(List.of(), List.of(question), List.of(), "자세히");
+    }
+
+
+    private static CheckResultBlock.SourceFailure failure(String connectorId, String text) {
+        return new CheckResultBlock.SourceFailure(connectorId, text);
     }
 
 

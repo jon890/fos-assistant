@@ -27,11 +27,8 @@ import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
@@ -87,7 +85,6 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     private final AgentCredentialLocks locks;
     private final BackgroundTasks backgroundTasks;
     private final SubscriptionProperties properties;
-    private final AppUserRepository users;
     private final ModelSettingStore modelSettings;
 
     /**
@@ -283,19 +280,15 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
     }
 
 
-    /** 단계의 모델이 바뀌면 다음 주기를 기다리지 않고 그 그룹의 토큰을 다시 맞춘다. 새 모델에 바로 사진을 보낼 수 있게 한다. */
+    /** 단계의 모델이 바뀌면 다음 주기를 기다리지 않고 저장된 토큰을 모두 다시 맞춘다. 새 모델에 바로 사진을 보낼 수 있게 한다. */
     @EventListener
     public void onPersonalModelsChanged(PersonalModelsChanged event) {
         backgroundTasks.start("subscription-credential-models-changed", () -> {
-            Set<Long> owners = new HashSet<>(credentialRows.findUserIdsWithCredentials());
-            for (AppUser member : users.findByGroupIdOrderByIdAsc(event.groupId())) {
-                if (!owners.contains(member.id())) {
-                    continue;
-                }
+            for (Long owner : new TreeSet<>(credentialRows.findUserIdsWithCredentials())) {
                 try {
-                    reflectOwner(member.id());
+                    reflectOwner(owner);
                 } catch (RuntimeException ex) {
-                    log.warn("단계의 모델이 바뀐 뒤 개인 구독 토큰을 맞추지 못했다 user={} kind={}", member.id(), ex.getClass().getSimpleName());
+                    log.warn("단계의 모델이 바뀐 뒤 개인 구독 토큰을 맞추지 못했다 user={} kind={}", owner, ex.getClass().getSimpleName());
                 }
             }
         });
@@ -447,15 +440,13 @@ public class ProviderCredentialReflector implements AgentProfileCredentials {
             return hermes.putCredential(agent.hermesProfile(), declaration.id(), value, revision);
         }
         return hermes.putCredential(
-            agent.hermesProfile(), declaration.id(), value, revision, tierModels(agent.ownerUserId(), declaration.id()));
+            agent.hermesProfile(), declaration.id(), value, revision, tierModels(declaration.id()));
     }
 
 
-    /** 주인의 그룹이 그 범주의 단계에 정한 모델이다. */
-    private List<String> tierModels(Long ownerUserId, String provider) {
-        ModelSetting.PersonalCategory category = users.findById(ownerUserId)
-            .map(owner -> modelSettings.read(owner.groupId()).personal().get(provider))
-            .orElse(null);
+    /** 관리자가 그 범주의 단계에 정한 모델이다. */
+    private List<String> tierModels(String provider) {
+        ModelSetting.PersonalCategory category = modelSettings.read().personal().get(provider);
         return category == null
             ? List.of()
             : category.tiers().stream().map(ModelSetting.Stop::model).filter(Objects::nonNull).distinct().toList();

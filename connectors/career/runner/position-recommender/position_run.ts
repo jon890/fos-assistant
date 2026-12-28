@@ -361,7 +361,6 @@ export async function collectPositionCandidates(
   const code = await collect({
     jsonOut: paths.postingCandidates,
     source: "all",
-    targetRoleOnly: true,
     wantedLimit: 120,
     includeTossArticles: false,
     maxFailedSources: DEFAULT_MAX_FAILED_SOURCES,
@@ -676,18 +675,19 @@ export async function runPositionCommand(
     const exitCode = await withPeriodicGc(() => operations.collect(paths));
     if (exitCode !== 0) return exitCode;
     const { listAnalyzable } = operations;
-    const { totalCount, listedCount } = await writePostingOrderTemplate(
-      paths,
-      listAnalyzable &&
-        ((postings) =>
-          listAnalyzable(postings, context.candidateContextVersion)),
-    );
+    const { totalCount, listedCount, listPaths } =
+      await writePostingOrderTemplate(
+        paths,
+        listAnalyzable &&
+          ((postings) =>
+            listAnalyzable(postings, context.candidateContextVersion)),
+      );
     writeLine(`수집 완료: 후보 ${totalCount}건`);
     if (listedCount < totalCount)
       writeLine(
         `목록에서 뺀 공고: ${totalCount - listedCount}건. 이미 분석했거나 본문이 부족하거나 제외한 회사의 공고다`,
       );
-    writeLine(`공고 목록: ${paths.postingList}`);
+    for (const path of listPaths) writeLine(`공고 목록: ${path}`);
     writeLine(`볼 순서 작성: ${paths.postingOrder}`);
     writeLine(
       "채울 항목: order 에 이번 기준에 맞을 만한 공고의 번호를 볼 순서대로 넣는다. 맞는 공고가 없으면 빈 배열로 둔다.",

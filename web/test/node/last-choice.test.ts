@@ -13,6 +13,14 @@ import {
   needsOptionStep,
   personStage,
   orderShipping,
+  cardWarning,
+  partlyBuyable,
+  partlyRead,
+  changedTotals,
+  changeWarning,
+  shippingWarning,
+  totalName,
+  totalUnread,
   pointsLimit,
   prefilledOptions,
   safeCommitBody,
@@ -20,7 +28,6 @@ import {
   safeLastChoice,
   safePreviewBody,
   selectableOption,
-  showtimeGroups,
   nameBesideShowtime,
   showtimeNames,
   showtimeText,
@@ -28,7 +35,11 @@ import {
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
-import { candidateOffer, overBudget } from "../../src/lib/choice-benefit.ts";
+import {
+  candidateOffer,
+  discountOf,
+  overBudget,
+} from "../../src/lib/choice-benefit.ts";
 import { safeProductOffer } from "../../src/lib/product-offer.ts";
 import { offerLive } from "../../src/lib/offer-state.ts";
 
@@ -340,6 +351,162 @@ test("서버가 단추를 끈 카드는 예산 초과와 읽지 못한 조건을
   );
 });
 
+test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으면 읽은 금액으로 진행하고, 읽은 카드가 있을 때만 고르게 하며 포인트는 받지 않는다", () => {
+  const partly = (conditions: Record<string, unknown>, rest = {}) =>
+    parsed({
+      orderTotalKrw: 17000,
+      chargeKrw: 17000,
+      conditions: {
+        pointsSupported: false,
+        cardsSupported: false,
+        cards: [],
+        ready: false,
+        ...conditions,
+      },
+      ...rest,
+    });
+  const none = { pointsKrw: 0, cardId: null };
+  const cardless = partly({});
+  assert.equal(partlyBuyable(cardless), true);
+  assert.equal(commitBlocked(cardless, none), null);
+  assert.equal(commitLabel(cardless, none), "17,000원 구매 진행");
+  const carded = partly({
+    cardsSupported: true,
+    cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
+    pointsSupported: true,
+    balanceKrw: 5000,
+    usableKrw: 5000,
+  });
+  assert.equal(commitBlocked(carded, none), "결제할 카드를 골라 주세요.");
+  assert.equal(commitBlocked(carded, { pointsKrw: 0, cardId: CARD }), null);
+  assert.equal(pointsLimit(carded), 0);
+  const off = partly(
+    { failureReason: "주문서를 열지 못했어요." },
+    { canCommit: false, orderTotalKrw: undefined, chargeKrw: undefined },
+  );
+  assert.equal(partlyBuyable(off), false);
+  assert.equal(commitBlocked(off, none), "주문서를 열지 못했어요.");
+  assert.match(
+    commitBlocked(
+      partly({}, { canCommit: false, orderTotalKrw: 21000 }),
+      none,
+    ) ?? "",
+    /예산 20,000원/,
+  );
+});
+
+test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는 배송비와 결제수단, 예산을 넘을 수 있음을 알린다", () => {
+  const read = (conditions: Record<string, unknown>, rest = {}) =>
+    parsed({
+      budgetKrw: undefined,
+      conditions: {
+        pointsSupported: false,
+        cardsSupported: false,
+        cards: [],
+        ready: false,
+        ...conditions,
+      },
+      ...rest,
+    });
+  const unknown =
+    "배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요.";
+  const card = "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.";
+  const none = { pointsKrw: 0, cardId: null };
+  for (const canCommit of [true, false]) {
+    const choice = read({}, { canCommit });
+    assert.equal(partlyRead(choice), true);
+    assert.equal(shippingWarning(choice), unknown);
+    assert.equal(cardWarning(choice, none), card);
+  }
+  assert.equal(
+    shippingWarning(read({}, { budgetKrw: 20000 })),
+    `${unknown} 배송비를 더하면 예산 20,000원을 넘을 수도 있어요.`,
+  );
+  const change = {
+    previousTotalKrw: 17000,
+    previousChargeKrw: 17000,
+    orderTotalKrw: 18000,
+    chargeKrw: 18000,
+  };
+  assert.equal(totalUnread(read({})), true);
+  assert.equal(totalUnread(read({}, { change })), false);
+  assert.equal(
+    totalUnread(read({}, { change: { ...change, totalUnread: true } })),
+    true,
+  );
+  const readTotal = read({}, { change });
+  assert.equal(
+    changedTotals(readTotal),
+    "읽은 금액 17,000원 → 주문 합계 18,000원",
+  );
+  assert.equal(changeWarning(readTotal), null);
+  const unreadTotal = { ...change, totalUnread: true };
+  assert.equal(
+    changedTotals(read({}, { change: unreadTotal })),
+    "읽은 금액 17,000원 → 18,000원",
+  );
+  assert.equal(changeWarning(read({}, { change: unreadTotal })), unknown);
+  // 조건을 다 읽고 승인했어도 서버가 알린 값을 따른다.
+  assert.equal(
+    changedTotals(parsed({ change })),
+    "주문 합계 17,000원 → 18,000원",
+  );
+  assert.equal(changeWarning(parsed({ change })), null);
+  const counted = parsed({ change: unreadTotal });
+  assert.equal(totalUnread(counted), true);
+  assert.equal(changedTotals(counted), "읽은 금액 17,000원 → 18,000원");
+  assert.match(changeWarning(counted) ?? "", /^주문 합계를 읽지 못해/);
+  // 답을 기다리거나 거절한 카드는 앞 금액을, 받은 뒤에는 바뀐 금액을 보인다.
+  for (const stage of ["PRICE", "DECLINED"]) {
+    assert.equal(totalName(read({}, { stage, change })), "읽은 금액");
+    assert.equal(totalName(parsed({ stage, change })), "주문 합계");
+    assert.equal(
+      totalName(parsed({ stage, change: unreadTotal })),
+      "읽은 금액",
+    );
+  }
+  assert.equal(totalName(read({}, { stage: "CHOSEN", change })), "주문 합계");
+  assert.equal(totalName(read({}, { stage: "CHOSEN" })), "읽은 금액");
+  assert.equal(discountOf(read({}), none), undefined);
+  assert.equal(discountOf(read({ discountKrw: 1000 }), none), 1000);
+  const known = read({
+    shippingKrw: 0,
+    cardsSupported: true,
+    cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
+  });
+  assert.equal(shippingWarning(known), null);
+  assert.equal(cardWarning(known, none), null);
+  const whole = parsed();
+  assert.equal(partlyRead(whole), false);
+  assert.equal(shippingWarning(whole), null);
+  assert.equal(cardWarning(whole, none), null);
+  const prepare = read({}, { intent: "PREPARE" });
+  assert.equal(shippingWarning(prepare), null);
+  assert.equal(cardWarning(prepare, none), null);
+  const noShipping = {
+    ...read({}),
+    candidates: read({}).candidates.map((row) => ({
+      ...row,
+      noShipping: true,
+    })),
+  };
+  assert.equal(shippingWarning(noShipping), null);
+});
+
+test("합계를 읽고 등록 카드만 읽지 못했으면 카드 없이 진행하고, 정해 둔 카드로 결제될 수 있음을 알린다. 카드를 받지 않는 주문이면 알리지 않는다", () => {
+  const none = { pointsKrw: 0, cardId: null };
+  const without = (cardsSupported: boolean) =>
+    parsed({ conditions: { ...view().conditions, cardsSupported, cards: [] } });
+  const choice = without(true);
+  assert.equal(partlyRead(choice), false);
+  assert.equal(commitBlocked(choice, none), null);
+  assert.equal(
+    cardWarning(choice, none),
+    "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.",
+  );
+  assert.equal(cardWarning(without(false), none), null);
+});
+
 test("확인한 카드가 하나뿐이면 그 카드를 미리 고르고 둘 이상이면 고르지 않는다", () => {
   assert.equal(initialPick(parsed()).cardId, null);
   const one = { ...view().conditions, cards: [view().conditions.cards[0]] };
@@ -559,7 +726,7 @@ const showtime = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이름별로 나뉜다", () => {
+test("금액을 모르는 회차는 합계와 예산에서 빠진다", () => {
   const priced = view().candidates[0];
   const card = safeLastChoice(
     view({
@@ -586,16 +753,6 @@ test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이�
   });
   assert.equal(totalKrw, undefined);
   assert.equal(overBudget(card, totalKrw), false);
-  assert.deepEqual(
-    showtimeGroups(card.candidates).map(({ name, times }) => [
-      name,
-      times.map((row) => row.id),
-    ]),
-    [
-      ["극장 A, 화요일", ["t1", "t3"]],
-      ["극장 B, 화요일", ["t2"]],
-    ],
-  );
 });
 
 test("한 묶음에 영화가 둘 이상일 때만 이름을 주고, 이름에 적힌 시각은 다른 영화로 보지 않는다", () => {

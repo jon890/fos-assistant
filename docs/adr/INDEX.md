@@ -109,7 +109,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261012 / financial-unsent-proof](ADR-20261012-financial-unsent-proof.md) | 전송 권한을 쓰지 않은 금융 주문은 보내지 않은 것으로 보고 실패로 끝낸다 | 금융 실행이 중간에 끊기면 일회용 전송 권한을 썼는지로 판정한다. | Accepted |
 | [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) | 모델은 주문을 준비만 하고, 실제 주문은 사용자가 승인해야 나간다 | 모델에게는 준비 도구 하나만 준다. | Accepted |
 | [ADR-20261101 / artifact-vault](ADR-20261101-artifact-vault.md) | 보관한 파일은 암호화한 사본을 결과물 표의 새 행에 두고 대화와 따로 남긴다 | "내 파일" 에 보관하면 그 순간의 내용을 암호화해 `chat_artifact` 의 별도 행에 복사한다. | Accepted |
-| [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 그룹 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
+| [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 설치 전체 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
 | [ADR-20261101 / proactive-suggestion](ADR-20261101-proactive-suggestion.md) | 비서의 제안은 할 일 줄로, 반응은 반응 기록으로 저장하고, 무엇이 중요한지는 모델에게 맡긴다 | 제안을 위한 새 표를 만들지 않고 `follow_up` 의 `PROPOSED` 줄을 쓴다. | Accepted |
 | [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일 목록 조회와 알릴 메일의 판단을 나눈다 | Control Plane 은 플러그인에서 새 메일 목록만 받는다. | Accepted |
 | [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) | 구매는 금융 승인의 틀을 함께 쓰되 위험도를 `PURCHASE` 로 나눈다 | 쇼핑과 예매의 구매는 금융 주문의 준비, 승인, 일회용 권한, 결과 판정을 그대로 쓴다. | Accepted |

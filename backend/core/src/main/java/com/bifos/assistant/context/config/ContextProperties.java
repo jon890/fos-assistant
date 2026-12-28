@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 색인 층에 떼어 둘 자리의 몫과 Memory 와 결과 항목의 신선도 기준이다.
  *
- * <p>Memory 전체 상한과 요약 구역 예산은 이 설정에 두지 않는다. 관리자가 그룹 설정으로 바꾼다({@code MemoryContextSettings}).
+ * <p>Memory 전체 상한과 요약 구역 예산은 이 설정에 두지 않는다. 관리자가 설치 전체 설정으로 바꾼다({@code MemoryContextSettings}).
  *
  * <p>{@code indexBudgetRatio} 는 상한을 나누는 수다. 4 면 상한의 1/4 까지를 색인 층 몫으로 먼저
  * 떼어 두고, 항상 층은 나머지 안에서 담는다. 색인이 그보다 짧으면 떼어 둔 자리가 남으므로 항상 층이

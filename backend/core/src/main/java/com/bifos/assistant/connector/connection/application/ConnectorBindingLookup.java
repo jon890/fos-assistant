@@ -13,13 +13,18 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import java.time.Instant;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.proactive.check.application.port.CheckPlugins;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,9 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>플러그인이 선언한 정기 작업(ADR-20261130 / plugin-routines)이 연결과 바인딩을 읽는 곳도 여기다. 위층의 {@code task} 가 연결 저장소를
  * 직접 읽지 않게 읽기만 연다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
-public class ConnectorBindingLookup implements AgentConnectorBindings {
+public class ConnectorBindingLookup implements AgentConnectorBindings, CheckPlugins {
     /** Hermes 가 MCP 도구의 등록 이름에서 바꾸는 글자다. {@code hermes/docs/contract/tool-hooks.md} 의 「MCP 도구의 등록 이름」 과 같다. */
     private static final String OUTSIDE = "[^A-Za-z0-9_]";
 
@@ -67,6 +73,34 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
         return Collections.unmodifiableSortedSet(new TreeSet<>(connectorServers(agentId).stream()
             .map(ConnectorBindingLookup::toolPrefix)
             .toList()));
+    }
+
+
+    /** 살펴보기 입력에 싣는다. 카탈로그를 읽지 못해도 살펴보기가 실패하지 않게 이름 대신 id 를 준다. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<Attached> attachedTo(Long userId, Long agentId) {
+        Set<String> own = connectorIds(bindings.findByAgentId(agentId));
+        Set<String> others = connectorIds(bindings.findByConnectionUserIdIn(List.of(userId)));
+        others.removeAll(own);
+        return Stream.concat(
+            own.stream().map(id -> new Attached(id, titleOf(id), false)),
+            others.stream().map(id -> new Attached(id, titleOf(id), true))).toList();
+    }
+
+
+    private static Set<String> connectorIds(List<ConnectorBinding> rows) {
+        return rows.stream().map(binding -> binding.connection().connectorId()).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+
+    private String titleOf(String connectorId) {
+        try {
+            return catalog.find(connectorId).map(ConnectorManifest::title).orElse(connectorId);
+        } catch (RuntimeException ex) {
+            log.warn("connector catalog unreadable for check input reason={}", ex.getClass().getSimpleName());
+            return connectorId;
+        }
     }
 
 

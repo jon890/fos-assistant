@@ -20,7 +20,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
@@ -123,7 +123,7 @@ class FailedExecutionUsageRoutesTest {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     HermesModelClient modelClient;
@@ -155,7 +155,7 @@ class FailedExecutionUsageRoutesTest {
         when(modelClient.readCatalog(anyString(), anyString())).thenReturn(empty);
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(empty);
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, user.groupId(), user.id(), started.id(),
+            settings, conversations, transaction, user.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("requested-provider", "requested-model", null));
         conversation = conversations.findById(started.id()).orElseThrow();
         doReturn(Optional.of(new CatalogPrice(
@@ -168,7 +168,7 @@ class FailedExecutionUsageRoutesTest {
 
     @AfterEach
     void clearModelSetting() {
-        ConversationTierChoice.clear(groupSettings, transaction, user.groupId());
+        ConversationTierChoice.clear(installationSettings, transaction);
     }
 
 

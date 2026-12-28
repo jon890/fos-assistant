@@ -18,13 +18,16 @@ const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const dayValuesShape = {
   claudeTokens: count,
   codexTokens: count,
+  grokTokens: count.default(0),
   claudeCostUsd: cost,
   codexCostUsd: cost,
-  /** 그날 기록이 있는 세션 수. 여러 날에 걸친 세션은 날마다 센다. */
+  /** Claude Code 와 Codex 세션 수. 여러 날에 걸친 세션은 날마다 센다. */
   sessions: count,
   unpricedTokens: count,
   agentSeconds: count,
   wallSeconds: count,
+  /** Claude 기록 보존 기간 밖의 Grok 단독 기록은 월의 관측 일수에서 뺀다. */
+  grokOnly: z.literal(true).optional(),
 };
 
 const dailyRecordSchema = z.object({
@@ -75,7 +78,7 @@ export type DailyMergeResult = {
   added: number;
   /** 다시 잰 값이 기록 이상이고 달라져 바꾼 날짜 수. 오늘처럼 아직 기록이 늘어나는 날이 여기에 든다. */
   updated: number;
-  /** 다시 잰 Claude 나 Codex 토큰이 기록보다 작아 바꾸지 않은 날짜 수. */
+  /** 다시 잰 토큰이 기록보다 작아 바꾸지 않은 날짜 수. */
   kept: number;
 };
 
@@ -87,7 +90,7 @@ function sameValues(left: DailyMeasurement, right: DailyMeasurement): boolean {
 
 /**
  * 다시 잰 날짜별 값을 쌓은 기록에 합친다. 날짜 단위로 보며 측정에 없는 날짜는 그대로 둔다.
- * 다시 잰 Claude 나 Codex 토큰 중 하나라도 기록보다 작으면 그 날짜는 바꾸지 않는다. 세션 기록이 지워진 뒤에 다시 재면 이렇게 된다.
+ * 다시 잰 제공자별 토큰이 줄면 저장한 값을 보존한다. 새로 찾은 Grok 토큰과 그 단가 미상분은 보탠다.
  */
 export function mergeDailyRecords(
   stored: readonly DailyRecord[],
@@ -110,8 +113,19 @@ export function mergeDailyRecords(
     }
     if (
       measurement.claudeTokens < before.claudeTokens ||
-      measurement.codexTokens < before.codexTokens
+      measurement.codexTokens < before.codexTokens ||
+      measurement.grokTokens < before.grokTokens
     ) {
+      if (measurement.grokTokens > before.grokTokens) {
+        byDate.set(measurement.date, {
+          ...before,
+          grokTokens: measurement.grokTokens,
+          unpricedTokens:
+            before.unpricedTokens + measurement.grokTokens - before.grokTokens,
+        });
+        updated += 1;
+        continue;
+      }
       kept += 1;
       continue;
     }
@@ -161,6 +175,7 @@ export function parseDailyMeasurement(stdout: string): DailyMeasurement[] {
     date: "date",
     claude_tokens: "claudeTokens",
     codex_tokens: "codexTokens",
+    grokTokens: "grokTokens",
     claude_cost: "claudeCostUsd",
     codex_cost: "codexCostUsd",
     sessions: "sessions",
@@ -201,28 +216,41 @@ export function totalFromDays(
   }
   const observedMonths = [...byMonth.entries()].filter(([, monthDays]) =>
     monthDays.some(
-      ({ sessions, claudeTokens, codexTokens, agentSeconds }) =>
-        sessions + claudeTokens + codexTokens + agentSeconds > 0,
+      ({ sessions, claudeTokens, codexTokens, grokTokens, agentSeconds }) =>
+        sessions + claudeTokens + codexTokens + grokTokens + agentSeconds > 0,
     ),
   );
   return observedMonths.map(([month, monthDays]) => {
     const [year, number] = month.split("-").map(Number);
     const calendarDays = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
-    const factor = calendarDays / monthDays.length;
-    const total = (key: keyof typeof dayValuesShape) =>
-      monthDays.reduce((sum, day) => sum + day[key], 0) * factor;
+    const commonDays = monthDays.filter((day) => !day.grokOnly);
+    const factor = commonDays.length > 0 ? calendarDays / commonDays.length : 1;
+    const sum = (
+      records: readonly DailyMeasurement[],
+      key: Exclude<keyof typeof dayValuesShape, "grokOnly">,
+    ) => records.reduce((total, day) => total + day[key], 0);
+    const commonTotal = (key: Parameters<typeof sum>[1]) =>
+      sum(commonDays, key) * factor;
+    // Grok 은 남아 있는 기록을 전부 읽으므로 사용하지 않은 날까지 평균으로 채우지 않는다.
+    const grokTokens = sum(monthDays, "grokTokens");
+    // 공통 기록의 시간 추정치가 이미 관측한 전체 시간보다 작으면 관측값을 쓴다.
+    const timeTotal = (key: "agentSeconds" | "wallSeconds") =>
+      Math.max(commonTotal(key), sum(monthDays, key));
     return {
       month,
-      estimated: monthDays.length < calendarDays,
-      coveredDays: monthDays.length,
-      claudeTokens: Math.round(total("claudeTokens")),
-      codexTokens: Math.round(total("codexTokens")),
-      claudeCostUsd: Math.round(total("claudeCostUsd") * 100) / 100,
-      codexCostUsd: Math.round(total("codexCostUsd") * 100) / 100,
-      sessions: Math.round(total("sessions")),
-      unpricedTokens: Math.round(total("unpricedTokens")),
-      agentHours: Math.round(total("agentSeconds") / 360) / 10,
-      wallHours: Math.round(total("wallSeconds") / 360) / 10,
+      estimated: commonDays.length < calendarDays,
+      coveredDays: commonDays.length,
+      claudeTokens: Math.round(commonTotal("claudeTokens")),
+      codexTokens: Math.round(commonTotal("codexTokens")),
+      grokTokens,
+      claudeCostUsd: Math.round(commonTotal("claudeCostUsd") * 100) / 100,
+      codexCostUsd: Math.round(commonTotal("codexCostUsd") * 100) / 100,
+      sessions: Math.round(commonTotal("sessions")),
+      unpricedTokens:
+        Math.round(commonTotal("unpricedTokens") - commonTotal("grokTokens")) +
+        grokTokens,
+      agentHours: Math.round(timeTotal("agentSeconds") / 360) / 10,
+      wallHours: Math.round(timeTotal("wallSeconds") / 360) / 10,
     };
   });
 }
@@ -239,7 +267,22 @@ export function withInactiveDays(
     (latest, day) => (day.measuredOn > latest ? day.measuredOn : latest),
     "",
   );
-  const days = [...measured];
+  const retentionBoundary = new Date(now);
+  retentionBoundary.setDate(retentionBoundary.getDate() - 30);
+  const oldestDay = localDate(retentionBoundary);
+  const storedByDate = new Map(stored.map((day) => [day.date, day]));
+  const days = measured.map((day): DailyMeasurement => {
+    const before = storedByDate.get(day.date);
+    if (
+      day.date <= oldestDay &&
+      (!before || before.grokOnly) &&
+      day.grokTokens + day.agentSeconds > 0 &&
+      day.claudeTokens + day.codexTokens + day.sessions === 0
+    ) {
+      return { ...day, grokOnly: true };
+    }
+    return day;
+  });
   // Claude Code 기본 보존 기간인 30일의 경계 당일은 일부 기록부터 지워질 수 있다.
   const cursor = new Date(now);
   for (let age = 1; age < 30; age += 1) {
@@ -252,6 +295,7 @@ export function withInactiveDays(
       date,
       claudeTokens: 0,
       codexTokens: 0,
+      grokTokens: 0,
       claudeCostUsd: 0,
       codexCostUsd: 0,
       sessions: 0,

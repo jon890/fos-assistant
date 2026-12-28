@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.ScreenFailure;
@@ -302,7 +303,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         if (requests.handedOff(caller.user(), tab.get())) {
             // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
-            return new ScreenTarget(tab.get(), null);
+            return ScreenTarget.unread(tab.get());
         }
         return checkScreen(caller, tab.get());
     }
@@ -323,14 +324,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 ScreenRead screen = handoffRead(caller, tab);
                 if (screen == null) {
-                    return target(tab, checkDialog(caller, tab));
+                    return unreadTarget(tab, checkDialog(caller, tab));
                 }
                 if (screen.read().paymentScreen()) {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
                 return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen), false);
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -339,8 +340,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private static ScreenTarget target(String tab, ScreenTarget.Refusal refusal) {
-        return refusal == null ? new ScreenTarget(tab, null) : ScreenTarget.refused(refusal);
+    /** 화면을 읽지 못한 길의 결과다. 넘길 수 있으면 읽지 못했다고 표시한다. */
+    private static ScreenTarget unreadTarget(String tab, ScreenTarget.Refusal refusal) {
+        return refusal == null ? ScreenTarget.unread(tab) : ScreenTarget.refused(refusal);
     }
 
 
@@ -449,6 +451,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (!notices.isEmpty()) {
             body.put("page_text_notice", String.join(" ", notices));
         }
+        if (!screen.unreadFrames().isEmpty()) {
+            body.put("unread_frames", screen.unreadFrames());
+            body.put("unread_frames_notice", unreadNotice(screen.unreadFrames()));
+        }
         purchase.remember(caller, screen);
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
@@ -480,6 +486,22 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 읽지 못한 끼워진 화면의 까닭마다 다음 할 일을 알린다. 빠진 내용을 화면에 없는 것으로 답하지 않게 한다. */
+    private String unreadNotice(List<UnreadFrames> unread) {
+        List<String> notices = new ArrayList<>(List.of(resources.text(BrowserToolText.UNREAD_FRAMES)));
+        for (UnreadFrames each : unread) {
+            notices.add(each.reason().code() + ": " + resources.text(switch (each.reason()) {
+                case PROTECTED -> BrowserToolText.UNREAD_FRAMES_PROTECTED;
+                case OTHER_SITE -> BrowserToolText.UNREAD_FRAMES_OTHER_SITE;
+                case LOADING -> BrowserToolText.UNREAD_FRAMES_LOADING;
+                case LIMIT -> BrowserToolText.UNREAD_FRAMES_LIMIT;
+                case UNSUPPORTED -> BrowserToolText.UNREAD_FRAMES_UNSUPPORTED;
+            }));
+        }
+        return String.join(" ", notices);
     }
 
 
@@ -632,7 +654,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
-        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, delegated, money);
+        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, order, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
         }
@@ -741,7 +763,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = actLog(caller);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), (before, after) -> moneyGate.onlyOpened(caller, before, after));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -896,7 +918,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return McpBrowserActPlan.purchaseRequired();
         }
         // 누르기의 결과를 적지 못하는 도구로 왔으면 결과를 적어 묶음 조작으로 보내게 한다
-        return moneyGate.refusal(caller, steps, false, false, money)
+        return moneyGate.refusal(caller, steps, false, null, money)
             .orElseGet(() -> actPage(caller, null, steps, false, false, true, null, null, money));
     }
 
@@ -935,7 +957,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 글도 버린다.
      *
      * @param told {@code failure} 를 도구의 답으로 돌려주는가. 버리면 사람이 가져간 때 멈춘 일을 적지 않는다({@link #unlessTaken})
-     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
+     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다. {@code PAGE_CHANGED} 는 화면이 넘어가는 중이라 읽지 못한 때뿐이다. 사람이 쥐었거나, 다른 탭이거나,
+     * 플러그인이 맡는 사이트거나, 서비스에 닿지 못했으면 {@code UNKNOWN_TAB} 이다
      */
     private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean told) {
         AtomicReference<ScreenRead> met = new AtomicReference<>();
@@ -949,12 +972,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         ScreenRead unread = met.get();
         if (unread == null || unread.connectorId() != null) {
-            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
         }
         if (unread.read().status() != PageReadStatus.OK) {
             return ScreenRead.failed(unread.read().status()).with(unread.dialogs());
         }
-        return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
+        return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
     }
 
 
