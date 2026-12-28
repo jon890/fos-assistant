@@ -155,8 +155,8 @@ public class ContentDraftSnapshotInputs {
         var order = new HashMap<Long, Integer>();
         var rows = attachments.findByConversationIdOrderByMessageIdAscPositionAsc(conversationId);
         rows.stream().filter(it -> it.messageId() != null && it.isPhoto()).forEach(it -> order.put(it.id(), order.size() + 1));
-        // 원고용 그림 사본은 사진 순번이 없다. compiler 스키마가 요구하는 값이라 보낸 사진 뒤에 첨부 번호 순서로 잇는다.
-        rows.stream().filter(it -> it.messageId() == null && it.isDraftImageCopy())
+        // 원고용 그림 사본은 사진 순번이 없다. compiler 스키마가 요구하는 값이라 보낸 사진 뒤에 첨부 번호 순서로 잇는다. 비서가 읽을 문서의 사본은 세지 않는다.
+        rows.stream().filter(it -> it.messageId() == null && it.isServerCopy() && it.isPhoto())
             .sorted(Comparator.comparing(ChatAttachment::id)).forEach(it -> order.put(it.id(), order.size() + 1));
         for (var link : links) {
             var value = resolveAsset(user, conversationId, link, input, order);

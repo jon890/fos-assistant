@@ -67,7 +67,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -151,14 +150,6 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PlatformTransactionManager transactionManager;
     private Long conversation;
     private Long subtaskId;
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("delete from product_offer where user_id = ?", user.id());
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
-    }
 
 
     @ParameterizedTest(name = "비서가 결제를 보냈나={0}, 오류={1}")

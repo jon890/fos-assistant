@@ -82,6 +82,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class ConnectorHandoffs {
+    /** 비서가 결제를 이미 보낸 넘기기의 기다림 글이다. 웹 카드(handoff-list.tsx)의 제목과 안내에 맞춘다. */
+    private static final String PAYMENT_SENT = "결제를 보냈어요. 화면을 열어 인증 같은 남은 단계를 마쳐 주세요. 다시 결제하지 마세요.";
 
     private static final String SIMPLE_AUTH_REFUSED = "사이트가 간편인증 요청을 받지 않았어요. 휴대폰에 온 요청은 없어요. 먼저 지금 화면을 다시 읽어 주세요. "
         + "요청 횟수 제한, 차단, 비정상 접근을 알리는 글이면 다시 부르지 말고 바로 멈춰 사용자에게 알려 주세요. 빠진 필수 동의나 칸이 있으면 고쳐 browser_simple_auth_request 를 다시 불러 주세요. "
@@ -288,9 +290,11 @@ public class ConnectorHandoffs {
         // 결제 묶음은 connector.payment 가 갖고 여기서는 포트로 읽는다
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
         Set<Long> reopened = hooks == null ? Set.of() : hooks.reopenedPayments(paying);
+        Set<Long> sent = hooks == null ? Set.of() : hooks.sentPayments(paying);
         Map<Long, String> showtimes = hooks == null ? Map.of() : hooks.approvedShowtimes(paying);
         return open.stream().map(action -> {
             HandoffView view = view(action, answers.get(action.originExecutionId())).withShowtime(showtimes.get(action.id()));
+            view = sent.contains(action.id()) ? view.asPaymentSent() : view;
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
     }
@@ -322,7 +326,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null);
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null, false);
         }).toList();
     }
 
@@ -363,11 +367,17 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 열린 넘기기가 무엇을 기다리는지다. 카드 제목 뒤에 비서가 카드에 쓴 글을 붙인다. */
+    /** 열린 넘기기가 무엇을 기다리는지다. 카드 제목 뒤에 비서가 카드에 쓴 글을 붙인다. 비서가 결제를 이미 보냈으면 결제 차례라고 하지 않고 남은 단계를 알린다. */
     String waitingText(ConnectorAction action) {
         String guide = guide(action);
-        String title = action.handoff().need().title();
+        String title = paymentSent(action) ? PAYMENT_SENT : action.handoff().need().title();
         return guide == null ? title : title + ": " + guide;
+    }
+
+
+    private boolean paymentSent(ConnectorAction action) {
+        PaymentFlowHooks hooks = action.paymentRootId() == null ? null : paymentFlows.getIfAvailable();
+        return hooks != null && hooks.sentPayments(List.of(action)).contains(action.id());
     }
 
 

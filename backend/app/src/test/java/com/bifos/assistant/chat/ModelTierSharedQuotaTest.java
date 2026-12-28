@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,7 +16,9 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.SharedQuotaReader;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuota;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
@@ -32,6 +35,8 @@ import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
+import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
+import com.bifos.assistant.usage.quota.domain.type.DailyQuotaStatus;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -193,6 +198,21 @@ class ModelTierSharedQuotaTest {
         assertThat(new SharedQuotaReader(unavailable, null)
             .read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER), null))
                 .isNull();
+    }
+
+
+    @Test
+    @DisplayName("다 썼을 때 할 일만 정하지 못하면 남은 비율과 상태는 두고 그 칸만 비운다")
+    void keepsQuotaWhenFallbackUnreadable() {
+        DailyQuotaService quotas = mock(DailyQuotaService.class);
+        when(quotas.today(anyCollection())).thenReturn(Map.of(1L, new DailyQuota(1L, 1L, true, 0L, NEXT_MIDNIGHT)));
+        SharedQuotaGate gate = mock(SharedQuotaGate.class);
+        when(gate.fallback(any(), any())).thenThrow(new DataAccessResourceFailureException("unavailable"));
+
+        SharedQuota quota = new SharedQuotaReader(quotas, gate)
+            .read(new CurrentUser(1L, "member@example.com", "사용자", 1L, UserRole.MEMBER), null);
+
+        assertThat(quota).isEqualTo(new SharedQuota(0, DailyQuotaStatus.EXHAUSTED, NEXT_MIDNIGHT, null));
     }
 
 
