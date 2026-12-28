@@ -110,7 +110,7 @@ class ContextAssemblerTest {
     void setUp() {
         repository.deleteAll();
         // 이 클래스는 요약 기능 전의 예산(전체 8,000자, 구역 2,000자)에 맞춰 길이를 정했다
-        MemorySummaryRows.useBudget(jdbc, ADMIN.groupId(), MemorySummaryRows.LEGACY_BUDGET);
+        MemorySummaryRows.useBudget(jdbc, MemorySummaryRows.LEGACY_BUDGET);
         agentId = agents.findByCode(AGENT_CODE)
             .orElseGet(() -> agents.save(Agent.of(
                 AGENT_CODE,
@@ -933,13 +933,13 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("그룹 설정의 요약 예산을 바꾸면 다음 조립부터 그 예산을 쓴다")
+    @DisplayName("설치 전체 설정의 요약 예산을 바꾸면 다음 조립부터 그 예산을 쓴다")
     void usesGroupBudgetOnNextAssembly() {
         Memory fact = memories.create(ADMIN, MemoryScope.USER, "짧은 사실", "짧은 본문", false);
         MemorySummaryRows.summarize(texts, jdbc, fact, "짧은 요약");
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).contains("짧은 요약");
 
-        MemorySummaryRows.useBudget(jdbc, ADMIN.groupId(), "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
+        MemorySummaryRows.useBudget(jdbc, "{\"version\":1,\"summaryMaxChars\":10,\"maxChars\":8000}");
         CacheTestSupport.clear(caches);
 
         assertThat(assembler.assemble(ADMIN, agentId).instructions()).doesNotContain("짧은 요약").contains("- [" + fact.id() + "] (core) 짧은 사실");

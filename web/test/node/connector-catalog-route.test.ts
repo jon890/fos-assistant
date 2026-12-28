@@ -37,6 +37,7 @@ function summary(change: Record<string, unknown> = {}) {
     oauth: null,
     startUseCase: null,
     needsShell: false,
+    companions: [],
     version: null,
     changes: null,
     changelogUrl: null,
@@ -109,6 +110,36 @@ test("웹 카탈로그 라우트는 로그인 안내 주소와 선언하지 않�
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [
     summary({ icon: null, link: null }),
+  ]);
+});
+
+test("함께 연결할 플러그인의 계약 필드만 전달하고 잘못된 권유는 제외한다", async () => {
+  const companion = {
+    id: "demo-repo",
+    title: "검사용 저장소",
+    reason: "저장소의 메모를 모아 볼 수 있어요.",
+    connected: false,
+  };
+  const response = await getCatalog([
+    summary({
+      companions: [
+        { ...companion, extra: "전달하지 않는 칸" },
+        { ...companion, id: "demo-archive", connected: true },
+        { ...companion, id: "../settings" },
+        { ...companion, connected: "false" },
+      ],
+    }),
+  ]);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), [
+    summary({
+      icon: null,
+      link: null,
+      companions: [
+        companion,
+        { ...companion, id: "demo-archive", connected: true },
+      ],
+    }),
   ]);
 });
 

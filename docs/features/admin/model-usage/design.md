@@ -11,7 +11,7 @@
 | REQ3 | `ModelTierPicker` 의 가로 슬라이더(`TierSlider`)를 세로 radio 목록으로 바꾼다. radio 묶음과 저장 흐름(`choose`)은 그대로 두고 줄의 모양만 바꾼다 |
 | REQ4 | `ModelTierService.optionsFor` 가 `ADMIN` 이 아닌 요청자에게 단계마다 `model` 과 `reasoningEffort` 를 넣고 `provider` 만 비운다. 화면은 역할과 상관없이 같은 줄을 그린다 |
 | REQ5 | 예약 작업 화면(`TaskForm`)이 `GET /api/v1/chat/model-tiers` 를 읽어 선택지 문구에 모델과 강도를 붙인다. 선택지의 값과 개수는 지금 그대로다. 어느 에이전트로 읽는지는 아래 「예약 작업 화면」 이 정한다 |
-| REQ6 | PR2 에서 설계한다. 방향은 하루 한 번 도는 작업이 `GroupModelCatalogService` 의 그룹 목록을 읽어 그룹 설정 줄(`group_setting`)의 새 키에 둔 「본 모델」 과 비교하고, 기존 알림(`notification`)으로 `ADMIN` 에게 알리는 것이다. 새 테이블은 만들지 않는다 |
+| REQ6 | PR2 에서 설계한다. 방향은 하루 한 번 도는 작업이 `GroupModelCatalogService` 의 그룹 목록을 읽어 설치 전체 설정 줄(`installation_setting`)의 새 키에 둔 「본 모델」 과 비교하고, 기존 알림(`notification`)으로 `ADMIN` 에게 알리는 것이다. 새 테이블은 만들지 않는다 |
 | REQ7 | PR2 에서 설계한다. 「본 모델」 에 숨긴 모델까지 적어 되풀이와 숨김 풀기 뒤의 알림을 막는다 |
 
 ## 책임과 경계

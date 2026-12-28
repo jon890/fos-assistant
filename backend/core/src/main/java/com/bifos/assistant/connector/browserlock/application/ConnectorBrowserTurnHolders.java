@@ -74,7 +74,10 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
         }
         return handoffs.findOpenHandoffsSince(userId, charge.startedAt()).stream()
             .filter(card -> humanCards.charges(card, charge.startedAt(), charge.activeAt()))
-            .findFirst().map(card -> new HandoffSeat(keys.of(card).work(), card.conversationId(), card.handoff().at()));
+            .map(card -> new HandoffSeat(keys.of(card).work(), card.conversationId(), card.handoff().at()))
+            // 다른 자리를 쓰는 일의 카드로 이 자리를 맡지 않는다
+            .filter(seat -> charge.cards().stream().anyMatch(card -> card.work().equals(seat.key())))
+            .findFirst();
     }
 
 

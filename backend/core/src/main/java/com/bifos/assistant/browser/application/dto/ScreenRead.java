@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application.dto;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import java.util.List;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
@@ -15,9 +16,10 @@ import tools.jackson.databind.JsonNode;
  * @param loginContext 입력값과 동시에 읽은 값 없는 로그인 판단용 화면. 비서 도구에 내보내지 않는다
  * @param dialogs 읽는 동안 만난 창. 글은 사이트가 쓴 것이다
  * @param textRest 잘린 글을 이어 읽는 데 쓰는 값
+ * @param unreadFrames 화면에 보이는데 읽지 못한 끼워진 화면. 없으면 빈 목록이다
  */
 public record ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened, JsonNode loginContext,
-    PageDialogs dialogs, TextRest textRest) {
+    PageDialogs dialogs, TextRest textRest, List<UnreadFrames> unreadFrames) {
 
     /**
      * 잘린 글의 나머지다.
@@ -55,7 +57,7 @@ public record ScreenRead(String tabId, PageRead read, String connectorId, String
 
     public ScreenRead(String tabId, PageRead read, String connectorId, String documentUrl, String documentOpened, JsonNode loginContext,
         PageDialogs dialogs) {
-        this(tabId, read, connectorId, documentUrl, documentOpened, loginContext, dialogs, TextRest.NONE);
+        this(tabId, read, connectorId, documentUrl, documentOpened, loginContext, dialogs, TextRest.NONE, List.of());
     }
 
 
@@ -65,7 +67,7 @@ public record ScreenRead(String tabId, PageRead read, String connectorId, String
 
 
     public ScreenRead with(PageDialogs met) {
-        return new ScreenRead(tabId, read, connectorId, documentUrl, documentOpened, loginContext, met, textRest);
+        return new ScreenRead(tabId, read, connectorId, documentUrl, documentOpened, loginContext, met, textRest, unreadFrames);
     }
 
 

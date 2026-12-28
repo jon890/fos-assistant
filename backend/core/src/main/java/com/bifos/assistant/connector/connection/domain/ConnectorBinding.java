@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.connection.domain;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -79,6 +80,10 @@ public class ConnectorBinding extends CreatedAtEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private BindingStatus status;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private BindingOrigin origin = BindingOrigin.MANUAL;
 
     @Column(name = "restart_required", nullable = false)
     private boolean restartRequired;
@@ -173,6 +178,18 @@ public class ConnectorBinding extends CreatedAtEntity {
 
     public static ConnectorBinding pending(Agent agent, ConnectorConnection connection, String mcpServer, Instant now) {
         return new ConnectorBinding(agent, connection, mcpServer, now);
+    }
+
+
+    /** 함께 쓰기로 붙인 줄만 표시한다. */
+    public void attachedAsCompanion() {
+        this.origin = BindingOrigin.COMPANION;
+    }
+
+
+    /** 사용자가 직접 붙인 줄은 준비 상태가 바뀌어도 자동으로 거두지 않는다. */
+    public void keepByOwner() {
+        this.origin = BindingOrigin.MANUAL;
     }
 
 

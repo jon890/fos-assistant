@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
-/** DB 없이 그룹 모델 설정 하나를 들고 있는 가짜 저장소다. 그룹을 가리지 않는다. 읽은 수와 저장한 수를 센다. */
+/** DB 없이 모델 설정 하나를 들고 있는 가짜 저장소다. 읽은 수와 저장한 수를 센다. */
 public class FakeModelSettingStore extends ModelSettingStore {
 
     private ModelSetting setting = ModelSetting.empty();
@@ -64,21 +64,21 @@ public class FakeModelSettingStore extends ModelSettingStore {
 
 
     @Override
-    public ModelSetting read(Long groupId) {
+    public ModelSetting read() {
         reads++;
         return setting;
     }
 
 
     @Override
-    public void saveTiers(Long groupId, List<ModelSetting.Stop> tiers, ModelTier defaultTier) {
+    public void saveTiers(List<ModelSetting.Stop> tiers, ModelTier defaultTier) {
         saves++;
         setting = setting.withTiers(tiers, defaultTier);
     }
 
 
     @Override
-    public void update(Long groupId, UnaryOperator<ModelSetting> change) {
+    public void update(UnaryOperator<ModelSetting> change) {
         if (beforeUpdate != null) {
             Runnable other = beforeUpdate;
             beforeUpdate = null;
@@ -104,7 +104,7 @@ public class FakeModelSettingStore extends ModelSettingStore {
 
 
     @Override
-    public void saveHidden(Long groupId, HiddenModels hidden) {
+    public void saveHidden(HiddenModels hidden) {
         saves++;
         setting = setting.withHidden(hidden);
     }

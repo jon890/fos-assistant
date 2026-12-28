@@ -27,10 +27,10 @@ class InstructionQueryCountTest {
     @DisplayName("공용 playbook 을 한 번 읽은 뒤의 지시문 조립은 지시문의 판 번호만 DB 에서 읽는다")
     void readsOnlyEditionNumber() {
         TestPlaybookData.seed(jdbc);
-        shared.compose(1L, InstructionScope.CONVERSATION, true);
+        shared.compose(InstructionScope.CONVERSATION, true);
 
         ThreadSqlCounter.start();
-        String text = shared.compose(1L, InstructionScope.CONVERSATION, true).text();
+        String text = shared.compose(InstructionScope.CONVERSATION, true).text();
 
         assertThat(ThreadSqlCounter.stop()).isEqualTo(1);
         assertThat(text).contains("공용 playbook: ", "coupang (coupang.com)");
