@@ -73,7 +73,8 @@
       "title": "구글 시트를 연결했을 때 브라우저 없이 주소 묻기",
       "human": true,
       "humanSteps": [
-        "로컬 web 에서 시험용 Google 계정으로 구글 시트를 연결하고, 비서가 쓰고 있다고 나오는지 본다"
+        "로컬 web 에서 시험용 Google 계정으로 구글 시트를 연결하고, 비서가 쓰고 있다고 나오는지 본다",
+        "구글 드라이브는 연결돼 있지 않은지 본다. 연결돼 있으면 이름으로 시트를 찾으므로 해제한다"
       ],
       "paths": [
         "connectors/google-sheets/assistant.json",
