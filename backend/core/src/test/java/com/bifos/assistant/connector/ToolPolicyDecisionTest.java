@@ -479,4 +479,58 @@ class ToolPolicyDecisionTest {
         var policy = new ToolPolicy(risk, approval, null, false, Set.of(), false, attendedOnly, false, false, Set.of(), opened);
         return ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, Optional.of(policy), false, false, false, 2, DIRECTED_WRITE, true);
     }
+
+
+    @Test
+    @DisplayName("수식을 받지 않는 인자에 = 로 시작하는 글이 있으면 앞 빈칸이나 겹친 배열 안이어도 FORMULA_REFUSED 로 거절한다")
+    void refusesFormulasAnywhereInTheDeclaredArgument() {
+        for (String cell : List.of("=1+1", " =1+1", "\\t\\n=1", "\\u00a0=1", "\\u200b\\ufeff=1", "=")) {
+            assertThat(formula("{\"values\":[[\"글\",1],[\"글\",\"" + cell + "\"]]}")).as("칸 %s", cell).isEqualTo(new ToolPolicyDecision(
+                ActionDecision.DENIED, ActionDenyReason.FORMULA_REFUSED, ToolRisk.WRITE, ToolApproval.NONE));
+        }
+        assertThat(formula("{\"values\":[[[[\"=1\"]]]]}").denyReason()).isEqualTo(ActionDenyReason.FORMULA_REFUSED);
+        assertThat(formula("{\"values\":[\"=1\"]}").denyReason()).isEqualTo(ActionDenyReason.FORMULA_REFUSED);
+    }
+
+
+    @Test
+    @DisplayName("수식을 받지 않는 인자가 없거나 배열이 아니거나 모르는 칸이 있거나 글을 읽지 못하면 거절한다")
+    void refusesUnreadableValues() {
+        for (String args : List.of("{}", "{\"values\":null}", "{\"values\":\"=1\"}", "{\"values\":\"[[1]]\"}", "{\"values\":{\"a\":[1]}}",
+            "{\"values\":[[{\"formulaValue\":\"=1\"}]]}", "[]", "{\"values\":[[1]", "")) {
+            assertThat(formula(args).denyReason()).as("인자 %s", args).isEqualTo(ActionDenyReason.FORMULA_REFUSED);
+        }
+    }
+
+
+    @Test
+    @DisplayName("수식이 없는 값은 통과하고, 선언하지 않은 도구는 = 로 시작하는 글을 지금처럼 보낸다")
+    void keepsPlainValuesAndUndeclaredTools() {
+        assertThat(formula("{\"values\":[[\"2026-12-28\",\"a=b\",1200],[\"'=1\",true,null],[]],\"range\":\"=1\"}").decision())
+            .isEqualTo(ActionDecision.ALLOWED);
+        Optional<ToolPolicy> undeclared = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, undeclared, false, 2, NOT_CHECK)
+            .refusingFormula(undeclared, "{\"values\":[[\"=1\"]]}").decision()).isEqualTo(ActionDecision.ALLOWED);
+    }
+
+
+    @Test
+    @DisplayName("이미 거절한 호출은 수식이 있어도 처음 까닭을 남긴다")
+    void keepsTheFirstDenial() {
+        Optional<ToolPolicy> declared = Optional.of(formulaFree());
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, false, 2, VIEW_ONLY)
+            .refusingFormula(declared, "{\"values\":[[\"=1\"]]}").denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+    }
+
+
+    private static ToolPolicyDecision formula(String argsJson) {
+        Optional<ToolPolicy> declared = Optional.of(formulaFree());
+        return ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, false, argsJson.length(), NOT_CHECK)
+            .refusingFormula(declared, argsJson);
+    }
+
+
+    private static ToolPolicy formulaFree() {
+        return new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false, Set.of(), false, false, false, false, Set.of(), null, "values");
+    }
 }

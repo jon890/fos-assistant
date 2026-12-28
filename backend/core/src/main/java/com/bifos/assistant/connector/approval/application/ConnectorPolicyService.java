@@ -101,6 +101,9 @@ public class ConnectorPolicyService {
     private static final ToolFailureText UNDECLARED_MESSAGE = ToolFailureText.askUser("이 도구는 사용이 허락되지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
+    private static final ToolFailureText FORMULA_REFUSED_MESSAGE = ToolFailureText.alternative(
+        "넣으려는 값에 = 로 시작하는 글(수식)이 있거나 값의 모양을 읽지 못해 하나도 쓰지 않았다.",
+        "= 로 시작하는 값은 넣지 않는다. 사용자에게 그 값을 알리고 어떻게 할지 묻는다. 수식이 없는데 막혔으면 값을 줄마다의 배열로 고쳐 다시 부른다");
     private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
     /** 쓰기를 거절당한 실행이 다음에 할 일이다. 맡은 실행은 할 일을 남길 수 없어 결과로 제안한다. */
     private static final String PROPOSE_NEXT = "이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
@@ -362,7 +365,7 @@ public class ConnectorPolicyService {
             false,
             argsJson.getBytes(StandardCharsets.UTF_8).length,
             boundary,
-            unattended))
+            unattended).refusingFormula(declared, argsJson))
             .orElseGet(ToolPolicyDecision::policyUnavailable);
         // 허용만 통과시킨다. 승인이 필요한 호출을 통과시키면 사람의 확인 없이 쓰기가 나간다.
         boolean passed = decision.decision() == ActionDecision.ALLOWED;
@@ -607,6 +610,7 @@ public class ConnectorPolicyService {
             case UNDECLARED -> UNDECLARED_MESSAGE;
             case RISK_NOT_OPEN -> RISK_NOT_OPEN_MESSAGE;
             case ARGS_TOO_LARGE -> ARGS_TOO_LARGE_MESSAGE;
+            case FORMULA_REFUSED -> FORMULA_REFUSED_MESSAGE;
             // 쓰기는 카드로 제안하게 하고, 읽기는 대신할 길이 없어 사용자에게 알리게 한다
             case READ_ONLY_RUN -> action.risk() == null ? UNKNOWN_TOOL_MESSAGE
                 : action.risk() == ToolRisk.READ ? READ_ONLY_RUN_MESSAGE : PROPOSE_WRITE_MESSAGE;

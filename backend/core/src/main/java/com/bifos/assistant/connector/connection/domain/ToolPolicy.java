@@ -21,6 +21,7 @@ import java.util.Set;
  * 도구만 참일 수 있다
  * @param secretArguments 기록과 로그에서 값을 가릴 인자의 이름(ADR-20261225 / plugin-secret-arguments). 배열과 객체 안의 같은 이름도 뜻한다
  * @param scheduledWrite 사용자가 시키면 예약 작업이 해도 되는 쓰기의 선언. 없으면 null 이고 닫힌 도구다. 이 값만으로 쓰기가 열리지 않는다
+ * @param formulaFree {@code =} 로 시작하는 글을 받지 않을 인자의 이름. 선언하지 않았으면 null 이고 인자의 내용을 보지 않는다
  */
 public record ToolPolicy(
     ToolRisk risk,
@@ -33,7 +34,8 @@ public record ToolPolicy(
     boolean paymentContext,
     boolean replacesPending,
     Set<String> secretArguments,
-    ConnectorScheduledWrite scheduledWrite) {
+    ConnectorScheduledWrite scheduledWrite,
+    String formulaFree) {
 
     public ToolPolicy {
         identifiers = identifiers == null ? Set.of() : Set.copyOf(identifiers);
@@ -44,6 +46,15 @@ public record ToolPolicy(
     /** 사용자의 지시가 시켰을 때 예약 작업에 열어도 되는 도구인가. 되돌릴 수 있는 쓰기를 선언한 {@code WRITE} 도구만 그렇다. */
     public boolean opensForDirectedRun() {
         return risk == ToolRisk.WRITE && scheduledWrite != null;
+    }
+
+
+    /** 수식을 받지 않는 인자를 선언하지 않은 도구다. */
+    public ToolPolicy(ToolRisk risk, ToolApproval approval, String title, boolean grantable, Set<String> identifiers,
+        boolean conversationGrantable, boolean attendedOnly, boolean paymentContext, boolean replacesPending, Set<String> secretArguments,
+        ConnectorScheduledWrite scheduledWrite) {
+        this(risk, approval, title, grantable, identifiers, conversationGrantable, attendedOnly, paymentContext, replacesPending,
+            secretArguments, scheduledWrite, null);
     }
 
 
