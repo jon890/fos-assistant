@@ -54,7 +54,7 @@ class MemoryOrganizeCheck implements CheckKind {
 
 
     /**
-     * 오늘 날짜, 그 실행의 영역 집합, 아직 보지 않은 문서와 끝내지 못한 앞 실행이 본 문서(번호, 영역, 제목), 남은 제안 목록(번호, 영역, 종류, 대상 번호, 제목, 본문), 깨진
+     * 오늘 날짜, 그 실행의 영역 집합, 아직 보지 않은 문서와 끝내지 못한 앞 실행이 본 문서(번호, 영역, 제목, 요약), 남은 제안 목록(번호, 영역, 종류, 대상 번호, 제목, 본문), 깨진
      * 연결(문서 번호, 제목, 풀리지 않는 key)을 넣는다.
      * 제안과 제목은 바깥 글을 읽은 실행이 남겼을 수 있어 {@code <external-data>} 로 감싼다(rule-55). 기억 문맥은 지시문의 Memory 구역이 그 영역 집합으로 준다.
      */
@@ -81,15 +81,21 @@ class MemoryOrganizeCheck implements CheckKind {
     }
 
 
-    /** 문맥의 기억 색인은 글자 수 상한에 걸려 제목이 빠질 수 있어 번호와 제목을 {@link #MAX_LISTED} 개까지 준다. 넘는 수는 따로 알린다. */
+    /** 문맥의 기억 색인은 글자 수 상한에 걸려 제목이 빠질 수 있어 번호와 제목, 요약을 {@link #MAX_LISTED} 개까지 준다. 넘는 수는 따로 알린다. */
     private static String listed(List<OrganizeDocument> documents) {
         return documents.size() + "개\n" + (documents.isEmpty() ? "없음" : ExternalData.wrap(documents.stream()
             .limit(MAX_LISTED)
-            .map(document -> "- 번호 " + document.memoryId() + ", 영역 " + document.collection() + ", 제목: " + document.title())
+            .map(document -> "- 번호 " + document.memoryId() + ", 영역 " + document.collection() + ", 제목: " + document.title() + summaryOf(document))
             .collect(Collectors.joining("\n"))))
             + (documents.size() > MAX_LISTED
                 ? "\n목록에 싣지 못한 문서가 " + (documents.size() - MAX_LISTED) + "개 더 있다. memory_search 로 찾는다"
                 : "");
+    }
+
+
+    /** 모델이 본문을 읽을 문서를 요약으로 고르게 한다. 한 줄에 문서 하나만 있게 줄바꿈을 없앤다. */
+    private static String summaryOf(OrganizeDocument document) {
+        return document.summary().isBlank() ? "" : ", 요약: " + document.summary().replaceAll("\\s+", " ").strip();
     }
 
 

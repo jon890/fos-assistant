@@ -312,7 +312,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 3),
+        new InstructionId("memory-organize", 4),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
