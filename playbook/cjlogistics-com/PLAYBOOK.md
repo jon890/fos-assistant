@@ -1,7 +1,7 @@
 ---
-site: delivery-tracking
+site: cjlogistics-com
 title: 택배 조회
-domains: [lotteglogis.com, cjlogistics.com, epost.go.kr, hanjin.com, ilogen.com]
+domains: [cjlogistics.com, lotteglogis.com, epost.go.kr, hanjin.com, ilogen.com]
 ---
 
 ## 할 수 있는 일 {#summary}
