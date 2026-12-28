@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.config.ConnectorBindingPropertie
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorInstallResult;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
@@ -15,6 +16,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ConnectorBindingApplier {
     /** 연속 어긋남이 이 횟수에 이르면 설치를 다시 보내지 않고 {@code PENDING} 으로만 둔다. 같은 어긋남에 설치를 되풀이해 보내지 않는다. */
     private static final int DRIFT_STREAK_LIMIT = 3;
+    private static final int APPLY_FAILURE_LIMIT = 3;
 
     private final ConnectorBindingService service;
     private final ConnectorBindingRepository bindings;
@@ -60,6 +63,9 @@ public class ConnectorBindingApplier {
     private final ConnectorGatewayRestarts restarts;
     /** 실패했거나 오래 남은 대기를 그룹 관리자에게 알린다(ADR-20261204 / connector-apply). 같은 주기의 마지막에 돈다. */
     private final ConnectorBindingAlerts alerts;
+
+    /** 예약 확인이 통신 실패로 끝났을 때만 센다. Control Plane 이 다시 뜨면 횟수를 처음부터 센다. */
+    private final Map<Long, ApplyRetry> applyRetries = new HashMap<>();
 
     /** 다음 점검이 이 번호 뒤의 바인딩부터 읽는다. 0 이면 처음부터다. */
     private long driftCursor;
@@ -89,22 +95,50 @@ public class ConnectorBindingApplier {
      * 다시 읽는다. 첫 읽기가 잠금이어야 하는 까닭은 {@link ConnectorBindingService#confirmApplied} 가 적는다. 바인딩이
      * 지워졌거나, 그 사이 재시작 대기가 됐거나 예정 시각이 바뀌었으면 건너뛴다.
      *
-     * <p>시도하기 전에 예정 시각을 비운다. 확인은 한 번만 한다. 연결 사용자가 없거나, 에이전트가 지워졌거나, 에이전트 주인이
-     * 연결 사용자와 다르면 예정만 비우고 건너뛴다. 그대로 두면 매 주기 다시 집기 때문이다. 카탈로그를 읽지 못하면 그 바인딩을
-     * {@code PENDING} 으로 두고 예정을 비운 채 커밋한다. 다시 보낸 설치가 또 {@code reload_pending} 이면
-     * {@link ConnectorBindingService#resync} 가 새 시각을 적고, probe 가 실패해 {@code PENDING} 이 되면 사용자의 연결 확인이나
-     * 관리자 반영 완료가 다시 맞춘다. 한 바인딩의 실패는 경고로 남기고 다음 바인딩으로 간다.
+     * <p>시도하기 전에 예정 시각을 비운다. 대시보드나 MCP 서버에 잠시 닿지 못하면 다시 확인할 시각을 적는다. 통신 실패가
+     * 연속 세 번이거나 즉시 멈춰야 하는 실패면 기존 실패 표시를 남긴다. 에이전트가 지워졌거나 연결 사용자 소유가 아니면 예정만 비운다.
+     * 한 바인딩의 실패는 경고로 남기고 다음 바인딩으로 간다.
      *
      * @return 반영 맞추기를 돌린 바인딩 수
      */
-    public int applyDue() {
+    public synchronized int applyDue() {
         int applied = 0;
-        List<ConnectorManifest> catalog = readCatalog();
-        for (DueBinding due : bindings.findApplyDue(clock.instant())) {
+        Instant now = clock.instant();
+        List<DueBinding> dueBindings = bindings.findApplyDue(now);
+        if (dueBindings.isEmpty()) {
+            applyRetries.values().removeIf(retry -> !retry.dueAt().isAfter(now));
+            return 0;
+        }
+        List<ConnectorManifest> catalog = null;
+        boolean catalogRetryable = false;
+        try {
+            catalog = connectorManifests.read();
+        } catch (RuntimeException ex) {
+            ConnectorBindingInstalls.warn("catalog", "catalog", ex);
+            catalogRetryable = ConnectorBindingInstalls.temporaryFailure(ex);
+        }
+        List<ConnectorManifest> declared = catalog;
+        boolean retryCatalog = catalogRetryable;
+        Map<Long, ApplyRetry> nextRetries = new HashMap<>();
+        for (DueBinding due : dueBindings) {
             try {
-                ConnectorBindingAttempt attempt = transactions.execute(status -> applyDueLocked(due, catalog));
-                if (attempt != null && service.execute(attempt).isPresent()) {
+                DueAttempt work = transactions.execute(status -> applyDueLocked(due, declared, retryCatalog));
+                if (work == null) {
+                    continue;
+                }
+                ApplyRetry retry = work.retry();
+                if (work.attempt() == null) {
+                    if (retry != null) {
+                        nextRetries.put(due.bindingId(), retry);
+                    }
+                    continue;
+                }
+                Optional<ConnectorInstallResult> result = attempts.execute(work.attempt(), retry == null ? null : retry.dueAt());
+                if (result.isPresent()) {
                     applied++;
+                    if (retry != null && result.get().retryable()) {
+                        nextRetries.put(due.bindingId(), retry);
+                    }
                 }
             } catch (RuntimeException ex) {
                 log.warn(
@@ -113,17 +147,14 @@ public class ConnectorBindingApplier {
                     ex.getClass().getSimpleName());
             }
         }
+        applyRetries.values().removeIf(retry -> !retry.dueAt().isAfter(now));
+        applyRetries.putAll(nextRetries);
         return applied;
     }
 
 
-    /**
-     * 예약 확인 하나의 트랜잭션이다. 트랜잭션 안에서만 부른다.
-     *
-     * @return 커밋한 설치 입력. 건너뛰었으면 null이다
-     */
-    private ConnectorBindingAttempt applyDueLocked(DueBinding due, List<ConnectorManifest> catalog) {
-        // 잠금 순서는 연결 사용자 행 다음에 에이전트 행이다. 사용자가 없으면 에이전트를 잠그지 않는다.
+    /** 예약 확인 하나의 시작 트랜잭션이다. 에이전트 소유권과 바인딩의 현재 상태를 잠금 안에서 다시 본다. */
+    private DueAttempt applyDueLocked(DueBinding due, List<ConnectorManifest> catalog, boolean catalogRetryable) {
         service.lockOwner(due.userId());
         boolean target = agents.findByIdForUpdate(due.agentId())
             .filter(candidate -> !candidate.isDeleted())
@@ -131,24 +162,42 @@ public class ConnectorBindingApplier {
             .isPresent();
         ConnectorBinding binding = bindings.findById(due.bindingId()).orElse(null);
         Instant now = clock.instant();
-        if (binding == null
-            || binding.restartRequired()
-            || binding.applyDueAt() == null
-            || binding.applyDueAt().isAfter(now)) {
+        if (binding == null || binding.restartRequired() || binding.cyclePhase() != null
+            || binding.applyDueAt() == null || binding.applyDueAt().isAfter(now) || binding.installInFlight(now)) {
             return null;
         }
+        ApplyRetry previous = applyRetries.get(binding.id());
+        // 중계가 예정을 앞당겨도 같은 재시도다. 이후에 설치한 결과는 그 시점부터 새 예정을 잡는다.
+        int failureCount = previous != null && !binding.applyDueAt().isAfter(previous.dueAt()) ? previous.failureCount() + 1 : 1;
         binding.clearApplyDue();
         if (!target) {
             bindings.save(binding);
             return null;
         }
+        ApplyRetry retry = failureCount < APPLY_FAILURE_LIMIT
+            ? new ApplyRetry(now.plus(properties.applyDelay()).truncatedTo(ChronoUnit.MICROS), failureCount)
+            : null;
         if (catalog == null) {
             binding.pending(now);
-            binding.markApplyFailed(now);
+            if (catalogRetryable && retry != null) {
+                binding.scheduleApply(retry.dueAt());
+                binding.clearApplyFailed();
+                binding.trackWaiting(now);
+            } else {
+                binding.markApplyFailed(now);
+                retry = null;
+            }
             bindings.save(binding);
-            return null;
+            return new DueAttempt(null, retry);
         }
-        return automatic(binding, manifest(catalog, binding.connection().connectorId()), now);
+        return new DueAttempt(attempts.beginApplyDue(binding, manifest(catalog, binding.connection().connectorId()), now), retry);
+    }
+
+
+    private record DueAttempt(ConnectorBindingAttempt attempt, ApplyRetry retry) {
+    }
+
+    private record ApplyRetry(Instant dueAt, int failureCount) {
     }
 
 

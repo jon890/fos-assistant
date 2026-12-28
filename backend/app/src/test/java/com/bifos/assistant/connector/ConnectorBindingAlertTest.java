@@ -12,6 +12,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingAlerts;
+import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -21,6 +22,7 @@ import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
+import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -68,6 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 class ConnectorBindingAlertTest {
+    @Autowired
+    ConnectorBindingApplier applier;
+
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String DEMO = "demo-notes";
     /** 이 검사만 쓰는 그룹이다. 정리할 때 이 그룹의 사용자와 알림만 지운다. */
@@ -300,6 +305,65 @@ class ConnectorBindingAlertTest {
             .isEqualTo(ErrorCode.CONNECTOR_APPLY_SCHEDULED);
         assertThat(binding().installInFlight(clock.instant().plus(Duration.ofMinutes(11))))
             .as("결과 저장이 실패해 남은 시도는 영영 막지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("예약 확인 중 대시보드와의 통신이 끊겨도 다음 예약에서 사용자 조작 없이 연결을 준비한다")
+    void scheduledCheckRecoversWhenDashboardReturns() {
+        scheduleCheck();
+        when(connector.readConnector(anyString(), anyString()))
+            .thenThrow(DashboardCallFailed.transport("ConnectException"));
+
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(binding().preparing(clock.instant())).isTrue();
+        assertThat(alerts.notifyDue()).isZero();
+
+        doReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND))
+            .when(connector).readConnector(anyString(), anyString());
+        clock.set(binding().applyDueAt());
+
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(binding().status()).isEqualTo(BindingStatus.READY);
+        assertThat(binding().applyDueAt()).isNull();
+        assertThat(binding().applyFailedAt()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("예약 확인이 연속 세 번 통신에 실패하면 재시도를 멈추고 관리자에게 한 번만 알린다")
+    void scheduledCheckStopsAfterRepeatedTransportFailures() {
+        scheduleCheck();
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(DashboardCallFailed.timeout());
+
+        for (int failure = 1; failure <= 2; failure++) {
+            assertThat(applier.applyDue()).isEqualTo(1);
+            assertThat(binding().preparing(clock.instant())).isTrue();
+            assertThat(alerts.notifyDue()).isZero();
+            clock.set(binding().applyDueAt());
+        }
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(binding().preparing(clock.instant())).isFalse();
+        assertThat(binding().applyDueAt()).isNull();
+        assertThat(binding().applyFailedAt()).isNotNull();
+        assertThat(binding().installStalled(clock.instant())).as("첫 설치 재시도 대상으로 돌아가지 않는다").isFalse();
+        assertThat(applier.applyDue()).isZero();
+        assertThat(alerts.notifyDue()).isEqualTo(1);
+        assertThat(alerts.notifyDue()).isZero();
+        assertThat(notificationsOf(admin.id())).hasSize(1);
+    }
+
+
+    private void scheduleCheck() {
+        transactions.executeWithoutResult(status -> {
+            ConnectorBinding found = binding();
+            found.ready(clock.instant());
+            found.pending(clock.instant());
+            found.scheduleApply(clock.instant());
+            bindings.save(found);
+        });
+        stubInstall(new InstallResult(false, false));
     }
 
 

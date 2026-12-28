@@ -101,6 +101,20 @@ public class ConnectorInstallAttempts {
         ConnectorBinding binding, Optional<ConnectorManifest> manifest,
         boolean checkInstallation, boolean afterRestart, boolean replaceValues, Instant now,
         boolean automatic, CycleStep step) {
+        return begin(binding, manifest, checkInstallation, afterRestart, replaceValues, now, automatic, step, false);
+    }
+
+
+    /** 이미 설치를 요청해 둔 바인딩은 예정 확인에서 설치를 다시 보내도 기존 연결 의도를 보존한다. */
+    ConnectorBindingAttempt beginApplyDue(ConnectorBinding binding, Optional<ConnectorManifest> manifest, Instant now) {
+        return begin(binding, manifest, true, false, false, now, true, CycleStep.NONE, true);
+    }
+
+
+    private ConnectorBindingAttempt begin(
+        ConnectorBinding binding, Optional<ConnectorManifest> manifest,
+        boolean checkInstallation, boolean afterRestart, boolean replaceValues, Instant now,
+        boolean automatic, CycleStep step, boolean keepDesiredEnabled) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("installation preparation requires a transaction");
         }
@@ -159,7 +173,7 @@ public class ConnectorInstallAttempts {
             binding.resumeAfterFailure(now);
         }
         UUID attemptId = UUID.randomUUID();
-        if (waiting == null) {
+        if (waiting == null && !keepDesiredEnabled) {
             binding.beginInstall(attemptId, now);
         } else {
             binding.recordInstallAttempt(attemptId, now);
@@ -181,13 +195,19 @@ public class ConnectorInstallAttempts {
 
     /** 커밋된 입력으로 HTTP를 보내고, 적용된 결과만 돌려준다. 버린 응답은 오류와 횟수에 넣지 않는다. */
     public Optional<ResyncOutcome> execute(ConnectorBindingAttempt attempt) {
+        return execute(attempt, null).map(ConnectorInstallResult::outcome);
+    }
+
+
+    /** 반영 예정 확인에서만 통신 실패 시의 다음 예정 시각을 함께 넘긴다. */
+    Optional<ConnectorInstallResult> execute(ConnectorBindingAttempt attempt, Instant retryAt) {
         requireOutsideTransaction();
         ConnectorInstallResult result = installs.execute(attempt);
-        Optional<ResyncOutcome> applied = complete(attempt, result);
+        Optional<ResyncOutcome> applied = complete(attempt, result, retryAt);
         applied.filter(outcome -> attempt.checkInstallation()
             && outcome != ResyncOutcome.READY && outcome != ResyncOutcome.CALL_FAILED)
             .ifPresent(outcome -> log.info("connector {} not applied: {}", attempt.connectorId(), outcome));
-        return applied;
+        return applied.map(outcome -> result);
     }
 
 
@@ -199,13 +219,18 @@ public class ConnectorInstallAttempts {
      * <p>거절이 아니어서 바인딩이 남으므로 직접 뗀 기록을 여기서 지운다. 붙이기를 시작할 때 지우면 겹친 붙이기가 모두 거절됐을 때 기록이 사라진다.
      */
     public Optional<ResyncOutcome> complete(ConnectorBindingAttempt attempt, ConnectorInstallResult result) {
+        return complete(attempt, result, null);
+    }
+
+
+    private Optional<ResyncOutcome> complete(ConnectorBindingAttempt attempt, ConnectorInstallResult result, Instant retryAt) {
         requireOutsideTransaction();
         Optional<ResyncOutcome> applied = transactions.execute(status -> {
             ConnectorBinding current = current(attempt);
             if (current == null || !current.consumeInstall(attempt.attemptId())) {
                 return Optional.empty();
             }
-            installs.record(current, attempt, result);
+            installs.record(current, attempt, result, retryAt);
             current.connection().attached();
             bindings.save(current);
             return Optional.of(result.outcome());
