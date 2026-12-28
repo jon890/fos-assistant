@@ -146,7 +146,8 @@ export function unfit(field: FileField, files: UploadFile[]): Unfit | null {
 }
 
 function accepts(accept: string, { name, mimeType }: UploadFile): boolean {
-  // 점도 빗금도 없는 낱말은 HTML 이 정한 꼴이 아니라 브라우저가 무시한다
+  // 점도 빗금도 없는 낱말은 HTML 이 정한 꼴이 아니라 브라우저가 무시한다.
+  // image/jpg 는 표준 이름이 아니지만 사이트가 흔히 적어 image/jpeg 로 본다
   const kinds = accept
     .toLowerCase()
     .split(",")
@@ -161,7 +162,7 @@ function accepts(accept: string, { name, mimeType }: UploadFile): boolean {
         : kind === "*/*" ||
           (kind.endsWith("/*")
             ? type.startsWith(kind.slice(0, -1))
-            : type === kind),
+            : type === (kind === "image/jpg" ? "image/jpeg" : kind)),
     )
   );
 }

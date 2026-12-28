@@ -103,6 +103,8 @@ test("파일 칸이 받는 형식과 개수를 사람이 고를 때와 같게 �
     ["image/*", [jpg], null],
     ["image/*, .pdf", [pdf], null],
     ["image/jpeg", [jpg], null],
+    ["image/jpg,image/png", [jpg], null],
+    ["image/jpg", [pdf], "accept"],
     ["*/*", [pdf], null],
     // HTML 의 꼴이 아닌 낱말은 브라우저도 무시한다
     ["jpg", [pdf], null],
