@@ -75,6 +75,7 @@ import com.bifos.assistant.connector.connection.application.dto.AdminConnectionS
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
+import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment.Status;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -96,6 +97,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -410,9 +412,9 @@ class ConnectionAttachmentsTest {
 
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @DisplayName("관리자가 설치를 살린 동반 연결은 반영 대기 중에도 주 연결을 끊었다 이으면 다시 붙는다")
-    void restoredCompanionCanAttachAgainAfterHostReconnects(boolean reloadPending) {
+    @EnumSource(value = ResyncOutcome.class, names = {"READY", "APPLY_SCHEDULED", "PROBE_FAILED"})
+    @DisplayName("관리자 설치가 받아들여지면 준비 완료, 반영 대기, 도구 확인 실패 뒤에도 동반 연결을 다시 붙일 수 있다")
+    void restoredCompanionCanAttachAgainAfterHostReconnects(ResyncOutcome outcome) {
         companionCatalog();
         CurrentUser owner = member();
         primary(owner);
@@ -424,16 +426,21 @@ class ConnectionAttachmentsTest {
         attachments.retryMissing();
         assertThat(companionView(owner, specialist).installStalled()).isTrue();
 
+        boolean reloadPending = outcome == ResyncOutcome.APPLY_SCHEDULED;
         doReturn(new InstallResult(false, false, reloadPending)).when(connector)
             .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
+        if (outcome == ResyncOutcome.PROBE_FAILED) {
+            when(connector.probe(specialist.hermesProfile(), "demo")).thenReturn(new ProbeResult(false, List.of()));
+        }
         CurrentUser administrator = admin();
-        if (reloadPending) {
-            assertThatThrownBy(() -> bindingService.confirmApplied(administrator, specialist.code(), DEMO, null))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONNECTOR_APPLY_SCHEDULED));
-            assertThat(companionOf(specialist).applyDueAt()).isNotNull();
-        } else {
+        if (outcome == ResyncOutcome.READY) {
             assertThat(bindingService.confirmApplied(administrator, specialist.code(), DEMO, null).status())
                 .isEqualTo(BindingStatus.READY);
+        } else {
+            ErrorCode expected = reloadPending ? ErrorCode.CONNECTOR_APPLY_SCHEDULED : ErrorCode.CONNECTOR_TOOLS_UNVERIFIED;
+            assertThatThrownBy(() -> bindingService.confirmApplied(administrator, specialist.code(), DEMO, null))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(expected));
+            assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.PENDING);
         }
         Long restored = companionOf(specialist).id();
 
