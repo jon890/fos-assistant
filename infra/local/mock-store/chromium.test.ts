@@ -69,7 +69,10 @@ test("답하지 않는 Chromium 은 끄고 한 번 더 띄우며, 그래도 답�
   assert.equal(readFileSync(launched, "utf-8"), ".\n.\n");
   const browser = new Chromium([], { program, answerMs: 100 });
   t.after(() => browser.stop());
-  await assert.rejects(browser.send("Page.navigate"), /Page\.navigate: Chromium/);
+  await assert.rejects(
+    browser.send("Page.navigate"),
+    /Page\.navigate: Chromium/,
+  );
   await browser.closed;
   await assert.rejects(
     browser.send("Target.closeTarget"),
