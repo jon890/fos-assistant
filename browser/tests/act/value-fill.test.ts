@@ -1137,12 +1137,8 @@ test(
         s.html.set("/", secondStep(`<b>${account}</b>`));
         await s.page.goto(at("/"));
         assert.equal(
-          (
-            await s.fill(
-              { password: "비밀번호", submit: "다음" },
-              unattended,
-            )
-          ).status,
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
           "other_account",
         );
         assert.equal(await s.page.inputValue("[name=pw]"), "");
@@ -1155,12 +1151,8 @@ test(
         await s.fill({ username: "아이디", submit: "다음" }, unattended);
         await s.page.waitForURL(at("/next"));
         assert.equal(
-          (
-            await s.fill(
-              { password: "비밀번호", submit: "다음" },
-              unattended,
-            )
-          ).status,
+          (await s.fill({ password: "비밀번호", submit: "다음" }, unattended))
+            .status,
           "submitted",
         );
       },
