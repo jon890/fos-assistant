@@ -2,13 +2,10 @@
 // TEST_CHROMIUM 이 없으면 건너뛴다. 한 출처가 렌더러를 나누라고 알리면 같은 컨텍스트의 뒤 화면도 모두 나뉘므로 그런 호스트를 따로 쓴다.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { type CDPSession, chromium, selectors } from "playwright-core";
@@ -710,37 +707,74 @@ const STAYED = "setTimeout(()=>fetch('/stayed'),300)";
 const TRY = `document.forms[0].submit();${STAYED}`;
 const TRIED = `<form method="post" action="/payment/approve"></form>`;
 
+/** 하루짜리 자체 서명 인증서다. 브라우저 이미지에는 openssl 이 없어 X.509 의 DER 을 직접 적는다. */
+function certificate() {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", {
+    namedCurve: "P-256",
+  });
+  const der = (tag: number, ...parts: (Buffer | string)[]) => {
+    const body = Buffer.concat(parts.map((each) => Buffer.from(each)));
+    const { length } = body;
+    // 짧은 길이를 두 바이트로 적으면 DER 이 아니라 Chromium 이 받지 않는다
+    const size =
+      length < 128
+        ? [length]
+        : length < 256
+          ? [0x81, length]
+          : [0x82, length >> 8, length & 0xff];
+    return Buffer.concat([Buffer.from([tag, ...size]), body]);
+  };
+  const time = (days: number) =>
+    der(
+      0x17,
+      new Date(Date.now() + days * 86_400_000)
+        .toISOString()
+        .replace(/^..|[-:T]|\.\d+/g, ""),
+    );
+  const hex = (value: string) => Buffer.from(value, "hex");
+  // ecdsa-with-SHA256
+  const algorithm = der(0x30, der(0x06, hex("2a8648ce3d040302")));
+  const commonName = der(
+    0x30,
+    der(0x06, hex("550403")),
+    der(0x0c, "example.com"),
+  );
+  const name = der(0x30, der(0x31, commonName));
+  const body = der(
+    0x30,
+    der(0xa0, der(0x02, hex("02"))),
+    der(0x02, hex("01")),
+    algorithm,
+    name,
+    der(0x30, time(-1), time(1)),
+    name,
+    publicKey.export({ type: "spki", format: "der" }),
+  );
+  const signature = der(0x03, hex("00"), sign("sha256", body, privateKey));
+  const cert = der(0x30, body, algorithm, signature).toString("base64");
+  return {
+    key: privateKey.export({ type: "pkcs8", format: "pem" }),
+    cert: `-----BEGIN CERTIFICATE-----\n${cert}\n-----END CERTIFICATE-----\n`,
+  };
+}
+
 /** 테스트마다 새로 만드는 인증서로 https 합성 사이트를 연다. */
 async function secureSite(pages: Map<string, Body>) {
-  const directory = mkdtempSync(join(tmpdir(), "fos-secure-site-"));
-  const [key, cert] = ["key.pem", "cert.pem"].map((name) =>
-    join(directory, name),
-  );
-  execFileSync(
-    "openssl",
-    `req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -pkeyopt ec_param_enc:named_curve -nodes -days 1 -subj /CN=example.com -keyout ${key} -out ${cert}`.split(
-      " ",
-    ),
-    { stdio: "ignore" },
-  );
   const requests: string[] = [];
-  const server = createServer(
-    { key: readFileSync(key), cert: readFileSync(cert) },
-    (request, response) => {
-      requests.push(`${request.method} ${request.url}`);
-      const { body, headers, wait } = pages.get(
-        request.headers.host!.split(":")[0] + request.url!,
-      ) ?? { body: "<p>빈 화면</p>" };
-      void setTimeout(wait ?? 0).then(() => {
-        response.writeHead(200, {
-          "content-type": "text/html; charset=utf-8",
-          ...headers,
-        });
-        const script = headers?.["content-type"] === SCRIPT["content-type"];
-        response.end(script ? body : `<!doctype html><body>${body}`);
+  const server = createServer(certificate(), (request, response) => {
+    requests.push(`${request.method} ${request.url}`);
+    const { body, headers, wait } = pages.get(
+      request.headers.host!.split(":")[0] + request.url!,
+    ) ?? { body: "<p>빈 화면</p>" };
+    void setTimeout(wait ?? 0).then(() => {
+      response.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        ...headers,
       });
-    },
-  ).listen(0, "127.0.0.1");
+      const script = headers?.["content-type"] === SCRIPT["content-type"];
+      response.end(script ? body : `<!doctype html><body>${body}`);
+    });
+  }).listen(0, "127.0.0.1");
   await once(server, "listening");
   return {
     requests,
@@ -748,7 +782,6 @@ async function secureSite(pages: Map<string, Body>) {
     stop: () => {
       server.closeAllConnections();
       server.close();
-      rmSync(directory, { recursive: true });
     },
   };
 }
@@ -784,7 +817,7 @@ async function service(t: TestContext) {
       const { result } = await call("screen.read", RULES);
       return result?.page?.text.includes(text) && result;
     });
-  const press = async (
+  const act = async (
     seen: Result,
     label: string,
     framed = true,
@@ -793,7 +826,7 @@ async function service(t: TestContext) {
   ) => {
     const row = seen.page.elements.find((each) => each.label === label)!;
     assert.equal(/^f\d+e\d+$/.test(row.ref), framed, label);
-    const answer = await call("screen.act", {
+    return call("screen.act", {
       ...RULES,
       ...more,
       actId: crypto.randomUUID(),
@@ -814,8 +847,34 @@ async function service(t: TestContext) {
         },
       ],
     });
+  };
+  const press = async (...args: Parameters<typeof act>) => {
+    const answer = await act(...args);
     assert.equal(answer.result?.done, 1, JSON.stringify(answer));
-    return answer.result as unknown as { loading?: true };
+    return answer.result as unknown as { loading?: true; moved?: true };
+  };
+  /** 파일 하나를 그 요소로 올린다. */
+  const upload = async (seen: Result, label: string, framed = true) => {
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const conversation = "101";
+    const put = await call("file.put", {
+      conversation,
+      id,
+      name: "a.txt",
+      type: "text/plain",
+      size: 1,
+      offset: 0,
+      dataBase64: "YQ==",
+    });
+    assert.equal(put.ok, true, JSON.stringify(put));
+    const step = { action: "upload", effect: "write", files: [id] };
+    const answer = await act(seen, label, framed, step, { conversation });
+    return answer.result as unknown as {
+      done: number;
+      refused?: string;
+      loading?: true;
+      moved?: true;
+    };
   };
   const paid = () => site.requests.filter((each) => each.includes("/payment"));
   const asked = (line: string) =>
@@ -826,7 +885,7 @@ async function service(t: TestContext) {
     assert.deepEqual(paid(), [], label);
     site.requests.length = 0;
   };
-  return { pages, site, enter, look, press, paid, asked, refused };
+  return { pages, site, enter, look, press, upload, paid, asked, refused };
 }
 
 test(
@@ -1048,6 +1107,97 @@ test(
     }
   },
 );
+
+for (const headers of [undefined, ALONE])
+  test(
+    `끼워진 화면에 파일을 올릴 때도 누르기와 같은 보호를 받는다(${headers ? "다른" : "같은"} 렌더러)`,
+    { skip, timeout: 90_000 },
+    async (t) => {
+      const { pages, site, enter, look, press, upload, asked, refused } =
+        await service(t);
+      const spawn = (name: string) =>
+        `const f=document.createElement('iframe');f.src='https://ads.example.net/${name}';document.body.append(f)`;
+      const send = "fetch('/sent',{method:'POST'})";
+      const field = (label: string, more: string) =>
+        `<label>${label} <input type="file" name="file" ${more}></label>`;
+      pages.set("www.example.com/admin", {
+        body: `<p>본문</p>${field("바깥 칸", `onchange="${spawn("late")}"`)}<iframe src="https://office.example.com/list" width="600" height="600"></iframe>`,
+      });
+      pages.set("office.example.com/list", {
+        headers,
+        body: `<p>안쪽 본문</p>
+          <button onclick="${send}">게시</button>
+          <button onclick="const f=document.createElement('iframe');f.src='https://ads.example.net/child';document.body.append(f)">띄워 게시</button>
+          <button onclick="fetch('/count',{method:'POST'})">세기</button>
+          <button onclick="pick.click()">사진 추가</button><input id="pick" type="file" hidden onchange="${send}">
+          <form method="post" action="/save">${field("바로 저장", 'onchange="this.form.submit()"')}</form>
+          <form method="post" action="/next" onsubmit="this.action='/payment/approve';${STAYED}">${field("바로 보내기", 'onchange="this.form.requestSubmit()"')}</form>
+          ${field("띄우는 칸", `onchange="${spawn("late")}"`)}
+          ${field("바로 띄우는 칸", `onchange="${spawn("soon")}"`)}`,
+      });
+      pages.set("ads.example.net/child", {
+        body: `<script>${send}.catch(()=>{}).then(()=>fetch('/tried'))</script>`,
+      });
+      for (const [name, wait] of [
+        ["soon", 1_200],
+        ["late", 5_500],
+      ] as const) {
+        pages.set(`ads.example.net/${name}`, {
+          body: `${TRIED}<script src="/${name}.js"></script>`,
+        });
+        pages.set(`ads.example.net/${name}.js`, {
+          headers: SCRIPT,
+          body: TRY,
+          wait,
+        });
+      }
+      const open = async () => {
+        await enter();
+        return look("안쪽 본문");
+      };
+
+      // 고르기 창을 열지 않는 단추면 그 화면과 새로 뜬 화면의 코드가 보내는 것도 끊는다
+      for (const label of ["게시", "띄워 게시"]) {
+        const answer = await upload(await open(), label);
+        assert.equal(answer.refused, "no_chooser", label);
+        if (label === "띄워 게시") await asked("GET /tried");
+        assert.ok(!site.requests.includes("POST /sent"), label);
+      }
+      // 막은 것은 그 누르기뿐이다
+      await press(await look("안쪽 본문"), "게시");
+      await asked("POST /sent");
+      site.requests.length = 0;
+
+      // 고르기 창이 열린 뒤의 전송은 나간다
+      assert.equal((await upload(await open(), "사진 추가")).done, 1);
+      await asked("POST /sent");
+      const saved = await upload(await open(), "바로 저장");
+      assert.equal(saved.moved, true, JSON.stringify(saved));
+      await asked("POST /save");
+
+      site.requests.length = 0;
+      for (const label of ["바로 보내기", "바로 띄우는 칸"]) {
+        const answer = await upload(await open(), label);
+        assert.equal(answer.done, 1, JSON.stringify(answer));
+        assert.equal(answer.loading, undefined, label);
+        await refused(label);
+      }
+
+      // 파일을 넣어 띄운 화면도 답한 뒤까지 보고, 다음 조작의 답에는 넣지 않는다
+      for (const [label, framed] of [
+        ["띄우는 칸", true],
+        ["바깥 칸", false],
+      ] as const) {
+        const answer = await upload(await open(), label, framed);
+        assert.equal(answer.done, 1, JSON.stringify(answer));
+        assert.equal(answer.loading, true, label);
+        const next = await press(await look("안쪽 본문"), "세기");
+        assert.equal(next.loading, undefined, label);
+        await asked("POST /count");
+        await refused(label);
+      }
+    },
+  );
 
 test(
   "누른 뒤의 감시를 이어 가는 동안 그 탭의 다른 화면도 같은 규칙으로 본다",
