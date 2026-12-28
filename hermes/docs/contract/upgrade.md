@@ -227,6 +227,23 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 감싸는 미들웨어, import 하는 내부 함수, session 저장소의 칸, 감싸는 대시보드 경로가 여기 해당한다.
 목록은 [`hermes/tests/hermes_contract.py`](../../tests/hermes_contract.py) 가 갖고, 왜 공개 확장점으로 바꾸지 못하는지는 [ADR-088](../adr/ADR-088-대시보드-plugin-은-감싸는-경로의-바꿔-끼우기를-두고-기대는-hermes-내부-지점을-계약-테스트로-확인한다.md) 이 갖는다.
 
+#### 응답을 본 뒤에 하는 일
+
+대시보드의 미들웨어는 [InlineHTTPMiddleware](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/hermes_cli/inline_http_middleware.py) 로 돈다.
+여기서 받는 `call_next` 는 안쪽 처리기의 응답을 이미 보낸 뒤 돌아오고, 돌려준 객체에는 상태와 헤더, 본문이 없다. 보낸 뒤 다른 응답을 돌려주면 `RuntimeError` 가 난다.
+Hermes 가 주는 `serve_with_headers` 는 헤더만 고칠 수 있어 상태를 500 으로 바꾸거나 본문을 고치지 못한다.
+
+그래서 응답을 보고 일하는 요청은 응답을 끝까지 모은 뒤 내보낸다(`inline_response.py`). 받은 `call_next` 를 부르지 않고, 같은 안쪽 앱을 보내기만 바꾼 `_InlineNext` 로 부른다.
+
+| 모으는 요청 | 응답을 내보내기 전에 하는 일 |
+| --- | --- |
+| `POST /api/profiles` | 안전한 설정 틀을 쓴다. 쓰지 못하면 profile 을 지우고 500 으로 바꾼다 |
+| plugin 이 설정을 먼저 쓰거나 API 도구 목록을 보정한 `PUT /api/config` | 400 이상이면 설정을 되돌린다. 성공이면 보정한 목록을 쓴다 |
+| `GET /api/skills` | 스킬마다 설치한 플러그인을 붙인다 |
+
+나머지 요청은 모으지 않고 `call_next` 가 돌려준 값을 읽지 않은 채 넘긴다.
+`test_inline_response_contract.py` 가 Hermes 소스의 실제 미들웨어로 위 동작을 확인한다.
+
 #### 바인딩 설치의 파일 복원과 소유 기록 복구
 
 바인딩 설치는 `config.yaml` 다음에 `.fos-connectors.json`을 교체한다.

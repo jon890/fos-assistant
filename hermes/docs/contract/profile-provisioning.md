@@ -182,11 +182,11 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 단계별 세부와 금지 toolset 목록은 `hermes/plugins/dashboard-profile-api/profiles.py` 가 갖는다.
 
 1. 생성 전 목록을 읽는다. 읽지 못하면 생성 처리기를 부르지 않고 500 을 돌려준다.
-2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
+2. 본문에 `mirror_credentials: false` 를 넣고 기존 생성 처리기를 호출한다. 응답은 바로 내보내지 않고 모아 둔다([응답을 본 뒤에 하는 일](upgrade.md#응답을-본-뒤에-하는-일)). 400 이상이면 모은 응답을 그대로 돌려준다.
 3. 새 이름이 정확히 하나이고 그 profile 에 복사된 key 나 로그인 파일이 없는지 확인한다.
 4. 그 profile 문맥에서 본문의 MCP 토큰을 `.env` 에 쓴 뒤 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
 5. `_get_platform_tools` 로 계산해 금지 toolset 이 없는지 확인한 뒤 관리 표식을 쓴다.
-6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다.
+6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다. 처리기의 성공 응답은 나가지 않는다.
 7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 한다. 이것이 실패해도 생성은 성공이다.
 8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 listener key 와 모델 이름을 넣는다.
 
