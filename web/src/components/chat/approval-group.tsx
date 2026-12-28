@@ -5,6 +5,7 @@ import { ApprovalCard } from "@/components/chat/approval-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toolRiskLabel } from "@/lib/connection";
+import { actionDisplayTitle } from "@/lib/connector-action-title";
 import { approvalArgs, type ConnectorAction } from "@/lib/connector-action";
 
 /** 접힌 묶음에서 한 건을 가리키는 글이다. 위에 보이는 첫 인자의 값이고, 없으면 몇 번째인지다. */
@@ -52,6 +53,8 @@ export function ApprovalGroup({
 }) {
   const bodyId = useId();
   const first = actions[0];
+  // 한 장의 카드와 같은 제목이다. 선언한 제목이 없으면 도구 이름을 보인다.
+  const title = actionDisplayTitle(first.title, first.toolName);
   const summary = actions.map(itemLabel).join(", ");
 
   return (
@@ -61,9 +64,7 @@ export function ApprovalGroup({
       className="flow-card flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        <h3 className="min-w-0 break-words text-sm font-medium">
-          {first.title}
-        </h3>
+        <h3 className="min-w-0 break-words text-sm font-medium">{title}</h3>
         <Badge variant="outline">
           {first.risk ? toolRiskLabel(first.risk) : "쓰기"}
         </Badge>
@@ -77,7 +78,7 @@ export function ApprovalGroup({
           data-testid="approval-group-toggle"
           aria-expanded={open}
           aria-controls={bodyId}
-          aria-label={`${first.title} ${actions.length}건 ${open ? "접기" : "펼치기"}`}
+          aria-label={`${title} ${actions.length}건 ${open ? "접기" : "펼치기"}`}
           onClick={() => onOpenChange(!open)}
         >
           {open ? "접기" : "펼치기"}
