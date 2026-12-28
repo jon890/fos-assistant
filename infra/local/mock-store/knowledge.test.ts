@@ -8,8 +8,10 @@ import { readData } from "./data.ts";
 import { Knowledge, toStore } from "./knowledge.ts";
 import type { Product } from "./product.ts";
 
-const ROOT = `${import.meta.dirname}/../../../playbook/naver-shopping`;
-const MALLS = readData().data.malls;
+const PLAYBOOKS = `${import.meta.dirname}/../../../playbook`;
+const ROOT = `${PLAYBOOKS}/naver-shopping`;
+const ALL = readData().data.malls;
+const MALLS = ALL.filter((one) => one.id === "naver-shopping");
 
 type Version = { revision: number; content: string };
 
@@ -68,6 +70,17 @@ test("사이트 주소만 가게의 주소로 바뀌고 요령의 문장과 약�
       .replace(/(?:[\w-]+\.)+(?:naver|example)\.com/g, "");
   assert.equal(bare(text), bare(original(MAIN)));
   assert.match(toStore(original(FLOW)), /`order\.example\.com` 의/);
+});
+
+test("가게마다의 작업 지식에 대신할 곳을 모르는 주소가 없다", () => {
+  for (const { id } of ALL)
+    for (const path of [
+      MAIN,
+      ...["access", "flow", "blocks", "handoff"].map(
+        (one) => `references/${one}.md`,
+      ),
+    ])
+      toStore(readFileSync(`${PLAYBOOKS}/${id}/${path}`, "utf-8"));
 });
 
 test("대신할 곳을 모르는 주소가 있으면 바꾸지 않고 알린다", () => {

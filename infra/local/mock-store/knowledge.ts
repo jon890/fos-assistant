@@ -13,10 +13,15 @@ const STANDS_FOR: Record<string, HostRole> = {
   "brand.naver.com": "market",
   "orders.pay.naver.com": "order",
   "pay.naver.com": "history",
+  "www.coupang.com": "market",
+  "login.coupang.com": "login",
+  "www.oliveyoung.co.kr": "market",
+  "www.musinsa.com": "market",
 };
 /** 약관의 출처처럼 비서가 열 화면이 아니라 그대로 두는 호스트다. */
-const KEPT = ["policy.naver.com"];
-const REAL_HOST = /(?<![\w.-])(?:[\w-]+\.)*naver\.com(?![\w-]|\.\w)/g;
+const KEPT = ["policy.naver.com", "member.one.musinsa.com"];
+const REAL_HOST =
+  /(?<![\w.-])(?:[\w-]+\.)*(?:naver\.com|coupang\.com|oliveyoung\.co\.kr|musinsa\.com)(?![\w-]|\.\w)/g;
 const PATHS = [
   "PLAYBOOK.md",
   ...["access", "flow", "blocks", "handoff"].map((it) => `references/${it}.md`),

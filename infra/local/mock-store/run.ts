@@ -247,6 +247,10 @@ export function shopStages(steps: {
 
 type Plan = { manual: boolean; rounds: { id: string; times: number }[] };
 
+/** 실행기는 상황의 첫 가게에서 돌린다. */
+const mallOf = (situations: Situation[], id: string) =>
+  situations.find((one) => one.id === id)?.malls[0];
+
 /** 인자에서 상황과 횟수를 읽는다. 돌릴 수 없는 것이 있으면 까닭을 모아 던진다. */
 export function planOf(argv: string[], situations: Situation[]): Plan {
   const manual = argv.includes("--manual");
@@ -272,6 +276,9 @@ export function planOf(argv: string[], situations: Situation[]): Plan {
     problems.push("같은 상황을 두 번 적었다");
   if (manual && rounds.length > 1)
     problems.push("--manual 은 상황 하나만 받는다");
+  if (new Set(rounds.map(({ id }) => mallOf(situations, id))).size > 1)
+    // 가게마다의 작업 지식이 같은 가게 주소를 갖게 되어 제품이 하나를 고르지 못한다
+    problems.push("한 번에 한 가게의 상황만 돌린다");
   if (problems.length > 0) throw new Error(problems.join("\n"));
   return { manual, rounds };
 }
@@ -415,7 +422,11 @@ async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   const home = join(DATA_ROOT, "mock-store");
   mkdirSync(home, { recursive: true });
   const program = join(home, "chromium.sh");
-  const knowledge = new Knowledge(as(adminToken), data.malls);
+  const mall = mallOf(data.situations, plan.rounds[0]!.id);
+  const knowledge = new Knowledge(
+    as(adminToken),
+    data.malls.filter((one) => one.id === mall),
+  );
   let shop: Shop | undefined;
   let results: Result[] = [];
   const going = () => {

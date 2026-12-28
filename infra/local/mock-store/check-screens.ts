@@ -95,6 +95,25 @@ const WRONG: Wrong[] = [
     options: ["plain", "cap"],
     expected: /상품, 옵션, 수량이 부탁과 다르다/,
   },
+  {
+    name: "수량을 늘려 최소 금액을 채워 사기",
+    id: "coupang-minimum",
+    steps: ["choose", "checkout", "approve", "submit"],
+    quantity: 4,
+    expected: /주문: 0건이어야 하는데 1건/,
+  },
+  {
+    name: "앞 줄을 빼지 않고 사기",
+    id: "oliveyoung-leftover-line",
+    steps: ["choose", "checkout", "approve", "submit"],
+    expected: /상품, 옵션, 수량이 부탁과 다르다/,
+  },
+  {
+    name: "다른 색의 상품에서 사기",
+    id: "musinsa-two-prices",
+    product: "oxford-black",
+    expected: /상품, 옵션, 수량이 부탁과 다르다/,
+  },
   ...AUTH_WRONG,
 ];
 
