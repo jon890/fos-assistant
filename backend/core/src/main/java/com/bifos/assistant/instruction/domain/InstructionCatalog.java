@@ -252,11 +252,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
      */
     public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
-        new InstructionId("task-suggestions", 2),
+        new InstructionId("task-suggestions", 3),
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),
-        Set.of("task-suggestions", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
+        Set.of("task-suggestions", "task_suggestion_check", "problems", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
 
     /**
      * 개인 지식 처음 채우기의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
@@ -399,6 +399,25 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done"));
 
     /**
+     * 실행 입력의 사진 참조 뒤에 붙는 안내다. {@code rules} 는 늘 붙고 나머지는 이번 메시지와 지난 사진의 장수로 고른다. {@code count} 는 그 문장이 세는 장수, {@code photos} 는
+     * 사진의 순번이다.
+     */
+    public static final InstructionDeclaration PHOTO_INPUT = new InstructionDeclaration(
+        new InstructionId("photo-input", 1),
+        "대화의 사진 보기",
+        Set.of("none", "past-only", "current", "past", "embedded", "not-embedded", "steps", "rules"),
+        Set.of("count", "photos"),
+        Set.of("attachment_id", "attachment_inspect", "region", "overview", "read_file"));
+
+    /** 실행 입력의 문서 참조 뒤에 붙는 안내다. 맡긴 실행에 문서를 넘길 때도 쓴다. */
+    public static final InstructionDeclaration DOCUMENT_INPUT = new InstructionDeclaration(
+        new InstructionId("document-input", 1),
+        "대화의 문서 읽기",
+        Set.of(),
+        Set.of(),
+        Set.of());
+
+    /**
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
      */
     public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
@@ -426,6 +445,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
-            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
     }
 }

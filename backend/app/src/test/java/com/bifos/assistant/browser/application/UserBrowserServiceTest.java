@@ -57,7 +57,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,7 +109,6 @@ class UserBrowserServiceTest {
 
     private FakeBrowserRuntime runtime;
     /** 이 검사가 만든 평가 전용 사용자다. 검사 뒤 지운다. */
-    private final List<Long> evaluationUsers = new ArrayList<>();
     private final Set<String> profileDirs = ConcurrentHashMap.newKeySet();
     private final List<String> profileCalls = Collections.synchronizedList(new ArrayList<>());
     private final AtomicBoolean cdpReady = new AtomicBoolean(true);
@@ -132,21 +130,12 @@ class UserBrowserServiceTest {
     void setUp() {
         trimmed.clear();
         link = FakeBrowserService.chromium(address -> cdpReady.get());
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         profileDirs.clear();
         profileCalls.clear();
         cdpReady.set(true);
         beforeEnsure = () -> {
         };
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
-        users.deleteAllById(evaluationUsers);
-        evaluationUsers.clear();
     }
 
 
@@ -611,7 +600,7 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
         service.touch(BrowserKeys.browser(101L));
 
-        verify(counting, times(1)).findByUserId(101L);
+        verify(counting, times(1)).find(any());
         verify(counting, times(1)).save(any());
     }
 
@@ -662,12 +651,12 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
-        verify(counting, times(1)).findByUserId(101L);
+        verify(counting, times(1)).find(any());
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         verify(counting, times(1)).save(any());
     }
 
@@ -689,15 +678,15 @@ class UserBrowserServiceTest {
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(started);
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         clock.set(started.plusSeconds(59));
         service.touch(BrowserKeys.browser(101L));
-        verify(counting, times(2)).findByUserId(101L);
+        verify(counting, times(2)).find(any());
         clock.set(started.plusSeconds(60));
         service.touch(BrowserKeys.browser(101L));
 
         assertThat(repository.findByUserId(101L).orElseThrow().lastActiveAt()).isEqualTo(clock.instant());
-        verify(counting, times(3)).findByUserId(101L);
+        verify(counting, times(3)).find(any());
     }
 
 
@@ -1143,7 +1132,6 @@ class UserBrowserServiceTest {
     private Long evaluationUser(Long groupId) {
         AppUser saved = users.save(AppUser.of("evaluation-" + UUID.randomUUID() + "@quality.invalid", "평가 사용자", groupId, UserRole.MEMBER));
         new TransactionTemplate(transactions).executeWithoutResult(status -> users.markEvaluation(saved.id(), Instant.now()));
-        evaluationUsers.add(saved.id());
         return saved.id();
     }
 

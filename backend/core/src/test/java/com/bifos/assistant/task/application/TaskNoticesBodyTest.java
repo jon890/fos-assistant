@@ -12,6 +12,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NoticeVoice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
@@ -19,6 +20,9 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +34,7 @@ class TaskNoticesBodyTest {
 
     private final NotificationService notifications = mock(NotificationService.class);
     private final TaskNotices notices = new TaskNotices(notifications, mock(ConversationPublicIdLookup.class),
-        mock(TaskRunRepository.class));
+        mock(TaskRunRepository.class), new ServiceTimeProperties("Asia/Seoul"), Clock.fixed(Instant.parse("2026-12-27T01:00:00Z"), ZoneOffset.UTC));
 
 
     @Test

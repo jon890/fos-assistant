@@ -514,6 +514,17 @@ Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/cod
 | 글자 비교가 늘었다 | 검사는 통과한다. 알림대로 enum 으로 바꿀 수 있는지 본다. `fix` 는 줄어든 파일만 낮추고 늘어난 파일의 기준을 올리지 않는다 |
 | 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적는다. `counts` 의 줄은 뒤에 `fix` 가 뺀다 |
 
+### 타입 없는 JSON 선언의 목록
+
+`config/untyped-code/signatures.json` 이 메서드의 인자와 반환, 필드에 남은 `JsonNode`, `ObjectNode`, `ArrayNode` 와 테스트의 `Map<String, Object>` 를 파일마다 센 수를 갖는다([rule-92](../../docs/code-rules/rule-92.md)). `check-untyped-code.ts check` 가 위 기준 파일과 함께 본다.
+
+| 언제 | 어떻게 |
+| --- | --- |
+| 수를 줄였다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix-signatures` 를 돌려 같은 커밋에 넣는다. 다 없앤 파일의 줄이 남으면 실패하고, 줄기만 했으면 알린다 |
+| 파일을 이름 그대로 옮겼다 | 고치지 않아도 통과한다. `fix-signatures` 가 경로를 바꾼다 |
+| 파일을 나누거나 이름을 바꿔 새 파일에 선언이 생겼다 | 실패한다. 새 파일의 선언을 record 로 바꾼다 |
+| 바깥에서 온 JSON 을 처음 읽는 파일이다 | `exceptions` 에 경로와 까닭을 직접 적고 `files` 의 줄을 지운다 |
+
 ### 파일 길이
 
 파일 줄 수 상한은 두지 않는다.
