@@ -93,7 +93,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 | `GET /api/v1/admin/memory-settings` | 요청자 그룹의 지금 값과 기본값, 허용 범위 |
 | `PUT /api/v1/admin/memory-settings` | 본문 `{summaryMaxChars, maxChars}`. 저장한 값을 낸다 |
 
-`ADMIN` 이 아니면 `FORBIDDEN` 이다. 바뀐 값은 다음 조립부터 쓰인다. 캐시를 두지 않는다.
+`ADMIN` 이 아니면 `FORBIDDEN` 이다. 바뀐 값은 다음 조립부터 쓰인다.
 
 ### `memory_remember`(PR1)
 
