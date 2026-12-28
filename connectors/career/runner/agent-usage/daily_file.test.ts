@@ -73,6 +73,43 @@ test("끝난 달의 빠진 날은 관측한 날의 평균으로 채운다", () =
   ]);
 });
 
+test("오래된 Grok 단독 날짜를 추가해도 기존 Claude 추정치와 관측 일수는 줄지 않는다", () => {
+  const oldGrok = {
+    ...second,
+    claudeTokens: 0,
+    codexTokens: 0,
+    claudeCostUsd: 0,
+    codexCostUsd: 0,
+    sessions: 0,
+    grokTokens: 100,
+    unpricedTokens: 100,
+  };
+  const marked = withInactiveDays(
+    [oldGrok],
+    [{ ...first, measuredOn }],
+    new Date(2026, 11, 1),
+  );
+  const today = "2026-12-01";
+  const [original] = totalFromDays([first], today);
+  const [withGrok] = totalFromDays([first, ...marked], today);
+  expect(withGrok).toMatchObject({
+    claudeTokens: original!.claudeTokens,
+    coveredDays: original!.coveredDays,
+    grokTokens: original!.grokTokens + 100,
+  });
+});
+
+test("Claude 기록이 지워진 날은 새 Grok 토큰과 단가 미상 토큰만 보탠다", () => {
+  const before = { ...first, measuredOn };
+  const { days, updated } = mergeDailyRecords(
+    [before],
+    [{ ...first, claudeTokens: 0, grokTokens: 20, agentSeconds: 1 }],
+    "2026-12-01",
+  );
+  expect(updated).toBe(1);
+  expect(days).toEqual([{ ...before, grokTokens: 20, unpricedTokens: 17 }]);
+});
+
 test("금요일 이후 월요일에 다시 수집하면 사용하지 않은 주말을 0으로 남긴다", () => {
   const stored = [{ ...first, date: "2026-10-02", measuredOn: "2026-10-02" }];
   const monday = { ...first, date: "2026-10-05" };

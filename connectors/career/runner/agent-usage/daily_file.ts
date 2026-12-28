@@ -21,11 +21,13 @@ const dayValuesShape = {
   grokTokens: count.default(0),
   claudeCostUsd: cost,
   codexCostUsd: cost,
-  /** 그날 기록이 있는 세션 수. 여러 날에 걸친 세션은 날마다 센다. */
+  /** Claude Code 와 Codex 세션 수. 여러 날에 걸친 세션은 날마다 센다. */
   sessions: count,
   unpricedTokens: count,
   agentSeconds: count,
   wallSeconds: count,
+  /** Claude 기록 보존 기간 밖의 Grok 단독 기록은 월의 관측 일수에서 뺀다. */
+  grokOnly: z.literal(true).optional(),
 };
 
 const dailyRecordSchema = z.object({
@@ -114,6 +116,16 @@ export function mergeDailyRecords(
       measurement.codexTokens < before.codexTokens ||
       measurement.grokTokens < before.grokTokens
     ) {
+      if (measurement.grokTokens > before.grokTokens) {
+        byDate.set(measurement.date, {
+          ...before,
+          grokTokens: measurement.grokTokens,
+          unpricedTokens:
+            before.unpricedTokens + measurement.grokTokens - before.grokTokens,
+        });
+        updated += 1;
+        continue;
+      }
       kept += 1;
       continue;
     }
@@ -211,13 +223,16 @@ export function totalFromDays(
   return observedMonths.map(([month, monthDays]) => {
     const [year, number] = month.split("-").map(Number);
     const calendarDays = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
-    const factor = calendarDays / monthDays.length;
-    const total = (key: keyof typeof dayValuesShape) =>
-      monthDays.reduce((sum, day) => sum + day[key], 0) * factor;
+    const commonDays = monthDays.filter((day) => !day.grokOnly);
+    const grokOnlyDays = monthDays.filter((day) => day.grokOnly);
+    const factor = commonDays.length > 0 ? calendarDays / commonDays.length : 1;
+    const total = (key: Exclude<keyof typeof dayValuesShape, "grokOnly">) =>
+      commonDays.reduce((sum, day) => sum + day[key], 0) * factor +
+      grokOnlyDays.reduce((sum, day) => sum + day[key], 0);
     return {
       month,
-      estimated: monthDays.length < calendarDays,
-      coveredDays: monthDays.length,
+      estimated: commonDays.length < calendarDays,
+      coveredDays: commonDays.length,
       claudeTokens: Math.round(total("claudeTokens")),
       codexTokens: Math.round(total("codexTokens")),
       grokTokens: Math.round(total("grokTokens")),
@@ -243,7 +258,22 @@ export function withInactiveDays(
     (latest, day) => (day.measuredOn > latest ? day.measuredOn : latest),
     "",
   );
-  const days = [...measured];
+  const retentionBoundary = new Date(now);
+  retentionBoundary.setDate(retentionBoundary.getDate() - 30);
+  const oldestDay = localDate(retentionBoundary);
+  const storedByDate = new Map(stored.map((day) => [day.date, day]));
+  const days = measured.map((day): DailyMeasurement => {
+    const before = storedByDate.get(day.date);
+    if (
+      day.date <= oldestDay &&
+      (!before || before.grokOnly) &&
+      day.grokTokens + day.agentSeconds > 0 &&
+      day.claudeTokens + day.codexTokens + day.sessions === 0
+    ) {
+      return { ...day, grokOnly: true };
+    }
+    return day;
+  });
   // Claude Code 기본 보존 기간인 30일의 경계 당일은 일부 기록부터 지워질 수 있다.
   const cursor = new Date(now);
   for (let age = 1; age < 30; age += 1) {
