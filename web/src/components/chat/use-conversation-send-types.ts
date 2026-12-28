@@ -21,7 +21,6 @@ export type Context = Pick<
   | "reportComposerTurnError"
   | "reportTurnError"
   | "clearTurnFailure"
-  | "setUnknownSkill"
   | "setDraft"
   | "setActivity"
   | "setLiveExpanded"
