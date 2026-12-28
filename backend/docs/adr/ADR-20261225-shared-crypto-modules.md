@@ -30,7 +30,8 @@ PR 하나가 한 단계를 맡고, 아래를 모두 채울 때 뗀다.
 2. 앞 단계의 PR 이 머지됐고 main 의 전체 CI 가 통과했다.
 3. 옮긴 뒤에도 그 기능의 빈, 엔티티, 설정을 찾는지 보는 테스트가 있다.
 
-다음 차례는 `browser` 이고 그다음이 `mcp` 다. `browser` 는 `runtime` 과 `worklog` 를 부르므로 그 의존이 먼저다.
+다음 차례는 `memory` 와 `browser` 이고 그다음이 `mcp` 다. 앞의 둘은 저장소 최상위 `tools/` 에 둔다([설계](../../../docs/features/memory/memory-runtime/design.md#tools-로-묶기)).
+`browser` 는 `runtime` 과 `worklog` 를 부르므로 그 의존이 먼저다.
 `mcp` 는 `browser` 를 비롯한 여러 기능을 부르므로 `browser` 보다 먼저 뗄 수 없다.
 
 ## 고르지 않은 방법

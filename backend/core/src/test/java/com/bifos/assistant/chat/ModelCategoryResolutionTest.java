@@ -86,10 +86,10 @@ class ModelCategoryResolutionTest {
     @BeforeEach
     void setUp() {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         service = new ModelTierService(
             store, users, options, visibility, mock(GroupModelCatalogService.class), availability, choices, Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), pins);
-        when(options.optionsForAgent(any(), any())).thenReturn(SHARED_OPTIONS);
+        when(options.optionsForAgent(any())).thenReturn(SHARED_OPTIONS);
         when(availability.declaration(PERSONAL)).thenReturn(Optional.of(declaration()));
         when(users.findById(1L)).thenReturn(Optional.empty());
         store.setting(setting(
@@ -493,7 +493,7 @@ class ModelCategoryResolutionTest {
         when(options.unfilteredForAgent(any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
             List.of(new HermesModelCatalog.Provider(PERSONAL_PROVIDER, "구독", List.of("personal-mid"), Map.of())), List.of()));
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         ModelCategoryAvailability real = new ModelCategoryAvailability(declarations, options, provider);
         ModelTierService judged = new ModelTierService(store, users, options, visibility, mock(GroupModelCatalogService.class), real,
             new ModelCategoryChoices(real), Clock.systemUTC(), new SharedModelPolicy(visibility, options, real, mock(ProfileModelDefaultsClient.class)),
