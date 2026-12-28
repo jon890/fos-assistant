@@ -6,12 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.SentParts;
-import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,8 @@ class SentOriginsTest {
 
 
     private boolean viewOnly(Long originExecutionId) {
-        return origins.viewOnly(dad, ROOM, SentParts.of(TextSource.BUTTON, originExecutionId, "다시 해 줘", NOW));
+        SentParts.Part retry = new SentParts.Part(0L, 7, NOW, null, null, null, null, true, originExecutionId, null);
+        return origins.viewOnly(dad, ROOM, new SentParts(List.of(retry)));
     }
 
 

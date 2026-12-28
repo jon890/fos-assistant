@@ -6,7 +6,7 @@ import java.time.Instant;
  * 하루 한도를 보고 정한 결과다.
  *
  * @param model 이 실행이 쓸 값. 멈추면 null 이다
- * @param resetsAt 자기 구독으로 넘겼을 때 다 쓴 그 한도가 다시 채워지는 때. 다른 결과면 null 이다
+ * @param resetsAt 다 써서 자기 구독으로 넘겼거나 멈췄을 때 그 한도가 다시 채워지는 때. 그대로 돌면 null 이다
  */
 public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model, Instant resetsAt) {
 
@@ -37,7 +37,7 @@ public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model, Inst
     }
 
 
-    public static SharedQuotaDecision exhausted() {
-        return new SharedQuotaDecision(Outcome.EXHAUSTED, null, null);
+    public static SharedQuotaDecision exhausted(Instant resetsAt) {
+        return new SharedQuotaDecision(Outcome.EXHAUSTED, null, resetsAt);
     }
 }
