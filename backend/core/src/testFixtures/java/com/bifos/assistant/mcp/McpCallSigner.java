@@ -13,7 +13,6 @@ import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -274,21 +273,6 @@ public final class McpCallSigner {
             .status(status)
             .startedAt(STARTED)
             .build());
-    }
-
-
-    /**
-     * 그 검사가 쓰는 profile 의 하위 에이전트 session 등록 줄과 실행 줄을 지운다.
-     *
-     * <p>검사 클래스들이 H2 하나를 함께 쓰고, 사용자를 지워도 실행 줄은 남는다. 부모는 사용자로 거르지 않으므로
-     * 남은 {@code RUNNING} 줄이 「둘 이상」 으로 걸린다. 등록 줄은 지운 실행을 origin 으로 가리키므로 먼저 지운다.
-     * 검사 때문에 운영 레포지토리에 메서드를 더하지 않으려고 SQL 로 지운다.
-     */
-    public static void clearRuns(JdbcTemplate jdbc, List<String> profileNames) {
-        for (String profileName : profileNames) {
-            jdbc.update("DELETE FROM hermes_session_binding WHERE profile_name = ?", profileName);
-            jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profileName);
-        }
     }
 
 
