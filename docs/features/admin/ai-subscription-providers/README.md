@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `hermes/model-providers/grok-subscription`, `hermes/plugins/dashboard-profile-api/model_provider_logins.py`, `hermes/plugins/dashboard-profile-api/xai_login.py`, `hermes/plugins/dashboard-profile-api/hermes_models.py`
+covers: `hermes/model-providers/grok-subscription/`, `hermes/plugins/dashboard-profile-api/model_provider_logins.py`, `hermes/plugins/dashboard-profile-api/xai_login.py`, `hermes/plugins/dashboard-profile-api/hermes_models.py`
 
 사용자가 설정 "AI 구독" 에서 자기 ChatGPT 와 Grok 구독을 연결하는 기능이다. "연결" 을 누르면 코드가 나오고, 그 회사 화면에서 승인하면 토큰을 옮기지 않아도 연결된다. Claude 는 지금처럼 토큰을 붙여 넣는다.
 
