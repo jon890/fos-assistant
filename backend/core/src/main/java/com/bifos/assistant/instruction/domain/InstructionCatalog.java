@@ -399,6 +399,25 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("key", "started", "work_tree_list", "work_tree_read", "follow_up_list", "follow_up_propose", "follow_up_done"));
 
     /**
+     * 실행 입력의 사진 참조 뒤에 붙는 안내다. {@code rules} 는 늘 붙고 나머지는 이번 메시지와 지난 사진의 장수로 고른다. {@code count} 는 그 문장이 세는 장수, {@code photos} 는
+     * 사진의 순번이다.
+     */
+    public static final InstructionDeclaration PHOTO_INPUT = new InstructionDeclaration(
+        new InstructionId("photo-input", 1),
+        "대화의 사진 보기",
+        Set.of("none", "past-only", "current", "past", "embedded", "not-embedded", "steps", "rules"),
+        Set.of("count", "photos"),
+        Set.of("attachment_id", "attachment_inspect", "region", "overview", "read_file"));
+
+    /** 실행 입력의 문서 참조 뒤에 붙는 안내다. 맡긴 실행에 문서를 넘길 때도 쓴다. */
+    public static final InstructionDeclaration DOCUMENT_INPUT = new InstructionDeclaration(
+        new InstructionId("document-input", 1),
+        "대화의 문서 읽기",
+        Set.of(),
+        Set.of(),
+        Set.of());
+
+    /**
      * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
      */
     public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
@@ -460,6 +479,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
-            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, TASK_WRITE_RULES, WORK_RESULT, DELEGATE_RESULT, SUBTASK_INPUT, CHILD_ASK), ToolInstructions.all().stream()).toList());
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, PHOTO_INPUT, DOCUMENT_INPUT, TASK_WRITE_RULES, WORK_RESULT, DELEGATE_RESULT, SUBTASK_INPUT, CHILD_ASK), ToolInstructions.all().stream()).toList());
     }
 }
