@@ -142,7 +142,7 @@ class OrderChecks {
 
         /**
          * 찾은 주문이 지금 고른 것인지 앞서 고른 것인지 말할 수 있는가. 찾을 주문이 모두 지금 고른 것과 같으면 가릴 것이 없다. 같은 사이트에 옵션이나 수량만 다른 시도가 있고 그 줄에
-         * 그 값이 보이지 않으면 말할 수 없다.
+         * 그 값이 보이지 않으면 말할 수 없다. 내역 줄에는 판매처가 없으므로, 같은 사이트에 판매처만 다른 시도가 있어도 말할 수 없다.
          */
         boolean identified(PaymentOrderVerdict verdict, PaymentOrderReport.Line line) {
             if (sought.different().isEmpty()) {
