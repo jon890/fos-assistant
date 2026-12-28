@@ -27,8 +27,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -64,6 +66,17 @@ public class MemoryOrganizing {
     private final MemoryService memoryService;
     private final MemoryLinks links;
     private final Clock clock;
+
+
+    /** 그 실행들이 기억 기록을 마지막으로 남긴 시각이다. 기록이 없는 실행은 들지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Instant> lastCapturedAt(Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return Map.of();
+        }
+        return captures.findByExecutionIdIn(executionIds).stream()
+            .collect(Collectors.toMap(MemoryCapture::executionId, MemoryCapture::createdAt, (left, right) -> left.isAfter(right) ? left : right));
+    }
 
 
     /** 그 사용자의 개인 맥락 collection 이다. 작업 맥락 층({@code task-knowledge})은 하루 정리에 들지 않는다. */

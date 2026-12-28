@@ -4,7 +4,10 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRead;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRef;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -13,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,7 @@ public class ExecutionMemoryRefs {
 
     private final ExecutionContextSourceRepository contextSources;
     private final AgentExecutionRepository executions;
+    private final ExecutionEventRepository events;
 
 
     /**
@@ -82,15 +87,42 @@ public class ExecutionMemoryRefs {
         if (executionIds.isEmpty()) {
             return List.of();
         }
-        List<ExecutionMemoryRead> reads = new ArrayList<>();
+        List<ExecutionContextSource> rows = new ArrayList<>();
         for (ExecutionContextSource source : contextSources.findByIdExecutionIdInAndSourceInAndBodyModeOrderByIdExecutionIdAscIdPositionAsc(
             executionIds, READ_SOURCES, INLINE)) {
-            Long memoryId = memoryIdOf(source.sourceRef());
-            if (memoryId != null) {
-                reads.add(new ExecutionMemoryRead(source.executionId(), memoryId, source.toolCallId(), source.createdAt()));
+            if (memoryIdOf(source.sourceRef()) != null) {
+                rows.add(source);
             }
         }
-        return reads;
+        List<ExecutionEvent> started = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, ExecutionEventType.TOOL_STARTED);
+        List<ExecutionEvent> completed = events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(executionIds, ExecutionEventType.TOOL_COMPLETED);
+        return rows.stream()
+            .map(row -> new ExecutionMemoryRead(
+                row.executionId(), memoryIdOf(row.sourceRef()), row.createdAt(), followed(row, rows, started, completed)))
+            .toList();
+    }
+
+
+    /**
+     * 그 읽기가 끝난 뒤 같은 실행이 다른 도구를 불렀는가. 모델이 한 번에 여러 도구를 부르면 시작 사건이 모두 먼저 오므로 완료 사건보다 뒤에 시작한 것만 센다. 완료 사건을 받지
+     * 못했으면 시각과 뒤의 읽은 기록으로 정한다.
+     */
+    private static boolean followed(
+        ExecutionContextSource read,
+        List<ExecutionContextSource> reads,
+        List<ExecutionEvent> started,
+        List<ExecutionEvent> completed) {
+        String call = read.toolCallId();
+        OptionalInt ended = completed.stream()
+            .filter(event -> event.executionId().equals(read.executionId()) && call != null && call.equals(event.toolCallId()))
+            .mapToInt(ExecutionEvent::sequence).max();
+        if (ended.isPresent()) {
+            return started.stream().anyMatch(event -> event.executionId().equals(read.executionId()) && event.sequence() > ended.getAsInt());
+        }
+        return started.stream().anyMatch(event -> event.executionId().equals(read.executionId())
+            && (call == null || !call.equals(event.toolCallId())) && event.occurredAt().isAfter(read.createdAt()))
+            || reads.stream().anyMatch(other -> other.executionId().equals(read.executionId())
+                && (call == null || !call.equals(other.toolCallId())) && other.createdAt().isAfter(read.createdAt()));
     }
 
 

@@ -10,9 +10,7 @@ import com.bifos.assistant.proactive.check.memoryjob.application.dto.OrganizeRem
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRead;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,23 +71,14 @@ public class MemoryOrganizeProgress {
     }
 
 
-    /** 그 실행들이 문서마다 마지막으로 읽은 시각이다. */
+    /**
+     * 그 실행들이 문서마다 마지막으로 읽은 시각이다. 읽은 뒤 다른 도구를 부르지도 기억을 바꾸지도 않고 끝난 읽기는 모델이 결과를 받았는지 알 수 없어 세지 않는다.
+     */
     private Map<Long, Instant> readAtOf(Collection<ProactiveCheck> unfinished) {
         List<Long> roots = unfinished.stream().map(ProactiveCheck::rootExecutionId).filter(Objects::nonNull).toList();
-        Map<Long, List<ExecutionMemoryRead>> byExecution = memoryRefs.readsOf(roots).stream()
-            .collect(Collectors.groupingBy(ExecutionMemoryRead::executionId, Collectors.toCollection(ArrayList::new)));
-        Map<Long, Instant> readAt = new HashMap<>();
-        byExecution.values().forEach(reads -> withoutLastCall(reads)
-            .forEach(read -> readAt.merge(read.memoryId(), read.readAt(), (left, right) -> left.isAfter(right) ? left : right)));
-        return readAt;
-    }
-
-
-    /** 멈추거나 실패한 실행의 마지막 읽기 호출은 그 결과를 모델이 받았는지 알 수 없어 읽은 것으로 세지 않는다. */
-    private static List<ExecutionMemoryRead> withoutLastCall(List<ExecutionMemoryRead> reads) {
-        ExecutionMemoryRead last = reads.getLast();
-        return reads.stream()
-            .filter(read -> last.toolCallId() == null ? read != last : !last.toolCallId().equals(read.toolCallId()))
-            .toList();
+        Map<Long, Instant> capturedAt = organizing.lastCapturedAt(roots);
+        return memoryRefs.readsOf(roots).stream()
+            .filter(read -> read.followed() || capturedAt.getOrDefault(read.executionId(), Instant.MIN).isAfter(read.readAt()))
+            .collect(Collectors.toMap(ExecutionMemoryRead::memoryId, ExecutionMemoryRead::readAt, (left, right) -> left.isAfter(right) ? left : right));
     }
 }

@@ -35,8 +35,11 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -88,6 +91,9 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionEventRepository events;
 
     private CurrentUser user;
     private int toolCalls;
@@ -180,6 +186,63 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("모든 문서를 한 번에 읽고 합치다 상한에 멈춘 정리는, 읽기 뒤에 다른 도구를 불렀으므로 읽은 것으로 세고 같은 밤에 이어 연다")
+    void resumesAfterSingleReadFollowedByMerge() throws Exception {
+        List<Long> all = documents(3);
+        stopAtToolLimit(() -> {
+            read(all);
+            toolEvent(1, ExecutionEventType.TOOL_STARTED, "memory_read", "call_" + toolCalls);
+            toolEvent(2, ExecutionEventType.TOOL_COMPLETED, "memory_read", "call_" + toolCalls);
+            toolEvent(3, ExecutionEventType.TOOL_STARTED, "memory_remember", "call_merge");
+        });
+        tick();
+        assertThat(organizeChecks()).singleElement().satisfies(check -> assertThat(check.status()).isEqualTo(CheckStatus.STOPPED));
+
+        finishes();
+        tick();
+
+        assertThat(organizeChecks()).extracting(ProactiveCheck::status).containsExactly(CheckStatus.STOPPED, CheckStatus.SUCCEEDED);
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).startsWith(" 0개");
+        assertThat(section(lastInput(), "앞 실행이 본 문서", "남은 제안")).startsWith(" 3개").contains(lines(all));
+    }
+
+
+    @Test
+    @DisplayName("한 번에 함께 부른 도구는 읽기가 끝나기 전에 시작했으므로, 결과를 받지 못하고 멈춘 읽기를 읽은 것으로 세지 않는다")
+    void doesNotCountReadWithoutLaterCall() throws Exception {
+        List<Long> all = documents(3);
+        stopAtToolLimit(() -> {
+            read(all);
+            toolEvent(1, ExecutionEventType.TOOL_STARTED, "memory_read", "call_" + toolCalls);
+            toolEvent(2, ExecutionEventType.TOOL_STARTED, "memory_search", "call_together");
+            toolEvent(3, ExecutionEventType.TOOL_COMPLETED, "memory_read", "call_" + toolCalls);
+        });
+        tick();
+        tick();
+        assertThat(organizeChecks()).hasSize(1);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        finishes();
+        tick();
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).startsWith(" 3개");
+    }
+
+
+    @Test
+    @DisplayName("문서가 목록 상한보다 많으면 상한까지만 싣고 싣지 못한 수를 한 줄로 알린다")
+    void capsListedDocuments() throws Exception {
+        documents(203);
+        finishes();
+
+        tick();
+
+        String unread = section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서");
+        assertThat(unread).startsWith(" 203개").contains("목록에 싣지 못한 문서가 3개 더 있다");
+        assertThat(unread.lines().filter(line -> line.startsWith("- 번호 "))).hasSize(200);
+    }
+
+
+    @Test
     @DisplayName("모델 한도로 실패한 날은 다시 열지 않고, 다음 날 읽지 않은 문서부터 이어 한다")
     void waitsForNextDayAfterModelQuota() throws Exception {
         List<Long> all = documents(3);
@@ -247,6 +310,19 @@ class MemoryOrganizeResumeTest extends ProactiveTestSupport {
         return readTool.call(
             new McpCaller(user, root, new McpCallContext("fos-root", "fos-root", "call_" + toolCalls)).organizing(check.organizeCollections()),
             new MemoryReadArguments(JsonMapper.shared().createObjectNode().set("ids", numbers))).text();
+    }
+
+
+    /** 도는 정리 실행의 도구 사건을 남긴다. 상한을 넘기는 사건과 순서 번호가 겹치지 않게 뒤쪽 번호를 쓴다. */
+    private void toolEvent(int order, ExecutionEventType type, String tool, String callId) {
+        events.save(ExecutionEvent.builder()
+            .executionId(organizeChecks().getLast().rootExecutionId())
+            .sequence(1_000 + order)
+            .eventType(type)
+            .toolName(tool)
+            .toolCallId(callId)
+            .occurredAt(clock.instant())
+            .build());
     }
 
 
