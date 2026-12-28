@@ -35,6 +35,7 @@
 
 - **`application` 직하**: 비워 간다. 새 빈은 `service` 나 `support` 에 두고, 남은 타입은 이름 목록에서 줄인다.
 - **빈 하나에만 딸린 도우미**: 그 빈 옆에 package-private 으로 둔다. `support` 로 빼면 public 이 되어 쓰는 곳이 넓어진다.
+- **같은 패키지의 빈 여럿이 쓰는 도우미**: 같은 까닭으로 그 빈들 옆에 package-private 으로 둘 수 있다.
 - **정한 이름의 폴더**: 파일이 하나여도 만든다. `application` 의 네 폴더와 `infra` 의 `repository`, `projection`, `client` 다.
 - **그 밖의 폴더**: 만들지 않는다. 검사가 폴더 이름으로 쓸 수 있는 곳을 판정하기 때문이다.
 
