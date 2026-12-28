@@ -196,7 +196,7 @@ covers: `docs/features/admin/usage-daily-quota/spec.md`
 | 넘기기 닫기 응답 | 이어 가는 카드는 모두 `RESUMED` 를 준다. `CONTINUE` 는 없앴다 | 구현 |
 | 오류 코드, 발화 까닭, 알림 종류 | 한도 소진 값 하나씩 | PR4 |
 
-`whenExhausted` 는 요청의 `agentCode` 에이전트에 새 부탁을 보낼 때의 판정이다. `SharedQuotaGate.fallback` 이 보내기와 같은 `decide` 를 부르며, 읽기만 하고 실행 줄과 알림을 만들지 않는다. 판정하다 데이터베이스를 읽지 못하면 이 칸만 비운다.
+`whenExhausted` 는 요청의 `agentCode` 에이전트에 새 부탁을 보낼 때의 판정이다. `SharedQuotaGate.fallback` 이 보내기와 같은 `decide` 를 부르며, 읽기만 하고 실행 줄과 알림을 만들지 않는다. 판정하다 데이터베이스를 읽지 못하면 이 칸만 비운다. 에이전트의 모델 목록을 읽지 못해 판정이 구독을 쓸 수 없다고 보면 `STOP` 이다.
 
 ## PR 마다 바뀌는 것
 
