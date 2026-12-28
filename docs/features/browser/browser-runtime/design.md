@@ -64,7 +64,6 @@
 
 | 남는 것 | 줄 | 언제 | 지금 지우지 못하는 까닭 |
 | --- | --- | --- | --- |
-| `login/entry.ts`, `login/login-release.ts` | 420 | [#3192](https://github.com/jon890/fos-assistant/pull/3192) 가 머지되면 바로 | 완료. 여는 항목 대신 누르기와 쓰이지 않는 창 확인 파일을 제거했다. 간편인증이 부르는 `login.release` 동작은 유지한다 |
 | `authentication_required` 로 거절하는 갈래 | 50 | [결제 인증 넘기기](#결제를-보낸-뒤의-인증-화면) 바로 뒤 | 결제를 보낸 직후의 인증 화면을 `BrowserPurchaseGrant` 가 이 신호로 알아본다. 먼저 지우면 결제 비밀번호 화면이 사람에게 넘어가지 않는다 |
 | `page-secret.ts` 전체와 `page-keypad.ts` | 780 | 결제 화면 판단 2-2 뒤, 양식 잠금을 지우는 PR 에서 한꺼번에 | 비밀번호 양식의 잠금이 `linkedKeypad`, `crowded`, `protectKeypad` 의 답을 쓴다. 이것만 먼저 지우면 보안 키패드가 든 양식의 제출 단추가 열린다. `page-keypad` 의 답도 결제 화면 잠금이 쓴다 |
 | `page-payment.ts` 의 결제 이름 규칙과 딸린 갈래 | 약 284 | 결제 화면 판단 2-2, 2-3 뒤, 위와 같은 PR | 지금은 비서가 "구매 단추" 라고 적은 누르기만 빠른 모델이 다시 본다. 비서가 아니라고 적은 "결제하기" 를 막는 것이 이 규칙뿐이다 |
