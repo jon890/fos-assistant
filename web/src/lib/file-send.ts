@@ -3,13 +3,10 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 type S = components["schemas"];
 
 export type FileSendTarget = S["FileSendTargetView"];
-export type FileSendPreview = S["FileSendPreviewView"];
 export type FileSendResult = S["FileSendResultView"];
 
 const FILE_SEND_ERROR_MESSAGES: Record<string, string> = {
   FILE_SEND_TOO_LARGE: "파일이 커서 메일로 보낼 수 없어요. 내려받아 주세요.",
-  FILE_SEND_EXPIRED:
-    "확인한 지 오래됐거나 연결한 계정이 바뀌어 보내지 않았어요. 닫고 다시 눌러 주세요.",
   CONNECTOR_FORBIDDEN:
     "연결한 계정으로 보낼 수 없어 보내지 않았어요. 연결을 확인하고 다시 눌러 주세요.",
   CONNECTOR_CREDENTIAL_REJECTED:

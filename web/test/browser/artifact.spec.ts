@@ -45,57 +45,38 @@ async function createConversation(page: Page, text: string): Promise<string> {
 /** 메일로 보낼 수 있는 크기의 상한이다. 서버가 연결마다 주는 값의 대역이다. */
 const MAIL_LIMIT = 17 * 1024 * 1024;
 
-/** 파일 줄에서 본인에게 보낸다. 확인 창을 거쳐야 보내고, 결과를 모르면 다시 보내라고 하지 않는다. */
+/** 파일 줄에서 본인에게 보낸다. 확인 창 없이 한 번만 보내고, 결과를 모르면 다시 보내라고 하지 않는다. */
 async function sendToSelf(page: Page, row: Locator) {
-  const previews: unknown[] = [];
-  const sends: unknown[] = [];
+  const sends: { requestId: string }[] = [];
   let answer: { status?: number; json: object } = {
     json: { confirmed: true, address: "me@example.com" },
   };
-  await page.route("**/api/file-sends/previews", (route) => {
-    previews.push(route.request().postDataJSON());
-    return route.fulfill({
-      json: {
-        ticket: `ticket-${previews.length}`,
-        address: "me@example.com",
-        fileName: "가계부.xlsx",
-        byteSize: 2048,
-      },
-    });
-  });
-  await page.route("**/api/file-sends", (route) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/file-sends", async (route) => {
     sends.push(route.request().postDataJSON());
+    await held;
     return route.fulfill(answer);
   });
-  const dialog = page.getByTestId("file-send-dialog");
   const button = row.getByRole("button", {
     name: "내 Gmail 로 보내기: 11월 가계부",
   });
-  const open = () => button.click();
-  const send = () => dialog.getByRole("button", { name: "보내기" }).click();
-  const close = async () => {
-    await dialog.getByRole("button", { name: "닫기" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(button).toBeFocused();
-  };
+  const result = row.getByTestId("file-send-result");
 
-  await open();
-  await expect(dialog).toContainText("me@example.com");
-  await expect(dialog).toContainText("가계부.xlsx");
-  await expect(dialog).toContainText("2.0 KB");
-  await dialog.getByRole("button", { name: "취소" }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(sends, "취소했는데 보냈다").toEqual([]);
-
-  await open();
-  await send();
-  await expect(dialog).toContainText("me@example.com 로 보냈어요");
-  await close();
-  expect(previews).toEqual([
-    { connectorId: "gmail", fileId: 31 },
-    { connectorId: "gmail", fileId: 31 },
+  await button.click();
+  await expect(button).toHaveText("보내는 중");
+  await button.dispatchEvent("click");
+  release();
+  await expect(result).toHaveText("me@example.com 로 보냈어요.");
+  await expect(button).toBeFocused();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(sends, "두 번 보냈거나 다른 값을 넘겼다").toEqual([
+    {
+      connectorId: "gmail",
+      fileId: 31,
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    },
   ]);
-  expect(sends, "표 말고 다른 값을 넘겼다").toEqual([{ ticket: "ticket-2" }]);
 
   for (const [response, message] of [
     [
@@ -104,8 +85,8 @@ async function sendToSelf(page: Page, row: Locator) {
     ],
     [{ status: 502, json: { code: "X" } }, "보낸 편지함을 먼저 확인해 주세요"],
     [
-      { status: 410, json: { code: "FILE_SEND_EXPIRED" } },
-      "보내지 않았어요. 닫고 다시 눌러 주세요",
+      { status: 403, json: { code: "CONNECTOR_FORBIDDEN" } },
+      "보내지 않았어요. 연결을 확인하고 다시 눌러 주세요",
     ],
     [
       { status: 400, json: { code: "CONNECTOR_CREDENTIAL_REJECTED" } },
@@ -113,18 +94,19 @@ async function sendToSelf(page: Page, row: Locator) {
     ],
   ] as const) {
     answer = response;
-    await open();
-    await send();
-    await expect(dialog).toContainText(message);
-    await expect(dialog.getByRole("button", { name: "보내기" })).toHaveCount(0);
-    await close();
+    await button.click();
+    await expect(result).toContainText(message);
   }
+  expect(
+    new Set(sends.map((send) => send.requestId)).size,
+    "누를 때마다 새 번호여야 한다",
+  ).toBe(5);
 }
 
 test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣은 파일은 받거나 찾아갈 수 있다 @both", async ({
   page,
 }) => {
-  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고, 보낼 수 있는 크기를 넘는 파일은 단추 대신 까닭과 내려받으라는 안내가 보이고, 지운 파일은 안내만 보인다", async () => {
+  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 누르면 바로 보내는 단추로 보이고, 보낼 수 있는 크기를 넘는 파일은 단추 대신 까닭과 내려받으라는 안내가 보이고, 지운 파일은 안내만 보인다", async () => {
     const conversationId = await createConversation(
       page,
       `파일 줄 검사 ${Date.now()}`,
