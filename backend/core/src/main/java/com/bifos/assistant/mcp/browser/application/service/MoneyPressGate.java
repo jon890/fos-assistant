@@ -101,6 +101,21 @@ public class MoneyPressGate {
     }
 
 
+    /** 비밀값을 넣으며 단추를 누를 때도 돈이 나가는 단계는 사람에게 넘긴다. */
+    public Optional<Map<String, Object>> secretRefusal(McpCaller caller, List<PageStep> presses, MoneyPress money) {
+        if (!presses.isEmpty() && money == null) {
+            return Optional.of(McpToolService.jsonFailure(Map.of("status", "money_required", "message", "누르기 결과가 빠져 로그인 값을 넣지 않았다."),
+                ToolFailureText.alternative("money_required", "browser_secret_fill 의 money 에 kind, purchase_button, effect 를 채워 다시 부른다")));
+        }
+        if (money == null || money.kind() == Kind.NONE && !money.purchaseButton()) {
+            return refusal(caller, presses, false, null, money);
+        }
+        String kind = money.kind() == Kind.TRANSFER ? "transfer" : "payment";
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_press:" + kind);
+        return Optional.of(person(kind + "_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
+    }
+
+
     /**
      * 조작 직전에 누를 수 있는지 본다. 부르는 쪽이 {@link #refusal} 과 번호, 로그인 화면 검사를 먼저 지난다. 결제 화면의 누르기는 부르는 쪽이 모두 거절하므로
      * 여기서 판단하지 않는다.

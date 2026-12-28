@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -154,7 +155,7 @@ class McpBrowserDialogStepTest {
             boundary, scope, new McpBrowserClicks(tabs, acts, ownedSites, boundary, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
             new MoneyPressGate(judge, null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
-            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
+            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens, mock(McpLoginResults.class));
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
         List.of("T1", "T2", "T3").forEach(tab -> purchase.knows(caller, tab, URL));

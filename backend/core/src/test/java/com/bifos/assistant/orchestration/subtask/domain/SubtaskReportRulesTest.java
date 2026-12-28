@@ -13,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class SubtaskReportRulesTest {
 
-    private static final SubtaskReportRules RULES = new SubtaskReportRules(200, 120, 40, 300, 20, 30, 2048, 12);
+    private static final SubtaskReportRules RULES = new SubtaskReportRules(200, 120, 200, 40, 300, 20, 30, 2048, 12);
 
 
     @Test
@@ -121,7 +121,7 @@ class SubtaskReportRulesTest {
     @Test
     @DisplayName("상한이 1 이어도 자르기가 실패하지 않는다")
     void clipsWithTinyLimit() {
-        SubtaskReportRules tiny = new SubtaskReportRules(1, 1, 1, 1, 1, 1, 2048, 12);
+        SubtaskReportRules tiny = new SubtaskReportRules(1, 1, 1, 1, 1, 1, 1, 2048, 12);
 
         assertThat(tiny.clean(report("가나다", List.of())).summary()).isEqualTo("…");
     }
@@ -168,6 +168,29 @@ class SubtaskReportRulesTest {
 
 
     @Test
+    @DisplayName("확인 여부는 받은 그대로 두고 본 근거는 개인 식별 값을 가리고 자른 뒤 저장할 때도 지킨다")
+    void keepsVerifiedAndMasksEvidence() {
+        SubtaskReport cleaned = RULES.clean(verified(null, false, "dad.kim@example.com 내역이 열리지 않음 " + "가".repeat(250)));
+
+        assertThat(cleaned.verified()).isFalse();
+        assertThat(cleaned.evidence()).startsWith("[가림] 내역이 열리지 않음").hasSize(200).endsWith("…");
+        assertThat(cleaned.recorded(7L, Instant.EPOCH)).extracting(SubtaskReport::verified, SubtaskReport::evidence)
+            .containsExactly(false, cleaned.evidence());
+        assertThat(RULES.clean(report("끝", List.of()))).extracting(SubtaskReport::verified, SubtaskReport::evidence).containsExactly(null, null);
+    }
+
+
+    @Test
+    @DisplayName("확인하지 못한 제출은 이루지 못했다고 함께 보고해도 다시 할 일이 아니고 일부 끝남이다")
+    void unverifiedSubmissionIsPendingNotUndone() {
+        assertThat(verified(false, false, null)).extracting(SubtaskReport::undone, SubtaskReport::pending).containsExactly(false, true);
+        assertThat(verified(null, false, null)).extracting(SubtaskReport::undone, SubtaskReport::pending).containsExactly(false, true);
+        assertThat(verified(false, null, null)).extracting(SubtaskReport::undone, SubtaskReport::pending).containsExactly(true, false);
+        assertThat(verified(true, true, null)).extracting(SubtaskReport::undone, SubtaskReport::pending).containsExactly(false, false);
+    }
+
+
+    @Test
     @DisplayName("반영하지 않은 칸이 있으면 pending 이다")
     void pendingWhenAnyFieldIsNotApplied() {
         assertThat(report("끝", List.of(field("a", null, null, "applied", false))).pending()).isFalse();
@@ -183,5 +206,10 @@ class SubtaskReportRulesTest {
 
     private static Field field(String name, String before, String after, String state, boolean sensitive) {
         return new Field(name, before, after, state, null, sensitive);
+    }
+
+
+    private static SubtaskReport verified(Boolean achieved, Boolean verified, String evidence) {
+        return new SubtaskReport(null, null, "응모했다", List.of(), null, null, null, null, false, achieved, false, verified, evidence);
     }
 }
