@@ -300,10 +300,12 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
         done = b'event: response.output_text.delta\ndata: {"type": "response.output_text.delta", "delta": "OK"}\n\n'
         inside = b"event: error\ndata: " + json.dumps({"type": "error", "message": quota}).encode() + b"\n\n"
         refused = b'data: {"type": "error", "code": "unauthorized", "message": "fixture"}\n\n'
-        limited, missing = (refused.replace(b"unauthorized", code) for code in (b"rate_limit_exceeded", b"model_not_found"))
+        limited, missing, unpaid = (refused.replace(b"unauthorized", code)
+                                    for code in (b"rate_limit_exceeded", b"model_not_found", b"insufficient_quota"))
         for status, body, outcome in (
                 (200, done, "SUCCESS"), (200, inside, "UNSUPPORTED"), (200, refused, "AUTH"),
-                (200, limited, "QUOTA"), (200, missing, "MODEL_REJECTED"), (200, refused.replace(b"unauthorized", b"other"), "UNAVAILABLE"),
+                (200, limited, "QUOTA"), (200, missing, "MODEL_REJECTED"),
+                (200, unpaid, "UNSUPPORTED"), (200, refused.replace(b"unauthorized", b"other"), "UNAVAILABLE"),
                 (200, b"", "UNAVAILABLE"), (401, {}, "AUTH"),
                 (402, {}, "UNSUPPORTED"), (403, {"error": quota}, "UNSUPPORTED"),
                 (403, {"code": "unauthenticated:bad-credentials"}, "AUTH"), (404, {}, "MODEL_REJECTED"), (429, {}, "QUOTA"),

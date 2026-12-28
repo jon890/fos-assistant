@@ -31,7 +31,9 @@ SUBSCRIPTION_REFUSED = ("out of available resources", "active grok subscription"
 BAD_CREDENTIALS = "bad-credentials"
 # 스트림 안의 오류는 상태 코드가 없어 글로 토큰 거절을 안다.
 TOKEN_REFUSED = ("unauthorized", "unauthenticated")
-STREAM_OUTCOMES = {"rate_limit_exceeded": "QUOTA", "model_not_found": "MODEL_REJECTED"}
+STREAM_OUTCOMES = {"rate_limit_exceeded": "QUOTA", "model_not_found": "MODEL_REJECTED",
+                   # 402 와 같은 결제 거절이다. 장애로 보면 쓸 수 없는 구독을 연결됨으로 저장한다.
+                   "insufficient_quota": "UNSUPPORTED"}
 POLL_OUTCOMES = {"authorization_pending": "PENDING", "slow_down": "SLOW_DOWN", "access_denied": "DENIED",
                  "authorization_denied": "DENIED", "expired_token": "EXPIRED"}
 

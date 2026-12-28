@@ -265,7 +265,7 @@ def measure_login(measured, server, login, token):
     expected = {None: "SUCCESS", "401": "AUTH", "402": "UNSUPPORTED", "403": "UNSUPPORTED", "403-quota": "UNSUPPORTED",
                 "403-expired": "AUTH", "404": "MODEL_REJECTED", "429": "QUOTA", "stream-quota": "UNSUPPORTED",
                 "stream-401": "AUTH", "stream-expired": "AUTH", "stream-404": "MODEL_REJECTED", "stream-429": "QUOTA", "400": "MODEL_REJECTED",
-                "stream-billing": "UNAVAILABLE",
+                "stream-billing": "UNSUPPORTED",
                 "drop": "UNAVAILABLE", "500": "UNAVAILABLE"}
     for failure, outcome in expected.items():
         server.failing = {token: failure} if failure else {}
@@ -393,11 +393,14 @@ def check(root, server, measured):
         # 긴 대화의 짧은 400 은 길이 초과다. 대화를 줄여 다시 보내고, 그사이의 요약도 개인 토큰으로만 간다.
         server.failing[tokens["long"]] = "400"
         history = [{"role": role, "content": f"{turn} " + "fixture word " * 1700} for turn in range(20) for role in ("user", "assistant")]
-        server.hooks.append(lambda call: len(call.body) < 500_000 and server.failing.pop(tokens["long"], None))
+        # 첫 요청이 이보다 짧으면 Hermes 가 보내기 전에 줄인 것이라, 400 을 받고 줄이는 길을 재지 못한다.
+        long_body = 500_000
+        server.hooks.append(lambda call: len(call.body) < long_body and server.failing.pop(tokens["long"], None))
         result, calls = attempt("long", history=history)
         server.hooks.pop()
         measured.add(1, "긴 대화의 짧은 400 뒤에 줄여서 다시 보낸다",
-                     result["status"] == "completed" and personal_only(calls, tokens["long"]) and len(calls) > 1,
+                     result["status"] == "completed" and personal_only(calls, tokens["long"]) and len(calls) > 1
+                     and len(calls[0].body) >= long_body,
                      f"{result['status']}, 요청 크기 {[len(call.body) for call in calls]}")
         result, calls = attempt("missing")
         measured.add(1, "개인 토큰이 없으면 요청 없이 실패한다",
