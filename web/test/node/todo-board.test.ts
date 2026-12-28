@@ -7,6 +7,7 @@ import {
   loadMounted,
   mount,
   moves,
+  pass,
   setVisible,
   settle,
   type Asked,
@@ -891,4 +892,40 @@ test("추천 목록은 그 탭을 처음 열 때 붙어 준비를 한 번만 보
     "/todo",
     "/todo?tab=recommend",
   ]);
+});
+
+test("진행 중인 할 일을 자동으로 다시 읽다 실패해도 카드를 두고 다음에 다시 읽는다", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const running = followUp("running", "장보기", {
+    startText: "장을 봐 줘",
+    runningConversationId: CONVERSATION,
+  });
+  const { server, screen, reads } = await board(t, {
+    followUps: [running, followUp("waiting", "수리 문의")],
+  });
+  const waitingCard = screen.one("todo-waiting").one("follow-up-card");
+  await waitingCard.click("다르게 하기");
+  const before = reads("/api/follow-ups");
+  server.first = (request) =>
+    isList(request) ? refused(503, "SERVICE_UPDATING") : undefined;
+
+  await pass(t, 5_000);
+
+  assert.equal(reads("/api/follow-ups"), before + 1);
+  assert.match(screen.one("todo-running").one("follow-up-card").text, /장보기/);
+  assert.equal(
+    screen.one("todo-waiting").one("follow-up-card").tags("form").length,
+    1,
+  );
+
+  server.first = undefined;
+  server.followUps = [
+    { ...running, runningConversationId: null },
+    followUp("waiting", "수리 문의"),
+  ];
+  await pass(t, 5_000);
+
+  assert.equal(reads("/api/follow-ups"), before + 2);
+  assert.equal(screen.one("todo-running").all("follow-up-card").length, 0);
+  assert.equal(screen.one("todo-waiting").all("follow-up-card").length, 2);
 });

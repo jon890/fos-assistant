@@ -84,7 +84,10 @@ export function WorkBoard({
     },
     [reportOpen, refreshFinished],
   );
-  const followUps = useReload(readFollowUps, onFollowUps);
+  const followUps = useReload(readFollowUps, {
+    onReady: onFollowUps,
+    keepOnRefreshFailure: true,
+  });
   const { loaded: loadedFollowUps, refresh: refreshFollowUps } = followUps;
   useEffect(() => {
     if (

@@ -17,7 +17,13 @@ export type Loaded<T> =
  */
 export function useReload<T>(
   read: () => Promise<MemoryApiResult<T>>,
-  onReady?: (data: T) => void,
+  {
+    onReady,
+    keepOnRefreshFailure = false,
+  }: {
+    onReady?: (data: T) => void;
+    keepOnRefreshFailure?: boolean;
+  } = {},
 ) {
   const [loaded, setLoaded] = useState<Loaded<T>>({ status: "loading" });
   const [changes, setChanges] = useState(0);
@@ -43,7 +49,12 @@ export function useReload<T>(
     void read().then((result) => {
       if (stale) return;
       if (!result.ok) {
-        setLoaded({ status: "failed", message: result.message });
+        // 앞 목록을 둔 실패도 새 응답으로 알려 다음 조회를 예약하게 한다.
+        setLoaded((previous) =>
+          keepOnRefreshFailure && previous.status === "ready"
+            ? { ...previous }
+            : { status: "failed", message: result.message },
+        );
         return;
       }
       const data = result.data as T;
@@ -53,7 +64,7 @@ export function useReload<T>(
     return () => {
       stale = true;
     };
-  }, [read, onReady, changes]);
+  }, [read, onReady, changes, keepOnRefreshFailure]);
 
   const retry = useCallback(() => {
     setLoaded({ status: "loading" });
