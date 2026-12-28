@@ -50,6 +50,9 @@ type Message = {
   error?: { message: string };
 };
 
+/** 명령 하나의 답을 기다리는 시간이다. 평소에는 몇 초 안에 답한다. */
+const ANSWER_MS = 20_000;
+
 export class Chromium {
   readonly closed: Promise<unknown>;
   /** 브라우저가 알리는 일을 받는다. */
@@ -61,6 +64,9 @@ export class Chromium {
   private readonly ownProfile: boolean;
   private readonly waiting = new Map<number, (message: Message) => void>();
   private lastId = 0;
+  private readonly answerMs: number;
+  /** 답이 없어 껐는지다. */
+  private silent = false;
   private rest = "";
 
   constructor(
@@ -68,10 +74,12 @@ export class Chromium {
     {
       program = CHROMIUM,
       profile,
-    }: { program?: string; profile?: string } = {},
+      answerMs = ANSWER_MS,
+    }: { program?: string; profile?: string; answerMs?: number } = {},
   ) {
     if (!program)
       throw new Error("Chromium 이 없다. 있는 자리를 TEST_CHROMIUM 으로 준다");
+    this.answerMs = answerMs;
     this.ownProfile = profile === undefined;
     this.profile =
       profile ?? mkdtempSync(join(tmpdir(), "mock-store-browser-"));
@@ -108,23 +116,34 @@ export class Chromium {
     store: { port: number; controlPort: number; spki: string },
     ...flags: string[]
   ): Promise<Chromium> {
-    const browser = new Chromium([
-      ...storeOnlyFlags({ ...store, address: "127.0.0.1" }),
-      ...flags,
-    ]);
-    try {
-      // 조종 입구는 틀림없이 떠 있는 주소다. 이것이 열리지 않아야 막는 규칙이 살아 있는 것이다
-      const problem = await browser.tryOpen(
-        `http://127.0.0.1:${store.controlPort}/ledger`,
+    return Chromium.checked(store, flags);
+  }
+
+  /** 시작하다 답이 없는 Chromium 은 끄고 한 번만 더 띄운다. */
+  static async checked(
+    store: { port: number; controlPort: number; spki: string },
+    flags: string[],
+    options: { program?: string; answerMs?: number } = {},
+  ): Promise<Chromium> {
+    for (let again = true; ; again = false) {
+      const browser = new Chromium(
+        [...storeOnlyFlags({ ...store, address: "127.0.0.1" }), ...flags],
+        options,
       );
-      if (problem !== BLOCKED)
-        throw new Error(
-          `가게 밖의 주소가 막히지 않았다: ${problem ?? "열렸다"}`,
+      try {
+        // 조종 입구는 틀림없이 떠 있는 주소다. 이것이 열리지 않아야 막는 규칙이 살아 있는 것이다
+        const problem = await browser.tryOpen(
+          `http://127.0.0.1:${store.controlPort}/ledger`,
         );
-      return browser;
-    } catch (error) {
-      await browser.stop();
-      throw error;
+        if (problem !== BLOCKED)
+          throw new Error(
+            `가게 밖의 주소가 막히지 않았다: ${problem ?? "열렸다"}`,
+          );
+        return browser;
+      } catch (error) {
+        await browser.stop();
+        if (!browser.silent || !again) throw error;
+      }
     }
   }
 
@@ -176,9 +195,23 @@ export class Chromium {
     this.waiting.set(id, answer.resolve);
     const pipe = this.process.stdio[3] as Writable;
     pipe.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    // 답하지 않는 Chromium 은 기다려도 끝나지 않아 검사 전체를 붙든다. 끄면 기다리던 명령이 모두 실패한다
+    const late = setTimeout(() => this.kill(), this.answerMs);
     const { result, error } = await answer.promise;
+    clearTimeout(late);
+    if (this.silent)
+      throw new Error(
+        `${method}: Chromium 이 ${this.answerMs / 1000}초 안에 답하지 않는다`,
+      );
     if (error) throw new Error(`${method}: ${error.message}`);
     return result ?? {};
+  }
+
+  private kill(): void {
+    this.silent = true;
+    this.process.kill("SIGKILL");
+    // 감싼 스크립트의 안쪽 브라우저가 남아 pipe 를 쥐고 있어도 기다리지 않는다
+    for (const stream of this.process.stdio) stream?.destroy();
   }
 
   private read(text: string): void {

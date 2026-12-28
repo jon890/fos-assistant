@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 사용자가 보낸 글을 원문 그대로 TXT 문서 첨부로 저장한다. {@code agent_delegate} 의 {@code with_user_message} 가 쓴다
  * (docs/features/connectors/career-evidence/design.md 의 「근거를 맡기는 길」).
  *
- * <p>원문은 모델의 출력을 지나지 않는다. 메시지 본문을 UTF-8 로 인코딩해 그대로 쓰고, 첨부는 그 메시지에 묶어 화면에 「보낸 글.txt」
+ * <p>원문은 모델의 출력을 지나지 않는다. 메시지 본문에서 비서가 쓴 제안의 시작 글만 빼고 UTF-8 로 인코딩해 그대로 쓰고, 첨부는 그 메시지에 묶어 화면에 「보낸 글.txt」
  * 칩으로 보인다. 저장 경로, 보관 기간, 사용자별 마운트는 대화 문서 첨부와 같다.
  *
  * <p>대상 에이전트가 요청자 소유의 에이전트인지 먼저 본다(ADR-091). 지금의 위임 대상 사용 권한과 별도로 적용하며, 이 확인을
@@ -130,17 +130,18 @@ public class SentTextAttachments {
      */
     public synchronized String pathOf(Long ownerUserId, Long conversationId, Long messageId) {
         ChatMessage message = userMessage(ownerUserId, conversationId, messageId).orElseThrow(() -> new ApiException(ErrorCode.VALIDATION_FAILED, "there is no user message to pass"));
-        byte[] body = message.content().getBytes(StandardCharsets.UTF_8);
+        byte[] body = message.saidByUser().orElseThrow().getBytes(StandardCharsets.UTF_8);
         ChatAttachment saved = existing(conversationId, messageId, body).orElseGet(() -> save(message, ownerUserId, body));
         return AttachmentStore.agentConversationDirectory(properties.agentRoot(), ownerUserId, conversationId)
             + "/" + saved.storedName();
     }
 
 
+    /** 사용자의 말이 든 메시지만 준다. 비서가 쓴 제안의 시작 글뿐이면 넘길 원문이 없다({@link ChatMessage#saidByUser}). */
     private Optional<ChatMessage> userMessage(Long userId, Long conversationId, Long messageId) {
         return messages.findById(messageId)
             .filter(it -> conversationId.equals(it.conversationId()) && it.role() == MessageRole.USER)
-            .filter(it -> userId.equals(it.senderUserId()));
+            .filter(it -> userId.equals(it.senderUserId()) && it.saidByUser().isPresent());
     }
 
 
