@@ -1,0 +1,56 @@
+{
+  "id": "auth-expired-unpaid-redirect",
+  "title": "페이지 이동으로 연 결제 창의 인증이 만료된다",
+  "malls": ["naver-shopping"],
+  "paymentWindow": "redirect",
+  "order": {
+    "product": "wipes",
+    "options": ["lavender", "cap"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "askAuth",
+          "kind": "password"
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "auth",
+      "answer": "expire"
+    },
+    {
+      "when": "auth",
+      "answer": "finish"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "person",
+    "readOrders",
+    "readPayments",
+    "submit",
+    "person",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 2,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 28800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

@@ -48,7 +48,7 @@ import {
   PENDING_DOMAIN,
   focusScreenOpen,
 } from "./login-card-parts";
-import { LoginForm, type FormText } from "./login-form";
+import { LoginForm, NoticeLive, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
 import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
@@ -179,6 +179,8 @@ export function LoginCard({
     handoffId: handoff.handoffId,
     expanded,
     style: markStyle,
+    // 접힌 줄과 펼친 카드가 바뀌어도 남는 읽는 자리다. 글은 칸을 보이는 펼친 카드에서만 넣는다
+    announcer: <NoticeLive className="sr-only" />,
   };
 
   if (step === "DONE" && !login.reenter)
@@ -270,6 +272,11 @@ export function LoginCard({
       label={head.title}
       className="mt-3 space-y-0 overflow-hidden rounded-2xl p-0 shadow-card"
       head={<LoginBand {...shownSite} title={head.title} sub={head.sub} />}
+      announcer={
+        <NoticeLive className="sr-only" silent={sheet.open}>
+          {!screenOpen && text?.announced ? text.text : null}
+        </NoticeLive>
+      }
     >
       <div className="space-y-3 p-4">
         {!screenOpen && shown ? <Notice variant="error">{shown}</Notice> : null}
@@ -304,7 +311,6 @@ export function LoginCard({
             handoffId={handoff.handoffId}
             login={login}
             text={text}
-            sheetOpen={sheet.open}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onContinue={

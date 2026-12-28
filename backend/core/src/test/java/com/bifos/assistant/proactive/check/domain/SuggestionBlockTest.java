@@ -3,9 +3,10 @@ package com.bifos.assistant.proactive.check.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
+import com.bifos.assistant.proactive.check.domain.type.SuggestionDropReason;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -72,55 +73,76 @@ class SuggestionBlockTest {
         SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("첫 카드");
-        assertThat(read.dropped()).containsEntry("TITLE", 1).containsEntry("STEPS", 2).containsEntry("BASIS", 2)
+        assertThat(dropped(read)).containsEntry("TITLE", 1).containsEntry("STEPS", 2).containsEntry("BASIS", 2)
             .containsEntry("DUPLICATE_BASIS", 1).containsEntry("NOT_OBJECT", 1);
     }
 
 
     @Test
-    @DisplayName("버린 까닭은 분류의 이름과 수를 이름 차례로 이은 로그 한 줄이 된다")
-    void describesDroppedReasons() {
-        String cards = String.join(",",
-            card("가".repeat(41), "life", "knowledge:a"),
-            card("근거가 없는 일", "life", ""),
-            card("첫 카드", "life", "knowledge:same"),
-            card("같은 근거 카드", "life", "knowledge:same"),
-            card("목표가 긴 일", "life", "knowledge:g").replace("메일로 온 안내를 보고 서류를 정리해 줘", "가".repeat(301)),
-            "1", "2");
+    @DisplayName("받지 못한 카드는 틀린 칸마다 까닭을 모두 적고, 받은 값은 까닭에 옮기지 않는다")
+    void tellsEveryWrongField() {
+        String wrong = "{\"title\": \"" + "가".repeat(41) + "\", \"evidence\": \"관리비 12,000원이 나왔어요\", \"why\": \"\", \"offer\": \"someone@example.com 에 답할게요\","
+            + " \"goal\": \"010-1234-5678 로 연락해 줘\", \"steps\": [\"주문 1234567 찾기\", \"" + "나".repeat(41) + "\"], \"basis\": \"web:x\"}";
 
-        Map<String, Integer> dropped = SuggestionBlock.read(answer(cards), CATEGORIES).dropped();
+        SuggestionBlock.Checked checked = SuggestionBlock.read(answer(wrong), CATEGORIES).checked().getFirst();
 
-        assertThat(SuggestionBlock.describe(new TreeMap<>(dropped))).isEqualTo("BASIS=1,DUPLICATE_BASIS=1,GOAL=1,NOT_OBJECT=2,TITLE=1");
+        assertThat(checked.card()).isNull();
+        assertThat(checked.problems()).extracting(SuggestionProblem::field)
+            .containsExactly("title", "why", "steps[1]", "basis", "evidence", "offer", "goal", "steps[0]");
+        assertThat(checked.problems()).extracting(SuggestionProblem::message)
+            .contains("지금 41자다. 40자까지 받는다.")
+            .anySatisfy(message -> assertThat(message).contains("금액"))
+            .anySatisfy(message -> assertThat(message).contains("메일 주소"))
+            .anySatisfy(message -> assertThat(message).contains("전화번호"))
+            .anySatisfy(message -> assertThat(message).contains("이어진 숫자"))
+            .noneSatisfy(message -> assertThat(message).containsAnyOf("12,000", "someone", "1234"));
+    }
+
+
+    @Test
+    @DisplayName("이웃한 두 칸에 나눠 적은 금액도 받지 않는다")
+    void rejectsAmountSplitAcrossFields() {
+        String split = threeParts("관리비 확인 카드", "이번 관리비는 12,000", "원 단위로 확인해요", "할 일", "mail:x2");
+
+        SuggestionBlock.Checked checked = SuggestionBlock.read(answer(split), CATEGORIES).checked().getFirst();
+
+        assertThat(checked.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.reason()).isEqualTo(SuggestionDropReason.SENSITIVE);
+            assertThat(problem.message()).contains("이웃한 칸", "금액");
+        });
     }
 
 
     @Test
     @DisplayName("금액, 이어진 숫자 7자리 이상, 메일 주소, 전화번호 꼴이 든 카드는 버리고 날짜와 짧은 숫자는 받는다")
     void dropsSensitiveText() {
-        assertThat(SuggestionBlock.sensitive("관리비 12,000원 납부")).isTrue();
-        assertThat(SuggestionBlock.sensitive("보험료 3만 원 확인")).isTrue();
-        assertThat(SuggestionBlock.sensitive("주문 1234567 배송 확인")).isTrue();
-        assertThat(SuggestionBlock.sensitive("1,234,567 정리")).isTrue();
-        assertThat(SuggestionBlock.sensitive("someone@example.com 에 답장")).isTrue();
-        assertThat(SuggestionBlock.sensitive("010-1234-5678 로 연락")).isTrue();
-        assertThat(SuggestionBlock.sensitive("2027-01-15 마감 전에 서류 3개 정리")).isFalse();
-        assertThat(SuggestionBlock.sensitive("12월 원서 접수 준비")).isFalse();
+        assertThat(SuggestionBlock.sensitive("관리비 12,000원 납부")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("보험료 3만 원 확인")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("주문 1234567 배송 확인")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("1,234,567 정리")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("someone@example.com 에 답장")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("010-1234-5678 로 연락")).isNotEmpty();
+        assertThat(SuggestionBlock.sensitive("2027-01-15 마감 전에 서류 3개 정리")).isEmpty();
+        assertThat(SuggestionBlock.sensitive("12월 원서 접수 준비")).isEmpty();
 
         SuggestionBlock.Read read = SuggestionBlock.read(answer(card("관리비 12,000원 납부해 드릴게요", "life", "mail:x1")), CATEGORIES);
         assertThat(read.cards()).isEmpty();
-        assertThat(read.dropped()).containsEntry("SENSITIVE", 1);
+        assertThat(dropped(read)).containsEntry("SENSITIVE", 1);
     }
 
 
     @Test
-    @DisplayName("8개를 넘는 카드는 읽지 않는다")
+    @DisplayName("8개를 넘는 카드는 받지 않고 수를 넘었다고 알린다")
     void readsAtMostEight() {
         StringBuilder cards = new StringBuilder();
         for (int i = 0; i < 10; i++) {
             cards.append(i == 0 ? "" : ",").append(card("일 " + i, "life", "knowledge:k" + i));
         }
 
-        assertThat(SuggestionBlock.read(answer(cards.toString()), CATEGORIES).cards()).hasSize(SuggestionBlock.RECEIVED_MAX);
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards.toString()), CATEGORIES);
+
+        assertThat(read.cards()).hasSize(SuggestionBlock.RECEIVED_MAX);
+        assertThat(dropped(read)).containsOnly(Map.entry("TOO_MANY", 2));
     }
 
 
@@ -156,7 +178,7 @@ class SuggestionBlockTest {
         SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("새 칸 카드");
-        assertThat(read.dropped()).containsEntry("THREE_PARTS", 2);
+        assertThat(dropped(read)).containsEntry("THREE_PARTS", 2);
         assertThat(read.skipped()).isEmpty();
     }
 
@@ -172,7 +194,7 @@ class SuggestionBlockTest {
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("긴 근거 카드");
         assertThat(read.cards().getFirst().description().codePointCount(0, read.cards().getFirst().description().length())).isEqualTo(160);
-        assertThat(read.dropped()).containsEntry("DESCRIPTION", 1);
+        assertThat(dropped(read)).containsEntry("DESCRIPTION", 1);
     }
 
 
@@ -188,7 +210,7 @@ class SuggestionBlockTest {
         SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("물건 카드");
-        assertThat(read.dropped()).containsEntry("SENSITIVE", 3);
+        assertThat(dropped(read)).containsEntry("SENSITIVE", 3);
     }
 
 
@@ -232,7 +254,7 @@ class SuggestionBlockTest {
         assertThat(read.cards()).extracting(SuggestionBlock.Card::basis).containsExactly(null, null, "knowledge:x");
         assertThat(read.cards().getFirst().asks()).containsExactly("a2", "a9", "a16");
         assertThat(read.cards().getLast().asks()).isEmpty();
-        assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 1));
+        assertThat(dropped(read)).containsOnly(Map.entry("BASIS", 1));
     }
 
 
@@ -250,9 +272,16 @@ class SuggestionBlockTest {
         SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
 
         assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("부탁", "날짜", "달");
-        assertThat(read.dropped()).containsOnly(Map.entry("BASIS", 3));
+        assertThat(dropped(read)).containsOnly(Map.entry("BASIS", 3));
         assertThat(SuggestionBasis.askNumber(read.cards().getFirst().basis())).contains("a3");
         assertThat(SuggestionBasis.askNumber(read.cards().get(1).basis())).isEmpty();
+    }
+
+
+    /** 버린 카드의 첫 까닭과 수다. */
+    private static Map<String, Integer> dropped(SuggestionBlock.Read read) {
+        return read.checked().stream().filter(checked -> checked.card() == null)
+            .collect(Collectors.toMap(checked -> checked.problems().getFirst().reason().name(), checked -> 1, Integer::sum));
     }
 
 
