@@ -112,6 +112,9 @@
   자동 리뷰의 모델 job 은 구독 토큰을, 버전 workflow 셋은 App 의 key 를 쓴다.
   `ci-pr-requests`, `main-full-check`, `trim-gradle-cache` 는 실행이나 캐시를 바꾸는 `actions: write` 를 갖는다.
   버전 workflow 셋과 `main-full-check`, `trim-gradle-cache` 는 main 에서 돌아 「받는 PR」 에도 들지 않는다.
+- **`browser-pure`**: 짧은 작업의 실행기는 메모리가 작아 Chromium 을 돌리지 못한다. 메모리가 더 큰 실행기를 따로 두고 변수 `MEDIUM_JOB_RUNNER` 로 보낸다(사용자 결정 2026-12-28).
+- **`quality` 와 `hermes-python` 을 남긴 까닭**: 우리 서버가 동시에 돌릴 수 있는 수가 적다. 5분이 넘는 작업까지 보내면 GitHub 의 줄보다 우리 줄이 길어진다.
+  한꺼번에 35개가 돌고 139개가 기다릴 때 재 보니 우리 실행기로 옮긴 작업은 검사 시간의 3% 였고 `browser-pure` 는 5% 였다(2026-12-28).
 - **격리**: 작업 하나마다 새로 만들고 지운다. 다른 서비스의 망과 비밀값을 주지 않는다. 포크 PR 이 workflow 를 고쳐 이름을 적어도 runner 가 시작하기 전에 거절한다.
 
 ### 작은 검사를 두 job 으로 합친 까닭
