@@ -481,7 +481,7 @@ class McpWorkToolsTest {
 
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(created.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(PurchaseScope.BUY, null);
-        assertThat(created.path("note").asString()).contains("「컵 구매」 단계에만 등록했다", "나머지 구매 단계로는").doesNotContain("구매 권한 없이");
+        assertThat(created.path("note").asString()).contains("「컵 구매」 단계에만 등록했다", "나머지 구매 단계로는", "도는 동안에는 다시 부탁해 달라고 하지 않는다").doesNotContain("구매 권한 없이");
     }
 
 

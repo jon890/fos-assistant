@@ -61,7 +61,7 @@ export function changeWarning(choice: LastChoice): string | null {
   if (choice.change === undefined || !totalUnread(choice)) return null;
   return (
     shippingWarning(choice) ??
-    "주문 합계를 읽지 못해 상품 금액으로 계산했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요."
+    "주문 합계를 읽지 못해 확인한 금액으로 계산했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요."
   );
 }
 
