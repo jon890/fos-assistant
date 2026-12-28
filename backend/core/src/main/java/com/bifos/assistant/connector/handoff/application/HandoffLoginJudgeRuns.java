@@ -10,6 +10,8 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -59,6 +61,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private static final String SESSION_PREFIX = "login-judge-";
     /** 결과를 받지 못한 실행 가운데 시간 초과와 연결 실패의 오류 코드다. */
     private static final Set<String> NO_ANSWER = Set.of(ErrorCode.HERMES_RUN_TIMEOUT.name(), ErrorCode.HERMES_UNAVAILABLE.name(), ErrorCode.REMOTE_RUN_LOST.name());
+    private static final String SCREEN_EFFORT = "medium";
 
     private final AgentExecutionRepository executions;
     private final AgentService agents;
@@ -71,6 +74,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     private final ModelAskRuns asks;
     private final LoginJudgePurge purge;
     private final LoginJudgeProperties properties;
+    private final ModelProviderDeclarations providers;
     /** 보내는 중이거나 결과를 기다리는 판단이다. 키는 판단 실행 번호다. */
     private final Map<Long, RunningJudge> running = new ConcurrentHashMap<>();
 
@@ -136,7 +140,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                 if (!current.isReadableBy(user.get().id()) || !current.enabled() || current.runtimeTarget().kind() != RuntimeKind.HERMES) {
                     throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no runnable agent for judgment");
                 }
-                ResolvedModelTier resolved = modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier());
+                ResolvedModelTier resolved = withScreenEffort(run,
+                    modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier()));
                 AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(),
                     run.toolless() ? RunSession.newMoneyJudgeSession() : SESSION_PREFIX + UUID.randomUUID(),
                     run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow(), resolved.quotaScope(false));
@@ -157,6 +162,19 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             return LoginJudgeAnswer.NONE;
         }
         return submit(execution, prepared.agent(), user.get(), prepared.resolved(), run);
+    }
+
+
+    private ResolvedModelTier withScreenEffort(LoginJudgeRun run, ResolvedModelTier resolved) {
+        ModelChoice choice = resolved.choice();
+        if (!run.loginScreen() || choice.reasoningEffort() == null
+            || ModelChoice.REASONING_EFFORTS.indexOf(choice.reasoningEffort()) <= ModelChoice.REASONING_EFFORTS.indexOf(SCREEN_EFFORT)
+            || providers.cachedByHermesProvider(choice.provider())
+                .flatMap(provider -> provider.model(choice.model()))
+                .filter(model -> model.efforts().contains(SCREEN_EFFORT)).isEmpty()) {
+            return resolved;
+        }
+        return new ResolvedModelTier(ModelChoice.of(choice.provider(), choice.model(), SCREEN_EFFORT), resolved.tier(), resolved.category());
     }
 
 
