@@ -82,6 +82,43 @@ public record InstructionDocument(
     }
 
 
+    /** 이 글에서 바뀌거나 빠진 보호 문장이다. 관리자가 확인하고 뺀 것도 든다. 뜻이 같은지는 보지 않는다. */
+    public List<InstructionGuard> changedGuards() {
+        return guards.stream().filter(guard -> !InstructionGuard.isIn(guard.text(), body)).toList();
+    }
+
+
+    /**
+     * 바뀐 보호 문장 하나를 관리자가 확인한 글이다.
+     *
+     * @param newText 대신 보호할 본문의 문장. null 이면 보호 문장 없이 저장하는 것이고, 지키던 것을 알 수 있게 목록에는 남긴다
+     * @throws IllegalArgumentException 새 문장이 비었거나 본문에 없을 때
+     */
+    public InstructionDocument confirmed(InstructionGuard guard, String newText) {
+        List<InstructionGuard> nextGuards = new ArrayList<>(guards);
+        List<String> accepted = new ArrayList<>(acceptedGuards);
+        if (newText == null) {
+            accepted.add(guard.text());
+        } else {
+            InstructionGuard replaced = new InstructionGuard(newText.strip().replaceAll("\\s+", " "), guard.keeps());
+            if (!InstructionGuard.isIn(replaced.text(), body)) {
+                throw new IllegalArgumentException("새 보호 문장이 본문에 없다");
+            }
+            nextGuards.removeIf(other -> other != guard && other.text().equals(replaced.text()));
+            nextGuards.set(nextGuards.indexOf(guard), replaced);
+        }
+        return new InstructionDocument(id, made, nextGuards, accepted, others, body);
+    }
+
+
+    /** 그 버전의 본문으로 되돌린 글이다. 그때의 보호 문장이 본문에 돌아왔는데 지금 목록에 없으면 다시 보호한다. */
+    public InstructionDocument restoredTo(InstructionDocument version) {
+        List<InstructionGuard> back = version.guards().stream()
+            .filter(guard -> InstructionGuard.isIn(guard.text(), version.body()) && guards.stream().noneMatch(now -> now.text().equals(guard.text()))).toList();
+        return new InstructionDocument(id, made, Stream.concat(guards.stream(), back.stream()).toList(), acceptedGuards, others, body).withBody(version.body());
+    }
+
+
     /** 사본을 빈 DB 에 처음 넣을 글이다. 내보낸 DB 에서 무엇으로 만들었는지는 이 DB 에 없는 줄을 가리키므로 뺀다. */
     public InstructionDocument seeded() {
         return new InstructionDocument(id, null, guards, acceptedGuards, others, body);

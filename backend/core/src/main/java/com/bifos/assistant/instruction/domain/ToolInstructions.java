@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -16,6 +17,8 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ToolInstructions {
+
+    private static final String USED_BY = "이 도구를 받은 실행";
 
     private static final Map<McpToolName, InstructionDeclaration> DECLARATIONS = new EnumMap<>(Map.ofEntries(
         Map.entry(McpToolName.CONVERSATION_SEARCH, tool("tool-conversation-search", "도구: 지난 대화 찾기",
@@ -95,11 +98,11 @@ public final class ToolInstructions {
 
     /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
     private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
+        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names), InstructionKind.TOOL, USED_BY);
     }
 
 
     private static InstructionDeclaration tool(int contract, String key, String title, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names));
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names), InstructionKind.TOOL, USED_BY);
     }
 }

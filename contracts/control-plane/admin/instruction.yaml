@@ -1,0 +1,136 @@
+paths:
+  /api/v1/admin/instructions:
+    get:
+      tags: [admin]
+      operationId: listInstructions
+      summary: GET /api/v1/admin/instructions
+      description: 데이터베이스로 옮긴 모든 지시문이다. 찾기를 화면이 하도록 본문까지 준다
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionListView'}}}}
+        4XX: {description: 요청이 거절됐다, content: {application/json: {schema: {$ref: '../common/error.yaml#/components/schemas/ErrorResponse'}}}}
+  /api/v1/admin/instructions/{key}:
+    get:
+      tags: [admin]
+      operationId: readInstruction
+      summary: GET /api/v1/admin/instructions/{key}
+      description: 지시문 하나와 선언, 보호 문장, 이력이다
+      parameters:
+      - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionDetailView'}}}}
+        4XX: {description: 요청이 거절됐다, content: {application/json: {schema: {$ref: '../common/error.yaml#/components/schemas/ErrorResponse'}}}}
+    put:
+      tags: [admin]
+      operationId: saveInstruction
+      summary: PUT /api/v1/admin/instructions/{key}
+      description: 바뀌거나 빠진 보호 문장을 확인하지 않았으면 409 INSTRUCTION_CONFIRM_REQUIRED 로 거절하고 instructionConfirm 에 담는다
+      parameters:
+      - {name: key, in: path, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionSaveRequest'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionDetailView'}}}}
+        4XX: {description: 요청이 거절됐다, content: {application/json: {schema: {$ref: '../common/error.yaml#/components/schemas/ErrorResponse'}}}}
+  /api/v1/admin/instructions/{key}/restore:
+    post:
+      tags: [admin]
+      operationId: restoreInstruction
+      summary: POST /api/v1/admin/instructions/{key}/restore
+      description: 이력의 버전을 새 버전으로 저장한다. 저장할 때와 같은 확인을 거친다
+      parameters:
+      - {name: key, in: path, required: true, schema: {type: string}}
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionRestoreRequest'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/InstructionDetailView'}}}}
+        4XX: {description: 요청이 거절됐다, content: {application/json: {schema: {$ref: '../common/error.yaml#/components/schemas/ErrorResponse'}}}}
+components:
+  schemas:
+    InstructionKind:
+      type: string
+      description: 지시문의 종류. 실행에 넣는 지침, 도구 설명, 도구 결과의 안내, 판단 모델의 지시, Hermes plugin 의 안내다
+      enum: [RUN, TOOL, TOOL_RESULT, JUDGE, PLUGIN]
+    InstructionSaveReason:
+      type: string
+      description: 그 버전이 생긴 까닭. 관리자가 고침, 되돌림, 배포의 변경 파일, 첫 채우기다
+      enum: [EDIT, RESTORE, CHANGE, SEED]
+    InstructionListView:
+      type: object
+      required: [edition, instructions]
+      properties:
+        edition: {type: integer, format: int32, description: 지금 판 번호. 지시문 가운데 하나라도 저장할 때마다 1 오른다}
+        instructions: {type: array, items: {$ref: '#/components/schemas/InstructionView'}}
+    InstructionView:
+      type: object
+      required:
+        [key, kind, title, usedBy, warning, body, chars, revision, lastSavedByName, lastSavedAt, lastReason,
+         guards, changedGuards, qualityBundles]
+      properties:
+        key: {type: string}
+        kind: {$ref: '#/components/schemas/InstructionKind'}
+        title: {type: string}
+        usedBy: {type: string, description: 쓰는 실행의 이름. 화면이 그대로 보인다}
+        warning: {type: string, nullable: true, description: 고칠 때 늘 보일 경고}
+        body: {type: string}
+        chars: {type: integer, format: int32}
+        revision: {type: integer, format: int32, description: 저장과 되돌리기에 함께 보낼 버전}
+        lastSavedByName: {type: string, nullable: true, description: 사람이 저장하지 않았거나 지운 사용자면 null}
+        lastSavedAt: {type: string, format: date-time}
+        lastReason: {$ref: '#/components/schemas/InstructionSaveReason'}
+        guards: {type: integer, format: int32, description: 보호 문장의 수. 0 이 아니면 안전 규칙이 든 지시문이다}
+        changedGuards: {type: integer, format: int32, description: 지금 본문에서 바뀌거나 빠진 보호 문장의 수}
+        qualityBundles: {type: array, items: {type: string}, description: 짝인 품질 묶음}
+    InstructionDetailView:
+      type: object
+      required: [instruction, lead, parts, slots, names, guards, versions]
+      properties:
+        instruction: {$ref: '#/components/schemas/InstructionView'}
+        lead: {type: string, nullable: true, description: 도구 설명의 영어 요지. 도구 설명이 아니면 null}
+        parts: {type: array, items: {type: string}, description: 꼭 있어야 하는 문장의 이름}
+        slots: {type: array, items: {type: string}, description: 코드가 값을 채우는 자리}
+        names: {type: array, items: {type: string}, description: 글이 꼭 말해야 하는 이름}
+        guards: {type: array, items: {$ref: '#/components/schemas/InstructionGuardView'}}
+        versions:
+          type: array
+          description: 새것부터의 모든 버전. 첫 항목이 지금 글이다
+          items: {$ref: '#/components/schemas/InstructionVersionView'}
+    InstructionGuardView:
+      type: object
+      required: [text, keeps, changed]
+      properties:
+        text: {type: string}
+        keeps: {type: string, description: 그 문장이 지키는 것}
+        changed: {type: boolean, description: 지금 본문에서 바뀌거나 빠졌는가}
+    InstructionVersionView:
+      type: object
+      required: [revision, body, savedByName, savedAt, reason, restoredFrom]
+      properties:
+        revision: {type: integer, format: int32}
+        body: {type: string}
+        savedByName: {type: string, nullable: true}
+        savedAt: {type: string, format: date-time}
+        reason: {$ref: '#/components/schemas/InstructionSaveReason'}
+        restoredFrom: {type: integer, format: int32, nullable: true}
+    InstructionSaveRequest:
+      type: object
+      required: [body, revision]
+      properties:
+        body: {type: string}
+        revision: {type: integer, format: int32}
+        confirmed: {$ref: '#/components/schemas/InstructionConfirmationRequest'}
+    InstructionRestoreRequest:
+      type: object
+      required: [toRevision, revision]
+      properties:
+        toRevision: {type: integer, format: int32}
+        revision: {type: integer, format: int32}
+        confirmed: {$ref: '#/components/schemas/InstructionConfirmationRequest'}
+    InstructionConfirmationRequest:
+      type: object
+      description: 관리자가 읽고 확인한 문장. 409 의 instructionConfirm 에 온 것을 그대로 담는다
+      properties:
+        guards: {type: array, items: {$ref: '#/components/schemas/InstructionGuardRequest'}}
+    InstructionGuardRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, description: 바뀌거나 빠진 보호 문장}
+        newText: {type: string, nullable: true, description: 새 보호 문장으로 지정할 본문의 문장. null 이면 보호 문장 없이 저장한다}
