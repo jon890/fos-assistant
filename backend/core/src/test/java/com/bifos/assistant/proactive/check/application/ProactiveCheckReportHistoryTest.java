@@ -60,7 +60,7 @@ class ProactiveCheckReportHistoryTest {
         when(deps.followUps()).thenReturn(mock(FollowUpService.class));
         when(deps.rooms()).thenReturn(mock(RoomConversations.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
-        when(deps.plugins()).thenReturn(agentId -> agentId == 2L ? List.of(new CheckPlugins.Attached("notes", "메모")) : List.of());
+        when(deps.plugins()).thenReturn((userId, agentId) -> List.of(new CheckPlugins.Attached("notes", "메모", false), new CheckPlugins.Attached("stocks", "주식", true)));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         EventBatch event = new EventBatch(1L, "test", "원천", "항목", "https://example.com/{id}", 1, List.of("a"));
         ProactiveCheck current = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.EVENT, false, NOW);
@@ -72,9 +72,9 @@ class ProactiveCheckReportHistoryTest {
 
 
     @Test
-    @DisplayName("단추로 연 살펴보기의 입력에도 이 에이전트에 붙은 플러그인의 이름과 id 를 싣는다")
+    @DisplayName("단추로 연 살펴보기의 입력에도 이 에이전트와 다른 에이전트에 붙은 플러그인의 이름과 id 를 싣는다")
     void carriesAttachedPlugins() {
-        assertThat(inputWith(List.of(), List.of())).contains("\n\n붙은 플러그인\n- 메모 (플러그인 id: notes)\n\n변화 신호\n");
+        assertThat(inputWith(List.of(), List.of())).contains("\n\n붙은 플러그인\n- 메모 (플러그인 id: notes)\n- 주식 (플러그인 id: stocks, 다른 에이전트에 붙음)\n\n변화 신호\n");
     }
 
 
@@ -231,7 +231,7 @@ class ProactiveCheckReportHistoryTest {
             new ProactiveCheckProperties(true, Duration.ofMinutes(4), 40, 3, 14, WINDOW, 20, 3)));
         when(deps.suggestions()).thenReturn(mock(FollowUpSuggestions.class));
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
-        when(deps.plugins()).thenReturn(agentId -> agentId == 2L ? List.of(new CheckPlugins.Attached("notes", "메모")) : List.of());
+        when(deps.plugins()).thenReturn((userId, agentId) -> List.of(new CheckPlugins.Attached("notes", "메모", false), new CheckPlugins.Attached("stocks", "주식", true)));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         ProactiveCheck current = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, false, NOW);
         return new ProactiveCheckInput(InstructionTestSupport.sets().current(), owner, 2L, current, null, deps).buildInput(new CheckNow(NOW, ZoneId.of("Asia/Seoul"), "Asia/Seoul"));

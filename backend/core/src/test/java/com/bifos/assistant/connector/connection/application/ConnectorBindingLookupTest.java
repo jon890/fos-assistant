@@ -22,17 +22,20 @@ class ConnectorBindingLookupTest {
 
 
     @Test
-    @DisplayName("에이전트에 붙은 플러그인의 id 와 카탈로그의 이름을 id 순으로 주고, 카탈로그에 없으면 id 를 이름으로 준다")
+    @DisplayName("그 에이전트에 붙은 것 뒤에 다른 에이전트에만 붙은 플러그인을, id 와 카탈로그의 이름으로 주고, 카탈로그에 없으면 id 를 이름으로 준다")
     void listsAttachedPlugins() {
         ConnectorManifest notes = mock(ConnectorManifest.class);
         when(notes.title()).thenReturn("메모");
         List<ConnectorBinding> attached = List.of(binding("removed"), binding("notes"));
         when(bindings.findByAgentId(2L)).thenReturn(attached);
+        List<ConnectorBinding> ofUser = List.of(binding("notes"), binding("mail"));
+        when(bindings.findByConnectionUserIdIn(List.of(1L))).thenReturn(ofUser);
         when(catalog.find("notes")).thenReturn(Optional.of(notes));
         when(catalog.find("removed")).thenReturn(Optional.empty());
 
-        assertThat(lookup.attachedTo(2L)).containsExactly(new Attached("notes", "메모"), new Attached("removed", "removed"));
-        assertThat(lookup.attachedTo(3L)).isEmpty();
+        assertThat(lookup.attachedTo(1L, 2L))
+            .containsExactly(new Attached("notes", "메모", false), new Attached("removed", "removed", false), new Attached("mail", "mail", true));
+        assertThat(lookup.attachedTo(4L, 3L)).isEmpty();
     }
 
 
@@ -43,7 +46,7 @@ class ConnectorBindingLookupTest {
         when(bindings.findByAgentId(2L)).thenReturn(attached);
         when(catalog.find("notes")).thenThrow(new IllegalStateException("catalog down"));
 
-        assertThat(lookup.attachedTo(2L)).containsExactly(new Attached("notes", "notes"));
+        assertThat(lookup.attachedTo(1L, 2L)).containsExactly(new Attached("notes", "notes", false));
     }
 
 

@@ -21,6 +21,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -76,13 +78,19 @@ public class ConnectorBindingLookup implements AgentConnectorBindings, CheckPlug
 
     /** 살펴보기 입력에 싣는다. 카탈로그를 읽지 못해도 살펴보기가 실패하지 않게 이름 대신 id 를 준다. */
     @Override
-    public List<Attached> attachedTo(Long agentId) {
-        return bindings.findByAgentId(agentId).stream()
-            .map(binding -> binding.connection().connectorId())
-            .distinct()
-            .sorted()
-            .map(id -> new Attached(id, titleOf(id)))
-            .toList();
+    @Transactional(readOnly = true)
+    public List<Attached> attachedTo(Long userId, Long agentId) {
+        Set<String> own = connectorIds(bindings.findByAgentId(agentId));
+        Set<String> others = connectorIds(bindings.findByConnectionUserIdIn(List.of(userId)));
+        others.removeAll(own);
+        return Stream.concat(
+            own.stream().map(id -> new Attached(id, titleOf(id), false)),
+            others.stream().map(id -> new Attached(id, titleOf(id), true))).toList();
+    }
+
+
+    private static Set<String> connectorIds(List<ConnectorBinding> rows) {
+        return rows.stream().map(binding -> binding.connection().connectorId()).collect(Collectors.toCollection(TreeSet::new));
     }
 
 

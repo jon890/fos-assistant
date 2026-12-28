@@ -41,7 +41,7 @@ import java.util.stream.Stream;
  */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
-    private static final String NO_PLUGINS = "이 에이전트에 붙은 플러그인이 없다.";
+    private static final String NO_PLUGINS = "붙은 플러그인이 없다.";
     private static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
     private static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
@@ -139,12 +139,12 @@ class ProactiveCheckInput {
     }
 
 
-    /** 이 에이전트에 붙은 플러그인의 이름과 id 다. 모델이 읽지 못한 출처의 {@code connectorId} 에 이 id 를 옮긴다. */
+    /** 이 에이전트와, 맡길 수 있는 다른 에이전트에 붙은 플러그인의 이름과 id 다. 모델이 읽지 못한 출처의 {@code connectorId} 에 이 id 를 옮긴다. */
     private String plugins() {
-        List<CheckPlugins.Attached> attached = deps.plugins().attachedTo(agentId);
+        List<CheckPlugins.Attached> attached = deps.plugins().attachedTo(owner.id(), agentId);
         return attached.isEmpty()
             ? NO_PLUGINS
-            : attached.stream().map(each -> "- " + each.title() + " (플러그인 id: " + each.connectorId() + ")").collect(Collectors.joining("\n"));
+            : attached.stream().map(each -> "- " + each.title() + " (플러그인 id: " + each.connectorId() + (each.elsewhere() ? ", 다른 에이전트에 붙음)" : ")")).collect(Collectors.joining("\n"));
     }
 
 
