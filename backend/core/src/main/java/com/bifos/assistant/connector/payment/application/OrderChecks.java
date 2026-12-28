@@ -117,8 +117,9 @@ class OrderChecks {
      * 내역에서 찾을 주문들이다.
      *
      * @param earlier 그 가운데 앞서 고른 주문. 지금 승인한 것과 가게, 상품, 옵션이나 수량이 다른 것만 든다. 비어 있지 않으면 찾을 주문의 사이트를 모두 열었을 때만 없다고 본다
+     * @param others 지금과 가게나 상품이 다른 주문을 비서에게 알리는 줄들. 없으면 빈 글이고 비서가 받는 글이 그대로다
      */
-    private record Sought(PaymentFlow flow, List<Attempt> earlier) {
+    private record Sought(PaymentFlow flow, List<Attempt> earlier, String others) {
     }
 
     /** 찾을 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다. */
@@ -261,19 +262,7 @@ class OrderChecks {
             + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PaymentContinuations.PERIOD_FIRST + "payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
             + "결제 내역은 읽지 않아도 되고 읽지 않았으면 paymentsReadable 은 false 다. 각 줄에 source, orderKey, product, options, quantity, orderedAt 이나 orderedOn, "
             + "status(주문이 성립했으면 CONFIRMED, 아니면 보이는 상태), amountKrw 와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. "
-            + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. " + PaymentContinuations.EMPTY_GROUND + "결제와 주문 단추는 누르지 않는다." + earlierToo(caller, sought, ChoiceSubmissions.attempt(approved.order(), now));
-    }
-
-
-    /** 지금과 다른 가게나 상품을 골랐던 주문을 비서에게 알리는 글이다. 없으면 빈 글이라 비서가 받는 글이 그대로다. */
-    private String earlierToo(AgentExecution caller, Sought sought, Attempt approved) {
-        if (sought.earlier().isEmpty()) {
-            return "";
-        }
-        // 앞서 보낸 결제의 사이트도 열어야 없다고 보므로 찾을 주문 전체에서 고른다
-        String others = sought.flow().choice().attempts().stream().filter(attempt -> !sameProduct(caller, approved, attempt))
-            .map(attempt -> "- 가게: " + attempt.store() + ", 사이트: " + site(caller, attempt) + ", 상품: " + attempt.product()).distinct().collect(Collectors.joining("\n"));
-        return others.isEmpty() ? "" : "\n" + EARLIER_TOO + "\n" + ExternalData.wrap(others);
+            + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. " + PaymentContinuations.EMPTY_GROUND + "결제와 주문 단추는 누르지 않는다." + (sought.others().isEmpty() ? "" : "\n" + EARLIER_TOO + "\n" + ExternalData.wrap(sought.others()));
     }
 
 
@@ -296,7 +285,8 @@ class OrderChecks {
             .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), serviceTime.zone()), report, serviceTime.zone()));
         var accepted = PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
         var result = accepted == PaymentOrderMatch.Result.NONE && target.unopened() ? PaymentOrderMatch.Result.UNREADABLE : accepted;
-        String unclearToo = target.sought().earlier().isEmpty() ? "" : "\n" + EARLIER_UNCLEAR;
+        String unclearToo = target.sought().others().isEmpty() ? "" : "\n" + EARLIER_UNCLEAR;
+        boolean earlierUnread = target.unopened() && !target.sought().others().isEmpty();
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
             var approved = waiting(caller, lookupId).orElse(null);
@@ -319,14 +309,14 @@ class OrderChecks {
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
                         if (undecided(result, report, flow, serviceTime.zone())) {
-                            doubtful(approved);
+                            doubtful(approved, earlierUnread);
                             yield HANDED_UNCLEAR;
                         }
                         yield HANDED_UNREAD + unclearToo;
                     }
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
-                    withdraw(caller, maybeOrdered ? doubtful(approved) : approved, false);
-                    String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR + unclearToo;
+                    withdraw(caller, maybeOrdered ? doubtful(approved, earlierUnread) : approved, false);
+                    String next = maybeOrdered ? earlierUnread ? MAYBE_ORDERED + unclearToo : MAYBE_ORDERED : UNCLEAR + unclearToo;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
                     yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
                         : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
@@ -338,9 +328,15 @@ class OrderChecks {
     }
 
 
+    /** 가리지 못해 묻게 한 뒤, 화면을 다시 읽거나 일을 이어 갈 때 주는 글이다. */
+    static String askNext(OrderCheck check) {
+        return check.earlierUnread() ? MAYBE_ORDERED_NEXT + "\n" + EARLIER_UNCLEAR : MAYBE_ORDERED_NEXT;
+    }
+
+
     /** 이번 주문인지 가리지 못했다는 사실을 카드에 남긴다. 그 뒤에 화면을 다시 읽거나 다시 보고해도 바뀌지 않는다. */
-    private ApprovedPurchase doubtful(ApprovedPurchase approved) {
-        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
+    private ApprovedPurchase doubtful(ApprovedPurchase approved, boolean earlierUnread) {
+        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful(earlierUnread)), approved.order());
         offers.saveCheck(marked, marked.choice().orderCheck());
         return marked;
     }
@@ -398,7 +394,11 @@ class OrderChecks {
         var first = offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
             .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && SENT_BEFORE.contains(flow.phase()))
             .map(flow -> flow.expecting(current)).orElseGet(() -> PaymentFlow.submitting(ChoiceSubmissions.scope(caller), current));
-        return new Sought(attempts.stream().skip(1).reduce(first, PaymentFlow::expecting, (left, right) -> right), List.copyOf(earlier));
+        var flow = attempts.stream().skip(1).reduce(first, PaymentFlow::expecting, (left, right) -> right);
+        // 앞서 보낸 결제의 사이트도 열어야 없다고 보므로 찾을 주문 전체에서 고른다
+        String others = earlier.isEmpty() ? "" : flow.choice().attempts().stream().filter(attempt -> !sameProduct(caller, current, attempt))
+            .map(attempt -> "- 가게: " + attempt.store() + ", 사이트: " + site(caller, attempt) + ", 상품: " + attempt.product()).distinct().collect(Collectors.joining("\n"));
+        return new Sought(flow, List.copyOf(earlier), others);
     }
 
 

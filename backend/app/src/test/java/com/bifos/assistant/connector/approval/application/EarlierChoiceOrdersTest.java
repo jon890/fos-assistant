@@ -23,6 +23,7 @@ import tools.jackson.databind.JsonNode;
 @ExtendWith(OwnCasesOnly.class)
 class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     private static final String EARLIER_TOO = "사용자가 앞서 다른 가게나 상품을 골랐고";
+    private static final String ASK_BOTH = "지금 고른 가게와 앞서 고른 가게의 주문 내역을 모두 봐 달라고 한다";
 
 
     @ParameterizedTest(name = "앞에서 넘긴 화면={0}, 연 가게={1}")
@@ -125,6 +126,48 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         assertThat(asked.get()).as("판정에 준 주문").contains("\"options\":[\"색상 빨강\"]", "\"options\":[]");
         assertThat(click(order, false)).as(refusal).isEqualTo(visited);
         assertThat(clicks).hasValue(visited ? 1 : 0);
+    }
+
+
+    @ParameterizedTest(name = "모두 엶={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("애매한 주문을 물을 때도 확인할 범위를 앞 선택까지 맞추고, 화면을 다시 읽을 때도 같은 글을 준다")
+    void ambiguousOrderAsksAboutEarlierShop(boolean all) {
+        movedToOtherShop("일반 화면");
+        assertThat(pay()).isFalse();
+        opened("order.example.net");
+        if (all) {
+            opened("order.example.com");
+        }
+        noneJudged();
+
+        String told = checked(true, List.of(seen("다른 이름", 18900L)));
+
+        assertThat(told).contains("이번 주문이 맞는지 ask_user 로 한 번 묻는다");
+        for (String text : List.of(told, screenNext())) {
+            assertThat(text.contains(ASK_BOTH)).as(text).isEqualTo(!all);
+        }
+        assertThat(pay()).as("거둔 승인").isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("판매처와 상품이 앞과 같으면 애매한 주문을 묻게 하는 글과 화면을 다시 읽을 때의 글도 글자까지 처음 승인 때와 같다")
+    void sameItemKeepsQuestion() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        noneJudged();
+        var ordered = seen("다른 이름", 18900L);
+        String first = checked(true, List.of(ordered));
+        String firstNext = screenNext();
+        clock.advance(Duration.ofMinutes(1));
+        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
+
+        assertThat(checked(true, List.of(ordered))).isEqualTo(first);
+        assertThat(screenNext()).isEqualTo(firstNext);
     }
 
 

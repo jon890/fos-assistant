@@ -752,15 +752,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았으면 그 확인이다. */
     @Transactional(readOnly = true)
-    public boolean maybeOrdered(Long subtaskId) {
+    public Optional<LastChoice.OrderCheck> maybeOrdered(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
         if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
-            return false;
+            return Optional.empty();
         }
-        var check = cards.read(rows.getLast()).orderCheck();
-        return check != null && check.maybeOrdered();
+        return Optional.ofNullable(cards.read(rows.getLast()).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered);
     }
 
 

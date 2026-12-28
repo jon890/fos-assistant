@@ -203,7 +203,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
+        return offers.maybeOrdered(caller.subtaskId()).map(OrderChecks::askNext);
     }
 
 
