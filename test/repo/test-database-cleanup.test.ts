@@ -22,6 +22,17 @@ const STRING_OR_COMMENT =
   /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(\/\*[\s\S]*?\*\/|\/\/[^\n]*)/g;
 const blank = (text: string) => text.replace(/[^\n]/g, " ");
 
+/** 선언 식이 메서드로 읽을 수 있는 `else if (…) {` 같은 문장의 낱말이다. */
+const KEYWORDS = new Set([
+  "if",
+  "for",
+  "while",
+  "switch",
+  "catch",
+  "synchronized",
+  "try",
+]);
+
 type Method = { name: string; line: number; lifecycle: boolean; body: string };
 
 /** 메서드의 선언과 본문을 나눈다. 괄호는 문자열을 지운 코드에서 세고 본문은 문자열을 남긴 코드에서 자른다. */
@@ -36,6 +47,7 @@ function methodsOf(source: string): Method[] {
   const declaration =
     /((?:@\w+(?:\([^)]*\))?\s+)*)(?:(?:public|protected|private|static|final|synchronized)\s+)*[\w.<>[\],? ]*?[\w>\]]\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{/g;
   for (const match of code.matchAll(declaration)) {
+    if (KEYWORDS.has(match[2])) continue;
     const start = match.index + match[0].length;
     let end = start;
     for (let depth = 1; end < code.length && depth > 0; end++) {
@@ -60,10 +72,13 @@ function cleanupDeletes(source: string): string[] {
     if (seen.has(method)) return false;
     seen.add(method);
     if (/\bdelete\s+from\b/i.test(method.body)) return true;
+    // `이름(…)`, `this.이름(…)`, `this::이름` 을 같은 파일의 호출로 본다
     const called = new Set(
-      [...method.body.matchAll(/(?<![\w.])(?:this\.)?(\w+)\s*\(/g)].map(
-        (call) => call[1],
-      ),
+      [
+        ...method.body.matchAll(
+          /(?:(?<![\w.])|(?<![\w.])this\.)(\w+)\s*\(|(?<![\w.])this::(\w+)/g,
+        ),
+      ].map((call) => call[1] ?? call[2]),
     );
     return methods.some((next) => called.has(next.name) && deletes(next, seen));
   };
@@ -122,6 +137,14 @@ test("직접 부르거나 같은 파일의 도우미를 거친 삭제를 대소�
       'class A {\n @AfterEach\n void end() { if (x) { log("}"); } ids.forEach(id -> jdbc.update("DELETE FROM task WHERE id = ?", id)); }\n}',
       ["3 end"],
     ],
+    [
+      'class A {\n @AfterEach\n void end() { ids.forEach(this::remove); this.other(); }\n private void remove(Long id) { jdbc.update("DELETE FROM task WHERE id = ?", id); }\n}',
+      ["3 end"],
+    ],
+    [
+      'class A {\n @AfterEach\n void end() { this.clean(); }\n private void clean() { jdbc.update("DELETE FROM task"); }\n}',
+      ["3 end"],
+    ],
   ] as const) {
     assert.deepEqual(cleanupDeletes(source), expected, source);
   }
@@ -132,6 +155,7 @@ test("테스트 안의 삭제와 주석, 다른 객체의 같은 이름 메서�
     'class A {\n @Test\n void removes() { jdbc.update("DELETE FROM task"); }\n}',
     "class A {\n @AfterEach\n void end() { /* DELETE FROM task */ clock.reset(); // DELETE FROM task\n }\n}",
     'class A {\n @AfterEach\n void end() { store.clean(); }\n void clean() { jdbc.update("DELETE FROM task"); }\n}',
+    'class A {\n @AfterEach\n void end() { if (held) { gate.open(); } }\n @Test\n void removes() { if (a) { b(); } else if (c) { jdbc.update("DELETE FROM task"); } }\n}',
   ]) {
     assert.deepEqual(cleanupDeletes(source), [], source);
   }
