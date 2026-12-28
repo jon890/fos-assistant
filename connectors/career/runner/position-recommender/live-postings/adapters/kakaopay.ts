@@ -9,15 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isIneligibleEmployment,
-  isNonTargetTitle,
-  isTargetRole,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kakaopay.career.greetinghr.com";
@@ -131,8 +123,7 @@ function isActiveKakaoCareersJob(job: KakaoCareersJob): boolean {
     job.companyCodeId === "kpay" &&
     job.statusCode === "PROGRESS" &&
     job.closeFlag === false &&
-    job.notApplyFlag === false &&
-    !isContractRole(job.employeeTypeName)
+    job.notApplyFlag === false
   );
 }
 
@@ -167,12 +158,6 @@ function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
   const fullText = `${title} ${text}`;
   const applyUrl = externalApplyUrl(introduction);
   if (!title || !applyUrl) return null;
-  if (
-    isIneligibleEmployment(title, job.employeeTypeName) ||
-    isNonTargetTitle(title) ||
-    !isTargetRole(fullText)
-  )
-    return null;
 
   return {
     source: "kakaopay",
@@ -185,7 +170,7 @@ function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
     linkType: "direct_posting",
     postingStatus: "open",
     activeEvidence:
-      "Kakao Careers API detail confirms PROGRESS, not closed, regular employment, and a direct apply URL",
+      "Kakao Careers API detail confirms PROGRESS, not closed, and a direct apply URL",
     openedAt: job.regDate ?? "",
     ...closeWindow(job.endDate ?? ""),
     category: "기술",
@@ -223,9 +208,6 @@ function postingFromDetail(url: string, html: string): Posting | null {
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
   if (!title) return null;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (!isTargetRole(fullText)) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   const isAlwaysOpen =
@@ -311,7 +293,7 @@ export const kakaopayAdapter: SourceAdapter = {
         const reason = missingCareerEvidence(
           htmlText(detail?.introduction ?? ""),
           title,
-          closed || isContractRole(detail?.employeeTypeName ?? ""),
+          closed,
         );
         if (reason) throw new Error(reason);
         skippedCount++;

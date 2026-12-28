@@ -94,7 +94,7 @@ export const postingCandidateSchema = postingSchema
  *
  * - `collectedCount`: 어댑터가 `Posting` 으로 만들어 넘긴 공고 수. 원본 목록 건수가 아니다.
  * - `importedCount`: 그중 공통 생명주기 검사를 통과해 후보풀에 들어간 수. 수집기가 채운다.
- * - `skippedCount`: 대상 역할이나 고용 형태가 아니어서 의도적으로 뺀 수.
+ * - `skippedCount`: 마감, 대상 회사나 근무지가 아님, 중복, 제외 규칙처럼 사실로 뺀 수. 직무와 고용 형태로는 빼지 않는다.
  * - `failedCount`: 요청이나 파싱이 실패해 판단하지 못한 수.
  *
  * 원본 목록 건수처럼 소스마다 다른 값은 `message` 에 적는다.

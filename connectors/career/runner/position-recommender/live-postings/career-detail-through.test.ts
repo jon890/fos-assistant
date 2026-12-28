@@ -5,7 +5,11 @@ import {
   cleanupCareerWorkspaces,
   createCareerWorkspace,
 } from "../../lib/career-store/test-support.ts";
-import { coupangCareersAdapter } from "./adapters/coupang-careers.ts";
+import {
+  coupangCareersAdapter,
+  DETAIL_FAILURE_LIMIT,
+  MAX_DETAIL_FETCH,
+} from "./adapters/coupang-careers.ts";
 import { kakaomobilityAdapter } from "./adapters/kakaomobility.ts";
 import { kakaopayAdapter } from "./adapters/kakaopay.ts";
 import { kurlyCareersAdapter } from "./adapters/kurly-careers.ts";
@@ -107,7 +111,6 @@ async function collectAndSave(
   globalThis.fetch = (async (url: unknown) =>
     respond(String(url))) as typeof fetch;
   const result = await adapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   if (Array.isArray(result)) throw new Error("수집 진단이 없다");
@@ -185,8 +188,9 @@ const titleOnlyCases: [
               jobs: [
                 {
                   id: 2,
-                  title: "백엔드 개발자 (계약직)",
+                  title: "목록에서 숨긴 공고",
                   content: "Java 개발",
+                  metadata: [{ name: "ShouldHiddenForList", value: "true" }],
                 },
               ],
             },
@@ -228,7 +232,10 @@ for (const [company, adapter, response] of titleOnlyCases) {
 }
 
 test("쿠팡은 상세 조회 상한에 걸려도 사이트맵에서 사라진 공고만 내린다", async () => {
-  const ids = Array.from({ length: 121 }, (_, index) => index + 1);
+  const ids = Array.from(
+    { length: MAX_DETAIL_FETCH + 1 },
+    (_, index) => index + 1,
+  );
   const details: string[] = [];
   const { result, lifecycles } = await collectAndSave(
     coupangCareersAdapter,
@@ -237,16 +244,18 @@ test("쿠팡은 상세 조회 상한에 걸려도 사이트맵에서 사라진 �
       details.push(url);
       return new Response("<main>Location New York Apply now</main>");
     },
-    ["1", "121", "122"],
+    ["1", String(MAX_DETAIL_FETCH + 1), String(MAX_DETAIL_FETCH + 2)],
   );
   expect(lifecycles).toEqual({
     "1": "active",
-    "121": "active",
-    "122": "not_seen",
+    [MAX_DETAIL_FETCH + 1]: "active",
+    [MAX_DETAIL_FETCH + 2]: "not_seen",
   });
   expect(result.diagnostics.listComplete).toBe(false);
-  expect(details).toHaveLength(120);
-  expect(details.some((url) => url.includes("/121/"))).toBe(false);
+  expect(details).toHaveLength(MAX_DETAIL_FETCH);
+  expect(details.some((url) => url.includes(`/${MAX_DETAIL_FETCH + 1}/`))).toBe(
+    false,
+  );
 });
 
 for (const [name, response] of [
@@ -276,7 +285,7 @@ for (const [name, response] of [
   });
 }
 
-test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패하거나 역할 필터에서 빠져도 보존한다", async () => {
+test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패해도 보존한다", async () => {
   const { result, lifecycles } = await collectAndSave(
     coupangCareersAdapter,
     (url) =>
@@ -290,6 +299,31 @@ test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패하�
   );
   expect(result.diagnostics.status).toBe("partial");
   expect(lifecycles).toEqual({ "1": "active", "2": "active", "3": "not_seen" });
+});
+
+test("쿠팡은 제목과 무관하게 최근에 바뀐 공고부터 상세를 읽고, 연속으로 막히면 멈춘다", async () => {
+  const details: string[] = [];
+  const total = MAX_DETAIL_FETCH;
+  const { result } = await collectAndSave(coupangCareersAdapter, (url) => {
+    if (url.endsWith("/sitemap.xml"))
+      return new Response(
+        `<urlset>${Array.from(
+          { length: total },
+          (_, index) =>
+            `<url><loc>https://www.coupang.jobs/en/jobs/${index + 1}/delivery-driver/</loc><lastmod>${index + 1 === total ? "2026-12-02" : "2026-12-01"}</lastmod></url>`,
+        ).join("")}</urlset>`,
+      );
+    details.push(url);
+    return new Response(null, { status: 503 });
+  });
+  expect(details[0]).toContain(`/${total}/`);
+  expect(details.length).toBeGreaterThanOrEqual(DETAIL_FAILURE_LIMIT);
+  expect(details.length).toBeLessThan(DETAIL_FAILURE_LIMIT * 2);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    listComplete: false,
+  });
+  expect(result.errors?.at(-1)).toContain("확인하지 않은 공고");
 });
 
 for (const [name, stop, failure, complete] of [
