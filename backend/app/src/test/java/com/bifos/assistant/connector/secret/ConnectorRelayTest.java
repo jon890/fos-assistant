@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.LockWaitQuery;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -60,10 +61,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,6 +76,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -173,6 +177,8 @@ class ConnectorRelayTest {
     };
     /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
     private volatile boolean redirecting;
+    /** {@link #heldWhileWriting} 이 잠금을 기다리는 요청을 보았는지다. */
+    private CompletableFuture<Boolean> lockWaited;
     private AppUser owner;
     private Agent agent;
     private AgentExecution run;
@@ -729,24 +735,48 @@ class ConnectorRelayTest {
     }
 
 
-    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고 1.2초 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
+    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고, 그 잠금을 기다리는 요청을 본 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
     private void heldWhileWriting(String tool) {
         CountDownLatch locked = new CountDownLatch(1);
-        Thread.ofPlatform().start(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        lockWaited = CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(owner.id()).orElseThrow();
             storedBefore(tool);
             locked.countDown();
-            try {
-                Thread.sleep(1200);
-            } catch (InterruptedException ex) {
-                throw new IllegalStateException(ex);
-            }
-        }));
+            return ownerLockWaited();
+        }), command -> Thread.ofPlatform().start(command));
         try {
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
         } catch (InterruptedException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+
+    /** 지금 트랜잭션이 쥔 주인 행의 잠금을 다른 요청이 기다리는지 본다. 10초 안에 보지 못하면 거짓이다. */
+    private boolean ownerLockWaited() {
+        boolean mysql = Boolean.TRUE.equals(jdbc.execute(
+            (ConnectionCallback<Boolean>)held -> "MySQL".equals(held.getMetaData().getDatabaseProductName())));
+        Long holder = jdbc.queryForObject(mysql ? "select connection_id()" : "select session_id()", Long.class);
+        String waiting = mysql
+            ? "select count(*) from performance_schema.data_lock_waits w"
+                + " join performance_schema.data_locks l on l.engine_lock_id=w.requesting_engine_lock_id"
+                + " join performance_schema.threads t on t.thread_id=w.blocking_thread_id"
+                + " where l.object_schema=database() and l.object_name='app_user' and t.processlist_id=?"
+            : "select count(*) from information_schema.sessions where blocker_id=?"
+                + " and lower(executing_statement) like '%app_user%' and lower(executing_statement) like '%for update%'";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (LockWaitQuery.count(jdbc, waiting, holder) > 0) {
+                return true;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        return false;
+    }
+
+
+    private void assertLockWaited() throws Exception {
+        assertThat(lockWaited.get(20, TimeUnit.SECONDS)).as("다른 요청이 주인 행의 잠금을 실제로 기다렸다").isTrue();
     }
 
 
@@ -777,6 +807,7 @@ class ConnectorRelayTest {
         storedBefore(OPEN.getFirst());
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        assertLockWaited();
         closed("잠금 뒤 중계");
     }
 
@@ -789,6 +820,7 @@ class ConnectorRelayTest {
         storedBefore(OPEN.getFirst());
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         check();
+        assertLockWaited();
         closed("잠금 뒤 확인");
     }
 
@@ -802,6 +834,7 @@ class ConnectorRelayTest {
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         verifies();
         service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        assertLockWaited();
         closed("잠금 뒤 등록");
     }
 
