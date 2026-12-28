@@ -25,8 +25,8 @@ import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -97,7 +97,7 @@ class DeployCheckApiTest {
     ModelSettingStore modelSettings;
 
     @Autowired
-    GroupSettingStore groupSettings;
+    InstallationSettingStore installationSettings;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -222,8 +222,8 @@ class DeployCheckApiTest {
     void choosesCheckModel() throws Exception {
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, "m1", "low"));
-        ModelSetting before = modelSettings.read(1L);
-        modelSettings.update(1L, current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
+        ModelSetting before = modelSettings.read();
+        modelSettings.update(current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
         try {
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("category").isNull()).isTrue();
 
@@ -242,7 +242,7 @@ class DeployCheckApiTest {
             assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").isNull()).isTrue();
         } finally {
-            modelSettings.update(1L, current -> before);
+            modelSettings.update(current -> before);
         }
     }
 
@@ -252,10 +252,10 @@ class DeployCheckApiTest {
     void brokenCheckModelIsVisibleAndFixable() throws Exception {
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, "m1", "low"));
-        ModelSetting before = modelSettings.read(1L);
-        modelSettings.update(1L, current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
+        ModelSetting before = modelSettings.read();
+        modelSettings.update(current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
         try {
-            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            installationSettings.write(InstallationSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
             HttpResponse<String> broken = api("GET", CHECK_MODEL, admin);
             assertThat(broken.statusCode()).isEqualTo(200);
             assertThat(json.readTree(broken.body()).path("unreadable").asBoolean()).isTrue();
@@ -263,13 +263,13 @@ class DeployCheckApiTest {
             assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("unreadable").asBoolean()).isFalse();
 
-            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            installationSettings.write(InstallationSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
             assertThat(send("PUT", CHECK_MODEL, admin, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(200);
             JsonNode fixed = json.readTree(api("GET", CHECK_MODEL, admin).body());
             assertThat(fixed.path("unreadable").asBoolean()).isFalse();
             assertThat(fixed.path("tier").asString()).isEqualTo("MEDIUM");
         } finally {
-            modelSettings.update(1L, current -> before);
+            modelSettings.update(current -> before);
         }
     }
 

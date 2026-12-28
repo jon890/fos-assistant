@@ -764,12 +764,12 @@ class BrowserReloginTest {
     @DisplayName("다시 로그인을 시작한 뒤 사람이 카드의 화면을 열면, 값을 넣는 쪽이 그 사실을 알고 멈출 수 있다")
     void openedScreenReachesFill() {
         fillReturns(LoginStep.DONE);
-        when(humans.screenOpens(OWNER)).thenReturn(3L);
+        when(humans.screenOpens(any())).thenReturn(3L);
         List<Boolean> taken = new ArrayList<>();
         when(fill.judgeNow(any(), eq(STUCK))).thenAnswer(call -> {
             LoginEntry entry = call.getArgument(0);
             taken.add(entry.taken.getAsBoolean());
-            when(humans.screenOpens(OWNER)).thenReturn(4L);
+            when(humans.screenOpens(any())).thenReturn(4L);
             taken.add(entry.taken.getAsBoolean());
             return Optional.of(screen(true, JudgeStage.CREDENTIALS, 3, 4));
         });
@@ -790,7 +790,7 @@ class BrowserReloginTest {
         providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
         // 앞 방식의 로그인 탭을 닫는 동안 사람이 카드의 화면을 열었다
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return null;
         }).when(logins).dispose(browser(OWNER), tab);
 

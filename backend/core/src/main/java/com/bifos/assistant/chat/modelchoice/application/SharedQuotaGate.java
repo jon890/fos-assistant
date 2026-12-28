@@ -125,7 +125,7 @@ public class SharedQuotaGate {
      */
     SharedQuotaDecision settle(CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision before, Supplier<ResolvedModelTier> resolve) {
         if (before != null && before.outcome() == Outcome.SWITCHED) {
-            if (!usable(user, agent, settings.read(user.groupId()), kind, before.model().category())) {
+            if (!usable(user, agent, settings.read(), kind, before.model().category())) {
                 throw exhaustedError(before.resetsAt());
             }
             return before;
@@ -176,7 +176,7 @@ public class SharedQuotaGate {
         if (resetsAt.isEmpty()) {
             return AcceptedQuota.kept(account);
         }
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         return ownCategories(user)
             .filter(it -> agents.stream().allMatch(agent -> usable(user, agent, setting, StartKind.NEW_REQUEST, it.id())))
             .findFirst()
@@ -207,7 +207,7 @@ public class SharedQuotaGate {
 
 
     private Optional<ResolvedModelTier> ownSubscription(CurrentUser user, Agent agent, StartKind kind, ResolvedModelTier resolved) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         return ownCategories(user)
             .filter(it -> usable(user, agent, setting, kind, it.id()))
             .findFirst()

@@ -100,7 +100,6 @@ class InstructionDocumentsTest {
         assertThat(section.versions()).singleElement()
             .extracting(SharedInstructionVersion::revision, SharedInstructionVersion::savedByName, SharedInstructionVersion::reason)
             .containsExactly(1L, null, "SEED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, KEY.settingKey())).isZero();
     }
 
 
@@ -197,10 +196,9 @@ class InstructionDocumentsTest {
         assertThat(shown).endsWith("\n관리자가 더한 줄이다.");
         for (InstructionScope scope : InstructionScope.values()) {
             // 딸린 기록 맞추기와 이어서 할 일 절은 사람이 시작한 일의 답에만 든다
-            assertThat(shared.compose(groupId + 500_000, scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + shown)).as(scope.name())
+            assertThat(shared.compose(scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + shown)).as(scope.name())
                 .isEqualTo(seeded.scopes().contains(scope));
         }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();
         assertThat(editor.restore(admin, moved, null, 2).body()).isEqualTo(seeded.body());
     }
 
@@ -212,7 +210,7 @@ class InstructionDocumentsTest {
         editor.save(admin, InstructionSectionKey.TASK_KNOWLEDGE, edited, 1);
 
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(shared.compose(groupId, scope, false).text()).contains(edited + "\n" + sets.current().body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ");
+            assertThat(shared.compose(scope, false).text()).contains(edited + "\n" + sets.current().body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ");
         }
     }
 

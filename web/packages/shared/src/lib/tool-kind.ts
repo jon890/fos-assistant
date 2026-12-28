@@ -56,6 +56,7 @@ const KINDS: Record<
       "memory_set_kinds",
       "memory_link",
       "memory_forget",
+      "memory_undo",
       "user_profile_read",
       "user_profile_update",
       "knowledge_write",

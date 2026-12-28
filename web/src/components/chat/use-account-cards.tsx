@@ -52,7 +52,6 @@ export function useAccountCards(
     },
   });
   const cards = useExpired(data ?? []);
-  const newest = cards.findLast(({ state }) => state === "OPEN");
 
   function answered(next: AccountCard | null) {
     if (next)
@@ -64,10 +63,12 @@ export function useAccountCards(
   }
 
   return {
-    /** 알림 진입이 카드를 찾을지 정하는 데 쓴다 */
+    /** 알림 진입이 그 카드를 찾을지 정하는 데 쓴다 */
     entry: {
       answers: answers.count,
-      open: answers.ok && newest !== undefined,
+      isOpen: (cardId: string) =>
+        answers.ok &&
+        cards.some((card) => card.cardId === cardId && card.state === "OPEN"),
       reload,
     },
     list: cardList(cards, shown, {
@@ -92,7 +93,6 @@ export function useAccountCards(
                 conversationId={conversationId}
                 card={card}
                 todo={waitsForPerson(card)}
-                newest={card === newest}
                 onAnswered={answered}
               />
             </DockedCard>

@@ -1,8 +1,8 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -14,11 +14,11 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 그룹이 쓰는 collection 의 목록을 {@code group_setting} 의 {@code MEMORY_COLLECTIONS} 줄에서 읽어 낸다(ADR-052).
+ * collection 의 목록을 {@code installation_setting} 의 {@code MEMORY_COLLECTIONS} 줄에서 읽어 낸다(ADR-052).
  *
  * <p>JSON 은 {@code {"version":1,"collections":[{"key":"core","name":"기본"}, ...]}} 이고 목록 순서가 화면 순서다.
- * 줄이 없는 그룹은 {@link MemoryCollection#DEFAULTS} 를 내고 저장하지 않는다. 읽을 때 모르는 버전이거나 형식이 깨졌으면
- * 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 에이전트가 받는 영역 목록에서 조용히 바뀐다.
+ * 줄이 없으면 {@link MemoryCollection#DEFAULTS} 를 내고 저장하지 않는다. 읽을 때 모르는 버전이거나 형식이 깨졌으면
+ * 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 저장한 목록이 화면과 에이전트가 받는 영역 목록에서 조용히 바뀐다.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,13 +29,13 @@ public class MemoryCollectionService {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
 
 
-    /** 그룹의 collection 을 화면 순서로 낸다. 줄이 없는 그룹은 기본 목록이다. 끝에 개인 지식 collection 을 늘 한 번 붙인다. */
+    /** collection 을 화면 순서로 낸다. 줄이 없으면 기본 목록이다. 끝에 개인 지식 collection 을 늘 한 번 붙인다. */
     @Transactional(readOnly = true)
-    public List<MemoryCollection> collectionsOf(Long groupId) {
-        List<MemoryCollection> listed = settings.read(groupId, GroupSetting.MEMORY_COLLECTIONS)
+    public List<MemoryCollection> collections() {
+        List<MemoryCollection> listed = settings.read(InstallationSetting.MEMORY_COLLECTIONS)
             .map(MemoryCollectionService::decode)
             .orElse(MemoryCollection.DEFAULTS);
         if (listed.stream().anyMatch(collection -> collection.key().equals(MemoryCollection.KNOWLEDGE.key()))) {

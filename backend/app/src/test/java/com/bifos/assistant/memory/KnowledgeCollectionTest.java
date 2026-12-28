@@ -99,8 +99,8 @@ class KnowledgeCollectionTest {
     @Test
     @DisplayName("그룹 목록 끝에 개인 지식 collection 이 늘 한 번 붙는다")
     void collectionsEndWithKnowledge() {
-        assertThat(memories.collectionsFor(DAD)).last().isEqualTo(MemoryCollection.KNOWLEDGE);
-        assertThat(memories.collectionsFor(DAD)).filteredOn(collection -> collection.key().equals("knowledge")).hasSize(1);
+        assertThat(memories.collections()).last().isEqualTo(MemoryCollection.KNOWLEDGE);
+        assertThat(memories.collections()).filteredOn(collection -> collection.key().equals("knowledge")).hasSize(1);
     }
 
 

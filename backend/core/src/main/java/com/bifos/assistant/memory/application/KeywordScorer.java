@@ -2,7 +2,7 @@ package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.KeywordScore;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
-import com.bifos.assistant.memory.domain.Bm25;
+import com.bifos.assistant.shared.util.Bm25;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Component;

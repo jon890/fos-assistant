@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>켜진 에이전트의 profile 목록에 모두 있는 provider 와 모델만 남긴다. 관리자가 이 목록에서 고른 모델은 어느
  * 에이전트에서도 돈다. profile 마다 인증된 provider 가 달라 목록이 다르므로 합집합으로 두면 어떤 에이전트에서는
- * 실행이 실패한다. 그룹이 숨긴 모델은 각 목록에서 이미 빠진 채 온다.
+ * 실행이 실패한다. 관리자가 숨긴 모델은 각 목록에서 이미 빠진 채 온다.
  *
  * <p>profile 하나라도 목록을 읽지 못하면 그룹 목록을 만들지 않는다. 읽은 것만으로 교집합을 만들면 읽지 못한
  * profile 에서 못 도는 모델이 섞인다. 각 profile 의 목록은 {@link ModelOptionsService} 가 들고 있는 것을 쓰므로
@@ -52,8 +52,8 @@ public class GroupModelCatalogService {
      * @throws ApiException 한 profile 이라도 목록을 한 번도 읽지 못했을 때. 그 profile 의 읽기 예외가 그대로 나간다.
      * Hermes 가 답하지 않으면 {@code HERMES_UNAVAILABLE} 이다
      */
-    public GroupModelCatalog catalogFor(Long groupId) {
-        return catalogFor(groupId, false);
+    public GroupModelCatalog catalog() {
+        return catalog(false);
     }
 
 
@@ -61,10 +61,10 @@ public class GroupModelCatalogService {
      * 들고 있던 목록을 건너뛰고 각 profile 의 목록을 다시 읽어 만든다. 들고 있던 목록에 없는 모델을 저장하려 할 때
      * 쓴다. Hermes 의 대체 목록에는 최근 모델이 빠진다.
      *
-     * @throws ApiException {@link #catalogFor(Long)} 와 같다
+     * @throws ApiException {@link #catalog()} 와 같다
      */
-    public GroupModelCatalog refreshedCatalogFor(Long groupId) {
-        return catalogFor(groupId, true);
+    public GroupModelCatalog refreshedCatalog() {
+        return catalog(true);
     }
 
 
@@ -73,7 +73,7 @@ public class GroupModelCatalogService {
      * 읽기」 가 쓴다.
      *
      * <p>한 profile 이 실패해도 나머지를 끝까지 읽는다. 성공한 profile 은 새 목록을 들고 있는다. 목록은 돌려주지
-     * 않으므로 부른 쪽이 {@link #catalogFor(Long)} 와 {@link #hideCandidates()} 를 다시 읽는다.
+     * 않으므로 부른 쪽이 {@link #catalog()} 와 {@link #hideCandidates()} 를 다시 읽는다.
      */
     public CatalogRefresh refreshAll() {
         List<CatalogRefresh> results = new ArrayList<>();
@@ -87,15 +87,15 @@ public class GroupModelCatalogService {
     }
 
 
-    private GroupModelCatalog catalogFor(Long groupId, boolean refresh) {
+    private GroupModelCatalog catalog(boolean refresh) {
         List<List<HermesModelCatalog.Provider>> lists = new ArrayList<>();
         Set<String> profiles = new LinkedHashSet<>();
         for (Agent agent : agents.enabledAgents()) {
             // 같은 profile 을 가리키는 에이전트는 같은 목록이다. 한 번만 센다.
             if (profiles.add(agent.hermesProfile())) {
                 ModelOptions options = refresh
-                    ? modelOptions.refreshedOptionsForAgent(groupId, agent)
-                    : modelOptions.optionsForAgent(groupId, agent);
+                    ? modelOptions.refreshedOptionsForAgent(agent)
+                    : modelOptions.optionsForAgent(agent);
                 lists.add(options.providers());
             }
         }

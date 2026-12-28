@@ -63,7 +63,7 @@ class ModelOptionsServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(visibility.hiddenFor(1L)).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         service = new ModelOptionsService(hermes, visibility, TTL, clock);
         agentOf("dad", "dad-profile", true);
         agentOf("kid", "kid-profile", true);
@@ -81,7 +81,7 @@ class ModelOptionsServiceTest {
 
 
     private ModelOptions options(String code) {
-        return service.optionsForAgent(dad.groupId(), agentRepository.findByCode(code).orElseThrow());
+        return service.optionsForAgent(agentRepository.findByCode(code).orElseThrow());
     }
 
 
@@ -170,7 +170,7 @@ class ModelOptionsServiceTest {
         Agent agent = agentRepository.findByCode("dad").orElseThrow();
         options("dad");
 
-        ModelOptions refreshed = service.refreshedOptionsForAgent(1L, agent);
+        ModelOptions refreshed = service.refreshedOptionsForAgent(agent);
 
         assertThat(refreshed.providers().get(0).models()).containsExactly("substitute", "real");
         assertThat(options("dad").providers().get(0).models()).containsExactly("substitute", "real");
@@ -189,13 +189,13 @@ class ModelOptionsServiceTest {
         Agent agent = agentRepository.findByCode("dad").orElseThrow();
         options("dad");
 
-        service.refreshedOptionsForAgent(1L, agent);
+        service.refreshedOptionsForAgent(agent);
         clock.advance(ModelOptionsService.MIN_REFRESH_INTERVAL.minusSeconds(1));
-        service.refreshedOptionsForAgent(1L, agent);
+        service.refreshedOptionsForAgent(agent);
         verify(hermes, times(1)).readCatalog(anyString(), anyString(), eq(true));
 
         clock.advance(Duration.ofSeconds(1));
-        service.refreshedOptionsForAgent(1L, agent);
+        service.refreshedOptionsForAgent(agent);
         verify(hermes, times(2)).readCatalog(anyString(), anyString(), eq(true));
     }
 
@@ -208,8 +208,8 @@ class ModelOptionsServiceTest {
         Agent dadAgent = agentRepository.findByCode("dad").orElseThrow();
         Agent kidAgent = agentRepository.findByCode("kid").orElseThrow();
 
-        service.refreshedOptionsForAgent(1L, dadAgent);
-        service.refreshedOptionsForAgent(1L, kidAgent);
+        service.refreshedOptionsForAgent(dadAgent);
+        service.refreshedOptionsForAgent(kidAgent);
 
         verify(hermes, times(1)).readCatalog("http://agent-runtime.test/p/dad-profile", "dad-profile", true);
         verify(hermes, times(1)).readCatalog("http://agent-runtime.test/p/kid-profile", "kid-profile", true);
@@ -226,7 +226,7 @@ class ModelOptionsServiceTest {
         Agent agent = agentRepository.findByCode("dad").orElseThrow();
         options("dad");
 
-        ModelOptions refreshed = service.refreshedOptionsForAgent(1L, agent);
+        ModelOptions refreshed = service.refreshedOptionsForAgent(agent);
 
         assertThat(refreshed.providers().get(0).models()).containsExactly("old");
     }
@@ -480,7 +480,7 @@ class ModelOptionsServiceTest {
     @Test
     @DisplayName("숨긴 모델의 reasoning 항목은 표에서 빠진다")
     void dropsReasoningEntriesOfHiddenModels() {
-        when(visibility.hiddenFor(1L))
+        when(visibility.hidden())
             .thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "example-model-mini"))));
         when(hermes.readCatalog(anyString(), anyString()))
             .thenReturn(catalog(

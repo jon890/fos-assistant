@@ -63,7 +63,7 @@ public class GroupModelSettingService {
      */
     public GroupModelTiers read(CurrentUser admin) {
         requireAdmin(admin);
-        ModelSetting setting = settings.read(admin.groupId());
+        ModelSetting setting = settings.read();
         Optional<List<ModelProviderDeclaration>> known = declarations.current();
         List<GroupModelTiers.PersonalCategoryView> personal = new ArrayList<>();
         for (ModelProviderDeclaration declaration : known.orElse(List.of())) {
@@ -118,7 +118,7 @@ public class GroupModelSettingService {
         requireAdmin(user);
         List<ModelSetting.Stop> shared = modelTiers.validatedTiers(user, tiers);
         String name = sharedName == null ? null : normalizeName(sharedName);
-        ModelSetting stored = settings.read(user.groupId());
+        ModelSetting stored = settings.read();
         Map<String, PersonalCategoryInput> changes = personal == null ? Map.of() : personal;
         // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
         Map<String, Optional<ModelProviderDeclaration>> declared = new HashMap<>();
@@ -126,7 +126,7 @@ public class GroupModelSettingService {
             declared.put(id, declarations.find(id));
             validated(id, input, stored.personal().get(id), declared.get(id));
         });
-        settings.update(user.groupId(), current -> {
+        settings.update(current -> {
             ModelSetting next = current.withTiers(shared, current.defaultTier());
             if (sharedName != null) {
                 next = next.withSharedName(name);
@@ -139,7 +139,7 @@ public class GroupModelSettingService {
             return next.withGroupDefault(validatedDefault(current, next, groupDefault));
         });
         if (!changes.isEmpty()) {
-            publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+            publisher.publishEvent(new PersonalModelsChanged());
         }
     }
 
@@ -157,7 +157,7 @@ public class GroupModelSettingService {
         String name = model.strip();
         // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
         Optional<ModelProviderDeclaration> declaration = declarations.find(categoryId);
-        settings.update(user.groupId(), current -> {
+        settings.update(current -> {
             ModelSetting.PersonalCategory stored = current.personal()
                 .getOrDefault(categoryId, new ModelSetting.PersonalCategory(false, ModelSetting.emptyTiers()));
             List<String> names = switch (change) {
@@ -167,7 +167,7 @@ public class GroupModelSettingService {
             return current.withPersonal(
                 categoryId, keptOrNull(new ModelSetting.PersonalCategory(stored.enabled(), stored.tiers(), names)));
         });
-        publisher.publishEvent(new PersonalModelsChanged(user.groupId()));
+        publisher.publishEvent(new PersonalModelsChanged());
     }
 
 

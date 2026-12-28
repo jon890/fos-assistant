@@ -2,6 +2,8 @@
 
 import type { CDPSession } from "playwright-core";
 import { guardSession } from "../server/connection.ts";
+import type { ApartFrames } from "./apart-frames.ts";
+import type { KeptFrames } from "./followed-frames.ts";
 
 /** 장치가 판정을 청하는 문서 요청이다. top 은 최상위 문서의 이동인가다. body 는 양식 제출의 본문이다. */
 export interface DocumentRequest {
@@ -15,8 +17,14 @@ export interface NavigationGuard {
   /** 지금 시작해 있는 최상위 이동이 끝났는가. 리다이렉트 사이에는 거짓이다. */
   idle(): boolean;
   /**
+   * 세션이 따로인 끼워진 화면의 문서 요청도 같은 판정으로 본다. 켜 둔 동안 새로 뜨는 화면도 본다. 지금 있는 화면에 켜지 못하면 던진다.
+   * 끄면 함께 꺼지고, 그 화면이 답하기를 기다리지 않는다. 끊은 수에는 넣지 않는다. 누르기가 띄운 화면이 끝나지 않았으면(KeptFrames)
+   * 그 화면의 요청은 끝날 때까지 계속 보고, 그동안 다른 화면이 결제 주소로 보내는 전송도 막는다.
+   */
+  cover(frames: ApartFrames): Promise<void>;
+  /**
    * 돌려준 함수를 부르거나 장치를 끌 때까지, held 가 참이면 값을 바꾸는 요청을 종류와 상관없이 끊는다. 화면의 코드가 보내는
-   * 요청도 본다. 다른 출처의 끼워진 화면은 보지 못한다.
+   * 요청도 본다. cover 로 더한 화면에도 걸고, 그동안 새로 뜨는 화면도 본다.
    */
   hold(held: () => boolean): Promise<() => Promise<void>>;
   /** 끈다. 여러 번 불러도 같다. */
@@ -86,6 +94,8 @@ interface Rule {
   cut: number;
   /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
   flying: Set<string>;
+  /** 누르기의 장치인가. 끈 뒤에 남은 화면이 있으면 다른 화면이 스스로 보내는 일반 전송은 막지 않는다. */
+  covers?: boolean;
 }
 
 /** 세션마다 하나다. 장치를 끈 뒤에도 남아 멈춘 요청에 답한다. 답하지 않으면 그 화면은 끝내 열리지 않는다. */
@@ -95,12 +105,14 @@ interface Watch {
   on: boolean;
   /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
   settled: boolean;
-  /** 끈 뒤에도 리다이렉트를 기다리느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
+  /** 끈 뒤에도 리다이렉트를 기다리거나 끝나지 않은 화면을 보느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
   again: boolean;
   /** 보낸 요청과 그것을 보낸 장치다. 응답이 늦어 다음 장치가 켜져도 리다이렉트는 보낸 장치의 규칙으로 본다. */
   sent: Map<string, Rule>;
   /** 리다이렉트 응답을 받아 다음 주소의 요청이 멈추기를 기다리는 요청이다. */
   turning: Set<string>;
+  /** 장치를 끈 뒤에도 판정을 이어 갈 화면과 그 규칙이다. 다른 화면은 끈 직후(late)와 그 뒤(elsewhere)의 규칙으로 본다. */
+  kept?: { frames: KeptFrames; rule: Rule; late: Rule; elsewhere: Rule };
 }
 const watches = new WeakMap<CDPSession, Watch>();
 
@@ -122,6 +134,22 @@ const pauseDocuments = (session: CDPSession, urlPattern: string) =>
 const pauseNothing = (session: CDPSession) =>
   pauseDocuments(session, "fos-none:").catch(() => {});
 
+/** 끈 장치가 아직 요청을 멈춰 세워야 하는가. */
+const needed = ({ turning, kept }: Watch): boolean =>
+  turning.size > 0 || kept?.frames.active === true;
+
+/** 끝나지 않은 화면이 없어졌다. 꺼진 장치면 요청을 더 멈춰 세우지 않는다. */
+function rest(session: CDPSession): void {
+  const watch = watches.get(session);
+  if (watch && !watch.on && !needed(watch)) void pauseNothing(session);
+}
+
+/** 지금부터 처음 보는 요청은 다음 조작이나 사람이 시작한 것으로 본다. */
+function settle(session: CDPSession): void {
+  const watch = watches.get(session);
+  if (watch && !watch.on) watch.settled = true;
+}
+
 /** 멈춘 요청 하나에 답한다. 규칙이 던지면 끊는다. */
 function answerPaused(
   session: CDPSession,
@@ -131,7 +159,7 @@ function answerPaused(
   const { sent, turning } = watch;
   const { requestId, redirectedRequestId: from } = event;
   const turned = (id: string) => {
-    if (turning.delete(id) && !watch.on && !turning.size)
+    if (turning.delete(id) && !watch.on && !needed(watch))
       void pauseNothing(session);
   };
   const answer = (allowed: boolean): Promise<unknown> =>
@@ -169,9 +197,17 @@ function answerPaused(
     return void answer(true);
   }
   const before = from === undefined ? undefined : sent.get(from);
-  // 리다이렉트를 기다리려고 다시 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
-  if (!before && watch.again && watch.settled) return void answer(true);
-  const rule = before ?? watch.rule;
+  let kept: Rule | undefined;
+  if (!watch.on && watch.kept?.frames.active) {
+    const { frames, rule, late, elsewhere } = watch.kept;
+    if (frames.holds(event.frameId)) kept = rule;
+    else if (watch.settled) kept = elsewhere;
+    else if (watch.rule.covers) kept = late;
+  }
+  // 끈 뒤에도 멈춰 세운 동안 함께 멈춘 다른 요청이다. 사람이 연 화면일 수 있어 그대로 보낸다
+  if (!before && !kept && watch.again && watch.settled)
+    return void answer(true);
+  const rule = before ?? kept ?? watch.rule;
   if (from !== undefined) {
     rule.flying.delete(from);
     sent.delete(from);
@@ -201,7 +237,8 @@ function answerPaused(
 
 /**
  * CDP 로 켜는 장치다. Fetch 로 그 창의 문서 요청을 요청 단계와 응답 단계에서 멈춰 세운다. 리다이렉트는 단계마다 새 요청으로
- * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 출처의 끼워진 화면은 다른 프로세스라 여기서 보지 못한다.
+ * 멈추므로 중간에 승인 주소로 꺾여도 끊는다. 판정이 던지면 끊는다. 다른 프로세스에서 도는 끼워진 화면은 cover 로 더해야
+ * 본다.
  * 켜 둔 동안 보낸 이동은 끈 뒤에 응답이 와도 끝날 때까지 리다이렉트를 같은 판정으로 본다.
  *
  * @param top 맨 위 프레임의 번호다. 아직 멈춰 있는 새 창은 렌더러에 물을 수 없어 부른 쪽이 준다
@@ -238,8 +275,8 @@ export async function fetchGuard(
     // 늦게 끝난 앞 장치가 지금 켜져 있는 장치를 끄지 않는다
     if (watch.rule !== rule) return;
     watch.on = false;
-    watch.again = watch.turning.size > 0;
-    // 기다리는 리다이렉트가 있으면 형식을 그대로 두되, Chromium 이 답하는지는 같은 명령으로 본다
+    watch.again = needed(watch);
+    // 기다리는 리다이렉트나 끝나지 않은 화면이 있으면 형식을 그대로 두되, Chromium 이 답하는지는 같은 명령으로 본다
     await (watch.again
       ? pauseDocuments(fetching, "*").catch(() => {})
       : pauseNothing(fetching));
@@ -256,8 +293,60 @@ export async function fetchGuard(
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
+  const covered: { inner: NavigationGuard; own: CDPSession }[] = [];
+  let apart: ApartFrames | undefined;
+  /** 값을 바꾸는 요청을 끊는 동안 뜬 화면에도 같은 것을 건다. */
+  let holding:
+    | ((inner: NavigationGuard, own: CDPSession) => Promise<void>)
+    | undefined;
+  let uncover = () => {};
+  let finish = () => {};
   return {
     idle: () => rule.flying.size === 0,
+    cover: async (frames) => {
+      if (stopped) return;
+      apart = frames;
+      const none = async () => async () => 0;
+      const { kept } = frames;
+      const judged = (allowed: Rule["allowed"]): Rule => ({
+        ...rule,
+        allowed,
+        flying: new Set<string>(),
+      });
+      const keeping = {
+        frames: kept,
+        rule: judged((request) => kept.allows(request)),
+        late: judged((request) => kept.elsewhere(request, true)),
+        elsewhere: judged((request) => kept.elsewhere(request, false)),
+      };
+      rule.covers = true;
+      watch.kept = keeping;
+      const cover = async (own: CDPSession) => {
+        const inner = await fetchGuard(own, none, allowed, rule.top);
+        const inside = watches.get(own)!;
+        inside.kept = keeping;
+        inside.rule.covers = true;
+        if (!stopped) {
+          covered.push({ inner, own });
+          return holding?.(inner, own);
+        }
+        // 끈 뒤에 뜬 화면이다. 이어서 보는 화면의 요청만 본다
+        await inner.stop().catch(() => {});
+        settle(own);
+      };
+      const all = () => [fetching, ...frames.sessions];
+      kept.renewed = () => all().forEach(settle);
+      kept.ended = () => {
+        if (!stopped) return;
+        all().forEach(rest);
+        frames.rest(cover);
+      };
+      uncover = () => {
+        if (!kept.active) frames.rest(cover);
+      };
+      finish = () => frames.keep();
+      await frames.watch(cover, rule.top);
+    },
     hold: async (held) => {
       rule.held = held;
       await fetching.send("Fetch.enable", {
@@ -270,9 +359,24 @@ export async function fetchGuard(
           },
         ],
       });
+      const freed: (() => Promise<void>)[] = [];
+      holding = async (inner, own) => {
+        try {
+          freed.push(await inner.hold(held));
+        } catch (error) {
+          // 그 사이 사라진 화면이면 볼 것이 없다
+          if (apart?.sessions.includes(own)) throw error;
+        }
+        if (rule.held !== held) await free();
+      };
+      const free = async () => {
+        await Promise.all(freed.splice(0).map((each) => each()));
+      };
+      await Promise.all(covered.map(({ inner, own }) => holding!(inner, own)));
       return async () => {
         if (!rule.held) return;
-        rule.held = undefined;
+        rule.held = holding = undefined;
+        await free();
         // 장치를 껐으면 끄면서 이미 형식을 바꿨다
         if (watch.rule === rule && watch.on)
           await pauseDocuments(fetching, "*").catch(() => {});
@@ -280,8 +384,11 @@ export async function fetchGuard(
     },
     stop: () =>
       (stopped ??= (async () => {
+        finish();
         const closed = await unwatch().catch(() => 0);
         await off();
+        uncover();
+        for (const { inner } of covered) void inner.stop().catch(() => {});
         return { cut: rule.cut, closed };
       })()),
   };

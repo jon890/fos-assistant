@@ -24,6 +24,8 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.notification.domain.type.NotificationTargetType;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -86,6 +88,9 @@ class AccountCardsTest {
 
     @Autowired
     BankAccounts accounts;
+
+    @Autowired
+    NotificationRepository notifications;
 
     @Autowired
     AppUserRepository users;
@@ -264,6 +269,11 @@ class AccountCardsTest {
         assertThat(numberOf(id)).isEqualTo(NUMBER);
         List<JsonNode> open = cards();
         assertThat(open).extracting(card -> card.path("kind").asString()).containsExactly("CHANGE_NUMBER", "DELETE");
+        assertThat(notifications.findAll()).filteredOn(notice -> notice.userId().equals(user.id())).allSatisfy(notice -> {
+            assertThat(notice.targetType()).isEqualTo(NotificationTargetType.ACCOUNT_CARD);
+            assertThat(notice.title() + notice.body()).as("은행, 별명, 번호를 넣지 않는다").isEqualTo("계좌를 확인해 주세요");
+        }).extracting(notice -> notice.targetPublicId().toString()).as("알림마다 자기 카드를 가리킨다")
+            .containsExactlyInAnyOrderElementsOf(open.stream().map(card -> card.path("cardId").asString()).toList());
         assertThat(open.getFirst().path("last4").asString()).isEqualTo("4821");
         assertThat(open.getFirst().path("newLast4").asString()).isEqualTo("9731");
         assertThat(unreadNotices()).isEqualTo(2);

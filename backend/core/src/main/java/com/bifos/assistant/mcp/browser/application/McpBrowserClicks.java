@@ -247,8 +247,9 @@ public class McpBrowserClicks {
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_READ_ONLY_NEXT)));
         }
         return switch (click.status()) {
-            case CLICKED -> McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, Map.of("status", "ok",
-                "site", click.site(), "message", resources.text(BrowserToolText.CLICK_OK_MESSAGE)), click.dialogs())));
+            case CLICKED -> McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withLoading(resources, McpBrowserActPlan.withDialogs(resources,
+                Map.of("status", "ok", "site", click.site(), "message", resources.text(BrowserToolText.CLICK_OK_MESSAGE)), click.dialogs()),
+                click.loading())));
             case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
                 resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_MESSAGE)),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_NEXT)));
