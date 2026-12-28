@@ -47,6 +47,8 @@ export type FillRequest = {
   values: Record<string, string>;
   /** 저장한 아이디다. 비밀번호만 묻는 화면의 계정과 비교하고 화면에는 넣지 않는다. */
   account: string;
+  /** 저장한 아이디가 비밀번호와 같은 값이다. 아이디만 넣을 때도 비밀번호로 보고 가린다. */
+  accountIsPassword?: true;
 };
 
 export type FillStatus =
@@ -90,6 +92,7 @@ export function validateFill(caller: string, r: FillRequest) {
       typeof r.document === "string" &&
       typeof r.account === "string" &&
       r.account.trim().length > 0 &&
+      (r.accountIsPassword === undefined || r.accountIsPassword === true) &&
       (r.submit === undefined || target(r.submit)) &&
       (r.keep === undefined || target(r.keep)) &&
       Array.isArray(r.fields) &&
@@ -238,6 +241,7 @@ export class ValueFills {
       await this.reopen(active, r, key, () => navigate(read, url));
       const found = await again(open, chosen, r, signal);
       if (!found) throw new Refused("reopened");
+      checkPayment(await readTargets(active.page, session));
       now = found;
     }
     const { page, picks } = now;
@@ -275,9 +279,9 @@ export class ValueFills {
         });
     untouched();
     const submitting = async () => {
-      // 앞선 조작이나 사이트가 늦게 계정을 바꾸면 횟수로는 알 수 없다. 계정이 보여 넣는 화면은 내기 바로 전에 다시 본다
-      if (!username && !justEntered)
-        await allowedScreen(page, r, false, typedHere).catch((error) => {
+      // 사이트가 늦게 계정을 바꾸면 조작 횟수로는 알 수 없다. 비밀번호만 넣을 때는 내기 전에 다시 본다
+      if (!username)
+        await allowedScreen(page, r, justEntered, typedHere).catch((error) => {
           throw error instanceof Refused ? new Refused("page_changed") : error;
         });
       untouched();
@@ -340,14 +344,8 @@ export class ValueFills {
 
 /** 비서가 읽은 화면 그대로인가. 결제 화면이거나 결제 단추를 골랐으면 거절한다. */
 async function unchanged(page: Page, session: CDPSession, r: FillRequest) {
-  const { frameTree } = await session.send("Page.getFrameTree");
-  const value = await evaluateIn(
-    session,
-    frameTree.frame.id,
-    pageExpression({ op: "read", acting: true }),
-  ).catch(() => check(false));
-  await mergeFrames(page, session, frameTree, value, { ownedSites: [] });
-  if (value.payment_screen) throw new Refused("not_allowed_page");
+  const value = await readTargets(page, session);
+  checkPayment(value);
   check(value.document === r.document);
   const rows = screenRows(value, readableAddress);
   for (const each of targetsOf(r)) {
@@ -355,6 +353,21 @@ async function unchanged(page: Page, session: CDPSession, r: FillRequest) {
     check(row && row.kind === each.kind && row.label === each.label);
     if (row.reason === "payment") throw new Refused("not_allowed_page");
   }
+}
+
+async function readTargets(page: Page, session: CDPSession) {
+  const { frameTree } = await session.send("Page.getFrameTree");
+  const value = await evaluateIn(
+    session,
+    frameTree.frame.id,
+    pageExpression({ op: "read", acting: true }),
+  ).catch(() => check(false));
+  await mergeFrames(page, session, frameTree, value, { ownedSites: [] });
+  return value;
+}
+
+function checkPayment(value: { payment_screen?: boolean }) {
+  if (value.payment_screen) throw new Refused("not_allowed_page");
 }
 
 /** 다시 연 화면에서 같은 서명의 칸과 단추를 하나씩 찾는다. 접힌 탭처럼 비서가 다시 열어야 하면 null 이다. */
@@ -426,7 +439,7 @@ async function allowedScreen(
             bare(text) !== bare(account))),
     );
   }
-  if (other ? mine && justEntered : mine || justEntered) return;
+  if (!other && (mine || justEntered)) return;
   throw new Refused("other_account");
 }
 

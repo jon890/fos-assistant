@@ -581,6 +581,18 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    /** [이어 하기] 읽기 turn 의 루트다. 사람이 연 실행이고 브리핑이 아니다. */
+    private McpBrowserLoginNeededTool resumed(BriefingBrowserScope scope, BrowserScopeRoot root) {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+        when(pageTools.open(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        when(scope.beforeScreen(any(), any())).thenReturn(Optional.empty());
+        when(scope.onPage(any(), any(), any(), any())).thenReturn(Optional.empty());
+        return new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES, new BrowserWorkPages(), new BrowserShownCodes(tabs, ownedSites, mock(BrowserPurchaseGrant.class)));
+    }
+
+
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource({"relogged, relogged", "refreshed, refreshed", "unattended, unconfirmed"})
     @DisplayName("쓴 결과를 확인하려는 화면이 로그인을 요구하면 저장한 로그인만 써 보고, 들어가지 못해도 카드를 띄우지 않고 확인하지 못했다고 알리게 한다")
@@ -601,6 +613,18 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("브리핑의 [이어 하기] 는 사람이 연 실행이어도 로그인 주소를 받아 저장한 로그인부터 확인한다. 값 넣기를 받지 않는 실행이라 막으면 로그인하지 못한다")
+    void resumedBriefingUsesLoginAddress() {
+        String login = "https://www.linkedin.com/login";
+        var resumed = resumed(mock(BriefingBrowserScope.class), mock(BrowserScopeRoot.class));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "linkedin.com", null, false)).thenReturn(LoginCardResult.of(BrowserLoginRequests.RELOGGED));
+
+        assertThat(text(resumed.notify(caller, null, login))).contains("relogged").doesNotContain("read_login_page");
+        verify(pageTools).open(caller, login);
+    }
+
+
+    @Test
     @DisplayName("확인하려는 화면이 로그인 화면이 아니면 저장한 로그인을 쓰지 않고 다시 읽게 하고, 볼 수 없는 화면이거나 다시 로그인이 오류로 끝나면 확인하지 못했다고 한다")
     void checkOnlyWithoutLoginScreen() {
         when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
@@ -613,6 +637,35 @@ class McpBrowserLoginNeededToolTest {
         verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
         assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("browser_handoff");
         verifyNoCard();
+    }
+
+
+    @Test
+    @DisplayName("브리핑의 [이어 하기] 가 주소 없이 불러도 이번에 연 화면인지와 맡은 사이트의 화면인지를 먼저 보고, 아니면 카드를 띄우지 않는다")
+    void resumedBriefingChecksScopeWithoutAddress() {
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        var resumed = resumed(scope, root);
+        when(scope.beforeScreen(root, caller.browserKey())).thenReturn(Optional.of(McpToolService.success("{\"status\":\"not_opened_here\"}")), Optional.empty());
+        when(scope.onPage(root, caller, "T1", "www.linkedin.com")).thenReturn(Optional.of(McpToolService.success("{\"status\":\"outside_service\"}")));
+
+        assertThat(text(resumed.notify(caller, null, null))).contains("not_opened_here");
+        assertThat(text(resumed.notify(caller, null, null))).contains("outside_service");
+        verify(requests, never()).requestAssistantLogin(any(), anyLong(), anyString(), any());
+        verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("보통 대화에서 로그인 주소를 주면 화면을 열지 않고, 사용자에게 알리고 멈추는 대신 화면을 읽어 저장한 값을 먼저 넣으라고 안내한다")
+    void conversationAddressPointsToSavedValues() {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+
+        assertThat(text(tool.notify(caller, null, "https://www.linkedin.com/login")))
+            .containsSubsequence("read_login_page", "browser_page_open", "browser_page_read", "browser_secret_fill", "url 없이 browser_login_needed")
+            .doesNotContain("바로 알린다");
+        verify(pageTools, never()).open(any(), anyString());
     }
 
 
@@ -643,7 +696,24 @@ class McpBrowserLoginNeededToolTest {
     }
 
 
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"relogged, relogged", "unattended, unconfirmed"})
+    @DisplayName("사람이 연 대화에서도 쓴 결과를 확인만 할 때는 저장한 로그인만 써 보고 로그인 카드를 띄우지 않는다")
+    void checkOnlyNeverShowsCardInConversation(String relogin, String expected) {
+        caller = new McpCaller(OWNER, origin, mock(McpCallContext.class), false);
+        when(access.turn(caller)).thenReturn(Optional.empty());
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.reloginOnly(OWNER, 31L, "T1")).thenReturn(relogin);
+
+        assertThat(text(tool.checkOnly(caller))).contains("\"status\":\"" + expected + "\"").doesNotContain("login_required");
+
+        verify(requests).reloginOnly(OWNER, 31L, "T1");
+        verifyNoCard();
+    }
+
+
     private void verifyNoCard() {
+        verify(requests, never()).requestAssistantLogin(any(), anyLong(), anyString(), any());
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any(), anyBoolean(), anyBoolean(), anyBoolean());
         verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any(), anyBoolean());
         verify(pageTools, never()).open(any(), anyString());

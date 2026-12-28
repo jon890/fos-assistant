@@ -45,6 +45,10 @@ import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.dto.SecretFillScreen;
+import com.bifos.assistant.mcp.browser.domain.LoginResult;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -121,7 +125,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 읽을 때 찾을 요소 이름의 글자 수 상한이다. 화면의 요소 이름 상한과 같다. */
     public static final int MAX_FIND = 80;
     /** 누르면 생길 일({@link MoneyPress#effect()})의 글자 수 상한이다. */
-    public static final int MAX_EFFECT = 200;
+    public static final int MAX_EFFECT = MoneyPress.MAX_EFFECT;
     /** 범위가 있는 루트가 브라우저를 켤 자리를 기다리며 다시 켜 보는 간격이다. */
     private static final Duration CAPACITY_RETRY = Duration.ofSeconds(2);
     /** 로그인은 끝났는데 탭이 작업 주소로 돌아가지 못했을 때 읽기 결과에 넣는 글이다. 브라우저 이미지의 문구와 따로 배포되므로 여기 둔다. */
@@ -159,6 +163,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final MoneyPressGate moneyGate;
     private final McpBrowserDialogAnswers dialogAnswers;
     private final BlockedPurchaseScreens blockedScreens;
+    private final McpLoginResults loginResults;
 
 
     /**
@@ -458,6 +463,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             body.put("unread_frames_notice", unreadNotice(screen.unreadFrames()));
         }
         purchase.remember(caller, screen);
+        loginResults.viewed(caller, screen);
+        loginResults.hint(caller, screen.documentUrl()).ifPresent(hint -> body.put("login", hint));
         boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
         boolean available = canUsePurchase && purchase.available(caller, screen);
         if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
@@ -488,6 +495,64 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);
+    }
+
+
+    /** 평소 화면 읽기와 같은 경계에서 현재 문서와 고른 요소를 확인한 뒤 값을 넣는다. */
+    public SecretFillScreen fillSecret(McpCaller caller, List<String> refs, List<PageStep> presses, MoneyPress money,
+        Function<ScreenRead, ValueFillStatus> fill) {
+        AtomicReference<ValueFillStatus> filled = new AtomicReference<>();
+        Map<String, Object> result = runTool(caller, ACT, () -> moneyGate.secretRefusal(caller, presses, money)
+            .orElseGet(() -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
+                Map<String, Object> failure = new LinkedHashMap<>();
+                ScreenRead screen = readPage(caller, null, failure, false, null, Asked.NONE);
+                if (screen == null) {
+                    return failure;
+                }
+                ValueFillStatus status = fillRefusal(caller, refs, screen);
+                if (status == null) {
+                    var checked = moneyGate.check(new MoneyPressAsk(caller, screen, presses, false, money),
+                        unread -> readPage(caller, screen.tabId(), unread, false, null, Asked.NONE));
+                    if (checked.refusal() != null) {
+                        return checked.refusal();
+                    }
+                    status = fill.apply(checked.screen());
+                }
+                filled.set(status);
+                if (status == ValueFillStatus.SUBMITTED || status == ValueFillStatus.SUBMITTED_UNKNOWN) {
+                    loginResults.submitted(caller, screen);
+                }
+                return readPage(caller, null, null, Asked.NONE);
+            })));
+        return new SecretFillScreen(filled.get(), BrowserToolAccess.typed(loginBoundary.withoutIdentity(caller, result)));
+    }
+
+
+    private ValueFillStatus fillRefusal(McpCaller caller, List<String> refs, ScreenRead screen) {
+        if (requests.handedOff(caller.user(), screen.tabId()) || loginBoundary.heldByCard(caller, screen.tabId()).isPresent()) {
+            return ValueFillStatus.HUMAN_HELD;
+        }
+        if (screen.read().paymentScreen() || purchase.paymentAuthentication(caller, screen)
+            || purchase.purchaseRelated(caller, screen.tabId(), screen.documentUrl())) {
+            return ValueFillStatus.NOT_ALLOWED_PAGE;
+        }
+        return purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : null;
+    }
+
+
+    public void reportLogin(McpCaller caller, LoginResult result) {
+        loginResults.report(caller, result);
+    }
+
+
+    public void requestedLoginPerson(McpCaller caller, String site) {
+        loginResults.requestedPerson(caller, site);
+    }
+
+
+    /** 주문을 준비하거나 결과를 확인 중인 화면의 로그인은 기존 구매 경로에서 다룬다. */
+    public boolean purchaseLogin(McpCaller caller) {
+        return tabs.current(caller.browserKey()).filter(page -> purchase.purchaseRelated(caller, page.id(), page.url())).isPresent();
     }
 
 
@@ -1211,6 +1276,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
+            loginResults.opened(caller, url.strip());
             PageDialog shown = page.get().dialogs().open();
             // 도착한 화면이 스스로 옮겨 간 뒤 창을 띄웠을 수 있다. 그 창이 이번에 연 화면의 것이면 그 문서의 주소를 적는다
             purchase.knows(caller, opened.get().id(), shown != null && shown.arrived() && shown.pageUrl() != null ? shown.pageUrl() : opened.get().url());

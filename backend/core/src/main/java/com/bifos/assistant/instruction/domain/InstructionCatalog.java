@@ -84,11 +84,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 2),
+        new InstructionId("relogin", 3),
         "다시 로그인",
         Set.of(),
         Set.of(),
-        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe", "browser_secret_fill", "login_result"));
 
     /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
     public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());

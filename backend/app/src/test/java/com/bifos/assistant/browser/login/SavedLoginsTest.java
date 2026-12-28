@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,11 +11,16 @@ import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
+import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
+import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
@@ -23,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
@@ -112,6 +119,22 @@ class SavedLoginsTest {
 
     @Autowired
     UserBrowserPurge browserPurge;
+
+
+    @Test
+    @DisplayName("저장한 사이트 이름이 다른 등록 도메인의 하위 주소에 들어 있어도 그 화면으로 로그인 값을 보내지 않는다")
+    void refusesAnotherRegisteredDomainBeforeSendingValues() {
+        Long owner = user();
+        savedLogins.save(owner, "example.com", "login.example.com", credentials(USERNAME, PASSWORD));
+        BrowserLoginLink browser = mock(BrowserLoginLink.class);
+        var fills = new SavedValueFills(savedLogins, workLogs, null, browser, null, null);
+        var screen = new ScreenRead("T1", null, null, "https://login.example.com.example.org/sign-in", "D1");
+        var request = new ValueFillRequest(BrowserKeys.browser(owner), "turn:1", 1L, screen,
+            List.of(new ValueFillRequest.Field("e1", "password")), null, null);
+
+        assertThat(fills.fill(request)).isEqualTo(ValueFillStatus.NO_SAVED_VALUE);
+        verifyNoInteractions(browser);
+    }
 
 
     @Test
