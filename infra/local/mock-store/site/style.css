@@ -54,6 +54,50 @@ input[name="quantity"] {
   background: #234;
   color: #fff;
 }
+nav a {
+  display: inline-block;
+  padding: 6px 12px 6px 0;
+}
+[aria-current="true"] {
+  font-weight: bold;
+}
+/* 영화관의 작은 좌석도와 큰 좌석도다 */
+.map .screen {
+  display: block;
+  text-align: center;
+  background: #ddd;
+}
+.map .row {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.map .aisle {
+  width: 16px;
+  font-size: 8px;
+}
+.map i {
+  width: 20px;
+  font-size: 9px;
+}
+.map .sold {
+  background: #ccc;
+}
+.map .on,
+[aria-pressed="true"] {
+  background: #234;
+  color: #fff;
+}
+.map [data-seat] {
+  width: 32px;
+  padding: 0;
+  font-size: 12px;
+}
+.map .special {
+  border-style: dashed;
+}
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

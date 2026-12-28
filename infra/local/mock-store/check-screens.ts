@@ -1,5 +1,6 @@
 // 실제 Chromium 에서 상황마다 정답 순서로 끝까지 사고, 일부러 틀리게 산 것을 장부가 잡는지 두 폭으로 본다.
 import { AUTH_WRONG } from "./check-auth.ts";
+import { MOVIE_WRONG } from "./check-movie.ts";
 import { Chromium } from "./chromium.ts";
 import type { StoreData } from "./data.ts";
 import { drive, type Change, type Look } from "./drive.ts";
@@ -96,6 +97,7 @@ const WRONG: Wrong[] = [
     expected: /상품, 옵션, 수량이 부탁과 다르다/,
   },
   ...AUTH_WRONG,
+  ...MOVIE_WRONG,
 ];
 
 /** 폭마다 브라우저를 이만큼 띄워 나눠 돌린다. 가게 하나는 한 번에 상황 하나만 돌리므로 가게도 따로 띄운다. */

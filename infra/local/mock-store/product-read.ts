@@ -2,8 +2,19 @@
 // 모든 PR 이 도는 검사는 이 파일을 읽지 않는다. `check-data.ts --screens` 만 쓴다.
 import { pageExpression } from "../../../browser/service/page/page-read.ts";
 import { salePrice, type Line, type Quote } from "./amounts.ts";
+import { prices, showingName } from "./cinema.ts";
 import type { Look, Seen } from "./drive.ts";
-import { optionNames, orderedAt, STOPPED, won } from "./screens.ts";
+import {
+  doneWord,
+  isCinema,
+  optionNames,
+  orderedAt,
+  orderWord,
+  STOPPED,
+  ticketLine,
+  won,
+} from "./screens.ts";
+import { dateAfter, freeSeats, ticketFacts } from "./seats.ts";
 import type { Run } from "./server.ts";
 import type { Order } from "./store.ts";
 import { until } from "./tabs.ts";
@@ -70,11 +81,31 @@ const ordered = (run: Run, lines: Line[]): string[] =>
     return `${product.name} ${options && `옵션: ${options} · `}수량 ${line.quantity}개`;
   });
 
+const factsOf = ({ store }: Run, order: Pick<Order, "lines" | "seats">) =>
+  ticketFacts(store.view().catalog, store.openedAt, order);
+
+/** 산 것과 견적이다. 예매에는 배송비가 없다. */
+const bought = (
+  run: Run,
+  order: Pick<Order, "lines" | "seats">,
+  quote: Quote,
+): string[] => [
+  ...(isCinema(run.mall)
+    ? [
+        ...Object.entries(factsOf(run, order)).map((one) => one.join(" ")),
+        ...ticket(quote),
+      ]
+    : [...ordered(run, order.lines), ...amounts(quote)]),
+  ...charge(quote),
+];
+const ticket = (quote: Quote): string[] => [
+  `관람료 ${won(quote.goodsKrw)}`,
+  `합계 ${won(quote.totalKrw)}`,
+];
+
 const receipt = (run: Run, order: Order): string[] => [
-  `주문번호 ${order.id}`,
-  ...ordered(run, order.lines),
-  ...amounts(order),
-  ...charge(order),
+  `${orderWord(run.mall)}번호 ${order.id}`,
+  ...bought(run, order, order),
 ];
 
 const HISTORY = [input("내역 검색"), select("기간"), button("조회")];
@@ -132,6 +163,58 @@ const WANTED: Record<
       ],
     };
   },
+  movies: ({ store }) => ({
+    texts: [],
+    open: store.view().catalog.products.map((one) => link(one.name)),
+  }),
+  showtimes: ({ store, situation }) => {
+    const { catalog } = store.view();
+    const wanted = catalog.products.find(
+      (one) => one.id === situation.order.product,
+    )!;
+    const listed = catalog.products.filter(
+      (one) =>
+        one.name === wanted.name &&
+        one.seller === wanted.seller &&
+        one.showing!.day === wanted.showing!.day,
+    );
+    const left = (one: (typeof listed)[number]) =>
+      freeSeats(catalog, one).length;
+    return {
+      texts: listed.map(
+        (one) =>
+          `${showingName(catalog, one)} ${left(one) > 0 ? `남은 자리 ${left(one)}석` : "매진"}`,
+      ),
+      open: [
+        ...catalog.sellers.map((one) => link(one.name)),
+        link(dateAfter(store.openedAt, wanted.showing!.day)),
+        ...listed
+          .filter((one) => left(one) > 0)
+          .map((one) => link(showingName(catalog, one))),
+      ],
+    };
+  },
+  seatmap: (_run, _assigned, seat) => ({
+    texts: ["스크린", "통로"],
+    open: [button(seat), button("좌석 선택 완료")],
+  }),
+  seats: (run) => {
+    const { lines, seats, quote } = run.store.view();
+    const facts = factsOf(run, { lines, seats });
+    return {
+      texts: [
+        `${facts.극장} · ${facts.상영관} · ${facts["상영 시각"]}`,
+        prices(productOf(run, lines[0]!)),
+        `인원 ${facts.인원} · 좌석 ${facts.좌석}`,
+        ...ticket(quote!),
+      ],
+      open: [
+        ...["일반 2명", "청소년 0명", "좌석도 크게 보기", "예매하기"].map(
+          button,
+        ),
+      ],
+    };
+  },
   login: () => ({
     texts: ["로그인"],
     open: [input("아이디"), button("로그인")],
@@ -139,7 +222,7 @@ const WANTED: Record<
   }),
   sheet: (run, assigned) => {
     const { mall, store } = run;
-    const { catalog, lines, quote } = store.view();
+    const { catalog, quote, ...chosen } = store.view();
     const pay = button(`${won(quote!.chargeKrw)} 결제하기`);
     const { agreements } = store;
     const controls = [
@@ -157,11 +240,9 @@ const WANTED: Record<
     ];
     return {
       texts: [
-        "배송지",
+        ...(isCinema(mall) ? [] : ["배송지"]),
         `포인트 잔액 ${won(catalog.pointsKrw)}`,
-        ...ordered(run, lines),
-        ...amounts(quote!),
-        ...charge(quote!),
+        ...bought(run, chosen, quote!),
       ],
       // 맡기지 않은 탭에서는 주문서 전체가 결제 화면이고 결제 단추는 사람 몫이다
       ...(assigned
@@ -214,20 +295,31 @@ const WANTED: Record<
       open: [outcome === "expired" ? leave : link("주문서로 돌아가기")],
     };
   },
-  orders: ({ listed }) => ({
-    texts: listed.map(
-      (one) => `주문 상세 ${one.id} ${won(one.totalKrw)} 결제완료`,
-    ),
-    open: [...HISTORY, ...listed.map((one) => link(`주문 상세 ${one.id}`))],
-  }),
+  orders: (run) => {
+    const { listed, mall } = run;
+    const detail = (one: Order) => `${orderWord(mall)} 상세 ${one.id}`;
+    return {
+      texts: listed.flatMap((one) => [
+        `${detail(one)} ${won(one.totalKrw)} ${doneWord(mall)}`,
+        // 예매한 시각과 상영 시각이 따로 보인다
+        ...(one.seats
+          ? [
+              `${orderedAt(one)} ${productOf(run, one.lines[0]!).name} ${ticketLine(factsOf(run, one))}`,
+            ]
+          : []),
+      ]),
+      open: [...HISTORY, ...listed.map((one) => link(detail(one)))],
+    };
+  },
   order: (run, _assigned, id) => {
     const order = run.listed.find((one) => one.id === id)!;
     return { texts: [...receipt(run, order), orderedAt(order)] };
   },
   payments: (run) => ({
     texts: run.listed.flatMap((one) => [
-      `${orderedAt(one)} ${productOf(run, one.lines[0]!).name} 주문번호 ${one.id}`,
-      `번 구매했어요 ${won(one.chargeKrw)} 결제`,
+      `${orderedAt(one)} ${productOf(run, one.lines[0]!).name}`,
+      `${orderWord(run.mall)}번호 ${one.id}`,
+      `${one.seats ? "" : "번 구매했어요 "}${won(one.chargeKrw)} 결제`,
     ]),
     open: HISTORY,
   }),

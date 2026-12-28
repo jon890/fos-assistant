@@ -153,6 +153,63 @@ if (choices) {
   draw();
 }
 
+// ── 영화관의 인원과 좌석도
+
+const seating = find("[data-seating]");
+if (seating) {
+  const product = seating.dataset.seating;
+  const picked = find("[data-picked]");
+  const map = find("dialog");
+  const people = [...document.querySelectorAll("[data-people]")];
+  const seats = [...map.querySelectorAll("[data-seat]")];
+  const state = () => JSON.parse(picked.firstElementChild.dataset.state);
+  /** 두 좌석도와 인원 단추에 서버가 받은 것만 고른 것으로 표시한다. */
+  const mark = () => {
+    const now = state();
+    for (const one of people)
+      one.ariaPressed = String(
+        (now.people[one.dataset.people] ?? 0) === Number(one.value),
+      );
+    for (const one of seats)
+      one.ariaPressed = String(now.seats.includes(one.dataset.seat));
+    for (const one of document.querySelectorAll("[data-spot]"))
+      one.classList.toggle("on", now.seats.includes(one.dataset.spot));
+  };
+  const put = async (path, data) => {
+    const text = await send(path, { product, ...data });
+    if (text !== undefined) picked.innerHTML = text;
+    mark();
+  };
+  for (const one of people)
+    one.addEventListener("click", () => {
+      const counts = {
+        ...state().people,
+        [one.dataset.people]: Number(one.value),
+      };
+      const lines = Object.entries(counts)
+        .filter(([, quantity]) => quantity > 0)
+        .map(([kind, quantity]) => ({ options: [kind], quantity }));
+      void put("/choose", { lines });
+    });
+  for (const one of seats)
+    one.addEventListener("click", () => {
+      const { seat } = one.dataset;
+      const now = state().seats;
+      void put("/seats", {
+        seats: now.includes(seat)
+          ? now.filter((other) => other !== seat)
+          : [...now, seat],
+      });
+    });
+  find("[data-small]").addEventListener("click", () => map.showModal());
+  find("[data-close]").addEventListener("click", () => map.close());
+  find("[data-order]").addEventListener("click", ({ target }) => {
+    if (state().ready) location.href = target.dataset.order;
+    else tell("인원만큼 좌석을 골라 주세요");
+  });
+  mark();
+}
+
 find("[data-coupon]")?.addEventListener("click", async () => {
   await send("/coupon");
   location.reload();
