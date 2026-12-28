@@ -58,6 +58,7 @@ function fixture() {
   for (const name of inputs) put(name, "baseline");
   for (const name of [
     "repo/check-public-safe",
+    "repo/check-instruction-changes",
     "repo/quality",
     "migrations/check-mysql-migration",
     "plugins/check-connectors",

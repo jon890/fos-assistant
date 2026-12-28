@@ -306,6 +306,12 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
     # 함께 쓸 플러그인을 적었으면 그 선언도 검사를 통과한다.
     if declared.get("companions") is not None and loaded is not None and loaded["companions"] != declared["companions"]:
         problems.append("companions 가 검사를 통과하지 못했다: %s" % name)
+    elif loaded is not None:
+        # 대시보드는 없는 id 를 거르지 않고 Control Plane 이 말없이 빼므로, 저장소에 있는 플러그인인지 여기서 본다.
+        known = {connector_id(path) for path in connector_dirs(repo / "connectors")}
+        unknown = sorted({item["id"] for item in loaded["companions"]} - known)
+        if unknown:
+            problems.append("companions 에 없는 플러그인이 있다: %s %s" % (name, unknown))
 
     tools = declared.get("tools", {})
     problems.extend(closed_risk_problems(declared))
@@ -768,6 +774,15 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         problems = self.broken_copy(self.edit_declaration(
             lambda v: v.update(companions=[{"id": "gmail", "reason": "이유"}])))
         self.assert_reported(problems, "companions 가 검사를 통과하지 못했다: gmail")
+
+    def test_unknown_companion_is_reported(self):
+        """폴더 이름이 아니라 플러그인 id 로 견준다. 있는 플러그인만 적으면 통과한다."""
+        def declare(*ids):
+            return self.broken_copy(self.edit_declaration(
+                lambda v: v.update(companions=[{"id": i, "reason": "함께 연결해요."} for i in ids])))
+        self.assertEqual(declare("github", connector_id(CONNECTORS / "career")), [])
+        self.assertEqual(declare("github", "no-such-plugin"),
+                         ["companions 에 없는 플러그인이 있다: gmail ['no-such-plugin']"])
 
     def test_write_tool_without_outbound_is_reported(self):
         problems = self.broken_copy(self.edit_declaration(lambda v: v["tools"]["create_draft"].pop("outbound")))

@@ -159,11 +159,11 @@ class McpNextStepHabitAccessTest {
         questions.link(run.id(), asked.id());
 
         origin(true);
-        call("memory_forget", json.createObjectNode().put("memory_id", habit.id()));
+        call("memory_forget", json.createObjectNode().put("memory_id", habit.id()).put("user_said", "기억에서 지워 줘"));
         assertThat(stored().status()).isEqualTo(MemoryStatus.ACCEPTED);
 
         origin(false);
-        call("memory_forget", json.createObjectNode().put("memory_id", habit.id()));
+        call("memory_forget", json.createObjectNode().put("memory_id", habit.id()).put("user_said", "기억에서 지워 줘"));
         assertThat(stored().status()).isEqualTo(MemoryStatus.FORGOTTEN);
     }
 

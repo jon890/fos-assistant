@@ -13,19 +13,7 @@ export const pageText = ({ parts }) => {
   const confirmed = (text) => {
     if (text.includes("@")) return true;
     const digits = text.replace(/\D/g, "");
-    if (/^\d{13}$/.test(text)) {
-      const sum = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5].reduce(
-        (total, weight, index) => total + weight * Number(digits[index]),
-        0,
-      );
-      if ((11 - (sum % 11)) % 10 === Number(digits[12])) return true;
-      // 2020년 10월부터 받은 번호는 검증 숫자가 맞지 않는다. 틀려도 가리고, EAN-13 이 맞는 한국 상품 바코드만 남긴다
-      const ean = Array.from(digits).reduce(
-        (total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1),
-        0,
-      );
-      return !(text.startsWith("880") && ean % 10 === 0);
-    }
+    if (/^\d{13}$/.test(text)) return parts.residentDigits(text);
     if (digits.length < 15) return true;
     // 연도 넷은 카드의 검증 숫자가 맞기도 한다. 카드 번호는 19 나 20 으로 시작하지 않는다
     if (/^(?:19|20)\d\d(?:[- ](?:19|20)\d\d){3}$/.test(text)) return false;
