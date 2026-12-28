@@ -417,20 +417,18 @@ export const loginScreen = (command, parts) => {
         }
         return "";
       };
-      const toggles = boxes
-        .filter((el) => !parts.privateChoice(el, labelOf(el)))
-        .map((el) => ({
-          identity: identity(el),
-          name: radio(el) ? dom.attr(el, "name") || "" : "",
-          question: question(el),
-          label: labelOf(el),
-          radio: radio(el),
-          app: ofApp(el),
-          checked:
-            el instanceof HTMLInputElement
-              ? el.checked
-              : dom.attr(el, "aria-checked") === "true",
-        }));
+      const toggles = boxes.map((el) => ({
+        identity: identity(el),
+        name: radio(el) ? dom.attr(el, "name") || "" : "",
+        question: question(el),
+        label: labelOf(el),
+        radio: radio(el),
+        app: ofApp(el),
+        checked:
+          el instanceof HTMLInputElement
+            ? el.checked
+            : dom.attr(el, "aria-checked") === "true",
+      }));
       // 켜진 라디오가 이 앱 하나의 것인가. 같은 이름의 라디오가 둘 이상이고, 앱과 함께 든 가장 작은 묶음에 누를 것이 이 앱뿐이어야 한다
       // "간편인증" 같은 방식의 라디오나 다른 앱의 라디오일 수 있어, 확실하지 않으면 골라지지 않은 것으로 본다
       const appRadio = (el) => {
@@ -463,7 +461,14 @@ export const loginScreen = (command, parts) => {
           boxes.some(
             (el, i) => toggles[i].app && toggles[i].checked && appRadio(el),
           ));
-      return { top: window === window.top, ok: true, toggles, chosen };
+      return {
+        top: window === window.top,
+        ok: true,
+        toggles: toggles.filter(
+          (entry, index) => !parts.privateChoice(boxes[index], entry.label),
+        ),
+        chosen,
+      };
     }
     if (order.op === "keep" || order.op === "markKeep")
       return keep(order, all, attrs, labelOf, shown, labelBox, identity);

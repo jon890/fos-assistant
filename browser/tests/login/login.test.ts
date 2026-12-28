@@ -3085,7 +3085,9 @@ test(
       ],
       [
         "단추 비활성화",
-        genderButtons("this.textContent+=' 선택됨';this.disabled=true"),
+        genderButtons(
+          "this.textContent+=' 선택됨';this.disabled=true;this.style.pointerEvents='none'",
+        ),
       ],
       [
         "라디오",
@@ -3150,6 +3152,14 @@ test(
             assert.equal(choice.selected, undefined);
             assert.equal(choice.checked, undefined);
             assert.equal(choice.disabled, undefined);
+            assert.equal(choice.pressable, undefined);
+            assert.equal(choice.blocked_by, undefined);
+          }
+          if (shape === "단추 비활성화") {
+            const [first, second] = choices.map(
+              ({ ref: _ref, ...state }) => state,
+            );
+            assert.deepEqual(first, second);
           }
         },
       );

@@ -126,6 +126,7 @@ export const pageAround = ({ command, parts, text, traits }) => {
     globalThis.fosSeen = new WeakMap();
     elements.forEach((row, index) => {
       const el = nodes[index];
+      if (parts.privateChoice(el, labelOf(el, row.kind))) return;
       // 견줄 글이 없으면 다른 항목에 다시 쓰였는지 알 수 없어 같은 요소로 보지 않는다
       const around = aroundText(el);
       const same =
@@ -147,10 +148,12 @@ export const pageAround = ({ command, parts, text, traits }) => {
   const fillPressable = (elements, nodes) => {
     // 지금 눌리지 않는 요소도 목록에 남기고 까닭을 준다. 눌리는지는 사실만 알리고, 무엇을 먼저 열지는 모델이 고른다
     elements.forEach((row, index) => {
-      const blocked = blockOf(nodes[index]);
+      const el = nodes[index];
+      if (parts.privateChoice(el, labelOf(el, row.kind))) return;
+      const blocked = blockOf(el);
       row.pressable = !blocked;
       // 끼워진 화면이면 바깥 문서에서 그 자리가 덮였는지 frames.ts 가 다시 본다
-      if (command?.inner) row.at = parts.shownPoint(nodes[index]);
+      if (command?.inner) row.at = parts.shownPoint(el);
       if (blocked) row.blocked_by = blocked;
     });
   };
