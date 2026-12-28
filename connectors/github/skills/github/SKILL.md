@@ -116,6 +116,7 @@ README 를 읽지 않고 새로 써서 덮지 않는다. 사용자가 말하지 
 | `GITHUB_PULL_REQUEST_CHANGED` | 읽은 뒤 PR 에 새 커밋이 올라와 리뷰를 올리지 않았다. 바뀐 내용을 다시 읽고 새 `head_sha` 로 올린다 |
 | `GITHUB_PROFILE_CHANGED` | 읽은 뒤 프로필 저장소가 바뀌어 고치지 않았다. `get_github_profile` 로 다시 읽고, 새 README 에 바꿀 줄을 다시 맞춰 새 `branch` 와 `head` 로 한 번 더 부른다. 또 같은 오류면 멈추고 알린다 |
 | `GITHUB_BRANCH_PROTECTED` | 프로필 저장소의 기본 branch 규칙이 커밋을 막아 고치지 못했다. 다시 부르지 않고, GitHub 에서 오류의 `repo` 저장소의 branch 규칙을 확인해 달라고 한다 |
+| `GITHUB_PROFILE_TOO_LARGE` | 프로필 README 가 너무 길어 전체를 읽지 못했다. 뒷부분이 지워지지 않게 고치지 않는다고 말하고, GitHub 에서 직접 고치거나 줄여 달라고 한다. 읽기만 원하면 오류의 `repo` 로 `get_github_file` 을 불러 앞부분을 읽는다 |
 | `GITHUB_UNKNOWN_LABEL` | 저장소에 없는 라벨이라 아무것도 바꾸지 않았다고 말한다. `list_github_labels` 의 라벨을 알려 주고, 고르거나 새로 만들지 묻는다 |
 | `GITHUB_INVALID_INPUT` | 인자를 확인해 고친다. 저장소는 `소유자/이름` 꼴이고 제목은 256자까지다. 리뷰라면 줄 댓글이 diff 밖을 가리키지 않는지 본다. 이슈 고치기라면 PR 번호이거나 고친 본문이 65,536자를 넘는다. 프로필이라면 README 나 차트가 비었거나 65,536바이트를 넘는다 |
 | `GITHUB_RATE_LIMITED` | GitHub 호출 한도에 걸렸다. 잠시 뒤 다시 한다고 답한다 |

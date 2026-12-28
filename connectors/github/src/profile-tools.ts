@@ -10,6 +10,7 @@ import {
   PROFILE_CHART,
   PROFILE_FILE_MAX_BYTES,
   PROFILE_README,
+  PROFILE_README_MAX_LENGTH,
   REPO,
 } from "./constants.ts";
 import { GithubError } from "./errors.ts";
@@ -27,7 +28,7 @@ import {
   wholeNumber,
 } from "./inputs.ts";
 import { login } from "./issues.ts";
-import { fitMeasured } from "./pull-tools.ts";
+import { fitMeasured, measuredLength } from "./pull-tools.ts";
 import type { RegisterTool } from "../../core/connector/define.ts";
 
 const invalid = () => new GithubError("GITHUB_INVALID_INPUT");
@@ -231,12 +232,19 @@ export function registerProfileTools(register: RegisterTool<GithubCall>) {
     const { branch, refPath } = await defaultBranch(call, repo);
     // 끝 커밋을 먼저 읽고 그 커밋의 README 를 읽어, 낸 head 와 글이 같은 때의 것이 되게 한다.
     const head = await headOf(call, repo, refPath);
+    const readme = await readmeAt(call, repo, head);
+    // 자르지 않는다. 모델이 앞부분만 보고 고쳐 올리면 뒷부분이 지워지므로, 다 줄 수 없으면 head 도 주지 않는다.
+    if (readme !== null && measuredLength(readme) > PROFILE_README_MAX_LENGTH)
+      throw new GithubError(
+        "GITHUB_PROFILE_TOO_LARGE",
+        { stage: "profile", reason: "readme_too_large" },
+        { detail: { repo } },
+      );
     return {
       repo,
       branch,
       head,
-      // 자르지 않는다. 잘린 글을 고쳐 올리면 뒷부분이 지워진다.
-      readme: await readmeAt(call, repo, head),
+      readme,
       url: `https://github.com/${repo}`,
       notice: EXTERNAL_NOTICE,
     };

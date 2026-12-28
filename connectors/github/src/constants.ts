@@ -54,6 +54,11 @@ export const PROFILE_README = "README.md";
 export const PROFILE_CHART = "agent-usage.svg";
 /** 프로필 파일 하나에 쓰는 UTF-8 바이트 상한이다. */
 export const PROFILE_FILE_MAX_BYTES = 65_536;
+/**
+ * 고칠 원문으로 돌려줄 수 있는 README 의 상한이다. Hermes 가 재는 길이로 세며, 결과가 5만 자를 넘어
+ * 앞부분의 미리보기로 바뀌지 않게 나머지 칸의 여유를 남긴다.
+ */
+export const PROFILE_README_MAX_LENGTH = 45_000;
 export const REF_MAX_CHARS = 255;
 /** 파일 하나의 글을 자르는 상한이다. Hermes 가 재는 길이로 센다. */
 export const FILE_TEXT_MAX_LENGTH = 40_000;

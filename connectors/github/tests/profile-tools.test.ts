@@ -136,8 +136,27 @@ describe("프로필 읽기", () => {
     );
   });
 
-  test("큰 README 도 자르지 않고 앞의 BOM 까지 모두 돌려준다", async () => {
-    const long = `\ufeff${"가".repeat(60_000)}`;
+  test("Hermes 가 미리보기로 바꿀 만큼 긴 README 는 자르지 않고 head 없이 오류로 끝낸다", async () => {
+    // 줄바꿈과 따옴표는 결과를 감쌀 때 길어지므로 글자 수가 아니라 재는 길이로 본다.
+    for (const long of ["a".repeat(45_001), '"\n'.repeat(8_000)])
+      await run(
+        tokenServer,
+        (fake) => {
+          profile(fake);
+          fake.on("GET", CONTENT, file(long));
+        },
+        async (client) => {
+          const { result, body } = await tool(client, "get_github_profile");
+          expect(result.isError).toBe(true);
+          expect(body).toEqual({
+            error: { code: "GITHUB_PROFILE_TOO_LARGE", repo: PROFILE },
+          });
+        },
+      );
+  });
+
+  test("상한까지의 README 는 앞의 BOM 까지 모두 돌려준다", async () => {
+    const long = `\ufeff${"가".repeat(44_999)}`;
     await run(
       tokenServer,
       (fake) => {
