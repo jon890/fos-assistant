@@ -8,12 +8,14 @@ import {
 } from "./constants.ts";
 import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import {
+  DAILY_LIMIT,
   DEADLINE,
   deadlineError,
   GmailError,
   isOutcomeUnknown,
   withNothingChanged,
 } from "./errors.ts";
+import { BodyStore } from "./body-store.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import {
   clearProxyEnvironment,
@@ -58,21 +60,35 @@ async function bounded(response: Response, error: string): Promise<Uint8Array> {
   return result;
 }
 /**
- * Gmail 이 403 으로 답하는 호출 한도 초과의 까닭이다. 권한 문제가 아니라 뒤에 다시 하면 되는 일이다.
+ * Gmail 이 403 으로 답하는 1분 한도 초과의 까닭이다. 권한 문제가 아니라 잠시 뒤 다시 하면 되는 일이다.
  * https://developers.google.com/workspace/gmail/api/guides/handle-errors
  */
 const LIMIT_REASONS = new Set<unknown>([
   "userRateLimitExceeded",
   "rateLimitExceeded",
-  "dailyLimitExceeded",
 ]);
+/** 하루 한도의 까닭이다. 초기화될 때까지 다시 불러도 되지 않는다. */
+const DAILY_LIMIT_REASONS = new Set<unknown>(["dailyLimitExceeded"]);
 
-function limitExceeded(data: GmailResponse | undefined) {
+function hasReason(data: GmailResponse | undefined, reasons: Set<unknown>) {
   const error = data?.error as { errors?: unknown } | null | undefined;
   return (
     Array.isArray(error?.errors) &&
-    error.errors.some((item) => LIMIT_REASONS.has(item?.reason))
+    error.errors.some((item) => reasons.has(item?.reason))
   );
+}
+
+/** 하루 한도인지 가르려고 읽는 429 의 본문이다. 읽지 못하면 까닭을 모르는 것으로 둔다. */
+async function failureBody(
+  response: Response,
+): Promise<GmailResponse | undefined> {
+  try {
+    const raw = await bounded(response, "GMAIL_UNAVAILABLE");
+    return JSON.parse(new TextDecoder().decode(raw)) as GmailResponse;
+  } catch {
+    await response.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
 }
 
 /** 요청을 보낸 뒤 답을 받지 못했을 때의 코드다. 쓰기는 이미 됐을 수 있어 실패라고 하지 않는다. */
@@ -97,7 +113,10 @@ export class Gmail {
   private writing = false;
   /** 메일함이 바뀌었거나 바뀌었을 수 있는가. Gmail 이 거절한 쓰기는 세지 않는다. */
   private touched = false;
-  constructor(options: GmailOptions) {
+  /** 나눠 읽는 본문을 두는 곳이다. 서버가 도구 호출마다 같은 것을 넘긴다. */
+  readonly bodies: BodyStore;
+  constructor(options: GmailOptions, bodies = new BodyStore(options.now)) {
+    this.bodies = bodies;
     clearProxyEnvironment();
     this.env = options.env ?? process.env;
     this.tokenUrl = options.tokenUrl ?? TOKEN_URL;
@@ -182,6 +201,12 @@ export class Gmail {
     const status = String(response.status);
     const retry = readFailure(init.method, response);
     if (retry) {
+      if (
+        response.status === 429 &&
+        !tokenEndpoint &&
+        hasReason(await failureBody(response), DAILY_LIMIT_REASONS)
+      )
+        throw new GmailError(DAILY_LIMIT, undefined, { stage, status });
       await response.body?.cancel().catch(() => undefined);
       // 남은 시간이 짧아 다시 보내지 못했을 수 있으므로 까닭에 읽기 상한을 적는다.
       throw new GmailError(unavailable, retry, {
@@ -218,8 +243,13 @@ export class Gmail {
           ? new GmailError("GMAIL_UNAUTHORIZED")
           : new GmailError("GMAIL_UNAVAILABLE", undefined, { stage, status });
       if (response.status === 401) throw new GmailError("GMAIL_UNAUTHORIZED");
+      if (
+        (response.status === 403 || response.status === 429) &&
+        hasReason(data, DAILY_LIMIT_REASONS)
+      )
+        throw new GmailError(DAILY_LIMIT, undefined, { stage, status });
       if (response.status === 403)
-        throw limitExceeded(data)
+        throw hasReason(data, LIMIT_REASONS)
           ? new GmailError("GMAIL_UNAVAILABLE", undefined, {
               stage,
               status,
@@ -280,6 +310,18 @@ export class Gmail {
         reason: "no_access_token",
       });
     return result.access_token;
+  }
+  /**
+   * 지금 연결을 가르는 값이다. 비밀값이 들어 있으므로 지문으로 바꿔서만 쓴다.
+   * 토큰 통로의 주소는 다른 계정으로 다시 연결해도 같을 수 있어 받은 토큰으로 가른다. 토큰이 바뀌면 다른 연결로 본다.
+   * 붙여 넣은 연결은 호출마다 새 토큰을 받으므로 연결 값으로 가른다.
+   */
+  connection(accessToken: string) {
+    if (this.env.GMAIL_OAUTH_TOKEN_URL?.trim()) return accessToken;
+    return JSON.stringify([
+      this.env.GMAIL_OAUTH_CLIENT_ID,
+      this.env.GMAIL_OAUTH_REFRESH_TOKEN,
+    ]);
   }
   /**
    * 토큰 통로에서 access token 을 받는다. 도구 호출마다 받고 어디에도 두지 않는다.
