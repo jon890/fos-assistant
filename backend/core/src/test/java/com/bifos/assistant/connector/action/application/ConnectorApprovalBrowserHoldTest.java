@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,7 +33,7 @@ class ConnectorApprovalBrowserHoldTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final BrowserQueuedApprovals queue = mock(BrowserQueuedApprovals.class);
     private final ConnectorApprovalBrowser browser = new ConnectorApprovalBrowser(actions, mock(ConnectorCatalogCache.class),
-        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class));
+        mock(UserBrowserService.class), mock(BrowserOwnership.class), queue, Clock.systemUTC(), mock(UserBrowserRevival.class), cardKeys());
 
 
     @Test

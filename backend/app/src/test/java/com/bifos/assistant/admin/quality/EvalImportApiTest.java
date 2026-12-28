@@ -2,6 +2,8 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.question.domain.EvalDefinition;
+import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -28,6 +30,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 로컬 평가 결과 받기의 인증, 크기, 두 번 올리기와 관리자 화면에 보이는 모양을 HTTP 로 본다. */
 @BackendIntegrationTest
@@ -50,6 +53,9 @@ class EvalImportApiTest {
 
     @Autowired
     EvalDatabase database;
+
+    @Autowired
+    EvalDefinitionStore definitions;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -122,6 +128,30 @@ class EvalImportApiTest {
         assertThat(previous.path("elapsedMs").asInt()).as("앞 실행의 마지막 회차다").isEqualTo(20);
         int versioned = database.query(jdbc -> jdbc.sql("select count(*) from eval_item where definition_version is not null").query(Integer.class).single());
         assertThat(versioned).as("돌린 글의 버전을 모르므로 지금 버전으로 채우지 않는다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("돌린 글의 해시를 보낸 결과는 실행과 문항의 응답에 그 버전이 있고, 모르는 글이면 버전이 비어 있다")
+    void linksDefinitionVersion() throws Exception {
+        EvalDefinition stored = definitions.findAll("service-concepts").stream().filter(each -> !each.question().isEmpty()).findFirst().orElseThrow();
+        String question = stored.question();
+        String run = uploaded(startedAt, withDefinition(item(question, 1, "PASSED", 10), stored.currentHash()),
+            withDefinition(item(question, 2, "PASSED", 10), "0".repeat(64)));
+
+        JsonNode items = read(QUALITY + "/evals/" + run).path("items");
+        assertThat(items.get(0).path("definitionVersion").asInt()).isEqualTo(stored.currentVersion());
+        assertThat(items.get(1).path("definitionVersion").isNull()).isTrue();
+        JsonNode results = read(QUALITY + "/eval-bundles/service-concepts/questions/" + question).path("results");
+        assertThat(results.get(0).path("definitionVersion").isNull()).isTrue();
+        assertThat(results.get(1).path("definitionVersion").asInt()).isEqualTo(stored.currentVersion());
+    }
+
+
+    private String withDefinition(String item, String hash) {
+        ObjectNode node = (ObjectNode)json.readTree(item);
+        node.putObject("definition").put("rev", 1).put("hash", hash);
+        return node.toString();
     }
 
 

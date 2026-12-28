@@ -111,6 +111,7 @@ public record EvalView(
      * @param usageByModel 모델마다의 합. 채점 모델은 {@code judge} 가 참인 줄로 따로 있다. 옛 기록은 빈 목록
      * @param cause 통과하지 못한 까닭의 나눔. 통과했거나 건너뛰었거나 도는 중이면 null
      * @param attempt 이 평가에서 같은 문항을 돌린 회차. 1 부터다. 한 평가의 문항은 묶음, 문항, 회차로 하나가 정해진다
+     * @param definitionVersion 돈 문항 글의 버전. 적기 전의 기록이거나 버전을 찾지 못한 로컬 결과면 null
      */
     public record ItemView(
         String bundle,
@@ -129,12 +130,13 @@ public record EvalView(
         List<EvalResult.TurnTrace> turns,
         List<EvalResult.ModelUsage> usageByModel,
         EvalCause cause,
-        int attempt) {
+        int attempt,
+        Integer definitionVersion) {
 
         static ItemView of(EvalResult.ItemResult item, int attempt) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
                 item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer(), item.tag(), item.usage(),
-                item.turns(), item.usageByModel(), item.cause(), attempt);
+                item.turns(), item.usageByModel(), item.cause(), attempt, item.definitionVersion());
         }
     }
 }

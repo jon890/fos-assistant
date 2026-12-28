@@ -15,6 +15,7 @@ import {
   EvalItemResult,
   EvalModelTotals,
   EvalTurns,
+  LocalNote,
 } from "./eval-item-detail.tsx";
 import { comparisonState, isRunningEval } from "./quality-run-detail.tsx";
 import { StaleNote } from "./running-eval.tsx";
@@ -26,7 +27,11 @@ import {
   plannedName,
   servedNames,
 } from "../../../lib/eval-overview.ts";
-import { EVAL_ITEM_VARIANTS, itemElapsed } from "../../../lib/eval-run.ts";
+import {
+  EVAL_ITEM_VARIANTS,
+  itemElapsed,
+  versionUnknown,
+} from "../../../lib/eval-run.ts";
 import {
   EVAL_ITEM_STATUS_LABELS,
   evalQuestionHref,
@@ -87,14 +92,10 @@ function ChosenResult({
     );
   return (
     <div data-testid="eval-chosen-result" className={cn(CARD, "space-y-3")}>
-      {run.source === "LOCAL" ? (
-        <p>
-          <Badge variant="outline">로컬</Badge> 개발자가 로컬에서 돌려 올린
-          결과예요. 운영에서 돈 결과가 아니에요.
-        </p>
-      ) : null}
+      {run.source === "LOCAL" ? <LocalNote /> : null}
       <EvalItemResult
         item={item}
+        source={run.source}
         comparison={comparisonState(comparisonRead)}
         title={
           <Link
@@ -223,6 +224,9 @@ function ResultRow({
           ) : null}
           {result.source === "LOCAL" ? (
             <Badge variant="outline">로컬</Badge>
+          ) : null}
+          {versionUnknown(result.source, result) ? (
+            <Badge variant="outline">버전 모름</Badge>
           ) : null}
           {result.mismatched ? (
             <Badge variant="warning">다른 모델이 답함</Badge>

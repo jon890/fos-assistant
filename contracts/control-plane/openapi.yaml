@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 64.1.0
+  version: 65.1.0
   description: |
+    65.1.0 은 로컬 결과 받기(`POST /internal/eval-imports`)의 문항에 돌린 글의 `rev` 와 해시를 담는 `definition` 을 더하고, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 돈 글의 버전 `definitionVersion` 을 더한다. `evals/overview` 의 모델마다의 `averageElapsedMs` 는 `source=ALL` 이어도 로컬 결과를 넣지 않는다.
+    65.0.0 은 사건 확인 결과 `EventWatchResult` 와 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `SHARED_QUOTA_EXHAUSTED`(사용자가 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없다)를 더한다. 예약 작업의 발화 까닭에도 같은 값이 오고, 서버가 오류 코드 `SHARED_QUOTA_EXHAUSTED` 를 내기 시작한다
     64.1.0 은 로컬에서 돌린 평가 결과를 받는 `POST /internal/eval-imports` 와 그 인증값을 그룹마다 하나 두는 `/api/v1/admin/quality/eval-import-token` 을 더한다. 평가(`EvalView`)와 문항의 결과(`EvalQuestionResult`)에 온 곳 `source` 를, 문항의 결과(`ItemView`, `EvalQuestionResult`)에 같은 평가 안의 회차 `attempt` 를 더하고, `evals/overview` 는 `source=ALL` 이면 로컬 결과도 함께 센다. 기본은 운영 결과만이다.
     64.0.0 은 에이전트를 그룹에 공개하는 기능을 지운다. `PATCH /api/v1/agents/{code}/visibility` 와 에이전트 요청·응답의 `visibility`, 파일 공간 에이전트의 `shared`, 도구의 `requiresPrivate`, 정리 미리보기의 `TRANSFER`, 연결을 막는 까닭 `AGENT_NOT_PRIVATE`, 오류 code `AGENT_TOOLS_REQUIRE_PRIVATE` 와 `AGENT_CONNECTIONS_REQUIRE_PRIVATE` 를 지우고, 관리자의 에이전트 등록은 주인 메일 `ownerEmail` 을 꼭 받는다
     63.2.0 은 아침 브리핑 설정의 서비스 줄에 권한이 만료돼 다시 연결해야 하는지 알리는 `reconnectRequired` 를 더하고, 만료된 서비스도 목록에 넣는다

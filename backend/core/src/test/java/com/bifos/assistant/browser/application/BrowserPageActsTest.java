@@ -144,7 +144,7 @@ class BrowserPageActsTest {
         browser.beginStart(NOW);
         browser.markRunning(new BrowserRef("c-owner"), NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
+        when(repository.find(any())).thenReturn(Optional.of(browser));
         when(host.locate(new BrowserRef("c-owner"))).thenReturn(true);
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));

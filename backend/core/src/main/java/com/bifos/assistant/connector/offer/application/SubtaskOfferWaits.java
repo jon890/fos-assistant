@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -68,6 +70,8 @@ public class SubtaskOfferWaits {
     private final AgentExecutionRepository executions;
     private final DelegatedSubtaskRepository subtaskRows;
     private final AgentRepository agents;
+    /** 결제 쪽이 구매 선택을 쓰므로 부를 때 얻는다. */
+    private final ObjectProvider<HandedSheets> sheets;
     private final Clock clock;
 
 
@@ -445,7 +449,8 @@ public class SubtaskOfferWaits {
      */
     private String retriedInput(ProductOffer offer, Long subtaskId) {
         if (offer.lastChoice()) {
-            return "이전 선택이 만료되어 사용자가 다시 찾기를 눌렀다. 같은 상품의 현재 가격부터 다시 읽고 후보를 제시한다. 대신 선택하거나 주문하지 않는다.";
+            return "이전 선택이 만료되어 사용자가 다시 찾기를 눌렀다. 같은 상품의 현재 가격부터 다시 읽고 후보를 제시한다. 대신 선택하거나 주문하지 않는다."
+                + sheets.getObject().unknownPayment(offer.userId(), offer.conversationId(), subtaskId).map(" "::concat).orElse("");
         }
         String again = "같은 상품의 지금 판매처와 가격을 다시 읽고 prepare_offer 를 다시 부른다. 사용자가 고르기를 맡겼거나 후보가 하나면 pick 으로 고른다.";
         String head = "상품 고르기 카드 " + offer.publicId() + " 의 시간이 지나 사용자가 다시 찾기를 눌렀다. ";
