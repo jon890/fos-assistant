@@ -408,12 +408,12 @@ describe("Gmail 라벨과 필터", () => {
   });
 
   test.each([
-    "userRateLimitExceeded",
-    "rateLimitExceeded",
-    "dailyLimitExceeded",
+    ["userRateLimitExceeded", "GMAIL_UNAVAILABLE"],
+    ["rateLimitExceeded", "GMAIL_UNAVAILABLE"],
+    ["dailyLimitExceeded", "GMAIL_DAILY_LIMIT"],
   ])(
-    "403 본문의 까닭이 %s이면 권한 문제가 아니라 잠시 뒤 다시 할 일로 답한다",
-    async (reason) => {
+    "403 본문의 까닭이 %s이면 권한 문제가 아니라 %s 로 답한다",
+    async (reason, code) => {
       const { fake, server } = setup();
       const limited = {
         error: {
@@ -434,7 +434,7 @@ describe("Gmail 라벨과 필터", () => {
             ["create_filter", { from: "a@example.com", add_labels: "INBOX" }],
             ["delete_filter", { filter_id: "filter-1" }],
           ] as const)
-            await expectFailure(client, "GMAIL_UNAVAILABLE", name, args);
+            await expectFailure(client, code, name, args);
         });
       } finally {
         fake.stop();

@@ -59,7 +59,7 @@ class UserBrowserAccessRevokedTest {
 
         access.setEnabled(person.id(), false);
 
-        assertThat(repository.findByUserId(user.id()).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(repository.findByUserIdAndSeatNo(user.id(), 1).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
         assertThat(runtime.containers()).isEmpty();
     }
 }

@@ -465,7 +465,7 @@ public class BrowserPurchaseGrant {
         if (prepared || current == null && preparation.active(user)) {
             // 주문 준비 카드의 수명은 처음 맡긴 상품 탭에서 확인한다. 이동한 문서의 주소로 허락을 만들지 않는다.
             String url = prepared ? current.productUrl() : screen.documentUrl();
-            var draft = preparation.find(user, caller.originExecution().conversationId(), caller.originExecution().treeRootId(), source, url);
+            var draft = preparation.find(caller.browserKey(), caller.originExecution().conversationId(), caller.originExecution().treeRootId(), source, url);
             if (prepared || draft.isPresent()) {
                 String document = prepared ? current.productDocument() : screen.read().document();
                 return draft.filter(Grant::writable).filter(grant -> Objects.equals(grant.document(), document))
@@ -474,7 +474,7 @@ public class BrowserPurchaseGrant {
             }
         }
         if (current == null || current.plugin()) {
-            var grant = grants.find(user, caller.browserTabScope(), source);
+            var grant = grants.find(caller.browserKey(), caller.browserTabScope(), source);
             if (grant.isPresent()) {
                 if (current == null && !bare(grant.get().productUrl()).equals(bare(screen.documentUrl()))) {
                     return AssignmentCheck.CHANGED;
@@ -500,8 +500,8 @@ public class BrowserPurchaseGrant {
         var scope = caller.browserTabScope();
         var open = tabs.list(caller.browserKey(), scope);
         return !open.running() || open.tabs().stream().filter(tab -> !tab.id().equals(tabId))
-            .anyMatch(tab -> grants.find(user, scope, tab.id()).isPresent()
-                || preparation.active(user) && preparation.find(user, scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
+            .anyMatch(tab -> grants.find(caller.browserKey(), scope, tab.id()).isPresent()
+                || preparation.active(user) && preparation.find(caller.browserKey(), scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
                     .filter(Grant::writable).isPresent());
     }
 
@@ -1007,7 +1007,7 @@ public class BrowserPurchaseGrant {
         PageRead read = view.seen().read();
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
-        Optional<Grant> grant = grants.find(userId, scope, tabId);
+        Optional<Grant> grant = grants.find(caller.browserKey(), scope, tabId);
         if (handoff && !steps.isEmpty() && steps.stream().allMatch(step -> read.element(step.ref())
             .filter(row -> row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())).isPresent())) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
@@ -1028,7 +1028,7 @@ public class BrowserPurchaseGrant {
         }
         if (activePreparation) {
             try {
-                var restricted = preparation.find(userId, caller.originExecution().conversationId(),
+                var restricted = preparation.find(caller.browserKey(), caller.originExecution().conversationId(),
                     caller.originExecution().treeRootId(), tabId, url);
                 if (restricted.isPresent()) {
                     grant = restricted;
@@ -1095,8 +1095,8 @@ public class BrowserPurchaseGrant {
     /** 읽기용 클릭이 전용 탭의 조작 제한을 우회하지 않게 한다. */
     public boolean restrictFreeClick(McpCaller caller, String tabId, String url) {
         Long userId = caller.user().id();
-        return boundTab(caller) || grants.find(userId, caller.browserTabScope(), tabId).isPresent()
-            || preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
+        return boundTab(caller) || grants.find(caller.browserKey(), caller.browserTabScope(), tabId).isPresent()
+            || preparation.active(userId) && preparation.find(caller.browserKey(), caller.originExecution().conversationId(),
                 caller.originExecution().treeRootId(), tabId, url).isPresent();
     }
 

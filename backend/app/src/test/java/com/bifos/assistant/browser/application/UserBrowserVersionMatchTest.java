@@ -518,7 +518,7 @@ class UserBrowserVersionMatchTest {
 
 
     private UserBrowser row() {
-        return repository.findByUserId(USER).orElseThrow();
+        return repository.findByUserIdAndSeatNo(USER, 1).orElseThrow();
     }
 
 
