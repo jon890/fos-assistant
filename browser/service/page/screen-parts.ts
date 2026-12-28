@@ -89,8 +89,21 @@ export const screenParts = () => {
   };
 
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
-  const selector =
+  const baseSelector =
     "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
+  const widget = '[role="combobox" i], [role="menuitem" i]';
+  const cell = '[role="gridcell" i]';
+  const explicitSelection =
+    '[aria-selected="true" i], [aria-selected="false" i]';
+  const popup =
+    ':not([role]):is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
+  const customSelector = [
+    widget,
+    `${cell}:is([tabindex], ${explicitSelection})`,
+    popup,
+    "[tabindex]:not([role])",
+  ].join(", ");
+  const selector = `${baseSelector}, ${customSelector}`;
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -103,8 +116,30 @@ export const screenParts = () => {
       "";
     return (
       !name.trim() ||
-      !!el.querySelector(selector) ||
+      !!el.querySelector(baseSelector) ||
       (!!el.name && getComputedStyle(el).cursor !== "pointer")
+    );
+  };
+  const customControl = (el) => {
+    if (dom.matches(el, baseSelector)) return false;
+    const tabStop = dom.has(el, "tabindex") && dom.get(el, "tabIndex") >= 0;
+    const selectableCell =
+      dom.matches(el, cell) &&
+      (tabStop ||
+        dom.attr(el, "tabindex")?.trim() === "-1" ||
+        dom.matches(el, explicitSelection));
+    const pointerControl =
+      (selectableCell ||
+        dom.matches(el, popup) ||
+        (tabStop && !dom.has(el, "role"))) &&
+      getComputedStyle(el).cursor === "pointer";
+    if (!dom.matches(el, widget) && !pointerControl) return false;
+    // 실제 입력 칸이나 단추를 남겨서 번호 하나로 그 칸의 값과 조작을 함께 다룬다.
+    return (
+      !dom.closest(dom.parent(el) ?? el, baseSelector) &&
+      !Array.from(dom.all(el, baseSelector)).some(
+        (inner) => visible(inner) && !deadAnchor(inner),
+      )
     );
   };
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
@@ -118,7 +153,9 @@ export const screenParts = () => {
         dom.get(parent, "isContentEditable")
       )
         continue;
-      if (visible(el) && !deadAnchor(el)) yield el;
+      if (!visible(el)) continue;
+      if (dom.matches(el, baseSelector) ? !deadAnchor(el) : customControl(el))
+        yield el;
     }
   };
 
@@ -177,7 +214,7 @@ export const screenParts = () => {
     const names = dom.all(parent, ":scope > p");
     return names.length === 1 &&
       visible(names[0]) &&
-      dom.all(parent, selector).length === 1
+      dom.all(parent, baseSelector).length === 1
       ? names[0].innerText
       : "";
   };
@@ -606,6 +643,8 @@ export const screenParts = () => {
     dom,
     visible,
     selector,
+    customSelector,
+    customControl,
     listed,
     labelText,
     nearTexts,

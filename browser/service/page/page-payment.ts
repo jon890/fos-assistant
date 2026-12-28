@@ -10,7 +10,7 @@ export const pagePayment = ({
   authSignals,
   heading,
 }) => {
-  const { dom, visible, selector } = parts;
+  const { dom, visible, selector, customSelector, customControl } = parts;
   const {
     keySelector,
     submitSelector,
@@ -36,7 +36,19 @@ export const pagePayment = ({
   // 단추나 링크가 아닌데 링크나 탭으로 꾸민 요소다. 탭 묶음 안의 탭은 화면 전환이라 onclick 이 있을 때만 보고, 다른 주소로 가는 링크
   // 안의 장식은 그 링크의 이동으로 본다
   const roleSelector = "[role=link],[role=tab]";
+  const knownActions = `${submitSelector},${roleSelector}`;
+  const paymentCandidates = Array.from(
+    document.querySelectorAll(`${knownActions},${customSelector}`),
+  );
+  // 새로 번호를 붙인 조작 요소도 기존 결제와 이체 판정을 거친다.
+  const customActions = new Set(
+    paymentCandidates.filter(
+      (el) =>
+        !dom.matches(el, knownActions) && visible(el) && customControl(el),
+    ),
+  );
   const actsLikeButton = (el) => {
+    if (customActions.has(el)) return true;
     if (!dom.matches(el, roleSelector) || dom.matches(el, submitSelector))
       return false;
     if (dom.has(el, "onclick")) return true;
@@ -138,13 +150,12 @@ export const pagePayment = ({
     !el.querySelector(selector + ",[onclick],[tabindex]") &&
     labelOf(el, kindOf(el)).replace(/\s/g, "") === "결제";
   const confirmTargets = new Set(
-    Array.from(
-      document.querySelectorAll(submitSelector + "," + roleSelector),
-    ).filter(
+    paymentCandidates.filter(
       (el) =>
-        submitLike(el) ||
-        (transferMenu(el) &&
-          (dom.matches(el, submitSelector) || actsLikeButton(el))),
+        (dom.matches(el, knownActions) || customActions.has(el)) &&
+        (submitLike(el) ||
+          (transferMenu(el) &&
+            (dom.matches(el, submitSelector) || actsLikeButton(el)))),
     ),
   );
   const submits = Array.from(confirmTargets).filter(
