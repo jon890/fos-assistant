@@ -112,7 +112,7 @@ public class ConnectorBindingApplier {
         List<ConnectorManifest> catalog = null;
         boolean catalogRetryable = false;
         try {
-            catalog = connectorManifests.read();
+            catalog = connectorManifests.readFromDashboard();
         } catch (RuntimeException ex) {
             ConnectorBindingInstalls.warn("catalog", "catalog", ex);
             catalogRetryable = ConnectorBindingInstalls.temporaryFailure(ex);

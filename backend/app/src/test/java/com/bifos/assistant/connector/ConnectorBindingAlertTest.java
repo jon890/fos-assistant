@@ -331,6 +331,25 @@ class ConnectorBindingAlertTest {
 
 
     @Test
+    @DisplayName("재시작 중 카탈로그에 닿지 못하면 준비 중으로 두고, 돌아온 뒤 예약 확인이 연결을 준비한다")
+    void scheduledCheckRecoversWhenCatalogReturns() {
+        scheduleCheck();
+        when(connector.readCatalog()).thenThrow(DashboardCallFailed.transport("ConnectException"));
+
+        assertThat(applier.applyDue()).isZero();
+        assertThat(binding().preparing(clock.instant())).isTrue();
+        assertThat(alerts.notifyDue()).isZero();
+
+        doReturn(List.of(DEMO_MANIFEST)).when(connector).readCatalog();
+        clock.set(binding().applyDueAt());
+
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(binding().status()).isEqualTo(BindingStatus.READY);
+        assertThat(binding().applyDueAt()).isNull();
+    }
+
+
+    @Test
     @DisplayName("예약 확인이 연속 세 번 통신에 실패하면 재시도를 멈추고 관리자에게 한 번만 알린다")
     void scheduledCheckStopsAfterRepeatedTransportFailures() {
         scheduleCheck();
