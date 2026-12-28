@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -42,7 +43,7 @@ class LoginReadsTest {
 
     private final FakeLoginLink service = new FakeLoginLink();
     private final BrowserScreenLink screens = mock(BrowserScreenLink.class);
-    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private final BrowserLoginHold loginHold = BrowserHolds.login();
     private LoginReads reads;
     private LoginScreens elements;
 

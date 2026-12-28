@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -464,7 +465,7 @@ class McpBrowserTabToolsTest {
         });
         try {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
-            assertThat(loginHold.held(dad.id())).isFalse();
+            assertThat(loginHold.held(BrowserKeys.browser(dad.id()))).isFalse();
         } finally {
             release.join();
             held.close();
@@ -943,16 +944,12 @@ class McpBrowserTabToolsTest {
     @DisplayName("관리자가 그룹 전체를 끄면 열기, 닫기, 누르기를 거절한다")
     void adminOffRefuses() throws Exception {
         turnOn(dad);
-        control.setAdmin(dad.groupId(), false);
-        try {
-            assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
-            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
-            assertThat(cdp.closed).isEmpty();
-            assertThat(cdp.created).isEmpty();
-        } finally {
-            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
-        }
+        control.setAdmin(false);
+        assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
+        assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("admin_off").doesNotContain("TAB1");
+        assertThat(cdp.closed).isEmpty();
+        assertThat(cdp.created).isEmpty();
     }
 
 
@@ -1887,7 +1884,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "DEFERRED", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED", "REOPENING", "TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"CHECKING", "WRAPPING", "LOOKUP", "DEFERRED", "UNKNOWN", "DONE", "PAYMENT_CONFIRMED", "REOPENING", "TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("승인받은 후보 카드가 있어도, 같은 일에서 넘긴 주문서의 결제가 정리되지 않았거나 카드에 알리지 않은 닫은 결제가 있으면 결제 단추를 누르지 않는다")
     void refusesApprovedSubmissionAfterHandedSheet(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase);
@@ -1904,7 +1901,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("사용자가 닫은 결제가 있으면 다른 주문이라고 밝힌 후보 카드만 받고, 그 카드에 닫은 결제를 알린다")
     void tellsClosedPaymentOnNewCard(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase);
@@ -1919,7 +1916,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("닫은 결제를 알린 후보 카드를 사용자가 승인하면 결제 단추를 한 번 누른다")
     void submitsCardThatToldClosedPayment(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase);
@@ -1966,7 +1963,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED", "NOT_SENT"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED", "NOT_SENT"})
     @DisplayName("후보 카드로 고른 결제를 사용자가 닫았거나 결제 단추를 누르지 않은 것이 확인됐으면 다른 주문의 주문서는 넘긴다")
     void handsOtherSheetAfterClosedCard(PaymentPhase phase) throws Exception {
         assertThat(openSheet(submittedCard(phase)).opened()).isTrue();
@@ -2017,6 +2014,7 @@ class McpBrowserTabToolsTest {
         assertThat(service.acts).as(submitted).hasSize(1);
         sealPhase(caller.subtaskId(), flow -> switch (phase) {
             case TODO_DONE -> flow.todoDone(Instant.now());
+            case TODO_CLOSED -> flow.todoClosed(Instant.now());
             case STOPPED -> flow.stopped(Instant.now());
             default -> flow.withPhase(phase);
         });
@@ -2038,7 +2036,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest(name = "고른 카드 있음={0}, 단계={1}")
-    @CsvSource({"false,TODO_DONE", "false,STOPPED", "true,TODO_DONE", "true,STOPPED"})
+    @CsvSource({"false,TODO_DONE", "false,TODO_CLOSED", "false,STOPPED", "true,TODO_DONE", "true,STOPPED"})
     @DisplayName("주문서까지만 맡은 일에서 사용자가 닫은 결제가 있으면 화면을 읽을 때 넘기기가 거절될 조건을 먼저 알리고, 그대로 하면 다른 상품은 넘어간다")
     void tellsClosedPaymentWhilePreparing(boolean chosen, PaymentPhase phase) throws Exception {
         answeredPreparation(chosen, phase);
@@ -2222,8 +2220,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest(name = "{0}, 구매로 접수={1}")
-    @CsvSource({"TODO_DONE, true", "STOPPED, true", "TODO_DONE, false", "STOPPED, false"})
-    @DisplayName("사용자가 결제를 끝냄이나 그만둠으로 닫았으면 같은 상품은 넘기지 않고, 다른 상품이라고 밝히면 넘긴다. 화면을 읽을 때도 같은 방법을 알린다")
+    @CsvSource({"TODO_DONE, true", "TODO_CLOSED, true", "STOPPED, true", "TODO_DONE, false", "STOPPED, false"})
+    @DisplayName("사용자가 결제를 닫았으면 같은 상품은 넘기지 않고, 다른 상품이라고 밝히면 넘긴다. 화면을 읽을 때도 같은 방법을 알린다")
     void handsOtherProductAfterClosedPayment(PaymentPhase phase, boolean buy) throws Exception {
         Long subtask = answeredSheet(phase, buy ? "BUY" : null);
         // 할 일을 닫으면 멈춘 하위 작업이 새 실행으로 깨어난다
@@ -2241,7 +2239,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("사용자가 닫은 결제가 있는 일의 결과에는 다른 상품을 이어서 하라는 글만 주고, 남은 결제를 새 일로 맡기라는 글을 함께 주지 않는다")
     void givesOnlyClosedPaymentNote(PaymentPhase phase) throws Exception {
         assertThat(finishedResult(answeredSheet(phase, null))).contains("아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다").doesNotContain("남은 결제");
@@ -2249,7 +2247,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("사용자가 닫은 결제와 결과를 모르는 결제가 한 일에 섞여 있어도, 결과를 모르는 결제를 새로 맡기지 말라는 글은 준다")
     void keepsUnconfirmedRuleWithClosedPayment(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, null);
@@ -2265,7 +2263,7 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
+    @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "TODO_CLOSED", "STOPPED"})
     @DisplayName("비서가 보낸 결제를 사용자가 닫았으면 결제 화면에서 확인하는 중이라고 하지 않고, 다른 상품을 넘기는 방법을 알리며 그대로 하면 넘어간다")
     void handsOtherProductAfterClosedSubmission(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, "BUY");
@@ -2393,6 +2391,7 @@ class McpBrowserTabToolsTest {
                 case CHECKING -> flow.checking(PaymentEntry.FINISH);
                 case LOOKUP -> flow.lookingUp(lookup);
                 case TODO_DONE -> flow.todoDone(now);
+                case TODO_CLOSED -> flow.todoClosed(now);
                 case STOPPED -> flow.stopped(now);
                 case REOPENING -> flow.retrying(PaymentPhase.REOPENING);
                 case DONE, PAYMENT_CONFIRMED -> flow.confirmed(phase, now);
@@ -4655,7 +4654,7 @@ class McpBrowserTabToolsTest {
             UUID.randomUUID().toString(), "a".repeat(64), now);
         action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
         actions.saveAndFlush(action);
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 
 
@@ -4663,6 +4662,6 @@ class McpBrowserTabToolsTest {
     private void closeHandoffs() {
         jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE handoff_need = 'HUMAN_STEP' AND handoff_closed_at IS NULL",
             Timestamp.from(Instant.now()));
-        browserOwners.refreshed(dad.id());
+        browserOwners.refreshed(new BrowserSeat(dad.id(), 1));
     }
 }

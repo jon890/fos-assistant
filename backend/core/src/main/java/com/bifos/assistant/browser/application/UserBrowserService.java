@@ -28,6 +28,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -102,7 +103,36 @@ public class UserBrowserService {
 
 
     public Optional<UserBrowserSnapshot> get(Long userId) {
-        return browsers.findByUserId(userId).map(UserBrowserSnapshot::of);
+        return browsers.findByUserIdOrderBySeatNoAsc(userId).stream()
+            .min(Comparator.comparingInt(row -> switch (row.status()) {
+                case RUNNING -> 0;
+                case STARTING, STOPPING -> 1;
+                case FAILED -> 2;
+                case STOPPED -> 3;
+            })).map(UserBrowserSnapshot::of);
+    }
+
+
+    public Optional<UserBrowserSnapshot> get(BrowserKey browserKey) {
+        return browsers.find(browserKey).map(UserBrowserSnapshot::of);
+    }
+
+
+    /** 승인과 이미 열린 카드는 배정된 자리에서만 브라우저에 접근한다. */
+    public void requireAssignedSeat(BrowserKey browserKey) {
+        if (!hasAssignedSeat(browserKey)) {
+            throw new ApiException(ErrorCode.BROWSER_NOT_FOUND, "browser seat missing");
+        }
+    }
+
+
+    public boolean hasAssignedSeat(BrowserKey browserKey) {
+        return seatMap.assignedSeat(browserKey).isPresent();
+    }
+
+
+    public boolean sameSeat(BrowserKey first, BrowserKey second) {
+        return seatMap.assignedSeat(first).filter(seat -> seatMap.assignedSeat(second).filter(seat::equals).isPresent()).isPresent();
     }
 
 
@@ -202,7 +232,7 @@ public class UserBrowserService {
     }
 
 
-    /** 끈 뒤 프로필 디렉터리와 줄을 지운다. 로그인이 모두 풀린다. */
+    /** 첫 자리를 끄고 프로필과 줄을 지운다. 아직 모든 자리를 정리하는 로그아웃은 연결되지 않았다. */
     public void delete(Long userId) {
         requireEnabled();
         remove(owned(userId));
@@ -230,18 +260,19 @@ public class UserBrowserService {
             .filter(row -> host.locate(row.browserRef()))
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(browserKey);
-        screens.open(browser.id(), browserKey.userId(), card, new Target(browser.browserRef()), sink);
+        screens.open(browser.id(), browser.seat(), card, new Target(browser.browserRef()), sink);
     }
 
 
     /** 쓸 브라우저를 켜 둔다. 진입점({@link UserBrowserRevival})만 부른다. 없으면 만들고 꺼져 있으면 켠다. 다른 전이가 진행 중이면 {@code start-timeout} 까지 0.5초마다 줄을 다시 읽는다. 동시 수가 찼으면 {@code BROWSER_CAPACITY}, 켜지 못했거나 부를 길이 없으면 {@code BROWSER_START_FAILED}, 기다려도 {@code RUNNING} 이 되지 않으면 {@code BROWSER_BUSY} 다. */
     public BrowserEndpoint ensureRunning(BrowserKey browserKey) {
         requireEnabled();
+        BrowserSeat seat = seatMap.seatForStart(browserKey);
         // 확인과 만들기를 한 잠금에 묶는다. 함께 온 중계 요청이 이긴 쪽의 프로필 디렉터리를 지우지 않는다
         startLock.lock();
         try {
-            if (browsers.find(browserKey).isEmpty()) {
-                create(seatMap.seat(browserKey));
+            if (browsers.findSeat(seat).isEmpty()) {
+                create(seat);
             }
         } catch (ApiException ex) {
             // 잠금 밖의 API 만들기가 먼저 만들었다. 그 줄을 켠다
@@ -315,15 +346,17 @@ public class UserBrowserService {
     }
 
 
-    void awaitScreenInputs(Long userId) {
-        screens.awaitInputs(userId);
+    void awaitScreenInputs(BrowserKey browserKey) {
+        browsers.find(browserKey).ifPresent(browser -> screens.awaitInputsOf(browser.id()));
     }
 
 
     /** 요청자가 그 카드로 연 화면에 입력을 보내고 활동을 기록한다. 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
     public void screenInput(BrowserKey browserKey, UUID card, BrowserScreenInput input) {
         requireEnabled();
-        screens.input(browserKey.userId(), card, input);
+        UserBrowser browser = seatMap.assignedSeat(browserKey).flatMap(browsers::findSeat)
+            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no browser for this card"));
+        screens.input(browser.id(), browser.userId(), card, input);
         touch(browserKey);
     }
 
@@ -497,7 +530,7 @@ public class UserBrowserService {
 
 
     private UserBrowser owned(Long userId) {
-        return browsers.findByUserId(userId).orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "no user browser"));
+        return browsers.findSeat(new BrowserSeat(userId, UserBrowser.FIRST_SEAT)).orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "no user browser"));
     }
 
 

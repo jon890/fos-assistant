@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 그룹의 모델 설정이다. {@code group_setting} 의 {@code MODEL} 줄 하나에 담긴다(ADR-20261101 / model-setting).
+ * 설치 전체의 모델 설정이다. {@code installation_setting} 의 {@code MODEL} 줄 하나에 담긴다(ADR-20261101 / model-setting).
  *
  * <p>범주는 공용 하나와 provider 선언마다 개인 구독 하나다(ADR-20261201 / personal-subscription). {@link #tiers()} 는
  * 공용 범주의 단계표다.
@@ -16,7 +16,7 @@ import java.util.Map;
  * @param tiers 공용 범주의 칸 다섯. {@link ModelTier} 선언 차례이고 칸마다 하나다
  * @param defaultTier 그룹 기본 칸. 모든 범주가 함께 쓴다. 없으면 null
  * @param defaultCategory 관리자가 저장한 그룹 기본 범주. null 이면 공용이다. 실행은 이 값 대신 {@link #groupDefault()} 를 읽는다
- * @param hidden 그룹이 숨긴 provider 와 모델
+ * @param hidden 관리자가 숨긴 provider 와 모델
  * @param sharedName 관리자가 정한 공용 범주 이름. 정하지 않았으면 null 이고 화면이 첫 칸의 provider 로 이름을 만든다
  * @param personal 선언 id 마다 개인 구독 범주. 둔 적이 없으면 비었다
  */
@@ -90,7 +90,7 @@ public record ModelSetting(
     }
 
 
-    /** 줄이 없는 그룹의 설정이다. 모든 칸이 비었다. */
+    /** 줄이 없을 때의 설정이다. 모든 칸이 비었다. */
     public static ModelSetting empty() {
         return new ModelSetting(emptyTiers(), null, HiddenModels.none());
     }

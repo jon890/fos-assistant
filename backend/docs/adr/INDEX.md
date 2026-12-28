@@ -67,5 +67,6 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 계산하고, 늦게 온 호출 기록이 있으면 다시 정산한다 | 금액은 모델 호출마다 단가를 골라 환산해 더하고, 결과를 실행 줄에 저장한다. | Accepted |
 | [ADR-20261225 / mcp-tool-registry](ADR-20261225-mcp-tool-registry.md) | 비서 도구는 클래스 하나로 등록하고 입력과 결과를 타입으로 만든다 | 비서가 부르는 도구는 `McpTool` 을 구현한 클래스로 만들고, 등록부가 생성자로 모두 받는다. | Accepted |
 | [ADR-20261225 / shared-crypto-modules](ADR-20261225-shared-crypto-modules.md) | 공통 코드를 Gradle 모듈로 먼저 떼고, 다음 기능은 의존이 풀린 뒤에 뗀다 | 최상위 패키지 `shared` 와 `crypto` 를 `core` 에서 떼어 `shared` 모듈 하나에 둔다. | Accepted |
+| [ADR-20261228 / memory-runtime](ADR-20261228-memory-runtime.md) | 기억의 글을 담고 찾는 일만 바꿔 끼우고, 누구의 기억인지는 Control Plane 이 계속 갖는다 | 기억의 글을 담고, 읽고, 찾고, 지우는 일은 바꿔 끼울 수 있는 런타임 하나가 맡는다. | Accepted |
 
 <!-- adr-list end -->

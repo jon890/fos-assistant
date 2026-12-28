@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
@@ -91,18 +93,13 @@ public class BrowserQueuedApprovals {
             }
             waiting.put(slot, entry);
         }
-        boolean human = turns.humanNow(userId);
-        Optional<String> origin = turns.approvalOrigin(userId, key);
-        BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin), line -> {
-            origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
-            line.touch(key);
-            line.gaveUp.remove(key);
-            BrowserTurnAnswer peeked = line.peekApproval(key, human || turns.humanNow(userId), turns.now());
-            if (peeked.granted()) {
-                line.holder.used = true;
-            }
-            return turns.countHeld(line, key, peeked);
-        });
+        BrowserTurnAnswer answer;
+        try {
+            answer = requestTurn(userId, key);
+        } catch (RuntimeException ex) {
+            waiting.remove(slot, entry);
+            throw ex;
+        }
         synchronized (running) {
             if (!answer.granted() || !waiting.remove(slot, entry)) {
                 return Optional.empty();
@@ -117,6 +114,26 @@ public class BrowserQueuedApprovals {
                 finish(slot);
             }
         }
+    }
+
+
+    private BrowserTurnAnswer requestTurn(Long userId, String key) {
+        Optional<String> origin = turns.approvalOrigin(userId, key);
+        boolean human = turns.humanNow(userId, origin.orElse(key));
+        boolean multiple = turns.multipleAllowed();
+        return turns.change(userId, lines -> multiple
+            ? origin.flatMap(lines::seatOf).flatMap(lines::line)
+                .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser approval seat missing"))
+            : lines.placeApproval(key, origin), line -> {
+                origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
+                line.touch(key);
+                line.gaveUp.remove(key);
+                BrowserTurnAnswer peeked = line.peekApproval(key, human || turns.lastKnownHuman(userId, line.seatNo), turns.now());
+                if (peeked.granted()) {
+                    line.holder.used = true;
+                }
+                return turns.countHeld(line, key, peeked);
+            });
     }
 
 

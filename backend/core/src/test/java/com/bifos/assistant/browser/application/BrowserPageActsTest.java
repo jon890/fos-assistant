@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -19,7 +20,7 @@ import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -136,7 +137,7 @@ class BrowserPageActsTest {
     private BrowserPageActs acts;
     private final BrowserCheckoutPages checkoutPages = mock(BrowserCheckoutPages.class);
 
-    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
 
 
@@ -161,7 +162,7 @@ class BrowserPageActsTest {
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
-            keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
+            keptTabs, owners, new BrowserUsage(), BrowserHolds.login(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, files, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,
             workLogResults, INLINE, checkoutPages);

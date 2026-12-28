@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.infra.repository;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -19,9 +20,8 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>,
     List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
 
 
-    /** 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 {@link #find} 로 찾는다. */
-    default Optional<UserBrowser> findByUserId(Long userId) {
-        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
+    default Optional<UserBrowser> findSeat(BrowserSeat seat) {
+        return findByUserIdAndSeatNo(seat.userId(), seat.no());
     }
 
 
@@ -70,10 +70,10 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>,
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update UserBrowser b set b.screenPassedAt = :passedAt
-            where b.userId = :userId and b.status = :running and b.startedAt = :startedAt
+            where b.id = :browserId and b.status = :running and b.startedAt = :startedAt
               and (b.screenPassedAt is null or b.screenPassedAt < :passedAt)
             """)
-    int passScreen(@Param("userId") Long userId, @Param("running") UserBrowserStatus running,
+    int passScreen(@Param("browserId") Long browserId, @Param("running") UserBrowserStatus running,
         @Param("startedAt") Instant startedAt, @Param("passedAt") Instant passedAt);
 
 

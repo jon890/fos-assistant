@@ -7,9 +7,9 @@ package com.bifos.assistant.followup.application.dto;
 public enum PaymentTodoProgress {
     /** 아직 열려 있다. */
     OPEN,
-    /** 끝냄으로 닫혔다. */
+    /** 끝났다. */
     DONE,
-    /** 그만둠이나 거절로 닫혔다. */
+    /** 사용자가 하지 않기로 닫았다. */
     DROPPED,
     /** 할 일 줄이 없다. 평가 사용자 정리처럼 줄이 지워졌다. */
     MISSING

@@ -70,9 +70,9 @@ class FollowedModelTiersTest {
     @BeforeEach
     void setUp() {
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(any())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         ModelOptionsService options = mock(ModelOptionsService.class);
-        when(options.optionsForAgent(any(), any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
+        when(options.optionsForAgent(any())).thenReturn(new ModelOptions("shared-provider", "shared-fast",
             List.of(new HermesModelCatalog.Provider("shared-provider", "공용", List.of("shared-fast", "shared-deep"), Map.of())), List.of()));
         AppUserRepository users = mock(AppUserRepository.class);
         when(users.findById(1L)).thenReturn(Optional.empty());

@@ -37,7 +37,9 @@ import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -79,6 +81,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.followup.application.FollowUpStarts;
+import com.bifos.assistant.followup.application.dto.FollowUpStart;
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
+import com.bifos.assistant.testsupport.PendingQueueFixtures;
 
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
 class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
@@ -127,6 +135,16 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PaymentHandoffs paymentHandoffs;
     @Autowired
     FollowUpService followUps;
+    @Autowired
+    FollowUpAgentRequests todoRequests;
+    @Autowired
+    FollowUpStarts starts;
+    @Autowired
+    FollowUpProgress progress;
+    @Autowired
+    RoomConversations rooms;
+    @Autowired
+    PendingMessageStore pendingRows;
     @Autowired
     TrackingBackgroundTasks background;
     @Autowired
@@ -195,9 +213,54 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("결제 할 일은 지금 하기로 이어 가는 동안 그 결제의 대화로 진행 중이고, 할 일로 돌아오거나 닫으면 진행 중이 아니다")
+    void paymentTodoRunsWhileResumed() throws Exception {
+        deferred(true);
+        UUID id = todo().publicId();
+        UUID room = conversations.findById(conversation).orElseThrow().publicId();
+        assertThat(progress.of(user, List.of(id))).as("누르기 전").isEmpty();
+
+        resume();
+        assertThat(progress.of(user, List.of(id))).containsExactly(Map.entry(id, room));
+        assertThat(starts.redirect(user, id, false, "다른 카드로 해 줘")).as("진행 중에 다르게 하기").isEqualTo(new FollowUpStart(false, room));
+        endRun("FAILED", "FAILED");
+        assertThat(progress.of(user, List.of(id))).as("할 일로 돌아옴").isEmpty();
+        assertThat(todo().paymentResumable()).isTrue();
+
+        resume();
+        close(false);
+        assertThat(progress.of(user, List.of(id))).as("하지 않기로 닫음").isEmpty();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
+        assertThatThrownBy(() -> todos.resume(user.id(), id)).as("닫은 결제는 다시 이어 가지 않는다").isInstanceOf(ApiException.class);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason)
+            .contains("사용자가 할 일을 닫았고 결제했는지는 모른다", "다시 결제하거나 구매하지 않는다").doesNotContain("마쳤다고", "그만뒀다고"));
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 다르게 하기로 시작하면 결제는 그대로 할 일에 남고, 그 일이 도는 동안 지금 하기로 같은 결제를 따로 이어 가지 않는다")
+    void redirectedPaymentTodoIsNotResumedMeanwhile() throws Exception {
+        deferred(true);
+        UUID id = todo().publicId();
+        Long main = rooms.findOrCreate(user).id();
+        PendingQueueFixtures.queue(pendingRows, main, "멈춰 둔 글", true, Instant.now());
+
+        assertThat(starts.redirect(user, id, false, "다음 주로 미뤄 줘").started()).isTrue();
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThatThrownBy(() -> todos.resume(user.id(), id)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FOLLOW_UP_STATE_CONFLICT));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        PendingQueueFixtures.clearAll(jdbc);
+        resume();
+        assertThat(flow().phase()).as("대기 글이 없어진 뒤").isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
     @ParameterizedTest(name = "끝냄={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("내역 확인이 실패해 할 일로 돌아온 결제는 사용자가 끝냄이나 그만둠으로 닫을 수 있다")
+    @DisplayName("내역 확인이 실패해 할 일로 돌아온 결제는 사용자가 끝내거나 하지 않기로 닫을 수 있다")
     void returnedPaymentCanBeClosed(boolean done) throws Exception {
         deferred(true);
         resume();
@@ -205,7 +268,20 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         close(done);
 
-        assertThat(flow().phase()).isEqualTo(done ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED);
+        assertThat(flow().phase()).isEqualTo(done ? PaymentPhase.TODO_DONE : PaymentPhase.TODO_CLOSED);
+    }
+
+
+    @Test
+    @DisplayName("비서의 끝내기 도구로 닫은 결제 할 일은 결제를 마쳤다고 전하지 않고 결제했는지 모른다고 전한다")
+    void assistantClosesPaymentTodoAsUnknown() throws Exception {
+        deferred(true);
+
+        assertThat(todoRequests.finish(user, todo().publicId().toString()).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
+        assertThat(waits.endedPayment(subtaskId, null).orElseThrow()).contains("사용자가 할 일을 닫았고 결제했는지는 모른다").doesNotContain("마쳤다고");
     }
 
 
@@ -440,7 +516,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
         assertThat(returnedNotices()).containsExactly(
-            cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.");
+            cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일을 닫아 주세요.");
         assertThat(todo().paymentResumable()).as("글이 말한 대로 단추가 없다").isFalse();
         assertThat(todo().paymentWorkEnded()).isTrue();
 

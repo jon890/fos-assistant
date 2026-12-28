@@ -49,6 +49,11 @@ public class BrowserSeats {
     }
 
 
+    public boolean multipleAllowed() {
+        return seats.current().maxPerUser() > 1;
+    }
+
+
     /** 켜는 사용자 쪽 몫이 찼으면 {@code BROWSER_CAPACITY} 를 던진다. 세고 켜기 시작을 적는 사이에 다른 켜기가 끼지 않게 부르는 쪽이 켜기 잠금 안에서 부른다. */
     public void requireRoom(Long userId) {
         if (!hasRoom(userId)) {
