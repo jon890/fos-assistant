@@ -48,7 +48,8 @@
         "instructions/service-concepts.md",
         "instructions/changes/service-concepts/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/connector/application/McpConnectorListTool.java",
-        "backend/core/src/main/resources/mcp/tools/connector_list.md"
+        "instructions/tool-connector-list.md",
+        "instructions/changes/tool-connector-list/"
       ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["connection-pending-says-minutes"]

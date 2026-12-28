@@ -10,6 +10,8 @@
         "browser/",
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
+        "instructions/tool-",
+        "instructions/changes/tool-",
         "instructions/task-knowledge.md",
         "instructions/changes/task-knowledge/",
         "instructions/browser-guide.md",

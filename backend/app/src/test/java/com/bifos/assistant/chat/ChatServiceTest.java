@@ -1773,22 +1773,24 @@ class ChatServiceTest {
         skillsOf("dad", true, "shopping", "cooking:off");
         stub().willReturn(answered("run-1", "장보기 목록이에요"));
 
-        ChatTurn turn = chat.send(dad, freshRoom(dad), "/shopping 이번 주", "dad");
+        ChatTurn turn = chat.send(dad, freshRoom(dad), "앞 /shopping 이번 주", "dad");
 
         Conversation conversation = conversations.findById(turn.conversationId()).orElseThrow();
         assertThat(stub().received()).singleElement().satisfies(command -> {
             assertThat(command.input())
                 .isEqualTo(artifactService.agentPreamble(conversation, false) + WorkFolderNotice.UNREADABLE
-                    + new SkillCommand("shopping", "이번 주").hermesInput())
+                    + new SkillCommand("shopping", "앞  이번 주").hermesInput())
                 .contains("skill_view(name=\"shopping\")", "이번 주")
                 .doesNotContain("/shopping");
         });
-        assertThat(conversation.title()).as("대화 제목").isEqualTo("/shopping 이번 주");
+        assertThat(conversation.title()).as("대화 제목").isEqualTo("앞 /shopping 이번 주");
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .first()
             .satisfies(message -> {
                 assertThat(message.role()).isEqualTo(MessageRole.USER);
-                assertThat(message.content()).isEqualTo("/shopping 이번 주");
+                assertThat(message.content()).isEqualTo("앞 /shopping 이번 주");
+                assertThat(chat.appliedSkillNames(conversation.id(), List.of(message)))
+                    .containsExactlyEntriesOf(Map.of(message.id(), "shopping"));
             });
         assertThat(skillUsesOf(turn.executionId())).singleElement().satisfies(use -> {
             assertThat(use.skillName()).isEqualTo("shopping");
@@ -1798,52 +1800,33 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("켜진 스킬이 아닌 커맨드는 SKILL COMMAND UNKNOWN 이고 대화도 메시지도 실행도 만들지 않는다")
-    void commandOfDisabledSkillIsSkillCommandUnknownAndCreatesNothing() {
+    @DisplayName("없는 스킬과 꺼진 스킬은 글의 처음이나 중간에서도 원문으로 보낸다")
+    void sendsUnknownAndDisabledSkillsAsPlainText() {
         CurrentUser dad = member("dad@example.com", "dad");
         skillsOf("dad", true, "shopping", "cooking:off");
         stub().willReturn(answered("run-1", "네"));
 
-        assertCode(() -> chat.send(dad, null, "/nope 해 줘", "dad"), ErrorCode.SKILL_COMMAND_UNKNOWN);
-        assertCode(() -> chat.send(dad, null, "/cooking", "dad"), ErrorCode.SKILL_COMMAND_UNKNOWN);
-        List<ChatEvent> relayed = new ArrayList<>();
-        assertCode(() -> chat.stream(dad, null, "/nope 해 줘", "dad", relayed::add), ErrorCode.SKILL_COMMAND_UNKNOWN);
+        ChatTurn first = chat.send(dad, null, "/nope 해 줘", "dad");
+        ChatTurn second = chat.send(dad, first.conversationId(), "앞 /cooking 뒤", null);
 
-        assertThat(messages.count()).as("메시지 수").isZero();
-        assertThat(executions.count()).as("실행 수").isZero();
-        assertThat(stub().received()).as("Hermes 에 보낸 것").isEmpty();
-        assertThat(relayed).as("스트림 사건").isEmpty();
+        assertThat(stub().received().getFirst().input()).endsWith("/nope 해 줘");
+        assertThat(stub().received().getLast().input()).endsWith("앞 /cooking 뒤");
+        assertThat(skillUsesOf(first.executionId())).isEmpty();
+        assertThat(skillUsesOf(second.executionId())).isEmpty();
     }
 
 
     @Test
-    @DisplayName("이어 쓰는 대화에서도 없는 이름이면 거절하고 메시지를 더하지 않는다")
-    void unknownNameInContinuedConversationIsRejectedWithoutAddingMessage() {
-        CurrentUser dad = member("dad@example.com", "dad");
-        skillsOf("dad", true, "shopping");
-        stub().willReturn(answered("run-1", "네"));
-        ChatTurn first = chat.send(dad, null, "안녕", "dad");
-
-        assertCode(() -> chat.send(dad, first.conversationId(), "/nope", null), ErrorCode.SKILL_COMMAND_UNKNOWN);
-
-        assertThat(messages.findByConversationIdOrderByIdAsc(first.conversationId()))
-            .as("메시지")
-            .hasSize(2);
-        assertThat(executions.count()).as("실행 수").isOne();
-    }
-
-
-    @Test
-    @DisplayName("skills toolset 이 꺼진 에이전트는 켜진 스킬이어도 SKILL COMMAND UNKNOWN 이다")
-    void skillsToolsetOffGivesSkillCommandUnknownEvenForEnabledSkill() {
+    @DisplayName("skills 도구가 꺼지면 등록된 스킬 이름도 원문으로 보낸다")
+    void sendsPlainTextWhenSkillsToolsetIsOff() {
         CurrentUser dad = member("dad@example.com", "dad");
         skillsOf("dad", false, "shopping");
         stub().willReturn(answered("run-1", "네"));
 
-        assertCode(() -> chat.send(dad, null, "/shopping 이번 주", "dad"), ErrorCode.SKILL_COMMAND_UNKNOWN);
+        ChatTurn turn = chat.send(dad, null, "/shopping 이번 주", "dad");
 
-        assertThat(stub().received()).isEmpty();
-        assertThat(executions.count()).isZero();
+        assertThat(stub().received().getFirst().input()).endsWith("/shopping 이번 주");
+        assertThat(skillUsesOf(turn.executionId())).isEmpty();
     }
 
 
@@ -1894,8 +1877,9 @@ class ChatServiceTest {
 
         applicationEvents.publishEvent(new SkillsChanged(agentId));
 
-        assertCode(() -> chat.send(dad, first.conversationId(), "/shopping 넷", null), ErrorCode.SKILL_COMMAND_UNKNOWN);
-        assertThat(stub().received()).as("Hermes 에 보낸 것").hasSize(3);
+        ChatTurn last = chat.send(dad, first.conversationId(), "/shopping 넷", null);
+        assertThat(stub().received().getLast().input()).endsWith("/shopping 넷");
+        assertThat(skillUsesOf(last.executionId())).isEmpty();
     }
 
 
