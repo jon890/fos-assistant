@@ -328,7 +328,7 @@ class McpPaymentCallsTest {
 
 
     /** 받지 않은 인자의 사유와 모델이 받는 글이다. 받았으면 실패한다. */
-    private static String rejected(Supplier<Map<String, Object>> call) {
+    private static String rejected(Supplier<?> call) {
         var rejected = catchThrowableOfType(McpArgumentsRejected.class, call::get);
         assertThat(rejected).isNotNull();
         return rejected.reason() + "\n" + rejected.guide().text();

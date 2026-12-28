@@ -24,7 +24,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** SDK 를 지난 인자와 결과가 도구가 주고받던 값과 같은지 본다. */
 class McpSdkServerTest {
-    private static final List<Map<String, Object>> TOOL = List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object")));
     private final JsonMapper json = JsonMapper.builder().build();
     private final McpSdkServer server = TestToolCatalogs.server();
 
@@ -36,7 +35,7 @@ class McpSdkServerTest {
         List<JsonNode> seen = new ArrayList<>();
         List<Thread> threads = new ArrayList<>();
 
-        server.answer(request("tools/call", "{\"name\":\"a_tool\",\"arguments\":" + arguments + "}"), TOOL, asked -> {
+        server.answer(request("tools/call", "{\"name\":\"a_tool\",\"arguments\":" + arguments + "}"), List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object"))), asked -> {
             seen.add(json.valueToTree(asked.arguments()));
             threads.add(Thread.currentThread());
             return Map.of("content", List.of(), "isError", false);
@@ -55,7 +54,7 @@ class McpSdkServerTest {
         Map<String, Object> result = Map.of("content", List.of(Map.of("type", "text", "text", "글"), Map.of("type", "image", "mimeType", "image/jpeg", "data", "AAAA")),
             "isError", false);
 
-        var answer = server.answer(request("tools/call", "{\"name\":\"a_tool\",\"arguments\":{}}"), TOOL, asked -> result);
+        var answer = server.answer(request("tools/call", "{\"name\":\"a_tool\",\"arguments\":{}}"), List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object"))), asked -> result);
 
         assertThat(json.readTree(json.writeValueAsString(answer)).path("result")).isEqualTo(json.readTree(json.writeValueAsString(result)));
     }
@@ -85,7 +84,7 @@ class McpSdkServerTest {
         root.addAppender(logs);
         String answer;
         try {
-            answer = json.writeValueAsString(server.answer(request(method, params), TOOL, asked -> {
+            answer = json.writeValueAsString(server.answer(request(method, params), List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object"))), asked -> {
                 throw new IllegalStateException("보낸비밀 " + asked.name());
             }));
         } finally {
