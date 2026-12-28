@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.subscription.domain.PendingLogin;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
-import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.domain.type.LoginState;
 import java.time.Instant;
@@ -59,7 +59,7 @@ class ProviderCredentialsCodecTest {
         ProviderCredentials loginOnly = both.without("login-sub").putLogin(waiting.ended(LoginState.EXPIRED));
 
         assertThat(ProviderCredentialsCodec.decode(ProviderCredentialsCodec.encode(both))).isEqualTo(both);
-        assertThat(both.items().getFirst().rejection()).isEqualTo(CredentialRejection.RELOGIN);
+        assertThat(both.items().getFirst().rejection()).isEqualTo(SubscriptionRejection.RELOGIN);
         assertThat(ProviderCredentialsCodec.decode(ProviderCredentialsCodec.encode(loginOnly))).isEqualTo(loginOnly);
         assertThat(ProviderCredentialsCodec.encode(loginOnly)).doesNotContain("sealed-login", "CODE");
         assertThat(waiting.toString()).doesNotContain("sealed-login", "CODE");

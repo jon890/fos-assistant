@@ -3,7 +3,7 @@ package com.bifos.assistant.subscription.infra;
 import com.bifos.assistant.subscription.domain.PendingLogin;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.ProviderCredentials;
-import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.domain.type.LoginState;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -157,7 +157,7 @@ public final class ProviderCredentialsCodec {
                 instant(expiryNoticeAt),
                 instant(accessExpiresAt),
                 instant(refreshedAt),
-                rejection == null ? null : CredentialRejection.valueOf(rejection));
+                rejection == null ? null : SubscriptionRejection.valueOf(rejection));
         }
 
 

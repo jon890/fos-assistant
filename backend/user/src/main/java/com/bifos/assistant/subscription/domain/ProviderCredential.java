@@ -1,6 +1,6 @@
 package com.bifos.assistant.subscription.domain;
 
-import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,7 +33,7 @@ public record ProviderCredential(
     Instant expiryNoticeAt,
     Instant accessExpiresAt,
     Instant refreshedAt,
-    CredentialRejection rejection) {
+    SubscriptionRejection rejection) {
 
     public ProviderCredential {
         Objects.requireNonNull(provider, "provider");
@@ -97,7 +97,7 @@ public record ProviderCredential(
     /** 거절됨으로 바꾸고 거절 알림을 보낸 시각을 적은 항목이다. 버튼으로 연결한 구독이면 다시 로그인해야 한다고 적는다. */
     public ProviderCredential rejected(Instant noticedAt) {
         return new ProviderCredential(provider, keyId, sealed, prefix, savedAt, revision, CredentialState.REJECTED, noticedAt, expiryNoticeAt,
-            accessExpiresAt, refreshedAt, byLogin() ? CredentialRejection.RELOGIN : null);
+            accessExpiresAt, refreshedAt, byLogin() ? SubscriptionRejection.RELOGIN : null);
     }
 
 

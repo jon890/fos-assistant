@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.subscription.application.dto.SubscriptionMethod;
-import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.LoginState;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
@@ -26,7 +26,7 @@ class AdminEnumContractTest {
             Arguments.of("ModelOmission", ModelProviderDeclaration.ModelOmission.class),
             Arguments.of("SubscriptionMethod", SubscriptionMethod.class),
             Arguments.of("SubscriptionLoginState", LoginState.class),
-            Arguments.of("CredentialRejection", CredentialRejection.class));
+            Arguments.of("SubscriptionRejection", SubscriptionRejection.class));
     }
 
 

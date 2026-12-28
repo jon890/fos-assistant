@@ -1,7 +1,7 @@
 package com.bifos.assistant.subscription.application.dto;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
-import com.bifos.assistant.subscription.domain.type.CredentialRejection;
+import com.bifos.assistant.subscription.domain.type.SubscriptionRejection;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.subscription.domain.type.LoginState;
 import java.time.Instant;
@@ -40,7 +40,7 @@ public record AiSubscription(
      * @param savedAt 넣거나 연결한 시각. 갱신으로 바뀌지 않는다
      * @param rejection 버튼으로 연결한 구독이 거절된 까닭
      */
-    public record Credential(String prefix, Instant savedAt, CredentialState state, CredentialRejection rejection) {
+    public record Credential(String prefix, Instant savedAt, CredentialState state, SubscriptionRejection rejection) {
     }
 
     /**
