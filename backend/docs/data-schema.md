@@ -825,7 +825,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 ### user_browser
 
-사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 자리를 일에 배정하기 전까지 한 사람은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
+사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 어느 일이 어느 자리를 쓰는지는 표가 아니라 메모리의 차례 줄이 갖는다. 한 사람의 상한이 1인 동안은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 
