@@ -439,11 +439,16 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
-    /** 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다. */
-    public void rejected(Long userId, String site, Instant savedAt) {
+    /**
+     * 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다.
+     *
+     * @param clearMark {@link #markUnattended} 가 남긴 표시도 지운다. 틀린 값이 다시 나가지 않게 값의 상태와 한 번에 저장한다
+     */
+    public void rejected(Long userId, String site, Instant savedAt, boolean clearMark) {
         Instant now = clock.instant();
         edit(userId, site, row -> {
-            row.replaceHistory(row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now));
+            SavedLoginHistory history = row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now);
+            row.replaceHistory(clearMark ? history.needsPerson(false) : history);
             if (row.savedAt().equals(savedAt)) {
                 row.markRecheck();
             }

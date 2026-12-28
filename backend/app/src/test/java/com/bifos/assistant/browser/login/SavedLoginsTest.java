@@ -148,7 +148,7 @@ class SavedLoginsTest {
         savedLogins.signedIn(owner, "example.com", "turn:1", filled, false);
         assertThat(savedLogins.valueStatus(owner, "example.com")).as("확인하지 않은 새 값").contains(SavedLoginStatus.UNVERIFIED);
 
-        savedLogins.rejected(owner, "example.com", filled);
+        savedLogins.rejected(owner, "example.com", filled, false);
         assertThat(savedLogins.valueStatus(owner, "example.com")).as("거절된 것은 앞 값이다").contains(SavedLoginStatus.UNVERIFIED);
 
         savedLogins.neededPerson(owner, "example.com");
@@ -166,7 +166,8 @@ class SavedLoginsTest {
         assertThat(savedLogins.markUnattended(owner, "example.com")).as("지운 뒤에는 다시 낸다").isTrue();
         assertThat(savedLogins.markUnattended(owner, "none.example")).as("저장한 줄이 없는 사이트").isFalse();
 
-        savedLogins.rejected(owner, "example.com", savedLogins.valuesSavedAt(owner, "example.com").orElseThrow());
+        savedLogins.rejected(owner, "example.com", savedLogins.valuesSavedAt(owner, "example.com").orElseThrow(), true);
+        assertThat(savedLogins.hint(owner, "example.com", "turn:5").orElseThrow().neededHuman()).as("틀린 값의 표시는 함께 지운다").isFalse();
         assertThat(savedLogins.valueStatus(owner, "example.com")).as("새 값을 넣었다가 거절되면 다시 확인").contains(SavedLoginStatus.RECHECK);
     }
 

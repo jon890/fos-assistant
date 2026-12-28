@@ -295,9 +295,9 @@ class SavedValueFillsTest {
         fill(USERNAME, PASSWORD);
 
         fills.rejected(OWNER, "turn:2", SITE);
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
         assertThat(fills.signedIn(OWNER, WORK, SITE)).isFalse();
     }
 
@@ -321,7 +321,7 @@ class SavedValueFillsTest {
 
         fill(USERNAME, PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved, never()).rejected(eq(OWNER), eq(other), any());
+        verify(saved, never()).rejected(eq(OWNER), eq(other), any(), anyBoolean());
 
         assertThat(fills.signedIn(OWNER, WORK, other)).isTrue();
         verify(workLogs).finished(1L, WorkLogResult.DONE);
@@ -336,12 +336,12 @@ class SavedValueFillsTest {
         assertThat(fills.signedIn(OWNER, WORK, "example.org")).isFalse();
         assertThat(fills.rejected(OWNER, WORK, "example.org")).isFalse();
         assertThat(fills.needsPerson(OWNER, WORK, "example.org")).isFalse();
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         verify(saved, never()).neededPerson(any(), any());
 
         assertThat(fills.needsPerson(OWNER, WORK, SITE)).isTrue();
         assertThat(fills.rejected(OWNER, WORK, SITE)).isTrue();
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
     }
 
 
@@ -352,14 +352,14 @@ class SavedValueFillsTest {
         answer = "{\"status\":\"other_account\"}";
         fill(PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).rejected(any(), any(), any(), anyBoolean());
         verify(workLogs).finished(1L, WorkLogResult.FAILED);
 
         answer = "{\"status\":\"submitted\"}";
         fill(USERNAME);
         fill(PASSWORD);
         fills.rejected(OWNER, WORK, SITE);
-        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, false);
     }
 
 
@@ -460,6 +460,32 @@ class SavedValueFillsTest {
 
         assertThat(unattended(PASSWORD)).as("냈는지 모르면 낸 것으로 본다").isEqualTo(ValueFillStatus.NEEDS_PERSON);
         assertThat(sent).hasSize(4);
+        verify(saved, never()).clearUnattended(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 없는 실행이 비밀번호를 내고 거절을 알리면 표시를 함께 지우고, 넣기만 했거나 아이디만 냈거나 사람이 필요하다고 먼저 알렸으면 남긴다")
+    void unattendedRejectionClearsMarkOnlyAfterSending() {
+        when(saved.markUnattended(OWNER, SITE)).thenReturn(true);
+        unattended(USERNAME, PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT, true);
+        assertThat(fills.needsPerson(OWNER, WORK, SITE)).as("거절을 알린 뒤의 로그인 필요").isFalse();
+
+        unattended(USERNAME);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(1)).rejected(any(), any(), any(), anyBoolean());
+
+        unattended(USERNAME, PASSWORD);
+        fills.needsPerson(OWNER, WORK, SITE);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(1)).rejected(OWNER, SITE, SAVED_AT, false);
+
+        answer = "{\"status\":\"filled\"}";
+        unattended(USERNAME, PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, times(2)).rejected(OWNER, SITE, SAVED_AT, false);
         verify(saved, never()).clearUnattended(any(), any());
     }
 

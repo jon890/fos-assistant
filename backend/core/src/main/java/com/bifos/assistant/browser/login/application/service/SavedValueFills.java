@@ -338,7 +338,8 @@ public class SavedValueFills {
         Optional<Waiting> done = settled(userId, work, site);
         done.ifPresent(each -> {
             if (each.password()) {
-                saved.rejected(userId, each.site(), each.savedAt());
+                // 비밀번호가 틀려 마치지 못한 것을 알았다. 사용자가 새 값을 저장하면 다음 실행이 다시 낸다. 넣기만 했거나 사람이 필요하다고 알렸으면 남긴다
+                saved.rejected(userId, each.site(), each.savedAt(), each.unattended() && each.passwordSent() && !each.person());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
         });
