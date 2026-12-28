@@ -37,6 +37,9 @@ export function storeOnlyFlags(store: {
   ];
 }
 
+/** 명령 하나의 답을 기다리는 시간이다. 떠 있는 채로 답하지 않는 Chromium 을 끝없이 기다리지 않게 한다. */
+const ANSWER_MS = 30_000;
+
 /** 이름 풀이를 막은 주소를 열었을 때의 오류다. */
 export const BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
 
@@ -60,6 +63,7 @@ export class Chromium {
   /** 받은 프로필은 부른 쪽이 치운다. */
   private readonly ownProfile: boolean;
   private readonly waiting = new Map<number, (message: Message) => void>();
+  private readonly answerMs: number;
   private lastId = 0;
   private rest = "";
 
@@ -68,10 +72,12 @@ export class Chromium {
     {
       program = CHROMIUM,
       profile,
-    }: { program?: string; profile?: string } = {},
+      answerMs = ANSWER_MS,
+    }: { program?: string; profile?: string; answerMs?: number } = {},
   ) {
     if (!program)
       throw new Error("Chromium 이 없다. 있는 자리를 TEST_CHROMIUM 으로 준다");
+    this.answerMs = answerMs;
     this.ownProfile = profile === undefined;
     this.profile =
       profile ?? mkdtempSync(join(tmpdir(), "mock-store-browser-"));
@@ -176,7 +182,15 @@ export class Chromium {
     this.waiting.set(id, answer.resolve);
     const pipe = this.process.stdio[3] as Writable;
     pipe.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
-    const { result, error } = await answer.promise;
+    const late = setTimeout(() => {
+      this.waiting.delete(id);
+      answer.resolve({
+        error: { message: `Chromium 이 ${this.answerMs}ms 안에 답하지 않았다` },
+      });
+    }, this.answerMs);
+    const { result, error } = await answer.promise.finally(() =>
+      clearTimeout(late),
+    );
     if (error) throw new Error(`${method}: ${error.message}`);
     return result ?? {};
   }
