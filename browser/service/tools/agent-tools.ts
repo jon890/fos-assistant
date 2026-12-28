@@ -400,7 +400,7 @@ export const tools: readonly AgentTool[] = [
           additionalProperties: false,
           description:
             "이 호출이 실제로 누르거나 고르는 단계, 창에 확인이나 취소로 답하는 단계의 결과다. 글자 넣기만 하거나, handoff_required 로 마지막 단추 하나만 넘기거나, " +
-            "마지막 선택에서 승인한 구매를 purchase 로 이어 갈 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
+            "마지막 선택에서 승인한 구매를 제출할 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
           required: ["kind", "purchase_button", "effect"],
           properties: {
             kind: {
@@ -775,26 +775,20 @@ export const texts: Readonly<Record<string, string>> = {
     DIALOG_HANDOFF +
     ". 확인과 취소 가운데 어느 쪽에서 돈이 나갈 수 있는지 분명히 말한다",
   "money.submission.message":
-    "승인한 구매의 결제 단추는 제출 내용을 함께 보내야 누른다. 누르지 않았다.",
+    "승인한 구매의 구매 단추는 submission 에 금액까지 적어야 누른다. 누르지 않았다.",
   "money.submission.next":
-    "구매를 맡았으면 주문서를 다시 읽고 purchase 와 submission 으로 제출한다. 주문서 준비만 맡았으면 제출하지 않고 끝낸다. 주문서만 여는 단추면 kind 를 none 으로 고쳐 보낸다",
+    "화면을 다시 읽고 바로 결제되는지 몰라도 purchase 와 submission 으로 누른다. 주문 합계가 없으면 totalUnread 를 true 로 두고 상품 금액을 적는다",
   "money.card.message":
-    "승인한 구매가 없고, 이 단추를 누르면 바로 주문되거나 결제될 수 있어 누르지 않았다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
+    "승인한 구매가 없고, 이 단추를 누르면 바로 결제될 수 있거나 어떻게 되는지 알 수 없어 누르지 않았다. 구매 승인부터 받고, 승인받으면 누른다. 살지 대화로 묻거나 사용자에게 대신 눌러 달라고 하지 않는다.",
   "money.card.next":
-    "지금 단계에 맞는 것 하나를 한다. 조회나 비교만 부탁받았으면 카드를 띄우지 않고 읽은 값으로 답한다. " +
+    "지금 단계에 맞는 것 하나를 한다. 조회나 비교만 부탁받았으면 카드를 띄우지 않고 읽은 값과 확인하지 못한 값을 답한 뒤 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다. " +
     "구매를 부탁받았지만 맡은 일이 아니면 agent_delegate_steps 로 구매를 맡긴다. " +
     "구매를 맡았고 후보 카드가 없으면 purchase_candidates 로 띄운다. " +
-    "사용자가 후보를 골라 조건을 읽는 중이면 상품 화면과 결제수단 화면에서 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
-    "주문서까지만 맡았으면 바로 주문되는 단추라 주문서만 열 수 없다고 알리고 끝낸다. " +
-    NO_PRESS_TO_READ,
+    "사용자가 후보를 골라 조건을 읽는 중이면 상품 화면과 결제수단 화면에서 읽은 금액, 수량, 결제수단을 ready=false 로 보고해 구매 승인을 받는다. 읽지 못한 값은 비우고 failureReason 에 적는다. " +
+    "주문서까지만 맡았으면 바로 결제될 수 있어 주문서만 열 수 없다고 알리고 끝낸다",
   "money.unattended.message":
     "승인한 구매가 없고, 이 단추를 누르면 바로 주문되거나 결제될 수 있어 누르지 않았다. 사람이 시작하지 않은 실행이라 구매 카드도 띄우지 않는다.",
   "money.unattended.next": "누르지 않았다는 것만 결과에 적는다",
-  "money.unsure.message":
-    "이 단추를 누르는 것만으로 주문이나 결제가 끝나는지 확인하지 못해 누르지 않았다.",
-  "money.unsure.next":
-    "browser_page_read 로 화면을 다시 읽고, 주문서로 넘어가는 단추인지 화면에서 확인한 뒤 한 번만 다시 보낸다. 확인되지 않으면 다시 보내지 않는다. " +
-    NO_PRESS_TO_READ,
   "money.changed.message": "단추를 확인하는 동안 화면이 바뀌어 누르지 않았다.",
   "money.changed.next":
     "browser_page_read 로 화면을 다시 읽는다. 구매를 맡은 일이면 상품, 옵션, 금액이 그대로일 때 같은 단추 누르기를 한 번 더 보낸다. " +
@@ -808,7 +802,7 @@ export const texts: Readonly<Record<string, string>> = {
   "money.blocked_handoff.message":
     "이 화면의 구매 단추를 앞서 누르지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
   "money.blocked_handoff.next":
-    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다. " +
+    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매를 부탁받은 일이면 되묻지 않고 구매 승인부터 받는다. " +
     "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다. 누르면 결제될 수 있는 단추면 그렇다고 분명히 말한다.",
@@ -867,6 +861,9 @@ export const texts: Readonly<Record<string, string>> = {
     "상품 조작과 사람에게 넘기기를 나눠 요청한다. 먼저 옵션과 수량만 설정하고 화면을 다시 읽은 뒤 사람 몫인 단추 하나만 handoff_required 를 참으로 보내 넘긴다",
   "purchase.refused.next":
     "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다",
+  // 누른 뒤 서버가 읽은 화면에서 결제되지 않은 것을 확인해 기록을 풀었을 때
+  "purchase.continues.message":
+    "결제되지 않고 주문서나 옵션 창만 열렸다. 화면을 다시 읽고 같은 승인으로 이어 간다. 다음 submission 에는 이 revision 을 쓴다.",
   // 보낸 결제의 결과를 기다리는 동안 다시 제출하거나 조작이 거절됐을 때
   "purchase.checking.message":
     "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",

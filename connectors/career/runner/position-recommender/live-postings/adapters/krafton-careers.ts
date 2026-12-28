@@ -4,30 +4,12 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  classify,
-  cleanDetail,
-  closeWindow,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { classify, cleanDetail, closeWindow, norm } from "../policy.ts";
 
 // KRAFTON은 Greenhouse 공개 board(token: krafton)를 쓴다.
 // content=true 한 번의 listing 호출로 전체 공고의 JD 본문·마감·부서·고용형태를 모두 받는다.
 const BOARD = "krafton";
 const LISTING_URL = `https://boards-api.greenhouse.io/v1/boards/${BOARD}/jobs?content=true`;
-
-// 채용 홈 본문에 다른 팀 기술스택(ios/frontend 등)이 섞여 있어 JD 본문 전체로 직무를 판정하면 오탐이 크다.
-// 직무 판정은 제목과 부서만 본다. 부서로 수집을 한정하지 않고, 맞는 공고는 역할 선호로 고른다.
-
-// 고용형태 metadata 중 단기·연구·인턴 계열만 제외한다.
-// Regular(정규직)과 Professional Contractor(전문계약직)는 수집한다(사용자 결정).
-const EXCLUDED_EMPLOYMENT_TYPES = new Set([
-  "Internship",
-  "Contractor",
-  "Contract",
-]);
 
 const SKILL_VOCAB = [
   "Java",
@@ -114,10 +96,7 @@ function skillsFromText(text: string): string[] {
 export function parseKraftonJob(job: GreenhouseJob): Posting | null {
   const title = norm(job.title);
   if (!title) return null;
-  if (title.includes("계약직") || title.includes("인턴")) return null;
-  if (EXCLUDED_EMPLOYMENT_TYPES.has(employmentType(job))) return null;
   const dept = norm(job.departments?.map((d) => d.name).join(", "));
-  if (isNonTargetTitle(title) || !isTargetRole(`${title} ${dept}`)) return null;
 
   // Greenhouse content는 엔티티로 인코딩된 HTML이다. 한 번에 정리해야 본문의 꺾쇠가 남는다.
   const text = cleanDetail(job.content, 6000);
@@ -134,10 +113,10 @@ export function parseKraftonJob(job: GreenhouseJob): Posting | null {
     identityHash: `krafton-careers:${job.id}`,
     linkType: "direct_posting",
     postingStatus: "open",
-    activeEvidence: `KRAFTON Greenhouse board lists job ${job.id} as an open AI/AX posting`,
+    activeEvidence: `KRAFTON Greenhouse board lists job ${job.id} as an open posting`,
     openedAt: norm(job.first_published ?? ""),
     ...closeWindow(deadline),
-    category: dept || "AI/AX",
+    category: dept,
     summary: "크래프톤 AI/AX 조직 공식 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),

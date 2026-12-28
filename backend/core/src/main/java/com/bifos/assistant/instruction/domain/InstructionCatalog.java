@@ -198,7 +198,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 정한다({@code docs/features/proactive/linked-change/spec.md} 의 DECISION26). 질문을 올린 일의 결과 답은 개인 지식 절을 받지 않으므로 묶음을 남기는 법을 여기 적는다.
      */
     public static final InstructionDeclaration LINKED_RECORDS = new InstructionDeclaration(
-        new InstructionId("linked-records", 2),
+        new InstructionId("linked-records", 3),
         "딸린 기록 맞추기",
         Set.of(),
         Set.of(),

@@ -24,7 +24,6 @@ export type SourceAlias =
 export type SourceSelection = SourceId | SourceAlias | "all";
 
 export interface AdapterOptions {
-  targetRoleOnly: boolean;
   wantedLimit: number;
 }
 
@@ -48,9 +47,7 @@ export interface SourceAdapter {
 export type PostingRejectionCode =
   | "not_direct_posting"
   | "unverified_status"
-  | "expired_deadline"
-  | "ineligible_employment"
-  | "not_target_role";
+  | "expired_deadline";
 
 export interface PostingEligibilityDecision {
   eligible: boolean;
@@ -60,10 +57,6 @@ export interface PostingEligibilityDecision {
 /** 모든 소스가 공통으로 통과해야 하는 공고 생명주기 계약 */
 export interface PostingEligibilityPolicy {
   evaluate(posting: Posting, evaluatedAt?: Date): PostingEligibilityDecision;
-}
-
-export interface PostingEligibilityOptions {
-  targetRoleOnly?: boolean;
 }
 
 export interface CollectionDiagnostics {
@@ -82,7 +75,6 @@ export interface CollectionDiagnostics {
 export interface CliArgs {
   jsonOut: string;
   source: SourceSelection;
-  targetRoleOnly: boolean;
   wantedLimit: number;
   includeTossArticles: boolean;
   /** 실패 소스가 이 개수를 넘으면 실행을 실패로 끝낸다. */
