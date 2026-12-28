@@ -17,9 +17,9 @@ from dataclasses import dataclass
 
 
 # 연동 기준 Hermes 버전이다. 상류 저장소의 tag 이름이다. CI 가 이 버전의 소스로 계약을 확인한다.
-HERMES_VERSION = "v1.0.8"
+HERMES_VERSION = "v1.1.2"
 # 그 tag 가 가리키는 commit 이다. 상류가 tag 를 옮기면 확인이 실패한다.
-HERMES_COMMIT = "a6a705983d77be85fa50121eb5f7768f4f6c321d"
+HERMES_COMMIT = "d8778557d325ba4ad5c7da02ec9717c7b72e66"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 # Claude 구독 실측이 받는 상류 provider 플러그인 저장소와 그 commit 이다. 배포 묶음의 `provider_plugin_commit` 도 이 값을 낸다.
 PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-plugins"
@@ -188,11 +188,13 @@ NATIVE_ATTACHMENT_REGISTRATION = ("hermes_cli/plugins_context.py", "register_too
 NATIVE_ATTACHMENT_FUNCTIONS = {
     "tools/registry.py": ("_normalize_handler_result",),
     "session_rules/turns.py": ("_is_multimodal_tool_result", "_is_text_part", "_multimodal_text_summary"),
-    "agent/vision_message_prep.py": ("_is_image_part", "_provider_model_key", "_tool_result_content_for_active_model"),
+    "agent/vision_message_prep.py": ("_is_image_part", "_provider_model_key", "_reset_computer_use_dedup",
+                                    "_tool_result_content_for_active_model"),
     "agent/codex_responses_adapter.py": ("_nonblank", "_nonempty_str", "_as_list", "_part_type", "_text_type_for",
         "_iter_content_parts", "_input_image_part", "_chat_content_to_responses_parts", "_split_responses_tool_id",
         "_canonical_call_id_from_fc", "_clamp_responses_call_id", "_tool_output_items"),
     "agent/display.py": ("_detect_tool_failure",),
+    "tools/results.py": ("is_user_decline",),
     "agent/tool_executor.py": ("_persist_multimodal_text_parts",),
 }
 # 개인 구독 실행의 보조 호출과 하위 에이전트가 다른 provider 로 넘어가지 않는 근거다(Claude 구독 설계 「보조 호출과 하위 에이전트」).
@@ -294,8 +296,8 @@ TOOL_DESCRIBE_NAMES_ARG = ("tools/deferral.py", "dispatch_tool_describe", "names
 TOOL_RESULT_ERROR_TYPE = ("tools/calls.py", "_tool_result_observer_fields", "tool_error")
 # Hermes 가 MCP 서버의 JSON-RPC 오류로 만드는 도구 결과 글의 모양이다. fos-ctx 의 `run_trace._PROTOCOL_ERROR_TYPES` 가 이 글 전체를 보고
 # `MCPError: Invalid params` 를 `invalid_params` 로 바꾼다. 모양이 바뀌면 옛 Control Plane 의 인자 오류가 `tool_error` 로만 남는다.
-MCP_CALL_FAILED_TEXT = ("tools/mcp/errors.py", "_mcp_call_failed_message",
-                        'f"MCP call failed: {type(root).__name__}: {_exc_str(root)}"')
+MCP_CALL_FAILED_TEXT = ("tools/mcp/call_failures.py", "_mcp_call_failed_message",
+                        'f"MCP call failed: {type(root).__name__}: {_exc_str(root)}{_http_rejection_detail(exc, rejection)}"')
 # fos-ctx 의 표준 출력 로그 정책(`stdout_log.py`)이 기대는 지점이다.
 # record factory 가 record 에 home 을 담아야 줄에 profile 이름을 붙인다. gateway 의 표준 출력 handler 는 root 의 StreamHandler 다.
 STDOUT_LOG_RECORD_HOME = ("hermes_logging.py", "_install_session_record_factory", "hermes_home")
@@ -429,7 +431,7 @@ SANDBOX_APPROVAL = {
     "guards": ("approval/gate.py", "check_all_command_guards", "_run_approval_gate", "_approved",
                "_should_skip_container_guards"),
     # 위 셸 판정이 부르는 함수다. 실제 판정은 `_command_guards` 가 하고, 설정으로 바꿀 수 없는 차단은 `_floor_verdict` 가 먼저 본다
-    "guard_helpers": ("_command_guards", "_floor_verdict"),
+    "guard_helpers": ("_command_guards", "_floor_verdict", "_bypass_honoured", "_scan_incomplete_block", "_blocked"),
 }
 
 # mode=off 가 영향을 주는 호출자를 출처와 함께 확인한다. 새 실행 경로가 생기면 권한 경계를 다시 본다.
@@ -442,6 +444,7 @@ SANDBOX_APPROVAL_CALLERS = {
         ("hermes_cli/approvals_test.py", "evaluate_command"),
         ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
         ("approval/gate.py", "_run_approval_gate"),
+        ("approval/gate.py", "_ask_human"),
         ("approval/gate.py", "_command_guards"),
         ("approval/gate.py", "check_execute_code_guard"),
         ("approval/gate.py", "is_approval_bypass_active_for_session"),
@@ -454,6 +457,7 @@ SANDBOX_APPROVAL_CALLERS = {
     "is_approval_bypass_active_for_session": frozenset({
         ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
         ("approval/gate.py", "is_approval_bypass_active"),
+        ("hermes_cli/approval_mode.py", "_enable_preapproved"),
         ("tools/computer_use/tool.py", "_cua_permission_mode"),
     }),
 }
@@ -532,7 +536,7 @@ TOOL_GUARD_SAFE_TOOLSETS = {
     "skills_list": "skills", "skill_view": "skills", "todo_list": "todo",
 }
 # 도구 찾기 중계 이름이다. `tool_call` 은 hook 에 안쪽 이름이 가므로 안전 목록에 넣지 않는다.
-TOOL_GUARD_BRIDGE = ("tools/tool_search_catalog.py", "BRIDGE_TOOL_NAMES", frozenset({"tool_search", "tool_describe", "tool_call"}))
+TOOL_GUARD_BRIDGE = ("session_rules/tool_call_entries.py", "BRIDGE_TOOL_NAMES", frozenset({"tool_search", "tool_describe", "tool_call"}))
 # 코드 실행 안의 도구 호출이 session 을 달고 `handle_function_call` 을 부르는 자리다.
 TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 # 위 두 곳이 부르는 함수다. 받은 식별 칸을 그대로 `handle_function_call` 에 넘긴다.
@@ -595,6 +599,7 @@ APPROVAL_GUARD = {
         "request_tool_approval": "plugin approve",
         "_check_approval_required_write": "file write",
         "_request_approval": "computer_use",
+        "_ask": "명시적 approvals.tools 규칙",
     },
 }
 # 승인이 필요한 파일 쓰기 판정이다. 함수를 읽지 못하거나 판정하지 못하면 fos-ctx 가 막는다.
