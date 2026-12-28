@@ -243,6 +243,30 @@ class LoginEntranceTest {
     }
 
 
+    @Test
+    @DisplayName("광고를 닫아야 보이는 가입 안내창에서 로그인하기가 다른 사이트로 가면, 처음 화면부터 광고를 다시 닫고 안내창의 간편 로그인을 카드로 보인다")
+    void fallsBackThroughNoticeInFront() {
+        String notice = PRESS.substring(0, PRESS.lastIndexOf('}')) + ", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]}";
+        screens.addAll(List.of(AD, signupNotice(1), page("https://login.other.net/", 2, new LoginScreenDigest.Element(1, "input", "text", "", "아이디"))));
+        answers.addAll(List.of(PRESS, notice, FIELDS));
+        when(driver.reopen(browser(OWNER), tab)).thenAnswer(call -> {
+            screens.clear();
+            screens.addAll(List.of(page("https://m.example.com/", 3, new LoginScreenDigest.Element(2, "button", "", "", "닫기")), signupNotice(3)));
+            answers.addAll(List.of(PRESS, notice));
+            return TabReopen.OPENED;
+        });
+
+        Relogin result = enter();
+
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.FAILED);
+        assertThat(result.tab().loginHost()).isEqualTo("m.example.com");
+        // 광고, 로그인하기, 다시 연 뒤의 광고까지 세 번이다. 안내창에 돌아온 뒤에는 로그인하기를 누르지 않는다
+        verify(elements, times(3)).attempt(any(), any(), any(), any());
+        verify(logins).park(any());
+        verify(logins, never()).discard(any());
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고 같은 입구를 또 누르지 않으며, 다시 열지 못하면 로그인 탭을 닫는다")
     @CsvSource({"다른 등록 도메인으로 감, https://login.other.net/, OPENED, true", "눌러도 그대로임, https://m.example.com/, OPENED, true",
@@ -265,6 +289,8 @@ class LoginEntranceTest {
 
         assertThat(result.outcome()).isEqualTo(card ? ReloginOutcome.FAILED : ReloginOutcome.NOT_OPENED);
         verify(elements, times(1)).attempt(any(), any(), any(), any());
+        // 간편 로그인이 아직 보이면 화면을 다시 열지 않는다
+        verify(driver, times(stays ? 0 : 1)).reopen(any(), any());
         verify(logins, times(card ? 1 : 0)).park(any());
         verify(logins, times(card ? 0 : 1)).discard(any());
         if (card) {
@@ -273,7 +299,9 @@ class LoginEntranceTest {
             // 카드가 화면을 읽을 때도 같은 입구를 다시 누르지 않아 간편 로그인 단추가 남는다
             ArgumentCaptor<LoginEntry> parked = ArgumentCaptor.forClass(LoginEntry.class);
             verify(logins).park(parked.capture());
-            JudgeSlot.Result shown = judging.now(parked.getValue(), signupNotice(3)).orElseThrow();
+            answers.clear();
+            answers.add(notice);
+            JudgeSlot.Result shown = judging.now(parked.getValue(), signupNotice(4)).orElseThrow();
             assertThat(shown.judgment().providers()).hasSize(1);
             assertThat(judging.autoPress(parked.getValue(), tab, shown)).isEqualTo(AutoPressResult.NONE);
             verify(elements, times(1)).attempt(any(), any(), any(), any());

@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,13 +66,13 @@ public class LoginEntrance {
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {
-            // 입구를 누르기 전 화면에 간편 로그인 단추가 있었는가. 들어가지 못하면 그 방법을 카드로 보인다
+            // 지나온 화면에 간편 로그인 단추가 있었는가. 들어가지 못하면 그 방법을 카드로 보인다
             AtomicBoolean offered = new AtomicBoolean();
             Optional<JudgeSlot.Result> shown = walk(entry, judging, driver, () -> {
                 Optional<JudgeSlot.Result> judged = fill.judgeNow(entry, entry.tab.tab());
                 judged.filter(result -> offers(result, site)).ifPresent(result -> offered.set(true));
                 return judged;
-            });
+            }, result -> false);
             return finish(entry, shown, offered.get());
         } catch (RuntimeException ex) {
             log.warn("login entrance failed site={} cause={}", site, FailureCause.trace(ex));
@@ -87,16 +88,20 @@ public class LoginEntrance {
      */
     static void reenter(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver) {
         if (entry.entered) {
-            walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()));
+            walk(entry, judging, driver, () -> judging.nowOn(entry, entry.tab.tab()), result -> false);
         }
     }
 
 
-    /** 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 카드의 사이트를 벗어난 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다. */
+    /**
+     * 입구가 아닌 화면이 나올 때까지 누르고 다시 판단한다. 카드의 사이트를 벗어난 화면에서는 누르지 않는다. 마지막으로 본 화면의 판단을 돌려준다.
+     *
+     * @param enough 입구가 남아 있어도 더 누르지 않고 멈출 화면인가
+     */
     private static Optional<JudgeSlot.Result> walk(LoginEntry entry, LoginJudging judging, BrowserLoginDriver driver,
-        Supplier<Optional<JudgeSlot.Result>> judge) {
+        Supplier<Optional<JudgeSlot.Result>> judge, Predicate<JudgeSlot.Result> enough) {
         Optional<JudgeSlot.Result> shown = judge.get();
-        for (int i = 0; i < MAX_PRESSES && more(shown) && LoginSites.belongs(shown.get().digest().host(), entry.site); i++) {
+        for (int i = 0; i < MAX_PRESSES && more(shown) && shown.filter(enough).isEmpty() && LoginSites.belongs(shown.get().digest().host(), entry.site); i++) {
             if (!moving(shown) && judging.autoPress(entry, entry.tab, shown.get()) == AutoPressResult.NONE) {
                 return shown;
             }
@@ -125,12 +130,12 @@ public class LoginEntrance {
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.NOT_LOGIN, null, null);
         }
         if (judgment != null && (!judgment.login() || judgment.entrance())) {
-            return left(entry, judgment.login() ? "entrance_left" : "not_login", offered);
+            return left(entry, shown, judgment.login() ? "entrance_left" : "not_login", offered);
         }
         String host = shown.map(result -> result.digest().host()).orElse(entry.tab.loginHost());
         if (!LoginSites.belongs(host, site)) {
             // 입구가 다른 등록 도메인으로 갔다. 카드의 사이트와 다른 곳에 값을 받지 않는다. 비서가 그 화면을 열어 다시 알린다
-            return left(entry, "other_site", offered);
+            return left(entry, shown, "other_site", offered);
         }
         entry.entered = true;
         return parked(entry, shown, host);
@@ -138,12 +143,17 @@ public class LoginEntrance {
 
 
     /**
-     * 입구로 들어가지 못했다. 처음 화면에 간편 로그인 단추가 있었으면 그 화면으로 돌아가 그 방법을 카드로 보인다. 비서는 그 단추를 누를 수 없어, 카드도 없으면
-     * 로그인할 길이 없다. 사람이 화면을 열었거나 처음 화면으로 돌아가지 못했으면 로그인 탭을 닫는다.
+     * 입구로 들어가지 못했다. 지나온 화면에 간편 로그인 단추가 있었으면 그 방법을 카드로 보인다. 비서는 그 단추를 누를 수 없어, 카드도 없으면 로그인할 길이 없다.
+     * 지금 화면에 그 단추가 남아 있으면 그대로 맡기고, 떠났으면 처음 화면을 다시 열어 단추가 보이던 화면까지 다시 들어간다. 사람이 화면을 열었거나 그 화면으로
+     * 돌아가지 못했으면 로그인 탭을 닫는다.
      */
-    private Relogin left(LoginEntry entry, String reason, boolean offered) {
-        if (offered && !entry.taken.getAsBoolean() && driver.reopen(entry.browserKey, entry.tab) == TabReopen.OPENED) {
-            Optional<JudgeSlot.Result> back = fill.judgeNow(entry, entry.tab.tab()).filter(result -> offers(result, entry.site));
+    private Relogin left(LoginEntry entry, Optional<JudgeSlot.Result> shown, String reason, boolean offered) {
+        if (offered && !entry.taken.getAsBoolean()) {
+            Optional<JudgeSlot.Result> back = shown.filter(result -> offers(result, entry.site));
+            if (back.isEmpty() && driver.reopen(entry.browserKey, entry.tab) == TabReopen.OPENED) {
+                back = walk(entry, judging, driver, () -> fill.judgeNow(entry, entry.tab.tab()), result -> offers(result, entry.site))
+                    .filter(result -> offers(result, entry.site));
+            }
             if (back.isPresent()) {
                 entry.entranceLeft = true;
                 log.info("login entrance fell back to providers site={} reason={}", entry.site, reason);
