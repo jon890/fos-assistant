@@ -23,6 +23,8 @@
         "instructions/changes/verify-before-answer/",
         "instructions/changes/approval-card/",
         "instructions/changes/tool-agent-report/",
+        "instructions/changes/subtask-input/",
+        "instructions/changes/work-result/",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/",
         "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
         "browser/service/tools/agent-tools.ts",
