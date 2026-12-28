@@ -1,6 +1,6 @@
 // 모의 가게의 브라우저가 가게만 여는지, 주문서가 단추를 누를 때만 결제하는지 실제 Chromium 으로 본다.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -52,6 +52,23 @@ test("막는 규칙이 없으면 브라우저를 시작하지 않는다", live, 
   );
 });
 
+test("답하지 않는 Chromium 은 끄고 한 번 더 띄우며, 그래도 답이 없으면 까닭을 던진다", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "mock-store-silent-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const launched = join(folder, "launched");
+  const program = join(folder, "chromium");
+  const script = `#!/bin/sh\necho . >> '${launched}'\nexec sleep 30\n`;
+  writeFileSync(program, script, { mode: 0o755 });
+  await assert.rejects(
+    Chromium.checked({ port: 1, controlPort: 2, spki: "x" }, [], {
+      program,
+      answerMs: 500,
+    }),
+    /0\.5초 안에 답하지 않는다/,
+  );
+  assert.equal(readFileSync(launched, "utf-8"), ".\n.\n");
+});
+
 test(
   "브라우저가 도중에 꺼지면 그 뒤에 보낸 명령은 기다리지 않고 실패한다",
   live,
@@ -65,21 +82,6 @@ test(
     );
   },
 );
-
-test("브라우저가 떠 있는 채로 답하지 않으면 끝없이 기다리지 않고 실패하고, 끄면 남지 않는다", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "mock-store-silent-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const program = join(dir, "silent");
-  writeFileSync(program, "#!/bin/sh\nexec sleep 600\n", { mode: 0o755 });
-  const browser = new Chromium([], { program, answerMs: 100 });
-  t.after(() => browser.stop());
-  await assert.rejects(
-    browser.send("Target.getTargets"),
-    /Target.getTargets: Chromium 이 100ms 안에 답하지 않았다/,
-  );
-  await browser.stop();
-  await assert.rejects(browser.send("Target.getTargets"), /Chromium 이 꺼졌다/);
-});
 
 /** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
 async function openTab(browser: Chromium, url: string) {
