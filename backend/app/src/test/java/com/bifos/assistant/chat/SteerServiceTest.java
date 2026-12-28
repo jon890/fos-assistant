@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -44,6 +46,10 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.skill.library.application.dto.SkillList;
+import com.bifos.assistant.skill.library.application.dto.SkillListItem;
+import com.bifos.assistant.skill.library.application.dto.SkillSource;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -83,6 +89,9 @@ class SteerServiceTest {
 
     @Autowired
     private TurnSteers steers;
+
+    @Autowired
+    private SkillService skillService;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -359,7 +368,9 @@ class SteerServiceTest {
         assertThat(stub().steered()).isEmpty();
         pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
 
-        pending.enqueue(dad, conversation.id(), "/summary 이 대화", true);
+        doReturn(new SkillList(List.of(new SkillListItem("summary", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && conversation.agentId().equals(agent.id())));
+        pending.enqueue(dad, conversation.id(), "이 대화를 /summary 정리해 줘", true);
 
         awaitJudged();
         assertThat(stub().steered()).isEmpty();

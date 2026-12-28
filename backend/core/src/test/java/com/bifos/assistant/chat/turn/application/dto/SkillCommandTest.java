@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,5 +75,23 @@ class SkillCommandTest {
             .map(SkillCommand::name)
             .contains(longest);
         assertThat(SkillCommand.parse("/" + "a".repeat(65) + " 해 줘")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주소와 경로와 날짜와 코드 블록을 건너뛰고 처음 켜진 스킬만 적용한다")
+    void findsFirstEnabledSkillOutsideCode() {
+        Set<String> names = Set.of("weekly-plan", "shopping");
+        for (String text : new String[] {
+            "https://example.com/weekly-plan", "a/weekly-plan", "~/weekly-plan", "12/28", "```\n/weekly-plan\n```"
+        }) {
+            assertThat(SkillCommand.findEnabled(text, names::contains)).as("「%s」", text).isEmpty();
+        }
+        assertThat(SkillCommand.findEnabled("/weekly-plan 끝", names::contains))
+            .contains(new SkillCommand("weekly-plan", "끝"));
+        assertThat(SkillCommand.findEnabled("앞\n/weekly-plan 끝", names::contains))
+            .contains(new SkillCommand("weekly-plan", "앞\n 끝"));
+        assertThat(SkillCommand.findEnabled("앞 /off /weekly-plan 뒤 /shopping", names::contains))
+            .contains(new SkillCommand("weekly-plan", "앞 /off  뒤 /shopping"));
     }
 }

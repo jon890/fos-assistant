@@ -42,6 +42,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -54,6 +57,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -89,6 +93,7 @@ public class ChatService {
     private final ConversationAccess access;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
+    private final ExecutionSkillUseRepository skillUses;
     private final AttachmentService attachments;
     private final TurnCancellation turns;
     private final Clock clock;
@@ -109,6 +114,32 @@ public class ChatService {
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
         return send(user, conversationId, text, agentCode, List.of());
+    }
+
+
+    /** 받은 사용자 메시지마다 마지막 차례가 커맨드로 적용한 스킬을 찾는다. */
+    public Map<Long, String> appliedSkillNames(Long conversationId, List<ChatMessage> history) {
+        List<Long> questionIds = history.stream()
+            .filter(message -> message.role() == MessageRole.USER && message.steerState() == null && message.content().contains("/"))
+            .map(ChatMessage::id)
+            .toList();
+        if (questionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> executionByQuestion = executions.findByConversationIdAndQuestionMessageIdIn(conversationId, questionIds)
+            .stream()
+            .filter(execution -> execution.parentExecutionId() == null)
+            .collect(Collectors.toMap(AgentExecution::questionMessageId, AgentExecution::id, Math::max));
+        if (executionByQuestion.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> skillsByExecution = skillUses
+            .findByExecutionIdInOrderByExecutionIdAscSkillNameAsc(executionByQuestion.values()).stream()
+            .filter(use -> use.source() == SkillUseSource.COMMAND)
+            .collect(Collectors.toMap(ExecutionSkillUse::executionId, ExecutionSkillUse::skillName, (first, second) -> first));
+        return executionByQuestion.entrySet().stream()
+            .filter(entry -> skillsByExecution.containsKey(entry.getValue()))
+            .collect(Collectors.toMap(Map.Entry::getKey, entry -> skillsByExecution.get(entry.getValue())));
     }
 
 
@@ -279,7 +310,7 @@ public class ChatService {
     /** 예약 작업 종류를 turn 에 넘겨 결과 답의 표시를 정한다. */
     public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String instruction,
         TurnIntent.Scheduled scheduled, Consumer<ChatEvent> onEvent) {
-        Routed routed = chatTurnRouting.route(owner, conversationId, instruction, null, List.of());
+        Routed routed = chatTurnRouting.routeScheduled(owner, conversationId, instruction);
         ChatTurn turn = chatTurnRunner.runTurn(
             owner, routed, instruction, scheduled, onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));

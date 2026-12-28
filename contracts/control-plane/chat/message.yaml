@@ -236,6 +236,10 @@ components:
           nullable: true
           format: int64
           description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
+        appliedSkillName:
+          type: string
+          nullable: true
+          description: 사용자 메시지에서 실제 커맨드로 적용한 스킬 이름이다.
         taskRunId:
           type: string
           format: uuid

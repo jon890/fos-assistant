@@ -92,6 +92,18 @@ class ChatTurnRouting {
     /** 답장으로 집은 것({@code reply})도 대화를 저장하기 전에 검사한다(스펙 chat-reference REQ9, REQ14). */
     Routed route(
         CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, ReplyPick reply) {
+        return route(user, conversationId, text, agentCode, attachmentIds, reply, false);
+    }
+
+
+    Routed routeScheduled(CurrentUser user, Long conversationId, String instruction) {
+        return route(user, conversationId, instruction, null, List.of(), null, true);
+    }
+
+
+    private Routed route(
+        CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, ReplyPick reply,
+        boolean scheduled) {
         Instant requestReceivedAt = clock.instant();
         boolean withAttachments = attachmentIds != null && !attachmentIds.isEmpty();
         if (withAttachments && conversationId == null) {
@@ -110,7 +122,7 @@ class ChatTurnRouting {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "this agent does not accept attachments");
         }
         requireAttachmentOwner(user, agent, withAttachments);
-        SkillCommand command = commandOf(agent, text);
+        SkillCommand command = scheduled ? scheduledCommandOf(agent, text) : commandOf(agent, text);
         ReplyRef replyRef = reply == null || existing == null ? null : replyTargets.resolve(existing, reply);
         if (existing == null && !limiter.hasTurnRoom(user.id())) {
             throw new ApiException(ErrorCode.USER_BUSY, "this user has reached the concurrent execution limit");
@@ -197,14 +209,13 @@ class ChatTurnRouting {
     }
 
 
-    /**
-     * 메시지가 스킬 커맨드이면 그 이름이 에이전트의 켜진 스킬인지 확인해 낸다. 근거는 ADR-035 에 있다.
-     *
-     * <p>커맨드 모양이 아니면 {@code null} 이다.
-     * 켜진 스킬 목록을 읽다 Hermes 가 실패하면 그 예외가 그대로 올라간다. 이름을 확인하지 못한 커맨드를
-     * 보내지 않는다. 그 에이전트를 쓸 수 있는지는 부르기 전에 이미 판정했으므로 목록을 읽을 때 다시 보지 않는다.
-     */
-    SkillCommand commandOf(Agent agent, String text) {
+    private SkillCommand commandOf(Agent agent, String text) {
+        return SkillCommand.findEnabled(text, name -> skillCommands.enabledNames(agent).contains(name)).orElse(null);
+    }
+
+
+    /** 예약 작업은 지시의 맨 앞에 적은 스킬이 꺼지면 발화를 실패로 닫는다. */
+    private SkillCommand scheduledCommandOf(Agent agent, String text) {
         SkillCommand command = SkillCommand.parse(text).orElse(null);
         if (command == null) {
             return null;
