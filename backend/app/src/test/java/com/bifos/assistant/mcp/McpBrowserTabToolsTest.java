@@ -2586,6 +2586,80 @@ class McpBrowserTabToolsTest {
     }
 
 
+    /** 앞서 넘긴 주문서의 결제를 그때 내역에서 확인했고, 그 상품은 컵이다. 다른 일이 넘긴 것으로 적으려면 그 일의 번호를 준다. */
+    private void boughtCup(Long subtask, Long scope, Instant at) {
+        sealPhase(subtask, flow -> {
+            var sheet = new PaymentSheet("가게", "컵", List.of(), 1, 18900L);
+            return new PaymentFlow(flow.kind(), new PaymentFlow.Scope(scope, conversation.id()), flow.orderSince(), sheet, sheet, flow.attemptActionId(), flow.retried(),
+                flow.phase(), flow.checkFrom(), flow.reapprovalCard(), flow.lookup(), flow.wrapClicks(), flow.resumed(), flow.opened(), flow.followUpId(), flow.deferredOnce(), flow.choice())
+                    .confirmed(PaymentPhase.DONE, at);
+        });
+    }
+
+
+    @Test
+    @DisplayName("결제를 확인한 상품이 장바구니에 남은 채 다음 질문에서 장바구니를 읽으면, 이미 산 상품을 알려 한 번 더 사 달라고 하지 않은 상품을 다시 살지 묻지 않게 하고, 한 번 더 사 달라고 하면 구매로 등록한다")
+    void tellsBoughtProductOnCart() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DONE);
+        boughtCup(subtask, subtask, Instant.now());
+        finishedResult(subtask);
+
+        askNext("배송비는 얼마였어?");
+        openLockedCart("payment_area:choice");
+        assertPaymentScreenStep("이미 산 상품", "「컵」(가게, 18900원, 내역에서 결제를 확인함)", "한 번 더 사 달라고 하지 않았으면", "다시 살지 묻거나", "물은 것만 답한다", "이대로 살까요?");
+
+        askNext("같은 컵 하나 더 사 줘");
+        assertThat(delegatedScope()).isEqualTo("BUY");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"산 적 없음", "이틀 전에 삼"})
+    @DisplayName("이 대화에서 하루 안에 결제를 확인한 상품이 없으면 장바구니를 읽어도 이미 산 상품을 말하지 않는다")
+    void tellsNothingBoughtOnCart(String when) throws Exception {
+        if ("이틀 전에 삼".equals(when)) {
+            Long subtask = answeredSheet(PaymentPhase.DONE);
+            boughtCup(subtask, subtask, Instant.now().minus(Duration.ofDays(2)));
+            finishedResult(subtask);
+        } else {
+            turnOn(dad);
+        }
+        askNext("이 장바구니 합계 알려 줘");
+        openLockedCart("payment_area:choice");
+
+        assertThat(readMessage()).contains("이대로 살까요?").doesNotContain("이미 산 상품");
+    }
+
+
+    @Test
+    @DisplayName("구매로 맡지 않은 실행이 구매 단추 앞에서 막히면, 카드를 띄우라는 안내에 이미 산 상품을 함께 줘 한 번 더 사 달라고 하지 않은 상품은 구매를 맡기지 않게 한다")
+    void tellsBoughtProductWhenButtonBlocked() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DONE);
+        boughtCup(subtask, subtask, Instant.now());
+        finishedResult(subtask);
+        askNext("배송비는 얼마였어?");
+        cdp.pageRead = PRODUCT_ON_SALE;
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required", "bought_payments", "「컵」(가게, 18900원", "한 번 더 사 달라고 하지 않았으면");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("같은 상품을 한 번 더 사 달라고 해 새로 맡긴 구매는 막히지 않고 승인 카드를 띄우며, 그 카드에 앞서 확인한 결제를 알린다")
+    void tellsConfirmedPaymentOnCardOfNewRequest() throws Exception {
+        Long subtask = answeredSheet(PaymentPhase.DONE);
+        boughtCup(subtask, subtask + 1000, Instant.now());
+        jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE id = ?", Timestamp.from(Instant.now()), subtask);
+
+        assertThat(candidates.receive(owners.resolve(PROFILE, root, root), cup(false))).contains("사람이 고를 카드");
+        assertThat(offers.list(current(dad), conversation.id())).singleElement()
+            .satisfies(offer -> assertThat(offer.lastChoice().closedNote()).contains("「컵」 결제를 내역에서 확인했어요", "같은 주문이 아닌지 확인해 주세요"));
+    }
+
+
     @Test
     @DisplayName("사겠다는 다음 질문에서도 화면을 먼저 읽으면 구매로 등록되지 않는다")
     void readingAgainKeepsPurchaseUnregistered() throws Exception {

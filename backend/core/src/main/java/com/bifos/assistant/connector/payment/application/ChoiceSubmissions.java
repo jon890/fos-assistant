@@ -257,6 +257,15 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> boughtPayments(AgentExecution caller) {
+        // 같은 하위 작업에서 확인한 결제는 같은 주문을 다시 넘기지 말라는 안내({@link #confirmedSheets})가 이미 알린다
+        return PaymentHandoffService.boughtNames(flows.boughtPayments(caller).stream()
+            .filter(flow -> caller.subtaskId() == null || !caller.subtaskId().equals(flow.scope().subtaskId())).toList());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<String> closedPayments(AgentExecution caller) {
         return PaymentHandoffService.closedNotice(flows.closedPayments(caller));
     }

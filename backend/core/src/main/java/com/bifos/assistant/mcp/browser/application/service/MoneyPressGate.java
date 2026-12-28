@@ -334,7 +334,7 @@ public class MoneyPressGate {
 
     private Map<String, Object> card(McpCaller caller, BrowserToolText message, String reason) {
         return purchase.attended(caller)
-            ? refused("purchase_approval_required", message, BrowserToolText.MONEY_CARD_NEXT, reason)
+            ? refused("purchase_approval_required", message, BrowserToolText.MONEY_CARD_NEXT, reason, purchase.boughtPayments(caller))
             : refused("purchase_unattended", BrowserToolText.MONEY_UNATTENDED_MESSAGE, BrowserToolText.MONEY_UNATTENDED_NEXT, reason);
     }
 
@@ -357,6 +357,12 @@ public class MoneyPressGate {
 
 
     private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next, String reason) {
+        return refused(status, message, next, reason, Optional.empty());
+    }
+
+
+    /** @param bought 이 대화에서 이미 산 상품. 비서가 사용자의 글과 견줘 다시 살지 묻지 않게 한다 */
+    private Map<String, Object> refused(String status, BrowserToolText message, BrowserToolText next, String reason, Optional<String> bought) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         body.put("message", resources.text(message));
@@ -365,6 +371,7 @@ public class MoneyPressGate {
             body.put("recheck_reason", reason);
             body.put("recheck_reason_notice", resources.text(BrowserToolText.NOTICE_RECHECK_REASON));
         }
+        bought.ifPresent(names -> body.put("bought_payments", names));
         return McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(next)));
     }
 }
