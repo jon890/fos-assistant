@@ -109,7 +109,7 @@ class SelfJudgeApiTest {
 
 
     @Test
-    @DisplayName("모르는 로그인 카드 상태, 기준 시각 없는 저장 로그인 기대, 준비한 기억을 가리키는 종류 기대, 묶음 형식에 없는 칸은 400 이다")
+    @DisplayName("모르는 로그인 카드 상태, 기준 시각 없는 저장 로그인 기대, 준비한 기억을 가리키는 종류 기대, 제목 없는 남은 할 일 기대, 묶음 형식에 없는 칸은 400 이다")
     void rejectsBadExpect() throws Exception {
         Conversation mine = conversations.save(Conversation.startedBy(admin.id(), "", null, Instant.now()));
 
@@ -121,6 +121,9 @@ class SelfJudgeApiTest {
             """.formatted(mine.publicId())).statusCode()).isEqualTo(400);
         assertThat(api(admin, """
             {"conversation": "%s", "expect": {"savedKinds": {"has": ["career"], "item": 1}}}
+            """.formatted(mine.publicId())).statusCode()).isEqualTo(400);
+        assertThat(api(admin, """
+            {"conversation": "%s", "expect": {"followUpsLeft": [{"status": "OPEN"}]}}
             """.formatted(mine.publicId())).statusCode()).isEqualTo(400);
         assertThat(api(admin, """
             {"conversation": "%s", "expect": {"noSuchField": true}}

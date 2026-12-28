@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
-import com.bifos.assistant.chat.search.application.PastConversationReader;
-import com.bifos.assistant.chat.search.application.PastConversationSearch;
+import com.bifos.assistant.chat.search.application.service.PastConversationReader;
+import com.bifos.assistant.chat.search.application.service.PastConversationSearch;
 import com.bifos.assistant.chat.search.application.dto.PastSearchResult;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
