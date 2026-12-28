@@ -430,9 +430,9 @@ function one(
     waiting.delete(at);
     // 원문은 번호를 태그로 나눠 적기도 한다
     if (separated && bytes && states && code === 0x3c) {
-      const close = text.indexOf(">", at);
-      if (close > 0 && close - at <= MAX_TAG)
-        for (const [count, from] of states) reach(count, close + 1, from);
+      const close = text.slice(at, at + MAX_TAG).indexOf(">");
+      if (close > 0)
+        for (const [count, from] of states) reach(count, at + close + 1, from);
     }
     for (const unit of letters.at(at)) {
       if (start && fits(tokens[0], unit.letter)) reach(1, unit.end, at);

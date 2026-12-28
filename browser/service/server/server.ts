@@ -157,6 +157,8 @@ async function run(
   const controller = new AbortController();
   let dialogs: DialogGuard | undefined;
   let acted: (() => void) | undefined;
+  /** 신청서를 다시 열다 마감이 왔다. 비서가 비워진 칸을 다시 채우게 알린다. */
+  let reopened = false;
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -194,6 +196,7 @@ async function run(
           parts,
           controller.signal,
           (conversation) => (acted = options.files?.acted(conversation)),
+          () => (reopened = true),
         ),
         deadline,
       ]);
@@ -281,6 +284,7 @@ async function run(
       );
       await dialogs?.settle();
       Object.assign(result.body, filledValues.mask(dialogs?.detail()));
+      if (reopened) Object.assign(result.body, { reopened });
       return result;
     }
     if (error instanceof ChromiumUnreachable)

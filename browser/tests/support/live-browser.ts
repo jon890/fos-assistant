@@ -419,6 +419,7 @@ export class LiveBrowser {
   async filled(
     given: object,
     deadline = 20_000,
+    signal?: AbortSignal,
   ): Promise<{ status: string; reopened?: true }> {
     const request = {
       method: "POST",
@@ -430,10 +431,14 @@ export class LiveBrowser {
     const { headers, body, parts } = this.sign(request, given);
     const response = await this.request(
       `http://127.0.0.1:${this.port}${request.path}`,
-      { method: "POST", body, headers },
+      { method: "POST", body, headers, signal },
     );
-    const answer = (await response.json()) as Answer;
-    if (!answer.ok) return { status: answer.code! };
+    const answer = (await response.json()) as Answer & { reopened?: true };
+    if (!answer.ok)
+      return {
+        status: answer.code!,
+        ...(answer.reopened ? { reopened: true } : {}),
+      };
     const opened = openLogin(
       Buffer.from(this.key, "base64"),
       parts,

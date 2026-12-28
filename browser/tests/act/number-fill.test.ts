@@ -23,6 +23,9 @@ const REFUND = `<label>예금주<input name="holder"></label><label>환불 계�
 /** 숫자 사이에 붙임표를 넣는 칸이다. */
 const HYPHENS =
   "const d=this.value.replace(/\\D/g,'');this.value=[d.slice(0,3),d.slice(3,6),d.slice(6)].filter(Boolean).join('-')";
+/** 치는 도중 적힌 값을 옮긴 새 칸으로 바꾸는 칸이다. */
+const REDRAWN =
+  "if(this.value.length===5){const n=document.createElement('input');n.name='no';n.setAttribute('aria-label','새 칸');n.value=this.value;this.replaceWith(n)}";
 const digits = (value: unknown) => JSON.stringify(value).replace(/\D/g, "");
 
 function filled() {
@@ -133,6 +136,11 @@ test("숫자와 붙임표가 길게 이어진 글에서도 가리는 일이 멈�
     });
     assert.ok(performance.now() - started < 1_500, run);
   }
+  // 닫는 꺾쇠가 없는 큰 원문이다. 꺾쇠마다 원문의 끝까지 찾지 않는다
+  const large = Buffer.from("1<".repeat(500_000)).toString("base64");
+  const started = performance.now();
+  values.mask({ htmlBase64: large });
+  assert.ok(performance.now() - started < 10_000, "닫는 꺾쇠가 없는 원문");
 });
 
 /** 신청서를 여는 실제 서비스다. 경로마다 보일 화면을 정한다. */
@@ -141,10 +149,13 @@ async function refunds(t: TestContext) {
   const requests: string[] = [];
   /** 주소마다 다음 응답부터 옮겨 갈 곳이다. */
   const moves = new Map<string, string>();
+  /** 답하지 않을 주소다. */
+  const held = new Set<string>();
   const server = createServer(certificate(), (request, response) => {
     const { host } = request.headers;
     requests.push(`${request.method} ${host}${request.url}`);
     const url = host!.split(":")[0] + request.url;
+    if (held.has(url)) return;
     const location = moves.get(url);
     if (location) return response.writeHead(302, { location }).end();
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -193,6 +204,7 @@ async function refunds(t: TestContext) {
     requests,
     read,
     moves,
+    held,
     open: async (html: string, path = "/refund") => {
       pages.set(HOST + path, html);
       await go(`https://${HOST}${path}`);
@@ -204,7 +216,11 @@ async function refunds(t: TestContext) {
     fill: async (
       label: string,
       work = "1",
-      { deadline, ...more }: { deadline?: number; document?: string } = {},
+      {
+        deadline,
+        signal,
+        ...more
+      }: { deadline?: number; signal?: AbortSignal; document?: string } = {},
     ) => {
       const { tabId, page } = await until(async () => {
         const seen = await read();
@@ -221,7 +237,7 @@ async function refunds(t: TestContext) {
         values: { account_number: NUMBER },
         ...more,
       };
-      return live.filled(request, deadline);
+      return live.filled(request, deadline, signal);
     },
     /** 칸에 지금 든 값이다. 비서에게는 가지 않는다. */
     value: async (selector: string) => {
@@ -325,12 +341,12 @@ test(
         "not_allowed_field",
       ],
       [
-        "이름표만 인증번호인 칸",
+        "인증번호 이름표",
         input("").replaceAll("환불 계좌", "인증번호"),
         "not_allowed_field",
       ],
       [
-        "이름표만 카드번호인 칸",
+        "카드번호 이름표",
         input("").replaceAll("환불 계좌", "카드번호"),
         "not_allowed_field",
       ],
@@ -435,6 +451,14 @@ test(
     });
     assert.equal(await s.value("[name=no]"), NUMBER);
 
+    // 다시 연 화면이 답하지 않아 마감이 온다
+    await s.open(REFUND, "/hung");
+    s.held.add(HOST + "/hung");
+    assert.deepEqual(await s.fill("환불 계좌", "5", { deadline: 6_000 }), {
+      status: "timeout",
+      reopened,
+    });
+
     // 다시 열면 다른 사이트로 간다
     s.page("other.example.net/", REFUND);
     await s.open(REFUND, "/away");
@@ -492,15 +516,19 @@ test(
     await s.open(REFUND);
     assert.equal((await s.fill("환불 계좌")).status, "filled");
 
-    // 글자마다 0.4초씩 걸리는 칸이다. 마감까지 다 치지 못한다
+    // 글자마다 0.4초씩 걸리는 칸이다. 첫 글자가 들어간 것을 알려 오면 연결을 끊어 끝까지 치지 못하게 한다
     await s.open(
       input(
-        "window.typed=(window.typed||0)+1;const u=performance.now()+400;while(performance.now()<u);",
+        "if(!window.typed)fetch('/typing');window.typed=(window.typed||0)+1;const u=performance.now()+400;while(performance.now()<u);",
       ),
       "/slow",
     );
-    const slow = await s.fill("환불 계좌", "1", { deadline: 2_500 });
-    assert.notEqual(slow.status, "filled");
+    const cut = new AbortController();
+    const typing = s.fill("환불 계좌", "1", { signal: cut.signal });
+    const ended = assert.rejects(typing);
+    await until(async () => s.requests.includes(`GET ${HOST}/typing`), 10_000);
+    cut.abort();
+    await ended;
     const seen = await s.read();
     assert.ok(
       Number(await s.live.evaluate(seen.tabId, "window.typed")) > 0,
@@ -511,12 +539,7 @@ test(
     assert.equal((await s.photo()).ok, true);
 
     // 치는 도중 사이트가 적힌 값을 옮긴 새 칸으로 바꿔, 넣던 칸을 찾지 못한다
-    await s.open(
-      input(
-        "if(this.value.length===5){const n=document.createElement('input');n.name='no';n.setAttribute('aria-label','새 칸');n.value=this.value;this.replaceWith(n)}",
-      ),
-      "/redrawn",
-    );
+    await s.open(input(REDRAWN), "/redrawn");
     assert.deepEqual(await s.fill("환불 계좌"), { status: "page_changed" });
     assert.equal(await s.value("[name=no]"), NUMBER.slice(0, 5));
     const left = await s.read();
@@ -528,5 +551,30 @@ test(
     assert.equal((await s.photo()).code, "secret_visible");
     await s.open("<p>다른 화면</p>", "/next");
     assert.equal((await s.photo()).ok, true);
+
+    // 같은 화면의 다른 칸에 다 넣거나 비워도 앞 칸의 값은 계속 주지 않는다
+    await s.open(
+      input(REDRAWN) +
+        `<label>계좌 확인<input name="again"></label>
+         <label>짧은 칸<input oninput="this.value=this.value.slice(0,6)"></label>`,
+      "/two",
+    );
+    assert.equal((await s.fill("환불 계좌")).status, "page_changed");
+    for (const [label, status] of [
+      ["계좌 확인", "filled"],
+      ["짧은 칸", "does_not_fit"],
+    ]) {
+      assert.equal((await s.fill(label)).status, status);
+      const now = (await s.read()).page.elements as unknown as Row[];
+      const before = now.find((each) => each.label === "새 칸")!;
+      assert.equal(before.value, undefined, label);
+      assert.equal(before.value_withheld, true, label);
+    }
+    // 번호가 다 든 칸을 비워도 앞 칸의 일부가 남아 있어 찍지 않는다
+    await s.live.evaluate(
+      (await s.read()).tabId,
+      "document.querySelector('[name=again]').value=''",
+    );
+    assert.equal((await s.photo()).code, "secret_visible");
   },
 );

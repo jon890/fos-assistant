@@ -71,10 +71,13 @@ export type FillStatus =
   /** 번호 전체가 한 칸에 들어가지 않는다. 나눠 받는 화면일 수 있어 사람이 넣는다. */
   | "does_not_fit";
 type FillResult = { status: FillStatus; kept?: boolean; reopened?: true };
-/** 계좌번호 넣기가 어디까지 갔는가. typing 은 치기 시작해 아직 다 넣지 못한 칸이다. */
+/**
+ * 계좌번호 넣기가 어디까지 갔는가. typing 은 치기 시작해 아직 다 넣지 못한 칸이다. earlier 는 앞선 넣기의 일부가 이미 남아 있을 수 있던 문서인가다.
+ * 이번 칸을 다 넣거나 비워도 앞의 것은 그대로라 그 문서의 기억을 지우지 않는다.
+ */
 type Progress = {
   reopened?: true;
-  typing?: { document: DocumentId; identity: string };
+  typing?: { document: DocumentId; identity: string; earlier: boolean };
 };
 
 class Refused extends Error {
@@ -217,13 +220,22 @@ export class ValueFills {
     values: LoginBytes,
     signal: AbortSignal,
     navigate: Navigate,
+    /** 신청서를 다시 열기 시작하면 부른다. 마감이 먼저 와 결과를 주지 못해도 알리게 한다. */
+    reopening: () => void = () => {},
   ): Promise<FillResult> {
     const at: Progress = {};
     // 화면을 다시 열어 신청서의 다른 칸이 비었다. 넣지 못했어도 알려 비서가 다시 채우게 한다
     const answer = (result: FillResult): FillResult =>
       at.reopened ? { ...result, reopened: true } : result;
     try {
-      return answer(await this.steps(active, r, values, signal, navigate, at));
+      const reopen: Navigate = (page, url) => {
+        if (fillsNumber(r)) {
+          at.reopened = true;
+          reopening();
+        }
+        return navigate(page, url);
+      };
+      return answer(await this.steps(active, r, values, signal, reopen, at));
     } catch (error) {
       if (error instanceof Refused) return answer({ status: error.status });
       if (error instanceof ScreenFailure && error.code === "blocked_site")
@@ -281,7 +293,6 @@ export class ValueFills {
     await fits(now);
     const key = [r.work, r.tabId, r.site].join("|");
     if (!this.fresh.has(key)) {
-      if (number) at.reopened = true;
       await this.reopen(active, r, key, () => navigate(read, url));
       const found = await again(open, chosen, r, signal);
       if (!found) throw new Refused("reopened");
@@ -338,7 +349,8 @@ export class ValueFills {
     };
     if (number) {
       const { document } = page.target;
-      at.typing = { document, identity: picks.fields[0].identity };
+      const earlier = filledValues.partial.has(document.loader);
+      at.typing = { document, identity: picks.fields[0].identity, earlier };
       filledValues.partial.add(document.loader);
     }
     // 던지면 제출을 누르기 전이다. 같은 계정의 비밀번호는 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
@@ -348,7 +360,8 @@ export class ValueFills {
         throw error;
       },
     );
-    if (at.typing) filledValues.partial.delete(at.typing.document.loader);
+    if (at.typing && !at.typing.earlier)
+      filledValues.partial.delete(at.typing.document.loader);
     at.typing = undefined;
     // 내는 동안 누가 조작했으면 횟수가 이미 달라져 다음 화면에서 쓰지 못한다
     windows.entered =
@@ -600,14 +613,15 @@ async function fitting(page: LoginPage, picked: Picked, length: number) {
  */
 async function emptied(
   page: Page,
-  { document, identity }: NonNullable<Progress["typing"]>,
+  { document, identity, earlier }: NonNullable<Progress["typing"]>,
 ) {
   const work = async (session: CDPSession) => {
     // 멈추기 전에 보낸 글자가 늦게 들어올 수 있어 잠시 뒤에 한 번 더 본다
     for (const wait of [0, 150]) {
       await pause(wait);
       const { frameTree } = await session.send("Page.getFrameTree");
-      if (!loaders(frameTree).includes(document.loader)) return true;
+      // 벗어난 문서는 뒤로 가기로 되살아날 수 있어 기억을 남긴다
+      if (!loaders(frameTree).includes(document.loader)) return false;
       const { executionContextId } = await session.send(
         "Page.createIsolatedWorld",
         { frameId: document.id, worldName: "fos-login" },
@@ -620,7 +634,7 @@ async function emptied(
   let session: CDPSession | undefined;
   try {
     session = await within(page.context().newCDPSession(page));
-    if (await within(work(session)))
+    if ((await within(work(session))) && !earlier)
       filledValues.partial.delete(document.loader);
   } catch {
     // 화면이 멈췄거나 연결이 끊겼다. 남았을 수 있다는 기억을 그대로 둔다

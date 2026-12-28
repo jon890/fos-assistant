@@ -229,13 +229,17 @@ export class LoginService {
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
-  /** @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다 */
+  /**
+   * @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다
+   * @param reopening 계좌번호를 넣으려고 신청서를 다시 열기 시작할 때 부른다
+   */
   run(
     op: Operation,
     key: Buffer,
     parts: RequestParts,
     signal: AbortSignal,
     acted?: (conversation: unknown) => void,
+    reopening?: () => void,
   ) {
     return this.windows.exclusive(signal, async () => {
       // 값 넣기는 어느 계정의 화면인지 스스로 본다
@@ -281,6 +285,7 @@ export class LoginService {
           signal,
           parts.caller,
           values,
+          reopening,
         );
         // 봉인한 뒤에는 가릴 수 없다
         return sealLogin(key, parts, "response", filledValues.mask(result));
@@ -301,6 +306,7 @@ export class LoginService {
     signal: AbortSignal,
     caller: string,
     values?: LoginBytes,
+    reopening?: () => void,
   ) {
     const w = this.windows;
     if (op === "cookies.clear") {
@@ -401,8 +407,14 @@ export class LoginService {
       const active = await w.session(tab.id, signal);
       check(active);
       return withSession(active, signal, () =>
-        this.fills.run(active, request, values!, signal, (page, url) =>
-          navigate(page, url, () => w.openings.watch(tab.id, url), true),
+        this.fills.run(
+          active,
+          request,
+          values!,
+          signal,
+          (page, url) =>
+            navigate(page, url, () => w.openings.watch(tab.id, url), true),
+          reopening,
         ),
       );
     }
