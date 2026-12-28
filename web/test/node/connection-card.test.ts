@@ -132,6 +132,19 @@ test("저장을 거절당하면 까닭을 보이고 넣은 값을 비우며 끝�
   assert.deepEqual(done, []);
 });
 
+test("카드 머리는 서비스 이름을 제목에 한 번만 적는다", async (t) => {
+  const { screen } = await open(t, () => CARD);
+  assert.deepEqual(
+    screen.tags("h3").map(({ text }) => text),
+    ["커리어 연결이 필요해요"],
+  );
+  // 카드 머리의 작은 줄이 같은 이름을 다시 적지 않는다(ui-redesign 스펙 REQ10)
+  assert.deepEqual(
+    screen.tags("p").filter(({ text }) => text === "커리어"),
+    [],
+  );
+});
+
 test("처음 읽지 못한 카드는 다시 읽기와 그만할래요를 두고, 다시 읽으면 오류 없이 칸이 보인다", async (t) => {
   let broken = true;
   const { done, screen } = await open(t, () =>
