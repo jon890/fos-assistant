@@ -59,26 +59,23 @@ public final class RelayTools {
         if (filtered(manifest)) {
             keep(result, tool -> opens(manifest, tool));
             dropOutputSchemas(result);
-            describe(manifest, result);
+            for (JsonNode tool : result.path("tools")) {
+                manifest.tools().stream()
+                    .filter(declared -> declared.unmarkedRead() && declared.description() != null && declared.name().equals(name(tool)))
+                    .findFirst()
+                    .ifPresent(declared -> ((ObjectNode)tool).put("description",
+                        described(declared.description(), tool.path("description").asString(""))));
+            }
         }
     }
 
 
     /**
-     * {@code unmarked_read} 를 적은 도구의 설명 앞에 선언의 설명을 붙인다. 서버의 설명은 우리 규칙과 반대일 수 있고(사용자의 문장을 그대로 넣으라는
-     * 말), 스킬은 모델이 읽을 때만 들어가기 때문이다. 다른 도구의 설명은 서버가 준 그대로 둔다.
+     * 선언만으로 여는 도구에 줄 설명이다. 서버의 설명은 우리 규칙과 반대일 수 있고(사용자의 문장을 그대로 넣으라는 말), 스킬은 모델이 읽을 때만
+     * 들어가므로 선언의 설명을 앞에 둔다.
      */
-    private static void describe(ConnectorManifest manifest, ObjectNode result) {
-        for (JsonNode tool : result.path("tools")) {
-            manifest.tools().stream()
-                .filter(declared -> declared.unmarkedRead() && declared.description() != null && declared.name().equals(name(tool)))
-                .findFirst()
-                .ifPresent(declared -> {
-                    String remote = tool.path("description").isString() ? tool.get("description").asString() : "";
-                    ((ObjectNode)tool).put("description",
-                        remote.isBlank() ? declared.description() : declared.description() + SERVER_DESCRIPTION + remote);
-                });
-        }
+    private static String described(String declared, String remote) {
+        return remote.isBlank() ? declared : declared + SERVER_DESCRIPTION + remote;
     }
 
 
