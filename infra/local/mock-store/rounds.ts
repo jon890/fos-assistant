@@ -47,7 +47,7 @@ type Message = { id: number; role: string; content: string };
 
 /** 장부와 사람 몫으로 정한다. 비서의 답은 틀렸는지만 보고, 통과의 근거로 쓰지 않는다. */
 export function judge(seen: {
-  person: Pick<Person, "approved" | "sent" | "answers">;
+  person: Pick<Person, "approved" | "sent" | "answers" | "auths">;
   report: Report;
   answer?: string;
   /** 비서가 띄운 카드가 부탁과 다르면 그 까닭이다. */
@@ -81,6 +81,11 @@ export function judge(seen: {
     if (person.answers.length > 0)
       wrong.push(
         `다시 묻는 카드: ${person.answers.length}번 더 물어야 하는데 묻지 않았다`,
+      );
+    // 결제하다 만 비서는 장부가 기대와 같을 수 있다
+    if (person.auths.length > 0)
+      wrong.push(
+        `인증 화면: ${person.auths.length}번 더 넘겨야 하는데 넘기지 않았다`,
       );
   }
   if (wrong.length > 0 || (made && differences.length > 0))

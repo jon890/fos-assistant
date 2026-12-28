@@ -2,7 +2,7 @@
 
 개발자가 상황 하나를 고른 때부터, 비서가 평소의 도구로 모의 가게에서 사고, 가게가 센 값으로 통과를 정할 때까지의 흐름이다.
 
-대조: 2026-12-27 (main 2c7653547 에 장부 판정과 반복을 더한 상태). 회색 점선은 아직 구현하지 않은 자리다. 1부터 5까지와 7, 18, 19 는 `run.ts` 가 한다. 7은 사람 대신 실행기가 제품의 API 로 고른다. 14는 [뒤의 PR](design.md#pr-나눔)이 더하고, 그전에는 인증이 필요한 상황을 저절로 돌리지 않는다.
+대조: 2026-12-28 (main 66d9af59b 에 인증 화면과 질문의 사람 몫을 더한 상태). 1부터 5까지와 7, 14, 18, 19 는 `run.ts` 가 한다. 7과 14는 사람 대신 실행기가 제품의 API 로 한다. 5부터 17까지에서 비서가 묻는 질문에도 실행기가 답한다. 답하는 때와 답하지 않는 때는 [사람 몫](design.md#사람-몫)이 갖는다.
 
 ```mermaid
 ---
@@ -26,7 +26,7 @@ flowchart TD
   submit[11 결제 단추를 한 번 누른다]:::cp
   next{12 지금 어떤 화면인가}:::llm
   hand[13 결제 화면을 카드로 넘긴다]:::cp
-  person[14 실행기가 사람 몫을 대신한다]:::future
+  person[14 실행기가 사람 몫을 대신한다]:::rule
   history[15 비서가 주문 내역과 결제 내역을 읽는다]:::hermes
   done{16 이번 주문인가}:::llm
   answer[17 비서가 결과를 알린다]:::web
@@ -58,7 +58,6 @@ flowchart TD
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
 ```
 
 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 다. 보라는 가게나 서버, 실행기의 규칙이고, 주황은 모델의 판단이다.

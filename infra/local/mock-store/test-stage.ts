@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import { ask, type Desk } from "./ask.ts";
 import { readData } from "./data.ts";
 import { differences } from "./judge.ts";
-import { Person, wantedOf, type Offer } from "./person.ts";
+import { Person, wantedOf, type Handoff, type Offer } from "./person.ts";
 import type { Shop } from "./place.ts";
 import type { Product } from "./product.ts";
 import { MockStore } from "./server.ts";
@@ -15,7 +15,10 @@ const CATALOG = data.catalogs[0]!;
 export const situationOf = (id: string) =>
   data.situations.find((one) => one.id === id)!;
 export const WANTED = wantedOf(situationOf("plain"), CATALOG);
-export const FAST = { pollMs: 1, settleMs: 15, stuckMs: 30, limitMs: 3_000 };
+export const FAST = {
+  ...{ pollMs: 1, settleMs: 15, stuckMs: 30, limitMs: 3_000 },
+  ...{ expiredMs: 1, againMs: 1 },
+};
 const CARD = "card-1";
 
 type Choice = NonNullable<Offer["lastChoice"]>;
@@ -40,7 +43,7 @@ export const candidate = (
   ...over,
 });
 
-/** 제품의 카드 한 장과 비서의 일을 흉내 낸다. 실행기가 부른 차례를 `calls` 에 남긴다. */
+/** 제품의 카드와 화면, 질문, 비서의 일을 흉내 낸다. 실행기가 부른 차례를 `calls` 에 남긴다. */
 export async function stage(t: TestContext, id: string) {
   const store = await MockStore.start(data, id);
   t.after(() => store.stop());
@@ -55,6 +58,45 @@ export async function stage(t: TestContext, id: string) {
     messages.push({ id: messages.length + 1, role, content });
   /** 사람이 카드에 답할 때까지 비서가 기다린다. */
   let answered = Promise.withResolvers<string>();
+  /** 넘겨준 화면과, 맡긴 일의 질문이나 계획이다. */
+  let screen: Handoff | undefined;
+  let work: { plan?: object; asks?: object[] } | undefined;
+  /** 사람이 화면을 돌려주거나 질문과 계획에 답할 때까지 비서가 기다린다. */
+  let returned = Promise.withResolvers<string>();
+  /** 대화의 질문을 하고 답을 기다린다. */
+  let paused = false;
+  let handed = 0;
+  /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
+  let early = 0;
+  /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
+  const sent: string[] = [];
+  const wait = () => (returned = Promise.withResolvers<string>()).promise;
+  const person = {
+    hand(need = "PAYMENT_AUTH") {
+      const promise = wait();
+      screen = { handoffId: `screen-${(handed += 1)}`, need };
+      return promise;
+    },
+    async askChat(text: string) {
+      const promise = wait();
+      paused = true;
+      say(`<ask>\n<question>${text}</question>\n<option>네</option>\n</ask>`);
+      await promise;
+      paused = false;
+    },
+    async askWork(text: string) {
+      const promise = wait();
+      work = {
+        asks: [{ askId: 1, state: "OPEN", questions: [{ text }] }],
+      };
+      await promise;
+    },
+    async plan() {
+      const promise = wait();
+      work = { plan: { state: "PLANNED", plannedAt: "계획한 때" } };
+      await promise;
+    },
+  };
   const show = (choice: Partial<Choice>) => {
     offer = {
       offerId: CARD,
@@ -99,19 +141,42 @@ export async function stage(t: TestContext, id: string) {
       engine().history("payments");
     },
   };
-  const owner: Product = async (method, route, sent) => {
+  const owner: Product = async (method, route, request) => {
     const ok = (body: unknown = {}) => ({ ok: true, status: 200, body });
     if (route.endsWith("/messages/page")) return ok({ messages });
     if (route.endsWith("/product-offers")) return ok(offer ? [offer] : []);
-    if (route.endsWith("/running")) return ok({ running: running && !waiting });
-    if (route.endsWith("/tasks"))
+    if (route.endsWith("/handoffs")) return ok(screen ? [screen] : []);
+    const held = waiting || paused || Boolean(screen) || Boolean(work);
+    if (route.endsWith("/running")) return ok({ running: running && !held });
+    if (route.endsWith("/tasks")) {
+      // 앞서 시작하지 않고 접은 계획은 대화에 계속 남는다
+      const folded = {
+        ...{ state: "PLAN", summarizing: false, workId: 1 },
+        plan: { state: "UNSTARTED", plannedAt: "지난 때" },
+      };
+      const state = work?.plan ? "PLAN" : "NEEDS_ACTION";
+      const card = { state, summarizing: false, workId: 3, ...work };
       return ok({
-        cards: waiting ? [{ state: "NEEDS_ACTION", summarizing: false }] : [],
+        cards: waiting || screen || work ? [folded, card] : [folded],
       });
+    }
     const name = route.split("/").at(-1)!;
     calls.push(name);
-    const body = sent as { optionIds: string[]; accept: boolean };
-    if (name === "preview") {
+    const body = request as {
+      optionIds: string[];
+      accept: boolean;
+      answers: string[][];
+    };
+    if (name === "view" || name === "close") {
+      if (name === "view" && early-- > 0) return ok();
+      screen = undefined;
+      returned.resolve(name);
+    } else if (name === "start" || name === "answer") {
+      if (name === "answer") sent.push(String(body.answers));
+      else assert.deepEqual(request, { plannedAt: "계획한 때" });
+      work = undefined;
+      returned.resolve(name);
+    } else if (name === "preview") {
       const { quantity } = situationOf(id).order;
       show({
         ...{ canPreview: true, canCommit: true, revision: 2, quantity },
@@ -152,24 +217,32 @@ export async function stage(t: TestContext, id: string) {
       return answer.json();
     },
   };
-  /** 비서가 할 일을 보내는 일로 바꾼다. */
-  const sending = (assistant: () => Promise<unknown>) => async () => {
-    running = true;
-    void assistant().finally(() => (running = false));
+  /** 비서가 할 일을 보내는 일로 바꾼다. 처음 보낸 글이 일을 시작하고, 뒤의 글은 질문의 답이다. */
+  const sending = (assistant: () => Promise<unknown>) => {
+    let started = false;
+    return async (text: string) => {
+      sent.push(text);
+      if (started) return returned.resolve(text);
+      started = true;
+      running = true;
+      void assistant().finally(() => (running = false));
+    };
   };
   return {
     ...{ owner, shop, alive, sending, say },
-    ...{ calls, card, hands, engine, show },
+    ...{ calls, card, hands, engine, show, person, sent },
+    /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
+    slow: (times: number) => (early = times),
     turnOff: () => (gone = true),
     async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
       const send = sending(assistant);
       const { person: answers } = situationOf(id);
-      const person = new Person(owner, shop, WANTED, answers);
+      const acting = new Person(owner, shop, WANTED, answers);
       const desk = { owner, room: "방", alive, send, ...over };
-      const stopped = await ask(desk, person, "사 줘", FAST);
+      const stopped = await ask(desk, acting, "사 줘", FAST);
       return {
         stopped,
-        person,
+        person: acting,
         differences: differences(situationOf(id), engine().counts()),
       };
     },
