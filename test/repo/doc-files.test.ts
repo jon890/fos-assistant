@@ -95,7 +95,7 @@ const OUTSIDE_DOCS = [
   // 계약 변경 조각은 버전 PR 이 읽고 지우는 입력이다(docs/features/platform/api-contracts/design.md 의 「버전과 변경 기록」).
   /^contracts\/changes\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // 플러그인 바뀐 점 조각은 플러그인 버전 PR 이 읽고 지우는 입력이다(connectors/README.md 의 「버전과 바뀐 점」).
-  /^plugin-changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
+  /^connectors\/changes\/[a-z0-9-]+\/[a-z0-9._-]+\.(?:major|minor|patch)\.md$/,
   // DB에서 내보낸 원문은 Git 이력에 남긴다(ADR-20261214 / playbook-admin-managed).
   /^playbook\/[a-z0-9][a-z0-9-]{0,63}\/(?:PLAYBOOK\.md|references\/[a-z0-9][a-z0-9-]*\.md)$/,
   // 지시문의 사본과 변경 파일이다. 빈 DB 의 첫 채우기가 읽는다(instructions/README.md).
@@ -259,18 +259,18 @@ test("모듈 docs 의 정해진 이름과 예외는 통과하고 새 주제 파�
   }
 });
 
-test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 plugin-changes/<폴더> 에 둘 수 있다", () => {
+test("플러그인 바뀐 점 조각은 등급이 붙은 이름만 connectors/changes/<폴더> 에 둘 수 있다", () => {
   for (const file of [
-    "plugin-changes/gmail/search.minor.md",
-    "plugin-changes/career/fix-1.patch.md",
+    "connectors/changes/gmail/search.minor.md",
+    "connectors/changes/career/fix-1.patch.md",
   ]) {
     assert.equal(problemOf(file), undefined, file);
   }
   for (const file of [
-    "plugin-changes/gmail/search.md",
-    "plugin-changes/search.minor.md",
-    "plugin-changes/notes.md",
-    "connectors/changes/gmail/search.minor.md",
+    "connectors/changes/gmail/search.md",
+    "connectors/changes/search.minor.md",
+    "connectors/changes/notes.md",
+    "plugin-changes/gmail/search.minor.md",
   ]) {
     assert.notEqual(problemOf(file), undefined, file);
   }

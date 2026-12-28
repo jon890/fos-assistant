@@ -37,7 +37,7 @@ test("비서의 실행이나 다른 검사가 읽는 글은 문서로 보지 않
     "hermes/docs/contract/runs-api.md",
     "connectors/github/README.md",
     "playbook/browser/PLAYBOOK.md",
-    "plugin-changes/example.md",
+    "connectors/changes/example/one.patch.md",
   ])
     assert.equal(isDoc(file), false, file);
 });
