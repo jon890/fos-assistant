@@ -9,6 +9,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -195,6 +196,7 @@ public class Conversation extends CreatedAtEntity {
      *
      * <p>{@link #pendingMessages} 와 같은 까닭으로 엔티티로 읽지도 쓰지도 않는다. {@code EvaluationSessions} 만 읽고 바꾼다.
      */
+    @Convert(converter = EvaluationSessionJsonConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "evaluation_session", insertable = false, updatable = false, columnDefinition = "JSON")
     @Getter(AccessLevel.NONE)
