@@ -350,7 +350,7 @@ class RoomConversationTest {
         assertThat(summaryRequests()).hasSize(3);
         assertThat(summaryRequests().getLast().input())
             .contains("사용자의 요청과 결정, 진행 중인 일과 약속, 사용자에 대해 알게 된 것을 담는다", "2,000자 안으로 요약만 답한다")
-            .contains("그 일을 한 날짜를 함께 적는다", "오늘은 2026-11-14(토요일)이다(한국 시간)")
+            .contains("끝낸 일에는 그 일을 한 날짜를, 남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고", "오늘은 2026-11-14(토요일)이다(한국 시간)")
             .containsSubsequence("2026-11-12(목요일), 글 2개", "- 사용자: 화분에 물 줬어", "2026-11-13(금요일), 글 2개", "- 사용자: 우산 챙겼어")
             .doesNotContain("지난 session 의 글", "안녕");
     }
