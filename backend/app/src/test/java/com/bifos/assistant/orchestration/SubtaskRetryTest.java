@@ -328,7 +328,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
-                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제나 신청의 결과를 모르면 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제는 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제나 신청의 결과를 모르면 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제나 신청은 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
     }
 
 

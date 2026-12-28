@@ -1,6 +1,8 @@
 package com.bifos.assistant.orchestration.subtask.application.port;
 
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import java.time.Instant;
+import java.util.Optional;
 
 /** 하위 작업이 한 결제 가운데 결과를 확인하지 못한 것이 있는지 읽는 포트다. 구현은 {@code connector.payment} 다. */
 public interface UnconfirmedPayments {
@@ -10,4 +12,15 @@ public interface UnconfirmedPayments {
      * 않은 것을 확인한 결제는 세지 않는다.
      */
     boolean unconfirmed(Long subtaskId, Instant since);
+
+
+    /**
+     * 결제했을 수 있고 결과를 아직 모르면 비서에게 줄 사실이다. {@code since} 뒤에 결과를 모른 채 닫혔거나 확인하는 중인 결제와, 구매를 고른 뒤 사람에게 넘겼고 주문 내역으로 확인하지 않은
+     * 화면을 함께 본다. 없으면 비어 있다.
+     */
+    Optional<String> unknownPayment(DelegatedSubtask subtask, Instant since);
+
+
+    /** 결제를 할 일로 내려, 사용자가 할 일의 "지금 하기" 를 눌러야 이어 가는가. */
+    boolean deferred(Long subtaskId);
 }

@@ -236,7 +236,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     /** 앞서 넘긴 화면에서 결제했는지 모르면 덧붙일 사실이다. 없으면 빈 글이다. */
     private String unknownPayment(AgentExecution caller) {
-        return sheets.getObject().unknownPayment(caller.userId(), caller.conversationId(), caller.subtaskId()).map(" "::concat).orElse("");
+        return unknownPayment(caller.userId(), caller.conversationId(), caller.subtaskId()).map(" "::concat).orElse("");
+    }
+
+
+    /** 앞서 넘긴 화면에서 결제했는지 모르면 비서에게 줄 사실이다. */
+    public Optional<String> unknownPayment(Long userId, Long conversationId, Long subtaskId) {
+        return sheets.getObject().unknownPayment(userId, conversationId, subtaskId);
     }
 
 

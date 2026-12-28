@@ -7,6 +7,7 @@ import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
@@ -30,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class WorkStates {
     /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
     private static final String RETRY_NEXT = "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
-        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제도 다시 하거나 맡기지 않는다";
+        + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다";
     /** 앞에 {@link WorkResultSource#STOPPED_NOTE} 가 없는 자리에 준다. */
     static final String FAILED_NEXT = WorkResultSource.NOT_DONE_NOTE + RETRY_NEXT;
     static final String RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
@@ -53,6 +54,13 @@ public class WorkStates {
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     private static final String TIMED_OUT_NOTE = "카드의 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
         + "이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
+    /** 카드의 기한이 지났고 결제했는지도 모르는 줄의 안내다. 새로 부탁하면 두 번 결제할 수 있어 {@link #TIMED_OUT_NOTE} 대신 준다. */
+    private static final String TIMED_OUT_UNKNOWN_PAYMENT_NOTE = "카드의 기한이 지나 멈췄다. %s 사용자의 다음 행동: 주문 내역에서 이번 결제가 있는지 확인하기. "
+        + "이 일을 답할 때는 멈춘 까닭, 결제 결과를 모른다는 것, 이 다음 행동을 함께 적는다. 결과를 알기 전에는 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다. "
+        + "사용자가 내역을 확인한 뒤 이어 가겠다고 하면 일 카드의 「다시 찾기」를 누르게 한다.";
+    /** 결제를 할 일로 내려 멈춘 줄의 안내다. 남은 카드나 질문을 마쳐도 저절로 이어 가지 않는다. */
+    private static final String DEFERRED_PAYMENT_NOTE = "결제를 마치지 못해 할 일로 옮기고 멈췄다. 사용자의 다음 행동: 할 일에서 \"지금 하기\" 를 누르면 이어 간다. "
+        + "waiting_for 나 questions 가 있으면 일 카드에서 그것부터 마친 뒤 누른다. 이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다.";
     /** 상태 조회에서 로그인이나 승인처럼 사람 손을 기다리는 줄의 안내다. */
     private static final String PERSON_NOTE = "사용자의 다음 행동: 일 카드에서 waiting_for 에 적힌 것을 마치면 이어 간다. 이 일을 답할 때는 무엇을 기다리는지와 이 다음 행동을 함께 적는다.";
 
@@ -82,10 +90,25 @@ public class WorkStates {
         boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return WorkSubtask.builder().subtaskId(line.subtaskId()).name(line.name()).agentCode(line.agentCode())
-            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(timedOut ? TIMED_OUT_NOTE : line.asking() != null ? askedNext(List.of(line)) : waiting != null && waiting.human() ? PERSON_NOTE : null)
+            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(nextOf(line, waiting, timedOut))
             .after(line.after().isEmpty() ? null : line.after()).error(failed ? line.result() : null).output(failed ? null : line.result())
             .ask(line.asking() == null ? null : askLabel(AskState.OPEN)).questions(line.asking())
             .waitingFor(timedOut ? null : waitingFor(List.of(line)).orElse(null)).build();
+    }
+
+
+    /** 멈춘 까닭과 사용자의 다음 행동이다. 사용자가 할 것이 없는 줄이면 null 이다. */
+    private String nextOf(WorkLine line, @Nullable SubtaskWaitState waiting, boolean timedOut) {
+        if (waiting != null && views.paymentDeferred(line.subtaskId())) {
+            return DEFERRED_PAYMENT_NOTE;
+        }
+        if (timedOut) {
+            return views.unknownPayment(line.subtaskId()).map(TIMED_OUT_UNKNOWN_PAYMENT_NOTE::formatted).orElse(TIMED_OUT_NOTE);
+        }
+        if (line.asking() != null) {
+            return askedNext(List.of(line));
+        }
+        return waiting != null && waiting.human() ? PERSON_NOTE : null;
     }
 
 

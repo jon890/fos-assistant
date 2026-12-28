@@ -21,6 +21,7 @@ import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -585,6 +586,24 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     public boolean unconfirmed(Long subtaskId, Instant since) {
         return paymentReason(subtaskId, since,
             (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN ? reason(first, flow, true) : Optional.empty()).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unknownPayment(DelegatedSubtask subtask, Instant since) {
+        return paymentReason(subtask.id(), since,
+            (first, flow) -> flow.phase() == PaymentPhase.UNKNOWN || flow.phase() == PaymentPhase.LOOKUP ? reason(first, flow, true) : Optional.empty())
+                .or(() -> choices.unknownPayment(subtask.userId(), subtask.conversationId(), subtask.id()))
+                .or(() -> sentPayment(subtask.id()) == SentPayment.CHECKING ? Optional.of(SUBMITTED_UNKNOWN) : Optional.empty());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean deferred(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .anyMatch(flow -> flow.phase() == PaymentPhase.DEFERRED);
     }
 
 

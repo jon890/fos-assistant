@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.port.UnconfirmedPayments;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -41,6 +42,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskResult;
 import com.bifos.assistant.orchestration.subtask.config.SubtaskReportProperties;
 import java.time.Clock;
 import java.time.Instant;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -76,7 +78,21 @@ public class WorkViews {
     private final DelegatedAsks asks;
     private final SubtaskWaits waits;
     private final BlockedPurchases blockedPurchases;
+    /** 결제 쪽이 하위 작업의 일정과 조회를 쓰므로 부를 때 얻는다. */
+    private final ObjectProvider<UnconfirmedPayments> payments;
     private final Clock clock;
+
+
+    /** 이번 지시에서 결제했을 수 있고 결과를 아직 모르면 비서에게 줄 사실이다. 실행이 끝나기 전에 멈춘 줄에도 준다. */
+    public Optional<String> unknownPayment(Long subtaskId) {
+        return subtasks.findById(subtaskId).flatMap(row -> payments.getObject().unknownPayment(row, row.queuedAt()));
+    }
+
+
+    /** 결제를 할 일로 내려, 사용자가 할 일에서 이어 가야 하는 줄인가. */
+    public boolean paymentDeferred(Long subtaskId) {
+        return payments.getObject().deferred(subtaskId);
+    }
 
 
     /** 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했는가. 사 달라고 맡긴 줄은 까닭을 보고 다시 맡길 수 있어 들지 않는다. */

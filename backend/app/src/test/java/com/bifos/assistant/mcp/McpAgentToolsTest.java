@@ -322,7 +322,7 @@ class McpAgentToolsTest {
             "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\","
                 + "\"error\":\"오류 코드 HERMES_RUN_FAILED: 에이전트 실행 서버가 실행을 끝내지 못했다\","
                 + "\"next\":\"" + WorkResultSource.NOT_DONE_NOTE + "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
-                + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제도 다시 하거나 맡기지 않는다\"}");
+                + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제나 신청도 다시 하거나 맡기지 않는다\"}");
         assertStatus(
             agentStatus(sharedToken, root, cancelled.id()),
             "{\"execution_id\":" + cancelled.id() + ",\"status\":\"CANCELLED\"}");

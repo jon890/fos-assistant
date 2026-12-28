@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -109,6 +111,10 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     @Autowired
     PaymentTodos todos;
     @Autowired
+    WorkStates workStates;
+    @Autowired
+    WorkViews views;
+    @Autowired
     PaymentFlows flows;
     @Autowired
     AgentExecutionRepository executions;
@@ -145,6 +151,25 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
         jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
         jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
+    }
+
+
+    @ParameterizedTest(name = "비서가 결제를 보냈나={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("결제를 할 일로 내려 멈춘 일의 상태 안내는 멈춘 까닭과 할 일에서 지금 하기를 누르라는 것을 알리고, 다시 이어 가면 사라진다")
+    void deferredPaymentTellsNextStep(boolean sent) throws Exception {
+        deferred(sent);
+
+        assertThat(note()).contains("결제를 마치지 못해 할 일로 옮기고 멈췄다", "할 일에서 \"지금 하기\" 를 누르면 이어 간다", "새 일로 맡기지도 않는다");
+
+        resume();
+        assertThat(note()).isNull();
+    }
+
+
+    private String note() {
+        Long workId = jdbc.queryForObject("select work_id from delegated_subtask where id = ?", Long.class, subtaskId);
+        return workStates.subtasks(views.work(user.id(), conversation, workId, 0).orElseThrow()).getFirst().note();
     }
 
 
