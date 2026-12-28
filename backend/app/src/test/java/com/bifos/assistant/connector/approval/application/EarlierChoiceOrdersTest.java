@@ -17,7 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import tools.jackson.databind.JsonNode;
 
 /** 승인을 다시 받은 구매의 주문 확인이 앞 선택까지 보는지와, 답한 질문을 되풀이하지 않는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
 @ExtendWith(OwnCasesOnly.class)
@@ -86,7 +85,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         var ordered = seen("컵", 18900L);
         approvedAnew("다시 찾기만");
-        approves(listing("접시", "가게", "example.com", 25000), 25000);
+        approves(new Listing("접시", "가게", "example.com", 25000, false));
         assertThat(click(order("접시", 0, 25000, false), false)).isFalse();
         assertThat(refusal).contains(EARLIER_TOO, "상품: 컵").doesNotContain("상품: 접시");
         opened("order.example.com");
@@ -106,7 +105,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         approvedOnTab();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         approvedAnew("다시 찾기만");
-        approves(JSON.readTree(cupListing().toString().replace("\"options\":[]", "\"options\":[{\"id\":\"red\",\"group\":\"색상\",\"label\":\"빨강\",\"extraKrw\":0,\"soldOut\":false}]")), 18900, "red", "색상 빨강");
+        approves(new Listing("컵", "가게", "example.com", 18900, true));
         var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of("빨강"), List.of("색상 빨강"), 1, 0, "가족카드 •••• 1234", "집", 18900, 18900, false);
         assertThat(click(order, false)).isFalse();
         assertThat(refusal).contains("lookupId=").doesNotContain(EARLIER_TOO);
@@ -163,7 +162,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         String first = checked(true, List.of(ordered));
         String firstNext = screenNext();
         clock.advance(Duration.ofMinutes(1));
-        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        approves(new Listing("컵", "가게", "example.com", 19800, false));
         assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
 
         assertThat(checked(true, List.of(ordered))).isEqualTo(first);
@@ -180,7 +179,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         assertThat(pay()).isFalse();
         String first = refusal;
         approvedAnew("다시 찾기만");
-        approves(listing("컵", "가게", "example.com", price), price);
+        approves(new Listing("컵", "가게", "example.com", price, false));
 
         assertThat(click(order("컵", 0, price, false), false)).isFalse();
 
@@ -196,7 +195,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     void screenOfNewCardDoesNotWidenCheck() {
         approvedOnTab();
         approvedAnew("다시 찾기만");
-        approves(listing("컵", "옆 가게", "example.net", 18900), 18900);
+        approves(new Listing("컵", "옆 가게", "example.net", 18900, false));
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
 
         assertThat(pay()).isFalse();
@@ -213,7 +212,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
         answered(clock.instant());
-        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        approves(new Listing("컵", "가게", "example.com", 19800, false));
 
         assertThat(click(order("컵", 0, 19800, false), false)).as(refusal).isTrue();
         assertThat(clicks).hasValue(1);
@@ -229,7 +228,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         }
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
-        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        approves(new Listing("컵", "가게", "example.com", 19800, false));
         if ("새 카드를 승인한 뒤".equals(when)) {
             answered(clock.instant());
         }
@@ -246,7 +245,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         ambiguous();
         clock.advance(Duration.ofMinutes(1));
         answered(clock.instant());
-        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        approves(new Listing("컵", "가게", "example.com", 19800, false));
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
 
         assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
@@ -259,7 +258,7 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
         approvedOnTab();
         handedAndReturned(screen);
         approvedAnew("다시 찾기만");
-        approves(listing("컵", "옆 가게", "example.net", 18900), 18900);
+        approves(new Listing("컵", "옆 가게", "example.net", 18900, false));
     }
 
 
@@ -273,28 +272,27 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     }
 
 
-    private static JsonNode listing(String title, String store, String host, long price) {
-        return JSON.readTree(cupListing().toString().replace("\"title\":\"컵\"", "\"title\":\"" + title + "\"").replace("\"store\":\"가게\"", "\"store\":\"" + store + "\"")
-            .replace("example.com", host).replace("18900", String.valueOf(price)));
-    }
-
-
-    private void approves(JsonNode listing, long total) {
-        approves(listing, total, null, null);
-    }
-
-
     /**
-     * @param optionId 고를 옵션 번호. 옵션이 없는 후보면 null
-     * @param option 비서가 조건 보고에 적는 그 옵션의 이름
+     * 카드에 실을 후보 하나다.
+     *
+     * @param red 고를 옵션 "색상 빨강" 이 있는 후보인가
      */
-    private void approves(JsonNode listing, long total, String optionId, String option) {
-        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+    private record Listing(String title, String store, String host, long price, boolean red) {
+    }
+
+
+    private void approves(Listing listing) {
+        String found = cupListing().toString().replace("\"title\":\"컵\"", "\"title\":\"" + listing.title() + "\"")
+            .replace("\"store\":\"가게\"", "\"store\":\"" + listing.store() + "\"").replace("example.com", listing.host()).replace("18900", String.valueOf(listing.price()));
+        if (listing.red()) {
+            found = found.replace("\"options\":[]", "\"options\":[{\"id\":\"red\",\"group\":\"색상\",\"label\":\"빨강\",\"extraKrw\":0,\"soldOut\":false}]");
+        }
+        assertThat(candidates.receive(caller, JSON.readTree(found))).contains("사람이 고를 카드");
         id = offers.list(user, conversationId()).getLast().offerId();
-        String report = preview(id, 1).toString().replace("18900", String.valueOf(total));
-        assertThat(candidates.report(caller, JSON.readTree(option == null ? report : report.replace("\"options\":[]", "\"options\":[\"" + option + "\"]")))).contains("조건을 카드에");
+        String report = preview(id, 1).toString().replace("18900", String.valueOf(listing.price()));
+        assertThat(candidates.report(caller, JSON.readTree(listing.red() ? report.replace("\"options\":[]", "\"options\":[\"색상 빨강\"]") : report))).contains("조건을 카드에");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", optionId == null ? List.of() : List.of(optionId), 1, 0, card.id()), ChoiceIntent.BUY);
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", listing.red() ? List.of("red") : List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
         clock.advance(Duration.ofMinutes(1));
     }
