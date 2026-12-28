@@ -149,6 +149,7 @@ class ConnectorRelayOAuthTest {
     private final JsonMapper json = JsonMapper.builder().build();
     /** 대역 원격 서버가 받은 요청의 메서드와 인증 헤더다. */
     private final List<String> seen = new CopyOnWriteArrayList<>();
+    private final List<String> toolSelections = new CopyOnWriteArrayList<>();
     private final Set<String> accepted = ConcurrentHashMap.newKeySet();
     /** 0 이 아니면 대역 원격 서버가 도구 호출에 이 상태로 답한다. 본문은 성공한 도구 결과다. */
     private volatile int callStatus;
@@ -190,7 +191,8 @@ class ConnectorRelayOAuthTest {
             List.of(), null, false, false, null, null, null, null, null, null, null,
             new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null),
             List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
-            new ConnectorRemote("http://127.0.0.1:" + remote.getAddress().getPort() + "/mcp", List.of()))));
+            new ConnectorRemote("http://127.0.0.1:" + remote.getAddress().getPort() + "/mcp",
+                List.of(new ConnectorRemote.Header("X-MCP-Tools", null, null, "search,create"))))));
         owner = linked("relay-oauth-owner");
         apps.save(REMOTE, "example-client", CLIENT_SECRET, null, owner.user().id());
         accepted.add(NEW);
@@ -215,6 +217,7 @@ class ConnectorRelayOAuthTest {
         assertThat(first).contains("done");
         assertThat(second).contains("done");
         assertThat(seen).containsExactly("tools/list null", "tools/call Bearer " + NEW, "tools/call Bearer " + NEW);
+        assertThat(toolSelections).containsExactly("search,create", "search,create", "search,create");
         verify(oauth, times(1)).refresh(eq(owner.connection().vault()), eq(REMOTE), any(), eq(REFRESH));
         assertThat(tokens.openedRecently(owner.connection().id())).as("중계는 토큰 통로를 열지 않는다").isFalse();
         assertThat(listed + first + second + output.getAll()).doesNotContain(NEW, REFRESH, CLIENT_SECRET);
@@ -461,6 +464,7 @@ class ConnectorRelayOAuthTest {
         JsonNode body = json.readTree(exchange.getRequestBody().readAllBytes());
         String method = body.path("method").asString();
         String auth = exchange.getRequestHeaders().getFirst("Authorization");
+        toolSelections.add(exchange.getRequestHeaders().getFirst("X-MCP-Tools"));
         seen.add(method + " " + auth);
         boolean call = "tools/call".equals(method);
         if (call) {

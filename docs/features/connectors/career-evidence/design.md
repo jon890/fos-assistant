@@ -48,7 +48,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - 새 스킬 `career-evidence` 가 받기, 목록 보이기, 새 버전 묻기, 지우기, 링크 다시 받기, 시작 단계를 갖는다. 다른 스킬(`application-package-writer`, `resume-preparer`, `position-recommender`, `interview-practice`)은 시작할 때 이 스킬의 「필요한 정보」 표를 `skill_view` 로 읽고, 빠진 것만 묻는다.
 - 실행기에 `evidence extract --input <파일> --out <파일>` 을 더한다. PDF 와 DOCX 를 Markdown 사본으로 바꾼다. 실행 공간 이미지에 변환 도구가 있는지에 기대지 않으려는 것이다. 변환 라이브러리는 `runner/` 패키지 의존성으로 번들에 넣는다. 별도 worker 파일 없이 한 파일로 번들되는 라이브러리를 고르고, 묶음 검사(`local-bundle.test.ts`)가 저장소 밖에서 PDF 와 DOCX 변환이 도는지 본다. MD 와 TXT 는 복사만 한다.
-- 링크 근거는 모델이 셸에서 받아 사본을 새로 쓴다. 공개 저장소는 공개 주소로 받는다. 비밀값과 비공개 저장소는 다루지 않는다(스펙 범위 밖).
+- 공개 링크는 셸로 받는다. 연결한 GitHub가 담당 비서에 붙어 있으면 사용자가 허락한 저장소의 글, 이슈, PR은 플러그인의 읽기 도구로 받고 사본을 쓴다. GitHub 연결 자격은 Control Plane에서 관리한다.
 - 지운다: `package check-sources` 명령, `check_evidence_sources.ts`, `references/evidence-source-freshness.md` 의 git 검사 절, `CAREER_EVIDENCE_DIR` 을 읽는 코드와 테스트. 그 참고 문서는 「링크 근거 다시 받기」 로 바꾼다.
 
 ### 근거 받는 길
@@ -208,7 +208,7 @@ LinkedIn·원티드 반영은 [profile-browser-sync 설계](../../browser/profil
 | PR5 | GitHub 프로필 저장소와 공고 직무 범위(커리어 플러그인) | REQ6, REQ7 |
 | PR6 | 정책 env 허용 목록에서 옛 커리어 이름 빼기 | REQ11 |
 
-지금 사용자는 PR1 배포 뒤 업무 기록을 공개 링크로 가져온다. 자료가 비공개면 운영이 사본을 그 사용자의 작업 폴더에 한 번 옮긴다(스펙 DECISION26). 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
+PR1 배포 때는 공개 링크로 업무 기록을 가져오거나, 운영에서 비공개 자료의 사본을 사용자 작업 폴더에 옮기기로 했다(스펙 DECISION26). 연결한 GitHub에서 읽을 수 있는 자료는 이제 담당 비서가 근거로 받을 수 있다. 대화 문서 첨부와 에이전트 팀의 공용 원문 전달 기능은 PR2 에서 구현했다. 두 번째 사용자의 사용(REQ9)은 PR3 과 PR4 가 모두 배포된 뒤 된다.
 운영 선행 조건은 두 가지다. PR3 배포를 확인한 뒤 `connector_root` 와 `FOS_ASSISTANT_CONNECTOR_AGENT_ROOT` 를 넣고, 두 번째 사용자의 전문 에이전트가 셸을 받으려면 `isolate_unlisted` 가 켜져 있어야 한다. 값은 `fos-home-infra` 가 갖는다.
 
 ## 결정

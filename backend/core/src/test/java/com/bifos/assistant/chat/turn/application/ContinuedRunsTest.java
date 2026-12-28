@@ -9,6 +9,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
+import com.bifos.assistant.chat.conversation.application.service.FirstRequests;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Followed;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
@@ -41,7 +42,8 @@ class ContinuedRunsTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final TypedMessages typed = mock(TypedMessages.class);
     private final PendingMessageStore pending = mock(PendingMessageStore.class);
-    private final ContinuedRuns runs = new ContinuedRuns(executionQuestions, messages, executions, questions, typed, pending);
+    private final FirstRequests origins = new FirstRequests(executionQuestions, messages, executions);
+    private final ContinuedRuns runs = new ContinuedRuns(origins, executionQuestions, messages, executions, questions, typed, pending);
 
 
     private void run(Long id, Long root, Long userId, Long... before) {
@@ -72,6 +74,7 @@ class ContinuedRunsTest {
         ChatMessage message = mock(ChatMessage.class);
         when(message.id()).thenReturn(id);
         when(message.conversationId()).thenReturn(conversationId);
+        when(message.senderUserId()).thenReturn(DAD);
         when(message.createdAt()).thenReturn(at);
         when(message.typed()).thenReturn(List.of(text));
         when(messages.findById(id)).thenReturn(Optional.of(message));
@@ -118,6 +121,37 @@ class ContinuedRunsTest {
         when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("메일 연결하고 정리해 줘"));
 
         assertThat(requests(3L)).containsExactly("메일 연결하고 정리해 줘");
+    }
+
+
+    @Test
+    @DisplayName("부탁한 글의 시각은 카드를 마친 뒤 이어 간 실행이면 처음 부탁까지 거슬러 찾고, 카드에서 그만둔 일이면 거슬러 가지 않는다")
+    void asksWhenWorkWasRequested() {
+        run(1L, 1L, DAD);
+        run(2L, 2L, DAD, 1L);
+        run(3L, 3L, DAD, 2L);
+        said(31L, ROOM, OPENED, "구매하기는 내가 누를게");
+        when(executionQuestions.messageIdOf(1L)).thenReturn(Optional.of(31L));
+
+        assertThat(origins.askedAt(3L, DAD, ROOM)).contains(OPENED);
+        assertThat(origins.askedAt(3L, DAD, 99L)).as("다른 대화의 글").isEmpty();
+
+        when(executionQuestions.stopped(2L)).thenReturn(true);
+        assertThat(origins.askedAt(2L, DAD, ROOM)).as("그만둔 뒤의 마무리 답").isEmpty();
+        assertThat(origins.askedAt(3L, DAD, ROOM)).as("그만둔 일을 이어 간 실행").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("처음 부탁을 하나로 정하지 못하면 지금 실행을 연 글의 시각을 준다")
+    void asksCurrentQuestionWhenFirstIsUnclear() {
+        run(1L, 1L, DAD);
+        run(2L, 2L, DAD);
+        run(3L, 3L, DAD, 1L, 2L);
+        said(33L, ROOM, CLOSED, "이어서 해 줘");
+        when(executionQuestions.messageIdOf(3L)).thenReturn(Optional.of(33L));
+
+        assertThat(origins.askedAt(3L, DAD, ROOM)).contains(CLOSED);
     }
 
 

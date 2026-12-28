@@ -1,15 +1,17 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.quality.application.dto.ModelCallNotice;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
@@ -62,6 +64,7 @@ public class EvalRuns {
     private final ConversationWriter conversationWriter;
     private final EvalResponseTimes responseTimes;
     private final TransactionTemplate transactions;
+    private final EvaluationSessions sessions;
 
 
     /** 수신과 평가 종료가 같은 잠금을 써서 이미 끝난 평가에 기록이 붙지 않는다. */
@@ -71,32 +74,52 @@ public class EvalRuns {
 
 
     String newModelSession(Long runId) {
+        return RunSession.newQualitySessionId(requireRunning(runId).publicId());
+    }
+
+
+    private QualityRun requireRunning(Long runId) {
         QualityRun run = runs.findById(runId).orElseThrow();
         if (!run.running()) {
             throw new IllegalStateException("quality run already ended");
         }
-        return RunSession.newQualitySessionId(run.publicId());
+        return run;
     }
 
 
     /**
-     * 평가의 대화를 열고 첫 session 을 같은 비서 DB 트랜잭션에서 정한다. 모든 후속 turn 이 이 session 을 루트로 이어 쓴다. session 에 평가의 공개 번호가 들어
-     * 있어, 평가 DB 에 대화 번호를 적기 전에 서버가 멈춰도 {@link EvalCleaner} 가 이 대화를 찾아 지운다.
+     * 평가의 대화를 열고 첫 session 과 비울 것의 줄을 같은 비서 DB 트랜잭션에서 정한다. 모든 후속 turn 이 이 session 을 루트로 이어 쓴다. 줄의 주인이 평가의 공개
+     * 번호라, 평가 DB 에 대화 번호를 적기 전에 서버가 멈춰도 {@link EvalCleaner} 가 이 대화를 찾아 비운다.
      *
      * @param synthetic 격리한 합성 문항의 session 으로 연다
+     * @param model 이 대화의 모든 실행을 고정할 모델. 고정하지 않으면 null
      */
-    Conversation openConversation(Long runId, boolean synthetic, Supplier<Conversation> opening) {
-        String quality = newModelSession(runId);
+    Conversation openConversation(Long runId, boolean synthetic, ModelChoice model, Supplier<Conversation> opening) {
+        QualityRun run = requireRunning(runId);
+        String quality = RunSession.newQualitySessionId(run.publicId());
         String session = synthetic ? RunSession.syntheticSession(quality) : quality;
         Conversation opened = transactions.execute(status -> {
             Conversation conversation = opening.get();
             if (conversationWriter.assignSessionIfAbsent(conversation.id(), session) != 1) {
                 throw new IllegalStateException("quality conversation already has a session");
             }
+            sessions.hold(conversation.id(), run.publicId(), clock.instant(), model);
             return conversation;
         });
         opened.assignNewSession(session);
         return opened;
+    }
+
+
+    /** 판정에 쓰지 않는 대화라 남기지 않는다고 적는다. 비운 바로 뒤에 지우고, 끊겨도 보관 기간을 기다리지 않는다. */
+    void discardAfterCleanup(Long conversationId) {
+        sessions.deleteAfter(conversationId, clock.instant());
+    }
+
+
+    /** 실행이 평가 사용자의 기본 대화방을 쓰기 전에 비울 것의 줄을 더한다. */
+    void holdRoom(Long runId, Long roomId) {
+        sessions.hold(roomId, runs.findById(runId).orElseThrow().publicId(), clock.instant(), null);
     }
 
 
@@ -162,11 +185,13 @@ public class EvalRuns {
 
 
     /**
-     * 도는 문항이 대화 밖에 만든 것 하나를 그 문항 줄에 바로 적는다. 끊겨도 다시 비우기가 이 기록으로 찾는다(docs/features/admin/eval-screen-actions/design.md 의
-     * 「저장」). 문항 줄은 시작 때 이미 있다. 줄이 끝났으면 {@code IllegalStateException} 이다.
+     * 도는 문항이 대화 밖에 만든 것 하나를 그 대화의 자리에 바로 적는다. 끊겨도 다시 비우기가 이 기록으로 찾는다(docs/features/admin/eval-screen-actions/design.md 의
+     * 「저장」). 평가가 이미 끝났으면 적은 뒤 {@code IllegalStateException} 으로 실행기를 멈춘다.
      */
-    public void recordMade(Long runId, String bundle, String question, MadeThing thing) {
-        changeRunning(runId, bundle, question, line -> line.withMade(thing));
+    void recordMade(Long runId, Long conversationId, MadeThing thing) {
+        QualityRun run = runs.findById(runId).orElseThrow();
+        sessions.made(conversationId, run.publicId(), thing);
+        requireRunning(runId);
     }
 
 
@@ -185,32 +210,6 @@ public class EvalRuns {
                 .orElseThrow(() -> new IllegalStateException("no running eval item " + bundle + "/" + question));
             run.recordEval(run.evalResult().withItem(change.apply(line)));
             runs.save(run);
-            return null;
-        });
-    }
-
-
-    /** 그 문항 줄에 적힌 만든 것이다. 줄이 없으면 비어 있다. */
-    public List<MadeThing> madeOf(Long runId, String bundle, String question) {
-        return runs.findById(runId).stream()
-            .flatMap(run -> run.evalResult().items().stream())
-            .filter(item -> item.bundle().equals(bundle) && item.question().equals(question))
-            .flatMap(item -> item.made().stream())
-            .toList();
-    }
-
-
-    /** 거절된 파일의 기록은 실행 중 정리와 종료 뒤 정리가 모두 붙일 수 있다. */
-    void recordCleanupRejection(Long runId, String bundle, String question, MadeThing rejected) {
-        slot.underLock(() -> {
-            QualityRun run = runs.findById(runId).orElseThrow();
-            EvalResult result = run.evalResult();
-            if (result.needsCleanup()) {
-                run.replaceEval(result.withItems(item -> item.bundle().equals(bundle) && item.question().equals(question)
-                    ? item.withMade(rejected)
-                    : item));
-                runs.save(run);
-            }
             return null;
         });
     }

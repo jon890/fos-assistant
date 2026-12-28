@@ -465,7 +465,7 @@ public class BrowserPurchaseGrant {
         if (prepared || current == null && preparation.active(user)) {
             // 주문 준비 카드의 수명은 처음 맡긴 상품 탭에서 확인한다. 이동한 문서의 주소로 허락을 만들지 않는다.
             String url = prepared ? current.productUrl() : screen.documentUrl();
-            var draft = preparation.find(user, caller.originExecution().conversationId(), caller.originExecution().treeRootId(), source, url);
+            var draft = preparation.find(caller.browserKey(), caller.originExecution().conversationId(), caller.originExecution().treeRootId(), source, url);
             if (prepared || draft.isPresent()) {
                 String document = prepared ? current.productDocument() : screen.read().document();
                 return draft.filter(Grant::writable).filter(grant -> Objects.equals(grant.document(), document))
@@ -474,7 +474,7 @@ public class BrowserPurchaseGrant {
             }
         }
         if (current == null || current.plugin()) {
-            var grant = grants.find(user, caller.browserTabScope(), source);
+            var grant = grants.find(caller.browserKey(), caller.browserTabScope(), source);
             if (grant.isPresent()) {
                 if (current == null && !bare(grant.get().productUrl()).equals(bare(screen.documentUrl()))) {
                     return AssignmentCheck.CHANGED;
@@ -500,8 +500,8 @@ public class BrowserPurchaseGrant {
         var scope = caller.browserTabScope();
         var open = tabs.list(caller.browserKey(), scope);
         return !open.running() || open.tabs().stream().filter(tab -> !tab.id().equals(tabId))
-            .anyMatch(tab -> grants.find(user, scope, tab.id()).isPresent()
-                || preparation.active(user) && preparation.find(user, scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
+            .anyMatch(tab -> grants.find(caller.browserKey(), scope, tab.id()).isPresent()
+                || preparation.active(user) && preparation.find(caller.browserKey(), scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
                     .filter(Grant::writable).isPresent());
     }
 
@@ -842,7 +842,7 @@ public class BrowserPurchaseGrant {
     /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
     private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
         return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
-            .filter(now -> Stream.of("kind", "label", "toggle", "checked").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
+            .filter(now -> Stream.of("kind", "label", "toggle", "checked", "expanded").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
     }
 
 
@@ -888,10 +888,14 @@ public class BrowserPurchaseGrant {
                 var matchesNow = namesNow.stream().filter(row -> target.clickKey().equals(ObservedElement.clickKeyOf(row))).toList();
                 long matchesBefore = seen.elements().values().stream().filter(target::sameClick).count();
                 if (matchesBefore == 1 && matchesNow.size() == 1 && namesNow.size() <= namesBefore) {
-                    String current = matchesNow.getFirst().get("ref").toString();
-                    return Optional.of(new ObservedClick(current, true));
+                    var current = matchesNow.getFirst();
+                    if (Objects.equals(target.expanded(), current.get("expanded"))) {
+                        return Optional.of(new ObservedClick(current.get("ref").toString(), true));
+                    }
+                    changed = "expanded";
+                } else {
+                    changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
                 }
-                changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
             }
         }
         refused(caller, "click_observation", changed);
@@ -938,19 +942,19 @@ public class BrowserPurchaseGrant {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link,
+    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link, Boolean expanded,
         int[] marks) {
 
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
-        private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
+        private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "expanded", "disabled", "readonly", "human_only",
             "reason", "effect", "delegatable", "free_click", "input_type", "selected", "options", "options_truncated");
         /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
         private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 
         private static ObservedElement of(Map<String, Object> row) {
             return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")),
-                "link".equals(row.get("kind")), marksOf(row));
+                "link".equals(row.get("kind")), (Boolean)row.get("expanded"), marksOf(row));
         }
 
 
@@ -1007,7 +1011,7 @@ public class BrowserPurchaseGrant {
         PageRead read = view.seen().read();
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
-        Optional<Grant> grant = grants.find(userId, scope, tabId);
+        Optional<Grant> grant = grants.find(caller.browserKey(), scope, tabId);
         if (handoff && !steps.isEmpty() && steps.stream().allMatch(step -> read.element(step.ref())
             .filter(row -> row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())).isPresent())) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
@@ -1028,7 +1032,7 @@ public class BrowserPurchaseGrant {
         }
         if (activePreparation) {
             try {
-                var restricted = preparation.find(userId, caller.originExecution().conversationId(),
+                var restricted = preparation.find(caller.browserKey(), caller.originExecution().conversationId(),
                     caller.originExecution().treeRootId(), tabId, url);
                 if (restricted.isPresent()) {
                     grant = restricted;
@@ -1095,8 +1099,8 @@ public class BrowserPurchaseGrant {
     /** 읽기용 클릭이 전용 탭의 조작 제한을 우회하지 않게 한다. */
     public boolean restrictFreeClick(McpCaller caller, String tabId, String url) {
         Long userId = caller.user().id();
-        return boundTab(caller) || grants.find(userId, caller.browserTabScope(), tabId).isPresent()
-            || preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
+        return boundTab(caller) || grants.find(caller.browserKey(), caller.browserTabScope(), tabId).isPresent()
+            || preparation.active(userId) && preparation.find(caller.browserKey(), caller.originExecution().conversationId(),
                 caller.originExecution().treeRootId(), tabId, url).isPresent();
     }
 

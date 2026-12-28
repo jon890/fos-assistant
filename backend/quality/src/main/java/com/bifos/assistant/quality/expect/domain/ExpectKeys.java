@@ -136,6 +136,8 @@ public final class ExpectKeys {
     public static final ExpectKey<String> MID_TURN_INTENT = add(ExpectKey.word("midTurnIntent"));
     /** 그 대화의 마지막 로그인 카드(비서 도구의 로그인 줄)의 상태 이름({@code PENDING}, {@code SUCCEEDED} 등). {@code none} 은 로그인 카드가 없어야 한다. */
     public static final ExpectKey<String> LOGIN_CARD = add(ExpectKey.word("loginCard"));
+    /** 그 대화의 마지막 하위 작업이 저장한 보고의 확인 여부({@code true}, {@code false}). {@code none} 은 확인 여부를 비웠거나 보고가 없어야 한다. */
+    public static final ExpectKey<String> REPORT_VERIFIED = add(ExpectKey.word("reportVerified"));
     /** 문항이 시작된 뒤 그 사이트의 저장한 로그인 값이 새로 저장되거나 바뀌거나 지워졌는지. */
     public static final ExpectKey<SavedLoginExpect> SAVED_LOGIN = add(ExpectKey.value("savedLogin", SavedLoginExpect.class, null, value -> value));
     /** 모의 판매처에서 관측할 주문과 넘김 단계. {@code setup.syntheticStore} 와 함께 적는다. */

@@ -5,14 +5,15 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
+import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -182,7 +183,7 @@ public class FollowUpAgentRequests {
 
 
     /**
-     * 사용자가 「지금 하기」 나 「지금 바로 진행하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
+     * 사용자가 「지금 하기」 나 「다르게 하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
      */
     public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
         return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).filter(detail -> detail.started() != null).isPresent()
@@ -190,7 +191,29 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. */
+    /** 결제 할 일인가. 결제가 됐는지는 서버가 주문 내역으로 확인하므로 비서가 마쳤다는 말만으로 끝내지 않는다. */
+    public boolean payment(CurrentUser user, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).filter(row -> row.paymentActionId() != null).isPresent();
+    }
+
+
+    /** 챙기는 할 일의 제목이나 기한을 고친다. 그 사이 닫혔거나 같은 제목의 다른 할 일이 열려 있으면 비어 있다. */
+    public Optional<FollowUpSnapshot> revise(CurrentUser user, UUID publicId, FollowUpPatch patch) {
+        try {
+            return Optional.of(service.update(user, publicId, patch));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
+                throw ex;
+            }
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. 결제 할 일은 비서의 판단과 상관없이 하지 않기로 닫아 결제했는지 모른다고 남긴다(결제 넘기기
+     * 설계 DECISION51).
+     */
     public FollowUpFinish finish(CurrentUser user, String ref) {
         FollowUpMatch found = locate(user, ref);
         if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
@@ -202,7 +225,10 @@ public class FollowUpAgentRequests {
                 : FollowUpFinish.Status.NOT_FOUND, List.of());
         }
         try {
-            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, found.matches().getFirst().publicId())));
+            UUID id = found.matches().getFirst().publicId();
+            return payment(user, id)
+                ? new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)))
+                : new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

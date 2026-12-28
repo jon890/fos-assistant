@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.application.service.FirstRequests;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -46,6 +47,7 @@ public class ContinuedRuns {
     /** 기다리던 일을 안내받지 않은 답을 멈추려고 쓴 글 앞에 붙이는 표시다. 비서가 그 일을 그만두라는 글로 읽지 않게 한다. */
     public static final String OTHER_STOP = "[이 일이 아니라 그때 나오던 다른 답을 멈추려고 쓴 글]";
 
+    private final FirstRequests origins;
     private final ExecutionQuestions questions;
     private final ChatMessageRepository messages;
     private final AgentExecutionRepository executions;
@@ -56,8 +58,7 @@ public class ContinuedRuns {
 
     /** 카드 글이 연 실행이면 그 글에 적힌 실행들이고, 질문 없이 이어 갔거나 카드에서 그만둔 뒤의 마무리 답을 쓰는 실행이면 저장해 둔 앞 실행이다. 이어 간 실행이 아니면 비어 있다. */
     public Set<Long> idsOf(AgentExecution run) {
-        return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
-            : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());
+        return origins.idsOf(run);
     }
 
 
@@ -136,7 +137,7 @@ public class ContinuedRuns {
     /** @param marks 대화 번호와 글을 받아 앞에 표시를 붙일 글의 번호와 그 표시를 준다 */
     private List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until,
         BiFunction<Long, List<ChatMessage>, Map<Long, String>> marks) {
-        Optional<AgentExecution> first = firstRun(executionId, userId);
+        Optional<AgentExecution> first = origins.firstRun(executionId, userId, true);
         Optional<ChatMessage> asking = first.flatMap(run -> questions.messageIdOf(run.id())).flatMap(messages::findById);
         Optional<ChatMessage> start = asking.filter(message -> Objects.equals(message.conversationId(), conversationId));
         List<String> requests = new ArrayList<>();
@@ -229,27 +230,5 @@ public class ContinuedRuns {
             return false;
         }
         return runToStop(said.getLast(), since).filter(run -> questions.wasToldWaiting(run.id())).isPresent();
-    }
-
-
-    /** 이어 가기를 거슬러 올라간 처음 실행이다. 같은 사용자의 실행만 따라간다. 앞 실행이 여럿이라 하나로 정하지 못하면 비어 있다. */
-    private Optional<AgentExecution> firstRun(Long executionId, Long userId) {
-        Set<Long> seen = new HashSet<>();
-        Long next = executionId;
-        while (next != null) {
-            AgentExecution run = executions.findById(next).filter(found -> Objects.equals(found.userId(), userId)).orElse(null);
-            if (run != null && !run.id().equals(run.treeRootId())) {
-                run = executions.findById(run.treeRootId()).filter(found -> Objects.equals(found.userId(), userId)).orElse(null);
-            }
-            if (run == null || !seen.add(run.id())) {
-                return Optional.empty();
-            }
-            Set<Long> before = idsOf(run);
-            if (before.isEmpty()) {
-                return Optional.of(run);
-            }
-            next = before.size() == 1 ? before.iterator().next() : null;
-        }
-        return Optional.empty();
     }
 }

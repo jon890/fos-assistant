@@ -16,7 +16,6 @@ import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
 import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -33,7 +32,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
 import com.bifos.assistant.quality.domain.EvalResult.BundleResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.EvalTurnLog;
 import com.bifos.assistant.quality.application.dto.EvalModelPick;
@@ -55,6 +54,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,7 +122,6 @@ class EvalRunner {
     private final LiveQualityRuns live;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
-    private final EvaluationModelPins pins;
     private final EvalUsageReader usageReader;
     private final EvalPrimaryName primaryName;
     private final SyntheticOrders syntheticOrders;
@@ -215,7 +214,7 @@ class EvalRunner {
         long startedNanos = System.nanoTime();
         Instant deadline = startedAt.plus(timeout);
         boolean connectedAtStart = connection.atStart(primary.hermesProfile());
-        QuestionConversations opened = new QuestionConversations(runs, chat, runId, bundleId, question, evaluation, primary, pick.tier(), pick.model(), pins, startedAt);
+        QuestionConversations opened = new QuestionConversations(runs, chat, runId, bundleId, question, evaluation, primary, pick.tier(), pick.model(), startedAt);
         opened.open();
         EvalItemStatus status;
         String reason = null;
@@ -226,7 +225,7 @@ class EvalRunner {
         EvalTurnLog turns = new EvalTurnLog(clock, value -> saveTurns(runId, bundleId, question.id(), value));
         List<Long> judgeRuns = new ArrayList<>();
         try {
-            Attempt attempt = converse(evaluation, opened, question, deadline, turns, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
+            Attempt attempt = converse(evaluation, opened, question, deadline, turns, thing -> runs.recordMade(runId, opened.current(), thing));
             stoppedAtQuestion = attempt.questionFailure != null;
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
@@ -312,17 +311,18 @@ class EvalRunner {
                 answerScore = null;
                 turns.discardJudgement();
             }
-            boolean cleaned = true;
             boolean stopWork = stoppedAtQuestion || expectItems.judgedWhileOpen(question.expect())
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning()
                     || turn.answerIfAsked() || turn.answersPerson());
+            Map<Long, Boolean> cleaned = new LinkedHashMap<>();
             for (Long setupId : opened.setupIds()) {
-                // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
-                cleaned &= settleAndClean(evaluation, setupId, startedAt, stopWork) && conversations.dropConversation(evaluation, setupId);
+                cleaned.put(setupId, settleAndClean(evaluation, setupId, startedAt, stopWork));
             }
-            cleaned &= settleAndClean(evaluation, conversationId, startedAt, stopWork);
-            cleanup = cleaner.finishQuestionCleanup(runId, bundleId, question.id(), evaluation, cleaned);
-            dropped = status == EvalItemStatus.PASSED && !question.keepConversation() && conversations.dropConversation(evaluation, conversationId);
+            cleaned.put(conversationId, settleAndClean(evaluation, conversationId, startedAt, stopWork));
+            // 앞 대화는 여기서 지우고, 판정한 대화는 지울 때를 적는다. 비우지 못한 대화는 자리에 남겨 다시 비울 때 찾게 한다
+            cleanup = cleaner.finishQuestionCleanup(runId, evaluation, cleaned);
+            dropped = cleanup == EvalCleanupOutcome.CLEANED && status == EvalItemStatus.PASSED && !question.keepConversation()
+                && conversations.dropConversation(evaluation, conversationId);
         } catch (RuntimeException ex) {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
@@ -331,8 +331,6 @@ class EvalRunner {
             turns.discardJudgement();
             // 비우다 멈췄으므로 남은 것이 있다. CLEANED 로 두면 다시 비우기가 이 줄을 고르지 않는다
             cleanup = EvalCleanupOutcome.RETRY;
-        } finally {
-            opened.release();
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),

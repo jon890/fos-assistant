@@ -70,7 +70,10 @@
 URL과 피드 URL은 HTTPS만 허용한다.
 YouTube 채널은 채널 ID 기반 공식 Atom 피드를 `feedUrl`로 등록한다.
 채널 검색 결과의 표시 이름만 믿지 않고 채널 URL, channel ID와 Atom feed의 `<title>`이 같은 채널인지 확인한다.
-`youtube` 어댑터는 Atom feed를 먼저 사용하고 feed가 없거나 비었을 때만 공개 채널 페이지를 보조 경로로 사용한다.
+공부 추천 수집(`study --collect-only`)은 `youtube` 어댑터의 소스를 Atom feed로만 읽는다.
+면접 출처 수집은 feed가 없거나, 비었거나, 읽지 못했고 남은 캐시도 없을 때 공개 채널 페이지를 보조 경로로 사용한다.
+두 수집 모두 HTTP 404, 500, 503이 난 소스를 수집 끝에 간격을 두고 두 번까지 다시 읽는다.
+다시 읽어도 실패하면 공부 추천 수집은 그 소스의 `statuses`가 `failed`가 되고, 면접 출처 수집은 `failures`에 까닭이 남는다.
 
 `feed` 어댑터에는 `feedUrl`이 필요하다.
 `page` 어댑터에는 `url`이 필요하다.

@@ -2,11 +2,20 @@ package com.bifos.assistant.browser.application;
 
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Optional;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -128,5 +137,19 @@ class BrowserLoginHoldTest {
             assertThat(hold.held(7L, "shop")).as("저장한 로그인을 지울 때는 모든 브라우저를 본다").isTrue();
         }
         assertThat(hold.held(sameSeat)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("작업이 배정받은 자리가 없으면 첫 자리의 로그인 탭을 잠그지 않는다")
+    void refusesLoginWithoutAnAssignedSeat() {
+        BrowserKey missing = new BrowserKey(OWNER, "turn:missing");
+        BrowserSeatMap seats = mock(BrowserSeatMap.class);
+        when(seats.assignedSeat(missing)).thenReturn(Optional.empty());
+        BrowserLoginHold holds = BrowserHolds.login(seats);
+
+        assertThatThrownBy(() -> holds.hold(missing, BROWSER))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_NOT_FOUND));
+        verify(seats, never()).seat(missing);
     }
 }

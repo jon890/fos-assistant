@@ -39,6 +39,7 @@ final class ConnectorCatalogDecoder {
     private static final int SCHEMA_DECLARING = 2;
     /** 칸의 「만드는 방법」 글의 상한이다. 카드에 짧게 보일 글이다. */
     static final int GUIDE_TEXT_MAX = 200;
+    private static final Pattern REMOTE_TOOL_SELECTION = Pattern.compile("[A-Za-z0-9_-]{1,128}(?:,[A-Za-z0-9_-]{1,128})*");
 
 
     static ConnectorManifest read(JsonNode item) {
@@ -142,11 +143,24 @@ final class ConnectorCatalogDecoder {
             return null;
         }
         List<ConnectorRemote.Header> read = new ArrayList<>();
+        HashSet<String> names = new HashSet<>();
         for (JsonNode header : headers) {
             String name = text(header, "name");
+            if (name == null || !names.add(name.toLowerCase(Locale.ROOT))) {
+                return null;
+            }
+            if (header.has("value")) {
+                String value = text(header, "value");
+                if (!"X-MCP-Tools".equalsIgnoreCase(name) || value == null || value.length() > 4096
+                    || !REMOTE_TOOL_SELECTION.matcher(value).matches() || header.has("field") || header.has("prefix")) {
+                    return null;
+                }
+                read.add(new ConnectorRemote.Header(name, null, null, value));
+                continue;
+            }
             String field = text(header, "field");
             JsonNode prefix = header.get("prefix");
-            if (name == null || field == null || prefix == null || !prefix.isString()
+            if (field == null || prefix == null || !prefix.isString()
                 || fields.stream().noneMatch(declaredField -> declaredField.key().equals(field))) {
                 return null;
             }

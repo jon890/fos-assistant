@@ -4,6 +4,7 @@ Hermes 의 목록과 모델 정보는 대역이다. 실제 함수로는 `hermes/
 """
 
 import sys
+import threading
 import types
 from unittest import mock
 
@@ -58,7 +59,25 @@ class HermesModelsTest(support.ProfileApiRouteTest):
 
     def test_does_not_wait_when_asked_not_to(self):
         """기다리지 말라고 하면 아직 읽지 않은 목록을 바로 답한다"""
-        self.assertEqual(self.reader.catalog(PATTERN, 0), ([], None, False, ()))
+        started = threading.Event()
+        release = threading.Event()
+        readers = []
+
+        def fetch_models():
+            readers.append(threading.current_thread())
+            started.set()
+            release.wait(10)
+            return self.registry
+
+        models_dev = sys.modules["agent.models_dev"]
+        with mock.patch.object(models_dev, "fetch_models_dev", fetch_models):
+            try:
+                self.assertEqual(self.reader.catalog(PATTERN, 0), ([], None, False, ()))
+            finally:
+                release.set()
+                self.assertTrue(started.wait(10))
+                readers[0].join(10)
+                self.assertFalse(readers[0].is_alive())
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserSeatProperties;
 import com.bifos.assistant.browser.domain.BrowserSeat;
@@ -293,6 +295,33 @@ class BrowserSeatTurnsTest {
         });
 
         assertThat(seat).contains(2);
+    }
+
+
+    @Test
+    @DisplayName("두 자리를 쓸 수 있을 때 원래 자리 모르는 승인은 빈 자리가 있어도 실행하지 않는다")
+    void refusesApprovalWithoutItsOwnSeat() {
+        ask("turn:1", 10L);
+        when(holders.approvalOrigin(USER, "action:a")).thenReturn(Optional.of("turn:missing"));
+
+        assertThatThrownBy(() -> approvals.enter(USER, "action:a", () -> {
+            throw new AssertionError("자리가 없는 승인이 실행됐다");
+        }, () -> {
+        })).isInstanceOf(ApiException.class);
+        assertThat(approvals.state(USER, "action:a")).isEmpty();
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("새 일이 처음 켤 때는 차례 줄에서 빈 자리를 받은 뒤 자기 자리로 조회한다")
+    void assignsBeforeStartingAnUnseatedWork() {
+        ask("turn:1", 10L);
+        BrowserKey second = new BrowserKey(USER, "turn:2");
+
+        assertThat(turns.assignedSeat(second)).isEmpty();
+        assertThat(turns.seatForStart(second)).isEqualTo(new BrowserSeat(USER, 2));
+        assertThat(turns.assignedSeat(second)).contains(new BrowserSeat(USER, 2));
     }
 
 

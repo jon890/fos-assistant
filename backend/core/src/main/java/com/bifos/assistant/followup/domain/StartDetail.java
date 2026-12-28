@@ -6,10 +6,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 할 일의 「지금 하기」 와 제안의 「지금 바로 진행하기」 가 쓰는 시작 글과 시작 표시다. 할 일의 {@code detail_json} 에 암호화해
+ * 할 일과 제안의 「지금 하기」 가 쓰는 시작 글과, 「다르게 하기」 까지 셋이 남기는 시작 표시다. 할 일의 {@code detail_json} 에 암호화해
  * 둔다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」).
  *
- * @param startText 누르면 사용자 메시지로 보낼 글
+ * @param startText 누르면 사용자 메시지로 보낼 글. 시작 글이 없는 할 일을 「다르게 하기」 로 시작했으면 null
  * @param started 마지막으로 시작한 자리. 시작하지 않았거나 대기 글을 취소했으면 null
  * @param proposal 비서가 스스로 낸 제안이면 카드에 보일 글. 사용자가 예약 작업에 저장해 둔 시작 글이면 null
  * @param attachedBy 예약 작업에 저장해 둔 글을 붙인 실행의 번호. 비서가 낸 제안의 글이면 null
@@ -19,6 +19,12 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** 시작 글이 없는 할 일을 「다르게 하기」 로 시작할 때 표시를 적을 빈 값이다. */
+    public static StartDetail markOnly() {
+        return new StartDetail(null, null, null, null);
+    }
+
 
     /** 예약 작업에 저장해 둔 시작 글이다. */
     public static StartDetail of(String startText, Long executionId) {
@@ -42,16 +48,27 @@ public record StartDetail(String startText, Started started, Proposal proposal, 
     }
 
 
+    /** 적을 것이 없는가. 시작 글이 없는 할 일의 시작 표시를 지운 뒤다. */
+    public boolean blank() {
+        return !hasStartText() && started == null;
+    }
+
+
+    public boolean hasStartText() {
+        return startText != null && !startText.isBlank();
+    }
+
+
     public String encode() {
         return JSON.writeValueAsString(this);
     }
 
 
-    /** 저장된 값을 읽는다. 읽지 못하거나 시작 글이 없으면 비어 있다. */
+    /** 저장된 값을 읽는다. 읽지 못하거나 시작 글과 시작 표시가 모두 없으면 비어 있다. */
     public static Optional<StartDetail> decode(String value) {
         try {
             return Optional.ofNullable(JSON.readValue(value, StartDetail.class))
-                .filter(detail -> detail.startText() != null && !detail.startText().isBlank());
+                .filter(detail -> !detail.blank());
         } catch (JacksonException ex) {
             return Optional.empty();
         }

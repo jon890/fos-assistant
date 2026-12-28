@@ -156,6 +156,15 @@ public final class PaymentOrderMatch {
     }
 
 
+    /** 상품이 같은 두 시도의 옵션, 수량이나 판매처가 다른데, 내역 줄에 다른 값이 보이지 않아 어느 시도의 주문인지 가릴 수 없는가. 내역 줄은 판매처를 갖지 않아, 판매처만 다르면 언제나 가릴 수 없다. */
+    public static boolean hidesDifference(ChoicePayment.Attempt left, ChoicePayment.Attempt right, PaymentOrderReport.Line line) {
+        boolean options = !left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
+        boolean quantity = left.quantity() != right.quantity();
+        return (options || quantity || !sameProductStrict(left.store(), right.store())) && sameProductStrict(left.product(), right.product())
+            && !(options && line.options() != null) && !(quantity && line.quantity() != null);
+    }
+
+
     /** 승인했거나 주문서에서 읽었거나, 내역에서 고른 줄에 보인 옵션과 수량이다. */
     private record Item(List<String> options, Integer quantity) {
 
@@ -336,9 +345,10 @@ public final class PaymentOrderMatch {
      * 지금 주문서 요약, 마지막 선택은 시도마다 하나다.
      *
      * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
+     * @param estimates 마지막 선택의 시도마다 사용자가 카드에서 보고 승인한 금액. 합계를 모르는 시도에만 적는다. 견줄 다른 선택이 없으면 빈 목록이다
      * @param zone 시각을 사람이 읽는 시간대로 적는 서비스 시간대
      */
-    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, ZoneId zone) {
+    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, List<Optional<Long>> estimates, ZoneId zone) {
         List<Map<String, Object>> orders = new ArrayList<>();
         // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
         switch (flow.kind()) {
@@ -361,6 +371,9 @@ public final class PaymentOrderMatch {
             orders.get(i).put("order", i + 1);
             if (i < sites.attempts().size() && !sites.attempts().get(i).isEmpty()) {
                 orders.get(i).put("site", sites.attempts().get(i));
+            }
+            if (i < estimates.size() && estimates.get(i).isPresent()) {
+                orders.get(i).put("approvedEstimateKrw", estimates.get(i).get());
             }
         }
         Map<String, Object> expected = new LinkedHashMap<>();
