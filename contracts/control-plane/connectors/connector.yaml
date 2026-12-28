@@ -131,7 +131,7 @@ components:
     ConnectorView:
       type: object
       required: [id, title, description, icon, link, fields, tools, myStatus, available, bindings, readmeUrl, linkKind, standardPlugin,
-        ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
+        ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier, companions]
       properties:
         id:
           type: string
@@ -203,6 +203,26 @@ components:
           type: boolean
         tier:
           $ref: '#/components/schemas/ConnectorReleaseTier'
+        companions:
+          type: array
+          description: 함께 연결하면 좋은 플러그인이다. 권유일 뿐이고 선언하지 않았거나 보일 것이 없으면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/ConnectorCompanionView'
+    ConnectorCompanionView:
+      type: object
+      required: [id, title, reason, connected]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+          description: 그 플러그인의 이름이다
+        reason:
+          type: string
+          description: 연결 화면에 그대로 보이는 한 문장이다
+        connected:
+          type: boolean
+          description: 요청한 사용자의 그 플러그인 연결이 READY 인지다
     StartUseCaseView:
       type: object
       required: [id, title, prompt]

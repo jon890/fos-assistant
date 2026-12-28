@@ -34,6 +34,7 @@ import com.bifos.assistant.connector.connection.config.ConnectorProperties;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorCompanionSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOperationFailure;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOption;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
@@ -55,6 +56,7 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
+import com.bifos.assistant.hermes.domain.ConnectorCompanion;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.application.dto.ConnectorToolListing;
 import com.bifos.assistant.hermes.domain.ConnectorFieldOptions;
@@ -653,6 +655,44 @@ class ConnectorConnectionServiceTest {
                     ConnectionStatus.READY,
                     false,
                     List.of()));
+    }
+
+
+    @Test
+    @DisplayName("함께 쓸 플러그인은 카탈로그에 있는 것만 이름과 함께 주고, 요청자의 연결이 READY 일 때만 연결했다고 알린다")
+    void listsCompanionsWithOwnConnectionState() {
+        CurrentUser user = user(UserRole.MEMBER, 1L);
+        CurrentUser other = user(UserRole.MEMBER, 1L);
+        CurrentUser waiting = user(UserRole.MEMBER, 1L);
+        Instant now = Instant.now();
+        var ready = ConnectorConnection.pending(user.id(), PIN, now);
+        ready.ready(now);
+        connections.save(ready);
+        connections.save(ConnectorConnection.pending(waiting.id(), PIN, now));
+        // 선언한 쪽을 카탈로그 뒤에 두어, 앞 항목의 연결을 먼저 읽어 낸 뒤에도 연결 여부를 아는지 본다.
+        when(connector.readCatalog()).thenReturn(List.of(PIN_MANIFEST, withCompanions(DEMO_MANIFEST,
+            new ConnectorCompanion("demo-missing", "카탈로그에 없어요"),
+            new ConnectorCompanion(PIN, "번호도 연결하면 확인까지 해요"))));
+
+        for (CurrentUser each : List.of(user, other, waiting)) {
+            assertThat(service.catalog(each)).filteredOn(summary -> DEMO.equals(summary.id())).singleElement()
+                .satisfies(summary -> {
+                    assertThat(summary.myStatus()).isEqualTo(ConnectionStatus.DISCONNECTED);
+                    assertThat(summary.companions()).containsExactly(
+                        new ConnectorCompanionSummary(PIN, "검사용 번호", "번호도 연결하면 확인까지 해요", each == user));
+                });
+        }
+        assertThat(connections.count()).isEqualTo(2);
+    }
+
+
+    private static ConnectorManifest withCompanions(ConnectorManifest base, ConnectorCompanion... companions) {
+        return new ConnectorManifest(base.id(), base.title(), base.description(), base.fields(), base.verifyTool(), base.mcpServer(),
+            base.schema(), base.tools(), base.skills(), base.appearance(), base.singleBinding(), base.ownerBrowser(),
+            base.ownerBrowserLoginUrl(), base.executionGuard(), base.executionGuardManifestSha256(), base.snapshot(), base.unknownErrors(),
+            base.defaultToolPolicy(), base.eventWatch(), base.oauth(), base.useCases(), base.scheduledTasks(), base.briefing(),
+            base.startUseCase(), base.needsShell(), base.transport(), base.remoteServer(), base.ownedSites(), base.fileSend(),
+            List.of(companions));
     }
 
 
