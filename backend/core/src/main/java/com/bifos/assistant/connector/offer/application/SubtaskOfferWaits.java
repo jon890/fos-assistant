@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
@@ -170,6 +171,14 @@ public class SubtaskOfferWaits {
     public boolean waitedAt(Long subtaskId, Instant at) {
         List<ProductOffer> shown = offers.findOfSubtask(subtaskId).stream().filter(offer -> !offer.createdAt().isAfter(at)).toList();
         return !of(subtaskId, shown, at).inputs().isEmpty();
+    }
+
+
+    /** 그 시각까지 끝난 실행이 띄워 둔 주문서를 사람이 그 뒤에 승인하거나 그만둔 줄인가. 이 줄은 사람이 정할 때 생기므로 만든 시각이 아니라 주문서를 준비한 실행으로 본다. */
+    @Transactional(readOnly = true)
+    public boolean sheetDecidedAfter(ConnectorAction action, Instant at) {
+        return action.productOfferId() != null && action.createdAt().isAfter(at)
+            && executions.findById(action.originExecutionId()).map(AgentExecution::finishedAt).filter(finished -> !finished.isAfter(at)).isPresent();
     }
 
 

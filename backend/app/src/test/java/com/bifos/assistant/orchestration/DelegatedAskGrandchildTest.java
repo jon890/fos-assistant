@@ -6,6 +6,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
@@ -80,6 +81,9 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    ConnectorActionRepository actions;
 
     @Autowired
     WorkViews works;
@@ -568,9 +572,10 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     }
 
 
-    @Test
-    @DisplayName("한 번 다시 한 부모가 로그인 카드와 손자의 질문을 남기고 실패한 뒤, 이어 간 손자가 다시 물어 또 멈춰도, 로그인을 마치고 이어 가는 부모는 다시 하기 안내를 받지 않는다")
-    void resumesParentAfterLoginWithoutRetryNoteWhenGrandchildPausesAgain() throws Exception {
+    @ParameterizedTest(name = "실패한 뒤 카드를 다시 펼침 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("한 번 다시 한 부모가 로그인 카드와 손자의 질문을 남기고 실패한 뒤, 이어 간 손자가 다시 물어 또 멈춰도, 로그인을 마치고 이어 가는 부모는 다시 하기 안내를 받지 않는다. 그 사이 카드를 다시 펼쳐 넘긴 시각이 바뀌어도 같다")
+    void resumesParentAfterLoginWithoutRetryNoteWhenGrandchildPausesAgain(boolean reopened) throws Exception {
         AgentExecution origin = originTurn();
         String mark = held("[로그인을 기다릴 부모]");
         stub().willAnswer(command -> {
@@ -594,6 +599,9 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
             return result(command.sessionId(), "completed", "이어 간 답");
         });
 
+        if (reopened) {
+            transactions.execute(status -> actions.touchHandoff(actions.findByPublicId(login).orElseThrow().id(), Instant.now()));
+        }
         loggedIn(login);
         buttons.close(dad, origin.conversationId(), login, HandoffCloseOutcome.DONE);
         answer(origin, workId, asked.id(), "국민카드");
