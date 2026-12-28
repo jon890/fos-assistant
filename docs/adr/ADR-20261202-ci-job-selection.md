@@ -107,6 +107,8 @@
 - **멈춘 실행 끝내기**: `required` 는 일반 취소로 끝나지 않는다. `gh run cancel <번호> --force` 로 끝낸 뒤 다시 돌린다.
   첫 시도가 멈췄으면 새 커밋을 올려도 풀리지 않는다. 새 실행은 앞 실행의 `required` 가 끝나야 시작한다.
   새 커밋을 이미 올렸으면 앞 실행을 강제로 끝내기만 하면 되고 다시 돌릴 필요가 없다.
+- **멈춘 main 실행 끝내기**: main push 의 `public-safe` 가 시작하지 못하면 배포도 멈추고, 앞 실행을 취소하지 않으므로 뒤의 머지까지 기다린다.
+  변수를 지우고 멈춘 main 실행을 취소한 뒤 가장 최근 실행을 다시 돌린다.
 - **받는 PR**: 이 저장소 브랜치의 PR 만 보낸다. 포크 PR 과 정기 실행은 늘 GitHub 의 runner 에서 돈다.
 - **main push 의 `public-safe`**: 우리 runner 로 보낸다. 머지된 코드만 돌고, PR 에서 이미 같은 작업을 받는다.
   GitHub 에 두었을 때 첫 job 인 `public-safe` 가 37분 넘게 기다려 그동안 배포가 멈췄다(2026-12-28).
@@ -114,7 +116,7 @@
   자동 리뷰의 모델 job 은 구독 토큰을, 버전 workflow 셋은 App 의 key 를 쓴다.
   `ci-pr-requests`, `main-full-check`, `trim-gradle-cache` 는 실행이나 캐시를 바꾸는 `actions: write` 를 갖는다.
   버전 workflow 셋과 `main-full-check`, `trim-gradle-cache` 는 main 에서 돌아 「받는 PR」 에도 들지 않는다.
-- **`browser-pure`**: 짧은 작업의 실행기는 메모리가 작아 Chromium 을 돌리지 못한다. 메모리가 더 큰 실행기를 따로 두고 변수 `MEDIUM_JOB_RUNNER` 로 보낸다(사용자 결정 2026-12-28).
+- **`browser-pure` 를 남긴 까닭**: 짧은 작업의 실행기는 메모리가 작아 Chromium 을 돌리지 못하고, 더 큰 실행기를 둘 메모리가 우리 서버에 없다(사용자 결정 2026-12-28).
 - **`quality` 와 `hermes-python` 을 남긴 까닭**: 우리 서버가 동시에 돌릴 수 있는 수가 적다. 5분이 넘는 작업까지 보내면 GitHub 의 줄보다 우리 줄이 길어진다.
   한꺼번에 35개가 돌고 139개가 기다릴 때 재 보니 우리 실행기로 옮긴 작업은 검사 시간의 3% 였고 `browser-pure` 는 5% 였다(2026-12-28).
 - **격리**: 작업 하나마다 새로 만들고 지운다. 다른 서비스의 망과 비밀값을 주지 않는다. 포크 PR 이 workflow 를 고쳐 이름을 적어도 runner 가 시작하기 전에 거절한다.

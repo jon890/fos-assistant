@@ -214,8 +214,7 @@ jobs:
     name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
-    # 짧은 작업보다 메모리가 더 들어 실행기를 따로 둔다. 저장소 변수 MEDIUM_JOB_RUNNER 를 지우면 GitHub 의 실행기로 돈다.
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.MEDIUM_JOB_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
