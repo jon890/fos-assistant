@@ -36,7 +36,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** 결제 넘기기 도구와 내역 보고 도구가 사람이 지켜보지 않는 실행을 거절하고, 그 밖은 결제 묶음 포트의 결과를 그대로 돌려주는지 고정한다(설계 「비서가 부르는 도구」). */
 class McpPaymentToolsTest {
@@ -271,7 +270,7 @@ class McpPaymentToolsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"human_check", "captcha", "identity", "user_asked"})
+    @MethodSource("screenTypes")
     @DisplayName("이미 넘긴 탭을 다시 가리킬 때는 읽지 못했어도 까닭과 할 일이 없이 열린 카드를 가리킨다")
     void handedOffTabNeedsNoGuide(String type) {
         McpCaller caller = caller(false, null);
