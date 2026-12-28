@@ -40,7 +40,7 @@ test("합친 문서의 옛 key 를 풀고 현재 key 가 겹치면 현재 문서
       key: "new",
       kind: "TOPIC",
       title: "합친 목록",
-      merge: { replacedKeys: ["supplies", "current", "with-no-row"] },
+      replacedKeys: ["supplies", "current", "with-no-row"],
     },
   ]);
   assert.equal(links.get("supplies")?.id, 1);

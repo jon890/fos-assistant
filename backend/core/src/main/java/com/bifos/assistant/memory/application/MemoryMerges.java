@@ -232,11 +232,31 @@ public class MemoryMerges {
         latest.forEach((memoryId, capture) -> {
             List<Memory> olds = memories.findById(memoryId).filter(created -> unchanged(capture, created)).isPresent() ? pendingOf(capture) : List.of();
             if (!olds.isEmpty() && olds.stream().allMatch(access::allows)) {
-                List<String> keys = olds.stream().map(Memory::documentKey).filter(Objects::nonNull).distinct().sorted()
-                    .filter(key -> !keyInUse(user.id(), key)).toList();
-                found.put(memoryId, new UndoableMerge(capture.id(), olds.size(), capture.createdAt().plus(UNDO_WINDOW), keys));
+                found.put(memoryId, new UndoableMerge(capture.id(), olds.size(), capture.createdAt().plus(UNDO_WINDOW)));
             }
         });
+        return found;
+    }
+
+
+    /**
+     * 그 사용자의 합치기 대기 문서의 key 를 지금 그 key 로 풀리는 문서마다 모아 낸다. 합친 문서를 고쳐 되돌릴 수 없어도 확정할 때까지 낸다. 풀이는
+     * {@link #resolveOldKey} 와 같다. {@code GET /api/v1/memories} 의 {@code replacedKeys} 칸이 쓴다.
+     */
+    public Map<Long, List<String>> replacedKeysOf(CurrentUser user) {
+        Map<Long, List<String>> found = new HashMap<>();
+        Set<String> seen = new HashSet<>();
+        for (Memory old : memories.findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(MemoryScope.USER, user.id(), MemoryStatus.FORGOTTEN)) {
+            String key = old.documentKey();
+            if (key == null || seen.contains(key) || keyInUse(user.id(), key)) {
+                continue;
+            }
+            liveTargetOf(old).ifPresent(target -> {
+                seen.add(key);
+                found.computeIfAbsent(target.id(), id -> new ArrayList<>()).add(key);
+            });
+        }
+        found.values().forEach(keys -> keys.sort(null));
         return found;
     }
 
