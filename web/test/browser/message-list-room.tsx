@@ -78,7 +78,6 @@ function List({
       turnError={null}
       onOpenSaved={ignore}
       onOpenArtifact={ignore}
-      skillCommandChips={false}
       onOpenLive={ignore}
       onRetry={ignore}
       selectedVersions={{}}

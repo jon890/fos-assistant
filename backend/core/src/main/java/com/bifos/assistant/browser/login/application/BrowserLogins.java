@@ -139,7 +139,7 @@ public class BrowserLogins {
         if (moved.waiting()) {
             others.approvalWaits(moved.userId(), moved.site());
         } else {
-            others.approvalEnded(moved.userId(), moved.site(), clock.instant());
+            others.approvalEnded(moved.userId(), moved.site(), moved.until() == null ? clock.instant() : moved.until());
         }
     }
 

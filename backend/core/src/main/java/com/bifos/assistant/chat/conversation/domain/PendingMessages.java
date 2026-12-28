@@ -170,7 +170,8 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
                 item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
-                item.source().card(), item.source().button(), item.originExecutionId(), item.askMessageId()))
+                item.source().card(), item.source().button(), item.originExecutionId(), item.askMessageId(),
+                item.followed().cardAnswer() ? true : null))
             .toList();
         if (parts.isEmpty()) {
             return null;
