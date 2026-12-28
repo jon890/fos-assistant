@@ -189,7 +189,7 @@ saved=false status=similar_found
 - 합치기에서 대신하지 못한 번호는 첫 줄에 `not_replaced=<번호 목록>` 으로 적는다. 여러 문서 가운데 일부만 바뀐 것을 비서가 놓치지 않게 한다.
 - `isError` 는 지금 값을 둔다. `similar_found` 뒤에 같은 호출을 다시 부르는 것은 정상 경로인데, Hermes 는 `isError` 를 그 도구의 실패로 센다([계약](../../../../hermes/docs/contract/tool-hooks.md)). 저장 여부는 `saved` 만 말한다.
 - 첫 줄에는 고정 낱말, 번호, 종류 key 만 넣는다. 사용자의 글이 `saved=true` 를 흉내 내지 못한다.
-- 도구 정의는 `saved=true` 를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말하라고 적는다. 인자 오류와 서버 오류의 공통 자리(`McpRpc.asToolResult`, `McpController.serverFailure`)는 세 도구일 때만 두 값을 더한다.
+- 도구 정의는 `saved=true` 를 받은 문서만 저장했다고 말하고, 여러 문서면 문서마다 말하라고 적는다. 인자 오류와 서버 오류의 공통 자리(`McpToolService.rejectedArguments`, `McpController.serverFailure`)는 세 도구일 때만 두 값을 더한다.
 - 새 글과 고친 글의 저장 확인은 지금의 저장 기록(`memory_capture`)이 답 아래에 보인다. 종류만 바꾼 것은 기록이 없어 비서가 말로만 알린다.
 
 ### 합치기와 되돌리기
