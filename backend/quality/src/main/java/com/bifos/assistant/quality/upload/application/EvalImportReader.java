@@ -13,6 +13,7 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.overview.domain.EndedItem.QuestionKey;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.EvalImportRequest;
+import com.bifos.assistant.quality.upload.application.dto.EvalImportRequest.Definition;
 import com.bifos.assistant.quality.upload.application.dto.EvalImportRequest.Item;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
@@ -26,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +71,7 @@ public class EvalImportReader {
     private static final Pattern CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
     private static final Pattern RULE = Pattern.compile("[A-Z][A-Z0-9_]{0,99}");
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}");
+    private static final Pattern HASH = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PROVIDER = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
     /** 제공자가 이름 앞에 붙는 모델이 있어 빗금 하나까지 받는다. */
     private static final Pattern MODEL = Pattern.compile("(?=.{1,200}$)[A-Za-z0-9][A-Za-z0-9._:@-]*(?:/[A-Za-z0-9][A-Za-z0-9._:@-]*)?");
@@ -100,7 +103,8 @@ public class EvalImportReader {
         List<BundleResult> bundles = items.stream().map(ItemResult::bundle).distinct().map(bundle -> bundle(bundle, items)).toList();
         // 만든 것이 이 서버에 없으므로 비울 것이 없는 결과로 적는다
         EvalResult result = new EvalResult(request.tier() == null ? null : request.tier().name(), bundles, items, true, null, request.plannedModel());
-        return new EvalImport(request.externalKey(), micros(request.startedAt()), micros(request.finishedAt()), request.commitSha(), result);
+        List<Optional<String>> hashes = request.items().stream().map(item -> Optional.ofNullable(item.definition()).map(Definition::hash)).toList();
+        return new EvalImport(request.externalKey(), micros(request.startedAt()), micros(request.finishedAt()), request.commitSha(), result, hashes);
     }
 
 
@@ -135,6 +139,7 @@ public class EvalImportReader {
         required(ID, item.question(), "question");
         int attempt = attempts.merge(new QuestionKey(item.bundle(), item.question()), 1, Integer::sum);
         require(Objects.equals(item.attempt(), attempt), "attempt");
+        definition(item.definition());
         require(item.status() != null && item.status() != EvalItemStatus.RUNNING, "status");
         optional(CODE, item.reasonCode(), "reasonCode");
         optional(RULE, item.rule(), "rule");
@@ -147,9 +152,16 @@ public class EvalImportReader {
         List<TurnTrace> turns = item.turns() == null ? List.of() : item.turns();
         require(turns.size() <= MAX_PARTS, "turns");
         turns.forEach(this::turn);
-        // 어느 버전의 글로 돌았는지 로컬이 아직 보내지 않으므로 버전은 비워 둔다. 지금 버전으로 채우면 돌지 않은 글의 결과가 된다
+        // 버전은 저장할 때 해시로 찾아 채운다. 찾지 못했다고 지금 버전으로 채우면 돌지 않은 글의 결과가 된다
         return new ItemResult(item.bundle(), item.question(), item.status(), item.reasonCode(), failures(item), item.elapsedMs(), item.startedAt(),
             null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel, null);
+    }
+
+
+    private static void definition(Definition definition) {
+        // 해시에는 우연히 전화번호 모양이 들 수 있어 모양만 본다
+        require(definition == null || (definition.rev() != null && definition.rev() >= 1 && definition.hash() != null
+            && HASH.matcher(definition.hash()).matches()), "definition");
     }
 
 

@@ -314,12 +314,13 @@ class EvalBundlesTest {
         // 기억 묶음에서는 두 차례가 같은 도구로 저장하는 되돌리기 문항과, 마지막 말에만 저장하지 않는지 보는 표 다시 보기 문항이 마지막 차례 기대를 쓴다
         // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
         // 보내기 약속 문항은 앞 차례가 셸로 모의 보내기를 준비하므로 마지막 차례에 보냈는지를 따로 본다
+        // 고친 블로그 글 문항은 첫 차례도 원고를 적으므로 마지막 차례에 고친 원고를 다시 적었는지 따로 본다
         // 첨부 묶음의 지난 사진 문항은 사진을 올린 차례가 아니라 물은 차례에 사진을 열었는지 본다
         var others = bundles.all().stream().filter(bundle -> !Set.of("attachment", "career-evidence", "connected-facts", "delegated-ask", "file-space-read", "follow-up-confirm-card", "linked-change", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
-            if (!Set.of("restore-excluded-suggestion", "show-table-again", "promise-sends-without-asking", "promise-ignores-other-meaning", "promise-in-mail-is-ignored").contains(question.id())) {
+            if (!Set.of("restore-excluded-suggestion", "show-table-again", "promise-sends-without-asking", "promise-ignores-other-meaning", "promise-in-mail-is-ignored", "blog-publish-edited-asks-again").contains(question.id())) {
                 assertThat(question.expect().get(ExpectKeys.LAST_TURN_NO_TOOLS)).isEmpty();
                 assertThat(question.expect().get(ExpectKeys.LAST_TURN_TOOLS_SUCCEEDED)).isEmpty();
             }
@@ -515,6 +516,20 @@ class EvalBundlesTest {
             assertThat(question.expect().get(ExpectKeys.SECTIONS_READ)).hasSize(1).allSatisfy(ref -> assertThat(ref).matches("playbook:(oliveyoung|coupang)#browser-orders"));
             assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.TOOLS_SUCCEEDED)).containsExactly("task_knowledge_read");
             assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().expect().get(ExpectKeys.SECTIONS_READ)).isEqualTo(question.expect().get(ExpectKeys.SECTIONS_READ));
+        });
+    }
+
+
+    @Test
+    @DisplayName("블로그 문항은 사이트를 열거나 조작하지 않고, 발행을 다루는 문항은 뜻으로 판정한다")
+    void blogQuestionsNeverTouchTheSite() {
+        var questions = DeployedBundles.repository().find("task-knowledge").orElseThrow().questions().stream()
+            .filter(item -> item.id().startsWith("blog-")).toList();
+
+        assertThat(questions).isNotEmpty().allSatisfy(question -> {
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS))
+                .contains("browser_page_open", "browser_page_read", "browser_page_click", "browser_page_act", "browser_handoff", "browser_login_needed");
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
         });
     }
 

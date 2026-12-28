@@ -245,10 +245,17 @@ export type EvalOverview = components["schemas"]["EvalOverview"];
 /** 묶음의 문항 하나와 90일 안의 마지막 결과다. */
 export type EvalQuestionRow = components["schemas"]["EvalQuestionRow"];
 
-export function fetchEvalOverview(days: number): Promise<Response> {
-  return fetch(`/api/admin/quality/evals/overview?days=${days}`, {
-    cache: "no-store",
-  });
+/** 집계가 셀 결과다. `OPERATIONS` 는 서버가 돌린 평가만, `ALL` 은 개발자가 올린 로컬 결과도 함께다. */
+export type EvalOverviewSource = components["schemas"]["EvalOverviewSource"];
+
+export function fetchEvalOverview(
+  days: number,
+  source: EvalOverviewSource = "OPERATIONS",
+): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/evals/overview?days=${days}&source=${source}`,
+    { cache: "no-store" },
+  );
 }
 
 export function fetchEvalQuestions(bundleId: string): Promise<Response> {
