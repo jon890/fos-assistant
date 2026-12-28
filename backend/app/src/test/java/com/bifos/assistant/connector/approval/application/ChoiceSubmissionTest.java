@@ -577,15 +577,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         if (paid) {
             foundOrder(line);
         }
-        buysAgain(showtimeAt("16:00 2관"));
+        startsAgain();
+        offerShowtime("16:00 2관");
         assertThat(offers.preview(user, id, 1, CUP).lastChoice().changedShowtime() == null).isEqualTo(paid);
     }
 
 
-    private static JsonNode showtimeAt(String slotLabel) {
+    /** 그 회차의 컵 후보 하나로 카드를 띄운다. */
+    private void offerShowtime(String slotLabel) {
         var listing = cupListing();
         ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", slotLabel);
-        return listing;
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
     }
 
 
@@ -594,8 +597,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
         id = null;
         caller = withChoice(scope);
-        assertThat(candidates.receive(caller, showtimeAt("14:30 2관"))).contains("사람이 고를 카드");
-        id = onlyCard().offerId();
+        offerShowtime("14:30 2관");
         if ("BUY".equals(scope)) {
             choose(0);
             return;
@@ -3677,17 +3679,18 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 같은 대화에서 새 하위 작업으로 구매를 맡겨 새 카드를 연다. */
     private void buysAgain() {
-        buysAgain(cupListing());
+        startsAgain();
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
     }
 
 
-    private void buysAgain(JsonNode listing) {
+    /** 같은 대화에서 새 하위 작업으로 구매를 맡긴다. 카드는 아직 없다. */
+    private void startsAgain() {
         session = conversationRun().hermesSessionId();
         linkPurchaseQuestion(session, true);
         subtaskId = inSubtask("RUNNING");
         caller = withChoice("BUY");
-        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
-        id = offers.list(user, conversationId()).getLast().offerId();
     }
 
 
