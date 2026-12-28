@@ -109,11 +109,12 @@ def gateway(root):
         port = listener.getsockname()[1]
     # 매 실행에 새로 만드는 로컬 테스트 인증 값이다.
     key = secrets.token_hex(24)
+    profile_env = {"API_SERVER_KEY": key}
     for profile in (root / ".hermes/profiles").iterdir():
         with (profile / ".env").open("a") as env_file:
-            env_file.write(f"API_SERVER_KEY={key}\n")
+            env_file.writelines(f"{name}={value}\n" for name, value in profile_env.items())
     env = dict(os.environ, API_SERVER_ENABLED="true", API_SERVER_HOST="127.0.0.1", API_SERVER_PORT=str(port),
-               GATEWAY_MULTIPLEX_PROFILES="true", API_SERVER_KEY=key)
+               GATEWAY_MULTIPLEX_PROFILES="true", **profile_env)
     log = root / "gateway.log"
     with log.open("w") as output, subprocess.Popen(
         [sys.executable, "-m", "hermes_cli.main", "gateway", "run"], env=env, stdout=output, stderr=subprocess.STDOUT,

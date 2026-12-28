@@ -191,6 +191,20 @@ ADR-088 의 `test_hermes_contract.py` 는 상류 소스에서 이름·시그니�
 
 겹친 조회가 provider 등록을 지우는 동작([확장 지점](extension-points.md) 의 "겹친 조회가 provider 등록을 지운다")은 `hermes/tests/live/claude_subscription/registration.py` 로 따로 잰다. CI 에 연결하지 않았으므로 Hermes 를 올릴 때 직접 돌린다. 인자는 차례로 provider 플러그인 원본 폴더, 상황마다 반복할 횟수(기본 3), 겹칠 조회 수(기본 2, 4 를 권한다), 쉼표로 나눈 상황 이름(기본 전체)이다. gateway 를 다시 띄우는 상황(`restarted`)은 이름을 줄 때만 돌고, 반복 횟수만큼 다시 띄운다.
 
+### 구독 provider 와 공용 로그인의 구분
+
+우리가 만든 구독 provider(`hermes/model-providers/<선언 id>/plugin/`)가 공용 로그인과 섞이지 않는 근거다. 결정은 [ADR-20261228 / subscription-token-refresh](../../../docs/adr/ADR-20261228-subscription-token-refresh.md) 가 갖는다.
+
+| 사실 | 근거 |
+| --- | --- |
+| 보조 호출이 401 을 받으면 실행의 provider 이름이 아니라 **회사 주소**로 공용 provider 를 골라 다시 보낸다 | `agent/auxiliary_client.py`. 훅을 빼고 재면 공용 토큰 요청이 나온다 |
+| provider 의 `classify_api_error` 가 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 답하면 위 길이 멈춘다 | `agent/auxiliary_error_policy.py` |
+| 실행 중 401 을 받으면 `refresh_runtime_credentials` 를 한 번 부르고 받은 토큰으로 다시 보낸다. 403 은 `is_stale_credential_error` 가 참일 때만 그렇다 | 실측 |
+| `get_env_value_prefer_dotenv` 는 profile 파일에 값이 없으면 프로세스 환경을 본다. 여러 profile 이 한 프로세스에서 돌면 다른 profile 의 값이 나온다 | 실측. 그래서 `hermes_cli/secret_snapshot.py` 의 `current_profile_secret_snapshot` 을 쓴다 |
+| `billing` 으로 나눈 실패만 회사의 글이 실행 결과에 남는다. `auth` 와 `rate_limit` 은 Hermes 의 글로 바뀐다 | 실측 |
+
+계약 검사(`test_hermes_contract.py`)가 플러그인이 채우는 훅의 이름과 인자를 보고, 실측(`hermes/tests/live/grok_subscription/run.py`)이 gateway 를 띄워 가짜 회사 서버가 받은 토큰을 센다. 실제 구독의 답은 보지 못한다.
+
 ### 대시보드 plugin 이 기대는 내부 지점
 
 `dashboard-profile-api` 는 공개 확장점이 아닌 Hermes 내부 지점에 기댄다.

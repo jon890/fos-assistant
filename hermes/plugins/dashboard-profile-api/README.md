@@ -37,10 +37,14 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `PUT /api/skills/toggle` | 지정한 profile 의 스킬 하나를 켜고 끈다 | `{profile, name, enabled}` | 200 `{ok, name, enabled}` | 400, 404 |
 | `GET PUT /api/profiles/<이름>/soul` | 그 profile 의 SOUL.md 를 읽고 쓴다 | `PUT` 은 `{content}` | 200 | |
 | `GET /api/profiles/<이름>/model-defaults` | 그 profile 설정의 `provider`, `model`, `reasoningEffort` 세 값만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model, reasoningEffort}`. 없는 값은 `null`. 설정 전체와 비밀값은 반환하지 않는다. [모델 단계와 실행 기록](../../../docs/features/admin/model-usage/flow.md) 의 "profile 기본 강도" 를 따른다 | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
-| `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, models, modelsRead, runtimeVersion, installable}]}`. 앞의 세 칸은 설치된 Claude Code 에서 읽은 모델 목록, 이번에 읽었는지, 그 버전이다(아래 "모델 목록 읽기"). 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에 선언의 `plugin` 폴더가 있는가다 | 401 토큰 |
-| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(`FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와, 읽은 목록과 요청의 `models` 를 합친 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision, models?}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄, `models` 는 단계가 쓰는 모델 id 의 목록이다. 이 칸을 모르는 이전 Control Plane 의 요청도 받는다 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "provider 등록 확인") | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음, 503 `PROVIDER_NOT_REGISTERED` |
+| `GET /api/model-providers` | Control Plane 이 개인 구독 범주의 provider 선언을 읽는다. 30초마다 다시 읽는다 | 없음 | 200 `{providers: [{...선언, models, modelsRead, omittedModels, runtimeVersion, installable}]}`. 앞의 네 칸은 읽은 모델 목록, 이번에 읽었는지, 목록에서 뺀 모델과 까닭, 목록을 읽은 프로그램의 버전이다(아래 "모델 목록 읽기"). `listed: false` 인 선언은 내지 않는다. 선언은 묶음의 `model-providers/<id>/provider.json` 가운데 모양이 맞고 폴더 이름과 `id` 가 같은 것이다. 칸은 [Claude 구독 설계](../../../docs/features/admin/claude-subscription/design.md) 의 「provider 선언」 이 갖는다. `installable` 은 provider 플러그인의 원본이 있는가다. 선언 폴더 안의 `plugin/` 을 먼저 보고, 없으면 대시보드 환경 변수 `FOS_ASSISTANT_PROVIDER_PLUGIN_ROOT`(절대 경로) 아래에서 선언의 `plugin` 폴더를 찾는다 | 401 토큰 |
+| `PUT /api/model-provider-credentials` | 관리 표식이 있는 profile 에 개인 구독 토큰을 쓴다. 선언의 provider 플러그인 폴더를 원본(위 `installable` 이 찾는 자리)에서 profile 의 `plugins/model-providers/<plugin>/` 로 복사하고, `config.yaml` 에 선언의 `pluginSettings`(`plugins.entries.<hermesProvider>.settings`, 값 안의 `{profileHome}` 은 그 profile 디렉터리)와, 읽은 목록과 요청의 `models` 를 합친 모델마다 `providers.<hermesProvider>.models.<모델>.supports_vision: true` 를, `.env` 에 `credential.env` 줄을, 마지막에 표식 파일 `.fos-model-provider-<선언 id>.json` 을 쓴다. 표식에는 비밀이 아닌 `revision` 과, 선언이 묶음에서 사라져도 지울 수 있게 쓴 자리를 정하는 선언 칸(`hermesProvider`, `plugin`, `credential.env`, `pluginSettings`, 모델 id)만 둔다. 플러그인 폴더, 설정, 토큰 줄, 표식이 이미 같으면 쓰지 않는다. 설정과 표식에는 pluginSettings 가 들어 있어 그 값만 달라도 다시 쓴다 | `{profile, provider, value, revision, models?}`. `provider` 는 선언 id, `value` 는 선언 정규식에 맞는 한 줄, `models` 는 단계가 쓰는 모델 id 의 목록이다. 이 칸을 모르는 이전 Control Plane 의 요청도 받는다 | 200 `{changed, refused, reason}`. profile 의 `model.provider` 가 선언 `tokenReaders` 에 있으면 `PROVIDER_READS_TOKEN`, 쓸 설정으로 부른 Hermes 의 두 사진 판정(`decide_image_input_mode`, `_lookup_supports_vision`)이 어느 모델에서든 원본 전달이 아니면 `IMAGE_NOT_NATIVE` 로 거절하고 아무것도 쓰지 않는다. 값은 답과 로그에 남기지 않는다. 답한 뒤 gateway 가 provider 를 등록했는지 뒤에서 확인한다(아래 "provider 등록 확인") | 400 형식, 401 토큰이나 관리 표식, 404 profile 이나 선언, 409 플러그인 원본 없음, 503 `PROVIDER_NOT_REGISTERED` |
 | `DELETE /api/model-provider-credentials` | 위 쓰기가 남긴 env 줄, 설정 key, 플러그인 폴더, `{profileHome}` 아래 폴더, 표식을 지운다. 다른 key 는 남긴다. 목록과 단계에서 빠진 모델의 `supports_vision` 도 표식에 남은 id 로 찾아 지우고, 쓰기도 같이 지운다. 목록을 읽지 못한 동안의 쓰기는 지우지 않는다. 토큰 줄을 가장 먼저, 표식을 마지막에 지워 중간에 멈춰도 다음 지우기가 나머지를 지운다. 선언이 묶음에서 사라졌으면 표식에 남긴 선언 칸으로 지운다 | `{profile, provider}` | 200 `{changed, refused: false, reason: null}`. 없는 profile, 관리 표식이 없는 profile, 선언도 표식도 없는 provider, 이미 지운 것도 아무것도 지우지 않고 성공이다 | 400, 401 토큰 |
 | `POST /api/model-provider-credentials/image-check` | 현재 profile 설정으로 Hermes 의 입력 모드와 모델의 사진 지원을 각각 판정한다 | `{profile, provider, model}`. provider 와 모델은 실행에 보낼 값이다 | 200 `{mode, supportsVision}`. `supportsVision` 은 참, 거짓 또는 `null`(모름)이다 | 400 형식, 401 토큰, 404 없는 profile, 500 판정 실패 |
+| `POST /api/model-provider-logins/start` | 단추로 연결하는 선언(`credential.login`)의 로그인 코드를 받는다. 아래 네 경로는 상태를 두지 않는다(아래 "구독 로그인") | `{provider}`. 선언 id 다 | 200 `{outcome: "STARTED", userCode, verificationUrl, intervalSeconds, expiresInSeconds, login}`. `login` 은 물을 때 그대로 돌려줄 내부 값이다. 받지 못하면 `{outcome}` 이 `UNAVAILABLE` 이나 `FAILED` 다 | 400 형식, 401 토큰, 404 단추로 연결하지 않는 선언, 500 |
+| `POST /api/model-provider-logins/poll` | 승인됐는지 회사에 한 번 묻는다 | `{provider, login}` | 200 `{outcome}`. `PENDING`, `SLOW_DOWN`, `DENIED`, `EXPIRED`, `UNAVAILABLE`, `FAILED` 다. `APPROVED` 이면 `accessToken`, `refreshToken`, `expiresInSeconds`(모르면 `null`)가 함께 온다 | 위와 같다 |
+| `POST /api/model-provider-credentials/refresh` | 토큰을 한 번 갱신한다. 회사가 갱신 토큰을 매번 바꾸므로 답을 저장하기 전에 다시 부르지 않는다 | `{provider, refreshToken}` | 200 `{outcome}`. `REFRESHED` 는 `poll` 과 같은 세 칸을 갖는다. `RELOGIN` 은 다시 로그인, `UNSUPPORTED` 는 쓸 수 없는 계정, `UNAVAILABLE` 은 잠깐의 실패다 | 위와 같다 |
+| `POST /api/model-provider-credentials/verify` | 짧은 모델 요청을 한 번 보내 그 구독으로 답이 오는지 본다. 구독 한도를 요청 하나만큼 쓴다 | `{provider, value, model}`. `value` 는 접근 토큰이다 | 200 `{outcome}`. `SUCCESS`, `UNSUPPORTED`, `QUOTA`, `AUTH`, `MODEL_REJECTED`, `UNAVAILABLE` 이다 | 위와 같다 |
 | `GET /api/profiles/<이름>/sessions/<session id>/provider` | 그 profile 의 자식 session 한 줄에서 provider 와 모델만 읽는다. 기본 profile 도 읽는다 | 없음 | 200 `{provider, model}`. 아래 「자식 session 의 provider」 가 칸을 갖는다 | 400 이름이나 session 번호 형식. 404 없는 profile, 없는 session, 자식이 아닌 session. 503 저장소를 읽지 못함 |
 | `DELETE /api/profiles/<이름>/sessions/<session id>/files` | 그 profile 의 `sessions/` 아래에서 그 session 의 기록 파일(`<id>.json`, `<id>.jsonl`, `session_<id>.json`)과 요청 덤프(`request_dump_<id>_*.json`)를 지운다. id 는 글자 그대로 맞춘다. 로그인 판단 실행의 기록을 지울 때 쓴다 | 없음 | 200 `{removed}`. 지울 파일이 없어도 200 이다 | 400 이름이나 session 번호 형식. 404 없는 profile. 503 지우지 못함 |
 | `GET /api/profiles/<이름>/judge-readiness` | 그 profile 이 답 중 글 판정 profile 조건(API 도구 없음, 기억과 MCP와 대체 provider 꺼짐)을 지키는지만 답한다. 설정 내용은 돌려주지 않는다 | 없음 | 200 `{version, ready}` | 400 이름 형식. 404 없는 profile. 503 설정을 읽지 못함 |
@@ -57,6 +61,25 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 - 결과는 실행 파일이 바뀔 때까지 메모리에 둔다. 목록이 아직 없는 요청은 최대 2초 기다리고, 넘으면 `modelsRead: false` 로 답한다. 읽기 자체의 제한은 10초다.
 - 실행 파일이 없거나, 시간이 넘거나, 답의 모양이 다르면 마지막 목록과 `modelsRead: false` 를 내고 1분 뒤 요청부터 다시 읽는다. 선언은 빼지 않는다. 빼면 이미 정한 단계의 실행까지 막힌다.
 - 실제 Claude Code 의 답은 CI 가 `hermes/tests/live/claude_subscription/models.py` 로 확인한다.
+
+`hermes-xai` 이면 Hermes 가 가진 xAI 모델 목록과 강도를 쓴다(`hermes_models.py`). 로그인은 필요 없다. 사진을 받고 글로 답하는 모델만 두고, 뺀 모델은 `omittedModels` 에 `{id, reason}` 으로 낸다.
+
+| `reason` | 뜻 |
+| --- | --- |
+| `NO_IMAGE_INPUT` | 사진을 받지 않는다 |
+| `NO_TEXT_OUTPUT` | 그림이나 동영상을 만드는 모델이라 글로 답하지 않는다 |
+| `UNKNOWN` | Hermes 의 모델 정보에 없다. 새로 나온 모델일 수 있다 |
+
+모델 정보 자체를 읽지 못하면 모든 모델을 빼지 않고 마지막 목록과 `modelsRead: false` 를 낸다. 정보를 받고 다시 받는 간격은 Hermes 가 정한다.
+
+### 구독 로그인
+
+`model_provider_logins.py` 가 네 경로를 받고, 회사마다 다른 일은 선언의 `credential.login` 이 고른 모듈이 한다. `xai-device` 는 `xai_login.py` 다. 되풀이해 묻기, 토큰 보관, 갱신할 때 정하기는 Control Plane 이 한다.
+
+- 토큰과 기기 코드는 본문과 답으로만 오가고 파일과 로그에 쓰지 않는다. 로그에는 선언 id, 한 일, `outcome` 만 남긴다
+- 회사의 오류 글은 보낸 값을 되돌려 담을 수 있어 답과 로그에 옮기지 않는다
+- 토큰을 실은 요청은 다른 주소로 돌려보내도 따라가지 않는다
+- 회사와의 통신은 한 번에 최대 20초, 구독 확인은 60초까지 기다린다
 
 ### provider 등록 확인
 

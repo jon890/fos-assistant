@@ -2,7 +2,7 @@
 
 스펙은 [`spec.md`](spec.md), 흐름은 [`flow.md`](flow.md) 다. 우리 코드의 대조 기준은 2026-12-28 의 main(`baf14cd1cc`)이다.
 
-Hermes 의 동작은 고정해 쓰는 v1.0.8 의 소스를 읽어 확인했다. **실행해서 잰 것은 아직 없다.** 소스만으로 정할 수 없는 것은 [구현 전에 잴 것](#구현-전에-잴-것)에 모았다. 이 문서의 `auth.py:508` 같은 표기는 그 버전의 [Hermes 소스](https://github.com/NousResearch/hermes-agent/tree/v1.0.8)에서 파일과 줄이다.
+Hermes 의 동작은 고정해 쓰는 v1.0.8 의 소스를 읽어 확인했다. Grok 이 기대는 동작은 실제 gateway 와 가짜 회사 서버로도 쟀다([잰 결과](#구현-전에-잴-것)). **실제 구독으로 잰 것은 아직 없다.** 이 문서의 `auth.py:508` 같은 표기는 그 버전의 [Hermes 소스](https://github.com/NousResearch/hermes-agent/tree/v1.0.8)에서 파일과 줄이다.
 
 ## 핵심 결정
 
@@ -43,7 +43,9 @@ Hermes 의 동작은 고정해 쓰는 v1.0.8 의 소스를 읽어 확인했다. 
 | `credential.login` | 로그인 종류. `codex-device` 와 `xai-device` 다. 있으면 단추로 연결하고, 없으면 토큰을 붙여 넣는다 |
 | `credential.guide` | 기존 칸. 코드 로그인을 먼저 켜야 한다는 안내, 회사 설정에서 승인을 지우는 방법, 본인 계정만 연결하라는 안내를 넣는다 |
 | `appearance` | 우리가 만든 표식의 색과 글자. 회사 로고를 넣지 않는다 |
+| `appearance.color`, `appearance.letters` | 색은 화면이 가진 색 이름(`slate` 등), 글자는 영문 한두 자다. 색 값은 받지 않는다 |
 | `modelSource` | 새 값 `hermes-codex` 와 `hermes-xai`. [모델 목록과 관리자 설정](#모델-목록과-관리자-설정) |
+| `listed` | `false` 이면 `GET /api/model-providers` 가 그 선언을 내지 않는다. 연결 화면이 나오기 전에 관리자가 켜지 못하게 한다. 네 로그인 경로와 토큰 쓰기, 지우기는 그대로 돈다. PR4 가 Grok 선언에서 이 칸을 지운다 |
 
 `hermesProvider` 에는 `openai-codex` 와 `xai-oauth` 를 쓰지 않는다. `credential.env` 도 `XAI_API_KEY` 처럼 Hermes 가 이미 읽는 이름을 쓰지 않는다. `tokenReaders` 는 빈 목록이다.
 
@@ -102,7 +104,7 @@ Hermes 는 모델 요청이 401 을 받으면 provider 플러그인의 `refresh_
 
 Grok 은 만료를 403 `unauthenticated:bad-credentials` 로 알리기도 한다. 이 글은 `is_stale_credential_error` 가 만료로 판단하게 한다(`turn_api_error.py:368-382`).
 
-다시 읽은 토큰이 앞과 같으면 새 토큰이 없다고 답한다. 그러면 실행은 인증 실패로 끝난다. Control Plane 은 이 실패를 받으면 바로 거절로 적지 않고 갱신을 한 번 해 본다. 성공하면 "다시 보내 주세요" 를 보이고, 다시 로그인해야 한다는 답이면 `REJECTED` 로 바꾼다.
+이 훅은 거절된 토큰을 받지 않아 다시 읽은 토큰이 앞과 같은지 모른다. 그래서 늘 지금 토큰을 돌려준다. Hermes 가 다시 보내기를 한 번으로 제한하므로, 토큰이 그대로면 요청이 하나 더 나간 뒤 인증 실패로 끝난다. Control Plane 은 이 실패를 받으면 바로 거절로 적지 않고 갱신을 한 번 해 본다. 성공하면 "다시 보내 주세요" 를 보이고, 다시 로그인해야 한다는 답이면 `REJECTED` 로 바꾼다.
 
 ## 저장
 
@@ -137,15 +139,19 @@ Hermes 의 `openai-codex` 와 `xai-oauth` 는 profile 에 로그인이 없으면
 
 우리 플러그인은 다른 이름과 `auth_type="api_key"` 를 쓴다. `resolve_api_key_secret` 훅이 `.env` 의 토큰을 돌려주면 Hermes 는 다른 곳을 찾지 않는다(`auth.py:378-381`). 토큰이 없을 때도 훅이 빈 값을 돌려줘 공용 로그인으로 넘어가는 길을 막는다.
 
+훅은 지금 profile 의 `.env` 파일만 읽는다. Hermes 의 `get_env_value_prefer_dotenv` 는 파일에 없으면 프로세스 환경을 본다. 이것을 썼을 때 토큰이 없는 profile 의 보조 호출이 앞서 돈 다른 profile 의 개인 토큰으로 나가는 것을 쟀다.
+
 ### 플러그인이 채울 훅
 
 | 훅 | 하는 일 |
 | --- | --- |
-| `resolve_api_key_secret` | 우리 env 이름만 읽는다 |
+| `resolve_api_key_secret` | 지금 profile 파일에서 우리 env 이름만 읽는다 |
+| `seed_pool_credentials` | 빈 목록을 돌려준다. 토큰이 Hermes 의 로그인 파일에 옮겨져 갱신 뒤에도 남는 것을 막는다 |
+| `ambient_credentials` | 참. env 만 보고 이 provider 를 스스로 고르지 않게 한다 |
 | `api_mode_for_model` | 늘 `codex_responses` 를 돌려준다. 주 실행과 보조 호출이 같은 방식으로 돈다(`runtime_provider.py:269-301`, `auxiliary_client.py:5049-5055`) |
 | `refresh_runtime_credentials`, `is_stale_credential_error` | [실행 중 만료](#실행-중-만료) |
-| `classify_api_error` | 401, 402, 403, 429 를 받으면 다른 로그인으로 바꾸기와 다른 provider 로 넘기기를 모두 끈다 |
-| `live_context_length` | 모델의 맥락 길이. Hermes 는 `openai-codex` 라는 이름일 때만 스스로 찾는다(`model_metadata.py:2072-2092`) |
+| `classify_api_error` | 401, 402, 403, 429 와 상태 코드 없이 온 한도 글을 받으면 다른 로그인으로 바꾸기와 다른 provider 로 넘기기를 모두 끈다 |
+| `live_context_length` | ChatGPT 만 채운다. 모델의 맥락 길이를 Hermes 는 `openai-codex` 라는 이름일 때만 스스로 찾는다(`model_metadata.py:2072-2092`). Grok 은 목록의 모든 모델에서 `xai-oauth` 와 같은 값이 나와 필요 없다 |
 
 ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주소로 정해져(`client_lifecycle.py:56`, `auth_xai.py:303-341`) 이름을 바꿔도 붙는다. Codex 의 전용 압축은 이름으로 정해져 꺼지고 보통 압축으로 돈다(`agent_init.py:1829-1832`).
 
@@ -153,7 +159,7 @@ ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주�
 
 제목과 요약 같은 보조 호출에는 이름만 나눠서는 막히지 않는 길이 있다. 보조 호출이 401 을 받으면 Hermes 는 **주소만 보고** 공용 provider 를 골라 그 로그인을 갱신하고 다시 보낸다(`auxiliary_client.py:3640-3653`, `:7503-7534`). 402 와 429 일 때도 주소로 공용 로그인을 고른다(`:3401-3428`, `:7485-7500`).
 
-`classify_api_error` 훅은 보조 호출에서도 실제 provider 이름으로 불린다(`auxiliary_client.py:4437-4448`, `:7287-7295`). 이 훅이 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 돌려주면 위 길이 모두 멈춘다(`auxiliary_error_policy.py:65-66`, `:83-90`). 이 구분에서 가장 약한 자리라 실측 검사로 고정하고, 첫 PR 에서 가장 먼저 잰다.
+`classify_api_error` 훅은 보조 호출에서도 실제 provider 이름으로 불린다(`auxiliary_client.py:4437-4448`, `:7287-7295`). 이 훅이 `should_rotate_credential` 과 `should_fallback` 을 거짓으로 돌려주면 위 길이 모두 멈춘다(`auxiliary_error_policy.py:65-66`, `:83-90`). 이 구분에서 가장 약한 자리라 실측 검사(`hermes/tests/live/grok_subscription/run.py`)로 고정한다. 훅을 빼고 돌리면 401 과 만료된 403 에서 공용 토큰으로 간 요청이 나온다.
 
 ### 반대 방향과 하위 에이전트
 
@@ -210,7 +216,7 @@ ChatGPT 계정 머리글과 Grok 구독용 머리글은 이름이 아니라 주�
 | 성공 | 저장하고 "연결됨" |
 | 구독 거절(402, 403) | 토큰을 버리고 `UNSUPPORTED`. 카드는 "이 계정의 구독으로는 쓸 수 없어요" |
 | 한도 소진(429) | 저장하고 "연결됨". 한도가 돌아오면 쓸 수 있다 |
-| 모델 이름 거절, 회사 장애, 연결 실패 | 저장하고 "연결됨". 실제 실행의 실패 글이 까닭을 보인다 |
+| 토큰 거절(401, 만료를 알리는 403), 모델 이름 거절, 회사 장애, 연결 실패 | 저장하고 "연결됨". 실제 실행의 실패 글이 까닭을 보인다 |
 
 Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 글](#실패-글)). 그래서 한도를 다 쓴 Grok 계정도 연결할 때는 거절로 보인다. 안내에 "한도를 다 쓴 상태라면 한도가 돌아온 뒤 다시 연결해 주세요" 를 넣는다.
 
@@ -233,9 +239,11 @@ Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 �
 | 경로 | 하는 일 |
 | --- | --- |
 | `POST /api/model-provider-logins/start` | 코드, 주소, 간격, 만료와 회사의 내부 로그인 값을 답한다 |
-| `POST /api/model-provider-logins/poll` | 회사에 한 번 묻는다. `PENDING`, `SLOW_DOWN`, `APPROVED`(토큰 포함), `DENIED`, `EXPIRED` |
-| `POST /api/model-provider-credentials/refresh` | 한 번 갱신한다. 새 토큰이나 정한 실패 코드를 답한다 |
-| `POST /api/model-provider-credentials/verify` | 모델 요청을 한 번 보내고 결과 종류를 답한다 |
+| `POST /api/model-provider-logins/poll` | 회사에 한 번 묻는다. `PENDING`, `SLOW_DOWN`, `APPROVED`(토큰 포함), `DENIED`, `EXPIRED`. 잠깐의 장애는 `UNAVAILABLE` 로 답하고 다음에 다시 묻는다. 그 밖의 거절은 `FAILED` 다 |
+| `POST /api/model-provider-credentials/refresh` | 한 번 갱신한다. `REFRESHED`(토큰 포함), `RELOGIN`, `UNSUPPORTED`, `UNAVAILABLE` |
+| `POST /api/model-provider-credentials/verify` | 모델 요청을 한 번 보낸다. `SUCCESS`, `UNSUPPORTED`, `QUOTA`, `AUTH`, `MODEL_REJECTED`, `UNAVAILABLE` |
+
+본문과 답의 칸은 [대시보드 plugin README](../../../../hermes/plugins/dashboard-profile-api/README.md) 가 갖는다.
 
 ## 모델 목록과 관리자 설정
 
@@ -255,7 +263,11 @@ Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 �
 | 받지 않는다 | 뺀다 | 까닭을 보이고 거절한다 |
 | 정보가 없다 | 뺀다 | 받는다. 새로 나온 모델을 막지 않기 위해서다. 화면에 사진 지원을 확인하지 못했다고 보인다 |
 
-정보가 없는 모델이 실제로 사진을 받지 않으면 사진을 보낸 실행이 회사의 거절로 실패하고, 글만 있는 실행은 된다. 이때도 공용 계정으로 넘어가지 않는다. 목록의 어느 모델이 글만 받는지는 확인하지 못했고, PR1 과 PR5 가 고정한 Hermes 로 확인해 PR 본문에 적는다.
+뺀 모델은 목록과 함께 `omittedModels` 로 낸다. 까닭은 `NO_IMAGE_INPUT`(받지 않는다), `NO_TEXT_OUTPUT`(그림이나 동영상을 만든다), `UNKNOWN`(정보가 없다)이다. 관리자가 직접 추가할 때 Control Plane 이 앞의 둘은 까닭을 보이고 거절하고, `UNKNOWN` 과 어디에도 없는 이름은 받는다.
+
+모델 정보 자체를 읽지 못하면 모든 모델이 "정보가 없다" 가 된다. 이때는 빼지 않고 마지막 목록을 `modelsRead: false` 로 낸다. 한 번도 읽지 못했으면 목록이 비고, 이미 정한 단계의 실행은 그대로 된다.
+
+정보가 없는 모델이 실제로 사진을 받지 않으면 사진을 보낸 실행이 회사의 거절로 실패하고, 글만 있는 실행은 된다. 이때도 공용 계정으로 넘어가지 않는다. 2026-12-27 의 모델 정보에서 Grok 의 글 모델은 모두 사진을 받는다. `grok-composer-2.5-fast` 는 정보가 없어 빠지고, `grok-imagine-` 으로 시작하는 모델은 글로 답하지 않아 빠진다. ChatGPT 목록은 PR5 가 확인해 PR 본문에 적는다.
 
 ### 켜기와 단계표
 
@@ -272,6 +284,8 @@ Grok 은 한도 소진과 구독 없음을 같은 403 글로 알린다([실패 �
 Grok 의 403 글은 한도 소진과 구독 없음을 구분하지 않는다(`error_classifier.py:1109`). 실행 중에 이 글이 나오면 `QUOTA` 로 보고 "한도를 다 썼거나 이 구독으로 쓸 수 없어요" 라고 안내한다. 연결은 끊지 않는다.
 
 ChatGPT 의 한도가 돌아오는 시각은 글이 아니라 별도 칸에 있다. 우리가 부르는 Hermes API 로 그 칸이 나오는지는 확인하지 못했다. 나오지 않으면 시각 없이 안내한다. 정규식은 소스와 테스트에 있는 글로 시작하고 실측으로 고친다.
+
+Grok 의 패턴은 가짜 회사 서버의 답이 실행 결과에 오는 글로 맞췄다. 한도의 403 은 플러그인이 결제 문제로 나눠야 회사의 글이 결과에 남는다. 다른 종류로 나누면 Hermes 가 자기 글로 바꿔 한도인지 알 수 없다. 429 는 Hermes 가 같은 토큰으로 세 번까지 보낸다.
 
 ## 약관
 
@@ -301,19 +315,19 @@ Hermes 에서 자기 구독을 쓰는 것은 회사가 직접 발표했다. 가�
 
 ## 구현 전에 잴 것
 
-첫 PR 이 고정한 Hermes 와 가짜 회사 서버로 아래를 잰다. 하나라도 틀리면 설계를 고친 뒤 다음 PR 로 간다.
+고정한 Hermes 와 가짜 회사 서버로 아래를 잰다. 하나라도 틀리면 설계를 고친 뒤 다음 PR 로 간다. Grok 은 다섯 줄 모두 맞았다. ChatGPT 는 PR5 가 같은 검사로 잰다.
 
-| 잴 것 | 틀렸을 때 |
-| --- | --- |
-| 보조 호출이 401, 402, 403, 429 를 받아도 공용 로그인으로 간 요청이 0건이다 | 개인 구독 실행의 보조 호출에 provider 를 명시하는 길을 찾는다. 막지 못하면 만들지 않는다 |
-| 주 실행의 401 뒤에 다시 읽기가 `classify_api_error` 와 함께 불린다 | 401 만 훅에서 다르게 답한다 |
-| gateway 가 도는 중에 `.env` 의 새 토큰을 다시 읽는다. 환경값을 캐시하는 조건은 소스로 확인하지 못했다 | 플러그인이 profile 의 env 파일을 직접 읽는다 |
-| 토큰만 바꾼 `PUT` 이 provider 등록을 잃게 하지 않는다 | 갱신용 `PUT` 에서 플러그인 파일과 설정을 건드리지 않는 길을 나눈다 |
-| 공용 `openai-codex` 와 `xai-oauth` 실행이 개인 토큰을 읽지 않는다 | 플러그인의 이름, 별칭, env 를 다시 고른다 |
+| 잴 것 | 틀렸을 때 | Grok 의 결과 |
+| --- | --- | --- |
+| 보조 호출이 401, 402, 403, 429 를 받아도 공용 로그인으로 간 요청이 0건이다 | 개인 구독 실행의 보조 호출에 provider 를 명시하는 길을 찾는다. 막지 못하면 만들지 않는다 | 맞다. 제목과 압축 모두 공용 요청 0건이다. 연결 끊김과 500 에서도 0건이다 |
+| 주 실행의 401 뒤에 다시 읽기가 `classify_api_error` 와 함께 불린다 | 401 만 훅에서 다르게 답한다 | 맞다. 새 토큰이 있으면 그 토큰으로 이어서 답한다 |
+| gateway 가 도는 중에 `.env` 의 새 토큰을 다시 읽는다. 환경값을 캐시하는 조건은 소스로 확인하지 못했다 | 플러그인이 profile 의 env 파일을 직접 읽는다 | 맞다. 재시작 없이 다음 실행과 도는 실행이 새 토큰을 쓴다. 다른 profile 의 값이 섞이지 않게 파일만 읽는다 |
+| 토큰만 바꾼 `PUT` 이 provider 등록을 잃게 하지 않는다 | 갱신용 `PUT` 에서 플러그인 파일과 설정을 건드리지 않는 길을 나눈다 | 맞다. 세 번 바꾸는 동안 플러그인 폴더와 설정 파일이 바뀌지 않았다 |
+| 공용 `openai-codex` 와 `xai-oauth` 실행이 개인 토큰을 읽지 않는다 | 플러그인의 이름, 별칭, env 를 다시 고른다 | 맞다. 성공, 401, 429 의 실행과 보조 호출에서 개인 토큰 0건이다 |
 
 ## 함께 고칠 곳
 
-- `hermes/plugins/fos-ctx/model_calls.py` 의 provider 이름 표. 캐시와 추론 토큰이 0 일 때 그 값을 믿을지 정한다.
+- `hermes/plugins/fos-ctx/model_calls.py` 의 provider 이름 표. 캐시와 추론 토큰이 0 일 때 그 값을 믿을지 정한다. Grok 이 쓰지 않은 칸에도 0 을 적는지 실제 구독으로 보기 전이라 넣지 않는다. 넣지 않으면 0 을 모르는 값으로 본다.
 - `hermes/tests/hermes_contract.py` 의 계약 선언. 이 설계가 기대는 Hermes 훅과 보조 호출 경로를 더해, Hermes 를 올릴 때 바뀐 것을 알게 한다.
 - `HttpHermesModelProviderClient` 와 `ModelProviderDeclaration` 의 수명 칸(PR2). 없어도 되는 값으로 바꾸고 새 선언 칸을 읽는다.
 - `docs/code-architecture.md` 의 "비밀값을 두는 곳" 과 `backend/docs/data-schema.md` 의 `provider_credentials` 줄(PR2). 갱신 토큰과 기다리는 로그인이 이 칸에 들어간다고 적는다.
@@ -370,4 +384,4 @@ PR1 부터 PR3 까지는 화면에 연결 단추가 없다. 관리자가 Grok �
 
 ### ADR 로 남길 결정
 
-DECISION1 과 DECISION2 는 되돌리면 저장한 데이터와 Hermes 연동을 함께 바꿔야 한다. PR1 에서 ADR 하나로 남긴다. [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 의 "주인의 토큰은 주인의 비공개 에이전트에서만 쓴다" 는 그대로이고, 새 ADR 은 갱신하는 토큰과 provider 이름을 정한다.
+DECISION1 과 DECISION2 는 되돌리면 저장한 데이터와 Hermes 연동을 함께 바꿔야 한다. [ADR-20261228 / subscription-token-refresh](../../../adr/ADR-20261228-subscription-token-refresh.md) 가 갖는다. [ADR-20261201 / personal-subscription](../../../adr/ADR-20261201-personal-subscription.md) 의 "주인의 토큰은 주인의 비공개 에이전트에서만 쓴다" 는 그대로다.
