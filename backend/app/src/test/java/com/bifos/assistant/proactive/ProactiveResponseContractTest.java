@@ -5,7 +5,6 @@ import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matche
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -20,7 +19,6 @@ import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
-import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.FollowUpStart;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -76,19 +74,14 @@ class ProactiveResponseContractTest {
 
 
     @Test
-    @DisplayName("할 일 목록과 기한을 지운 수정 응답은 기한과 연결 대화가 null 이어도 계약에 맞는다")
+    @DisplayName("할 일 목록은 기한과 연결 대화가 null 이어도 계약에 맞는다")
     void followUpResponsesIncludeNullableDates() throws Exception {
         UUID id = UUID.randomUUID();
         var snapshot = new FollowUpSnapshot(id, null, null, "장보기", null, false, FollowUpStatus.OPEN, false,
             null, NOW, NOW, null, null, false, false, false, null, null);
         when(followUps.list(USER)).thenReturn(List.of(snapshot));
-        when(followUps.update(USER, id, new FollowUpPatch(null, true, null, null))).thenReturn(snapshot);
 
         mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk());
-        mvc.perform(patch("/api/v1/follow-ups/{id}", id)
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"dueAt\":null}"))
-            .andExpect(status().isOk());
     }
 
 

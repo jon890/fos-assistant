@@ -1,7 +1,11 @@
 "use client";
 
 import { cardList, type CardList } from "@/lib/card-list";
-import { readRoomFollowUps, type RoomFollowUp } from "@/lib/follow-up-api";
+import {
+  FOLLOW_UP_PROGRESS_REFRESH_MS,
+  readRoomFollowUps,
+  type RoomFollowUp,
+} from "@/lib/follow-up-api";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { FollowUpCard } from "./follow-up-card";
 import { useCardRead } from "./use-card-read";
@@ -44,6 +48,10 @@ export function useRoomFollowUps({
     refreshKey,
     read: readRoomFollowUps,
     rereadOn: REREAD_ON,
+    nextReadIn: (rows, shown) =>
+      (rows ?? shown)?.some((row) => row.followUp.runningConversationId)
+        ? FOLLOW_UP_PROGRESS_REFRESH_MS
+        : null,
     // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).
     onRead: (rows) =>
       reportOpen(

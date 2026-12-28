@@ -12,8 +12,8 @@ export type Loaded<T> =
 
 /**
  * 「할 일」 보드의 한 열을 읽는다. 처음, 할 일을 바꾼 사건(`ATTENTION_CHANGED_EVENT`), 새 알림 사건(`NOTIFICATIONS_CHANGED_EVENT`),
- * 화면이 다시 보일 때 다시 읽는다(work-tree 설계 「보드 화면(PR2)」 의 「다시 읽기」). 주기 조회는 두지 않는다. 다시 읽는 동안에는 앞 목록을
- * 두어 줄이 깜빡이지 않게 한다. `retry` 는 실패한 열의 「다시 읽기」 다.
+ * 화면이 다시 보일 때 다시 읽는다(work-tree 설계 「보드 화면(PR2)」 의 「다시 읽기」). 다시 읽는 동안에는 앞 목록을
+ * 두어 줄이 깜빡이지 않게 한다. `refresh` 는 앞 목록을 둔 채 다시 읽고, `retry` 는 실패한 열의 「다시 읽기」 다.
  */
 export function useReload<T>(
   read: () => Promise<MemoryApiResult<T>>,
@@ -22,20 +22,21 @@ export function useReload<T>(
   const [loaded, setLoaded] = useState<Loaded<T>>({ status: "loading" });
   const [changes, setChanges] = useState(0);
 
+  const refresh = useCallback(() => setChanges((count) => count + 1), []);
+
   useEffect(() => {
-    const bump = () => setChanges((count) => count + 1);
     const visible = () => {
-      if (document.visibilityState === "visible") bump();
+      if (document.visibilityState === "visible") refresh();
     };
-    window.addEventListener(ATTENTION_CHANGED_EVENT, bump);
-    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, bump);
+    window.addEventListener(ATTENTION_CHANGED_EVENT, refresh);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
     document.addEventListener("visibilitychange", visible);
     return () => {
-      window.removeEventListener(ATTENTION_CHANGED_EVENT, bump);
-      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, bump);
+      window.removeEventListener(ATTENTION_CHANGED_EVENT, refresh);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [refresh]);
 
   useEffect(() => {
     let stale = false;
@@ -56,7 +57,7 @@ export function useReload<T>(
 
   const retry = useCallback(() => {
     setLoaded({ status: "loading" });
-    setChanges((count) => count + 1);
-  }, []);
-  return { loaded, retry };
+    refresh();
+  }, [refresh]);
+  return { loaded, refresh, retry };
 }

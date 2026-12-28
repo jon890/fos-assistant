@@ -44,6 +44,8 @@ function followUp(id: string, title: string, extra: object = {}) {
     paymentWorkEnded: false,
     paymentWorkWaiting: false,
     startText: null,
+    proposal: null,
+    runningConversationId: null,
     ...extra,
   };
 }
@@ -77,14 +79,19 @@ test("시작 글은 두 폭에서 300자를 모두 그대로 보이고 시작할
   ]);
   await page.goto("/todo");
 
-  await test.step("시작 글이 있으면 끝냄 앞에 지금 하기가 있고 글을 Markdown 으로 바꾸지 않고 모두 보인다", async () => {
+  await test.step("선택 단추가 한 줄에 들어가고 보낼 글을 평문으로 모두 보인다", async () => {
     const card = cardOf(page, "카드 내역 정리할 때예요");
     await expect(card.getByRole("button")).toHaveText([
       "지금 하기",
-      "끝냄",
-      "그만둠",
-      "고치기",
+      "다르게 하기",
+      "하지 않기",
     ]);
+    const buttons = await card
+      .getByRole("button")
+      .evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().top),
+      );
+    expect(new Set(buttons).size).toBe(1);
     const text = card.getByTestId("follow-up-start-text");
     await expect(text).toBeVisible();
     expect(await text.textContent()).toBe(LONG_TEXT);
@@ -145,7 +152,9 @@ test("지금 하기가 실패하면 까닭을 보이고 다시 누를 수 있으
 
   await test.step("부르는 동안 카드의 단추를 잠가 두 번 눌러도 요청은 하나고, 대기 줄이 가득 차면 까닭을 보인다", async () => {
     await start.dblclick();
-    await expect(card.getByRole("button", { name: "끝냄" })).toBeDisabled();
+    await expect(
+      card.getByRole("button", { name: "다르게 하기" }),
+    ).toBeDisabled();
     await expect(card.getByRole("button").first()).toBeDisabled();
     release();
     await expect(card).toContainText("대기 중인 메시지가 가득 찼어요");
@@ -186,7 +195,12 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
   hermes,
 }) => {
   const title = "카드 내역 정리할 때예요";
-  const row = followUp(START_ID, title, { startText: SHORT_TEXT });
+  let runningConversationId: string | null = null;
+  const row = () =>
+    followUp(START_ID, title, {
+      startText: SHORT_TEXT,
+      runningConversationId,
+    });
   const composer = page.getByRole("textbox", { name: "메시지" });
   const bubble = page.getByTestId("queued-bubble");
 
@@ -213,11 +227,11 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
     })
     .not.toBeNull();
 
-  await routeFollowUps(page, () => [row]);
+  await routeFollowUps(page, () => [row()]);
   await page.route(
     `**/api/chat/conversations/${roomId}/follow-ups`,
     (route: Route) =>
-      route.fulfill({ json: [{ followUp: row, answerExecutionId }] }),
+      route.fulfill({ json: [{ followUp: row(), answerExecutionId }] }),
   );
   // 서버처럼 같은 글이 기다리면 새로 넣지 않는다.
   const outcomes: string[] = [];
@@ -241,6 +255,7 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       }
       const outcome = waiting ? "ALREADY_STARTED" : "STARTED";
       outcomes.push(outcome);
+      runningConversationId = roomId;
       await route.fulfill({ json: { outcome, conversationId: roomId } });
     },
   );
@@ -250,28 +265,39 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
   await composer.press("Enter");
   await hermes.waitForHeldRun();
 
-  await test.step("할 일 화면에서 누르면 기본 대화로 가고 대기 말풍선이 하나 있다", async () => {
+  await test.step("할 일 화면에서 두 번 눌러도 진행 중인 대화가 하나이고 다시 누를 수 없다", async () => {
     await page.goto("/todo");
-    await startButton(page, title).click();
+    await startButton(page, title).dblclick();
+    await expect(cardOf(page, title).getByRole("status")).toContainText(
+      "진행 중",
+    );
+    await expect(startButton(page, title)).toBeDisabled();
+    expect(outcomes).toEqual(["STARTED"]);
+  });
+
+  await test.step("새로고침 뒤에도 진행 중이며 링크를 누르면 대기 말풍선이 하나 있는 대화로 간다", async () => {
+    await page.reload();
+    const running = page
+      .getByTestId("todo-running")
+      .getByTestId("follow-up-card");
+    await expect(
+      running.getByRole("button", { name: "지금 하기" }),
+    ).toBeDisabled();
+    await running.getByRole("link", { name: "대화에서 보기" }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
     await expect(bubble).toHaveCount(1);
     await expect(bubble).toContainText(SHORT_TEXT);
-  });
-
-  await test.step("이미 시작한 할 일을 할 일 화면에서 다시 눌러도 그 대화로 가고 말풍선은 하나다", async () => {
-    await page.goto("/todo");
-    await startButton(page, title).click();
-    await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
-    await expect(bubble).toHaveCount(1);
-    expect(outcomes).toEqual(["STARTED", "ALREADY_STARTED"]);
+    expect(outcomes).toEqual(["STARTED"]);
   });
 
   await test.step("말풍선을 취소하면 대화 안의 할 일 카드에서 다시 눌러 그 자리에서 대기시킨다", async () => {
+    runningConversationId = null;
     const cancel = page.getByRole("button", { name: "보내기 취소" });
     await cancel.focus();
     await cancel.press("Enter");
     await expect(bubble).toHaveCount(0);
     await composer.fill("");
+    await expect(startButton(page, title)).toBeEnabled({ timeout: 10_000 });
 
     await clickAndWaitForResponse(
       page,
@@ -281,8 +307,8 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
     );
     await expect(bubble).toHaveCount(1);
     await expect(page).toHaveURL(new RegExp(`/chat/${roomId}$`));
-    await expect(startButton(page, title)).toBeEnabled();
-    expect(outcomes).toEqual(["STARTED", "ALREADY_STARTED", "STARTED"]);
+    await expect(startButton(page, title)).toBeDisabled();
+    expect(outcomes).toEqual(["STARTED", "STARTED"]);
   });
 
   await test.step("앞 답이 끝나면 그 글이 내 메시지 하나로 가고 답이 시작된다", async () => {
@@ -297,4 +323,43 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       SHORT_TEXT,
     ]);
   });
+});
+
+test("다르게 하기에 공백만 적으면 보낼 수 없고 방향을 보내면 진행 중인 대화가 보인다", async ({
+  page,
+}) => {
+  const title = "메일 확인";
+  const roomId = "0190f5b4-0000-7000-8000-0000000000b1";
+  const direction = "다음 주로 미뤄 줘";
+  let runningConversationId: string | null = null;
+  const received: unknown[] = [];
+  await routeFollowUps(page, () => [
+    followUp(PLAIN_ID, title, { runningConversationId }),
+  ]);
+  await page.route(`**/api/follow-ups/${PLAIN_ID}/redirect`, (route: Route) => {
+    received.push(route.request().postDataJSON());
+    runningConversationId = roomId;
+    return route.fulfill({
+      json: { outcome: "STARTED", conversationId: roomId },
+    });
+  });
+
+  await page.goto("/todo");
+  const card = cardOf(page, title);
+  await card.getByRole("button", { name: "다르게 하기" }).click();
+  const input = card.getByRole("textbox", { name: "다르게 할 내용" });
+  const send = card.getByRole("button", { name: "보내기" });
+  await input.fill("   ");
+  await expect(send).toBeDisabled();
+  await input.press("Enter");
+  expect(received).toEqual([]);
+
+  await input.fill(`  ${direction}  `);
+  await clickAndWaitForResponse(page, send, "POST", /\/redirect$/);
+  await expect(card.getByRole("status")).toContainText("진행 중");
+  await expect(
+    card.getByRole("link", { name: "대화에서 보기" }),
+  ).toHaveAttribute("href", `/chat/${roomId}`);
+  await expect(input).toHaveCount(0);
+  expect(received).toEqual([{ proposal: false, direction }]);
 });
