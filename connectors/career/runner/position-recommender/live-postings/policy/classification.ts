@@ -1,5 +1,4 @@
 import { containsKeyword } from "../../../lib/text.ts";
-import { AI_KEYWORDS } from "./keywords.ts";
 
 const FINTECH_KEYWORDS = [
   "bank",
@@ -21,6 +20,7 @@ const COMMERCE_KEYWORDS = [
   "결제",
   "정산",
 ];
+const AI_KEYWORDS = ["llm", "rag", "openai", "gemini", "머신러닝", "인공지능"];
 const SEARCH_KEYWORDS = ["검색", "rag", "opensearch", "elastic", "vector"];
 const BACKEND_KEYWORDS = [
   "backend",
@@ -32,6 +32,7 @@ const BACKEND_KEYWORDS = [
   "kafka",
 ];
 
+/** 저장한 공고의 내용 해시에 들어가는 표시다. 이 값으로 공고를 고르거나 빼지 않는다. */
 export function classify(text: string): string[] {
   const tags: string[] = [];
   if (containsKeyword(text, FINTECH_KEYWORDS))
