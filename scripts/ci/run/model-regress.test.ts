@@ -620,11 +620,11 @@ test("답을 판정하지 못한 실패뿐인 시나리오는 끝난 것으로 �
       cells: made.cells.map((cell) => ({ ...cell, scenario: "first" })),
     };
   };
-  for (const [item, kind] of [
-    [failed, "실행 실패"],
-    [{ status: "FAILED", reasonCode: "JUDGE_FAILED" }, "판정 실행 실패"],
-    [{ status: "FAILED", reasonCode: "ENVIRONMENT" }, "환경 문제"],
-    [{ status: "FAILED", reasonCode: "NOT_RUN" }, "못 돌림"],
+  for (const [item, kind, byLimit] of [
+    [failed, "실행 실패", true],
+    [{ status: "FAILED", reasonCode: "JUDGE_FAILED" }, "판정 실행 실패", true],
+    [{ status: "FAILED", reasonCode: "ENVIRONMENT" }, "환경 문제", false],
+    [{ status: "FAILED", reasonCode: "NOT_RUN" }, "못 돌림", false],
   ] as const) {
     const records = { first: last(item), second: ran("second", PASSED) };
     const done = settled({ ...records, third: ran("third", PASSED) });
@@ -632,10 +632,10 @@ test("답을 판정하지 못한 실패뿐인 시나리오는 끝난 것으로 �
     assert.deepEqual(done.failures, [], kind);
     assert.ok(done.unjudged.some((line) => line.includes(`${kind} 1번`)));
     assert.equal(done.stopped, undefined);
-    // 뒤에서 한도가 확인되면 앞의 실행 실패도 한도 때문일 수 있어 알리지 않는다
+    // 뒤에서 한도가 확인되면 앞의 실행 실패도 한도 때문일 수 있어 알리지 않는다. 환경 문제는 알린다
     const limited = settled({ ...records, third: ran("third", LIMITED) });
     assert.deepEqual(limited.finished, ["second"]);
-    assert.deepEqual(limited.unjudged, []);
+    assert.equal(limited.unjudged.length, byLimit ? 0 : 1, kind);
   }
   // 판정에서 떨어진 답이 하나라도 있으면 틀린 것이다
   assert.deepEqual(settled({ first: ran("first", WRONG) }).finished, ["first"]);

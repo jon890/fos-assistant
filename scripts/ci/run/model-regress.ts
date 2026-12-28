@@ -414,11 +414,11 @@ export type MainResult = {
 export const isPause = (stopped: string) =>
   stopped === LIMITED || stopped === overTime("run");
 
-/** 틀린 시나리오를 이슈에 적을 줄이다. 한도 때문에 돌지 못한 문항은 넣지 않는다. */
-function failureLines(result: PublicResult): string[] {
-  const shown = (kind: string) => !(result.limited && BY_LIMIT.includes(kind));
+/** 시나리오의 실패를 이슈에 적을 줄이다. 한도에 걸렸으면 한도 때문일 수 있는 실패는 넣지 않는다. */
+function failureLines(result: PublicResult, limited = false): string[] {
+  const shown = (kind: string) => !(limited && BY_LIMIT.includes(kind));
   return [
-    ...(result.missing.length > 0 && !result.limited
+    ...(result.missing.length > 0 && !limited
       ? [`- 못 돌린 문항: ${result.missing.join(", ")}`]
       : []),
     ...result.cells.flatMap((cell) => {
@@ -444,7 +444,7 @@ export function mainResult(
 ): MainResult & { results: [string, PublicResult][] } {
   const finished: string[] = [];
   const failures: MainResult["failures"] = [];
-  const unjudged: string[] = [];
+  const unjudged: PublicResult[] = [];
   const results: [string, PublicResult][] = [];
   let stopped = stop === undefined ? undefined : publicStop(stop);
   for (const [scenario, it] of checked) {
@@ -458,16 +458,19 @@ export function mainResult(
     if (wrong || (kinds.length === 0 && !record.stopped)) {
       finished.push(scenario);
       if (result.outcome === "실패")
-        failures.push({ scenario, lines: failureLines(result) });
-    } else unjudged.push(...failureLines(result));
+        failures.push({
+          scenario,
+          lines: failureLines(result, result.limited),
+        });
+    } else unjudged.push(result);
     if (record.stopped) break;
   }
   if (results.length < checked.size) stopped ??= publicStop("");
   return {
     finished,
     failures,
-    // 한도에 걸린 실행에서는 앞 시나리오의 실행 실패도 한도 때문일 수 있다
-    unjudged: stopped === LIMITED ? [] : unjudged,
+    // 한도에 걸린 실행에서는 앞 시나리오의 실행 실패도 한도 때문일 수 있다. 환경 문제는 그대로 알린다
+    unjudged: unjudged.flatMap((it) => failureLines(it, stopped === LIMITED)),
     results,
     ...(stopped ? { stopped } : {}),
   };
