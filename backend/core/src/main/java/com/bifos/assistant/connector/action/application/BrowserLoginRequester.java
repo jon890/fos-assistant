@@ -152,7 +152,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         }
         // 카드를 내기 전의 판단 가운데 하나라도 막힘이면, 아래의 어느 길로 낸 카드든 막힘을 남긴다
         boolean blocked = siteBlocked;
-        long opens = relogin.screenOpens(user.id());
+        long opens = relogin.screenOpens(BrowserTurnKeys.browser(origin));
         boolean worthTrying = relogin.worthTrying(user.id(), site);
         LoginScreenCheck unsaved = worthTrying ? LoginScreenCheck.UNREADABLE : judged(origin, tabId);
         blocked |= unsaved.siteBlocked();
@@ -203,7 +203,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         try {
             BrowserKey browserKey = keys.ofExecution(user.id(), originExecutionId)
                 .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
-            long opens = relogin.screenOpens(user.id());
+            long opens = relogin.screenOpens(browserKey);
             Relogin result = relogin.attemptUnattended(browserKey, tabId, originExecutionId);
             if (result.done()) {
                 reload(browserKey, tabId, opens);
@@ -347,7 +347,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         if (choice.isPresent()) {
             return new LoginCardResult(SITE_CHANGE_PENDING, choice.get());
         }
-        long opens = relogin.screenOpens(user.id());
+        long opens = relogin.screenOpens(BrowserTurnKeys.browser(origin));
         Relogin result = loginRequested ? entered(origin, tabId, requestedSite, relogin.attemptRequested(BrowserTurnKeys.browser(origin), tabId, origin.id()),
             entranceSeen) : relogin.attempt(BrowserTurnKeys.browser(origin), tabId, origin.id());
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
@@ -403,7 +403,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     /** 다시 로그인하는 사이 사람이 카드의 화면을 열지 않았을 때만 멈춘 탭을 새로 고친다. 사람이 쓰는 화면을 새로 고치면 넣던 값을 잃는다. */
     private void reload(BrowserKey browserKey, String tabId, long opens) {
-        if (relogin.screenOpens(browserKey.userId()) == opens) {
+        if (relogin.screenOpens(browserKey) == opens) {
             relogin.reload(browserKey, tabId);
         }
     }

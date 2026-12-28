@@ -27,7 +27,7 @@ import org.hibernate.annotations.ColumnDefault;
 /**
  * 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리킨다(ADR-002).
  *
- * <p>에이전트는 모델을 갖지 않는다. 모델은 그룹 설정의 단계와 대화, 사용자의 선택이 정한다(ADR-20261101 / model-setting).
+ * <p>에이전트는 모델을 갖지 않는다. 모델은 설치 전체 설정의 단계와 대화, 사용자의 선택이 정한다(ADR-20261101 / model-setting).
  */
 @Entity
 @Table(name = "agent")

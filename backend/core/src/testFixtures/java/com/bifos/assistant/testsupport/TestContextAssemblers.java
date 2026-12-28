@@ -29,7 +29,7 @@ public final class TestContextAssemblers {
     public static final CurrentUser USER = new CurrentUser(1L, "user@example.com", "user", 1L, UserRole.MEMBER);
 
 
-    /** 고친 절이 없는 그룹의 공통 지침이다. 모든 절이 기본값이다. */
+    /** 고친 절이 없는 공통 지침이다. 모든 절이 첫 글이다. */
     public static SharedInstructions sharedDefaults() {
         return new SharedInstructions(Mockito.mock(ServicePlaybooks.class), InstructionTestSupport.sets());
     }
@@ -62,6 +62,6 @@ public final class TestContextAssemblers {
         MemorySearchSectionProperties search) {
         MemorySearchSection section = new MemorySearchSection(
             MemoryRelevance.keywordOnly(ApplicationSettings.of(MemoryRelevanceProperties.class)), search, new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null));
-        return new ContextAssembler(memories, properties, groupId -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
+        return new ContextAssembler(memories, properties, () -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
     }
 }

@@ -104,11 +104,12 @@ public class AccountCardRows {
     }
 
 
-    /** 답을 기다리는 카드를 알린다. 줄을 바꾸는 트랜잭션 안에서 부른다. */
+    /** 답을 기다리는 카드를 알린다. 알림을 누르면 이 카드로 간다. 줄을 바꾸는 트랜잭션 안에서 부른다. */
     public void announce(ConnectorAction card) {
-        conversations.publicIdOf(card.conversationId())
-            .ifPresent(conversation -> notifications.notify(card.userId(), NotificationKind.HANDOFF_REQUESTED, "계좌를 확인해 주세요", NoticeBody.empty(),
-                new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), card.publicId()));
+        if (conversations.publicIdOf(card.conversationId()).isPresent()) {
+            notifications.notify(card.userId(), NotificationKind.HANDOFF_REQUESTED, "계좌를 확인해 주세요", NoticeBody.empty(),
+                new NotificationTarget(NotificationTargetType.ACCOUNT_CARD, card.publicId()), card.publicId());
+        }
         signals.publishAfterCommit(List.of(card));
     }
 

@@ -41,10 +41,9 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +85,7 @@ class UnattendedPersonalTurnTest {
     ModelSettingStore settingStore;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     ProviderCredentialStore credentialStore;
@@ -154,8 +153,7 @@ class UnattendedPersonalTurnTest {
 
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, MODEL, "low"));
-        settingStore.update(GROUP_ID,
-            current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        settingStore.update(current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
         credentialStore.put(member.id(),
             ProviderCredential.saved(CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock), "r1"));
         modelTiers.saveUserDefault(member, new CategoryChoice(CATEGORY, ModelTier.MEDIUM));
@@ -165,7 +163,7 @@ class UnattendedPersonalTurnTest {
     @AfterEach
     void tearDown() throws InterruptedException {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
-        transactions.executeWithoutResult(status -> groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+        transactions.executeWithoutResult(status -> installationSettings.deleteById(InstallationSetting.MODEL));
     }
 
 
@@ -212,9 +210,9 @@ class UnattendedPersonalTurnTest {
     @Test
     @DisplayName("고른 적 없는 사용자가 그룹 기본 범주의 대화에서 단계만 바꾸면 그 범주와 새 단계가 대화와 사용자 기본에 남는다")
     void changingOnlyTierKeepsGroupDefaultCategory() {
-        List<ModelSetting.Stop> tiers = new ArrayList<>(settingStore.read(GROUP_ID).personal().get(CATEGORY).tiers());
+        List<ModelSetting.Stop> tiers = new ArrayList<>(settingStore.read().personal().get(CATEGORY).tiers());
         tiers.set(ModelTier.HIGH.ordinal(), new ModelSetting.Stop(ModelTier.HIGH, null, MODEL, "low"));
-        settingStore.update(GROUP_ID, current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        settingStore.update(current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
         // 새 화면은 지금 범주를 함께 보내고, 범주를 보내지 않는 본문도 지금 범주를 그대로 둔다
         for (String category : Arrays.asList(CATEGORY, null)) {
             neverChosenWithPersonalGroupDefault();
@@ -237,7 +235,7 @@ class UnattendedPersonalTurnTest {
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
         List<ModelSetting.Stop> shared = new ArrayList<>(ModelSetting.emptyTiers());
         shared.set(ModelTier.INSTANT.ordinal(), new ModelSetting.Stop(ModelTier.INSTANT, "shared-provider", "shared-fast", "low"));
-        settingStore.update(GROUP_ID, current -> current.withTiers(shared, null));
+        settingStore.update(current -> current.withTiers(shared, null));
         neverChosenWithPersonalGroupDefault();
         Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
 
@@ -263,7 +261,7 @@ class UnattendedPersonalTurnTest {
 
     private void neverChosenWithPersonalGroupDefault() {
         transactions.executeWithoutResult(status -> users.updateModelDefault(member.id(), null, null, Instant.now(clock)));
-        settingStore.update(GROUP_ID, current -> current.withGroupDefault(new CategoryChoice(CATEGORY, ModelTier.MEDIUM)));
+        settingStore.update(current -> current.withGroupDefault(new CategoryChoice(CATEGORY, ModelTier.MEDIUM)));
     }
 
 

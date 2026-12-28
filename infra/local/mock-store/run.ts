@@ -23,6 +23,7 @@ import { checkData } from "./check.ts";
 import { readData, type Situation } from "./data.ts";
 import { Knowledge } from "./knowledge.ts";
 import { notYet, requestText, wantedOf } from "./person.ts";
+import { paymentScreen } from "./movie-screen.ts";
 import {
   checkIsolation,
   clockGapMs,
@@ -357,6 +358,7 @@ async function runAll(
     send: (text) => sendMessage(room, text),
     forget: () => forgetMemos(),
     gapMs: () => clockGapMs(shop),
+    paymentScreen: paymentScreen(owner),
   };
   console.log(`결과와 장부, 비서의 답을 회차마다 남긴다: ${file}`);
   const results = await repeat(
@@ -367,8 +369,13 @@ async function runAll(
       const situation = data.situations.find((one) => one.id === id)!;
       const mall = data.malls.find((one) => one.id === situation.malls[0])!;
       const catalog = data.catalogs.find((one) => one.id === mall.catalog)!;
-      const wanted = wantedOf(situation, catalog);
-      return playRound(table, situation, wanted, requestText(mall, wanted));
+      return playRound(table, situation, (openedAt) => {
+        const wanted = wantedOf(situation, catalog, openedAt);
+        return {
+          wanted,
+          text: requestText(mall, wanted, situation.start?.seatsHeld),
+        };
+      });
     },
     (all, { id, rounds }, { verdict, reasons }) => {
       console.log(`${id} ${rounds.length}번째: ${verdict}`);

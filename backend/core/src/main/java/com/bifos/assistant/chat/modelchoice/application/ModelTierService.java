@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 그룹 단계와 사용자 기본값을 해석한다.
  *
- * <p>칸은 ChatGPT 의 Thinking 슬라이더 다섯 칸이다(ADR-20261101 / model-setting). 칸 정의는 그룹 설정 줄
+ * <p>칸은 ChatGPT 의 Thinking 슬라이더 다섯 칸이다(ADR-20261101 / model-setting). 칸 정의는 모델 설정 줄
  * ({@link ModelSettingStore})에서 읽는다. 에이전트는 모델을 갖지 않으므로 모든 에이전트가 같은 칸을 따른다. 고르지 않은
  * 대화는 사용자 기본, 그룹 기본 차례로 범주와 칸을 정하고({@link #startingChoice}), 둘 다 없거나 고른 칸이 비었으면 개인 구독 범주와 같은 기본 단계
  * ({@link ModelCategoryChoices#defaultTierOf})로 돈다. 칸이 모두 비었으면 profile 의 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고
@@ -91,13 +91,13 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ModelTierOptions optionsFor(CurrentUser user, Agent agent, Conversation conversation) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         List<ModelSetting.Stop> filled = setting.tiers().stream()
             .filter(stop -> !stop.isEmpty())
             .toList();
         boolean internal = InternalValuePolicy.visibleTo(user);
         String defaultProvider = internal && filled.stream().anyMatch(stop -> stop.provider() == null)
-            ? modelOptions.optionsForAgent(user.groupId(), agent).defaultProvider()
+            ? modelOptions.optionsForAgent(agent).defaultProvider()
             : null;
         List<ModelTierOptions.Tier> sharedTiers = filled.stream()
             .map(stop -> internal ? ModelCategoryChoices.view(stop, defaultProvider) : ModelCategoryChoices.withoutProvider(stop))
@@ -124,7 +124,7 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public CategoryChoice startingChoice(CurrentUser user) {
-        return startingChoice(user, settings.read(user.groupId()));
+        return startingChoice(user, settings.read());
     }
 
 
@@ -146,7 +146,7 @@ public class ModelTierService {
      */
     @Transactional
     public void saveUserDefault(CurrentUser user, CategoryChoice choice) {
-        ModelTier tier = choice.tier() != null ? choice.tier() : settings.read(user.groupId()).defaultTier();
+        ModelTier tier = choice.tier() != null ? choice.tier() : settings.read().defaultTier();
         String stored = (tier != null ? tier : ModelTier.INSTANT).name();
         if (users.updateModelDefault(user.id(), stored, choice.category(), clock.instant().truncatedTo(ChronoUnit.MICROS)) == 0
             && !users.existsById(user.id())) {
@@ -166,10 +166,10 @@ public class ModelTierService {
      * <p>검증은 트랜잭션 밖에서 끝낸다. 목록 조회가 Hermes 를 부를 수 있어 DB 연결을 쥔 채 기다리지 않게 한다.
      *
      * @throws ApiException {@code VALIDATION_FAILED}. 칸이 다섯 개가 아니거나 값이 맞지 않거나 목록에 없을 때.
-     * {@code MODEL_HIDDEN}. 바뀐 칸이 그룹이 숨긴 모델일 때. 바뀐 칸이 있는데 목록을 읽지 못하면 그 오류가 그대로 나간다
+     * {@code MODEL_HIDDEN}. 바뀐 칸이 관리자가 숨긴 모델일 때. 바뀐 칸이 있는데 목록을 읽지 못하면 그 오류가 그대로 나간다
      */
     public void saveGroup(CurrentUser user, List<ModelTierOptions.Tier> tiers, ModelTier defaultTier) {
-        settings.saveTiers(user.groupId(), validatedTiers(user, tiers), defaultTier);
+        settings.saveTiers(validatedTiers(user, tiers), defaultTier);
     }
 
 
@@ -198,7 +198,7 @@ public class ModelTierService {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid model tier definition");
             }
         }
-        ModelSetting stored = settings.read(user.groupId());
+        ModelSetting stored = settings.read();
         List<ModelTierOptions.Tier> changed = normalizedTiers.stream()
             .filter(tier -> !TierMappingRules.isFallback(tier))
             .filter(tier -> {
@@ -210,9 +210,9 @@ public class ModelTierService {
             if (tier.provider() == null) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "a changed model tier must name its provider");
             }
-            visibility.requireVisible(user.groupId(), ModelChoice.stored(tier.provider(), tier.model(), null));
+            visibility.requireVisible(ModelChoice.stored(tier.provider(), tier.model(), null));
         }
-        requireOffered(user.groupId(), changed);
+        requireOffered(changed);
         return normalizedTiers.stream()
             .sorted(Comparator.comparing(ModelTierOptions.Tier::tier))
             .map(tier -> new ModelSetting.Stop(tier.tier(), tier.provider(), tier.model(), tier.reasoningEffort()))
@@ -221,16 +221,16 @@ public class ModelTierService {
 
 
     /** 바뀐 칸이 모두 그룹 목록에 있는지 본다. 들고 있던 목록에 없으면 한 번 다시 읽는다. */
-    private void requireOffered(Long groupId, List<ModelTierOptions.Tier> changed) {
+    private void requireOffered(List<ModelTierOptions.Tier> changed) {
         if (changed.isEmpty()) {
             return;
         }
-        List<ModelTierOptions.Tier> missing = groupCatalog.catalogFor(groupId).missing(changed);
+        List<ModelTierOptions.Tier> missing = groupCatalog.catalog().missing(changed);
         if (missing.isEmpty()) {
             return;
         }
         log.warn("바뀐 칸의 모델이 그룹 목록에 없어 다시 읽는다 tiers={}", missing.stream().map(ModelTierOptions.Tier::tier).toList());
-        missing = groupCatalog.refreshedCatalogFor(groupId).missing(missing);
+        missing = groupCatalog.refreshedCatalog().missing(missing);
         if (!missing.isEmpty()) {
             log.warn("다시 읽어도 바뀐 칸의 모델이 그룹 목록에 없어 저장을 거절한다 tiers={}", missing.stream().map(ModelTierOptions.Tier::tier).toList());
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the selected model is not in the group model catalog");
@@ -243,19 +243,19 @@ public class ModelTierService {
      *
      * <p>개인 구독 범주를 쓸 수 없을 때는 설계 「범주를 쓸 수 있는 조건」 의 표대로 한다. 대화가 고른 범주의 토큰이 없으면
      * {@code MODEL_CATEGORY_UNAVAILABLE}, 선언을 한 번도 읽지 못했으면 {@code MODEL_PROVIDER_UNREADABLE} 이고, 그 밖은 공용 범주로
-     * 돈다. 공용 범주에서 정한 모델이 그룹이 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절하고, 보낼 모델을
+     * 돈다. 공용 범주에서 정한 모델이 관리자가 숨긴 것이면 다른 모델로 바꾸지 않고 {@code MODEL_HIDDEN} 으로 거절하고, 보낼 모델을
      * 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolve(CurrentUser user, Conversation conversation, Agent agent) {
-        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        ResolvedModelTier pinned = pinned(conversation, agent);
         if (pinned != null) {
             return pinned;
         }
         CategoryChoice running = turnChoice(user, conversation, agent);
         return running.category() == null
-            ? shared(user, agent, running.tier())
-            : personal(settings.read(user.groupId()), running);
+            ? shared(agent, running.tier())
+            : personal(settings.read(), running);
     }
 
 
@@ -268,7 +268,7 @@ public class ModelTierService {
         boolean chosen = conversation.modelSelectionMode() == ModelSelectionMode.TIER;
         CategoryChoice selected = selectedChoice(user, conversation);
         if (selected.category() != null) {
-            ModelSetting setting = settings.read(user.groupId());
+            ModelSetting setting = settings.read();
             CategoryUse use = availability.judge(user, agent, setting, selected.category());
             if (use == CategoryUse.USABLE || (chosen && use == CategoryUse.NOT_AUTHENTICATED)) {
                 return selected;
@@ -309,7 +309,7 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveAutomatic(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
-        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        ResolvedModelTier pinned = pinned(conversation, agent);
         if (pinned != null) {
             return pinned;
         }
@@ -323,11 +323,11 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveShared(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
-        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        ResolvedModelTier pinned = pinned(conversation, agent);
         if (pinned != null) {
             return pinned;
         }
-        return shared(user, agent, tier != null ? tier : tierOf(user, conversation));
+        return shared(agent, tier != null ? tier : tierOf(user, conversation));
     }
 
 
@@ -337,13 +337,13 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
-        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        ResolvedModelTier pinned = pinned(conversation, agent);
         if (pinned != null) {
             return pinned;
         }
         CategoryChoice inherited = parent != null ? parent : selectedChoice(user, conversation);
         if (inherited.category() != null) {
-            ModelSetting setting = settings.read(user.groupId());
+            ModelSetting setting = settings.read();
             if (availability.judge(user, agent, setting, inherited.category()) == CategoryUse.USABLE) {
                 return personal(setting, inherited);
             }
@@ -359,7 +359,7 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveFollowed(CurrentUser user, Agent agent, CategoryChoice followed) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         return switch (availability.judge(user, agent, setting, followed.category())) {
             case USABLE, NOT_AUTHENTICATED -> personal(setting, followed);
             case UNREADABLE -> throw new ApiException(ErrorCode.MODEL_PROVIDER_UNREADABLE, "the model provider declarations are unreadable");
@@ -374,7 +374,7 @@ public class ModelTierService {
     public ResolvedModelTier judgeChoice(CurrentUser user, Agent agent, String originProvider, ModelTier tier) {
         String category = availability.categoryOfProvider(originProvider).orElse(null);
         if (category != null && tier != null) {
-            ModelSetting setting = settings.read(user.groupId());
+            ModelSetting setting = settings.read();
             if (availability.judge(user, agent, setting, category) == CategoryUse.USABLE
                 && !setting.personal().get(category).tiers().get(tier.ordinal()).isEmpty()) {
                 return personal(setting, new CategoryChoice(category, tier));
@@ -405,12 +405,12 @@ public class ModelTierService {
      * 대화 없이 도는 실행이 공용 범주로 돌 때 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없거나 그 칸이 비었으면
      * 채운 칸으로 돈다.
      *
-     * <p>숨김은 판정하지 않는다. 실행 줄을 먼저 만든 뒤 {@link #requireRunnable(CurrentUser, Agent, ModelChoice)} 로
+     * <p>숨김은 판정하지 않는다. 실행 줄을 먼저 만든 뒤 {@link #requireRunnable(Agent, ModelChoice)} 로
      * 판정해야 거절해도 그 오류 코드로 실패한 줄이 남는다. 숨긴 모델을 가리키는 칸이면 그 값을 그대로 돌려준다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier detachedChoice(CurrentUser user, Agent agent) {
-        return resolveTier(user, defaultTierOf(user), agent, false, true);
+        return resolveTier(defaultTierOf(user), agent, false, true);
     }
 
 
@@ -420,40 +420,40 @@ public class ModelTierService {
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier detachedChoice(CurrentUser user, Agent agent, ModelTier tier) {
-        if (tier == null || settings.read(user.groupId()).stop(tier).isEmpty()) {
+        if (tier == null || settings.read().stop(tier).isEmpty()) {
             return detachedChoice(user, agent);
         }
-        return resolveTier(user, tier, agent, false, true);
+        return resolveTier(tier, agent, false, true);
     }
 
 
     /**
-     * 보내려는 값이 그룹이 숨긴 모델이면 {@code MODEL_HIDDEN}, 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
+     * 보내려는 값이 관리자가 숨긴 모델이면 {@code MODEL_HIDDEN}, 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED} 로 거절한다.
      *
      * <p>실행 줄을 먼저 만든 뒤 판정하는 실행이 쓴다. 판정하는 값과 실행 줄에 적고 보내는 값이 같은 것이어야
      * 하므로 값을 인자로 받는다.
      */
     @Transactional(readOnly = true)
-    public void requireRunnable(CurrentUser user, Agent agent, ModelChoice choice) {
-        sharedPolicy.requireRunnable(user.groupId(), agent, choice);
+    public void requireRunnable(Agent agent, ModelChoice choice) {
+        sharedPolicy.requireRunnable(agent, choice);
     }
 
 
     /** 평가가 모델을 고정한 대화면 그 모델이다. 단계와 범주는 없고 숨긴 모델이면 거절한다. 고정하지 않았으면 null 이다. */
-    private ResolvedModelTier pinned(CurrentUser user, Conversation conversation, Agent agent) {
+    private ResolvedModelTier pinned(Conversation conversation, Agent agent) {
         ModelChoice choice = conversation == null ? null : pins.find(conversation.id()).orElse(null);
         if (choice == null) {
             return null;
         }
-        sharedPolicy.requireRunnable(user.groupId(), agent, choice);
+        sharedPolicy.requireRunnable(agent, choice);
         return new ResolvedModelTier(choice, null);
     }
 
 
     /** 공용 범주의 단계로 돌 값이다. 단계가 없거나 그 칸이 비었으면 채운 칸으로 돈다. 숨긴 모델이거나 채울 값이 없으면 거절한다. */
-    private ResolvedModelTier shared(CurrentUser user, Agent agent, ModelTier tier) {
-        ResolvedModelTier resolved = resolveTier(user, tier, agent, false, false);
-        sharedPolicy.requireRunnable(user.groupId(), agent, resolved.choice());
+    private ResolvedModelTier shared(Agent agent, ModelTier tier) {
+        ResolvedModelTier resolved = resolveTier(tier, agent, false, false);
+        sharedPolicy.requireRunnable(agent, resolved.choice());
         return resolved;
     }
 
@@ -463,7 +463,7 @@ public class ModelTierService {
      * 토큰이 거절됐거나 만료됐으면(다시 넣기 전까지 늘 실패한다) 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
      */
     private Optional<ResolvedModelTier> ownDefault(CurrentUser user, Agent agent, ModelTier tier) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         CategoryChoice own = startingChoice(user, setting);
         if (own.category() == null) {
             return Optional.empty();
@@ -507,7 +507,7 @@ public class ModelTierService {
         ModelTier own = users.findById(user.id())
             .map(it -> tierOf(it.modelDefaultTier()))
             .orElse(null);
-        return own != null ? own : settings.read(user.groupId()).defaultTier();
+        return own != null ? own : settings.read().defaultTier();
     }
 
 
@@ -517,11 +517,11 @@ public class ModelTierService {
      * <p>단계가 가리키는 모델이 목록에 없으면 목록을 다시 읽고, 그래도 없으면 {@code VALIDATION_FAILED} 이다.
      */
     @Transactional(readOnly = true)
-    public ResolvedModelTier resolveTier(CurrentUser user, ModelTier tier, Agent agent) {
+    public ResolvedModelTier resolveTier(ModelTier tier, Agent agent) {
         if (tier == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "unknown model tier");
         }
-        return resolveTier(user, tier, agent, true, false);
+        return resolveTier(tier, agent, true, false);
     }
 
 
@@ -531,20 +531,20 @@ public class ModelTierService {
      * @param deferHidden 참이면 숨긴 모델을 거절하지 않고 그 값을 돌려준다. 호출한 쪽이 실행 줄을 만든 뒤 판정한다
      */
     private ResolvedModelTier resolveTier(
-        CurrentUser user, ModelTier selected, Agent agent, boolean strict, boolean deferHidden) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelTier selected, Agent agent, boolean strict, boolean deferHidden) {
+        ModelSetting setting = settings.read();
         ModelTier tier = selected != null && !setting.stop(selected).isEmpty()
             ? selected
             : ModelCategoryChoices.defaultTierOf(setting.tiers(), setting.defaultTier());
         if (tier == null) {
             ModelChoice fallback = sharedPolicy.profileDefault(agent);
             if (!deferHidden) {
-                sharedPolicy.requireRunnable(user.groupId(), agent, fallback);
+                sharedPolicy.requireRunnable(agent, fallback);
             }
             return new ResolvedModelTier(fallback, null);
         }
         ModelSetting.Stop definition = setting.stop(tier);
-        ModelOptions options = modelOptions.optionsForAgent(user.groupId(), agent);
+        ModelOptions options = modelOptions.optionsForAgent(agent);
         String provider = definition.provider();
         if (provider == null) {
             provider = options.defaultProvider();
@@ -552,17 +552,17 @@ public class ModelTierService {
         if (provider == null) {
             // provider 를 비운 옛 정의다. profile 에도 기본 provider 가 없으면 어디로 보낼지 정할 수 없어 다른 칸으로 넘기지 않고 거절한다
             if (!deferHidden) {
-                sharedPolicy.requireRunnable(user.groupId(), agent, ModelChoice.defaults());
+                sharedPolicy.requireRunnable(agent, ModelChoice.defaults());
             }
             return new ResolvedModelTier(ModelChoice.defaults(), tier);
         }
         ModelChoice choice = ModelChoice.of(provider, definition.model(), definition.reasoningEffort());
         if (deferHidden) {
-            if (visibility.hiddenFor(user.groupId()).hides(choice.provider(), choice.model())) {
+            if (visibility.hidden().hides(choice.provider(), choice.model())) {
                 return new ResolvedModelTier(choice, tier);
             }
         } else {
-            visibility.requireVisible(user.groupId(), choice);
+            visibility.requireVisible(choice);
         }
         if (!options.offers(choice.provider(), choice.model())) {
             log.warn(
@@ -572,7 +572,7 @@ public class ModelTierService {
                 choice.provider(),
                 choice.model(),
                 providerModelCount(options, choice.provider()));
-            options = modelOptions.refreshedOptionsForAgent(user.groupId(), agent);
+            options = modelOptions.refreshedOptionsForAgent(agent);
             if (!options.offers(choice.provider(), choice.model())) {
                 log.warn(
                     "다시 읽어도 단계 모델이 목록에 없다 {} profile={} tier={} provider={} model={} providerModels={}",

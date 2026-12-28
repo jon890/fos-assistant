@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.modelchoice.application.dto;
 import java.util.List;
 
 /**
- * 한 그룹이 숨긴 provider 와 모델이다.
+ * 관리자가 숨긴 provider 와 모델이다.
  *
  * @param entries 숨긴 항목. provider 이름, 모델 이름 차례다
  */

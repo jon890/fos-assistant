@@ -161,7 +161,7 @@ class ProviderCredentialReflectorTest {
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString())).thenReturn(WRITTEN);
         declare(true);
         reflector = new ProviderCredentialReflector(store, credentialRows, declarations, profiles, agents, executions,
-            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), users, modelSettings);
+            modelOptions, cipher, locks, backgroundTasks, new SubscriptionProperties(false), modelSettings);
         owner = user();
         Long other = user();
         first = agent(owner);
@@ -198,7 +198,7 @@ class ProviderCredentialReflectorTest {
 
 
     @Test
-    @DisplayName("새 plugin 의 선언이면 관리자가 단계를 저장한 뒤 토큰과 함께 단계의 모델을 다시 보내고, 토큰이 없는 사용자의 profile 은 건드리지 않는다")
+    @DisplayName("새 plugin 의 선언이면 관리자가 단계를 저장한 뒤 토큰과 함께 단계의 모델을 다시 보내고, 그룹이 다른 사용자에게도 보내며, 토큰이 없는 사용자의 profile 은 건드리지 않는다")
     void sendsTierModelsAfterAdminSaves() throws Exception {
         ModelProviderDeclaration declaration = new ModelProviderDeclaration(
             PROVIDER, "개인 구독", "개인 구독 이름", "personal-sub-provider", List.of(), List.of(), true, null, null, List.of(),
@@ -206,23 +206,28 @@ class ProviderCredentialReflectorTest {
         doReturn(Optional.of(List.of(declaration))).when(declarations).current();
         when(profiles.putCredential(anyString(), anyString(), anyString(), anyString(), anyList())).thenReturn(WRITTEN);
         saveToken(owner);
+        Long inOtherGroup = user(2L);
+        Agent agentInOtherGroup = agent(inOtherGroup);
+        saveToken(inOtherGroup);
         String revision = store.read(owner).find(PROVIDER).orElseThrow().revision();
+        String otherRevision = store.read(inOtherGroup).find(PROVIDER).orElseThrow().revision();
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(0, new ModelSetting.Stop(ModelTier.INSTANT, null, "model-a", null));
         tiers.set(1, new ModelSetting.Stop(ModelTier.MEDIUM, null, "model-b", "low"));
         tiers.set(2, new ModelSetting.Stop(ModelTier.HIGH, null, "model-a", "high"));
-        ModelSetting before = modelSettings.read(1L);
+        ModelSetting before = modelSettings.read();
         try {
-            modelSettings.update(1L, current -> current.withPersonal(PROVIDER, new ModelSetting.PersonalCategory(true, tiers)));
+            modelSettings.update(current -> current.withPersonal(PROVIDER, new ModelSetting.PersonalCategory(true, tiers)));
 
-            reflector.onPersonalModelsChanged(new PersonalModelsChanged(1L));
+            reflector.onPersonalModelsChanged(new PersonalModelsChanged());
             ((TrackingBackgroundTasks)backgroundTasks).awaitIdle(Duration.ofSeconds(10));
 
             verify(profiles).putCredential(first.hermesProfile(), PROVIDER, TOKEN, revision, List.of("model-a", "model-b"));
+            verify(profiles).putCredential(agentInOtherGroup.hermesProfile(), PROVIDER, TOKEN, otherRevision, List.of("model-a", "model-b"));
             verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
             verify(profiles, never()).deleteCredential(someoneElses.hermesProfile(), PROVIDER);
         } finally {
-            modelSettings.update(1L, current -> before);
+            modelSettings.update(current -> before);
         }
     }
 
@@ -654,7 +659,12 @@ class ProviderCredentialReflectorTest {
 
 
     private Long user() {
-        Long id = users.save(AppUser.of("reflect-" + UUID.randomUUID() + "@example.com", "반영", 1L, UserRole.MEMBER)).id();
+        return user(1L);
+    }
+
+
+    private Long user(Long groupId) {
+        Long id = users.save(AppUser.of("reflect-" + UUID.randomUUID() + "@example.com", "반영", groupId, UserRole.MEMBER)).id();
         userIds.add(id);
         return id;
     }

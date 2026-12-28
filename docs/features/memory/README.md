@@ -10,6 +10,7 @@
 | [커리어 문서의 종류와 종합 추천](career-doc-types/README.md) | 일부 구현 | [스펙](career-doc-types/spec.md), [설계](career-doc-types/design.md) |
 | [기억](memory/README.md) | 구현됨 | [스펙](memory/spec.md), [설계](memory/design.md) |
 | [기억 저장 기준과 자동 정리](memory-capture-rules/README.md) | 구현됨 | [스펙](memory-capture-rules/spec.md), [설계](memory-capture-rules/design.md) |
+| [기억 런타임 갈아끼우기](memory-runtime/README.md) | 설계까지 | [스펙](memory-runtime/spec.md), [설계](memory-runtime/design.md) |
 | [영역 아래 이슈 문서](memory-topic-thread/README.md) | 일부 구현 | [스펙](memory-topic-thread/spec.md), [설계](memory-topic-thread/design.md) |
 | [작업 지식](task-knowledge/README.md) | 구현됨 | [스펙](task-knowledge/spec.md), [설계](task-knowledge/design.md) |
 | [사용자 프로필](user-profile/README.md) | 구현됨 | [스펙](user-profile/spec.md), [설계](user-profile/design.md) |

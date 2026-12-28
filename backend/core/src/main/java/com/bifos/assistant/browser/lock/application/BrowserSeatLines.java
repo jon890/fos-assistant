@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.IntPredicate;
 
 /**
  * 한 사람의 브라우저 자리마다 하나씩 둔 차례 줄이다(docs/features/browser/browser-per-subtask/design.md 의 DECISION7). 자리가 하나면 줄도 하나다. 자리를 세지
@@ -35,6 +36,11 @@ final class BrowserSeatLines {
     /** 배정기가 준 자리의 줄을 연다. 이미 있으면 그대로다. */
     BrowserTurnLine open(int seatNo) {
         return lines.computeIfAbsent(seatNo, no -> new BrowserTurnLine(this, no));
+    }
+
+
+    Optional<BrowserTurnLine> line(int seatNo) {
+        return Optional.ofNullable(lines.get(seatNo));
     }
 
 
@@ -80,10 +86,10 @@ final class BrowserSeatLines {
      *
      * @return 그렇다면 이미 연 자리의 번호. 아니면 비어 있다
      */
-    Optional<Set<Integer>> crowded() {
+    Optional<Set<Integer>> crowded(IntPredicate human) {
         boolean waiting = lines.values().stream().anyMatch(line -> line.newcomers().findAny().isPresent());
         // 새 일이 서 있는 줄도 쥔 쪽이 없으면 곧 그 일이 받는다
-        boolean room = lines.values().stream().anyMatch(BrowserTurnLine::idle);
+        boolean room = lines.values().stream().anyMatch(line -> line.idle() && !human.test(line.seatNo));
         return waiting && !room ? Optional.of(Set.copyOf(lines.keySet())) : Optional.empty();
     }
 
@@ -101,6 +107,12 @@ final class BrowserSeatLines {
             .min(Comparator.comparing(Waiter::since));
         oldest.filter(found -> to.waiting.isEmpty() || found.since().isBefore(new Waiter(to, to.waiting.getFirst()).since()))
             .ifPresent(found -> to.takeFrom(found.line(), found.key()));
+    }
+
+
+    /** 그 일이 쓰는 자리의 번호다. 자리가 하나면 그 자리이고, 어느 자리도 받지 않은 일이면 비어 있다. */
+    Optional<Integer> seatOf(String key) {
+        return find(line -> line.received(key)).map(line -> line.seatNo);
     }
 
 

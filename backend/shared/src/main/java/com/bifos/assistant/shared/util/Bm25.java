@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.domain;
+package com.bifos.assistant.shared.util;
 
 import java.util.ArrayList;
 import java.util.HashMap;

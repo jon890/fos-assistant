@@ -116,7 +116,7 @@ class LoginEntranceTest {
         screens.add(HOME);
         answers.addAll(List.of(PRESS, PRESS, PRESS));
         doAnswer(call -> {
-            when(humans.screenOpens(OWNER)).thenReturn(1L);
+            when(humans.screenOpens(any())).thenReturn(1L);
             return Optional.of(tab);
         }).when(driver).open(browser(OWNER), "TAB1");
 

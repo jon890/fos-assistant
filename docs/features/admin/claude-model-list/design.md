@@ -9,7 +9,7 @@
 | 모델과 강도의 목록 | `hermes/model-providers/claude-subscription/provider.json` 의 `models` | 고친다 |
 | 목록을 내는 API | `hermes/plugins/dashboard-profile-api/model_providers.py` 가 `GET /api/model-providers` 로 낸다. Control Plane 의 `ModelProviderDeclarations` 가 30초 간격으로 다시 읽는다 | 그대로다 |
 | 저장할 때 확인 | `GroupModelSettingService` 가 바뀐 칸만 선언의 모델과 강도에 있는지 본다 | 그대로다 |
-| 저장 | `ModelSettingStore` 가 `group_setting` 의 `MODEL` JSON 에 쓴다 | 그대로다 |
+| 저장 | `ModelSettingStore` 가 `installation_setting` 의 `MODEL` JSON 에 쓴다 | 그대로다 |
 | 옛 이름 변환 | `ModelSettingStore` 의 `CLAUDE_ALIASES` 가 읽을 때 5.5 를 5.6 으로 바꾼다 | 고친다 |
 | 실행 | `ModelCategoryChoices.personal` 이 저장된 이름을 그대로 넘긴다. 목록에 있는지 다시 보지 않는다. provider 플러그인은 다른 회사의 모델 이름만 거절하고 나머지는 Claude Code 에 넘긴다 | 그대로다 |
 | 사진 지원 표시 | `model_provider_credentials.py` 가 선언의 모델마다 profile 설정에 `supports_vision` 을 쓴다 | 선언을 따라간다 |
@@ -95,7 +95,7 @@ Claude Code 의 `displayName` 은 로그인하지 않으면 "Sonnet" 처럼 버�
 
 ## 데이터
 
-새 테이블과 컬럼은 없다. `group_setting` 의 `MODEL` JSON 만 바뀐다.
+새 테이블과 컬럼은 없다. `installation_setting` 의 `MODEL` JSON 만 바뀐다.
 
 | 칸 | 바뀌는 것 | 까닭 |
 | --- | --- | --- |
@@ -160,7 +160,7 @@ PR1 은 `위험:마이그레이션` 과 `위험:Hermes연동`, PR2 는 `위험:H
 | --- | --- | --- |
 | DECISION1 | plugin 이 CLI 의 `initialize` 답을 직접 읽는다 | Agent SDK 를 설치하면 같은 값을 얻지만 이미지에 의존성이 하나 늘고, SDK 가 함께 가져온 CLI 와 실행에 쓰는 CLI 가 달라질 수 있다 |
 | DECISION2 | profile 의 Hermes 모델 목록을 쓰지 않는다 | provider 플러그인도 같은 방법으로 목록을 내지만 로그인한 계정마다 다르고, 강도가 없으며, 고정된 옛 모델을 덧붙인다 |
-| DECISION3 | 추가한 이름을 기존 JSON 에 둔다 | 새 테이블은 그룹 설정 한 줄에 딸린 짧은 목록에 비해 크다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)도 따른다 |
+| DECISION3 | 추가한 이름을 기존 JSON 에 둔다 | 새 테이블은 설정 한 줄에 딸린 짧은 목록에 비해 크다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)도 따른다 |
 | DECISION4 | 배포 묶음의 `release.json` 에 Claude Code 버전을 넣지 않는다 | 넣고 비교하면 두 저장소의 버전이 같아질 때까지 배포가 멈춘다. 버전이 달라도 목록은 설치된 것을 따라간다 |
 
 표시 규칙은 [모델과 사용량의 「정한 규칙」](../model-usage/README.md#정한-규칙) 이 갖는다. 구현할 때 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 버전 절을 고친다.
