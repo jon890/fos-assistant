@@ -530,11 +530,7 @@ export class Person {
       [...lastChoice.optionIds].sort().join() === [...optionIds].sort().join();
     const way =
       payable(lastChoice, this.points) ??
-      (this.points === 0 &&
-      !lastChoice.cardId &&
-      !lastChoice.conditions?.cards.length
-        ? {}
-        : undefined);
+      (this.points === 0 && !lastChoice.cardId ? {} : undefined);
     if (chosen && lastChoice.canCommit && way) {
       await this.approve(card, lastChoice, way.cardId);
       return true;
