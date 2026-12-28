@@ -24,6 +24,8 @@ const CHANGE_NAME =
   /^contracts\/changes\/[a-z0-9._-]+\.(major|minor|patch)\.md$/;
 const RECORD_LINE = /^ {4}\d+\.\d+\.\d+ 은 .+$/;
 const DESCRIPTION_ANCHOR = "  description: |";
+/** 진입 파일에 남기는 기록 줄의 수다. 계약을 읽을 때마다 함께 읽히므로 최근 것만 두고, 옛 기록은 Git 이력에서 본다. */
+export const KEPT_RECORDS = 5;
 
 type Grade = "major" | "minor" | "patch";
 
@@ -65,6 +67,15 @@ export function readVersion(entry: string): string | null {
 /** 진입 파일 info.description 의 기록 줄(`X.Y.Z 은 …`)을 위에서부터 모은다. */
 export function readRecordLines(entry: string): string[] {
   return entry.split("\n").filter((line) => RECORD_LINE.test(line));
+}
+
+/** 새것부터 KEPT_RECORDS 줄만 남기고 그 아래의 기록 줄을 지운다. */
+function trimRecords(entry: string): string {
+  let seen = 0;
+  return entry
+    .split("\n")
+    .filter((line) => !RECORD_LINE.test(line) || ++seen <= KEPT_RECORDS)
+    .join("\n");
 }
 
 function changedPaths(base: Tree, head: Tree, prefix: string): string[] {
@@ -149,7 +160,7 @@ export function applyEntry(
 }
 
 /**
- * 조각을 order 순서로 반영하고 트리에서 지운다.
+ * 조각을 order 순서로 반영하고 트리에서 지운다. 기록 줄은 최근 것만 남긴다.
  * 같은 커밋에 들어온 조각의 순서는 호출하는 쪽이 정한다. fragmentOrder 는 경로 이름 순으로 둔다.
  */
 export function applyTree(tree: Tree, order: readonly string[]): Tree {
@@ -168,7 +179,7 @@ export function applyTree(tree: Tree, order: readonly string[]): Tree {
     entry = applyEntry(entry, gradeOf(file), next.get(file) ?? "");
     next.delete(file);
   }
-  next.set(ENTRY_FILE, entry);
+  next.set(ENTRY_FILE, trimRecords(entry));
   return next;
 }
 
