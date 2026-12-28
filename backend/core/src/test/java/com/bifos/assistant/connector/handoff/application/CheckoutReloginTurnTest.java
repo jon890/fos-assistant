@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -200,7 +201,7 @@ class CheckoutReloginTurnTest {
             }
             return null;
         }).when(events).publishEvent(any(Object.class));
-        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, Mockito.mock(BrowserScreenLifecycle.class));
+        BrowserTurns turns = new BrowserTurns(charge, holders, events, properties, clock, Mockito.mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
         approvals = new BrowserQueuedApprovals(turns, new BrowserTurnSeats(turns), tasks, properties, clock);
         return turns;
     }

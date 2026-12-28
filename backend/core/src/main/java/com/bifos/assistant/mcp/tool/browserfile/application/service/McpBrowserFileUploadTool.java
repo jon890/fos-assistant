@@ -90,7 +90,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
         if (conversationId == null) {
             return McpToolResult.failed(McpToolService.INVALID_CONTEXT);
         }
-        if (!McpFileSpaceSearch.allowed(agents, caller)) {
+        if (McpFileSpaceSearch.usable(agents, caller).isEmpty()) {
             return failure(caller, Reason.NOT_ALLOWED);
         }
         List<UploadFile> files = new ArrayList<>();
