@@ -157,6 +157,7 @@ public final class ChatDtos {
      * @param continuesMessageId 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호(multi-task-card 설계 「비서의 먼저
      * 로그인(PR4)」). 화면이 두 답을 한 답으로 이어 그린다. 아니면 null
      * @param taskRunId 예약 작업의 발화가 만든 답이면 그 발화의 번호. 그 발화가 한 일을 찾을 때 쓴다. 아니면 null
+     * @param appliedSkillName 사용자 메시지에서 실행이 커맨드로 적용한 스킬 이름. 아니면 null
      */
     public record MessageView(
         Long id,
@@ -184,7 +185,8 @@ public final class ChatDtos {
         RoomNoticeLink notice,
         List<SentParts.Part> parts,
         Long continuesMessageId,
-        UUID taskRunId) {
+        UUID taskRunId,
+        String appliedSkillName) {
     }
 
     /**

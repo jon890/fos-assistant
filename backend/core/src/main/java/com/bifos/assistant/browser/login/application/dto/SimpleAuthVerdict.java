@@ -26,8 +26,8 @@ public record SimpleAuthVerdict(Kind kind, SimpleAuthPlan plan, String site, Str
     public enum Kind {
         /** 카드로 받는다. */
         CARD,
-        /** 화면에 카드가 받지 못하는 칸이 있다. 원격 화면에서 사람이 한다. */
-        REMOTE,
+        /** 화면에 카드가 받지 못하는 칸이 있다. {@code reason} 이 그 까닭이고 비서가 다른 길을 고른다. */
+        UNSUPPORTED,
         /** 화면에 있는 고를 칸을 비서가 적지 않았다. {@code reason} 은 그 칸의 이름표다. 사이트가 쓴 글이다. 칸을 더해 다시 청한다. */
         MISSING_SELECT,
         /** 화면에 켜고 끄는 칸이 있는데 비서가 필수 동의를 아직 고르지 않았다. 고른 뒤 다시 청한다. */

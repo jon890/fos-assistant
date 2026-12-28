@@ -50,6 +50,13 @@ KNOWN_GAPS = {
     ],
 }
 
+# 커리어의 GitHub 도구를 GitHub 플러그인으로 옮기는 동안만 겹치는 이름이다(이슈 3544). 두 도구는 같은 일을 하고
+# Hermes 의 등록 이름에는 서버 이름이 붙어 실행이 섞이지 않는다. 커리어의 도구를 지우는 PR 이 이 목록도 지운다.
+KNOWN_SHARED_TOOLS = [
+    "두 플러그인이 같은 도구 이름을 쓴다: %s ['career', 'github']" % tool
+    for tool in ("get_github_profile", "update_github_profile")
+]
+
 
 def connector_dirs(connectors: pathlib.Path = CONNECTORS) -> list[pathlib.Path]:
     """바로 아래 플러그인 디렉터리다.
@@ -451,7 +458,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
                 self.assertEqual(tier_problems(read_json(path)), [])
 
     def test_tool_names_do_not_repeat_across_connectors(self):
-        self.assertEqual(cross_connector_problems(connector_dirs()), [])
+        self.assertEqual(cross_connector_problems(connector_dirs()), KNOWN_SHARED_TOOLS)
 
     def test_bundled_readme_links_survive_manifest_loading(self):
         for name in ("gmail", "github"):
