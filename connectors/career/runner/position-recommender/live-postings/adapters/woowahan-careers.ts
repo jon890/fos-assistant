@@ -174,7 +174,8 @@ function postingFromWoowahanBody(
     activeEvidence: `우아한형제들 공식 채용 API가 ${recruitNumber}를 진행 중 공고로 반환`,
     openedAt: (recruit.recruitOpenDate ?? "").slice(0, 10),
     ...closeWindow(closesAt),
-    category: "기술",
+    // 읽는 응답에 직무 분류가 없어 비운다. 회사마다 고정한 값은 비개발 공고에도 붙는다.
+    category: "",
     summary: "우아한형제들 공식 채용 공고",
     tags: classify(fullText),
     skills: skillsFromText(fullText),
