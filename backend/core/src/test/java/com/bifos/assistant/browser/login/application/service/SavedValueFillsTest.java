@@ -166,6 +166,20 @@ class SavedValueFillsTest {
 
 
     @Test
+    @DisplayName("저장한 아이디가 비밀번호와 같을 때만, 아이디만 넣는 화면에서도 비밀번호로 보고 가리라고 서비스에 알린다")
+    void tellsWhenAccountIsPassword() {
+        fill(USERNAME);
+        when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+            "synthetic-value".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8))));
+        fill(USERNAME);
+
+        assertThat(sent.getFirst().has("accountIsPassword")).isFalse();
+        assertThat(sent.getLast().path("accountIsPassword").booleanValue()).isTrue();
+        assertThat(sent.getLast().path("values").has("password")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("https 가 아닌 화면, 저장한 값이 없는 사이트, 사이트가 거절한 값이면 작업 기록과 값을 열지 않는다")
     void refusesBeforeOpening() {
         assertThat(fills.fill(request("http://login.example.com/", WORK, PASSWORD))).isEqualTo(ValueFillStatus.NOT_ALLOWED_PAGE);

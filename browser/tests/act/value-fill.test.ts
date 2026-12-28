@@ -324,6 +324,7 @@ test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요�
     { site: "localhost" },
     { work: "" },
     { account: " " },
+    { accountIsPassword: "yes" },
     { fields: [] },
     { fields: [{ ...target, secret: "code" }] },
     { fields: [request.fields[0], request.fields[0]] },
@@ -432,15 +433,6 @@ test("숫자로만 된 비밀번호는 더 긴 번호나 금액의 일부를 가
   }
   // 사진에 담길 글은 떨어진 자리의 숫자가 이어 붙어 오므로 넓게 본다
   assert.ok(filled.shown("12345"));
-});
-
-test("흔한 낱말이 저장 아이디와 같으면 화면에 있는 그 글자도 가린다", () => {
-  const filled = new FilledValues();
-  filled.note("user");
-  assert.equal(
-    filled.mask({ text: "사용자 user 의 username 입력" }).text,
-    "사용자 [가린 값] 의 [가린 값]name 입력",
-  );
 });
 
 test("같은 비밀번호를 두 표기로 담은 주소가 한 화면에 있어도 지금 화면의 주소는 그대로 되돌리고, 링크는 고르지 않는다", () => {
@@ -1671,7 +1663,7 @@ test(
     );
 
     await t.test(
-      "사이트가 저장한 아이디나 비밀번호를 다시 보여도 읽기의 답에서 가리고 화면 사진도 막는다",
+      "사이트가 넣은 비밀번호를 다시 보이면 읽기의 답과 주소에서 가리고 화면 사진도 막지만, 저장한 아이디는 그대로 보인다",
       async (t) => {
         const s = await site(t, browser);
         s.html.set("/", form);
@@ -1686,29 +1678,70 @@ test(
         const answer = JSON.stringify(await s.screen());
         assert.ok(answer.includes("가 틀렸어요"));
         assert.ok(answer.includes("[가린 값]"));
-        for (const value of [account, password])
-          assert.ok(!answer.includes(value), "값이 답에 담겼다");
+        assert.ok(!answer.includes(password), "비밀번호가 답에 담겼다");
+        assert.ok(answer.includes(account), "아이디까지 가렸다");
         await assert.rejects(s.photo(), { code: "secret_visible" });
 
-        s.html.set("/account-only", `<p>로그인한 계정 ${account}</p>`);
-        await s.page.goto(at("/account-only"));
+        const home = at(`/${account}/posts`);
+        s.html.set(`/${account}/posts`, `<p>로그인한 계정 ${account}</p>`);
+        await s.page.goto(home);
+        const read = filledValues.mask(await s.read());
+        assert.equal(read.url, home);
+        assert.ok(read.text.includes(`로그인한 계정 ${account}`));
+        await s.photo();
+
+        await s.page.goto(at(`/done?pw=${password}`));
+        const address = filledValues.mask({ url: s.page.url() }).url;
+        assert.equal(address, at("/done?pw=hidden-value"));
+      },
+    );
+
+    await t.test(
+      "아이디가 비밀번호와 같은 값이면 아이디만 넣은 화면부터 비밀번호로 보고 가린다",
+      async (t) => {
+        const s = await site(t, browser);
+        const same = "synthetic-same-7Q";
+        s.html.set("/", firstStep);
+        s.html.set("/next", secondStep(same));
+        await s.page.goto(at("/"));
+        const { status } = await s.fill(
+          { username: "아이디", submit: "다음" },
+          {
+            account: same,
+            values: { username: same },
+            accountIsPassword: true,
+          },
+        );
+        assert.equal(status, "submitted");
+        await s.page.waitForURL(at("/next"));
+        assert.ok(!JSON.stringify(await s.screen()).includes(same));
         await assert.rejects(s.photo(), { code: "secret_visible" });
       },
     );
 
     await t.test(
-      "기존 가리기가 보호하지 않는 짧은 저장 아이디는 제출하지 않는다",
+      "짧은 아이디는 그대로 넣고, 가릴 수 없는 짧은 비밀번호는 아이디와 같은 값이어도 넣지 않는다",
       async (t) => {
-        const s = await site(t, browser);
-        s.html.set("/", form);
-        await s.page.goto(at("/"));
-        const answer = await s.fill(whole, {
-          account: "id",
-          values: { username: "id", password },
-        });
-        assert.equal(answer.status, "not_allowed_page");
-        assert.deepEqual(s.posted(), []);
-        assert.equal(await s.page.locator("input[name=id]").inputValue(), "");
+        for (const [username, secret, extra, status] of [
+          ["id", password, {}, "submitted"],
+          ["id", "abc", {}, "not_allowed_page"],
+          ["abc", "abc", { accountIsPassword: true }, "not_allowed_page"],
+        ] as [string, string, object, string][]) {
+          const s = await site(t, browser);
+          s.html.set("/", form);
+          await s.page.goto(at("/"));
+          const answer = await s.fill(whole, {
+            account: username,
+            values: { username, password: secret },
+            ...extra,
+          });
+          assert.equal(answer.status, status);
+          if (status === "submitted") await s.page.waitForURL(at("/done"));
+          else {
+            assert.deepEqual(s.posted(), []);
+            assert.equal(await s.page.inputValue("[name=id]"), "");
+          }
+        }
       },
     );
 

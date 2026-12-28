@@ -47,6 +47,8 @@ export type FillRequest = {
   values: Record<string, string>;
   /** 저장한 아이디다. 비밀번호만 묻는 화면의 계정과 비교하고 화면에는 넣지 않는다. */
   account: string;
+  /** 저장한 아이디가 비밀번호와 같은 값이다. 아이디만 넣을 때도 비밀번호로 보고 가린다. */
+  accountIsPassword?: true;
 };
 
 export type FillStatus =
@@ -90,6 +92,7 @@ export function validateFill(caller: string, r: FillRequest) {
       typeof r.document === "string" &&
       typeof r.account === "string" &&
       r.account.trim().length > 0 &&
+      (r.accountIsPassword === undefined || r.accountIsPassword === true) &&
       (r.submit === undefined || target(r.submit)) &&
       (r.keep === undefined || target(r.keep)) &&
       Array.isArray(r.fields) &&
