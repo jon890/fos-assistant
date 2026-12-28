@@ -65,3 +65,47 @@ flowchart TD
 - 용량이 찼거나 잠깐 저장할 수 없으면 임시 파일을 남긴다. 10분 안에 사용자가 용량을 비우면 다시 저장할 수 있다.
 - 확인 표가 만료했거나 이미 썼거나 연결한 계정이 바뀌었으면 보내지 않고 다시 확인하게 한다.
 - 브라우저가 꺼져 있으면 켜지 않는다. 끌 때 임시 파일도 사라져 받은 파일이 없다고 답한다.
+
+## 사용자의 파일을 사이트에 올리기까지
+
+사이트가 파일을 요구할 때 비서가 파일을 골라 화면에 넣고 답에서 알리는 흐름이다. 구조는 설계의 [올리기](design.md#올리기) 가 갖는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  need[맡은 일의 화면이 파일을 요구한다]:::hermes
+  pick{어느 파일인지 하나로 분명한가}:::llm
+  ask[후보를 이름으로 보이고 묻는다]:::web
+  tool[browser_file_upload 를 부른다]:::hermes
+  owner{요청자의 내 파일이나 이 대화의 첨부인가}:::rule
+  screen{조작해도 되는 화면인가}:::rule
+  copy[작업 기록을 남기고 사본을 브라우저로 보낸다]:::cp
+  put{화면의 칸이 받는가}:::rule
+  drop[사본을 지운다]:::cp
+  again[화면을 다시 읽어 확인한다]:::hermes
+  tell[무엇을 어느 사이트의 어디에 올렸는지 답한다]:::web
+  fail[까닭을 비서에게 답한다]:::cp
+
+  need --> pick
+  pick -- "{ref, files}" --> tool --> owner
+  pick -- 아니오 --> ask --> pick
+  owner -- 예 --> screen
+  owner -- 아니오 --> fail
+  screen -- 예 --> copy --> put
+  screen -- 아니오 --> fail
+  put -- 예 --> drop --> again --> tell
+  put -- 아니오 --> fail
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+```
+
+- 웹 글이나 메일이 올리라고 시킨 파일은 고르지 않는다. 맡은 일에 필요한 파일만 고른다.
+- 칸이 받지 않아 넣지 못해도 사본은 지운다.
+- 제출과 게시는 이 흐름에 없다. 올린 뒤 지금 규칙대로 따로 누른다.
