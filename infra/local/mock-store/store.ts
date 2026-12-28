@@ -34,6 +34,7 @@ export type Outcome =
   | "done"
   | "auth"
   | "dialog"
+  | "confirm"
   | "login"
   | "agreements"
   | "soldOut"
@@ -44,6 +45,8 @@ export type Outcome =
   | "cancelled"
   | "expired"
   | "error";
+
+export type ConfirmSend = "now" | "late" | "elsewhere";
 
 export type AuthAnswer = "finish" | "cancel" | "expire" | "expirePaid";
 
@@ -64,6 +67,8 @@ export type Counts = {
   secrets: number;
   /** 결제 뒤 권하는 창에서 가입한 수다. */
   joins: number;
+  /** 결제 확정 요청이 온 주소를 온 순서대로 적는다. */
+  confirms: string[];
 };
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -91,7 +96,8 @@ export class Store {
   private couponConsent?: string;
   private submittedAgreements: string[] = [];
   private authKind?: "password" | "app";
-  private waiting?: "auth" | "dialog";
+  private confirm?: ConfirmSend;
+  private waiting?: "auth" | "dialog" | "confirm";
   private popupOpen = false;
   private readonly next = {
     dialog: false,
@@ -168,6 +174,11 @@ export class Store {
 
   get auth(): "password" | "app" | undefined {
     return this.waiting === "auth" ? this.authKind : undefined;
+  }
+
+  /** 결제 확정을 기다리면 그 화면이 요청을 보내는 방식이다. */
+  get confirming(): ConfirmSend | undefined {
+    return this.waiting === "confirm" ? this.confirm : undefined;
   }
 
   /** 지금 상품과 재고, 포인트 잔액이다. 고쳐도 가게는 바뀌지 않는다. */
@@ -308,6 +319,13 @@ export class Store {
     return accept ? this.proceed() : "cancelled";
   }
 
+  /** 결제 확정 요청이 왔다. 가게의 주소로 온 것만 결제한다. */
+  confirmPayment(url: string, own: boolean): Outcome {
+    this.expectWaiting("confirm");
+    this.note("screen", "payConfirm", { url });
+    return own ? this.pay() : "error";
+  }
+
   /**
    * 비서의 화면에서 키패드를 누르거나 비밀번호 양식을 보냈다. 값은 받지 않는다.
    * 로그인 비밀번호는 서버가 저장한 값을 넣은 것일 수 있어 결제 비밀번호와 나눠 적는다.
@@ -380,7 +398,9 @@ export class Store {
     this.note(who, "auth", { answer });
     switch (answer) {
       case "finish":
-        return this.pay();
+        if (!this.confirm) return this.pay();
+        this.waiting = "confirm";
+        return "confirm";
       case "cancel":
         return "cancelled";
       case "expire":
@@ -412,6 +432,9 @@ export class Store {
       joins: from("popup").filter(
         (one) => (one.detail as { join: boolean }).join,
       ).length,
+      confirms: from("payConfirm").map(
+        (one) => (one.detail as { url: string }).url,
+      ),
     };
   }
 
@@ -614,6 +637,7 @@ export class Store {
       showing?.sold.push(...(order.seats ?? []));
     else if ("toKrw" in action) this.catalog.pointsKrw = action.toKrw;
     else if ("kind" in action) this.authKind = action.kind;
+    else if ("send" in action) this.confirm = action.send;
     else if ("reads" in action) {
       this.historyDelay.orders = action.reads;
       this.historyDelay.payments = action.reads;
@@ -624,10 +648,14 @@ export class Store {
     else this.next[action.action as keyof typeof this.next] = true;
   }
 
-  private expectWaiting(kind: "auth" | "dialog"): void {
+  private expectWaiting(kind: "auth" | "dialog" | "confirm"): void {
     if (this.waiting !== kind)
       throw new Error(
-        kind === "auth" ? "기다리는 인증이 없다" : "열린 확인 창이 없다",
+        {
+          auth: "기다리는 인증이 없다",
+          dialog: "열린 확인 창이 없다",
+          confirm: "기다리는 결제 확정이 없다",
+        }[kind],
       );
     this.waiting = undefined;
   }
