@@ -16,6 +16,9 @@ const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const DATE_HEAD =
   /^(\s*(?:\d{4,9}|\d{1,9}(?=[.)]\s+\d{1,9}[.)](?:\s|$))))([.)])/;
 
+/** 한 줄에 인용이나 목록 기호가 이보다 많이 겹치면 글자로 본다. 수천 겹이면 그리다가 화면이 깨진다. */
+const TOO_DEEP = /^(?:\s*(?:>|[-+*](?=\s)|\d{1,9}[.)](?=\s))){9}/;
+
 type Fence = { character: string; length: number };
 
 function fenceCloses(line: string, fence: Fence): boolean {
@@ -69,6 +72,13 @@ export function plainMessageSource(source: string): string {
     if (fence) {
       result.push(raw);
       if (fenceCloses(raw, fence)) fence = null;
+      return;
+    }
+    if (TOO_DEEP.test(raw)) {
+      if (above !== null && above !== "text") result.push("");
+      result.push(GUARD + raw.trimEnd());
+      above = "text";
+      list = false;
       return;
     }
     const opening = FENCE.exec(raw);

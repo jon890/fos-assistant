@@ -199,6 +199,13 @@ test("울타리 코드와 목록의 가운데에서 나뉜 조각도 저마다 �
   assert.match(draw("  - 하위"), /<ul><li>하위<\/li><\/ul>/);
 });
 
+test("인용이나 목록 기호가 수천 번 겹친 줄도 화면을 깨뜨리지 않고 글자로 보인다", () => {
+  for (const mark of [">", "> ", "+ ", "> - "]) {
+    const text = `${mark.repeat(2000)}끝`;
+    assert.equal(read(text), text);
+  }
+});
+
 test("보내는 중인 말풍선도 같은 모양이다", () => {
   const html = renderToStaticMarkup(
     createElement(OutgoingMessageView, {
