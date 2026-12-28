@@ -151,8 +151,8 @@ This is an early-stage project, built while being used every day. The API and da
 | Works today | In progress |
 | --- | --- |
 | Conversation and memory, handing off work, scheduled tasks, morning briefing, condition watching | Completing purchases on more sites, following up on delivery and cancellation |
-| Browser control and handover, sign-in inside the conversation | Downloading files from Google Drive, plus editing and deleting in Google Sheets |
-| Plugins for Gmail, Google Calendar, Google Drive (finding and reading files), Google Sheets (reading and adding rows), GitHub, and Toss Securities | Connecting your own ChatGPT and Grok subscriptions |
+| Browser control and handover, sign-in inside the conversation | Finding, reading, and downloading files in Google Drive, plus editing and deleting in Google Sheets |
+| Plugins for Gmail, Google Calendar, Google Sheets (reading and adding rows), GitHub, and Toss Securities | Connecting your own ChatGPT and Grok subscriptions |
 | Shared AI accounts and personal Claude subscriptions | A step-by-step guide for self-hosting |
 
 Korean shopping and ticketing sites change often, and some block automated access. When that happens, the assistant does not work around the block; it hands the step to you. See the [feature documentation](docs/features/README.md) for the status of each feature and the [roadmap](docs/prd.md#로드맵) for what comes next.

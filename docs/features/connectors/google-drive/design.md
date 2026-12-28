@@ -158,7 +158,7 @@
 
 | 도구 | 쓰는 때 | 스킬에 적을 요령 |
 | --- | --- | --- |
-| `search_files` | 이름, 본문, 종류, 날짜, 폴더로 찾기 | 이름은 `title contains` 로 찾는다. `snippetVerbosity` 를 `BRIEF` 로, `pageSize` 를 작게 둔다. 기본값은 파일마다 5,000자쯤의 발췌를 준다 |
+| `search_files` | 이름, 본문, 종류, 날짜, 폴더로 찾기 | 이름은 `title contains` 로 찾는다. 폴더 안은 `in ancestors` 로 하위 폴더까지 본다. 결과가 없으면 날짜 조건을 풀고 한 번 더 찾는다. `snippetVerbosity` 를 `BRIEF` 로, `pageSize` 를 작게 둔다. 기본값은 파일마다 5,000자쯤의 발췌를 준다 |
 | `list_recent_files` | 최근 파일 보기, 연결 확인 | 발췌가 필요 없으면 `excludeContentSnippets` 를 켠다 |
 | `get_file_metadata` | 파일 하나의 정보 | 받기 전에 크기와 종류를 본다 |
 | `read_file_content` | 내용 읽기 | 답이 비었거나 끊겼으면 일부라고 밝힌다. 댓글은 물을 때만 함께 읽는다 |
