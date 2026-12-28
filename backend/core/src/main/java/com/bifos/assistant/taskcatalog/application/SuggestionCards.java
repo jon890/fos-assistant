@@ -284,10 +284,9 @@ public class SuggestionCards {
     }
 
 
-    /** 그날 줄이 없거나, 실패했거나, 멈췄거나, 결과를 읽지 못했으면 다시 연다. 도는 줄과 결과를 낸 줄은 다시 열지 않는다. */
+    /** 그날 줄이 없거나, 실패했거나, 멈췄거나, 결과를 읽지 못했으면 다시 연다. 도는 줄과 {@link TaskSuggestResults#settled} 인 줄은 다시 열지 않는다. */
     private static boolean reopens(ProactiveCheck today) {
-        return today == null || today.status() != CheckStatus.RUNNING && !(today.status() == CheckStatus.SUCCEEDED
-            && (today.outcome() == CheckOutcome.FINDINGS || today.outcome() == CheckOutcome.NOTHING_NEW));
+        return today == null || today.status() != CheckStatus.RUNNING && !TaskSuggestResults.settled(today);
     }
 
 

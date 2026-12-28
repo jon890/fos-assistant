@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
+import org.hibernate.annotations.ColumnDefault;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.shared.error.ApiException;
@@ -24,19 +25,18 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 사용자 한 사람의 브라우저 한 줄이다.
+ * 사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 자리 번호로 구별한다.
  *
  * <p>상태 전이는 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
  *
- * <p>{@code human_held_at} 과 {@code agent_control_at} 은 매핑하지 않는 옛 칸이다. 사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5),
- * 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다. {@code human_held_at} 은 자리 배정 PR 이 지운다.
+ * <p>사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5), 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다.
  *
  * <p>전이는 {@link Version} 의 낙관적 잠금으로 하나씩만 일어난다. 허용하지 않는 전이는 {@link ErrorCode#BROWSER_BUSY} 다.
  */
 @Entity
 @Table(
     name = "user_browser",
-    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_user", columnNames = "user_id"))
+    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_seat", columnNames = {"user_id", "seat_no"}))
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -45,12 +45,20 @@ public class UserBrowser extends CreatedAtEntity {
     /** {@code last_active_at} 을 다시 쓰기까지의 최소 간격이다. 화면 입력마다 줄을 고치지 않게 한다. */
     public static final Duration TOUCH_INTERVAL = Duration.ofMinutes(1);
 
+    /** 자리를 나누기 전부터 쓰던 브라우저의 자리다. */
+    public static final int FIRST_SEAT = 1;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "user_id", nullable = false, updatable = false)
     private Long userId;
+
+    /** 사용자 안의 자리 번호다. 1부터 센다. */
+    @ColumnDefault("1")
+    @Column(name = "seat_no", nullable = false, updatable = false)
+    private int seatNo;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -101,10 +109,11 @@ public class UserBrowser extends CreatedAtEntity {
     }
 
 
-    /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
+    /** 첫 자리의 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
     public static UserBrowser create(Long userId, String profileKey, Instant now) {
         UserBrowser browser = new UserBrowser();
         browser.userId = userId;
+        browser.seatNo = FIRST_SEAT;
         browser.profileKey = profileKey;
         browser.status = UserBrowserStatus.STOPPED;
         browser.updatedAt = now;
