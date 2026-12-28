@@ -30,6 +30,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.infra.SealedSecrets;
 import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthApps;
 import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthTokens;
 import com.bifos.assistant.hermes.domain.ConnectorAppearance;
@@ -52,6 +53,11 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.Map;
 import java.util.UUID;
@@ -72,6 +78,7 @@ class ConnectorOAuthRevokeTest {
     private static final String AGENT = "demo-drive";
     private static final String OTHER_AGENT = "demo-sheets";
     private static final String SETTINGS = "https://accounts.example.test/settings";
+    private static final String GITHUB_SETTINGS = "https://code.example.test/settings";
     private static final String INSTALL = "https://accounts.example.test/installations";
     private static final String ACCESS_TOKEN = "access-token-for-test-1";
     private static final String REFRESH_TOKEN = "refresh-token-for-test-1";
@@ -118,8 +125,8 @@ class ConnectorOAuthRevokeTest {
     @BeforeEach
     void setUp() {
         when(hermes.readCatalog()).thenReturn(List.of(
-            manifest(PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
-            manifest(OTHER_PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
+            manifest(PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), GITHUB_SETTINGS, INSTALL)),
+            manifest(OTHER_PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), GITHUB_SETTINGS, INSTALL)),
             manifest(SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null)),
             manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id")),
             manifest(AGENT, new ConnectorOAuthDeclaration("google-agent", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id")),
@@ -159,7 +166,7 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, GITHUB_SETTINGS, INSTALL));
         verifyNoInteractions(oauth);
     }
 
@@ -216,7 +223,7 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, GITHUB_SETTINGS, INSTALL));
         verify(oauth).revoke(eq(connection.vault()), eq(PLUGIN), any(), isNull(), eq(REFRESH_TOKEN));
 
         ConnectorConnection again = sealed(SHARED, "google");
@@ -303,7 +310,7 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot first = service.disconnect(principal(), PLUGIN);
 
         assertThat(first.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL, true));
+        assertThat(first.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, GITHUB_SETTINGS, INSTALL, true));
         verify(oauth, never()).revoke(any(), any(), any(), any(), any());
 
         // 남은 연결은 같은 앱을 쓰는 다른 연결이 없으므로 취소한다.
@@ -455,6 +462,61 @@ class ConnectorOAuthRevokeTest {
     }
 
 
+    @Test
+    @DisplayName("직접 입력한 Google 연결의 암호문이 없거나 client ID 가 비어 읽지 못해도 GitHub 연결의 허락은 취소한다")
+    void unreadableManualConnectionOfAnotherServiceIsNotCompared() {
+        connection(OTHER_SHARED, ConnectionAuth.MANUAL);
+        manual(owner, OTHER_AGENT, Map.of());
+
+        assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("직접 입력한 Google 연결의 암호문이 풀리지 않으면 GitHub 의 허락은 취소하고 다른 제공자 이름의 Google 앱은 취소하지 않는다")
+    void undecryptableManualConnectionProtectsOnlyTheSameService() {
+        manualGoogle(Map.of("client_id", "another-client"));
+        ConnectorConnection manual = connections.findByUserIdAndConnectorId(owner.id(), OTHER_SHARED).orElseThrow();
+        // 다른 연결의 암호문은 이 연결의 것으로 풀리지 않는다.
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        SealedSecrets foreign = connections.readSecrets(drive.id()).orElseThrow();
+        transactions.executeWithoutResult(status -> connections.writeSecrets(manual.id(), foreign.getSealed(), foreign.getKeyId()));
+        assertThatThrownBy(() -> secrets.open(manual)).isInstanceOf(IllegalStateException.class);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+        assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("같은 앱의 두 연결을 동시에 해제하면 취소는 나중에 끝난 쪽에서 한 번만 나간다")
+    void concurrentDisconnectsRevokeOnce() throws Exception {
+        sealed(SHARED, "google");
+        sealed(OTHER_SHARED, "google");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+        CyclicBarrier start = new CyclicBarrier(2);
+        List<ConnectionOAuthRevoke> results;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<ConnectionSnapshot> mail = pool.submit(() -> disconnectTogether(start, SHARED));
+            Future<ConnectionSnapshot> calendar = pool.submit(() -> disconnectTogether(start, OTHER_SHARED));
+            results = List.of(mail.get(30, TimeUnit.SECONDS).oauthRevoke(), calendar.get(30, TimeUnit.SECONDS).oauthRevoke());
+        }
+
+        assertThat(results).containsExactlyInAnyOrder(
+            new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true), new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(any(), any(), any(), any(), any());
+    }
+
+
+    private ConnectionSnapshot disconnectTogether(CyclicBarrier start, String connectorId) throws Exception {
+        start.await(10, TimeUnit.SECONDS);
+        return service.disconnect(principal(), connectorId);
+    }
+
+
     private void assertDedicatedAppRevoked() {
         ConnectorConnection drive = sealed(AGENT, "google-agent");
         when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
@@ -526,7 +588,7 @@ class ConnectorOAuthRevokeTest {
         ConnectionSnapshot disconnected = service.disconnect(principal(), PLUGIN);
 
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
-        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, INSTALL));
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, GITHUB_SETTINGS, INSTALL));
         verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
