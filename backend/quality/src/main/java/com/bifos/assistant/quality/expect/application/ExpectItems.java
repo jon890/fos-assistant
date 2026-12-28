@@ -22,7 +22,9 @@ import com.bifos.assistant.quality.expect.domain.EveryWordItem;
 import com.bifos.assistant.quality.expect.domain.ExpectItem;
 import com.bifos.assistant.quality.expect.domain.ExpectKey;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
+import com.bifos.assistant.quality.expect.domain.ExpectProblem;
 import com.bifos.assistant.quality.expect.domain.ExpectSource;
+import com.bifos.assistant.quality.expect.domain.FollowUpsLeftItem;
 import com.bifos.assistant.quality.expect.domain.HandoffGuideItem;
 import com.bifos.assistant.quality.expect.domain.InstructionItem;
 import com.bifos.assistant.quality.expect.domain.LinkItem;
@@ -58,7 +60,7 @@ public class ExpectItems {
         LinkItem.exact(), LinkItem.prefix(), LinkItem.noPrefix(),
         CompletedToolItem.used(), SucceededToolItem.anywhere(), SucceededToolItem.inLastTurn(), SucceededToolItem.afterAction(), new ToolMinCallsItem(), new ToolMaxCallsItem(),
         new SectionsReadItem(), new BrowserGuideFirstItem(), CompletedToolItem.unused(), new NoFailedToolItem(), CompletedToolItem.unusedInLastTurn(),
-        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(), new SavedKindsItem(),
+        SavedTopicsItem.anywhere(), SavedTopicsItem.inLastTurn(), new KnowledgeLeftItem(), new SavedKindsItem(), new FollowUpsLeftItem(),
         new AnyWordItem(), new EveryWordItem(), new AbsentWordItem(), InstructionItem.includes(), InstructionItem.absent(), new AsksItem(),
         new CardStatusItem(), new ApprovalCardsItem(), new PlanCardItem(), new HandoffGuideItem(),
         ActionStateItem.followUpConfirm(names(ConfirmCardState.values())), new AskResumedItem(), ActionDoneItem.approvalAcknowledged(),
@@ -78,17 +80,17 @@ public class ExpectItems {
     }
 
 
-    /** 문항의 기대가 틀렸으면 그 까닭이고, 맞으면 null 이다. 문항 이름 뒤에 붙는 문구다. */
-    public String problem(EvalQuestion question, PassRule pass) {
+    /** 문항의 기대가 틀렸으면 그 칸과 까닭이고, 맞으면 null 이다. */
+    public ExpectProblem problem(EvalQuestion question, PassRule pass) {
         EvalExpect expect = question.expect();
         for (ExpectItem<?> item : written(expect)) {
             String problem = problem(item, question, pass);
             if (problem != null) {
-                return problem;
+                return new ExpectProblem(item.key().name(), problem);
             }
         }
         // 기대가 없으면 무엇을 답해도 통과한다
-        return pass.answerQuality() || written(expect).stream().anyMatch(ExpectItem::enough) ? null : "has no expectation";
+        return pass.answerQuality() || written(expect).stream().anyMatch(ExpectItem::enough) ? null : new ExpectProblem(null, "has no expectation");
     }
 
 

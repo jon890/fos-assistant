@@ -130,8 +130,9 @@ test("플러그인 문서만 바뀌면 gateway 입력이 그대로이고, 플러
   commit("connectors/core/bundle/package.ts", "a\n");
   const value = gatewayInputs(dir, commit("connectors/gmail/a.ts", "a\n"));
 
-  // 여러 플러그인에 걸친 결정과 플러그인마다의 결정은 설치 묶음에 들어가지 않는다.
+  // 바뀐 점 조각, 여러 플러그인에 걸친 결정, 플러그인마다의 결정은 설치 묶음에 들어가지 않는다.
   for (const [file, text] of [
+    ["connectors/changes/gmail/search.minor.md", "- 고쳤어요\n"],
     ["connectors/docs/adr/INDEX.md", "a\n"],
     ["connectors/docs/adr/INDEX.md", "b\n"],
     ["connectors/gmail/docs/adr/INDEX.md", "a\n"],
