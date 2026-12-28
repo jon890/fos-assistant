@@ -4,7 +4,7 @@ import com.bifos.assistant.connector.approval.domain.AnotherPurchaseSubmitting;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -97,7 +97,7 @@ public class ProductOffers {
     private final DelegatedSubtaskRepository subtaskRows;
     private final SubtaskScheduler scheduler;
     private final BrowserQueuedApprovals approvals;
-    private final BrowserOwnership owners;
+    private final ConnectorApprovalBrowser browsers;
     private final SubtaskOfferWaits offerWaits;
     private final EvaluationSpendGuard spendGuard;
 
@@ -318,12 +318,14 @@ public class ProductOffers {
     public OfferView decidePurchase(CurrentUser user, UUID offerId, PurchaseApprovalDecision decision) {
         var own = offers.findByPublicIdAndUserId(offerId, user.id())
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            // 결제 승인은 사람만 한다. 사람이 브라우저를 쥔 길과 차례 줄의 길 모두 그 앞에서 거절한다(evaluation-user-access 설계)
+        boolean approving = decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE;
+        Long executionId = null;
+        if (approving) {
+            // 평가 전용 사용자는 브라우저의 주인과 관계없이 결제를 승인할 수 없다
             spendGuard.requireHuman(user.id());
-            if (drafts.read(own).filter(draft -> origins.allowsOffer(user.id(), own.originExecutionId(), own.conversationId(), draft.executionId())).isEmpty()) {
-                throw CheckoutDrafts.unavailable();
-            }
+            executionId = drafts.read(own)
+                .filter(draft -> origins.allowsOffer(user.id(), own.originExecutionId(), own.conversationId(), draft.executionId()))
+                .orElseThrow(CheckoutDrafts::unavailable).executionId();
         }
         if (!CheckoutDrafts.requested(own)) {
             throw CheckoutDrafts.unavailable();
@@ -337,23 +339,15 @@ public class ProductOffers {
             throw CheckoutDrafts.unavailable();
         }
         String tool = own.actionId() == null ? drafts.paymentTool(own.connectorId()) : null;
-        if (decision != null && decision.decision() == PurchaseApprovalDecision.Decision.APPROVE && !owners.human(user.id())) {
-            // 결제는 브라우저를 쓴다. 결정 전에 브라우저 차례 줄에 서고, 차례가 오면 결정과 결제를 한다. 결제는 요청 밖에서 차례를 쥔 채 돈다
-            // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」). 사람이 쥐었으면 지금처럼 결정이 거절한다
+        if (approving) {
+            if (browsers.held(user.id(), executionId)) {
+                throw CheckoutDrafts.unavailable();
+            }
+            // 결제 승인과 실행은 원래 자리의 차례를 받은 뒤에만 진행한다
             payInTurn(user, offerId, decision, tool, null);
             return viewOf(user, offerId);
         }
-        PurchaseDecided decided;
-        try {
-            decided = decide(user, offerId, decision, tool, null);
-        } catch (AnotherPurchaseSubmitting ex) {
-            // 사람이 브라우저를 쥐었다가 막 돌려준 순간의 승인이다. 줄을 거치지 않았으므로 기다리지 않고 다시 누르게 한다
-            throw CheckoutDrafts.unavailable();
-        }
-        var started = decided.started();
-        if (started != null) {
-            background.start("purchase-payment-" + started.actionId(), () -> drafts.execute(user.id(), started));
-        }
+        PurchaseDecided decided = decide(user, offerId, decision, tool, null);
         if (decided.recorded() && decision.decision() == PurchaseApprovalDecision.Decision.STOP) {
             // 「그만두기」 는 그 하위 작업의 줄 그만두기도 부른다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」).
             // 이번 요청이 그만두기를 기록했을 때만 한다. 이미 끝난 개정의 재요청은 그 시도의 상태만 돌려준다

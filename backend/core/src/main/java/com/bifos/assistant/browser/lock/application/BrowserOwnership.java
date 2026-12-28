@@ -76,12 +76,6 @@ public class BrowserOwnership {
     }
 
 
-    /** 지금 사람이 브라우저를 쥐었는가. DB 를 읽는다. 중계와 Control Plane 브라우저 도구의 거절이 쓴다. */
-    public boolean human(Long userId) {
-        return charge.human(userId);
-    }
-
-
     /**
      * 화면 사건 {@code owner} 와 {@code GET /api/v1/browser} 의 {@code owner} 다(설계 「PR2 화면과 API」). 마지막 판정을 쓴다. 이름은 DB 를 읽으므로
      * 부르는 쪽이 주인이 바뀌었을 때만 부른다. 이름을 읽지 못하면 이름 없이 주인만 보낸다.

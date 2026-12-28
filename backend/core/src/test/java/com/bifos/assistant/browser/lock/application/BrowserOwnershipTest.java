@@ -140,7 +140,7 @@ class BrowserOwnershipTest {
         try (var ignored = loginHold.guard(BrowserKeys.browser(USER), "LOGIN1")) {
             assertThat(loginHold.guarded(BrowserKeys.browser(USER))).contains("LOGIN1");
             assertThat(ownership.refreshed(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.AGENT);
-            assertThat(ownership.human(USER)).isFalse();
+            assertThat(ownership.human(BrowserKeys.browser(USER))).isFalse();
         }
     }
 
@@ -266,7 +266,7 @@ class BrowserOwnershipTest {
         ownership.onOwnerChanged(new BrowserOwnerChanged(USER));
 
         assertThat(ownership.owner(new BrowserSeat(USER, 1))).isEqualTo(BrowserOwner.HUMAN);
-        assertThat(ownership.human(USER)).isTrue();
+        assertThat(ownership.human(BrowserKeys.browser(USER))).isTrue();
     }
 
 

@@ -235,7 +235,8 @@ public class ConnectorApprovalBrowser {
 
 
     public boolean held(Long userId, UUID actionId) {
-        return actions.findByPublicId(actionId).filter(action -> userId.equals(action.userId())).filter(this::held).isPresent();
+        return actions.findByPublicId(actionId).filter(action -> userId.equals(action.userId()))
+            .map(keys::of).filter(browsers::hasAssignedSeat).filter(owners::human).isPresent();
     }
 
 
