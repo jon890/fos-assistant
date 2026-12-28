@@ -129,41 +129,79 @@ class RelayToolsTest {
     @DisplayName("중계는 정한 enum 값만 받고 프로필 저장소의 README와 사용량 차트만 계정 확인 뒤 허용한다")
     void callConstraintsRejectUnlistedAndProfileWrites() {
         ConnectorCallConstraints constraints = new ConnectorCallConstraints(true,
-            java.util.Map.of("method", List.of("create", "update")), new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner",
+            java.util.Map.of("method", List.of("create", "update")), java.util.Map.of(), List.of(),
+            new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner",
                 "repo", "path", List.of("README.md", "agent-usage.svg")));
         ConnectorTool constrained = new ConnectorTool("create_or_update_file", "WRITE", "none", null, null, List.of(), null,
             java.util.Map.of(), null, null, null, false, false, false, false, List.of(), null, null, constraints);
         ConnectorManifest manifest = manifest(null, List.of(constrained));
 
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create", "sample-user", "sample-user", "README.md"), "sample-user")).isTrue();
+            args("create", "sample-user", "sample-user", "README.md", "main"), "sample-user")).isTrue();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("Create", "sample-user", "sample-user", "README.md"), "sample-user")).isFalse();
+            args("Create", "sample-user", "sample-user", "README.md", "main"), "sample-user")).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create ", "sample-user", "sample-user", "README.md"), "sample-user")).isFalse();
+            args("create ", "sample-user", "sample-user", "README.md", "main"), "sample-user")).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("update", "sample-user", "sample-user", "agent-usage.svg"), "sample-user")).isTrue();
+            args("update", "sample-user", "sample-user", "agent-usage.svg", "main"), "sample-user")).isTrue();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create", "someone-else", "sample-user", "README.md"), "sample-user")).isFalse();
+            args("create", "someone-else", "sample-user", "README.md", "main"), "sample-user")).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create", "sample-user", "sample-user", "./README.md"), "sample-user")).isFalse();
+            args("create", "sample-user", "sample-user", "./README.md", "main"), "sample-user")).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create", "sample-user", "sample-user", "../README.md"), "sample-user")).isFalse();
+            args("create", "sample-user", "sample-user", "../README.md", "main"), "sample-user")).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
             new RelayCallArguments(true, java.util.Map.of("method", "create", "owner", "sample-user", "repo", "sample-user",
-                "path", "README.md", "branch", "main"), java.util.Set.of("method", "owner", "repo", "path", "branch"), java.util.Set.of()),
-            "sample-user")).isFalse();
+                "path", "README.md", "branch", "feature"), java.util.Set.of("method", "owner", "repo", "path", "branch"), java.util.Set.of()),
+            "sample-user")).isTrue();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            args("create", "sample-user", "sample-user", "README.md"), null)).isFalse();
+            args("create", "sample-user", "sample-user", "README.md", "main"), null)).isFalse();
         assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
-            new RelayCallArguments(true, java.util.Map.of("owner", "sample-user", "repo", "sample-user", "path", "README.md"),
-                java.util.Set.of("owner", "repo", "path"), java.util.Set.of()),
+            new RelayCallArguments(true, java.util.Map.of("method", "create", "owner", "sample-user", "repo", "sample-user", "path", "README.md"),
+                java.util.Set.of("method", "owner", "repo", "path"), java.util.Set.of()),
             "sample-user")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("댓글 리뷰 생성은 event 생략을 허용하고 대기 리뷰 제출은 댓글 event 를 요구한다")
+    void reviewConstraintsAllowPendingCreateButRequireCommentOnSubmit() {
+        ConnectorCallConstraints constraints = new ConnectorCallConstraints(true, java.util.Map.of("method", List.of("create", "submit_pending")),
+            java.util.Map.of("event", List.of("COMMENT")), List.of(new ConnectorCallConstraints.ConditionalValue("submit_pending", "event", List.of("COMMENT"))), null);
+        ConnectorTool constrained = new ConnectorTool("pull_request_review_write", "WRITE", "none", null, null, List.of(), null,
+            java.util.Map.of(), null, null, null, false, false, false, false, List.of(), null, null, constraints);
+        ConnectorManifest manifest = manifest(null, List.of(constrained));
+        assertThat(RelayTools.argumentsAllowed(manifest, "pull_request_review_write",
+            reviewArgs("create", null), null)).isTrue();
+        assertThat(RelayTools.argumentsAllowed(manifest, "pull_request_review_write",
+            reviewArgs("create", "COMMENT"), null)).isTrue();
+        assertThat(RelayTools.argumentsAllowed(manifest, "pull_request_review_write",
+            reviewArgs("create", "APPROVE"), null)).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "pull_request_review_write",
+            reviewArgs("submit_pending", "COMMENT"), null)).isTrue();
+        assertThat(RelayTools.argumentsAllowed(manifest, "pull_request_review_write",
+            reviewArgs("submit_pending", null), null)).isFalse();
     }
 
 
     private static RelayCallArguments args(String method, String owner, String repo, String path) {
         java.util.Map<String, String> strings = java.util.Map.of("method", method, "owner", owner, "repo", repo, "path", path);
+        return new RelayCallArguments(true, strings, strings.keySet(), java.util.Set.of());
+    }
+
+
+    private static RelayCallArguments args(String method, String owner, String repo, String path, String branch) {
+        java.util.Map<String, String> strings = java.util.Map.of("method", method, "owner", owner, "repo", repo, "path", path, "branch", branch);
+        return new RelayCallArguments(true, strings, strings.keySet(), java.util.Set.of());
+    }
+
+
+    private static RelayCallArguments reviewArgs(String method, String event) {
+        java.util.Map<String, String> strings = new java.util.HashMap<>();
+        strings.put("method", method);
+        if (event != null) {
+            strings.put("event", event);
+        }
         return new RelayCallArguments(true, strings, strings.keySet(), java.util.Set.of());
     }
 

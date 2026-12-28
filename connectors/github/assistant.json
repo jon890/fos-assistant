@@ -144,7 +144,9 @@
       ],
       "grant": false,
       "call_constraints": {
-        "allowed_values": {"method": ["create", "submit_pending"], "event": ["COMMENT"]}
+        "allowed_values": {"method": ["create", "submit_pending"]},
+        "optional_values": {"event": ["COMMENT"]},
+        "required_values_by_method": {"submit_pending": {"event": ["COMMENT"]}}
       }
     },
     "add_comment_to_pending_review": {

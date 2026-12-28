@@ -255,7 +255,8 @@
           "body": {},
           "event": {},
           "commitID": {}
-        }
+        },
+        "required": ["method", "owner", "repo", "pullNumber"]
       }
     },
     {
@@ -309,7 +310,8 @@
           "branch": {},
           "sha": {},
           "allow_symlink_write": {}
-        }
+        },
+        "required": ["owner", "repo", "path", "content", "message", "branch"]
       }
     }
   ]

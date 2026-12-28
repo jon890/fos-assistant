@@ -109,7 +109,7 @@ class RemoteMcpProbeTest {
                 + "\"result\":{\"structuredContent\":{\"login\":\"sample-user\"}}}");
             default -> new Answer(202, null, "");
         });
-        ConnectorCallConstraints constraints = new ConnectorCallConstraints(true, Map.of(),
+        ConnectorCallConstraints constraints = new ConnectorCallConstraints(true, Map.of(), Map.of(), List.of(),
             new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner", "repo", "path", List.of("README.md", "agent-usage.svg")));
         ConnectorTool file = new ConnectorTool("write_profile", "WRITE", "none", null, null, List.of(), null, Map.of(), null,
             null, null, false, false, false, false, List.of(), null, null, constraints);

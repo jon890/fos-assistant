@@ -7,6 +7,7 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -89,6 +90,20 @@ public final class RelayTools {
                 return false;
             }
         }
+        for (var entry : constraints.optionalValues().entrySet()) {
+            String given = arguments.strings().get(entry.getKey());
+            if (arguments.present().contains(entry.getKey()) && (given == null || !entry.getValue().contains(given))) {
+                return false;
+            }
+        }
+        for (ConnectorCallConstraints.ConditionalValue required : constraints.requiredValuesByMethod()) {
+            if (required.method().equals(arguments.strings().get("method"))) {
+                String given = arguments.strings().get(required.argument());
+                if (given == null || !required.values().contains(given)) {
+                    return false;
+                }
+            }
+        }
         ConnectorCallConstraints.ProfileFile profile = constraints.profileFile();
         if (profile == null) {
             return true;
@@ -97,7 +112,7 @@ public final class RelayTools {
         String repo = arguments.strings().get(profile.repoArgument());
         String path = arguments.strings().get(profile.pathArgument());
         return accountLogin != null && !accountLogin.isBlank() && accountLogin.equals(owner) && accountLogin.equals(repo)
-            && profile.paths().contains(path) && !arguments.present().contains("branch")
+            && profile.paths().contains(path) && arguments.strings().containsKey("branch") && !arguments.strings().get("branch").isBlank()
             && !arguments.trueBooleans().contains("allow_symlink_write");
     }
 

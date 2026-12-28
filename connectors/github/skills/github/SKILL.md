@@ -19,11 +19,11 @@ description: GitHub 저장소의 이슈, PR, 파일, 코드, 커밋, Actions 로
 ## PR
 
 - `pull_request_read` 의 `get`, `get_files`, `get_reviews`, `get_review_comments` 에서 필요한 자료를 읽는다. 여러 쪽을 읽으면 쓰기 직전에 다시 `get` 으로 읽은 커밋과 같은지 확인한다.
-- 게시를 부탁받은 리뷰는 `pull_request_review_write` 의 `method: create`, `event: COMMENT`, `commitID` 에 읽은 커밋으로 올린다. 줄 댓글이 있으면 이번 작업의 새 대기 리뷰를 만들고 `add_comment_to_pending_review` 로 확인한 diff 줄에 넣은 뒤 `submit_pending` 을 `COMMENT` 로 제출한다. 기존 대기 리뷰와 구분할 수 없거나 PR 이 바뀌면 멈춘다. 승인, 변경 요청, 리뷰 삭제, 스레드 상태 변경은 하지 않는다.
+- 게시를 부탁받은 리뷰는 `pull_request_review_write` 의 `method: create`, `commitID` 에 읽은 커밋으로 올린다. 줄 댓글이 있으면 `event` 를 생략해 이번 작업의 새 대기 리뷰를 만들고 `add_comment_to_pending_review` 로 확인한 diff 줄에 넣은 뒤 `submit_pending` 을 `COMMENT` 로 제출한다. 기존 대기 리뷰와 구분할 수 없거나 PR 이 바뀌면 멈춘다. 승인, 변경 요청, 리뷰 삭제, 스레드 상태 변경은 하지 않는다.
 - 줄 댓글 답글은 `add_reply_to_pull_request_comment` 로 보낸다. `commentId` 는 `#discussion_r` 뒤의 숫자다. 게시한 뒤 다시 읽어 링크와 결과를 알린다.
 
 ## 내 프로필 파일
 
 1. `get_me` 의 계정 이름으로 `계정/계정` 저장소를 정한다. 기본 브랜치의 끝 커밋을 `list_commits` 로 읽고, `get_file_contents` 에 그 커밋 SHA 와 `README.md` 또는 `agent-usage.svg` 경로를 넣어 현재 내용과 파일의 blob SHA 를 읽는다. 차트는 사용자가 대화에 붙여 넣은 SVG만 쓴다.
 2. 기존 글에서 부탁받은 부분만 바꾼다. 내용이 잘렸거나 심볼릭 링크이거나 파일이나 브랜치를 확인할 수 없으면 쓰지 않는다. 쓰기 직전에 브랜치 끝을 다시 읽는다. 커밋이 바뀌었으면 고치지 않고 다시 읽어 차이를 알린다.
-3. `create_or_update_file` 에 owner 와 repo 를 모두 계정 이름으로 넣고, `README.md` 또는 `agent-usage.svg` 만 쓴다. `branch` 는 보내지 않는다. 기존 파일은 읽은 blob SHA 를 `sha` 로 넘긴다. 결과를 다시 읽어 내용을 확인하고 프로필 링크를 알린다.
+3. `create_or_update_file` 에 owner 와 repo 를 모두 계정 이름으로 넣고, `README.md` 또는 `agent-usage.svg` 만 쓴다. `branch` 에 확인한 기본 브랜치를 넣는다. 기존 파일은 읽은 blob SHA 를 `sha` 로 넘긴다. 결과를 다시 읽어 내용을 확인하고 프로필 링크를 알린다.

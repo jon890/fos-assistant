@@ -63,30 +63,77 @@ final class ConnectorCatalogTools {
             ConnectorCallConstraints callConstraints = null;
             if (declaration != null) {
                 Map<String, List<String>> allowed = new LinkedHashMap<>();
+                Map<String, List<String>> optional = new LinkedHashMap<>();
+                List<ConnectorCallConstraints.ConditionalValue> requiredByMethod = new ArrayList<>();
                 ConnectorCallConstraints.ProfileFile profile = null;
                 boolean valid = declaration.isObject() && declaration.properties().stream()
-                    .allMatch(item -> List.of("allowed_values", "profile_file").contains(item.getKey()));
+                    .allMatch(item -> List.of("allowed_values", "optional_values", "required_values_by_method", "profile_file").contains(item.getKey()));
                 JsonNode values = declaration.path("allowed_values");
                 if (declaration.has("allowed_values")) {
-                    valid &= values.isObject();
+                    valid &= values.isObject() && !values.isEmpty();
                     if (values.isObject()) {
                         for (Map.Entry<String, JsonNode> item : values.properties()) {
                             List<String> exact = new ArrayList<>();
                             if (!item.getValue().isArray() || item.getValue().isEmpty()) {
                                 valid = false;
-                                continue;
-                            }
-                            for (JsonNode value : item.getValue()) {
-                                if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
-                                    valid = false;
-                                } else {
-                                    exact.add(value.asString());
+                            } else {
+                                for (JsonNode value : item.getValue()) {
+                                    if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                        valid = false;
+                                    } else {
+                                        exact.add(value.asString());
+                                    }
                                 }
                             }
-                            if (exact.stream().distinct().count() != exact.size()) {
-                                valid = false;
-                            }
+                            valid &= exact.stream().distinct().count() == exact.size();
                             allowed.put(item.getKey(), exact);
+                        }
+                    }
+                }
+                if (declaration.has("optional_values")) {
+                    valid &= declaration.path("optional_values").isObject() && !declaration.path("optional_values").isEmpty();
+                    if (declaration.path("optional_values").isObject()) {
+                        for (Map.Entry<String, JsonNode> item : declaration.path("optional_values").properties()) {
+                            List<String> exact = new ArrayList<>();
+                            if (!item.getValue().isArray() || item.getValue().isEmpty()) {
+                                valid = false;
+                            } else {
+                                for (JsonNode value : item.getValue()) {
+                                    if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                        valid = false;
+                                    } else {
+                                        exact.add(value.asString());
+                                    }
+                                }
+                            }
+                            valid &= exact.stream().distinct().count() == exact.size();
+                            optional.put(item.getKey(), exact);
+                        }
+                    }
+                }
+                if (declaration.has("required_values_by_method")) {
+                    valid &= declaration.path("required_values_by_method").isObject() && !declaration.path("required_values_by_method").isEmpty();
+                    if (declaration.path("required_values_by_method").isObject()) {
+                        for (Map.Entry<String, JsonNode> method : declaration.path("required_values_by_method").properties()) {
+                            valid &= !method.getKey().isBlank() && method.getValue().isObject() && !method.getValue().isEmpty();
+                            if (method.getValue().isObject()) {
+                                for (Map.Entry<String, JsonNode> field : method.getValue().properties()) {
+                                    List<String> exact = new ArrayList<>();
+                                    if (!field.getValue().isArray() || field.getValue().isEmpty()) {
+                                        valid = false;
+                                    } else {
+                                        for (JsonNode value : field.getValue()) {
+                                            if (!value.isString() || value.asString().isBlank() || !value.asString().equals(value.asString().strip())) {
+                                                valid = false;
+                                            } else {
+                                                exact.add(value.asString());
+                                            }
+                                        }
+                                    }
+                                    valid &= exact.stream().distinct().count() == exact.size();
+                                    requiredByMethod.add(new ConnectorCallConstraints.ConditionalValue(method.getKey(), field.getKey(), exact));
+                                }
+                            }
                         }
                     }
                 }
@@ -116,8 +163,8 @@ final class ConnectorCatalogTools {
                         valid = false;
                     }
                 }
-                valid &= !allowed.isEmpty() || profile != null;
-                callConstraints = new ConnectorCallConstraints(valid, allowed, profile);
+                valid &= !allowed.isEmpty() || !optional.isEmpty() || !requiredByMethod.isEmpty() || profile != null;
+                callConstraints = new ConnectorCallConstraints(valid, allowed, optional, requiredByMethod, profile);
             }
             tools.add(new ConnectorTool(
                 entry.getKey(),

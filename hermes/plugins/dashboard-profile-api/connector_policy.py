@@ -194,8 +194,8 @@ def _default_tool_policy(declared: dict) -> str:
 def _tool_call_constraints(tool: dict) -> dict:
     """중계가 토큰을 꺼내기 전에 검사할 MCP 인자 제한이다."""
     value = tool.get("call_constraints")
-    if not isinstance(value, dict) or set(value) - {"allowed_values", "profile_file"}:
-        raise ValueError("call_constraints 는 allowed_values 와 profile_file 만 갖는 객체다")
+    if not isinstance(value, dict) or set(value) - {"allowed_values", "optional_values", "required_values_by_method", "profile_file"}:
+        raise ValueError("call_constraints 의 선언 칸이 올바르지 않다")
     result = {}
     allowed = value.get("allowed_values", {})
     if not isinstance(allowed, dict):
@@ -209,6 +209,35 @@ def _tool_call_constraints(tool: dict) -> dict:
         normalized[key] = items
     if normalized:
         result["allowed_values"] = normalized
+    optional = value.get("optional_values", {})
+    if not isinstance(optional, dict):
+        raise ValueError("optional_values 는 인자 이름별 문자열 목록이다")
+    normalized_optional = {}
+    for key, items in optional.items():
+        if not isinstance(key, str) or not key or not isinstance(items, list) or not items \
+                or any(not isinstance(item, str) or not item or item != item.strip() for item in items) \
+                or len(set(items)) != len(items):
+            raise ValueError("optional_values 는 중복 없는 비어 있지 않은 문자열 목록이다")
+        normalized_optional[key] = items
+    if normalized_optional:
+        result["optional_values"] = normalized_optional
+    conditional = value.get("required_values_by_method", {})
+    if not isinstance(conditional, dict):
+        raise ValueError("required_values_by_method 는 메서드별 인자 값 객체다")
+    normalized_conditional = {}
+    for method, fields in conditional.items():
+        if not isinstance(method, str) or not method or method != method.strip() or not isinstance(fields, dict) or not fields:
+            raise ValueError("required_values_by_method 의 메서드와 값이 올바르지 않다")
+        field_values = {}
+        for key, items in fields.items():
+            if not isinstance(key, str) or not key or not isinstance(items, list) or not items \
+                    or any(not isinstance(item, str) or not item or item != item.strip() for item in items) \
+                    or len(set(items)) != len(items):
+                raise ValueError("required_values_by_method 는 중복 없는 문자열 값 목록을 받는다")
+            field_values[key] = items
+        normalized_conditional[method] = field_values
+    if normalized_conditional:
+        result["required_values_by_method"] = normalized_conditional
     profile = value.get("profile_file")
     if profile is not None:
         keys = {"identity_tool", "identity_result_path", "owner_arg", "repo_arg", "path_arg", "paths"}
