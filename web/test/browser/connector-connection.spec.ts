@@ -897,6 +897,24 @@ test("입력 칸이 없는 플러그인은 입력 없이 연결하기 단추만 
   await page.getByRole("button", { name: "연결하기" }).click();
   await expect(page.getByTestId("connection-status")).toHaveText("연결됨");
   expect(submitted).toEqual({ values: {} });
+  // 바꿀 값이 없어 연결된 뒤에는 저장 단추와 「값 바꾸기」 가 없다.
+  await expect(page.getByText("값 바꾸기")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "연결하기" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "연결 다시 확인" }),
+  ).toBeVisible();
+
+  await page.route(`**/api/connections/${DEMO_ID}/check`, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: "CONNECTOR_NOT_CONNECTED", message: "raw upstream" },
+    }),
+  );
+  await page.getByRole("button", { name: "연결 다시 확인" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "「연결하기」를 다시 눌러 주세요.",
+  );
+  await expect(page.getByRole("button", { name: "연결하기" })).toBeVisible();
 });
 
 // 로그인은 대화의 넘기기 카드와 로그인 카드가 맡는다. 계약에 없는 로그인 주소 칸이 와도 연결 화면은 그리지 않는다.
