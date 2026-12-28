@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { action } from "./approval-action-fixture.ts";
+import { surfaceAlpha } from "./color.ts";
 import { LARGE_TEXT_WAYS, largeTextProblems } from "./large-text.ts";
 import type { LargeTextWay } from "./large-text.ts";
 import { horizontalOverflow } from "./screens.ts";
@@ -104,15 +105,7 @@ test("실행 중인 승인 카드는 확인을 부탁하지 않고, 묶음 제�
   });
 
   await test.step("답장 상자의 바탕은 불투명하다", async () => {
-    const alpha = await page.getByTestId("reply-box").evaluate((box) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      const pen = canvas.getContext("2d")!;
-      pen.fillStyle = getComputedStyle(box).backgroundColor;
-      pen.fillRect(0, 0, 1, 1);
-      return pen.getImageData(0, 0, 1, 1).data[3];
-    });
-    expect(alpha).toBe(255);
+    expect(await surfaceAlpha(page.getByTestId("reply-box"))).toBe(1);
   });
 
   await test.step("사이트 변경 카드의 그만둘 일은 주색이 아니라 본문 글자색이다", async () => {
