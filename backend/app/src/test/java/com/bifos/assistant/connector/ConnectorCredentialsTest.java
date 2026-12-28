@@ -47,7 +47,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -147,7 +146,7 @@ class ConnectorCredentialsTest {
 
     @BeforeEach
     void setUp() {
-        deleteRows();
+        clearBaselineRows();
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, PLAIN_MANIFEST));
         owner = users.save(AppUser.of("credential-owner@example.com", "주인", 1L, UserRole.MEMBER));
@@ -161,12 +160,6 @@ class ConnectorCredentialsTest {
         theirs = sealedConnection(other, DEMO, OTHER_SECRET);
         bind(agent, mine, "demo");
         bind(otherAgent, theirs, "demo");
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        deleteRows();
     }
 
 
@@ -357,13 +350,10 @@ class ConnectorCredentialsTest {
     }
 
 
-    private void deleteRows() {
-        jdbc.update("DELETE FROM work_log");
-        jdbc.update("DELETE FROM connector_action");
-        jdbc.update("DELETE FROM hermes_session_binding");
+    /** 준비한 줄만 보도록 기준 상태에 든 줄을 비운다. 검사가 남긴 줄은 공통 리스너가 되돌린다. */
+    private void clearBaselineRows() {
         bindings.deleteAll();
         connections.deleteAll();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
         agents.deleteAll();
         tokenRepository.deleteAll();
         users.deleteAll();

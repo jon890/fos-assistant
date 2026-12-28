@@ -244,7 +244,8 @@ class McpPaymentToolsTest {
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
-        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
+        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다")
+            .as("사용자가 다음에 할 수 있는 일을 비서가 말할 수 있다").contains("다시 넘겨 달라고 말하면", "user_asked");
     }
 
 

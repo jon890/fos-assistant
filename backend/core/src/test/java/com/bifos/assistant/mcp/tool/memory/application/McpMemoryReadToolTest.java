@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.tool.memory.application;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -29,6 +31,10 @@ import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -37,6 +43,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.LongStream;
 import com.bifos.assistant.memory.application.dto.MemorySearchItem;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;
@@ -187,6 +194,107 @@ class McpMemoryReadToolTest {
 
         assertThatThrownBy(() -> new MemoryReadArguments(text)).isInstanceOf(McpArgumentsRejected.class);
         assertThatThrownBy(() -> new MemoryReadArguments(number)).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @Test
+    @DisplayName("여러 번호를 한 번에 읽으면 번호 줄로 나눠 싣고 읽을 수 없는 번호를 알리며, 본문을 낸 번호만 읽은 기록을 남긴다")
+    void readsSeveralIdsAtOnce() {
+        ExecutionContextSourceWriter writer = mock(ExecutionContextSourceWriter.class);
+        body(5L, "첫 본문");
+        body(6L, "둘째 본문");
+        when(memories.bodyFor(eq(user), any(), eq(9L))).thenThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found"));
+
+        McpToolResult result = readTool(writer).call(caller, idsOf(5, 9, 6, 5));
+
+        assertThat(result.error()).isFalse();
+        assertThat(result.text()).isEqualTo("[기억 5]\n첫 본문\n\n[기억 6]\n둘째 본문\n\n[읽을 수 없는 번호: 9]");
+        assertThat(recorded(writer, 2)).containsExactly("memory:5", "memory:6");
+    }
+
+
+    @Test
+    @DisplayName("글자 수 상한을 넘길 기억부터는 싣지 않고 다시 부를 번호로 알리며 읽은 기록을 남기지 않는다. 첫 기억은 길어도 싣는다")
+    void leavesOutMemoriesOverLimitWithoutRecord() {
+        ExecutionContextSourceWriter writer = mock(ExecutionContextSourceWriter.class);
+        body(5L, "가".repeat(McpMemoryReadTool.MAX_CHARS));
+        body(6L, "둘째 본문");
+        body(7L, "셋째 본문");
+
+        String text = readTool(writer).call(caller, idsOf(5, 6, 7)).text();
+
+        assertThat(text).contains("[기억 5]", "[글이 길어 싣지 못한 번호: 6, 7. 아직 읽지 않았다.").doesNotContain("둘째 본문", "셋째 본문");
+        assertThat(recorded(writer, 1)).containsExactly("memory:5");
+    }
+
+
+    @Test
+    @DisplayName("여러 번호를 읽다 중간에 실패하면 모델이 받지 못한 앞 번호도 읽은 기록을 남기지 않는다")
+    void recordsNothingWhenLaterReadFails() {
+        ExecutionContextSourceWriter writer = mock(ExecutionContextSourceWriter.class);
+        body(5L, "첫 본문");
+        when(memories.bodyFor(eq(user), any(), eq(6L))).thenThrow(new IllegalStateException("합성 저장소 실패"));
+
+        assertThatThrownBy(() -> readTool(writer).call(caller, idsOf(5, 6))).isInstanceOf(IllegalStateException.class);
+
+        verify(writer, times(0)).append(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("모두 읽을 수 없는 번호면 하나를 읽지 못했을 때와 같은 실패로 답한다")
+    void failsWhenNoIdIsReadable() {
+        when(memories.bodyFor(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found"));
+
+        McpToolResult several = readTool().call(caller, idsOf(8, 9));
+
+        assertThat(several.error()).isTrue();
+        assertThat(several.text()).isEqualTo(readTool().call(caller, idsOf(8)).text());
+    }
+
+
+    @Test
+    @DisplayName("번호가 없거나 정수가 아니거나 스무 개를 넘으면 기억 읽기 인자를 거절한다")
+    void rejectsBadIds() {
+        ObjectNode empty = JsonMapper.shared().createObjectNode();
+        ObjectNode text = JsonMapper.shared().createObjectNode();
+        text.putArray("ids").add("5");
+        ObjectNode notArray = JsonMapper.shared().createObjectNode().put("ids", 5);
+
+        assertThatThrownBy(() -> new MemoryReadArguments(empty)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> new MemoryReadArguments(text)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> new MemoryReadArguments(notArray)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> idsOf(LongStream.rangeClosed(1, MemoryReadArguments.MAX_IDS + 1).toArray())).isInstanceOf(McpArgumentsRejected.class);
+        assertThat(idsOf(LongStream.rangeClosed(1, MemoryReadArguments.MAX_IDS).toArray()).ids()).hasSize(MemoryReadArguments.MAX_IDS);
+    }
+
+
+    private void body(long id, String content) {
+        Memory memory = mock(Memory.class);
+        when(memories.contentOf(memory)).thenReturn(content);
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
+        when(memories.bodyFor(eq(user), any(), eq(id))).thenReturn(memory);
+    }
+
+
+    private static MemoryReadArguments idsOf(long... ids) {
+        ObjectNode body = JsonMapper.shared().createObjectNode();
+        ArrayNode array = body.putArray("ids");
+        LongStream.of(ids).forEach(array::add);
+        return new MemoryReadArguments(body);
+    }
+
+
+    /** 그 도구가 남긴 읽은 기록의 참조다. */
+    private static List<String> recorded(ExecutionContextSourceWriter writer, int count) {
+        ArgumentCaptor<ContextSourceRef> refs = ArgumentCaptor.captor();
+        verify(writer, times(count)).append(eq(42L), refs.capture(), eq("call_1"));
+        return refs.getAllValues().stream().map(ContextSourceRef::ref).toList();
+    }
+
+
+    private McpMemoryReadTool readTool(ExecutionContextSourceWriter writer) {
+        return new McpMemoryReadTool(memories, mock(KnowledgeDocuments.class, invocation -> ""), writer);
     }
 
 
