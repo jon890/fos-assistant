@@ -87,7 +87,8 @@ public class MoneyPressGate {
      */
     public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, Order order, MoneyPress money) {
         if (order != null) {
-            return order.priced() ? Optional.empty() : Optional.of(submissionRequired());
+            return order.priced() ? Optional.empty()
+                : Optional.of(refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
         }
         if (pressed(steps, handoff).isEmpty()) {
             return Optional.empty();
@@ -121,7 +122,8 @@ public class MoneyPressGate {
         if (approved(ask.caller(), ask.screen())) {
             // 바로 결제되는지 몰라도 시도를 먼저 기록하고 금액을 비교하게 한다. 한 번 승인으로 한 번만 결제하기 위해서다
             return money.kind() != Kind.PAYMENT && !money.purchaseButton() ? MoneyPressChecked.press(ask.screen())
-                : blocked(ask, "money_press:submission", submissionRequired());
+                : blocked(ask, "money_press:submission",
+                    refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
         }
         if (money.kind() == Kind.PAYMENT) {
             return money.purchaseButton() ? blockedPurchase(ask, "money_press:payment", card(ask.caller(), "")) : blocked(ask, "money_press:payment",
@@ -134,11 +136,6 @@ public class MoneyPressGate {
     /** 승인한 구매의 단추를 누른 뒤의 화면에서, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호다. */
     public Optional<String> onlyOpened(McpCaller caller, ScreenRead before, ScreenRead after) {
         return opened.next(caller, before, after);
-    }
-
-
-    private Map<String, Object> submissionRequired() {
-        return refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT);
     }
 
 
