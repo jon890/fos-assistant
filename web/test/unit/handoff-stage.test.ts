@@ -93,6 +93,20 @@ test("서버가 넘기기 응답에 사이트 이름을 주면 정해 둔 글에
   );
 });
 
+test("비서가 결제를 이미 보낸 화면의 한 줄은 결제하라고 하지 않고, 결제를 보내지 않은 주문서는 그대로 결제하라고 한다", () => {
+  const line = (paymentSent: boolean, siteName: string | null = "무신사") =>
+    stageLine({
+      need: "PAYMENT",
+      siteName,
+      changed: false,
+      doneLabel: "결제했어요",
+      paymentSent,
+    });
+  assert.equal(line(true), "무신사에서 인증 같은 남은 단계를 마쳐 주세요");
+  assert.equal(line(true, null), "인증 같은 남은 단계를 마쳐 주세요");
+  assert.equal(line(false), "무신사에서 결제해 주세요");
+});
+
 test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
   /** 비서 글 아래 작은 글의 넘기기 종류가 설계 「웹의 비서 글(4번)」 표와 다르면 깨진다. */
   const table: [HandoffNeed, string][] = [
@@ -168,6 +182,11 @@ test("넘기기 카드에서 연 화면의 두 단추는 카드 단추와 같은
     { label: "인증을 마쳤어요", kind: "done" },
     { label: "인증하지 않을래요", kind: "stop" },
   ]);
+  // 비서가 결제를 이미 보낸 결제 화면도 결제 인증 화면과 같은 단추다
+  assert.deepEqual(
+    stageActions({ kind: "handoff", need: "PAYMENT", paymentSent: true }),
+    stageActions({ kind: "handoff", need: "PAYMENT_AUTH" }),
+  );
   assert.deepEqual(stageActions({ kind: "handoff", need: "HUMAN_BROWSER" }), [
     { label: "다 했어요", kind: "done" },
     { label: "그만할래요", kind: "stop" },

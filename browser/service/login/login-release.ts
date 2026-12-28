@@ -1,4 +1,4 @@
-// 인증이 끝난 전용 창을 작업 창으로 돌려도 되는지 본다(docs/features/connectors/chat-service-connection/design.md 의 「인증이 끝난 창을 이어 쓰기」).
+// 인증이 끝난 전용 창을 작업 창으로 돌려도 되는지 본다. 이제 부르는 곳이 없어 다음 PR 에서 지운다.
 // 끼워진 화면까지 모든 문서에서 본인 정보, 비밀번호, 인증번호가 든 칸이 없을 때만 참이다. 칸의 값은 화면 밖으로 돌려주지 않는다.
 
 import type { CDPSession, Page, Protocol } from "playwright-core";

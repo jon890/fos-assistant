@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획, 질문 형식, 열린 일, 첨부와 사진의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기고 멈추는 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 모든 지시문을 다루는 관리자 API 와 보호 문장의 확인도 구현했고, 그 화면은 다음 PR 이 만든다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획, 질문 형식, 열린 일, 첨부와 사진의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기기, 작업 보드, 연결 목록 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 모든 지시문을 다루는 관리자 API 와 보호 문장의 확인도 구현했고, 그 화면은 다음 PR 이 만든다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -91,7 +91,7 @@ Java 파일 73개, 85,535자다.
 | `chat/turn/application/dto/TurnIntent.java` | 1,887 | 대화 답 | `SILENT` | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `instructions/changes/ask-format/1.md`(옮김) | 959 | 대화 답 | `ask` 블록과 속성 이름 | 아니오 |
 | `instructions/changes/answer-format/1.md`(옮김) | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
-| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `relogin/2.md`(간편인증을 직접 누른다), `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
 | `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
@@ -265,16 +265,16 @@ Java 파일 32개, 30,105자다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
-| `agent_ask_answer.md` | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
+| `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
 | `instructions/changes/tool-agent-delegate/1.md`(옮김) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
 | `instructions/changes/tool-agent-delegate-steps/1.md`(옮김) | 3,626 | 도구 설명 | `agent_delegate`, `agent_code`, `agent_status` 외 29 | 일부 문장: 승인, 결제 |
 | `instructions/changes/tool-agent-list/1.md`(옮김) | 268 | 도구 설명 | `detached_connectors` 외 4 | 일부 문장: 승인 |
-| `agent_report.md` | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
-| `agent_status.md` | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
+| `instructions/changes/tool-agent-report/1.md`(옮김) | 2,049 | 도구 설명 | `ask_user`, `site_blocked`, `site_refused` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
 | `instructions/changes/tool-agent-stop/1.md`(옮김) | 392 | 도구 설명 | `agent_delegate`, `agent_delegate_steps`, `subtask_id` 외 11 | 일부 문장: 승인, 결제 |
 | `artifact_write.md` | 375 | 도구 설명 | 없음 | 아니오 |
-| `connector_list.md` | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
+| `instructions/changes/tool-connector-list/1.md`(옮김) | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
 | `content_draft_image.md` | 211 | 도구 설명 | `photo_dir`, `assetId`, `fileName` 외 2 | 아니오 |
 | `content_draft_preview.md` | 212 | 도구 설명 | `assetIds`, `omittedAssetIds`, `bindingId` | 아니오 |
 | `content_draft_read.md` | 49 | 도구 설명 | 없음 | 아니오 |
@@ -302,8 +302,8 @@ Java 파일 32개, 30,105자다.
 | `task_knowledge_write.md` | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
 | `instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-user-profile-update/1.md`(옮김) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
-| `work_tree_list.md` | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
-| `work_tree_read.md` | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
+| `instructions/changes/tool-work-tree-list/1.md`(옮김) | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
+| `instructions/changes/tool-work-tree-read/1.md`(옮김) | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
 
 #### 그 밖의 자원 파일과 영어 요지
 
@@ -439,7 +439,7 @@ accepted-names: [calendar_sync]
 3. 그 실행의 지침과 판단 지시는 그때 받은 `InstructionSet` 하나로 끝까지 만든다.
 4. 도구 결과의 안내는 그 도구를 부른 때의 `InstructionSet` 을 쓴다.
 
-지금 설계는 캐시를 두지 않았다(DECISION3). 고친 절의 줄만 읽었기 때문이다. 이제 약 25만 자를 실행마다 읽는 것은 낭비라 메모리에 두되, 실행마다 번호를 확인해 저장 다음 실행부터 새 글이 쓰이는 것은 지킨다.
+앞 설계는 캐시를 두지 않았다(DECISION3). 고친 절의 줄만 읽었기 때문이다. 모든 절을 옮긴 지금 실행은 그 줄을 읽지 않는다. 약 25만 자를 실행마다 읽는 것은 낭비라 메모리에 두되, 실행마다 번호를 확인해 저장 다음 실행부터 새 글이 쓰이는 것은 지킨다.
 
 도구 설명은 Hermes 가 연결마다 읽어 둔다. 지금도 도구 정의의 지문이 바뀌면 Control Plane 이 목록이 바뀌었다고 알리고 Hermes 가 다시 읽는다([MCP 계약](../../../../hermes/docs/contract/mcp-connectors.md)). 저장하면 같은 길로 알린다. 다시 읽기까지 걸리는 동안(최대 1분 안팎) 시작한 실행은 앞 설명을 받을 수 있다. 화면의 저장 안내에 이 말을 적는다.
 
@@ -685,7 +685,7 @@ API 는 구현했고 칸은 계약의 [`admin/instruction.yaml`](../../../../con
 | 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 보호 문장의 확인도 넣었다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 어디에도 없는 이름의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로. 계약과 서버를 먼저 올리고 화면은 다음 PR 이다. 화면 PR 이 옛 경로와 그룹별 글, 기본값 개념의 코드를 지운다 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
-| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`), 기억 도구 다섯(`memory_*`), 개인 지식 도구 둘(`knowledge_*`), 프로필 도구 둘(`user_profile_*`), 예약 작업 도구 여섯(`task_create` 처럼 `task_` 뒤가 동작인 것), 할 일 도구 셋(`follow_up_*`), 맡기고 멈추는 도구 넷(`agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_stop`)을 옮겼고 저장하면 갱신을 알린다. 남은 도구는 주제마다 나눠 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
+| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`), 기억 도구 다섯(`memory_*`), 개인 지식 도구 둘(`knowledge_*`), 프로필 도구 둘(`user_profile_*`), 예약 작업 도구 여섯(`task_create` 처럼 `task_` 뒤가 동작인 것), 할 일 도구 셋(`follow_up_*`), 맡기고 멈추는 도구 넷(`agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_stop`), 맡긴 일의 상태와 보고, 질문 도구 넷(`agent_status`, `agent_report`, `agent_ask_answer`, `ask_user`), 작업 보드 도구 둘(`work_tree_*`), 연결 목록 도구(`connector_list`)를 옮겼고 저장하면 갱신을 알린다. 남은 도구는 주제마다 나눠 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
 | 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 모두 옮겼다. 살펴보기와 브리핑이 함께 싣는 안전 경계 줄은 `check-safety` 다. 제안 칸의 설명(`ProposalText`)은 제안 도구의 설명도 쓰므로 순서 8 까지 코드에 두고 자리로 채운다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다. 모두 옮겼다. 섞여 있던 로그인과 구매 문장은 순서 9, 10 까지 코드에 두고 자리로 채운다. 원문 파일 안내(`SentTextHandover`)는 코드가 저장한 글에서 같은 문장을 찾아 떼므로 옮기지 않았다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
@@ -787,11 +787,11 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 한 범위의 글은 절 목록을 차례로 돌며 그 범위에 드는 절마다 `# 제목\n\n` 과 지금 글을 만들고 `ContextBudgetWriter.SEPARATOR` 로 이어 붙인다.
 줄이 없는 그룹의 결과는 지금 코드의 결과와 글자까지 같다. 그래서 PR1 을 배포해도 고친 그룹이 없으면 `instructions_hash` 와 프롬프트 캐시가 바뀌지 않는다.
-실행마다 그룹의 `INSTRUCTION.` 줄을 한 번의 조회로 읽는다. 캐시는 두지 않는다. 줄은 고친 절에만 있다.
+실행은 그룹의 `INSTRUCTION.` 줄을 읽지 않는다. 모든 절의 글이 지시문 한 벌에 있기 때문이다. 관리자 미리보기와 절 목록만 그 줄을 읽는다.
 "작업 지식" 절은 관리자가 고친 본문 뒤에 코드가 줄을 붙인다. 브라우저 공통 요령을 화면 도구 전에 읽으라는 줄과 요령 사이의 순서, 요령이 안전 경계를 바꾸지 않는다는 줄(`InstructionCatalog.BROWSER_GUIDE`, 글은 DB), 그리고 공통 요령을 뺀 공용 playbook 사이트 목록이다. 연결하지 않은 사이트도 드는 목록이라 아침 브리핑에는 넣지 않는다. 지금 화면은 이 줄을 보이지 않아 관리자는 고치거나 지우지 못하고 미리보기에서 본다([브라우저 공통 요령 설계](../../browser/browser-playbook/design.md) 의 "지침 한 줄과 따르는 순서").
-JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실행은 스트리밍 파서로 `versions` 앞에서 읽기를 멈춘다. 그래서 실행마다 해석하는 글은 고친 절의 지금 글뿐이다.
+JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 미리보기의 조립은 스트리밍 파서로 `versions` 앞에서 읽기를 멈춘다. 그래서 해석하는 글은 고친 절의 지금 글뿐이다.
 
-실행마다 DB 에서 읽는 양은 이렇다. 설계 때(2026-12-04, 11절) 기본값은 UTF-8 로 합쳐 약 22KB 였다. 절이 늘어도 크기의 자릿수는 같다.
+실행이 그룹의 줄을 읽던 때 실행마다 DB 에서 읽은 양은 이렇다. 설계 때(2026-12-04, 11절) 기본값은 UTF-8 로 합쳐 약 22KB 였다. 절이 늘어도 크기의 자릿수는 같다.
 
 | 경우 | 실행마다 받는 줄 크기 | 해석하는 글 |
 | --- | --- | --- |
@@ -901,7 +901,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 | --- | --- | --- | --- | --- |
 | DECISION1 | 고친 절과 이력을 둘 곳 | `group_setting` 에 절마다 한 줄(`INSTRUCTION.<열쇠>`). 지금 상태와 최근 20 버전을 JSON 하나에 둔다. `setting_value` 를 `MEDIUMTEXT` 로 넓힌다. 새 테이블은 만들지 않는다 | 작성자 | 그룹 설정 성격의 데이터는 새 키로 둔다는 기존 규칙(data-schema "`group_setting`")과 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)을 따른다. 버전이 20개로 묶여 있어 줄이 끝없이 늘지 않는다. 절마다 줄을 나눠 잠금이 절 단위가 되고(스펙 REQ7) 한 절의 쓰기가 다른 절의 JSON 을 다시 쓰지 않는다. 버전 표를 따로 두는 안은 1:N 이력이라 테이블 기준에는 맞지만 표가 하나 늘고, 줄 하나에 이력을 JSON 으로 두는 선례(`browser_saved_login.history`)가 있어 버렸다 |
 | DECISION2 | 기본값과 절 정보의 원본 | 기본값은 지금 상수 파일에 그대로 둔다. 제목, 넣는 실행, 경고, 짝 묶음은 `context.application` 의 절 목록 한 곳에 둔다 | 작성자 | 저장소 테스트와 가짜 Hermes 검사가 상수 파일을 직접 읽는다. 상수를 옮기면 그 검사와, 같은 상수를 고치는 다른 PR(스펙 DECISION5)이 함께 흔들린다 |
-| DECISION3 | 그룹의 글을 읽는 때 | 실행을 조립할 때마다 DB 에서 읽는다. 캐시를 두지 않는다 | 작성자 | 저장 즉시 다음 실행부터 쓰여야 하고(스펙 DECISION3) 서버가 한 대라도 캐시를 비우는 경로가 하나 더 생긴다. 조회는 고친 절의 줄만 돌려준다 |
+| DECISION3 | 그룹의 글을 읽는 때 | 실행을 조립할 때마다 DB 에서 읽는다. 캐시를 두지 않는다. 모든 절을 지시문 한 벌로 옮긴 뒤 실행은 그룹의 글을 읽지 않는다 | 작성자 | 저장 즉시 다음 실행부터 쓰여야 하고(스펙 DECISION3) 서버가 한 대라도 캐시를 비우는 경로가 하나 더 생긴다. 조회는 고친 절의 줄만 돌려준다 |
 | DECISION4 | 읽지 못한 줄을 만났을 때 | 실행은 그 절을 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 오류로 올리고 쓰지 않는다 | 작성자 | 보호 문장(외부 데이터, 연결 값)은 기본값에 있어 기본값 쪽이 안전하다. 실행을 멈추면 그룹의 모든 대화가 멈춘다. 관리자 쓰기를 막는 것은 모델 설정이 모르는 버전을 오류로 올리는 까닭과 같다 |
 | DECISION5 | 동시 저장을 막는 방법 | 절의 `revision` 을 화면이 보내고, 줄을 잠그고 읽어 비교한다. 첫 저장 경합의 중복 key 와 deadlock 도 409 로 바꾼다 | 작성자 | 오래된 값으로 덮지 않는다는 [rule-68](../../../code-rules/rule-68.md) 이다. 엔티티 버전 칸은 `group_setting` 의 다른 설정 종류까지 바꿔야 해 버렸다 |
 | DECISION6 | 저장 전 본문 정규화 | 줄바꿈을 `\n` 으로 맞추고 끝의 공백과 빈 줄을 지운다. 앞의 공백과 본문 안은 그대로 둔다 | 작성자 | 절 사이를 빈 줄 하나로 구분하는데 끝 빈 줄이 남으면 절 사이가 달라진다. 기본값 상수도 끝 공백을 지운 글이라, 편집 영역이 끝에 줄바꿈을 붙여도 기본값과 같은 글로 알아본다(스펙 DECISION17) |
