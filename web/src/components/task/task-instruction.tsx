@@ -103,6 +103,18 @@ export function TaskInstruction({
             시트 번호 {task.writeTarget.id}. 이 번호가 아닌 시트에는 쓰지
             않아요. 바꾸려면 대화에서 말해 주세요.
           </dd>
+          {task.writeTarget.link ? (
+            <dd className="mt-1">
+              <a
+                href={task.writeTarget.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4"
+              >
+                시트 열어서 확인하기
+              </a>
+            </dd>
+          ) : null}
         </dl>
       ) : null}
       {task.instructionFromRequest ? (
