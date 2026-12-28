@@ -19,7 +19,7 @@ const CONTRACT = "contracts/control-plane/openapi.yaml";
 const CONTRACT_FRAGMENT = "contracts/changes/one.minor.md";
 const PLUGIN = "connectors/mail/.claude-plugin/plugin.json";
 const CHANGELOG = "connectors/mail/CHANGELOG.md";
-const PLUGIN_FRAGMENT = "plugin-changes/mail/one.patch.md";
+const PLUGIN_FRAGMENT = "connectors/changes/mail/one.patch.md";
 const CATALOG = "test/resources/connector-argument-catalog.json";
 
 const FILES: Record<string, string> = {
@@ -210,7 +210,7 @@ for (const branch of ["contract-version", "plugin-version"] as const) {
     repo.commit("버전");
     moveMain(repo, {
       "contracts/changes/two.patch.md": "설명을 고쳤다.\n",
-      "plugin-changes/mail/two.patch.md": "- 하나 더 고쳤어요\n",
+      "connectors/changes/mail/two.patch.md": "- 하나 더 고쳤어요\n",
     });
     const { outcome, writes } = judge(repo);
     assert.equal(outcome.action, "skipped");

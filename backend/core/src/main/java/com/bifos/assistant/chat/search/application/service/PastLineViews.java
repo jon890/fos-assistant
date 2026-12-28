@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.search.application;
+package com.bifos.assistant.chat.search.application.service;
 
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
