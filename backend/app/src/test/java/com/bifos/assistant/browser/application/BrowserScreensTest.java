@@ -232,7 +232,7 @@ class BrowserScreensTest {
 
 
     private UserBrowserStatus status(Long userId) {
-        return repository.findByUserId(userId).orElseThrow().status();
+        return repository.findByUserIdAndSeatNo(userId, 1).orElseThrow().status();
     }
 
 

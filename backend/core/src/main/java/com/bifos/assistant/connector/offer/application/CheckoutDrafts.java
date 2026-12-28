@@ -140,7 +140,7 @@ public class CheckoutDrafts {
         if (!origins.allowsOffer(user.id(), offer.originExecutionId(), offer.conversationId(), caller.id())) {
             throw unavailable();
         }
-        if (browsers.held(user.id())) {
+        if (browsers.held(user.id(), caller.id())) {
             return "주문서 준비를 이어 갈 수 없어요. 열린 탭을 확인해 주세요.";
         }
         var declared = declaredTools(offer.connectorId());
@@ -429,7 +429,7 @@ public class CheckoutDrafts {
         var origin = executions.findById(draft.executionId()).orElseThrow(CheckoutDrafts::unavailable);
         PurchasePaymentEvidence evidence = null;
         if (request.decision() == PurchaseApprovalDecision.Decision.APPROVE) {
-            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(offer.userId())) {
+            if (!origins.allowsOffer(offer.userId(), offer.originExecutionId(), offer.conversationId(), origin.id()) || browsers.held(offer.userId(), origin.id())) {
                 throw unavailable();
             }
             try {
@@ -441,7 +441,7 @@ public class CheckoutDrafts {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_INVALID_CHOICE, "purchase choice unavailable");
         }
         // 옛 초안에는 주문서를 읽은 시각이 없어 준비를 시작한 시각을 쓴다.
-        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.screenObservedAt());
+        boolean passed = evidence != null && browsers.screenPassedSince(offer.userId(), draft.executionId(), draft.screenObservedAt());
         var action = passed ? payments.screenPassed(binding, origin, paymentTool, offer.id(), draft.expiry())
             : evidence != null ? payments.approved(binding, origin, paymentTool, offer.id(), draft.expiry(), evidence)
                 : payments.ended(binding, origin, paymentTool, offer.id(), draft.expiry(),
@@ -558,7 +558,7 @@ public class CheckoutDrafts {
                 var bound = binding(offer);
                 return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
             })).orElse(null));
-        if (input == null || browsers.held(userId)) {
+        if (input == null || browsers.held(userId, input.draft().executionId())) {
             return;
         }
         var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());
@@ -599,7 +599,7 @@ public class CheckoutDrafts {
                 var bound = binding(offer);
                 return new Refresh(draft, offer.connectorId(), bound.agent().hermesProfile(), bound.mcpServer(), offer.choice());
             })).orElse(null));
-        if (input == null || browsers.held(userId)) {
+        if (input == null || browsers.held(userId, input.draft().executionId())) {
             return Optional.empty();
         }
         var args = JSON.createObjectNode().put("v", 1).put("stage", "READ").put("productTab", input.draft().productTab());

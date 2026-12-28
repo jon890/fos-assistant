@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import java.util.Optional;
 import java.time.Instant;
@@ -79,5 +81,5 @@ public interface PurchasePreparationGrants {
     void moved(AgentExecution caller, Bound bound, String next);
 
 
-    Optional<Grant> find(Long userId, Long conversationId, Long rootId, String tabId, String url);
+    Optional<Grant> find(BrowserKey browserKey, Long conversationId, Long rootId, String tabId, String url);
 }
