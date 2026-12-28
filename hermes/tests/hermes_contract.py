@@ -19,7 +19,7 @@ from dataclasses import dataclass
 # 연동 기준 Hermes 버전이다. 상류 저장소의 tag 이름이다. CI 가 이 버전의 소스로 계약을 확인한다.
 HERMES_VERSION = "v1.1.2"
 # 그 tag 가 가리키는 commit 이다. 상류가 tag 를 옮기면 확인이 실패한다.
-HERMES_COMMIT = "d8778557d325ba4ad5c7da02ec9717c7b72e66"
+HERMES_COMMIT = "d8778557d325ba4ad5c7da02ec9717c7e7b72e66"
 HERMES_REPOSITORY = "https://github.com/NousResearch/hermes-agent"
 # Claude 구독 실측이 받는 상류 provider 플러그인 저장소와 그 commit 이다. 배포 묶음의 `provider_plugin_commit` 도 이 값을 낸다.
 PROVIDER_PLUGIN_REPOSITORY = "https://github.com/NousResearch/hermes-official-plugins"

@@ -194,6 +194,11 @@ class FosCtxImportTest(unittest.TestCase):
             cls.moved |= moved
             cls.unread += unread
 
+    def test_pinned_commits_are_full_hashes(self):
+        """고정한 소스 커밋은 옮겨 적다 글자가 빠지지 않은 40자 값이다"""
+        for commit in (contract.HERMES_COMMIT, contract.PROVIDER_PLUGIN_COMMIT):
+            self.assertRegex(commit, r"\A[0-9a-f]{40}\Z")
+
     def test_imports_match_declaration(self):
         """fos-ctx 가 import 하는 Hermes 모듈과 이름이 선언과 같은지 본다."""
         declared = {(module, name) for module, names in contract.FOS_CTX_IMPORTS.items() for name in names}
