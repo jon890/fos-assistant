@@ -210,7 +210,10 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. */
+    /**
+     * 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. 결제 할 일은 비서의 판단과 상관없이 하지 않기로 닫아 결제했는지 모른다고 남긴다(결제 넘기기
+     * 설계 DECISION51).
+     */
     public FollowUpFinish finish(CurrentUser user, String ref) {
         FollowUpMatch found = locate(user, ref);
         if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
@@ -222,7 +225,10 @@ public class FollowUpAgentRequests {
                 : FollowUpFinish.Status.NOT_FOUND, List.of());
         }
         try {
-            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, found.matches().getFirst().publicId())));
+            UUID id = found.matches().getFirst().publicId();
+            return payment(user, id)
+                ? new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)))
+                : new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;

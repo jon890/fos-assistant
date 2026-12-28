@@ -48,6 +48,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String ALREADY_CLOSED = "이 결과가 나온 할 일은 이미 끝났거나 지워졌다. 더 바꿀 것이 없다. 끝났는지 되묻거나 다시 부르지 않고 결과만 답한다.";
     static final String FINISHED = "할 일을 끝냈다. 화면에는 끝낸 할 일을 되돌리는 단추가 없다. 사용자가 잘못 끝냈다고 하면 "
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
+    static final String PAYMENT_CLOSED = "할 일을 닫았고 결제됐는지는 확인하지 못했다. 이대로 알리고, 결제됐다거나 결제되지 않았다고 말하지 않는다. 이 결제를 다시 하거나 새로 맡기지 않는다.";
     /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 하지 않음을 구분해 답한다.";
@@ -222,6 +223,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         FollowUpFinish finished = requests.finish(caller.user(), withoutWorkTreeKey(ref));
         return switch (finished.status()) {
             case DONE -> completed(caller, new FollowUpReply(FollowUpReplyStatus.DONE, FINISHED, replies.item(finished.matches().getFirst()), "/todo"));
+            case CLOSED -> completed(caller, new FollowUpReply(FollowUpReplyStatus.CLOSED, PAYMENT_CLOSED, replies.item(finished.matches().getFirst()), "/todo"));
             case ID_REQUIRED -> idRequired(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
             case NOT_FOUND -> notFound();

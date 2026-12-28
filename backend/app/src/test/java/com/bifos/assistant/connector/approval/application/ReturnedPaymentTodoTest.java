@@ -36,7 +36,9 @@ import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpService;
+import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -132,6 +134,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PaymentHandoffs paymentHandoffs;
     @Autowired
     FollowUpService followUps;
+    @Autowired
+    FollowUpAgentRequests todoRequests;
     @Autowired
     FollowUpStarts starts;
     @Autowired
@@ -264,6 +268,19 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         close(done);
 
         assertThat(flow().phase()).isEqualTo(done ? PaymentPhase.TODO_DONE : PaymentPhase.TODO_CLOSED);
+    }
+
+
+    @Test
+    @DisplayName("비서의 끝내기 도구로 닫은 결제 할 일은 결제를 마쳤다고 전하지 않고 결제했는지 모른다고 전한다")
+    void assistantClosesPaymentTodoAsUnknown() throws Exception {
+        deferred(true);
+
+        assertThat(todoRequests.finish(user, todo().publicId().toString()).status()).isEqualTo(FollowUpFinish.Status.CLOSED);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
+        assertThat(waits.endedPayment(subtaskId, null).orElseThrow()).contains("사용자가 할 일을 닫았고 결제했는지는 모른다").doesNotContain("마쳤다고");
     }
 
 

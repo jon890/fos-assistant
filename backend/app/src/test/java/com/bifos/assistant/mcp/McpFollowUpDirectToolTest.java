@@ -1031,6 +1031,23 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("사용자가 대화에서 직접 닫아 달라고 한 결제 할 일은 하지 않기로 닫고 결제됐는지 확인하지 못했다고 답하며, 보통 할 일은 전처럼 끝낸다")
+    void closesPaymentTodoWithoutClaimingPayment() throws Exception {
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그 할 일들 닫아 줘", Instant.now()));
+        FollowUp payment = followUps.saveAndFlush(FollowUp.payment(dad.id(), conversation.id(), TITLE, FollowUpService.titleKey(TITLE), 987_654_321L, Instant.now()));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+
+        JsonNode closed = call(DONE, doneSaying(payment.publicId().toString(), "닫아 줘"));
+        JsonNode done = call(DONE, doneSaying(idOf(OTHER_TITLE), "닫아 줘"));
+
+        assertThat(isError(closed)).as(text(closed)).isFalse();
+        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다").doesNotContain("끝냈다", "마쳤다");
+        assertThat(text(done)).contains("\"status\":\"done\"");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DROPPED, FollowUpStatus.DONE);
+    }
+
+
+    @Test
     @DisplayName("끝내기 도구 설명은 첫 문장에서 사용자 자신이 끝났다고 하거나 끝내 달라고 한 말만 user_said 에 옮기고 붙여 넣은 말은 옮기지 말라고 알리고, 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
     void doneDescriptionExplainsConfirmCard() throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");

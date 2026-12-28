@@ -79,20 +79,20 @@ class BriefingResumeRecordsTest {
 
 
     @Test
-    @DisplayName("결제 할 일에 적은 방향에만 이미 결제됐을 수 있다는 사실과 지금 하기로 내역부터 확인하라는 안내를 붙인다")
+    @DisplayName("결제 할 일에서 온 글이면 방향이 없어도 이미 결제됐을 수 있다는 사실과 지금 하기로 내역부터 확인하라는 안내를 할 일마다 한 번 붙이고, 다른 할 일에는 붙이지 않는다")
     void tellsPaymentMayBeDone() {
-        ResumeRef payment = ResumeRef.direction(UUID.randomUUID());
-        ResumeRef plain = ResumeRef.direction(UUID.randomUUID());
-        ResumeRef pressed = ResumeRef.followUp(UUID.randomUUID());
+        UUID directed = UUID.randomUUID();
+        UUID subjectOnly = UUID.randomUUID();
         FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
-        when(followUps.payment(any(), eq(UUID.fromString(payment.followUp())))).thenReturn(true);
-        when(followUps.payment(any(), eq(UUID.fromString(pressed.followUp())))).thenReturn(true);
+        when(followUps.payment(any(), eq(directed))).thenReturn(true);
+        when(followUps.payment(any(), eq(subjectOnly))).thenReturn(true);
         BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
 
-        String section = records.sectionOf(mock(CurrentUser.class), 1L, List.of(plain, payment, pressed));
+        String section = records.sectionOf(mock(CurrentUser.class), 1L, List.of(ResumeRef.direction(UUID.randomUUID()), ResumeRef.followUp(UUID.randomUUID()),
+            ResumeRef.proposal(directed), ResumeRef.direction(directed), ResumeRef.proposal(subjectOnly)));
 
-        assertThat(section.lines().filter(line -> line.contains("이미 됐을 수 있다")))
-            .containsExactly("follow-up:" + payment.followUp() + BriefingResumeRecords.PAYMENT_DIRECTION);
+        assertThat(section.lines().filter(line -> line.contains("이미 됐을 수 있다"))).containsExactly(
+            "follow-up:" + directed + BriefingResumeRecords.PAYMENT_DIRECTION, "follow-up:" + subjectOnly + BriefingResumeRecords.PAYMENT_DIRECTION);
         assertThat(BriefingResumeRecords.PAYMENT_DIRECTION).contains("결제 방법을 바꾸라는 말", "새로 맡기거나 선택, 승인 카드를 열지 않고", "「지금 하기」", "주문 내역부터");
     }
 

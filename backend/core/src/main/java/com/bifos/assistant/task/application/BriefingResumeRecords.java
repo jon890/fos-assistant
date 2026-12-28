@@ -76,7 +76,7 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String DIRECTION_INSTRUCTION = "「사용자가 적은 방향」 은 사용자가 그 할 일의 「다르게 하기」 에 직접 적은 말이다. 같은 key 의 두 글은 한 부탁이고, 할 일의 글과 다르면 사용자가 적은 방향을 따른다. "
         + "미루거나 제목, 기한만 바꾸라는 말이면 일을 시작하지 않고 follow_up_done 에 그 key 와 새 title 이나 due_at 을 주어 고친 뒤, 끝내지 않고 답에 바꾼 것을 적는다. "
         + "결제 할 일은 follow_up_done 으로 끝내지 않는다. 결제했는지는 서버가 주문 내역으로 확인한다.";
-    /** 결제 할 일에 적은 방향에 붙이는 서버가 아는 사실이다. 앞에 그 할 일의 key 를 적는다. */
+    /** 결제 할 일에서 온 글에 붙이는 서버가 아는 사실이다. 앞에 그 할 일의 key 를 적는다. 방향 말풍선만 취소하고 고쳐 다시 보내면 방향이 보통 글로 오므로, 방향이 없어도 붙인다. */
     static final String PAYMENT_DIRECTION = " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다. 사용자가 적은 방향이 다시 사거나 결제 방법을 바꾸라는 말이면 이 줄이 앞선다. "
         + "새로 맡기거나 선택, 승인 카드를 열지 않고, 할 일의 「지금 하기」 를 눌러 주문 내역부터 확인하라고 안내한다.";
     /** 시작 글이 든 메시지를 찾을 때 거슬러 보는 사용자 메시지 수다. 이번 질문은 구역을 만들기 전에 저장돼 맨 앞에 있고, 다시 시도한 질문도 가까이 있다. */
@@ -161,7 +161,7 @@ public class BriefingResumeRecords implements ResumeRecords {
         if (followUps.stream().anyMatch(ResumeRef::writtenByUser)) {
             text.append('\n').append(DIRECTION_INSTRUCTION);
         }
-        followUps.stream().filter(ResumeRef::writtenByUser).map(ResumeRef::followUp).filter(id -> followUpRequests.payment(user, UUID.fromString(id)))
+        followUps.stream().map(ResumeRef::followUp).distinct().filter(id -> followUpRequests.payment(user, UUID.fromString(id)))
             .forEach(id -> text.append("\nfollow-up:").append(id).append(PAYMENT_DIRECTION));
         return text.append("\n\n").toString();
     }

@@ -273,7 +273,7 @@ class McpDeliveredStartDoneTest {
         assertRefused(delivering(succeeded, delegated(started, ExecutionStatus.FAILED)));
 
         String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
-        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
