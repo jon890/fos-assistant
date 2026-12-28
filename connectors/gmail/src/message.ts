@@ -273,7 +273,7 @@ export async function message(
 }
 /**
  * 나눠 읽을 본문 전체다. `message` 와 달리 이름 없는 글 조각을 모두 이어 뒤 조각의 글도 빠뜨리지 않는다.
- * 같은 글의 다른 꼴(`multipart/alternative`)은 모두 읽어 글이 가장 많은 꼴을 쓰고, 같으면 앞의 것을 쓴다.
+ * 같은 글의 다른 꼴(`multipart/alternative`)은 모두 읽어 읽을 글이 가장 많은 꼴을 쓰고, 같으면 앞의 것을 쓴다.
  * 글 꼴에는 안내만 있고 내용은 HTML 에만 있는 메일이 있기 때문이다. 일정처럼 본문의 꼴이 아닌 글 조각은 뒤에 그대로 잇는다.
  * 읽지 못한 조각이 있으면 undefined 다. 다른 조각으로 바꾸면 쪽마다 다른 글을 잘라 사이가 빠진다.
  */
@@ -294,16 +294,17 @@ async function wholeBody(
     return partText(part, messageId, source);
   if (!mime.startsWith("multipart/") && !mime.startsWith("message/")) return "";
   const texts: string[] = [];
-  let chosen = "";
+  let chosen: string | undefined;
   for (const child of part.parts ?? []) {
     const text = await wholeBody(child, messageId, source);
     if (text === undefined) return undefined;
     if (!text.trim()) continue;
     if (mime === "multipart/alternative" && isBodyForm(child)) {
-      if (visibleLength(text) > visibleLength(chosen)) chosen = text;
+      if (chosen === undefined || readableLength(text) > readableLength(chosen))
+        chosen = text;
     } else texts.push(text);
   }
-  return (chosen ? [chosen, ...texts] : texts).join("\n");
+  return (chosen === undefined ? texts : [chosen, ...texts]).join("\n");
 }
 /** `text/html` 과 태그로 쓴 다른 꼴(`text/x-amp-html`)이다. */
 function isHtml(mime: string) {
@@ -315,9 +316,17 @@ function isBodyForm(part: PartResource | null | undefined) {
     typeof part?.mimeType === "string" ? part.mimeType.toLowerCase() : "";
   return mime === "text/plain" || isHtml(mime) || mime.startsWith("multipart/");
 }
-/** 공백을 뺀 길이다. HTML 을 글로 바꿀 때 늘어난 공백이 고르는 데 끼지 않게 한다. */
-function visibleLength(text: string) {
-  return codePoints(text.replace(/\s+/g, ""));
+/**
+ * 사람이 읽을 글의 길이다. 링크 주소와 공백, 미리보기 칸을 채우는 보이지 않는 글자는 세지 않는다.
+ * HTML 은 글로 바꿀 때 링크 주소를 버리므로, 주소를 세면 긴 링크만 든 안내가 내용 있는 HTML 을 이긴다.
+ */
+function readableLength(text: string) {
+  return codePoints(
+    text.replace(
+      /https?:\/\/[\x21-\x7e]+|[\s\p{Cf}\p{Default_Ignorable_Code_Point}]+/giu,
+      "",
+    ),
+  );
 }
 /**
  * 메일 한 통의 본문을 `start` 번째 글자(코드 포인트)부터 한 쪽만 낸다. 쪽을 차례로 이으면 원래 본문과 같다.

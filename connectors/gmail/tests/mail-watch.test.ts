@@ -288,6 +288,33 @@ describe("본문을 한 쪽씩 읽는 get_message", () => {
       ["HTML 로 보세요"],
     ],
     [
+      "안내에 긴 링크가 있어도 링크 길이는 세지 않고 내용이 있는 짧은 HTML 을 읽는다",
+      [
+        text(`HTML 로 보세요: https://example.com/${"a".repeat(300)}`),
+        text("<p>계약서를 오늘 6시까지 회신해 주세요</p>", "text/html"),
+      ],
+      ["계약서를 오늘 6시까지 회신해 주세요"],
+      ["HTML 로 보세요"],
+    ],
+    [
+      "보이지 않는 글자로 채운 HTML 이 내용이 있는 글 꼴을 이기지 않는다",
+      [
+        text("오늘 6시까지 회신해 주세요"),
+        text(
+          `<div>${"&zwnj;&nbsp;&#847;&shy;".repeat(100)}</div><p>로고</p>`,
+          "text/html",
+        ),
+      ],
+      ["오늘 6시까지 회신해 주세요"],
+      ["로고"],
+    ],
+    [
+      "링크 주소만 있는 본문도 버리지 않는다",
+      [text("https://example.com/only")],
+      ["https://example.com/only"],
+      ["undefined"],
+    ],
+    [
       "HTML 이 그림과 함께 묶여 있어도 더 긴 쪽을 읽는다",
       [
         text("HTML 로 보세요"),
