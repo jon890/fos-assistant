@@ -605,7 +605,7 @@ public class ProviderSteps {
     }
 
 
-    /** 전체 상한 뒤에는 판단 답으로 단계만 정한다. 받은 답이 없을 때만 지금 화면을 한 번 판단한다. */
+    /** 전체 상한 뒤에는 판단 답으로 단계만 정한다. 답이 없거나 처음 돌아온 화면의 완료 답 또는 전환 중이라는 답이면 한 번 더 판단한다. */
     private Judged finishAfterDeadline(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
         log.info("provider login tracking deadline reached");
         if (entry.ended || entry.finished) {
