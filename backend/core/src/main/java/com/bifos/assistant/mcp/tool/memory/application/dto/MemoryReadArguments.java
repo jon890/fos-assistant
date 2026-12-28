@@ -2,9 +2,8 @@ package com.bifos.assistant.mcp.tool.memory.application.dto;
 
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -20,8 +19,18 @@ public record MemoryReadArguments(JsonNode body) {
 
     /** @throws McpArgumentsRejected 번호가 없거나 정수가 아니거나 {@link #MAX_IDS} 를 넘을 때, 또는 지문이 불리언이 아닐 때 */
     public MemoryReadArguments {
-        Set<Long> ids = idsOf(body);
-        if (ids.isEmpty() || ids.size() > MAX_IDS) {
+        JsonNode ids = body.path("ids");
+        if (!ids.isMissingNode() && !ids.isNull() && !ids.isArray()) {
+            throw new McpArgumentsRejected();
+        }
+        long count = Stream.concat(Stream.of(body.path("id")).filter(id -> !id.isMissingNode() && !id.isNull()), ids.valueStream())
+            .map(number -> {
+                if (!number.isIntegralNumber() || !number.canConvertToLong()) {
+                    throw new McpArgumentsRejected();
+                }
+                return number.longValue();
+            }).distinct().count();
+        if (count == 0 || count > MAX_IDS) {
             throw new McpArgumentsRejected();
         }
         JsonNode fingerprint = body.get("fingerprint");
@@ -33,32 +42,10 @@ public record MemoryReadArguments(JsonNode body) {
 
     /** 읽을 번호다. 준 차례대로이고 겹친 번호는 한 번만 든다. */
     public List<Long> ids() {
-        return List.copyOf(idsOf(body));
-    }
-
-
-    private static Set<Long> idsOf(JsonNode body) {
-        Set<Long> found = new LinkedHashSet<>();
-        JsonNode id = body.get("id");
-        if (id != null && !id.isNull()) {
-            found.add(numberOf(id));
-        }
-        JsonNode ids = body.get("ids");
-        if (ids != null && !ids.isNull()) {
-            if (!ids.isArray()) {
-                throw new McpArgumentsRejected();
-            }
-            ids.forEach(each -> found.add(numberOf(each)));
-        }
-        return found;
-    }
-
-
-    private static long numberOf(JsonNode value) {
-        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw new McpArgumentsRejected();
-        }
-        return value.longValue();
+        return Stream.concat(Stream.of(body.path("id")).filter(JsonNode::isNumber), body.path("ids").valueStream())
+            .map(JsonNode::longValue)
+            .distinct()
+            .toList();
     }
 
 
