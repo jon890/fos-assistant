@@ -245,8 +245,9 @@ function UpdatedLine({
       className="text-sm text-muted-foreground"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 break-words font-semibold text-foreground">
-          {`${captureHeadline(capture)}: ${capture.title}`}
+        <span className="min-w-0 break-words text-foreground">
+          <span className="font-semibold">{captureHeadline(capture)}</span>
+          {`: ${capture.title}`}
         </span>
         <CaptureChangesButton state={changes} />
         {link ? <OpenLink link={link} /> : null}

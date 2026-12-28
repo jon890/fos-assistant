@@ -65,14 +65,17 @@ export function memoryChangeBlocks(
   let removed: string[] = [];
   let added: string[] = [];
   const closeChange = () => {
-    for (const block of changedBlocks(removed, added)) {
-      // 줄만 나누거나 합쳐 모든 문장이 같은 문단은 바뀌지 않은 문단으로 센다
-      if (block.sentences.every((sentence) => sentence.kind === "same")) {
-        same += 1;
-        continue;
-      }
+    const region = changedBlocks(removed, added);
+    // 줄만 나누거나 합쳐 더하거나 뺀 문장이 하나도 없는 구간만 바뀌지 않은 문단으로 센다. 첫 문장만 뺀 문단은 남은 문장이 따로 떨어져도 바뀐 문단이다
+    if (
+      region.every((block) =>
+        block.sentences.every((sentence) => sentence.kind === "same"),
+      )
+    ) {
+      same += region.length;
+    } else {
       foldSame();
-      blocks.push(block);
+      blocks.push(...region);
     }
     removed = [];
     added = [];

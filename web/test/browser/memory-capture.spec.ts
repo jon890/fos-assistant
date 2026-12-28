@@ -228,6 +228,13 @@ test("고친 기억은 한 줄만 보이고 바뀐 곳을 누를 때만 읽어 �
 
   await test.step("줄에는 바뀐 점 한 줄만 평문으로 있고 본문과 고치기는 없으며 지식 문서만 기억에서 보기 링크를 둔다", async () => {
     await expect(memory).toContainText("기억을 고쳤어요: 산책 습관");
+    await expect(
+      memory.getByText("기억을 고쳤어요", { exact: true }),
+    ).toHaveCSS("font-weight", "600");
+    await expect(memory.getByText("기억을 고쳤어요: 산책 습관")).toHaveCSS(
+      "font-weight",
+      "400",
+    );
     await expect(document).toContainText("기억을 고쳤어요: 아침 브리핑 편성표");
     await expect(page.getByTestId("memory-capture-content")).toHaveCount(0);
     await expect(memory.getByTestId("memory-capture-note")).toHaveText(

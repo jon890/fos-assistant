@@ -65,6 +65,13 @@ test("같은 글이거나 빈 줄, 줄 나누기만 다르면 바뀐 문장이 �
   assert.deepEqual(memoryChangeBlocks("가다. 나다.", "가다.\n나다."), []);
 });
 
+test("문단의 첫 문장만 빼면 남은 문장을 바뀌지 않은 문단으로 접지 않는다", () => {
+  assert.deepEqual(memoryChangeBlocks("가다. 나다.", "나다."), [
+    { kind: "changed", sentences: [{ kind: "removed", text: "가다. " }] },
+    { kind: "changed", sentences: [{ kind: "same", text: "나다." }] },
+  ]);
+});
+
 test("빈 글에서 시작하면 모든 문단이 더함이다", () => {
   assert.deepEqual(memoryChangeBlocks("", "가다."), [
     { kind: "changed", sentences: [{ kind: "added", text: "가다." }] },
