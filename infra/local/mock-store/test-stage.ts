@@ -69,6 +69,8 @@ export async function stage(t: TestContext, id: string) {
   /** 대화의 질문을 하고 답을 기다린다. */
   let paused = false;
   let handed = 0;
+  /** 맡긴 다른 일이 도는 모양이다. 다른 카드, 같은 카드의 다른 줄, 아직 카드가 아닌 맡김이다. */
+  let other: "card" | "line" | "recheck" | undefined;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   let early = 0;
   /** 로그인 카드의 단계다. 값을 넣으면 서버가 확인하는 중을 한 번 거쳐 끝난다. */
@@ -78,6 +80,8 @@ export async function stage(t: TestContext, id: string) {
   let pending = 0;
   /** 포인트와 카드를 실은 조건 읽기와 마지막 선택이다. */
   const chosen: { pointsKrw: number; cardId?: string }[] = [];
+  /** 계획의 시작을 거절한다. */
+  let refusing = false;
   /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
   const sent: string[] = [];
   const wait = () => (returned = Promise.withResolvers<string>()).promise;
@@ -104,7 +108,12 @@ export async function stage(t: TestContext, id: string) {
     },
     async plan() {
       const promise = wait();
-      work = { plan: { state: "PLANNED", plannedAt: "계획한 때" } };
+      work = {
+        plan: {
+          ...{ state: "PLANNED", plannedAt: "계획한 때" },
+          questions: [{ key: "scent", label: "향", chips: ["라벤더"] }],
+        },
+      };
       await promise;
     },
   };
@@ -173,9 +182,13 @@ export async function stage(t: TestContext, id: string) {
         plan: { state: "UNSTARTED", plannedAt: "지난 때" },
       };
       const state = work?.plan ? "PLAN" : "NEEDS_ACTION";
-      const card = { state, summarizing: false, workId: 3, ...work };
+      const subtasks = other === "line" ? [{ state: "RUNNING" }] : [];
+      const card = { state, summarizing: false, workId: 3, subtasks, ...work };
+      const running = { state: "RUNNING", summarizing: false, workId: 4 };
+      const mine = waiting || screen || work ? [card] : [];
       return ok({
-        cards: waiting || screen || work ? [folded, card] : [folded],
+        cards: [folded, ...mine, ...(other === "card" ? [running] : [])],
+        recheckAt: other === "recheck" ? "다시 볼 때" : null,
       });
     }
     const name = route.split("/").at(-1)!;
@@ -184,6 +197,8 @@ export async function stage(t: TestContext, id: string) {
       optionIds: string[];
       accept: boolean;
       answers: string[][];
+      plannedAt: string;
+      choices: Record<string, string>;
     };
     if (name === "view" || name === "close") {
       if (name === "view" && early-- > 0) return ok();
@@ -191,7 +206,13 @@ export async function stage(t: TestContext, id: string) {
       returned.resolve(name);
     } else if (name === "start" || name === "answer") {
       if (name === "answer") sent.push(String(body.answers));
-      else assert.deepEqual(request, { plannedAt: "계획한 때" });
+      else {
+        // 서버는 조건 질문마다 100자 이내의 답이 없으면 거절한다
+        const value = body.choices?.scent?.trim();
+        if (refusing || !value || value.length > 100)
+          return { ok: false, status: 400, body: undefined };
+        assert.equal(body.plannedAt, "계획한 때");
+      }
       work = undefined;
       returned.resolve(name);
     } else if (name === "login") {
@@ -281,12 +302,19 @@ export async function stage(t: TestContext, id: string) {
     slow: (times: number) => (early = times),
     /** 로그인 값을 받고도 답이 끊긴다. 서버는 `reads` 번 읽힐 때까지 처리 중이고, 그 뒤 `then` 단계다. */
     lateLogin: (reads: number, then = "WORKING") => (late = { reads, then }),
+    refuseStart: () => (refusing = true),
+    holdBusy: (how?: typeof other) => (other = how),
     turnOff: () => (gone = true),
-    async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
+    async play(
+      assistant: () => Promise<unknown>,
+      over: Partial<Desk> = {},
+      waits: Partial<typeof FAST> = {},
+    ) {
       const send = sending(assistant);
       const acting = new Person(owner, shop, WANTED, situationOf(id));
       const desk = { owner, room: "방", alive, send, ...over };
-      const stopped = await ask(desk, acting, "사 줘", FAST);
+      const times = { ...FAST, ...waits };
+      const stopped = await ask(desk, acting, "사 줘", times);
       return {
         stopped,
         person: acting,

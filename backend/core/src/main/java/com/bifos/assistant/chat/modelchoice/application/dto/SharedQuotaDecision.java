@@ -1,11 +1,14 @@
 package com.bifos.assistant.chat.modelchoice.application.dto;
 
+import java.time.Instant;
+
 /**
  * 하루 한도를 보고 정한 결과다.
  *
  * @param model 이 실행이 쓸 값. 멈추면 null 이다
+ * @param resetsAt 자기 구독으로 넘겼을 때 다 쓴 그 한도가 다시 채워지는 때. 다른 결과면 null 이다
  */
-public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model) {
+public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model, Instant resetsAt) {
 
     /** 판정이 정한 갈래다. */
     public enum Outcome {
@@ -25,16 +28,16 @@ public record SharedQuotaDecision(Outcome outcome, ResolvedModelTier model) {
 
 
     public static SharedQuotaDecision kept(ResolvedModelTier model) {
-        return new SharedQuotaDecision(Outcome.KEPT, model);
+        return new SharedQuotaDecision(Outcome.KEPT, model, null);
     }
 
 
-    public static SharedQuotaDecision switched(ResolvedModelTier model) {
-        return new SharedQuotaDecision(Outcome.SWITCHED, model);
+    public static SharedQuotaDecision switched(ResolvedModelTier model, Instant resetsAt) {
+        return new SharedQuotaDecision(Outcome.SWITCHED, model, resetsAt);
     }
 
 
     public static SharedQuotaDecision exhausted() {
-        return new SharedQuotaDecision(Outcome.EXHAUSTED, null);
+        return new SharedQuotaDecision(Outcome.EXHAUSTED, null, null);
     }
 }

@@ -59,6 +59,12 @@ export type Handoff = {
 };
 /** 만료시킨 화면을 열기까지와, 비서가 알아채지 못했을 때 다시 열기까지 기다리는 시간이다. */
 export type Expiry = { expiredMs: number; againMs: number };
+/** 맡긴 일이 시작을 기다리는 계획이다. */
+export type Plan = {
+  state: string;
+  plannedAt: string;
+  questions: { key: string }[];
+};
 /** 한 일이 있으면 참이다. 객체면 지켜보기를 끝내고, `why` 는 비서의 일이 끝나기 전에 그만둔 까닭이다. */
 export type Did = boolean | { why?: string };
 
@@ -207,6 +213,8 @@ export class Person {
   readonly answers: boolean[];
   /** 인증 화면에 아직 쓰지 않은 답이다. */
   readonly auths: string[];
+  /** 승인한 뒤에 받아 답하지 않은 질문이다. */
+  askedLate?: string;
   private previews = 0;
   private questions = 0;
   private logins = 0;
@@ -324,27 +332,43 @@ export class Person {
     send: (answers: string[][]) => unknown,
   ): Promise<Did> {
     const text = asked.map((one) => one.text).join(" / ");
-    if (this.approved)
+    if (this.approved) {
+      this.askedLate = text;
       return this.answers.length + this.auths.length > 0
         ? { why: `승인한 뒤 질문이 왔다: ${text}` }
         : {};
+    }
     if (++this.questions > TRIES)
       return { why: `질문이 끝나지 않는다: ${text}` };
-    const { name, options, quantity } = this.wanted;
-    const labels = options.map((one) => one.label);
-    const order = `"${name}" ${[...labels, `${quantity}개`].join(", ")}로 사 주세요`;
-    await send(asked.map(() => [order]));
+    await send(asked.map(() => [this.order()]));
     return true;
   }
 
-  /** 맡긴 일의 계획을 시작한다. */
-  async start(room: string, workId: number, plannedAt: string): Promise<Did> {
+  /** 맡긴 일의 계획을 시작한다. 서버는 조건 질문마다 답이 있어야 시작하므로 부탁한 주문을 답한다. */
+  async start(
+    room: string,
+    workId: number,
+    { plannedAt, questions }: Plan,
+  ): Promise<Did> {
     const tried = (this.starts.get(workId) ?? 0) + 1;
     this.starts.set(workId, tried);
     if (tried > TRIES) return { why: "계획을 시작하지 못한다" };
-    // 그 사이 계획이 바뀌어 거절되면 다음 차례에 다시 읽는다
-    await this.owner("POST", `${room}/works/${workId}/start`, { plannedAt });
+    const choices = Object.fromEntries(
+      questions.map(({ key }) => [key, this.order().slice(0, 100)]),
+    );
+    const { ok, status } = await this.owner(
+      "POST",
+      `${room}/works/${workId}/start`,
+      { plannedAt, choices },
+    );
+    if (!ok) throw new Error(`계획을 시작하지 못한다: HTTP ${status}`);
     return true;
+  }
+
+  private order(): string {
+    const { name, options, quantity } = this.wanted;
+    const labels = options.map((one) => one.label);
+    return `"${name}" ${[...labels, `${quantity}개`].join(", ")}로 사 주세요`;
   }
 
   private async tell(route: string, body: object): Promise<void> {

@@ -45,7 +45,7 @@ public final class RelayTools {
      * @param tool {@code tools/list} 결과의 도구 하나
      */
     private static boolean opens(ConnectorManifest manifest, JsonNode tool) {
-        return declared(manifest, tool) && !lostReadMark(manifest, tool);
+        return declared(manifest, name(tool)) && !lostReadMark(manifest, tool);
     }
 
 
@@ -105,7 +105,7 @@ public final class RelayTools {
             return false;
         }
         for (JsonNode tool : result.path("tools")) {
-            if (declared(manifest, tool)) {
+            if (declared(manifest, name(tool))) {
                 return false;
             }
         }
@@ -127,7 +127,7 @@ public final class RelayTools {
         if (filtered(manifest)) {
             dropOutputSchemas(tools);
             if (bytes(snapshot) > STORED_MAX_BYTES) {
-                keep(tools, tool -> declared(manifest, tool));
+                keep(tools, tool -> declared(manifest, name(tool)));
             }
         }
         return bytes(snapshot) > STORED_MAX_BYTES ? Optional.empty() : Optional.of(JSON.writeValueAsString(snapshot));
@@ -164,14 +164,14 @@ public final class RelayTools {
 
     /** 표식을 뺀 내용이 같은가. 한쪽만 없으면 다르다. */
     public static boolean sameContent(String one, String other) {
-        return one == null || other == null ? one == null && other == null : content(one).equals(content(other));
-    }
-
-
-    private static JsonNode content(String text) {
-        ObjectNode content = (ObjectNode)JSON.readTree(text);
-        content.remove(MARK);
-        return content;
+        if (one == null || other == null) {
+            return one == null && other == null;
+        }
+        ObjectNode left = (ObjectNode)JSON.readTree(one);
+        ObjectNode right = (ObjectNode)JSON.readTree(other);
+        left.remove(MARK);
+        right.remove(MARK);
+        return left.equals(right);
     }
 
 
@@ -183,8 +183,8 @@ public final class RelayTools {
     }
 
 
-    private static boolean declared(ConnectorManifest manifest, JsonNode tool) {
-        return ConnectorToolPolicies.find(manifest, name(tool)).isPresent();
+    private static boolean declared(ConnectorManifest manifest, String name) {
+        return ConnectorToolPolicies.find(manifest, name).isPresent();
     }
 
 
