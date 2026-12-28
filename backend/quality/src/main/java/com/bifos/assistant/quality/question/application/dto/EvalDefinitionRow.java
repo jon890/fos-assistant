@@ -12,7 +12,7 @@ import java.time.Instant;
  * @param title 묶음의 제목이나 문항의 갈래
  * @param changedByName 지금 버전을 만든 관리자의 이름. 배포가 만들었거나 그 사용자가 없으면 null
  * @param pendingRev 기다리는 개발 PR 의 글의 번호. 없으면 null
- * @param problem 이 서버가 지금 글을 읽지 못하는 까닭. 읽으면 null
+ * @param problem 평가가 이 글을 건너뛰는 까닭. 모르는 칸이나 틀린 값이 있거나, 펼친 id 가 앞에 도는 문항과 겹칠 때다. 없으면 null
  */
 public record EvalDefinitionRow(
     DefinitionKind kind, String bundleKey, String questionKey, String title, DefinitionState state, boolean localOnly, int version,

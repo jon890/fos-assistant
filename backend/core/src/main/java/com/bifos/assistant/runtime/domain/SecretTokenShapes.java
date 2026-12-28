@@ -55,8 +55,11 @@ public final class SecretTokenShapes {
     /** 경로와 이어 쓴 이름을 조각으로 나누는 글자다. */
     private static final Pattern SEPARATOR = Pattern.compile("[/+_-]");
 
-    /** 조각을 {@code OAuth2} 같은 이름이 아니라 토큰으로 볼 숫자의 수다. */
-    private static final int LONG_TOKEN_DIGITS_MIN = 3;
+    /** {@code Sha256} 처럼 숫자가 든 이름이 아니라 토큰으로 볼 조각의 길이다. */
+    private static final int TOKEN_PART_MIN = 16;
+
+    /** 이름은 숫자가 한 곳에 모이고 토큰은 흩어진다. */
+    private static final Pattern SCATTERED_DIGITS = Pattern.compile("\\d[^\\d]+\\d");
 
     private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
 
@@ -68,7 +71,7 @@ public final class SecretTokenShapes {
 
     /**
      * 글에 토큰 모양이 있는가. 저장을 거절할 때 쓴다. 가릴 때보다 좁게 보아 도구 이름, 파일 경로, 하이픈으로 이은 식별자와 UUID 는 걸리지 않는다. 접두사가 없는
-     * 긴 글자는 구분 글자로 나눈 조각 하나 안에 대문자와 소문자, 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
+     * 긴 글자는 구분 글자로 나눈 조각 하나가 길고 그 안에 대문자와 소문자, 흩어진 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
      */
     public static boolean present(String text) {
         String withoutCommits = maskGithubCommitHashes(text);
@@ -81,7 +84,7 @@ public final class SecretTokenShapes {
 
 
     private static boolean mixed(String value) {
-        return value.chars().filter(Character::isDigit).count() >= LONG_TOKEN_DIGITS_MIN && value.chars().anyMatch(Character::isUpperCase)
+        return value.length() >= TOKEN_PART_MIN && SCATTERED_DIGITS.matcher(value).find() && value.chars().anyMatch(Character::isUpperCase)
             && value.chars().anyMatch(Character::isLowerCase);
     }
 
