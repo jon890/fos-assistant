@@ -36,25 +36,25 @@ async function signInAsNewPerson(page: Page, testInfo: TestInfo) {
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
-/**
- * 저장된 답을 이력에서 읽는다. 답 말풍선은 흘러오는 동안에도 하나라, 말풍선만 보고 읽으면 아직 저장되지 않았을 수 있다.
- */
-async function savedAnswer(
-  page: Page,
-  roomId: string,
-): Promise<Record<string, unknown>> {
+/** 이력에 저장된 앞 답이다. 화면은 답을 저장하기 전에도 그리므로, 화면에 보인 것만으로는 이력에 있다고 볼 수 없다. */
+async function savedAnswer(page: Page, roomId: string) {
   let answer: Record<string, unknown> | undefined;
   await expect
-    .poll(async () => {
-      const history = await page.request.get(
-        `/api/chat/conversations/${roomId}/messages/page`,
-      );
-      answer = (
-        (await history.json()).messages as Record<string, unknown>[]
-      ).findLast((turn) => turn.role === "ASSISTANT");
-      return answer !== undefined;
-    })
-    .toBe(true);
+    .poll(
+      async () => {
+        const history = await page.request.get(
+          `/api/chat/conversations/${roomId}/messages/page`,
+        );
+        const turns = (await history.json()).messages as Record<
+          string,
+          unknown
+        >[];
+        answer = turns.findLast((turn) => turn.role === "ASSISTANT");
+        return answer?.id;
+      },
+      { message: "앞 답이 이력에 저장되지 않았다" },
+    )
+    .toBeTruthy();
   return answer!;
 }
 
