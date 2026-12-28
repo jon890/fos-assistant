@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -52,6 +53,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
+import com.bifos.assistant.testsupport.SwitchableOpenWorks;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -67,6 +69,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -92,6 +96,9 @@ class SteerServiceTest {
 
     @Autowired
     private SkillService skillService;
+
+    @Autowired
+    private SwitchableOpenWorks openWorks;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -375,6 +382,56 @@ class SteerServiceTest {
         awaitJudged();
         assertThat(stub().steered()).isEmpty();
         finish(running);
+    }
+
+
+    @Test
+    @DisplayName("스킬 목록을 읽지 못해도 /이름 이 든 글은 대기열에 남고 도는 답에는 끼우지 않는다")
+    void keepsMessageInQueueWhenSkillListIsUnavailable() throws InterruptedException {
+        Thread running = startRunningTurn("질문");
+        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "skill list unavailable"))
+            .when(skillService).commandList(argThat(agent -> agent != null && conversation.agentId().equals(agent.id())));
+
+        pending.enqueue(dad, conversation.id(), "이 대화를 /summary 정리해 줘", true);
+
+        awaitJudged();
+        assertThat(stub().steered()).isEmpty();
+        assertThat(pendingRows.read(conversation.id()).items()).hasSize(1);
+        pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
+        finish(running);
+    }
+
+
+    @ParameterizedTest(name = "스킬 목록을 읽을 수 있음 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("답을 준비하는 중에 스킬을 부르는 글을 보내도 준비하던 답이 끝나고, 그 글은 판단하지 않고 대기열에 둔다")
+    void skillMessageWhilePreparingDoesNotHoldTurn(boolean readable) throws InterruptedException {
+        (readable ? doReturn(new SkillList(List.of(new SkillListItem("summary", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            : doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "skill list unavailable")))
+                .when(skillService).commandList(argThat(agent -> agent != null && conversation.agentId().equals(agent.id())));
+        CountDownLatch preparing = new CountDownLatch(1);
+        CountDownLatch gate = release;
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            try {
+                gate.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, event -> {
+        }));
+        assertThat(preparing.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).as("답을 준비하는 중").isTrue();
+        assertThat(executions.findAll()).as("아직 실행 번호가 없다").isEmpty();
+
+        pending.enqueue(dad, conversation.id(), "이 대화를 /summary 정리해 줘", true);
+
+        assertThat(pendingRows.read(conversation.id()).items()).singleElement()
+            .satisfies(item -> assertThat(item.judgment()).as("판단 표시").isNull());
+        pending.cancel(dad, conversation.id(), pendingRows.read(conversation.id()).items().getFirst().id());
+        finish(running);
+        assertThat(stub().received()).as("준비하던 답").hasSize(1);
+        assertThat(stub().judged()).isEmpty();
     }
 
 
