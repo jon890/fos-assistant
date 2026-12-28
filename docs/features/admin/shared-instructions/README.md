@@ -4,11 +4,12 @@
 
 관리자가 비서의 모든 지시문을 화면 한 곳에서 보고 고치면, 배포 없이 다음 실행부터 쓰이게 하는 기능이다.
 
-covers: `docs/features/admin/shared-instructions/spec.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionStartup.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionDocuments.java`, `backend/admin/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`
+covers: `docs/features/admin/shared-instructions/spec.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/SharedInstructionEditor.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionStartup.java`, `backend/core/src/main/java/com/bifos/assistant/instruction/application/InstructionDocuments.java`, `backend/admin/src/main/java/com/bifos/assistant/admin/instruction/presentation/SharedInstructionAdminController.java`, `web/packages/admin/src/components/admin/shared-instruction-list.tsx`, `web/packages/admin/src/components/admin/shared-instruction-editor.tsx`, `web/packages/admin/src/components/admin/server-reread.tsx`
 
 지금 되는 것은 공통 지침이다. 이력과 기본값으로 되돌린다.
 
 - 공통 지침의 열아홉 절은 모두 DB 가 원본이다. 절의 목록은 [설계](design.md#절-목록) 가 갖는다. 절마다 설치 전체에 글이 하나이고 어느 그룹의 관리자가 고쳐도 모두에게 적용된다. 저장소의 [`instructions/`](../../../../instructions/README.md) 는 새 DB 를 처음 채우는 사본이다.
+- 목록 제목 옆의 「다시 읽기」 는 데이터베이스에서 직접 고친 값을 서버에 바로 반영한다. 지시문과 함께 그룹 설정, 공용 작업 지식, 서버 비밀값도 다시 읽는다.
 - 그룹마다의 글과 코드의 기본값을 다루던 코드는 남아 있지만 쓰는 절이 없다. 다음 PR 이 지운다.
 
 아직 아닌 것은 공통 지침이 아닌 지시문의 원본을 DB 하나로 옮기는 일이다. 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기고 멈추는 도구를 뺀 도구의 설명, 도구 결과의 안내, 판단 모델의 지시, 대화마다 붙는 지시의 일부는 코드에 있어 배포해야 바뀐다. 묶음마다 어디까지 옮겼는지는 [설계](design.md#옮기는-pr) 가 갖는다. 까닭과 버린 대안은 [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md) 가 갖는다.
