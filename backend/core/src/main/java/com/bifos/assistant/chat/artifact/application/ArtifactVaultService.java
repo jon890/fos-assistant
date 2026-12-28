@@ -25,7 +25,6 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.port.UserPurgeVault;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Clock;
@@ -77,7 +76,6 @@ public class ArtifactVaultService implements UserPurgeVault {
     private final ArtifactVaultMeta metas;
     private final ArtifactMakers makers;
     private final VaultDocumentCopies documentCopies;
-    private final AppUserRepository users;
     private final ArtifactVaultProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -337,12 +335,13 @@ public class ArtifactVaultService implements UserPurgeVault {
 
     int deleteOne(Long ownerUserId, Long id) {
         int deleted = new TransactionTemplate(transactionManager).execute(status -> {
-            // 사본 놓기와 대화 정리처럼 사용자 행부터 잠근다. 보관 행을 먼저 잠그면 사본 놓기와 서로를 기다린다
-            users.findByIdForUpdate(ownerUserId);
             int forgotten = rows.forgetVaulted(id, ownerUserId, clock.instant());
             if (forgotten == 1) {
                 rows.deleteVaultParts(id, ownerUserId);
-                rows.deleteForgottenOfGoneConversation(id, ownerUserId);
+                // 대화 행을 잠그지 않는다. 대화를 잠근 사본 놓기가 이 보관 행을 기다리므로, 지우기까지 대화를 기다리면 교착한다
+                if (rows.countForgottenOfGoneConversation(id, ownerUserId) == 1) {
+                    rows.deleteForgotten(id, ownerUserId);
+                }
             }
             return forgotten;
         });
