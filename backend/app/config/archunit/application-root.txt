@@ -27,7 +27,6 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
@@ -619,7 +618,6 @@ PersonalLayers
 PersonalRunFailures
 PersonalTaskKnowledgeReviews
 PhotoInputGuidance
-PhotoKeeper
 PinnedRunFailures
 PlanPreviewInstructions
 PlanPreviewSetting

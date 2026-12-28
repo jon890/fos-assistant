@@ -902,6 +902,8 @@ function fakeWindows(
     url: () => URL_NOW,
     // 끼워진 화면이 없는 화면이다
     frames: () => [page],
+    on: () => {},
+    off: () => {},
     locator: () => ({
       click: async () => {
         calls.push("click");

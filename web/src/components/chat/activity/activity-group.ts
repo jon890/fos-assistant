@@ -29,6 +29,7 @@ const SINGLE_TOOLS = new Set([
   "file_space_put",
   "file_space_send",
   "browser_file_save",
+  "browser_file_upload",
   "agent_delegate",
   "delegate_task",
 ]);

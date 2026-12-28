@@ -362,6 +362,11 @@ export const LABELS: Record<string, Label> = {
     running: "받은 파일을 저장하고 있어요",
     done: "받은 파일을 저장했어요",
   },
+  // 사용자의 파일을 지금 화면의 파일 칸에 넣는다(browser-files 「올리기」).
+  browser_file_upload: {
+    running: "사이트에 파일을 올리고 있어요",
+    done: "사이트에 파일을 올렸어요",
+  },
   // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 서버가 받지 않아 이름표를 두지 않는다
   browser_handoff: {
     running: "화면을 넘기고 있어요",

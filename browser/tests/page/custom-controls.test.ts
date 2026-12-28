@@ -70,6 +70,20 @@ test(
       await target(row).click();
     };
 
+    await t.test(
+      "숨긴 파일 칸의 이름표와 기간 칸이 함께 있어도 둘 다 읽고 다른 이름표는 세지 않는다",
+      async () => {
+        await page.setContent(
+          `${period("2026년 3월")}<label for="file">이력서 올리기</label><input id="file" type="file" hidden><label for="name">이름</label><input id="name">`,
+        );
+        assert.deepEqual(await labels(), [
+          "2026년 3월",
+          "이력서 올리기",
+          "이름",
+        ]);
+      },
+    );
+
     await t.test("기간을 열고 시작월 목록에서 월을 고른다", async () => {
       await page.setContent(`${period(`2026년 3월 ${icon} 현재 ${icon}`, 'aria-label="조회 기간" onclick="picker.hidden=false"')}
       <div role="dialog" id="picker" hidden>

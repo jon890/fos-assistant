@@ -21,7 +21,7 @@ type BundleManifest = {
   connectors: Record<
     string,
     {
-      entry: string;
+      entry: string | null;
       files: Record<string, string>;
       modes: Record<string, string>;
     }
@@ -729,3 +729,73 @@ test("두 디렉터리가 같은 id 를 쓰면 DUPLICATE_CONNECTOR_ID 로 거절
     "DUPLICATE_CONNECTOR_ID",
   );
 });
+
+// 남이 운영하는 MCP 서버를 가리키는 플러그인이다. 소스와 의존성, dist 가 없다.
+async function remoteFixture(server: object) {
+  const f = await fixture();
+  const plugin = join(f.root, "remote-notes");
+  const files: Record<string, string> = {
+    "assistant.json": '{"id":"remote-notes"}\n',
+    ".claude-plugin/plugin.json": '{"name":"remote-notes"}\n',
+    ".mcp.json":
+      JSON.stringify({ mcpServers: { "remote-notes": server } }) + "\n",
+    "skills/remote-notes/SKILL.md": "# Remote\n",
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(join(plugin, name, ".."), { recursive: true });
+    await writeFile(join(plugin, name), body);
+  }
+  f.git("add", ".");
+  f.git(
+    "-c",
+    "user.name=Bundle test",
+    "-c",
+    "user.email=bundle-test@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    "remote",
+  );
+  return { ...f, files, commit: f.git("rev-parse", "HEAD").trim() };
+}
+
+test("원격 플러그인은 실행 파일 없이 추적한 파일만 묶고 entry 를 null 로 적는다", async () => {
+  const f = await remoteFixture({
+    type: "http",
+    url: "https://mcp.example.test/mcp/v1",
+  });
+  await buildPackage(f.root, f.output, f.commit);
+  await verifyPackage(f.root, f.output, f.commit);
+  const name = join(f.output, "manifest.json");
+  const manifest = JSON.parse(await readFile(name, "utf8"));
+  expect(manifest.connectors["remote-notes"].entry).toBe(null);
+  expect(Object.keys(manifest.connectors["remote-notes"].files).sort()).toEqual(
+    Object.keys(f.files).sort(),
+  );
+  expect(manifest.connectors.sample.entry).toBe("dist/sample-mcp.js");
+  manifest.connectors["remote-notes"].entry = "dist/remote-notes-mcp.js";
+  await writeFile(name, JSON.stringify(manifest));
+  await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "INVALID_CONNECTOR_ENTRY",
+  );
+});
+
+const remoteUrl = "https://mcp.example.test/mcp/v1";
+const badRemotes: [string, object][] = [
+  ["실행 선언을 섞음", { type: "http", url: remoteUrl, command: "bun" }],
+  ["헤더", { type: "http", url: remoteUrl, headers: { "X-Api-Key": "a" } }],
+  ["type 없음", { url: remoteUrl }],
+  ["주소 없음", { type: "http" }],
+  ["다른 전송", { type: "sse", url: remoteUrl }],
+  ["HTTP 주소", { type: "http", url: "http://mcp.example.test/mcp" }],
+  ["계정이 든 주소", { type: "http", url: "https://a:b@mcp.example.test/" }],
+  ["env 자리", { type: "http", url: "https://${HOST}/mcp" }],
+];
+for (const [name, server] of badRemotes) {
+  test(`원격 선언이 틀리면 INVALID_CONNECTOR_ENTRY 로 거절한다: ${name}`, async () => {
+    const f = await remoteFixture(server);
+    await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+      "INVALID_CONNECTOR_ENTRY",
+    );
+  });
+}

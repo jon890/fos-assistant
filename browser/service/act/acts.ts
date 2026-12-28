@@ -5,7 +5,13 @@
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
 import { filledValues } from "./filled-values.ts";
-import type { CDPSession, Locator, Page } from "playwright-core";
+import type {
+  CDPSession,
+  ElementHandle,
+  FileChooser,
+  Locator,
+  Page,
+} from "playwright-core";
 import {
   evaluateIn,
   frameRef,
@@ -16,6 +22,7 @@ import {
 import { readableAddress } from "../page/page-address.ts";
 import { elementSelector, pageExpression } from "../page/page-read.ts";
 import { STREAM } from "../server/protocol.ts";
+import { setTimeout as pause } from "node:timers/promises";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
 import {
   locate,
@@ -30,6 +37,15 @@ import {
   type TargetState,
   unchanged,
 } from "./targets.ts";
+
+import {
+  COPY_ID,
+  type FileField,
+  MAX_COPIES,
+  type Unfit,
+  unfit,
+  type UploadFile,
+} from "./upload-copies.ts";
 
 export { readableAddress };
 
@@ -66,7 +82,9 @@ export function parseDialogStep(steps: unknown): DialogStep | null {
 export const STEP_TIMEOUT_MS = 10_000;
 /** 남은 마감이 이보다 짧으면 단계를 시작하지 않는다. 응답을 서명해 돌려줄 시간을 남긴다. */
 export const STEP_MARGIN_MS = 300;
-const ACTIONS = ["click", "type", "select", "goto"] as const;
+/** 단추를 누른 뒤 파일 고르기 창이 열리기를 기다리는 상한이다. */
+const CHOOSER_MS = 3_000;
+const ACTIONS = ["click", "type", "select", "goto", "upload"] as const;
 
 /**
  * 요소를 다루지 못한 까닭의 종류다. Playwright 오류 글에는 화면의 HTML 이 들어 있어서 글은 남기지 않고 이 가운데 하나만 남긴다.
@@ -101,6 +119,8 @@ export interface ActStep {
   text?: string;
   option?: string;
   href?: string;
+  /** 올릴 사본의 번호다. upload 에만 있고, 그 단계는 요청에 혼자 온다. */
+  files?: string[];
   effect?: string;
   free: boolean;
   allowHuman: boolean;
@@ -113,15 +133,21 @@ export interface ActRequest {
 }
 
 /** 끝까지 하지 못한 까닭이다. */
-export type Stopped = "changed" | "cleared" | "taken" | "failed";
+export type Stopped = "changed" | "cleared" | "taken" | "failed" | "refused";
 /** 덮은 요소와, 읽기 식이 그 위에서 누를 수 있다고 본 요소의 원값이다. 글은 사이트가 쓴 것이다. */
 export interface Covering {
   role: string;
   name: string;
   elements: unknown[];
 }
-/** 다른 요소에 가려 누르지 못했으면 낱말 대신 덮은 요소를 준다. 이때 대상은 눌리지 않았다. */
-export type Outcome = "ok" | Exclude<Stopped, "taken"> | { covering: Covering };
+/**
+ * 다른 요소에 가려 누르지 못했으면 낱말 대신 덮은 요소를 준다. 이때 대상은 눌리지 않았다. 파일 칸이 파일을 받지 않으면 그 까닭을 준다.
+ */
+export type Outcome =
+  | "ok"
+  | Exclude<Stopped, "taken" | "refused">
+  | { covering: Covering }
+  | { refused: Unfit };
 
 export interface ActResult {
   done: number;
@@ -132,6 +158,8 @@ export interface ActResult {
     name: string;
     elements: Pick<TargetRow, "ref" | "kind" | "label">[];
   };
+  /** stopped 가 refused 일 때만 있다. 파일을 넣지 않은 까닭이다. */
+  refused?: Unfit;
   steps: { beforeUrl: string; document: string; target: TargetRow }[];
 }
 
@@ -170,6 +198,15 @@ export interface ActDriver {
     },
   ): Promise<{ ok?: boolean; cleared?: boolean; destination?: string }>;
   goto(url: string, timeout: number): Promise<void>;
+  /**
+   * 파일을 넣는다. 대상이 파일 칸이면 바로 넣고, 아니면 press 로 눌러 열린 고르기 창의 칸에 넣는다. 고르기 창은 화면에 뜨지 않는다.
+   */
+  upload(
+    command: ElementCommand,
+    files: UploadFile[],
+    press: () => Promise<Outcome>,
+    timeout: number,
+  ): Promise<Outcome>;
   /** 끼운 화면의 사실로 읽은 요소의 명령을 그 화면 안의 것으로 바꾼다. 최상위 화면의 요소면 없다. */
   framed?(
     command: ElementCommand,
@@ -180,6 +217,8 @@ export interface ActDriver {
 
 function validEffect(step: ActStep, actual: unknown) {
   const effect = step.effect ?? "";
+  // 파일은 비서의 일반 쓰기로만 넣는다
+  if (step.action === "upload" && effect !== "write") return false;
   if (effect === "approved" || effect === "write")
     return (
       !step.free &&
@@ -204,6 +243,8 @@ function validEffect(step: ActStep, actual: unknown) {
       return /^(query|quantity):/.test(effect);
     case "select":
       return effect.startsWith("option:");
+    default:
+      return false;
   }
 }
 
@@ -235,6 +276,16 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       (action === "goto" && !isString(step.href))
     )
       return null;
+    const files = action === "upload" ? step.files : undefined;
+    if (
+      action === "upload" &&
+      (body.steps.length !== 1 ||
+        !Array.isArray(files) ||
+        files.length === 0 ||
+        files.length > MAX_COPIES ||
+        !files.every((id) => isString(id) && COPY_ID.test(id)))
+    )
+      return null;
     if (
       target.clickMatch &&
       (body.steps.length !== 1 ||
@@ -253,6 +304,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       text: step.text as string | undefined,
       option: step.option as string | undefined,
       href: step.href as string | undefined,
+      ...(files ? { files: files as string[] } : {}),
       effect: step.effect as string | undefined,
       free: step.free === true,
       allowHuman: step.allowHuman === true,
@@ -270,6 +322,7 @@ async function perform(
   timeout: number,
   payment?: ElementCommand["payment"],
   click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
+  files: UploadFile[] = [],
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -304,6 +357,13 @@ async function perform(
   switch (step.action) {
     case "click":
       return driver.click(command, timeout);
+    case "upload":
+      return driver.upload(
+        command,
+        files,
+        () => driver.click(command, timeout),
+        timeout,
+      );
     case "select":
       return (
         await driver.command({ ...command, op: "select", option: step.option })
@@ -355,6 +415,7 @@ async function perform(
  *
  * @param taken 멈춤을 받았는가. 단계 사이에서만 본다. 이미 시작한 단계 하나는 끝까지 갈 수 있다
  * @param remaining 남은 마감(ms)
+ * @param uploads 파일을 올리는 단계가 넣을 사본
  */
 export async function runAct(
   driver: ActDriver,
@@ -363,6 +424,7 @@ export async function runAct(
   taken: () => boolean,
   remaining: () => number,
   opened: () => boolean = () => false,
+  uploads: UploadFile[] = [],
 ): Promise<ActResult> {
   const publicUrl = (url: string) => {
     try {
@@ -492,6 +554,7 @@ export async function runAct(
         !self?.delegatable ||
         step.free ||
         step.action === "goto" ||
+        step.action === "upload" ||
         url !== request.documentUrl
       )
         return stop("changed", "delegated");
@@ -529,10 +592,13 @@ export async function runAct(
             ? // 막이 걷히며 단추가 새로 그려지는 사이 번호가 밀려도, 방금 읽은 식별 근거가 같은 단추 하나면 이어서 누른다
               { clickKey: row.clickKey, url }
             : undefined,
+        uploads,
       );
     } catch {
       outcome = "failed";
     }
+    if (typeof outcome === "object" && "refused" in outcome)
+      return { ...stop("refused", outcome.refused), refused: outcome.refused };
     if (typeof outcome === "object") {
       const { role, name, elements } = outcome.covering;
       return {
@@ -624,6 +690,7 @@ export function untilExpired(
     insert: guard(driver.insert),
     command: guard(driver.command),
     goto: guard(driver.goto),
+    upload: guard(driver.upload),
     framed: driver.framed,
     frameId: driver.frameId,
   };
@@ -778,6 +845,29 @@ export function playwrightDriver(
       return { covering: found.cover };
     }
   }
+  /** 칸이 받는 파일이면 넣는다. 파일 칸이 아니면 null 이다. */
+  async function put(
+    target: Locator | ElementHandle,
+    files: UploadFile[],
+    timeout: number,
+  ): Promise<"ok" | { refused: Unfit } | null> {
+    const read = (el: Node): FileField | null =>
+      el instanceof HTMLInputElement && el.type === "file"
+        ? {
+            accept: el.accept,
+            multiple: el.multiple,
+            folder: el.webkitdirectory,
+          }
+        : null;
+    const field = await ("elementHandle" in target
+      ? target.evaluate(read, undefined, { timeout })
+      : target.evaluate(read));
+    if (!field) return null;
+    const refused = unfit(field, files);
+    if (refused) return { refused };
+    await target.setInputFiles(files, { timeout });
+    return "ok";
+  }
   return {
     read: async () => {
       const value = await evaluate(
@@ -840,5 +930,39 @@ export function playwrightDriver(
     frameId: (command) => placed(command)?.inner?.id,
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
+    upload: async (command, files, press, timeout) => {
+      let direct: "ok" | { refused: Unfit } | null = null;
+      const found = await settle(
+        command,
+        "focus",
+        timeout,
+        async (target, left) => {
+          direct = await put(target, files, left);
+        },
+      );
+      if (found !== "ok") return found;
+      if (direct) return direct;
+      const opened = Promise.withResolvers<FileChooser>();
+      const hear = (chooser: FileChooser) => opened.resolve(chooser);
+      page.on("filechooser", hear);
+      try {
+        const pressed = await press();
+        if (pressed !== "ok") return pressed;
+        const chooser = await Promise.race([
+          opened.promise,
+          pause(Math.min(CHOOSER_MS, remaining() - STEP_MARGIN_MS), null),
+        ]);
+        if (!chooser) return { refused: "no_chooser" };
+        return (
+          (await put(
+            chooser.element(),
+            files,
+            Math.max(1, Math.min(timeout, remaining() - STEP_MARGIN_MS)),
+          )) ?? { refused: "no_chooser" }
+        );
+      } finally {
+        page.off("filechooser", hear);
+      }
+    },
   };
 }

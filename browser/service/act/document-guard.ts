@@ -22,6 +22,11 @@ export interface NavigationGuard {
    * 그 화면의 요청은 끝날 때까지 계속 보고, 그동안 다른 화면이 결제 주소로 보내는 전송도 막는다.
    */
   cover(frames: ApartFrames): Promise<void>;
+  /**
+   * 돌려준 함수를 부르거나 장치를 끌 때까지, held 가 참이면 값을 바꾸는 요청을 종류와 상관없이 끊는다. 화면의 코드가 보내는
+   * 요청도 본다. cover 로 더한 화면에도 걸고, 그동안 새로 뜨는 화면도 본다.
+   */
+  hold(held: () => boolean): Promise<() => Promise<void>>;
   /** 끈다. 여러 번 불러도 같다. */
   stop(): Promise<{ cut: number; closed: number }>;
 }
@@ -37,6 +42,8 @@ export interface NavigationRequest extends DocumentRequest {
   frameId?: string;
 }
 
+/** 서버의 값을 바꾸지 않는 요청이다. */
+const SAFE = ["GET", "HEAD", "OPTIONS"];
 const REDIRECTS = [301, 302, 303, 307, 308];
 /**
  * 리다이렉트 응답을 보내라는 명령에 Chromium 이 답한 뒤 다음 주소의 요청을 기다리는 상한이다. 요청은 바로 온다.
@@ -52,6 +59,8 @@ const LATE_MS = 1000;
 interface PausedDocument {
   requestId: string;
   frameId: string;
+  /** 없으면 문서로 보고 판정한다. */
+  resourceType?: string;
   request: { url: string; method: string; postData?: string };
   responseStatusCode?: number;
   responseErrorReason?: string;
@@ -80,6 +89,8 @@ function followed(event: PausedDocument): boolean {
 interface Rule {
   top: string;
   allowed: (request: NavigationRequest) => boolean;
+  /** 참이면 문서가 아닌 요청도 값을 바꾸는 것은 끊는다. */
+  held?: () => boolean;
   cut: number;
   /** 보낸 최상위 요청이다. 응답이 리다이렉트가 아니거나 실패하면 지운다. */
   flying: Set<string>;
@@ -159,6 +170,10 @@ function answerPaused(
           errorReason: "Aborted",
         })
     ).catch(() => {});
+  if ((event.resourceType ?? "Document") !== "Document")
+    return void answer(
+      !watch.rule.held?.() || SAFE.includes(event.request.method),
+    );
   if (
     event.responseStatusCode !== undefined ||
     event.responseErrorReason !== undefined
@@ -278,13 +293,19 @@ export async function fetchGuard(
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
-  const covered: NavigationGuard[] = [];
+  const covered: { inner: NavigationGuard; own: CDPSession }[] = [];
+  let apart: ApartFrames | undefined;
+  /** 값을 바꾸는 요청을 끊는 동안 뜬 화면에도 같은 것을 건다. */
+  let holding:
+    | ((inner: NavigationGuard, own: CDPSession) => Promise<void>)
+    | undefined;
   let uncover = () => {};
   let finish = () => {};
   return {
     idle: () => rule.flying.size === 0,
     cover: async (frames) => {
       if (stopped) return;
+      apart = frames;
       const none = async () => async () => 0;
       const { kept } = frames;
       const judged = (allowed: Rule["allowed"]): Rule => ({
@@ -305,7 +326,10 @@ export async function fetchGuard(
         const inside = watches.get(own)!;
         inside.kept = keeping;
         inside.rule.covers = true;
-        if (!stopped) return void covered.push(inner);
+        if (!stopped) {
+          covered.push({ inner, own });
+          return holding?.(inner, own);
+        }
         // 끈 뒤에 뜬 화면이다. 이어서 보는 화면의 요청만 본다
         await inner.stop().catch(() => {});
         settle(own);
@@ -323,13 +347,48 @@ export async function fetchGuard(
       finish = () => frames.keep();
       await frames.watch(cover, rule.top);
     },
+    hold: async (held) => {
+      rule.held = held;
+      await fetching.send("Fetch.enable", {
+        patterns: [
+          { urlPattern: "*", requestStage: "Request" },
+          {
+            urlPattern: "*",
+            resourceType: "Document",
+            requestStage: "Response",
+          },
+        ],
+      });
+      const freed: (() => Promise<void>)[] = [];
+      holding = async (inner, own) => {
+        try {
+          freed.push(await inner.hold(held));
+        } catch (error) {
+          // 그 사이 사라진 화면이면 볼 것이 없다
+          if (apart?.sessions.includes(own)) throw error;
+        }
+        if (rule.held !== held) await free();
+      };
+      const free = async () => {
+        await Promise.all(freed.splice(0).map((each) => each()));
+      };
+      await Promise.all(covered.map(({ inner, own }) => holding!(inner, own)));
+      return async () => {
+        if (!rule.held) return;
+        rule.held = holding = undefined;
+        await free();
+        // 장치를 껐으면 끄면서 이미 형식을 바꿨다
+        if (watch.rule === rule && watch.on)
+          await pauseDocuments(fetching, "*").catch(() => {});
+      };
+    },
     stop: () =>
       (stopped ??= (async () => {
         finish();
         const closed = await unwatch().catch(() => 0);
         await off();
         uncover();
-        for (const each of covered) void each.stop().catch(() => {});
+        for (const { inner } of covered) void inner.stop().catch(() => {});
         return { cut: rule.cut, closed };
       })()),
   };

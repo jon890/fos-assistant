@@ -10,20 +10,26 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
  * @param tabId 조작이 본 창의 번호. 화면을 읽지 못하고 끝났으면 null 이다
  * @param dialogs 조작하는 동안 만난 창. 글은 사이트가 쓴 것이다
  * @param cover 대상을 덮은 요소. {@link PageActStatus#COVERED} 에만 있고 글은 사이트가 쓴 것이다
- * @param loading 누르기가 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가
  * @param block 화면이 달라진 것이 아니라 서버가 첫 단계를 보내지 않은 까닭. 아니면 null 이다
+ * @param moved 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. {@link PageActStatus#DONE} 에만 있다
+ * @param loading 이번 조작이 띄운 화면이 아직 다 뜨지 않았거나 할 일이 남았는가
  */
-public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover, PageActBlock block,
+public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover, PageActBlock block, boolean moved,
     boolean loading) {
 
+    public PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover, PageActBlock block) {
+        this(status, done, tabId, openedTabId, dialogs, cover, block, false, false);
+    }
+
+
     public PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs, Cover cover) {
-        this(status, done, tabId, openedTabId, dialogs, cover, null, false);
+        this(status, done, tabId, openedTabId, dialogs, cover, null);
     }
 
 
     /** 서버가 첫 단계를 보내지 않았다. */
     public static PageActResult blocked(String tabId, PageActBlock block) {
-        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId, null, PageDialogs.NONE, null, block, false);
+        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId, null, PageDialogs.NONE, null, block);
     }
 
 
@@ -44,12 +50,12 @@ public record PageActResult(PageActStatus status, int done, String tabId, String
 
 
     public PageActResult with(PageDialogs met) {
-        return new PageActResult(status, done, tabId, openedTabId, met, cover, block, loading);
+        return new PageActResult(status, done, tabId, openedTabId, met, cover, block, moved, loading);
     }
 
 
     public PageActResult loading(boolean left) {
-        return new PageActResult(status, done, tabId, openedTabId, dialogs, cover, block, left);
+        return new PageActResult(status, done, tabId, openedTabId, dialogs, cover, block, moved, left);
     }
 
 

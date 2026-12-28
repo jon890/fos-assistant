@@ -39,6 +39,23 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("파일을 고르는 칸은 받는 형식과 여러 개를 받는지, 넣은 파일의 이름을 비서에게 준다. 모양이 틀리거나 긴 값은 옮기지 않거나 자른다")
+    void publishesFileFields() {
+        PageRead read = PageReadScript.parseValue(JSON.readTree("""
+            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"ref":"e1","kind":"input","input_type":"file","label":"첨부","file":{"accept":".pdf,image/*","multiple":true,"chosen":["모임 안내.pdf"]}},
+            {"ref":"e2","kind":"input","input_type":"file","label":"사진","file":{"accept":"%s","multiple":false,"chosen":[]}},
+            {"ref":"e3","kind":"button","label":"저장","file":"아무 글"}]}
+            """.formatted("a".repeat(500))), "example.com", url -> true);
+
+        JsonNode first = JSON.valueToTree(read.modelElements().getFirst().get("file"));
+        assertThat(first.toString()).isEqualTo("{\"accept\":\".pdf,image/*\",\"multiple\":true,\"chosen\":[\"모임 안내.pdf\"]}");
+        assertThat(JSON.valueToTree(read.modelElements().get(1).get("file")).path("accept").asString()).hasSizeLessThanOrEqualTo(200);
+        assertThat(read.modelElements().get(2)).doesNotContainKey("file");
+    }
+
+
+    @Test
     @DisplayName("읽기 번호와 이미 준 링크의 표시처럼 아직 쓰지 않는 칸이 와도 없을 때와 똑같이 읽고 모델에 주지 않는다")
     void readsSameWithReadNumberAndSeenLinks() {
         String answer = """

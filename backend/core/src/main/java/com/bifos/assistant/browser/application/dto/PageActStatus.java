@@ -28,6 +28,14 @@ public enum PageActStatus {
     UNKNOWN_TAB,
     /** 공개 웹 주소가 아니다. 붙지 않는다. */
     NON_PUBLIC_ADDRESS,
+    /** 파일 칸이 그 형식을 받지 않아 파일을 넣지 않았다. */
+    FILE_TYPE_REFUSED,
+    /** 파일을 하나만 받는 칸이라 여러 개를 넣지 않았다. */
+    FILE_COUNT_REFUSED,
+    /** 그 요소를 눌렀지만 파일을 고르는 창이 열리지 않아 파일을 넣지 않았다. */
+    NO_FILE_CHOOSER,
+    /** 올릴 파일을 브라우저로 보내지 못해 화면에서 아무것도 하지 않았다. */
+    FILE_NOT_SENT,
     /** 다음 단계의 작업 기록을 남기지 못해 그 단계부터 하지 않았다(ADR-20261203 / work-log). */
     NOT_LOGGED
 }

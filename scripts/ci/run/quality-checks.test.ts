@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,6 +20,7 @@ const ALWAYS = [
   "평가 문항 rev 검사",
 ];
 const PR_ONLY = [
+  "지시문 변경 파일 검사",
   "플러그인 버전 조각 검사",
   "기능 문서 covers 검사",
   "계약 변경 조각 검사",
@@ -207,6 +208,50 @@ test("하나가 실패해도 나머지 결과가 모두 나오고, 검사마다 
     text,
     /\n실패 깨진 검사 \(\d+초\)\n통과 멀쩡한 검사 \(\d+초\)\n실패 없는 명령 \(\d+초\)\n$/,
   );
+});
+
+test("한 검사가 실패하면 다른 검사가 도는 동안 실패 묶음과 로그를 바로 낸다", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "quality-checks-test-"));
+  const seen = join(dir, "failure-seen");
+  let text = "";
+  try {
+    // 도는 검사는 실패 묶음이 나온 뒤에만 통과한다. 실패를 끝에 모아 내면 20초 뒤 실패한다.
+    const outcomes = await runChecks(
+      [
+        {
+          name: "깨진 검사",
+          commands: [script('console.log("깨진 까닭"); process.exitCode = 1;')],
+        },
+        {
+          name: "도는 검사",
+          commands: [
+            script(
+              `const end = Date.now() + 20_000;
+               const wait = () => {
+                 if (require("node:fs").existsSync(process.env.SEEN)) return;
+                 if (Date.now() > end) process.exit(1);
+                 setTimeout(wait, 10);
+               };
+               wait();`,
+              { SEEN: seen },
+            ),
+          ],
+        },
+      ],
+      (part) => {
+        text += part;
+        if (/::group::실패 깨진 검사\n[^]*^깨진 까닭\n::endgroup::/m.test(text))
+          writeFileSync(seen, "");
+      },
+    );
+    assert.deepEqual(
+      outcomes.map(({ status }) => status),
+      [1, 0],
+      text,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("앞 검사를 적은 검사는 앞 검사가 실패해도 그 뒤에 돌고, 포맷 회귀 테스트는 품질 검사와 데몬을 함께 쓰려고 그렇게 돈다", async () => {

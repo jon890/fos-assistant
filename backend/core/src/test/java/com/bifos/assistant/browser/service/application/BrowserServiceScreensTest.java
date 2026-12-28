@@ -45,6 +45,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -512,6 +515,41 @@ class BrowserServiceScreensTest {
             "{\"tabId\":\"A\",\"done\":\"2\",\"steps\":[]}")) {
             service.answerResult("screen.act", JSON.readTree(broken));
             assertThat(screens.act(TARGET, two, RULES)).as(broken).isInstanceOf(Unreachable.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("파일 올리기는 사본의 번호만 보내고, 화면이 받지 않은 까닭과 넣은 뒤 화면이 옮겨 갔는지를 읽는다. 까닭이 없거나 모르거나 다른 멈춤에 붙었으면 닿지 못한 것으로 본다")
+    void actSendsUploadIdsAndReadsRefusal() {
+        UploadFile file = UploadFile.of("모임 안내.pdf", "application/pdf", new byte[] {1});
+        ActTarget field = new ActTarget("e1", "input", "첨부", false, "", null);
+        Act upload = new Act("act-5", "A", "https://screen.example/", "1",
+            List.of(new ActStep(BrowserScreenLink.UPLOAD, field, null, null, null, false, false, "write", List.of(file))));
+        String reply = """
+            {"tabId":"A","done":0,"stopped":"%s"%s,"steps":[
+            {"beforeUrl":"https://screen.example/","document":"1","target":{"ref":"e1","kind":"input","label":"첨부","human":false,"state":""}}]}""";
+
+        for (FileRefusal refusal : FileRefusal.values()) {
+            service.answerResult("screen.act",
+                JSON.readTree(reply.formatted("refused", ",\"refused\":\"" + refusal.name().toLowerCase(Locale.ROOT) + "\"")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                done -> assertThat(((Acted)done.value()).refused()).isEqualTo(refusal));
+        }
+        String done = reply.replace("\"done\":0,\"stopped\":\"%s\"%s", "\"done\":1%s");
+        for (boolean moved : List.of(true, false)) {
+            service.answerResult("screen.act", JSON.readTree(done.formatted(moved ? ",\"moved\":true" : "")));
+            assertThat(screens.act(TARGET, upload, RULES)).isInstanceOfSatisfying(Done.class,
+                read -> assertThat(((Acted)read.value()).moved()).isEqualTo(moved));
+        }
+        JsonNode step = service.bodies().getFirst().path("steps").get(0);
+        assertThat(step.path("files").toString()).isEqualTo("[\"" + file.id() + "\"]");
+        assertThat(service.bodies().getFirst().toString()).doesNotContain("모임 안내");
+
+        for (String broken : List.of(reply.formatted("refused", ""), reply.formatted("refused", ",\"refused\":\"other\""),
+            reply.formatted("failed", ",\"refused\":\"accept\""))) {
+            service.answerResult("screen.act", JSON.readTree(broken));
+            assertThat(screens.act(TARGET, upload, RULES)).as(broken).isInstanceOf(Unreachable.class);
         }
     }
 

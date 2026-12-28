@@ -250,6 +250,23 @@ class ConnectorToolPoliciesTest {
     }
 
 
+    @Test
+    @DisplayName("수식을 받지 않는 인자는 정책에 담고, 읽을 수 없는 선언이 있는 manifest 는 받지 않는다")
+    void keepsFormulaFreeAndRejectsUnreadableOnes() {
+        assertThat(ConnectorToolPolicies.policy(formulaFree("values"))).hasValueSatisfying(
+            policy -> assertThat(policy.formulaFree()).isEqualTo("values"));
+        assertThat(ConnectorToolPolicies.policy(formulaFree(null))).hasValueSatisfying(policy -> assertThat(policy.formulaFree()).isNull());
+        assertThat(ConnectorToolPolicies.policy(formulaFree(""))).isEmpty();
+        assertThat(ConnectorToolPolicies.valid(manifest(2, VERIFY, OPTIONS, formulaFree("")))).isFalse();
+    }
+
+
+    private static ConnectorTool formulaFree(String argument) {
+        return new ConnectorTool("append_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
+            false, false, List.of(), null, argument);
+    }
+
+
     private static ConnectorTool secret(List<String> names) {
         return new ConnectorTool("submit_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
             false, false, names);
