@@ -7,7 +7,6 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
