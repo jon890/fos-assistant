@@ -3,75 +3,284 @@
     {
       "name": "explain_legal_term",
       "inputSchema": {
+        "properties": {
+          "term": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "term"
+        ],
         "type": "object"
       }
     },
     {
       "name": "get_article",
       "inputSchema": {
+        "properties": {
+          "law_id": {
+            "type": "string"
+          },
+          "law_name": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          },
+          "no": {
+            "type": "integer"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "ef_yd": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "no"
+        ],
         "type": "object"
       }
     },
     {
       "name": "get_article_list",
       "inputSchema": {
+        "properties": {
+          "law_id": {
+            "type": "string"
+          },
+          "law_name": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          },
+          "ef_yd": {
+            "type": "string"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "get_attached_form",
       "inputSchema": {
+        "properties": {
+          "law_name": {
+            "type": "string"
+          },
+          "law_id": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          },
+          "ef_yd": {
+            "type": "string"
+          },
+          "no": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "get_law_info",
       "inputSchema": {
+        "properties": {
+          "law_id": {
+            "type": "string"
+          },
+          "law_name": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "get_penalties",
       "inputSchema": {
+        "properties": {
+          "law_id": {
+            "type": "string"
+          },
+          "law_name": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          },
+          "duty": {
+            "type": "string"
+          },
+          "no": {
+            "type": "string"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "get_precedent",
       "inputSchema": {
+        "properties": {
+          "prec_id": {
+            "type": "string"
+          },
+          "case_no": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "search_articles_in_law",
       "inputSchema": {
+        "properties": {
+          "law_id": {
+            "type": "string"
+          },
+          "law_name": {
+            "type": "string"
+          },
+          "mst": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title_only": {
+            "type": "boolean"
+          },
+          "ef_yd": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
         "type": "object"
       }
     },
     {
       "name": "search_law_name",
       "inputSchema": {
-        "type": "object",
         "properties": {
-          "query": {}
-        }
+          "query": {
+            "type": "string"
+          },
+          "page": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "display": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "include_history": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
       }
     },
     {
       "name": "search_precedent",
       "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "full_text": {
+            "type": "boolean"
+          },
+          "case_no": {
+            "type": "string"
+          },
+          "court": {
+            "type": "string"
+          },
+          "ref_law": {
+            "type": "string"
+          },
+          "cites": {
+            "type": "string"
+          },
+          "date_from": {
+            "type": "string"
+          },
+          "date_to": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "display": {
+            "type": "integer"
+          }
+        },
         "type": "object"
       }
     },
     {
       "name": "search_situation",
       "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "terms": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
         "type": "object"
       }
     },
     {
       "name": "verify_citations",
       "inputSchema": {
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
         "type": "object"
       }
     }
