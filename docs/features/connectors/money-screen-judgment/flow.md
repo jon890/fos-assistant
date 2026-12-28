@@ -4,7 +4,7 @@
 
 대조: 2026-12-25 (main 139c2291)
 
-요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤의 그림은 [스펙의 PR 나눔](spec.md#pr-나눔) 가운데 **2-1 을 구현했고, 1번의 금액 인상 대조와 4번의 필수 약관 동의도 들어갔다.** 1번에는 포인트 대조와 `humanConfirms` 삭제가 남았다.
+요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤의 그림은 [스펙의 PR 나눔](spec.md#pr-나눔) 가운데 **2-1 과 3번을 구현했고, 1번의 금액 인상 대조와 4번의 필수 약관 동의도 들어갔다.** 1번에는 포인트 대조와 `humanConfirms` 삭제가 남았다.
 구매에서 상품과 결제 조건을 고르는 앞부분은 [구매 흐름](../purchase-flow/flow.md)이, 인증을 넘긴 뒤의 시간 제한과 다시 알림은 [결제 넘기기](../payment-handoff/spec.md)가 갖는다.
 
 색은 이렇다. 마름모는 판단하는 쪽이다. 파랑 마름모는 서버 규칙, 주황 마름모는 모델, 회색 마름모는 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서다. 점선 네모는 새로 만들 자리다. 빨간 선은 서버 규칙이 모델 판단을 덮어쓰는 자리다.
@@ -18,7 +18,7 @@ config:
 ---
 flowchart TD
   want{비서가 무엇을 누를지 고른다}:::llm
-  keypad{달력이 아닌 숫자 단추가 10개 이상 모였거나 인증 안내가 보이는가}:::rule
+  person{비밀번호, 인증번호, 앱 승인이 필요한 화면인가}:::llm
   names{결제나 송금으로 보이는 이름과 화면인가}:::rule
   blocked[화면의 조작을 모두 거절한다]:::cp
   give[탭을 사람에게 넘긴다]:::web
@@ -30,9 +30,9 @@ flowchart TD
   pay[비서가 결제 단추를 누른다]:::hermes
   stop[결제하지 않는다]:::web
 
-  want -- "{단추 번호, 목적}" --> keypad
-  keypad -- 예 --> blocked
-  keypad -- 아니오 --> entrusted
+  want -- "{단추 번호, 목적}" --> person
+  person -- "사람이 할 화면 {종류, 안내}" --> give
+  person -- "비서가 이어 갈 화면" --> entrusted
   entrusted -- 예 --> raise
   entrusted -- 아니오 --> names
   names -- 예 --> blocked
@@ -49,12 +49,12 @@ flowchart TD
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
-  linkStyle 1,5 stroke:#dc2626,stroke-width:3px
+  linkStyle 5 stroke:#dc2626,stroke-width:3px
 ```
 
 | 단계 | 맡는 층 | 지금 코드 |
 | --- | --- | --- |
-| 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser/service/page/page-keypad.ts` 의 `keypad`, `browser/service/page/page-secret.ts` 의 `authenticationSignal`. 달력과 한 줄짜리 상품 그림 목록은 뺀다. 결과는 `authentication_required` 다 |
+| 사람이 할 화면인지 판단 | 비서 | 화면을 읽고 정한다. 결제를 누른 뒤면 `browser_handoff` 의 `type payment`, `stage VERIFY` 로, 그 밖의 본인 인증이면 `type identity` 로 넘긴다. 비밀번호와 인증번호 칸에 글자를 넣는 것은 `browser/service/page/page-secret.ts` 가 고른 칸이라 서버가 거절한다 |
 | 결제와 송금 화면 찾기 | 브라우저 서비스 | `browser/service/page/page-payment.ts` 의 `submitLike`, `paymentRule`, `browser/service/page/page-heading.ts` 의 `confirmsTransfer`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
 | 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
 | 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 하나라도 오르면 사람에게 묻는다 |

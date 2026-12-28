@@ -343,13 +343,13 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | `names` | 이름의 재료. 부모 문서가 붙인 이름과 바로 앞에 보이는 짧은 글이다. 편집 칸과 고르기 칸의 글은 뺀다. 칸 하나만 담은 화면은 칸의 이름이 부모에 있다 |
 | `page` | 최상위 화면의 `page` 에서 `url` 을 뺀 모양. 요소의 번호는 `f<frame>e<요소>` 이고, 입력 칸에는 이름의 재료(`names`: 딸린 글, 안내 글, `name`, `autocomplete`, `inputmode`), 고르기 칸과 라디오에는 `selected` 와 `checked` 가 있다. 요소는 화면마다 50개까지다 |
 
-- **읽는 범위**: 도메인, `https`, 이체, 인증, 키패드, 플러그인이 맡는 사이트인지를 보고 빼지 않는다. 보이는 화면을 20개까지 읽고, 넘는 화면은 `read: false` 로 주소만 준다.
+- **읽는 범위**: 도메인, `https`, 이체, 플러그인이 맡는 사이트인지를 보고 빼지 않는다. 보이는 화면을 20개까지 읽고, 넘는 화면은 `read: false` 로 주소만 준다.
 - **읽지 못하는 화면**: 등록 도메인이 다른 화면은 Chromium 이 다른 렌더러에 두어 최상위 화면의 CDP 세션으로 읽거나 누르지 못한다. `url` 과 `read: false` 만 주고 번호는 없다. `https` 화면이 끼운 `http` 화면은 Chromium 이 열지 않아 `url` 도 비어 있다.
 - **값**: 글자 칸의 값은 종류와 상관없이 주지 않고 `value_present` 로 있는지만 알린다.
 - **누르기**: `screen.act` 에도 `frames: true` 를 주면 `target.ref` 의 화면을 다시 읽어 최상위 화면과 끼운 화면의 문서와 주소, 요소의 번호, 종류, 이름, 켜짐 상태가 읽은 때와 같을 때만 다룬다. 비슷한 요소를 대신 찾지 않는다. 다르면 `page_changed` 나 `stopped: "changed"` 로 돌려준다. 이름이 같은 요소가 여럿이라 `target.rows` 를 줄 때는 단계의 대상이 든 화면들의 요소만 넣는다.
 - **동작의 이름**: 끼운 화면의 요소는 `effect` 가 `locked` 아니면 `write` 다. `search:` 와 `link:` 는 주소를 최상위 탭에서 열기 때문에 주지 않는다. 그 요소는 끼운 화면 안에서 누르기만 한다.
 - **결제 확정**: `payment-confirm` 은 단추가 든 끼운 화면의 양식 제출 한 번과 그 리다이렉트만 보낸다. 최상위 화면의 확정과 같은 규칙이다. 바깥 화면이나 새 창으로 내는 양식은 끊는다.
-- **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
+- **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen` 은 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
 
 Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
 
@@ -1047,7 +1047,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
   - **크기**: 운영 코드 줄의 경고 기준을 넘으면 둘로 나눈다. 앞 PR 은 정의(이름, 요지, 설명, 인자)와 안전 표이고, 뒤 PR 은 결과 글이다. 뒤 PR 은 앞 PR 이 더한 생성 스크립트와 만든 파일을 그대로 쓴다.
 - **6번 이미지 PR**: 이 설계가 머지되면 시작한다. 서명과 프레임 봉인, 서비스의 창 추적과 원격 화면 입출력과 실제 이미지 검사를 담는다. 기존 CDP 중계와 앞 단계 동작을 함께 검사한다. 머지한 이미지는 운영 저장소의 절차로 배포한다.
 - **6번 Control Plane PR**: 이미지 PR 이 머지되면 시작한다. 내부 서비스 연결, 보기 전용 판정과 SSE 전달, 버전 맞추기, 옛 원격 화면 CDP 코드 삭제를 담는다. 이미지가 운영에 배포되고 준비 응답의 `screen.stream` 과 앞 Control Plane 의 호환을 확인하기 전에는 PR 본문에 `머지 보류: 5단계 이미지 운영 확인 대기` 를 둔다. 확인 결과를 코디네이터가 알리면 줄을 넣은 사람이 지운다. 이 PR 의 배포는 이미지 뒤다. 웹 코드는 그대로 쓰고, 위 브라우저 파일을 두 폭에서 확인한다. 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
-- **7번 이미지 PR**. 설계가 머지되면 로그인 동작, 봉인과 조건 검사, 창과 감지의 수명, 쿠키 삭제와 합성 이미지 검사를 넣는다. `login-screen.js` 와 `login-form.js` 의 고정 식을 이미지의 TypeScript 로 옮긴다. 같은 합성 문서에서 옛 식과 새 식의 결과와 요소 번호를 대조한 뒤 그 결과를 PR 에 남긴다. 이때만 옛 리소스를 읽고, 상시 검사는 이미지 원본과 견본만 쓴다. `browser/scripts/probe.ts` 와 웹의 `page-read-script.spec.ts`, `payment-keypad.spec.ts`, `login-screen-script.spec.ts`, `login-form-script.spec.ts`, `login-keep-script.spec.ts`, `login-keep-dialog.spec.ts` 가 이미지 원본을 쓰게 바꾼다. 읽기 식과 요약 식의 선택자, 보임과 번호 대조를 이미지 테스트에 먼저 둔다. 앞 Control Plane 의 Java 테스트가 읽는 리소스와 생성 검사는 남긴다.
+- **7번 이미지 PR**. 설계가 머지되면 로그인 동작, 봉인과 조건 검사, 창과 감지의 수명, 쿠키 삭제와 합성 이미지 검사를 넣는다. `login-screen.js` 와 `login-form.js` 의 고정 식을 이미지의 TypeScript 로 옮긴다. 같은 합성 문서에서 옛 식과 새 식의 결과와 요소 번호를 대조한 뒤 그 결과를 PR 에 남긴다. 이때만 옛 리소스를 읽고, 상시 검사는 이미지 원본과 견본만 쓴다. `browser/scripts/probe.ts` 와 웹의 `page-read-script.spec.ts`, `login-screen-script.spec.ts`, `login-form-script.spec.ts`, `login-keep-script.spec.ts`, `login-keep-dialog.spec.ts` 가 이미지 원본을 쓰게 바꾼다. 읽기 식과 요약 식의 선택자, 보임과 번호 대조를 이미지 테스트에 먼저 둔다. 앞 Control Plane 의 Java 테스트가 읽는 리소스와 생성 검사는 남긴다.
 - **7번 Control Plane PR**. 이미지 PR 머지 뒤 포트와 서비스 클라이언트, 잠금과 카드 연결, 기동과 연결 끊기의 쿠키 삭제, 버전 확인과 대역 테스트를 옮긴다. 로그인 전용 CDP 연결과 식 실행, 감지 코드와 옛 식 리소스를 지운다. `LoginScreenScriptTest` 의 선택자 대조와 `LoginJudgeNoSiteRulesTest` 의 식 검사도 이미지에서 이어지는지 확인한다. DECISION34 에 따라 `page-read.js`, `scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`, 이미지 워크플로의 해당 경로를 함께 지운다. 앞 버전이 쓰는 `screen.temporary.open` 은 이미지에 남기고 새 Control Plane 의 호출과 필수 목록에서 뺀다. 플러그인용 중계와 공용 CDP 코드는 8단계에서 정리한다. 새 이미지 배포와 서명한 동작 목록, 앞 Control Plane 의 호환을 확인할 때까지 PR 본문에 `머지 보류: 6단계 이미지 운영 확인 대기` 를 두고 확인 뒤 지운다. 두 PR 의 위험 라벨은 작성자가 리뷰 기준의 위험 라벨 표로 고른다.
 - **8번**은 [8단계 옛 길 닫기](#8단계-옛-길-닫기)의 배포 순서에 따라 이미지에 동작을 추가하고, Control Plane을 전환한 뒤 이미지에서 중계를 제거한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.

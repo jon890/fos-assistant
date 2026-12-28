@@ -195,7 +195,7 @@ PR 2 의 앞부분만 구현했다. 제공자 단계를 서버가 이끄는 코�
 로그인 양식의 잠금을 좁힌다. 지금 `page-secret.ts` 는 비밀번호나 인증번호 칸이 든 양식 전체를 잠가(`protectedGroups`), 양식 안의 "네이버로 로그인" 도 누를 수 없다.
 
 - 결제 화면, 구매를 맡긴 탭, 숫자 키패드가 아니면 비밀 칸 자체만 잠그고 같은 양식의 단추와 체크 칸은 푼다. 비밀 칸에 글자 넣기는 계속 `browser_secret_fill` 만 한다.
-- `McpBrowserClicks` 의 `identityRequired` 거절도 같은 기준으로 좁힌다. 결제 인증(`purchase.paymentAuthentication`)은 그대로 막는다.
+- 본인 인증 화면이라는 까닭의 거절은 [결제 화면 판단](../../connectors/money-screen-judgment/README.md)이 이미 지웠다. 결제 인증인지는 비서가 읽고 넘긴다.
 
 화면을 바꾸는 도구(`browser_page_act`, `browser_secret_fill`)는 결과에 바뀐 화면의 읽기를 함께 준다. 지금은 누른 뒤 읽기를 따로 불러 한 걸음에 모델을 두 번 부른다.
 
