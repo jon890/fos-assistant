@@ -399,8 +399,6 @@ public enum ErrorCode {
     TASK_LIMIT_REACHED(HttpStatus.CONFLICT),
     /** 지켜보기를 만들거나 간격을 바꾸거나 다시 켜면 되풀이 작업의 하루 합계가 발화 상한을 넘는다(condition-watch 설계 「하루 한도」). */
     TASK_DAILY_LIMIT_REACHED(HttpStatus.CONFLICT),
-    /** 사이트가 막아 멈춘 지켜보기를 사용자가 없는 실행이 다시 켜려 했다. 사용자만 켠다. */
-    TASK_WATCH_BLOCKED(HttpStatus.CONFLICT),
     /** 지켜보기의 지시문은 대화에서만 바꾼다. */
     TASK_WATCH_INSTRUCTION_LOCKED(HttpStatus.CONFLICT),
     /** 예약 작업의 지시에 화면에 보이지 않는 문자가 있다. 사용자가 보지 못한 글을 확인하게 되므로 저장하지 않는다. */
