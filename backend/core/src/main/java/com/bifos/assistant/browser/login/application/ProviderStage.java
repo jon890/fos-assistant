@@ -86,6 +86,8 @@ final class ProviderStage {
     Optional<Instant> inputBefore = Optional.empty();
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
     boolean filled;
+    /** 사람이 카드에서 계정을 고른 흐름이라 저장값을 비밀번호만 묻는 화면에만 넣는다. */
+    boolean passwordOnly;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
     /**
