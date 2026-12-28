@@ -410,14 +410,14 @@ class OrderChecks {
     /**
      * 대조에만 쓰고 저장하지 않는다. 처음 넘긴 때부터의 주문을 이번 주문일 수 있다고 본다. 앞서 보낸 결제가 만료돼 다시 준비하거나 다시 고른 구매면 그 결제의 주문이 뒤늦게
      * 나타났을 수 있어, 앞선 시도와 그 묶음의 하한을 함께 본다. 사람은 승인한 금액으로도, 내린 금액으로도 직접 냈을 수 있어 그 금액들을 모두 이번 주문으로 본다.
-     * 앞서 고른 카드에서 넘긴 화면을 아직 확인하지 않았으면 그 카드의 주문도 함께 찾는다.
+     * 앞서 고른 카드에서 넘긴 화면을 아직 확인하지 않았으면 그 카드의 주문도 함께 찾는다. 다시 고른 구매에서는 앞서 보낸 결제의 주문도 빠짐없이 찾는다({@link #viewedOther}).
      */
     private Sought sought(AgentExecution caller, ApprovedPurchase approved, OrderCheck check) {
         var price = approved.choice().orderPrice(check.price());
         Instant since = firstHanded(handedSince(caller, approved.choice(), price), check);
         var attempts = new ArrayList<>(attempts(approved.order(), approved.choice(), since));
         var current = attempts.getFirst();
-        boolean widened = false;
+        boolean widened = viewedOther(caller, current);
         for (var each : uncheckedChoices(caller, approved.choice(), price)) {
             for (var next : attempts(each.order(), each.choice(), since)) {
                 // 합계를 모르고 승인한 주문은 금액이 같아도 내역의 금액과 견주는 법이 달라 따로 찾는다
@@ -436,6 +436,19 @@ class OrderChecks {
         String others = !widened ? "" : flow.choice().attempts().stream().filter(attempt -> !sameProduct(caller, current, attempt))
             .map(attempt -> "- 가게: " + attempt.store() + ", 사이트: " + site(caller, attempt) + ", 상품: " + attempt.product()).distinct().collect(Collectors.joining("\n"));
         return new Sought(flow, widened, flow.choice().attempts().stream().filter(attempt -> !sameItem(caller, current, attempt)).toList(), others);
+    }
+
+
+    /**
+     * 새로 고르는 동안 사람이 연 앞 결제 화면이, 지금 승인한 것과 다른 선택의 것인가. 보낸 시도의 상품 이름과 옵션은 비서가 주문서에서 읽은 글이라 카드와 표기가 다를 수 있다. 같은
+     * 것을 다시 승인한 구매를 다르다고 보지 않게 그때 승인한 카드끼리 비교한다. 그 카드를 찾지 못하면 다르다고 본다.
+     */
+    private boolean viewedOther(AgentExecution caller, Attempt current) {
+        return offers.previousPayment(caller).filter(rootId -> flows.viewedWhileChoosing(rootId).isPresent()).flatMap(flows::peek)
+            .map(root -> root.flow().choice().current()).filter(sent -> !sent.offerId().equals(current.offerId()))
+            .filter(sent -> offers.earlierChoices(caller.subtaskId()).stream().filter(each -> each.order().offerId().equals(sent.offerId()))
+                .noneMatch(each -> sameItem(caller, current, ChoiceSubmissions.attempt(each.order(), sent.sentAt()))))
+            .isPresent();
     }
 
 
