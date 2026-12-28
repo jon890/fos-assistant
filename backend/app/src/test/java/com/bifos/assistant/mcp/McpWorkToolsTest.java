@@ -467,6 +467,39 @@ class McpWorkToolsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(value = PurchaseScope.class, names = {"PREPARE", "BUY"})
+    @DisplayName("한 번에 맡긴 구매 단계가 둘이면 첫 단계만 등록하고, 결과가 등록한 단계의 이름과 나머지 단계로는 결제하지 못한다는 것을 알린다. 조회 단계는 세지 않는다")
+    void tellsWhichPurchaseStepIsRegistered(PurchaseScope second) throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵이랑 접시를 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+
+        JsonNode created = result(delegateScoped(root, PurchaseScope.BUY, second));
+
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(created.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope)
+            .containsExactly(PurchaseScope.BUY, null);
+        assertThat(created.path("note").asString()).contains("「컵 구매」 단계에만 등록했다", "나머지 구매 단계로는").doesNotContain("구매 권한 없이");
+    }
+
+
+    @Test
+    @DisplayName("구매 단계와 조회 단계를 함께 맡겨 구매를 등록했으면 빠진 구매 단계가 있다고 알리지 않는다")
+    void keepsQuietWhenOnlyLookupStepIsUnregistered() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 사고 접시를 찾아 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+
+        JsonNode created = result(delegateScoped(root, PurchaseScope.BUY, PurchaseScope.LOOKUP));
+
+        assertThat(created.path("note").asString()).doesNotContain("단계에만 등록했다", "구매 권한 없이");
+    }
+
+
     private HttpResponse<String> delegateScoped(String root, PurchaseScope... scopes) throws Exception {
         var steps = json.createArrayNode();
         for (PurchaseScope scope : scopes) {
