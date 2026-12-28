@@ -34,8 +34,9 @@ const inCatalog = (key: string) =>
 /** 버전 봇이 부르는 함수로 플러그인 하나의 버전 PR 을 만든다. */
 function pluginPull(key: string) {
   const fragments: Record<string, string> = {
-    [`plugin-changes/${key}/one.minor.md`]: "- 하나를 바꿨다\n",
-    [`plugin-changes/${key}/two.patch.md`]: "- 둘을 고쳤다\n- 셋도 고쳤다\n",
+    [`connectors/changes/${key}/one.minor.md`]: "- 하나를 바꿨다\n",
+    [`connectors/changes/${key}/two.patch.md`]:
+      "- 둘을 고쳤다\n- 셋도 고쳤다\n",
   };
   const edits = Object.fromEntries(
     applyFragments(
@@ -102,7 +103,7 @@ test("플러그인 버전 PR 에 다른 줄이나 파일이 하나라도 섞이�
       [changelog]: text(changelog).replace("# ", "# 고친 "),
     },
     "지운 바뀐 점": { [changelog]: null },
-    "더한 조각": { "plugin-changes/career/new.patch.md": "- 새 줄\n" },
+    "더한 조각": { "connectors/changes/career/new.patch.md": "- 새 줄\n" },
     "다른 플러그인 파일": { [`${CAREER}/src/github.ts`]: "x\n" },
     "선언 파일": { [`${CAREER}/assistant.json`]: "{}\n" },
     "백엔드 파일": { "backend/build.gradle.kts": "x\n" },
@@ -126,7 +127,7 @@ test("플러그인 버전 PR 에 다른 줄이나 파일이 하나라도 섞이�
   // 버전을 올리지 않고 바뀐 점만 더하거나 조각만 지운 PR, 빈 목록도 아니다.
   assert.equal(judge({ [changelog]: text(changelog) }), false);
   assert.equal(
-    judge({ "plugin-changes/career/one.minor.md": null }, career.fragments),
+    judge({ "connectors/changes/career/one.minor.md": null }, career.fragments),
     false,
   );
   assert.equal(judge({}), false);
