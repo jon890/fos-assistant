@@ -86,12 +86,6 @@ public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
 
 
     @Override
-    public String lead() {
-        return "Give the user the file just downloaded or printed in the browser.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.NOT_IN_CHECK);
     }
