@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.application;
 import com.bifos.assistant.memory.application.dto.BrokenLink;
 import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.OrganizeChanges;
+import com.bifos.assistant.memory.application.dto.OrganizeDocument;
 import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
@@ -114,6 +115,22 @@ public class MemoryOrganizing {
             .toList()).stream()
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .map(this::proposalOf)
+            .toList();
+    }
+
+
+    /** 그 영역들에서 하루 정리가 {@code memory_read} 로 읽을 수 있는 쓰는 중 개인 문서를 번호 순으로 낸다. 습관 문서, 풀지 못한 문서, 가림이 있는 문서는 뺀다. */
+    @Transactional(readOnly = true)
+    public List<OrganizeDocument> documentsOf(Long userId, Set<String> collections) {
+        if (collections.isEmpty()) {
+            return List.of();
+        }
+        return executionReads.withoutHeld(memories.findAll(MemoryQueries.activePersonalTopics(userId, collections).and(MemoryQueries.exceptNextStepHabits()))
+            .stream()
+            .filter(Memory::readable)
+            .sorted((left, right) -> Long.compare(left.id(), right.id()))
+            .toList()).stream()
+            .map(memory -> new OrganizeDocument(memory.id(), memory.collection(), memory.title(), memory.updatedAt()))
             .toList();
     }
 

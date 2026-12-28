@@ -1,0 +1,308 @@
+package com.bifos.assistant.proactive;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.organize.application.MemoryOrganizeRunner;
+import com.bifos.assistant.proactive.organize.config.MemoryOrganizeProperties;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
+import com.bifos.assistant.testsupport.OverridableLiveProperties;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+
+/**
+ * 기억이 많은 사용자의 하루 정리가 상한에 걸려도 남은 문서부터 이어지는지 본다(docs/features/memory/memory-capture-rules/design.md 의 「끝내지 못한 정리 이어
+ * 가기」). 대역 모델은 도는 실행의 이름으로 실제 {@code memory_read} 도구를 부른다. 모든 값은 합성이다.
+ */
+@BackendIntegrationTest
+@LongProactiveCheckTimeouts
+class MemoryOrganizeResumeTest extends ProactiveTestSupport {
+
+    /** application.yml 의 max-tool-calls 다. */
+    private static final int MAX_TOOL_CALLS = 40;
+    private static final int DOCUMENTS = 80;
+
+    @Autowired
+    MemoryOrganizeRunner runner;
+
+    @Autowired
+    LiveProperties<MemoryOrganizeProperties> properties;
+
+    @Autowired
+    HermesConnectorClient connector;
+
+    @Autowired
+    HermesRunEventStream eventStream;
+
+    @Autowired
+    TestPrimaryAgents primaries;
+
+    @Autowired
+    MemoryService memoryService;
+
+    @Autowired
+    McpMemoryReadTool readTool;
+
+    @Autowired
+    AgentExecutionRepository executions;
+
+    private CurrentUser user;
+    private int toolCalls;
+
+
+    @BeforeEach
+    void prepareOrganize() {
+        OverridableLiveProperties.during(properties, new MemoryOrganizeProperties(true));
+        when(connector.readToolGuard(anyString())).thenReturn(true);
+        user = newUser();
+        primaries.make(user, newAgent(user));
+        toolCalls = 0;
+    }
+
+
+    @Test
+    @DisplayName("문서가 80개인 사용자의 정리는 모든 문서를 아직 보지 않은 문서로 받고, 여러 번호를 한 번에 읽어 도구 상한 안에서 끝난다")
+    void finishesEightyDocumentsWithinLimit() throws Exception {
+        List<Long> all = documents(DOCUMENTS);
+        List<String> results = new ArrayList<>();
+        stub().willAnswer(command -> {
+            for (int from = 0; from < all.size(); from += MemoryReadArguments.MAX_IDS) {
+                results.add(read(all.subList(from, Math.min(from + MemoryReadArguments.MAX_IDS, all.size()))));
+            }
+            return result("completed");
+        });
+
+        tick();
+
+        assertThat(toolCalls).as("80개를 읽는 데 쓴 도구 호출").isEqualTo(4).isLessThan(MAX_TOOL_CALLS);
+        assertThat(String.join("\n", results)).contains(all.stream().map(id -> "[기억 " + id + "]").toList());
+        assertThat(organizeChecks()).singleElement().satisfies(check -> assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED));
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).startsWith(" 80개").contains(lines(all));
+        assertThat(section(lastInput(), "앞 실행이 본 문서", "남은 제안")).startsWith(" 0개");
+    }
+
+
+    @Test
+    @DisplayName("상한에 걸린 정리는 끝내지 못한 까닭을 실행 줄에도 남기고, 같은 밤의 다음 실행이 읽지 않은 문서와 읽은 뒤 바뀐 문서부터 이어 한다")
+    void resumesFromUnreadAndChangedDocuments() throws Exception {
+        List<Long> all = documents(6);
+        stopAtToolLimit(() -> {
+            read(all.subList(0, 3));
+            read(all.subList(3, 4));
+        });
+
+        tick();
+
+        ProactiveCheck stopped = organizeChecks().getFirst();
+        assertThat(stopped.status()).isEqualTo(CheckStatus.STOPPED);
+        assertThat(stopped.errorCode()).isEqualTo("CHECK_TOOL_LIMIT");
+        AgentExecution root = executions.findById(stopped.rootExecutionId()).orElseThrow();
+        assertThat(root.errorCode()).as("까닭 없는 취소로 남지 않는다").isEqualTo("CHECK_TOOL_LIMIT");
+        assertThat(root.status()).as("멈춘 뒤 늦게 온 도구 호출은 계속 거절한다").isEqualTo(ExecutionStatus.CANCELLED);
+
+        clock.set(clock.instant().plusSeconds(60));
+        jdbc.update("UPDATE memory SET updated_at = ? WHERE id = ?", Timestamp.from(clock.instant()), all.get(1));
+        clock.set(clock.instant().plusSeconds(60));
+        finishes();
+        tick();
+
+        assertThat(organizeChecks()).extracting(ProactiveCheck::status).containsExactly(CheckStatus.STOPPED, CheckStatus.SUCCEEDED);
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서"))
+            .as("바뀐 문서, 모델이 결과를 받았는지 모르는 마지막 호출의 문서, 읽지 않은 문서")
+            .startsWith(" 4개").contains(lines(List.of(all.get(1), all.get(3), all.get(4), all.get(5))));
+        assertThat(section(lastInput(), "앞 실행이 본 문서", "남은 제안")).startsWith(" 2개").contains(lines(List.of(all.get(0), all.get(2))));
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).as("성공한 다음 날은 처음부터 본다").startsWith(" 6개");
+    }
+
+
+    @Test
+    @DisplayName("상한에 걸렸는데 새로 읽은 문서가 없으면 같은 밤에 다시 열지 않고 다음 날 연다")
+    void doesNotRepeatWithoutProgress() throws Exception {
+        documents(3);
+        stopAtToolLimit(() -> {
+        });
+
+        tick();
+        tick();
+        tick();
+        assertThat(organizeChecks()).hasSize(1);
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+        assertThat(organizeChecks()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("모델 한도로 실패한 날은 다시 열지 않고, 다음 날 읽지 않은 문서부터 이어 한다")
+    void waitsForNextDayAfterModelQuota() throws Exception {
+        List<Long> all = documents(3);
+        stub().beforeAwait(() -> {
+            read(all.subList(0, 2));
+            read(all.subList(2, 3));
+            // 제출한 뒤 도는 중에 한도가 찬다
+            stub().willFail(new ApiException(ErrorCode.MODEL_QUOTA_EXHAUSTED, "quota exhausted (429)"));
+        });
+        stub().willAnswer(command -> result("completed"));
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            tick();
+        }
+        assertThat(organizeChecks()).singleElement()
+            .satisfies(check -> assertThat(check.errorCode()).isEqualTo(ErrorCode.MODEL_QUOTA_EXHAUSTED.name()));
+
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        stub().reset();
+        finishes();
+        tick();
+        assertThat(organizeChecks()).hasSize(2);
+        assertThat(section(lastInput(), "아직 보지 않은 문서", "앞 실행이 본 문서")).startsWith(" 1개").contains("번호 " + all.get(2) + ",");
+    }
+
+
+    /** 도구 호출이 상한을 넘게 하고, 멈추기를 받은 뒤 {@code reads} 의 읽기를 남긴 채 취소로 끝낸다. */
+    private void stopAtToolLimit(Runnable reads) {
+        CountDownLatch stopReceived = new CountDownLatch(1);
+        stub().onStop(runId -> stopReceived.countDown());
+        stub().beforeAwait(() -> {
+            await(stopReceived);
+            reads.run();
+        });
+        stub().willAnswer(command -> result("cancelled"));
+        streams(MAX_TOOL_CALLS + 1);
+    }
+
+
+    private void finishes() {
+        stub().beforeAwait(() -> {
+        });
+        stub().willAnswer(command -> result("completed"));
+        streams(0);
+    }
+
+
+    private void streams(int count) {
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            IntStream.range(0, count).forEach(i -> onEvent.accept(new HermesRunEvent("tool.started", null, "memory_read", "read-" + i, null, null)));
+            return null;
+        }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
+    }
+
+
+    /** 도는 정리 실행의 이름으로 번호들을 한 번에 읽는다. */
+    private String read(List<Long> ids) {
+        clock.set(clock.instant().plusSeconds(1));
+        ProactiveCheck check = organizeChecks().getLast();
+        AgentExecution root = executions.findById(check.rootExecutionId()).orElseThrow();
+        ArrayNode numbers = JsonMapper.shared().createArrayNode();
+        ids.forEach(numbers::add);
+        toolCalls++;
+        return readTool.call(
+            new McpCaller(user, root, new McpCallContext("fos-root", "fos-root", "call_" + toolCalls)).organizing(check.organizeCollections()),
+            new MemoryReadArguments(JsonMapper.shared().createObjectNode().set("ids", numbers))).text();
+    }
+
+
+    private List<Long> documents(int count) {
+        return IntStream.rangeClosed(1, count)
+            .mapToObj(i -> memoryService.create(user, MemoryScope.USER, "합성 문서 " + i, "합성 본문 " + i, false))
+            .map(Memory::id)
+            .toList();
+    }
+
+
+    private static List<String> lines(List<Long> ids) {
+        return ids.stream().map(id -> "- 번호 " + id + ",").toList();
+    }
+
+
+    private static String section(String input, String from, String to) {
+        String after = input.substring(input.indexOf("\n" + from) + from.length() + 1);
+        return after.substring(0, after.indexOf("\n" + to));
+    }
+
+
+    private String lastInput() {
+        HermesRunCommand sent = stub().received().getLast();
+        return sent.input();
+    }
+
+
+    private void tick() throws InterruptedException {
+        runner.runFor(List.of(users.findById(user.id()).orElseThrow()));
+        awaitIdle();
+    }
+
+
+    private List<ProactiveCheck> organizeChecks() {
+        return checks.findAll().stream()
+            .filter(row -> row.userId().equals(user.id()) && row.trigger() == CheckTrigger.MEMORY_ORGANIZE)
+            .toList();
+    }
+
+
+    private static HermesRunResult result(String status) {
+        return HermesRunResult.of("run-" + UUID.randomUUID(), null, status, "정리했다", "model", "provider", TokenUsage.empty());
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+}

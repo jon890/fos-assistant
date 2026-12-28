@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRead;
 import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRef;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
@@ -72,6 +73,24 @@ public class ExecutionMemoryRefs {
         readByExecution.forEach((executionId, reads) -> reads.forEach((memoryId, calls) -> refs.add(
             new ExecutionMemoryRef(executionId, agentIds.get(executionId), memoryId, List.copyOf(calls)))));
         return refs;
+    }
+
+
+    /** 실행들이 본문을 읽은 기록을 실행 번호, 읽은 순서대로 낸다. 같은 항목을 여러 번 읽었으면 읽은 만큼 든다. */
+    @Transactional(readOnly = true)
+    public List<ExecutionMemoryRead> readsOf(Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return List.of();
+        }
+        List<ExecutionMemoryRead> reads = new ArrayList<>();
+        for (ExecutionContextSource source : contextSources.findByIdExecutionIdInAndSourceInAndBodyModeOrderByIdExecutionIdAscIdPositionAsc(
+            executionIds, READ_SOURCES, INLINE)) {
+            Long memoryId = memoryIdOf(source.sourceRef());
+            if (memoryId != null) {
+                reads.add(new ExecutionMemoryRead(source.executionId(), memoryId, source.toolCallId(), source.createdAt()));
+            }
+        }
+        return reads;
     }
 
 
