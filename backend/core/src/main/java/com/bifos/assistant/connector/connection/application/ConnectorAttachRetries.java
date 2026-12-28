@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.dto.AttachFailure;
 import com.bifos.assistant.connector.connection.application.dto.AttachTarget;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 /**
  * 저절로 붙이기의 연속 실패를 세고, 첫 설치가 실패한 바인딩을 서버가 스스로 다시 할 예정인지 정한다
  * (docs/features/connectors/connector/flow.md 의 「연결 뒤 붙이기」).
+ *
+ * <p>동반 연결의 실패는 담당 에이전트별로 세므로 기본 비서에 붙이는 시도나 다른 담당의 시도에 영향을 주지 않는다.
  *
  * <p>사용자 응답, 관리자 응답, {@code connector_list}, 관리자 알림이 모두 {@code scheduled} 하나로 정한다. 다시 붙이는 일은
  * {@link ConnectionAttachments} 가 하고, 이 빈은 그 기록만 갖는다. 바인딩 서비스가 {@link ConnectionAttachments} 를 거꾸로 부르지 않게
@@ -41,7 +44,11 @@ public class ConnectorAttachRetries {
 
 
     /** 한 사용자는 플러그인마다 연결이 하나다. */
-    private record Key(Long userId, String connectorId) {
+    private record Key(Long userId, String connectorId, Long companionAgentId) {
+
+        private Key(Long userId, String connectorId) {
+            this(userId, connectorId, null);
+        }
     }
 
 
@@ -61,8 +68,15 @@ public class ConnectorAttachRetries {
      */
     boolean scheduled(ConnectorBinding binding, Instant now, Predicate<String> kept) {
         ConnectorConnection connection = binding.connection();
-        return binding.installStalled(now)
-            && stopped(connection.userId(), connection.connectorId()).isEmpty()
+        if (!binding.installStalled(now)) {
+            return false;
+        }
+        if (binding.origin() == BindingOrigin.COMPANION) {
+            return ConnectorBindingService.connectionReady(connection)
+                && !companionStopped(connection.userId(), connection.connectorId(), binding.agent().id())
+                && activeOwner(connection.userId()).isPresent();
+        }
+        return stopped(connection.userId(), connection.connectorId()).isEmpty()
             && target(connection, kept).filter(target -> target.primary().id().equals(binding.agent().id())).isPresent();
     }
 
@@ -75,10 +89,15 @@ public class ConnectorAttachRetries {
         if (connection.status() != ConnectionStatus.READY || !connection.valuesStored() || !kept.test(connection.connectorId())) {
             return Optional.empty();
         }
-        return users.findById(connection.userId())
-            .filter(owner -> !access.revoked(owner.email()))
-            .map(owner -> new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role()))
+        return activeOwner(connection.userId())
             .flatMap(user -> primaryAgents.of(user).map(primary -> new AttachTarget(user, primary)));
+    }
+
+
+    Optional<CurrentUser> activeOwner(Long userId) {
+        return users.findById(userId)
+            .filter(owner -> !access.revoked(owner.email()))
+            .map(owner -> new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role()));
     }
 
 
@@ -104,7 +123,17 @@ public class ConnectorAttachRetries {
 
     /** 상한까지 실패해 멈춘 기록이다. 없거나 아직 더 붙여 볼 연결이면 빈 값이다. */
     Optional<AttachFailure> stopped(Long userId, String connectorId) {
-        return Optional.ofNullable(failures.get(new Key(userId, connectorId))).filter(failure -> failure.count() >= FAILURE_LIMIT);
+        return stopped(new Key(userId, connectorId));
+    }
+
+
+    private Optional<AttachFailure> stopped(Key key) {
+        return Optional.ofNullable(failures.get(key)).filter(failure -> failure.count() >= FAILURE_LIMIT);
+    }
+
+
+    boolean companionStopped(Long userId, String connectorId, Long agentId) {
+        return stopped(new Key(userId, connectorId, agentId)).isPresent();
     }
 
 
@@ -116,7 +145,17 @@ public class ConnectorAttachRetries {
 
     /** 연속 실패를 하나 더 센다. */
     AttachFailure failed(Long userId, String connectorId, String reason, boolean anyAgent) {
-        return failures.merge(new Key(userId, connectorId), new AttachFailure(1, reason, anyAgent),
+        return failed(new Key(userId, connectorId), reason, anyAgent);
+    }
+
+
+    AttachFailure failedCompanion(Long userId, String connectorId, Long agentId, String reason) {
+        return failed(new Key(userId, connectorId, agentId), reason, false);
+    }
+
+
+    private AttachFailure failed(Key key, String reason, boolean anyAgent) {
+        return failures.merge(key, new AttachFailure(1, reason, anyAgent),
             (before, next) -> new AttachFailure(before.count() + 1, next.reason(), next.anyAgent()));
     }
 
@@ -129,6 +168,18 @@ public class ConnectorAttachRetries {
 
     void forget(Long userId, String connectorId) {
         failures.remove(new Key(userId, connectorId));
+    }
+
+
+    void forgetCompanion(Long userId, String connectorId, Long agentId) {
+        failures.remove(new Key(userId, connectorId, agentId));
+    }
+
+
+    /** 사용자가 연결을 다시 확인하면 그 연결의 담당별 실패도 비운다. */
+    void forgetCompanions(Long userId, String connectorId) {
+        failures.keySet().removeIf(key -> key.companionAgentId() != null
+            && key.userId().equals(userId) && key.connectorId().equals(connectorId));
     }
 
 
