@@ -1,5 +1,5 @@
 {
-  "description": "OAuth 승인 요청 주소 판정의 견본이다. 브라우저 서비스의 oauthAuthorize 와 Control Plane 의 OAuthRequests.authorize 가 같은 답을 내야 한다.",
+  "description": "Control Plane 의 OAuth 승인 요청 주소 판정에 쓰는 견본이다.",
   "cases": [
     {
       "url": "https://accounts.example.com/o/oauth2/auth?client_id=abc&response_type=code&scope=email",
