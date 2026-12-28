@@ -16,6 +16,7 @@ import { REQUIRED, SHARDS, judge } from "../run/ci-required.ts";
 import { WEB_CHECK, checksFor } from "../run/quality-checks.ts";
 import {
   ALREADY_PASSED_OUTPUT,
+  ANSWER_FIELD,
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
   JOBS,
@@ -24,6 +25,7 @@ import {
   PLUGIN_VERSION_OUTPUT,
   PURE_OUTPUT,
   SLOW_JOBS,
+  changesAnswerFields,
   classify,
   forVersionOnly,
   gate,
@@ -321,7 +323,6 @@ test("브라우저는 backend 테스트와 플러그인 catalog 만 바꾸면 �
   assert.deepEqual(running(["backend/src/test/java/A.java"]), [
     "backend",
     "e2e",
-    "hermes",
     "quality",
   ]);
   assert.deepEqual(
@@ -349,14 +350,18 @@ test("브라우저 서버가 쓰는 테스트 지원 API 와 리소스는 브라
     );
 });
 
-test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 그 밖 fixtures 도 같다", () => {
+test("모듈로 나눈 backend 테스트는 브라우저와 hermes 를 타지 않는다", () => {
+  for (const module of ["shared", "user", "core", "quality", "admin", "app"])
+    for (const file of ["java/A.java", "resources/a.json"])
+      assert.deepEqual(
+        running([`backend/${module}/src/test/${file}`]),
+        ["backend", "e2e", "quality"],
+        module,
+      );
+});
+
+test("화면이 쓰지 않는 backend fixtures 는 브라우저만 타지 않는다", () => {
   for (const file of [
-    "backend/shared/src/test/java/A.java",
-    "backend/user/src/test/java/A.java",
-    "backend/core/src/test/java/A.java",
-    "backend/quality/src/test/java/A.java",
-    "backend/admin/src/test/java/A.java",
-    "backend/app/src/test/java/A.java",
     "backend/core/src/testFixtures/java/com/bifos/assistant/chat/Helper.java",
     "backend/shared/src/testFixtures/java/com/bifos/assistant/shared/contract/ContractFiles.java",
   ])
@@ -365,6 +370,96 @@ test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 �
       ["backend", "e2e", "hermes", "quality"],
       file,
     );
+});
+
+test("hermes job 의 코드가 경로로 적은 backend 파일을 바꾸면 hermes 를 돌린다", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const sources = execFileSync(
+    "git",
+    ["ls-files", "-z", "hermes", "connectors"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  )
+    .split("\0")
+    .filter(
+      (file) => /\.(?:py|[cm]?[jt]s)$/.test(file) && !file.includes("/dist/"),
+    );
+  const read = new Set<string>();
+  for (const source of sources) {
+    if (!existsSync(join(root, source))) continue;
+    for (const line of readFileSync(join(root, source), "utf8").split("\n")) {
+      // 같은 값을 적은 짝을 알리는 주석은 파일을 읽지 않는다.
+      if (/^\s*(?:#|\/\/|\*|\/\*)/.test(line)) continue;
+      for (const [file] of line.matchAll(/backend\/[\w./-]+\.\w+/g))
+        if (existsSync(join(root, file))) read.add(file);
+    }
+  }
+  // 모으는 법이 깨져 비면 아래 확인이 저절로 통과한다. 지금 읽는 두 종류가 모두 잡혔는지 먼저 본다.
+  for (const kind of ["/src/main/", "/src/test/"])
+    assert.ok(
+      [...read].some((file) => file.includes(kind)),
+      kind,
+    );
+  for (const file of read) assert.ok(running([file]).includes("hermes"), file);
+});
+
+test("모델이 답하는 JSON 칸 이름의 목록이 달라질 때만 hermes 계약 테스트의 입력이 바뀐 것으로 본다", () => {
+  const changed = (
+    before: Record<string, string>,
+    after: Record<string, string>,
+  ) =>
+    changesAnswerFields(
+      [...new Set([...Object.keys(before), ...Object.keys(after)])],
+      {
+        before: (file: string) => before[file] ?? null,
+        after: (file: string) => after[file] ?? null,
+      },
+    );
+  const java = "backend/core/src/main/java/A.java";
+  const text = "backend/app/src/main/resources/a.txt";
+  assert.equal(
+    changed({ [java]: 'a("\\"now\\": 1")' }, { [java]: 'b("\\"now\\": 2")' }),
+    false,
+  );
+  assert.equal(
+    changed({ [java]: "class A {}" }, { [java]: '"\\"token\\": 1"' }),
+    true,
+  );
+  assert.equal(changed({ [java]: '"\\"gone\\": 1"' }, { [java]: "" }), true);
+  assert.equal(changed({}, { [text]: '{"token": 1}' }), true);
+  assert.equal(changed({ [text]: '{"token": 1}' }, {}), true);
+  // 이름을 바꾼 파일은 목록이 그대로다.
+  assert.equal(
+    changed({ [java]: '"\\"now\\": 1"' }, { [text]: '{"now": 1}' }),
+    false,
+  );
+  // 테스트 소스와 다른 확장자는 그 계약 테스트가 읽지 않는다.
+  for (const file of [
+    "backend/core/src/test/java/A.java",
+    "backend/core/src/main/resources/a.yml",
+    "web/src/a.txt",
+  ])
+    assert.equal(changed({}, { [file]: '{"token": 1}' }), false, file);
+
+  const contract = readFileSync(
+    new URL(
+      "../../../hermes/tests/contract/test_answer_redaction_contract.py",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.ok(
+    contract.includes(`re.compile(r'${ANSWER_FIELD.source}')`),
+    "칸 이름의 모양",
+  );
+  assert.ok(
+    contract.includes('BACKEND.glob("*/src/main")') &&
+      contract.includes('{".java", ".txt"}'),
+    "읽는 파일의 범위",
+  );
 });
 
 test("플러그인 카드가 읽는 manifest 와 아이콘 변경도 브라우저 검사를 돌린다", () => {
@@ -721,6 +816,17 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
     assert.equal(edited.browser, "false");
     assert.equal(edited.e2e, "false");
     assert.equal(edited[PURE_OUTPUT], "true");
+    assert.equal(edited.hermes, "false");
+    // 모델이 답하는 JSON 칸 이름이 늘면 그 이름을 보는 Hermes 계약 테스트를 돌린다. Draft 는 그대로 가벼운 검사만 돈다.
+    const prompt = "backend/core/src/main/java/a/Prompt.java";
+    const answer = scenario("answer-field", () => {
+      mkdirSync(join(dir, prompt, ".."), { recursive: true });
+      writeFileSync(join(dir, prompt), '"\\"token\\": 1"\n');
+    });
+    assert.equal(answer.hermes, "true");
+    assert.match(readFileSync(summary, "utf8"), /JSON 칸 이름이 바뀜/);
+    assert.equal(run("pull_request", "false", "true").status, 0);
+    assert.equal(selected().hermes, "false");
 
     // 모델 지시문을 만드는 파일도 라벨이 없으면 E2E 를 돌리지 않는다.
     const assembler =
