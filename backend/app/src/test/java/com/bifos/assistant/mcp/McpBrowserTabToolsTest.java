@@ -2555,7 +2555,7 @@ class McpBrowserTabToolsTest {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
         openLockedCart(rule);
 
-        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "이대로 살까요?",
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "읽은 사이트와 상품, 옵션, 수량, 금액을 알리고 \"이대로 살까요?\"",
             "화면을 먼저 읽지 말고", "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
         assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("이대로 살까요?");
         assertThat(asked).isEmpty();
@@ -2607,13 +2607,14 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"payment_area:choice", "payment_submit:due"})
-    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 구매를 맡겨야 한다고 결과에 적게 한다")
+    @DisplayName("구매로 맡지 않은 하위 작업은 일을 나눠 맡기지 못하므로, 결제 화면으로 읽힌 장바구니에서 멈추고 이번 질문에서는 맡길 수 없으니 살지 묻고 다음 답에서 맡기라고 결과에 적게 한다")
     void reportsLockedCartFromSubtask(String rule) throws Exception {
         startPurchasePlan();
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", run.id());
         openLockedCart(rule);
 
-        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "여기서 멈추고", "결과에 적는다");
+        assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "여기서 멈추고", "사이트 주소와 상품, 옵션, 수량, 금액을 결과에 적는다",
+            "이번 질문에서는 구매를 맡길 수 없다. 이대로 살지 묻고, 사용자의 다음 답에서 화면을 읽기 전에 맡긴다");
         assertThat(toldOnPaymentScreen()).allSatisfy(message -> assertThat(message).doesNotContain("agent_delegate_steps"));
     }
 
