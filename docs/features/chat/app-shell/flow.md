@@ -22,7 +22,7 @@ flowchart TD
   name[오른쪽 위의 이름 단추]:::web
   account[설정의 계정 묶음: 관리자 화면, 로그아웃]:::web
   out[POST /signout 이 이 브라우저의 세션만 지운다]:::cp
-  back[/signin 을 문서째 연다]:::web
+  back["/signin 을 문서째 연다"]:::web
 
   open --> shell
   shell -- 로그인 전 --> signin
