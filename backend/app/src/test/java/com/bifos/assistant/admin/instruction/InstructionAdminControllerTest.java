@@ -114,7 +114,8 @@ class InstructionAdminControllerTest {
         assertThat(line(found, "work-wrapup").usedBy()).isEqualTo("대화 실행, 예약 작업 실행");
         assertThat(line(found, "verify-before-answer").qualityBundles()).startsWith("answer-hard");
         assertThat(line(found, "watch").usedBy()).isEqualTo("조건 지켜보기");
-        assertThat(line(found, "tool-task-delete").kind()).isEqualTo(InstructionKind.TOOL);
+        assertThat(found.instructions()).filteredOn(each -> each.title().startsWith("도구: ")).hasSizeGreaterThan(1)
+            .allSatisfy(each -> assertThat(each.kind()).as(each.key()).isEqualTo(InstructionKind.TOOL));
     }
 
 

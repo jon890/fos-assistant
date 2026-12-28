@@ -18,8 +18,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ToolInstructions {
 
-    private static final String USED_BY = "이 도구를 받은 실행";
-
     private static final Map<McpToolName, InstructionDeclaration> DECLARATIONS = new EnumMap<>(Map.ofEntries(
         Map.entry(McpToolName.CONVERSATION_SEARCH, tool("tool-conversation-search", "도구: 지난 대화 찾기",
             "memory_search", "query", "from", "to", "items", "message", "day", "speaker", "user", "assistant", "excerpt", "attachments", "available", "link",
@@ -95,6 +93,10 @@ public final class ToolInstructions {
             "agent_delegate", "agent_delegate_steps", "agent_status", "subtask_id", "work_id", "execution_id", "result", "STOPPED", "ALREADY_ENDED",
             "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested"))));
 
+    static {
+        DECLARATIONS.replaceAll((tool, declaration) -> declaration.usedIn(InstructionKind.TOOL, "이 도구를 받은 실행"));
+    }
+
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
     public static Optional<InstructionDeclaration> of(McpToolName tool) {
@@ -114,7 +116,7 @@ public final class ToolInstructions {
 
     /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
     private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names), InstructionKind.TOOL, USED_BY);
+        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
     }
 
 
@@ -125,6 +127,6 @@ public final class ToolInstructions {
 
 
     private static InstructionDeclaration tool(int contract, String key, String title, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names), InstructionKind.TOOL, USED_BY);
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names));
     }
 }
