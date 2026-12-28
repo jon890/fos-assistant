@@ -15,7 +15,6 @@ import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,16 +52,8 @@ class BrowserAgentControlTest {
     void setUp() {
         jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
             MEMBER.id(), MEMBER.email(), "아이", MEMBER.groupId());
-        clean();
         when(browsers.enabled()).thenReturn(true);
         control = new BrowserAgentControl(browsers, users, settings, Clock.systemUTC(), transactions);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM app_user WHERE id = ?", MEMBER.id());
-        clean();
     }
 
 
@@ -106,11 +97,5 @@ class BrowserAgentControlTest {
 
         settings.write(InstallationSetting.BROWSER_AGENT_CONTROL, "{\"version\":2,\"enabled\":true}");
         assertThat(control.adminAllowed()).isFalse();
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
     }
 }

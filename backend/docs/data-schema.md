@@ -99,7 +99,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 node scripts/checks/migrations/check-mysql-migration.ts
 ```
 
-Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
+Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 실제 MySQL 검사도 이 스크립트를 돌린다.
 저장소 쿼리 검사는 [rule-50](../../docs/code-rules/rule-50.md)이 갖는다.
 **H2 에서 도는 검사를 MySQL 에서 되풀이하지 않는다.** MySQL 은 행 잠금, 정렬 규칙, 마이그레이션 DDL 처럼 H2 와 다르게 동작하는 것만 본다.
 그런 H2 검사만 `@MysqlCase` 로 표시하고, 근거와 이유 목록은 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「MySQL 검사」 가 갖는다.
@@ -829,7 +829,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 ### user_browser
 
-사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 자리를 일에 배정하기 전까지 한 사람은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
+사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 어느 일이 어느 자리를 쓰는지는 표가 아니라 메모리의 차례 줄이 갖는다. 한 사람의 상한이 1인 동안은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 

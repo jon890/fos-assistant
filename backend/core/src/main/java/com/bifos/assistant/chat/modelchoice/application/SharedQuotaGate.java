@@ -18,7 +18,6 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
 import com.bifos.assistant.usage.quota.domain.type.DailyQuotaStatus;
@@ -188,7 +187,7 @@ public class SharedQuotaGate {
 
     /** 한도 때문에 시작하지 않은 것인가. 부르는 쪽이 바쁨이나 고장과 나눠 다룬다. */
     public static boolean stopped(RuntimeException ex) {
-        return ex instanceof ApiException api && api.code() == ErrorCode.SHARED_QUOTA_EXHAUSTED;
+        return ex instanceof SharedQuotaExhaustedException;
     }
 
 

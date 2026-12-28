@@ -99,8 +99,6 @@ class UserBrowserControllerTest {
     void setUp() {
         jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, ?, 'MEMBER', CURRENT_TIMESTAMP)",
             MEMBER.id(), MEMBER.email(), "아이", MEMBER.groupId());
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         containers.clear();
         signIn(MEMBER);
     }
@@ -108,9 +106,6 @@ class UserBrowserControllerTest {
 
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM app_user WHERE id = ?", MEMBER.id());
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         SecurityContextHolder.clearContext();
     }
 

@@ -381,6 +381,14 @@ test("화면이 쓰지 않는 backend fixtures 는 브라우저만 타지 않는
     );
 });
 
+test("커리어 플러그인 테스트가 읽는 흐름 문서만 바꿔도 hermes 를 돌린다", () => {
+  assert.deepEqual(running(["docs/features/connectors/connector/flow.md"]), [
+    "hermes",
+  ]);
+});
+
+// 한 줄에 `backend/….확장자` 로 적은 경로만 찾는다. `"backend" / "core"` 처럼 나눠 적은 경로는 찾지 못한다.
+// 지금 그렇게 적은 코드는 칸 이름 계약 테스트뿐이고 changesAnswerFields 가 맡는다.
 test("hermes job 의 코드가 경로로 적은 backend 파일을 바꾸면 hermes 를 돌린다", () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const sources = execFileSync(
@@ -2108,7 +2116,7 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
     "uses: actions/checkout@",
     "uses: actions/setup-node@",
     "name: 마이그레이션 비교 기준\n",
-    "run: node scripts/ci/run/quality-checks.ts\n",
+    "run: exec node scripts/ci/run/quality-checks.ts\n",
   ]) {
     const step =
       steps.find((candidate) => candidate.includes(text)) ?? assert.fail(text);
