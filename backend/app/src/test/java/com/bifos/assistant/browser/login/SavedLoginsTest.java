@@ -558,6 +558,22 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("다른 사이트가 간편 로그인으로 쓰거나 그 화면에 단추가 있던 제공자를 알아보고, 스위치를 꺼도 알아보며, 쓰지 않은 사이트와 남의 기록은 제공자가 아니다")
+    void knowsProvidersOfOtherSites() {
+        Long owner = user();
+        savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
+        savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", LoginMethod.provider("Google 로 계속", "Google", "google.com",
+            List.of(new LoginMethod.Option("Google", "Google 로 계속", "google.com"), new LoginMethod.Option("Apple", "Apple 로 계속", "apple.com"))).confirmedByUser());
+        savedLogins.rememberProvider(owner, "coupang.com", "login.coupang.com", LoginMethod.provider("카카오로 로그인", "카카오", List.of()).confirmedByUser());
+        savedLogins.setEnabled(owner, "oliveyoung.co.kr", false);
+
+        assertThat(List.of("google.com", "apple.com", "kakao.com")).allMatch(site -> savedLogins.usedAsProvider(owner, site));
+        assertThat(List.of("naver.com", "oliveyoung.co.kr", "coupang.com")).noneMatch(site -> savedLogins.usedAsProvider(owner, site));
+        assertThat(savedLogins.usedAsProvider(user(), "google.com")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("간편 로그인을 마친 사이트는 줄이 없으면 값 없이 방식만 있는 줄이 생겨 목록에 보이고 다시 로그인에 쓰이며, 기록에 단추 글이 없다")
     void remembersProviderWithoutValues() {
         Long owner = user();
