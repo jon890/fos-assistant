@@ -382,10 +382,99 @@ class ConnectorOAuthRevokeTest {
     }
 
 
-    /** 앱 자격을 직접 입력한 쓸 수 있는 연결이다. 앞에 만든 것이 있으면 바꾼다. */
+    @Test
+    @DisplayName("제공자 이름이 다른 직접 입력 연결이 전용 앱과 같은 client ID 를 쓰면 공유 앱 쪽을 해제해도 취소하지 않는다")
+    void manualConnectionOfAnotherProviderKeepsTheDedicatedApp() {
+        manualGoogle(Map.of("client_id", "agent-client"));
+        ConnectorConnection manual = connections.findByUserIdAndConnectorId(owner.id(), OTHER_SHARED).orElseThrow();
+        sealed(AGENT, "google-agent");
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+        assertThat(connections.findById(manual.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("전용 앱 플러그인에 직접 입력한 연결이 먼저 있던 공유 앱과 같은 client ID 를 써도 그 공유 앱을 취소하지 않는다")
+    void manualConnectionOfTheDedicatedPluginKeepsTheSharedApp() {
+        manual(owner, OTHER_AGENT, Map.of("client_id", "shared-client"));
+
+        assertSkipped();
+    }
+
+
+    @Test
+    @DisplayName("같은 앱을 직접 입력한 쪽을 먼저 해제하면 취소를 부르지 않고, 마지막 공유 앱 연결을 해제할 때 취소한다")
+    void lastConnectionAfterTheManualOneIsRevoked() {
+        manualGoogle(Map.of("client_id", "agent-client"));
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot first = service.disconnect(principal(), OTHER_SHARED);
+
+        assertThat(first.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(first.oauthRevoke()).isNull();
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
+
+        ConnectionSnapshot last = service.disconnect(principal(), AGENT);
+
+        assertThat(last.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(drive.vault()), eq(AGENT), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    @Test
+    @DisplayName("제공자 이름이 다른 직접 입력 연결의 client ID 가 다르면 전용 앱의 마지막 연결을 지금처럼 취소한다")
+    void manualConnectionOfAnotherProviderWithAnotherAppIsRevoked() {
+        manualGoogle(Map.of("client_id", "another-client"));
+
+        assertDedicatedAppRevoked();
+    }
+
+
+    @Test
+    @DisplayName("제공자 이름이 다른 직접 입력 연결의 client ID 를 읽지 못하면 같은 앱으로 보고 취소하지 않는다")
+    void unreadableManualConnectionOfAnotherProviderIsNotRevoked() {
+        manual(owner, OTHER_AGENT, Map.of());
+
+        assertSkipped();
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 같은 client ID 를 직접 입력한 연결은 비교하지 않고 취소한다")
+    void manualConnectionOfAnotherUserIsNotCompared() {
+        AppUser other = user(UserRole.MEMBER, owner.groupId());
+        manual(other, OTHER_SHARED, Map.of("client_id", "agent-client"));
+
+        assertDedicatedAppRevoked();
+    }
+
+
+    private void assertDedicatedAppRevoked() {
+        ConnectorConnection drive = sealed(AGENT, "google-agent");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), AGENT);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(drive.vault()), eq(AGENT), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
     private void manualGoogle(Map<String, String> values) {
-        connections.findByUserIdAndConnectorId(owner.id(), OTHER_SHARED).ifPresent(connections::delete);
-        ConnectorConnection manual = connection(OTHER_SHARED, ConnectionAuth.MANUAL);
+        manual(owner, OTHER_SHARED, values);
+    }
+
+
+    /** 앱 자격을 직접 입력한 쓸 수 있는 연결이다. 앞에 만든 것이 있으면 바꾼다. */
+    private void manual(AppUser user, String connectorId, Map<String, String> values) {
+        connections.findByUserIdAndConnectorId(user.id(), connectorId).ifPresent(connections::delete);
+        ConnectorConnection manual = connection(user, connectorId, ConnectionAuth.MANUAL);
         transactions.executeWithoutResult(status -> secrets.seal(connections.findById(manual.id()).orElseThrow(), values));
     }
 
@@ -491,7 +580,12 @@ class ConnectorOAuthRevokeTest {
 
 
     private ConnectorConnection connection(String connectorId, ConnectionAuth auth) {
-        ConnectorConnection connection = ConnectorConnection.pending(owner.id(), connectorId, clock.instant());
+        return connection(owner, connectorId, auth);
+    }
+
+
+    private ConnectorConnection connection(AppUser user, String connectorId, ConnectionAuth auth) {
+        ConnectorConnection connection = ConnectorConnection.pending(user.id(), connectorId, clock.instant());
         connection.connected(new ConnectionFields(Map.of(), Map.of(), auth), clock.instant());
         return connections.save(connection);
     }

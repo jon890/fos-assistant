@@ -107,8 +107,8 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
     /**
      * 취소 범위는 {@code docs/features/connectors/connector-oauth/design.md} 의 「취소 범위」 가 갖는다. 취소는 그 앱의 허락 전체를 없애므로,
-     * 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다. 공유 앱은 제공자가 같으면, 플러그인마다 두는 앱은 앱 줄의 client ID 가
-     * 같으면 같은 앱이다.
+     * 같은 사용자의 다른 연결이 그 앱을 쓰고 있으면 취소하지 않는다. 단추 연결끼리는 공유 앱이면 제공자가, 플러그인마다 두는 앱이면 앱 줄의
+     * client ID 가 같을 때 같은 앱이다. 직접 입력한 연결은 제공자와 상관없이 입력한 client ID 로 비교한다.
      */
     @Override
     public ConnectionOAuthRevoke revoke(ConnectorConnection connection, Optional<ConnectorManifest> manifest) {
@@ -167,11 +167,11 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
 
 
     /**
-     * 같은 사용자가 앱 자격을 직접 입력한 다른 쓸 수 있는 연결이 같은 앱을 쓰는가. 플러그인 선언의 제공자가 같고 client ID 칸이 있는 연결만
-     * 본다. 그 안에서 값을 읽지 못한 연결은 같은 앱으로 본다. 토큰만 입력하는 플러그인은 그 칸이 없어 세지 않는다.
+     * 같은 사용자가 앱 자격을 직접 입력한 다른 쓸 수 있는 연결이 같은 앱을 쓰는가. 사용자는 어느 앱의 값이든 넣을 수 있어 플러그인 선언의
+     * 제공자는 보지 않고 client ID 칸이 있는 연결을 모두 비교한다. 값을 읽지 못한 연결은 같은 앱으로 본다. 토큰만 입력하는 플러그인은 그 칸이
+     * 없어 세지 않는다.
      */
     private boolean sharedByManual(ConnectorConnection connection, ConnectorOAuthApp app) {
-        String provider = connection.fields().auth().provider();
         List<ConnectorConnection> manuals = connections.findByUserId(connection.userId()).stream()
             .filter(other -> !other.id().equals(connection.id()) && other.status() == ConnectionStatus.READY
                 && !other.fields().auth().usesOAuth())
@@ -181,8 +181,7 @@ public class ConnectorOAuthConnections implements ConnectionOAuth {
         }
         // 해제 트랜잭션이 사용자 행을 잠근 채 부른다. 카탈로그는 연결 수와 상관없이 한 번만 읽는다.
         Map<String, String> clientIdFields = connectorManifests.read().stream()
-            .filter(manifest -> manifest.oauth() != null && provider.equals(manifest.oauth().provider())
-                && manifest.oauth().clientIdField() != null)
+            .filter(manifest -> manifest.oauth() != null && manifest.oauth().clientIdField() != null)
             .collect(Collectors.toMap(ConnectorManifest::id, manifest -> manifest.oauth().clientIdField(), (first, second) -> first));
         return manuals.stream().anyMatch(other -> clientIdFields.containsKey(other.connectorId())
             && sameApp(other, clientIdFields.get(other.connectorId()), app));
