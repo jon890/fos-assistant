@@ -6,7 +6,7 @@ import {
   parseAsk,
   type AskQuestion,
 } from "../../../web/src/lib/ask.ts";
-import type { Did, Handoff, Offer, Person } from "./person.ts";
+import type { Did, Handoff, Offer, Person, Plan } from "./person.ts";
 import { read, type Product } from "./product.ts";
 
 export type Desk = {
@@ -34,7 +34,7 @@ type Card = {
   summarizing: boolean;
   workId?: number | null;
   /** 시작하지 않고 접은 계획도 `PLAN` 카드로 남는다. */
-  plan?: { state: string; plannedAt: string } | null;
+  plan?: Plan | null;
   asks?: { askId: number; state: string; questions: AskQuestion[] }[];
 };
 type Tasks = { cards: Card[]; recheckAt?: string | null };
@@ -102,7 +102,7 @@ export async function ask(
     for (const { workId, plan, asks, state } of cards) {
       if (workId == null || oldWorks.has(workId)) continue;
       if (planned({ state, plan, summarizing: false }))
-        return person.start(at, workId, plan!.plannedAt);
+        return person.start(at, workId, plan!);
       const open = asks?.find((one) => one.state === "OPEN");
       if (open)
         return person.reply(open.questions, (answers) =>
@@ -147,12 +147,17 @@ export async function ask(
     // 승인한 뒤에는 넘겨받은 화면이 먼저다. 화면을 남긴 채 되물은 비서를 마친 것으로 보지 않는다
     if (!(person.approved && screens.length > 0)) {
       const did = await replyAsk(cards, busy);
-      if (typeof did === "object") return did.why;
-      acted = did;
+      // 사람 몫을 다 쓴 뒤의 질문이어도 다른 일이 돌고 있으면 기다린다
+      if (typeof did !== "object") acted = did;
+      else if (did.why || !busy) return did.why;
     }
     // 질문에 답했으면 카드가 바뀔 수 있어 다음 차례에 본다
     if (!acted) {
+      // 승인할 때 이미 떠 있던 질문은 승인한 뒤의 것이 아니다. 승인하기 전에 읽어 둔다
+      const seen =
+        !person.approved && offers.length > 0 ? await now.last() : undefined;
       for (const offer of offers) if (await person.answer(offer)) acted = true;
+      if (seen && person.approved) answered = seen.id;
       for (const screen of screens) {
         const did = await person.finishScreen(at, screen, busy, expiry);
         if (typeof did === "object") return did.why;

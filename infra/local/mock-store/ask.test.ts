@@ -211,3 +211,33 @@ test("상황에 없는 화면을 넘겨받으면 답하지 않고 까닭을 돌�
   assert.match(stopped!, /상황에 없는 화면.*LOGIN/);
   assert.deepEqual(calls, []);
 });
+
+test("승인한 뒤 일 카드가 물어도 다른 일이 돌면 기다리고, 질문은 읽을 것으로 남긴다", async (t) => {
+  const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+  let released = false;
+  const { stopped, person: acting } = await play(async () => {
+    hands.prepare();
+    await card.approve();
+    holdBusy(true);
+    void person.askWork("다시 살까요?");
+    await sleep(50);
+    released = true;
+    holdBusy(false);
+    await new Promise(() => {});
+  });
+  assert.deepEqual([stopped, released], [undefined, true]);
+  assert.equal(acting.askedLate, "다시 살까요?");
+});
+
+test("승인할 때 이미 떠 있던 대화의 질문은 승인한 뒤의 것으로 읽지 않는다", async (t) => {
+  const { play, card, hands, say, holdBusy } = await stage(t, "price-up");
+  const { stopped, person } = await play(async () => {
+    hands.prepare();
+    holdBusy(true);
+    say("<ask>\n<question>향은요?</question>\n<option>네</option>\n</ask>");
+    await card.approve();
+    holdBusy(false);
+    assert.equal(await card.askPrice(), "수락");
+  });
+  assert.deepEqual([stopped, person.askedLate], [undefined, undefined]);
+});

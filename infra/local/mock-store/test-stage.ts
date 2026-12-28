@@ -66,6 +66,8 @@ export async function stage(t: TestContext, id: string) {
   /** 대화의 질문을 하고 답을 기다린다. */
   let paused = false;
   let handed = 0;
+  /** 맡긴 다른 일이 도는 중이다. */
+  let other = false;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   let early = 0;
   /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
@@ -93,7 +95,12 @@ export async function stage(t: TestContext, id: string) {
     },
     async plan() {
       const promise = wait();
-      work = { plan: { state: "PLANNED", plannedAt: "계획한 때" } };
+      work = {
+        plan: {
+          ...{ state: "PLANNED", plannedAt: "계획한 때" },
+          questions: [{ key: "scent", label: "향", chips: ["라벤더"] }],
+        },
+      };
       await promise;
     },
   };
@@ -156,9 +163,9 @@ export async function stage(t: TestContext, id: string) {
       };
       const state = work?.plan ? "PLAN" : "NEEDS_ACTION";
       const card = { state, summarizing: false, workId: 3, ...work };
-      return ok({
-        cards: waiting || screen || work ? [folded, card] : [folded],
-      });
+      const running = { state: "RUNNING", summarizing: false, workId: 4 };
+      const mine = waiting || screen || work ? [card] : [];
+      return ok({ cards: [folded, ...mine, ...(other ? [running] : [])] });
     }
     const name = route.split("/").at(-1)!;
     calls.push(name);
@@ -166,6 +173,8 @@ export async function stage(t: TestContext, id: string) {
       optionIds: string[];
       accept: boolean;
       answers: string[][];
+      plannedAt: string;
+      choices: Record<string, string>;
     };
     if (name === "view" || name === "close") {
       if (name === "view" && early-- > 0) return ok();
@@ -173,7 +182,12 @@ export async function stage(t: TestContext, id: string) {
       returned.resolve(name);
     } else if (name === "start" || name === "answer") {
       if (name === "answer") sent.push(String(body.answers));
-      else assert.deepEqual(request, { plannedAt: "계획한 때" });
+      else {
+        const { plannedAt, choices } = body;
+        assert.equal(plannedAt, "계획한 때");
+        // 서버는 조건 질문마다 100자 이내의 답이 없으면 거절한다
+        assert.match(choices.scent!, /^.{1,100}$/);
+      }
       work = undefined;
       returned.resolve(name);
     } else if (name === "preview") {
@@ -233,6 +247,7 @@ export async function stage(t: TestContext, id: string) {
     ...{ calls, card, hands, engine, show, person, sent },
     /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
     slow: (times: number) => (early = times),
+    holdBusy: (on: boolean) => (other = on),
     turnOff: () => (gone = true),
     async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
       const send = sending(assistant);
