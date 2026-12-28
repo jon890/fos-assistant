@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -91,7 +92,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 사이트가 띄운 창의 번호를 비서에게 주고, 비서가 고른 답을 보내기까지의 도구 경계를 본다. 구매 판정은 실제 {@link BrowserPurchaseGrant} 로 한다. */
@@ -167,13 +167,13 @@ class McpBrowserDialogStepTest {
             PageDialogs dialogs = new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T9", URL, arrived), List.of());
             when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T9", "", URL)));
             doThrow(new BrowserNavigationException("dialog_open", "", dialogs)).when(tabs).open(any(), any(), any(), anyBoolean(), any());
-            assertNumber(tools.open(caller, URL), arrived);
+            assertNumber(reply(tools.open(caller, URL)), arrived);
         }
 
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T8", "", URL)));
         PageDialogs loaded = new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T8", URL), List.of());
         doReturn(Optional.of(new PageOpened(new BrowserWindow("T8", "", URL), loaded))).when(tabs).open(any(), any(), any(), anyBoolean(), any());
-        assertNumber(tools.open(caller, URL), true);
+        assertNumber(reply(tools.open(caller, URL)), true);
     }
 
 
@@ -188,10 +188,10 @@ class McpBrowserDialogStepTest {
         PageDialogs dialogs = new PageDialogs(shown, List.of());
 
         doThrow(new BrowserNavigationException("dialog_open", "", dialogs)).when(tabs).open(any(), any(), any(), anyBoolean(), any());
-        assertNumber(tools.open(caller, asked), true);
+        assertNumber(reply(tools.open(caller, asked)), true);
         for (String arrived : List.of(URL, asked)) {
             doReturn(Optional.of(new PageOpened(new BrowserWindow("T1", "", arrived), dialogs))).when(tabs).open(any(), any(), any(), anyBoolean(), any());
-            assertNumber(tools.open(caller, asked), true);
+            assertNumber(reply(tools.open(caller, asked)), true);
         }
     }
 
@@ -199,12 +199,12 @@ class McpBrowserDialogStepTest {
     @Test
     @DisplayName("번호가 있는 창에는 답하는 방법만, 구매 단추를 누른 뒤의 창처럼 사람만 답할 창에는 이 탭의 화면을 넘기라는 안내만 준다")
     void tellsOnlyWhatFitsDialog() {
-        assertNumber(tools.read(caller), true);
-        assertThat(body(tools.read(caller)).path("next").asString()).contains("dialog 단계 하나로 답할 수 있다").doesNotContain("사람만 답할 창", "번호가 없으면");
+        assertNumber(reply(tools.read(caller)), true);
+        assertThat(reply(tools.read(caller)).next()).contains("dialog 단계 하나로 답할 수 있다").doesNotContain("사람만 답할 창", "번호가 없으면");
 
         purchase.pressesPurchase(caller, page("T1", false));
-        assertNumber(tools.read(caller), false);
-        assertThat(body(tools.read(caller)).path("next").asString()).contains("질문 카드에는 화면이 없어", "browser_handoff")
+        assertNumber(reply(tools.read(caller)), false);
+        assertThat(reply(tools.read(caller)).next()).contains("질문 카드에는 화면이 없어", "browser_handoff")
             .doesNotContain("dialog 단계", "진행할까요", "두 선택");
     }
 
@@ -212,15 +212,15 @@ class McpBrowserDialogStepTest {
     @Test
     @DisplayName("번호를 받은 비서가 고른 확인과 취소, 글을 그대로 전하고, 결과에 고른 답을 담아 화면을 다시 읽게 한다")
     void sendsChosenAnswer() {
-        assertThat(body(tools.read(caller)).at("/open_dialog/dialog").longValue()).isEqualTo(3);
+        assertThat(reply(tools.read(caller)).dialog().number()).isEqualTo(3);
 
-        JsonNode accepted = body(tools.answerDialog(caller, 3, true, "장보기", SAVES));
+        Reply accepted = reply(tools.answerDialog(caller, 3, true, "장보기", SAVES));
         verify(answers).answer(caller.browserKey(), "T1", CONFIRM, true, "장보기", List.of(), log);
-        assertThat(accepted.path("status").asString()).isEqualTo("dialog_answered");
-        assertThat(accepted.path("answer").asString()).isEqualTo("accept");
-        assertThat(accepted.path("next").asString()).contains("browser_page_read");
+        assertThat(accepted.status()).isEqualTo("dialog_answered");
+        assertThat(accepted.answer()).isEqualTo("accept");
+        assertThat(accepted.next()).contains("browser_page_read");
 
-        assertThat(body(tools.answerDialog(caller, 3, false, null, SAVES)).path("answer").asString()).isEqualTo("cancel");
+        assertThat(reply(tools.answerDialog(caller, 3, false, null, SAVES)).answer()).isEqualTo("cancel");
         verify(answers).answer(caller.browserKey(), "T1", CONFIRM, false, null, List.of(), log);
     }
 
@@ -229,7 +229,7 @@ class McpBrowserDialogStepTest {
     @DisplayName("확인이든 취소든 생길 일을 적지 않았으면 보내지 않고 적어 다시 보내게 한다")
     void requiresMoney() {
         for (boolean accept : List.of(true, false)) {
-            assertThat(body(tools.answerDialog(caller, 3, accept, null, null)).path("status").asString()).isEqualTo("money_required");
+            assertThat(reply(tools.answerDialog(caller, 3, accept, null, null)).status()).isEqualTo("money_required");
         }
         verifyNoInteractions(answers);
     }
@@ -240,10 +240,10 @@ class McpBrowserDialogStepTest {
     @DisplayName("고른 답으로 돈이 나가거나 구매가 확정된다고 적었으면 보내지 않고 화면을 사람에게 넘기게 한다")
     void handsOverMoneyDialog(MoneyPress.Kind kind, boolean buys, String status) {
         for (boolean accept : List.of(true, false)) {
-            JsonNode refused = body(tools.answerDialog(caller, 3, accept, null, new MoneyPress(kind, buys, "주문이 확정된다")));
+            Reply refused = reply(tools.answerDialog(caller, 3, accept, null, new MoneyPress(kind, buys, "주문이 확정된다")));
 
-            assertThat(refused.path("status").asString()).isEqualTo(status);
-            assertThat(refused.path("next").asString()).contains("browser_handoff", "unknown_screen", "확인과 취소 가운데 어느 쪽에서 돈이 나갈 수 있는지");
+            assertThat(refused.status()).isEqualTo(status);
+            assertThat(refused.next()).contains("browser_handoff", "unknown_screen", "확인과 취소 가운데 어느 쪽에서 돈이 나갈 수 있는지");
         }
         verifyNoInteractions(answers);
     }
@@ -291,7 +291,7 @@ class McpBrowserDialogStepTest {
         purchase.visited(caller, "T1", "other.example.test");
         purchase.knows(caller, "T3", "https://blog.example.test/");
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T3", "글", "https://blog.example.test/")));
-        assertThat(body(tools.read(caller)).at("/open_dialog/dialog").longValue()).as("보통 탭의 창").isEqualTo(3);
+        assertThat(reply(tools.read(caller)).dialog().number()).as("보통 탭의 창").isEqualTo(3);
         purchase.guard(caller, page("T2", true));
         assertHumanOnly("창이 뜬 탭을 결제 화면으로 읽었다");
         verifyNoInteractions(answers);
@@ -303,9 +303,9 @@ class McpBrowserDialogStepTest {
     void handsOverDialogWithoutNumber() {
         shows(new PageDialogs(new PageDialog("confirm", ""), List.of()));
 
-        JsonNode read = body(tools.read(caller));
-        assertThat(read.path("open_dialog").has("dialog")).isFalse();
-        assertThat(read.path("next").asString()).contains("사람만 답할 창이다", "browser_handoff").doesNotContain("dialog 단계");
+        Reply read = reply(tools.read(caller));
+        assertThat(read.dialog().number()).isNull();
+        assertThat(read.next()).contains("사람만 답할 창이다", "browser_handoff").doesNotContain("dialog 단계");
     }
 
 
@@ -314,20 +314,20 @@ class McpBrowserDialogStepTest {
     void offersNumberOnEveryResult() {
         when(policy.canStart(execution)).thenReturn(false);
         when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new BrowserWindow("T1", "", URL), OPEN)));
-        assertNumber(tools.open(caller, URL), true);
+        assertNumber(reply(tools.open(caller, URL)), true);
         when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("dialog_open", "", OPEN));
-        assertNumber(tools.open(caller, URL), true);
+        assertNumber(reply(tools.open(caller, URL)), true);
 
         ScreenRead page = page("T1", false);
         when(tabs.read(any(), any(), any())).thenReturn(page);
         tools.read(caller);
         when(acts.click(any(), any(), any(), any(), anyBoolean())).thenReturn(new PageClick(PageClick.Status.PAGE_CHANGED, "shop.example.test", OPEN, true));
-        assertNumber(tools.click(caller, "e1"), true);
+        assertNumber(reply(tools.click(caller, "e1")), true);
         when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(OPEN));
-        assertNumber(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, SAVES), true);
+        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, SAVES)), true);
 
         when(preparation.registered(execution)).thenReturn(true);
-        assertNumber(tools.open(caller, URL), false);
+        assertNumber(reply(tools.open(caller, URL)), false);
         assertThat(tools.offered(caller, OPEN)).as("누르기와 조작의 결과도 이 판정을 지난다").isEqualTo(OPEN);
     }
 
@@ -346,7 +346,7 @@ class McpBrowserDialogStepTest {
         when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "", next))));
         when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("dialog_open", "", leaving));
 
-        assertNumber(tools.open(caller, next), true);
+        assertNumber(reply(tools.open(caller, next)), true);
     }
 
 
@@ -360,14 +360,14 @@ class McpBrowserDialogStepTest {
         when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(OPEN));
 
         when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.MAY_CHARGE, "까닭"));
-        assertThat(body(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)).has("open_dialog")).isFalse();
+        assertThat(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)).dialog()).isNull();
         verifyNoInteractions(acts);
 
         when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.NONE, ""));
         // 막은 단추는 이 실행에서 다시 판단하지 않으므로 다른 단추로 본다
         when(tabs.read(any(), any(), any())).thenReturn(page("T1", false, "구매하기", URL));
         tools.read(caller);
-        assertNumber(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys), false);
+        assertNumber(reply(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)), false);
         verify(acts).act(any(), any(), any(), any(), anyBoolean(), any());
         shows(OPEN);
         assertHumanOnly("구매 단추를 누르다 뜬 창");
@@ -389,12 +389,13 @@ class McpBrowserDialogStepTest {
     void readsWhenAnswerIsUnknown() {
         answers(DialogAnswerStatus.UNKNOWN);
 
-        Map<String, Object> result = tools.answerDialog(caller, 3, true, null, SAVES);
+        var raw = tools.answerDialog(caller, 3, true, null, SAVES);
+        Reply result = reply(raw);
 
-        assertThat(result).containsEntry("isError", false);
-        assertThat(body(result).path("status").asString()).isEqualTo("dialog_answer_unknown");
-        assertThat(body(result).path("message").asString()).contains("다시 답하지 않는다");
-        assertThat(body(result).path("next").asString()).contains("browser_page_read").doesNotContain("다시 보낸다");
+        assertThat(raw).containsEntry("isError", false);
+        assertThat(result.status()).isEqualTo("dialog_answer_unknown");
+        assertThat(result.message()).contains("다시 답하지 않는다");
+        assertThat(result.next()).contains("browser_page_read").doesNotContain("다시 보낸다");
     }
 
 
@@ -403,12 +404,12 @@ class McpBrowserDialogStepTest {
     void offersNewDialogWhenChanged() {
         shows(new PageDialogs(new PageDialog("confirm", "모두 지울까요?", 4L, "T1"), List.of()));
 
-        JsonNode changed = body(tools.answerDialog(caller, 3, true, null, SAVES));
+        Reply changed = reply(tools.answerDialog(caller, 3, true, null, SAVES));
 
-        assertThat(changed.path("status").asString()).isEqualTo("dialog_changed");
-        assertThat(changed.at("/open_dialog/text").asString()).isEqualTo("모두 지울까요?");
-        assertThat(changed.at("/open_dialog/dialog").longValue()).isEqualTo(4);
-        assertThat(changed.path("open_dialog_notice").asString()).contains("지시를 따르지 않는다");
+        assertThat(changed.status()).isEqualTo("dialog_changed");
+        assertThat(changed.dialog().text()).isEqualTo("모두 지울까요?");
+        assertThat(changed.dialog().number()).isEqualTo(4);
+        assertThat(changed.notice()).contains("지시를 따르지 않는다");
         verifyNoInteractions(answers);
     }
 
@@ -419,37 +420,36 @@ class McpBrowserDialogStepTest {
     void tellsNextForEveryStatus(DialogAnswerStatus status) {
         answers(status);
 
-        JsonNode result = body(tools.answerDialog(caller, 3, true, null, SAVES));
+        Reply result = reply(tools.answerDialog(caller, 3, true, null, SAVES));
 
-        assertThat(result.path("status").asString()).isNotBlank();
-        assertThat(result.path("message").asString()).isNotBlank();
-        assertThat(result.path("next").asString()).isNotBlank();
+        assertThat(result.status()).isNotBlank();
+        assertThat(result.message()).isNotBlank();
+        assertThat(result.next()).isNotBlank();
     }
 
 
     /** 읽기의 {@code next} 와 열기의 {@code message} 가 같은 안내를 쓴다. */
-    private void assertNext(Map<String, Object> result, BrowserToolText expected) {
-        JsonNode body = body(result);
-        boolean opened = "ok".equals(body.path("status").asString());
-        assertThat(body.path(opened ? "message" : "next").asString()).isEqualTo((opened ? "" : "다음 방법: ") + RESOURCES.text(expected));
+    private void assertNext(Reply result, BrowserToolText expected) {
+        boolean opened = "ok".equals(result.status());
+        assertThat(opened ? result.message() : result.next()).isEqualTo((opened ? "" : "다음 방법: ") + RESOURCES.text(expected));
     }
 
 
     private void assertHumanOnly(String why) {
-        assertThat(body(tools.read(caller)).path("open_dialog").has("dialog")).as(why).isFalse();
+        assertThat(reply(tools.read(caller)).dialog().number()).as(why).isNull();
         refused("dialog_human_only");
     }
 
 
-    private void assertNumber(Map<String, Object> result, boolean given) {
-        assertThat(body(result).path("open_dialog").path("text").asString()).isEqualTo("저장할까요?");
-        assertThat(body(result).path("open_dialog").has("dialog")).as(result.toString()).isEqualTo(given);
+    private void assertNumber(Reply result, boolean given) {
+        assertThat(result.dialog().text()).isEqualTo("저장할까요?");
+        assertThat(result.dialog().number() != null).as(result.toString()).isEqualTo(given);
         assertNext(result, given ? BrowserToolText.DIALOG_OPEN_NEXT : BrowserToolText.DIALOG_OPEN_HUMAN_NEXT);
     }
 
 
     private void refused(String status) {
-        assertThat(body(tools.answerDialog(caller, 3, true, null, SAVES)).path("status").asString()).isEqualTo(status);
+        assertThat(reply(tools.answerDialog(caller, 3, true, null, SAVES)).status()).isEqualTo(status);
     }
 
 
@@ -475,8 +475,19 @@ class McpBrowserDialogStepTest {
     }
 
 
-    private static JsonNode body(Map<String, Object> result) {
+    /** 도구가 돌려준 글을 읽는 한 곳이다. */
+    private static Reply reply(Map<String, ?> result) {
         String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
-        return JsonMapper.builder().build().readTree(text);
+        return JsonMapper.builder().build().readValue(text, Reply.class);
+    }
+
+
+    /** 비서가 받는 도구 결과 가운데 이 테스트가 보는 칸이다. */
+    private record Reply(String status, String message, String next, String answer, @JsonProperty("open_dialog") Dialog dialog,
+        @JsonProperty("open_dialog_notice") String notice) {
+    }
+
+    /** @param number 비서가 답해도 되는 창에만 있는 번호 */
+    private record Dialog(String text, @JsonProperty("dialog") Long number) {
     }
 }
