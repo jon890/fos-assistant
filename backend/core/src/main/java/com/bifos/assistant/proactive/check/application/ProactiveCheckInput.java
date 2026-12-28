@@ -14,6 +14,7 @@ import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.application.port.CheckPlugins;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ReportedFinding;
@@ -40,6 +41,7 @@ import java.util.stream.Stream;
  */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    private static final String NO_PLUGINS = "이 에이전트에 붙은 플러그인이 없다.";
     private static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
     private static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
@@ -102,6 +104,7 @@ class ProactiveCheckInput {
         if (event != null) {
             text.append("\n\n").append(eventSection());
         }
+        text.append("\n\n붙은 플러그인\n").append(plugins());
         text.append("\n\n변화 신호\n");
         Optional<ProactiveCheck> last = deps.checks()
             .findFirstByUserIdAndAgentIdAndStatusNotAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
@@ -133,6 +136,15 @@ class ProactiveCheckInput {
         text.append("\n\n최근 보고에서 알린 것\n").append(recentReported(now));
         text.append("\n\n열린 할 일\n").append(openFollowUps());
         return text.toString();
+    }
+
+
+    /** 이 에이전트에 붙은 플러그인의 이름과 id 다. 모델이 읽지 못한 출처의 {@code connectorId} 에 이 id 를 옮긴다. */
+    private String plugins() {
+        List<CheckPlugins.Attached> attached = deps.plugins().attachedTo(agentId);
+        return attached.isEmpty()
+            ? NO_PLUGINS
+            : attached.stream().map(each -> "- " + each.title() + " (플러그인 id: " + each.connectorId() + ")").collect(Collectors.joining("\n"));
     }
 
 
