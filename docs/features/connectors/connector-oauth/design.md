@@ -19,7 +19,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `assistant.json` 에 `oauth` 객체를 더한다(아래 「선언」). 대시보드 plugin 의 manifest 검사가 제공자 표에 있는 이름만 받고, 틀리면 카탈로그의 `oauth` 만 null 로 내고 경고 로그를 남긴다(`icon` 과 같은 처리) |
-| REQ2 | OAuth 앱 값은 `server_secret` 의 이름 `oauth_app:github:<플러그인 id>` 와 `oauth_app:google` 에 둔다. 서버 비밀값 화면은 카탈로그에서 OAuth 를 선언한 플러그인을 읽어 그 줄을 보인다. client ID 와 GitHub App 이름(slug)은 공개 값으로 원문을 보이고 client secret 만 감춘다 |
+| REQ2 | OAuth 앱 값은 `server_secret` 의 이름 `oauth_app:github:<플러그인 id>`, `oauth_app:google`, `oauth_app:google-agent` 에 둔다. 서버 비밀값 화면은 카탈로그에서 OAuth 를 선언한 플러그인을 읽어 그 줄을 보인다. client ID 와 GitHub App 이름(slug)은 공개 값으로 원문을 보이고 client secret 만 감춘다 |
 | REQ3 | 카탈로그 응답(`ConnectorSummary`)에 `oauth: {provider, ready, fields}` 를 더한다. `ready` 는 그 앱 줄의 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 웹은 `ready` 면 단추 위에 `fields` 밖 칸을, 접힌 「직접 입력」 에 `oauth.fields` 에 든 칸을 그린다. 아니면 입력 칸만 그리고 `ADMIN` 에게만 서버 비밀값 링크를 보인다 |
 | REQ4 | 시작 요청이 단추 밖 칸 값을 함께 받아 대기 보관 파일에 쓴다. 돌아오면 대시보드가 코드를 교환해 대기 OAuth 파일에 쓰고, Control Plane 이 대기 자리로 확인 도구를 부른 뒤 두 대기 파일을 본 자리로 올린다(아래 「흐름」) |
 | REQ5 | 상태 값 검사, 서비스의 `error` 응답, 부분 허락, 확인 도구 실패, 앱 자격 거절을 `ConnectorOAuthCompletion.Outcome` 하나로 모아 웹의 돌아오는 경로가 연결 화면에 까닭과 「다시 시도」 를 그린다. 실패하면 대기 파일을 지운다 |
@@ -42,7 +42,7 @@
 | 플러그인(Gmail, 저장소 밖 커리어) | 토큰 env 가 있으면 도구를 부를 때 그 주소에서 토큰을 받아 쓴다 |
 
 **제공자 표는 대시보드 plugin 이 갖고 Control Plane 은 제공자 이름을 불투명한 값으로만 다룬다.**
-Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(GitHub 은 플러그인마다, Google 은 하나)뿐이다. 서비스 주소와 응답 모양은 모른다.
+Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(GitHub 은 플러그인마다, `google` 과 `google-agent` 는 이름마다 하나)뿐이다. 서비스 주소와 응답 모양은 모른다.
 플러그인 연결의 공통 경계는 [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md), OAuth 제공자와 인증 주소를 대시보드에서 관리하는 근거는 [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md)에 있다.
 
 **토큰은 Control Plane DB 와 서버 정의에 들어가지 않는다.** refresh token 과 통로 주소는 OAuth 파일에만 있고, refresh token 은 Control Plane 을 지나지 않는다. access token 은 Control Plane 메모리와 토큰 통로 응답에만 있다. client secret 은 서버 비밀값에서 꺼내 교환·갱신·취소 요청마다 대시보드에 보내고 대시보드는 저장하지 않는다.
@@ -63,7 +63,7 @@ Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(Gi
 
 | 칸 | 뜻 |
 | --- | --- |
-| `provider` | 제공자 표의 이름. `github`, `google` |
+| `provider` | 제공자 표의 이름. `github`, `google`, `google-agent`. `google-agent` 는 주소와 규칙이 `google` 과 같고 앱 줄만 따로다([전용 Google 앱](../google-sheets/design.md#전용-google-앱)) |
 | `scopes` | Google 만. 요청할 scope 목록. 빈 목록은 틀린 선언이다. GitHub 은 권한이 앱 등록에서 정해져 받지 않는다 |
 | `fields` | 로컬 플러그인만. 단추로 연결하면 비워 두는 칸의 key 목록. 하나 이상이고 선언한 칸이어야 한다. 대개 비밀 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다 |
 | `token_env` | 로컬 플러그인만. 토큰 통로 주소를 받을 env 이름. `.mcp.json` 서버 env 의 합에 들어가고 다른 env 이름과 겹치지 않는다 |
@@ -85,6 +85,7 @@ Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(Gi
 | --- | --- | --- |
 | `oauth_app:github:<플러그인 id>` | client secret | client ID, App 이름(slug) |
 | `oauth_app:google` | client secret | client ID |
+| `oauth_app:google-agent` | client secret | client ID |
 | `connector_oauth_signing` | 상태 값과 토큰 통로 표식의 HMAC 비밀 | 없음 |
 
 `connector_oauth_signing` 은 처음 쓸 때 Control Plane 이 만든다. 화면에는 「자동 관리」 로 보이고 「새로 만들기」(`POST /api/v1/admin/secrets/connector-oauth/signing/regenerate`)를 누르면 해제되지 않은 모든 OAuth 연결의 OAuth 파일에 새 통로 주소를 다시 쓴다. 연결마다 주인 행을 잠근 뒤 연결을 다시 읽어 쓴다. 돌아오기도 같은 잠금 안에서 주소를 만들어 commit 하므로, 옛 비밀로 만든 주소가 나중에 덮지 않는다. 한 연결의 쓰기가 실패하면 그 수를 답하고 나머지를 잇는다. 실패한 연결은 「새로 만들기」 를 다시 누르거나 그 연결을 다시 연결해 고친다. 진행 중이던 연결 흐름은 상태 값이 무효가 되어 다시 시도해야 한다. 통로 주소가 실행기 밖 파일에 있어 바인딩 재설치와 재시작이 필요 없고, 떠 있는 플러그인은 다음 프로세스부터 새 주소를 받는다. 그 사이 옛 표식은 401 이므로 「새로 만들기」 확인 창이 그 사실을 알린다.
@@ -128,7 +129,7 @@ begin 이 단추 밖 칸을 담은 대기 보관 파일 `<보관 파일 id>.pend
 | 직접 실행(`connector_run.py` 가 부르는 `connector/binding/launch.py` 의 `_binding_env`) | 승인한 쓰기와 금융 준비도 요청 본문의 칸 값과 토큰 통로 주소를 넣는다 |
 | 확인·선택지 호출(`call`) | 본문 모양 검사에 `oauth` key 를 더한다. `oauth: "current"` 면 본 자리의 보관 파일과 OAuth 파일을, `oauth: "pending"` 이면 대기 보관 파일의 칸 값과 대기 OAuth 파일의 `token_url` 을 넣는다. 처음 연결은 본 자리 보관 파일이 없어도 된다 |
 
-단추 연결을 선언하는 플러그인은 `assistant.json` 에 확인 도구를 선언한다. Control Plane 은 이 도구를 `call` 로 부른다. `/tools` 는 `assistant.json` 이 없는 표준 플러그인의 확인 경로다.
+단추 연결을 선언하는 로컬 플러그인은 `assistant.json` 에 확인 도구를 선언한다. Control Plane 은 이 도구를 `call` 로 부른다. **원격 플러그인은 확인 도구를 빼도 된다.** 그러면 Control Plane 이 토큰을 받은 것과, 그 토큰으로 원격 서버의 도구 목록을 받은 것으로 연결을 확인한다. 목록을 받지 못하면 확인 도구가 실패한 때처럼 저장하지 않고 받은 토큰을 접는다. 「연결 다시 확인」 도 새로 받은 토큰으로 목록을 받는다. `/tools` 는 `assistant.json` 이 없는 표준 플러그인의 확인 경로다.
 
 ### 대시보드 plugin 경로(서비스 토큰)
 
@@ -244,7 +245,7 @@ Control Plane 의 예약 작업이 10분마다 `READY` 인 OAuth 연결을 훑�
 | 제공자 | 해제 | 실패한 흐름의 discard |
 | --- | --- | --- |
 | GitHub | 그 플러그인 App 의 사용자 허락(grant)을 취소한다. 앱 줄이 플러그인마다라(스펙 DECISION9) 값이 다르면 다른 플러그인 연결에 닿지 않는다. 관리자가 두 플러그인의 앱 줄에 같은 App 값을 넣었으면([GitHub 플러그인 스펙](../github/spec.md)의 DECISION6) 취소가 다른 연결의 토큰까지 무효로 만든다. 그래서 같은 사용자의 다른 `READY` 단추 연결의 앱 줄이 해제하는 연결의 앱 줄과 client ID 가 같으면 취소하지 않는다. 앱 줄을 읽지 못한 다른 연결은 같은 App 이 아닌 것으로 본다. 같은 GitHub 계정을 두 사용자가 같은 플러그인에 연결했다면 둘 다 끊긴다. 가족 설치에서 드문 일로 받아들인다 | 그 access token 하나만 취소한다. 기존 연결의 허락은 남는다 |
-| Google | 같은 사용자의 다른 `READY` Google OAuth 연결이 있으면 취소하지 않는다. Google 은 토큰 하나를 취소해도 그 앱의 허락 전체가 사라져 다른 Google 플러그인 연결까지 끊기기 때문이다. 같은 앱의 client ID 를 직접 입력한 다른 `READY` 연결이 있어도 취소하지 않고, 그 값을 읽지 못한 연결도 같은 앱으로 본다([비교하는 연결](../google-drive/design.md#해제할-때-같은-앱의-다른-연결)). 없으면 refresh token 을 취소한다 | 취소하지 않는다. 다시 연결하던 기존 Gmail 연결이 함께 끊기지 않게 한다 |
+| Google | 같은 사용자의 다른 `READY` 연결 가운데 `provider` 이름이 같은 Google OAuth 연결이 있으면 취소하지 않는다. `google` 과 `google-agent` 는 앱이 달라 서로 세지 않는다. Google 은 토큰 하나를 취소해도 그 앱의 허락 전체가 사라져 다른 Google 플러그인 연결까지 끊기기 때문이다. 같은 앱의 client ID 를 직접 입력한 다른 `READY` 연결이 있어도 취소하지 않고, 그 값을 읽지 못한 연결도 같은 앱으로 본다([비교하는 연결](../google-drive/design.md#해제할-때-같은-앱의-다른-연결)). 없으면 refresh token 을 취소한다 | 취소하지 않는다. 다시 연결하던 기존 Gmail 연결이 함께 끊기지 않게 한다 |
 
 다른 연결이 같은 앱을 써서 취소를 건너뛴 해제는 `oauthRevoke.status: failed` 와 `sharedApp: true` 로 답한다. Control Plane 은 서비스 이름 없이 앱 줄의 값만 비교한다.
 화면은 `sharedApp` 이 참이면 허락을 직접 거두라는 안내 대신 다른 연결이 같은 앱을 쓰고 있어 허락을 남겼다는 안내를 보인다. 직접 거두면 남은 연결까지 끊기기 때문이다. 이 칸을 읽는 화면 변경은 [GitHub 플러그인 설계](../github/design.md)의 "PR1 화면" 이 맡고, 그 전의 화면은 이 칸을 모르고 직접 거두기 안내를 보인다.
