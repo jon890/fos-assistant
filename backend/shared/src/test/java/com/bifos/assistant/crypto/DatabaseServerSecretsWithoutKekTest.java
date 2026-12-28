@@ -10,8 +10,10 @@ import static org.mockito.Mockito.verify;
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
 import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.time.Clock;
 import java.util.Map;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +27,7 @@ class DatabaseServerSecretsWithoutKekTest {
     void rejectsWriteWithoutKek() {
         ServerSecretRepository rows = mock(ServerSecretRepository.class);
         KeyEncryptionKeys keks = mock(KeyEncryptionKeys.class);
-        DatabaseServerSecrets secrets = new DatabaseServerSecrets(rows, keks);
+        DatabaseServerSecrets secrets = new DatabaseServerSecrets(rows, keks, new RefreshableCaches(Clock.systemUTC()));
 
         assertThat(secrets.available()).isFalse();
         assertThatThrownBy(() -> secrets.write("browser_gateway", "value-without-kek-000", Map.of(), 1L))

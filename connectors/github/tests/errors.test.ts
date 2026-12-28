@@ -371,7 +371,21 @@ describe("허용 목록", () => {
     ["POST", `/repos/${REPO}/pulls`],
     ["DELETE", `/repos/${REPO}/labels/bug`],
     ["DELETE", `/repos/${REPO}`],
-    ["GET", `/repos/${REPO}/contents/README.md`],
+    ["DELETE", `/repos/${REPO}/contents/README.md`],
+    ["GET", `/repos/${REPO}/contents/../../../user/emails`],
+    ["GET", `/repos/${REPO}/contents/%2e%2E/hooks`],
+    ["GET", `/repos/${REPO}/contents/docs\\..\\..\\hooks`],
+    // Git 쓰기는 소유자와 이름이 같은 프로필 저장소에만 연다.
+    ["POST", `/repos/${REPO}/git/blobs`],
+    ["POST", `/repos/${REPO}/git/trees`],
+    ["POST", `/repos/${REPO}/git/commits`],
+    ["PATCH", `/repos/${REPO}/git/refs/heads/main`],
+    // 프로필 저장소에서도 branch 를 만들거나 지우지 않고 태그를 옮기지 않는다.
+    ["POST", "/repos/octo/octo/git/refs"],
+    ["DELETE", "/repos/octo/octo/git/refs/heads/main"],
+    ["PATCH", "/repos/octo/octo/git/refs/tags/v1"],
+    ["PATCH", "/repos/octo/octo/git/refs/heads/../tags/v1"],
+    ["PUT", "/repos/octo/octo/contents/README.md"],
   ])("서버는 목록 밖의 %s %s 를 보내지 않는다", async (method, path) => {
     const fake = new Fake();
     try {

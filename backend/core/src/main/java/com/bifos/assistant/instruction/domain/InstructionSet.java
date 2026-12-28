@@ -80,6 +80,12 @@ public final class InstructionSet {
     }
 
 
+    /** 담은 지시문의 수다. */
+    public int size() {
+        return bodies.size();
+    }
+
+
     /** 판 번호다. */
     public int edition() {
         return edition;
