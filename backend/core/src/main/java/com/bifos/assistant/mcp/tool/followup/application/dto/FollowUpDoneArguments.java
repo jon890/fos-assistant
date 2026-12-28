@@ -4,7 +4,7 @@ import com.bifos.assistant.mcp.registry.domain.ToolField;
 import org.jspecify.annotations.Nullable;
 
 /**
- * @param followUp 할 일 목록의 id, 작업 보드 구역의 key({@code follow-up:<id>}), 제목
+ * @param followUp 할 일 목록의 id 나 작업 보드 구역의 key({@code follow-up:<id>})
  * @param started 끝내는 것이 아니라, 사용자가 이번 메시지에서 그 제안과 같은 일을 부탁해 지금 시작하는가
  * @param title 새 제목. 있으면 끝내지 않고 고친다
  * @param dueAt 새 기한이나 {@link #NO_DUE}. 있으면 끝내지 않고 고친다

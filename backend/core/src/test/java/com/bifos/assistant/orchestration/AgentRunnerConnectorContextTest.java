@@ -621,7 +621,7 @@ class AgentRunnerConnectorContextTest {
             (execution, runId) -> {
             },
             () -> false,
-            instructionAddition,
+            instructionAddition == null ? null : set -> instructionAddition,
             delegationKey);
     }
 }

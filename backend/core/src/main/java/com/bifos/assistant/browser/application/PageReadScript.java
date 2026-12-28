@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.PageFileField;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
@@ -66,6 +68,10 @@ final class PageReadScript {
     /** 지금 눌리지 않는 까닭이다. 다른 요소가 덮음, 접힌 상자 안, 꺼짐 차례다. */
     private static final Set<String> BLOCKS = Set.of("covered", "folded", "disabled");
 
+    /** 읽지 못한 끼워진 화면의 호스트 모양과, 한 까닭에서 받는 호스트의 수다. 이미지의 {@code frames.ts} 와 같다. */
+    private static final Pattern FRAME_SITE = Pattern.compile("^[a-z0-9.-]{1,253}$");
+    private static final int MAX_FRAME_SITES = 5;
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 
@@ -84,6 +90,26 @@ final class PageReadScript {
         String next = value.path("text_next").asString("");
         return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
             value.path("text_changed").asBoolean(false), value.path("text_before").asString(""), value.path("text_after").asString(""));
+    }
+
+
+    /** 화면에 보이는데 읽지 못한 끼워진 화면을 읽는다. 모르는 까닭과 모양이 다른 줄은 버린다. */
+    static List<UnreadFrames> unreadFrames(BrowserScreenLink.Screen screen) {
+        List<UnreadFrames> found = new ArrayList<>();
+        for (JsonNode row : screen.page().path("unread_frames")) {
+            int count = row.path("count").asInt(0);
+            if (count < 1) {
+                continue;
+            }
+            List<String> sites = new ArrayList<>();
+            for (JsonNode site : row.path("sites")) {
+                if (site.isString() && FRAME_SITE.matcher(site.asString()).matches() && sites.size() < MAX_FRAME_SITES) {
+                    sites.add(site.asString());
+                }
+            }
+            UnreadFrames.Reason.of(row.path("reason").asString("")).ifPresent(reason -> found.add(new UnreadFrames(reason, count, sites)));
+        }
+        return List.copyOf(found);
     }
 
 

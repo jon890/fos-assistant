@@ -58,6 +58,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -166,13 +167,17 @@ class MyIdentityTest {
 
     /** 그 사이트의 인증 화면이다. 요청하면 승인 기다림이 된다. */
     private SimpleAuths screen(String host, SimpleAuthPlan plan) {
+        // 요청 뒤의 화면은 요청이 나간 것으로 판단한다
+        return screen(host, plan, mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, "")));
+    }
+
+
+    private SimpleAuths screen(String host, SimpleAuthPlan plan, SimpleAuthJudge judge) {
         when(screens.adopt(browser(owner), STUCK, host)).thenReturn(Optional.of(new LoginTab(STUCK, host, () -> {
         }, "https://" + host + "/auth", STUCK)));
         when(screens.request(eq(browser(owner)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1, "https://" + host + "/auth", "F1", false)));
         when(screens.after(eq(browser(owner)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
-        // 요청 뒤의 화면은 요청이 나간 것으로 판단한다
-        SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
         return new SimpleAuths(screens, judge, identities, workLogs, new HeldIdentities(clock), clock, mock(ApplicationEventPublisher.class));
     }
 
@@ -368,6 +373,73 @@ class MyIdentityTest {
             auths.end(card, true);
         });
         assertThat(replacedCount()).isZero();
+    }
+
+
+    /** 저장한 본인 정보로 보낸 요청을 사이트가 받지 않은 뒤의 화면이다. 그 뒤의 요청은 모두 받는다. */
+    private SimpleAuths refusedOnce(String host, SimpleAuthPlan plan) {
+        AtomicInteger asked = new AtomicInteger();
+        SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> asked.getAndIncrement() == 0
+            ? new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "정보가 맞지 않아요", false)
+            : new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
+        SimpleAuths auths = screen(host, plan, judge);
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REFUSED);
+        assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as("거절된 값을 다시 보내지 않는다").isEqualTo(SimpleAuthAuto.NOT_SENT);
+        return auths;
+    }
+
+
+    /** 카드로 모든 칸을 받아 요청이 나간 것까지 확인한다. */
+    private void sendByCard(SimpleAuths auths, SimpleAuthPlan plan, SimpleAuthValues given) {
+        UUID card = UUID.randomUUID();
+        auths.view(browser(owner), card, "other.example", plan);
+        auths.submit(browser(owner), card, "other.example", plan, STUCK, given, null, null);
+        assertThat(auths.view(browser(owner), card, "other.example", plan).step()).isEqualTo(Step.APPROVAL);
+        auths.end(card, true);
+    }
+
+
+    @Test
+    @DisplayName("사이트가 저장한 통신사를 받지 않은 뒤 통신사를 저장하지 않는 화면에서 맞는 통신사로 성공해도, 다음 요청에 거절된 통신사를 다시 보내지 않는다")
+    void doesNotResendRefusedCarrierThatWasNotReplaced() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), carrierOf("SKT", "KT", "LG U+"));
+
+        SimpleAuthPlan budget = plan(host, field("name"), carrierOf("SKT", "KT", "LG U+", "알뜰폰"));
+
+        for (String name : List.of("가짜이름", "새가짜이름")) {
+            for (Map.Entry<SimpleAuthPlan, String> screen : Map.of(plan, "KT", budget, "알뜰폰").entrySet()) {
+                // 한 사이트의 한 시간 상한에 걸리지 않게 새 사용자로 한다
+                setUp();
+                identities.save(owner, null, values("app", "가짜톡", "name", "가짜이름", "carrier", "SKT"), EVERY, null);
+                SimpleAuths auths = refusedOnce(host, screen.getKey());
+
+                sendByCard(auths, screen.getKey(), values("app", "a1", "name", name, "carrier", screen.getValue()));
+
+                assertThat(auths.auto(browser(owner), UUID.randomUUID(), "other.example", screen.getKey(), STUCK, null)).as(name + " " + screen.getValue())
+                    .isEqualTo(SimpleAuthAuto.NOT_SENT);
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("사이트가 저장한 본인 정보를 받지 않은 뒤 카드로 성공했거나 프로필에서 고쳤으면, 다음 요청은 묻지 않고 저장한 값으로 보낸다")
+    void usesSavedIdentityAgainAfterItIsFixed() {
+        String host = "cert.other.example";
+        SimpleAuthPlan plan = plan(host, field("name"), field("phone"));
+        save("first.example", values("app", "가짜톡", "name", "가짜이름", "phone", "01000001234"));
+
+        SimpleAuths byCard = refusedOnce(host, plan);
+        sendByCard(byCard, plan, values("app", "a1", "name", "가짜이름", "phone", "01000005678"));
+        assertThat(byCard.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as("카드로 성공").isEqualTo(SimpleAuthAuto.REQUESTED);
+
+        // 한 사이트의 한 시간 상한에 걸리지 않게 새 사용자로 다시 한다
+        setUp();
+        save("first.example", values("app", "가짜톡", "name", "가짜이름", "phone", "01000001234"));
+        SimpleAuths byProfile = refusedOnce(host, plan);
+        assertThat(identities.save(owner, null, values("phone", "01000009999"), EVERY, null).stored()).isTrue();
+        assertThat(byProfile.auto(browser(owner), UUID.randomUUID(), "other.example", plan, STUCK, null)).as("프로필에서 고침").isEqualTo(SimpleAuthAuto.REQUESTED);
     }
 
 

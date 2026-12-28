@@ -211,6 +211,8 @@ export interface ActDriver {
   framed?(
     command: ElementCommand,
   ): { command: ElementCommand; frameId: string } | undefined;
+  /** 요소가 든 끼워진 화면의 번호다. 합쳐 읽은 요소도 찾는다. 최상위 화면의 요소면 없다. */
+  frameId?(command: ElementCommand): string | undefined;
 }
 
 function validEffect(step: ActStep, actual: unknown) {
@@ -690,6 +692,7 @@ export function untilExpired(
     goto: guard(driver.goto),
     upload: guard(driver.upload),
     framed: driver.framed,
+    frameId: driver.frameId,
   };
 }
 
@@ -721,7 +724,7 @@ export function playwrightDriver(
   let find = "";
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string, inner?: InnerFrame) {
-    if (inner) return evaluateIn(session, inner.id, expression);
+    if (inner) return evaluateIn(inner.session, inner.id, expression);
     const { frameTree } = await session.send("Page.getFrameTree");
     const { executionContextId } = await session.send(
       "Page.createIsolatedWorld",
@@ -895,7 +898,7 @@ export function playwrightDriver(
         return value;
       }
       const { frameTree } = await session.send("Page.getFrameTree");
-      frames = await mergeFrames(session, frameTree, value, merging);
+      frames = await mergeFrames(page, session, frameTree, value, merging);
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },
@@ -924,6 +927,7 @@ export function playwrightDriver(
         ? { command: place.command, frameId: place.inner.id }
         : undefined;
     },
+    frameId: (command) => placed(command)?.inner?.id,
     goto: async (url, timeout) =>
       void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
     upload: async (command, files, press, timeout) => {

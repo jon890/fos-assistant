@@ -771,6 +771,16 @@ test("비서용 스킬은 스킬 파일을 고치지 않는다고 적는다", ()
     ).toContain("스킬 파일은 고치지 않는다.");
 });
 
+test("이력서 스킬은 문장마다 근거를 적고 모델이 근거를 다시 읽어 판정하게 한다", () => {
+  const read = (path: string) =>
+    readFileSync(join(agentRoot, "resume-preparer", path), "utf8");
+  expect(read("SKILL.md")).toContain("문장마다 근거를 하나 이상 적는다");
+  expect(read("SKILL.md")).toContain("그 근거가 문장을 뒷받침할 때만 `safe`");
+  expect(read("references/claim-model.md")).toContain(
+    "근거를 다시 열어 문장과 하나씩 대조한다",
+  );
+});
+
 test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞을 공고를 먼저 고르고, 맞는 공고가 없으면 다른 직무로 채우지 않는다", () => {
   const skill = readFileSync(
     join(agentRoot, "position-recommender", "SKILL.md"),
@@ -785,6 +795,8 @@ test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞
     "posting-order.json",
     "제목의 낱말이 같은지가 아니라 하는 일이 맞는지로 고른다",
     "다른 직무로 채우지 않고 빈 배열로 둔다",
+    "posting-list-2.txt",
+    "RULE-ROLE-PICK",
   ])
     expect(choose).toContain(text);
   expect(skill).toContain(

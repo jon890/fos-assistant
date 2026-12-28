@@ -4,16 +4,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  hasKeyword,
-  isIneligibleEmployment,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 import {
   type PostingSections,
   readPageText,
@@ -32,21 +23,6 @@ const TARGET_COMPANIES = [
   "티맵모빌리티",
   "SK planet",
   "SK플래닛",
-];
-const EXCLUDED_WORKING_TYPES = [
-  "Contract",
-  "Intern",
-  "Temporary",
-  "계약",
-  "촉탁",
-  "인턴",
-];
-const PHYSICAL_INFRA_TITLE_KEYWORDS = [
-  "기계/공조",
-  "공조설비",
-  "MEP",
-  "전기/통신",
-  "네트워크 구축 TA",
 ];
 
 interface SkListResponse {
@@ -221,7 +197,7 @@ function readSkSections(html: string, title: string): PostingSections {
       });
 }
 
-/** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
+/** 대상 회사의 열린 공고인지 목록의 값으로 확인한다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
 export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
   const id = norm(job.noticeID);
   const title = cleanDetail(job.title, 180);
@@ -233,29 +209,7 @@ export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
     )
   )
     return null;
-  if (
-    EXCLUDED_WORKING_TYPES.some((type) =>
-      norm(job.workingType).toLowerCase().includes(type.toLowerCase()),
-    )
-  )
-    return null;
   if (Number(job.remainDay ?? 0) < 0) return null;
-  if (PHYSICAL_INFRA_TITLE_KEYWORDS.some((keyword) => title.includes(keyword)))
-    return null;
-
-  const roleText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""}`;
-  if (isIneligibleEmployment(title, job.workingType)) return null;
-  if (isNonTargetTitle(title)) return null;
-  if (
-    !isTargetRole(roleText) &&
-    !hasKeyword(roleText, [
-      "software engineering",
-      "sre",
-      "cloud-native",
-      "platform",
-    ])
-  )
-    return null;
 
   const sections = readSkSections(detailHtml, title);
   // 페이지 전체를 읽으면 비슷한 공고의 기술 이름이 섞이고, 그 목록이 바뀔 때마다 내용 해시도 바뀐다.

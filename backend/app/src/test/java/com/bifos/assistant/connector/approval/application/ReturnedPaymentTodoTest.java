@@ -857,7 +857,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "tab"));
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, after, null)).refused();
+            next -> new ScreenRead(next, after, null), (before, opened) -> Optional.empty()).refused();
     }
 
 

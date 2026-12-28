@@ -29,6 +29,7 @@ export type BundleMonth = {
   estimated?: true;
   coveredDays?: number;
   tokens?: string;
+  grokTokens?: number;
   agentHours?: number;
   wallHours?: number;
 };
@@ -43,6 +44,7 @@ export type ProfileBundle = {
   hoursMissingMonths: string[];
   /** 캐시 읽기를 포함한 처리 토큰의 합. */
   totalTokens: string;
+  grokTokens: number;
   agentHours: number | null;
   /** 사람 1시간당 에이전트 시간. 에이전트 시간 합을 실제 시각 합으로 나눈 값이다. */
   agentHoursPerHumanHour: number | null;
@@ -95,6 +97,7 @@ export function buildProfileBundle(
   const missingMonths: string[] = [];
   const hoursMissingMonths: string[] = [];
   let totalTenths = 0;
+  let grokTokens = 0;
   let agentHours = 0;
   let wallHours = 0;
   let hoursMonths = 0;
@@ -108,7 +111,10 @@ export function buildProfileBundle(
     }
     const claudeTenths = toTenths(snapshot.claudeTokens);
     const codexTenths = toTenths(snapshot.codexTokens);
-    totalTenths += claudeTenths + codexTenths;
+    const grokTenths = toTenths(snapshot.grokTokens);
+    const monthTenths = claudeTenths + codexTenths + grokTenths;
+    totalTenths += monthTenths;
+    grokTokens += snapshot.grokTokens;
     const hasHours =
       snapshot.agentHours !== undefined && snapshot.wallHours !== undefined;
     if (hasHours) {
@@ -124,7 +130,8 @@ export function buildProfileBundle(
       ...(snapshot.estimated
         ? { estimated: true, coveredDays: snapshot.coveredDays }
         : {}),
-      tokens: formatBillions(claudeTenths + codexTenths),
+      tokens: formatBillions(monthTenths),
+      grokTokens: snapshot.grokTokens,
       ...(hasHours
         ? { agentHours: snapshot.agentHours, wallHours: snapshot.wallHours }
         : {}),
@@ -133,6 +140,7 @@ export function buildProfileBundle(
       month,
       claudeTenths,
       codexTenths,
+      grokTenths,
       estimated: snapshot.estimated,
       ...(hasHours ? { agentHours: snapshot.agentHours } : {}),
     });
@@ -143,7 +151,9 @@ export function buildProfileBundle(
   const ratio =
     hoursMonths > 0 && wallHours > 0 ? round1(agentHours / wallHours) : null;
   const range = `${dotted(first[0]!)}~${dotted(first.at(-1)!)}`;
-  let caption = `최근 ${first.length}개월(${range}) Claude Code 와 Codex 가 처리한 토큰 ${totalTokens}(캐시 읽기 포함)`;
+  const agents =
+    grokTokens > 0 ? "Claude Code, Codex, Grok" : "Claude Code 와 Codex";
+  let caption = `최근 ${first.length}개월(${range}) ${agents} 가 처리한 토큰 ${totalTokens}(캐시 읽기 포함)`;
   if (hours !== null) {
     caption += `, 에이전트가 일한 시간 ${hours}h`;
     if (ratio !== null) caption += `(사람 1시간당 에이전트 ${ratio}시간)`;
@@ -165,6 +175,7 @@ export function buildProfileBundle(
     missingMonths,
     hoursMissingMonths,
     totalTokens,
+    grokTokens,
     agentHours: hours,
     agentHoursPerHumanHour: ratio,
     badges: {

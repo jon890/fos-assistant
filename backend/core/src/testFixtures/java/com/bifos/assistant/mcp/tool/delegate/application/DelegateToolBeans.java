@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
@@ -70,7 +71,8 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
 
 
     private SingleDelegations singles() {
-        return new SingleDelegations(delegations, waiter, scheduler, deliveries, outputs, progress, agents, bindings, asks, membership, clock);
+        return new SingleDelegations(delegations, waiter, scheduler, deliveries, outputs, progress, agents, bindings, asks, membership, clock,
+            InstructionTestSupport.sets());
     }
 
 
@@ -80,6 +82,6 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
 
 
     private WorkStates states() {
-        return new WorkStates(views, waits, properties, clock);
+        return new WorkStates(views, waits, properties, clock, InstructionTestSupport.sets());
     }
 }

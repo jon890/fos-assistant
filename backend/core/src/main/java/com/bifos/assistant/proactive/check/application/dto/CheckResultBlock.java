@@ -22,7 +22,7 @@ public record CheckResultBlock(
     List<Finding> findings,
     List<String> questions,
     List<String> followUpCandidates,
-    List<String> sourceFailures,
+    List<SourceFailure> sourceFailures,
     ReportDraft report,
     List<ProblemCandidate> problemCandidates,
     List<Suggestion> suggestions) {
@@ -35,7 +35,7 @@ public record CheckResultBlock(
         List<Finding> findings,
         List<String> questions,
         List<String> followUpCandidates,
-        List<String> sourceFailures,
+        List<SourceFailure> sourceFailures,
         ReportDraft report,
         List<ProblemCandidate> problemCandidates) {
         this(
@@ -71,6 +71,15 @@ public record CheckResultBlock(
         List<String> unknowns,
         Next next,
         String changeSinceLast) {
+    }
+
+    /**
+     * 모델이 읽지 못했다고 적은 출처 하나다.
+     *
+     * @param connectorId 실패한 플러그인의 id. 플러그인이 아니면 null 이다
+     * @param text 읽지 못한 출처와 까닭
+     */
+    public record SourceFailure(String connectorId, String text) {
     }
 
     /** 발견의 다음 행동이나 논의할 질문이다. {@code type} 은 {@code ACTION} 이나 {@code QUESTION} 이다. */

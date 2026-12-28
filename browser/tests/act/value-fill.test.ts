@@ -27,6 +27,7 @@ import type { BrowserWindows } from "../../service/server/windows.ts";
 import fixture from "../fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
 import { everywhere, left, SHAPES } from "./filled-screens.ts";
+import { KeptFrames } from "../../service/act/followed-frames.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
 import { until } from "../support/live-browser.ts";
 
@@ -110,6 +111,7 @@ async function site(t: TestContext, browser: Browser) {
     order: { order: [tabId, "old"] },
     cdp: { close: async (id: string) => void closed.push(id) },
     openings: { ...idleOpenings, clear: async () => false },
+    kept: () => new KeptFrames(),
     exclusive: (_, work) => work(),
     isLogin: () => dedicated,
     snapshot: async () => ({

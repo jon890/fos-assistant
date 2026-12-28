@@ -390,6 +390,8 @@ export class LoginService {
     }
     const dedicated = w.isLogin(tab.id);
     if (op === "secret.fill") {
+      // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+      if (r.submit || !r.assistant) w.kept(tab.id).release();
       // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
       check(!dedicated && currentTabId === tab.id);
       const active = await w.session(tab.id, signal);
@@ -407,11 +409,19 @@ export class LoginService {
     }
     // 간편인증과 결제의 본인 정보는 비서가 준비한 작업 창에 넣는다
     check(dedicated === (r.purpose === "login"));
+    // 사용자가 맡긴 제출이다. 비서의 누르기가 남긴 판정으로 막지 않는다
+    if (op === "login.auth") w.kept(tab.id).release();
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r, this.keeping, () =>
-        active.drop(),
+      const page = new LoginPage(
+        session,
+        signal,
+        r,
+        this.keeping,
+        () => active.drop(),
+        // 비서의 조작을 판정하는 읽기는 비서가 읽는 화면을 모두 본다
+        op === "login.read" && caller === "tool" ? active.page : undefined,
       );
       switch (op) {
         case "login.release": {

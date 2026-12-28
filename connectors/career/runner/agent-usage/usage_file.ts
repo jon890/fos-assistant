@@ -16,6 +16,7 @@ const cost = z.number().nonnegative();
 const recordedValuesShape = {
   claudeTokens: count,
   codexTokens: count,
+  grokTokens: count.default(0),
   claudeCostUsd: cost,
   codexCostUsd: cost,
   sessions: count,
@@ -81,7 +82,7 @@ export type UsageSnapshotStore = {
   ): Promise<{ filled: FillableField[] }>;
   /**
    * 날짜별 기록에서 낸 달 값을 쓴다. 기록이 없으면 만든다.
-   * 추정이 아닌 기록은 Claude 와 Codex 토큰이 둘 다 기록 이상일 때만 바꾼다. 바뀌기 전 값은 `previous` 에 남긴다.
+   * 추정이 아닌 기록은 제공자별 토큰이 모두 기록 이상일 때만 바꾼다. 바뀌기 전 값은 `previous` 에 남긴다.
    * 하나라도 작으면 바꾸지 않는다(`kept`). 다른 기기 합계를 더한 기록이나 지워지기 전에 잰 기록을 지키려는 것이다.
    */
   putFromDays(
@@ -160,12 +161,14 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
       if (
         before &&
         (measurement.claudeTokens < before.claudeTokens ||
-          measurement.codexTokens < before.codexTokens)
+          measurement.codexTokens < before.codexTokens ||
+          measurement.grokTokens < before.grokTokens)
       ) {
         throw new UsageShrinkError(
           `다시 잰 토큰이 기록보다 작아 바꾸지 않았다. ` +
             `Claude 기록 ${formatTokens(before.claudeTokens)}, 다시 잰 값 ${formatTokens(measurement.claudeTokens)}. ` +
             `Codex 기록 ${formatTokens(before.codexTokens)}, 다시 잰 값 ${formatTokens(measurement.codexTokens)}. ` +
+            `Grok 기록 ${formatTokens(before.grokTokens)}, 다시 잰 값 ${formatTokens(measurement.grokTokens)}. ` +
             `세션 기록이 지워졌을 수 있다. 기록에 없던 칸만 채우려면 --fill-missing ${measurement.month} --note <사유> 를 쓴다.`,
         );
       }
@@ -197,7 +200,8 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
       if (filled.length === 0) return { filled };
       const partial =
         measurement.claudeTokens < before.claudeTokens ||
-        measurement.codexTokens < before.codexTokens;
+        measurement.codexTokens < before.codexTokens ||
+        measurement.grokTokens < before.grokTokens;
       const added =
         `${options.note.trim()} (채운 칸: ${filled.join(", ")}` +
         (partial
@@ -224,7 +228,8 @@ export function createUsageFileStore(filePath: string): UsageSnapshotStore {
         before &&
         !before.estimated &&
         (total.claudeTokens < before.claudeTokens ||
-          total.codexTokens < before.codexTokens)
+          total.codexTokens < before.codexTokens ||
+          total.grokTokens < before.grokTokens)
       ) {
         return { created: false, replaced: false, kept: true };
       }
@@ -253,6 +258,7 @@ function monthlyValues(measurement: MonthlyMeasurement): MonthlyMeasurement {
     month,
     claudeTokens,
     codexTokens,
+    grokTokens,
     claudeCostUsd,
     codexCostUsd,
     sessions,
@@ -264,6 +270,7 @@ function monthlyValues(measurement: MonthlyMeasurement): MonthlyMeasurement {
     month,
     claudeTokens,
     codexTokens,
+    grokTokens,
     claudeCostUsd,
     codexCostUsd,
     sessions,
@@ -278,6 +285,7 @@ function sameMonthValues(before: UsageSnapshot, after: UsageSnapshot): boolean {
   const keys = [
     "claudeTokens",
     "codexTokens",
+    "grokTokens",
     "claudeCostUsd",
     "codexCostUsd",
     "sessions",
