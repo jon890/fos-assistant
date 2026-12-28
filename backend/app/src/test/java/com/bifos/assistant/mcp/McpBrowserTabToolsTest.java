@@ -3484,8 +3484,9 @@ class McpBrowserTabToolsTest {
     private final McpBrowserTabDefinitions browserDefinitions = new McpBrowserTabDefinitions();
 
 
+    /** 승인 전에는 누르지 않는 것은 {@code ChoiceSubmissionTest#comparesBeforeClick} 이 본다. */
     @Test
-    @DisplayName("브라우저 도구로 페이지를 읽은 질문도 그 뒤에 구매를 등록하고, 카드를 승인하기 전에는 구매 단추를 누르지 않는다")
+    @DisplayName("브라우저 도구로 페이지를 읽은 질문도 그 뒤에 구매를 등록한다")
     void registersPurchaseAfterBrowserRead() throws Exception {
         turnOn(dad);
         cdp.pageRead = PRODUCT;
@@ -3496,8 +3497,6 @@ class McpBrowserTabToolsTest {
 
         var registered = store.locked(dad.id(), now -> purchases.register(dad.id(), conversation.id(), run.id()));
         assertThat(registered).contains(question.id());
-        call("browser_page_act", act("e1", "click", null).put("purchase", true));
-        assertThat(service.acts).as("승인 전에는 누르지 않는다").isEmpty();
     }
 
 

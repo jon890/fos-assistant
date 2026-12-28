@@ -8,16 +8,20 @@ import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -40,9 +44,12 @@ public class WorkStates {
     private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 사용자가 할 일은 없어요";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
-    /** 결과를 같은 질문 안에서 바로 받았을 때만 붙인다. 그 질문이 아직 구매를 맡기지 않았으면 이어서 맡길 수 있다. */
-    private static final String BUY_IN_THIS_QUESTION = " 사용자가 이미 사 달라고 했고 이번 질문에서 아직 구매를 맡기지 않았으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어 구매로 맡긴다. "
-        + "이번 질문에서 이미 구매를 맡겼으면 구매를 다시 부탁해 달라고 한다.";
+    /** 결과를 같은 질문 안에서 바로 받았을 때만 붙인다. 구매 등록은 조회와 주문서 준비로 맡긴 것도 쓰므로, 범위를 적어 맡긴 단계가 없을 때만 이어서 맡긴다. */
+    private static final String BUY_IN_THIS_QUESTION = " 사용자가 이미 사 달라고 했고 이번 질문에서 purchase_scope 를 적어 맡긴 단계가 하나도 없으면 agent_delegate_steps 의 단계에 purchase_scope 를 적어 구매로 맡긴다. "
+        + "조회나 주문서 준비라도 그런 단계가 이미 있으면 새로 맡기지 않고 구매를 다시 부탁해 달라고 한다.";
+    /** 구매 범위를 적어 맡겼지만 등록하지 못한 일이다. 비서가 살 수 있는 것처럼 답하지 않게 한다. */
+    private static final String PURCHASE_MISSING_NOTE = "구매를 등록하지 못해 이 일은 부탁한 구매 권한 없이 만들어졌다. 한 질문에서는 구매를 한 번만 등록한다. "
+        + "사용자가 사 달라고 했으면 이 일로는 비서가 결제하지 못한다고 알리고 구매를 다시 부탁해 달라고 한다. 이번 질문에서 다시 맡기지 않는다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
     private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 일 카드에서 고르거나 이 대화에 답하면 이어 간다고 알린다. "
@@ -109,6 +116,13 @@ public class WorkStates {
                 return lines;
             }
         }
+    }
+
+
+    /** 구매 범위를 적어 맡긴 일이 그 범위로 등록되지 않았으면 그 사실이다. 전환 전 방식의 질문은 구매를 등록하지 않으므로 알리지 않는다. */
+    public Optional<String> purchaseNote(AgentExecution origin, Long workId, Stream<PurchaseScope> asked) {
+        return asked.filter(Objects::nonNull).max(Comparator.naturalOrder())
+            .filter(scope -> origin.lastChoice() && views.purchaseMissing(workId, scope)).map(scope -> PURCHASE_MISSING_NOTE);
     }
 
 

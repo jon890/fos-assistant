@@ -46,6 +46,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -426,6 +428,51 @@ class McpWorkToolsTest {
         long bought = result(call("agent_delegate_steps", stepsArguments(buying), root)).path("work_id").asLong();
         assertThat(bought).isNotEqualTo(workId);
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(bought)).extracting(DelegatedSubtask::purchaseScope).containsExactly(PurchaseScope.BUY);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(PurchaseScope.class)
+    @DisplayName("한 질문에서 조회로 맡긴 뒤에도 다시 맡긴 구매는 등록되지 않고, 결과가 구매 권한 없이 만들어졌다고 알린다")
+    void tellsWhenPurchaseIsNotRegistered(PurchaseScope first) throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+
+        JsonNode registered = result(call("agent_delegate_steps", stepsArguments(scoped(first)), root));
+        JsonNode again = result(call("agent_delegate_steps", stepsArguments(scoped(PurchaseScope.BUY)), root));
+
+        assertThat(registered.path("note").asString()).as("등록한 일").doesNotContain("구매 권한 없이");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(again.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope).containsOnlyNulls();
+        assertThat(again.path("note").asString()).contains("구매 권한 없이 만들어졌다", "구매를 다시 부탁해 달라고");
+    }
+
+
+    @Test
+    @DisplayName("한 번에 맡긴 단계에서 앞의 조회가 등록을 쓰면 뒤의 구매 단계는 권한이 없다고 알린다")
+    void tellsWhenLookupStepTakesRegistration() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        var run = turn(root);
+        var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 찾아서 사 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
+
+        JsonNode created = result(call("agent_delegate_steps", stepsArguments(scoped(PurchaseScope.LOOKUP, PurchaseScope.BUY)), root));
+
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(created.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope)
+            .containsExactly(PurchaseScope.LOOKUP, null);
+        assertThat(created.path("note").asString()).contains("구매 권한 없이 만들어졌다");
+    }
+
+
+    private ArrayNode scoped(PurchaseScope... scopes) {
+        var steps = json.createArrayNode();
+        for (PurchaseScope scope : scopes) {
+            steps.add(step("s" + steps.size(), "컵 구매", "컵을 살펴본다").put("purchase_scope", scope.name()));
+        }
+        return steps;
     }
 
 

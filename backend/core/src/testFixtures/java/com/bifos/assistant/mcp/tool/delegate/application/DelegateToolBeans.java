@@ -72,7 +72,7 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
 
 
     private PlannedWorks plans() {
-        return new PlannedWorks(drafts, starts, works, scheduler, notices);
+        return new PlannedWorks(drafts, starts, works, scheduler, notices, states());
     }
 
 

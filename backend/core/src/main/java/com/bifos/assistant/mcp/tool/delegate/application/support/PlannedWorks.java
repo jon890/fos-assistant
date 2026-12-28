@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.work.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
 import com.bifos.assistant.shared.error.ApiException;
@@ -39,6 +40,7 @@ public class PlannedWorks {
     private final WorkDelegations works;
     private final SubtaskScheduler scheduler;
     private final PurchaseReachNotices reachNotices;
+    private final WorkStates states;
 
 
     /**
@@ -58,8 +60,9 @@ public class PlannedWorks {
         return reachNotices.keepUnlessFailed(notice, () -> {
             boolean queued = !request.planOnly() && starts.automatic(caller.user(), origin.conversationId(), created.workId(), createKey + ":0");
             String note = queued ? QUEUED_NOTE : request.planOnly() ? PLAN_ONLY_NOTE : PLANNED_NOTE;
+            var missing = states.purchaseNote(origin, created.workId(), request.draft().steps().stream().map(PlanStep::purchaseScope));
             return McpToolResult.json(new PlannedWork(created.workId(), queued ? PlannedWork.Status.WAITING : PlannedWork.Status.PLANNED,
-                created.subtaskIds().stream().map(PlannedWork.Subtask::new).toList(), note, notice.body()));
+                created.subtaskIds().stream().map(PlannedWork.Subtask::new).toList(), missing.map(text -> text + " " + note).orElse(note), notice.body()));
         });
     }
 
