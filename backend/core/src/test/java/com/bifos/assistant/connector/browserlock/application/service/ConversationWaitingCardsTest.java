@@ -72,6 +72,24 @@ class ConversationWaitingCardsTest {
 
 
     @Test
+    @DisplayName("앞 화면에서 띄운 승인은 남은 카드로 알리고 지금 브라우저를 잡는 것은 새 화면의 승인만 알린다")
+    void onlyApprovalsFromCurrentBrowserHoldIt() {
+        Instant started = NOW.minusSeconds(600);
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(false, false, started, null, Set.of()));
+        when(turns.blocking(OWNER, "turn:3")).thenReturn(Optional.of("turn:3"));
+        when(keys.ofExecution(OWNER, 3L)).thenReturn(Optional.of(new BrowserKey(OWNER, "turn:3")));
+        ConnectorAction old = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        when(old.createdAt()).thenReturn(started.minusSeconds(1));
+        ConnectorAction current = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        List<TaskActionRow> rows = List.of(pending(old), pending(current));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::kind, WaitingCard::holdsBrowser)
+            .containsExactly(tuple(Kind.APPROVAL, false), tuple(Kind.APPROVAL, true));
+    }
+
+
+    @Test
     @DisplayName("브라우저를 쥔 일이 띄운 카드 가운데 화면 조작 승인과 결제를 기다리는 주문서만 브라우저를 잡고 있다고 답한다")
     void onlyBrowserCardsHoldBrowser() {
         Instant started = NOW.minusSeconds(600);
