@@ -29,10 +29,12 @@ import lombok.Getter;
  * @param orderCheck 화면을 돌려받아 결제 전에 주문 내역을 확인한 기록. 없으면 null
  * @param approvedAt 사람이 마지막으로 승인한 시각. 마지막 선택을 누르거나 오른 금액을 수락한 때만 바뀐다. {@code resumeAt} 은 서버도 바꾸므로 승인 시각으로 쓰지 않는다. 모르면 null 이다
  * @param pastTabs 이 선택이 맡았다가 놓은 탭. 오른 금액을 수락하거나 다시 준비하면 새 탭을 맡는다. 놓은 탭을 사람이 넘겨받아 결제했을 수 있어, 제출하기 전에 그 탭도 함께 본다
+ * @param acceptedTotal 사람이 마지막으로 수락한 오른 금액이 화면에서 읽은 주문 합계였는가. 그러면 그 금액에 배송비가 얼마 들었는지 모른다. 이 칸이 없던 카드는 거짓이다
  */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
     Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening,
-    List<ChoiceConsent> consents, Card asked, Boolean pickedByPerson, Instant chosenAt, OrderCheck orderCheck, Instant approvedAt, List<String> pastTabs) {
+    List<ChoiceConsent> consents, Card asked, Boolean pickedByPerson, Instant chosenAt, OrderCheck orderCheck, Instant approvedAt, List<String> pastTabs,
+    Boolean acceptedTotal) {
 
 
     /** 한 카드에 남기는 소식 받기 동의 기록의 한도다. 넘으면 새 동의를 받지 않는다. */
@@ -53,6 +55,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         consents = consents == null ? List.of() : List.copyOf(consents);
         pastTabs = pastTabs == null ? List.of() : List.copyOf(pastTabs);
         pickedByPerson = Boolean.TRUE.equals(pickedByPerson);
+        acceptedTotal = Boolean.TRUE.equals(acceptedTotal);
     }
 
     /** 마지막 선택을 받은 뒤 주문서를 채우고 제출하기까지 남겨 두는 시간이다. 선택 단계의 기한이 이보다 먼저 끝나면 이 시간으로 늘린다. */
@@ -62,7 +65,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** @param check 두 내역에 이 주문이 없음을 확인한 기록. 다시 제출하기 전에 같은 내역을 또 읽지 않게 이어 쓴다 */
     public LastChoice reopen(Instant now, Instant deadline, OrderCheck check) {
         require("BUY".equals(intent) && now.isBefore(deadline));
-        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents, null, false, chosenAt, check, approvedAt, withTab());
+        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true, consents, null, false, chosenAt, check, approvedAt, withTab(), acceptedTotal);
     }
 
 
@@ -79,17 +82,17 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice readAgain(Instant now) {
         require(unread(now));
         Selection item = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, tab, false, consents, null, false, chosenAt, null, null, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, tab, false, consents, null, false, chosenAt, null, null, null, null);
     }
 
 
     public LastChoice consumed() {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs, acceptedTotal);
     }
 
 
     public LastChoice prepareAgain(Instant now, boolean retry) {
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs, acceptedTotal);
     }
 
 
@@ -133,7 +136,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 확인 기록만 바꾼다. 사람의 선택은 그대로라 개정은 올리지 않는다. */
     public LastChoice withOrderCheck(OrderCheck next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, consents, asked, pickedByPerson, chosenAt, next, approvedAt, pastTabs);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, consents, asked, pickedByPerson, chosenAt, next, approvedAt, pastTabs, acceptedTotal);
     }
 
 
@@ -143,7 +146,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 동의 기록만 바꾼다. 비서가 받은 조회 번호로 이어서 보고할 수 있게 개정은 올리지 않는다. */
     public LastChoice withConsents(List<ChoiceConsent> next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next, asked, pickedByPerson, chosenAt, orderCheck, approvedAt, pastTabs);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, tab, reopening, next, asked, pickedByPerson, chosenAt, orderCheck, approvedAt, pastTabs, acceptedTotal);
     }
 
 
@@ -172,7 +175,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public LastChoice withTab(Tab next) {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents, asked, pickedByPerson, chosenAt, orderCheck, approvedAt, pastTabs);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening, consents, asked, pickedByPerson, chosenAt, orderCheck, approvedAt, pastTabs, acceptedTotal);
     }
 
 
@@ -271,7 +274,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.
      *
@@ -319,6 +321,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
         }
     }
+
 
     /**
      * 비서가 화면에서 읽은 구매 후보다.
@@ -733,7 +736,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-    public record Change(Price before, Price after, boolean pending, boolean declined) {
+    /** @param totalUnread 바뀐 금액이 주문 합계를 읽지 못한 화면에서 셈한 것인가. 이 칸이 없던 카드는 거짓이다 */
+    public record Change(Price before, Price after, boolean pending, boolean declined, Boolean totalUnread) {
+        public Change {
+            totalUnread = Boolean.TRUE.equals(totalUnread);
+        }
     }
 
     public static final class OrderTotalMismatch extends IllegalArgumentException {
@@ -796,7 +803,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public static LastChoice open(Instant expiry) {
-        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of(), null, false, null, null, null, null);
+        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false, List.of(), null, false, null, null, null, null, null);
     }
 
 
@@ -808,7 +815,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
                 Instant deadline = optionsOpened ? expiresAt : now.plus(Duration.ofMinutes(30));
-                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents, null, false, null, null, null, null);
+                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false, consents, null, false, null, null, null, null, null);
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
@@ -826,7 +833,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 && (cardId == null || terms.cards().stream().anyMatch(row -> row.id().equals(cardId))));
             card = terms.cards().stream().filter(row -> row.id().equals(cardId)).findFirst().orElse(null);
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents, card, true, null, null, null, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false, consents, card, true, null, null, null, null, null);
     }
 
 
@@ -849,7 +856,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(),
             preferred == null || preferred.pointsKrw() == null ? 0 : preferred.pointsKrw(), preferred == null ? null : preferred.cardId());
         // 고른 조합의 합계는 마지막 선택 때 정한다. 여기서는 카드 할인과 포인트를 쓰지 않은 합계만 둔다.
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total), null, null, null, tab, false, consents, null, false, null, null, null, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total), null, null, null, tab, false, consents, null, false, null, null, null, null, null);
     }
 
 
@@ -863,7 +870,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         Preferred preferred = sent == null ? null : new Preferred(sent.cardId(), null, sent.reason(), sent.leaveCardEmpty(), null, sent.cardChanged());
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, preferred == null ? null : preferred.cardId());
         return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read.with(List.of(), preferred, List.of()), known == null ? null : new Price(known, known),
-            null, null, null, tab, false, consents, null, false, null, null, null, null);
+            null, null, null, tab, false, consents, null, false, null, null, null, null, null);
     }
 
 
@@ -1016,7 +1023,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         long charge = total - item.pointsKrw();
         // 선택 기한 막바지에 맡겨도 주문서 작성과 금액 확인, 제출 전에 기한이 지나지 않게 맡긴 때부터 다시 센다. 앞당기지는 않는다.
         Instant deadline = later(expiresAt, now.plus(CHECKOUT_WINDOW));
-        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null, true, now, null, now, null);
+        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null, true, now, null, now, null, null);
     }
 
 
@@ -1040,26 +1047,45 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 늘 사람의 확인을 기다린다. 내린 금액은 알리기만 하고 기준으로 삼지 않는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
     public LastChoice compare(Price observed) {
         requireComparable();
-        if (current().equals(observed)) {
-            return this;
-        }
+        return current().equals(observed) ? this : changed(observed, false);
+    }
+
+
+    private LastChoice changed(Price observed, boolean totalUnread) {
         boolean pending = raised(observed);
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, new Change(pending ? price : current(), observed, pending, false), null, tab, reopening, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, new Change(pending ? price : current(), observed, pending, false, totalUnread), null, tab, reopening, consents, null, false, chosenAt, orderCheck, approvedAt, pastTabs, acceptedTotal);
     }
 
 
     /**
-     * 주문 합계를 읽지 못한 화면에서 누를 때의 비교다. 기준은 승인한 금액에서 승인할 때 읽은 배송비를 뺀 값 하나다. 읽은 금액에 그 배송비를 더해 합계와 청구액을 모두
-     * 비교하고, 하나라도 오르면 그 금액으로 사람의 확인을 기다린다. 오르지 않았으면 승인한 금액을 그대로 둔다.
+     * 주문 합계를 읽지 못한 화면에서 누를 때의 비교다. 기준은 승인한 금액에서 거기 든 배송비를 뺀 값 하나다. 읽은 금액에 그 배송비를 더해 합계와 청구액을 모두
+     * 비교하고, 하나라도 오르면 그 금액으로 사람의 확인을 기다린다. 오르지 않았으면 승인한 금액을 그대로 둔다. {@link #approvedShipping} 이 비어 있으면
+     * 비교할 수 없으므로 부르는 쪽이 주문 합계를 읽게 한다.
      *
      * @param itemsKrw 화면에서 읽은, 배송비를 뺀 상품 금액
      * @param chargeKrw 거기서 화면에 적용된 포인트를 뺀 금액
      */
     public LastChoice compareItems(long itemsKrw, long chargeKrw) {
         requireComparable();
-        long shipping = Objects.requireNonNullElse(terms.shippingKrw(), 0L);
+        long shipping = approvedShipping().orElseThrow(IllegalArgumentException::new);
         var observed = new Price(Math.addExact(itemsKrw, shipping), Math.addExact(chargeKrw, shipping));
-        return raised(observed) ? compare(observed) : this;
+        return raised(observed) ? changed(observed, true) : this;
+    }
+
+
+    /**
+     * 승인한 금액에 든 배송비다. 금액에 배송비를 넣지 않았으면 0이다. 승인할 때 배송비를 읽지 못했으면 그때 읽은 합계, 상품 합계, 할인으로 셈한다. 그 셋이 다 있지 않거나, 사람이 배송비를 따로
+     * 읽지 않은 오른 합계를 수락했으면 모른다.
+     */
+    public Optional<Long> approvedShipping() {
+        if (acceptedTotal) {
+            return Optional.empty();
+        }
+        if (terms.shippingKrw() != null || terms.orderTotalKrw() == null) {
+            return Optional.of(Objects.requireNonNullElse(terms.shippingKrw(), 0L));
+        }
+        return terms.orderSubtotalKrw() == null || terms.discountKrw() == null ? Optional.empty()
+            : Optional.of(terms.orderTotalKrw() - (terms.orderSubtotalKrw() - terms.discountKrw())).filter(shipping -> shipping >= 0);
     }
 
 
@@ -1114,7 +1140,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), now, accept ? null : tab, reopening, consents, null, accept, chosenAt, accept ? null : orderCheck, accept ? now : approvedAt, accept ? withTab() : pastTabs);
+            new Change(change.before(), change.after(), false, !accept, change.totalUnread()), now, accept ? null : tab, reopening, consents, null, accept, chosenAt, accept ? null : orderCheck, accept ? now : approvedAt, accept ? withTab() : pastTabs, accept ? !change.totalUnread() : acceptedTotal);
     }
 
 

@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.ChoiceProgress;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.TotalRequired;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
@@ -716,6 +717,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         handoffs.accept(choice, state.row().createdAt());
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
+        }
+        if (order.totalUnread() && choice.approvedShipping().isEmpty()) {
+            throw new TotalRequired();
         }
         var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw(), order.chargeKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {

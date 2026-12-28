@@ -190,7 +190,7 @@ class LastChoiceTest {
         var unread = picked.report(listing, picked.lookupId(), new Terms(0L, 0L, null, false, null, null, true, List.of(CARD), false, 24000L, 24000L, 2, List.of(), "좌석을 읽지 못함"), NOW);
         assertThat(unread.price()).isNull();
         // 저장된 조건이 어떤 값이든 금액을 모르는 후보면 맡기지 못한다
-        var forged = new LastChoice(9, NOW.plusSeconds(1800), false, early, null, full, new Price(24000, 24000), null, null, null, null, false, List.of(), null, false, null, null, null, null);
+        var forged = new LastChoice(9, NOW.plusSeconds(1800), false, early, null, full, new Price(24000, 24000), null, null, null, null, false, List.of(), null, false, null, null, null, null, null);
         for (var choice : List.of(picked, unread, forged)) {
             assertThat(choice.selectable(listing)).isFalse();
             for (String intent : List.of("BUY", "PREPARE")) {
@@ -299,7 +299,7 @@ class LastChoiceTest {
         assertThat(ready.selectable(LISTING)).isTrue();
         var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
-            ready.price(), null, null, null, null, false, null, null, null, null, null, null, null);
+            ready.price(), null, null, null, null, false, null, null, null, null, null, null, null, null);
         assertThat(oldReady.selectable(LISTING)).isFalse();
         assertThat(oldReady.preview(LISTING, item(0, null), NOW).lookupId()).isNotNull();
     }
@@ -334,6 +334,63 @@ class LastChoiceTest {
     }
 
 
+    /** 상품 합계 17,000원에서 읽은 만큼만 준 조건이다. 배송비는 읽지 못했다. */
+    private LastChoice approvedWithoutShipping(Long subtotal, Long discount, Long total) {
+        return reported(LISTING, new Terms(null, discount, "집", false, null, null, true, List.of(CARD), false, subtotal, total, 2, List.of("색 파랑"), "배송비를 읽지 못했어요"))
+            .choose(LISTING, item(0, CARD.id()), "BUY", NOW);
+    }
+
+
+    @Test
+    @DisplayName("배송비를 읽지 못하고 합계로 승인했으면 승인할 때 읽은 상품 금액과 비교한다. 할인이 줄어도 다시 묻고, 늘면 묻지 않는다")
+    void comparesItemsWithReadSubtotal() {
+        var chosen = approvedWithoutShipping(17000L, 1000L, 18500L);
+        assertThat(chosen.approvedShipping()).contains(2500L);
+        assertThat(chosen.compareItems(16000, 16000)).as("그대로").isSameAs(chosen);
+        assertThat(chosen.compareItems(15500, 15500)).as("할인이 늘었다").isSameAs(chosen);
+        assertThat(chosen.compareItems(16001, 16001).change().pending()).as("상품 금액이 1원 올랐다").isTrue();
+
+        var undiscounted = chosen.compareItems(17000, 17000);
+        assertThat(undiscounted.change()).as("할인만 없어졌다").isEqualTo(new LastChoice.Change(new Price(18500, 18500), new Price(19500, 19500), true, false, true));
+        var accepted = undiscounted.confirm(true, NOW);
+        assertThat(accepted.compareItems(17000, 17000)).as("수락한 뒤에도 같은 기준이다").isSameAs(accepted);
+        assertThat(accepted.compareItems(17001, 17001).change().pending()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("승인한 금액에 든 배송비를 셈할 수 없으면 상품 금액으로 비교하지 않고, 주문 합계로만 비교한다")
+    void refusesItemsWithUnknownShipping() {
+        for (var chosen : List.of(approvedWithoutShipping(null, null, 18500L), approvedWithoutShipping(17000L, null, 18500L), approvedWithoutShipping(null, 1000L, 18500L),
+            approvedWithoutShipping(17000L, 0L, 16500L))) {
+            assertThat(chosen.approvedShipping()).as(chosen.terms().toString()).isEmpty();
+            assertThatThrownBy(() -> chosen.compareItems(1, 1)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(chosen.compare(chosen.price())).isSameAs(chosen);
+        }
+        assertThat(approvedWithoutShipping(17000L, null, null).approvedShipping()).as("승인한 금액에 배송비를 넣지 않았다").contains(0L);
+    }
+
+
+    @Test
+    @DisplayName("화면에서 읽은 오른 합계를 수락한 뒤에는 이어 가거나 다시 열어도 상품 금액으로 비교하지 않고, 수락한 합계를 다시 묻지 않는다")
+    void forgetsShippingAfterAcceptedTotal() {
+        var chosen = ready().choose(LISTING, item(0, CARD.id()), "BUY", NOW);
+        assertThat(chosen.approvedShipping()).contains(2000L);
+        assertThat(chosen.compare(new Price(18400, 18400)).approvedShipping()).as("내린 합계는 기준을 바꾸지 않는다").contains(2000L);
+
+        var raised = chosen.compare(new Price(19900, 19900));
+        assertThat(raised.confirm(false, NOW).approvedShipping()).as("거절").contains(2000L);
+        var accepted = raised.confirm(true, NOW);
+        for (var next : List.of(accepted, accepted.consumed(), accepted.prepareAgain(NOW, true), accepted.reopen(NOW, NOW.plusSeconds(60), null),
+            accepted.compare(new Price(19000, 19000)))) {
+            assertThat(next.approvedShipping()).isEmpty();
+            assertThatThrownBy(() -> next.compareItems(1, 1)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(accepted.compare(new Price(19900, 19900))).isSameAs(accepted);
+        assertThat(accepted.compare(new Price(19901, 19901)).change().pending()).isTrue();
+    }
+
+
     @Test
     @DisplayName("포인트를 쓰기로 한 승인은 주문 합계가 없는 화면에서도 청구액을 함께 비교해, 포인트가 적용되지 않았으면 다시 묻는다")
     void comparesChargeWithoutTotal() {
@@ -360,7 +417,7 @@ class LastChoiceTest {
         assertThat(accepted.compare(new Price(19500, 17500)).change().pending()).isTrue();
         assertThat(accepted.compare(new Price(19400, 17400))).isSameAs(accepted);
         var lower = chosen.compare(new Price(18400, 16400));
-        assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
+        assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false, false));
     }
 
 
@@ -373,10 +430,10 @@ class LastChoiceTest {
         assertThat(lower.current()).as("카드에 보일 금액").isEqualTo(new Price(18400, 16400));
         assertThat(lower.compare(new Price(18400, 16400))).isSameAs(lower);
         var back = lower.compare(new Price(18900, 16900));
-        assertThat(back.change()).isEqualTo(new LastChoice.Change(new Price(18400, 16400), new Price(18900, 16900), false, false));
+        assertThat(back.change()).isEqualTo(new LastChoice.Change(new Price(18400, 16400), new Price(18900, 16900), false, false, false));
         for (var before : List.of(lower, back)) {
             var raised = before.compare(new Price(18901, 16901));
-            assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18900, 16900), new Price(18901, 16901), true, false));
+            assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18900, 16900), new Price(18901, 16901), true, false, false));
             assertThat(raised.current()).isEqualTo(new Price(18900, 16900));
         }
     }
@@ -739,7 +796,7 @@ class LastChoiceTest {
         assertThat(chosen.compare(new Price(18000, 18000))).isSameAs(chosen);
 
         var raised = chosen.compare(new Price(18001, 18001));
-        assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18000, 18000), new Price(18001, 18001), true, false));
+        assertThat(raised.change()).isEqualTo(new LastChoice.Change(new Price(18000, 18000), new Price(18001, 18001), true, false, false));
         assertThat(raised.price()).isEqualTo(new Price(18000, 18000));
         assertThat(raised.confirm(true, NOW).price()).isEqualTo(new Price(18001, 18001));
         assertThat(raised.confirm(false, NOW).change().declined()).isTrue();

@@ -41,6 +41,10 @@ public interface PurchaseSubmissions {
     final class ConfigurationMismatch extends RuntimeException {
     }
 
+    /** 승인한 금액에 배송비가 얼마 들었는지 몰라, 주문 합계를 읽지 못한 제출은 비교할 수 없다. 이번 시도는 기록하지 않았다. */
+    final class TotalRequired extends RuntimeException {
+    }
+
     /** 승인한 뒤 사람에게 넘긴 화면 때문에 아직 이어 가거나 제출할 수 없다. */
     abstract sealed class NotReady extends RuntimeException permits HandedAfterApproval, HandoffOpen, OrdersUnchecked {
     }

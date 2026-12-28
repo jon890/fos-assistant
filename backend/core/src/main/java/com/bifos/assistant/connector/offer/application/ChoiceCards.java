@@ -122,7 +122,8 @@ class ChoiceCards {
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
             terms == null ? null : conditions(terms, price != null),
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), charge(listing, choice, price),
-            change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
+            change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw(),
+                change.totalUnread() ? true : null),
             open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
             listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote(), listing.quantityUnit(),
             choice.movedShowtime(listing).map(moved -> new ChoiceShowtimeChange(listing.picked().shown(), moved.shown())).orElse(null));

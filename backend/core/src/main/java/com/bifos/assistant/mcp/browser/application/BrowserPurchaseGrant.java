@@ -680,6 +680,10 @@ public class BrowserPurchaseGrant {
         } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
+        } catch (PurchaseSubmissions.TotalRequired ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_total_required", "message",
+                "승인한 금액에 배송비가 얼마 들었는지 몰라 상품 금액만으로는 비교하지 않는다. 결제 단추는 누르지 않았다. 배송비까지 든 주문 합계를 읽어 totalUnread 없이 다시 보낸다. "
+                    + "읽을 수 없으면 누르지 않고 합계를 읽지 못했다고 답한다."));
         } catch (PurchaseSubmissions.NotReady ex) {
             return notReady(caller, ex);
         }

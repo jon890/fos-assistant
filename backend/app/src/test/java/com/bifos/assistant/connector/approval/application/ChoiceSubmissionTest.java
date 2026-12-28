@@ -768,11 +768,31 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(itemsOnly(18901), false)).isFalse();
         assertThat(status).isEqualTo("price_confirmation_required");
         assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(onlyCard().lastChoice().change().totalUnread()).as("합계를 읽지 못한 금액이라고 카드에 알린다").isTrue();
         assertThat(clicks).hasValue(0);
 
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
         nextRun();
         assertThat(click(itemsOnly(18901), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("오른 합계를 수락한 뒤에는 상품 금액만으로 누르지 않고 합계를 읽게 하며, 수락한 합계면 다시 묻지 않고 한 번 누른다")
+    void acceptedTotalNeedsTotal() {
+        choose(0);
+        assertThat(click(order("컵", 0, 21900, false), false)).isFalse();
+        assertThat(onlyCard().lastChoice().change().totalUnread()).as("읽은 합계다").isNull();
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(status).isEqualTo("purchase_total_required");
+        assertThat(clicks).hasValue(0);
+        assertThat(onlyCard().lastChoice().stage()).as("승인은 그대로다").isEqualTo(ChoiceStage.CHOSEN);
+
+        assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
         assertThat(clicks).hasValue(1);
     }
 

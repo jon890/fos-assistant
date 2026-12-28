@@ -213,7 +213,7 @@ class ChoiceOrderSheetActTest {
     void refusesPaymentButtonWithReason() {
         for (String told : List.of(tools.act(caller, PAY, false, false, null, MONEY).toString(), tools.click(caller, "e3").toString(),
             tools.act(caller, List.of(PageStep.click("e1"), PageStep.click("e3")), false, false, null, MONEY).toString())) {
-            assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
+            assertThat(told).contains("purchase_required", "바로 결제되는지 몰라도", "purchase=true", "submission").doesNotContain("page_changed");
         }
         verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
         verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
