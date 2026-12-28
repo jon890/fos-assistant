@@ -3,7 +3,7 @@ import type { components } from "@fos/shared/contracts/control-plane";
 
 import { providerName } from "@fos/shared/lib/connection-oauth.ts";
 
-/** OAuth 앱 한 줄이다. GitHub 은 플러그인마다, Google 은 모든 Google 플러그인이 한 줄을 함께 쓴다. */
+/** OAuth 앱 한 줄이다. GitHub 은 플러그인마다, Google 은 같은 제공자 이름을 쓰는 플러그인이 한 줄을 함께 쓴다. */
 export type OAuthAppSecret = components["schemas"]["AppView"];
 
 export type OAuthAppSecrets = components["schemas"]["AppsView"];
@@ -24,10 +24,9 @@ export function needsAppSlug(provider: string): boolean {
   return provider === "github";
 }
 
-/** 줄 제목이다. 플러그인마다인 앱은 「GitHub 앱(커리어)」, 공유 앱은 「Google 앱」 이다. */
+/** 줄 제목이다. 「제공자 앱(플러그인, 플러그인)」 처럼 그 앱을 쓰는 플러그인의 이름을 모두 붙인다. */
 export function oauthAppTitle(app: OAuthAppSecret): string {
-  const name = `${providerName(app.provider)} 앱`;
-  return needsAppSlug(app.provider) ? `${name}(${app.connectorTitle})` : name;
+  return `${providerName(app.provider)} 앱(${app.connectorTitles.join(", ")})`;
 }
 
 export function fetchOAuthApps(): Promise<Response> {

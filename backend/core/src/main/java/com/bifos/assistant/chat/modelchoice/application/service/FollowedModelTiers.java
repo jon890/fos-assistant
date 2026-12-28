@@ -74,14 +74,6 @@ public class FollowedModelTiers {
     }
 
 
-    /**
-     * 받은 계획의 단계 하나가 쓸 계정이다. 공개 에이전트처럼 개인 구독을 처음부터 쓸 수 없는 에이전트가 맡은 단계만 공용이다. 비서가 개인 구독으로 돌며 그런 에이전트에게 맡긴 일과 같다.
-     */
-    public AcceptedAccount accountOfStep(CurrentUser user, Agent agent, AcceptedAccount accepted) {
-        return availability.ownedPrivately(user, agent) ? accepted : new AcceptedAccount(null);
-    }
-
-
     private ResolvedModelTier resolveIn(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice choice) {
         return choice.category() == null
             ? modelTiers.resolveShared(user, conversation, agent, choice.tier())

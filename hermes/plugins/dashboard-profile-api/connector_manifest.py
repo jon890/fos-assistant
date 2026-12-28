@@ -101,6 +101,21 @@ def _appearance_or_none(connector_id: str, name: str, read):
         return None
 
 
+def _verify_tool(declared: dict, optional: bool) -> str | None:
+    """`verify.tool` 이다. `optional` 이면 `verify` 를 아예 적지 않을 수 있고 그때 None 이다. 적었는데 틀리면 언제나 예외다.
+
+    칸이나 단추로 연결하는 원격 플러그인만 뺄 수 있다. Control Plane 이 그 값으로 원격 서버의 도구 목록을 받아 연결을 확인하기
+    때문이다. 로컬 플러그인에는 그 길이 없다.
+    """
+    if optional and "verify" not in declared:
+        return None
+    verify = declared.get("verify")
+    if (not isinstance(verify, dict) or not isinstance(verify.get("tool"), str)
+            or not TOOL_NAME_RE.match(verify["tool"])):
+        raise ValueError("verify.tool 은 도구 이름이다")
+    return verify["tool"]
+
+
 def _load_connector(connector_id: str, entry: dict) -> dict:
     """plugin 디렉터리의 플러그인 manifest 와 `assistant.json`(옛 이름 `connector.json`), MCP 정의를 읽어 검증한다. 틀리면 예외다.
 
@@ -138,11 +153,6 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     link_kind = declared["link_kind"] if declared.get("link_kind") in LINK_KINDS else "service"
     release = _release_fields(lambda name, read: _appearance_or_none(connector_id, name, read), manifests, root, declared)
     fields = _connector_fields(declared.get("fields"))
-    # 표준 플러그인에는 확인 도구가 없다. 연결 확인은 그 서버가 낸 도구 목록으로 한다.
-    verify = None if standard else declared.get("verify")
-    if not standard and (not isinstance(verify, dict) or not isinstance(verify.get("tool"), str)
-                         or not TOOL_NAME_RE.match(verify["tool"])):
-        raise ValueError("verify.tool 은 도구 이름이다")
     field_env = {field["env"] for field in fields}
     operator_env = declared.get("operator_env", [])
     if (not isinstance(operator_env, list)
@@ -182,6 +192,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     if transport not in ("stdio", "http"):
         raise ValueError("MCP 서버 정의 모양이 올바르지 않다")
     remote = transport == "http"
+    verify_tool = None if standard else _verify_tool(declared, remote and bool(fields or declared.get("oauth")))
     if remote:
         definition = _remote_server(entry, server, declared, fields)
     elif entry.get("url") is not None or "headers" in declared:
@@ -254,7 +265,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
 
     option_tools = {field["options"]["tool"] for field in fields if "options" in field}
     # 표준 플러그인은 도구 정책을 선언하지 않는다. Control Plane 이 그 서버의 도구를 모두 호출마다 승인으로 판정한다.
-    tools = {} if standard else _connector_tools(declared, verify["tool"], option_tools, mcp_server)
+    tools = {} if standard else _connector_tools(declared, verify_tool, option_tools, mcp_server)
     # `ask` 는 tools 에 없는 도구를 표준 플러그인처럼 호출마다 묻는다. 칸이 없거나 `deny` 면 지금처럼 거절한다.
     default_tool_policy = "deny" if standard or declared["schema"] != 2 else _default_tool_policy(declared)
     # 원격 서버는 자식 프로세스의 env 로 건네는 선언을 받지 않았다. snapshot 은 자식 프로세스의 인자로 켜므로 없다.
@@ -272,7 +283,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     briefing = None
     if "briefing" in declared:
         briefing = _appearance_or_none(connector_id, "briefing", lambda: _briefing(declared, tools))
-    call_tools = option_tools if standard else {verify["tool"]} | option_tools
+    call_tools = option_tools if verify_tool is None else {verify_tool} | option_tools
     if briefing and "tool" in briefing:
         call_tools.add(briefing["tool"])
     excluded = sorted(name for name, policy in tools.items()
@@ -290,7 +301,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "link_kind": link_kind, "tier": _connector_tier(connector_id, declared),
         **release,
         "fields": fields,
-        "verify": None if standard else {"tool": verify["tool"]},
+        "verify": None if verify_tool is None else {"tool": verify_tool},
         "mcp_server": mcp_server,
         # 대시보드 plugin 이 그 서버에 붙는 방식이다. 카탈로그 응답에는 싣지 않는다.
         "transport": transport,
@@ -356,7 +367,7 @@ def _entry_mode(entry) -> str | None:
 def _connector_catalog_response():
     """검증을 통과한 플러그인의 카탈로그다. 운영자 env 의 이름과 값, 오류 대응 표, 스킬 본문은 담지 않는다.
 
-    `assistant.json` 이 없는 표준 플러그인(`schema: 3`, `verify: null`)도 싣는다.
+    `assistant.json` 이 없는 표준 플러그인(`schema: 3`)도 싣는다. 확인 도구가 없는 플러그인은 `verify` 가 null 이다.
 
     `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름이다(에이전트용 스킬 포함, `_catalog_agent_skills`). 이름 순이다.
     `owner_browser` 는 사용자 브라우저를 쓰는 플러그인인지이고, `owner_browser_login_url` 은 로그인 안내 주소나 null 이다. `owned_sites` 는 있을 때만 싣는다.

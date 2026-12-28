@@ -23,6 +23,6 @@ public final class TestSharedQuotaGate {
             List<Long> ids = call.getArgument(0);
             return Map.of(ids.getFirst(), new DailyQuota(0, 100, true, 0, Instant.EPOCH));
         });
-        return new SharedQuotaGate(quotas, null, null, null, null);
+        return new SharedQuotaGate(quotas, null, null, null, null, null);
     }
 }
