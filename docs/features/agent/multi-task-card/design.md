@@ -182,7 +182,7 @@ stateDiagram-v2
 
 비서는 `agent_delegate`, `agent_delegate_steps` 의 단계, 계획(`preview`)의 단계마다 선택 칸 `model_tier` 로 그 일을 돌릴 모델 단계(`INSTANT`, `MEDIUM`, `HIGH`, `EXTRA_HIGH`, `PRO`)를 고른다. 예약 작업과 아침 브리핑이 맡기는 일도 같은 칸을 받는다.
 
-**고르는 판단은 비서가 한다.** 고르는 기준은 두 도구가 함께 쓰는 설명(`resources/mcp/tools/agent_delegate_choice.md`)에만 있다. 서버는 그 기준을 지켰는지 보지 않는다. 고를 수 있는 단계와 그 모델 이름, 지금 비서의 단계는 지시문의 "맡길 수 있는 에이전트" 구역이 알린다(`DelegationTargetsInstructions`). provider 는 알리지 않는다. 채워진 단계가 없거나 읽지 못하면 그 줄만 뺀다.
+**고르는 판단은 비서가 한다.** 고르는 기준은 두 도구가 함께 쓰는 설명(지시문 `delegation-tier-rules`)에만 있다. 서버는 그 기준을 지켰는지 보지 않는다. 고를 수 있는 단계와 그 모델 이름, 지금 비서의 단계는 지시문의 "맡길 수 있는 에이전트" 구역이 알린다(`DelegationTargetsInstructions`). provider 는 알리지 않는다. 채워진 단계가 없거나 읽지 못하면 그 줄만 뺀다.
 
 **서버는 단계가 있는지만 본다**(`DelegatedModelTiers`).
 
