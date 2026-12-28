@@ -340,37 +340,22 @@ public class TaskService {
 
 
     /**
-     * 다시 켠다. {@code PAUSED} 가 아니면 그대로 돌려준다.
+     * 사용자가 다시 켠다. {@code PAUSED} 가 아니면 그대로 돌려준다. 사람이 없는 실행은 부르지 않는다({@link TaskAgentRequests#setPaused}).
      *
      * <p>다음 예정 시각을 지금 뒤의 첫 시각으로 다시 계산한다. 멈춘 동안의 시각은 놓친 발화로 세지 않는다. 이미 지난 {@code ONCE}
      * 는 다음 예정 시각이 빈 채로 남는다.
      */
     @Transactional
     public TaskDetail resume(CurrentUser user, UUID taskId) {
-        return resume(user, taskId, false);
-    }
-
-
-    /**
-     * {@link #resume(CurrentUser, UUID)} 와 같되 사용자가 없는 실행이면 사이트가 막아 멈춘 지켜보기를 켜지 않는다. 그 사이트에 다시 갈지는 사용자만 정한다. 다시 켠 시각도
-     * 사용자가 켰을 때만 적는다.
-     *
-     * @param unattended 부른 것이 사용자가 없는 실행인가
-     */
-    @Transactional
-    public TaskDetail resume(CurrentUser user, UUID taskId, boolean unattended) {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
-        if (unattended && checkRuns.blocked(task)) {
-            throw new ApiException(ErrorCode.TASK_WATCH_BLOCKED, "only the user can restart a watch that a site blocked");
-        }
         if (task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED) {
             requireDailyRoom(user.id(), task.id(), task.cronExpr());
         }
         if (task.resume()) {
             task.moveNext(nextOf(task, now));
-            if (task.kind() == TaskKind.WATCH && !unattended) {
+            if (task.kind() == TaskKind.WATCH) {
                 task.markResumed(now);
             }
         }
