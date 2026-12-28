@@ -245,6 +245,37 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("예약 실행과 그 실행이 맡긴 일, 예약에서 나와 따로 도는 일은 사용자가 멈춘 예약을 켜지 못하고, 사용자가 대화에서 부탁한 실행은 켠다")
+    void onlyPersonResumesPausedTask() throws Exception {
+        askedByPerson();
+        call("task_create", create("아침 메일 정리", "0 7 * * *"));
+        assertThat(isError(call("task_set_state", update("아침 메일 정리").put("state", "paused")))).isFalse();
+        String personRoot = root;
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        startChild();
+        assertResumeRefused();
+
+        root = personRoot;
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
+        JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(resumed)).as(text(resumed)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    private void assertResumeRefused() throws Exception {
+        JsonNode refused = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(refused)).as(text(refused)).isTrue();
+        assertThat(text(refused)).contains("user_only", "사용자에게 이 예약 작업은 멈춰 있고", "다음 대화");
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.PAUSED));
+    }
+
+
+    @Test
     @DisplayName("살펴보기는 쓰기 허용 여부에 관계없이 작업을 만들고 사용자가 요청해야 하는 지우기는 막는다")
     void checkTreeAllowsCreateAndDeniesDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));

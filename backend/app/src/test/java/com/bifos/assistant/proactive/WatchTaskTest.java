@@ -354,7 +354,8 @@ class WatchTaskTest extends ProactiveTestSupport {
         Task other = watch("가상극장 다른 회차", "0 9 * * *");
         fire(other, 1, result("표가 없다", false, null, null));
         assertThat(stub().received().getLast().input()).doesNotContain("비정상 접근이라고 안내했다");
-        assertThat(requests.setPaused(user, TITLE, false, true).status()).as("사용자 없는 실행도 켤 수 있다").isEqualTo(TaskToolStatus.ACTIVE);
+        assertThat(requests.setPaused(user, TITLE, false, true).status()).as("사용자가 멈춘 일이라 막힘이 아닌 까닭으로 거절한다").isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(state(task)).isEqualTo(TaskState.PAUSED);
     }
 
 
@@ -938,8 +939,10 @@ class WatchTaskTest extends ProactiveTestSupport {
         service.pause(user, first.publicId());
         clock.set(BASE.plus(Duration.ofHours(4)));
         requests.setPaused(user, TITLE, false, true);
-        assertThat(state(first)).isEqualTo(TaskState.ACTIVE);
+        assertThat(state(first)).as("사용자가 없는 실행은 켜지 못한다").isEqualTo(TaskState.PAUSED);
         assertThat(resumedAt(first)).as("멈추기와 사용자가 없는 실행은 바꾸지 않는다").isEqualTo(resumed);
+        service.resume(user, first.publicId());
+        assertThat(resumedAt(first)).as("사용자가 다시 켰다").isEqualTo(clock.instant());
 
         clock.set(BASE.plus(Duration.ofHours(5)));
         service.resume(user, second.publicId());

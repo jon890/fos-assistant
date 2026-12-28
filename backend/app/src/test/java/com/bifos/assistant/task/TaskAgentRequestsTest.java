@@ -38,6 +38,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -231,6 +232,34 @@ class TaskAgentRequestsTest {
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.PAUSED);
         assertThat(requests.setPaused(owner, first.toString(), false, false).status()).isEqualTo(TaskToolStatus.ACTIVE);
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.ACTIVE);
+    }
+
+
+    @Test
+    @DisplayName("사람이 없는 실행은 멈춘 작업을 켜지 못하고 사용자에게 알릴 말을 받는다. 켜진 작업에는 그대로 답하고 멈추기는 되며, 사용자의 대화에서는 다시 켠다")
+    void unattendedRunCannotResumePausedTask() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+        requests.create(owner, origin.id(), input("아침 메일 정리", "0 7 * * *", null), false);
+        UUID task = only(owner).publicId();
+        Instant next = only(owner).nextFireAt();
+
+        assertThat(requests.setPaused(owner, "아침 메일 정리", false, true).status()).as("이미 켜져 있다").isEqualTo(TaskToolStatus.ACTIVE);
+        assertThat(requests.setPaused(owner, "아침 메일 정리", true, true).status()).as("멈추기").isEqualTo(TaskToolStatus.PAUSED);
+
+        clock.set(NOW.plus(Duration.ofDays(2)));
+        TaskToolResult refused = requests.setPaused(owner, task.toString(), false, true);
+
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(((TaskToolFailure)refused).message()).contains("켜지 않았다", "사용자에게", "멈춰 있고", "대화에서 켜 달라고");
+        assertThat(stateOf(owner, task)).isEqualTo(TaskState.PAUSED);
+        assertThat(only(owner).nextFireAt()).as("다음 시각도 그대로다").isEqualTo(next);
+
+        assertThat(requests.setPaused(owner, task.toString(), false, false).status()).isEqualTo(TaskToolStatus.ACTIVE);
+        assertThat(stateOf(owner, task)).isEqualTo(TaskState.ACTIVE);
+        assertThat(only(owner).nextFireAt()).isAfter(clock.instant());
     }
 
 

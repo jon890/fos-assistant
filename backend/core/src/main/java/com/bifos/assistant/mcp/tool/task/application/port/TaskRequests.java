@@ -46,7 +46,7 @@ public interface TaskRequests {
 
     /**
      * @param paused 참이면 멈추고 거짓이면 다시 켠다
-     * @param unattended 사용자가 없는 실행이 불렀는가. 사이트가 막아 멈춘 지켜보기는 그 실행이 켜지 못한다
+     * @param unattended 사람이 시작하지 않은 일에서 나온 실행이 불렀는가. 그 실행은 멈춘 작업을 켜지 못한다
      */
     TaskToolResult setPaused(CurrentUser user, String task, boolean paused, boolean unattended);
 

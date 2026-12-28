@@ -49,7 +49,8 @@ public class McpTaskStateTool implements McpTool<TaskStateArguments> {
 
     @Override
     public McpToolResult call(McpCaller caller, TaskStateArguments arguments) {
-        boolean unattended = callers.unattended(caller);
+        // 예약 실행이 맡긴 일이 질문을 올려 따로 돌면 무인 표시가 없다. 그 일에서도 멈춘 작업을 켜지 못하게 출처까지 본다
+        boolean unattended = caller.fromUnattendedWork() || callers.unattended(caller);
         return guard.repeatable(caller, McpToolName.TASK_SET_STATE,
             () -> requests.setPaused(caller.user(), arguments.task(), arguments.state() == TaskSwitch.PAUSED, unattended));
     }
