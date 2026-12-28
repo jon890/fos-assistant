@@ -50,7 +50,7 @@ class ClosedPaymentReaderTest {
     @Test
     @DisplayName("닫은 구매만 있으면 끝났다고 하고 남은 구매는 비운다")
     void nothingLeft() {
-        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", true, List.of()));
+        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, true, List.of()));
     }
 
 

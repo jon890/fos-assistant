@@ -22,9 +22,12 @@ public record FollowUpReply(FollowUpReplyStatus status, String message, @JsonPro
     }
 
 
-    /** @param ended 할 일과 함께 끝났으면 참, 사람이 결제 화면이나 승인 카드를 쥐고 있어 남았으면 거짓 */
+    /**
+     * @param work 그 구매를 맡은 일의 이름. 아직 진행 중으로 보일 때만 준다. 이름은 {@code agent_status} 의 {@code name} 과 같다
+     * @param closed 할 일과 함께 닫혀 더 진행하지 않으면 참, 사람이 결제 화면이나 승인 카드를 쥐고 있어 남았으면 거짓. 결제가 됐다는 뜻이 아니다
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ClosedPurchase(@Nullable String product, @Nullable String site, boolean ended) {
+    public record ClosedPurchase(@Nullable String product, @Nullable String site, @Nullable String work, boolean closed) {
     }
 
     /** @param title 일이나 상품의 이름. 읽지 못했으면 "이름을 읽지 못한 구매" 다 */

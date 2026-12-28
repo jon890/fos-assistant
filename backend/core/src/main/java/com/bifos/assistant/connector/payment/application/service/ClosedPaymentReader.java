@@ -59,7 +59,13 @@ class ClosedPaymentReader implements ClosedPaymentFacts {
     private ClosedPayment closed(ConnectorAction first, PaymentFlow flow) {
         PaymentSheet sheet = flow.sheet() == null ? flow.orderSheet() : flow.sheet();
         return new ClosedPayment(sheet == null ? null : named(sheet.product()), sheet == null ? null : named(sheet.siteName()),
-            flow.phase().ended(), others(first, flow));
+            workOf(flow), flow.phase().ended(), others(first, flow));
+    }
+
+
+    private String workOf(PaymentFlow flow) {
+        return flow.scope().subtaskId() == null ? null
+            : subtasks.findById(flow.scope().subtaskId()).filter(task -> !task.status().terminal()).map(task -> named(subtaskTexts.name(task))).orElse(null);
     }
 
 

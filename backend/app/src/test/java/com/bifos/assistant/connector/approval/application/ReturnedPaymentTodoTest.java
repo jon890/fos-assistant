@@ -292,7 +292,20 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         FollowUpFinish closed = todoRequests.finish(user, todo().publicId().toString());
 
-        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", true, List.of()));
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", "구매", true, List.of()));
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일을 닫은 뒤 결과를 정리하는 일의 상태에는 방금 닫은 구매와 같은 일이라는 안내가 있다")
+    void statusTellsWrappingUp() throws Exception {
+        deferred(true);
+
+        todoRequests.finish(user, todo().publicId().toString());
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(note()).contains("그 구매는 더 진행하지 않고", "방금 닫은 구매와 같은 일이고 따로 맡긴 구매가 아니다", "결제했는지는 모른다");
     }
 
 

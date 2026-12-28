@@ -8,10 +8,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param product 닫은 할 일에 딸린 구매의 상품 이름. 주문서에서 읽지 못했으면 null
  * @param site 그 구매의 가게 이름. 읽지 못했으면 null
+ * @param work 그 구매를 맡은 일의 이름. 결과를 정리하는 마무리 답이 남아 아직 진행 중으로 보일 때만 준다. 맡긴 일이 아니거나 이미 끝났거나 이름을 읽지 못했으면 null
  * @param ended 할 일과 함께 그 구매도 끝났는가. 사람이 결제 화면이나 새 승인 카드를 쥐고 있으면 거짓이다
  * @param others 그 구매 말고 아직 끝나지 않은 그 사용자의 구매
  */
-public record ClosedPayment(@Nullable String product, @Nullable String site, boolean ended, List<OpenPurchase> others) {
+public record ClosedPayment(@Nullable String product, @Nullable String site, @Nullable String work, boolean ended, List<OpenPurchase> others) {
 
     public ClosedPayment {
         others = List.copyOf(others);

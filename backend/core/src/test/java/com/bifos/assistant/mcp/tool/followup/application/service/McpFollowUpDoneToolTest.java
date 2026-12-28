@@ -37,27 +37,27 @@ class McpFollowUpDoneToolTest {
     @Test
     @DisplayName("닫은 결제 할 일의 구매가 함께 끝났고 남은 구매가 없으면 도구 답이 둘을 모두 알린다")
     void tellsEndedPurchaseAndNothingLeft() {
-        String reply = reply(new ClosedPayment("물티슈", "샘물장터", true, List.of()));
+        String reply = reply(new ClosedPayment("물티슈", "샘물장터", "물티슈 구매", true, List.of()));
 
-        assertThat(reply).contains("\"closed_purchase\":{\"product\":\"물티슈\",\"site\":\"샘물장터\",\"ended\":true}", "\"other_open_purchases\":[]",
-            "할 일과 함께 끝났다", "남은 것은 없다");
+        assertThat(reply).contains("\"closed_purchase\":{\"product\":\"물티슈\",\"site\":\"샘물장터\",\"work\":\"물티슈 구매\",\"closed\":true}", "\"other_open_purchases\":[]",
+            "할 일과 함께 닫혀 비서가 더 진행하지 않는다", "정리하는 동안 진행 중으로 보이고, 따로 맡긴 구매가 아니다", "남은 것은 없다");
     }
 
 
     @Test
     @DisplayName("다른 구매가 남아 있으면 그 이름을 주고 그대로 남아 있다고 알린다")
     void tellsOtherPurchaseLeft() {
-        String reply = reply(new ClosedPayment("물티슈", "샘물장터", true, List.of(new OpenPurchase("세제 구매"), new OpenPurchase(null))));
+        String reply = reply(new ClosedPayment("물티슈", "샘물장터", null, true, List.of(new OpenPurchase("세제 구매"), new OpenPurchase(null))));
 
         assertThat(reply).contains("\"other_open_purchases\":[{\"title\":\"세제 구매\"},{\"title\":\"이름을 읽지 못한 구매\"}]", "닫지 않아 그대로 남아 있다")
-            .doesNotContain("남은 것은 없다");
+            .doesNotContain("남은 것은 없다", "정리하는 동안");
     }
 
 
     @Test
     @DisplayName("사람이 결제 화면을 열어 두어 구매가 끝나지 않았으면 끝났다고 하지 않는다")
     void tellsPurchaseStillOpen() {
-        assertThat(reply(new ClosedPayment("물티슈", null, false, List.of()))).contains("\"ended\":false", "아직 끝나지 않았다").doesNotContain("함께 끝났다");
+        assertThat(reply(new ClosedPayment("물티슈", null, "물티슈 구매", false, List.of()))).contains("\"closed\":false", "아직 닫히지 않았다").doesNotContain("함께 닫혀", "정리하는 동안");
     }
 
 
