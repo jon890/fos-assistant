@@ -5,8 +5,10 @@ import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.mcp.tool.delegate.application.support.DelegationCalls;
 import com.bifos.assistant.mcp.tool.delegate.application.support.PlannedWorks;
 import com.bifos.assistant.mcp.tool.delegate.application.support.SingleDelegations;
@@ -40,7 +42,8 @@ import lombok.Builder;
 public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabilitiesReader capabilities, SentTextAttachments sentTexts, DelegationWaiter waiter,
     ExecutionDeliveryWriter deliveries, ExecutionOutputs outputs, AgentRepository agents, AgentConnectorBindings bindings, ExecutionProgress progress,
     WorkDelegations works, WorkViews views, SubtaskScheduler scheduler, DelegatedAsks asks, WorkMembership membership, SubtaskWaits waits, PurchaseReachNotices notices,
-    WorkPlanDrafts drafts, WorkPlanStarts starts, WaitingAskReplies replies, LiveProperties<DelegationProperties> properties, Clock clock) {
+    WorkPlanDrafts drafts, WorkPlanStarts starts, WaitingAskReplies replies, WaitingCards cards,
+    BrowserTurnRequests browserTurns, LiveProperties<DelegationProperties> properties, Clock clock) {
 
     public McpAgentDelegateTool delegate() {
         return new McpAgentDelegateTool(singles(), states(), works, waiter, new DelegationCalls(sentTexts), properties);
@@ -53,7 +56,7 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
 
 
     public McpAgentStatusTool status() {
-        return new McpAgentStatusTool(singles(), states(), works, views, properties);
+        return new McpAgentStatusTool(singles(), states(), works, views, cards, browserTurns, properties);
     }
 
 
