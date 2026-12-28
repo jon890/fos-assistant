@@ -18,7 +18,7 @@ import {
   commitLabel,
   missingOptionText,
   needsOptionStep,
-  partlyRead,
+  totalUnread,
   prefilledOptions,
   selectableOption,
   shippingWarning,
@@ -771,7 +771,7 @@ function ChosenSummary({
   if (handed)
     lines.push(
       choice.intent === "BUY"
-        ? `${partlyRead(choice) ? "읽은 금액 " : ""}${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
+        ? `${totalUnread(choice) ? "읽은 금액 " : ""}${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
   if (stage === "DECLINED")
@@ -779,9 +779,10 @@ function ChosenSummary({
   const change = choice.change;
   if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
-      `${partlyRead(choice) ? "읽은 금액" : "주문 합계"} ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
+      `${totalUnread(choice) ? "읽은 금액" : "주문 합계"} ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
     );
-  const warning = stage === "PRICE" ? shippingWarning(choice) : null;
+  const warning =
+    stage === "PRICE" && totalUnread(choice) ? shippingWarning(choice) : null;
   if (warning !== null) lines.push(warning);
   if (lines.length === 0 && !confirm) return null;
   return (

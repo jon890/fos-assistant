@@ -17,6 +17,7 @@ import {
   partlyBuyable,
   partlyRead,
   shippingWarning,
+  totalUnread,
   pointsLimit,
   prefilledOptions,
   safeCommitBody,
@@ -32,7 +33,11 @@ import {
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
-import { candidateOffer, overBudget } from "../../src/lib/choice-benefit.ts";
+import {
+  candidateOffer,
+  discountOf,
+  overBudget,
+} from "../../src/lib/choice-benefit.ts";
 import { safeProductOffer } from "../../src/lib/product-offer.ts";
 import { offerLive } from "../../src/lib/offer-state.ts";
 
@@ -415,6 +420,20 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
     shippingWarning(read({}, { budgetKrw: 20000 })),
     `${unknown} 배송비를 더하면 예산 20,000원을 넘을 수도 있어요.`,
   );
+  const change = {
+    previousTotalKrw: 17000,
+    previousChargeKrw: 17000,
+    orderTotalKrw: 18000,
+    chargeKrw: 18000,
+  };
+  assert.equal(totalUnread(read({})), true);
+  assert.equal(totalUnread(read({}, { change })), false);
+  assert.equal(
+    totalUnread(read({}, { change: { ...change, totalUnread: true } })),
+    true,
+  );
+  assert.equal(discountOf(read({}), none), undefined);
+  assert.equal(discountOf(read({ discountKrw: 1000 }), none), 1000);
   const known = read({
     shippingKrw: 0,
     cardsSupported: true,

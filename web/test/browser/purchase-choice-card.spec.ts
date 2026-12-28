@@ -2000,6 +2000,7 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
               previousChargeKrw: 17000,
               orderTotalKrw: 18000,
               chargeKrw: 18000,
+              totalUnread: true,
             },
             canConfirmPrice: true,
           }),
@@ -2010,6 +2011,37 @@ test("결제 조건 단계의 카드는 읽은 조건대로 포인트와 카드�
         await expect(summary).toContainText("읽은 금액 17,000원 → 18,000원");
         await expect(summary).toContainText("배송비를 확인하지 못했어요.");
         await expect(card).not.toContainText("주문 합계");
+      },
+    },
+    {
+      name: "다 읽지 못한 채 승인한 뒤 읽은 주문 합계로 다시 물으면 주문 합계라고 하고 배송비를 모른다고 하지 않는다",
+      offers: [
+        offer(
+          choice({
+            stage: "PRICE",
+            conditions: {
+              pointsSupported: false,
+              cardsSupported: false,
+              cards: [],
+              ready: false,
+            },
+            orderTotalKrw: 18000,
+            chargeKrw: 18000,
+            change: {
+              previousTotalKrw: 17000,
+              previousChargeKrw: 17000,
+              orderTotalKrw: 18000,
+              chargeKrw: 18000,
+            },
+            canConfirmPrice: true,
+          }),
+        ),
+      ],
+      check: async (card) => {
+        const summary = card.getByTestId("purchase-choice-summary");
+        await expect(summary).toContainText("주문 합계 17,000원 → 18,000원");
+        await expect(card).not.toContainText("배송비를 확인하지 못했어요.");
+        await expect(card).not.toContainText("읽은 금액");
       },
     },
     {

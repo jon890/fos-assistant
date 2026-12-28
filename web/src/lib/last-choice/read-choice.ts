@@ -141,5 +141,6 @@ function safeChange(value: unknown): ChoicePriceChange {
     previousChargeKrw: item.previousChargeKrw as number,
     orderTotalKrw: item.orderTotalKrw as number,
     chargeKrw: item.chargeKrw as number,
+    ...(item.totalUnread === true ? { totalUnread: true } : {}),
   };
 }

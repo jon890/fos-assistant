@@ -20,6 +20,16 @@ export function partlyRead(choice: Pick<LastChoice, "conditions">): boolean {
   return choice.conditions?.ready === false;
 }
 
+/** 맡긴 뒤의 금액이 주문 합계가 아닐 수 있는가. 금액이 바뀌었으면 서버가 합계를 읽지 못했다고 알린 때만 그렇다 */
+export function totalUnread(
+  choice: Pick<LastChoice, "conditions" | "change">,
+): boolean {
+  return (
+    partlyRead(choice) &&
+    (choice.change === undefined || choice.change.totalUnread === true)
+  );
+}
+
 /** 합계나 결제수단을 다 읽지 못했지만 읽은 금액으로 구매를 맡길 수 있는 카드인가 */
 export function partlyBuyable(choice: LastChoice): boolean {
   return (
