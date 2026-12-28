@@ -387,6 +387,8 @@ paths:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1resume-payment'
   /api/v1/follow-ups/{id}/start:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1start'
+  /api/v1/follow-ups/{id}/redirect:
+    $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1redirect'
   /api/v1/follow-ups/{id}/done:
     $ref: './proactive/follow-up.yaml#/paths/~1api~1v1~1follow-ups~1{id}~1done'
   /api/v1/follow-ups/{id}/drop:

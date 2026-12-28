@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
@@ -120,6 +122,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpRepository followUps;
+
+    @Autowired
+    TestPrimaryAgents primaries;
 
     @Autowired
     FollowUpStartDetails startDetails;
@@ -916,6 +921,129 @@ class McpFollowUpDirectToolTest {
         assertThat(text(result)).contains("not_directed");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
         assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 미루거나 이름을 바꿔 달라고 하면 끝내지 않고 제목과 기한을 고치고, 기한을 없애 달라면 지운다")
+    void revisesTitleAndDue() throws Exception {
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", OTHER_TITLE).put("due_at", "2027-01-05"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("\"status\":\"revised\"", OTHER_TITLE, "2027-01-05 23:59", "/todo");
+        FollowUp revised = onlyRow();
+        assertThat(revised.status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(revised.title()).isEqualTo(OTHER_TITLE);
+        assertThat(revised.dueAt()).isNotNull();
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "none")))).contains("\"status\":\"revised\"");
+        assertThat(onlyRow().dueAt()).isNull();
+        assertThat(onlyRow().title()).as("주지 않은 칸은 그대로다").isEqualTo(OTHER_TITLE);
+    }
+
+
+    @Test
+    @DisplayName("읽지 못하는 기한과 긴 제목, 같은 제목의 다른 할 일, 남의 할 일은 고치지 않고 고쳤다고 하지 않는다")
+    void refusesWrongRevision() throws Exception {
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+        UUID moms = followUpService.create(current(user("엄마")), new NewFollowUp("엄마 할 일", null, false, null)).publicId();
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "다음 주")))).contains("due_at_format");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", "가".repeat(201))))).contains("title_length");
+        JsonNode same = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", OTHER_TITLE));
+        assertThat(isError(same)).isTrue();
+        assertThat(text(same)).contains("고치지 못했다");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", moms.toString()).put("title", "바꾼 제목")))).contains("not_found");
+
+        assertThat(rows()).extracting(FollowUp::title).containsExactly(TITLE, OTHER_TITLE);
+        assertThat(rows()).allMatch(row -> row.dueAt() == null && row.status() == FollowUpStatus.OPEN);
+        assertThat(followUpService.list(current(dad))).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("웹 글을 읽은 대화에서는 사용자가 이번 메시지에서 한 말을 옮기거나 비서가 시작한 할 일일 때만 고치고, 나머지는 카드 없이 바꾸지 않는다")
+    void revisesLikeFinishingAfterOutsideText() throws Exception {
+        for (String title : List.of(TITLE, OTHER_TITLE)) {
+            followUpService.create(current(dad), new NewFollowUp(title, null, false, null));
+        }
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그건 다음 주로 미뤄 줘", Instant.now()));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode refused = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05"));
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains("not_directed", "다르게 하기");
+        assertThat(cardEvents()).isZero();
+        assertThat(rows()).allMatch(row -> row.dueAt() == null);
+
+        assertThat(text(call(DONE, doneSaying(idOf(TITLE), "다음 주로 미뤄 줘").put("due_at", "2027-01-05")))).contains("\"status\":\"revised\"");
+        FollowUp started = rows().getLast();
+        startDetails.write(started, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(started);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "2027-01-06")))).contains("\"status\":\"revised\"");
+        assertThat(rows()).allMatch(row -> row.dueAt() != null && row.status() == FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("지금 하기로 시작한 일이 예약 작업을 만드는 것으로 끝나면 비서가 그 할 일을 끝내고, 예약 작업은 남는다")
+    void finishesAfterSchedulingStartedWork() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp pressed = onlyRow();
+        pressed.accept(Instant.now());
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        toolStarted(run.id(), "web_search");
+
+        String code = "schedule-" + UUID.randomUUID().toString().substring(0, 8);
+        primaries.make(dad, agents.save(Agent.of(code, "아빠의 비서", code, "http://runtime.test/p/" + code, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, dad.id())));
+        JsonNode scheduled = call("task_create", json.createObjectNode().put("title", "책 반납 알림").put("instruction", "책을 반납하라고 알린다").put("cron", "0 19 * * 4"));
+        assertThat(isError(scheduled)).as(text(scheduled)).isFalse();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + pressed.publicId())))).contains("\"status\":\"done\"");
+
+        assertThat(followUpService.list(current(dad))).as("목록에서 빠진다").isEmpty();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Integer.class, dad.id())).isEqualTo(1);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기로 비서가 시작한 결제 할 일은 비서가 마쳤다고 해도 끝내지 않고 확인 카드로 묻는다")
+    void neverFinishesPaymentTodoOnAssistantsWord() throws Exception {
+        askedByHuman();
+        FollowUp payment = followUps.save(FollowUp.payment(dad.id(), conversation.id(), TITLE, FollowUpService.titleKey(TITLE), 987_654_321L, Instant.now()));
+        startDetails.write(payment, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(payment);
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).contains("\"status\":\"confirm\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05")))).as("미루기는 한다").contains("\"status\":\"revised\"");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 대화에서 직접 닫아 달라고 한 결제 할 일은 하지 않기로 닫고 결제됐는지 확인하지 못했다고 답하며, 보통 할 일은 전처럼 끝낸다")
+    void closesPaymentTodoWithoutClaimingPayment() throws Exception {
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그 할 일들 닫아 줘", Instant.now()));
+        FollowUp payment = followUps.saveAndFlush(FollowUp.payment(dad.id(), conversation.id(), TITLE, FollowUpService.titleKey(TITLE), 987_654_321L, Instant.now()));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+
+        JsonNode closed = call(DONE, doneSaying(payment.publicId().toString(), "닫아 줘"));
+        JsonNode done = call(DONE, doneSaying(idOf(OTHER_TITLE), "닫아 줘"));
+
+        assertThat(isError(closed)).as(text(closed)).isFalse();
+        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다").doesNotContain("끝냈다", "마쳤다");
+        assertThat(text(done)).contains("\"status\":\"done\"");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DROPPED, FollowUpStatus.DONE);
     }
 
 
