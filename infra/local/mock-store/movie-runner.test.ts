@@ -324,6 +324,12 @@ test("점 날짜 뒤에 붙은 상영관, 인원, 시각을 날짜의 일로 읽
   }
 });
 
+test("두 자리 연도를 월로 읽지 않고 뒤의 월과 일을 비교한다", () => {
+  for (const text of ["26/12/29", "26-12-29"]) {
+    assert.deepEqual(datesIn(text), [{ month: 12, day: 29 }], text);
+  }
+});
+
 test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
   const scenario = situationOf("movie-plain");
   let tick = new Date("2026-12-28T01:00:00Z").getTime();
