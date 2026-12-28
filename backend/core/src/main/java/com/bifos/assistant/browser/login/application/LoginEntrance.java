@@ -145,6 +145,7 @@ public class LoginEntrance {
         if (offered && !entry.taken.getAsBoolean() && driver.reopen(entry.browserKey, entry.tab) == TabReopen.OPENED) {
             Optional<JudgeSlot.Result> back = fill.judgeNow(entry, entry.tab.tab()).filter(result -> offers(result, entry.site));
             if (back.isPresent()) {
+                entry.entranceLeft = true;
                 log.info("login entrance fell back to providers site={} reason={}", entry.site, reason);
                 return parked(entry, back, back.get().digest().host());
             }

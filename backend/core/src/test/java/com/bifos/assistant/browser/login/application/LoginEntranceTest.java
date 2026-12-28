@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 
 /** 로그인 입구만 있는 화면에서 로그인 화면까지 들어가는지 본다(docs/features/browser/in-chat-login/flow.md 의 "로그인 입구 누르기"). 화면과 판단 실행은 대역이다. */
 @DisplayName("로그인 입구 누르기")
@@ -242,7 +244,7 @@ class LoginEntranceTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고, 다시 열지 못하면 로그인 탭을 닫는다")
+    @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고 같은 입구를 또 누르지 않으며, 다시 열지 못하면 로그인 탭을 닫는다")
     @CsvSource({"다른 등록 도메인으로 감, https://login.other.net/, OPENED, true", "눌러도 그대로임, https://m.example.com/, OPENED, true",
         "로그인 화면이 아닌 곳으로 감, https://m.example.com/event, OPENED, true", "처음 화면을 다시 열지 못함, https://login.other.net/, FAILED, false"})
     void fallsBackToProviders(String name, String next, TabReopen reopened, boolean card) {
@@ -268,6 +270,13 @@ class LoginEntranceTest {
         if (card) {
             assertThat(result.step()).isEqualTo(LoginStep.CREDENTIALS);
             assertThat(result.tab().loginHost()).isEqualTo("m.example.com");
+            // 카드가 화면을 읽을 때도 같은 입구를 다시 누르지 않아 간편 로그인 단추가 남는다
+            ArgumentCaptor<LoginEntry> parked = ArgumentCaptor.forClass(LoginEntry.class);
+            verify(logins).park(parked.capture());
+            JudgeSlot.Result shown = judging.now(parked.getValue(), signupNotice(3)).orElseThrow();
+            assertThat(shown.judgment().providers()).hasSize(1);
+            assertThat(judging.autoPress(parked.getValue(), tab, shown)).isEqualTo(AutoPressResult.NONE);
+            verify(elements, times(1)).attempt(any(), any(), any(), any());
         }
     }
 }
