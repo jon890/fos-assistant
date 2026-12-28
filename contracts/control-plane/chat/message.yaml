@@ -143,7 +143,7 @@ components:
           type: boolean
     MessageView:
       type: object
-      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId, taskRunId]
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId, taskRunId, appliedSkillName]
       properties:
         id:
           type: integer
