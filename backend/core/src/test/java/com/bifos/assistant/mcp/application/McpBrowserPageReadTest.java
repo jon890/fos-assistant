@@ -6,8 +6,6 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
-import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
