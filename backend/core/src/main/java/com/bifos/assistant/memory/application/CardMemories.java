@@ -67,7 +67,7 @@ public class CardMemories {
         if (MemoryCollection.KNOWLEDGE.key().equals(key) || !access.collections().contains(key)) {
             return CardMemoryPlace.refused(Refusal.COLLECTION_NOT_ALLOWED);
         }
-        return collections.collectionsOf(user.groupId()).stream().filter(each -> each.key().equals(key)).findFirst()
+        return collections.collections().stream().filter(each -> each.key().equals(key)).findFirst()
             .map(area -> new CardMemoryPlace(null, area.displayName(), old == null ? null : old.id(), old == null ? null : old.revision()))
             .orElseGet(() -> CardMemoryPlace.refused(Refusal.COLLECTION_NOT_ALLOWED));
     }

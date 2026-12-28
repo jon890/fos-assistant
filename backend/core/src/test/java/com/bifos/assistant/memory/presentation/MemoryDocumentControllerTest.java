@@ -27,7 +27,7 @@ class MemoryDocumentControllerTest {
         MemoryService memories = mock(MemoryService.class);
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(DAD);
-        when(memories.collectionsFor(DAD)).thenReturn(MemoryCollection.DEFAULTS);
+        when(memories.collections()).thenReturn(MemoryCollection.DEFAULTS);
 
         assertThat(new MemoryDocumentController(memories, currentUser, null, null).collections())
             .extracting(CollectionView::key, CollectionView::displayName)
