@@ -83,6 +83,8 @@ public final class ToolInstructions {
         Map.entry(McpToolName.FOLLOW_UP_DONE, tool("tool-follow-up-done", "도구: 할 일 끝내기",
             "user_said", "follow_up_list", "start_text", "started", "status", "already_closed", "follow_up", "follow-up:", "key", "id", "ambiguous", "done",
             "confirm", "confirm_exists", "work_tree_list", "column", "finished", "query", "title", "state", "/todo", "isError", "message")),
+        Map.entry(McpToolName.BROWSER_FILE_UPLOAD, tool("tool-browser-file-upload", "도구: 사이트에 파일 올리기",
+            "ref", "browser_page_read", "file", "files", "file_space_search", "link", "attachment:", "attachment_id", "file_space_put", "multiple", "isError")),
         Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
             "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError")),
         Map.entry(McpToolName.TASK_SUGGESTION_CHECK, tool("tool-task-suggestion-check", "도구: 맡길 일 제안 초안 검사",

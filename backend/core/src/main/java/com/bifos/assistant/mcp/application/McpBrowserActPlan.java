@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -714,10 +715,45 @@ public class McpBrowserActPlan {
                 request.site(), "message", resources.text(BrowserToolText.ACT_BLOCKED_MESSAGE)), result.toldDialogs()),
                 ToolFailureText.alternative(ACT_BLOCKED, resources.text(BrowserToolText.ACT_BLOCKED_NEXT)));
         }
+        Optional<UploadReply> upload = UploadReply.of(request, result, status);
+        if (upload.isPresent()) {
+            // 답에서 알릴 파일 이름과 사이트를 함께 준다
+            UploadReply reply = upload.get();
+            var told = withDialogs(Map.of("status", reply.status(), "files", reply.files(), "site", request.site(), "message", resources.text(reply.message())),
+                result.toldDialogs());
+            return reply.next() == null ? McpToolService.success(JSON.writeValueAsString(told))
+                : McpToolService.jsonFailure(told, ToolFailureText.alternative(status, resources.text(reply.next())));
+        }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
+    }
+
+
+    /**
+     * 파일을 넣었거나 화면이 받지 않은 결과의 안내다.
+     *
+     * @param next 넣지 못했을 때 비서가 이어서 할 일. 넣었으면 null
+     */
+    private record UploadReply(String status, List<String> files, BrowserToolText message, BrowserToolText next) {
+
+        /** 파일 올리기가 아니거나 다른 까닭으로 멈췄으면 비어 있다. */
+        static Optional<UploadReply> of(BrowserActRequest request, PageActResult result, String status) {
+            PageStep step = request.steps().isEmpty() ? null : request.steps().getFirst().step();
+            if (step == null || step.action() != PageStep.Action.UPLOAD) {
+                return Optional.empty();
+            }
+            List<String> files = step.files().stream().map(UploadFile::name).toList();
+            return Optional.ofNullable(switch (result.status()) {
+                case DONE -> new UploadReply("uploaded", files, result.moved() ? BrowserToolText.UPLOAD_MOVED_MESSAGE : BrowserToolText.UPLOAD_DONE_MESSAGE, null);
+                case FILE_TYPE_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_TYPE_MESSAGE, BrowserToolText.UPLOAD_TYPE_NEXT);
+                case FILE_COUNT_REFUSED -> new UploadReply(status, files, BrowserToolText.UPLOAD_COUNT_MESSAGE, BrowserToolText.UPLOAD_COUNT_NEXT);
+                case NO_FILE_CHOOSER -> new UploadReply(status, files, BrowserToolText.UPLOAD_NO_CHOOSER_MESSAGE, BrowserToolText.UPLOAD_NO_CHOOSER_NEXT);
+                case FILE_NOT_SENT -> new UploadReply(status, files, BrowserToolText.UPLOAD_NOT_SENT_MESSAGE, BrowserToolText.UPLOAD_NOT_SENT_NEXT);
+                default -> null;
+            });
+        }
     }
 
 

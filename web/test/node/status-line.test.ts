@@ -27,6 +27,7 @@ test("「내 브라우저」 도구와 브라우저를 쓰는 플러그인 도�
   assert.equal(isBrowserTool("service_connect", null, null), false);
   assert.equal(isBrowserTool("service_connect", null, ""), false);
   assert.equal(isBrowserTool("mcp__fos__browser_page_click", null), true);
+  assert.equal(isBrowserTool("mcp__fos__browser_file_upload", null), true);
   assert.equal(isBrowserTool("mcp__shop__product_search", null), false);
   assert.equal(isBrowserTool("mcp__shop__product_search", catalog), true);
   assert.equal(isBrowserTool("mcp__mail__mail_list", catalog), false);
@@ -48,6 +49,10 @@ test("카드는 답이 돌면 일하는 중, 끝났고 열린 사람 카드가 �
   assert.equal(
     cardLine("working", "mcp__fos__browser_page_act"),
     "화면에 입력하고 있어요",
+  );
+  assert.equal(
+    cardLine("working", "mcp__fos__browser_file_upload"),
+    "파일을 올리고 있어요",
   );
   assert.equal(
     cardLine("working", "mcp__fos__browser_page_read"),

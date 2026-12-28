@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.photo.application;
+package com.bifos.assistant.chat.photo.application.service;
 
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
