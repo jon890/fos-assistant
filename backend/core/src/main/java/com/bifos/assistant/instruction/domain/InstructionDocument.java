@@ -104,8 +104,8 @@ public record InstructionDocument(
             String text = InstructionGuard.sentenceIn(newText, body);
             List<InstructionGuard> same = guards.stream().filter(other -> other != guard && other.text().equals(text)).toList();
             String keeps = Stream.concat(same.stream(), Stream.of(guard)).map(InstructionGuard::keeps).distinct().collect(Collectors.joining(" / "));
-            nextGuards.set(nextGuards.indexOf(guard), new InstructionGuard(text, keeps));
             nextGuards.removeAll(same);
+            nextGuards.set(nextGuards.indexOf(guard), new InstructionGuard(text, keeps));
         }
         return new InstructionDocument(id, made, nextGuards, accepted, others, body);
     }

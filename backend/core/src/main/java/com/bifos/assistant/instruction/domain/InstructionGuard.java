@@ -10,9 +10,10 @@ import java.util.regex.Pattern;
  */
 public record InstructionGuard(String text, String keeps) {
 
-    /** 줄 머리나 앞 문장 뒤에서 시작하는 자리와, 마침표 뒤나 줄 끝에서 끝나는 자리다. */
-    private static final String START = "(?:^|[.!?][)\"'」』]*\\s)\\s*(?:[-*#>]+\\s+|\\d+\\.\\s+)?\\Q";
-    private static final String END = "\\E(?:(?<=[.!?])(?=[\\s)\"'」』]|\\z)|(?=\\s*$))";
+    /** 앞 문장이나 제목이 끝난 뒤, 빈 줄 뒤, 목록 표시에서 시작해 마침표 뒤나 문단과 목록 항목의 끝에서 끝난다. 이어지는 줄과 따옴표 뒤는 문장의 경계가 아니다. */
+    private static final String ITEM = "(?:[-*#>]+|\\d+\\.)[ \\t]+";
+    private static final String START = "(?:\\A|[.!?](?:[ \\t]+|[)\"'」』]*[ \\t]*\\n)|\\n[ \\t]*\\n|^#[^\\n]*\\n|^(?=[ \\t]*" + ITEM + "))\\s*(?:" + ITEM + ")?\\Q";
+    private static final String END = "\\E(?:(?<=[.!?])(?=\\s|\\z)|(?<=[.!?][)\"'」』])(?=[ \\t]*(?:\\n|\\z))|(?=[ \\t]*(?:\\z|\\n[ \\t]*(?:\\n|\\z|" + ITEM + "))))";
 
 
     public InstructionGuard {
