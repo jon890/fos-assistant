@@ -269,7 +269,7 @@ Java 파일 32개, 30,105자다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
-| `instructions/changes/tool-account-card/1.md`(옮김) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
+| `instructions/changes/tool-account-card/1.md`(옮김. `2.md` 가 계좌가 둘 이상이면 먼저 묻는 문장을 보호함) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
 | `instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |

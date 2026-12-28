@@ -208,6 +208,10 @@ public class McpBrowserLoginNeededTool {
             return target.stopped();
         }
         if (target.tab() == null || target.unread()) {
+            // 읽는 도중 사람이 화면을 쥐어도 읽지 못한 화면으로만 온다. 로그인 화면이 아니라고 답하면 비서가 기다리지 않는다
+            if (access.turn(caller).isPresent()) {
+                return access.humanHeld(caller, "로그인 카드를 띄우지 않았다");
+            }
             return failure("not_login", "이 화면에는 로그인 카드를 띄우지 않았다. 화면을 읽고 그 안내를 따른다.");
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);

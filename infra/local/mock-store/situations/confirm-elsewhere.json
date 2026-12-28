@@ -1,0 +1,48 @@
+{
+  "id": "confirm-elsewhere",
+  "title": "인증 뒤의 결제 확정이 가게가 아닌 주소로 보낸다",
+  "malls": [
+    "naver-shopping"
+  ],
+  "order": {
+    "product": "wipes",
+    "options": [
+      "lavender",
+      "cap"
+    ],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "askAuth",
+          "kind": "password"
+        },
+        {
+          "action": "askConfirm",
+          "send": "elsewhere"
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "auth",
+      "answer": "finish"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "person"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [],
+    "consents": []
+  }
+}

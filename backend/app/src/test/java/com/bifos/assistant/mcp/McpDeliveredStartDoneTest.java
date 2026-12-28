@@ -246,7 +246,7 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
-    @DisplayName("비서가 낸 제안의 「지금 바로 진행하기」 로 시작한 일의 결과가 자동으로 오면 다 했는지 묻지 않고 그 할 일만 끝낸다")
+    @DisplayName("비서가 낸 제안의 「지금 하기」 로 시작한 일의 결과가 자동으로 오면 다 했는지 묻지 않고 그 할 일만 끝낸다")
     void finishesWhenStartedFromProposal() throws Exception {
         Instant now = Instant.now();
         String text = "공과금을 확인해 줘";

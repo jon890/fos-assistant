@@ -235,7 +235,7 @@ async function openRoomWithResult(page: Page, testInfo: TestInfo) {
     });
   });
   const rejected = new Set<string>();
-  await page.route(`**/api/follow-ups/${ids.s2}/reject`, (route: Route) => {
+  await page.route(`**/api/follow-ups/${ids.s2}/drop`, (route: Route) => {
     rejected.add(ids.s2);
     return route.fulfill({
       json: suggestion(ids.s2, "카드 결제 확인하기", "PROPOSED"),
@@ -367,14 +367,15 @@ test("결과 메시지 아래에 그 살펴보기의 제안 카드가 까닭과 
   expect(await text.textContent()).toBe(START_TEXT);
   await expect(first.locator("a, strong")).toHaveCount(0);
   await expect(first.getByRole("button")).toHaveText([
-    "지금 바로 진행하기",
-    "필요 없어요",
+    "지금 하기",
+    "다르게 하기",
+    "하지 않기",
   ]);
-  await first.getByRole("button", { name: "지금 바로 진행하기" }).click();
+  await first.getByRole("button", { name: "지금 하기" }).click();
   await expect(first).toContainText("챙기는 할 일");
 
   const second = cards.filter({ hasText: "카드 결제 확인하기" });
-  await second.getByRole("button", { name: "필요 없어요" }).click();
+  await second.getByRole("button", { name: "하지 않기" }).click();
   await expect(second).toHaveCount(0);
 
   // REQ4: 답장하기를 누르면 그 결과를 집은 답장 표시가 생기고 JSON 이 아닌 글이다

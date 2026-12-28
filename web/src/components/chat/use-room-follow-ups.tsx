@@ -1,9 +1,17 @@
 "use client";
 
 import { cardList, type CardList } from "@/lib/card-list";
-import { readRoomFollowUps, type RoomFollowUp } from "@/lib/follow-up-api";
+import {
+  FOLLOW_UP_PROGRESS_REFRESH_MS,
+  readRoomFollowUps,
+  type RoomFollowUp,
+} from "@/lib/follow-up-api";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { FollowUpCard } from "./follow-up-card";
+import {
+  FollowUpRedirectNotices,
+  useFollowUpRedirectNotices,
+} from "./follow-up-redirect-notices";
 import { useCardRead } from "./use-card-read";
 
 /** 다른 기기에서 받아들인 제안이 남아 보이지 않게, 화면이 다시 앞으로 올 때도 읽는다 */
@@ -39,11 +47,17 @@ export function useRoomFollowUps({
 }): CardList {
   // 기본 대화는 변경 사건마다 목록을 다시 읽어 알리므로, 여는 동안 점이 따로 읽지 않는다.
   const reportOpen = useReportOpenFollowUps(room && conversationId !== null);
+  const notices = useFollowUpRedirectNotices();
   const { data } = useCardRead({
     conversationId: room ? conversationId : null,
     refreshKey,
     read: readRoomFollowUps,
     rereadOn: REREAD_ON,
+    // 읽지 못한 때도 예약한다. 단추를 누른 직후의 읽기가 실패하면 카드의 단추가 다음 목록을 받을 때까지 잠겨 있다.
+    nextReadIn: (rows) =>
+      rows === null || rows.some((row) => row.followUp.runningConversationId)
+        ? FOLLOW_UP_PROGRESS_REFRESH_MS
+        : null,
     // 기본 대화는 사용자의 모든 열린 할 일을 받는다. 대화 중 비서가 바로 만든 할 일이 메인 내비게이션의 점에 여기서 잡힌다(todo-screen 설계 「메인 내비게이션과 점(PR1)」).
     onRead: (rows) =>
       reportOpen(
@@ -52,12 +66,16 @@ export function useRoomFollowUps({
   });
   return cardList(data ?? [], shownAnswers, {
     answerOf: (row) => row.answerExecutionId,
-    looseWhen: (row) => row.followUp.status === "PROPOSED",
+    looseWhen: (row) =>
+      row.followUp.status === "PROPOSED" ||
+      Boolean(notices.texts[row.followUp.id]),
     looseOrder: dueOrder,
     versionOf: (row) =>
       `${row.followUp.id}:${row.followUp.status}:${row.answerExecutionId}`,
     render: (row) => (
-      <FollowUpCard key={row.followUp.id} followUp={row.followUp} />
+      <FollowUpRedirectNotices.Provider key={row.followUp.id} value={notices}>
+        <FollowUpCard followUp={row.followUp} />
+      </FollowUpRedirectNotices.Provider>
     ),
   });
 }
