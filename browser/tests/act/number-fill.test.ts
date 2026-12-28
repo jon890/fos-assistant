@@ -451,6 +451,22 @@ test(
     });
     assert.equal(await s.value("[name=no]"), NUMBER);
 
+    // 다시 연 화면이 치는 도중 다른 화면으로 옮겨 간다. 옮겨 가는 때에 따라 멈추는 명령이 다르다
+    for (const [at, length] of [1, 2, 5, 9].entries()) {
+      await s.open(
+        REFUND.replace(
+          'name="no"',
+          `name="no" oninput="if(this.value.length===${length})location.href='/gone'"`,
+        ),
+        "/moving",
+      );
+      assert.deepEqual(
+        await s.fill("환불 계좌", `moving${at}`),
+        { status: "page_changed", reopened },
+        `${length}자`,
+      );
+    }
+
     // 다시 연 화면이 답하지 않아 마감이 온다
     await s.open(REFUND, "/hung");
     s.held.add(HOST + "/hung");

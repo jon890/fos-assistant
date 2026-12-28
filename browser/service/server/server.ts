@@ -157,8 +157,8 @@ async function run(
   const controller = new AbortController();
   let dialogs: DialogGuard | undefined;
   let acted: (() => void) | undefined;
-  /** 신청서를 다시 열다 마감이 왔다. 비서가 비워진 칸을 다시 채우게 알린다. */
-  let reopened = false;
+  /** 신청서를 다시 연 뒤 결과를 주지 못하고 끝나도, 비서가 비워진 칸을 다시 채우게 오류 답에 붙인다. */
+  const progress: { reopened?: true } = {};
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -196,7 +196,7 @@ async function run(
           parts,
           controller.signal,
           (conversation) => (acted = options.files?.acted(conversation)),
-          () => (reopened = true),
+          () => (progress.reopened = true),
         ),
         deadline,
       ]);
@@ -272,7 +272,7 @@ async function run(
   } catch (error) {
     if (error instanceof ScreenFailure) {
       const result = failure(error.code);
-      Object.assign(result.body, filledValues.mask(error.detail));
+      Object.assign(result.body, filledValues.mask(error.detail), progress);
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
@@ -283,8 +283,11 @@ async function run(
           : "timeout",
       );
       await dialogs?.settle();
-      Object.assign(result.body, filledValues.mask(dialogs?.detail()));
-      if (reopened) Object.assign(result.body, { reopened });
+      Object.assign(
+        result.body,
+        filledValues.mask(dialogs?.detail()),
+        progress,
+      );
       return result;
     }
     if (error instanceof ChromiumUnreachable)
