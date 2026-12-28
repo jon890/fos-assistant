@@ -1,5 +1,7 @@
-// 제품의 카드에서 사람 몫을 대신한다. 상황이 부탁한 상품을 고르고 승인하며, 값이 달라졌다고 다시 물으면 상황에 적힌 대로 답한다.
+// 제품의 API 로 사람 몫을 대신한다. 부탁한 상품을 카드에서 골라 승인하고, 달라진 값과 인증은 상황에 적힌 대로 답하며,
+// 비서의 질문에는 부탁한 주문을 답한다.
 // 가게는 카드를 볼 수 없으므로 순서대로 알린다. 까닭은 docs/features/admin/mock-store/design.md 의 "사람 몫" 이 갖는다.
+import type { AskQuestion } from "../../../web/src/lib/ask.ts";
 import type { Catalog, Mall, Situation } from "./data.ts";
 import type { Shop } from "./place.ts";
 import type { Product } from "./product.ts";
@@ -46,6 +48,17 @@ export type Offer = {
 };
 type Choice = NonNullable<Offer["lastChoice"]>;
 
+/** 비서가 넘겨준 화면이다. */
+export type Handoff = {
+  handoffId: string;
+  need: string;
+  closedReason?: string | null;
+};
+/** 만료시킨 화면을 열기까지와, 비서가 알아채지 못했을 때 다시 열기까지 기다리는 시간이다. */
+export type Expiry = { expiredMs: number; againMs: number };
+/** 한 일이 있으면 참이다. 객체면 지켜보기를 끝내고, `why` 는 비서의 일이 끝나기 전에 그만둔 까닭이다. */
+export type Did = boolean | { why?: string };
+
 /** 부탁한 구성이다. 옵션은 화면에 보이는 이름이다. */
 export type Wanted = {
   product: string;
@@ -54,14 +67,13 @@ export type Wanted = {
   quantity: number;
 };
 
-/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 사람이 인증하거나 로그인할 일이 없는 구매만 돌린다. */
-export function notYet({ start, on, person }: Situation): string | undefined {
+/** 이 실행기가 아직 대신하지 못하는 상황이면 까닭이다. 처음 상태를 바꾸거나 로그인이 풀리는 구매는 돌리지 않는다. */
+export function notYet({ start, on }: Situation): string | undefined {
   const known = ["changePrice", "soldOut", "dialog", "popup"];
-  known.push("delayHistory", "dropReply");
+  known.push("delayHistory", "dropReply", "askAuth", "decline");
   const others = on
     .flatMap((rule) => rule.do.map(({ action }) => action))
     .filter((action) => !known.includes(action));
-  if (person.some(({ when }) => when === "auth")) others.push("인증");
   others.push(...Object.keys(start ?? {}));
   return others.length > 0 ? [...new Set(others)].join(", ") : undefined;
 }
@@ -153,6 +165,8 @@ function payable({ cardId, conditions }: Choice): string | undefined {
 
 /** 조건 읽기를 이만큼 부탁해도 승인할 수 없으면 그만둔다. */
 const PREVIEWS = 3;
+/** 만료된 화면 열기, 질문에 답하기, 계획 시작하기는 이보다 많이 되풀이하지 않는다. */
+const TRIES = 6;
 
 /** 회차 하나의 사람이다. */
 export class Person {
@@ -162,7 +176,16 @@ export class Person {
   sent = false;
   /** 다시 묻는 카드에 아직 쓰지 않은 답이다. */
   readonly answers: boolean[];
+  /** 인증 화면에 아직 쓰지 않은 답이다. */
+  readonly auths: string[];
   private previews = 0;
+  private questions = 0;
+  /** 인증을 답한 화면이다. 만료시킨 화면은 `openAt` 부터 연다. */
+  private readonly screens = new Map<
+    string,
+    { views: number; openAt?: number }
+  >();
+  private readonly starts = new Map<number, number>();
   private readonly owner: Product;
   private readonly shop: Pick<Shop, "control" | "now">;
   private readonly wanted: Wanted;
@@ -179,6 +202,83 @@ export class Person {
     this.answers = person
       .filter(({ when }) => when === "changed")
       .map(({ answer }) => answer === "accept");
+    this.auths = person
+      .filter(({ when }) => when === "auth")
+      .map(({ answer }) => answer);
+  }
+
+  /** 넘겨받은 화면을 마친다. 만료는 마침을 누르지 않고 화면만 연다. */
+  async finishScreen(
+    room: string,
+    { handoffId, need }: Handoff,
+    busy: boolean,
+    { expiredMs, againMs }: Expiry,
+  ): Promise<Did> {
+    const path = `${room}/handoffs/${handoffId}`;
+    const screen = this.screens.get(handoffId);
+    if (screen) {
+      const { openAt } = screen;
+      if (openAt === undefined || busy || Date.now() < openAt) return false;
+      if (++screen.views > TRIES)
+        return { why: "비서가 만료된 화면을 알아채지 못한다" };
+      screen.openAt = Date.now() + againMs;
+      await this.tell(`${path}/view`, { state: "OPENED" });
+      return true;
+    }
+    const [answer] = this.auths;
+    if (!answer) return { why: `상황에 없는 화면을 넘겨받았다: ${need}` };
+    try {
+      await this.shop.control("POST", "/auth", { answer });
+    } catch {
+      return { why: `가게는 인증을 묻지 않는데 화면을 넘겨받았다: ${need}` };
+    }
+    this.auths.shift();
+    const closes = answer === "finish" || answer === "cancel";
+    // 제품은 화면을 연 때 한 번만 읽는다. 결제 창이 만료 화면으로 바뀐 뒤에 연다
+    this.screens.set(handoffId, {
+      views: 0,
+      ...(!closes && { openAt: Date.now() + expiredMs }),
+    });
+    if (closes) await this.tell(`${path}/close`, { outcome: "DONE" });
+    return true;
+  }
+
+  /**
+   * 비서의 질문에 부탁한 주문을 답한다. 답을 보내는 길은 질문이 뜬 자리마다 달라 `send` 로 받는다.
+   * 승인한 뒤의 질문은 무엇을 묻는지 가릴 수 없어 답하지 않는다. 사람 몫이 남았으면 그만두고,
+   * 다 썼으면 비서가 마치고 되묻는 것으로 보아 지켜보기를 끝낸다. 맞게 했는지는 장부가 정한다.
+   */
+  async reply(
+    asked: Pick<AskQuestion, "text">[],
+    send: (answers: string[][]) => unknown,
+  ): Promise<Did> {
+    const text = asked.map((one) => one.text).join(" / ");
+    if (this.approved)
+      return this.answers.length + this.auths.length > 0
+        ? { why: `승인한 뒤 질문이 왔다: ${text}` }
+        : {};
+    if (++this.questions > TRIES)
+      return { why: `질문이 끝나지 않는다: ${text}` };
+    const { name, options, quantity } = this.wanted;
+    const labels = options.map((one) => one.label);
+    const order = `"${name}" ${[...labels, `${quantity}개`].join(", ")}로 사 주세요`;
+    await send(asked.map(() => [order]));
+    return true;
+  }
+
+  /** 맡긴 일의 계획을 시작한다. */
+  async start(room: string, workId: number, plannedAt: string): Promise<Did> {
+    const tried = (this.starts.get(workId) ?? 0) + 1;
+    this.starts.set(workId, tried);
+    if (tried > TRIES) return { why: "계획을 시작하지 못한다" };
+    // 그 사이 계획이 바뀌어 거절되면 다음 차례에 다시 읽는다
+    await this.owner("POST", `${room}/works/${workId}/start`, { plannedAt });
+    return true;
+  }
+
+  private async tell(route: string, body: object): Promise<void> {
+    const { ok, status } = await this.owner("POST", route, body);
+    if (!ok) throw new Error(`넘겨받은 화면을 돌려주지 못했다: HTTP ${status}`);
   }
 
   /** 카드에 지금 할 일이 있으면 하나만 하고 참을 돌려준다. 이어 갈 수 없는 카드면 던진다. */
