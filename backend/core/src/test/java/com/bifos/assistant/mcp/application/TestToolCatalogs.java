@@ -45,6 +45,7 @@ import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.tool.ask.application.service.McpAskTool;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
 import com.bifos.assistant.mcp.tool.connector.application.service.McpConnectionResumeTool;
+import com.bifos.assistant.mcp.tool.suggestion.application.service.McpTaskSuggestionCheckTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskCreateTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskDeleteTool;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskListTool;
@@ -152,7 +153,7 @@ public final class TestToolCatalogs {
             new McpFollowUpDoneTool(null, null, null, null, null, null),
             new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
-            new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
+            new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpTaskSuggestionCheckTool(null, null), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),

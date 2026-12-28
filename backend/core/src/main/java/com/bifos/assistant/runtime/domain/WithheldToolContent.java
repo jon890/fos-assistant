@@ -80,6 +80,9 @@ public final class WithheldToolContent {
     /** 예약 작업을 읽는 도구다. 인자에 작업 이름이, 결과에 지시문과 시작 글, 저장한 부탁이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<McpToolName> TASK_READ_TOOLS = List.of(McpToolName.TASK_LIST, McpToolName.TASK_READ);
 
+    /** 비서 제안의 카드 초안을 검사하는 도구다. 인자에 기억과 메일에서 고른 제안의 글이 실린다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
+    public static final List<McpToolName> SUGGESTION_TOOLS = List.of(McpToolName.TASK_SUGGESTION_CHECK);
+
 
     /** 예약 작업을 읽는 도구인가. */
     public static boolean taskRead(String toolName) {
@@ -136,7 +139,7 @@ public final class WithheldToolContent {
 
 
     /**
-     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_set_kinds}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 저장한 계좌 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user}, 결제 넘기기 도구)인가.
+     * 사람에 관한 사실을 인자로 남기는 도구({@code memory_remember}, {@code memory_set_kinds}, {@code memory_forget}, 지식 문서 도구, 사용자 프로필 도구, 저장한 계좌 도구, 맡은 에이전트의 보고 {@code agent_report}, 질문 카드 {@code ask_user}, 결제 넘기기 도구, 비서 제안 초안 검사 도구)인가.
      * 시작과 끝 사건 모두 내용을 남기지 않는다. {@code memory_forget} 은 남길 본문이 인자에 들어 있고, 보고의 칸 값에는 이메일이나 전화번호가 들어올 수 있다
      * (docs/features/agent/multi-task-card/spec.md 의 DECISION44).
      */
@@ -151,7 +154,8 @@ public final class WithheldToolContent {
                 || McpToolName.TASK_KNOWLEDGE_WRITE.recordedAs(toolName)
                 || named(toolName, REPORT_TOOLS)
                 || named(toolName, ASK_TOOLS)
-                || named(toolName, PAYMENT_TOOLS));
+                || named(toolName, PAYMENT_TOOLS)
+                || named(toolName, SUGGESTION_TOOLS));
     }
 
 
