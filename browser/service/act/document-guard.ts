@@ -1,6 +1,7 @@
 // 비서가 조작하는 동안 그 창의 문서 요청을 멈춰 세워 정한 규칙에 맞는 이동만 보내고, 그 창이 새로 연 창을 닫는 장치다.
 
 import type { CDPSession } from "playwright-core";
+import { within } from "../page/photo-check.ts";
 import { guardSession } from "../server/connection.ts";
 
 /** 장치가 판정을 청하는 문서 요청이다. top 은 최상위 문서의 이동인가다. body 는 양식 제출의 본문이다. */
@@ -14,7 +15,10 @@ export interface DocumentRequest {
 export interface NavigationGuard {
   /** 지금 시작해 있는 최상위 이동이 끝났는가. 리다이렉트 사이에는 거짓이다. */
   idle(): boolean;
-  /** 다른 렌더러에서 도는 끼워진 화면의 문서 요청도 같은 판정으로 본다. 끄면 함께 꺼진다. */
+  /**
+   * 세션이 따로인 끼워진 화면의 문서 요청도 같은 판정으로 본다. 이미 보는 세션이면 그대로 둔다. 상한 안에 켜지 못하면 던진다.
+   * 끄면 함께 꺼지고, 그 화면이 답하기를 기다리지 않는다. 끊은 수에는 넣지 않는다.
+   */
   cover(inner: CDPSession): Promise<void>;
   /** 끈다. 여러 번 불러도 같다. */
   stop(): Promise<{ cut: number; closed: number }>;
@@ -244,20 +248,26 @@ export async function fetchGuard(
     throw error;
   }
   let stopped: Promise<{ cut: number; closed: number }> | undefined;
-  const covered: NavigationGuard[] = [];
+  const covered = new Map<CDPSession, NavigationGuard>();
   return {
     idle: () => rule.flying.size === 0,
     cover: async (inner) => {
+      if (covered.has(inner)) return;
       const none = async () => async () => 0;
-      covered.push(await fetchGuard(inner, none, allowed, rule.top));
+      const opening = fetchGuard(inner, none, allowed, rule.top);
+      try {
+        covered.set(inner, await within(opening));
+      } catch (error) {
+        void opening.then((late) => late.stop()).catch(() => {});
+        throw error;
+      }
     },
     stop: () =>
       (stopped ??= (async () => {
         const closed = await unwatch().catch(() => 0);
         await off();
-        let { cut } = rule;
-        for (const each of covered) cut += (await each.stop()).cut;
-        return { cut, closed };
+        for (const each of covered.values()) void each.stop().catch(() => {});
+        return { cut: rule.cut, closed };
       })()),
   };
 }

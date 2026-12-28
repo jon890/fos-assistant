@@ -9,13 +9,15 @@ import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { type CDPSession, chromium, selectors } from "playwright-core";
 import { playwrightDriver, runAct } from "../../service/act/acts.ts";
 import { screenRows } from "../../service/act/targets.ts";
 import { LoginPage } from "../../service/login/login-page.ts";
 import type { LoginRequest } from "../../service/login/login-request.ts";
 import { frameNumber, type UnreadFrames } from "../../service/page/frames.ts";
+import { apartSessions } from "../../service/page/frame-tree.ts";
 import { selectorEngine } from "../../service/page/page-read.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { RULES } from "../act/dialog-desk.ts";
@@ -67,7 +69,7 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
     const { body, headers, wait } =
       typeof known === "string" ? ({ body: known } as Body) : known;
     if (wait === null) return;
-    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (wait) await setTimeout(wait);
     await route
       .fulfill({
         contentType: "text/html; charset=utf-8",
@@ -180,6 +182,49 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
       { [NEAR]: inner, [NEAR + "box"]: inner },
       ["바깥"],
       [{ reason: "unsupported", count: 3 }],
+    ],
+    [
+      "같은 렌더러의 화면에 자리를 먼저 주고 남는 자리에 다른 렌더러의 화면을 읽는다",
+      [1, 2, 3, 4].map((each) => frame(NEAR + each)).join(""),
+      {
+        [APART]: alone("<button>a1</button>"),
+        [APART + "2"]: alone("<button>a2</button>"),
+        ...Object.fromEntries(
+          [1, 2, 3, 4].map((each) => [
+            NEAR + each,
+            `<button>b${each}</button>${each === 1 ? frame(APART) + frame(APART + "2") : ""}`,
+          ]),
+        ),
+      },
+      ["바깥", "b1", "b2", "b3", "b4", "a1"],
+      [{ reason: "limit", count: 1 }],
+    ],
+    [
+      "다른 렌더러의 화면도 출처를 버렸으면 읽지 않는다",
+      frame(APART, 'sandbox="allow-scripts"') + frame(NEAR),
+      { [APART]: alone(inner), [NEAR]: "<button>옆</button>" },
+      ["바깥", "옆"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
+      "응답이 스스로 출처를 버린 화면도 읽지 않는다",
+      frame(NEAR + "opaque") + frame(NEAR),
+      {
+        [NEAR + "opaque"]: {
+          body: inner,
+          headers: { "content-security-policy": "sandbox allow-scripts" },
+        },
+        [NEAR]: "<button>옆</button>",
+      },
+      ["바깥", "옆"],
+      [{ reason: "unsupported", count: 1 }],
+    ],
+    [
+      "본문이 빈 화면은 세지 않는다",
+      `<iframe width="300" height="100"></iframe><iframe srcdoc="<script></script>" width="300" height="100"></iframe>`,
+      {},
+      ["바깥"],
+      [],
     ],
     [
       "안쪽 하나가 결제 화면이면 모두 빼고 알린다",
@@ -309,35 +354,176 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
     },
   );
 
+  /** 그 화면을 만난 명령 앞에서 한 번 work 를 하는 세션이다. */
+  const before = (
+    real: CDPSession,
+    id: string,
+    at: "Page.createIsolatedWorld" | "Runtime.evaluate",
+    nth: number,
+    work: () => Promise<unknown>,
+  ) => {
+    const worlds = new Set<number>();
+    let count = 0;
+    return async (method: string, params?: never) => {
+      const { contextId, frameId } = (params ?? {}) as Record<string, unknown>;
+      const here = frameId === id || worlds.has(contextId as number);
+      if (method === at && here && ++count === nth) await work();
+      const answer = await real.send(method as never, params);
+      if (method === "Page.createIsolatedWorld" && frameId === id)
+        worlds.add(
+          (answer as { executionContextId: number }).executionContextId,
+        );
+      return answer;
+    };
+  };
+
   await t.test("읽는 사이 바뀐 화면은 뜨는 중이라고 알린다", async () => {
-    await open(frame(NEAR), { [NEAR]: inner, [NEAR + "next"]: inner });
-    const { frameTree } = await session.send("Page.getFrameTree");
-    const { id } = frameTree.childFrames![0].frame;
-    let world = 0;
-    const changing = {
-      send: async (method: string, params: never) => {
-        const { contextId, frameId } = (params ?? {}) as Record<
-          string,
-          unknown
-        >;
-        if (world && contextId === world) {
-          await page.evaluate((src) => {
-            document.querySelector("iframe")!.src = src;
-          }, NEAR + "next");
-          await until(async () => page.frames()[1].url() === NEAR + "next");
-        }
-        const answer = await session.send(method as never, params);
-        if (method === "Page.createIsolatedWorld" && frameId === id)
-          world = (answer as { executionContextId: number }).executionContextId;
-        return answer;
-      },
-    } as unknown as CDPSession;
-    const value = await read(false, changing);
-    assert.deepEqual(
-      [value.elements.map(({ label }) => label), value.unread_frames],
-      [["바깥"], [{ reason: "loading", count: 1 }]],
-    );
+    // 첫째는 읽을 공간이 사라질 때, 둘째는 읽을 공간을 만들기 전에 다른 문서로 바뀐 때다
+    for (const at of [
+      "Runtime.evaluate",
+      "Page.createIsolatedWorld",
+    ] as const) {
+      await open(frame(NEAR), { [NEAR]: inner, [NEAR + "next"]: inner });
+      const { frameTree } = await session.send("Page.getFrameTree");
+      const { id } = frameTree.childFrames![0].frame;
+      const send = before(session, id, at, 2, async () => {
+        await page.evaluate((src) => {
+          document.querySelector("iframe")!.src = src;
+        }, NEAR + "next");
+        await page.frames()[1].waitForURL(NEAR + "next");
+      });
+      const value = await read(false, { send } as unknown as CDPSession);
+      assert.deepEqual(
+        [value.elements.map(({ label }) => label), value.unread_frames],
+        [["바깥"], [{ reason: "loading", count: 1 }]],
+        at,
+      );
+    }
   });
+
+  await t.test(
+    "읽는 사이 다른 렌더러의 화면이 바뀌어도 뜨는 중이라고 알린다",
+    async () => {
+      await open(frame(APART), {
+        [APART]: alone(inner),
+        [APART + "next"]: alone(inner),
+      });
+      await told();
+      const inside = page.frames()[1];
+      const real = context.newCDPSession.bind(context);
+      // 붙어 둔 세션을 버리게 새 화면으로 다시 연 뒤, 이번에 붙는 세션이 문서를 바꾸게 한다
+      await page.reload();
+      await page.getByRole("button", { name: "바깥" }).waitFor();
+      assert.ok(inside.isDetached());
+      context.newCDPSession = async (target) => {
+        const own = await real(target);
+        const { targetInfo } = await own.send("Target.getTargetInfo");
+        const send = before(
+          own,
+          targetInfo.targetId,
+          "Page.createIsolatedWorld",
+          2,
+          async () => {
+            const next = page.frames()[1];
+            await next.evaluate((url) => location.assign(url), APART + "next");
+            await next.waitForURL(APART + "next");
+          },
+        );
+        return {
+          send,
+          detach: () => own.detach(),
+        } as unknown as CDPSession;
+      };
+      try {
+        assert.deepEqual(await told(), [
+          ["바깥"],
+          [{ reason: "loading", count: 1 }],
+        ]);
+      } finally {
+        context.newCDPSession = real;
+      }
+    },
+  );
+
+  await t.test(
+    "붙지 못한 화면이 보이지 않으면 나머지를 읽고, 보이면 모두 뺀다",
+    async () => {
+      const real = context.newCDPSession.bind(context);
+      const rest = {
+        [NEAR]: "<button>옆</button>",
+        [APART]: alone(inner),
+      };
+      for (const [style, want] of [
+        ["display:none", [["바깥", "옆"], []]],
+        ["", [["바깥"], [{ reason: "loading", count: 2 }]]],
+      ] as const) {
+        await open(
+          frame(NEAR) + `<iframe src="${APART}" style="${style}"></iframe>`,
+          rest,
+        );
+        context.newCDPSession = async () => {
+          throw new Error("붙지 못함");
+        };
+        try {
+          assert.deepEqual(await told(), want);
+        } finally {
+          context.newCDPSession = real;
+        }
+      }
+    },
+  );
+
+  await t.test(
+    "감시할 화면은 사이트와 상관없이 모두 붙고, 하나라도 붙지 못하면 던진다",
+    async () => {
+      const deep = "https://ads.example.com/";
+      await open(frame(NEAR) + frame(APART) + frame(OTHER), {
+        [NEAR]: inner,
+        [APART]: alone(inner),
+        [OTHER]: frame(deep),
+        [deep]: inner,
+      });
+      await until(async () => page.frames().length === 5);
+      const other = await context.newPage();
+      await other.goto(TOP + "other");
+      await other.setContent(frame(OTHER + "&tab"));
+      try {
+        const found = await apartSessions(page, session);
+        const hosts = await Promise.all(
+          found.map(async (own) => {
+            const { targetInfo } = await own.send("Target.getTargetInfo");
+            return new URL(targetInfo.url).host;
+          }),
+        );
+        assert.deepEqual(hosts.toSorted(), [
+          "ads.example.com",
+          "apart.example.org",
+          "pay.example.net",
+        ]);
+        const real = context.newCDPSession.bind(context);
+        await page.reload();
+        await until(async () => page.frames().length === 5);
+        for (const message of [
+          "붙지 못함",
+          // 브라우저에는 있는데 아직 모르는 화면이다
+          "This frame does not have a separate CDP session",
+        ]) {
+          context.newCDPSession = async (target) => {
+            if ((target as { url(): string }).url() === deep)
+              throw new Error(message);
+            return real(target);
+          };
+          try {
+            await assert.rejects(apartSessions(page, session));
+          } finally {
+            context.newCDPSession = real;
+          }
+        }
+      } finally {
+        await other.close();
+      }
+    },
+  );
 
   await t.test(
     "다른 렌더러의 화면에 있는 단추를 번호로 누르고 칸에 글자를 넣는다",
@@ -438,33 +624,101 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
         ["안쪽"],
         ["아이디", "간편 로그인"],
       ]);
+      // 읽기와 같은 차례로 담는다. Control Plane 이 앞의 몇 개만 받는다
+      await open(frame(NEAR + "1") + frame(NEAR + "2"), {
+        [NEAR + "1"]: "<button>b1</button>" + frame(APART),
+        [NEAR + "2"]: "<button>b2</button>",
+        [APART]: alone(login),
+      });
+      assert.deepEqual(await shown(true), [
+        ["바깥"],
+        ["b1"],
+        ["b2"],
+        ["아이디", "간편 로그인"],
+      ]);
       // 읽기가 준 번호의 요소는 판정이 본 화면의 요소다
       const { elements } = await read();
       const { ref } = elements.find(({ label }) => label === "간편 로그인")!;
       const { documents, frames } = await digest(true, [ref]);
       assert.equal(
-        `f${frameNumber(documents[2].id, documents[2].loader)}`,
+        `f${frameNumber(documents[3].id, documents[3].loader)}`,
         ref.replace(/e\d+$/, ""),
       );
       assert.deepEqual(
         frames.map(({ screen }) => screen.refs?.map((each) => each.ref)),
-        [[], [], [ref]],
+        [[], [], [], [ref]],
       );
     },
   );
 });
 
+test(
+  "출처를 버린 화면이 부모와 같은 렌더러에서 돌아도 읽지 않는다",
+  { skip },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-features=IsolateSandboxedIframes",
+      ],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body:
+          route.request().url() === TOP
+            ? `<button>바깥</button>${frame(NEAR, 'sandbox="allow-scripts"')}`
+            : inner,
+      }),
+    );
+    await page.goto(TOP);
+    const session = await page.context().newCDPSession(page);
+    const { frameTree } = await session.send("Page.getFrameTree");
+    assert.equal(frameTree.childFrames?.[0].frame.url, NEAR);
+    const { signal } = new AbortController();
+    const seen = await readScreen(
+      page,
+      session,
+      TOP,
+      { ownedSites: [] },
+      null,
+      signal,
+    );
+    const value = (seen as unknown as { page: Seen }).page;
+    assert.deepEqual(
+      [value.elements.map(({ label }) => label), value.unread_frames],
+      [["바깥"], [{ reason: "unsupported", count: 1 }]],
+    );
+    const login = new LoginPage(
+      session,
+      signal,
+      {
+        tabId: "A",
+        purpose: "work",
+        site: "example.org",
+        host: "www.example.org",
+      } as unknown as LoginRequest,
+      new Set(),
+      async () => {},
+      page,
+    );
+    assert.equal((await login.read()).result().frames.length, 1);
+  },
+);
+
 /** 테스트마다 새로 만드는 인증서로 https 합성 사이트를 연다. */
-async function secureSite(
-  pages: Map<string, { body: string; headers?: Record<string, string> }>,
-) {
+async function secureSite(pages: Map<string, Body>) {
   const directory = mkdtempSync(join(tmpdir(), "fos-secure-site-"));
   const [key, cert] = ["key.pem", "cert.pem"].map((name) =>
     join(directory, name),
   );
   execFileSync(
     "openssl",
-    `req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=example.com -keyout ${key} -out ${cert}`.split(
+    `req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -pkeyopt ec_param_enc:named_curve -nodes -days 1 -subj /CN=example.com -keyout ${key} -out ${cert}`.split(
       " ",
     ),
     { stdio: "ignore" },
@@ -474,13 +728,16 @@ async function secureSite(
     { key: readFileSync(key), cert: readFileSync(cert) },
     (request, response) => {
       requests.push(`${request.method} ${request.url}`);
-      const { body = "<p>빈 화면</p>", headers } =
-        pages.get(request.headers.host!.split(":")[0] + request.url!) ?? {};
-      response.writeHead(200, {
-        "content-type": "text/html; charset=utf-8",
-        ...headers,
+      const { body, headers, wait } = pages.get(
+        request.headers.host!.split(":")[0] + request.url!,
+      ) ?? { body: "<p>빈 화면</p>" };
+      void setTimeout(wait ?? 0).then(() => {
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          ...headers,
+        });
+        response.end(`<!doctype html><body>${body}`);
       });
-      response.end(`<!doctype html><body>${body}`);
     },
   ).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -495,99 +752,140 @@ async function secureSite(
   };
 }
 
+/** 서비스와 합성 사이트를 띄우고, 관리 화면을 열어 읽고 끼워진 화면의 단추를 누르는 손을 준다. */
+async function service(t: TestContext) {
+  const pages = new Map<string, Body>();
+  const site = await secureSite(pages);
+  t.after(site.stop);
+  const live = await LiveBrowser.start(
+    [],
+    [
+      "--ignore-certificate-errors",
+      // 합성 사이트는 이 컴퓨터 안에 있다. 환경의 프록시로 보내지 않는다
+      "--no-proxy-server",
+      `--host-resolver-rules=MAP *.example.com 127.0.0.1:${site.port}, MAP *.example.net 127.0.0.1:${site.port}`,
+    ],
+  );
+  t.after(() => live.stop());
+  const call = async (operation: string, data: object) =>
+    live.call(operation, data, { deadline: 15_000 });
+  const enter = async () => {
+    const moved = await call("screen.navigate", {
+      url: "https://www.example.com/admin",
+      ownedSites: [],
+      excludedTabIds: [],
+      closeAlerts: true,
+    });
+    assert.equal(moved.ok, true, JSON.stringify(moved));
+  };
+  const look = (text: string) =>
+    until(async () => {
+      const { result } = await call("screen.read", RULES);
+      return result?.page?.text.includes(text) && result;
+    });
+  const press = async (seen: Result, label: string) => {
+    const row = seen.page.elements.find((each) => each.label === label)!;
+    assert.match(row.ref, /^f\d+e\d+$/, label);
+    const answer = await call("screen.act", {
+      ...RULES,
+      actId: crypto.randomUUID(),
+      tabId: seen.tabId,
+      documentUrl: seen.page.url,
+      document: seen.page.document,
+      steps: [
+        {
+          action: "click",
+          effect: "write",
+          target: {
+            ref: row.ref,
+            kind: row.kind,
+            label,
+            human: row.human_only === true,
+            state: "",
+          },
+        },
+      ],
+    });
+    assert.equal(answer.result?.done, 1, JSON.stringify(answer));
+  };
+  const paid = () => site.requests.filter((each) => each.includes("/payment"));
+  return { pages, site, enter, look, press, paid };
+}
+
 test(
-  "서비스로 읽은 다른 렌더러의 단추를 누르고, 그 화면이 보내는 이동도 같은 판정으로 막는다",
+  "서비스로 읽은 끼워진 화면의 단추를 누르고, 끼워진 화면이 보내는 이동도 같은 판정으로 막는다",
   { skip, timeout: 90_000 },
   async (t) => {
-    const pages = new Map<
-      string,
-      { body: string; headers?: Record<string, string> }
-    >();
-    const site = await secureSite(pages);
-    t.after(site.stop);
-    const live = await LiveBrowser.start(
-      [],
-      [
-        "--ignore-certificate-errors",
-        // 합성 사이트는 이 컴퓨터 안에 있다. 환경의 프록시로 보내지 않는다
-        "--no-proxy-server",
-        `--host-resolver-rules=MAP *.example.com 127.0.0.1:${site.port}`,
-      ],
-    );
-    t.after(() => live.stop());
-    const ADMIN = "https://www.example.com/admin";
-    const say = "document.querySelector('p').textContent=";
+    for (const headers of [undefined, ALONE])
+      await t.test(headers ? "다른 렌더러" : "같은 렌더러", async (t) => {
+        const { pages, site, enter, look, press, paid } = await service(t);
+        const say = "document.querySelector('p').textContent=";
+        const other = `<iframe name="other" src="https://ads.example.net/ad" width="300" height="100"></iframe>`;
+        pages.set("www.example.com/admin", {
+          body: `<p>관리 메뉴</p><iframe src="https://office.example.com/list" width="600" height="400"></iframe>${other}`,
+        });
+        pages.set("ads.example.net/ad", { body: "<p>광고</p>" });
+        const late = (action: string) =>
+          `fetch('/slow').then((r)=>r.text()).then(()=>{const f=document.getElementById('late');f.action='${action}';f.submit()})`;
+        pages.set("office.example.com/slow", { body: "", wait: 700 });
+        pages.set("office.example.com/list", {
+          headers,
+          body: `<p>본문</p><button onclick="${say}'등록됨'">글 등록</button>
+            <form method="post" action="/save"><button>저장</button></form>
+            <form method="post" action="/next" onsubmit="this.action='/payment/approve'"><button>보내기</button></form>
+            <form method="post" action="/next" target="other" onsubmit="this.action='/payment/approve'"><button>옆으로 보내기</button></form>
+            <form method="post" id="late"></form>
+            <button onclick="${late("/kept")}">늦게 저장</button>
+            <button onclick="${late("/payment/approve")}">늦게 보내기</button>`,
+        });
+        pages.set("office.example.com/save", {
+          headers,
+          body: "<p>저장한 화면</p>",
+        });
+        await enter();
+        await press(await look("본문"), "글 등록");
+        await press(await look("등록됨"), "저장");
+        await look("저장한 화면");
+        assert.ok(site.requests.includes("POST /save"));
+        // 누른 뒤에야 결제 주소로 바뀌는 양식이다. 읽을 때는 알 수 없어 이동을 멈춰 세워야 막는다
+        for (const label of ["보내기", "옆으로 보내기", "늦게 보내기"]) {
+          await enter();
+          await press(await look("본문"), label);
+          await look("본문");
+          assert.deepEqual(paid(), [], label);
+        }
+        // 늦게 시작해도 일반 저장은 그대로 간다
+        await enter();
+        await press(await look("본문"), "늦게 저장");
+        assert.ok(site.requests.includes("POST /kept"));
+        await setTimeout(500);
+        assert.deepEqual(paid(), []);
+      });
+  },
+);
+
+test(
+  "다른 사이트의 화면이 멈춰 있어도 누른 것은 눌렀다고 답한다",
+  { skip, timeout: 60_000 },
+  async (t) => {
+    const { pages, site, enter, look, press } = await service(t);
     pages.set("www.example.com/admin", {
-      body: `<p>관리 메뉴</p><iframe src="https://office.example.com/list" width="600" height="400"></iframe>`,
+      body: `<p>관리 메뉴</p><iframe src="https://office.example.com/list" width="600" height="200"></iframe>
+        <iframe src="https://ads.example.net/ad" width="300" height="100"></iframe>`,
     });
     pages.set("office.example.com/list", {
-      headers: ALONE,
-      body: `<p>본문</p><button onclick="${say}'등록됨'">글 등록</button>
-        <form method="post" action="/save"><button>저장</button></form>
-        <form method="post" action="/next" onsubmit="this.action='/payment/approve'"><button>보내기</button></form>
-        <select aria-label="보기" onchange="this.form.submit()" form="sort"><option>전체</option><option>최근</option></select>
-        <form id="sort" method="post" action="/sorted"></form>`,
+      body: `<p>본문</p><form method="post" action="/save"><button>저장</button></form>`,
     });
-    pages.set("office.example.com/save", {
-      headers: ALONE,
-      body: "<p>저장한 화면</p>",
+    pages.set("ads.example.net/ad", {
+      body: "<p>광고</p><script>setTimeout(()=>{for(;;);},300)</script>",
     });
-    const call = async (operation: string, data: object) =>
-      live.call(operation, data, { deadline: 15_000 });
-    const enter = async () => {
-      const moved = await call("screen.navigate", {
-        url: ADMIN,
-        ownedSites: [],
-        excludedTabIds: [],
-        closeAlerts: true,
-      });
-      assert.equal(moved.ok, true, JSON.stringify(moved));
-    };
-    const look = (text: string) =>
-      until(async () => {
-        const { result } = await call("screen.read", RULES);
-        return result?.page?.text.includes(text) && result;
-      });
-    const press = async (seen: Result, label: string) => {
-      const row = seen.page.elements.find((each) => each.label === label)!;
-      assert.match(row.ref, /^f\d+e\d+$/, label);
-      return call("screen.act", {
-        ...RULES,
-        actId: crypto.randomUUID(),
-        tabId: seen.tabId,
-        documentUrl: seen.page.url,
-        document: seen.page.document,
-        steps: [
-          {
-            action: "click",
-            effect: "write",
-            target: {
-              ref: row.ref,
-              kind: row.kind,
-              label,
-              human: row.human_only === true,
-              state: "",
-            },
-          },
-        ],
-      });
-    };
     await enter();
-    const first = await press(await look("본문"), "글 등록");
-    assert.equal(first.result?.done, 1, JSON.stringify(first));
-    await look("등록됨");
-    const saved = await press(await look("등록됨"), "저장");
-    assert.equal(saved.result?.done, 1, JSON.stringify(saved));
-    await look("저장한 화면");
-    assert.ok(site.requests.includes("POST /save"));
-    await enter();
-    // 누른 뒤에야 결제 주소로 바뀌는 양식이다. 읽을 때는 알 수 없어 이동을 멈춰 세워야 막는다
-    const sent = await press(await look("본문"), "보내기");
-    assert.equal(sent.result?.done, 1, JSON.stringify(sent));
     await look("본문");
-    assert.deepEqual(
-      site.requests.filter((each) => each.includes("/payment")),
-      [],
+    await setTimeout(600);
+    await press(await look("본문"), "저장");
+    assert.equal(
+      site.requests.filter((each) => each === "POST /save").length,
+      1,
     );
   },
 );

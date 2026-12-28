@@ -9,7 +9,7 @@ import {
   type LoginRequest,
   type Picked,
 } from "./login-request.ts";
-import { wholeTree } from "../page/frame-tree.ts";
+import { keepsOrigin, wholeTree } from "../page/frame-tree.ts";
 import { frameNumber, frameRef } from "../page/frames.ts";
 import { sha256Hex } from "../server/protocol.ts";
 import { ScreenFailure, allowSite } from "../server/sites.ts";
@@ -327,6 +327,13 @@ export class LoginPage {
         "Page.createIsolatedWorld",
         { frameId: id, worldName },
       );
+      // 비서가 읽지 않는 화면은 비서의 조작을 판정하는 읽기도 읽지 않는다
+      if (
+        parent &&
+        this.whole &&
+        !keepsOrigin(url, await invoke(session, context, () => self.origin))
+      )
+        return;
       // 끼워진 화면의 번호(f<화면>e<번호>)는 그 화면에만 그 화면 안의 번호로 넘긴다
       const number = parent && frameNumber(id, loaderId);
       const own = (refs?: string[]) =>
@@ -407,14 +414,16 @@ export class LoginPage {
       docs.push(doc);
       if (r.site)
         for (const child of tree.childFrames ?? [])
-          try {
-            await visit(child, doc);
-          } catch (error) {
-            // 다른 렌더러의 화면 하나를 읽지 못해도 나머지로 판정한다. 그 화면의 요소를 노리는 조작은 아래에서 거절한다
-            if (!child.own) throw error;
-            lost = true;
-          }
+          if (child.own && !far) later.push([child, doc]);
+          else if (child.own) await visitOwn(child, doc);
+          else await visit(child, doc);
     };
+    // 다른 렌더러의 화면 하나를 읽지 못해도 나머지로 판정한다. 그 화면의 요소를 노리는 조작은 아래에서 거절한다
+    const visitOwn = (child: FrameTree, parent: Doc) =>
+      visit(child, parent).catch(() => void (lost = true));
+    // 비서의 읽기(frames.ts)와 같이 같은 렌더러의 화면을 먼저 담고 다른 렌더러의 화면을 뒤에 담는다
+    const later: [FrameTree, Doc][] = [];
+    let far = false;
     const { frameTree } = await this.session.send("Page.getFrameTree");
     let tree: FrameTree = frameTree;
     let lost = false;
@@ -424,6 +433,8 @@ export class LoginPage {
       lost = whole.apart.some(({ why }) => why === "loading");
     }
     await visit(tree);
+    far = true;
+    for (const [child, parent] of later) await visitOwn(child, parent);
     // 읽지 못한 화면의 요소를 누르려는 판정이면 로그인 화면이 아니라고 답할 수 없다
     if (lost) {
       const numbers = docs.map(({ document: { id, loader } }) =>
