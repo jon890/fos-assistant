@@ -20,6 +20,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -142,15 +144,15 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
      */
     public TakeoverVerdict askedToTakeOver(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        return requests.askedAt(origin.treeRootId(), caller.user().id(), origin.conversationId()).or(() -> delegatedAt(origin))
-            .map(asked -> takesOver(caller, origin.conversationId(), origin.subtaskId(), asked)).orElse(TakeoverVerdict.NO);
+        return requests.askedBy(origin.treeRootId(), caller.user().id(), origin.conversationId()).or(() -> delegatedBy(origin))
+            .map(asked -> takesOver(caller, origin.conversationId(), origin.subtaskId(), asked.createdAt())).orElse(TakeoverVerdict.NO);
     }
 
 
-    /** 그 실행이 하는 일을 맡긴 글을 보낸 시각이다. 사용자가 카드에서 그만둔 일이면 맡길 때 한 말도 거둔 것이라 비어 있다. */
-    private Optional<Instant> delegatedAt(AgentExecution origin) {
+    /** 그 실행이 하는 일을 맡긴 글이다. 사용자가 카드에서 그만둔 일이면 맡길 때 한 말도 거둔 것이라 비어 있다. */
+    private Optional<ChatMessage> delegatedBy(AgentExecution origin) {
         return origin.subtaskId() == null || questions.stopped(origin.treeRootId()) ? Optional.empty()
-            : delegated.messageOf(origin.userId(), origin.subtaskId()).flatMap(message -> requests.sentAt(message, origin.userId(), origin.conversationId()));
+            : delegated.messageOf(origin.userId(), origin.subtaskId()).flatMap(message -> requests.sent(message, origin.userId(), origin.conversationId()));
     }
 
 
@@ -162,8 +164,9 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
      */
     private TakeoverVerdict takesOver(McpCaller caller, Long conversationId, Long subtaskId, Instant since) {
         Long userId = caller.user().id();
-        Instant from = subtaskId == null ? since : choices.priceDeclinedAt(subtaskId).filter(since::isBefore).orElse(since);
-        List<ChatMessage> said = saidHere(caller, conversationId, subtaskId, typed.since(userId, conversationId, from));
+        Long request = requests.askedBy(caller.originExecution().treeRootId(), userId, conversationId).map(ChatMessage::id).orElse(null);
+        Instant from = declinedAt(userId, conversationId, subtaskId, request).filter(since::isBefore).orElse(since);
+        List<ChatMessage> said = saidHere(userId, conversationId, subtaskId, request, typed.since(userId, conversationId, from));
         Stream<TakeoverWords> written = said.subList(Math.max(0, said.size() - WRITTEN_LIMIT), said.size()).stream()
             .map(message -> TakeoverWords.written(message.createdAt(), String.join(PendingMessages.SEPARATOR, message.typed())));
         Stream<TakeoverWords> answered = subtaskId == null ? Stream.empty()
@@ -172,11 +175,21 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 다른 구매나 스킬을 맡긴 글을 뺀다. 지금 실행을 연 글은 남긴다. 한 글로 맡긴 구매 단계가 여럿이면 그 글은 단계마다의 부탁이다. */
-    private List<ChatMessage> saidHere(McpCaller caller, Long conversationId, Long subtaskId, List<ChatMessage> said) {
-        Set<Long> others = delegated.startingOtherWork(caller.user().id(), conversationId, subtaskId, said.stream().map(ChatMessage::id).toList());
-        Long opening = questions.messageIdOf(caller.originExecution().treeRootId()).orElse(null);
-        return said.stream().filter(message -> message.id().equals(opening) || !others.contains(message.id())).toList();
+    /** 그 일의 구매 카드에서 오른 금액을 마지막으로 거절한 때다. 하위 작업이 아닌 실행이면 처음 부탁한 글로 맡긴 구매를 모두 본다. */
+    private Optional<Instant> declinedAt(Long userId, Long conversationId, @Nullable Long subtaskId, @Nullable Long request) {
+        List<Long> works = subtaskId != null ? List.of(subtaskId) : request == null ? List.of() : delegated.startedBy(userId, conversationId, request);
+        return works.stream().flatMap(work -> choices.priceDeclinedAt(work).stream()).max(Comparator.naturalOrder());
+    }
+
+
+    /**
+     * 다른 구매나 스킬을 맡긴 글을 뺀다. 지금 하는 일을 처음 부탁한 글은 그 글로 구매를 맡겼어도 남긴다. 한 글로 맡긴 구매 단계가 여럿이면 그 글은 단계마다의 부탁이다.
+     *
+     * @param request 지금 실행이 하는 일을 처음 부탁한 글. 카드를 마치고 이어 간 실행이면 그 실행을 연 글이 아니라 거슬러 찾은 글이다
+     */
+    private List<ChatMessage> saidHere(Long userId, Long conversationId, @Nullable Long subtaskId, @Nullable Long request, List<ChatMessage> said) {
+        Set<Long> others = delegated.startingOtherWork(userId, conversationId, subtaskId, said.stream().map(ChatMessage::id).toList());
+        return said.stream().filter(message -> message.id().equals(request) || !others.contains(message.id())).toList();
     }
 
 

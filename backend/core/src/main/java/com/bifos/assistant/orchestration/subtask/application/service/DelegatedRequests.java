@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -45,6 +46,13 @@ public class DelegatedRequests {
             messageOf(userId, subtaskId).ifPresent(others::remove);
         }
         return others;
+    }
+
+
+    /** 그 글로 맡긴 일의 하위 작업 번호다. 한 글로 여러 단계를 맡겼으면 그 단계를 모두 준다. */
+    public List<Long> startedBy(Long userId, Long conversationId, Long messageId) {
+        return subtasks.findRequestedBy(userId, conversationId, List.of(messageId)).stream().map(DelegatedSubtask::workId).distinct()
+            .flatMap(workId -> subtasks.findByWorkIdOrderBySeqAsc(workId).stream()).map(DelegatedSubtask::id).toList();
     }
 
 

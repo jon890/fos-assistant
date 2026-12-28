@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -33,20 +32,20 @@ public class FirstRequests {
 
 
     /**
-     * 그 실행이 하던 일을 부탁한 글을 보낸 시각이다. 카드를 마친 뒤 이어 간 실행이면 처음 부탁까지 거슬러 올라간다. 처음을 하나로 정하지 못하거나 그 글이 다른 대화에 있으면 그
+     * 그 실행이 하던 일을 부탁한 글이다. 카드를 마친 뒤 이어 간 실행이면 처음 부탁까지 거슬러 올라간다. 처음을 하나로 정하지 못하거나 그 글이 다른 대화에 있으면 그
      * 실행을 연 글을 본다. 사용자가 카드에서 그만둔 일은 앞에서 한 말도 거둔 것이라 거슬러 가지 않는다. 글로 연 실행이 아니면 비어 있다.
      */
     @Transactional(readOnly = true)
-    public Optional<Instant> askedAt(Long executionId, Long userId, Long conversationId) {
+    public Optional<ChatMessage> askedBy(Long executionId, Long userId, Long conversationId) {
         return firstRun(executionId, userId, false).flatMap(run -> asking(run.id(), userId, conversationId))
-            .or(() -> asking(executionId, userId, conversationId)).map(ChatMessage::createdAt);
+            .or(() -> asking(executionId, userId, conversationId));
     }
 
 
-    /** 그 사용자가 그 대화에 보낸 글의 시각이다. 다른 사람이나 다른 대화의 글이면 비어 있다. */
+    /** 그 사용자가 그 대화에 보낸 글이다. 다른 사람이나 다른 대화의 글이면 비어 있다. */
     @Transactional(readOnly = true)
-    public Optional<Instant> sentAt(Long messageId, Long userId, Long conversationId) {
-        return messages.findById(messageId).filter(message -> sentIn(message, userId, conversationId)).map(ChatMessage::createdAt);
+    public Optional<ChatMessage> sent(Long messageId, Long userId, Long conversationId) {
+        return messages.findById(messageId).filter(message -> sentIn(message, userId, conversationId));
     }
 
 
