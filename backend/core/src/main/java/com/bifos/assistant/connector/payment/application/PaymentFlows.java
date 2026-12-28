@@ -1146,7 +1146,6 @@ public class PaymentFlows implements PaymentFlowHooks {
                 var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), EnumSet.allOf(PaymentOrderReport.Source.class), PaymentEntry.FINISH, now, false);
                 var requested = locked.flow().lookingUp(lookup);
                 seal(locked.first(), requested, now);
-                afterCommit(() -> continuations.told(rootId, requested, executionId));
                 return ReportTarget.reply(PaymentContinuations.instruction(requested, serviceTime.zone()));
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);

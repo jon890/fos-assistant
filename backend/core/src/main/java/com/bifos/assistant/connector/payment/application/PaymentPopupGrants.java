@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.domain.PageAddress;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
@@ -85,12 +84,6 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
         return new TransactionTemplate(transactionManager).execute(status -> flows
             .assistantHandoffs(caller.userId(), new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId())).entrySet().stream()
             .map(found -> new Handed(found.getKey(), found.getValue())).toList());
-    }
-
-
-    /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
-    private static boolean samePage(String left, String right) {
-        return right != null && PageAddress.of(left).equals(PageAddress.of(right));
     }
 
 

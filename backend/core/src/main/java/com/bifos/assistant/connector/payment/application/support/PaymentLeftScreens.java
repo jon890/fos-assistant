@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application.support;
 
+import com.bifos.assistant.browser.domain.PageAddress;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -66,18 +67,10 @@ public class PaymentLeftScreens {
 
     private static boolean same(String page, String... addresses) {
         for (String address : addresses) {
-            if (address != null && page(page).equals(page(address))) {
+            if (address != null && PageAddress.of(page).equals(PageAddress.of(address))) {
                 return true;
             }
         }
         return false;
-    }
-
-
-    /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
-    private static String page(String address) {
-        int fragment = address.indexOf('#');
-        String page = (fragment < 0 ? address : address.substring(0, fragment)).strip();
-        return page.endsWith("/") ? page.substring(0, page.length() - 1) : page;
     }
 }
