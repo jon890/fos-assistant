@@ -1,7 +1,6 @@
 "use client";
 
 import { describeError } from "@/components/error-message";
-import { parseSkillCommand } from "./skill-command";
 import { emptyActivity, failActivity } from "./activity/activity-state";
 import { startChatStream } from "@/lib/chat-api";
 import { createPendingAnswer } from "./pending-answer";
@@ -34,7 +33,6 @@ export function useConversationSend({
   reportTurnError,
   clearTurnFailure,
   reportComposerTurnError,
-  setUnknownSkill,
   setDraft,
   setActivity,
   setLiveExpanded,
@@ -90,7 +88,6 @@ export function useConversationSend({
     setSending(true);
     setError(null);
     clearTurnFailure();
-    setUnknownSkill(null);
     // 글을 인자로 받았으면 입력창의 글과 무관하게 보낸다. 추천 질문이 그렇다.
     if (replacementText === undefined) setDraft("");
     setActivity(emptyActivity(Date.now()));
@@ -232,17 +229,6 @@ export function useConversationSend({
       );
     };
 
-    /** 스트림 사건·HTTP 오류의 수락 전 거절을 알린다. 없는 스킬은 입력창 위에 이름으로 알린다. */
-    const reportRejected = (code: string, message: string) => {
-      const command =
-        code === "SKILL_COMMAND_UNKNOWN" ? parseSkillCommand(text) : null;
-      if (command === null) {
-        setError(describeError(code, message));
-      } else if (selectionVersion.current === version) {
-        setUnknownSkill(command.name);
-      }
-    };
-
     const goneDropper = createGoneDropper(attachmentIds, (gone) => {
       notices?.onAttachmentsGone(gone);
       setTurns((previous) => withoutGoneAttachments(previous, pendingId, gone));
@@ -296,7 +282,7 @@ export function useConversationSend({
       }
       if (code === "SHARED_QUOTA_EXHAUSTED") returnToComposer();
       else restoreFailedMessage();
-      reportRejected(code, message);
+      setError(describeError(code, message));
       return false;
     };
     /** 하루 정리로 지운 첨부를 뺐으니 같은 보내기에서 한 번 더 요청한다. */
