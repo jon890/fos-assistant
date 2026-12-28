@@ -574,7 +574,6 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
           sending: () => false,
           stopped: () => {},
           watch: () => () => {},
-          reply: async () => false,
           dismiss: async () => false,
         },
       ),
