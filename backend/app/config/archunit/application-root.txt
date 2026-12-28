@@ -515,10 +515,8 @@ MemoryHeldRelease
 MemoryHeldRevisions
 MemoryItems
 MemoryLinks
-MemoryMaintenanceSchedule
 MemoryMerges
 MemoryOrganizeProposals
-MemoryOrganizeRunner
 MemoryOrganizing
 MemoryProfileHolds
 MemoryProposalFeedback
@@ -646,7 +644,6 @@ ProductOfferIntakeService
 ProductOfferPurge
 ProductOffers
 ProfileKeyFactory
-ProfileSeedRunner
 ProposalHomes
 ProviderLogins
 ProviderRelogin
