@@ -1454,6 +1454,24 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "누르기의 결과={0}")
+    @ValueSource(strings = {"payment", "transfer"})
+    @DisplayName("넘기는 단추를 결제나 송금이라고 적었으면 넘기는 까닭을 적지 않아도 주문 요약을 받아 결제 묶음의 카드로 넘긴다")
+    void moneyKindHandOffTakesOrderSummary(String kind) throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
+        readBeforeAction();
+        ObjectNode arguments = withOrder(money(act("e2", "click", null).put("handoff_required", true), kind, false), true);
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+
+        assertThat(service.acts).isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).isEqualTo(card.id());
+    }
+
+
     @Test
     @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 주문 요약은 결제로 넘길 때만 받으며, 정한 값이 아니면 인자 오류다")
     void handoffReasonNeedsHandoff() throws Exception {

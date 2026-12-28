@@ -72,6 +72,15 @@ public class MoneyPressGate {
 
 
     /**
+     * 사람에게 넘기는 단추를 비서가 돈이 나가는 단추라고 적었는가. 넘기는 까닭을 결제로 적지 않았어도 결제로 넘긴다. 실제로 누르는 단계가 있으면 그 누르기를 적은 것이라 보지
+     * 않는다.
+     */
+    public static boolean handsMoney(List<PageStep> steps, boolean handoff, MoneyPress money) {
+        return handoff && money != null && money.kind() != Kind.NONE && pressed(steps, true).isEmpty();
+    }
+
+
+    /**
      * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 결제를 제출하는 호출은 제출 경로가 시도를 기록하고 금액을 비교하므로 결과가 없어도 받는다.
      *
      * @param order 승인한 구매의 제출 내용. 제출하지 않는 조작이면 null 이다
