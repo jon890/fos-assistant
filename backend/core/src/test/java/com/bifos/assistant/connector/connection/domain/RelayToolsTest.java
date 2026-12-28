@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.connection.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorCallConstraints;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -121,6 +122,49 @@ class RelayToolsTest {
         assertThat(RelayTools.sameContent(once, small)).isFalse();
         assertThat(RelayTools.sameContent(null, once)).isFalse();
         assertThat(RelayTools.callable(manifest, JSON.readTree(twice).path("tools"), "search")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("중계는 정한 enum 값만 받고 프로필 저장소의 README와 사용량 차트만 계정 확인 뒤 허용한다")
+    void callConstraintsRejectUnlistedAndProfileWrites() {
+        ConnectorCallConstraints constraints = new ConnectorCallConstraints(true,
+            java.util.Map.of("method", List.of("create", "update")), new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner",
+                "repo", "path", List.of("README.md", "agent-usage.svg")));
+        ConnectorTool constrained = new ConnectorTool("create_or_update_file", "WRITE", "none", null, null, List.of(), null,
+            java.util.Map.of(), null, null, null, false, false, false, false, List.of(), null, null, constraints);
+        ConnectorManifest manifest = manifest(null, List.of(constrained));
+
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create", "sample-user", "sample-user", "README.md"), "sample-user")).isTrue();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("Create", "sample-user", "sample-user", "README.md"), "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create ", "sample-user", "sample-user", "README.md"), "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("update", "sample-user", "sample-user", "agent-usage.svg"), "sample-user")).isTrue();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create", "someone-else", "sample-user", "README.md"), "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create", "sample-user", "sample-user", "./README.md"), "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create", "sample-user", "sample-user", "../README.md"), "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            new RelayCallArguments(true, java.util.Map.of("method", "create", "owner", "sample-user", "repo", "sample-user",
+                "path", "README.md", "branch", "main"), java.util.Set.of("method", "owner", "repo", "path", "branch"), java.util.Set.of()),
+            "sample-user")).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            args("create", "sample-user", "sample-user", "README.md"), null)).isFalse();
+        assertThat(RelayTools.argumentsAllowed(manifest, "create_or_update_file",
+            new RelayCallArguments(true, java.util.Map.of("owner", "sample-user", "repo", "sample-user", "path", "README.md"),
+                java.util.Set.of("owner", "repo", "path"), java.util.Set.of()),
+            "sample-user")).isFalse();
+    }
+
+
+    private static RelayCallArguments args(String method, String owner, String repo, String path) {
+        java.util.Map<String, String> strings = java.util.Map.of("method", method, "owner", owner, "repo", repo, "path", path);
+        return new RelayCallArguments(true, strings, strings.keySet(), java.util.Set.of());
     }
 
 

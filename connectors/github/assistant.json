@@ -126,7 +126,10 @@
         "repo",
         "name"
       ],
-      "grant": false
+      "grant": false,
+      "call_constraints": {
+        "allowed_values": {"method": ["create", "update"]}
+      }
     },
     "pull_request_review_write": {
       "risk": "WRITE",
@@ -139,7 +142,10 @@
         "repo",
         "pullNumber"
       ],
-      "grant": false
+      "grant": false,
+      "call_constraints": {
+        "allowed_values": {"method": ["create", "submit_pending"], "event": ["COMMENT"]}
+      }
     },
     "add_comment_to_pending_review": {
       "risk": "WRITE",
@@ -170,17 +176,26 @@
     },
     "create_or_update_file": {
       "risk": "WRITE",
-      "title": "프로필 README 고치기",
-      "summary": "부탁받은 내 GitHub 프로필 README 를 고쳐요.",
-      "description": "Create or update a profile file. get_me 로 확인한 계정의 계정/계정 저장소와 기본 브랜치의 README.md 에만 씁니다. 읽은 뒤 브랜치 끝이 바뀌면 쓰지 않습니다. 기존 파일은 읽은 blob SHA 를 넣습니다. 다른 파일과 심볼릭 링크는 쓰지 않습니다.",
+      "title": "프로필 README 와 사용량 차트 고치기",
+      "summary": "부탁받은 내 GitHub 프로필 README 와 사용량 차트를 고쳐요.",
+      "description": "Create or update a profile file. get_me 로 확인한 계정의 계정/계정 저장소에 README.md 또는 agent-usage.svg 만 씁니다. 읽은 뒤 브랜치 끝이 바뀌면 쓰지 않습니다. 기존 파일은 읽은 blob SHA 를 넣습니다. 다른 경로, 다른 브랜치, 심볼릭 링크는 쓰지 않습니다.",
       "outbound": true,
       "identifiers": [
         "owner",
         "repo",
-        "path",
-        "branch"
+        "path"
       ],
-      "grant": false
+      "grant": false,
+      "call_constraints": {
+        "profile_file": {
+          "identity_tool": "get_me",
+          "identity_result_path": "login",
+          "owner_arg": "owner",
+          "repo_arg": "repo",
+          "path_arg": "path",
+          "paths": ["README.md", "agent-usage.svg"]
+        }
+      }
     }
   },
   "use_cases": [

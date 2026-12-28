@@ -12,6 +12,11 @@ test("공식 서버의 도구 선택과 기본 거절 정책이 선언 목록과
   const names = Object.keys(declared.tools).sort();
   expect(declared.headers["X-MCP-Tools"].split(",").sort()).toEqual(names);
   expect(fixture.tools.map((tool) => tool.name).sort()).toEqual(names);
+  expect(declared.tools.label_write.call_constraints).toEqual({ allowed_values: { method: ["create", "update"] } });
+  expect(declared.tools.pull_request_review_write.call_constraints).toEqual({
+    allowed_values: { method: ["create", "submit_pending"], event: ["COMMENT"] },
+  });
+  expect(declared.tools.create_or_update_file.call_constraints.profile_file.paths).toEqual(["README.md", "agent-usage.svg"]);
   for (const name of [
     "merge_pull_request",
     "delete_file",

@@ -1923,6 +1923,21 @@ class RemoteMcpServerTest(ConnectorGateCase):
         self.assertEqual(self.plugin._connector_manifest(REMOTE)["server"]["headers"],
                          {"Authorization": "Bearer ${REMOTE_TOKEN}", "X-Api-Key": "${REMOTE_KEY}"})
 
+    def test_call_constraints_are_sent_to_the_control_plane(self):
+        """중계가 토큰 사용 전에 검사할 도구별 인자 제한을 카탈로그에 보낸다."""
+        constraints = {"allowed_values": {"method": ["create", "update"]}}
+        self.rewrite_remote("assistant.json", lambda value: value["tools"]["list_items"].update(call_constraints=constraints))
+        self.assertEqual(self.catalog()[0]["tools"]["list_items"]["call_constraints"], constraints)
+
+    def test_profile_file_constraints_reject_paths_outside_the_profile_allowlist(self):
+        """프로필 파일 쓰기는 사용자 README와 사용량 차트 경로만 선언할 수 있다."""
+        def declare(value):
+            value["tools"]["write_item"] = {"risk": "WRITE", "approval": "required", "grant": False, "outbound": True, "call_constraints": {
+                "profile_file": {"identity_tool": "list_items", "identity_result_path": "login", "owner_arg": "owner",
+                                 "repo_arg": "repo", "path_arg": "path", "paths": ["../../README.md"]}}}
+        self.rewrite_remote("assistant.json", declare)
+        self.rejected_with("profile_file 경로는 README.md 와 agent-usage.svg 만 받는다")
+
     def test_static_tool_selection_is_used_without_a_field(self):
         """도구 선택 헤더는 사용자 칸 없이 카탈로그와 원격 요청에 같은 값으로 실린다."""
         remote = importlib.import_module(self.plugin.__name__ + ".connector.transport.remote")

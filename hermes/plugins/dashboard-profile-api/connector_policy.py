@@ -191,6 +191,42 @@ def _default_tool_policy(declared: dict) -> str:
     return value
 
 
+def _tool_call_constraints(tool: dict) -> dict:
+    """중계가 토큰을 꺼내기 전에 검사할 MCP 인자 제한이다."""
+    value = tool.get("call_constraints")
+    if not isinstance(value, dict) or set(value) - {"allowed_values", "profile_file"}:
+        raise ValueError("call_constraints 는 allowed_values 와 profile_file 만 갖는 객체다")
+    result = {}
+    allowed = value.get("allowed_values", {})
+    if not isinstance(allowed, dict):
+        raise ValueError("allowed_values 는 인자 이름별 문자열 목록이다")
+    normalized = {}
+    for key, items in allowed.items():
+        if not isinstance(key, str) or not key or not isinstance(items, list) or not items \
+                or any(not isinstance(item, str) or not item or item != item.strip() for item in items) \
+                or len(set(items)) != len(items):
+            raise ValueError("allowed_values 는 중복 없는 비어 있지 않은 문자열 목록이다")
+        normalized[key] = items
+    if normalized:
+        result["allowed_values"] = normalized
+    profile = value.get("profile_file")
+    if profile is not None:
+        keys = {"identity_tool", "identity_result_path", "owner_arg", "repo_arg", "path_arg", "paths"}
+        if not isinstance(profile, dict) or set(profile) != keys:
+            raise ValueError("profile_file 선언의 칸이 올바르지 않다")
+        if any(not isinstance(profile.get(key), str) or not profile[key] or profile[key] != profile[key].strip()
+               for key in keys - {"paths"}):
+            raise ValueError("profile_file 식별자와 인자 이름은 공백 없는 문자열이다")
+        paths = profile.get("paths")
+        if not isinstance(paths, list) or not paths or any(not isinstance(path, str) or path not in {"README.md", "agent-usage.svg"}
+                                                            for path in paths) or len(set(paths)) != len(paths):
+            raise ValueError("profile_file 경로는 README.md 와 agent-usage.svg 만 받는다")
+        result["profile_file"] = profile
+    if not result:
+        raise ValueError("call_constraints 는 적어도 하나의 제한이 있어야 한다")
+    return result
+
+
 def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set, mcp_server: str) -> dict:
     """`assistant.json` 의 도구 정책을 검증해 `{도구 이름: {"risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers"}}` 로 낸다.
 
@@ -237,10 +273,10 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
                 "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
-                "secret_arguments", "scheduled_write", "formula_free"}:
+                "secret_arguments", "scheduled_write", "formula_free", "call_constraints"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
                              " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
-                             " secret_arguments, scheduled_write, formula_free 만 갖는 객체다")
+                             " secret_arguments, scheduled_write, formula_free, call_constraints 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -292,6 +328,8 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
             policies[name]["scheduled_write"] = _tool_scheduled_write(declared_tool, risk)
         if "formula_free" in declared_tool:
             policies[name]["formula_free"] = _tool_formula_free(declared_tool, risk)
+        if "call_constraints" in declared_tool:
+            policies[name]["call_constraints"] = _tool_call_constraints(declared_tool)
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")
@@ -314,6 +352,11 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
             # 옛 Control Plane 과 옛 정책 비교가 칸 하나로 달라지지 않게 선언한 도구에만 싣는다.
             policies[name]["pending"] = "replace"
     for name, policy in policies.items():
+        profile = policy.get("call_constraints", {}).get("profile_file")
+        if profile is not None:
+            identity = policies.get(profile["identity_tool"])
+            if identity is None or identity.get("risk") != "READ":
+                raise ValueError("profile_file 의 identity_tool 은 선언한 READ 도구다")
         undone_by = policy.get("scheduled_write", {}).get("undone_by")
         # 되돌린 기록은 이 이름의 호출에서 찾는다. 없는 도구를 가리키면 되돌린 대상을 다시 쓰는 것을 막지 못한다.
         if undone_by is not None and (undone_by == name or policies.get(undone_by, {}).get("risk") != "WRITE"):

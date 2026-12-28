@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.RelayCallArguments;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -26,6 +27,8 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -333,10 +336,30 @@ public class ConnectorRelay {
         throws IOException, InterruptedException {
         JsonNode id = message.get("id");
         JsonNode cached = target.cached() == null ? JSON.createObjectNode() : target.cached().path("tools");
-        if (!RelayTools.callable(target.manifest(), cached, message.path("params").path("name").asString(""))) {
+        String toolName = message.path("params").path("name").asString("");
+        if (!RelayTools.callable(target.manifest(), cached, toolName)) {
             return refused(target, id, "tool_not_open", request.sessionId());
         }
         JsonNode arguments = message.path("params").get("arguments");
+        boolean argumentObject = arguments instanceof ObjectNode;
+        Map<String, String> stringArguments = new LinkedHashMap<>();
+        Set<String> presentArguments = new HashSet<>();
+        Set<String> trueBooleanArguments = new HashSet<>();
+        if (argumentObject) {
+            for (var entry : arguments.properties()) {
+                presentArguments.add(entry.getKey());
+                if (entry.getValue().isString()) {
+                    stringArguments.put(entry.getKey(), entry.getValue().asString());
+                } else if (entry.getValue().isBoolean() && entry.getValue().asBoolean()) {
+                    trueBooleanArguments.add(entry.getKey());
+                }
+            }
+        }
+        RelayCallArguments checkedArguments = new RelayCallArguments(argumentObject, stringArguments, presentArguments, trueBooleanArguments);
+        String accountLogin = target.cached() == null ? null : target.cached().path("account_login").asString(null);
+        if (!RelayTools.argumentsAllowed(target.manifest(), toolName, checkedArguments, accountLogin)) {
+            return refused(target, id, "arguments_not_allowed", request.sessionId());
+        }
         JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
         if (ticket == null || !ticket.isString()) {
             return refused(target, id, "ticket", request.sessionId());
