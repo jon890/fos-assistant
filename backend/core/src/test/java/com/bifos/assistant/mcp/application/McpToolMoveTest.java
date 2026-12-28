@@ -401,8 +401,8 @@ class McpToolMoveTest {
                     new ToolVariant.Fill("questionsRange", "1~4"), new ToolVariant.Fill("optionsRange", "1~6"))).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
                 case AGENT_STOP -> current.planPreview()
-                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
-                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                    ? ToolVariant.builder().parts(List.of("rules", "plan")).build()
+                    : ToolVariant.builder().parts(List.of("rules")).schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
                 case AGENT_DELEGATE, AGENT_DELEGATE_STEPS -> delegateVariant(tool, current);
                 default -> ToolVariant.FIXED;
             };
@@ -413,17 +413,17 @@ class McpToolMoveTest {
             long waitSeconds = current.delegateWaitMax().toSeconds();
             boolean waits = waitSeconds > 0;
             boolean plan = current.planPreview();
-            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds))
+                .shared(List.of(new ToolVariant.Shared("tier-rules", InstructionCatalog.DELEGATION_TIER_RULES)));
             if (tool == McpToolName.AGENT_DELEGATE) {
-                return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), "agent_delegate_choice",
-                    waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
+                return variant.parts(parts(waits ? "wait" : "nowait", "rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : "")).build();
             }
-            return variant.instructions(files(tool.wire(), "agent_delegate_choice", waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
-                .lead(plan ? "Delegate a task split into steps, shown on a work card and started right away." : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
+            return variant.parts(parts("rules", waits ? "wait.end" : "nowait.end", plan ? "plan" : ""))
+                .leadPart(plan ? "plan.lead" : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
         }
 
 
-        private static List<String> files(String... names) {
+        private static List<String> parts(String... names) {
             return Stream.of(names).filter(name -> !name.isEmpty()).toList();
         }
     }

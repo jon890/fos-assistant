@@ -408,6 +408,14 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("start-text-max"),
         Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
 
+    /** 일을 맡기는 도구 둘의 설명에 함께 넣는, 모델 단계를 고르는 기준이다. */
+    public static final InstructionDeclaration DELEGATION_TIER_RULES = new InstructionDeclaration(
+        new InstructionId("delegation-tier-rules", 1),
+        "맡길 때 모델 단계 고르는 법",
+        Set.of(),
+        Set.of(),
+        Set.of("model_tier"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -426,6 +434,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
             DELEGATION_TARGETS, ASK_FORMAT, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE,
-            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
+            OPEN_WORKS, WAITING_ASKS, WORK_BOARD, TASK_WRITE_RULES, DELEGATION_TIER_RULES), ToolInstructions.all().stream()).toList());
     }
 }

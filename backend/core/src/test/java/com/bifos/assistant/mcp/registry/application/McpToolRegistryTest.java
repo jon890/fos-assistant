@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
 import com.bifos.assistant.shared.domain.type.McpToolName;
@@ -438,6 +439,19 @@ class McpToolRegistryTest {
             doReturn(wrong).when(tool).variant();
             assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("자리와 넣을 값이 다르다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("DB 로 옮긴 설명에서 고른 문장이 선언과 다르면 시작하지 않는다")
+    void refusesUnknownParts() {
+        McpAgentStopTool tool = mock(McpAgentStopTool.class, CALLS_REAL_METHODS);
+        for (ToolVariant wrong : List.of(ToolVariant.FIXED, ToolVariant.builder().parts(List.of("rules", "unknown")).build(),
+            ToolVariant.builder().parts(List.of("rules")).leadPart("unknown").build())) {
+            doReturn(wrong).when(tool).variant();
+            assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("고른 문장이 선언과 다르다");
         }
     }
 
