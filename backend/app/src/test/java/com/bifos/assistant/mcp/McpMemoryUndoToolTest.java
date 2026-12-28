@@ -223,7 +223,7 @@ class McpMemoryUndoToolTest {
 
 
     @Test
-    @DisplayName("지우기는 사람의 질문이 없는 실행과 맡긴 실행에서 되돌리지 않고, 합치기는 그 실행에서도 되돌린다")
+    @DisplayName("지우기는 사람의 질문이 없는 실행, 사람이 시작하지 않은 일에서 나온 실행, 맡긴 실행에서 되돌리지 않고, 합치기는 그 실행에서도 되돌린다")
     void undoesForgetOnlyForPerson() throws Exception {
         Memory memory = document("company", "회사 이야기", "본문");
         Memory old = document("trip-a", "여행 메모", "부산 여행");
@@ -236,6 +236,9 @@ class McpMemoryUndoToolTest {
 
         AgentExecution child = run;
         asked();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertThat(undo(memory.id()).text()).isEqualTo(unasked.text());
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", run.id());
         AgentExecution parent = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
         jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", parent.id(), child.id());
         assertThat(undo(memory.id()).text()).isEqualTo(unasked.text());

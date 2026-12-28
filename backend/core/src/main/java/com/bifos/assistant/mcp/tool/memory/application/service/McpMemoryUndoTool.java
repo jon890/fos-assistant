@@ -1,8 +1,7 @@
 package com.bifos.assistant.mcp.tool.memory.application.service;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.chat.turn.application.TurnQuestions;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
@@ -28,7 +27,7 @@ import org.springframework.stereotype.Component;
 public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
     private final MemoryUndos undos;
     private final MemoryService memories;
-    private final TurnQuestions turnQuestions;
+    private final FollowUpRights rights;
 
 
     @Override
@@ -57,7 +56,7 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
 
     @Override
     public McpToolResult call(McpCaller caller, MemoryUndoArguments arguments) {
-        MemoryUndoResult result = undos.undo(caller.user(), caller.memoryAccess(memories::accessOf), arguments.memoryId(), personStarted(caller));
+        MemoryUndoResult result = undos.undo(caller.user(), caller.memoryAccess(memories::accessOf), arguments.memoryId(), rights.fromPerson(caller));
         log.info("memory undo userId={} executionId={} outcome={}", caller.user().id(), caller.executionId(), result.outcome());
         return switch (result.outcome()) {
             case MERGE_UNDONE -> McpToolResult.text("합치기를 되돌렸다. 옛 문서(번호 "
@@ -77,12 +76,4 @@ public class McpMemoryUndoTool implements McpTool<MemoryUndoArguments> {
         };
     }
 
-
-    /** 사람이 보낸 turn 의 루트인가. {@code memory_forget} 과 같은 자리를 보되, 질문에 어떤 말이 있는지는 보지 않는다. */
-    private boolean personStarted(McpCaller caller) {
-        AgentExecution origin = caller.originExecution();
-        return origin.parentExecutionId() == null
-            && origin.conversationId() != null
-            && turnQuestions.saidByUser(origin.id(), caller.user().id()).isPresent();
-    }
 }
