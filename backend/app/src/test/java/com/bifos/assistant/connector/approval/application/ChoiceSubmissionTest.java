@@ -3044,8 +3044,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @ParameterizedTest
-    @CsvSource({"TODO_DONE,0", "STOPPED,1"})
-    @DisplayName("대화의 비서가 넘긴 주문서의 할 일을 끝냄으로 닫았으면 마친 결제일 수 있어 오른 금액을 수락해도 결제하지 않고, 그만뒀으면 내역에 주문이 없음을 확인한 뒤 한 번 결제한다")
+    @CsvSource({"TODO_DONE,0", "TODO_CLOSED,0", "STOPPED,1"})
+    @DisplayName("대화의 비서가 넘긴 주문서의 할 일을 닫았으면 마친 결제일 수 있어 오른 금액을 수락해도 결제하지 않고, 그만뒀으면 내역에 주문이 없음을 확인한 뒤 한 번 결제한다")
     void acceptingPriceAfterClosingConversationSheet(PaymentPhase closed, int paid) {
         approvedOnTab();
         assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
@@ -3054,7 +3054,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var first = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
             var flow = codec.open(first).orElseThrow();
-            codec.seal(first, closed == PaymentPhase.STOPPED ? flow.stopped(clock.instant()) : flow.todoDone(clock.instant()), null);
+            codec.seal(first, switch (closed) {
+                case STOPPED -> flow.stopped(clock.instant());
+                case TODO_CLOSED -> flow.todoClosed(clock.instant());
+                default -> flow.todoDone(clock.instant());
+            }, null);
         });
         clock.advance(Duration.ofMinutes(1));
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
@@ -3602,12 +3606,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 제출한 뒤 사용자가 결제 할 일을 그만두고 하위 작업이 실패하면 제출한 사실과 재구매 금지를 상위에 전한다")
+    @DisplayName("결제를 제출한 뒤 사용자가 결제 할 일을 하지 않기로 닫고 하위 작업이 실패하면 결제 여부를 단정하지 않고 제출한 사실과 재구매 금지를 상위에 전한다")
     void droppedTodoPreservesSubmission() {
         closeTodo(false);
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_CLOSED);
         assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
-        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "그만뒀다고 알리고 닫았다", "다시 결제하거나 구매하지 않는다");
+        assertThat(failedResult()).contains("비서가 이 결제를 제출한 적이 있", "사용자가 할 일을 닫았고 결제했는지는 모른다", "다시 결제하거나 구매하지 않는다")
+            .doesNotContain("결제를 그만뒀다", "결제를 마쳤다");
     }
 
 

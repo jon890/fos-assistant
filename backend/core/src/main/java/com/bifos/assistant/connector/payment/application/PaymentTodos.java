@@ -1,24 +1,27 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.dto.PaymentTodo;
 import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
-import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,11 +29,13 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 결제 할 일과 결제 묶음을 잇는다(스펙 REQ8, 설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」). 할 일의 "지금 하기" 는 묶음을 주문 내역 읽기부터 다시 시작하고, 사람이 할
- * 일을 끝냄이나 그만둠으로 닫으면 할 일로 내려가 있던 묶음을 끝낸다.
+ * 일을 닫으면 할 일로 내려가 있던 묶음을 끝낸다.
  *
  * <p>"지금 하기" 는 인증 묶음이어도 같은 승인으로 결제 단추를 다시 누르지 않는다. 늘 주문 내역을 먼저 읽고 주문이 없을 때만 새 승인 카드로 간다(두 번 결제 금지).
  */
@@ -78,6 +83,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     private final SubtaskScheduler scheduler;
     private final PaymentFlows flows;
     private final PaymentFollowUps followUps;
+    private final FollowUpProgress progress;
     private final PaymentContinuations continuations;
     private final DeployIntake intake;
     private final PlatformTransactionManager transactionManager;
@@ -94,7 +100,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     public void resume(Long userId, UUID followUpPublicId) {
         PaymentTodo todo = followUps.paymentOf(userId, followUpPublicId)
             .orElseThrow(() -> new ApiException(ErrorCode.FOLLOW_UP_NOT_FOUND, "follow-up not found"));
-        if (!todo.open()) {
+        if (!todo.open() || underway(userId, followUpPublicId)) {
             throw conflict();
         }
         // 배포가 끊길 일이 없다고 답한 뒤에는 새 실행을 열지 않는다. 묶음은 할 일로 남는다
@@ -125,8 +131,16 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     }
 
 
+    /** 비서가 이미 진행 중인 할 일인가. 「다르게 하기」 로 시작한 일이 도는 동안 같은 결제를 따로 이어 가지 않게 한다. */
+    private boolean underway(Long userId, UUID followUpPublicId) {
+        AppUser owner = users.findById(userId).orElseThrow();
+        CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+        return !progress.of(user, List.of(followUpPublicId)).isEmpty();
+    }
+
+
     /**
-     * 사람이 결제 할 일을 끝냄이나 그만둠으로 닫았다. 할 일로 내려가 있던 묶음과 "지금 하기" 로 비서를 기다리는 묶음은 끝내고, 사람이 화면을 쥔 묶음은 할 일과의 연결만
+     * 결제 할 일이 닫혔다. 할 일로 내려가 있던 묶음과 "지금 하기" 로 비서를 기다리는 묶음은 끝내고, 사람이 화면을 쥔 묶음은 할 일과의 연결만
      * 지운다(설계 DECISION36).
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -216,7 +230,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
             case READY -> " " + PRESS;
             // 사람이 마칠 것이 없이 서버가 플러그인을 준비하는 동안에도 이 상태다
             case WORK_WAITING -> " 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 기다려 주세요. 그 뒤 " + PRESS;
-            case WORK_ENDED -> " 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.";
+            case WORK_ENDED -> " 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일을 닫아 주세요.";
         });
     }
 
@@ -231,7 +245,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
 
     /**
      * 할 일로 내린 묶음의 할 일 닫힘 사건을 놓쳤으면 지금 끝낸다(설계 「할 일 닫힘을 놓친 묶음」). 커밋과 사건 처리 사이에 서버가 내려갔거나 처리가 실패하면 할 일은
-     * 닫혔는데 묶음이 {@code DEFERRED} 로 남는다. 할 일이 끝냄이면 {@code TODO_DONE}, 그만둠이면 {@code STOPPED}, 할 일 줄이 없으면 결과 모름으로 닫는다. 할
+     * 닫혔는데 묶음이 {@code DEFERRED} 로 남는다. 할 일이 끝났으면 {@code TODO_DONE}, 하지 않기로 닫았으면 {@code TODO_CLOSED}, 할 일 줄이 없으면 결과 모름으로 닫는다. 할
      * 일이 열려 있으면 기다림 시각만 지금으로 옮겨 다음 점검까지 고르지 않게 한다. 결제는 실행하지 않는다. 시간 제한 일정과 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근
      * 트랜잭션에서 부른다.
      *
@@ -262,11 +276,11 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     }
 
 
-    /** 할 일이 끝냄이면 {@code TODO_DONE}, 그만둠이면 {@code STOPPED} 로 묶음을 끝내고 할 일과의 연결을 지운다. */
+    /** 할 일이 끝났으면 {@code TODO_DONE}, 사용자가 하지 않기로 닫았으면 {@code TODO_CLOSED} 로 묶음을 끝내고 할 일과의 연결을 지운다. 하지 않기는 결제를 그만뒀다는 뜻이 아니다. */
     private void end(PaymentRoot locked, boolean done, Instant now) {
         flows.revokeRetry(locked);
-        PaymentPhase end = done ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED;
-        PaymentFlow ended = done ? locked.flow().todoDone(now) : locked.flow().stopped(now);
+        PaymentPhase end = done ? PaymentPhase.TODO_DONE : PaymentPhase.TODO_CLOSED;
+        PaymentFlow ended = done ? locked.flow().todoDone(now) : locked.flow().todoClosed(now);
         flows.seal(locked.first(), ended.withFollowUp(null), now);
         log.info("결제 할 일이 닫혀 묶음을 끝냄 userId={} rootId={} phase={}", locked.first().userId(), locked.first().id(), end);
     }
@@ -281,6 +295,16 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
                 .ifPresent(flow -> found.put(rootId, readiness(rootId, flow)));
         }
         return found;
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Long> running(Collection<Long> paymentActionIds) {
+        return actions.findAllById(Set.copyOf(paymentActionIds)).stream()
+            .filter(first -> first.conversationId() != null)
+            .filter(first -> codec.open(first).filter(flow -> flow.phase() != PaymentPhase.DEFERRED && !flow.phase().ended()).isPresent())
+            .collect(Collectors.toMap(ConnectorAction::id, ConnectorAction::conversationId));
     }
 
 
