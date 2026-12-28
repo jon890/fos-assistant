@@ -55,7 +55,7 @@ class McpFollowUpToolTest {
     private static final String PROFILE = "mcp-follow-up-tool";
     private static final String TOOL = "follow_up_propose";
     private static final String TITLE = "할 일 검사 7391";
-    private static final String CREATED = "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 바로 진행하기」 를 누르면 start_text 로 시작한다.";
+    private static final String CREATED = "제안 카드로 띄웠다. 아직 시작하지 않았다. 사용자가 카드의 「지금 하기」 를 누르면 start_text 로 시작한다.";
 
     @LocalServerPort
     int port;
