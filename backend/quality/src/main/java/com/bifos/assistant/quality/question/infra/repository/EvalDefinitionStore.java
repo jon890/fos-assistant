@@ -14,6 +14,7 @@ import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -139,9 +140,31 @@ public class EvalDefinitionStore {
             %s
             order by d.bundle_key, d.kind, d.position, d.id
             """.formatted(where)).params(params)
-            .query((row, index) -> new StoredBody(DefinitionKind.valueOf(row.getString("kind")), row.getString("bundle_key"),
-                row.getString("question_key"), row.getInt("current_version"), DefinitionBody.read(EvalColumns.json(row, "body"))))
-            .list());
+            .query((row, index) -> storedBody(row, "current_version")).list());
+    }
+
+
+    /**
+     * 글의 해시가 같은 문항의 버전들이다. 지난 버전도 들고, 같은 글로 되돌린 적이 있으면 앞 버전이 먼저다.
+     *
+     * @param hashes 찾을 해시. 비어 있으면 찾지 않는다
+     */
+    public List<StoredBody> findQuestionVersions(Collection<String> hashes) {
+        if (hashes.isEmpty()) {
+            return List.of();
+        }
+        return database.query(jdbc -> jdbc.sql("""
+            select d.kind, d.bundle_key, d.question_key, v.version, v.body
+            from eval_definition d join eval_definition_version v on v.definition_id = d.id
+            where d.kind = 'QUESTION' and v.body_hash in (:hashes)
+            order by d.id, v.version
+            """).param("hashes", hashes).query((row, index) -> storedBody(row, "version")).list());
+    }
+
+
+    private static StoredBody storedBody(ResultSet row, String version) throws SQLException {
+        return new StoredBody(DefinitionKind.valueOf(row.getString("kind")), row.getString("bundle_key"), row.getString("question_key"),
+            row.getInt(version), DefinitionBody.read(EvalColumns.json(row, "body")));
     }
 
 

@@ -266,3 +266,11 @@ export function modelTotals(
     )
     .toSorted((left, right) => Number(left.judge) - Number(right.judge));
 }
+
+/** 배포된 어느 버전의 글로 돌았는지 찾지 못한 로컬 결과인가. 버전을 적기 전의 운영 결과에는 표시하지 않는다. */
+export function versionUnknown(
+  source: QualityEval["source"],
+  item: Pick<EvalItem, "definitionVersion">,
+): boolean {
+  return source === "LOCAL" && item.definitionVersion === null;
+}
