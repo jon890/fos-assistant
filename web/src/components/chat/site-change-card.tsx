@@ -136,7 +136,7 @@ function SiteChangeCard({
       <p className="break-words font-medium">{site} 로그인할까요?</p>
       <p className="break-words text-muted-foreground">
         {site} 바꾸면{" "}
-        <span className="font-medium text-primary">
+        <span className="font-medium text-foreground">
           {withParticle(card.tasks.join(", "), "을", "를")}
         </span>{" "}
         그만둬요.
