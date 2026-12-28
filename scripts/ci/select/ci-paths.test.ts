@@ -105,6 +105,8 @@ test("main 에서만 도는 이미지 게시, 의존성 감사, 캐시 정리 wo
   assert.deepEqual(
     running([
       ".github/workflows/publish-images.yml",
+      ".github/workflows/publish-start.yml",
+      "scripts/ci/release/publish-start.ts",
       ".github/workflows/bun-audit.yml",
       ".github/workflows/trim-gradle-cache.yml",
       "scripts/ci/release/release-bundle.ts",
