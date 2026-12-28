@@ -34,6 +34,7 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskReadReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskRequestText;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolItem;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
@@ -76,6 +77,8 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -249,6 +252,24 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(narrowed.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
         TaskToolResult once = edit("다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null, null));
         assertThat(once.status()).isEqualTo(TaskToolStatus.INVALID_SCHEDULE);
+    }
+
+
+    @Test
+    @DisplayName("종료일까지 다 돈 지켜보기는 멈출 후보로 주지 않고, 한도가 찼어도 다시 켤 수 있다. 돌지 않아 하루 횟수를 쓰지 않는다")
+    void endedWatchUsesNoDailyRoom() {
+        Task ended = watch(TITLE, HOURLY);
+        ended.repeatUntil(HOURLY, LocalDate.ofInstant(clock.instant(), ZoneId.of("Asia/Seoul")).minusDays(1), null);
+        tasks.save(ended);
+        watch("다른 일", "0,30 * * * *");
+
+        TaskToolResult refused = create("새 일", HOURLY);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
+        assertThat(((TaskToolFailure)refused).room().watches()).extracting(TaskToolItem::title).containsExactly("다른 일");
+
+        service.pause(user, ended.publicId());
+        assertThat(service.resume(user, ended.publicId()).ended()).isTrue();
+        assertThat(state(ended)).isEqualTo(TaskState.ACTIVE);
     }
 
 

@@ -515,6 +515,26 @@ class TaskServiceTest {
 
 
     @Test
+    @DisplayName("오늘 9시 회차가 돈 뒤 10시에 오늘까지로 바꾸면 그 자리에서 끝나고, 어제로 바꾸거나 시각까지 바꿔 남은 회차가 없으면 거절한다")
+    void endsTodayAfterTodaysRun() {
+        CurrentUser owner = member();
+        agentOf(owner);
+        UUID id = service.create(owner, until("0 9 * * *", null)).task().publicId();
+        clock.set(Instant.parse("2026-10-05T01:00:00Z"));
+        String hash = service.get(owner, id).task().contentHash();
+
+        assertCode(() -> service.update(owner, id, until("0 9 * * *", "2026-10-04"), hash), ErrorCode.TASK_END_DATE_PAST);
+        assertCode(() -> service.update(owner, id, until("0 8 * * *", "2026-10-05"), hash), ErrorCode.TASK_END_DATE_NO_RUN);
+
+        TaskDetail ended = service.update(owner, id, until("0 9 * * *", "2026-10-05"), hash);
+        assertThat(ended.ended()).isTrue();
+        assertThat(ended.task().nextFireAt()).isNull();
+        assertThat(ended.task().state()).isEqualTo(TaskState.ACTIVE);
+        assertThat(service.get(owner, id).task().nextFireAt()).as("저장된 다음 시각").isNull();
+    }
+
+
+    @Test
     @DisplayName("멈춘 작업은 종료일을 미뤄도 멈춘 채이고, 종료일이 지난 뒤 다시 켜면 다음 시각 없이 끝난 것이다")
     void resumingEndedTaskDoesNotRun() {
         CurrentUser owner = member();

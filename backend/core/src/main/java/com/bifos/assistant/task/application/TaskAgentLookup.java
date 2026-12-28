@@ -138,7 +138,7 @@ class TaskAgentLookup {
         TaskOverview overview = service.overview(user);
         return new TaskDailyRoom(overview.dailyLimit(), overview.dailyUsed(), Math.max(0, overview.dailyLimit() - overview.dailyUsed()),
             overview.tasks().stream()
-                .filter(detail -> detail.task().kind() == TaskKind.WATCH && detail.task().state() == TaskState.ACTIVE)
+                .filter(detail -> detail.task().kind() == TaskKind.WATCH && detail.task().state() == TaskState.ACTIVE && !detail.ended())
                 .map(this::summary)
                 .toList());
     }

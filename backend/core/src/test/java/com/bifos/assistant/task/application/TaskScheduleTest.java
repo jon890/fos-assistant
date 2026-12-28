@@ -67,6 +67,18 @@ class TaskScheduleTest {
 
 
     @Test
+    @DisplayName("매일 0시 정각 작업은 종료일 0시에 돌고 그다음 날 0시에는 돌지 않는다")
+    void doesNotRunAtMidnightAfterEndDate() {
+        CronExpression cron = TaskSchedule.parseCron("0 0 * * *");
+        LocalDate end = LocalDate.parse("2026-10-15");
+        Instant midnight = Instant.parse("2026-10-14T15:00:00Z");
+
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, midnight.minusSeconds(1), end)).isEqualTo(midnight);
+        assertThat(TaskSchedule.nextUntil(cron, SEOUL, midnight, end)).isNull();
+    }
+
+
+    @Test
     @DisplayName("종료일은 한국 날짜로 센다. UTC 로는 종료일이어도 한국에서 다음 날 새벽이면 실행하지 않고, UTC 로 전날인 종료일 새벽은 실행한다")
     void countsEndDateInServiceZone() {
         CronExpression cron = TaskSchedule.parseCron("0 1 * * *");

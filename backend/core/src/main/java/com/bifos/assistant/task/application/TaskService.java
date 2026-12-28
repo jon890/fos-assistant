@@ -328,10 +328,10 @@ public class TaskService {
             task.chooseModelTier(input.modelTier());
         }
         if (!sameSchedule(task, input.schedule())) {
-            Schedule schedule = validated(input.schedule(), now);
+            Schedule schedule = validated(input.schedule(), now, endsOnly(task, input.schedule(), now));
             if (watch) {
                 requireRepeating(schedule);
-                if (task.state() == TaskState.ACTIVE) {
+                if (task.state() == TaskState.ACTIVE && schedule.next() != null) {
                     requireDailyRoom(user.id(), task.id(), schedule.cron());
                 }
             }
@@ -365,7 +365,7 @@ public class TaskService {
         Instant now = clock.instant();
         lockOwner(user);
         Task task = requireTaskForUpdate(user, taskId);
-        if (task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED) {
+        if (task.kind() == TaskKind.WATCH && task.state() == TaskState.PAUSED && !task.ended(now, serviceTime.zone())) {
             requireDailyRoom(user.id(), task.id(), task.cronExpr());
         }
         if (task.resume()) {
@@ -512,8 +512,24 @@ public class TaskService {
     }
 
 
-    /** 시각을 검사하고 다음 예정 시각을 계산한다. */
+    /** 아직 끝나지 않은 되풀이 작업의 종료일만 바꾸는가. 오늘 회차가 돈 뒤 "오늘까지만" 이라고 하면 남은 회차가 없어도 받아 그 자리에서 끝낸다. */
+    private boolean endsOnly(Task task, ScheduleInput input, Instant now) {
+        return task.type() == TriggerType.CRON && input.type() == TriggerType.CRON && input.cron().strip().equals(task.cronExpr())
+            && !task.ended(now, serviceTime.zone());
+    }
+
+
     private Schedule validated(ScheduleInput input, Instant now) {
+        return validated(input, now, false);
+    }
+
+
+    /**
+     * 시각을 검사하고 다음 예정 시각을 계산한다.
+     *
+     * @param mayEnd 종료일까지 남은 회차가 없어도 받는가. 그때 다음 예정 시각은 null 이다
+     */
+    private Schedule validated(ScheduleInput input, Instant now, boolean mayEnd) {
         Schedule schedule = parsed(input);
         if (schedule.type() == TriggerType.ONCE) {
             Instant at = TaskSchedule.onceAt(input.fireAt(), schedule.zone(), now);
@@ -524,24 +540,28 @@ public class TaskService {
         if (next == null) {
             throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "this cron expression never fires");
         }
-        requireRunBefore(schedule.endDate(), next, schedule.zone(), now);
+        next = beforeEnd(schedule.endDate(), next, schedule.zone(), now, mayEnd);
         TaskSchedule.requireMinInterval(cron, schedule.zone(), now, properties.minInterval());
         return new Schedule(TriggerType.CRON, schedule.cron(), null, schedule.endDate(), schedule.zone(), next);
     }
 
 
-    /** 종료일이 지났거나 그날까지 한 번도 실행되지 않으면 저장하지 않는다. 만들자마자 끝난 작업이 말없이 남지 않게 한다. */
-    private static void requireRunBefore(LocalDate endDate, Instant next, ZoneId zone, Instant now) {
+    /** 종료일까지의 다음 예정 시각이다. 종료일이 지났거나 그날까지 한 번도 실행되지 않으면 저장하지 않는다. 만들자마자 끝난 작업이 말없이 남지 않게 한다. */
+    private static Instant beforeEnd(LocalDate endDate, Instant next, ZoneId zone, Instant now, boolean mayEnd) {
         if (endDate == null) {
-            return;
+            return next;
         }
         Instant end = TaskSchedule.endOf(endDate, zone);
         if (!now.isBefore(end)) {
             throw new ApiException(ErrorCode.TASK_END_DATE_PAST, "the end date has already passed");
         }
-        if (!next.isBefore(end)) {
-            throw new ApiException(ErrorCode.TASK_END_DATE_NO_RUN, "the task never runs before the end date");
+        if (next.isBefore(end)) {
+            return next;
         }
+        if (mayEnd) {
+            return null;
+        }
+        throw new ApiException(ErrorCode.TASK_END_DATE_NO_RUN, "the task never runs before the end date");
     }
 
 

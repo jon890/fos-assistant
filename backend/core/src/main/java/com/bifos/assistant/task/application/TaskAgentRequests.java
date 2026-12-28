@@ -118,6 +118,9 @@ public class TaskAgentRequests implements TaskRequests {
         if (input.watch() && input.startText() != null) {
             return startTextOnWatch();
         }
+        if (!readableEndDate(input.endDate())) {
+            return unreadableEndDate();
+        }
         Optional<UUID> same = lookup.sameTask(user, input.title(), input.cron(), input.fireAt(), input.watch());
         if (same.isPresent()) {
             // 같은 호출을 다시 받아도 두 번 만들지 않는다. 이름과 시각이 같은 작업이 이미 있으면 그것을 알린다.
@@ -192,6 +195,9 @@ public class TaskAgentRequests implements TaskRequests {
             }
             if (changes.endDate() != null && changes.cron() == null && task.type() == TriggerType.ONCE) {
                 return new TaskToolFailure(TaskToolStatus.INVALID_SCHEDULE, "한 번만 도는 작업이라 종료일이 없다. 아무것도 바꾸지 않았다. 되풀이하려면 cron 도 함께 준다.");
+            }
+            if (!readableEndDate(changes.endDate())) {
+                return unreadableEndDate();
             }
             LocalDate endDate = changes.endDate() == null ? task.endDate() : endDate(changes.endDate());
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
@@ -433,16 +439,29 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    /** 도구가 준 종료일을 읽는다. 주지 않았거나 지우라는 빈 글이면 null 이다. 없는 날이면 시각 오류다. */
+    /** 도구가 준 종료일을 읽는다. 주지 않았거나 지우라는 빈 글이면 null 이다. 부르는 쪽이 {@link #readableEndDate} 로 먼저 본다. */
     private static LocalDate endDate(String value) {
+        return value == null || value.isEmpty() ? null : LocalDate.parse(value);
+    }
+
+
+    /** 종료일을 읽을 수 있는가. 꼴이 다르거나 2월 30일처럼 없는 날이면 거짓이다. */
+    private static boolean readableEndDate(String value) {
         if (value == null || value.isEmpty()) {
-            return null;
+            return true;
         }
         try {
-            return LocalDate.parse(value);
+            LocalDate.parse(value);
+            return value.matches(TaskToolInput.DATE);
         } catch (DateTimeParseException ex) {
-            throw new ApiException(ErrorCode.TASK_SCHEDULE_INVALID, "end_date is not a date");
+            return false;
         }
+    }
+
+
+    private static TaskToolFailure unreadableEndDate() {
+        return new TaskToolFailure(TaskToolStatus.INVALID_SCHEDULE,
+            "end_date 가 달력에 없는 날이거나 2027-01-10 꼴이 아니라 아무것도 하지 않았다. 언제까지인지 다시 확인해 그 꼴로 준다.");
     }
 
 

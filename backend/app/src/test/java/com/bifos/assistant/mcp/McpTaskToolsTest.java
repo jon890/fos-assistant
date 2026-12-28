@@ -483,6 +483,24 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("도구로 준 종료일은 결과에 나오고, 빈 end_date 를 주면 지워져 칸이 없으며, 읽지 못한 날은 종료일을 짚어 거절한다")
+    void clearsEndDateWithEmptyText() throws Exception {
+        JsonNode created = call("task_create", create("약 먹기", "0 7 * * *").put("end_date", "2099-01-10"));
+        assertThat(json.readTree(text(created)).path("task").path("end_date").asString()).isEqualTo("2099-01-10");
+
+        for (String unreadable : List.of("2099-02-30", "1월 10일")) {
+            JsonNode refused = call("task_update", update("약 먹기").put("end_date", unreadable));
+            assertThat(isError(refused)).isTrue();
+            assertThat(text(refused)).contains("end_date 가 달력에 없는 날").doesNotContain("15분");
+        }
+
+        JsonNode cleared = call("task_update", update("약 먹기").put("end_date", ""));
+        assertThat(isError(cleared)).as(text(cleared)).isFalse();
+        assertThat(json.readTree(text(cleared)).path("task").has("end_date")).isFalse();
+    }
+
+
+    @Test
     @DisplayName("시작 글이 300자를 넘거나 만들 때 비어 있으면 인자 오류다")
     void rejectsStartTextLength() throws Exception {
         askedByPerson();
