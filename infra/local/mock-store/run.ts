@@ -415,7 +415,14 @@ async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   const home = join(DATA_ROOT, "mock-store");
   mkdirSync(home, { recursive: true });
   const program = join(home, "chromium.sh");
-  const knowledge = new Knowledge(as(adminToken), data.malls);
+  const admin = as(adminToken);
+  const used = data.situations
+    .filter((one) => plan.rounds.some(({ id }) => id === one.id))
+    .map((one) => one.malls[0]);
+  const [mine, others] = [true, false].map((want) =>
+    data.malls.filter(({ id }) => used.includes(id) === want),
+  );
+  const knowledge = new Knowledge(admin, mine!);
   let shop: Shop | undefined;
   let results: Result[] = [];
   const going = () => {
@@ -441,7 +448,10 @@ async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   });
   stages.push({
     name: "작업 지식",
-    on: () => knowledge.swap(),
+    on: async () => {
+      await new Knowledge(admin, others!).restoreLeft();
+      await knowledge.swap();
+    },
     off: () => knowledge.restore(),
   });
   const { failure, kept } = await withStages(

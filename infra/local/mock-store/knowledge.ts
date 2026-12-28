@@ -13,10 +13,12 @@ const STANDS_FOR: Record<string, HostRole> = {
   "brand.naver.com": "market",
   "orders.pay.naver.com": "order",
   "pay.naver.com": "history",
+  "cgv.co.kr": "market",
 };
 /** 약관의 출처처럼 비서가 열 화면이 아니라 그대로 두는 호스트다. */
 const KEPT = ["policy.naver.com"];
-const REAL_HOST = /(?<![\w.-])(?:[\w-]+\.)*naver\.com(?![\w-]|\.\w)/g;
+const REAL_HOST =
+  /(?<![\w.-])(?:[\w-]+\.)*(?:naver\.com|cgv\.co\.kr)(?![\w-]|\.\w)/g;
 const PATHS = [
   "PLAYBOOK.md",
   ...["access", "flow", "blocks", "handoff"].map((it) => `references/${it}.md`),
@@ -72,13 +74,14 @@ export class Knowledge {
   }
 
   /** 저장하기 전에 되돌릴 것을 적는다. 답을 받지 못했어도 저장됐을 수 있다. */
-  async swap(): Promise<void> {
+  async swap(onlyLeft = false): Promise<void> {
     for (const site of this.sites)
       for (const path of PATHS) {
         const route = `/admin/task-knowledge/playbooks/${site}`;
         const query = `?path=${encodeURIComponent(path)}`;
         const now = await read<Playbook>(this.admin, route + query);
         const left = OWN.some((host) => now.content.includes(host));
+        if (onlyLeft && !left) continue;
         const original = left
           ? now.revisions
               .filter(({ content }) => !OWN.some((it) => content.includes(it)))
@@ -104,6 +107,12 @@ export class Knowledge {
             content: text,
           });
       }
+  }
+
+  /** 이번에 쓰지 않는 가게의 글에 앞 실행이 남긴 주소를 되돌린다. 두 글이 같은 주소를 가지면 비서가 다른 가게의 글을 읽는다. */
+  async restoreLeft(): Promise<void> {
+    await this.swap(true);
+    await this.restore();
   }
 
   /** 하나를 되돌리지 못해도 나머지를 되돌리고, 못 한 것을 모아 던진다. */

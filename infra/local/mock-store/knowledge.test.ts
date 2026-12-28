@@ -9,7 +9,8 @@ import { Knowledge, toStore } from "./knowledge.ts";
 import type { Product } from "./product.ts";
 
 const ROOT = `${import.meta.dirname}/../../../playbook/naver-shopping`;
-const MALLS = readData().data.malls;
+const { malls } = readData().data;
+const MALLS = malls.filter((one) => one.id === "naver-shopping");
 
 type Version = { revision: number; content: string };
 
@@ -68,6 +69,26 @@ test("사이트 주소만 가게의 주소로 바뀌고 요령의 문장과 약�
       .replace(/(?:[\w-]+\.)+(?:naver|example)\.com/g, "");
   assert.equal(bare(text), bare(original(MAIN)));
   assert.match(toStore(original(FLOW)), /`order\.example\.com` 의/);
+});
+
+test("영화관의 작업 지식은 극장별 예매의 경로를 그대로 두고 주소만 바꾼다", () => {
+  const read = (path: string) =>
+    toStore(readFileSync(`${ROOT}/../cgv-co-kr/${path}`, "utf-8"));
+  assert.match(read(MAIN), /^domains: \[market\.example\.com/m);
+  assert.match(
+    read("references/access.md"),
+    /https:\/\/market\.example\.com\/cnm\/movieBook\/cinema/,
+  );
+});
+
+test("이번에 쓰지 않는 가게의 글은 앞 실행이 남긴 주소만 되돌린다", async () => {
+  const { admin, text } = library();
+  await new Knowledge(admin, MALLS).restoreLeft();
+  assert.equal(text(MAIN), original(MAIN));
+  await new Knowledge(admin, MALLS).swap();
+  assert.notEqual(text(MAIN), original(MAIN));
+  await new Knowledge(admin, MALLS).restoreLeft();
+  assert.equal(text(MAIN), original(MAIN));
 });
 
 test("대신할 곳을 모르는 주소가 있으면 바꾸지 않고 알린다", () => {
