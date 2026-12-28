@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
+import com.bifos.assistant.connector.secret.application.support.RelayWriteDeadline;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
 import com.bifos.assistant.connector.secret.application.dto.RelayAnswer;
@@ -71,11 +72,12 @@ public class ConnectorRelay {
     private final TransactionTemplate transactions;
     private final RelayConnectSignals signals;
     private final RelayToolRecorder recorder;
+    private final RelayWriteDeadline writes;
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
         ConnectorCredentials credentials, ConnectionOAuth oauth, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
-        RelayConnectSignals signals, RelayToolRecorder recorder) {
+        RelayConnectSignals signals, RelayToolRecorder recorder, RelayWriteDeadline writes) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
@@ -86,6 +88,7 @@ public class ConnectorRelay {
         this.transactions.setReadOnly(true);
         this.signals = signals;
         this.recorder = recorder;
+        this.writes = writes;
     }
 
 
@@ -365,33 +368,19 @@ public class ConnectorRelay {
         if (read || risk.isEmpty()) {
             return attempt.send();
         }
-        // 쓰기는 답을 흘려보내지 않고 다 받은 뒤 넘긴다
-        return answered(() -> {
+        // 쓰기는 답을 흘려보내지 않고 다 받은 뒤 넘긴다. 답이 끊겼거나 늦거나 읽을 수 없거나 5xx 면 실행됐는지 알 수 없다. 다시 보내지 않고 모른다고
+        // 답한다. 상태만 넘기면 비서가 실패로 읽고 같은 쓰기를 되풀이할 수 있다.
+        return writes.send(() -> {
             RelayAnswer answer = attempt.send();
             try {
+                if (answer.status() / 100 == 5) {
+                    closeQuietly(answer);
+                }
                 return answer.status() / 100 != 2 || answer.stream() == null ? answer : json(response(answer, id), answer.sessionId());
             } catch (RemoteMcpFailure ex) {
                 throw new IOException(ex.getMessage(), ex);
             }
-        }).orElseGet(() -> refused(target, id, "unanswered", request.sessionId()));
-    }
-
-
-    /**
-     * 쓰기의 답이다. 답이 끊겼거나 읽을 수 없거나 5xx 면 실행됐는지 알 수 없어 빈 값이고, 다시 보내지 않는다. 상태만 넘기면 비서가 실패로 읽고 같은
-     * 쓰기를 되풀이할 수 있다.
-     */
-    private static Optional<RelayAnswer> answered(CallAttempt attempt) throws InterruptedException {
-        try {
-            RelayAnswer answer = attempt.send();
-            if (answer.status() / 100 == 5) {
-                closeQuietly(answer);
-                return Optional.empty();
-            }
-            return Optional.of(answer);
-        } catch (IOException ex) {
-            return Optional.empty();
-        }
+        }).filter(answer -> answer.status() / 100 != 5).orElseGet(() -> refused(target, id, "unanswered", request.sessionId()));
     }
 
 

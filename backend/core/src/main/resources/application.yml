@@ -276,6 +276,8 @@ assistant:
     max-concurrent-calls: 1
     # 한 사용자가 60초 동안 돌릴 수 있는 그 호출 수. 상태는 JVM 메모리에 둔다
     calls-per-minute: 10
+    # 중계가 원격 서버에 보낸 쓰기의 답을 기다리는 시간. Hermes 의 도구 호출 제한(기본 300초)보다 짧아야 "실행됐는지 모른다" 는 답이 비서에게 닿는다
+    relay-write-limit: 4m
     policy:
       # 도구 호출 판정이 쓰는 카탈로그를 메모리에 두는 시간. 지나면 다음 판정이 대시보드에서 다시 읽는다(ADR-049)
       catalog-ttl: 60s

@@ -167,7 +167,9 @@ class ConnectorRelayOAuthTest {
         /** 본문을 쓰다 만다 */
         MID_BODY,
         /** 도구의 답이 없는 이벤트만 보내고 스트림을 끝낸다 */
-        NO_MESSAGE
+        NO_MESSAGE,
+        /** 본문을 쓰다 멈추고 연결은 열어 둔다 */
+        STALL
     }
 
     /** 한 사용자의 연결과 바인딩, 진행 중인 실행이다. */
@@ -274,10 +276,10 @@ class ConnectorRelayOAuthTest {
 
 
     @Test
-    @DisplayName("쓰기의 답이 끊기거나 서비스가 5xx 로 답하면 다시 보내지 않고, 실행됐는지 모르니 읽어 확인하고 사용자에게 물으라고 답한다")
+    @DisplayName("쓰기의 답이 끊기거나 멈추거나 서비스가 5xx 로 답하면 다시 보내지 않고, 실행됐는지 모르니 읽어 확인하고 사용자에게 물으라고 답한다")
     void lostWriteAnswerIsUnknownAndNeverResent() throws Exception {
         refreshAnswers(owner, NEW);
-        for (Cut each : List.of(Cut.BEFORE_HEAD, Cut.MID_BODY, Cut.NO_MESSAGE)) {
+        for (Cut each : List.of(Cut.BEFORE_HEAD, Cut.MID_BODY, Cut.NO_MESSAGE, Cut.STALL)) {
             cut = each;
             seen.clear();
             assertUnanswered(errorText(call(owner, "create")));
@@ -472,6 +474,9 @@ class ConnectorRelayOAuthTest {
             exchange.sendResponseHeaders(200, events ? part.length : part.length + 100L);
             exchange.getResponseBody().write(part);
             exchange.getResponseBody().flush();
+        }
+        if (cut == Cut.STALL) {
+            return;
         }
         exchange.close();
     }
