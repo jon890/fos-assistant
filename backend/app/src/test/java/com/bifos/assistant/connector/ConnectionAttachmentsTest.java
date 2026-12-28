@@ -409,9 +409,10 @@ class ConnectionAttachmentsTest {
     }
 
 
-    @Test
-    @DisplayName("관리자가 복구한 동반 연결은 주 연결을 끊었다 이어도 다시 붙는다")
-    void restoredCompanionCanAttachAgainAfterHostReconnects() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("관리자가 설치를 살린 동반 연결은 반영 대기 중에도 주 연결을 끊었다 이으면 다시 붙는다")
+    void restoredCompanionCanAttachAgainAfterHostReconnects(boolean reloadPending) {
         companionCatalog();
         CurrentUser owner = member();
         primary(owner);
@@ -423,11 +424,18 @@ class ConnectionAttachmentsTest {
         attachments.retryMissing();
         assertThat(companionView(owner, specialist).installStalled()).isTrue();
 
-        doReturn(new InstallResult(false, false)).when(connector)
+        doReturn(new InstallResult(false, false, reloadPending)).when(connector)
             .bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
-        bindingService.confirmApplied(admin(), specialist.code(), DEMO, null);
+        CurrentUser administrator = admin();
+        if (reloadPending) {
+            assertThatThrownBy(() -> bindingService.confirmApplied(administrator, specialist.code(), DEMO, null))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONNECTOR_APPLY_SCHEDULED));
+            assertThat(companionOf(specialist).applyDueAt()).isNotNull();
+        } else {
+            assertThat(bindingService.confirmApplied(administrator, specialist.code(), DEMO, null).status())
+                .isEqualTo(BindingStatus.READY);
+        }
         Long restored = companionOf(specialist).id();
-        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
 
         connectionService.disconnect(owner, SHELL);
         attachments.retryMissing();

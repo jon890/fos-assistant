@@ -227,12 +227,22 @@ public class ConnectorInstallAttempts {
             bindings.save(current);
             return Optional.of(result.outcome());
         });
-        // 관리자 확인 등 다른 경로에서 반영을 마친 때도 다음 설치는 처음부터 센다.
-        applied.filter(ResyncOutcome.READY::equals)
-            .ifPresent(outcome -> retries.forgetCompanion(attempt.ownerId(), attempt.connectorId(), attempt.agentId()));
+        // 관리자 확인 등 다른 경로에서 반영을 마쳤거나 새 설치를 받아들였으면 다음 설치는 처음부터 센다.
+        if (applied.isPresent() && acceptedRecovery(result)) {
+            retries.forgetCompanion(attempt.ownerId(), attempt.connectorId(), attempt.agentId());
+        }
         // 커밋한 뒤에 알려 받는 쪽이 바뀐 상태를 읽게 한다. 이 사이에 서버가 내려가면 예약 확인이 대신 찾는다
         applied.ifPresent(outcome -> events.publishEvent(new ConnectorInstallSettled(attempt.ownerId())));
         return applied;
+    }
+
+
+    private static boolean acceptedRecovery(ConnectorInstallResult result) {
+        return switch (result.outcome()) {
+            case READY -> true;
+            case RESTART_PENDING, APPLY_SCHEDULED, CYCLE_PENDING -> result.installed() != null;
+            default -> false;
+        };
     }
 
 
