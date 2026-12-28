@@ -212,6 +212,7 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
         <SharedInstructionHistory
           detail={detail}
           busy={blocked}
+          hasDraft={draft !== instruction.body}
           onRestore={(version) =>
             void apply({
               draft,

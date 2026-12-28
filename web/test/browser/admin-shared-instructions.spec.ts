@@ -443,3 +443,33 @@ test("지시문에 연결된 품질 묶음을 미리 고른 채 평가 시작 �
     dialog.getByRole("checkbox", { name: /답변 품질/ }),
   ).not.toBeChecked();
 });
+
+test("저장하지 않은 초안은 되돌리기를 취소하면 남고 확인한 뒤에만 이전 글로 바뀐다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page);
+  await page.goto(`${PAGE}/${KEY}`);
+  const editor = page.getByRole("textbox", { name: "본문" });
+  const draft = `${ORIGINAL}\n저장하지 않은 줄`;
+  await editor.fill(draft);
+  await page.getByRole("button", { name: /버전 1/ }).click();
+  const restore = page.getByRole("button", { name: "이 버전으로 되돌리기" });
+  await restore.click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "저장하지 않은 글이 있어요",
+  });
+  await confirm.getByRole("button", { name: "편집 계속하기" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(editor).toHaveValue(draft);
+  expect(writes).toEqual([]);
+
+  await restore.click();
+  await clickAndWaitForResponse(
+    page,
+    confirm.getByRole("button", { name: "쓰던 글을 버리고 되돌리기" }),
+    "POST",
+    /\/connection-card\/restore$/,
+  );
+  await expect(editor).toHaveValue(OLDER);
+  expect(writes).toEqual([{ toRevision: 1, revision: 2 }]);
+});

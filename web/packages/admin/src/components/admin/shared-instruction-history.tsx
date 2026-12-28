@@ -2,6 +2,17 @@
 
 import { useState } from "react";
 import { formatWhen } from "@fos/shared/lib/format.ts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@fos/shared/components/ui/alert-dialog.tsx";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { LineDiffView } from "./line-diff-view.tsx";
 import { savedByLabel } from "../../lib/shared-instructions-api.ts";
@@ -13,10 +24,12 @@ import type {
 export function SharedInstructionHistory({
   detail,
   busy,
+  hasDraft,
   onRestore,
 }: {
   detail: InstructionDetail;
   busy: boolean;
+  hasDraft: boolean;
   onRestore(version: InstructionVersion): void;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
@@ -66,16 +79,54 @@ export function SharedInstructionHistory({
             after={chosen.body}
           />
           {chosen.revision !== current.revision ? (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => onRestore(chosen)}
-            >
-              이 버전으로 되돌리기
-            </Button>
+            <RestoreButton
+              busy={busy}
+              hasDraft={hasDraft}
+              onRestore={() => onRestore(chosen)}
+            />
           ) : null}
         </div>
       ) : null}
     </section>
+  );
+}
+
+function RestoreButton({
+  busy,
+  hasDraft,
+  onRestore,
+}: {
+  busy: boolean;
+  hasDraft: boolean;
+  onRestore(): void;
+}) {
+  const button = (
+    <Button
+      variant="outline"
+      disabled={busy}
+      onClick={hasDraft ? undefined : onRestore}
+    >
+      이 버전으로 되돌리기
+    </Button>
+  );
+  if (!hasDraft) return button;
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>{button}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>저장하지 않은 글이 있어요</AlertDialogTitle>
+          <AlertDialogDescription>
+            이 버전으로 되돌리면 편집하던 글이 사라져요.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>편집 계속하기</AlertDialogCancel>
+          <AlertDialogAction onClick={onRestore}>
+            쓰던 글을 버리고 되돌리기
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
