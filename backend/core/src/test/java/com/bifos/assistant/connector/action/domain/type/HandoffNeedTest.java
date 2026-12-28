@@ -57,6 +57,14 @@ class HandoffNeedTest {
 
 
     @Test
+    @DisplayName("진행할 수 없어 넘긴 화면의 마침 글은 끝났다고 단정하지 않고, 화면을 다시 읽어 사람이 할 일이 남아 있으면 다시 넘기라고 한다")
+    void unexpectedPageHandsOverAgain() {
+        assertThat(HandoffNeed.UNEXPECTED_PAGE.done()).contains("지금 화면을 다시 읽어", "그대로 남아 있으면", "다시 넘기고", "멈춘 단계부터 이어서")
+            .doesNotContain("화면을 확인했어요");
+    }
+
+
+    @Test
     @DisplayName("본인 인증과 마지막 단추는 카드 제목과 같은 이름을 쓴다")
     void labelsMatchTheCardTitle() {
         assertThat(HandoffNeed.DEVICE_CHECK.label()).isEqualTo("본인 인증");

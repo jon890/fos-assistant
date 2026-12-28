@@ -1,11 +1,20 @@
 {
   "type": "object",
   "properties": {
-    "id": {"type": "integer"},
+    "id": {
+      "type": "integer",
+      "description": "읽을 번호가 하나일 때 준다."
+    },
+    "ids": {
+      "type": "array",
+      "items": {"type": "integer"},
+      "minItems": 1,
+      "maxItems": 20,
+      "description": "읽을 번호가 둘 이상일 때 한 번에 준다."
+    },
     "fingerprint": {
       "type": "boolean",
       "description": "참이면 본문 지문 한 줄을 끝에 붙인다. 그 줄은 본문이 아니다."
     }
-  },
-  "required": ["id"]
+  }
 }

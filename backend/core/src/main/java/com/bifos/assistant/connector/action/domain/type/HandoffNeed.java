@@ -28,10 +28,11 @@ public enum HandoffNeed {
     BOT_CHECK("bot_check", true, "사람 확인이 떴어요",
         "사람 확인", Place.NAME_ONLY,
         "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED, Agent.MAY_HAND, Stop.WORK, Left.NEW_CARD),
-    /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
+    /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이거나, 비서가 진행할 수 없어 넘긴 화면이다. 사람이 할 일을 남기고 카드를 닫을 수 있어 마침 글이 화면을 다시 읽게 한다. */
     UNEXPECTED_PAGE("unexpected_page", true, "화면을 넘겼어요",
         "화면 확인", Place.NAME_ONLY,
-        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED, Agent.MAY_HAND, Stop.WORK, Left.UNSAID),
+        "화면 카드를 마쳤어요. 지금 화면을 다시 읽어 주세요. 사람이 할 일이 그대로 남아 있으면 말로만 알리지 말고 다시 넘기고, 없으면 멈춘 단계부터 이어서 해 주세요.",
+        Tab.NEEDED, Agent.MAY_HAND, Stop.WORK, Left.UNSAID),
     /**
      * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261111 / connector-handoff). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
@@ -99,7 +100,7 @@ public enum HandoffNeed {
 
     /**
      * 마친 뒤에도 사람이 할 일이 남았을 때 화면을 넘기는 카드를 새로 띄우라고 적는 종류인가. 결제는 이미 했을 수 있어 새 카드가 두 번 결제하게 할 수 있고, 로그인과 간편인증은 따로 정한
-     * 글이 있어 적지 않는다. 화면 확인은 어떤 화면인지 모르고 넘긴 것이라 적지 않는다.
+     * 글이 있어 적지 않는다. 화면 확인은 화면을 다시 읽고 남은 일이 있을 때만 다시 넘기라는 글을 따로 두어 적지 않는다.
      */
     private enum Left {
         NEW_CARD,

@@ -179,7 +179,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /**
      * @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다
      * @param quantityUnit 비서가 알린 수량을 세는 말("명", "장"). 화면이 수량을 앞에 붙이므로 숫자는 받지 않는다. 알리지 않았으면 null 이고 서버가 짐작하지 않는다
-     * @param picked 같은 일의 앞 카드에서 사람이 마지막으로 고른 회차. 없으면 null 이다
+     * @param picked 앞 카드에서 사람이 마지막으로 고른 회차. 일의 첫 카드면 같은 영화를 예매하던 다른 일의 것이다. 없으면 null 이다
      */
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
         String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote, String quantityUnit, Showtime picked) {

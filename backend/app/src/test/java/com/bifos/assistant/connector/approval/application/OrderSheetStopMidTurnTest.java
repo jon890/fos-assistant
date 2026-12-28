@@ -96,8 +96,6 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         }
         background.awaitIdle(Duration.ofSeconds(10));
         stub().reset();
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
     }
 
 

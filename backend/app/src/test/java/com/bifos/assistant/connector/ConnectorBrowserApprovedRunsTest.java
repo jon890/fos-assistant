@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,7 +60,6 @@ class ConnectorBrowserApprovedRunsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         owner = users.save(AppUser.of("approved-runs-owner@example.com", "주인", 1L, UserRole.MEMBER));
         stranger = users.save(AppUser.of("approved-runs-stranger@example.com", "남", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
@@ -70,12 +68,6 @@ class ConnectorBrowserApprovedRunsTest {
         when(details.find("tossinvest")).thenReturn(Optional.of(manifest("tossinvest", false)));
         when(details.find("unreadable")).thenThrow(new IllegalStateException("catalog down"));
         runs = new ConnectorBrowserApprovedRuns(actions, details);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        cleanup();
     }
 
 
@@ -138,13 +130,5 @@ class ConnectorBrowserApprovedRunsTest {
 
     private void cleanupActions() {
         jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'approved-%'");
-    }
-
-
-    private void cleanup() {
-        cleanupActions();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = '승인 실행 대화'");
-        jdbc.update("DELETE FROM app_user WHERE email IN ('approved-runs-owner@example.com', 'approved-runs-stranger@example.com')");
     }
 }
