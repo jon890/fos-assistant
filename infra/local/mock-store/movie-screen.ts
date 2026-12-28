@@ -42,7 +42,8 @@ async function locate(
     (one) =>
       one.type === "page" && one.url === sheet && (!tab || one.id === tab),
   );
-  if (pages.length !== 1) return;
+  if (pages.length !== 1)
+    throw new Error("브라우저에서 넘겨받은 주문서 탭을 하나로 찾지 못했다");
   const socket = new WebSocket(pages[0]!.webSocketDebuggerUrl);
   const signal = AbortSignal.timeout(3_000);
   try {
@@ -119,11 +120,14 @@ async function locateInSlot(
   return JSON.parse(found.stdout) as Spot | undefined;
 }
 
-async function screenIsHeld(
+/** 다른 화면을 넘겼으면 거짓이고, 제품의 화면 연결이 끝났으면 일반 오류다. */
+export async function screenIsHeld(
   response: Response,
   handoffId: string,
 ): Promise<boolean> {
-  if (!response.ok || !response.body) return false;
+  if (!response.ok)
+    throw new Error(`넘겨받은 화면을 열지 못했다: HTTP ${response.status}`);
+  if (!response.body) throw new Error("넘겨받은 화면의 응답이 비어 있다");
   let screen = false;
   let owner = false;
   let pending = "";
@@ -134,7 +138,8 @@ async function screenIsHeld(
     pending = events.pop()!;
     for (const event of events) {
       const name = /^event:\s*(\S+)/m.exec(event)?.[1];
-      if (name === "closed") return false;
+      if (name === "closed")
+        throw new Error("주문서를 확인하기 전에 화면 연결이 닫혔다");
       if (name !== "screen" && name !== "owner") continue;
       const data = JSON.parse(/^data:\s*(.+)/m.exec(event)![1]!);
       if (name === "screen") {
@@ -150,7 +155,7 @@ async function screenIsHeld(
     }
     if (screen && owner) return true;
   }
-  return false;
+  throw new Error("주문서를 확인하기 전에 화면 연결이 끝났다");
 }
 
 export function paymentScreen(owner: Product): ReadPaymentScreen {
