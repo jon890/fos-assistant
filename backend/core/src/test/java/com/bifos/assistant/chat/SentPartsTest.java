@@ -280,4 +280,20 @@ class SentPartsTest {
         assertThat(parts.replacingWatch("맞지 않는 본문", ref -> "처음 부탁")).isEqualTo("처음 부탁");
         assertThat(new SentParts(List.of(new SentParts.Part(2L, typed.length(), now))).replacingWatch(typed, ref -> "처음 부탁")).isEqualTo(typed);
     }
+
+
+    @Test
+    @DisplayName("다르게 하기로 보낸 글에서는 사용자가 적은 조각만 직접 쓴 글로 세고, 할 일의 글이 섞였으면 직접 쓴 글로만 된 메시지가 아니다")
+    void countsDirectionAsTyped() {
+        Instant at = Instant.parse("2026-12-03T00:00:00Z");
+        UUID id = UUID.randomUUID();
+        SentParts parts = SentParts.decode(new SentParts(List.of(new SentParts.Part(1L, 3, at, null, ResumeRef.proposal(id)),
+            new SentParts.Part(2L, 5, at, null, ResumeRef.direction(id)))).encode());
+        ChatMessage message = ChatMessage.fromUser(1L, 2L, "할 일\n\n미뤄 줘요", at).withSentParts(parts);
+
+        assertThat(parts.resumes()).allMatch(ref -> ref.startedFrom(id));
+        assertThat(message.typed()).containsExactly("미뤄 줘요");
+        assertThat(message.saidByUser()).contains("미뤄 줘요");
+        assertThat(message.typedOnly()).isFalse();
+    }
 }

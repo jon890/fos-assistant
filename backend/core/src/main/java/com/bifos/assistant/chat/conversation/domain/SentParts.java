@@ -121,9 +121,9 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
         }
 
 
-        /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. */
+        /** 사용자가 쓴 글이 아니라 단추가 대신 넣은 글인가. 할 일의 「다르게 하기」 에 적은 글은 사용자가 쓴 글이다. */
         boolean pressed() {
-            return resume != null || Boolean.TRUE.equals(card) || Boolean.TRUE.equals(button);
+            return resume != null && !resume.writtenByUser() || Boolean.TRUE.equals(card) || Boolean.TRUE.equals(button);
         }
     }
 

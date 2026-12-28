@@ -63,12 +63,18 @@ public class BriefingResumeRecords implements ResumeRecords {
     static final String WEB_INSTRUCTION = "먼저 browser_login_needed 를 위 주소와 함께 불러 로그인한다. 로그인되면 위 「읽을 것」 대로 읽어 보통 답으로 알린다. "
         + "읽기만 하고 이 사이트 밖으로 가지 않는다. %s 브라우저는 기본 비서가 직접 쓰고 다른 에이전트에게 맡기지 않는다.";
     static final String FOLLOW_UP_HEADER = "[할 일에서 시작한 일]";
+    /** 예약까지가 그 할 일의 끝이다. 예약한 일을 할 일로도 남기면 같은 일을 두 번 챙긴다. */
+    private static final String SCHEDULED = " 정한 때에 할 일이라 예약 작업을 만드는 것으로 마쳤어도 그 할 일을 끝내고, 답에 언제 할지 적는다.";
     static final String FOLLOW_UP_INSTRUCTION = "사용자가 위 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 를 눌러 보낸 메시지다. 이 메시지가 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 위 key 를 그대로 주어 "
-        + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다.";
+        + "그 할 일을 끝낸다. 로그인이나 승인, 사용자의 선택이 남았거나 일을 마치지 못했으면 부르지 않고, 뒤에 이어서 마친 때 부른다." + SCHEDULED;
     /** 답이 도는 중에 시작한 할 일은 다른 글과 한 메시지로 합쳐진다. 마친 할 일만 끝내게 글마다 key 를 짝지어 준다. */
     static final String FOLLOW_UPS_INSTRUCTION = "여러 글이 한 메시지로 합쳐졌다. 위 줄마다 할 일의 key 와 사용자가 그 할 일의 「지금 하기」 나 제안의 「지금 바로 진행하기」 를 눌러 보낸 글을 적었다. 글마다 따로 부탁한 일이다. "
         + "어느 글이 부탁한 일을 모두 마쳤으면 답을 쓰기 전에 follow_up_done 의 follow_up 에 그 글과 같은 줄의 key 를 그대로 주어 그 할 일만 끝낸다. 여럿을 마쳤으면 할 일마다 부른다. "
-        + "로그인이나 승인, 사용자의 선택이 남았거나 마치지 못한 글의 할 일에는 부르지 않고, 뒤에 이어서 마친 때 부른다.";
+        + "로그인이나 승인, 사용자의 선택이 남았거나 마치지 못한 글의 할 일에는 부르지 않고, 뒤에 이어서 마친 때 부른다." + SCHEDULED;
+    /** 「다르게 하기」 로 보낸 글의 뜻이다. 할 일의 글은 비서가 썼을 수 있고 방향은 사용자가 직접 쓴 말이다. */
+    static final String DIRECTION_INSTRUCTION = "「사용자가 적은 방향」 은 사용자가 그 할 일의 「다르게 하기」 에 직접 적은 말이다. 같은 key 의 두 글은 한 부탁이고, 할 일의 글과 다르면 사용자가 적은 방향을 따른다. "
+        + "미루거나 제목, 기한만 바꾸라는 말이면 일을 시작하지 않고 follow_up_done 에 그 key 와 새 title 이나 due_at 을 주어 고친 뒤, 끝내지 않고 답에 바꾼 것을 적는다. "
+        + "결제 할 일은 follow_up_done 으로 끝내지 않는다. 결제했는지는 서버가 주문 내역으로 확인한다.";
     /** 시작 글이 든 메시지를 찾을 때 거슬러 보는 사용자 메시지 수다. 이번 질문은 구역을 만들기 전에 저장돼 맨 앞에 있고, 다시 시도한 질문도 가까이 있다. */
     private static final int START_SCAN = 20;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -142,11 +148,15 @@ public class BriefingResumeRecords implements ResumeRecords {
             text.append("follow-up:").append(ref.followUp());
             if (texts.containsKey(ref)) {
                 // 글의 줄바꿈이 다른 할 일의 줄처럼 보이지 않게 JSON 글로 한 줄에 적는다
-                text.append(" 보낸 글: ").append(JSON.writeValueAsString(texts.get(ref)));
+                text.append(ref.writtenByUser() ? " 사용자가 적은 방향: " : " 보낸 글: ").append(JSON.writeValueAsString(texts.get(ref)));
             }
             text.append('\n');
         }
-        return text.append(texts.isEmpty() ? FOLLOW_UP_INSTRUCTION : FOLLOW_UPS_INSTRUCTION).append("\n\n").toString();
+        text.append(texts.isEmpty() ? FOLLOW_UP_INSTRUCTION : FOLLOW_UPS_INSTRUCTION);
+        if (followUps.stream().anyMatch(ResumeRef::writtenByUser)) {
+            text.append('\n').append(DIRECTION_INSTRUCTION);
+        }
+        return text.append("\n\n").toString();
     }
 
 

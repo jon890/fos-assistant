@@ -265,6 +265,24 @@ class FollowUpServiceTest {
 
 
     @Test
+    @DisplayName("하지 않기는 챙기는 할 일을 하지 않음으로, 받아들이지 않은 제안을 거절로 닫고, 이미 닫힌 할 일은 409 다")
+    void declinesOpenAndProposed() {
+        UUID open = followUps.create(dad, input(TITLE)).publicId();
+        String title = "할 일 검사 5530";
+        UUID proposed = repository.saveAndFlush(
+            FollowUp.proposed(dad.id(), null, 9_000_001L, title, FollowUpService.titleKey(title), null, false, NOW)).publicId();
+
+        assertThat(followUps.drop(dad, open).status()).isEqualTo(FollowUpStatus.DROPPED);
+        assertThat(followUps.drop(dad, proposed).status()).as("비서의 제안을 거절했다는 기록").isEqualTo(FollowUpStatus.REJECTED);
+
+        assertThat(followUps.list(dad)).isEmpty();
+        assertCode(() -> followUps.drop(dad, open), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertCode(() -> followUps.drop(dad, proposed), ErrorCode.FOLLOW_UP_STATE_CONFLICT);
+        assertCode(() -> followUps.drop(kid, proposed), ErrorCode.FOLLOW_UP_NOT_FOUND);
+    }
+
+
+    @Test
     @DisplayName("남의 대화에 할 일을 연결하려 하면 404 CONVERSATION_NOT_FOUND 다")
     void rejectsOthersConversation() {
         Conversation kids = conversationOf(kid);

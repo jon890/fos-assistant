@@ -261,6 +261,25 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
+    @DisplayName("다르게 하기로 보낸 두 조각은 한 할 일의 부탁이라, 맡긴 일이 하나라도 실패하면 끝내지 못하고 모두 성공하면 그 할 일만 끝낸다")
+    void redirectedStartIsOneRequest() throws Exception {
+        String subject = "다르게 할 할 일: 공과금";
+        String direction = "문자로 확인해 줘";
+        Instant now = Instant.now();
+        AgentExecution started = asked(messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), subject + "\n\n" + direction, now).withSentParts(new SentParts(List.of(
+            new SentParts.Part(1L, subject.length(), now, null, ResumeRef.proposal(bill)), new SentParts.Part(2L, direction.length(), now, null, ResumeRef.direction(bill)))))));
+        AgentExecution succeeded = delegated(started, ExecutionStatus.SUCCEEDED);
+        assertRefused(delivering(succeeded, delegated(started, ExecutionStatus.FAILED)));
+
+        String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
     @DisplayName("합쳐진 시작이면 하나가 실패했어도 그 메시지가 시작한 할 일만 고를 수 있고, 모두 실패했으면 거절한다")
     void opensMergedStartsOnly() throws Exception {
         AgentExecution started = startedBy(bill, book);

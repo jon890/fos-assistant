@@ -62,6 +62,21 @@ class BriefingResumeRecordsTest {
 
 
     @Test
+    @DisplayName("다르게 하기로 보낸 글은 할 일의 글과 사용자가 적은 방향을 갈라 적고, 방향이 앞서며 미루기만 했으면 끝내지 말라고 알린다")
+    void tellsDirectionApart() {
+        UUID id = UUID.randomUUID();
+        ResumeRef subject = ResumeRef.proposal(id);
+        ResumeRef direction = ResumeRef.direction(id);
+        PendingMessages queue = PendingMessages.EMPTY.append("다르게 할 할 일: 책 반납", NOW, null, subject).append("다음 주로 미뤄 줘", NOW, null, direction);
+
+        String section = sectionOf(queue, List.of(subject, direction));
+
+        assertThat(section.lines()).containsSubsequence("follow-up:" + id + " 보낸 글: \"다르게 할 할 일: 책 반납\"",
+            "follow-up:" + id + " 사용자가 적은 방향: \"다음 주로 미뤄 줘\"", BriefingResumeRecords.DIRECTION_INSTRUCTION);
+    }
+
+
+    @Test
     @DisplayName("할 일 하나의 시작 글만 든 메시지에는 key 만 적는다")
     void keepsOnlyKeyForSingleStart() {
         ResumeRef only = ResumeRef.followUp(UUID.randomUUID());
@@ -69,7 +84,7 @@ class BriefingResumeRecordsTest {
         String section = sectionOf(PendingMessages.EMPTY.append("화분 물 주기를 정리해 줘", NOW, null, only), List.of(only));
 
         assertThat(section).isEqualTo(BriefingResumeRecords.FOLLOW_UP_HEADER + "\nfollow-up:" + only.followUp() + "\n"
-            + BriefingResumeRecords.FOLLOW_UP_INSTRUCTION + "\n\n");
+            + BriefingResumeRecords.FOLLOW_UP_INSTRUCTION + "\n\n").contains("예약 작업을 만드는 것으로 마쳤어도 그 할 일을 끝내고, 답에 언제 할지 적는다");
     }
 
 

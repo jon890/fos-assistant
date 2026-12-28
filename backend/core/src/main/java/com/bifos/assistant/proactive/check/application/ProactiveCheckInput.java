@@ -59,12 +59,12 @@ class ProactiveCheckInput {
         FollowUpStatus.PROPOSED, "제안됨",
         FollowUpStatus.OPEN, "챙기는 중",
         FollowUpStatus.DONE, "끝남",
-        FollowUpStatus.DROPPED, "그만둠",
+        FollowUpStatus.DROPPED, "하지 않음",
         FollowUpStatus.REJECTED, "거절함"));
 
     /**
      * 입력에 싣는 반응 낱말이다. 노출과 열기는 반응이 아니라 싣지 않는다. {@code DISMISSED} 는 지금 화면에서 숨긴 것과 받아들인 할 일을
-     * 그만둔 것을 함께 가리켜 「내림」 으로 적는다. 어느 쪽인지는 같은 줄의 상태가 보인다.
+     * 하지 않기로 한 것을 함께 가리켜 「내림」 으로 적는다. 어느 쪽인지는 같은 줄의 상태가 보인다.
      */
     private static final Map<FeedbackEventType, String> REACTION_LABELS = new EnumMap<>(Map.of(
         FeedbackEventType.ACCEPTED, "받아들임",
