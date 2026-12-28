@@ -73,6 +73,13 @@ public final class RelayTools {
     }
 
 
+    /** 확인한 계정 이름과 견줘야 부를 수 있는 도구인가. 계정 이름이 없으면 인자를 고쳐도 부를 수 없다. */
+    public static boolean needsAccount(ConnectorManifest manifest, String toolName) {
+        return manifest.tools().stream().filter(candidate -> toolName.equals(candidate.name())).findFirst()
+            .map(ConnectorTool::callConstraints).map(ConnectorCallConstraints::profileFile).isPresent();
+    }
+
+
     /** 선언한 인자 제한을 만족하는가. 파일 쓰기는 연결 확인에서 저장한 계정 이름이 없으면 거절한다. */
     public static boolean argumentsAllowed(ConnectorManifest manifest, String toolName, RelayCallArguments arguments, String accountLogin) {
         ConnectorTool tool = manifest.tools().stream().filter(candidate -> toolName.equals(candidate.name())).findFirst().orElse(null);

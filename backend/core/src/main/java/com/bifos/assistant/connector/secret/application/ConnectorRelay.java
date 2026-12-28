@@ -360,7 +360,8 @@ public class ConnectorRelay {
         RelayCallArguments checkedArguments = new RelayCallArguments(argumentObject, stringArguments, presentArguments, trueBooleanArguments);
         String accountLogin = target.cached() == null ? null : target.cached().path("account_login").asString(null);
         if (!RelayTools.argumentsAllowed(target.manifest(), toolName, checkedArguments, accountLogin)) {
-            return refused(target, id, "arguments_not_allowed", request.sessionId());
+            boolean unknownAccount = RelayTools.needsAccount(target.manifest(), toolName) && (accountLogin == null || accountLogin.isBlank());
+            return refused(target, id, unknownAccount ? "account_unknown" : "arguments_not_allowed", request.sessionId());
         }
         JsonNode ticket = arguments instanceof ObjectNode args ? args.remove(CREDENTIAL_ARG) : null;
         if (ticket == null || !ticket.isString()) {
@@ -567,6 +568,8 @@ public class ConnectorRelay {
         log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
         String head = switch (reason) {
             case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
+            case "arguments_not_allowed" -> "이 플러그인이 허용하지 않는 인자라 서비스에 보내지 않았다";
+            case "account_unknown" -> "연결한 계정의 이름을 아직 확인하지 못해 서비스에 보내지 않았다";
             case "forbidden" -> "서비스가 이 호출을 거절했다";
             case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
             case "unanswered" -> "서비스의 답을 받지 못해 실행됐는지 모른다";
@@ -574,6 +577,8 @@ public class ConnectorRelay {
         };
         String next = switch (reason) {
             case "tool_not_open" -> "도구 목록에 있는 다른 도구를 쓰고, 없으면 사용자에게 이 일은 할 수 없다고 알린다";
+            case "arguments_not_allowed" -> "연결 문제가 아니다. 도구 설명에 있는 인자와 값으로 고쳐 다시 부르고, 그것으로 할 수 없는 일이면 사용자에게 할 수 없다고 알린다";
+            case "account_unknown" -> "사용자에게 연결 화면에서 이 연결의 '연결 다시 확인' 을 눌러 달라고 알린다";
             case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
             case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
             case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
