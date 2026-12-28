@@ -70,6 +70,28 @@ async function errorOf(response: Response): Promise<ErrorPayload> {
 }
 
 /**
+ * 지운 뒤의 줄을 서버에서 다시 읽는다. 답하는 중인 에이전트가 있으면 사본이 남아 한동안 「지우는 중」 이다. 다시 읽지 못하면 다 지워졌는지 알 수
+ * 없으므로 「지우는 중」 으로 둔다.
+ */
+async function afterRemoval(
+  row: AiSubscription,
+): Promise<AiSubscription | null> {
+  try {
+    const response = await fetchAiSubscriptions();
+    if (response.ok) {
+      const rows = (await response.json()) as AiSubscription[];
+      return rows.find((next) => next.provider === row.provider) ?? null;
+    }
+  } catch {
+    // 지우기는 이미 성공했다. 아래에서 「지우는 중」 으로 둔다.
+  }
+  return {
+    ...row,
+    credential: row.credential && { ...row.credential, state: "REMOVING" },
+  };
+}
+
+/**
  * 설정의 「AI 구독」 이다(docs/features/admin/claude-subscription/spec.md 의 REQ2, REQ3).
  *
  * <p>관리자가 켠 개인 구독마다 카드 한 장으로 상태를 보이고, 단추를 눌러 펼친 자리에서 토큰을 넣고 바꾸고 지운다. 이름과 만드는 방법, 안내는
@@ -233,9 +255,10 @@ function SubscriptionCard({
         );
         return;
       }
+      const next = await afterRemoval(row);
       setConfirming(false);
       collapse();
-      onChange(row.offered ? { ...row, credential: null } : null);
+      onChange(next);
     } catch {
       setRemoveError("연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {

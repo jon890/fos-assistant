@@ -1,4 +1,7 @@
-import { SERVICE_TIME_ZONE } from "../../packages/shared/src/lib/service-time.ts";
+import {
+  formatServiceDay,
+  serviceLocalDateTime,
+} from "../../packages/shared/src/lib/service-time.ts";
 import type { components } from "@/lib/contracts/generated/control-plane";
 /** 넣은 토큰의 상태다. `REMOVING` 은 profile 에서 지우기를 기다리는 동안이다. */
 export type AiSubscriptionState = NonNullable<
@@ -20,17 +23,11 @@ export type SubscriptionStatus = {
 /** 넣은 날이다. 올해가 아니면 해까지 적는다. */
 function savedDay(savedAt: string, now: Date): string {
   const saved = new Date(savedAt);
-  const yearOf = (date: Date) =>
-    date.toLocaleDateString("ko-KR", {
-      year: "numeric",
-      timeZone: SERVICE_TIME_ZONE,
-    });
-  return saved.toLocaleDateString("ko-KR", {
-    year: yearOf(saved) === yearOf(now) ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: SERVICE_TIME_ZONE,
-  });
+  const year = serviceLocalDateTime(saved).slice(0, 4);
+  const day = formatServiceDay(saved);
+  return year === serviceLocalDateTime(now).slice(0, 4)
+    ? day
+    : `${year}년 ${day}`;
 }
 
 export function subscriptionStatus(

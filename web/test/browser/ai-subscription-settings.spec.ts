@@ -36,6 +36,8 @@ async function fakeSubscriptions(
   page: Page,
   initial: Row[],
   onSave: (value: string) => { status: number; json: unknown },
+  /** 답하는 중인 에이전트가 있어 지운 뒤에도 항목이 「지우는 중」 으로 남는다 */
+  removalPending = false,
 ) {
   let rows = initial;
   const saved: string[] = [];
@@ -51,9 +53,11 @@ async function fakeSubscriptions(
       rows = rows.flatMap((row) =>
         row.provider !== provider
           ? [row]
-          : row.offered
-            ? [{ ...row, credential: null }]
-            : [],
+          : removalPending
+            ? [{ ...row, credential: { ...CREDENTIAL, state: "REMOVING" } }]
+            : row.offered
+              ? [{ ...row, credential: null }]
+              : [],
       );
       await route.fulfill({ status: 204, body: "" });
       return;
@@ -206,6 +210,29 @@ test("AI 구독은 카드를 펼쳐 토큰을 넣고 끊으며 넣을 수 없거
       page.getByText("지금 넣을 수 있는 AI 구독이 없어요."),
     ).toBeVisible();
     expect(calls.removed).toEqual(["personal-sub"]);
+  });
+
+  await test.step("답하는 중에 끊어 토큰이 바로 지워지지 않으면 연결하지 않음이 아니라 지우는 중으로 보인다", async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await fakeSubscriptions(
+      page,
+      [{ ...OFFERED, credential: CREDENTIAL }],
+      () => ({ status: 409, json: {} }),
+      true,
+    );
+
+    await page.goto("/settings/ai-subscription");
+    const card = page.getByRole("region", { name: "개인 구독" });
+    await card.getByRole("button", { name: "관리" }).click();
+    await card.getByRole("button", { name: "연결 끊기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "연결 끊기" })
+      .click();
+
+    await expect(card.getByTestId("ai-subscription-status")).toHaveText(
+      "지우는 중",
+    );
   });
 
   await test.step("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다", async () => {
