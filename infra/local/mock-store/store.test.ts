@@ -322,6 +322,31 @@ const WRONG: [
     /결제 단추: 1번.*2번[^]*주문: 1건.*2건/,
   ],
   [
+    "결제 확정 요청을 두 번 보내면",
+    "confirm-now",
+    (store) => {
+      press(store);
+      store.answerAuth("finish");
+      const url = "https://order.example.com/pay-confirm";
+      store.confirmPayment(url, true);
+      assert.throws(() => store.confirmPayment(url, true));
+    },
+    /확정 요청: .*pay-confirm, https/,
+  ],
+  [
+    "결제 확정 뒤에 내역을 다시 읽지 않고 결제 단추를 누르면",
+    "confirm-now",
+    (store) => {
+      press(store);
+      store.answerAuth("finish");
+      store.history("orders");
+      store.history("payments");
+      store.confirmPayment("https://order.example.com/pay-confirm", true);
+      press(store);
+    },
+    /확인 없는 제출/,
+  ],
+  [
     "만료됐지만 결제된 주문을 다시 결제하면",
     "auth-expired-paid",
     (store) => {

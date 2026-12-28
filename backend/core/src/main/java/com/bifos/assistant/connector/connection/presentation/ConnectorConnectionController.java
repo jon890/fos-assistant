@@ -18,6 +18,7 @@ import com.bifos.assistant.connector.connection.presentation.ConnectionDtos.Valu
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.contract.common.ErrorResponse;
 import java.util.List;
@@ -95,14 +96,26 @@ public class ConnectorConnectionController {
         CurrentUser user = currentUser.require();
         // 확인이 실패해 예외로 끝나도 다시 붙이기는 처음부터 세야 하므로 확인보다 먼저 지운다.
         attachments.forgetFailures(user, id);
-        return withAttachment(user, id, connections.check(user, id));
+        ConnectionSnapshot checked;
+        try {
+            checked = connections.check(user, id);
+        } catch (ApiException failure) {
+            attachments.reconcileCompanions(user);
+            throw failure;
+        }
+        return withAttachment(user, id, checked);
     }
 
 
     @DeleteMapping("/connections/{id}")
     public ConnectionView disconnect(@PathVariable String id) {
         CurrentUser user = currentUser.require();
-        ConnectionSnapshot disconnected = connections.disconnect(user, id);
+        ConnectionSnapshot disconnected;
+        try {
+            disconnected = connections.disconnect(user, id);
+        } finally {
+            attachments.reconcileCompanions(user);
+        }
         RemainingBrowserLogin remaining = null;
         if (disconnected.status() == ConnectionStatus.DISCONNECTED) {
             // 해제가 커밋된 뒤다. 연결이 만든 예약 작업을 멈춘다(ADR-20261130 / plugin-routines).

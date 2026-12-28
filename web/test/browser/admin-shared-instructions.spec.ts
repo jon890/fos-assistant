@@ -1,643 +1,543 @@
-import { expect, test } from "./fixtures.ts";
-import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { expect, setSession, test } from "./fixtures.ts";
+import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { clickAndWaitForResponse, expectAdminPlace } from "./helpers.ts";
+import type {
+  GuardAnswer,
+  Instruction,
+  InstructionDetail,
+  InstructionGuard,
+} from "../../packages/admin/src/lib/instructions-api.ts";
 
-/**
- * 관리자 「공통 지침」 화면(docs/features/admin/shared-instructions/spec.md 의 REQ8 부터 REQ13)을 본다.
- *
- * 목록과 한 절 응답은 바꿔 끼운다. 실제로 저장하면 같은 그룹의 다른 검사가 받는 지침이 바뀌므로 쓰기 요청도 가로채 본문만 모은다.
- * 서버 라우트의 경로와 본문 전달은 `web/test/node/shared-instructions-route.test.ts` 가 본다.
- */
-
-type Section = {
-  key: string;
-  title: string;
-  scopes: string[];
-  warning: string | null;
-  body: string;
-  defaultBody: string;
-  state: "DEFAULT" | "MODIFIED" | "DEFAULT_CHANGED";
-  revision: number;
-  baseDefault: string | null;
-  lastSavedByName: string | null;
-  lastSavedAt: string | null;
-  lastReason: string | null;
-  qualityBundles: string[];
-  installationWide: boolean;
-  versions?: {
-    revision: number;
-    body: string | null;
-    savedByName: string | null;
-    savedAt: string | null;
-    restoredFrom: number | null;
-    reason: string | null;
-  }[];
+const BASE = "/api/admin/instructions";
+const KEY = "connection-card";
+const DETAIL = `${BASE}/${KEY}`;
+const PAGE = "/admin/instructions";
+const DATE = "2026-12-03T01:00:00Z";
+const GUARDS: InstructionGuard[] = [
+  {
+    text: "비밀번호를 대화로 받지 않는다.",
+    keeps: "비밀번호가 대화에 남지 않아요.",
+  },
+  { text: "연결 카드를 보낸다.", keeps: "안전한 입력 칸에서 값을 받아요." },
+];
+const ORIGINAL = GUARDS.map(({ text }) => text).join("\n");
+const REPLACEMENT = "비밀번호는 연결 화면에서만 입력한다.";
+const OLDER = "이전 연결 안내";
+const NEWER = `${ORIGINAL}\n다른 관리자가 더한 줄`;
+const CURRENT: Instruction = {
+  key: KEY,
+  kind: "RUN",
+  title: "연결 카드",
+  usedBy: "모든 실행",
+  body: ORIGINAL,
+  chars: ORIGINAL.length,
+  warning: "연결 값을 다루는 지시문이에요.",
+  revision: 2,
+  lastSavedAt: DATE,
+  lastSavedByName: "관리자 가",
+  lastReason: "EDIT",
+  guards: GUARDS.length,
+  changedGuards: 0,
+  qualityBundles: ["service-concepts"],
+};
+const TOOL: Instruction = {
+  ...CURRENT,
+  key: "browser-page-open",
+  kind: "TOOL",
+  title: "페이지 열기",
+  body: "공개 페이지를 연다.",
+  chars: "공개 페이지를 연다.".length,
+  guards: 0,
+  changedGuards: 0,
+  qualityBundles: [],
 };
 
-const ALL = ["CONVERSATION", "SCHEDULED", "PROACTIVE"];
-const SAVED_AT = "2026-12-03T01:00:00Z";
+type Write = {
+  body?: string;
+  toRevision?: number;
+  revision: number;
+  confirmed?: { guards: GuardAnswer[] };
+};
 
-function section(
-  key: string,
-  title: string,
-  overrides: Partial<Section> = {},
-): Section {
-  const defaultBody = `${title} 기본 첫 줄\n${title} 기본 둘째 줄`;
+function version(instruction: Instruction, restoredFrom: number | null = null) {
   return {
-    key,
-    title,
-    scopes: ALL,
-    warning: null,
-    body: defaultBody,
-    defaultBody,
-    state: "DEFAULT",
-    revision: 0,
-    baseDefault: null,
-    lastSavedByName: null,
-    lastSavedAt: null,
-    lastReason: null,
-    qualityBundles: [],
-    installationWide: false,
-    versions: [],
-    ...overrides,
+    body: instruction.body,
+    revision: instruction.revision,
+    savedAt: instruction.lastSavedAt,
+    savedByName: instruction.lastSavedByName,
+    reason: instruction.lastReason,
+    restoredFrom,
   };
 }
 
-const MODIFIED_BODY = "이 서비스의 기능 기본 첫 줄\n관리자가 더한 줄";
+/** 화면에서 보낸 요청을 기록하고 새 본문과 버전을 돌려준다. 공유 DB 는 건드리지 않는다. */
+async function stub(
+  page: Page,
+  options: { requireGuards?: boolean; conflict?: boolean } = {},
+) {
+  let current = CURRENT;
+  let conflict = options.conflict;
+  let versions = [
+    version(CURRENT),
+    { ...version(CURRENT), body: OLDER, revision: 1 },
+  ];
+  const writes: Write[] = [];
 
-function sections(): Section[] {
-  return [
-    section("ANSWER_FORMAT", "답변 형식"),
-    section("RESULT_BLOCK", "정리된 결과", {
-      warning:
-        "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다",
-    }),
-    section("TOOL_CALL", "도구 호출"),
-    section("TOOL_FAILURE", "도구가 실패했을 때", {
-      body: "고친 실패 안내",
-      state: "DEFAULT_CHANGED",
+  function detail(instruction: Instruction): InstructionDetail {
+    return {
+      instruction,
+      lead: null,
+      parts: [],
+      slots: [],
+      names: [],
+      guards:
+        instruction.key === KEY
+          ? GUARDS.map((guard) => ({
+              ...guard,
+              changed: !instruction.body.includes(guard.text),
+            }))
+          : [],
+      versions: instruction.key === KEY ? versions : [version(TOOL)],
+    };
+  }
+
+  await page.route(
+    (url) => url.pathname === BASE || url.pathname.startsWith(`${BASE}/`),
+    async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === BASE) {
+        return route.fulfill({
+          json: { edition: current.revision, instructions: [current, TOOL] },
+        });
+      }
+      if (request.method() === "GET") {
+        return route.fulfill({
+          json: detail(path === DETAIL ? current : TOOL),
+        });
+      }
+
+      const write = request.postDataJSON() as Write;
+      writes.push(write);
+      if (conflict) {
+        conflict = false;
+        current = { ...current, body: NEWER, chars: NEWER.length, revision: 3 };
+        versions = [version(current), ...versions];
+        return route.fulfill({
+          status: 409,
+          json: {
+            code: "SHARED_INSTRUCTION_CONFLICT",
+            message: "다른 관리자가 먼저 저장했어요.",
+          },
+        });
+      }
+      if (options.requireGuards && !write.confirmed) {
+        return route.fulfill({
+          status: 409,
+          json: {
+            code: "INSTRUCTION_CONFIRM_REQUIRED",
+            message: "보호 문장을 확인해 주세요.",
+            instructionConfirm: {
+              guards: write.toRevision ? [GUARDS[0]] : GUARDS,
+            },
+          },
+        });
+      }
+      const body = write.body ?? OLDER;
+      if (
+        write.confirmed?.guards.some(
+          ({ newText }) => newText && !body.includes(newText),
+        )
+      ) {
+        return route.fulfill({
+          status: 400,
+          json: {
+            code: "VALIDATION_FAILED",
+            message: "본문의 온전한 문장을 적어 주세요.",
+          },
+        });
+      }
+      current = {
+        ...current,
+        body,
+        chars: body.length,
+        revision: current.revision + 1,
+        changedGuards:
+          write.confirmed?.guards.filter((guard) => guard.newText === null)
+            .length ?? 0,
+      };
+      versions = [version(current, write.toRevision ?? null), ...versions];
+      return route.fulfill({ json: detail(current) });
+    },
+  );
+  return writes;
+}
+
+test("종류와 이름, 본문, 코드 이름으로 지시문을 찾고 목록의 저장 정보를 본다 @both", async ({
+  page,
+}, testInfo) => {
+  await stub(page);
+  await page.goto(PAGE);
+  await expectAdminPlace(page, testInfo, "비서", "지시문");
+  const search = page.getByRole("searchbox", { name: "지시문 찾기" });
+  const kind = page.getByLabel("종류", { exact: true });
+  const run = page.getByRole("region", { name: "실행 지침" });
+  const link = run.getByRole("link", { name: "연결 카드" });
+  await expect(run).toContainText("관리자 가");
+  await expect(run).toContainText("모든 실행");
+  await expect(run).toContainText(`${ORIGINAL.length}자`);
+  await expect(run).toContainText("바뀐 보호 문장 0개");
+  for (const query of ["연결 카드", "비밀번호", "connection-card"]) {
+    await search.fill(query);
+    await expect(link).toBeVisible();
+    await expect(page.getByRole("link", { name: "페이지 열기" })).toHaveCount(
+      0,
+    );
+  }
+  await kind.selectOption("TOOL");
+  await expect(
+    page.getByRole("status").filter({ hasText: "지시문을 찾지 못했어요." }),
+  ).toBeVisible();
+  await search.clear();
+  await expect(
+    page
+      .getByRole("region", { name: "도구 설명" })
+      .getByRole("link", { name: "페이지 열기" }),
+  ).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
+test("본문을 고치면 글자 수 차이를 보고 읽은 버전으로 저장한다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page);
+  await page.goto(`${PAGE}/${KEY}`);
+  const body = `${ORIGINAL}\n추가`;
+  await page.getByRole("textbox", { name: "본문" }).fill(body);
+  await expect(page.getByText("고치기 전보다 +3자")).toBeVisible();
+  await clickAndWaitForResponse(
+    page,
+    page.getByRole("button", { name: "저장", exact: true }),
+    "PUT",
+    /\/connection-card$/,
+  );
+  await expect(
+    page.getByText("저장했어요. 다음 실행부터 이 글이 들어가요."),
+  ).toBeVisible();
+  expect(writes).toEqual([{ body, revision: 2 }]);
+});
+
+test("보호 문장마다 답하고 일부를 다시 고치라는 응답 뒤에도 선택을 유지한다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { requireGuards: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  await page.getByRole("textbox", { name: "본문" }).fill(REPLACEMENT);
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "바뀐 보호 문장 확인" });
+  const first = dialog.getByRole("group", { name: "보호 문장 1" });
+  const second = dialog.getByRole("group", { name: "보호 문장 2" });
+  await expect(first).toContainText(GUARDS[0].text);
+  await expect(second).toContainText(GUARDS[1].keeps);
+  const save = dialog.getByRole("button", { name: "저장", exact: true });
+  await expect(save).toBeDisabled();
+  await first.getByRole("radio", { name: "새 보호 문장 지정" }).check();
+  const replacement = first.getByRole("textbox", {
+    name: "저장할 본문에 있는 온전한 문장",
+  });
+  const invalid = "본문에 없는 문장.";
+  await replacement.fill(invalid);
+  await expect(save).toBeDisabled();
+  const remove = second.getByRole("radio", { name: "이 문장을 보호하지 않기" });
+  await remove.check();
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "본문의 온전한 문장을 적어 주세요.",
+  );
+  await expect(replacement).toHaveValue(invalid);
+  await expect(remove).toBeChecked();
+  await replacement.fill(REPLACEMENT);
+  await clickAndWaitForResponse(page, save, "PUT", /\/connection-card$/);
+  await expect(page.getByText("바뀐 보호 문장이 1개 있어요.")).toBeVisible();
+  expect(writes).toEqual([
+    { body: REPLACEMENT, revision: 2 },
+    {
+      body: REPLACEMENT,
       revision: 2,
-      baseDefault:
-        "도구가 실패했을 때 옛 기본 첫 줄\n도구가 실패했을 때 기본 둘째 줄",
-      lastSavedByName: "관리자 가",
-      lastSavedAt: SAVED_AT,
-    }),
-    section("CONNECTION_CARD", "연결 카드", {
-      installationWide: true,
-      warning:
-        "그 문장을 빼면 에이전트가 연결 값을 대화로 받아 쓰게 될 수 있다",
-    }),
-    section("SERVICE_CONCEPTS", "이 서비스의 기능", {
-      body: MODIFIED_BODY,
-      state: "MODIFIED",
-      revision: 3,
-      lastSavedByName: "관리자 가",
-      lastSavedAt: SAVED_AT,
-      qualityBundles: ["service-concepts"],
-      versions: [
+      confirmed: {
+        guards: [
+          { text: GUARDS[0].text, newText: invalid },
+          { text: GUARDS[1].text, newText: null },
+        ],
+      },
+    },
+    {
+      body: REPLACEMENT,
+      revision: 2,
+      confirmed: {
+        guards: [
+          { text: GUARDS[0].text, newText: REPLACEMENT },
+          { text: GUARDS[1].text, newText: null },
+        ],
+      },
+    },
+  ]);
+  await page.goto(PAGE);
+  await expect(page.getByText("바뀐 보호 문장 1개")).toBeVisible();
+});
+
+test("보호 문장 확인을 닫으면 추가 요청 없이 편집하던 글이 남는다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { requireGuards: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  const editor = page.getByRole("textbox", { name: "본문" });
+  await editor.fill(REPLACEMENT);
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "바뀐 보호 문장 확인" });
+  await dialog
+    .getByRole("radio", { name: "이 문장을 보호하지 않기" })
+    .first()
+    .check();
+  await dialog.getByRole("button", { name: "확인 창 닫기" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(editor).toHaveValue(REPLACEMENT);
+  expect(writes).toEqual([{ body: REPLACEMENT, revision: 2 }]);
+});
+
+test("버전 충돌 뒤 새로 읽은 글과 초안을 비교하고 새 버전으로 다시 저장한다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { conflict: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  const editor = page.getByRole("textbox", { name: "본문" });
+  const draft = `${ORIGINAL}\n내가 더한 줄`;
+  await editor.fill(draft);
+  const save = page.getByRole("button", { name: "저장", exact: true });
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname === DETAIL,
+  );
+  await save.click();
+  expect((await rejected).status()).toBe(409);
+  const diff = page.getByRole("region", {
+    name: "지금 저장된 글과 쓰던 글의 차이",
+  });
+  await expect(diff.locator('[data-diff="removed"]')).toContainText(
+    "다른 관리자가 더한 줄",
+  );
+  await expect(diff.locator('[data-diff="added"]')).toContainText(
+    "내가 더한 줄",
+  );
+  await expect(editor).toHaveValue(draft);
+  expect(writes).toEqual([{ body: draft, revision: 2 }]);
+  await clickAndWaitForResponse(page, save, "PUT", /\/connection-card$/);
+  await expect(diff).toHaveCount(0);
+  expect(writes[1]).toEqual({ body: draft, revision: 3 });
+});
+
+test("지난 버전의 차이를 보고 서버가 지정한 보호 문장만 확인해 되돌린다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { requireGuards: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  await page.getByRole("button", { name: /버전 1/ }).click();
+  await expect(
+    page.getByRole("region", { name: "지금 글과 버전 1의 차이" }),
+  ).toContainText(OLDER);
+  await page.getByRole("button", { name: "이 버전으로 되돌리기" }).click();
+  const dialog = page.getByRole("dialog", { name: "바뀐 보호 문장 확인" });
+  await expect(dialog).toContainText(GUARDS[0].text);
+  await expect(dialog.getByRole("group", { name: "보호 문장 2" })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("radio", { name: "이 문장을 보호하지 않기" }).check();
+  await clickAndWaitForResponse(
+    page,
+    dialog.getByRole("button", { name: "되돌리기" }),
+    "POST",
+    /\/connection-card\/restore$/,
+  );
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(OLDER);
+  await expect(
+    page.getByText("이전 글로 되돌렸어요. 기준 버전 1"),
+  ).toBeVisible();
+  expect(writes).toEqual([
+    { toRevision: 1, revision: 2 },
+    {
+      toRevision: 1,
+      revision: 2,
+      confirmed: { guards: [{ text: GUARDS[0].text, newText: null }] },
+    },
+  ]);
+});
+
+test("일반 사용자는 목록과 한 지시문 화면 및 API를 열 수 없다 @both", async ({
+  page,
+  context,
+  isolatedMember,
+}) => {
+  const list = await page.request.get(BASE);
+  expect(list.status()).toBe(200);
+  const { instructions } = await list.json();
+  const path = `${instructions[0].key}`;
+  expect((await page.request.get(`${BASE}/${path}`)).status()).toBe(200);
+  await setSession(context, isolatedMember);
+  await page.goto(PAGE);
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto(`${PAGE}/${path}`);
+  await expect(page).toHaveURL(/\/$/);
+  expect((await page.request.get(BASE)).status()).toBe(403);
+  expect((await page.request.get(`${BASE}/${path}`)).status()).toBe(403);
+});
+
+test("전체 미리보기는 기존 경로에서 선택한 실행의 공통 지침을 보여 준다", async ({
+  page,
+}) => {
+  await stub(page);
+  const text = "# 답변 형식\n\n예약 작업 지침";
+  await page.route(
+    "**/api/admin/shared-instructions/preview?scope=SCHEDULED",
+    (route) => route.fulfill({ json: { text, chars: text.length } }),
+  );
+  await page.goto(PAGE);
+  await page.getByRole("button", { name: "전체 미리보기" }).click();
+  const dialog = page.getByRole("dialog", { name: "전체 미리보기" });
+  await dialog.getByRole("radio", { name: "예약 작업 실행" }).check();
+  await expect(dialog.getByTestId("preview-text")).toHaveText(text);
+  await expect(dialog.getByTestId("preview-chars")).toHaveText(
+    `${text.length}자`,
+  );
+});
+
+test("저장 응답이 늦게 와도 기다리는 동안 더 고친 글을 남긴다", async ({
+  page,
+}) => {
+  await stub(page);
+  const sent = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route(`**${DETAIL}`, async (route) => {
+    if (route.request().method() === "PUT") {
+      sent.resolve();
+      await release.promise;
+    }
+    await route.fallback();
+  });
+  await page.goto(`${PAGE}/${KEY}`);
+  const editor = page.getByRole("textbox", { name: "본문" });
+  await editor.fill(`${ORIGINAL}\n먼저 보낸 줄`);
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await sent.promise;
+  try {
+    await editor.fill(`${ORIGINAL}\n기다리며 더 고친 줄`);
+  } finally {
+    release.resolve();
+  }
+  await expect(
+    page.getByText("저장했어요. 다음 실행부터 이 글이 들어가요."),
+  ).toBeVisible();
+  await expect(editor).toHaveValue(`${ORIGINAL}\n기다리며 더 고친 줄`);
+});
+
+test("지시문에 연결된 품질 묶음을 미리 고른 채 평가 시작 창을 연다", async ({
+  page,
+}) => {
+  await stub(page);
+  await page.route("**/api/admin/quality/eval-bundles", (route) =>
+    route.fulfill({
+      json: [
         {
-          revision: 3,
-          body: MODIFIED_BODY,
-          savedByName: "관리자 가",
-          savedAt: SAVED_AT,
-          restoredFrom: null,
-          reason: null,
+          id: "service-concepts",
+          title: "서비스 개념",
+          questionCount: 2,
+          timeoutMinutes: 5,
         },
         {
-          revision: 2,
-          body: null,
-          savedByName: "관리자 나",
-          savedAt: SAVED_AT,
-          restoredFrom: null,
-          reason: null,
-        },
-        {
-          revision: 1,
-          body: "이 서비스의 기능 기본 첫 줄\n처음 고친 줄",
-          savedByName: null,
-          savedAt: SAVED_AT,
-          restoredFrom: null,
-          reason: null,
+          id: "answer-quality",
+          title: "답변 품질",
+          questionCount: 3,
+          timeoutMinutes: 5,
         },
       ],
     }),
-    section("MEMORY", "기억", { scopes: ["CONVERSATION", "SCHEDULED"] }),
-  ];
-}
-
-type Write = { method: string; path: string; body: unknown };
-
-/**
- * 공통 지침 서버 라우트를 바꿔 끼운다. 읽기는 `state` 의 절을 돌려주고, 쓰기는 `answer` 가 정한 응답을 돌려준다.
- * `answer` 가 없으면 저장한 글을 그대로 돌려준다.
- */
-async function stub(
-  page: Page,
-  options: {
-    list?: (route: Route) => Promise<void>;
-    answer?: (
-      write: Write,
-      current: Section,
-    ) => { status: number; json: unknown } | null;
-  } = {},
-): Promise<{ writes: Write[]; state: Map<string, Section> }> {
-  const state = new Map(sections().map((item) => [item.key, item]));
-  const writes: Write[] = [];
-  await page.route(
-    (url) => url.pathname.startsWith("/api/admin/shared-instructions"),
-    async (route) => {
-      const request = route.request();
-      const path = new URL(request.url()).pathname.replace(
-        "/api/admin/shared-instructions",
-        "",
-      );
-      if (path === "") {
-        if (options.list) return options.list(route);
-        return route.fulfill({
-          json: [...state.values()].map(
-            ({ versions: _versions, ...rest }) => rest,
-          ),
-        });
-      }
-      if (path === "/preview") {
-        const scope = new URL(request.url()).searchParams.get("scope") ?? "";
-        const text = `# 답변 형식\n\n${scope} 전체 글`;
-        return route.fulfill({ json: { text, chars: text.length } });
-      }
-      const key = path.split("/")[1];
-      const current = state.get(key);
-      if (!current)
-        return route.fulfill({
-          status: 404,
-          json: { code: "SHARED_INSTRUCTION_UNKNOWN", message: "x" },
-        });
-      if (request.method() === "GET") return route.fulfill({ json: current });
-      const write = {
-        method: request.method(),
-        path,
-        body: request.postDataJSON(),
-      };
-      writes.push(write);
-      const answered = options.answer?.(write, current);
-      if (answered)
-        return route.fulfill({ status: answered.status, json: answered.json });
-      if (path.endsWith("/default-change")) {
-        const adopted = (write.body as { action: string }).action === "ADOPT";
-        const next = adopted
-          ? {
-              ...current,
-              body: current.defaultBody,
-              state: "DEFAULT" as const,
-              baseDefault: null,
-              revision: current.revision + 1,
-            }
-          : { ...current, state: "MODIFIED" as const, baseDefault: null };
-        state.set(key, next);
-        return route.fulfill({ json: next });
-      }
-      const body = (write.body as { body?: string }).body ?? current.body;
-      const next = {
-        ...current,
-        body,
-        state: "MODIFIED" as const,
-        revision: current.revision + 1,
-      };
-      state.set(key, next);
-      return route.fulfill({ json: next });
-    },
   );
-  return { writes, state };
-}
-
-test("공통 지침 저장은 충돌, 재시작, 늦은 응답에도 쓰던 글을 지키고 이력과 기본값으로 되돌린다", async ({
-  page,
-}) => {
-  await test.step("저장이 충돌하면 쓰던 글이 남고 지금 글과의 차이를 보이며 다시 읽은 revision 으로 다시 저장한다", async () => {
-    let first = true;
-    const { writes, state } = await stub(page, {
-      answer: (write, current) => {
-        if (!first) return null;
-        first = false;
-        // 다른 관리자가 먼저 저장한 것처럼 서버의 절을 바꾸고 409 를 돌려준다.
-        state.set(current.key, {
-          ...current,
-          body: "다른 관리자의 글",
-          revision: current.revision + 1,
-        });
-        return {
-          status: 409,
-          json: { code: "SHARED_INSTRUCTION_CONFLICT", message: "conflict" },
-        };
-      },
-    });
-    await page.goto("/admin/instructions/SERVICE_CONCEPTS");
-    const editor = page.getByRole("textbox", { name: "본문" });
-    await editor.fill("내가 쓰던 글");
-
-    // 409 를 기다린다. clickAndWaitForResponse 는 성공 응답만 받는다.
-    const rejected = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        response.url().endsWith("/SERVICE_CONCEPTS"),
-    );
-    await page.getByRole("button", { name: "저장", exact: true }).click();
-    expect((await rejected).status()).toBe(409);
-    await expect(
-      page.getByRole("alert").filter({ hasText: "다른 관리자가 먼저" }),
-    ).toBeVisible();
-    await expect(editor).toHaveValue("내가 쓰던 글");
-    const diff = page.getByRole("region", {
-      name: "지금 저장된 글과 쓰던 글의 차이",
-    });
-    await expect(diff.locator('[data-diff="removed"]')).toHaveText([
-      /다른 관리자의 글/,
-    ]);
-    await expect(diff.locator('[data-diff="added"]')).toHaveText([
-      /내가 쓰던 글/,
-    ]);
-
-    await clickAndWaitForResponse(
-      page,
-      page.getByRole("button", { name: "저장", exact: true }),
-      "PUT",
-      /\/SERVICE_CONCEPTS$/,
-    );
-    await expect(page.getByRole("status")).toContainText("저장했어요");
-    expect(
-      writes.map((write) => (write.body as { revision: number }).revision),
-    ).toEqual([3, 4]);
-  });
-
-  await test.step("재시작 중의 409 는 안내만 보이고 충돌 비교를 띄우지 않는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stub(page, {
-      answer: () => ({
-        status: 409,
-        json: {
-          code: "SERVICE_UPDATING",
-          message: "업데이트 중이에요. 잠시 뒤 다시 보내 주세요.",
-        },
-      }),
-    });
-    await page.goto("/admin/instructions/SERVICE_CONCEPTS");
-    const editor = page.getByRole("textbox", { name: "본문" });
-    await editor.fill("내가 쓰던 글");
-
-    const rejected = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        response.url().endsWith("/SERVICE_CONCEPTS"),
-    );
-    await page.getByRole("button", { name: "저장", exact: true }).click();
-    expect((await rejected).status()).toBe(409);
-    await expect(
-      page.getByRole("alert").filter({ hasText: "업데이트 중" }),
-    ).toBeVisible();
-    await expect(editor).toHaveValue("내가 쓰던 글");
-    await expect(
-      page.getByRole("region", { name: "지금 저장된 글과 쓰던 글의 차이" }),
-    ).toHaveCount(0);
-  });
-
-  await test.step("저장 응답을 기다리는 사이 더 고친 글은 응답으로 덮지 않는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stub(page);
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    // 나중에 건 route 가 먼저 받는다. 저장 응답만 붙잡아 두고 나머지는 stub 으로 넘긴다.
-    await page.route(
-      (url) =>
-        url.pathname === "/api/admin/shared-instructions/SERVICE_CONCEPTS",
-      async (route) => {
-        if (route.request().method() !== "PUT") return route.fallback();
-        await gate;
-        const saved = sections().find(
-          (item) => item.key === "SERVICE_CONCEPTS",
-        )!;
-        const body = (route.request().postDataJSON() as { body: string }).body;
-        return route.fulfill({
-          json: { ...saved, body, revision: saved.revision + 1 },
-        });
-      },
-    );
-    await page.goto("/admin/instructions/SERVICE_CONCEPTS");
-    const editor = page.getByRole("textbox", { name: "본문" });
-    await editor.fill("보낸 글");
-
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        response.url().endsWith("/SERVICE_CONCEPTS"),
-    );
-    await page.getByRole("button", { name: "저장", exact: true }).click();
-    await editor.fill("보낸 글 뒤에 더 쓴 글");
-    release();
-    expect((await saved).status()).toBe(200);
-    await expect(page.getByRole("status")).toContainText("저장했어요");
-    await expect(editor).toHaveValue("보낸 글 뒤에 더 쓴 글");
-  });
-
-  await test.step("이력에서 버전을 고르면 더한 줄과 뺀 줄을 보이고 그 버전으로 되돌린다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { writes } = await stub(page);
-    await page.goto("/admin/instructions/SERVICE_CONCEPTS");
-
-    const history = page.getByRole("region", { name: "이력" });
-    await expect(history.getByRole("button", { name: /버전/ })).toHaveCount(3);
-    await expect(history.getByRole("button", { name: /버전 2/ })).toContainText(
-      "기본값으로 되돌림",
-    );
-    await expect(history.getByRole("button", { name: /버전 1/ })).toContainText(
-      "지운 사용자",
-    );
-
-    await history.getByRole("button", { name: /버전 1/ }).click();
-    const diff = page.getByRole("region", { name: "버전 1 비교" });
-    await expect(diff.locator('[data-diff="removed"]')).toHaveText([
-      /관리자가 더한 줄/,
-    ]);
-    await expect(diff.locator('[data-diff="added"]')).toHaveText([
-      /처음 고친 줄/,
-    ]);
-    await page.getByLabel("기본값과 비교").check();
-    await expect(diff.locator('[data-diff="removed"]')).toHaveText([
-      /기본 둘째 줄/,
-    ]);
-
-    await clickAndWaitForResponse(
-      page,
-      page.getByRole("button", { name: "이 버전으로 되돌리기" }),
-      "POST",
-      /\/SERVICE_CONCEPTS\/restore$/,
-    );
-    expect(writes).toEqual([
-      {
-        method: "POST",
-        path: "/SERVICE_CONCEPTS/restore",
-        body: { toRevision: 1, revision: 3 },
-      },
-    ]);
-    await expect(page.getByRole("status")).toContainText(
-      "버전 1 으로 되돌렸어요",
-    );
-  });
-
-  await test.step("기본값이 바뀐 절은 세 글 비교와 두 단추를 보이고 어느 쪽을 눌러도 표시가 사라진다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { writes, state } = await stub(page);
-    const original = state.get("TOOL_FAILURE")!;
-
-    await page.goto("/admin/instructions");
-    await expect(page.locator('tr[data-key="TOOL_FAILURE"]')).toContainText(
-      "기본값이 바뀜",
-    );
-
-    await page.goto("/admin/instructions/TOOL_FAILURE");
-    const changed = page.getByRole("region", { name: "기본값이 바뀌었어요" });
-    await expect(
-      changed
-        .getByRole("region", { name: "고칠 때의 기본값과 지금 기본값" })
-        .locator('[data-diff="removed"]'),
-    ).toHaveText([/옛 기본 첫 줄/]);
-    await expect(
-      changed
-        .getByRole("region", { name: "지금 기본값과 고친 글" })
-        .locator('[data-diff="added"]'),
-    ).toHaveText([/고친 실패 안내/]);
-    // 「고친 글 유지」 는 글을 바꾸지 않으므로 저장하지 않은 편집 중의 글을 덮지 않는다(rule-61).
-    await page
-      .getByRole("textbox", { name: "본문" })
-      .fill("아직 저장하지 않은 글");
-    await clickAndWaitForResponse(
-      page,
-      changed.getByRole("button", { name: "고친 글 유지" }),
-      "POST",
-      /\/default-change$/,
-    );
-    await expect(changed).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(
-      "아직 저장하지 않은 글",
-    );
-
-    state.set("TOOL_FAILURE", original);
-    await page.reload();
-    await clickAndWaitForResponse(
-      page,
-      page
-        .getByRole("region", { name: "기본값이 바뀌었어요" })
-        .getByRole("button", { name: "새 기본값으로 바꾸기" }),
-      "POST",
-      /\/default-change$/,
-    );
-    await expect(
-      page.getByRole("region", { name: "기본값이 바뀌었어요" }),
-    ).toHaveCount(0);
-    await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(
-      original.defaultBody,
-    );
-    expect(writes.map((write) => write.body)).toEqual([
-      { action: "KEEP", revision: 2 },
-      { action: "ADOPT", revision: 2 },
-    ]);
-  });
+  await page.goto(`${PAGE}/${KEY}`);
+  await page
+    .getByRole("region", { name: "품질 평가" })
+    .getByRole("button", { name: "평가 시작" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "지금 돌리기" });
+  await expect(
+    dialog.getByRole("checkbox", { name: /서비스 개념/ }),
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("checkbox", { name: /답변 품질/ }),
+  ).not.toBeChecked();
 });
 
-test("공통 지침 목록은 절마다 고침과 경고를 보이고 미리보기와 평가 시작으로 이어진다 @both", async ({
+test("저장하지 않은 초안은 되돌리기를 취소하면 남고 확인한 뒤에만 이전 글로 바뀐다 @both", async ({
   page,
-}, testInfo) => {
-  await test.step("관리자 메뉴의 비서 아래 공통 지침 탭이 있고 목록은 절마다 한 줄, 고친 절은 고침과 고친 사람을 보인다", async () => {
-    await stub(page);
-    await page.goto("/admin/instructions");
-
-    await expectAdminPlace(page, testInfo, "비서", "공통 지침");
-
-    const table = page.getByRole("table", { name: "공통 지침 절" });
-    await expect(table.locator("tbody tr")).toHaveCount(sections().length);
-    const modified = table.locator('tr[data-key="SERVICE_CONCEPTS"]');
-    await expect(modified).toContainText("고침");
-    await expect(modified).toContainText("관리자 가");
-    await expect(modified).toContainText("모든 실행");
-    await expect(modified).toContainText(`${MODIFIED_BODY.length}자`);
-    await expect(table.locator('tr[data-key="MEMORY"]')).toContainText(
-      "대화와 예약 작업 실행",
-    );
-    await expect(table.locator('tr[data-key="ANSWER_FORMAT"]')).toContainText(
-      "기본값",
-    );
+}) => {
+  const writes = await stub(page);
+  await page.goto(`${PAGE}/${KEY}`);
+  const editor = page.getByRole("textbox", { name: "본문" });
+  const draft = `${ORIGINAL}\n저장하지 않은 줄`;
+  await editor.fill(draft);
+  await page.getByRole("button", { name: /버전 1/ }).click();
+  const restore = page.getByRole("button", { name: "이 버전으로 되돌리기" });
+  await restore.click();
+  const confirm = page.getByRole("alertdialog", {
+    name: "저장하지 않은 글이 있어요",
   });
+  await confirm.getByRole("button", { name: "편집 계속하기" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(editor).toHaveValue(draft);
+  expect(writes).toEqual([]);
 
-  await test.step("읽지 못한 줄이 있어 목록이 500 이면 그 까닭을 안내한다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stub(page, {
-      list: (route) =>
-        route.fulfill({
-          status: 500,
-          json: {
-            code: "SHARED_INSTRUCTION_UNREADABLE",
-            message: "unreadable",
-          },
-        }),
-    });
-    await page.goto("/admin/instructions");
+  await restore.click();
+  await clickAndWaitForResponse(
+    page,
+    confirm.getByRole("button", { name: "쓰던 글을 버리고 되돌리기" }),
+    "POST",
+    /\/connection-card\/restore$/,
+  );
+  await expect(editor).toHaveValue(OLDER);
+  expect(writes).toEqual([{ toRevision: 1, revision: 2 }]);
+});
 
-    const alert = page
-      .getByRole("alert")
-      .filter({ hasText: "읽지 못한 절이 있어" });
-    await expect(alert).toBeVisible();
-    await expect(
-      alert.getByRole("button", { name: "다시 읽기" }),
-    ).toBeVisible();
-  });
+test("초안 없이 되돌리다가 충돌하면 새로 저장된 글을 읽고 옛 글을 초안으로 남기지 않는다 @both", async ({
+  page,
+}) => {
+  const writes = await stub(page, { conflict: true });
+  await page.goto(`${PAGE}/${KEY}`);
+  await page.getByRole("button", { name: /버전 1/ }).click();
+  const restore = page.getByRole("button", { name: "이 버전으로 되돌리기" });
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `${DETAIL}/restore`,
+  );
+  await restore.click();
+  expect((await rejected).status()).toBe(409);
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(NEWER);
+  await expect(
+    page.getByRole("button", { name: "저장", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("region", { name: "지금 저장된 글과 쓰던 글의 차이" }),
+  ).toHaveCount(0);
 
-  await test.step("경고가 있는 절만 경고를 보이고 경고가 있어도 저장한다. 100자를 늘리면 +100자다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { writes } = await stub(page);
-
-    await page.goto("/admin/instructions/ANSWER_FORMAT");
-    await expect(page.getByRole("textbox", { name: "본문" })).toBeVisible();
-    await expect(page.getByTestId("instruction-warning")).toHaveCount(0);
-
-    await page.goto("/admin/instructions/CONNECTION_CARD");
-    await expect(page.getByTestId("instruction-warning")).toContainText(
-      "연결 값을 대화로 받아",
-    );
-    await expect(page.getByText("고치면 모두에게 적용돼요.")).toBeVisible();
-
-    await page.goto("/admin/instructions/RESULT_BLOCK");
-    await expect(page.getByTestId("instruction-warning")).toContainText(
-      "결과 카드가 그려지지 않을 수 있다",
-    );
-    const editor = page.getByRole("textbox", { name: "본문" });
-    const original = await editor.inputValue();
-    await editor.fill(original + "가".repeat(100));
-    await expect(page.getByTestId("instruction-length")).toContainText(
-      "기본값보다 +100자",
-    );
-    await expect(
-      page.getByText("늘어난 글은 모든 실행마다 입력에 매번 들어가요."),
-    ).toBeVisible();
-
-    await clickAndWaitForResponse(
-      page,
-      page.getByRole("button", { name: "저장", exact: true }),
-      "PUT",
-      /\/RESULT_BLOCK$/,
-    );
-    await expect(page.getByRole("status")).toContainText("저장했어요");
-    expect(writes).toEqual([
-      {
-        method: "PUT",
-        path: "/RESULT_BLOCK",
-        body: { body: original + "가".repeat(100), revision: 0 },
-      },
-    ]);
-
-    await page.goto("/admin/instructions");
-    await expect(page.locator('tr[data-key="RESULT_BLOCK"]')).toContainText(
-      "고침",
-    );
-  });
-
-  await test.step("전체 미리보기는 실행 종류마다 그 범위의 글과 글자 수를 보이고 실행마다 바뀌는 지시를 넣지 않는다고 알린다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stub(page);
-    await page.goto("/admin/instructions");
-    await page.getByRole("button", { name: "전체 미리보기" }).click();
-
-    const dialog = page.getByRole("dialog", { name: "전체 미리보기" });
-    await expect(dialog).toContainText(
-      "실행마다 바뀌는 지시와 기억 구역은 넣지 않았어요",
-    );
-    for (const [label, scope] of [
-      ["대화 실행", "CONVERSATION"],
-      ["예약 작업 실행", "SCHEDULED"],
-      ["먼저 살펴보기 실행", "PROACTIVE"],
-    ] as const) {
-      const answered = page.waitForResponse((response) =>
-        response.url().endsWith(`/preview?scope=${scope}`),
-      );
-      await dialog.getByRole("radio", { name: label }).check();
-      await answered;
-      const text = `# 답변 형식\n\n${scope} 전체 글`;
-      await expect(dialog.getByTestId("preview-text")).toHaveText(text);
-      await expect(dialog.getByTestId("preview-chars")).toHaveText(
-        `${text.length}자`,
-      );
-    }
-  });
-
-  await test.step("짝 묶음이 있는 절은 그 묶음만 고른 평가 시작 창을 열고, 없는 절은 품질 화면 링크만 둔다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await stub(page);
-    const started: unknown[] = [];
-    await page.route(
-      (url) => url.pathname === "/api/admin/quality/eval-bundles",
-      (route) =>
-        route.fulfill({
-          json: [
-            {
-              id: "answer-quality",
-              title: "답변 품질",
-              questionCount: 3,
-              timeoutMinutes: 5,
-            },
-            {
-              id: "service-concepts",
-              title: "서비스 개념",
-              questionCount: 2,
-              timeoutMinutes: 5,
-            },
-          ],
-        }),
-    );
-    await page.route(
-      (url) => url.pathname === "/api/admin/quality/evals",
-      (route) => {
-        started.push(route.request().postDataJSON());
-        return route.fulfill({ status: 200, json: {} });
-      },
-    );
-
-    await page.goto("/admin/instructions/SERVICE_CONCEPTS");
-    const evalSection = page.getByRole("region", { name: "품질 평가" });
-    await evalSection.getByRole("button", { name: "평가 시작" }).click();
-    const dialog = page.getByRole("dialog", { name: "지금 돌리기" });
-    await expect(
-      dialog.getByRole("checkbox", { name: /서비스 개념/ }),
-    ).toBeChecked();
-    await expect(
-      dialog.getByRole("checkbox", { name: /답변 품질/ }),
-    ).not.toBeChecked();
-    await clickAndWaitForResponse(
-      page,
-      dialog.getByRole("button", { name: "평가 시작" }),
-      "POST",
-      /\/api\/admin\/quality\/evals$/,
-    );
-
-    expect(started).toEqual([{ bundles: ["service-concepts"] }]);
-    const status = evalSection.getByRole("status");
-    await expect(status).toContainText(
-      "이미 평가가 돌고 있어요. 끝나면 결과가 품질 화면에 보여요.",
-    );
-    await expect(
-      status.getByRole("link", { name: "품질 화면 열기" }),
-    ).toHaveAttribute("href", "/admin/quality/runs");
-
-    await page.goto("/admin/instructions/TOOL_CALL");
-    const none = page.getByRole("region", { name: "품질 평가" });
-    await expect(none).toContainText("이 절과 짝인 평가 묶음이 없어요");
-    await expect(
-      none.getByRole("link", { name: "품질 화면 열기" }),
-    ).toHaveAttribute("href", "/admin/quality/runs");
-    await expect(none.getByRole("button", { name: "평가 시작" })).toHaveCount(
-      0,
-    );
-  });
+  await clickAndWaitForResponse(
+    page,
+    restore,
+    "POST",
+    /\/connection-card\/restore$/,
+  );
+  await expect(page.getByRole("textbox", { name: "본문" })).toHaveValue(OLDER);
+  expect(writes).toEqual([
+    { toRevision: 1, revision: 2 },
+    { toRevision: 1, revision: 3 },
+  ]);
 });

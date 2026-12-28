@@ -390,9 +390,14 @@ public class FollowUpService {
     }
 
 
-    /** 그만둔다. {@code OPEN} 만 받는다. 제안에서 온 할 일이면 받아들인 뒤 그만둔 것으로 기록한다. */
+    /**
+     * 「하지 않기」 다. 챙기는 할 일은 {@code DROPPED} 로 닫고, 제안에서 온 할 일이면 받아들인 뒤 하지 않기로 한 것으로 기록한다. 받아들이지 않은 제안은 {@link #reject} 와 같다. 화면이
+     * 읽은 뒤 상태가 바뀌었을 수 있어 상태를 읽고 정하고, 그 사이 또 바뀌었으면 충돌로 답한다.
+     */
     public FollowUpSnapshot drop(CurrentUser user, UUID id) {
-        return transition(user, id, "dropped", FollowUpStatus.OPEN, FollowUp::drop, FeedbackEventType.DISMISSED);
+        boolean proposed = followUps.findByPublicIdAndUserId(id, user.id()).filter(row -> row.status() == FollowUpStatus.PROPOSED).isPresent();
+        return proposed ? reject(user, id)
+            : transition(user, id, "dropped", FollowUpStatus.OPEN, FollowUp::drop, FeedbackEventType.DISMISSED);
     }
 
 

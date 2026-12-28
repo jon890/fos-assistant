@@ -218,6 +218,13 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 대화의 마지막 하위 작업이 저장한 보고의 확인 여부다. 보고나 확인 여부가 없으면 null 이다. */
+    Boolean lastReportVerified(Long conversationId) {
+        List<WorkSubtaskView> lines = works.ofConversation(conversationId);
+        return lines.isEmpty() || lines.getLast().report() == null ? null : lines.getLast().report().verified();
+    }
+
+
     boolean hasUnstartedPlan(Long conversationId) {
         return works.ofConversation(conversationId).stream()
             .anyMatch(line -> line.status() == SubtaskStatus.PLANNED);

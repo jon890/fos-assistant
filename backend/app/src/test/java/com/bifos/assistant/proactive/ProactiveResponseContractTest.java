@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import static org.hamcrest.Matchers.nullValue;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.chat.conversation.application.ConversationPublicIdLookup;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
@@ -37,6 +39,7 @@ import com.bifos.assistant.task.presentation.BriefingResumeController;
 import com.bifos.assistant.task.presentation.ProactiveScheduleController;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,6 +55,7 @@ class ProactiveResponseContractTest {
     private static final CurrentUser USER = new CurrentUser(1L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
     private final FollowUpService followUps = mock(FollowUpService.class);
     private final FollowUpStarts starts = mock(FollowUpStarts.class);
+    private final FollowUpProgress progress = mock(FollowUpProgress.class);
     private final ProactiveScheduleService schedules = mock(ProactiveScheduleService.class);
     private final BriefingResume resumes = mock(BriefingResume.class);
     private MockMvc mvc;
@@ -62,7 +66,7 @@ class ProactiveResponseContractTest {
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(USER);
         mvc = MockMvcBuilders.standaloneSetup(
-            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), starts, mock(FollowUpChatStarts.class), currentUser),
+            new FollowUpController(followUps, mock(FollowUpConfirmCards.class), starts, mock(FollowUpChatStarts.class), progress, currentUser),
             new ProactiveScheduleController(currentUser, schedules),
             new BriefingResumeController(currentUser, resumes, mock(ConversationPublicIdLookup.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
@@ -119,6 +123,26 @@ class ProactiveResponseContractTest {
         mvc.perform(post("/api/v1/follow-ups/{id}/start", id)
             .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false}")).andExpect(status().isOk())
             .andExpect(jsonPath("$.outcome").value("ALREADY_STARTED"));
+    }
+
+
+    @Test
+    @DisplayName("진행 중인 할 일은 그 일이 도는 대화를, 아니면 null 을 주고, 「다르게 하기」 와 「하지 않기」 응답도 계약에 맞는다")
+    void runningAndRedirectResponsesMatchContract() throws Exception {
+        UUID id = UUID.randomUUID();
+        UUID room = UUID.randomUUID();
+        var snapshot = new FollowUpSnapshot(id, null, null, "우유 사기", null, false, FollowUpStatus.OPEN, false,
+            null, NOW, NOW, null, null, false, false, false, null, null);
+        when(followUps.list(USER)).thenReturn(List.of(snapshot));
+        when(followUps.drop(USER, id)).thenReturn(snapshot);
+        when(progress.of(USER, List.of(id))).thenReturn(Map.of(id, room), Map.of());
+        when(starts.redirect(USER, id, false, "두유로 바꿔 줘")).thenReturn(new FollowUpStart(true, room));
+
+        mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk()).andExpect(jsonPath("$[0].runningConversationId").value(room.toString()));
+        mvc.perform(post("/api/v1/follow-ups/{id}/redirect", id)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"proposal\":false,\"direction\":\"두유로 바꿔 줘\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.conversationId").value(room.toString()));
+        mvc.perform(post("/api/v1/follow-ups/{id}/drop", id)).andExpect(status().isOk()).andExpect(jsonPath("$.runningConversationId").value(nullValue()));
     }
 
 

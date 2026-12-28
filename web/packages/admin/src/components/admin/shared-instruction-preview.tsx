@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@fos/shared/components/ui/dialog.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
-import { readInstructionResult } from "./shared-instruction-editor.tsx";
+import { readInstructionResult } from "../../lib/instructions-api.ts";
 import {
   fetchSharedInstructionPreview,
   PREVIEW_SCOPES,

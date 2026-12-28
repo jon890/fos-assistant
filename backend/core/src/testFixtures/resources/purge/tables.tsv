@@ -24,6 +24,7 @@ conversation|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id에 속한다. 사용량 �
 decision_feedback_event|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id FK가 있다. 사용자의 대화 삭제가 사건을 지운다. 정리기가 지운 점검 자리(CHECK_RUN)의 사건은 시스템이 닫은 자리라 다음 판단이 읽도록 남긴다. 에이전트 정리는 사건을 건드리지 않는다.
 delegated_subtask|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id에 FK 없이 속한다. 줄 이름과 지시가 사용자의 글이라 대화 정리가 Subtasks로 지운다. 실행 기록은 agent_execution이 남긴다. 사용자 정리는 대화 정리를 거친다.
 deploy_pause|GLOBAL|id|KEEP|KEEP|KEEP|배포마다 받지 않기를 켜고 닫은 기록이다. 사용자, 대화, 에이전트를 가리키지 않는다(무중단 배포 설계).
+detached_companion|AGENT|agent_id|DELETE|KEEP|DELETE|연결이나 에이전트가 지워지면 외래 키가 직접 뗀 기록을 지운다.
 execution_context_source|CONVERSATION|execution_id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 주입 본문 없이 출처 참조만 남기는 계약이다.
 execution_event|CONVERSATION|id|SCRUB|SCRUB|KEEP|execution_id로 실행에 속한다. 실행 사건과 사용량은 남기고 detail을 비운다.
 execution_skill_use|CONVERSATION|id|KEEP|KEEP|KEEP|execution_id로 실행에 속한다. 본문 없이 스킬 사용 이력을 남긴다.
