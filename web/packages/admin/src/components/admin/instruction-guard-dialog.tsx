@@ -10,10 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@fos/shared/components/ui/dialog.tsx";
+import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { Textarea } from "@fos/shared/components/ui/textarea.tsx";
 import type {
   GuardAnswer,
   InstructionGuard,
+  InstructionWrite,
 } from "../../lib/instructions-api.ts";
 import { LineDiffView } from "./line-diff-view.tsx";
 
@@ -21,14 +23,18 @@ export function InstructionGuardDialog({
   guards,
   before,
   after,
-  actionLabel,
+  action,
+  busy,
+  error,
   onCancel,
   onConfirm,
 }: {
   guards: readonly InstructionGuard[];
   before: string;
   after: string;
-  actionLabel: string;
+  action: InstructionWrite["action"];
+  busy: boolean;
+  error?: string;
   onCancel(): void;
   onConfirm(answers: GuardAnswer[]): void;
 }) {
@@ -46,17 +52,18 @@ export function InstructionGuardDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onCancel();
+        if (!open && !busy) onCancel();
       }}
     >
       <DialogContent
         className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl"
         closeLabel="확인 창 닫기"
+        showCloseButton={!busy}
       >
         <DialogHeader>
           <DialogTitle>바뀐 보호 문장 확인</DialogTitle>
           <DialogDescription>
-            문장마다 지키던 규칙을 읽고, 지금 본문의 새 문장으로 보호할지 골라
+            문장마다 지키던 규칙을 읽고, 보낼 본문에서 어떤 문장을 보호할지 골라
             주세요.
           </DialogDescription>
         </DialogHeader>
@@ -73,6 +80,7 @@ export function InstructionGuardDialog({
         {guards.map(({ text, keeps }, index) => (
           <fieldset
             key={text}
+            disabled={busy}
             className="min-w-0 space-y-2 rounded-md border border-border p-3"
           >
             <legend className="px-1 font-medium">보호 문장 {index + 1}</legend>
@@ -95,7 +103,11 @@ export function InstructionGuardDialog({
             </label>
             {choices[text] === "replace" ? (
               <label className="block space-y-2">
-                <span>지금 본문에 있는 온전한 문장</span>
+                <span>
+                  {action === "save"
+                    ? "저장할 본문에 있는 온전한 문장"
+                    : "되돌릴 본문에 있는 온전한 문장"}
+                </span>
                 <Textarea
                   value={replacements[text] ?? ""}
                   onChange={(event) => {
@@ -121,12 +133,19 @@ export function InstructionGuardDialog({
             </label>
           </fieldset>
         ))}
+        {error && !busy ? (
+          <Notice variant="error" role="alert">
+            {error}
+          </Notice>
+        ) : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" disabled={busy} onClick={onCancel}>
             돌아가기
           </Button>
           <Button
             disabled={!ready}
+            loading={busy}
+            loadingText="처리하는 중…"
             onClick={() =>
               onConfirm(
                 guards.map(({ text }) => ({
@@ -139,7 +158,7 @@ export function InstructionGuardDialog({
               )
             }
           >
-            {actionLabel}
+            {action === "save" ? "저장" : "되돌리기"}
           </Button>
         </DialogFooter>
       </DialogContent>

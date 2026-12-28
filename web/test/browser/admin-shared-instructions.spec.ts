@@ -144,6 +144,19 @@ async function stub(
         });
       }
       const body = write.body ?? OLDER;
+      if (
+        write.confirmed?.guards.some(
+          ({ newText }) => newText && !body.includes(newText),
+        )
+      ) {
+        return route.fulfill({
+          status: 400,
+          json: {
+            code: "VALIDATION_FAILED",
+            message: "본문의 온전한 문장을 적어 주세요.",
+          },
+        });
+      }
       current = {
         ...current,
         body,
@@ -214,7 +227,7 @@ test("본문을 고치면 글자 수 차이를 보고 읽은 버전으로 저장
   expect(writes).toEqual([{ body, revision: 2 }]);
 });
 
-test("서버가 돌려준 보호 문장을 하나씩 확인하고 새 문장과 보호 해제를 보낸다 @both", async ({
+test("보호 문장마다 답하고 일부를 다시 고치라는 응답 뒤에도 선택을 유지한다 @both", async ({
   page,
 }) => {
   const writes = await stub(page, { requireGuards: true });
@@ -230,15 +243,35 @@ test("서버가 돌려준 보호 문장을 하나씩 확인하고 새 문장과 
   const save = dialog.getByRole("button", { name: "저장", exact: true });
   await expect(save).toBeDisabled();
   await first.getByRole("radio", { name: "새 보호 문장 지정" }).check();
-  await first
-    .getByRole("textbox", { name: "지금 본문에 있는 온전한 문장" })
-    .fill(REPLACEMENT);
+  const replacement = first.getByRole("textbox", {
+    name: "저장할 본문에 있는 온전한 문장",
+  });
+  const invalid = "본문에 없는 문장.";
+  await replacement.fill(invalid);
   await expect(save).toBeDisabled();
-  await second.getByRole("radio", { name: "이 문장을 보호하지 않기" }).check();
+  const remove = second.getByRole("radio", { name: "이 문장을 보호하지 않기" });
+  await remove.check();
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "본문의 온전한 문장을 적어 주세요.",
+  );
+  await expect(replacement).toHaveValue(invalid);
+  await expect(remove).toBeChecked();
+  await replacement.fill(REPLACEMENT);
   await clickAndWaitForResponse(page, save, "PUT", /\/connection-card$/);
   await expect(page.getByText("바뀐 보호 문장이 1개 있어요.")).toBeVisible();
   expect(writes).toEqual([
     { body: REPLACEMENT, revision: 2 },
+    {
+      body: REPLACEMENT,
+      revision: 2,
+      confirmed: {
+        guards: [
+          { text: GUARDS[0].text, newText: invalid },
+          { text: GUARDS[1].text, newText: null },
+        ],
+      },
+    },
     {
       body: REPLACEMENT,
       revision: 2,

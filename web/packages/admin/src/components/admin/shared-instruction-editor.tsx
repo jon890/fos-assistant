@@ -33,6 +33,7 @@ type Confirmation = {
   attempt: WriteAttempt;
   guards: readonly InstructionGuard[];
   previousAnswers: GuardAnswer[];
+  error?: string;
 };
 
 export function SharedInstructionEditor({
@@ -108,13 +109,13 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
 
   async function apply(attempt: WriteAttempt, answers?: GuardAnswer[]) {
     setBusy(true);
-    setConfirmation(null);
     setMessage(null);
     const { write } = attempt;
     const result = await readInstructionResult<InstructionDetail>(
       writeInstruction(instruction.key, write, answers),
     );
     if (result.ok) {
+      setConfirmation(null);
       setDetail(result.data);
       setDraft((current) =>
         current === attempt.draft ? result.data.instruction.body : current,
@@ -137,11 +138,14 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
         previousAnswers: answers ?? [],
       });
     } else if (result.code === "SHARED_INSTRUCTION_CONFLICT") {
+      setConfirmation(null);
       setMessage({
         error: true,
-        text: "다른 관리자가 먼저 저장했어요. 지금 글과 쓰던 글을 비교한 뒤 다시 시도해 주세요.",
+        text: "다른 관리자가 먼저 저장했어요. 지금 글을 확인한 뒤 다시 시도해 주세요.",
       });
       await readCurrent();
+    } else if (confirmation) {
+      setConfirmation({ ...confirmation, error: result.text });
     } else {
       setMessage({ error: true, text: result.text });
     }
@@ -238,9 +242,9 @@ function InstructionEditor({ initial }: { initial: InstructionDetail }) {
                 ? confirmation.attempt.write.body
                 : confirmation.attempt.write.version.body
             }
-            actionLabel={
-              confirmation.attempt.write.action === "save" ? "저장" : "되돌리기"
-            }
+            action={confirmation.attempt.write.action}
+            busy={busy}
+            error={confirmation.error}
             onCancel={() => setConfirmation(null)}
             onConfirm={(answers) => {
               const answered = new Set(answers.map(({ text }) => text));
