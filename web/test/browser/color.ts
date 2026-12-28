@@ -53,6 +53,18 @@ export function contrast(foreground: string, background: string): number {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
+/** 그 요소의 바탕이 얼마나 불투명한지 0 에서 1 로 돌려준다. 색을 적는 꼴과 상관없게 캔버스에 칠해 읽는다. */
+export function surfaceAlpha(element: Locator): Promise<number> {
+  return element.evaluate((node) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = getComputedStyle(node).backgroundColor;
+    pen.fillRect(0, 0, 1, 1);
+    return pen.getImageData(0, 0, 1, 1).data[3]! / 255;
+  });
+}
+
 /**
  * 그려진 글자와 그 글자가 실제로 놓인 바탕을 읽는다.
  *

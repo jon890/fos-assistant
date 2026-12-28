@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,7 +98,6 @@ class BrowserHandoffFinishFlowTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("give-back@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
@@ -217,18 +215,6 @@ class BrowserHandoffFinishFlowTest {
         assertThat(waiting.granted()).as("다른 대화의 일은 맡아 둔 차례 뒤에서 기다린다").isFalse();
         assertThat(waiting.reason()).isEqualTo(BrowserTurnReason.OTHER);
         assertThat(turnRequests.request(resumed).granted()).as("같은 대화의 이어 가는 답이 맡아 둔 차례를 받는다").isTrue();
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        jdbc.update("DELETE FROM connector_action WHERE tool_name = 'browser_page_act' AND user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'give-back@example.com')");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email = 'give-back@example.com'");
     }
 
 
