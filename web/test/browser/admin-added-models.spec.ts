@@ -109,6 +109,12 @@ function viewOf(server: Server) {
   };
 }
 
+/** 서버가 까닭을 알리며 추가를 거절하는 이름이다 */
+const UNUSABLE: Partial<Record<string, string>> = {
+  "claude-text-1": "MODEL_NO_IMAGE_INPUT",
+  "claude-image-1": "MODEL_NO_TEXT_OUTPUT",
+};
+
 function gate() {
   let open = () => {};
   const held = new Promise<void>((resolve) => {
@@ -170,6 +176,12 @@ async function serve(page: Page, initial: Partial<Server>): Promise<Server> {
       server.nameChanges.push(body);
       if (server.hold !== null) await server.hold;
       const { change, model } = body;
+      const unusable = change === "ADD" ? UNUSABLE[model] : undefined;
+      if (unusable !== undefined)
+        return route.fulfill({
+          status: 400,
+          json: { code: unusable, message: "rejected" },
+        });
       const rejected =
         change === "ADD"
           ? !/^claude-[a-z0-9-]+$/.test(model)
@@ -413,6 +425,19 @@ test("모델 이름을 추가하고 지우며 형식이 틀리거나 목록을 �
       claude(page).getByText("이미 고를 수 있는 모델이에요."),
     ).toBeVisible();
     expect(server.nameChanges).toHaveLength(1);
+
+    for (const [model, reason] of [
+      ["claude-text-1", "사진을 받지 않는 모델이라"],
+      ["claude-image-1", "글로 답하지 않는 모델이라"],
+    ]) {
+      await name.fill(model);
+      await name.press("Enter");
+      await expect(
+        claude(page).getByRole("alert").filter({ hasText: reason }),
+      ).toBeVisible();
+      await expect(name).toHaveValue(model);
+    }
+    expect(server.added).toEqual([]);
   });
 
   await test.step("쓰지 않는 추가 이름은 지우면 후보에서도 사라지고, 저장된 단계가 쓰는 이름은 까닭을 보이고 남긴다", async () => {

@@ -23,6 +23,16 @@ const FAILED = "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요
 const UNREAD =
   "저장했지만 바뀐 목록을 다시 읽지 못했어요. 화면을 새로고침해 주세요.";
 
+/** 추가를 거절한 까닭마다 입력칸에 붙이는 글이다. 여기 없는 까닭은 이름의 문제가 아니다 */
+const ADD_REFUSALS: Partial<Record<string, string>> = {
+  REJECTED:
+    "이름 형식이 맞지 않아 추가하지 않았어요. 제공사가 쓰는 모델 이름을 그대로 넣어 주세요.",
+  MODEL_NO_IMAGE_INPUT:
+    "사진을 받지 않는 모델이라 추가하지 않았어요. 사진을 받는 모델을 넣어 주세요.",
+  MODEL_NO_TEXT_OUTPUT:
+    "글로 답하지 않는 모델이라 추가하지 않았어요. 글로 답하는 모델을 넣어 주세요.",
+};
+
 /** 목록에 없는 모델을 이름으로 추가하고 지우는 칸이다. 누르는 즉시 저장한다 */
 export function AddedModels({ category, lock, onSaved }: Props) {
   const [name, setName] = useState("");
@@ -67,11 +77,9 @@ export function AddedModels({ category, lock, onSaved }: Props) {
       setMessage(null);
       focusNext.current = input.current;
       const result = await saveAddedModel(category.id, "ADD", added);
-      if (!result.ok && result.reason === "REJECTED") {
-        setMessage({
-          kind: "NAME",
-          text: "이름 형식이 맞지 않아 추가하지 않았어요. 제공사가 쓰는 모델 이름을 그대로 넣어 주세요.",
-        });
+      const refusal = result.ok ? undefined : ADD_REFUSALS[result.reason];
+      if (refusal !== undefined) {
+        setMessage({ kind: "NAME", text: refusal });
         return;
       }
       if (!result.ok) {
