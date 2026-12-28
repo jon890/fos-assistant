@@ -104,7 +104,8 @@ export const photoSafe = (screenParts, codes = []) => {
       .filter((found) => found[1] || parts.residentDigits(found[0]))
       .map((found) => [found.index, found.index + found[0].length]);
   // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
-  // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다
+  // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다. 한 글자씩 나눠 적은 열세 자리와
+  // 줄표까지 잇게 열여섯 개를 보고, 긴 들여쓰기에 밀리지 않게 빈칸은 한 칸으로 줄인다
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -132,7 +133,8 @@ export const photoSafe = (screenParts, codes = []) => {
         char.normalize("NFKC"),
       );
       if (residents(data).length && seen(node)) return true;
-      let text = data.slice(0, 40);
+      const packed = data.replace(/\s+/g, " ");
+      let text = packed.slice(0, 40);
       const pieces = [{ node, length: text.length }];
       for (const near of before) {
         const tail = near.data.slice(-40);
@@ -148,8 +150,8 @@ export const photoSafe = (screenParts, codes = []) => {
         }
         if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
       }
-      before.unshift({ data, node });
-      before.length = Math.min(before.length, 6);
+      before.unshift({ data: packed, node });
+      before.length = Math.min(before.length, 16);
     }
     return false;
   };
