@@ -2,7 +2,7 @@ import type { Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
 
 /**
- * 관리자 「공통 지침」 화면의 「다시 읽기」 를 본다. 다시 읽기의 응답은 바꿔 끼운다. 실제 다시 읽기와 권한은 Control Plane 테스트가 본다.
+ * 관리자 지시문 화면의 "다시 읽기"를 본다. 다시 읽기의 응답은 바꿔 끼운다. 실제 다시 읽기와 권한은 Control Plane 테스트가 본다.
  */
 
 /** 지난 날짜라 날짜와 시각이 함께 보인다. UTC 01:05 는 한국 시간 10:05 다. */

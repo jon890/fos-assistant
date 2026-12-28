@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -116,8 +117,8 @@ class FollowUpChatStartsTest {
         when(currentUser.require()).thenAnswer(invocation -> requester.get());
         FollowUpConfirmCards cards = mock(FollowUpConfirmCards.class);
         mvc = MockMvcBuilders.standaloneSetup(
-            new ConversationFollowUpController(roomFollowUps, cards, chatStarts, currentUser),
-            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), chatStarts, currentUser))
+            new ConversationFollowUpController(roomFollowUps, cards, chatStarts, mock(FollowUpProgress.class), currentUser),
+            new FollowUpController(followUps, cards, mock(FollowUpStarts.class), chatStarts, mock(FollowUpProgress.class), currentUser))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(ChatResponseContract.matches())
             .build();

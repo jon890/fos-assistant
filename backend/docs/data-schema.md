@@ -698,6 +698,12 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `skipped_skills` 는 설치 응답을 받을 때마다 덮어쓰고, 설치가 실패하면 옛 값을 둔다. `READY` 바인딩은 정의 어긋남 점검이 설치 상태 조회의 `skipped_skills` 로도 맞춘다(응답에 칸이 없으면 두고 빈 목록이면 비운다). [에이전트용 스킬 스펙](../../docs/features/agent/agent-skill/spec.md) 의 REQ8 이 갖는다.
 - `event_watch_enabled` 는 같은 연결에서 바인딩 하나만 켠다([ADR-20261105 / event-watch](../../docs/adr/ADR-20261105-event-watch.md)). `event_watch_state` 의 칸 뜻은 [`EventWatchState`](../core/src/main/java/com/bifos/assistant/connector/connection/domain/EventWatchState.java) 가 갖는다. 켤 때 만들고 끄면 비우며, 항목의 제목과 본문은 담지 않는다. H2 의 `JSON` 컬럼이 글 인자를 JSON 문자열 하나로 저장해 `TEXT` 로 둔다. `skipped_skills` 도 같다.
 
+- `origin` 은 동반 선언으로 자동 설치한 줄(`COMPANION`)과 그 밖의 줄(`MANUAL`)을 구분한다. 준비 조건이 사라지면 자동 설치한 동반 연결만 거둔다.
+
+### detached_companion
+
+사용자가 담당 에이전트에서 직접 뗀 연결을 기억한다. `connection_id` 와 `agent_id` 가 함께 기본 키다. 사용자가 그 연결을 직접 붙이면 기록을 지우고, 연결이나 에이전트를 삭제해도 지운다.
+
 ### connector_action
 
 플러그인 도구 호출 하나의 판정이 한 줄이고, 승인이 필요했던 호출은 그 줄이 승인 줄이다. 엔티티는 [`ConnectorAction`](../core/src/main/java/com/bifos/assistant/connector/action/domain/ConnectorAction.java) 다([ADR-049](../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md), [ADR-050](adr/ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md)). 허용과 거절도 한 줄씩 남긴다. 사용자 수가 적어 양이 문제가 되지 않는다.

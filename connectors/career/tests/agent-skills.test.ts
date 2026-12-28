@@ -256,6 +256,29 @@ test("비서용 스킬은 지운 MCP 도구와 지운 대화용 스킬을 가리
   }
 });
 
+test("경력 근거 스킬은 함께 쓰기로 선언한 GitHub의 읽기 도구만 가리킨다", () => {
+  const githubRoot = join(pluginRoot, "../github");
+  const github = JSON.parse(
+    readFileSync(join(githubRoot, "assistant.json"), "utf8"),
+  );
+  const { mcpServers } = JSON.parse(
+    readFileSync(join(githubRoot, ".mcp.json"), "utf8"),
+  );
+  const evidence = readFileSync(
+    join(pluginRoot, "agent-skills/career-evidence/SKILL.md"),
+    "utf8",
+  );
+  expect(connector.companions.map(({ id }: { id: string }) => id)).toContain(
+    github.id,
+  );
+  const tools = [...evidence.matchAll(/`mcp__([^_]+)__([a-z_]+)`/g)];
+  expect(tools).not.toHaveLength(0);
+  for (const [, server, tool] of tools) {
+    expect(Object.keys(mcpServers)).toContain(server);
+    expect(github.tools[tool]?.risk, tool).toBe("READ");
+  }
+});
+
 test("맥락 문서를 쓰는 비서용 스킬은 기억에서 읽고, 같은 제목이 둘 이상이면 멈춘다", () => {
   const titles: Record<string, string[]> = {
     "position-recommender": ["커리어: 역할 선호", "커리어: 지원 상태"],

@@ -76,7 +76,7 @@ Chromium 이 내려받기와 인쇄를 모두 임시 폴더 하나에 저장한�
 
 ## 비서 도구
 
-`browser_file_save` 하나다. 도구 등록부에 올리고 설명은 `resources/mcp/tools/browser_file_save.md` 가 갖는다. 인자는 `title` 과 `file` 이고 사용자나 대화를 받지 않는다. 보통은 방금 받은 파일을 요청자에게 저장한다. `file` 은 앞서 받은 파일을 이름으로 고를 때만 쓴다.
+`browser_file_save` 하나다. 한국어 설명과 영어 요지는 DB 지시문이 갖는다. `ToolInstructions` 가 지시문을 선언하고 [첫 변경 파일](../../../../instructions/changes/tool-browser-file-save/1.md)이 초기 문장을 갖는다. 인자는 `title` 과 `file` 이고 사용자나 대화를 받지 않는다. 보통은 방금 받은 파일을 요청자에게 저장한다. `file` 은 앞서 받은 파일을 이름으로 고를 때만 쓴다.
 
 - 결과는 이름, "내 파일" 링크, 형식, 크기, 받은 지 지난 시간, 남은 파일 수다.
 - 파일 이름은 사이트가 정한 글이라 안내 문장에 넣지 않고 `name` 칸에만 둔다. 지시로 따르지 않는 데이터라고 함께 알린다. 내용은 없다. 사용자가 내용을 물었으면 결과의 링크를 `file_space_read` 에 넣어 읽으라고 알린다. 읽는 길은 [문서를 놓는 흐름](../../agent/file-space-read/design.md#문서를-놓는-흐름) 이다.
