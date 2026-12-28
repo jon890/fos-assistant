@@ -14,3 +14,6 @@ ALTER TABLE user_browser
 
 ALTER TABLE user_browser
     DROP COLUMN agent_control_at;
+
+-- H2 는 표 설명을 바꾸는 문장을 받지 않아 MySQL 만 실행하는 주석으로 적는다. 버전 숫자가 없으면 Flyway 가 건너뛴다.
+/*!80000 ALTER TABLE user_browser COMMENT = '자리마다 하나인 격리 브라우저의 실행 상태와 프로필 식별자다. 자리는 사용자와 자리 번호로 구별한다.' */;
