@@ -347,9 +347,10 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    @Test
-    @DisplayName("이번 주문이 있다고 했다가 다른 주문이라고 바꾼 구매는, 새 카드를 승인한 뒤 처음 물은 주문이 다시 보이면 결제하지 않고 새 번호로 다시 묻고, 그때 다른 주문이라고 고르면 새 카드를 연다")
-    void changedAnswerIsNotUsedAfterNewApproval() throws Exception {
+    @ParameterizedTest(name = "다시 보인 주문의 판정={0}")
+    @ValueSource(strings = {"UNSURE", "FOUND"})
+    @DisplayName("이번 주문이 있다고 했다가 다른 주문이라고 바꾼 구매는, 새 카드를 승인한 뒤 처음 물은 주문이 다시 보이면 어떻게 판정해도 결제하거나 이미 주문됐다고 닫지 않고 새 번호로 다시 묻고, 그때 다른 주문이라고 고르면 새 카드를 연다")
+    void changedAnswerIsNotUsedAfterNewApproval(String verdict) throws Exception {
         deferred(true);
         var line = seen(doubted(OrderDoubt.Answer.SAME));
         AgentExecution caller = returnedAndResumed();
@@ -361,10 +362,15 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         reportsAbsent(approved);
         choose(approved);
         assertThat(click(approved, order(card()), false)).as("내역을 다시 확인하기 전").isFalse();
-        unsureJudged();
+        if ("FOUND".equals(verdict)) {
+            judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"상품과 금액이 같다\"}");
+        } else {
+            unsureJudged();
+        }
 
-        assertThat(checkedOrders(approved, List.of(line))).contains("ask_user 로 한 번 묻는다").doesNotContain("이 주문이 없다");
+        assertThat(checkedOrders(approved, List.of(line))).contains("ask_user 로 한 번 묻는다").doesNotContain("이 주문이 없다", "이미 들어가 있어", "상품과 금액이 같다");
 
+        assertThat(flow().phase()).as("완료로 닫지 않는다").isEqualTo(PaymentPhase.REAPPROVING);
         assertThat(click(approved, order(card()), false)).isFalse();
         assertThat(submissions.doubtfulOrders(approved).orElseThrow().checkId()).as("새 번호로 묻는다").isNotEqualTo(first);
         assertThat(candidates.receive(approved, JSON.readTree(LISTING))).contains("새 카드를 만들지 않았다");

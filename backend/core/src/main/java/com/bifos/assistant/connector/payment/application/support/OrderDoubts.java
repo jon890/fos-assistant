@@ -114,7 +114,12 @@ public class OrderDoubts {
 
     /** 사용자가 다른 주문이라고 고른 주문들이다. 결제를 보낸 뒤의 확인에 쓴다. 그렇게 고른 것이 없으면 비어 있다. */
     public Optional<ToldOther> toldOther(Long subtaskId) {
-        List<AskedOrder> told = subtaskId == null ? List.of() : otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).toList();
+        return subtaskId == null ? Optional.empty() : told(otherChoices(subtaskId).map(LastChoice::orderCheck));
+    }
+
+
+    private static Optional<ToldOther> told(Stream<OrderCheck> checks) {
+        List<AskedOrder> told = checks.flatMap(check -> check.asked().stream()).toList();
         Set<String> numbers = told.stream().map(AskedOrder::key).filter(Objects::nonNull).map(KEY::matcher).filter(Matcher::matches).map(found -> found.group(1))
             .collect(Collectors.toSet());
         return told.isEmpty() ? Optional.empty() : Optional.of(new ToldOther(numbers, told.stream().anyMatch(order -> order.key() == null)));
@@ -130,6 +135,17 @@ public class OrderDoubts {
     /** 읽은 주문을 질문에 모두 적고 다른 주문이라는 답을 받아, 그 앞에 돌려받은 화면을 다시 확인하지 않아도 되는 확인을 시작한 때다. 이번 주문이라고 했다가 바꾼 답은 세지 않는다. */
     public List<Instant> answeredChecks(Long subtaskId) {
         return unchangedOthers(subtaskId).filter(check -> !check.partial()).map(OrderCheck::startedAt).toList();
+    }
+
+
+    /**
+     * 새 승인 뒤의 확인에서 이번 주문으로 찾은 줄이, 이번 주문이라고 했다가 다른 주문이라고 바꾼 그 주문일 수 있는가. 그러면 이미 주문됐다고 닫지 않고 다시 묻는다. 결제를 보낸 뒤의 확인과 같은
+     * 기준({@link ToldOther#apartFrom})으로 가리고, 물은 주문은 답하기 전에 읽은 것이라 답한 때를 경계로 쓴다. 바꾼 답이 없으면 거짓이다.
+     */
+    public boolean maybeChangedOrder(Long subtaskId, PaymentOrderReport.Line line) {
+        var changed = otherChoices(subtaskId).map(LastChoice::orderCheck).filter(check -> changed(subtaskId, check)).toList();
+        return told(changed.stream()).filter(told -> !told.apartFrom(line, changed.stream()
+            .flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).stream()).map(PickedDoubt::at).max(Instant::compareTo).orElseThrow())).isPresent();
     }
 
 

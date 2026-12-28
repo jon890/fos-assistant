@@ -249,13 +249,16 @@ class OrderChecks {
         var report = target.report();
         var verdict = (target.onlyOthers() ? Optional.of(PaymentOrderMatch.Result.NONE) : PaymentOrderMatch.settled(flow, List.of(), report)).map(PaymentOrderVerdict::settled)
             .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), serviceTime.zone()), report, serviceTime.zone()));
-        var result = target.onlyOthers() ? PaymentOrderMatch.Result.NONE : PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
+        var accepted = target.onlyOthers() ? PaymentOrderMatch.Result.NONE : PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
             var approved = waiting(caller, lookupId).orElse(null);
             if (approved == null) {
                 return PaymentFlows.REPORT_IGNORED;
             }
+            boolean maybeChanged = (accepted == PaymentOrderMatch.Result.FOUND || accepted == PaymentOrderMatch.Result.PAYMENT_FOUND)
+                && doubts.maybeChangedOrder(caller.subtaskId(), verdict.line(report));
+            var result = maybeChanged ? PaymentOrderMatch.Result.AMBIGUOUS : accepted;
             log.info("결제 전 내역 확인 userId={} offerId={} result={}", caller.userId(), approved.row().id(), result);
             return switch (result) {
                 case NONE -> {
@@ -279,8 +282,8 @@ class OrderChecks {
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
                     withdraw(caller, maybeOrdered ? doubtful(approved, report) : approved, false);
                     String next = maybeOrdered ? OrderDoubts.MAYBE_ORDERED.formatted(lookupId) : UNCLEAR;
-                    // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
-                    yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                    // 서버가 뒤집은 판정의 까닭을 주면 비서가 주문되지 않았다거나 이미 주문됐다고 전할 수 있다
+                    yield maybeChanged || result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
                         : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
                             : verdict.reason() == null || verdict.reason().isBlank() ? next
                                 : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
