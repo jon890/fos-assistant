@@ -1020,6 +1020,23 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("사이트가 토큰 만료처럼 본인 정보와 상관없는 까닭으로 받지 않았으면 카드에 넣은 정보를 저장해, 다시 청할 때 또 묻지 않는다(2026-12-28 정부24)")
+    void savesIdentityWhenRefusalIsNotAboutIt() {
+        when(identities.save(any(), any(), any(), any(), any())).thenReturn(SaveOutcome.SAVED);
+        when(judge.judge(eq(OWNER), any(), anyBoolean(), eq(SITE), any(), any()))
+            .thenReturn(new SimpleAuthJudged(SimpleAuthJudged.Outcome.REFUSED, "토큰 유효 시간이 만료되었습니다", true));
+        submit(full());
+
+        SimpleAuthCardState state = view();
+
+        assertThat(state.step()).isEqualTo(Step.DONE);
+        assertThat(state.notice()).isEqualTo("refused");
+        verify(identities).save(eq(OWNER), eq(SITE), any(), any(), any());
+        assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
     @DisplayName("요청 뒤의 화면을 두 번 봐도 요청이 나갔는지 모르면 요청했다고 하지 않고, 화면이 넘어가도 본인 정보를 저장하지 않는다")
     void treatsUnprovenRequestAsUnsure() {
         judged(SimpleAuthJudged.Outcome.UNKNOWN, "");

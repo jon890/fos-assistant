@@ -466,6 +466,10 @@ public class SimpleAuths {
         SimpleAuthJudged judged = screen.map(digest -> judge.judge(entry.userId, entry.originExecutionId, entry.child, entry.site, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
         // 응답을 잃은 요청은 이미 갔을 수 있다. 거절로 끝내면 비서가 다시 청해 인증이 두 번 간다
         if (judged.outcome() == SimpleAuthJudged.Outcome.REFUSED && !entry.requested.unsure()) {
+            if (judged.identityKept()) {
+                // 만료나 동의 빠짐처럼 정보와 상관없는 거절이다. 다시 청할 때 같은 정보를 또 묻지 않게 저장한다
+                save(entry);
+            }
             refuse(key, entry, judged.reason());
             return;
         }
@@ -734,7 +738,7 @@ public class SimpleAuths {
     }
 
 
-    /** 요청이 나간 것을 확인했다. 카드에서 받은 본인 정보를 저장해 다시 묻지 않는다. */
+    /** 요청이 나간 것을 확인했거나 정보와 상관없이 거절됐다. 카드에서 받은 본인 정보를 저장해 다시 묻지 않는다. */
     private void save(Entry entry) {
         if (entry.pending == null) {
             return;
