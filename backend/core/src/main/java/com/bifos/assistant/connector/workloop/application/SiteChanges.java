@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.ReloginGate;
@@ -86,7 +87,7 @@ public class SiteChanges {
         users.findByIdForUpdate(origin.userId()).orElseThrow(SiteChanges::changed);
         var ordered = targets.stream().sorted(Comparator.comparing(SiteChangeTarget::handoffId)
             .thenComparing(SiteChangeTarget::subtaskId)).toList();
-        var browser = browsers.findByUserId(origin.userId()).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
+        var browser = browsers.find(BrowserTurnKeys.browser(origin)).filter(b -> b.status() == UserBrowserStatus.RUNNING).orElseThrow(SiteChanges::changed);
         String args = JSON.writeValueAsString(new SiteChangePlan(site, tabId, guide, browser.id(), browser.screenSince(), ordered, connect, siteBlocked));
         String key = Sha256.hex(TOOL + ":" + origin.userId() + ":" + origin.id() + ":" + site + ":" + (connect == null ? "login" : connect.json()) + ":" + browser.screenSince() + ":" + JSON.writeValueAsString(ordered));
         return actions.findByDedupeKey(key).orElseGet(() -> {
@@ -223,8 +224,8 @@ public class SiteChanges {
 
 
     private boolean sameBrowser(CurrentUser user, SiteChangePlan plan) {
-        return browsers.findByUserId(user.id()).filter(b -> b.status() == UserBrowserStatus.RUNNING
-            && b.id().equals(plan.browserId()) && plan.startedAt() != null && plan.startedAt().equals(b.screenSince())).isPresent();
+        return browsers.findById(plan.browserId()).filter(b -> b.status() == UserBrowserStatus.RUNNING
+            && b.userId().equals(user.id()) && plan.startedAt() != null && plan.startedAt().equals(b.screenSince())).isPresent();
     }
 
 

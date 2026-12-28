@@ -239,6 +239,18 @@ public class BrowserTurns implements BrowserSeatMap {
     }
 
 
+    @Override
+    public BrowserSeat seatForStart(BrowserKey browserKey) {
+        return assignedSeat(browserKey).orElseGet(() -> {
+            if (request(browserKey.userId(), browserKey.work(), null, false).granted()) {
+                return assignedSeat(browserKey)
+                    .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser seat changed before start"));
+            }
+            throw new ApiException(ErrorCode.BROWSER_BUSY, "browser turn not granted");
+        });
+    }
+
+
     /** 그 열쇠가 차례를 쥐었는가. 쥔 것으로 적지 않는다. */
     public boolean usable(Long userId, String key) {
         return read(userId, key, false, line -> line.holds(key));
@@ -289,21 +301,14 @@ public class BrowserTurns implements BrowserSeatMap {
     }
 
 
-    /** 결제 승인 줄은 구매 권한을 자리별로 연결할 때까지 사용자 단위 판정을 유지한다. */
-    boolean humanNow(Long userId) {
-        return BrowserTurnRefresh.humanHolds(charge.known(userId));
+    boolean lastKnownHuman(Long userId, int seatNo) {
+        return charge.lastKnown(userId).map(read -> read.seat(seatNo).human()).orElse(false);
     }
 
 
     /** 그 일이 그 자리를 쓰는가. 카드가 어느 자리를 붙잡는지 정할 때 묻는다. */
     boolean usesSeat(Long userId, String key, int seatNo) {
         return assignedSeat(new BrowserKey(userId, key)).filter(seat -> seat.no() == seatNo).isPresent();
-    }
-
-
-    /** 그 일의 자리에서 본 사람 차지다. */
-    HumanCharge seatCharge(Long userId, String key, HumanCharge read) {
-        return lines(userId, read, seats -> read.seat(seats.of(key).seatNo));
     }
 
 
@@ -403,6 +408,9 @@ public class BrowserTurns implements BrowserSeatMap {
      * @return 자리를 열었으면 참
      */
     private boolean widen(Long userId) {
+        if (!allocator.multipleAllowed()) {
+            return false;
+        }
         Optional<HumanCharge> read = charge.known(userId);
         if (read.isEmpty()) {
             return false;

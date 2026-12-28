@@ -225,9 +225,14 @@ public class PurchasePaymentExecutions {
 
     /** 인증 카드를 닫은 뒤에는 같은 주문의 결과만 읽는다. */
     public void confirm(Long userId, UUID actionId) {
-        // 결과 읽기는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금처럼 읽고, 너무 오래 기다리면 읽지 않고 확인하지 못한 결과로 적는다
-        // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
-        if (browsers.held(userId)) {
+        var held = browsers.assignedHold(userId, actionId);
+        if (held.isEmpty()) {
+            // 원래 자리를 모르면 다른 화면을 읽지 않고 결과를 확인하지 못했다고 남긴다
+            confirm(userId, actionId, false);
+            return;
+        }
+        // 사람이 쥐었으면 바로 읽고, 그 밖에는 그 자리의 차례를 기다린다
+        if (held.orElseThrow()) {
             confirm(userId, actionId, true);
             return;
         }

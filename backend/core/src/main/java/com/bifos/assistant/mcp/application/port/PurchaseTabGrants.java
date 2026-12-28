@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +17,7 @@ public interface PurchaseTabGrants {
      *
      * @param scope 호출한 실행의 대화와 하위 작업. 대화 밖 실행이면 허락이 없다
      */
-    Optional<Grant> find(Long userId, BrowserTabScope scope, String tabId);
+    Optional<Grant> find(BrowserKey browserKey, BrowserTabScope scope, String tabId);
 
 
     /**

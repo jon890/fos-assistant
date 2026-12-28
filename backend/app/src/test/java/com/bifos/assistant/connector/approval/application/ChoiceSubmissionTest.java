@@ -8,6 +8,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -102,6 +104,7 @@ import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopToo
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
@@ -3244,6 +3247,26 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(grants.bind(caller, "parent", now, "doc", true)).isEmpty();
         assertThat(grants.bind(caller, "child", now.plusSeconds(1), "order", true)).isEmpty();
         assertThat(grants.bind(caller, "child", now, "order", true)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("같은 탭과 문서를 다른 자리에서 보더라도 원래 자리의 결제 승인으로 묶거나 제출하지 못한다")
+    void refusesBoundPurchaseAfterItsSeatChanges() {
+        choose(0);
+        var bound = grants.bind(caller, "tab", now, "doc", true).orElseThrow();
+        LastChoiceOffers target = AopTestUtils.getTargetObject(lastChoices);
+        Object assigned = ReflectionTestUtils.getField(target, "browserSeats");
+        BrowserSeatMap secondSeat = key -> new BrowserSeat(key.userId(), 2);
+        ReflectionTestUtils.setField(target, "browserSeats", secondSeat);
+        try {
+            assertThat(grants.bind(caller, "tab", now, "doc", true)).isEmpty();
+            assertThatThrownBy(() -> grants.moving(caller, bound)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> new TransactionTemplate(transactionManager).execute(status -> lastChoices.submitting(caller, bound, order("컵", 0, 18900, false), (choice, createdAt) -> {
+            }))).isInstanceOf(ApiException.class);
+        } finally {
+            ReflectionTestUtils.setField(target, "browserSeats", assigned);
+        }
     }
 
 
