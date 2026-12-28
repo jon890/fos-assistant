@@ -4,15 +4,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-  norm,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow, norm } from "../policy.ts";
 
 const HOST = "https://recruit.kakaobank.com";
 const NOTICE_API = `${HOST}/api/notices`;
@@ -152,12 +144,6 @@ export function parseKakaoBankPosting(
   const title = norm(notice.recruitNoticeName);
   const fullText = `${title} ${notice.recruitClassName} ${text}`;
   if (!title || !text) return null;
-  if (
-    isContractRole(title) ||
-    isNonTargetTitle(title) ||
-    !isTargetRole(fullText)
-  )
-    return null;
   const url = `${HOST}/jobs/${notice.recruitNoticeSn}`;
   return {
     source: "kakaobank-careers",

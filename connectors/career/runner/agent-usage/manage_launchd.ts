@@ -6,7 +6,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { staleCollectionWarning } from "./collection_status.ts";
+import { resolveUsageFilePath, USAGE_FILE_ENV } from "./usage_file.ts";
 
 export const LAUNCHD_LABEL = "com.fos-assistant.career.agent-usage";
 
@@ -20,6 +22,8 @@ export type LaunchdDeps = {
   uid: number;
   repoRoot: string;
   bunPath: string;
+  environment?: Record<string, string | undefined>;
+  now?: Date;
   run: (command: string, args: string[]) => { status: number; stdout: string };
   write: (line: string) => void;
 };
@@ -58,7 +62,7 @@ status 는 Claude Code 의 세션 기록 보관 기간을 보여 준다.
 명령:
   install [--dry-run]    plist 를 쓰고 launchd 에 등록한다. 옛 label 의 작업은 내린다
   uninstall [--dry-run]  launchd 에서 내리고 plist 를 지운다. 옛 label 의 작업도 함께 지운다
-  status                 등록 여부, plist 존재, 기록 보존 기간, 로그 끝 다섯 줄을 낸다
+  status                 등록 여부, plist 존재, 기록 보존 기간, 수집 지연, 로그 끝 다섯 줄을 낸다
   help, --help, -h
 `;
 
@@ -69,15 +73,37 @@ function escapeXml(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
+/** 매번 바뀌는 도구 설치 디렉터리 대신 mise 와 Homebrew 가 갱신하는 링크를 쓴다. */
+export function stableBunPath(executable: string): string {
+  const toolDir = dirname(dirname(dirname(executable)));
+  const owner = dirname(toolDir);
+  const stable =
+    basename(toolDir) === "bun" && basename(owner) === "installs"
+      ? join(toolDir, "latest", "bin", "bun")
+      : basename(owner) === "Cellar"
+        ? join(dirname(owner), "opt", basename(toolDir), "bin", "bun")
+        : executable;
+  return existsSync(stable) ? stable : executable;
+}
+
 export function renderPlist(
   template: string,
   values: { bunPath: string; repoRoot: string; logDir: string },
+  environment: Record<string, string | undefined> = {},
 ): string {
   for (const [name, value] of Object.entries(values)) {
     if (!isAbsolute(value))
       throw new Error(`${name} 는 절대 경로여야 한다: ${value}`);
   }
+  const collectorEnv = ["GROK_HOME", USAGE_FILE_ENV]
+    .filter((key) => environment[key]?.trim())
+    .map(
+      (key) =>
+        `    <key>${key}</key>\n    <string>${escapeXml(environment[key]!)}</string>\n`,
+    )
+    .join("");
   const rendered = template
+    .replace("{{COLLECTOR_ENV}}\n", () => collectorEnv)
     .replaceAll("{{BUN_PATH}}", () => escapeXml(values.bunPath))
     .replaceAll("{{REPO_ROOT}}", () => escapeXml(values.repoRoot))
     .replaceAll("{{LOG_DIR}}", () => escapeXml(values.logDir));
@@ -124,15 +150,21 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       write(usage);
       return 0;
     case "install": {
+      const environment = { ...deps.environment };
+      if (environment[USAGE_FILE_ENV]?.trim())
+        environment[USAGE_FILE_ENV] = resolveUsageFilePath(environment, home);
+      const grokHome = environment.GROK_HOME;
+      if (grokHome && !grokHome.startsWith("~"))
+        environment.GROK_HOME = resolve(grokHome);
       const template = readFileSync(
         join(import.meta.dir, "launchd", "agent-usage.plist.template"),
         "utf8",
       );
-      const plist = renderPlist(template, {
-        bunPath: deps.bunPath,
-        repoRoot,
-        logDir,
-      });
+      const plist = renderPlist(
+        template,
+        { bunPath: stableBunPath(deps.bunPath), repoRoot, logDir },
+        environment,
+      );
       if (dryRun) {
         write(`쓸 파일: ${plistPath}`);
         write(`실행할 명령: launchctl bootout ${target}`);
@@ -179,6 +211,29 @@ export function manageLaunchd(args: string[], deps: LaunchdDeps): number {
       } else {
         write(`CLEANUP_PERIOD ${cleanupDays}일`);
       }
+      const installedEnv = existsSync(plistPath)
+        ? run("plutil", [
+            "-extract",
+            `EnvironmentVariables.${USAGE_FILE_ENV}`,
+            "raw",
+            "-o",
+            "-",
+            plistPath,
+          ])
+        : undefined;
+      const environment = installedEnv
+        ? {
+            [USAGE_FILE_ENV]:
+              installedEnv.status === 0
+                ? installedEnv.stdout.trim()
+                : undefined,
+          }
+        : (deps.environment ?? {});
+      const warning = staleCollectionWarning(
+        resolveUsageFilePath(environment, home),
+        deps.now ?? new Date(),
+      );
+      if (warning) write(warning);
       if (existsSync(logPath)) {
         const lines = readFileSync(logPath, "utf8")
           .split("\n")
@@ -199,6 +254,7 @@ if (import.meta.main) {
     uid: process.getuid?.() ?? 0,
     repoRoot: resolve(import.meta.dir, "../../../.."),
     bunPath: process.execPath,
+    environment: process.env,
     run: (command, args) => {
       const result = Bun.spawnSync([command, ...args]);
       return { status: result.exitCode ?? 1, stdout: result.stdout.toString() };

@@ -18,23 +18,6 @@ describe("collect_live_postings 인자", () => {
 
     expect(args.jsonOut).toBe("/tmp/posting-candidates.json");
     expect(args.source).toBe("wanted");
-    expect(args.targetRoleOnly).toBe(true);
-  });
-
-  test("개발 전체 직무 수집 인자와 기존 별칭을 지원한다", () => {
-    const currentArgs = parseArgs([
-      "--output",
-      "/tmp/posting-candidates.json",
-      "--all-development-roles",
-    ]);
-    const args = parseArgs([
-      "--output",
-      "/tmp/posting-candidates.json",
-      "--no-server-only",
-    ]);
-
-    expect(currentArgs.targetRoleOnly).toBe(false);
-    expect(args.targetRoleOnly).toBe(false);
   });
 
   test("어댑터에 등록된 모든 소스 이름과 별칭을 받는다", () => {
@@ -330,10 +313,6 @@ async function collectOverlap(
     rmSync(directory, { recursive: true, force: true });
   }
 }
-
-test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고를 지우지 않는다", async () => {
-  expect(await collectOverlap("Growth 담당자")).toEqual(["wanted"]);
-});
 
 test("마감이 지난 공식 공고와 겹치는 원티드 공고는 후보로 남기지 않는다", async () => {
   expect(

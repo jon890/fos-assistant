@@ -33,61 +33,20 @@ test("크래프톤 AI/AX 공고를 direct posting으로 정규화한다", () => 
   );
 });
 
-test("전문계약직(Professional Contractor)은 수집한다", () => {
-  expect(parseKraftonJob(baseJob)).not.toBeNull();
-});
-
-test("AI/AX 부서가 아닌 기술 공고도 수집한다", () => {
-  expect(
-    parseKraftonJob({
-      ...baseJob,
-      title: "[Infra Div.] Database Engineer (8년 이상)",
-    }),
-  ).not.toBeNull();
-});
-
-test("title에 (계약직)/(인턴)이 명시된 단기 공고는 제외한다", () => {
-  expect(
-    parseKraftonJob({
-      ...baseJob,
-      title: "[AI Research Div.] Research Engineer (계약직)",
-    }),
-  ).toBeNull();
-});
-
-test("Internship/Contractor 고용형태는 제외한다", () => {
-  expect(
-    parseKraftonJob({
-      ...baseJob,
-      metadata: [{ name: "Employment Type", value: "Internship" }],
-    }),
-  ).toBeNull();
-});
-
-test("PO, 연구직, QA, 모바일 공고도 기술 직무로 수집한다", () => {
-  for (const title of [
-    "[AI Frontier Div.] Product Owner (7년 이상)",
-    "[AI Research Div.] Research Scientist - Foundation Models",
-    "QA Engineer",
-    "iOS Developer",
+test("부서, 직무, 고용 형태로 빼지 않고 고용 형태는 모델이 보게 남긴다", () => {
+  for (const [title, type] of [
+    ["[Infra Div.] Database Engineer (8년 이상)", "Regular"],
+    ["Game Marketing Manager", "Regular"],
+    ["[AI Research Div.] Research Engineer (계약직)", "Contract"],
+    ["Backend Engineer", "Internship"],
   ]) {
-    expect({
-      title,
-      kept: parseKraftonJob({ ...baseJob, title }) !== null,
-    }).toEqual({ title, kept: true });
-  }
-});
-
-test("알려진 비기술 직무 title은 제외한다", () => {
-  for (const title of [
-    "Game Marketing Manager",
-    "Product Designer",
-    "Recruiter",
-  ]) {
-    expect({
-      title,
-      kept: parseKraftonJob({ ...baseJob, title }) !== null,
-    }).toEqual({ title, kept: false });
+    expect(
+      parseKraftonJob({
+        ...baseJob,
+        title,
+        metadata: [{ name: "Employment Type", value: type }],
+      }),
+    ).toMatchObject({ title, employmentType: type });
   }
 });
 

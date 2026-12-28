@@ -161,7 +161,6 @@ for (const [name, adapter, response] of cases) {
     globalThis.fetch = (async (url: unknown) =>
       response(String(url))) as typeof fetch;
     const result = await adapter.collect({
-      targetRoleOnly: true,
       wantedLimit: 0,
     });
     if (Array.isArray(result)) throw new Error("수집 진단이 없다");
@@ -190,7 +189,6 @@ for (const [name, adapter, response] of verifiedEmptyCases) {
     globalThis.fetch = (async (_url: unknown) =>
       Response.json(response)) as typeof fetch;
     const result = await adapter.collect({
-      targetRoleOnly: true,
       wantedLimit: 0,
     });
     expect(result).toMatchObject({
@@ -224,7 +222,6 @@ test("카카오페이는 둘째 쪽이 실패해도 첫 쪽 공고를 계속 확
     return emptyHtml();
   }) as typeof fetch;
   const result = await kakaopayAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(requests).toEqual(["1", "2"]);
@@ -250,7 +247,6 @@ test("네이버가 전체 건수보다 적은 공고를 보내면 수집한 공�
     );
   }) as typeof fetch;
   const result = await naverCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({
@@ -263,7 +259,8 @@ test("네이버는 더보기와 같은 목록 위치를 요청해 마지막 쪽 
   globalThis.fetch = (async (input: unknown) => {
     const url = new URL(String(input));
     const firstIndex = url.searchParams.get("firstIndex");
-    if (firstIndex === null) return new Response("<h1>백엔드 개발자</h1>");
+    if (firstIndex === null)
+      return new Response("<h1>백엔드 개발자</h1><p>주문 서비스 개발</p>");
     const offset = Number(firstIndex);
     offsets.push(offset);
     return Response.json({
@@ -276,7 +273,6 @@ test("네이버는 더보기와 같은 목록 위치를 요청해 마지막 쪽 
     });
   }) as typeof fetch;
   const result = await naverCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(offsets).toEqual([0, 10, 20]);
@@ -305,7 +301,6 @@ test("네이버는 다음 목록이 차단되면 첫 쪽을 넘기고 목록을 
     });
   }) as typeof fetch;
   const result = await naverCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(offsets).toEqual([0, 10]);
@@ -322,7 +317,6 @@ test("삼성이 공고가 없다는 안내를 모든 회사에서 보내면 목�
       '<div data-value="0"><p>진행 중인 채용 공고가 없습니다.</p></div>',
     )) as typeof fetch;
   const result = await samsungCareersAdapter.collect({
-    targetRoleOnly: true,
     wantedLimit: 0,
   });
   expect(result).toMatchObject({
@@ -494,7 +488,6 @@ for (const [name, adapter, response] of incompleteDetailCases) {
     globalThis.fetch = (async (url: unknown) =>
       response(String(url))) as typeof fetch;
     const result = await adapter.collect({
-      targetRoleOnly: true,
       wantedLimit: 0,
     });
     if (Array.isArray(result)) throw new Error("수집 진단이 없다");
@@ -509,35 +502,5 @@ for (const [name, adapter, response] of incompleteDetailCases) {
       SELECT lifecycle FROM positions WHERE identity_hash = ${`${adapter.id}:1`}
     `;
     expect(rows).toEqual([{ lifecycle: "active" }]);
-  });
-}
-
-for (const [title, expectedCount] of [
-  ["백엔드 개발자", 1],
-  ["백엔드 개발자 (계약직)", 0],
-] as const) {
-  test(`토스는 본문이 비어도 제목으로 판정 가능한 ${title} 공고를 실패로 세지 않는다`, async () => {
-    globalThis.fetch = (async (input: unknown) => {
-      const url = String(input);
-      if (url.includes("job-groups"))
-        return Response.json({
-          success: [{ jobs: [{ id: 1, title, content: "" }] }],
-        });
-      if (url.includes("/posts"))
-        return Response.json({ success: { results: [] } });
-      return emptyHtml();
-    }) as typeof fetch;
-    const result = await tossAdapter.collect({
-      targetRoleOnly: true,
-      wantedLimit: 0,
-    });
-    expect(result).toMatchObject({
-      diagnostics: {
-        status: "ok",
-        listComplete: true,
-        failedCount: 0,
-        collectedCount: expectedCount,
-      },
-    });
   });
 }

@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.memoryjob.application;
+package com.bifos.assistant.proactive.check.memoryjob.application.service;
 
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
