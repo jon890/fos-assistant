@@ -147,6 +147,7 @@ interface Uploaded {
   stopped?: string;
   refused?: string;
   done?: number;
+  moved?: boolean;
 }
 
 async function site(t: TestContext, pages: Record<string, string>) {
@@ -380,5 +381,88 @@ test(
     await t.test("서비스 로그에 파일 이름과 내용이 없다", () => {
       assert.doesNotMatch(browser.output, /연습|가나다/);
     });
+  },
+);
+
+test(
+  "파일을 넣자마자 보내는 화면이면 알리고, 고르기 창이 열리기 전에는 아무것도 보내지 않는다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 90_000 },
+  async (t) => {
+    const form = (inside: string, more = "") =>
+      `<form action="/sent" method="post" enctype="multipart/form-data" ${more}>${inside}</form>`;
+    const { browser, read, open, act, upload, text } = await site(t, {
+      "/sent": "<p>보냄</p>",
+      "/still": `<label>첨부 <input type="file"></label>`,
+      "/auto": form(
+        `<label>첨부 <input type="file" name="file" onchange="this.form.submit()"></label>`,
+      ),
+      "/auto-button": form(
+        `<button type="button" onclick="pick.click()">사진 추가</button><input id="pick" type="file" name="file" hidden onchange="this.form.submit()">`,
+      ),
+      "/auto-move": `<label>첨부 <input type="file" onchange="location.href = '/sent'"></label>`,
+      "/post": form(`<input name="title" value="제목"><button>게시</button>`),
+      "/get": `<form action="/sent"><input name="title" value="제목"><button>게시</button></form>`,
+      "/blank": form(`<button>게시</button>`, 'target="_blank"'),
+      "/script": `<button type="button" onclick="fetch('/sent', { method: 'POST', body: '글' })">게시</button>`,
+      "/beacon": `<button type="button" onclick="navigator.sendBeacon('/sent', '글')">게시</button>`,
+      "/link": `<a href="/sent">게시</a>`,
+    });
+    const sent = () =>
+      browser.requests.filter((each) => each.endsWith(" /sent"));
+
+    await t.test("넣기만 한 화면에는 옮겨 갔다고 하지 않는다", async () => {
+      await open("/still");
+      const result = await upload("첨부", [PDF]);
+      assert.equal(result.done, 1);
+      assert.equal(result.moved, undefined);
+    });
+
+    for (const [path, label, request] of [
+      ["/auto", "첨부", "POST /sent"],
+      ["/auto-button", "사진 추가", "POST /sent"],
+      ["/auto-move", "첨부", "GET /sent"],
+    ] as const)
+      await t.test(
+        `${path}: 넣자마자 보내거나 옮겨 가면 그 사실을 함께 준다`,
+        async () => {
+          await open(path);
+          const before = sent().length;
+          const result = await upload(label, [PDF]);
+          assert.equal(result.stopped, undefined, JSON.stringify(result));
+          assert.equal(result.done, 1);
+          assert.equal(result.moved, true);
+          assert.match(await text(), /보냄/);
+          assert.deepEqual(sent().slice(before), [request]);
+        },
+      );
+
+    for (const path of [
+      "/post",
+      "/get",
+      "/blank",
+      "/script",
+      "/beacon",
+      "/link",
+    ])
+      await t.test(
+        `${path}: 파일을 받는 자리가 아닌 것을 주면 아무것도 보내지 않고 까닭을 준다`,
+        async () => {
+          const opened = await open(path);
+          const before = sent().length;
+          const result = await upload("게시", [PDF]);
+          assert.equal(result.stopped, "refused", JSON.stringify(result));
+          assert.equal(result.refused, "no_chooser");
+          assert.equal(result.moved, undefined);
+          assert.equal((await read()).page.url, opened.page.url);
+          assert.deepEqual(sent().slice(before), []);
+          // 막은 것은 그 누르기뿐이다. 이어서 보통 누르기로 누르면 나간다
+          const pressed = await act("게시", { action: "click" });
+          assert.ok(pressed.ok, JSON.stringify(pressed));
+          const until = Date.now() + 5_000;
+          while (sent().length === before && Date.now() < until)
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          assert.equal(sent().length, before + 1);
+        },
+      );
   },
 );

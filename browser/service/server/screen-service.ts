@@ -131,11 +131,12 @@ function rules(body: Record<string, unknown>): SiteRules {
 }
 
 // 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
-// 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+// 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다. heed 가 거짓을 준 이동은 기다리지 않는다.
 async function withSelectionNavigation<T>(
   session: CDPSession,
   signal: AbortSignal,
   select: () => Promise<T>,
+  heed: (event: { reason: string; frameId: string }) => boolean = () => true,
 ): Promise<T> {
   await session.send("Page.enable");
   const loaded = Promise.withResolvers<void>();
@@ -146,10 +147,10 @@ async function withSelectionNavigation<T>(
     frameId: string;
     url: string;
   }) => {
+    if (!/^https?:/i.test(event.url) || !heed(event)) return;
     if (
       event.disposition === "currentTab" &&
-      event.reason.startsWith("formSubmission") &&
-      /^https?:/i.test(event.url)
+      event.reason.startsWith("formSubmission")
     )
       frame = event.frameId;
   };
@@ -933,6 +934,8 @@ export class ScreenService {
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
+            // 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. 이미 올라갔을 수 있어 비서에게 알린다
+            let moved = false;
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
@@ -977,6 +980,8 @@ export class ScreenService {
                 (step) => step.effect === "payment-dismiss",
               );
               let writing = false;
+              // 파일을 넣으려고 누른 뒤 고르기 창이 열리기를 기다리는 동안이다. 제출 단추를 잘못 눌렀을 수 있어 아무것도 보내지 않는다
+              let choosing = false;
               // 보낸 양식이다. 누르기가 끝난 뒤 본문째 넘어가는 리다이렉트도 누르는 동안과 같게 본다
               const written = new Set<string>();
 
@@ -993,7 +998,12 @@ export class ScreenService {
                 const before = writing;
                 writing = command.effect === "write";
                 const pressed = { ok: false };
-                press = writing ? pressed : undefined;
+                // 고르기 창을 기다리는 동안 열린 창은 남기지 않는다
+                press = writing
+                  ? choosing
+                    ? { ok: false }
+                    : pressed
+                  : undefined;
 
                 try {
                   const outcome = await click(command, timeout);
@@ -1006,15 +1016,51 @@ export class ScreenService {
                 }
               };
               const upload = driver.upload;
-              driver.upload = async (...args) => {
-                // 파일을 넣자마자 양식을 보내는 화면이 있다. 고르기와 같게 본다
+              driver.upload = async (command, files, choose, timeout) => {
+                const { frameTree } = await session.send("Page.getFrameTree");
+                // 파일을 넣자마자 양식을 보내는 화면이 있다. 넣은 뒤의 전송은 고르기와 같게 본다
+                const inserted: Press = { ok: false };
+                press = inserted;
                 writing = true;
+                let release = async () => {};
+                const chosen = () => {
+                  choosing = false;
+                  press = inserted;
+                  void release();
+                };
                 try {
-                  return await withSelectionNavigation(session, signal, () =>
-                    upload(...args),
+                  const outcome = await withSelectionNavigation(
+                    session,
+                    signal,
+                    () =>
+                      upload(
+                        command,
+                        files,
+                        async () => {
+                          choosing = true;
+                          release = await guard.hold(() => choosing);
+                          selected.page.once("filechooser", chosen);
+                          return choose();
+                        },
+                        timeout,
+                      ),
+                    ({ reason, frameId }) => {
+                      if (choosing) return false;
+                      if (
+                        reason.startsWith("formSubmission") ||
+                        frameId === frameTree.frame.id
+                      )
+                        moved = true;
+                      return true;
+                    },
                   );
+                  inserted.ok = outcome === "ok";
+                  await opened?.sync();
+                  return outcome;
                 } finally {
-                  writing = false;
+                  selected.page.off("filechooser", chosen);
+                  await release();
+                  choosing = writing = false;
                 }
               };
               const command = driver.command;
@@ -1049,6 +1095,8 @@ export class ScreenService {
                 confirmation?.allowed ??
                   (({ url, body, method, ...request }) => {
                     allowSite(url, siteRules);
+                    if (choosing && (request.top || method !== "GET"))
+                      return false;
                     if (delegated) return method === "GET" || method === "POST";
                     if (method === "POST" || body !== undefined) {
                       const sending =
@@ -1157,6 +1205,7 @@ export class ScreenService {
               ...(stopped ? { stopped } : {}),
               ...result,
               ...(openedTabId ? { openedTabId } : {}),
+              ...(moved ? { moved } : {}),
             };
           } catch (error) {
             if (signal.aborted) throw new DeadlineExceeded();
