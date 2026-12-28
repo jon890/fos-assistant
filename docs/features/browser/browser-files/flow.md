@@ -81,8 +81,8 @@ config:
 ---
 flowchart TD
   need[맡은 일의 화면이 파일을 요구한다]:::hermes
-  pick{어느 파일인지 하나로 분명한가}:::llm
-  ask[후보를 이름으로 보이고 묻는다]:::web
+  pick{"어느 파일인지 하나로 분명한가<br/>본인 증명 서류면 올려 달라고 직접 말했는가"}:::llm
+  ask["후보를 이름으로 보이거나<br/>그 서류를 올려도 되는지 묻는다"]:::web
   tool[browser_file_upload 를 부른다]:::hermes
   attended{사람이 있는 대화인가}:::rule
   owner{요청자의 내 파일이나 이 대화의 첨부인가}:::rule
