@@ -10,7 +10,7 @@
 
 ## 지금 흐름
 
-읽기와 줄 추가만 된다. 카드 없이 넣고, 넣은 자리를 다시 읽어 알린다.
+읽기와 줄 추가만 된다. 카드 없이 넣고, 넣은 자리를 다시 읽어 알린다. 구글은 줄을 끼워 넣으므로 표 아래 값은 밀리고 옆 표는 중간이 벌어진다. 옆에 값이 있거나 칸이 밀릴 자리면 먼저 묻는다.
 
 ```mermaid
 ---
@@ -27,15 +27,15 @@ flowchart TD
   notyet[아직 할 수 없다고 답하고 링크를 준다]:::web
   address{시트 주소를 받았는가}:::llm
   need[주소를 부탁한다]:::web
-  read[표 머리, 마지막 줄, 그 아래를 읽는다]:::hermes
-  below{표 아래가 비었는가}:::llm
-  talk{덮을 수 있는 값을 보고 대답한다}:::human
+  read[표 머리, 마지막 줄, 옆 열을 읽는다]:::hermes
+  beside{옆이 비었고 첫 열이 맞는가}:::llm
+  talk{벌어지거나 밀릴 자리를 보고 대답한다}:::human
   allow{사람이 있는 실행이고 수식이 없는가}:::rule
   refuse[거절하고 까닭을 알린다]:::cp
   google[구글 공식 서버가 줄을 더한다]:::plugin
   known{결과를 받았는가}:::rule
   check[다시 부르지 않고 시트를 읽는다. 없으면 다시 넣을지 묻는다]:::hermes
-  answer[다시 읽어 시트 이름, 범위, 내용, 링크로 답한다]:::web
+  answer[다시 읽어 밀리거나 바뀐 칸을 보고, 시트 이름, 범위, 내용, 링크로 답한다]:::web
 
   ask --> tool
   tool -- "{플러그인 id}" --> card --> connect
@@ -45,9 +45,9 @@ flowchart TD
   can -- "{할 수 없는 일}" --> notyet
   can -- "{할 일}" --> address
   address -- "{물음}" --> need --> address
-  address -- "{스프레드시트 ID, 범위}" --> read --> below
-  below -- "{덮일 칸과 물음}" --> talk --> allow
-  below -- "{표의 범위, 줄마다의 값}" --> allow
+  address -- "{스프레드시트 ID, 범위}" --> read --> beside
+  beside -- "{벌어지거나 밀릴 자리와 물음}" --> talk --> allow
+  beside -- "{마지막 줄의 범위, 줄마다의 값}" --> allow
   allow -- 아니오 --> refuse
   allow -- 예 --> google --> known
   known -- 예 --> answer
