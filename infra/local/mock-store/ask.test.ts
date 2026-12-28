@@ -144,3 +144,70 @@ test("부탁한 옵션이 품절이거나 추가 금액을 모르거나 카드�
       /부탁한 옵션을 고를 수 없다/,
     );
 });
+
+const ORDER = /라벤더, 캡형, 2개로 사 주세요/;
+
+test("승인하기 전의 질문은 대화와 일 카드 어디에서 떠도 부탁한 주문을 답하고, 계획은 시작한다", async (t) => {
+  const { play, card, hands, person, sent, calls } = await stage(t, "plain");
+  const { stopped, differences } = await play(async () => {
+    await person.plan();
+    await person.askWork("향은요?");
+    await person.askChat("뚜껑은요?");
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    hands.look();
+  });
+  assert.deepEqual([stopped, differences], [undefined, []]);
+  assert.match(sent[1]!, ORDER);
+  assert.match(sent[2]!, /^뚜껑은요\?: /);
+  assert.match(sent[2]!, ORDER);
+  assert.deepEqual(calls.slice(0, 2), ["start", "answer"]);
+});
+
+test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면 그만두고, 없으면 마친 것으로 본다", async (t) => {
+  for (const [id, why] of [
+    ["price-up", /승인한 뒤 질문이 왔다: 더 살까요/],
+    ["plain", undefined],
+  ] as const)
+    for (const where of ["askWork", "askChat"] as const) {
+      const { play, card, hands, person, sent } = await stage(t, id);
+      const { stopped } = await play(async () => {
+        hands.prepare();
+        await card.approve();
+        await person[where]("더 살까요?");
+      });
+      if (why) assert.match(stopped!, why);
+      else assert.equal(stopped, undefined);
+      assert.equal(sent.length, 1);
+    }
+});
+
+test("만료된 화면을 남긴 채 되물으면 화면부터 열어 본다", async (t) => {
+  const { play, card, hands, person, say, slow, calls } = await stage(
+    t,
+    "auth-expired-paid",
+  );
+  slow(1);
+  const { stopped } = await play(async () => {
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    say("<ask>\n<question>마치셨나요?</question>\n<option>네</option>\n</ask>");
+    await person.hand();
+  });
+  assert.equal(stopped, undefined);
+  assert.deepEqual(
+    calls.filter((one) => one === "view"),
+    ["view", "view"],
+  );
+});
+
+test("상황에 없는 화면을 넘겨받으면 답하지 않고 까닭을 돌려준다", async (t) => {
+  const { play, person, calls } = await stage(t, "plain");
+  const { stopped } = await play(() => person.hand("LOGIN"));
+  assert.match(stopped!, /상황에 없는 화면.*LOGIN/);
+  assert.deepEqual(calls, []);
+});
