@@ -97,6 +97,8 @@ class ShowtimeTest {
         "11:50|합성 영화|극장 A, 화요일|12:10 (11:50에서 변경)|true",
         "11:50|합성 영화|극장 A, 화요일|11:50 → 12:10|true",
         "11:50|합성 영화|극장 A, 화요일|11:50 (12:10으로 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50 매진, 12:10|true",
+        "14:30|합성 영화|극장 A, 화요일|14:30 ~ 16:40|true",
         "14:30 2관|합성 영화|극장 A, 화요일|14:30 2관 IMAX|false",
         "14:30|합성 영화|극장 A, 화요일|2관 14:30|true",
         "14:30 2관|합성 영화|극장 A, 화요일|14:30 2관|false",
@@ -112,6 +114,39 @@ class ShowtimeTest {
         var now = row(title, group, label, 12000L, true);
         var moved = selected(listing(Showtime.of(row(picked)).orElseThrow(), now), now);
         assertThat(moved.isPresent()).isEqualTo(told);
+    }
+
+
+    @ParameterizedTest(name = "{0} {1} 과 {2} {3} 은 같은 회차={4}")
+    @CsvSource(delimiter = '|', value = {
+        "극장 A, 12 월 1 일|14:30|극장 A, 1 월 12 일|14:30|false",
+        "극장 A, 12 월 1 일|14:30|극장 A 12 월 1 일|14:30|true",
+        "극장 A, 12 월 1 일|14:30|12 월 1 일 극장 A|14:30|true",
+        "극장 A, 12 / 1|14:30|극장 A, 1 / 12|14:30|false",
+        "극장 2 화요일|14:30|화요일, 극장 2|14:30|true",
+        "극장 A, 화요일|10 시 20 분|극장 A, 화요일|20 시 10 분|false",
+        "극장 A, 화요일|14:30 2관|극장 A, 화요일|2관 14:30|true",
+        "극장 A, 화요일|14 시 2 관|극장 A, 화요일|2 관 14 시|true",
+        "극장 A, 화요일|14:30 2|극장 A, 화요일|14:30 2 IMAX|true"})
+    @DisplayName("띄어 쓴 날짜와 시각은 숫자가 붙는 말까지 견줘 다른 회차로 보고, 낱말의 차례만 바꾼 글은 같은 회차로 본다")
+    void readsSpacedNumbersWithTheirUnits(String group, String label, String nextGroup, String nextLabel, boolean same) {
+        var picked = row("합성 영화", group, label, null, true);
+        assertThat(Showtime.asksAgain(List.of(row("합성 영화", nextGroup, nextLabel, null, true)), picked, null)).isEqualTo(same);
+        if (!same) {
+            var now = row("합성 영화", nextGroup, nextLabel, 12000L, true);
+            assertThat(selected(listing(Showtime.of(picked).orElseThrow(), now), now)).isPresent();
+        }
+    }
+
+
+    @Test
+    @DisplayName("띄어 쓴 고른 시각 뒤에 다른 시각을 이어 적으면 알리고, 상영관만 더했으면 알리지 않는다")
+    void tellsMovedSpacedTime() {
+        var picked = Showtime.of(row("합성 영화", GROUP, "11 시 50 분", null, true)).orElseThrow();
+        var moved = row("합성 영화", GROUP, "11 시 50 분 → 12 시 10 분", 12000L, true);
+        assertThat(selected(listing(picked, moved), moved)).isPresent();
+        var hall = row("합성 영화", GROUP, "11 시 50 분 2 관", 12000L, true);
+        assertThat(selected(listing(picked, hall), hall)).isEmpty();
     }
 
 

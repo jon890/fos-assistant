@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,7 +43,7 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
     private boolean covers(Showtime chosen) {
-        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel));
+        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel)) && sameNumbers(slotLabel, chosen.slotLabel);
     }
 
 
@@ -53,12 +55,12 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
         var mine = bare(slotLabel).toList();
         var picked = bare(chosen.slotLabel).toList();
         return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked)
-            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed);
+            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed) && sameNumbers(slotLabel, chosen.slotLabel);
     }
 
 
     private boolean samePlaceAndMovie(Showtime other) {
-        return words(slotGroup).equals(words(other.slotGroup)) && sameMovie(other);
+        return words(slotGroup).equals(words(other.slotGroup)) && sameNumbers(slotGroup, other.slotGroup) && sameMovie(other);
     }
 
 
@@ -76,6 +78,32 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     private List<String> movie(String label) {
         return bare(ShowtimeName.withoutShowtime(title, slotGroup, label)).toList();
+    }
+
+
+    /** 두 글에 함께 있는 말 앞의 숫자가 같은가. 낱말만 모아 견주면 "12 월 1 일" 과 "1 월 12 일" 이 같아진다. 숫자가 붙는 말끼리 견줘 "2 관 14 시" 와 "14 시 2 관" 은 같다. */
+    private static boolean sameNumbers(String one, String other) {
+        var numbers = numbers(other);
+        return numbers(one).entrySet().stream().allMatch(row -> numbers.getOrDefault(row.getKey(), row.getValue()).equals(row.getValue()));
+    }
+
+
+    /** 띄어 쓴 숫자를 바로 뒤의 말로 찾는다. "12 월 1 일" 이면 월은 12, 일은 1 이다. "12 / 1" 처럼 뒤에 말이 없는 숫자는 빈 글로 찾는다. */
+    private static Map<String, String> numbers(String value) {
+        var found = new HashMap<String, String>();
+        String number = "";
+        for (String word : bare(value).toList()) {
+            if (word.codePoints().allMatch(Character::isDigit)) {
+                number += word + " ";
+            } else if (!number.isEmpty()) {
+                found.merge(word, number, String::concat);
+                number = "";
+            }
+        }
+        if (!number.isEmpty()) {
+            found.put("", number);
+        }
+        return found;
     }
 
 
