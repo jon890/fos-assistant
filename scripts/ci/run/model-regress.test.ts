@@ -20,6 +20,7 @@ import { writeProgress } from "../../dev/regress/record.ts";
 import {
   ALLOWED_SCENARIOS,
   FAILURE_KINDS,
+  MISSED_RULES,
   STACK_STAGES,
   checkScenario,
   childEnv,
@@ -27,6 +28,7 @@ import {
   isPause,
   mainCommit,
   mainResult,
+  missedRules,
   pinnedCommit,
   publicResult,
   publicStop,
@@ -220,7 +222,7 @@ test("실패 글과 답, 도구와 토큰 수는 표에 나가지 않고 정해�
   ]);
   const out = text(raw);
   assert.equal(view(raw).outcome, "실패");
-  assert.match(out, /\| 1\/3 \| 기준 미달 2번 \|/);
+  assert.match(out, /\| 1\/3 \| 기준 미달 2번\(그 밖 2번\) \|/);
   for (const hidden of [PRIVATE, "111111", "222222", "333333"])
     assert.ok(!out.includes(hidden), hidden);
 });
@@ -245,6 +247,54 @@ test("실패 글마다 정해진 종류 하나로 바꾼다", () => {
   ];
   for (const [question, failure, kind] of cases)
     assert.equal(failureKind(question, failure), kind, failure);
+});
+
+test("기준 미달은 어긴 기준의 정해진 이름만 남기고, 목록에 없으면 그 밖으로 적는다", () => {
+  const cases: [string, (typeof MISSED_RULES)[number][]][] = [
+    ["MISSING_WORD:12,000|12000|1만 2", ["빠진 말"]],
+    ["FORBIDDEN_WORD:예산", ["쓰면 안 되는 말"]],
+    [
+      "TOOL_NOT_SUCCEEDED:lastTurn:memory_read, MISSING_WORD:예산, MISSING_WORD:4만 8",
+      ["도구를 부르지 않음", "빠진 말"],
+    ],
+    ["TOOL_MAX_CALLS:agent_delegate:3/2", ["부르면 안 되는 도구"]],
+    ["NO_ASK:-", ["묻지 않음"]],
+    ["NO_ANSWER", ["답 없음"]],
+    [`MEANING:${PRIVATE}, FORBIDDEN_WORD:예산`, ["뜻이 다름"]],
+    ["실행 실패(FAILED), 판정 NO_ASK:-", ["묻지 않음"]],
+    ["NO_ASK:-, 실행 오류(TIMED_OUT)", ["묻지 않음"]],
+    [`BRAND_NEW_CODE:${PRIVATE}`, ["그 밖"]],
+    [PRIVATE, ["그 밖"]],
+  ];
+  for (const [failure, rules] of cases)
+    assert.deepEqual(missedRules(failure), rules, failure);
+});
+
+test("기준 미달의 이름을 표에 적어도 기대한 말, 도구 이름, 판정 모델의 까닭은 나가지 않는다", () => {
+  const raw = record([
+    {
+      status: "FAILED",
+      failures: [
+        "TOOL_NOT_SUCCEEDED:lastTurn:secret_tool",
+        "MISSING_WORD:숨긴말",
+      ],
+    },
+    { status: "FAILED", failures: [`MEANING:${PRIVATE}`] },
+    { status: "FAILED", failures: [`BRAND_NEW_CODE:${PRIVATE}`] },
+  ]);
+  const out = text(raw);
+  assert.match(
+    out,
+    /\| 0\/3 \| 기준 미달 3번\(빠진 말 1번, 도구를 부르지 않음 1번, 뜻이 다름 1번, 그 밖 1번\) \|/,
+  );
+  for (const hidden of [
+    PRIVATE,
+    "secret_tool",
+    "숨긴말",
+    "BRAND_NEW_CODE",
+    "MISSING_WORD",
+  ])
+    assert.ok(!out.includes(hidden), hidden);
 });
 
 test("모델 한도에 걸리면 실패가 아니라 멈춤이다", () => {
@@ -568,7 +618,9 @@ test("저절로 돈 결과는 끝난 시나리오와 틀린 시나리오를 가�
   assert.deepEqual(failures, [
     {
       scenario: "first",
-      lines: ["- first/q: 통과 0/1, 기준 미달 1번 (claude-sonnet-5-6, 모름)"],
+      lines: [
+        "- first/q: 통과 0/1, 기준 미달 1번(그 밖 1번) (claude-sonnet-5-6, 모름)",
+      ],
     },
   ]);
 });

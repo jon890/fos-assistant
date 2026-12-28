@@ -234,6 +234,46 @@ export function failureKind(question: string, failure: string): FailureKind {
   return Object.hasOwn(UNJUDGED, reason) ? UNJUDGED[reason] : "기준 미달";
 }
 
+/** 기준 미달을 나눠 적는 이름의 전부다. 여기 없는 채점 코드는 "그 밖" 으로만 적는다. */
+export const MISSED_RULES = [
+  "빠진 말",
+  "쓰면 안 되는 말",
+  "도구를 부르지 않음",
+  "부르면 안 되는 도구",
+  "묻지 않음",
+  "뜻이 다름",
+  "답 없음",
+  "그 밖",
+] as const;
+export type MissedRule = (typeof MISSED_RULES)[number];
+
+/** 서버의 채점 코드(`quality.expect.domain`)와 공개할 이름이다. */
+const MISSED: ReadonlyMap<string, MissedRule> = new Map([
+  ["MISSING_WORD", "빠진 말"],
+  ["FORBIDDEN_WORD", "쓰면 안 되는 말"],
+  ["MISSING_TOOL", "도구를 부르지 않음"],
+  ["TOOL_NOT_SUCCEEDED", "도구를 부르지 않음"],
+  ["TOO_FEW_CALLS", "도구를 부르지 않음"],
+  ["FORBIDDEN_TOOL", "부르면 안 되는 도구"],
+  ["TOOL_MAX_CALLS", "부르면 안 되는 도구"],
+  ["NO_ASK", "묻지 않음"],
+  ["MEANING", "뜻이 다름"],
+  ["NO_ANSWER", "답 없음"],
+]);
+
+/**
+ * 기준 미달 하나가 어긴 기준의 이름이다. 코드 뒤에 붙은 기대한 말, 도구 이름, 판정 모델이 쓴 까닭은 버린다.
+ * 서버는 뜻 판정의 미달을 늘 혼자 돌려준다. 그 까닭에는 모델의 글이 들어, 다른 코드처럼 보이는 말이 있어도 세지 않는다.
+ */
+export function missedRules(failure: string): MissedRule[] {
+  const judged = failure.replace(/^실행 실패\([^)]*\), 판정 /, "");
+  if (judged.startsWith("MEANING:")) return ["뜻이 다름"];
+  const names = [...judged.matchAll(/(?:^|, )([A-Z][A-Z_]*)(?=[:,]|$)/g)].map(
+    (match) => MISSED.get(match[1]) ?? "그 밖",
+  );
+  return names.length > 0 ? [...new Set(names)] : ["그 밖"];
+}
+
 /** 스택은 Claude 구독으로만 돈다. 그 이름의 꼴이 아니면 적지 않는다. */
 function publicModel(served: unknown): string {
   const model = String(served).split("/").at(-1)!;
@@ -256,6 +296,8 @@ export type PublicCell = {
   seconds: number;
   models: string[];
   failures: Partial<Record<FailureKind, number>>;
+  /** 기준 미달이 어긴 기준마다의 횟수다. 한 번에 여러 기준을 어길 수 있다 */
+  missed: Partial<Record<MissedRule, number>>;
 };
 export type PublicResult = {
   outcome: "통과" | "실패" | "멈춤";
@@ -295,9 +337,13 @@ export function publicResult(
     if (cell.scenario !== scenario || !known)
       throw new PublicError("결과에 모르는 칸이 있다");
     const failures: PublicCell["failures"] = {};
+    const missed: PublicCell["missed"] = {};
     for (const failure of cell.failures as unknown[]) {
       const kind = failureKind(question, String(failure));
       failures[kind] = (failures[kind] ?? 0) + 1;
+      if (kind === "기준 미달")
+        for (const rule of missedRules(String(failure)))
+          missed[rule] = (missed[rule] ?? 0) + 1;
     }
     return {
       name: `${scenario}/${question}`,
@@ -306,6 +352,7 @@ export function publicResult(
       seconds: Math.round(count(cell.elapsedMs) / 1000),
       models: [...new Set((cell.models as unknown[]).map(publicModel))],
       failures,
+      missed,
     };
   });
   // 회귀 실행기는 건너뛴 문항을 세지 않는다. 정한 문항이 정한 횟수만큼 돌았는지는 여기서 본다
@@ -363,12 +410,19 @@ export function stoppedResult(
 }
 
 const failureText = (
-  failures: PublicCell["failures"],
+  { failures, missed }: Pick<PublicCell, "failures" | "missed">,
   shown: (kind: FailureKind) => boolean = () => true,
-): string =>
-  FAILURE_KINDS.filter((kind) => failures[kind] && shown(kind))
-    .map((kind) => `${kind} ${failures[kind]}번`)
+): string => {
+  const rules = MISSED_RULES.filter((rule) => missed[rule])
+    .map((rule) => `${rule} ${missed[rule]}번`)
     .join(", ");
+  return FAILURE_KINDS.filter((kind) => failures[kind] && shown(kind))
+    .map(
+      (kind) =>
+        `${kind} ${failures[kind]}번${kind === "기준 미달" && rules ? `(${rules})` : ""}`,
+    )
+    .join(", ");
+};
 
 export function renderPublic(
   result: PublicResult,
@@ -394,7 +448,7 @@ export function renderPublic(
       "| --- | --- | --- | --- | --- |",
       ...result.cells.map(
         (cell) =>
-          `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failureText(cell.failures) || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`,
+          `| ${cell.name} | ${cell.passed}/${cell.runs} | ${failureText(cell) || "-"} | ${cell.models.join(", ") || "-"} | ${cell.seconds} |`,
       ),
     );
   return lines.join("\n") + "\n";
@@ -428,7 +482,7 @@ function failureLines(result: PublicResult, limited = false): string[] {
       ? [`- 못 돌린 문항: ${result.missing.join(", ")}`]
       : []),
     ...result.cells.flatMap((cell) => {
-      const kinds = failureText(cell.failures, shown);
+      const kinds = failureText(cell, shown);
       return kinds
         ? [
             `- ${cell.name}: 통과 ${cell.passed}/${cell.runs}, ${kinds} (${cell.models.join(", ") || "모델 모름"})`,
