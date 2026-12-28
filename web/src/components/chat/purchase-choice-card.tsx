@@ -647,7 +647,7 @@ function OptionPicker({
             href={candidate.url}
             target="_blank"
             rel="noreferrer noopener"
-            className={LINK_CLASS}
+            className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
           >
             상품 화면
           </a>

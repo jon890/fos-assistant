@@ -4,6 +4,7 @@ import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
+  candidateCoupon,
   candidateOffer,
   comparedName,
   effectivePrice,
@@ -31,6 +32,8 @@ export type CandidateRow = {
   candidate: ChoiceCandidate;
   amount: number | undefined;
   comparison: ChoiceComparison | null;
+  keepsCouponNotice: boolean;
+  shipping: string | null;
   reason: string | null;
 };
 
@@ -57,7 +60,18 @@ function candidateRow(
     reason = "품절이 아니고 추가 금액을 확인한 옵션이 없어요.";
   else if (overBudget(choice, totalKrw))
     reason = `예산 ${won(choice.budgetKrw ?? 0)}을 넘어요.`;
-  return { candidate, amount: totalKrw, comparison, reason };
+  return {
+    candidate,
+    amount: totalKrw,
+    comparison,
+    keepsCouponNotice:
+      comparison === null &&
+      Boolean(candidateCoupon(choice, candidate, configuration.optionIds)),
+    shipping: unknownShipping(candidate)
+      ? "배송비는 아직 몰라요. 고르면 주문서에서 확인해요."
+      : candidateShipping(candidate),
+    reason,
+  };
 }
 
 /** 고를 수 있는 추천만 먼저 보이고, 접은 후보도 한 번에 고를 수 있다. */
@@ -125,7 +139,7 @@ export function CandidateList({
       {othersWithoutTime.length > 0 ? (
         featured ? (
           <details>
-            <summary className="touch-area cursor-pointer font-medium">
+            <summary className="min-h-11 cursor-pointer py-2.5 font-medium">
               다른 후보 {othersWithoutTime.length}개 보기
             </summary>
             <div className="space-y-2">
@@ -189,12 +203,7 @@ function CandidateItem({
       data-featured={featured || undefined}
     >
       <div className="flex min-w-0 flex-wrap items-start gap-3">
-        {featured && (
-          <OfferImage
-            key={candidate.imageUrl}
-            url={candidate.imageUrl ?? null}
-          />
-        )}
+        <OfferImage key={candidate.imageUrl} url={candidate.imageUrl ?? null} />
         <div className="min-w-0 flex-1 basis-40 space-y-1">
           <CandidateSummary
             {...{
@@ -214,6 +223,7 @@ function CandidateItem({
           type="button"
           size="sm"
           variant={featured ? "default" : "outline"}
+          className="min-h-11"
           disabled={disabled}
           data-testid="purchase-choice-pick"
           onClick={() => onPick(candidate)}
@@ -224,6 +234,7 @@ function CandidateItem({
           choice={choice}
           store={candidate.store}
           coupon={row.comparison?.consentCouponKrw}
+          keepsNotice={row.keepsCouponNotice}
         />
       </div>
       <CandidateDetails row={row} />
@@ -248,10 +259,7 @@ function CandidateSummary({
   showStore?: boolean;
   showUnit: boolean;
 }) {
-  const { candidate, amount, comparison } = row;
-  const shipping = unknownShipping(candidate)
-    ? "배송비는 아직 몰라요. 고르면 주문서에서 확인해요."
-    : candidateShipping(candidate);
+  const { candidate, amount, comparison, shipping } = row;
   const time = showtimeText(candidate);
   const name = comparison && comparedName(candidate, comparison);
   const recommendation = recommended ? choice.recommendation : undefined;
@@ -334,7 +342,7 @@ function CandidateSummary({
   );
 }
 
-export function quantityText(
+function quantityText(
   choice: LastChoice,
   candidate: ChoiceCandidate,
   quantity: number,
@@ -412,7 +420,7 @@ function CandidateDetails({ row }: { row: CandidateRow }) {
   const conditions = comparison?.rewardConditions;
   return (
     <details className="text-xs text-muted-foreground">
-      <summary className="touch-area cursor-pointer">자세히</summary>
+      <summary className="min-h-11 cursor-pointer py-2.5">자세히</summary>
       <div className="space-y-1 wrap-anywhere">
         <OfferLink url={candidate.url}>{candidate.store}</OfferLink>
         {candidate.compareUrl && (
@@ -426,7 +434,7 @@ function CandidateDetails({ row }: { row: CandidateRow }) {
             {candidate.lastPaidAt ? ` (${candidate.lastPaidAt})` : ""}
           </p>
         )}
-        {!!comparison?.discountKrw && (
+        {!unknownShipping(candidate) && !!comparison?.discountKrw && (
           <p>할인 {won(comparison.discountKrw)} 적용</p>
         )}
         {conditional || conditions ? (
@@ -471,7 +479,7 @@ function UnavailableCandidates({
   if (!count) return null;
   return (
     <details open={open} className="text-xs text-muted-foreground">
-      <summary className="touch-area cursor-pointer font-medium">
+      <summary className="min-h-11 cursor-pointer py-2.5 font-medium">
         고를 수 없는 후보 {count}개 보기
       </summary>
       <ul className="space-y-2">
@@ -622,6 +630,7 @@ export function ChosenCandidate({
             showUnit={false}
             recommended={false}
             featured={false}
+            showStore
           />
         ) : (
           <ChosenFacts

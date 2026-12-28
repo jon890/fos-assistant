@@ -89,19 +89,26 @@ export function PlannedCoupon({
   choice,
   store,
   coupon,
+  keepsNotice,
 }: {
   choice: LastChoice;
   store: string;
   coupon: number | undefined;
+  keepsNotice: boolean;
 }) {
-  if (!coupon || choice.consents?.some((consent) => consent.store === store))
+  if (
+    (!coupon && !keepsNotice) ||
+    choice.consents?.some((consent) => consent.store === store)
+  )
     return null;
   return (
     <p
       className="wrap-anywhere text-xs text-muted-foreground"
       data-testid="purchase-choice-planned-coupon"
     >
-      고르면 {store} 소식 받기에 동의하고 쿠폰 {won(coupon)}을 받을 예정이에요
+      {coupon
+        ? `고르면 ${store} 소식 받기에 동의하고 쿠폰 ${won(coupon)}을 받을 예정이에요`
+        : `고르면 ${store} 소식 받기에 동의해요`}
     </p>
   );
 }

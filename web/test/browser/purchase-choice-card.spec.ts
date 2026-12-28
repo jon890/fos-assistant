@@ -1634,8 +1634,8 @@ test("수량을 바꾸거나 비교하지 않은 옵션을 고르면 앞 조합�
   ]);
   await expect(rows.getByTestId("purchase-choice-effective")).toHaveCount(0);
   await expect(rows.getByTestId("purchase-choice-conditional")).toHaveCount(0);
-  await expect(rows.getByTestId("purchase-choice-planned-coupon")).toHaveCount(
-    0,
+  await expect(rows.getByTestId("purchase-choice-planned-coupon")).toHaveText(
+    "고르면 가게B 소식 받기에 동의해요",
   );
   await expect(rows.getByTestId("purchase-choice-reward")).toHaveCount(0);
   await expect(card).not.toContainText("적립을 확인하지 못했어요");

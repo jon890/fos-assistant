@@ -64,7 +64,7 @@ export function ShowtimeGroups({
   );
   return folded ? (
     <details>
-      <summary className="touch-area cursor-pointer font-medium">
+      <summary className="min-h-11 cursor-pointer py-2.5 font-medium">
         다른 시간
       </summary>
       {content}
@@ -149,10 +149,14 @@ function ShowtimeGroup({
               {candidate.difference && (
                 <p className="text-xs wrap-anywhere">{candidate.difference}</p>
               )}
+              {row.shipping && (
+                <p className="text-xs text-muted-foreground">{row.shipping}</p>
+              )}
               <PlannedCoupon
                 choice={choice}
                 store={candidate.store}
                 coupon={row.comparison?.consentCouponKrw}
+                keepsNotice={row.keepsCouponNotice}
               />
               {amount !== undefined && details(row)}
             </div>
