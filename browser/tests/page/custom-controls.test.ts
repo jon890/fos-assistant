@@ -227,5 +227,37 @@ test(
         assert.ok((await labels()).includes("팝업의 선택"));
       },
     );
+
+    await t.test("날짜가 많은 팝업에서도 기존 단추가 모두 남는다", async () => {
+      const inputs = Array.from(
+        { length: limits.MAX_ELEMENTS + 1 },
+        (_, index) => `<input aria-label="조건 ${index}">`,
+      ).join("");
+      const popup = (withDays: boolean) =>
+        `<div role="dialog" style="position:fixed;top:20px;left:20px;background:white">
+          <button>이전 달</button>${withDays ? calendar(31) : ""}
+          <button>적용</button><button>닫기</button>
+        </div>`;
+      const buttons = async () =>
+        (await read()).elements
+          .filter(
+            ({ kind, label }) => kind === "button" && !/^\d+일$/.test(label),
+          )
+          .map(({ label }) => label);
+
+      const pageBeforePopup = `<button>조회</button>${inputs}`;
+      await page.setContent(pageBeforePopup + popup(false));
+      const original = await buttons();
+      assert.deepEqual(original, ["조회", "이전 달", "적용", "닫기"]);
+
+      await page.setContent(pageBeforePopup + popup(true));
+      assert.deepEqual(await buttons(), original);
+      assert.ok(
+        (await read()).elements.some(
+          ({ label, pressable }) => label === "5일" && pressable,
+        ),
+      );
+      assert.equal((await read()).elements_truncated, true);
+    });
   },
 );
