@@ -155,37 +155,56 @@ async function runLane(
   look?: Look,
 ): Promise<string[]> {
   const problems: string[] = [];
+  const own: string[] = Object.values(HOSTS);
   const shop = await MockStore.start(data, jobs[0]!.id);
   let browser: Chromium | undefined;
+  let tabs: Tabs | undefined;
   try {
-    browser = await Chromium.start(shop, "--headless=new");
-    const tabs = await Tabs.start(browser, width);
-    for (const { where, id, mall, change, expected } of jobs) {
-      const { situation } = shop.begin(id, mall, stepClock());
-      try {
-        const { differences } = await drive(
-          tabs,
-          shop,
-          situation,
-          change,
-          look,
-        );
-        const text = differences.join("\n");
-        if (expected ? !expected.test(text) : text)
-          problems.push(
-            `${where} (폭 ${width}): ${expected ? "틀린 구매를 장부가 잡지 못했다. 판정: " : ""}${text || "맞음"}`,
+    for (const job of jobs) {
+      let problem: string | undefined;
+      // Chromium 은 가끔 스스로 꺼지거나 답을 멈춘다. 그 상황만 새로 띄워 한 번 더 돌린다. 답이 어긋난 것은 다시 돌리지 않는다
+      for (const last of [false, true]) {
+        if (!browser || !tabs || browser.gone) {
+          await browser?.stop();
+          browser = await Chromium.start(shop, "--headless=new");
+          tabs = await Tabs.start(browser, width);
+        }
+        problem = await runJob(tabs, shop, job, look);
+        for (const host of tabs.hosts)
+          if (!own.includes(host))
+            problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
+        tabs.hosts.clear();
+        if (!browser.gone) break;
+        if (!last)
+          console.error(
+            `${job.where} (폭 ${width}): Chromium 이 꺼져 새로 띄우고 다시 돌린다: ${problem}`,
           );
-      } catch (error) {
-        problems.push(`${where} (폭 ${width}): ${(error as Error).message}`);
       }
+      if (problem) problems.push(`${job.where} (폭 ${width}): ${problem}`);
     }
-    const own: string[] = Object.values(HOSTS);
-    for (const host of tabs.hosts)
-      if (!own.includes(host))
-        problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
   } finally {
     await browser?.stop();
     shop.stop();
   }
   return problems;
+}
+
+/** 상황 하나를 끝까지 산다. 어긋나면 그 까닭을 돌려준다. */
+async function runJob(
+  tabs: Tabs,
+  shop: MockStore,
+  { id, mall, change, expected }: Job,
+  look?: Look,
+): Promise<string | undefined> {
+  const { situation } = shop.begin(id, mall, stepClock());
+  try {
+    const { differences } = await drive(tabs, shop, situation, change, look);
+    const text = differences.join("\n");
+    if (!expected) return text || undefined;
+    return expected.test(text)
+      ? undefined
+      : `틀린 구매를 장부가 잡지 못했다. 판정: ${text || "맞음"}`;
+  } catch (error) {
+    return (error as Error).message;
+  }
 }
