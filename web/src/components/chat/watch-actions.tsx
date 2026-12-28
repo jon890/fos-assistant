@@ -17,7 +17,7 @@ const PAUSE_FAILED = "멈추지 못했어요. 다시 눌러 주세요";
 /**
  * 지켜보기 결과 메시지의 단추다(condition-watch 설계 「알리기」, 「이어서 하기」).
  *
- * 지금 멈췄는지는 저장된 메시지가 아니라 작업에서 읽는다. 이미 멈췄으면 단추 자리에 그렇다고 적는다. 사이트가 막아 멈춘 메시지는 이어서 할 것이 없어
+ * 지금 멈췄는지는 저장된 메시지가 아니라 작업에서 읽는다. 이미 멈췄거나 종료일까지 다 돌았으면 버튼 자리에 그렇다고 적는다. 사이트가 막아 멈춘 메시지는 이어서 할 것이 없어
  * 지켜보는 일 목록으로 가는 링크만 그린다.
  */
 export function WatchActions({
@@ -29,7 +29,7 @@ export function WatchActions({
 }) {
   const resume = useResume();
   const pressing = useRef(false);
-  const [state, setState] = useState<TaskView["state"] | null>(null);
+  const [task, setTask] = useState<TaskView | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -38,8 +38,7 @@ export function WatchActions({
     let stale = false;
     void fetchTask(watch.taskId)
       .then(async (response) => {
-        if (response.ok && !stale)
-          setState(((await response.json()) as TaskView).state);
+        if (response.ok && !stale) setTask((await response.json()) as TaskView);
       })
       .catch(() => {
         // 상태를 읽지 못하면 멈추는 단추만 그리지 않는다. 목록에서 멈출 수 있다.
@@ -67,7 +66,7 @@ export function WatchActions({
     try {
       const response = await pauseTask(watch.taskId);
       if (!response.ok) return await describeFailure(response);
-      setState(((await response.json()) as TaskView).state);
+      setTask((await response.json()) as TaskView);
       return null;
     } catch {
       return PAUSE_FAILED;
@@ -103,7 +102,14 @@ export function WatchActions({
           이어서 하기
         </Button>
       ) : null}
-      {state === "ACTIVE" ? (
+      {task?.ended ? (
+        <span
+          data-testid="watch-ended"
+          className="text-sm text-muted-foreground"
+        >
+          종료일이 지나 끝났어요
+        </span>
+      ) : task?.state === "ACTIVE" ? (
         <Button
           type="button"
           variant="ghost"
@@ -114,7 +120,7 @@ export function WatchActions({
         >
           그만 지켜보기
         </Button>
-      ) : state === "PAUSED" ? (
+      ) : task?.state === "PAUSED" ? (
         <span
           data-testid="watch-paused"
           className="text-sm text-muted-foreground"
