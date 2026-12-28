@@ -339,6 +339,36 @@ test("시작 API 가 계획이 바뀌었다고 거절하면 카드 안에 까닭
   await expect.poll(() => reads).toBeGreaterThan(before);
 });
 
+test("시작 API 가 하루 한도를 다 썼다고 거절하면 카드 안에 다시 시작할 수 있는 때를 보이고 카드를 남긴다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `한도를 다 쓴 계획 ${Date.now()}`,
+  );
+  await routeTasks(page, conversationId, () => [
+    planCard(executionId, { questions: [] }),
+  ]);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/works/88/start`,
+    (route: Route) =>
+      route.fulfill({
+        status: 409,
+        json: { code: "SHARED_QUOTA_EXHAUSTED", message: "x" },
+      }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const start = planOf(page).getByRole("button", { name: "진행하기" });
+  await start.click();
+  await expect(planOf(page).getByTestId("plan-card-notice")).toHaveText(
+    "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 시작할 수 있어요.",
+  );
+  await expect(planOf(page).getByTestId("plan-card-state")).toHaveText(
+    "시작 전",
+  );
+  await expect(start).toBeEnabled();
+});
+
 test("고칠게요는 입력창에 고쳐 달라는 글을 넣고 그 답을 집으며, 보내면 보낼 때 고르던 조건이 함께 간다", async ({
   page,
 }) => {
