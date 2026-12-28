@@ -33,6 +33,8 @@ import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.DueBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
+import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
+import com.bifos.assistant.connector.connection.domain.entity.DetachedCompanionId;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -390,10 +392,12 @@ class ConnectionAttachmentsTest {
             .thenThrow(new IllegalStateException("응답이 끊겼다"));
 
         connectAndAttach(owner, DEMO);
+        assertThat(companionView(owner, specialist).preparing()).isTrue();
         for (int round = 0; round < 4; round++) {
             attachments.retryMissing();
         }
 
+        assertThat(companionView(owner, specialist).installStalled()).isTrue();
         verify(connector, times(3)).bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString());
         assertThat(bindingsOf(primary)).extracting(binding -> binding.connection().connectorId()).containsExactly(DEMO);
 
@@ -402,6 +406,69 @@ class ConnectionAttachmentsTest {
         attachments.attachReady(owner, DEMO);
 
         assertThat(companionOf(specialist).desiredEnabled()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("동반 연결의 첫 설치 응답이 끊겨도 이미 반영됐다면 재시도에서 준비 상태로 바꾼다")
+    void companionRetryConfirmsAlreadyInstalledBinding() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"))
+            .thenReturn(new InstallResult(false, false));
+
+        connectAndAttach(owner, DEMO);
+        attachments.retryMissing();
+
+        assertThat(companionOf(specialist).status()).isEqualTo(BindingStatus.READY);
+    }
+
+
+    @Test
+    @DisplayName("담당 비서의 주 연결이 설치 중일 때 예약이 동반 연결을 거두지 않는다")
+    void keepsCompanionWhileHostInstallationIsInFlight() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        Long companionId = companionOf(specialist).id();
+        transactions.executeWithoutResult(status -> bindings.findByAgentId(specialist.id()).stream()
+            .filter(binding -> binding.connection().connectorId().equals(SHELL))
+            .findFirst().orElseThrow().beginInstall(UUID.randomUUID(), Instant.now()));
+
+        attachments.retryMissing();
+
+        assertThat(companionOf(specialist).id()).isEqualTo(companionId);
+    }
+
+
+    @Test
+    @DisplayName("직접 다시 붙인 줄이 남으면 설치 호출이 끊겨도 직접 뗀 선택을 비운다")
+    void clearsDetachPreferenceWhenManualBindingSurvivesInstallFailure() {
+        companionCatalog();
+        CurrentUser owner = member();
+        primary(owner);
+        Agent specialist = connectSpecialist(owner);
+        connectAndAttach(owner, DEMO);
+        DetachedCompanionId pair = new DetachedCompanionId(companionOf(specialist).connection().id(), specialist.id());
+        bindingService.unbind(owner, specialist.code(), DEMO);
+        when(connector.bindConnector(eq(specialist.hermesProfile()), eq(DEMO), anyString(), anyString()))
+            .thenThrow(new IllegalStateException("응답이 끊겼다"));
+
+        assertThatThrownBy(() -> bindingService.bind(owner, specialist.code(), DEMO)).isInstanceOf(ApiException.class);
+
+        assertThat(companionOf(specialist).origin()).isEqualTo(BindingOrigin.MANUAL);
+        assertThat(detachedCompanions.existsById(pair)).isFalse();
+    }
+
+
+    private AgentConnectionView companionView(CurrentUser owner, Agent agent) {
+        return bindingService.listForAgent(owner, agent.code()).connections().stream()
+            .filter(view -> view.connectorId().equals(DEMO)).findFirst().orElseThrow();
     }
 
 
