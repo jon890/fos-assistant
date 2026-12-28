@@ -8,6 +8,7 @@ export const BROWSER_TOOLS: readonly string[] = [
   "browser_tab_open",
   "browser_page_act",
   "browser_page_click",
+  "browser_file_upload",
   "service_connect",
   "browser_turn_wait",
   "browser_login_needed",
