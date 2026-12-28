@@ -225,15 +225,17 @@ components:
       required: [action, category]
       properties:
         action:
-          type: string
-          description: SWITCH 는 자기 구독으로 이어 간다. STOP 은 쓸 자기 구독이 없어 SHARED_QUOTA_EXHAUSTED 로 거절한다
-          enum:
-          - SWITCH
-          - STOP
+          $ref: '#/components/schemas/SharedQuotaAction'
         category:
           type: string
           nullable: true
           description: 이어 갈 자기 구독의 범주 id 다. STOP 이면 null 이다
+    SharedQuotaAction:
+      type: string
+      description: SWITCH 는 자기 구독으로 이어 간다. STOP 은 쓸 자기 구독이 없어 SHARED_QUOTA_EXHAUSTED 로 거절한다
+      enum:
+      - SWITCH
+      - STOP
     SharedQuotaStatus:
       type: string
       description: AVAILABLE 은 80% 보다 적게 썼을 때, LOW 는 80% 이상 썼을 때, EXHAUSTED 는 한도를 다 썼을 때다

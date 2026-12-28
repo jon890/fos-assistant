@@ -1,5 +1,6 @@
 package com.bifos.assistant.shared.contract;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaExhausted;
 import com.bifos.assistant.connector.handoff.application.dto.LoginReopen;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -100,7 +101,8 @@ class ChatWorkEnumContractTest {
             Map.entry("WorkTreeWaitView", WorkTreeWait.class),
             Map.entry("WorkTreeStepKindView", WorkTreeStepKind.class),
             Map.entry("ConnectionActionSummary", ConnectionActionSummary.class),
-            Map.entry("ToolsetTier", AgentToolPolicy.Tier.class)).entrySet().stream()
+            Map.entry("ToolsetTier", AgentToolPolicy.Tier.class),
+            Map.entry("SharedQuotaAction", SharedQuotaExhausted.Action.class)).entrySet().stream()
             .map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
     }
 
@@ -126,7 +128,8 @@ class ChatWorkEnumContractTest {
             Arguments.of("WorkTreeNow", "wait", "WorkTreeWaitView"),
             Arguments.of("WorkTreeStep", "kind", "WorkTreeStepKindView"),
             Arguments.of("BrowserWaitView", "reason", "BrowserWaitReasonView"),
-            Arguments.of("ToolsetView", "tier", "ToolsetTier"));
+            Arguments.of("ToolsetView", "tier", "ToolsetTier"),
+            Arguments.of("SharedQuotaExhausted", "action", "SharedQuotaAction"));
     }
 
 
