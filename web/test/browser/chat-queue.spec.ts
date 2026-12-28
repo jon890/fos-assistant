@@ -7,6 +7,12 @@ import {
 } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { openStart, advanceClockUntil } from "./helpers.ts";
+import {
+  gateStartedEvents,
+  openStartedGate,
+  setStartedGate,
+  waitForHeldStart,
+} from "./started-gate.ts";
 
 const PENDING_ROUTE = "**/api/chat/conversations/*/pending";
 
@@ -430,3 +436,53 @@ async function longPress(target: ReturnType<Page["getByTestId"]>) {
     bubbles: true,
   });
 }
+
+test("차례가 열린 대기 글은 답이 시작하기 전에 답을 받지 못했다고 하지 않고, 시작하지 못하고 실패하면 그때 알린다", async ({
+  page,
+  hermes,
+}) => {
+  await gateStartedEvents(page);
+  const noAnswer = page.getByTestId("no-answer");
+
+  await test.step("답을 열었다는 사건을 받고 시작을 기다리는 동안에는 실패로 보이지 않는다", async () => {
+    await beginHeldTurn(page, hermes, "시작 틈 첫 질문");
+    await setStartedGate(page, "hold");
+    await queueByButton(page, "시작을 기다리는 대기 글", 1);
+    await hermes.releaseHeldRun();
+    // 앞 답이 끝나 보내는 중 표시가 풀리고, 대기 글이 저장된 질문으로 바뀌었다
+    await waitForHeldStart(page);
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+    await expect(page.getByTestId("user-message").last()).toContainText(
+      "시작을 기다리는 대기 글",
+    );
+    await expect(stopButton(page)).toHaveCount(0);
+    await expect(noAnswer).toHaveCount(0);
+    await openStartedGate(page);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(noAnswer).toHaveCount(0);
+  });
+
+  await test.step("시작하지 못하고 실패하면 답을 받지 못했다고 알리고 다시 시도를 보인다", async () => {
+    await setStartedGate(page, "pass");
+    await hermes.holdNextRun();
+    await messageBox(page).fill("실패를 볼 앞 질문");
+    await sendButton(page).click();
+    await hermes.waitForHeldRun();
+    await expect(stopButton(page)).toBeEnabled();
+    // 가짜 Hermes 는 이 글에 답을 만들지 못한다. 시작 사건을 버려, 시작하기 전에 실패한 답처럼 끝 사건만 받는다
+    await queueByButton(page, "빈 답 두 번 검사", 1);
+    await setStartedGate(page, "drop");
+    await hermes.releaseHeldRun();
+    await expect(page.getByTestId("user-message").last()).toContainText(
+      "빈 답 두 번 검사",
+      { timeout: 30_000 },
+    );
+    await expect(noAnswer).toBeVisible({ timeout: 30_000 });
+    await expect(
+      noAnswer.getByRole("button", { name: "다시 시도" }),
+    ).toBeVisible();
+  });
+});
