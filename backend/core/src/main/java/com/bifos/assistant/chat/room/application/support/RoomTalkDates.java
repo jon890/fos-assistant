@@ -2,7 +2,6 @@ package com.bifos.assistant.chat.room.application.support;
 
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,12 +35,12 @@ public final class RoomTalkDates {
     /**
      * 날짜 단락이다. 적을 글이 없으면 오늘과 날짜를 적는 법만 준다.
      *
-     * @param messages 요약할 session 의 글. 번호 순이다. 알림 줄과 모델에 들어가지 못한 글은 여기서 뺀다
+     * @param messages 요약할 session 의 글. 번호 순이고 대기 줄에 남은 글은 부르는 쪽이 뺀다. 알림 줄과 모델에 들어가지 못한 글은 여기서 뺀다
      */
     public static String section(List<ChatMessage> messages, Instant now, ZoneId zone) {
         String guide = TITLE + "\n"
-            + "오늘은 " + DATE.format(now.atZone(zone)) + "이다(한국 시간). 오늘 요약한다는 까닭만으로 오늘을 그 일의 날짜로 적지 않는다. "
-            + "글에 그 일의 날짜가 적혀 있으면 그 날짜를, 없으면 그 글을 나눈 날짜를 적는다. "
+            + "오늘은 " + DATE.format(now.atZone(zone)) + "이다(한국 시간). 오늘 요약한다는 까닭만으로 오늘을 그 일을 했거나 부탁받은 날로 적지 않는다. "
+            + "글에 그 일을 했거나 부탁받은 날이 적혀 있으면 그 날짜를, 없으면 그 글을 나눈 날짜를 적는다. "
             + "앞서 요약한 이야기에서 온 일은 거기 적힌 날짜를 그대로 옮기고, 날짜를 알 수 없으면 모른다고 적는다.";
         TreeMap<LocalDate, List<ChatMessage>> days = messages.stream()
             .filter(RoomTalkDates::talked)
@@ -56,9 +55,16 @@ public final class RoomTalkDates {
     }
 
 
-    /** 모델이 읽은 글인가. 끼워 넣은 글은 Hermes 가 받은 것만 센다. 다음 차례로 다시 보낸 글은 새로 저장한 메시지로 센다. */
+    /** 모델이 읽은 글인가. 끼워 넣은 글은 받았거나 다음 차례로 보낸 것만 센다. 다음 차례로 보내도 새 메시지를 남기지 않고 그 줄의 상태만 바뀐다. */
     private static boolean talked(ChatMessage message) {
-        return message.role() != MessageRole.SYSTEM && (message.steerState() == null || message.steerState() == SteerState.DELIVERED);
+        if (message.role() == MessageRole.SYSTEM) {
+            return false;
+        }
+        return switch (message.steerState()) {
+            case null -> true;
+            case DELIVERED, CARRIED_OVER, RESENT -> true;
+            case UNCONFIRMED, NOT_DELIVERED, STOPPED, ALREADY_DONE -> false;
+        };
     }
 
 

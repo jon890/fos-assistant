@@ -43,7 +43,7 @@ class RoomTalkDatesTest {
     void tellsSummaryDayApartFromWorkDay() {
         assertThat(section(user("화분에 물 줬어", "2026-11-11T01:00:00Z")))
             .startsWith(RoomTalkDates.TITLE + "\n오늘은 2026-11-13(금요일)이다(한국 시간).")
-            .contains("오늘을 그 일의 날짜로 적지 않는다")
+            .contains("오늘을 그 일을 했거나 부탁받은 날로 적지 않는다")
             .contains("2026-11-11(수요일), 글 1개");
     }
 
@@ -65,7 +65,7 @@ class RoomTalkDatesTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = SteerState.class, mode = EnumSource.Mode.EXCLUDE, names = "DELIVERED")
+    @EnumSource(value = SteerState.class, names = {"UNCONFIRMED", "NOT_DELIVERED", "STOPPED", "ALREADY_DONE"})
     @DisplayName("알림 줄과 모델에 들어가지 못한 글은 빼고, 남는 글이 없으면 날짜를 적는 법만 준다")
     void skipsMessagesOutsideSession(SteerState state) {
         Instant at = Instant.parse("2026-11-11T01:00:00Z");
@@ -78,12 +78,32 @@ class RoomTalkDatesTest {
     }
 
 
-    @Test
-    @DisplayName("도는 답에 들어간 끼워 넣은 글은 그날의 글로 센다")
-    void countsDeliveredSteer() {
+    @ParameterizedTest
+    @EnumSource(value = SteerState.class, names = {"DELIVERED", "CARRIED_OVER", "RESENT"})
+    @DisplayName("도는 답에 들어가거나 다음 차례로 보낸 끼워 넣은 글은 그날의 글로 센다")
+    void countsSteerTheModelRead(SteerState state) {
         assertThat(section(ChatMessage.fromSteer(
-            1L, 2L, "하나 더 있어", 3L, SteerState.DELIVERED, null, Instant.parse("2026-11-11T01:00:00Z"))))
+            1L, 2L, "하나 더 있어", 3L, state, null, Instant.parse("2026-11-11T01:00:00Z"))))
                 .contains("2026-11-11(수요일), 글 1개\n- 사용자: 하나 더 있어");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = SteerState.class, names = {"CARRIED_OVER", "RESENT"})
+    @DisplayName("자정 직후 끼워 넣어 다음 차례로 넘어간 글은 전날이 아니라 그날의 첫 글이다")
+    void startsDayWithCarriedSteerAfterMidnight(SteerState state) {
+        String section = section(
+            user("화분에 물 줬어", "2026-11-11T14:59:00Z"),
+            ChatMessage.fromSteer(1L, 2L, "우산도 챙겨 줘", 3L, state, null, Instant.parse("2026-11-11T15:01:00Z")),
+            assistant("챙길 것에 적었어요", "2026-11-11T15:02:00Z"));
+
+        assertThat(section).contains("""
+            2026-11-11(수요일), 글 1개
+            - 사용자: 화분에 물 줬어
+            2026-11-12(목요일), 글 2개
+            - 사용자: 우산도 챙겨 줘
+            - 비서: 챙길 것에 적었어요
+            """);
     }
 
 

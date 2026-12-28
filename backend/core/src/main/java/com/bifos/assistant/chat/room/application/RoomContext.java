@@ -7,10 +7,13 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
@@ -90,6 +93,7 @@ public class RoomContext {
     private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
+    private final PendingMessageStore pending;
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
@@ -297,9 +301,15 @@ public class RoomContext {
     }
 
 
+    /** 그 시각부터의 글이다. 다음 차례로 넘겼지만 아직 대기 줄에 있어 모델이 읽지 않은 글은 뺀다. */
     private List<ChatMessage> messagesSince(Long conversationId, Instant since) {
         long before = messages.findFirstByConversationIdAndCreatedAtLessThanOrderByIdDesc(conversationId, since).map(ChatMessage::id).orElse(0L);
-        return messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, before + 1);
+        List<ChatMessage> found = messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, before + 1);
+        if (found.stream().noneMatch(message -> message.steerState() == SteerState.CARRIED_OVER)) {
+            return found;
+        }
+        List<Long> waiting = pending.read(conversationId).items().stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
+        return found.stream().filter(message -> !waiting.contains(message.id())).toList();
     }
 
 
