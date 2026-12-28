@@ -77,7 +77,8 @@ final class ConnectorCatalogTools {
                 secretArguments(policy),
                 ConnectorScheduledWrite.read(policy.get("scheduled_write")),
                 // 읽을 수 없는 선언은 없는 것이 아니라 빈 글이다. 없는 것으로 읽으면 막으라고 한 수식이 나간다. 받는 쪽은 빈 글인 도구의 정책을 읽지 못한 것으로 다룬다.
-                policy.has("formula_free") ? Objects.requireNonNullElse(text(policy, "formula_free"), "").strip() : null));
+                policy.has("formula_free") ? Objects.requireNonNullElse(text(policy, "formula_free"), "").strip() : null,
+                policy.path("unmarked_read").isBoolean() && policy.get("unmarked_read").asBoolean()));
         }
         return List.copyOf(tools);
     }

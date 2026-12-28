@@ -342,7 +342,7 @@ public class ConnectorRelay {
             return refused(target, id, "ticket", request.sessionId());
         }
         CredentialRedeemed redeemed = credentials.redeem(ticket.asString(), ConnectorConnection.vaultOf(target.connectionId()),
-            target.connectorId(), target.profile());
+            target.connectorId(), target.profile(), target.manifest().holdsValues());
         if (redeemed.rejection() != null) {
             return refused(target, id, redeemed.rejection().word(), request.sessionId());
         }

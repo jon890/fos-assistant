@@ -34,7 +34,8 @@ public class ConnectionSecretCopies {
             // 읽기 실패는 캐시가 이미 로그로 남긴다
             return true;
         }
-        return manifest.map(found -> found.copiesValues() || found.relayed() && mayHoldOldCopy(user, connectorId)).orElse(true);
+        return manifest.map(found -> found.copiesValues()
+            || found.relayed() && found.holdsValues() && mayHoldOldCopy(user, connectorId)).orElse(true);
     }
 
 

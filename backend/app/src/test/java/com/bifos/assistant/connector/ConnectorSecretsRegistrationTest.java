@@ -86,6 +86,8 @@ class ConnectorSecretsRegistrationTest {
     private static final String DEMO = "demo-notes";
     private static final String REMOTE = "remote-notes";
     private static final String LEGACY = "legacy-notes";
+    /** 칸도 단추도 없이 도구만 선언한 원격 플러그인이다. */
+    private static final String OPEN_REMOTE = "open-remote";
     private static final String BARE_REMOTE = "bare-remote";
     private static final String UNDECLARED_REMOTE = "undeclared-remote";
     private static final String GUARDED_REMOTE = "guarded-remote";
@@ -145,10 +147,15 @@ class ConnectorSecretsRegistrationTest {
                     new ConnectorTool("read", "READ", "none", null, null)),
                 List.of(), null, false, false, null, null, null, null, null, null,
                 null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, REMOTE_SERVER),
+            new ConnectorManifest(OPEN_REMOTE, "검사용", "", List.of(), null, "open", 2,
+                List.of(new ConnectorTool("search", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null, null,
+                null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
+                new ConnectorRemote("https://remote.example.test/mcp", List.of())),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
         when(relayProbe.snapshot(manifestOf(REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
         when(relayProbe.snapshot(manifestOf(GUARDED_REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(manifestOf(OPEN_REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
         when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.success(MAPPER.readTree("{}")));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
@@ -310,7 +317,7 @@ class ConnectorSecretsRegistrationTest {
 
 
     @Test
-    @DisplayName("칸 없는 원격 플러그인은 중계하지 않아 마지막 목록을 받지 않고 빈 값으로 설치한다")
+    @DisplayName("칸도 도구 선언도 없는 원격 플러그인은 중계하지 않아 마지막 목록을 받지 않고 빈 값으로 설치한다")
     void fieldlessRemoteIsNotRelayed() {
         CurrentUser user = user();
         service.register(user, BARE_REMOTE, Map.of());
@@ -323,6 +330,41 @@ class ConnectorSecretsRegistrationTest {
         verify(relayProbe, never()).snapshot(manifestOf(BARE_REMOTE), anyMap(), isNull());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
+    }
+
+
+    @Test
+    @DisplayName("칸 없이 도구를 선언한 원격 플러그인은 서버의 도구 목록을 받아 연결되고 중계 주소로 설치한다")
+    void fieldlessRemoteWithToolsConnectsByListing() {
+        CurrentUser user = user();
+
+        service.register(user, OPEN_REMOTE, Map.of());
+        Agent agent = agent(user);
+        readyBinding(agent, stored(user, OPEN_REMOTE), "open");
+        service.register(user, OPEN_REMOTE, Map.of());
+
+        assertThat(stored(user, OPEN_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(stored(user, OPEN_REMOTE).relayTools()).isNotNull();
+        verify(connector, never()).call(eq(OPEN_REMOTE), nullable(String.class), anyMap());
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(OPEN_REMOTE), anyString(), anyString(), isNull(),
+            eq(false), argThat(values -> values != null && values.relayUrl() != null && values.values() == null));
+    }
+
+
+    @Test
+    @DisplayName("칸 없는 원격 서버가 답하지 않으면 연결이 실패하고, 연결된 뒤의 확인이 실패하면 준비 중이 된다")
+    void fieldlessRemoteFailsWhenTheServerDoesNotAnswer() {
+        CurrentUser user = user();
+        when(relayProbe.snapshot(manifestOf(OPEN_REMOTE), anyMap(), isNull())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.register(user, OPEN_REMOTE, Map.of())).isInstanceOf(ApiException.class);
+        assertThat(connections.findByUserIdAndConnectorId(user.id(), OPEN_REMOTE)).isEmpty();
+
+        when(relayProbe.snapshot(manifestOf(OPEN_REMOTE), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
+        service.register(user, OPEN_REMOTE, Map.of());
+        when(relayProbe.snapshot(manifestOf(OPEN_REMOTE), anyMap(), isNull())).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.check(user, OPEN_REMOTE)).isInstanceOf(ApiException.class);
+        assertThat(stored(user, OPEN_REMOTE).status()).isEqualTo(ConnectionStatus.PENDING);
     }
 
 

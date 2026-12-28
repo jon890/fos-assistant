@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.mcp.McpCallSigner;
@@ -75,6 +76,7 @@ class ConnectorCredentialsTest {
     private static final String PROFILE = "credential-owner";
     private static final String OTHER_PROFILE = "credential-other";
     private static final String DEMO = "demo-notes";
+    private static final String OPEN = "demo-open";
     private static final String PLAIN = "demo-plain";
     private static final String SECRET = "synthetic-secret-value-0123";
     private static final String OTHER_SECRET = "synthetic-other-value-4567";
@@ -90,6 +92,13 @@ class ConnectorCredentialsTest {
         PLAIN, "칸 없는 메모", "", List.of(), "read_plain", "plain", 2,
         List.of(new ConnectorTool("read_plain", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null,
         null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.LOCAL);
+
+    /** 칸 없이 중계로 붙는 원격 플러그인이다. */
+    private static final ConnectorManifest OPEN_MANIFEST = new ConnectorManifest(
+        OPEN, "칸 없는 원격", "", List.of(), null, "open", 2,
+        List.of(new ConnectorTool("read_open", "READ", "none", null, null)), List.of(), null, false, false, null, null, null, null,
+        null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
+        new ConnectorRemote("https://remote.example.test/mcp", List.of()));
 
     @LocalServerPort
     int port;
@@ -148,7 +157,7 @@ class ConnectorCredentialsTest {
     void setUp() {
         clearBaselineRows();
         ConnectorCatalogTimes.expire();
-        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, PLAIN_MANIFEST));
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, PLAIN_MANIFEST, OPEN_MANIFEST));
         owner = users.save(AppUser.of("credential-owner@example.com", "주인", 1L, UserRole.MEMBER));
         AppUser other = users.save(AppUser.of("credential-other@example.com", "다른 사람", 1L, UserRole.MEMBER));
         agent = agents.save(agent(PROFILE, owner));
@@ -288,6 +297,18 @@ class ConnectorCredentialsTest {
 
         assertThat(answer.path("decision").asString()).isEqualTo("allow");
         assertThat(answer.has("credential")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("칸이 없어도 중계로 붙는 원격 플러그인의 허용 답에는 중계가 주인의 실행인지 볼 표식이 있다")
+    void relayedPluginWithoutFieldsGetsATicket() throws Exception {
+        bind(agent, sealedConnection(owner, OPEN, null), "open");
+
+        JsonNode answer = json.readTree(policy(root, root, "mcp__open__read_open", "read_open").body());
+
+        assertThat(answer.path("decision").asString()).isEqualTo("allow");
+        assertThat(answer.path("credential").isString()).isTrue();
     }
 
 

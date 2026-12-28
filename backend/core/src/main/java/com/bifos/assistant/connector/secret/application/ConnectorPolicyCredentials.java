@@ -48,7 +48,7 @@ public class ConnectorPolicyCredentials {
         String connectorId = action.get().connectorId();
         Optional<ConnectorConnection> connection = connections.findByUserIdAndConnectorId(action.get().userId(), connectorId)
             .filter(found -> found.secretsSealed() != null);
-        if (connection.isEmpty() || !holdsValues(connectorId)) {
+        if (connection.isEmpty() || !takesTicket(connectorId)) {
             return Optional.empty();
         }
         return Optional.of(credentials.issue(new CredentialGrant(
@@ -57,10 +57,10 @@ public class ConnectorPolicyCredentials {
     }
 
 
-    /** 칸이나 단추 연결을 선언했는가. 카탈로그를 읽지 못하면 표식을 주지 않는다. 그 호출은 실행기가 표식 없음으로 실패한다. */
-    private boolean holdsValues(String connectorId) {
+    /** 칸이나 단추 연결을 선언했거나 중계로 붙는가. 중계는 지킬 값이 없는 플러그인의 호출도 표식으로 주인의 실행인지 본다. 카탈로그를 읽지 못하면 표식을 주지 않는다. 그 호출은 실행기가 표식 없음으로 실패한다. */
+    private boolean takesTicket(String connectorId) {
         try {
-            return catalog.find(connectorId).map(ConnectorManifest::holdsValues).orElse(false);
+            return catalog.find(connectorId).map(manifest -> manifest.holdsValues() || manifest.relayed()).orElse(false);
         } catch (RuntimeException ex) {
             log.warn("connector {} credential catalog read failed: {}", connectorId, ex.getClass().getSimpleName());
             return false;

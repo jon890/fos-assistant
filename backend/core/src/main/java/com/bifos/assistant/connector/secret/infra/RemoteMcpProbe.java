@@ -20,7 +20,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 마지막 목록을 받는다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격
+ * 중계하는 원격 플러그인의 원격 서버에 값과 함께 붙어 마지막 목록을 받는다(docs/features/platform/user-secret-store/design.md 의 「PR3 원격
  * 중계」 의 마지막 목록). 등록과 연결 확인이 부른다. 로그에는 플러그인 id 와 까닭 낱말만 남긴다.
  */
 @Slf4j
@@ -38,7 +38,7 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
 
 
     /**
-     * 칸 있는 원격 플러그인의 원격 서버에 값과 함께 붙어 {@code initialize} 결과와 {@code tools/list} 결과를 받는다. {@code nextCursor} 는
+     * 중계하는 원격 플러그인의 원격 서버에 값(없으면 헤더 없이)으로 붙어 {@code initialize} 결과와 {@code tools/list} 결과를 받는다. {@code nextCursor} 는
      * {@value #TOOL_PAGES} 쪽까지 이어 받는다. 원격 session 이 있으면 끝에 닫는다.
      *
      * @return 목록을 받지 못했거나, 받은 목록에 선언한 도구가 하나도 없으면 빈 값

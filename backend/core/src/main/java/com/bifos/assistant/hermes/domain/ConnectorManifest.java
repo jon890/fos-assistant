@@ -8,8 +8,8 @@ import tools.jackson.databind.JsonNode;
  *
  * <p>계약은 {@code docs/features/connectors/connector/flow.md} 의 「대시보드 plugin 계약」 이 갖는다.
  *
- * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null 이고, 칸이나 단추로
- * 연결하는 원격 플러그인도 선언하지 않으면 null
+ * @param verifyTool 등록 전에 후보 값으로 부르는 확인 도구. 표준 플러그인(`schema: 3`)은 확인 도구가 없어 null 이고, Control
+ * Plane 이 중계하는 원격 플러그인도 선언하지 않으면 null
  * @param mcpServer 설치가 그 profile 에 더하는 MCP 서버 이름
  * @param schema manifest 의 schema. 2 는 도구마다 정책을 선언하고, 3 은 {@code assistant.json} 이 없어 도구를 선언하지 않는다
  * @param tools 도구마다의 정책 선언. 카탈로그가 내지 않았으면 빈 목록
@@ -79,6 +79,9 @@ public record ConnectorManifest(
 
     /** 선언하지 않은 도구를 호출마다 묻는 {@link #defaultToolPolicy} 값이다. */
     public static final String DEFAULT_TOOL_POLICY_ASK = "ask";
+
+    /** 도구마다 정책을 선언하는 {@link #schema} 값이다. */
+    private static final int TOOLS_SCHEMA = 2;
 
 
     public ConnectorManifest {
@@ -172,12 +175,12 @@ public record ConnectorManifest(
 
 
     /**
-     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 연결 값(칸이나 단추 연결)이 있고 카탈로그가 원격 주소와 헤더 틀을 냈다. 둘 다 없는
-     * 원격 플러그인은 지킬 값이 없어 중계하지 않는다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
+     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 카탈로그가 원격 주소와 헤더 틀을 냈으며, 연결 값(칸이나 단추 연결)이 있거나 도구를
+     * 선언했다({@code schema: 2}). 로그인 없이 쓰는 서버는 지킬 값이 없지만, 선언한 도구만 여는 자리가 중계라 함께 중계한다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
      * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     public boolean relayed() {
-        return remote() && holdsValues() && remoteServer != null;
+        return remote() && remoteServer != null && (holdsValues() || schema == TOOLS_SCHEMA);
     }
 
 
@@ -193,7 +196,7 @@ public record ConnectorManifest(
     }
 
 
-    /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 값 표식의 대상이 아니다. */
+    /** 연결 값(칸이나 단추 연결)을 갖는 플러그인인가. 둘 다 없으면 지킬 값이 없다. */
     public boolean holdsValues() {
         return !fields.isEmpty() || oauth != null;
     }

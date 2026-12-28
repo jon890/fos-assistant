@@ -96,7 +96,7 @@ public class ConnectorConnectionService {
      * 트랜잭션 밖에서 확인한 결과다.
      * @param failure 확인하지 못한 까닭. 확인했거나 확인할 값이 없었으면 null
      * @param listed 표준 플러그인이 받은 도구 목록. 아니면 null
-     * @param relayTools 칸 있는 원격 플러그인이 받은 마지막 목록. 아니면 null
+     * @param relayTools 중계하는 원격 플러그인이 받은 마지막 목록. 아니면 null
      */
     private record CheckResult(boolean verified, ApiException failure, ListedTools listed, String relayTools) {
     }
@@ -261,7 +261,7 @@ public class ConnectorConnectionService {
             secrets.requireAvailable();
             String before = connections.findByUserIdAndConnectorId(user.id(), connectorId).map(ConnectorConnection::relayTools).orElse(null);
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
-            // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
+            // 중계하는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
             String relayTools = verifier.relayTools(manifest, accepted, null);
             return store(user, manifest, connection -> {
                 connection.recordRelayTools(relayToolStore.save(connection.id(), manifest, before, relayTools));

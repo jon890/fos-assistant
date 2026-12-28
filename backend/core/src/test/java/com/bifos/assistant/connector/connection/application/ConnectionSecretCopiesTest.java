@@ -48,6 +48,11 @@ class ConnectionSecretCopiesTest {
         assertThat(copies.copied(OWNER, DEMO)).as("값 없는 원격").isFalse();
         declare(ConnectorTransport.REMOTE, KEY, null);
         assertThat(copies.copied(OWNER, DEMO)).as("중계하지 못하는 원격").isTrue();
+        declare(ConnectorTransport.REMOTE, List.of(), SERVER);
+        ConnectorConnection stored = ConnectorConnection.pending(OWNER.id(), DEMO, Instant.parse("2026-12-24T00:00:00Z"));
+        stored.connected(new ConnectionFields(Map.of(), Map.of()), Instant.parse("2026-12-24T00:00:00Z"), true);
+        when(connections.findByUserIdAndConnectorId(OWNER.id(), DEMO)).thenReturn(Optional.of(stored));
+        assertThat(copies.copied(OWNER, DEMO)).as("값 없이 중계하는 원격").isFalse();
     }
 
 

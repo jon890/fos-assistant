@@ -261,6 +261,18 @@ class ConnectorToolPoliciesTest {
     }
 
 
+    @Test
+    @DisplayName("표시 없는 도구를 읽기로 여는 선언은 READ 도구에만 남는다")
+    void keepsUnmarkedReadOnlyForReadTools() {
+        for (String risk : List.of("READ", "WRITE")) {
+            ConnectorTool tool = new ConnectorTool("lookup", risk, "none", null, null, List.of(), null, Map.of(), null, false, null, false,
+                false, false, false, List.of(), null, null, true);
+            assertThat(ConnectorToolPolicies.policy(tool)).hasValueSatisfying(
+                policy -> assertThat(policy.unmarkedRead()).as(risk).isEqualTo("READ".equals(risk)));
+        }
+    }
+
+
     private static ConnectorTool formulaFree(String argument) {
         return new ConnectorTool("append_rows", "WRITE", "none", null, null, List.of(), null, Map.of(), null, false, null, false, false,
             false, false, List.of(), null, argument);

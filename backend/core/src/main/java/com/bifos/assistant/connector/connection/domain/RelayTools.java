@@ -24,6 +24,8 @@ import tools.jackson.databind.node.ObjectNode;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RelayTools {
+    /** 도구가 바꾸거나 지우는지를 알리는 MCP 표시의 이름이다. {@code title} 과 {@code openWorldHint} 는 그것을 말하지 않아 들지 않는다. */
+    private static final List<String> BEHAVIOR_MARKS = List.of("readOnlyHint", "destructiveHint", "idempotentHint");
     /** 쓸 때마다 바뀌는 표식의 이름이다. 도구 목록의 내용이 아니다. */
     private static final String MARK = "mark";
     /** {@link #marked} 가 더하는 {@code ,"mark":"<UUID>"} 의 바이트 수다. */
@@ -41,6 +43,7 @@ public final class RelayTools {
 
     /**
      * 비서에게 여는 도구인가. 선언한 도구만 열고, {@code READ} 로 선언했으면 서버도 {@code readOnlyHint} 를 참으로 표시해야 연다.
+     * 표시를 하나도 주지 않는 서버의 도구는 선언이 {@code unmarked_read} 를 적었을 때만 연다.
      *
      * @param tool {@code tools/list} 결과의 도구 하나
      */
@@ -72,7 +75,7 @@ public final class RelayTools {
     }
 
 
-    /** {@code READ} 로 선언했는데 서버가 읽기 전용으로 표시하지 않아 닫는 도구의 이름이다. */
+    /** {@code READ} 로 선언했는데 서버가 읽기 전용으로 표시하지 않았고 선언도 그것을 받아들이지 않아 닫는 도구의 이름이다. */
     public static List<String> lostReadMarks(ConnectorManifest manifest, JsonNode result) {
         List<String> names = new ArrayList<>();
         if (filtered(manifest)) {
@@ -190,8 +193,19 @@ public final class RelayTools {
 
     private static boolean lostReadMark(ConnectorManifest manifest, JsonNode tool) {
         JsonNode mark = tool.path("annotations").path("readOnlyHint");
-        return ConnectorToolPolicies.find(manifest, name(tool)).filter(policy -> policy.risk() == ToolRisk.READ).isPresent()
-            && !(mark.isBoolean() && mark.asBoolean());
+        return ConnectorToolPolicies.find(manifest, name(tool)).filter(policy -> policy.risk() == ToolRisk.READ)
+            .filter(policy -> !(mark.isBoolean() && mark.asBoolean()) && !(policy.unmarkedRead() && unmarked(tool))).isPresent();
+    }
+
+
+    /**
+     * 서버가 이 도구에 읽기인지 쓰기인지 알리는 표시를 하나도 주지 않았는가. 하나라도 있거나 {@code annotations} 의 모양이 틀리면 거짓이다. 쓰기로
+     * 표시된 도구를 선언이 읽기로 여는 일을 막는다.
+     */
+    private static boolean unmarked(JsonNode tool) {
+        JsonNode annotations = tool.path("annotations");
+        return annotations.isMissingNode() || annotations.isNull()
+            || annotations.isObject() && BEHAVIOR_MARKS.stream().noneMatch(annotations::has);
     }
 
 

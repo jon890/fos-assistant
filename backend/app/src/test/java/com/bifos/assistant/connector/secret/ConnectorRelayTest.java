@@ -849,6 +849,43 @@ class ConnectorRelayTest {
     }
 
 
+    @Test
+    @DisplayName("로그인도 읽기 표시도 없는 서버는 선언한 도구만 헤더 없이 부르고, 새 도구와 쓰기로 표시된 도구와 표식 없는 호출은 원격에 닿지 않는다")
+    void openServerServesOnlyDeclaredUnmarkedTools() throws Exception {
+        ConnectorTool search = unmarkedRead("search");
+        when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
+            REMOTE, "열린 원격", "", List.of(), null, "remote", 2, List.of(search, unmarkedRead("save")), List.of(), null, false, false,
+            null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE,
+            new ConnectorRemote(server.url(), List.of()))));
+        ConnectorCatalogTimes.expire();
+        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?", SNAPSHOT, connection.id());
+        pages = List.of("{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\"}},{\"name\":\"added\"},"
+            + "{\"name\":\"save\",\"annotations\":{\"destructiveHint\":true}}");
+
+        JsonNode listed = json.readTree(post(rpc("tools/list", "{}"), "s-1").body()).path("result");
+        seen.clear();
+        List<String> refused = List.of(errorText(post(call("added", ticket(PROFILE)), "s-1")), errorText(post(call("save", ticket(PROFILE)), "s-1")));
+        String withoutTicket = errorText(post(rpc("tools/call", "{\"name\":\"search\",\"arguments\":{}}"), "s-1"));
+
+        assertThat(listed.path("tools").findValuesAsString("name")).containsExactly("search");
+        assertThat(refused).allSatisfy(text -> assertThat(text).contains("(tool_not_open)"));
+        assertThat(withoutTicket).contains("(ticket)");
+        assertThat(seen).isEmpty();
+        assertThat(post(call("search", ticket(PROFILE)), "s-1").body()).contains("\"found\"");
+        assertThat(seen).extracting(Seen::auth).containsOnlyNulls();
+        assertThat(seen.getFirst().body().path("params").path("arguments").has("_fos_credential")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE user_id = ?", Long.class, owner.id()))
+            .as("꺼낸 값이 없으면 값을 꺼냈다고 적지 않는다").isZero();
+    }
+
+
+    /** 서버의 표시가 없어도 읽기로 열라고 선언한 도구다. */
+    private static ConnectorTool unmarkedRead(String name) {
+        return new ConnectorTool(name, "READ", "none", null, null, List.of(), null, Map.of(), null, null, null, false, false, false,
+            false, List.of(), null, null, true);
+    }
+
+
     private static String tool(String name, boolean readOnly) {
         return "{\"name\":\"" + name + "\",\"inputSchema\":{\"type\":\"object\"},\"outputSchema\":{\"type\":\"object\"},"
             + "\"annotations\":{\"readOnlyHint\":" + readOnly + "}}";
