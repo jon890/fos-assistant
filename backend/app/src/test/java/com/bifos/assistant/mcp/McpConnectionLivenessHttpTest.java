@@ -16,8 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 /**
- * 실제 HTTP 경계에서 {@code /mcp} 요청이 그 토큰의 profile 연결을 살아 있다고 적는지 본다. Hermes 의 keepalive 는 {@code ping} 을 먼저 보내고, 이 서버가
- * 모르는 메서드로 답하면 {@code tools/list} 로 바꾼다. 두 요청 모두 연결이 살아 있다는 표시다.
+ * 실제 HTTP 경계에서 {@code /mcp} 요청이 그 토큰의 profile 연결을 살아 있다고 적는지 본다. Hermes 의 keepalive 는 {@code ping} 이고,
+ * 연결을 맺을 때 {@code tools/list} 를 부른다. 두 요청 모두 연결이 살아 있다는 표시다.
  */
 @BackendIntegrationTest
 class McpConnectionLivenessHttpTest {

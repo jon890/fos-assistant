@@ -10,8 +10,7 @@ import org.springframework.stereotype.Service;
 /**
  * profile 마다 Hermes 의 Control Plane MCP 연결이 살아 있는지 이 서버가 받은 {@code /mcp} 요청으로 판단한다.
  *
- * <p>Hermes 는 원격 MCP 서버에 기본 180초마다 keepalive 를 보낸다. 이 서버는 {@code ping} 을 모르는 메서드로 답하므로 Hermes 는 그 연결의
- * keepalive 를 {@code tools/list} 로 바꿔 계속 부른다. 연결을 다시 맺을 때도 {@code initialize} 와 {@code tools/list} 를 부른다. 그래서 연결이 살아
+ * <p>Hermes 는 원격 MCP 서버에 기본 180초마다 keepalive 로 {@code ping} 을 보낸다. 연결을 다시 맺을 때도 {@code initialize} 와 {@code tools/list} 를 부른다. 그래서 연결이 살아
  * 있으면 {@link #WINDOW} 안에 그 profile 의 요청이 온다. Hermes 가 재연결을 다 써 연결을 쉬게 두면(parked) 요청이 끊기고, 그동안 모델은 Control Plane
  * 도구를 받지 못한다.
  *

@@ -29,7 +29,7 @@ class LocalBundlesTest {
 
 
     @Test
-    @DisplayName("로컬 전용 문항은 시나리오의 기대값과 통과 기준으로 읽고, 나머지는 원본 묶음 그대로 읽는다")
+    @DisplayName("로컬 전용 문항은 시나리오의 기대값과 통과 기준으로 읽고, 나머지는 원본 묶음 그대로 읽는다. 쉬는 문항은 시나리오에 없다")
     void loadsEveryLocalQuestion(@TempDir Path folder) throws IOException {
         var resolver = new PathMatchingResourcePatternResolver();
         List<ObjectNode> sources = new ArrayList<>();
@@ -40,13 +40,16 @@ class LocalBundlesTest {
         }
         List<String> expected = new ArrayList<>();
         List<String> localOnly = new ArrayList<>();
+        List<String> resting = new ArrayList<>();
         for (ObjectNode source : sources) {
             for (JsonNode question : source.path("questions")) {
+                String id = question.path("id").asString();
                 // 쉬는 문항은 묶음을 읽을 때 빠진다
                 if (question.path("resting").asBoolean(false)) {
-                    continue;
+                    resting.add(id);
+                } else {
+                    (question.path("local").asBoolean(false) ? localOnly : expected).add(id);
                 }
-                (question.path("local").asBoolean(false) ? localOnly : expected).add(question.path("id").asString());
             }
         }
         List<String> selected = new ArrayList<>();
@@ -60,6 +63,7 @@ class LocalBundlesTest {
         List<EvalBundle> bundles = DeployedBundles.load(folder.toUri().toString()).all();
 
         assertThat(selected).as("시나리오에 없는 로컬 전용 문항은 아무도 읽어 보지 않는다").containsAll(localOnly);
+        assertThat(selected).as("쉬는 문항은 시나리오에서도 뺀다").doesNotContainAnyElementsOf(resting);
         assertThat(localOnly).contains("no-verbatim-copy", "judge-met-behind");
         assertThat(bundles).hasSizeGreaterThan(sources.size());
         assertThat(bundles.stream().flatMap(bundle -> bundle.questions().stream()).map(EvalQuestion::id).toList()).containsAll(

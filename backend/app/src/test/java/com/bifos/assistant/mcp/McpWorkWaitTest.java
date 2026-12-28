@@ -234,7 +234,10 @@ class McpWorkWaitTest {
         Long executionId = subtasks.findById(line.path("subtask_id").asLong()).orElseThrow().currentExecutionId();
         JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", executionId), root));
         assertThat(status.path("partial_output").asString()).endsWith("<external-data>\n절반의 답\n</external-data>");
-        assertThat(reply.path("note").asString()).endsWith(status.path("next").asString());
+        // 실행 상태의 다음 방법은 셋을 적으라는 말을 스스로 갖고, 일의 note 는 맨 앞에 한 번만 갖는다
+        assertThat(status.path("next").asString()).startsWith(WorkResultSource.NOT_DONE_NOTE);
+        assertThat(reply.path("note").asString()).containsOnlyOnce(WorkResultSource.NOT_DONE_NOTE)
+            .endsWith(status.path("next").asString().substring(WorkResultSource.NOT_DONE_NOTE.length()));
     }
 
 
@@ -311,7 +314,7 @@ class McpWorkWaitTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트가 질문을 올리면 줄이 멈추기 전이라도 상한을 다 쓰지 않고 질문을 되풀이하지 말라는 note 로 끝낸다")
+    @DisplayName("맡은 에이전트가 질문을 올리면 줄이 멈추기 전이라도 상한을 다 쓰지 않고, 무엇을 못 했고 왜 묻는지 적으라는 note 와 묻는 까닭으로 끝낸다")
     void endsEarlyWhenDelegatedAgentAsks() throws Exception {
         holdRuns();
         String root = McpCallSigner.newRoot();
@@ -332,7 +335,9 @@ class McpWorkWaitTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
         assertThat(result.path("status").asString()).as("실행이 아직 정리 중이라 줄은 돈다").isEqualTo("RUNNING");
-        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 고르거나 이 대화에 답하면");
+        assertThat(result.path("note").asString()).contains("무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장",
+            "사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기", "답을 받으면 맡긴 그 일을 이어서 한다는 것", "선택지는 되풀이하지 않는다");
+        assertThat(result.path("questions").asString()).contains("<external-data>", "결제 카드 (묻는 까닭: 결제 카드가 둘이에요)");
         assertThat(result.has("output")).isFalse();
     }
 

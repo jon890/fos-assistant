@@ -67,7 +67,8 @@ export async function drive(
       });
     return (await hands.control("GET", "/ledger")) as Report;
   } finally {
-    await browser.dispose(context);
+    // 정리하다 꺼져도 먼저 나온 판정이나 오류를 덮지 않는다. 꺼진 브라우저는 다음 상황 전에 새로 띄운다
+    await browser.dispose(context).catch(() => {});
   }
 }
 
