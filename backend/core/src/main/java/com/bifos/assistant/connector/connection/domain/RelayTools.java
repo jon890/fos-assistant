@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.connection.domain;
 
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
-import com.bifos.assistant.hermes.domain.ConnectorCallConstraints;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -94,60 +93,6 @@ public final class RelayTools {
     }
 
 
-    /** 확인한 계정 이름과 견줘야 부를 수 있는 도구인가. 계정 이름이 없으면 인자를 고쳐도 부를 수 없다. */
-    public static boolean needsAccount(ConnectorManifest manifest, String toolName) {
-        return manifest.tools().stream().filter(candidate -> toolName.equals(candidate.name())).findFirst()
-            .map(ConnectorTool::callConstraints).map(ConnectorCallConstraints::profileFile).isPresent();
-    }
-
-
-    /** 선언한 인자 제한을 만족하는가. 파일 쓰기는 연결 확인에서 저장한 계정 이름이 없으면 거절한다. */
-    public static boolean argumentsAllowed(ConnectorManifest manifest, String toolName, RelayCallArguments arguments, String accountLogin) {
-        ConnectorTool tool = manifest.tools().stream().filter(candidate -> toolName.equals(candidate.name())).findFirst().orElse(null);
-        ConnectorCallConstraints constraints = tool == null ? null : tool.callConstraints();
-        if (constraints == null) {
-            return true;
-        }
-        if (!constraints.valid() || arguments == null || !arguments.object()) {
-            return false;
-        }
-        if (!constraints.argumentNames().isEmpty()
-            && arguments.present().stream().anyMatch(name -> !constraints.argumentNames().contains(name))) {
-            return false;
-        }
-        for (var entry : constraints.allowedValues().entrySet()) {
-            String given = arguments.strings().get(entry.getKey());
-            if (given == null || !entry.getValue().contains(given)) {
-                return false;
-            }
-        }
-        for (var entry : constraints.optionalValues().entrySet()) {
-            String given = arguments.strings().get(entry.getKey());
-            if (arguments.present().contains(entry.getKey()) && (given == null || !entry.getValue().contains(given))) {
-                return false;
-            }
-        }
-        for (ConnectorCallConstraints.ConditionalValue required : constraints.requiredValuesByMethod()) {
-            if (required.method().equals(arguments.strings().get("method"))) {
-                String given = arguments.strings().get(required.argument());
-                if (given == null || !required.values().contains(given)) {
-                    return false;
-                }
-            }
-        }
-        ConnectorCallConstraints.ProfileFile profile = constraints.profileFile();
-        if (profile == null) {
-            return true;
-        }
-        String owner = arguments.strings().get(profile.ownerArgument());
-        String repo = arguments.strings().get(profile.repoArgument());
-        String path = arguments.strings().get(profile.pathArgument());
-        return accountLogin != null && !accountLogin.isBlank() && accountLogin.equals(owner) && accountLogin.equals(repo)
-            && profile.paths().contains(path) && arguments.strings().containsKey("branch") && !arguments.strings().get("branch").isBlank()
-            && !arguments.trueBooleans().contains("allow_symlink_write");
-    }
-
-
     /** {@code READ} 로 선언했는데 서버가 읽기 전용으로 표시하지 않았고 선언도 그것을 받아들이지 않아 닫는 도구의 이름이다. */
     public static List<String> lostReadMarks(ConnectorManifest manifest, JsonNode result) {
         List<String> names = new ArrayList<>();
@@ -197,13 +142,9 @@ public final class RelayTools {
      */
     public static Optional<String> stored(ConnectorManifest manifest, JsonNode initialize, JsonNode result) {
         ObjectNode tools = (ObjectNode)result.deepCopy();
-        JsonNode accountLogin = tools.remove("account_login");
         ObjectNode snapshot = JSON.createObjectNode().put("v", 1);
         snapshot.set("initialize", initialize);
         snapshot.set("tools", tools);
-        if (accountLogin != null && accountLogin.isString() && !accountLogin.asString().isBlank()) {
-            snapshot.set("account_login", accountLogin);
-        }
         if (filtered(manifest)) {
             dropOutputSchemas(tools);
             if (bytes(snapshot) > STORED_MAX_BYTES) {
@@ -229,9 +170,6 @@ public final class RelayTools {
         ObjectNode kept = (ObjectNode)JSON.readTree(received);
         kept.set("initialize", stored.path("initialize"));
         keep((ObjectNode)kept.path("tools"), tool -> opens(manifest, tool) && callable(manifest, stored.path("tools"), name(tool)));
-        if (stored.path("account_login").isString()) {
-            kept.set("account_login", stored.path("account_login"));
-        }
         return bytes(kept) > STORED_MAX_BYTES ? closed(received) : JSON.writeValueAsString(kept);
     }
 

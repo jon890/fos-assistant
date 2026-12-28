@@ -30,7 +30,6 @@ import com.bifos.assistant.connector.secret.infra.RemoteMcpTransport;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
-import com.bifos.assistant.hermes.domain.ConnectorCallConstraints;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.CallResult;
@@ -454,36 +453,6 @@ class ConnectorRelayTest {
         assertThat(stored.path("initialize")).isEqualTo(json.readTree(SNAPSHOT).path("initialize"));
         assertThat(stored.path("tools").path("tools").findValuesAsString("name")).containsExactly("search", "added", "read", "write");
         assertThat(stored.toString()).doesNotContain("outputSchema");
-    }
-
-
-    @Test
-    @DisplayName("허용하지 않는 인자는 연결 문제라고 하지 않고 인자를 고치라고 답하며, 계정 이름을 모를 때만 연결 다시 확인을 안내하고, 둘 다 원격에 닿지 않는다")
-    void blockedArgumentsAreNotReportedAsConnectionTrouble() throws Exception {
-        var enums = new ConnectorCallConstraints(true, Map.of("q", List.of("b")), null, null, null, null);
-        var profile = new ConnectorCallConstraints(true, null, null, null, null,
-            new ConnectorCallConstraints.ProfileFile("get_me", "login", "owner", "repo", "path", List.of("README.md")));
-        catalog(2, constrained("search", "READ", enums), constrained("write", "WRITE", profile));
-        String tools = "\"tools\":{\"tools\":[" + tool("search", true) + "," + tool("write", false) + "]}";
-        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?",
-            "{\"v\":1,\"initialize\":{\"protocolVersion\":\"2025-06-18\"}," + tools + "}", connection.id());
-
-        String value = errorText(post(call("search", ticket(PROFILE)), "s-1"));
-        String unknown = errorText(post(call("write", ticket(PROFILE)), "s-1"));
-        jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE id = ?",
-            "{\"v\":1,\"account_login\":\"sample-user\",\"initialize\":{\"protocolVersion\":\"2025-06-18\"}," + tools + "}", connection.id());
-        String known = errorText(post(call("write", ticket(PROFILE)), "s-1"));
-
-        assertThat(List.of(value, known)).allSatisfy(text -> assertThat(text)
-            .contains("(arguments_not_allowed)", "연결 문제가 아니다").doesNotContain("연결 값을 받지 못했다", "연결 화면"));
-        assertThat(unknown).contains("(account_unknown)", "연결 다시 확인");
-        assertThat(seen).isEmpty();
-    }
-
-
-    private static ConnectorTool constrained(String name, String risk, ConnectorCallConstraints constraints) {
-        return new ConnectorTool(name, risk, "none", null, null, List.of(), null, Map.of(), null, null, null, false, false, false, false,
-            List.of(), null, null, constraints);
     }
 
 
@@ -916,7 +885,7 @@ class ConnectorRelayTest {
     /** 서버의 표시가 없어도 읽기로 열라고 선언한 도구다. */
     private static ConnectorTool unmarkedRead(String name) {
         return new ConnectorTool(name, "READ", "none", null, null, List.of(), null, Map.of(), null, null, null, false, false, false,
-            false, List.of(), null, null, null, true);
+            false, List.of(), null, null, true);
     }
 
 
@@ -1006,7 +975,7 @@ class ConnectorRelayTest {
 
     private String errorText(HttpResponse<String> response) {
         JsonNode result = json.readTree(response.body()).path("result");
-        assertThat(result.path("isError").asBoolean()).as("응답 %s: %s", response.statusCode(), response.body()).isTrue();
+        assertThat(result.path("isError").asBoolean()).as("응답: %s", response.body()).isTrue();
         return result.path("content").get(0).path("text").asString();
     }
 

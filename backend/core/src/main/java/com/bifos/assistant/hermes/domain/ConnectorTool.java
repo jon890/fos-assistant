@@ -40,8 +40,7 @@ public record ConnectorTool(
     String name, String risk, String approval, String title, Boolean grant, List<String> identifiers, String description,
     Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant, boolean attendedOnly,
     boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments,
-    ConnectorScheduledWrite scheduledWrite, String formulaFree, ConnectorCallConstraints callConstraints,
-    boolean unmarkedRead) {
+    ConnectorScheduledWrite scheduledWrite, String formulaFree, boolean unmarkedRead) {
 
     public ConnectorTool {
         description = ConnectorToolDescription.read(description);
@@ -56,20 +55,9 @@ public record ConnectorTool(
     public ConnectorTool(String name, String risk, String approval, String title, Boolean grant, List<String> identifiers,
         String description, Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant,
         boolean attendedOnly, boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments,
-        ConnectorScheduledWrite scheduledWrite, String formulaFree, ConnectorCallConstraints callConstraints) {
-        this(name, risk, approval, title, grant, identifiers, description, argLabels, summary, outbound, conversationGrant,
-            attendedOnly, paymentContext, replacesPending, controlPlaneOnly, secretArguments, scheduledWrite, formulaFree, callConstraints,
-            false);
-    }
-
-
-    /** 호출 인자 제한을 선언하기 전의 도구다. */
-    public ConnectorTool(String name, String risk, String approval, String title, Boolean grant, List<String> identifiers,
-        String description, Map<String, String> argLabels, String summary, Boolean outbound, Boolean conversationGrant,
-        boolean attendedOnly, boolean paymentContext, boolean replacesPending, boolean controlPlaneOnly, List<String> secretArguments,
         ConnectorScheduledWrite scheduledWrite, String formulaFree) {
         this(name, risk, approval, title, grant, identifiers, description, argLabels, summary, outbound, conversationGrant,
-            attendedOnly, paymentContext, replacesPending, controlPlaneOnly, secretArguments, scheduledWrite, formulaFree, null);
+            attendedOnly, paymentContext, replacesPending, controlPlaneOnly, secretArguments, scheduledWrite, formulaFree, false);
     }
 
 

@@ -30,7 +30,6 @@ REMOTE_GLOBAL_PREFIXES = ("HERMES_", "TERMINAL_", "GATEWAY_RELAY_", "API_SERVER_
 # 대시보드 plugin 이나 MCP 전송이 직접 정하는 헤더다. 플러그인이 선언하면 요청 모양이 바뀌므로 받지 않는다.
 REMOTE_RESERVED_HEADERS = frozenset({"host", "content-length", "content-type", "transfer-encoding", "connection",
                                      "accept", "accept-encoding", "mcp-session-id", "mcp-protocol-version", "last-event-id"})
-REMOTE_TOOL_SELECTION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}(?:,[A-Za-z0-9_-]{1,128})*")
 
 
 # 원격 호출 동안 기록을 버리는 logger 다. 요청 주소, 보낸 메시지, 예외 문자열에 주소와 헤더 값과 인자가 섞인다.
@@ -68,16 +67,14 @@ def _remote_url_ok(url, schemes: tuple) -> bool:
     return parts.scheme in schemes and bool(parts.hostname) and port_ok
 
 
-def _remote_headers(value, where: str, *, allow_static: bool = False) -> dict:
+def _remote_headers(value, where: str) -> dict:
     """헤더 선언 하나를 읽는다. 없으면 빈 dict 다."""
     if value is None:
         return {}
     if not isinstance(value, dict) or any(
             not isinstance(name, str) or not REMOTE_HEADER_NAME_RE.fullmatch(name)
-            or not isinstance(item, str) or not (REMOTE_HEADER_VALUE_RE.fullmatch(item)
-                or allow_static and name.lower() == "x-mcp-tools" and len(item) <= 4096
-                and REMOTE_TOOL_SELECTION_RE.fullmatch(item)) for name, item in value.items()):
-        raise ValueError("%s 의 headers 는 칸 참조나 허용된 MCP 설정 헤더의 고정값만 받는다" % where)
+            or not isinstance(item, str) or not REMOTE_HEADER_VALUE_RE.fullmatch(item) for name, item in value.items()):
+        raise ValueError("%s 의 headers 는 이름과 `${이름}` 이나 `Bearer ${이름}` 값의 object 다" % where)
     if any(name.lower() in REMOTE_RESERVED_HEADERS for name in value):
         raise ValueError("%s 의 headers 에 대시보드나 MCP 전송이 정하는 헤더 이름이 있다" % where)
     return dict(value)
@@ -137,7 +134,7 @@ def _remote_server(entry: dict, server: dict, declared: dict, fields: list) -> d
            or field["env"].startswith(REMOTE_GLOBAL_PREFIXES) for field in fields):
         raise ValueError("원격 MCP 서버의 칸 env 이름이 올바르지 않거나 Hermes 전역 이름이다")
     headers = _remote_headers(server.get("headers"), "MCP 서버 정의")
-    declared_headers = _remote_headers(declared.get("headers"), "assistant.json", allow_static=True)
+    declared_headers = _remote_headers(declared.get("headers"), "assistant.json")
     names = [name.lower() for name in (*headers, *declared_headers)]
     if len(set(names)) != len(names):
         raise ValueError("같은 헤더 이름이 두 번 선언됐다")
@@ -220,8 +217,8 @@ def _catalog_remote(manifest: dict) -> dict:
 
     로컬 플러그인은 빈 dict 라 칸이 없다. 옛 Control Plane 은 이 칸을 읽지 않는다(rule-66).
 
-    칸을 참조하면 `{"name", "prefix", "field"}`, 고정값이면 `{"name", "value"}` 다. 칸과 고정값이 없으면 빈 목록이다.
-    로그인 없는 서버라고 적은 플러그인만 `login: none` 을 함께 낸다. 주소는 운영 목록의 값이고 로그에 쓰지 않는다
+    헤더 틀은 `{"name", "prefix", "field"}` 목록이고 `field` 는 칸 `key` 다. Control Plane 은 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다.
+    칸이 없는 원격 플러그인은 빈 목록이다. 로그인 없는 서버라고 적은 플러그인만 `login: none` 을 함께 낸다. 주소는 운영 목록의 값이고 로그에 쓰지 않는다
     (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
     """
     if manifest["transport"] != "http":
@@ -230,10 +227,7 @@ def _catalog_remote(manifest: dict) -> dict:
     headers = []
     for name, template in sorted(manifest["server"]["headers"].items()):
         match = REMOTE_HEADER_VALUE_RE.fullmatch(template)
-        if match:
-            headers.append({"name": name, "prefix": match.group(1) or "", "field": keys[match.group(2)]})
-        else:
-            headers.append({"name": name, "value": template})
+        headers.append({"name": name, "prefix": match.group(1) or "", "field": keys[match.group(2)]})
     return {"remote": {"url": manifest["server"]["url"], "headers": headers,
                        **({"login": "none"} if manifest["open_login"] else {})}}
 
@@ -284,10 +278,7 @@ def _remote_request_headers(server: dict, values: dict) -> dict:
     headers = {}
     for name, template in server["headers"].items():
         match = REMOTE_HEADER_VALUE_RE.fullmatch(template)
-        if not match:
-            headers[name] = template
-            continue
-        value = values.get(match.group(2))
+        value = values.get(match.group(2)) if match else None
         if not isinstance(value, str) or not value or any(ch in value for ch in "\r\n\0"):
             raise ValueError("원격 MCP 서버의 헤더에 넣을 칸 값이 없거나 받지 않는 글자가 있다")
         headers[name] = (match.group(1) or "") + value

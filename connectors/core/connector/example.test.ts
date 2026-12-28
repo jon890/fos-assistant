@@ -1,5 +1,5 @@
 // 가장 작은 예(`example/`)를 `connectors/example/` 에 놓은 것처럼 펼쳐, 실제 플러그인이 거치는 명령을 그대로 돌린다.
-// 예는 플러그인이 아니라 배포 묶음에 들지 않으므로 의존성은 Gmail 플러그인에 설치한 것을 쓴다.
+// 예는 플러그인이 아니라 배포 묶음에 들지 않으므로 의존성은 GitHub 플러그인에 설치한 것을 쓴다.
 import { expect, test } from "bun:test";
 import { cp, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ test("도구 하나인 플러그인이 타입 검사와 테스트, 묶음 검사
     await cp(join(import.meta.dir, "example"), root, { recursive: true });
     await symlink(join(CONNECTORS, "core"), join(work, "core"));
     await symlink(
-      join(CONNECTORS, "gmail/node_modules"),
+      join(CONNECTORS, "github/node_modules"),
       join(root, "node_modules"),
     );
     for (const script of ["typecheck", "test", "check:bundle"]) {

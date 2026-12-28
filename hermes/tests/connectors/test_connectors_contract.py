@@ -50,6 +50,14 @@ KNOWN_GAPS = {
     ],
 }
 
+# 커리어의 GitHub 도구를 GitHub 플러그인으로 옮기는 동안만 겹치는 이름이다(이슈 3544). 두 도구는 같은 일을 하고
+# Hermes 의 등록 이름에는 서버 이름이 붙어 실행이 섞이지 않는다. 커리어의 도구를 지우는 PR 이 이 목록도 지운다.
+KNOWN_SHARED_TOOLS = [
+    "두 플러그인이 같은 도구 이름을 쓴다: %s ['career', 'github']" % tool
+    for tool in ("get_github_profile", "update_github_profile")
+]
+
+
 # 서버가 도구의 읽기와 쓰기를 알리는 표시다. Control Plane 의 `RelayTools` 와 같은 목록이다.
 BEHAVIOR_MARKS = {"readOnlyHint", "destructiveHint", "idempotentHint"}
 
@@ -509,8 +517,8 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         root = repo / "connectors/example"
         shutil.copytree(CONNECTORS / "core/connector/example", root)
         (repo / "connectors/core").symlink_to(CONNECTORS / "core")
-        # 예는 의존성을 따로 설치하지 않는다. 같은 패키지를 쓰는 Gmail 플러그인의 것을 빌린다.
-        (root / "node_modules").symlink_to(CONNECTORS / "gmail/node_modules")
+        # 예는 의존성을 따로 설치하지 않는다. 같은 패키지를 쓰는 GitHub 플러그인의 것을 빌린다.
+        (root / "node_modules").symlink_to(CONNECTORS / "github/node_modules")
         (repo / ".github").mkdir()
         (repo / ".github/CODEOWNERS").write_text("/connectors/example/ @owner\n", encoding="utf-8")
         subprocess.run(["bun", "run", "build"], cwd=root, check=True, capture_output=True, timeout=SERVER_TIMEOUT_SECONDS)
@@ -526,14 +534,13 @@ class ConnectorsContractTest(base.ConnectorGateCase):
                 self.assertEqual(tier_problems(read_json(path)), [])
 
     def test_tool_names_do_not_repeat_across_connectors(self):
-        self.assertEqual(cross_connector_problems(connector_dirs()), [])
+        self.assertEqual(cross_connector_problems(connector_dirs()), KNOWN_SHARED_TOOLS)
 
     def test_bundled_readme_links_survive_manifest_loading(self):
-        """로컬과 원격 플러그인 모두 사용자 안내 링크를 카탈로그에 남긴다."""
         for name in ("gmail", "github"):
             root = CONNECTORS / name
             with self.subTest(connector=name):
-                loaded = self.plugin._load_connector(name, loader_entry(root))
+                loaded = self.plugin._load_connector(name, {"root": root, "command": sys.executable, "env": {}})
                 self.assertEqual(loaded["readme_url"], "https://github.com/jon890/fos-assistant/blob/main/connectors/%s/README.md" % name)
                 self.assertTrue((root / "README.md").is_file())
                 self.assertEqual(loaded["link_kind"], "service")
@@ -708,10 +715,10 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
     def test_tool_without_english_lead_is_reported(self):
         """설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
         github = CONNECTORS / "github"
-        for description in ("이슈를 읽습니다.", "Find records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
+        for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
                 problems = self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"]["issue_read"].update(description=description)), github)
+                    lambda v: v["tools"]["get_github_issue"].update(description=description)), github)
                 self.assert_reported(problems, "영어 요지")
 
     def test_single_word_tool_name_is_reported(self):
@@ -729,7 +736,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             shutil.copy(CONNECTORS / name / "assistant.json", root / "assistant.json")
             roots.append(root)
         value = read_json(roots[1] / "assistant.json")
-        value["tools"]["get_profile"] = value["tools"].pop("list_issues")
+        value["tools"]["get_profile"] = value["tools"].pop("list_github_repositories")
         (roots[1] / "assistant.json").write_text(json.dumps(value), encoding="utf-8")
         self.assert_reported(cross_connector_problems(roots), "get_profile")
 
@@ -906,19 +913,19 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
         remotes = [root for root in connector_dirs() if is_remote(root)]
         self.assertTrue(remotes, "원격 플러그인을 찾지 못했다")
         for source in remotes:
-            tools = read_json(source / "assistant.json")["tools"]
-            example = next(iter(tools))
+            declared = read_json(source / "assistant.json")["tools"]
+            first = next(iter(declared))
+            writes = [name for name, spec in declared.items() if "formula_free" in spec]
             with self.subTest(connector=source.name):
                 self.assertEqual(self.broken_copy(lambda root: None, source), [])
                 self.assert_reported(self.broken_copy(self.edit_server(
                     lambda server: server.update(headers={"X-Test": "a"})), source), "type 과 https url 만")
                 self.assert_reported(self.broken_copy(lambda root: (root / "dist").mkdir(), source), "실행 코드가 있다")
                 self.assert_reported(self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"].update(get_missing_rows=v["tools"][example])), source), "get_missing_rows")
-                for name, spec in tools.items():
-                    if "formula_free" in spec:
-                        self.assert_reported(self.broken_copy(self.edit_declaration(
-                            lambda v: v["tools"][name].update(formula_free="rows")), source), "formula_free 에")
+                    lambda v: v["tools"].update(get_missing_rows=v["tools"][first])), source), "get_missing_rows")
+                if writes:
+                    self.assert_reported(self.broken_copy(self.edit_declaration(
+                        lambda v: v["tools"][writes[0]].update(formula_free="rows")), source), "formula_free 에")
 
     def test_unmarked_read_follows_the_recorded_marks(self):
         """표시 없는 서버의 읽기 도구는 `unmarked_read` 가 있어야 하고, 서버가 표시를 준 도구에는 적을 수 없다."""

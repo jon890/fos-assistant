@@ -266,7 +266,7 @@ class ConnectorToolPoliciesTest {
     void keepsUnmarkedReadOnlyForReadTools() {
         for (String risk : List.of("READ", "WRITE")) {
             ConnectorTool tool = new ConnectorTool("lookup", risk, "none", null, null, List.of(), null, Map.of(), null, false, null, false,
-                false, false, false, List.of(), null, null, null, true);
+                false, false, false, List.of(), null, null, true);
             assertThat(ConnectorToolPolicies.policy(tool)).hasValueSatisfying(
                 policy -> assertThat(policy.unmarkedRead()).as(risk).isEqualTo("READ".equals(risk)));
         }
