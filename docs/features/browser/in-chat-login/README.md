@@ -16,7 +16,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 화면 판단과 값 넣기: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java`
 - 저장한 로그인과 다시 로그인: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java`
 - 로그인 카드 화면: `web/src/components/chat/login-card.tsx`
-- 비서의 로그인 알림과 로그인 화면 조작 거절: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginScreenGuard.java`, 탭 하나의 첫 판단은 `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java`
+- 비서의 로그인 알림과 로그인 카드가 열린 탭의 조작 거절: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginBoundary.java`, 탭 하나의 첫 판단은 `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.
 
 ## 남은 것
@@ -33,9 +33,8 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 - 승인을 거쳐 Control Plane 이 실행한 도구(커리어의 GitHub 프로필 갱신)는 결과가 fos-ctx 를 지나지 않아 연결 카드를 띄우지 못하고 지금처럼 오류다. 갱신은 읽기가 준 최신 커밋이 있어야 해서 연결이 빈 경우는 읽기에서 먼저 카드가 뜬다. 승인과 실행 사이에 token 이 거절된 때만 남는다.
 - 연결 카드의 칸 저장은 등록 API 처럼 값 전체를 바꾼다. 칸이 여럿인 플러그인은 비밀이 아닌 칸도 다시 넣어야 한다. 단추 연결 밖의 필수 칸은 단추와 함께 보인다.
 - 바로 로그인은 방식마다 새 로그인 탭을 열고 판단을 새로 부르므로, 방식 셋을 모두 해 보면 한 번의 다시 로그인에서 판단이 60번까지 돌 수 있고 비서의 로그인 알림 도구가 그만큼 기다린다.
-- 비서의 누르기와 조작은 처음 보는 화면마다 첫 판단을 한 번 기다린다. 한 실행에서 30번을 넘거나, 사용자 실행 수 한도로 판단이 돌지 못하면 판단 없는 화면의 조작이 `login_check_failed` 로 거절된다.
 - 같은 등록 도메인의 끼워진 화면(Apple 로그인처럼 같은 회사의 다른 호스트 화면)은 화면 요약에 그 안의 칸과 글을 더해 카드 값과 저장값을 넣는다. 다른 등록 도메인, 보이지 않는, `http` 끼워진 화면과 부모가 다른 등록 도메인인 화면은 읽지도 넣지도 않는다. 끼워진 화면에서 제출한 뒤의 기다림은 최상위만 보아, 그 화면이 늦게 바뀌는 사이트는 바뀌기 전 화면을 한 번 더 판단할 수 있다.
-- 사이트 안의 경로가 302 로 OAuth 승인 주소에 가는 것은 열기 검사를 지난다. 그 뒤 제공자 화면의 조작은 판단이 막는다.
+- 사이트 안의 경로가 302 로 OAuth 승인 주소에 가는 것은 열기 검사를 지난다.
 - 화면을 보기 전 알림의 "판단 전" 카드 표시는 메모리에만 있다. 첫 제출 전에 Control Plane 이 다시 뜨면 그 카드는 멈춘 탭을 판단하고, 접근 제한 화면이면 큰 "화면 열기" 카드가 된다.
 - 저장한 로그인을 하나라도 가진 사용자는 다른 사이트 줄이 그 사이트의 간편 로그인 제공자일 수 있어, 로그인 주소로 알릴 때마다 그 화면을 한 번 판단한다. 판단해 보고 해 볼 방식이 없었고 그 사이트의 저장값과 기억한 방식도 없으면(접근 제한 화면 등) 저장한 로그인이 없을 때처럼 기본 칸 카드를 띄운다.
 - 기본 칸 카드의 "판단 전" 표시는 넘기기 줄을 적은 바로 뒤에 둔다. 그 사이(밀리초)에 카드를 읽으면 그 한 번은 멈춘 탭을 판단한 카드가 된다.

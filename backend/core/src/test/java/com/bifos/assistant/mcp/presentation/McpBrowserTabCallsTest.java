@@ -13,6 +13,13 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import java.util.function.Supplier;
 import java.util.UUID;
+import static org.mockito.ArgumentMatchers.any;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.io.IOException;
+import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
+import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
+import com.bifos.assistant.mcp.application.TestToolCatalogs;
+import com.bifos.assistant.mcp.application.McpToolService;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -274,6 +281,25 @@ class McpBrowserTabCallsTest {
         var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();
         return calls;
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"'' | missing_app", "',\"app\":null' | requested", "',\"app\":\"e3\"' | requested"})
+    @DisplayName("간편인증의 앱 칸을 빠뜨린 부름만 되묻고, 말하지 않아 null 로 적은 부름은 SDK 를 지나도 빠뜨린 것이 되지 않는다")
+    void tellsMissingAppFromNullThroughSdk(String app, String expected) throws IOException {
+        var json = JsonMapper.builder().build();
+        var simpleAuth = mock(McpBrowserSimpleAuthRequestTool.class);
+        when(simpleAuth.request(any(), any())).thenReturn(McpToolService.success("requested"));
+        var calls = new McpBrowserTabCalls(null, null, null, null, simpleAuth, null, null, null, null);
+        var server = TestToolCatalogs.server();
+        var request = (JSONRPCRequest)server.read("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"a_tool\","
+            + "\"arguments\":{\"apps\":[\"e3\"],\"fields\":[],\"submit\":\"e9\"" + app + "}}}");
+
+        var answer = server.answer(request, List.of(Map.of("name", "a_tool", "inputSchema", Map.of("type", "object"))),
+            asked -> calls.simpleAuth(mock(McpCaller.class), json.valueToTree(asked).path("arguments")));
+
+        assertThat(json.writeValueAsString(answer)).contains(expected);
     }
 
 

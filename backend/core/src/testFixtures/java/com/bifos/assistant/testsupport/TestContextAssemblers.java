@@ -9,7 +9,6 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.SharedInstructions;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.context.application.MemorySearchSection;
 import com.bifos.assistant.context.config.MemorySearchSectionProperties;
@@ -32,7 +31,7 @@ public final class TestContextAssemblers {
 
     /** 고친 절이 없는 그룹의 공통 지침이다. 모든 절이 기본값이다. */
     public static SharedInstructions sharedDefaults() {
-        return new SharedInstructions(Mockito.mock(GroupSettingStore.class), Mockito.mock(ServicePlaybooks.class), InstructionTestSupport.sets());
+        return new SharedInstructions(Mockito.mock(ServicePlaybooks.class), InstructionTestSupport.sets());
     }
 
 

@@ -160,6 +160,9 @@ public class McpBrowserTabCalls {
 
 
     Map<String, Object> simpleAuth(McpCaller caller, JsonNode arguments) {
+        if (McpBrowserSimpleAuthRequestTool.missingApp(arguments)) {
+            return McpBrowserSimpleAuthRequestTool.askApp();
+        }
         return McpBrowserSimpleAuthRequestTool.callOf(arguments).map(call -> simpleAuth.request(caller, call))
             .orElseThrow(McpArgumentsRejected::new);
     }

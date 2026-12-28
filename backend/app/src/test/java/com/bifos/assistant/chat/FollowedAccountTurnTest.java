@@ -328,7 +328,7 @@ class FollowedAccountTurnTest {
 
         assertThat(providers()).containsExactly(PROVIDER);
         assertThat(pendingStore.read(conversation.id()).items()).singleElement()
-            .satisfies(item -> assertThat(item.followed()).isEqualTo(Followed.NONE));
+            .satisfies(item -> assertThat(item.followed()).isEqualTo(Followed.ofCardAnswer(null)));
         pendingStore.change(conversation.id(), queue -> queue.without(queue.ids()));
     }
 
