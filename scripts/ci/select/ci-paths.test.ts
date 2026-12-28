@@ -2101,7 +2101,7 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
     "uses: actions/checkout@",
     "uses: actions/setup-node@",
     "name: 마이그레이션 비교 기준\n",
-    "run: node scripts/ci/run/quality-checks.ts\n",
+    "run: exec node scripts/ci/run/quality-checks.ts\n",
   ]) {
     const step =
       steps.find((candidate) => candidate.includes(text)) ?? assert.fail(text);
