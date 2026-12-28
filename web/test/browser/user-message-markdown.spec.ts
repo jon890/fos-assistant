@@ -2,7 +2,7 @@ import type {
   Locator,
   Page,
 } from "../../node_modules/@playwright/test/index.js";
-import { THEME_PACKS } from "../../src/themes/generated/theme-packs.ts";
+import { loadThemePacks } from "../../scripts/generate-theme-packs.mts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
 import { asPage } from "./message-pages.ts";
@@ -96,7 +96,7 @@ test("내 말풍선의 마크다운이 모든 색 팩과 밝기에서 읽히고,
       "pre code",
     ].map((selector) => [selector, bubble.locator(selector).first()] as const);
     const original = await page.locator("html").getAttribute("data-theme-pack");
-    for (const { name } of THEME_PACKS)
+    for (const { name } of await loadThemePacks())
       for (const theme of ["light", "dark"] as const) {
         await page
           .locator("html")
