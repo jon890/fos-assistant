@@ -188,9 +188,11 @@ test("종료일을 골라 만들면 목록과 상세에 보이고, 지난 날은
   await test.step("지난 종료일은 저장하지 않고 까닭을 보인다", async () => {
     await page.getByLabel("종료일(선택)").fill(dayAfter(-3));
     await page.getByRole("button", { name: "저장" }).click();
-    await expect(page.getByRole("alert")).toContainText(
-      "종료일이 이미 지난 날이에요",
-    );
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "종료일이 이미 지난 날이에요" }),
+    ).toBeVisible();
   });
 
   await test.step("상세와 목록이 언제까지인지 보인다", async () => {
