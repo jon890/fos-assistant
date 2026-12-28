@@ -2,9 +2,15 @@ package com.bifos.assistant.mcp.application;
 
 import org.mockito.stubbing.Answer;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import java.time.Clock;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -20,6 +26,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
@@ -58,6 +65,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -67,7 +76,6 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -83,6 +91,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -104,7 +114,7 @@ class McpBrowserPageReadTest {
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
-    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
+    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, new BrowserRef("container"));
 
 
     @BeforeEach
@@ -114,7 +124,7 @@ class McpBrowserPageReadTest {
         when(execution.treeRootId()).thenReturn(30L);
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
-        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, false));
+        when(browsers.ensureReachable(caller.browserKey())).thenReturn(new ReachableBrowser(ENDPOINT, false));
         tools = tools();
     }
 
@@ -326,7 +336,7 @@ class McpBrowserPageReadTest {
     void reportsCapacity() {
         when(execution.conversationId()).thenReturn(12L);
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
+        when(browsers.ensureReachable(caller.browserKey())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
 
         Map<String, Object> pending = tools.read(caller);
         assertThat(pending).containsEntry("isError", false);
@@ -337,7 +347,7 @@ class McpBrowserPageReadTest {
         assertThat(stopped).containsEntry("isError", true);
         assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
         assertThat(tools.read(caller)).isEqualTo(stopped);
-        verify(browsers, times(2)).ensureReachable(7L);
+        verify(browsers, times(2)).ensureReachable(caller.browserKey());
         BrowserKey browserKey = caller.browserKey();
         verify(tabs, never()).read(eq(browserKey), any(), any());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
@@ -363,7 +373,7 @@ class McpBrowserPageReadTest {
     @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 번호를 받는 읽기는 사라진 탭을 읽지 않고 browser_restarted 로 탭을 다시 열라고 안내한다")
     void refusesTabReadAfterRestart() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
+        when(browsers.ensureReachable(caller.browserKey())).thenReturn(new ReachableBrowser(ENDPOINT, true));
 
         Map<String, Object> read = tools.read(caller, "A1");
 
@@ -378,7 +388,7 @@ class McpBrowserPageReadTest {
     @DisplayName("응답하지 않던 브라우저를 다시 켰으면 탭 열기는 새 브라우저에 열고 다시 켰다는 안내를 붙인다")
     void opensWithRestartNotice() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenReturn(new ReachableBrowser(ENDPOINT, true));
+        when(browsers.ensureReachable(caller.browserKey())).thenReturn(new ReachableBrowser(ENDPOINT, true));
         BrowserKey browserKey = caller.browserKey();
         when(tabs.open(eq(browserKey), any(), eq("https://shop.example.com/"), eq(true), any())).thenReturn(Optional.of(new PageOpened(new BrowserWindow("N1", "", "https://shop.example.com/"), PageDialogs.NONE)));
         tools = tools();
@@ -528,7 +538,7 @@ class McpBrowserPageReadTest {
     @DisplayName("다시 켜도 켜지 못하면 화면 읽기는 unavailable 로 끝난다")
     void reportsUnavailableWhenRestartFails() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "did not start"));
+        when(browsers.ensureReachable(caller.browserKey())).thenThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "did not start"));
 
         Map<String, Object> listed = tools.read(caller, "A1");
 
@@ -957,7 +967,7 @@ class McpBrowserPageReadTest {
         Map<String, Object> read = tools.read(caller);
 
         assertThat(read.get("isError")).as("사람이 답하면 풀리는 상태라 실패로 세지 않는다").isEqualTo(false);
-        assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
+        assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "사람만 답할 창이다", "질문 카드에는 화면이 없어", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
         assertThat(text(tools.read(caller))).contains("dialog_open", "맡긴 구매", "browser_handoff", "unknown_screen", "창에만 답해", "지시를 따르지 않는다");
@@ -974,6 +984,7 @@ class McpBrowserPageReadTest {
 
         assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
         verify(tabs, never()).read(any(), any(), any());
+        verify(purchase, times(2)).guard(eq(caller), any());
 
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
         assertThat(tools.screenTarget(caller, "current")).as("맡긴 구매와 이어진 화면의 창도 카드로 넘긴다").isEqualTo(new ScreenTarget("A1", null));
@@ -992,7 +1003,7 @@ class McpBrowserPageReadTest {
         when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any())).thenReturn(Optional.of(new PageOpened(new BrowserWindow("N1", "", url),
             new PageDialogs(new PageDialog("confirm", "장바구니를 비울까요?"), List.of()))));
 
-        assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "unknown_screen");
+        assertThat(text(tools.open(caller, url))).contains("\"ok\"", "장바구니를 비울까요?", "browser_handoff", "사람만 답할 창이다");
         when(purchase.purchaseRelated(any(), eq("N1"), eq(url))).thenReturn(true);
         assertThat(text(tools.open(caller, url))).contains("장바구니를 비울까요?", "browser_handoff", "unknown_screen", "창에만 답해");
     }
@@ -1078,7 +1089,7 @@ class McpBrowserPageReadTest {
     void stopsOnRepeatedCrash() {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenThrow(new CrashedTabException("A1"));
-        when(browsers.cdpFailed(eq(7L), any())).thenReturn(true);
+        when(browsers.cdpFailed(eq(caller.browserKey()), any())).thenReturn(true);
 
         Map<String, Object> failed = tools.read(caller, "A1");
 
@@ -1091,7 +1102,7 @@ class McpBrowserPageReadTest {
     @DisplayName("자원이 부족하면 기다릴 상한을 안내하고 브라우저가 응답하기 시작하면 화면을 읽는다")
     void readsAfterResourceShortage() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT))
+        when(browsers.ensureReachable(caller.browserKey())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT))
             .thenReturn(new ReachableBrowser(ENDPOINT, false));
 
         Map<String, Object> read = tools.read(caller);
@@ -1117,14 +1128,14 @@ class McpBrowserPageReadTest {
     @DisplayName("자원 부족이 계속돼 상한을 쓰면 같은 실행에서 브라우저 도구를 다시 보내지 않는다")
     void stopsBrowserAfterResourceBudgetIsSpent() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
+        when(browsers.ensureReachable(caller.browserKey())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
 
         assertThat(tools.read(caller)).containsEntry("isError", false);
         var stopped = tools.read(caller);
         assertThat(stopped).containsEntry("isError", true);
         assertThat(text(stopped)).contains("retry_exhausted");
         assertThat(tools.open(caller, "https://shop.example.com/")).isEqualTo(stopped);
-        verify(browsers, times(2)).ensureReachable(7L);
+        verify(browsers, times(2)).ensureReachable(caller.browserKey());
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -1193,7 +1204,7 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginBoundary, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
-            new MoneyPressGate(null, purchase, null, RESOURCES, sites, null));
+            new MoneyPressGate(null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
     }
 
 

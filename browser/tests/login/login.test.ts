@@ -56,12 +56,31 @@ const samples = [
   "ZP36RF",
   phone.slice(3),
 ];
+/** 브라우저가 붙인 16진수 번호와 문서를 연 시각을 뺀 결과다. 숫자뿐인 입력값이 거기 우연히 들어 있을 수 있다. */
+const withoutBrowserNumbers = (result: unknown) =>
+  JSON.stringify(result, (key, value) =>
+    key === "timeOrigin" ? undefined : value,
+  ).replace(/(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])/g, "");
 const base = {
   site: "example.test",
   host: "id.example.test",
   purpose: "login",
 };
 const executablePath = process.env.TEST_CHROMIUM;
+
+test("결과에서 입력값을 찾을 때 브라우저가 붙인 번호와 시각은 빼고, 글과 짧은 숫자에 남은 값은 찾는다", () => {
+  const code = samples[1];
+  const id = code.padEnd(32, "A");
+  const opened = { id, loader: id + id, timeOrigin: Number("1798" + code) };
+  assert.ok(JSON.stringify(opened).includes(code));
+  assert.ok(!withoutBrowserNumbers(opened).includes(code));
+  for (const left of [
+    { value: code },
+    { text: `인증번호 ${code}` },
+    { code: Number(code) },
+  ])
+    assert.ok(withoutBrowserNumbers({ ...opened, ...left }).includes(code));
+});
 
 test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀리고 태그를 바꾸면 거절한다", () => {
   const fixture = JSON.parse(
@@ -555,7 +574,6 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
           sending: () => false,
           stopped: () => {},
           watch: () => () => {},
-          reply: async () => false,
           dismiss: async () => false,
         },
       ),
@@ -825,7 +843,6 @@ test(
         key,
         login: new LoginService(windows),
         stream: { windows, port },
-        log: { write: () => {} },
       },
       nonce,
       5000,
@@ -939,7 +956,6 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
       key,
       login: new LoginService(windows),
       stream: { windows, port },
-      log: { write: (entry) => sent.push(entry) },
     },
     nonce,
     5000,
@@ -1205,7 +1221,6 @@ test(
       allowed: "127.0.0.1",
       cdp: {},
       login,
-      log: { write: (e) => log.push(e) },
       rejects: { rejected: (e) => log.push(e) },
     });
     server.listen(0, "127.0.0.1");
@@ -1254,7 +1269,7 @@ test(
       );
       for (const value of samples)
         assert.ok(
-          !JSON.stringify(result).includes(value),
+          !withoutBrowserNumbers(result).includes(value),
           "결과에 입력값이 남았다",
         );
       return result;
@@ -2030,7 +2045,7 @@ test(
       <input name="name" oninput="window.received=true">
       <button>인증 요청</button>
     </form>`;
-    const authPlan = async (body = authForm, before = "") => {
+    const authPlan = async (body = authForm, before = "", app = "") => {
       html.set("/auth", body);
       const result = await load(
         before + '<iframe src="/auth"></iframe>',
@@ -2043,7 +2058,9 @@ test(
         tabId,
         documents: result.documents,
         frameId,
-        app: screen.elements[0],
+        app: app
+          ? screen.elements.find((e) => e.label === app)
+          : screen.elements[0],
         submit: screen.elements.at(-1),
         fields: screen.elements
           .filter((e) => e.name === "name")
@@ -2335,6 +2352,121 @@ test(
                 !!window.sent,
               ]),
             [true, false, true, true],
+          );
+        }
+      },
+    );
+    await t.test(
+      "화면에 다른 앱이 이미 골라져 있어도 요청에 적힌 앱으로 바꿔 누르고 인증을 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const pick =
+          "this.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===this)))";
+        assert.ok(iconForm.includes(list));
+        const request = await authPlan(
+          iconForm.replace(
+            list,
+            `<div><button type="button" aria-pressed="false" onclick="${pick}">카카오톡</button><button type="button" aria-pressed="true" onclick="${pick}">다른 앱</button></div>`,
+          ),
+        );
+        assert.equal(request.app.label, "카카오톡");
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await page
+            .frames()
+            .at(-1)!
+            .evaluate(() => [
+              ...[...document.querySelectorAll("[aria-pressed]")].map((el) =>
+                el.getAttribute("aria-pressed"),
+              ),
+              !!window.sent,
+            ]),
+          ["true", "false", true],
+        );
+      },
+    );
+    await t.test(
+      "요청에 적힌 앱이 이미 골라져 있으면 다시 누르지 않는다. 한 번 더 누르면 풀리는 화면에서도 고른 채로 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const count = "window.chosen=(window.chosen??0)+1;";
+        const box = "const b=this.previousElementSibling;b.checked=!b.checked";
+        for (const [apps, state] of [
+          [
+            `<button type="button" aria-pressed="true" onclick="${count}this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'))">카카오톡</button>`,
+            "[aria-pressed=true]",
+          ],
+          [
+            `<ul><li><input type="radio" name="app" checked style="display:none"><button type="button" onclick="${count}${box}">카카오톡</button></li>
+             <li><input type="radio" name="app" style="display:none"><button type="button" onclick="${count}${box}">다른 앱</button></li></ul>`,
+            "[type=radio]:checked",
+          ],
+          [
+            `<a href="javascript:void 0" title="선택됨" onclick="${count}this.title=''"><img alt="카카오톡" width="40" height="40"></a>`,
+            "[title=선택됨]",
+          ],
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(iconForm.replace(list, apps));
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(
+                (state) => [
+                  document.querySelectorAll(state).length,
+                  window.chosen ?? 0,
+                  !!window.sent,
+                ],
+                state,
+              ),
+            [1, 0, true],
+            apps,
+          );
+        }
+      },
+    );
+    await t.test(
+      "켜진 라디오가 적힌 앱의 것인지 확실하지 않으면 앱을 한 번 누르고 요청한다. 빠지면 앱을 고르지 않은 채 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const app = (name: string) =>
+          `<button type="button" onclick="window.chosen=(window.chosen??0)+1;this.dataset.on='${name}'">${name}</button>`;
+        const both = app("카카오톡") + app("다른 앱");
+        for (const apps of [
+          // 방식을 고르는 라디오 하나 아래에 앱 단추가 둘이다
+          `<div><label><input type="radio" name="way" checked>간편인증</label><div>${both}</div></div>`,
+          // 라디오가 다른 앱에만 있다
+          `<div>${app("카카오톡")}<input type="radio" name="app" checked>${app("다른 앱")}</div>`,
+          // 방식의 라디오가 둘이지만 켜진 것과 한 묶음에 앱 단추가 둘이다
+          `<div><div><input type="radio" name="way" checked>간편인증 ${both}</div><div><input type="radio" name="way">공동인증서</div></div>`,
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(
+            iconForm.replace(list, `<section>${apps}</section>`),
+            "",
+            "카카오톡",
+          );
+          assert.ok(request.app, apps);
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(() => [
+                window.chosen ?? 0,
+                document.querySelector<HTMLElement>("[data-on]")?.dataset.on,
+                !!window.sent,
+              ]),
+            [1, "카카오톡", true],
+            apps,
           );
         }
       },
@@ -2892,6 +3024,11 @@ test(
         );
         const response = await call("auth", { ...request, approved: true });
         assert.equal(response.submitted, true, response.code);
+        // 다시 뜬 Control Plane 이 이 창을 찾아 닫는다. 사이트가 표시 하나를 지워도 찾는다
+        const left = { marked: [], auth: [tabId] };
+        assert.deepEqual(await call("marked", {}), left);
+        await page.evaluate(() => performance.clearMarks());
+        assert.deepEqual(await call("marked", {}), left);
         const frame = page.frames().at(-1)!;
         assert.ok(
           await frame.evaluate(
@@ -3030,6 +3167,11 @@ test(
               document.documentElement.hasAttribute("data-fos-login"),
             ]),
             [1, false],
+          );
+          assert.deepEqual(
+            await call("marked", {}),
+            { marked: [], auth: [] },
+            "결제 창은 닫을 창으로 주지 않는다",
           );
         } finally {
           dedicated = true;
@@ -3562,7 +3704,7 @@ test(
 
 // 넣은 값을 기억하면 뒤의 읽기가 가려지므로 이 파일의 맨 끝에 둔다
 test(
-  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답과 기록에는 남기지 않는다",
+  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답에는 남기지 않는다",
   { skip: !executablePath, timeout: 20_000 },
   async (t) => {
     const { page, submit, sent, stop } = await watchSubmits(
@@ -3581,6 +3723,5 @@ test(
     );
     for (const answer of [others, seen])
       assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
-    assert.ok(JSON.stringify(others).includes("login.watch"), "기록이 없다");
   },
 );

@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.action.domain.type;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed.AfterDone;
 import java.util.Arrays;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -10,20 +9,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/** 사람에게 넘기는 종류마다 글, 이름, 이어 가기 규칙이 채워졌는지 본다. 칸이 빠진 줄은 컴파일되지 않고, 이 테스트는 빈 글과 어긋난 짝을 잡는다. */
+/** 사람에게 넘기는 종류마다 글과 이름이 채워졌는지 본다. 칸이 빠진 줄은 컴파일되지 않고, 이 테스트는 빈 글과 어긋난 짝을 잡는다. */
 class HandoffNeedTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(HandoffNeed.class)
-    @DisplayName("넘기는 종류마다 제목, 이름, 마침 글, 이어 가는 길이 있고 대화에 주는 글은 사이트 이름으로 시작해 다른 일은 두라고 끝난다")
+    @DisplayName("넘기는 종류마다 제목, 이름, 마침 글이 있고 대화에 주는 글은 사이트 이름으로 시작해 다른 일은 두라고 끝난다")
     void everyNeedHasItsRow(HandoffNeed need) {
         assertThat(Stream.of(need.wire(), need.title(), need.label(), need.done())).allSatisfy(text -> assertThat(text).isNotBlank());
         assertThat(need.wire()).isEqualTo(need.name().toLowerCase());
-        assertThat(need.afterDone()).isNotNull();
         assertThat(need.doneFor("네이버 쇼핑")).isEqualTo("[네이버 쇼핑] " + need.done() + " 다른 일은 그대로 두세요.");
         assertThat(need.doneFor(null)).as("사이트 이름을 모르면 빈 괄호를 남기지 않는다").isEqualTo(need.done() + " 다른 일은 그대로 두세요.");
         if (need.signIn()) {
-            assertThat(need.afterDone()).as("카드가 값을 받는 단계는 서버가 이어 간다").isEqualTo(AfterDone.SERVER_TURN);
             assertThat(need.placeNamesSite()).as("어느 사이트의 로그인인지 이름으로 적는다").isTrue();
         }
     }
@@ -43,6 +40,14 @@ class HandoffNeedTest {
         assertThat(HandoffNeed.SIMPLE_AUTH.done()).contains("지금 화면을 다시 읽고", "끝난 것은 아닐 수", "인증 완료", "인증을 새로 요청하지")
             .doesNotContain("간편인증을 마쳤어요");
         assertThat(HandoffNeed.SIMPLE_AUTH.needsTab()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("진행할 수 없어 넘긴 화면의 마침 글은 끝났다고 단정하지 않고, 화면을 다시 읽어 사람이 할 일이 남아 있으면 다시 넘기라고 한다")
+    void unexpectedPageHandsOverAgain() {
+        assertThat(HandoffNeed.UNEXPECTED_PAGE.done()).contains("지금 화면을 다시 읽어", "그대로 남아 있으면", "다시 넘기고", "멈춘 단계부터 이어서")
+            .doesNotContain("화면을 확인했어요");
     }
 
 

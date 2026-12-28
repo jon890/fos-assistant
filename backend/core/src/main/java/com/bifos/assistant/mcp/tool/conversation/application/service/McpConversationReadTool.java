@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.conversation.application.service;
 
 import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
 import com.bifos.assistant.shared.domain.type.McpToolName;
-import com.bifos.assistant.chat.search.application.PastConversationReader;
+import com.bifos.assistant.chat.search.application.service.PastConversationReader;
 import com.bifos.assistant.chat.search.application.dto.PastLineView;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -40,12 +40,6 @@ public class McpConversationReadTool implements McpTool<ConversationReadArgument
     @Override
     public int order() {
         return 410;
-    }
-
-
-    @Override
-    public String lead() {
-        return "Read one past message with the lines around it.";
     }
 
 

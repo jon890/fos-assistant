@@ -12,7 +12,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code knowledge_write} 의 인자다. 새 문서는 {@code document_key} 가, 고치기는 {@code memory_id} 가 있다. 범위와 사용자를 받는 칸이 없어 모델이 그룹 문서를 고르는 길이 없다.
+ * {@code knowledge_write} 의 인자다. 새 문서는 {@code document_key} 가, 고치기는 {@code memory_id} 가 있다. 범위와 사용자를 받는 칸이 없어 모델이 남의 문서를 고르는 길이 없다.
  *
  * @param summary 매 대화에 보일 한 줄 요약. 빈 글이면 요약을 지우고, null 이면 지금 요약을 둔다. 길이는 도구가 보고 까닭을 알린다
  * @param collection 새 문서를 둘 영역. null 이면 개인 지식이다. 그 실행이 받는 영역인지는 도구가 본다

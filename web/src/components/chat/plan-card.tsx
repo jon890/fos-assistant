@@ -130,7 +130,7 @@ export function PlanCardView({
         data-testid="plan-card"
         data-task-key={taskCardKey(card)}
         data-plan-look="folded"
-        className="mt-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground"
+        className="flow-card mt-2 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground"
       >
         시작하지 않았어요
       </section>
@@ -143,7 +143,7 @@ export function PlanCardView({
       data-testid="plan-card"
       data-task-key={taskCardKey(card)}
       data-plan-look={look}
-      className="mt-2 rounded-lg border border-border bg-card p-3 text-sm"
+      className="flow-card mt-2 rounded-lg border border-border bg-card p-3 text-sm"
     >
       <PlanHead state={readonly ? null : look} />
       {name !== "이렇게 할게요" ? (
@@ -390,7 +390,7 @@ function PlanQuestion({
                 "touch-area rounded-full border px-3 py-1 text-xs disabled:opacity-50",
                 picked
                   ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-muted",
+                  : "border-border bg-card hover:bg-muted",
               )}
             >
               {chip}
@@ -407,7 +407,7 @@ function PlanQuestion({
         disabled={disabled}
         value={typed}
         onChange={(event) => onChange(event.target.value)}
-        className="h-(--control-height) w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+        className="h-(--control-height) w-full min-w-0 rounded-md border border-input bg-card px-2 text-base md:text-sm"
       />
     </fieldset>
   );

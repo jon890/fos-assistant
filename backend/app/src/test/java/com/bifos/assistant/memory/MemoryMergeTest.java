@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -122,7 +121,7 @@ class MemoryMergeTest {
         clock.set(NOW);
         Long agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "합치기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
+            CostMode.API, CredentialScope.DEDICATED, null))).id();
         conversationId = conversations.save(Conversation.startedBy(DAD.id(), "합치기", agentId, NOW.minusSeconds(600))).id();
     }
 
@@ -596,6 +595,49 @@ class MemoryMergeTest {
 
         assertThat(again.outcome()).isEqualTo(Outcome.KEY_EXISTS);
         assertThat(again.memoryId()).isEqualTo(old);
+    }
+
+
+    @Test
+    @DisplayName("딸린 기록 묶음 둘을 합치면 새 묶음이 key 를 넘겨받고, 확정한 뒤에도 지출과 일정 문서가 두 옛 묶음을 가리키던 연결이 모두 새 묶음으로 이어진다")
+    void linkedRecordsMergeKeepsEveryLink() {
+        Long ledger = knowledgeWrite("ticket-ledger", "예매 지출", "19,000원. 근거는 [[linked-record-a]]", List.of()).memoryId();
+        Long schedule = knowledgeWrite("ticket-schedule", "예매 일정", "15시 관람. 근거는 [[linked-record-b]]", List.of()).memoryId();
+        Long first = knowledgeWrite("linked-record-a", "딸린 기록: 영화", "지출은 [[ticket-ledger]]", List.of()).memoryId();
+        Long second = knowledgeWrite("linked-record-b", "딸린 기록: 영화 일정", "일정은 [[ticket-schedule]]", List.of()).memoryId();
+
+        KnowledgeResult merged = knowledgeWrite("linked-record-a", "딸린 기록: 영화 하나", "지출은 [[ticket-ledger]], 일정은 [[ticket-schedule]]",
+            List.of(first, second));
+
+        assertThat(merged.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(merged.replaced()).containsExactly(first, second);
+        assertThat(key(merged.memoryId())).isEqualTo("linked-record-a");
+        assertThat(knowledge.appendixOf(DAD, ACCESS, memories.findById(schedule).orElseThrow())).contains("[[linked-record-b]] 번호 " + merged.memoryId());
+
+        clock.set(NOW.plus(Duration.ofHours(25)));
+        forgetting.settleExpired();
+
+        assertThat(memories.findAllById(List.of(first, second))).isEmpty();
+        assertThat(memories.findById(ledger).orElseThrow().content()).contains("[[linked-record-a]]");
+        assertThat(memories.findById(schedule).orElseThrow().content()).isEqualTo("15시 관람. 근거는 [[linked-record-a]]");
+        assertThat(knowledge.appendixOf(DAD, ACCESS, memories.findById(merged.memoryId()).orElseThrow()))
+            .contains("[[ticket-ledger]] 번호 " + ledger, "[[ticket-schedule]] 번호 " + schedule);
+    }
+
+
+    @Test
+    @DisplayName("딸린 기록 묶음의 합치기를 되돌리면 옛 묶음 둘이 본문과 key 를 그대로 갖고 돌아온다")
+    void linkedRecordsMergeUndoes() {
+        Long first = knowledgeWrite("linked-record-a", "딸린 기록: 영화", "지출 19,000원", List.of()).memoryId();
+        Long second = knowledgeWrite("linked-record-b", "딸린 기록: 영화 일정", "일정 15시", List.of()).memoryId();
+        Long merged = knowledgeWrite("linked-record-a", "딸린 기록: 영화 하나", "지출 19,000원, 일정 15시", List.of(first, second)).memoryId();
+
+        captureService.undo(DAD, mergeCapture(merged).id());
+
+        assertThat(List.of(status(first), status(second))).containsOnly(MemoryStatus.ACCEPTED);
+        assertThat(List.of(key(first), key(second))).containsExactly("linked-record-a", "linked-record-b");
+        assertThat(memories.findById(first).orElseThrow().content()).isEqualTo("지출 19,000원");
+        assertThat(memories.findById(second).orElseThrow().content()).isEqualTo("일정 15시");
     }
 
 

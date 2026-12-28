@@ -125,12 +125,12 @@ public class PendingMessageService {
 
 
     /**
-     * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지와 카드 글이 온 실행을 함께 둔다.
+     * {@link #enqueue(CurrentUser, Long, String, boolean, Long, PlanEdit)} 와 같고, 글을 누가 만들었는지를 함께 둔다.
      *
      * @param askMessageId 질문 카드의 답이면 그 카드가 든 답의 번호. 아니면 null 이다. 열린 카드의 답이 맞을 때만 그 실행을 잇는 글로 적는다
      */
     public PendingQueue enqueue(CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId,
-        PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId) {
+        PlanEdit planEdit, TextSource source, Long askMessageId) {
         if (source == TextSource.PERSON) {
             Long id = access.requireOwn(user, conversationId).id();
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
@@ -138,8 +138,7 @@ public class PendingMessageService {
                 TextSource.PERSON, null, false,
                 queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
-        // 화면이 보낸 실행 번호는 확인한 것이 아니라 잇는 실행으로 적지 않는다
-        return enqueuePressed(user, conversationId, text, source, originExecutionId, false, Followed.NONE);
+        return enqueuePressed(user, conversationId, text, source, false, Followed.NONE);
     }
 
 
@@ -149,21 +148,9 @@ public class PendingMessageService {
     }
 
 
-    /**
-     * 카드 단추가 만든 이어 가기 글을 더한다.
-     *
-     * @param originExecutionId 카드를 띄운 실행. 모르면 null
-     * @param evaluation 카드를 띄운 실행이 품질 평가다. 이어 가는 turn 도 평가로 돈다
-     */
-    public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
-        return enqueuePressed(user, conversationId, text, TextSource.CARD, originExecutionId, evaluation, Followed.of(originExecutionId));
-    }
-
-
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
-    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation,
-        Followed followed) {
-        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> followed));
+    private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, boolean evaluation, Followed followed) {
+        return afterAppend(append(user, conversationId, text, false, null, null, PlanEdit.NONE, source, null, evaluation, queue -> followed));
     }
 
 
@@ -210,21 +197,6 @@ public class PendingMessageService {
 
 
     /**
-     * 사람이 넘기기 카드를 마친 뒤 서버가 이어 가는 글을 대기 줄에 더하기만 한다. 카드를 닫는 트랜잭션 안에서 부르고, 커밋한 뒤 {@link #afterAppend} 를 부른다. 넣지 못하면
-     * 카드도 닫히지 않게 하려는 것이다.
-     *
-     * <p>개수와 길이 상한에 세지 않고, 멈춘 줄에서도 이 글만 먼저 나간다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). 아직 부르는 자리가 없다.
-     *
-     * @param originExecutionId 카드를 띄운 실행. 모르면 null
-     * @param evaluation 카드를 띄운 실행이 품질 평가다
-     */
-    public PendingAppend appendFinish(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
-        return append(user, conversationId, text, false, null, null, PlanEdit.NONE, TextSource.CARD, originExecutionId, evaluation,
-            queue -> Followed.addedByServer(originExecutionId));
-    }
-
-
-    /**
      * 단추가 보낸 글을 출처와 함께 대기 줄에 더하기만 한다. {@link #append(CurrentUser, Long, String, Long, TextSource, Long, boolean)} 처럼 부르는 쪽 트랜잭션 안에서 더하고, 커밋한 뒤
      * {@link #afterResumeAppended} 를 부른다. 할 일의 「지금 하기」 가 시작 표시와 글을 함께 남기거나 함께 되돌린다(card-statement 설계 「두 번 누르기 막기」).
      *
@@ -263,7 +235,7 @@ public class PendingMessageService {
         try {
             PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
                 Followed followed = following.apply(queue);
-                if (!followed.serverAdded() && (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS)) {
+                if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
                 Long pointed = replyMessageId == null && followed.executionId() != null ? askMessageId : replyMessageId;

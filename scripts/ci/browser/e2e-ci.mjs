@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { githubApi, publicError } from "./browser-ci.mjs";
+import { githubApi, publicError, requireMainFullCheck } from "./browser-ci.mjs";
 
 export const LABEL = "E2E 실패";
 export const RECORD_FILE = "e2e-failure.txt";
@@ -42,34 +42,50 @@ export function scenarioFrom(text) {
   }
 }
 
-function markerFor(scenario) {
-  return `<!-- e2e-failure:${createHash("sha256").update(scenario).digest("hex")} -->`;
-}
+/** 실패 이슈의 종류다. `id` 는 본문 marker 의 앞머리라 종류끼리 이슈가 섞이지 않는다. */
+const E2E = {
+  id: "e2e",
+  label: LABEL,
+  description: "main 의 정기 실행과 수동 실행에서 발견한 E2E 검사 실패",
+  handling: HANDLING,
+};
 
-export async function publishFailure(scenario, api, context) {
+/** `lines` 는 실행마다 다른 내용이다. 이슈 본문과 재발 댓글에 함께 적는다. */
+export async function publishFailure(
+  scenario,
+  api,
+  context,
+  { id, label: name, description, handling } = E2E,
+  lines = [],
+) {
   const prefix = `repos/${context.repository}`;
   const labels = await api("GET", `${prefix}/labels?per_page=100`);
-  if (!labels.some((label) => label.name === LABEL)) {
+  if (!labels.some((label) => label.name === name)) {
     await api("POST", `${prefix}/labels`, {
-      name: LABEL,
+      name,
       color: "D73A4A",
-      description: "main 의 정기 실행과 수동 실행에서 발견한 E2E 검사 실패",
+      description,
     });
   }
   const open = await api(
     "GET",
-    `${prefix}/issues?state=open&labels=${encodeURIComponent(LABEL)}&per_page=100`,
+    `${prefix}/issues?state=open&labels=${encodeURIComponent(name)}&per_page=100`,
   );
-  const marker = markerFor(scenario);
-  const occurrence = `<!-- e2e-run:${context.runId}:${context.attempt} -->`;
+  const marker = `<!-- ${id}-failure:${createHash("sha256").update(scenario).digest("hex")} -->`;
+  const occurrence = `<!-- ${id}-run:${context.runId}:${context.attempt} -->`;
   const link = `${context.serverUrl}/${context.repository}/actions/runs/${context.runId}/attempts/${context.attempt}`;
-  const body = `${marker}\n${occurrence}\n\n- 실패한 시나리오: ${scenario}\n- 실행: [CI 결과](${link})`;
+  const body = [
+    `${marker}\n${occurrence}\n`,
+    `- 실패한 시나리오: ${scenario}`,
+    `- 실행: [CI 결과](${link})`,
+    ...lines,
+  ].join("\n");
   const existing = open.find((issue) => issue.body?.includes(marker));
   if (!existing) {
     await api("POST", `${prefix}/issues`, {
-      title: `[E2E 실패] ${scenario}`,
-      labels: [LABEL],
-      body: `${body}\n\n${HANDLING}`,
+      title: `[${name}] ${scenario}`,
+      labels: [name],
+      body: `${body}\n\n${handling}`,
     });
     return;
   }
@@ -84,7 +100,8 @@ export async function publishFailure(scenario, api, context) {
     return;
   const count =
     2 +
-    comments.filter((comment) => comment.body.includes("<!-- e2e-run:")).length;
+    comments.filter((comment) => comment.body.includes(`<!-- ${id}-run:`))
+      .length;
   await api("POST", `${prefix}/issues/${existing.number}/comments`, {
     body: `재발 ${count}회\n\n${body}`,
   });
@@ -97,16 +114,7 @@ async function main() {
       "사용법: node scripts/ci/browser/e2e-ci.mjs issues <실패 기록 폴더>",
     );
   }
-  if (
-    !["schedule", "workflow_dispatch"].includes(
-      process.env.GITHUB_EVENT_NAME,
-    ) ||
-    process.env.GITHUB_REF !== "refs/heads/main"
-  ) {
-    throw new Error(
-      "main 의 schedule 과 workflow_dispatch 에서만 실패 이슈를 등록한다",
-    );
-  }
+  requireMainFullCheck();
   const text = await readFile(resolve(directory, RECORD_FILE), "utf8").catch(
     () => "",
   );

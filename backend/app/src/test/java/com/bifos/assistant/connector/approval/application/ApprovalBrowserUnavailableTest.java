@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -104,7 +103,6 @@ class ApprovalBrowserUnavailableTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         runtime.reset();
         when(connector.readCatalog()).thenReturn(List.of(
             manifest("sample-shopping", true), manifest("draft-example", true), manifest("gmail", false)));
@@ -112,7 +110,7 @@ class ApprovalBrowserUnavailableTest {
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
         agent = agents.saveAndFlush(Agent.of(PROFILE, "승인 검사", PROFILE, "http://runtime.test",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), "승인 브라우저 대화", agent.id(), clock.instant()));
         runtime.failingActions().add("create");
     }
@@ -121,7 +119,6 @@ class ApprovalBrowserUnavailableTest {
     @AfterEach
     void tearDown() {
         runtime.reset();
-        cleanup();
     }
 
 
@@ -290,17 +287,5 @@ class ApprovalBrowserUnavailableTest {
         } catch (ReflectiveOperationException ex) {
             throw new IllegalStateException(ex);
         }
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'approval-browser-%'");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = ?)", EMAIL);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '승인 브라우저 대화')");
-        jdbc.update("DELETE FROM conversation WHERE title = '승인 브라우저 대화'");
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", EMAIL);
     }
 }

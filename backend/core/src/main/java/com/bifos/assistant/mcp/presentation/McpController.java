@@ -76,7 +76,6 @@ public class McpController {
     private final McpApprovalResumeTool approvalResume;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
-    private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
@@ -91,7 +90,6 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<McpToolName, ToolHandler> handlers() {
         Map<McpToolName, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolName.ASK_USER, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(McpToolName.BROWSER_HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpToolName.PAYMENT_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpToolName.PAYMENT_ORDERS_REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
@@ -112,7 +110,7 @@ public class McpController {
 
 
     private ToolHandler handlerFor(McpToolName name) {
-        if (registry.find(name).isPresent()) {
+        if (registry.rulesOf(name).isPresent()) {
             return (caller, id, args) -> registered(name, caller, id, args);
         }
         ToolHandler handler = handlers.get(name);
@@ -261,7 +259,9 @@ public class McpController {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
-        if (rules.contains(McpToolRule.ATTENDED_ONLY) && callers.unattended(caller)) {
+        // 원고 임시저장은 바깥 서비스에 쓰므로 무인 실행에서는 도는 중에 사용자의 글이 들어가도 열지 않는다(ADR-20261203 / unattended-tools)
+        if (rules.contains(McpToolRule.ATTENDED_ONLY)
+            && (callers.withoutPerson(caller) || toolName == McpToolName.CONTENT_DRAFT_SAVE && callers.unattended(caller))) {
             return response(id, McpToolService.failure(ToolFailureText.alternative(
                 "사람이 없는 예약 실행이나 그 실행에서 맡긴 일에서는 이 작업을 할 수 없다.",
                 "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));

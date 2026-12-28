@@ -59,7 +59,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.StreamSupport;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -142,7 +141,6 @@ class McpFollowUpDirectToolTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
-    private final List<Long> createdUsers = new ArrayList<>();
     private AppUser dad;
     private Agent agent;
     private String token;
@@ -156,28 +154,12 @@ class McpFollowUpDirectToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         dad = user("아빠");
         token = tokens.issue(PROFILE, "follow-up-direct").rawToken();
         agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(dad.id(), "할 일 대화", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
-        createdUsers.clear();
-        jdbc.update(
-            "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 
@@ -291,6 +273,23 @@ class McpFollowUpDirectToolTest {
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.PROPOSED);
         assertThat(followUpService.list(current(dad))).singleElement()
             .satisfies(each -> assertThat(each.proposal()).as("사용자가 시킨 할 일은 받아들일지 묻는 카드다").isNull());
+    }
+
+
+    @Test
+    @DisplayName("저장한 계좌의 세 도구만 부른 대화에서는 시킨 할 일을 바로 적고, 끝내 달라고 하면 확인 카드 없이 바로 끝낸다")
+    void accountToolsKeepDirectFollowUps() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "mcp__fos_assistant__account_list");
+        toolStarted(run.id(), "mcp__fos_assistant__account_save");
+        toolStarted(run.id(), "mcp__fos_assistant__account_card");
+
+        assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+
+        assertThat(isError(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).isFalse();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
     }
 
 
@@ -1235,7 +1234,6 @@ class McpFollowUpDirectToolTest {
     private AppUser user(String name) {
         AppUser saved = users.save(
             AppUser.of("mcp-follow-up-direct-" + UUID.randomUUID() + "@example.com", name, 1L, UserRole.MEMBER));
-        createdUsers.add(saved.id());
         return saved;
     }
 

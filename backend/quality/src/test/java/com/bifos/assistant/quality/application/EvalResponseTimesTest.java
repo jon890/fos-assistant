@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,7 +17,7 @@ import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeBundles;
@@ -35,7 +36,7 @@ class EvalResponseTimesTest {
 
     private final TurnDriver driver = mock(TurnDriver.class);
     private final ResponseTimeBundles bundles = mock(ResponseTimeBundles.class);
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalResponseTimes times = new EvalResponseTimes(driver, bundles, rows);
 
 
@@ -73,7 +74,7 @@ class EvalResponseTimesTest {
             timed("b", 1000L, 3000L, 9000L), timed("b", 3000L, 5000L, null), timed("other", 1L, 1L, 1L));
         QualityRun tiered = run(null, timed("b", 2000L, 4000L, 6000L));
         QualityRun before = run(null, item("b", 40L, List.of()));
-        when(rows.findByGroupIdAndKindOrderByIdDesc(eq(10L), eq(QualityRunKind.EVAL), any())).thenReturn(List.of(pinned, tiered, before));
+        when(rows.findRecentOperations(eq(10L), eq(QualityRunKind.EVAL), anyInt())).thenReturn(List.of(pinned, tiered, before));
 
         List<EvalResponseTimeRow> compared = times.compare(ADMIN, "b");
 
@@ -101,7 +102,7 @@ class EvalResponseTimesTest {
     private static QualityRun run(EvalResult.PinnedModel model, ItemResult... items) {
         EvalResult started = EvalResult.started("MEDIUM", List.of("b"));
         EvalResult result = new EvalResult(started.tier(), started.bundles(), List.of(items), false, null, model);
-        return QualityRun.startEval(10L, QualityRunTrigger.ADMIN, 7L, items.length, result, START);
+        return QualityRun.startEval(10L, QualityRunTrigger.ADMIN, items.length, result, START);
     }
 
 

@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
@@ -26,6 +29,7 @@ import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.StoppedQuestionRef;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -51,6 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +73,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>자동 turn 은 알림 줄 저장, 전했다는 표시, 자동 turn 수 증가, 전달 묶음과 첫 시도 저장을 한 트랜잭션에 적는다. 그
  * 시도는 부모 turn 의 실행 줄을 잇고 그 turn 이 끝난 방식으로 닫힌다(ADR-075).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChatService {
@@ -98,6 +104,7 @@ public class ChatService {
     private final PlanEditTargets planEditTargets;
     private final CardAnswerOrigins cardAnswers;
     private final FollowedModelTiers followedTiers;
+    private final TurnModels turnModels;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -147,31 +154,30 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, null, onEvent);
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, onEvent);
     }
 
 
-    /** {@code source} 가 단추면 저장하는 질문에 그 표시와 카드 글이 온 실행을 남긴다. {@code askMessageId} 는 질문 카드의 답일 때 그 카드가 든 답이다. 실행 입력은 같다. */
+    /** {@code source} 가 단추면 저장하는 질문에 그 표시를 남긴다. {@code askMessageId} 는 질문 카드의 답일 때 그 카드가 든 답이다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, originExecutionId, askMessageId, false, onEvent);
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long askMessageId, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, askMessageId, false, onEvent);
     }
 
 
     /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
     public void streamEvaluation(
         CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, null, true, onEvent);
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, true, onEvent);
     }
 
 
     private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId, boolean evaluation,
-        Consumer<ChatEvent> onEvent) {
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long askMessageId, boolean evaluation, Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
-        SentParts pressed = SentParts.of(source, originExecutionId, text, clock.instant());
+        SentParts pressed = SentParts.of(source, text, clock.instant());
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
@@ -257,6 +263,19 @@ public class ChatService {
     }
 
 
+    /**
+     * 예약 작업의 지시를 판단하거나 무엇이든 저장하기 전에 하루 한도를 판정한다. 결과를 {@link TurnIntent.Scheduled} 에 실어 {@link #runScheduledTurn} 에 넘긴다.
+     *
+     * @throws ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
+     */
+    public SharedQuotaDecision judgeScheduledQuota(CurrentUser owner, Long conversationId, ModelTier tier, boolean evaluation) {
+        Routed routed = chatTurnRouting.route(owner, conversationId, "", null, List.of());
+        TurnIntent.Scheduled probe = new TurnIntent.Scheduled("", tier, null, true, evaluation);
+        return turnModels.judgeQuota(owner, routed.conversation(), routed.agent(),
+            evaluation ? StartKind.EVALUATION : TurnIntent.startKind(probe), TurnIntent.modelSource(probe));
+    }
+
+
     /** 예약 작업 종류를 turn 에 넘겨 결과 답의 표시를 정한다. */
     public ChatTurn runScheduledTurn(CurrentUser owner, Long conversationId, TurnHandle handle, String instruction,
         TurnIntent.Scheduled scheduled, Consumer<ChatEvent> onEvent) {
@@ -325,6 +344,30 @@ public class ChatService {
         ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, new TurnIntent.StopReply(originExecutionId), onEvent, true, handle);
         onEvent.accept(ChatEvent.ended(turn));
         return true;
+    }
+
+
+    /** 대화의 마지막 글이 답을 받지 못한 사용자 글인가. 실행의 답이 아닌 알림 줄은 그 글의 답이 아니므로 건너뛴다. */
+    public boolean unanswered(Long conversationId) {
+        return chatTurnRouting.answerableMessages(conversationId).stream()
+            .filter(message -> message.role() != MessageRole.SYSTEM || message.executionId() != null)
+            .reduce((before, last) -> last)
+            .filter(last -> last.role() == MessageRole.USER)
+            .isPresent();
+    }
+
+
+    /**
+     * 차례를 기다리는 대기 글이 있는가. 판단 중인 글과 멈춘 줄의 글도 센다. 아직 대화의 글이 아니라 {@link #unanswered} 는 세지 않는다. 대기 줄이 깨져 읽지 못하면 무슨 글이 있는지
+     * 몰라 있는 것으로 본다.
+     */
+    public boolean hasPendingMessages(Long conversationId) {
+        try {
+            return !pendingMessages.read(conversationId).items().isEmpty();
+        } catch (UnreadablePendingMessagesException ex) {
+            log.warn("대기 줄을 읽지 못해 대기 글이 있는 것으로 본다 conversationId={}", conversationId, ex);
+            return true;
+        }
     }
 
 

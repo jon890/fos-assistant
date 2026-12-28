@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -100,7 +99,7 @@ class ChatResponseTimeTest {
         var saved = users.save(AppUser.of(agentCode + "@example.com", "응답 시간", 1L, UserRole.ADMIN));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         primaries.make(saved, agents.save(Agent.of(agentCode, agentCode, agentCode, "http://agent-runtime.test",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id())));
         clock.set(T0);
     }
 

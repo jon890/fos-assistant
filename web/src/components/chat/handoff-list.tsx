@@ -9,7 +9,7 @@ import {
   RETRY_INVALID,
 } from "@/lib/handoff-retry";
 import {
-  HANDOFF_TEXT,
+  HANDOFF_TITLE,
   opensScreen,
   USER_ASKED_NOTE,
   handoffActions,
@@ -24,7 +24,7 @@ import { ChatCardFrame } from "./chat-card-frame";
  * 화면 넘기기 카드 하나다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생기고, 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다.
  *
  * <p>「화면 열기」 는 남긴 탭의 원격 화면(`screen`)을 이 카드 아래에 펼친다. 좁은 화면은 전체 화면으로 덮는다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
- * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
+ * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이고, 결제를 이미 보냈으면 「인증을 마쳤어요」 와 「인증하지 않을래요」 다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
  * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다. 준비 시간이
@@ -54,12 +54,14 @@ export function HandoffCard({
   onOpen?: () => void;
   onDone?: (action: HandoffAction) => void;
 }) {
-  // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
-  const title = needsVerification(handoff)
-    ? HANDOFF_TEXT.PAYMENT_AUTH.title
-    : uncertainPaymentStage(handoff)
-      ? "결제 전 화면이에요"
-      : HANDOFF_TEXT[handoff.need].title;
+  // 비서가 결제를 보낸 화면이 먼저다. 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
+  const title = handoff.paymentSent
+    ? "결제를 보냈어요"
+    : needsVerification(handoff)
+      ? HANDOFF_TITLE.PAYMENT_AUTH
+      : uncertainPaymentStage(handoff)
+        ? "결제 전 화면이에요"
+        : HANDOFF_TITLE[handoff.need];
   return (
     <>
       <ChatCardFrame
@@ -81,7 +83,7 @@ export function HandoffCard({
                 화면 열기
               </Button>
             ) : null}
-            {handoffActions(handoff.need).map((action) => (
+            {handoffActions(handoff.need, handoff.paymentSent).map((action) => (
               <Button
                 key={action.label}
                 size="sm"
@@ -116,7 +118,8 @@ export function HandoffCard({
         }
       >
         <p className="text-muted-foreground">
-          {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
+          {handoffLead(handoff)}{" "}
+          {handoffDoneHint(handoff.need, handoff.paymentSent)}
         </p>
         {handoff.showtime ? (
           <p data-testid="handoff-showtime" className="break-words">
@@ -224,6 +227,8 @@ function handoffLead(handoff: Handoff): string {
       return "먼저 뜬 카드에서 부탁한 일을 해 주세요.";
     // 사람이 직접 결제하는 지금 동작의 문구다. 신규 접수 전환(PR4) 뒤에는 비서가 결제 단추까지 누르고 결제 카드 대신 결제 인증 카드만 쓴다(사용자 결정 2026-12-16)
     case "PAYMENT":
+      if (handoff.paymentSent)
+        return "결제 요청은 이미 보냈어요. 화면을 열어 인증 같은 남은 단계를 마쳐 주세요. 다시 결제하지 마세요.";
       if (needsVerification(handoff))
         return "화면을 열어 비밀번호나 휴대폰 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.";
       if (uncertainPaymentStage(handoff))

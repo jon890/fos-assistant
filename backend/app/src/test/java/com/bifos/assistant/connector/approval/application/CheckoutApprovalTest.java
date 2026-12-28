@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.sql.Timestamp;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
@@ -16,9 +15,7 @@ import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
-import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -99,8 +96,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     @Autowired
     ConnectorBrowserKeptTabs keptTabs;
     @Autowired
-    UserBrowserRepository browserRows;
-    @Autowired
     PurchaseTabGrants grants;
     @Autowired
     TrackingBackgroundTasks tasks;
@@ -159,14 +154,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         } finally {
             resetCache();
         }
-    }
-
-
-    @AfterEach
-    void forgetSubtasks() {
-        // 하위 작업에 묶인 채 도는 실행이 남으면 뒤에 도는 하위 작업 테스트의 정리가 끝나지 않는다
-        jdbc.update("update agent_execution set subtask_id = null, delegation_key = null where user_id = ?", user.id());
-        jdbc.update("delete from delegated_subtask where user_id = ?", user.id());
     }
 
 
@@ -1035,17 +1022,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         ObjectNode body = human(need);
         body.putObject("resume").put("step", "product");
         return body;
-    }
-
-
-    /** 그 사용자의 브라우저가 지금 켜져 있다. 켠 시각을 돌려준다. */
-    private Instant browserRunning() {
-        Instant started = clock.instant().minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
-        browser.beginStart(started);
-        browser.markRunning("container-" + user.id(), started);
-        browserRows.saveAndFlush(browser);
-        return started;
     }
 
 

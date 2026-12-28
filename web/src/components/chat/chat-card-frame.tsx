@@ -17,6 +17,8 @@ export const ChatCardFrame = forwardRef<
     head?: ReactNode;
     /** 머리의 작은 줄이다. 사이트나 서비스 이름, 또는 상태 한 줄이다 */
     status?: ReactNode;
+    /** 화면 읽기 프로그램이 읽는 자리다. 맨 앞에 그려, 머리와 내용이 바뀌어도 같은 요소로 남는다 */
+    announcer?: ReactNode;
     /** 내용 자리다 */
     children?: ReactNode;
     /** 단추 자리다. 없으면 그리지 않는다 */
@@ -36,6 +38,7 @@ export const ChatCardFrame = forwardRef<
     title,
     head,
     status,
+    announcer,
     children,
     actions,
     label,
@@ -57,10 +60,11 @@ export const ChatCardFrame = forwardRef<
       data-handoff-card={handoffId}
       style={style}
       className={cn(
-        "space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",
+        "flow-card space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",
         className,
       )}
     >
+      {announcer}
       {head ?? (
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold">{title}</h3>

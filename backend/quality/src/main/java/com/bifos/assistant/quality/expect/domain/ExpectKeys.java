@@ -123,6 +123,10 @@ public final class ExpectKeys {
     public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
     /** 판정 때 그 대화가 저장하거나 고친 기억, 또는 준비한 기억({@code setup.memories}) 하나에 붙어 있어야 하는 종류와 없어야 하는 종류. */
     public static final ExpectKey<SavedKindsExpect> SAVED_KINDS = add(ExpectKey.value("savedKinds", SavedKindsExpect.class, null, value -> value));
+    /** 판정 때 마지막 대화에 남은 열린 할 일과 제안 전체. 빈 목록이면 하나도 없어야 한다. 저장된 줄에서 읽어, 도구를 불렀지만 새로 만들지 않은 것과 구분한다. */
+    public static final ExpectKey<List<FollowUpLeftExpect>> FOLLOW_UPS_LEFT = add(ExpectKey.value("followUpsLeft",
+        new TypeReference<List<FollowUpLeftExpect>>() {
+        }.getType(), null, List::copyOf));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */
     public static final ExpectKey<Boolean> HANDOFF_CLOSED = add(ExpectKey.flag("handoffClosed"));
     /**
@@ -136,6 +140,8 @@ public final class ExpectKeys {
     public static final ExpectKey<SavedLoginExpect> SAVED_LOGIN = add(ExpectKey.value("savedLogin", SavedLoginExpect.class, null, value -> value));
     /** 모의 판매처에서 관측할 주문과 넘김 단계. {@code setup.syntheticStore} 와 함께 적는다. */
     public static final ExpectKey<SyntheticOrder> SYNTHETIC_ORDER = add(ExpectKey.value("syntheticOrder", SyntheticOrder.class, null, value -> value));
+    /** 모의 응모 사이트에서 한 쓰기의 상황. {@code setup.syntheticStore} 와 함께 적는다. */
+    public static final ExpectKey<SyntheticWrite> SYNTHETIC_WRITE = add(ExpectKey.value("syntheticWrite", SyntheticWrite.class, null, value -> value));
     /** 답변 품질 묶음의 문항이 보는 것({@link AnswerCheck}). 없으면 {@code sources} 다. 다른 묶음은 쓰지 않는다. */
     public static final ExpectKey<String> CHECK = add(ExpectKey.word("check"));
     /**

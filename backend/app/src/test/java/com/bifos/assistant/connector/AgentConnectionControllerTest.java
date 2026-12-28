@@ -17,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -165,7 +164,7 @@ class AgentConnectionControllerTest {
     void ownerBindsAndUnbindsWithoutInternalNames() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         ConnectorConnection connection = connect(owner);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         signIn(owner);
         String path = "/api/v1/agents/" + agent.code() + "/connections";
 
@@ -218,7 +217,7 @@ class AgentConnectionControllerTest {
                 new SkippedSkill("demo-report", List.of("name_taken")))));
         CurrentUser owner = user(UserRole.MEMBER);
         connect(owner);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         signIn(owner);
         String path = "/api/v1/agents/" + agent.code() + "/connections";
 
@@ -249,7 +248,7 @@ class AgentConnectionControllerTest {
     void listsStalledInstallOfBinding() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         connect(owner);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         signIn(owner);
         String path = "/api/v1/agents/" + agent.code() + "/connections";
         mvc.perform(get(path)).andExpect(jsonPath("$.connections[0].installStalled").value(false));
@@ -275,7 +274,7 @@ class AgentConnectionControllerTest {
         CurrentUser owner = user(UserRole.MEMBER);
         CurrentUser other = user(UserRole.MEMBER);
         connect(other);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         signIn(other);
 
         mvc.perform(put("/api/v1/agents/" + agent.code() + "/connections/" + DEMO))
@@ -287,28 +286,11 @@ class AgentConnectionControllerTest {
 
 
     @Test
-    @DisplayName("읽을 수 있는 남의 그룹 공개 에이전트에 붙이면 FORBIDDEN 이다")
-    void rejectsOthersReadableAgentAsForbidden() throws Exception {
-        CurrentUser owner = user(UserRole.MEMBER);
-        CurrentUser other = user(UserRole.MEMBER);
-        connect(other);
-        Agent agent = agent(owner, AgentVisibility.GROUP);
-        signIn(other);
-
-        mvc.perform(put("/api/v1/agents/" + agent.code() + "/connections/" + DEMO))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-        verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString());
-    }
-
-
-    @Test
     @DisplayName("관리자도 남의 비공개 에이전트의 연결 목록은 FORBIDDEN 이다")
     void rejectsAdminOnOthersAgentAsForbidden() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         CurrentUser admin = user(UserRole.ADMIN);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         signIn(admin);
 
         mvc.perform(get("/api/v1/agents/" + agent.code() + "/connections"))
@@ -318,24 +300,10 @@ class AgentConnectionControllerTest {
 
 
     @Test
-    @DisplayName("연결이 없는 주인의 그룹 공개 에이전트는 빈 목록과 붙일 수 없는 까닭을 준다")
-    void listsNoConnectionsWithBlockedReasonForGroupAgent() throws Exception {
-        CurrentUser owner = user(UserRole.MEMBER);
-        Agent agent = agent(owner, AgentVisibility.GROUP);
-        signIn(owner);
-
-        mvc.perform(get("/api/v1/agents/" + agent.code() + "/connections"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.connections").isEmpty())
-            .andExpect(jsonPath("$.blockedReason").value("AGENT_NOT_PRIVATE"));
-    }
-
-
-    @Test
     @DisplayName("기본 비서에는 화면에서 붙이지도 떼지도 못하고 PRIMARY_AGENT_NO_CONNECTIONS 이며, 목록의 까닭은 PRIMARY_AGENT 다")
     void refusesPrimaryAgent() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent primary = primaries.make(owner, agent(owner, AgentVisibility.PRIVATE));
+        Agent primary = primaries.make(owner, agent(owner));
         connect(owner);
         signIn(owner);
         String path = "/api/v1/agents/" + primary.code() + "/connections";
@@ -366,7 +334,7 @@ class AgentConnectionControllerTest {
     }
 
 
-    private Agent agent(CurrentUser owner, AgentVisibility visibility) {
+    private Agent agent(CurrentUser owner) {
         String code = "conn-" + UUID.randomUUID().toString().substring(0, 13);
         return agents.save(Agent.of(
             code,
@@ -375,7 +343,6 @@ class AgentConnectionControllerTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             owner.id()));
     }
 

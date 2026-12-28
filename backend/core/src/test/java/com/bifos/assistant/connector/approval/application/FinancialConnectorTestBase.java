@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
@@ -10,7 +14,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -152,6 +155,8 @@ abstract class FinancialConnectorTestBase {
     ConversationRepository conversations;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    UserBrowserRepository browsers;
     @LocalServerPort
     int springPort;
     String pluginUrl;
@@ -210,7 +215,7 @@ abstract class FinancialConnectorTestBase {
             user = new CurrentUser(owner.id(), owner.email(), "검사 주인", 1L, UserRole.MEMBER);
             people.saveAndFlush(AllowedPerson.of(owner.email(), "검사 주인", profile));
             var agent = agents.saveAndFlush(Agent.of("producer-" + id, "검사", profile, "http://localhost",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
             var connection = ConnectorConnection.pending(owner.id(), "tossinvest", now);
             connection.connected(new ConnectionFields(Map.of("account", "7"), Map.of()), now);
             connection.ready(now);
@@ -243,25 +248,29 @@ abstract class FinancialConnectorTestBase {
     }
 
 
+    /** 그 사용자의 브라우저가 1분 전부터 켜져 있다. 그 뒤에 넘긴 카드는 지금 화면의 카드다. 켠 시각을 돌려준다. */
+    Instant browserRunning() {
+        return browserRunning(clock.instant().minusSeconds(60));
+    }
+
+
+    /** 그 사용자의 브라우저가 그 시각부터 켜져 있다. 앞서 켠 것은 지운다. */
+    Instant browserRunning(Instant since) {
+        jdbc.update("delete from user_browser where user_id = ?", user.id());
+        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), since);
+        browser.beginStart(since);
+        browser.markRunning(new BrowserRef("container-" + user.id()), since);
+        browsers.saveAndFlush(browser);
+        return since;
+    }
+
+
     @AfterEach
     void releasePlugin() throws Exception {
-        try {
-            // 되돌리지 못하는 상태를 남긴 검사 뒤에는 다음 검사가 새 프로세스를 띄운다.
-            // 검사 도중 끝난 프로세스도 여기서 종료 코드를 확인해 기동 실패와 비정상 종료를 그 검사의 실패로 남긴다.
-            if (shared != null && (shared.dirty() || !shared.process().isAlive())) {
-                stopShared();
-            }
-        } finally {
-            // 다음 대화 테스트가 사용자를 지울 수 있도록 이 fixture의 연결과 FK를 먼저 정리한다.
-            if (user != null) {
-                jdbc.update("delete from connector_action where user_id = ?", user.id());
-            }
-            if (bindingId != null) {
-                bindings.deleteById(bindingId);
-            }
-            if (connectionId != null) {
-                connections.deleteById(connectionId);
-            }
+        // 되돌리지 못하는 상태를 남긴 검사 뒤에는 다음 검사가 새 프로세스를 띄운다.
+        // 검사 도중 끝난 프로세스도 여기서 종료 코드를 확인해 기동 실패와 비정상 종료를 그 검사의 실패로 남긴다.
+        if (shared != null && (shared.dirty() || !shared.process().isAlive())) {
+            stopShared();
         }
     }
 

@@ -8,13 +8,19 @@ on:
   # Draft PR 은 public-safe, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, quality(저장소 단위 검사와 웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
-  # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
+  # 이 push 실행이 통과해야 이미지 게시가 시작되고, 운영 배포도 그 결과를 읽는다. 검사는 이 실행 하나만 돈다.
   # main push 는 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
+  # main 의 전체 검사는 사람이 시작하거나 main-full-check.yml 이 main push 의 CI 가 끝난 뒤 시작한다.
   workflow_dispatch:
+    inputs:
+      skip-passed:
+        description: 전체 검사를 이미 통과한 커밋이면 건너뛴다
+        type: boolean
+        default: false
   schedule:
-    # 매시간 main 에서 느린 검사까지 모두 돌려 머지된 회귀를 한 시간 안에 드러낸다. 정각은 GitHub 의 예약 실행이 몰려 피한다.
+    # 매시간 main 에서 느린 검사까지 모두 돌린다. 정각은 GitHub 의 예약 실행이 몰려 피한다. GitHub 이 자주 건너뛰어 main-full-check.yml 이 채운다.
     # 같은 커밋이 이미 모두 통과했으면 public-safe 만 돌고 끝난다. 앞 실행이 도는 동안에는 아래 concurrency 가 겹치지 않게 기다리게 한다.
     - cron: '23 * * * *'
 
@@ -32,14 +38,15 @@ env:
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
 
 # main push 는 묶음 하나를 쓰고 취소하지 않는다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다.
-# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/release/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
+# 이미지 게시는 통과한 실행만 받고, 취소된 commit 의 변경은 다음에 통과한 commit 이 담는다. 근거는 ADR-20261201 / publish-images 다.
 # PR 의 첫 시도는 PR 번호로만 묶는다. 새 커밋이 오면 GitHub 이 runner 없이 옛 커밋의 실행을 바로 취소한다.
 # 다시 돌린 실행은 커밋까지 붙여 묶는다. 옛 커밋을 다시 돌려도 새 커밋의 검사를 취소하지 않는다.
 # push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).
 # 어느 이벤트가 먼저 오든 뒤 실행도 지금 상태로 판정하므로 앞 실행을 취소하고 뒤 실행 하나만 남긴다.
+# 정기 실행과 수동 실행은 한 묶음을 써서 main 의 전체 검사가 동시에 하나만 돌게 한다.
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.event_name }}-${{
+    ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'workflow_dispatch' || github.event_name }}-${{
       (github.event_name == 'pull_request' && (github.run_attempt == 1 && github.event.pull_request.number
       || format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha)))
       || github.ref }}
@@ -50,7 +57,9 @@ jobs:
   # 다른 job 이 이 결과를 기다리므로 오래 걸리는 검사를 넣지 않는다.
   changes:
     name: public-safe
-    runs-on: ubuntu-latest
+    # 짧은 작업은 GitHub 의 동시 실행 자리를 쓰지 않게 우리 실행기로 보낸다. 우리 저장소 브랜치의 PR 과 main push 만 보내고,
+    # 저장소 변수 SHORT_JOB_RUNNER 를 지우면(실행기를 끌 때) GitHub 의 실행기로 돈다.
+    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && vars.SHORT_JOB_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 3
     permissions:
       contents: read
@@ -65,14 +74,13 @@ jobs:
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
       js-quality: ${{ steps.paths.outputs.js-quality }}
       gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
+      plugin-version-only: ${{ steps.paths.outputs.plugin-version-only }}
       draft: ${{ steps.pr-label.outputs.draft }}
       already-passed: ${{ steps.paths.outputs.already-passed }}
       browser-related: ${{ steps.related.outputs.run || 'false' }}
       browser-related-specs: ${{ steps.related.outputs.specs }}
       browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
-      pr-size: ${{ steps.size.outputs.grade }}
-      pr-size-labels: ${{ steps.pr-label.outputs.size }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -91,7 +99,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)", "size=\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"' >> "$GITHUB_OUTPUT"
+            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)"' >> "$GITHUB_OUTPUT"
       - name: 전체 검사 선택
         if: steps.pr-label.outputs.full == 'true'
         run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
@@ -99,7 +107,7 @@ jobs:
       # 표시를 찾지 못하거나 조회가 실패하면 전체를 돌린다. PR 이 저장한 캐시는 main 에서 읽히지 않는다.
       - name: 전체 검사를 통과한 커밋인지 보기
         id: passed
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || inputs.skip-passed
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:
@@ -129,9 +137,9 @@ jobs:
           input=$(git ls-tree -r -z HEAD -- .tool-versions contracts web | sha256sum)
           echo "key=ci-web-standalone-v2-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
       # 등급이 D 이거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
+      # 크기 라벨은 PR 코드를 받지 않고 쓰기 권한이 있는 claude-review 의 게시 단계가 단다.
       # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교한다. D 인 PR 만 커밋 이력을 더 받아 먼저 머지할 PR 을 찾는다.
       - name: PR 크기와 층 경고
-        id: size
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
         # 이력 받기가 늘어져도 job 의 제한 시간을 다 쓰지 않고 공개 정보 검사로 넘어간다.
@@ -162,47 +170,6 @@ jobs:
             printf '%s\n' '::error::공개 정보 검사에 실패했다. 비공개 값 보호를 위해 상세 출력은 생략한다.'
             exit "$status"
           fi
-
-  # 크기 라벨(size/A 부터 size/D)을 바꿔야 할 때만 돈다. 검사가 아니라 required 가 기다리지 않는다.
-  # 쓰기 토큰을 가진 이 job 은 PR 코드를 체크아웃하거나 실행하지 않는다.
-  # 포크 PR 은 크기만 재고 읽기 전용 토큰으로 라벨을 바꾸지 않는다.
-  size-label:
-    name: size-label
-    needs: changes
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.pr-size != '' &&
-      needs.changes.outputs.pr-size-labels != format('size/{0}', needs.changes.outputs.pr-size) &&
-      github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: write
-      issues: write
-    steps:
-      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
-        # 라벨 API 가 한 번 실패해 CI 전체가 실패가 되면 버전 봇의 PR 을 머지하는 version-automerge 가 그 PR 을 건너뛴다.
-        continue-on-error: true
-        env:
-          GRADE: ${{ needs.changes.outputs.pr-size }}
-        with:
-          script: |
-            const params = { ...context.repo, issue_number: context.issue.number };
-            const label = `size/${process.env.GRADE}`;
-            const color = { A: '0e8a16', B: 'c2e0c6', C: 'fbca04', D: 'd93f0b' }[process.env.GRADE];
-            const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...params, per_page: 100 });
-            const names = labels.map(item => item.name);
-            if (!names.includes(label)) {
-              try {
-                await github.rest.issues.createLabel({ ...context.repo, name: label, color, description: 'PR 크기 등급. CI 가 단다' });
-              } catch (error) {
-                if (error.status !== 422) throw error;
-              }
-              await github.rest.issues.addLabels({ ...params, labels: [label] });
-            }
-            // 앞 등급과, 이 등급이 대신한 옛 라벨을 뗀다.
-            for (const name of names)
-              if (name !== label && (name.startsWith('size/') || name === '규모:큼'))
-                await github.rest.issues.removeLabel({ ...params, name });
 
   # 아래 넷은 job 여럿을 재사용 workflow 하나로 묶는다. 돌지 않으면 검사 목록에 한 줄만 남는다.
   # 안의 job 이 하나라도 실패하거나 취소되면 부르는 job 의 결과도 그렇게 되고, required 는 그 결과로 판정한다.
@@ -247,7 +214,8 @@ jobs:
     name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
-    runs-on: ubuntu-latest
+    # 짧은 작업보다 메모리가 더 들어 실행기를 따로 둔다. 저장소 변수 MEDIUM_JOB_RUNNER 를 지우면 GitHub 의 실행기로 돈다.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.MEDIUM_JOB_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -278,7 +246,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      # GitHub 실행기에 Chromium 이 쓰는 라이브러리가 이미 있어 `--with-deps` 를 붙이지 않는다.
+      # GitHub 실행기와 우리 실행기에 Chromium 이 쓰는 라이브러리가 이미 있어 `--with-deps` 를 붙이지 않는다.
       # 붙이면 apt 가 글꼴까지 받아, 느린 날 job 의 시간 제한을 넘긴다. 라이브러리가 없다는 오류가 나면 실행기 이미지가 바뀐 것이다.
       - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec
@@ -376,7 +344,7 @@ jobs:
   quality:
     name: quality
     needs: changes
-    # 이미 통과한 커밋의 정기 실행만 건너뛴다. PR 과 push 에서는 언제나 false 다.
+    # 이미 통과한 커밋의 정기 실행과 저절로 시작한 실행만 건너뛴다. PR 과 push 에서는 언제나 false 다.
     if: ${{ !cancelled() && needs.changes.outputs.already-passed != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -413,6 +381,11 @@ jobs:
         if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
+      # 플러그인의 버전 줄만 바꾼 PR 은 hermes job 을 건너뛰고, 버전과 바뀐 점을 읽는 Python 테스트만 아래 검사에서 돌린다.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        if: needs.changes.outputs.plugin-version-only == 'true'
+        with:
+          python-version-file: .tool-versions
       # main push 에서 Gradle 캐시를 저장하는 job 은 이것뿐이다. 새로 받을 것이 없으면 캐시를 확인만 한다.
       - name: main 캐시에 담을 라이브러리 받기
         if: github.ref == 'refs/heads/main'
@@ -484,12 +457,14 @@ jobs:
           RUN_WEB: ${{ steps.install.outcome == 'success' && needs.changes.outputs.web == 'true' }}
           RUN_GRADLE: ${{ needs.changes.outputs.gradle-quality }}
           WEB_BUILD_CACHED: ${{ steps.web-build.outputs.cache-hit }}
-        run: node scripts/ci/run/quality-checks.ts
-      # 정기 실행에서만 저장해 push 와 PR 마다 Chromium 등 다른 캐시를 밀어내는 일을 줄인다.
+          PLUGIN_VERSION_ONLY: ${{ needs.changes.outputs.plugin-version-only }}
+        # 시간을 넘겨 끊길 때의 신호를 셸이 아니라 이 프로그램이 받아야 그때까지의 출력을 낸다
+        run: exec node scripts/ci/run/quality-checks.ts
+      # main 의 전체 검사에서만 저장해 push 와 PR 마다 Chromium 등 다른 캐시를 밀어내는 일을 줄인다.
       - name: 웹 standalone 빌드 저장
         if: >-
           steps.checks.outputs.web == 'success' && steps.web-build.outputs.cache-hit != 'true'
-          && github.event_name == 'schedule'
+          && github.event_name != 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:
@@ -543,7 +518,7 @@ jobs:
       - browser
       - e2e
     if: ${{ always() && github.event_name != 'push' && needs.changes.outputs.already-passed != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.SHORT_JOB_RUNNER || 'ubuntu-latest' }}
     # 끝난 shard 가 API 에 늦게 반영되면 최대 8분을 기다린다(ci-required.ts 의 settledShards)
     timeout-minutes: 12
     permissions:

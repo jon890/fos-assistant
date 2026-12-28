@@ -5,6 +5,8 @@ import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftIma
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.testsupport.TestHermesProperties;
+import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import tools.jackson.databind.JsonNode;
@@ -34,7 +36,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -122,7 +123,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         String profile = "preview-" + UUID.randomUUID();
         person = people.save(AllowedPerson.of(owner.email(), "주인", profile));
         var agent = agents.save(Agent.of(profile, "preview", profile, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.DEDICATED, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.DEDICATED, owner.id()));
         var connection = ConnectorConnection.pending(owner.id(), "snapshot-test", NOW);
         connection.ready(NOW);
         connection = connections.save(connection);
@@ -494,6 +495,8 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         System.arraycopy(new byte[] {(byte)0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, 0, png, 0, 8);
         generatedImages.save(conversation.id(), owner.id(), "call-" + UUID.randomUUID(), "글 머리 그림", "지시문", png);
         try {
+            attachments.save(ChatAttachment.serverCopy(
+                conversation.id(), owner.id(), Long.MAX_VALUE, "내 파일 사본.pdf", "application/pdf", 3, NOW.plus(Duration.ofDays(1))));
             var image = draftImages.attach(owner, conversation.id(), "글 머리 그림");
             var node = json.createObjectNode().put("title", "그림 글").put("category", "분류");
             node.putArray("tags");
@@ -516,7 +519,9 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
             var original = assets.stream().filter(it -> it.path("assetId").asString().equals(photo.id().toString())).findFirst().orElseThrow();
             assertThat(copy.path("fileName").asString()).isEqualTo(image.fileName());
             assertThat(copy.path("photoDir").asString()).isEqualTo(original.path("photoDir").asString()).isEqualTo(image.photoDir());
-            assertThat(copy.path("ordinal").asInt()).as("보낸 사진 뒤에 잇는다").isGreaterThan(original.path("ordinal").asInt());
+            long sentPhotos = attachments.findByConversationIdOrderByIdAsc(conversation.id()).stream()
+                .filter(it -> it.messageId() != null && it.isPhoto()).count();
+            assertThat(copy.path("ordinal").asLong()).as("보낸 사진 바로 뒤에 잇고, 먼저 놓인 문서 사본은 세지 않는다").isEqualTo(sentPhotos + 1);
             var file = Path.of(properties.root(), "users", AttachmentStore.userDirectoryKey(owner.id()),
                 conversation.id().toString(), image.fileName());
             assertThat(Files.readAllBytes(file)).as("worker 가 올리는 파일").containsExactly(png);

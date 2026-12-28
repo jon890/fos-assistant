@@ -1,7 +1,6 @@
 package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
@@ -41,7 +40,7 @@ public class ModelCategoryAvailability {
     /**
      * 요청자가 그 에이전트의 대화에서 그 개인 구독 범주를 쓸 수 있는지 판정한다.
      *
-     * <p>관리자 설정, 선언, 에이전트의 공개 범위와 주인, 토큰 항목, profile 의 모델 목록 차례로 본다. 앞의 것이 막으면 뒤는 보지
+     * <p>관리자 설정, 선언, 에이전트의 주인, 토큰 항목, profile 의 모델 목록 차례로 본다. 앞의 것이 막으면 뒤는 보지
      * 않는다. 모델 목록은 {@link ModelOptionsService} 가 들고 있는 것을 읽는다.
      *
      * @param setting 부르는 쪽이 읽은 그룹 설정. 한 요청 안에서 같은 설정으로 판정하게 받는다
@@ -71,9 +70,9 @@ public class ModelCategoryAvailability {
     }
 
 
-    /** 요청자의 비공개 에이전트인가. 개인 구독 토큰은 이런 에이전트에서만 쓴다. */
+    /** 요청자가 주인인 에이전트인가. 개인 구독 토큰은 이런 에이전트에서만 쓴다. */
     public boolean ownedPrivately(CurrentUser user, Agent agent) {
-        return agent.visibility() == AgentVisibility.PRIVATE && Objects.equals(agent.ownerUserId(), user.id());
+        return Objects.equals(agent.ownerUserId(), user.id());
     }
 
 
@@ -116,7 +115,7 @@ public class ModelCategoryAvailability {
 
     /** 이 profile 에 토큰 사본이 남을 수 있는 provider 다. 그룹 설정의 켜짐과 토큰 상태에 관계없이 본다. */
     Set<String> tokenReaders(Agent agent) {
-        if (agent.runtime() != RuntimeKind.HERMES || agent.visibility() != AgentVisibility.PRIVATE || agent.ownerUserId() == null) {
+        if (agent.runtime() != RuntimeKind.HERMES || agent.ownerUserId() == null) {
             return Set.of();
         }
         PersonalCredentials reader = credentials.getIfAvailable();

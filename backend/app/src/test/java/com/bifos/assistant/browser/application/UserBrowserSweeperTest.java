@@ -1,9 +1,10 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -13,7 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
@@ -39,7 +40,6 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,7 +88,6 @@ class UserBrowserSweeperTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         usage = new BrowserUsage();
         service = service(true);
@@ -96,15 +95,9 @@ class UserBrowserSweeperTest {
         waiting.clear();
         waitFails = false;
         sweeper = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> !revoked.contains(userId), this::waiting, event -> {
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> !revoked.contains(userId), this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
     }
 
 
@@ -149,7 +142,7 @@ class UserBrowserSweeperTest {
         sweeper.sweep();
 
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(repository.findByUserId(201L).orElseThrow().containerId()).isNull();
+        assertThat(repository.findByUserId(201L).orElseThrow().browserRef()).isNull();
     }
 
 
@@ -204,7 +197,7 @@ class UserBrowserSweeperTest {
     @DisplayName("끄다 실패해 컨테이너가 남은 FAILED 는 다음 점검이 다시 끈다")
     void retriesStopOfFailedBrowserWithContainer() {
         Long id = running(201L);
-        String container = repository.findById(id).orElseThrow().containerId();
+        String container = repository.findById(id).orElseThrow().browserRef().value();
         runtime.failingStops().add(container);
         ageActivity(id, Duration.ofMinutes(11));
         sweeper.sweep();
@@ -225,7 +218,7 @@ class UserBrowserSweeperTest {
         Long second = running(202L);
         ageActivity(first, Duration.ofMinutes(11));
         ageActivity(second, Duration.ofMinutes(11));
-        runtime.failingStops().add(repository.findById(first).orElseThrow().containerId());
+        runtime.failingStops().add(repository.findById(first).orElseThrow().browserRef().value());
 
         sweeper.sweep();
 
@@ -265,23 +258,17 @@ class UserBrowserSweeperTest {
             "sweeper-wait-root", null, askedAt));
         jdbc.update("UPDATE delegated_subtask SET work_id = id, status = 'PAUSED' WHERE id = ?", line.id());
         jdbc.update("UPDATE agent_execution SET subtask_id = ?, asked_at = ?, ask_text = '{}' WHERE id = ?", line.id(), Timestamp.from(askedAt), run);
-        var offer = offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
+        offers.save(ProductOffer.forChoice(202L, 1L, 1L, "browser", null, "sweeper-wait", Instant.now().plus(Duration.ofMinutes(15))));
         var real = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> true, waits, event -> {
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, waits, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
 
-        try {
-            real.sweep();
+        real.sweep();
 
-            assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
-            assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
-        } finally {
-            offers.deleteById(offer.id());
-            McpCallSigner.clearRuns(jdbc, List.of("sweeper-wait"));
-            subtasks.deleteById(line.id());
-        }
+        assertThat(status(201L)).as("질문 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(202L)).as("구매 선택 카드").isEqualTo(UserBrowserStatus.RUNNING);
+        assertThat(status(203L)).as("기다릴 것 없음").isEqualTo(UserBrowserStatus.STOPPED);
     }
 
 
@@ -341,7 +328,7 @@ class UserBrowserSweeperTest {
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.STARTING);
 
         UserBrowser starting = repository.findById(id).orElseThrow();
-        starting.markRunning("c-late", Instant.now());
+        starting.markRunning(new BrowserRef("c-late"), Instant.now());
         repository.saveAndFlush(starting);
         runtime.plant("c-late", UserBrowserService.profileKey(201L), true);
         sweeper.sweep();
@@ -369,9 +356,9 @@ class UserBrowserSweeperTest {
             }
         };
         UserBrowserSweeper evaluating = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, evaluation, this::waiting, event -> {
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, evaluation, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
 
         evaluating.sweep();
 
@@ -385,9 +372,9 @@ class UserBrowserSweeperTest {
         UserBrowserRepository broken = mock(UserBrowserRepository.class);
         when(broken.findByStatusAndLastActiveAtBefore(any(), any()))
             .thenThrow(new DataAccessResourceFailureException("db down"));
-        UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, runtime, usage, userId -> true, this::waiting, event -> {
+        UserBrowserSweeper failing = new UserBrowserSweeper(service, screens(), broken, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, this::waiting, event -> {
         },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service));
 
         failing.onReady();
         failing.sweep();
@@ -403,17 +390,17 @@ class UserBrowserSweeperTest {
         service.start(201L);
         assertThat(repository.findByUserId(201L).orElseThrow().keyHanded()).isTrue();
         UserBrowserSweeper withoutKek = new UserBrowserSweeper(
-            service(false), screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            service(false), screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready().persistent(false)), usage, userId -> true, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready().persistent(false),
+            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(),
             transactions, revivalOf(service(false)));
 
         withoutKek.onReady();
 
         UserBrowser row = repository.findByUserId(201L).orElseThrow();
         assertThat(row.status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(row.containerId()).isEqualTo("c1");
-        assertThat(row.serviceContainerId()).isNull();
+        assertThat(row.browserRef().value()).isEqualTo("c1");
+        assertThat(row.controlledRef()).isNull();
     }
 
 
@@ -423,9 +410,9 @@ class UserBrowserSweeperTest {
         service.create(201L);
         service.start(201L);
         UserBrowserSweeper withKek = new UserBrowserSweeper(
-            service, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            service, screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> true, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), FakeBrowserService.ready(), transactions, revivalOf(service));
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), Clock.systemUTC(), transactions, revivalOf(service));
 
         withKek.onReady();
 
@@ -438,9 +425,9 @@ class UserBrowserSweeperTest {
     void doesNothingWhenDisabled() {
         runtime.plant("stranger", "f".repeat(64), true);
         UserBrowserSweeper disabled = new UserBrowserSweeper(
-            service(false), screens(), repository, runtime, usage, userId -> false, this::waiting, event -> {
+            service(false), screens(), repository, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready()), usage, userId -> false, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), FakeBrowserService.ready(), mock(PlatformTransactionManager.class), revivalOf(service(false)));
+            LiveProperties.fixed(BrowserProperties.class, properties(false)), Clock.systemUTC(), mock(PlatformTransactionManager.class), revivalOf(service(false)));
 
         disabled.sweep();
         disabled.onAccessRevoked(new UserAccessRevoked(201L));
@@ -461,7 +448,7 @@ class UserBrowserSweeperTest {
         UserBrowser failed = repository.findByUserId(201L).orElseThrow();
         assertThat(failed.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(failed.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
-        assertThat(failed.containerId()).isNull();
+        assertThat(failed.browserRef()).isNull();
         assertThat(runtime.calls()).as("종료 코드를 읽은 뒤에 지운다").containsSubsequence("exitCode:c1", "remove:c1");
         assertThat(runtime.calls().indexOf("remove:c1")).isGreaterThan(runtime.calls().indexOf("exitCode:c1"));
         assertThat(runtime.containers()).isEmpty();
@@ -493,12 +480,12 @@ class UserBrowserSweeperTest {
 
         shared.reconcile();
         // 두 번 셌다면 상한(10분 안 두 번)에 걸려 여기서 거절된다
-        ReachableBrowser reached = revival.ensureReachable(201L);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(201L));
 
         assertThat(reached.restarted()).as("앞 브라우저의 탭이 사라졌으므로 다시 켰다고 알린다").isTrue();
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         runtime.exit("c2", 76);
-        assertThatThrownBy(() -> revival.ensureReachable(201L)).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(201L))).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
     }
 
 
@@ -529,27 +516,11 @@ class UserBrowserSweeperTest {
     }
 
 
-    @Test
-    @DisplayName("기록 파일 점검은 꺼진 브라우저까지 모든 프로필을 오늘 날짜로 정리하고, 기능이 꺼져 있어도 돌며 한 프로필이 실패해도 다음으로 넘어간다")
-    void prunesServiceLogsOfEveryProfile() {
-        running(201L);
-        service.create(202L);
-        FakeBrowserService link = FakeBrowserService.ready().failPruningWith(new IllegalStateException("cannot list"));
-        Clock later = Clock.fixed(Instant.parse("2026-12-17T00:30:00Z"), ZoneOffset.UTC);
-        UserBrowserSweeper disabled = sweeperWith(service(false), link, later, revivalOf(service));
-
-        disabled.pruneServiceLogs();
-
-        assertThat(link.pruned()).containsExactly(
-            UserBrowserService.profileKey(201L) + "@2026-12-17", UserBrowserService.profileKey(202L) + "@2026-12-17");
-    }
-
-
     private UserBrowserSweeper sweeperWith(UserBrowserService browsers, FakeBrowserService link, Clock clock, UserBrowserRevival revival) {
         return new UserBrowserSweeper(
-            browsers, screens(), repository, runtime, usage, userId -> true, this::waiting, event -> {
+            browsers, screens(), repository, UserBrowserServiceTestFactory.host(runtime, link), usage, userId -> true, this::waiting, event -> {
             },
-            LiveProperties.fixed(BrowserProperties.class, properties(true)), clock, link, mock(PlatformTransactionManager.class), revival);
+            LiveProperties.fixed(BrowserProperties.class, properties(true)), clock, mock(PlatformTransactionManager.class), revival);
     }
 
 
@@ -629,7 +600,7 @@ class UserBrowserSweeperTest {
     }
 
 
-    private static BrowserProfileStore profiles() {
+    private static FileBrowserProfileStore profiles() {
         return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {

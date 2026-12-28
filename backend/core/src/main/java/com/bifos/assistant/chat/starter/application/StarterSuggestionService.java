@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.starter.application;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
@@ -16,6 +17,9 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -79,6 +83,7 @@ public class StarterSuggestionService {
     private static final String INVALID_OUTPUT = "STARTER_OUTPUT_INVALID";
     private static final String GENERATION_FAILED = "STARTER_GENERATION_FAILED";
 
+    private final InstructionSets instructions;
     private final LiveProperties<StarterProperties> properties;
     private final AgentService agents;
     private final ConversationRepository conversations;
@@ -109,6 +114,7 @@ public class StarterSuggestionService {
 
     @Autowired
     public StarterSuggestionService(
+        InstructionSets instructions,
         LiveProperties<StarterProperties> properties,
         AgentService agents,
         ConversationRepository conversations,
@@ -122,6 +128,7 @@ public class StarterSuggestionService {
         BackgroundTasks backgroundTasks,
         DeployIntake intake) {
         this(
+            instructions,
             properties,
             agents,
             conversations,
@@ -140,6 +147,7 @@ public class StarterSuggestionService {
 
     /** 시각과 실행기를 바꿔 끼운다. 테스트가 시간을 옮기고 만들기가 끝나기를 기다릴 때 쓴다. */
     public StarterSuggestionService(
+        InstructionSets instructions,
         LiveProperties<StarterProperties> properties,
         AgentService agents,
         ConversationRepository conversations,
@@ -153,6 +161,7 @@ public class StarterSuggestionService {
         Clock clock,
         Executor executor,
         DeployIntake intake) {
+        this.instructions = instructions;
         this.properties = properties;
         this.agents = agents;
         this.conversations = conversations;
@@ -271,7 +280,7 @@ public class StarterSuggestionService {
     private void generate(Key key, CurrentUser user, Agent agent, boolean evaluation) {
         AgentExecution execution = null;
         try {
-            String input = prompt(firstQuestions(user, agent));
+            String input = prompt(instructions.current(), firstQuestions(user, agent));
             // 칸을 해석하다 실패해도 실행 줄은 남긴다. 모델을 싣지 않은 줄을 먼저 만들고 그 오류 코드로 실패시킨다.
             StartedModelExecution<AgentExecution> started;
             try {
@@ -279,6 +288,11 @@ public class StarterSuggestionService {
                     current -> modelTiers.ownerDetachedChoice(user, current),
                     (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
+                if (SharedQuotaGate.stopped(failure.failure())) {
+                    // 없어도 되는 일이라 실행 줄도 실패 시각도 남기지 않는다. 한도가 채워진 뒤의 요청이 다시 만든다
+                    log.info("주인의 하루 한도가 다해 추천 질문을 건너뛴다 userId={} agentId={}", key.userId(), key.agentId());
+                    return;
+                }
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
@@ -361,18 +375,14 @@ public class StarterSuggestionService {
     }
 
 
-    private static String prompt(List<String> questions) {
-        StringBuilder input = new StringBuilder(PROMPT_MARK).append('\n');
-        if (questions.isEmpty()) {
-            input.append("너의 성격과 쓸 수 있는 도구와 스킬로 이 사용자가 처음 해 볼 만한 요청 넷을 만든다.\n");
-        } else {
-            input.append("사용자가 이 에이전트에게 최근에 처음 꺼낸 말들이다. ").append("자주 하는 일을 묶어 다음에 바로 보낼 만한 요청 넷을 만든다.\n");
-            for (String question : questions) {
-                input.append("- ").append(question).append('\n');
-            }
+    private static String prompt(InstructionSet set, List<String> questions) {
+        StringBuilder input = new StringBuilder(PROMPT_MARK).append('\n')
+            .append(set.part(InstructionCatalog.STARTER_SUGGESTIONS, questions.isEmpty() ? "first" : "recent"))
+            .append('\n');
+        for (String question : questions) {
+            input.append("- ").append(question).append('\n');
         }
-        input.append("도구를 부르지 말고 JSON 문자열 배열 하나만 답한다.");
-        return input.toString();
+        return input.append(set.part(InstructionCatalog.STARTER_SUGGESTIONS, "answer")).toString();
     }
 
 

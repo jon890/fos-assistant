@@ -11,6 +11,7 @@ export type ToolKindId =
   | "search"
   | "page"
   | "memory"
+  | "account"
   | "files"
   | "image"
   | "artifact"
@@ -61,6 +62,10 @@ const KINDS: Record<
       "knowledge_archive",
     ],
   },
+  account: {
+    name: "저장한 계좌",
+    tools: ["account_list", "account_save", "account_card"],
+  },
   files: {
     name: "파일 작업",
     tools: [
@@ -100,6 +105,7 @@ const KINDS: Record<
       "follow_up_done",
       "work_tree_list",
       "work_tree_read",
+      "task_suggestion_check",
     ],
   },
   skill: { name: "스킬", tools: ["skill_view", "skills_list", "skill_manage"] },
@@ -178,7 +184,7 @@ const KINDS: Record<
   },
   connections: {
     name: "외부 서비스 연결",
-    tools: ["connector_list"],
+    tools: ["connector_list", "connection_resume"],
   },
   "tool-search": {
     name: "도구 찾기",

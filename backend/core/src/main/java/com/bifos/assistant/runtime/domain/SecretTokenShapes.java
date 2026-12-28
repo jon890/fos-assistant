@@ -4,6 +4,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -17,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 규칙의 예외(GitHub 커밋 해시)가 생기면 이 파일을 고친다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class SecretTokenShapes {
+public final class SecretTokenShapes {
     /** 식별자를 번호표로 바꾸지 않고 남기라는 표식이다. 같은 객체인지로 견준다. */
     static final Map<String, String> KEEP_IDENTIFIERS = new LinkedHashMap<>();
 
@@ -30,14 +31,35 @@ final class SecretTokenShapes {
     /** 서비스가 정한 접두사로 비밀이라고 알 수 있는 key 다. 식별자로 선언한 칸에서도 가린다. */
     private static final String PREFIXED_SECRET = "(?i)(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]+";
 
+    /** AWS 접근 key 다. 뒤에 비밀 key 가 이어 붙을 수 있어 {@link #TOKEN} 에서는 긴 글자 규칙이 전체를 먼저 가리게 맨 뒤에 둔다. */
+    private static final String AWS_ACCESS_KEY = "(?-i:(?:AKIA|ASIA)[A-Z0-9]{16})(?![A-Za-z0-9])";
+
     /** 식별자 칸의 값이 알려진 접두사의 key 로 시작하는가. 값 중간의 {@code sk-} 같은 글자는 식별자의 일부다. */
-    static final Pattern PREFIXED = Pattern.compile("^" + PREFIXED_SECRET);
+    static final Pattern PREFIXED = Pattern.compile("^(?:" + PREFIXED_SECRET + "|" + AWS_ACCESS_KEY + ")");
 
     private static final Pattern TOKEN = Pattern.compile("(?i)Bearer\\s+[^\\s\"'`,;<>}\\]]+"
         + "|" + PREFIXED_SECRET
         + "|(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])"
         + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9_+/=-])"
-        + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])");
+        + "|(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9_+/=-])"
+        + "|" + AWS_ACCESS_KEY);
+
+    /** 알려진 접두사가 낱말의 처음에 오고 실제 key 만큼 긴 것이다. 「task-knowledge」 안의 {@code sk-} 는 걸리지 않는다. */
+    private static final Pattern KNOWN_TOKEN = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{16,}"
+        + "|(?<![A-Za-z0-9_-])(?:sk-|gh[pousr]_|github_pat_|xox[a-z]*-|AIza)[A-Za-z0-9_-]{16,}"
+        + "|(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])"
+        + "|(?<![A-Za-z0-9])" + AWS_ACCESS_KEY);
+
+    private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9_+/-]{32,}");
+
+    /** 경로와 이어 쓴 이름을 조각으로 나누는 글자다. */
+    private static final Pattern SEPARATOR = Pattern.compile("[/+_-]");
+
+    /** {@code Sha256} 처럼 숫자가 든 이름이 아니라 토큰으로 볼 조각의 길이다. */
+    private static final int TOKEN_PART_MIN = 16;
+
+    /** 이름은 숫자가 한 곳에 모이고 토큰은 흩어진다. */
+    private static final Pattern SCATTERED_DIGITS = Pattern.compile("\\d[^\\d]+\\d");
 
     private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
 
@@ -45,6 +67,26 @@ final class SecretTokenShapes {
         "(?i)https?://(?:github\\.com|raw\\.githubusercontent\\.com|gist\\.github\\.com|api\\.github\\.com)(/[^?#\\\\()]*)(?=[?#]|\\)*$)");
 
     private static final Pattern COMMIT_SEGMENT = Pattern.compile("(?<=/)(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})(?=/|$)");
+
+
+    /**
+     * 글에 토큰 모양이 있는가. 저장을 거절할 때 쓴다. 가릴 때보다 좁게 보아 도구 이름, 파일 경로, 하이픈으로 이은 식별자와 UUID 는 걸리지 않는다. 접두사가 없는
+     * 긴 글자는 구분 글자로 나눈 조각 하나가 길고 그 안에 대문자와 소문자, 흩어진 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
+     */
+    public static boolean present(String text) {
+        String withoutCommits = maskGithubCommitHashes(text);
+        if (KNOWN_TOKEN.matcher(withoutCommits).find() || JWT.matcher(text).results().anyMatch(match -> hasJwtHeader(match.group(1)))) {
+            return true;
+        }
+        String withoutPaths = WEB_URL.matcher(withoutCommits).replaceAll(url -> Matcher.quoteReplacement(url.group().replaceFirst("^[^?#]*", " ")));
+        return LONG_TOKEN.matcher(withoutPaths).results().map(MatchResult::group).flatMap(SEPARATOR::splitAsStream).anyMatch(SecretTokenShapes::mixed);
+    }
+
+
+    private static boolean mixed(String value) {
+        return value.length() >= TOKEN_PART_MIN && SCATTERED_DIGITS.matcher(value).find() && value.chars().anyMatch(Character::isUpperCase)
+            && value.chars().anyMatch(Character::isLowerCase);
+    }
 
 
     static String redactText(String text, Map<String, String> identifiers) {

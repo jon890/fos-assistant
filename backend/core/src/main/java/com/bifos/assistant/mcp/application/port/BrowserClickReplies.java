@@ -18,6 +18,10 @@ public interface BrowserClickReplies {
     Map<String, Object> humanHeld(McpCaller caller, String done);
 
 
+    /** 그 탭에서 조작이 성공했다. */
+    void screenActed(McpCaller caller, String tabId);
+
+
     /** 브라우저를 쓸 수 없다는 결과다. */
     Map<String, Object> unavailable();
 
@@ -36,6 +40,10 @@ public interface BrowserClickReplies {
 
     /** 앞 화면이 보낸 요청에 사이트가 아직 답하지 않아 누르지 않은 결과다. */
     Map<String, Object> clickWaiting(PageDialogs dialogs);
+
+
+    /** 비서가 답할 수 있는 창이면 그렇게 표시한다. 창을 결과에 담기 전에 부른다. */
+    PageDialogs offered(McpCaller caller, PageDialogs dialogs);
 
 
     /** 확인 창이 떠 있어 하지 못했거나 누르다 멈춘 결과다. */

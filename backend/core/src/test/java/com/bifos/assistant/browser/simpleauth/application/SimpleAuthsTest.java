@@ -47,6 +47,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -216,6 +217,47 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("사용자가 대화에서 앱을 말했으면 저장한 본인 정보가 없어도 카드가 앱을 묻지 않고, 앱 없이 제출해도 말한 앱으로 요청한다. 빠지면 말한 앱과 다른 앱으로 요청이 간다")
+    void doesNotAskAppSaidInConversation() {
+        SimpleAuthPlan said = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), plan.apps().get(1));
+        when(screens.request(eq(browser(OWNER)), any(), eq(said), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
+
+        SimpleAuthCardState first = auths.view(browser(OWNER), key, SITE, said);
+        SimpleAuthCardState partial = auths.submit(browser(OWNER), key, SITE, said, STUCK, values("name", "가짜이름"), null, 40L);
+        SimpleAuthCardState sent = auths.submit(browser(OWNER), key, SITE, said, STUCK,
+            values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), null, 40L);
+
+        assertThat(first.apps()).as("처음 연 카드").isEmpty();
+        assertThat(first.fields()).hasSize(3);
+        assertThat(partial.apps()).as("일부만 넣어 다시 묻는 카드").isEmpty();
+        assertThat(sent.step()).isEqualTo(Step.APPROVAL);
+        verify(screens).request(eq(browser(OWNER)), any(), eq(said), eq("가짜패스"), any());
+    }
+
+
+    @Test
+    @DisplayName("말한 앱이 화면의 앱 목록에 없거나 앱을 말하지 않았으면 카드가 앱을 묻고, 앱 없이 제출하면 서버가 짐작해 고르지 않고 다시 묻는다")
+    void asksAppWhenSaidAppIsNotOnScreen() {
+        SimpleAuthPlan.Target absent = new SimpleAuthPlan.Target("sig-app-9", "없는패스");
+        SimpleAuthPlan elsewhere = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), absent);
+        SimpleAuthPlan noList = new SimpleAuthPlan(HOST, List.of(), plan.fields(), plan.submit(), absent);
+        // 받은 값은 제출이 끝나면 지워지므로 제출마다 새로 만든다
+        Supplier<SimpleAuthValues> withoutApp = () -> values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT");
+
+        for (SimpleAuthPlan each : List.of(elsewhere, plan)) {
+            UUID card = UUID.randomUUID();
+            assertThat(auths.view(browser(OWNER), card, SITE, each).apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+            SimpleAuthCardState again = auths.submit(browser(OWNER), card, SITE, each, STUCK, withoutApp.get(), null, 40L);
+            assertThat(again.step()).isEqualTo(Step.FORM);
+            assertThat(again.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+        }
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, noList, STUCK, withoutApp.get(), null, 40L).step()).as("앱 목록이 없는 화면").isEqualTo(Step.FORM);
+        verify(screens, never()).request(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("값을 받으면 고른 앱의 화면 이름으로 요청하고 승인 기다림이 되며, 응답에 값이 없다")
     void requestsAndWaitsForApproval() {
         SimpleAuthCardState state = submit(full());
@@ -249,6 +291,86 @@ class SimpleAuthsTest {
         auths.end(key, true);
 
         verify(events).publishEvent(new SimpleAuthMoved(OWNER, SITE, false, now.plus(SimpleAuths.LIFETIME)));
+    }
+
+
+    @Test
+    @DisplayName("비서에게 돌려주고 닫은 카드를 이어 가지 못해 다시 열면, 끝난 상태로 보이고 다시 눌러도 인증을 또 요청하지 않는다")
+    void reopenedCardDoesNotRequestAgain() {
+        submit(full());
+        auths.end(key, true);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.DONE);
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        auths.end(key, true);
+        assertThatThrownBy(this::view).as("다시 마치면 닫힌다").isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 이어 가지 못해 다시 열린 카드를 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingReopenedCardClosesReturnedWindow() {
+        submit(full());
+        auths.end(key, true);
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.reopened(key);
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 다시 열린 카드는 10분이 지나도 빈 입력으로 돌아가 인증을 또 요청하지 않고, 그때 그만둬도 본인 정보가 든 창을 비우고 닫는다")
+    void reopenedCardStaysDoneAfterLifetime() {
+        submit(full());
+        now = now.plus(Duration.ofMinutes(4));
+        auths.end(key, true);
+        auths.reopened(key);
+
+        for (int i = 0; i < 3; i++) {
+            now = now.plus(Duration.ofMinutes(7));
+            auths.expire();
+            assertThat(view().step()).isEqualTo(Step.DONE);
+        }
+        assertThat(submit(full()).step()).isEqualTo(Step.DONE);
+        now = now.plus(Duration.ofMinutes(11));
+        auths.end(key, false);
+
+        verify(screens).adopt(browser(OWNER), STUCK, HOST);
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("카드에서 보낸 요청을 사이트가 받지 않은 뒤 비서가 이어받기 전에 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingRefusedCardClosesWindow() {
+        judged(SimpleAuthJudged.Outcome.REFUSED, "필수항목 동의 하여야 합니다");
+        submit(full());
+        assertThat(view().notice()).isEqualTo("refused");
+        now = now.plus(Duration.ofMinutes(11));
+        auths.expire();
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
+    @DisplayName("그만둬서 닫은 카드를 다시 열면 앞 기록 없이 새로 준비한다")
+    void reopenedCardAfterStopStartsOver() {
+        submit(full());
+        auths.end(key, false);
+
+        auths.reopened(key);
+
+        assertThat(view().step()).isEqualTo(Step.FORM);
     }
 
 
@@ -933,7 +1055,9 @@ class SimpleAuthsTest {
         when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), 5L)));
 
         assertThat(auths.auto(browser(OWNER), key, SITE, plan, STUCK, 40L)).isEqualTo(SimpleAuthAuto.REFUSED);
+        auths.end(key, false);
 
+        verify(screens, never().description("비서가 그 창에서 고쳐 다시 청한다")).clearAndClose(any(), any());
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(identities).record(OWNER, SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
     }

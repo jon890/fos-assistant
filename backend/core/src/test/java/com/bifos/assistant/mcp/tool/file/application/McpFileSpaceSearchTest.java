@@ -68,7 +68,7 @@ class McpFileSpaceSearchTest {
         var query = new FileSpaceSearchArguments("문서", null, null, null);
         var texts = mock(VaultFileTexts.class);
         when(texts.text(any(), any(), anyInt(), anyInt())).thenReturn(VaultFileText.of(VaultFileText.Status.BUSY));
-        var reader = new McpFileSpaceRead(texts, agents);
+        var reader = new McpFileSpaceRead(texts, agents, null);
 
         assertThat(search.call(caller, query).text()).contains("server_error", "\"remaining_attempts\":1").doesNotContain("private-data");
         assertThat(search.call(caller, query).text()).contains("retry_exhausted");
@@ -81,7 +81,7 @@ class McpFileSpaceSearchTest {
     @DisplayName("찾기 인자는 종류를 대소문자 없이 받고 빈 검색어는 없는 것으로 보며, 모르는 종류와 거꾸로 된 날짜 범위는 인자 오류다")
     void readsSearchArguments() {
         var finder = mock(ArtifactVaultFinder.class);
-        when(finder.page(any(), any())).thenReturn(new ArtifactVaultPage(List.of(), null, 0, 0, false));
+        when(finder.page(any(), any())).thenReturn(new ArtifactVaultPage(List.of(), null, 0, 0, false, List.of()));
         var agents = mock(AgentService.class);
         var agent = mock(Agent.class);
         when(agents.findById(9L)).thenReturn(Optional.of(agent));

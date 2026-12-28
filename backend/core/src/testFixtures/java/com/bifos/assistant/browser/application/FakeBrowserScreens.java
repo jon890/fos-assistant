@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +102,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     /** {@link FakeCdp} 의 탭과 읽기 식 답을 쓰는 서비스다. 주소로 가기와 목적지로 가는 단계는 그 탭의 주소를 옮긴다. */
     public static FakeBrowserScreens over(FakeCdp cdp) {
         FakeBrowserScreens screens = new FakeBrowserScreens(() -> List.copyOf(cdp.pages), tab -> cdp.responses.get("Runtime.evaluate"),
-            () -> Map.copyOf(cdp.openers), url -> cdp.create(URI.create("http://fake"), url));
+            () -> Map.copyOf(cdp.openers), url -> cdp.create(url));
         screens.moved = (tabId, url) -> {
             cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new BrowserWindow(tabId, page.title(), url) : page);
             return url;

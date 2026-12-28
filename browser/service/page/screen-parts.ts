@@ -132,6 +132,37 @@ export const screenParts = () => {
       : null;
     return byId?.innerText || dom.closest(el, "label")?.innerText || "";
   };
+  /**
+   * 칸이나 끼운 화면 바로 앞의 글과 named 의 글이다. 보이는 짧은 글만 준다. 편집 칸은 사람이 넣은 값이나 처음 값이 글로 오고, 고르기 칸은
+   * 선택지가 글로 와서 뺀다.
+   */
+  const nearTexts = (el, named = []) => {
+    const editable =
+      "textarea,select,[contenteditable]:not([contenteditable=false])";
+    const before = dom.get(el, "previousSibling");
+    const parent = dom.parent(el);
+    const texts = [dom.previous(el), ...named]
+      .filter(
+        (each) =>
+          each &&
+          visible(each) &&
+          !dom.get(each, "isContentEditable") &&
+          !dom.matches(each, editable) &&
+          !dom.one(each, editable),
+      )
+      .map(dom.text);
+    if (
+      before &&
+      dom.type(before) === 3 &&
+      parent &&
+      visible(parent) &&
+      !dom.get(parent, "isContentEditable")
+    )
+      texts.unshift(dom.content(before));
+    return texts
+      .map((each) => (each || "").trim())
+      .filter((each) => each && each.length <= 80);
+  };
   // 아이콘만 있는 단추나 링크와 이름 문단이 한 쌍일 때 그 문단의 글이다. 후보가 하나로 정해지지 않으면 비워 둔다
   const caption = (el) => {
     const parent = dom.parent(el);
@@ -167,13 +198,6 @@ export const screenParts = () => {
   const CODE_LABEL =
     /인증\s*번호|인증\s*코드|숫자\s*코드|\botp\b|verification code/i;
   const codeName = (name) => CODE_LABEL.test(name);
-  /** 로그인이나 본인 확인의 인증번호 칸인가. 결제와 송금, 카드의 번호를 묻는 칸은 아니다. */
-  const loginCode = (el, name) =>
-    (/one-time-code/i.test(el.getAttribute("autocomplete") || "") ||
-      codeName(name)) &&
-    !/결제|이체|송금|출금|계좌|카드|보안\s*코드|유효\s*기간|\bcvc\b|\bcvv\b/i.test(
-      name,
-    );
   // 코드가 아닌 값의 이름이다. "인증번호 받을 휴대폰" 처럼 받는 곳을 적은 이름과 보안문자의 답도 코드가 아니다
   const OTHER_LABEL =
     /비밀\s*번호|보안\s*(코드|문자)|자동\s*입력|카드\s*번호|유효\s*기간|주민|외국인|여권|면허|생년|생일|휴대|핸드폰|전화|연락처|아이디|이메일|계좌|(회원|고객|사업자|핀)\s*번호|받을|\b(cvc|cvv|id|pin|hp\d?|tel|birth|jumin|mobile|captcha)\b|password|passcode|card\s*number|account|resident|phone|e-?mail/i;
@@ -184,7 +208,7 @@ export const screenParts = () => {
     el.getAttribute("placeholder") ||
     el.getAttribute("name") ||
     "";
-  /** 서버가 본인 정보를 넣은 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
+  /** 서버가 저장한 본인 정보를 넣은 결제 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
   const identityFilled = () =>
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
@@ -584,9 +608,9 @@ export const screenParts = () => {
     selector,
     listed,
     labelText,
+    nearTexts,
     caption,
     secretName,
-    loginCode,
     secretField,
     fieldName,
     identityFilled,

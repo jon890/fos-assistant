@@ -71,7 +71,7 @@ public class SimpleAuths {
 
     /** 휴대폰 승인을 기다리는 시간이다. 넘으면 칸을 비우고 인증 창을 닫는다. */
     static final Duration APPROVAL_LIMIT = Duration.ofMinutes(5);
-    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. */
+    /** 끝난 기록과 닫힌 표시를 두는 시간이다. 요청이 갔는지 모른 채 끝났거나 창을 비서에게 돌려준 기록은 카드가 닫힐 때까지 둔다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
 
     /**
@@ -111,6 +111,8 @@ public class SimpleAuths {
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 인증 탭을 다시 열지 못하게 한다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 비서에게 창을 돌려주고 닫은 카드의 끝난 기록이다. 비서를 다시 열지 못해 카드가 다시 열리면 되살려, 이미 보낸 인증을 빈 카드에서 또 요청하지 않게 한다. 본인 정보는 지운 뒤다. */
+    private final Map<UUID, Entry> handedBack = new ConcurrentHashMap<>();
     /** 사용자와 사이트마다 마지막 요청이 갔는지 모르면 그 요청을 보낸 때다. 카드가 닫혀도 남아, 새 실행이 묻지 않고 다시 보내지 못하게 한다. */
     private final Map<Target, Instant> unconfirmed = new ConcurrentHashMap<>();
 
@@ -142,18 +144,21 @@ public class SimpleAuths {
         private final SimpleAuthPlan plan;
         private final ReentrantLock lock = new ReentrantLock();
         private volatile Step step = Step.FORM;
-        /** 진행 기록을 만들거나 인증을 요청한 때다. */
+        /** 진행 기록을 만들거나 인증을 요청한 때, 다시 연 카드가 기록을 되살린 때다. */
         private Instant retainedAt;
         /** 사람이 마지막으로 카드에서 제출한 때다. 자동 요청이나 조회만 있었으면 null 이다. */
         private volatile Instant humanActivityAt;
         /** 저장값으로 채우지 못해 사람이 넣어야 하는 칸이다. null 이면 아직 꺼내 보지 않았다. */
         private Set<String> missing;
-        private boolean appMissing = true;
+        /** 앱을 카드가 물어야 하는가. 사용자가 대화에서 앱을 말했으면 묻지 않는다. */
+        private boolean appMissing;
         /** 저장한 본인 정보를 꺼내 채울 칸이 있는가. */
         private boolean savedSeen;
         private LoginTab tab;
         /** 승인을 받지 못한 채 끝냈지만 닫힌 것을 확인하지 못한 인증 탭이다. 넣은 값이 남았을 수 있어 점검이 다시 닫는다. */
         private volatile LoginTab unclosed;
+        /** 비서에게 돌려준 창이다. 비서가 이어받기 전에 사람이 그만두면 넣은 값을 비우고 닫는다. */
+        private LoginTab returned;
         private volatile SimpleAuthRequested requested;
         private Instant requestedAt;
         private String app;
@@ -187,6 +192,7 @@ public class SimpleAuths {
             this.userId = browserKey.userId();
             this.site = site;
             this.plan = plan;
+            this.appMissing = SimpleAuthAsks.said(plan).isEmpty();
             this.retainedAt = now;
         }
 
@@ -222,7 +228,7 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).isPresent(),
+            return SimpleAuthAsks.form(site, plan, null, SimpleAuthAsks.said(plan).isEmpty(), identities.target(browserKey.userId(), site).isPresent(),
                 identities.saving(browserKey.userId()), null);
         }
         if (!entry.lock.tryLock()) {
@@ -376,7 +382,7 @@ public class SimpleAuths {
                 tab.get().release().close();
                 identities.record(entry.userId, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
                 entry.missing = null;
-                entry.appMissing = true;
+                entry.appMissing = SimpleAuthAsks.said(plan).isEmpty();
                 entry.savedSeen = false;
                 return state(entry);
             }
@@ -525,6 +531,10 @@ public class SimpleAuths {
             }
         }
         entry.tab.release().close();
+        if (!entry.child) {
+            // 카드에서 보낸 요청은 비서가 이어받기 전에 사람이 그만둘 수 있다. 비서가 바로 보낸 요청은 카드를 저절로 닫아도 비서가 그 창에서 이어 간다
+            entry.returned = entry.tab;
+        }
         entry.tab = null;
         log.info("simple auth refused site={}", entry.site);
     }
@@ -718,6 +728,7 @@ public class SimpleAuths {
         tellAgreed(key, entry);
         recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.DONE);
         entry.tab.release().close();
+        entry.returned = entry.tab;
         entry.tab = null;
         log.info("simple auth handed back site={}", entry.site);
     }
@@ -883,11 +894,36 @@ public class SimpleAuths {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 end(key, entry);
             }
+            if (!done && entry.returned != null) {
+                // 창은 돌려줬지만 카드가 아직 열려 있었으므로 비서가 이어받지 않았다. 본인 정보가 든 창을 남기지 않는다. 열린 카드의 탭은 다른 일이 쓰지 못하므로
+                // 요청한 지 오래됐어도 닫는다
+                entry.unclosed = entry.returned;
+                entry.retainedAt = clock.instant();
+            }
             closeAgain(entry);
+            if (done && entry.step == Step.DONE) {
+                handedBack.put(key, entry);
+            }
         } finally {
             entry.wipe();
             entry.lock.unlock();
         }
+    }
+
+
+    /** 닫은 카드를 다시 열었다. 닫힌 표시를 빼고, 비서에게 돌려줬던 기록이 있으면 되살린다. 없으면 다음 읽기가 카드를 새로 준비한다. */
+    public void reopened(UUID key) {
+        Entry entry = handedBack.remove(key);
+        if (entry != null) {
+            entry.lock.lock();
+            try {
+                entry.retainedAt = clock.instant();
+            } finally {
+                entry.lock.unlock();
+            }
+            entries.putIfAbsent(key, entry);
+        }
+        closed.remove(key);
     }
 
 
@@ -908,8 +944,8 @@ public class SimpleAuths {
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(key, entry);
-                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
-                    // 요청이 갔는지 모른 채 끝난 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 안내 없는 빈 입력으로 돌아가 다시 요청하게 된다
+                } else if (entry.step != Step.APPROVAL && !unsure(entry) && entry.returned == null && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
+                    // 요청이 갔는지 모른 채 끝났거나 창을 비서에게 돌려준 기록은 카드가 닫힐 때까지 둔다. 빼면 카드가 빈 입력으로 돌아가 다시 요청하게 되고, 그만둬도 창을 닫지 못한다
                     entries.remove(key, entry);
                 } else if (closeAgain(entry)) {
                     freed.add(entry.userId);
@@ -921,6 +957,7 @@ public class SimpleAuths {
         // 차례 줄이 브라우저를 부를 수 있어 기록의 잠금을 모두 놓은 뒤에 알린다
         freed.forEach(this::ownerFreed);
         closed.values().removeIf(at -> at.plus(LIFETIME).isBefore(now));
+        handedBack.keySet().retainAll(closed.keySet());
         refusals.values().removeIf(refusal -> refusal.at().plus(LIFETIME).isBefore(now));
         fresh.values().removeIf(each -> !each.at().plus(FRESH_LIMIT).isAfter(now));
         returns.values().removeIf(returned -> !returned.at().plus(UNCONFIRMED_LIMIT).isAfter(now));

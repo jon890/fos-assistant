@@ -1,7 +1,7 @@
 /**
  * 에이전트가 답 끝에 둔 `<ask>` 블록을 읽어 선택 카드로 그릴 모양으로 바꾼다.
  *
- * 형식은 Control Plane 이 실행마다 instructions 에 적어 준다(`AskFormat`). 두 곳이 같은 형식을 말해야 한다.
+ * 형식은 Control Plane 이 실행마다 instructions 에 적어 준다(지시문 `ask-format`). 두 곳이 같은 형식을 말해야 한다.
  * 서버 짝은 backend `AnswerBlocks` 이고 답함 사례 표 `test/fixtures/ask-answered.json` 을 두 쪽 테스트가 함께 읽는다.
  *
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). 태그를 HTML 로 읽지 않고 정해 둔 모양만 글자로 골라낸다.
@@ -128,18 +128,15 @@ export function parseAsk(raw: string): Ask | null {
  *
  * - `free`: 선택지가 없어 입력칸만 둔다
  * - `rows`: 설명이 있는 목록 행
- * - `chips`: 알약 칩
- * - `tiles`: 큰 이모지 타일 두 줄 칸
+ * - `chips`: 이름 앞에 이모지를 작게 둔 알약 칩
  */
-export type AskLayout = "free" | "rows" | "chips" | "tiles";
+export type AskLayout = "free" | "rows" | "chips";
 
 /** 스펙 "선택 카드의 고르는 기준" 의 위 줄부터 맞는 것 하나를 고른다. */
 export function askLayout(question: AskQuestion): AskLayout {
   if (question.options.length === 0) return "free";
   if (question.options.some((option) => option.description !== null))
     return "rows";
-  if (question.multiple) return "chips";
-  if (question.options.every((option) => option.emoji !== null)) return "tiles";
   return "chips";
 }
 

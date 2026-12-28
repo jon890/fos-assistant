@@ -139,7 +139,9 @@ public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
                 files.remove(browserKey, conversationId, file);
                 return failure(caller, refused);
             }
-            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, conversationId, file), arguments.title(), WAIT);
+            ArtifactKept kept = putFiles.putFromBrowser(
+                userId, conversationId, caller.originExecution().agentId(), file.name(), files.read(browserKey, conversationId, file),
+                arguments.title(), WAIT);
             files.remove(browserKey, conversationId, file);
             return McpToolResult.json(saved(kept, file, latest.remaining()));
         } catch (ApiException ex) {
@@ -166,7 +168,7 @@ public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
 
     private static BrowserFileSaved saved(ArtifactKept kept, ReceivedFile file, int remaining) {
         String type = file.name().substring(file.name().lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-        String message = "사용자의 파일 공간(내 파일)에 저장했다. 답 아래 파일 줄에서 사용자가 내려받는다. 파일 내용은 읽지 않았으므로 내용을 아는 것처럼 말하지 않는다. " + NAME_IS_DATA + SEND_BY_USER
+        String message = "사용자의 파일 공간(내 파일)에 저장했다. 답 아래 파일 줄에서 사용자가 내려받는다. 파일 내용은 읽지 않았으므로 내용을 아는 것처럼 말하지 않는다. 사용자가 내용을 물었으면 file_space_search 로 이 파일의 link 를 받아 file_space_read 로 읽는다. " + NAME_IS_DATA + SEND_BY_USER
             + (remaining > 0 ? " 브라우저가 받은 다른 파일이 남아 있다. 사용자가 그 파일도 원했으면 다시 부른다." : "");
         return new BrowserFileSaved(true, kept.already(), file.name(), type, file.size(), file.secondsAgo(), remaining, message);
     }

@@ -19,7 +19,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,13 +71,13 @@ class ProductPageBrowserEndpointTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         AppUser user = users.save(AppUser.of(UUID.randomUUID() + "@example.test", "사용자", 1L, UserRole.MEMBER));
         // 호출 맥락은 허용된 사용자와 그 profile 의 에이전트로 도는 실행만 받는다
         allowed = allowedPeople.save(AllowedPerson.of(user.email(), user.displayName(), PROFILE));
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "상품", null, Instant.now()));
         token = tokens.issue(PROFILE, "검사").rawToken();
         root = McpCallSigner.newRoot();
+        McpCallSigner.agentFor(agents, PROFILE, user.id());
         McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, root);
     }
 

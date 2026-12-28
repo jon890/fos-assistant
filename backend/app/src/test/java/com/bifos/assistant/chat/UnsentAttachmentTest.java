@@ -14,7 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -149,7 +148,7 @@ class UnsentAttachmentTest {
         deleteTree(Path.of(properties.root()).toAbsolutePath());
         dad = member("dad@example.com");
         primaries.make(dad, agents.save(Agent.of("dad", "dad", "dad", "http://agent-runtime.test/p/dad",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id())));
         when(currentUser.require()).thenReturn(dad);
         mvc = MockMvcBuilders.standaloneSetup(new ChatController(
             chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(20)), List.of(), conversationEntry, new MessageHistoryViews(chat, new UserDisplayNameService(users), mock(SourceReadSummaries.class), new AutoTurnNoticeStatuses(List.of()), mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages, mock(ScheduledRunIds.class))))
@@ -327,7 +326,7 @@ class UnsentAttachmentTest {
     void othersCleanedUploadStaysValidationFailed() {
         CurrentUser kid = member("kid@example.com");
         primaries.make(kid, agents.save(Agent.of("kid", "kid", "kid", "http://agent-runtime.test/p/kid",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, kid.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, kid.id())));
         Long theirs = freshRoom(kid).id();
         ChatAttachment their = attachments.upload(kid, theirs, "their.png", "image/png", IMAGE.length, new ByteArrayResource(IMAGE));
         Long mine = freshRoom(dad).id();
@@ -382,7 +381,7 @@ class UnsentAttachmentTest {
 
     /** 원고에 넣으려고 만든 그림 사본 행. 파일은 보지 않으므로 만들지 않는다. */
     private ChatAttachment draftCopy(Long room) {
-        ChatAttachment copy = attachmentRows.save(ChatAttachment.draftImageCopy(
+        ChatAttachment copy = attachmentRows.save(ChatAttachment.serverCopy(
             room, dad.id(), 77L, "그림.png", "image/png", IMAGE.length, UPLOADED.plus(Duration.ofDays(30))));
         copy.nameStoredFile(AttachmentStore.storedName(copy.id(), "png"));
         return attachmentRows.save(copy);

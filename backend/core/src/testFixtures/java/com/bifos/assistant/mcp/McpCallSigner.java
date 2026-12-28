@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -13,7 +13,6 @@ import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -232,6 +231,16 @@ public final class McpCallSigner {
     }
 
 
+    /**
+     * 그 profile 의 에이전트를 찾거나 만들어 주인을 정한다. 그 사용자의 대화를 실제로 이어 가는 검사가 쓴다. 에이전트는 주인만 쓴다.
+     */
+    public static Agent agentFor(AgentRepository agents, String profileName, Long ownerUserId) {
+        Agent agent = agentFor(agents, profileName);
+        ReflectionTestUtils.setField(agent, "ownerUserId", ownerUserId);
+        return agents.save(agent);
+    }
+
+
     /** 그 profile 을 가리키는 에이전트를 찾고, 없으면 만든다. 새로 저장한 에이전트는 core collection 을 받는다. */
     public static Agent agentFor(AgentRepository agents, String profileName) {
         return agents.findAll().stream()
@@ -244,7 +253,6 @@ public final class McpCallSigner {
                 "http://runtime.test/p/" + profileName,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.GROUP,
                 null)));
     }
 
@@ -265,21 +273,6 @@ public final class McpCallSigner {
             .status(status)
             .startedAt(STARTED)
             .build());
-    }
-
-
-    /**
-     * 그 검사가 쓰는 profile 의 하위 에이전트 session 등록 줄과 실행 줄을 지운다.
-     *
-     * <p>검사 클래스들이 H2 하나를 함께 쓰고, 사용자를 지워도 실행 줄은 남는다. 부모는 사용자로 거르지 않으므로
-     * 남은 {@code RUNNING} 줄이 「둘 이상」 으로 걸린다. 등록 줄은 지운 실행을 origin 으로 가리키므로 먼저 지운다.
-     * 검사 때문에 운영 레포지토리에 메서드를 더하지 않으려고 SQL 로 지운다.
-     */
-    public static void clearRuns(JdbcTemplate jdbc, List<String> profileNames) {
-        for (String profileName : profileNames) {
-            jdbc.update("DELETE FROM hermes_session_binding WHERE profile_name = ?", profileName);
-            jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", profileName);
-        }
     }
 
 

@@ -38,6 +38,7 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
@@ -57,6 +58,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 @BackendIntegrationTest
 @LongProactiveCheckTimeouts
 class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     KnowledgeSeedRunner runner;
@@ -97,6 +101,27 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primary = primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다해 열지 못한 처음 채우기는 시도로 세지 않고, 한도가 채워진 뒤 다음 차례에 연다")
+    void exhaustedQuotaIsNotAnAttempt() throws Exception {
+        pending(user);
+        quotas.changeLimit(user.id(), 0L);
+
+        runner.runOnce();
+        awaitIdle();
+
+        assertThat(checks.findAll()).noneMatch(row -> row.userId().equals(user.id()));
+        assertThat(jdbc.queryForObject("SELECT attempts FROM knowledge_seed WHERE user_id = ?", Integer.class, user.id())).isZero();
+        assertThat(stub().received()).isEmpty();
+
+        quotas.changeLimit(user.id(), null);
+        answerAfter(execution -> {
+        }, "단서가 없다");
+        runAndSettle();
+        assertThat(stateOf(user)).isEqualTo("DONE");
     }
 
 

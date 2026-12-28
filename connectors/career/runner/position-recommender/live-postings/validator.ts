@@ -14,19 +14,26 @@ const ACTIVE_POSTING_STATUSES: ReadonlySet<Posting["postingStatus"]> = new Set([
   "open",
 ]);
 
-export function dedupe(posts: Posting[]): Posting[] {
+/** `category` 에 직무 분류가 아니라 부서 이름을 담는 소스. "AI Platform" 부서의 운영 직무까지 통과시키지 않는다. */
+const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
+  "toss-careers",
+  "daangn-careers",
+  "krafton-careers",
+]);
+
+/** `evidence` 는 원티드 공고를 뺄 근거를 고르는 공고 목록이다. */
+export function dedupe(
+  posts: Posting[],
+  evidence: Posting[] = posts,
+): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
-    posts
-      .filter(
-        (p) => p.source !== "wanted" && p.discoveryMode === "official-detail",
-      )
-      .map(roleKey),
+    evidence.filter(isOfficialWithBody).map(roleKey),
   );
 
   return posts.filter((p) => {
-    // Official detail pages are authoritative when the same company and role were
-    // also discovered through Wanted. Keep Wanted-only roles intact.
+    // Official postings with a body are authoritative when the same company and
+    // role were also discovered through Wanted. Keep Wanted-only roles intact.
     if (p.source === "wanted" && officialRoleKeys.has(roleKey(p))) return false;
     const urlKey = `${p.source}|url|${p.url}`;
     const hashKey = p.identityHash ? `${p.source}|hash|${p.identityHash}` : "";
@@ -35,6 +42,16 @@ export function dedupe(posts: Posting[]): Posting[] {
     if (hashKey) seen.add(hashKey);
     return true;
   });
+}
+
+/** 목록 공고는 본문이 있을 때만 근거로 쓴다. 본문 없는 공고가 본문 있는 원티드 공고를 지우지 않게 한다. */
+function isOfficialWithBody(posting: Posting): boolean {
+  if (posting.source === "wanted") return false;
+  if (posting.discoveryMode === "official-detail") return true;
+  return (
+    posting.discoveryMode === "official-listing" &&
+    Boolean(posting.mainTasks?.trim() || posting.requirements?.trim())
+  );
 }
 
 function isExpired(posting: Posting, evaluatedAt: Date): boolean {
@@ -73,7 +90,13 @@ export function createPostingEligibilityPolicy(
       }
       if (
         targetRoleOnly &&
-        !isTargetPostingRole(posting.title, posting.mainTasks)
+        !isTargetPostingRole(
+          posting.title,
+          posting.mainTasks,
+          DEPARTMENT_CATEGORY_SOURCES.has(posting.source)
+            ? ""
+            : posting.category,
+        )
       ) {
         return { eligible: false, rejectionCode: "not_target_role" };
       }

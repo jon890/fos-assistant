@@ -1,6 +1,8 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.domain.SharedQuotaExhaustedException;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -168,7 +170,8 @@ public class TaskRunStarter {
             return briefings.start(prepared.owner(),
                 (checkId, conversationId) -> Boolean.TRUE.equals(
                     transactions.execute(status -> markCheckRunning(runId, checkId, conversationId, now))),
-                reason -> skipCheck(runId, reason, now));
+                reason -> skipCheck(runId, reason, now),
+                resetsAt -> skipForQuota(runId, resetsAt, now));
         }
         // 연결이 만든 작업은 그 연결의 바인딩으로 맡을 곳을 정한다. 카탈로그 읽기라 줄 잠금 트랜잭션 밖이다(spending-review 설계 「발화」).
         ConnectorTaskRoute route = prepared.connector() == null ? null
@@ -328,7 +331,11 @@ public class TaskRunStarter {
             if (ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY) {
                 return false;
             }
-            skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
+            if (ex instanceof SharedQuotaExhaustedException quota) {
+                skipForQuota(runId, quota.resetsAt(), now);
+            } else {
+                skipCheck(runId, TaskRunReason.AGENT_UNAVAILABLE, now);
+            }
             return false;
         }
         return true;
@@ -368,6 +375,22 @@ public class TaskRunStarter {
             }
             Task task = tasks.findById(run.taskId()).orElseThrow();
             skip(task, run, reason, now);
+        });
+    }
+
+
+    /** 주인의 하루 한도가 다해 열지 못한 발화를 건너뛰고 알린다. {@code resetsAt} 은 멈추게 한 판정이 본 한도가 다시 채워지는 때다. */
+    private void skipForQuota(Long runId, Instant resetsAt, Instant now) {
+        transactions.executeWithoutResult(status -> {
+            TaskRun run = runs.findByIdForUpdate(runId).orElse(null);
+            if (run == null || run.status() != TaskRunStatus.QUEUED) {
+                return;
+            }
+            // 함께 건너뛴 발화가 하루 하나인 알림을 둘 만들지 않게, 알림을 읽기 전에 주인을 잠근다
+            users.findByIdForUpdate(run.ownerUserId());
+            Task task = tasks.findById(run.taskId()).orElseThrow();
+            skip(task, run, TaskRunReason.SHARED_QUOTA_EXHAUSTED, now);
+            notices.announceQuotaSkip(task, resetsAt);
         });
     }
 
@@ -459,18 +482,26 @@ public class TaskRunStarter {
             }
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
+            // 거절될 발화가 쓰기 판단 실행을 만들지 않게 그 앞에서 하루 한도를 본다
+            SharedQuotaDecision quota = chat.judgeScheduledQuota(prepared.owner(), conversationId, prepared.tier(), prepared.evaluation());
             // 시킨 쓰기는 바깥 글을 읽기 전에 정한다. 연결이 만든 작업은 사용자가 적은 지시가 아니다
             List<String> writes = prepared.connector() == null
                 ? directedWrites.read(prepared.owner(), runId, prepared.instruction(), prepared.evaluation())
                 : List.of();
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
-                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes), onEvent);
+                new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes, quota), onEvent);
             finisher.finishSafely(runId, turn.executionId(), turn.assistantText(), turn.noticeSummary(), turn.cancelled(), false, false);
         } catch (ApiException ex) {
+            boolean saved = noticed.get() || skill && finisher.noticeSaved(conversationId, systemBefore, notice);
+            if (ex instanceof SharedQuotaExhaustedException quota && !saved) {
+                log.info("주인의 하루 한도가 다해 예약 작업의 발화를 건너뛴다 taskRunId={}", runId);
+                finisher.finishQuotaSkipped(runId, quota.resetsAt());
+                return;
+            }
             log.warn("예약 작업의 turn 이 실패했다 taskRunId={} code={}", runId, ex.code(), ex);
             hub.publish(conversationId, ChatEvent.error(ex.code().name(), ex.getMessage()));
-            finisher.finishFailed(runId, noticed.get() || skill && finisher.noticeSaved(conversationId, systemBefore, notice), started.get());
+            finisher.finishFailed(runId, saved, started.get());
         } catch (RuntimeException ex) {
             log.error("예약 작업의 turn 이 예외로 끝났다 taskRunId={}", runId, ex);
             hub.publish(conversationId, ChatEvent.error("INTERNAL_ERROR", "internal error"));

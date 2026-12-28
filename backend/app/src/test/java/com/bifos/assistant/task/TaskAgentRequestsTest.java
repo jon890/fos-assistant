@@ -3,7 +3,6 @@ package com.bifos.assistant.task;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -39,6 +38,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -236,6 +236,34 @@ class TaskAgentRequestsTest {
 
 
     @Test
+    @DisplayName("사람이 없는 실행은 멈춘 작업을 켜지 못하고 사용자에게 알릴 말을 받는다. 켜진 작업에는 그대로 답하고 멈추기는 되며, 사용자의 대화에서는 다시 켠다")
+    void unattendedRunCannotResumePausedTask() {
+        CurrentUser owner = member();
+        Agent agent = agentOf(owner);
+        AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
+        requests.create(owner, origin.id(), input("아침 메일 정리", "0 7 * * *", null), false);
+        UUID task = only(owner).publicId();
+        Instant next = only(owner).nextFireAt();
+
+        assertThat(requests.setPaused(owner, "아침 메일 정리", false, true).status()).as("이미 켜져 있다").isEqualTo(TaskToolStatus.ACTIVE);
+        assertThat(requests.setPaused(owner, "아침 메일 정리", true, true).status()).as("멈추기").isEqualTo(TaskToolStatus.PAUSED);
+
+        clock.set(NOW.plus(Duration.ofDays(2)));
+        TaskToolResult refused = requests.setPaused(owner, task.toString(), false, true);
+
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(((TaskToolFailure)refused).message()).contains("켜지 않았다", "사용자에게", "멈춰 있고", "새 메시지로 켜 달라고");
+        assertThat(stateOf(owner, task)).isEqualTo(TaskState.PAUSED);
+        assertThat(only(owner).nextFireAt()).as("다음 시각도 그대로다").isEqualTo(next);
+
+        assertThat(requests.setPaused(owner, task.toString(), false, false).status()).isEqualTo(TaskToolStatus.ACTIVE);
+        assertThat(stateOf(owner, task)).isEqualTo(TaskState.ACTIVE);
+        assertThat(only(owner).nextFireAt()).isAfter(clock.instant());
+    }
+
+
+    @Test
     @DisplayName("다른 사용자의 작업 번호는 없는 작업과 같고, 매일 깨우기는 목록에 없다")
     void othersTasksAndChecksAreInvisible() {
         CurrentUser owner = member();
@@ -374,7 +402,7 @@ class TaskAgentRequestsTest {
     private Agent agentOf(CurrentUser owner) {
         String code = "ta-" + UUID.randomUUID().toString().substring(0, 8);
         return primaries.ensure(owner, agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id())));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id())));
     }
 
 

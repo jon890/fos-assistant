@@ -17,8 +17,8 @@ import lombok.experimental.Accessors;
 /**
  * 대화에 올린 사진 한 장이나 문서 하나다. 본문은 파일로 두고 이 행은 그 파일을 가리키기만 한다.
  *
- * <p>행을 지우지 않는다. 파일을 지우면 {@code deletedAt} 을 적어, 지난 대화에 그 자리에 사진이
- * 있었다는 것을 남긴다.
+ * <p>보관 기간이 지나도 행은 지우지 않는다. 파일을 지우면 {@code deletedAt} 을 적어, 지난 대화에 그 자리에 사진이
+ * 있었다는 것을 남긴다. 사용자가 대화를 지우면 정리 작업이 파일과 행을 함께 지운다.
  */
 @Entity
 @Table(name = "chat_attachment")
@@ -28,7 +28,7 @@ public class ChatAttachment extends CreatedAtEntity {
 
     /**
      * 사용자가 올렸지만 메시지에 묶지 않은 첨부를 두는 기간이다. 지나면 그다음 정리 때 지운다(첨부 스펙 DECISION6).
-     * 원고용 그림 사본은 이 규칙을 받지 않는다(DECISION7).
+     * 원고용 그림 사본은 이 규칙을 받지 않는다(DECISION7). 비서가 읽으려고 놓은 「내 파일」 문서 사본의 보관 기간도 이 값이다.
      */
     public static final Duration UNSENT_RETENTION = Duration.ofDays(1);
 
@@ -46,7 +46,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private Long messageId;
 
-    /** 같은 메시지 안에서 사진이 놓인 자리다. 0부터 시작한다. */
+    /** 같은 메시지 안에서 사용자가 고른 순서다. 0부터 시작한다. 화면, 실행 입력, 사진 순번이 함께 쓰고, 지운 첨부도 그 자리를 차지한다. */
     @Column(name = "position", nullable = false)
     @Getter
     private int position;
@@ -65,6 +65,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private String storedName;
 
+    /** 문서는 브라우저가 보낸 형식이 아니라 올린 이름의 확장자로 정한다({@link AttachmentDocuments}). */
     @Column(name = "content_type", nullable = false, length = 100)
     @Getter
     private String contentType;
@@ -73,7 +74,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private long byteSize;
 
-    /** 이 시각이 지나면 파일을 지운다. 볼 수 있는지는 정하지 않는다. */
+    /** 이 시각이 지나면 파일을 지운다. 파일 정리가 늦어도 원본과 관찰은 이 시각부터 내주지 않는다. */
     @Column(name = "expires_at", nullable = false)
     @Getter
     private Instant expiresAt;
@@ -90,9 +91,10 @@ public class ChatAttachment extends CreatedAtEntity {
 
     /**
      * 만든 그림을 블로그 원고에 넣으려고 만든 사본이면 그 그림 행 번호다(ADR-20261120 / generated-image-draft).
+     * 비서가 읽으려고 놓은 「내 파일」 문서의 사본이면 그 보관 행 번호다(docs/features/agent/file-space-read/design.md).
      *
      * <p>사본은 메시지에 묶지 않는다. 그래서 대화 화면과 사진 순번, 실행 입력의 사진 참조 목록에 나오지 않는다.
-     * 사용자가 올린 사진이면 비어 있다.
+     * 사용자가 올린 사진이면 비어 있다. 대화 정리가 그림 행도 함께 지우므로 외래 키를 두지 않는다.
      */
     @Column(name = "source_artifact_id")
     @Getter
@@ -129,9 +131,10 @@ public class ChatAttachment extends CreatedAtEntity {
 
 
     /**
-     * 만든 그림의 원고용 사본을 만든다. 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
+     * 서버가 만드는 사본이다. 만든 그림의 원고용 사본과 비서가 읽을 「내 파일」 문서의 사본에 쓴다.
+     * 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
      */
-    public static ChatAttachment draftImageCopy(
+    public static ChatAttachment serverCopy(
         Long conversationId,
         Long ownerUserId,
         Long sourceArtifactId,
@@ -146,8 +149,11 @@ public class ChatAttachment extends CreatedAtEntity {
     }
 
 
-    /** 만든 그림을 원고에 넣으려고 만든 사본인가. 사본은 사용자가 보낸 사진으로 세지 않는다. */
-    public boolean isDraftImageCopy() {
+    /**
+     * 서버가 만든 사본인가. 원고에 넣을 그림의 사본과 비서가 읽을 「내 파일」 문서의 사본이다. 문서 사본은 {@link #isPhoto()} 가
+     * 거짓이라 원고에 들어가지 않는다. 사본은 사용자가 보낸 첨부로 세지 않는다.
+     */
+    public boolean isServerCopy() {
         return sourceArtifactId != null;
     }
 
@@ -158,6 +164,14 @@ public class ChatAttachment extends CreatedAtEntity {
      */
     public boolean isPhoto() {
         return contentType != null && contentType.startsWith("image/");
+    }
+
+
+    /** 사본을 다시 읽을 때 보관 기간을 늘린다. 더 이른 시각으로 줄이지 않는다. */
+    public void keepUntil(Instant until) {
+        if (until.isAfter(expiresAt)) {
+            expiresAt = until;
+        }
     }
 
 
@@ -184,7 +198,7 @@ public class ChatAttachment extends CreatedAtEntity {
      * 입력창에서 바로 뺀 첨부는 하루 안에 요청이 들어와 여기 들지 않는다.
      */
     public boolean isUnsentCleanedFor(Long requesterId) {
-        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isDraftImageCopy()
+        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isServerCopy()
             && deletionRequestedAt != null && createdAt() != null
             && !deletionRequestedAt.isBefore(createdAt().plus(UNSENT_RETENTION));
     }

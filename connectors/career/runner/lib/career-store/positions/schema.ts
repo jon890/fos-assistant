@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { POSITION_BASIS_KEYS } from "../context.ts";
+import { UNKNOWN_RUN_MODEL_LABEL } from "./run-model.ts";
 import {
   postingCandidatePoolSchema,
   postingCandidateSchema,
@@ -12,9 +13,8 @@ const httpsUrl = z.string().url().startsWith("https://");
 
 export const analysisPolicySchema = z
   .object({
-    schemaVersion: z.literal(3),
+    schemaVersion: z.literal(4),
     dailyAnalysisLimit: z.number().int().min(1).max(20),
-    staleAfterDays: z.number().int().min(1).max(365),
     defaultCompanyTier: z.number().int().min(1).max(3),
     dailyCompanyTierLimit: z.number().int().min(1).max(20),
     companyTierStaleAfterDays: z.number().int().min(1).max(365),
@@ -23,9 +23,8 @@ export const analysisPolicySchema = z
 
 /** 사용자가 정책을 정한 적이 없을 때만 쓰는 값이다. 저장하지 않는다. */
 export const DEFAULT_ANALYSIS_POLICY: z.infer<typeof analysisPolicySchema> = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   dailyAnalysisLimit: 5,
-  staleAfterDays: 30,
   defaultCompanyTier: 2,
   dailyCompanyTierLimit: 5,
   companyTierStaleAfterDays: 90,
@@ -152,13 +151,6 @@ export const analysisResultsResponseSchema = z
   })
   .strict();
 
-export const recommendationRequestSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    analysisRunId: nonEmpty,
-  })
-  .strict();
-
 export const companyPreferenceUpdateSchema = companyPreferenceSchema.omit({
   updatedAt: true,
 });
@@ -167,15 +159,24 @@ export const analysisStatusSchema = z.enum([
   "fresh",
   "new",
   "changed",
-  "stale",
+  "previous_basis",
 ]);
+
+/** 분석 큐 항목의 상태. 새 공고와 다시 보기를 한 큐에 담는다. */
+export const queueAnalysisStatusSchema = z.enum([
+  "new",
+  "changed",
+  "previous_basis",
+  "model_upgrade",
+]);
+export type QueueAnalysisStatus = z.infer<typeof queueAnalysisStatusSchema>;
 
 export const analysisQueueCandidateSchema = z
   .object({
     positionId: nonEmpty,
     candidateId: nonEmpty,
     contentHash: nonEmpty,
-    analysisStatus: z.enum(["new", "changed", "stale"]),
+    analysisStatus: queueAnalysisStatusSchema,
     companyTier: z.number().int().min(1).max(3),
     resultStatus: z.enum(["pending", "created", "reused", "failed"]),
     posting: postingCandidateSchema,
@@ -191,7 +192,9 @@ export const analysisQueueSummarySchema = z
     personalExcludedCount: z.number().int().nonnegative(),
     newCount: z.number().int().nonnegative(),
     changedCount: z.number().int().nonnegative(),
+    /** 날짜로 빼던 자리. 더 이상 세지 않고 응답 꼴만 유지한다. */
     staleCount: z.number().int().nonnegative(),
+    previousBasisCount: z.number().int().nonnegative().default(0),
     completedCount: z.number().int().nonnegative(),
     failedCount: z.number().int().nonnegative(),
     warningSourceCount: z.number().int().nonnegative(),
@@ -473,16 +476,8 @@ export const positionPreparationResponseSchema = z
   })
   .strict();
 
-/**
- * 추천에서 분석 대기 공고의 상태다. `stale` 은 같은 기준의 분석이 날짜로 만료된 것이고,
- * `basis_changed` 는 후보자 기준이나 분석 계약의 버전이 달라 앞 분석을 쓰지 못하는 것이다.
- */
-export const pendingAnalysisStatusSchema = z.enum([
-  "new",
-  "changed",
-  "stale",
-  "basis_changed",
-]);
+/** 추천에서 분석 대기 공고의 상태다. 이전 기준은 대기가 아니다. */
+export const pendingAnalysisStatusSchema = z.enum(["new", "changed"]);
 export type PendingAnalysisStatus = z.infer<typeof pendingAnalysisStatusSchema>;
 
 /** 공고가 이번 추천에서 분석 없이 남은 까닭이다. */
@@ -506,6 +501,11 @@ const recommendationPositionSchema = z
     reason: nonEmpty,
     details: z.array(recommendationDetailSchema),
     nextActions: z.array(nonEmpty),
+    analyzedModel: nonEmpty.default(UNKNOWN_RUN_MODEL_LABEL),
+    analyzedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .default("1970-01-01"),
   })
   .strict()
   .superRefine(refineCompanyTierProvenance);
@@ -550,12 +550,32 @@ export const recommendationResponseSchema = z
         .strict()
         .superRefine(refineCompanyTierProvenance),
     ),
+    previousBasis: z
+      .array(
+        z
+          .object({
+            candidateId: nonEmpty,
+            company: nonEmpty,
+            title: nonEmpty,
+            postingUrl: z.string().url().startsWith("https://"),
+            companyTier: z.number().int().min(1).max(3),
+            decision: z.enum(["recommend", "consider", "hold"]),
+            analyzedModel: nonEmpty.default(UNKNOWN_RUN_MODEL_LABEL),
+            analyzedAt: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .default("1970-01-01"),
+          })
+          .strict(),
+      )
+      .default([]),
     analysisSummary: z
       .object({
         activeCount: z.number().int().nonnegative(),
         analyzedNowCount: z.number().int().nonnegative(),
         reusedCount: z.number().int().nonnegative(),
         pendingCount: z.number().int().nonnegative(),
+        previousBasisCount: z.number().int().nonnegative().default(0),
         personalExcludedCount: z.number().int().nonnegative(),
       })
       .strict(),
@@ -771,17 +791,12 @@ export type AnalysisResultsRequest = z.infer<
 export type AnalysisResultsResponse = z.infer<
   typeof analysisResultsResponseSchema
 >;
-export type AnalysisFailure = z.infer<typeof analysisFailureSchema>;
 export type AnalysisFailureCode = z.infer<typeof analysisFailureCodeSchema>;
 export type AnalysisQueueResponse = z.infer<typeof analysisQueueResponseSchema>;
 export type CompanyTierQueueResponse = z.infer<
   typeof companyTierQueueResponseSchema
 >;
 export type CompanyTierResult = z.infer<typeof companyTierResultSchema>;
-export type CompanyTierFailure = z.infer<typeof companyTierFailureSchema>;
-export type CompanyTierReportedFailureCode = z.infer<
-  typeof companyTierFailureCodeSchema
->;
 export type CompanyTierResultsRequest = z.infer<
   typeof companyTierResultsRequestSchema
 >;
@@ -790,9 +805,6 @@ export type CompanyTierResultsResponse = z.infer<
 >;
 export type PositionPreparationResponse = z.infer<
   typeof positionPreparationResponseSchema
->;
-export type CompanyTierRecommendationSummary = z.infer<
-  typeof companyTierRecommendationSummarySchema
 >;
 export type RecommendationResponse = z.infer<
   typeof recommendationResponseSchema

@@ -81,7 +81,7 @@ public class TaskCheckRuns {
             return true;
         }
         if (check.skippedReason() != null) {
-            run.skip(check.skippedReason() == CheckSkippedReason.NOTICE_LIMIT ? TaskRunReason.NOTICE_LIMIT : TaskRunReason.UNREAD_REPORT, now);
+            run.skip(reasonOf(check.skippedReason()), now);
         } else if (check.status() == CheckStatus.SUCCEEDED) {
             run.succeed(check.rootExecutionId(), now);
         } else {
@@ -89,6 +89,15 @@ public class TaskCheckRuns {
         }
         notices.announce(task, run);
         return true;
+    }
+
+
+    private static TaskRunReason reasonOf(CheckSkippedReason skipped) {
+        return switch (skipped) {
+            case NOTICE_LIMIT -> TaskRunReason.NOTICE_LIMIT;
+            case SHARED_QUOTA_EXHAUSTED -> TaskRunReason.SHARED_QUOTA_EXHAUSTED;
+            case NO_CHANGE, UNREAD_REPORT, QUIET_HOURS -> TaskRunReason.UNREAD_REPORT;
+        };
     }
 
 
@@ -166,13 +175,8 @@ public class TaskCheckRuns {
 
 
     /**
-     * 사이트가 막아 멈춘 채인 지켜보기인가. 돌아 본 마지막 회차로 정한다. 멈춘 뒤 건너뛴 회차는 보지 않는다. 사용자가 다시 켠 뒤 확인 없이 직접 멈췄으면 막힌 일이 아니다.
+     * 사이트가 막아 멈춘 채인 지켜보기면 막힌 회차다. 돌아 본 마지막 회차로 정한다. 멈춘 뒤 건너뛴 회차는 보지 않는다. 사용자가 다시 켠 뒤 확인 없이 직접 멈췄으면 막힌 일이 아니다.
      */
-    boolean blocked(Task task) {
-        return blockedRun(task).isPresent();
-    }
-
-
     private Optional<TaskRun> blockedRun(Task task) {
         return task.kind() != TaskKind.WATCH || task.state() != TaskState.PAUSED ? Optional.empty()
             : runs.findFirstByTaskIdAndStatusInOrderByScheduledForDescIdDesc(task.id(), RAN).filter(run -> blockedBy(task, run));

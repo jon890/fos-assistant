@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -27,8 +28,12 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
-export type FormText = { text: string; tone: "error" | "info" } | null;
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. `announced` 면 오류가 아니어도 화면 읽기 프로그램이 읽는다. */
+export type FormText = {
+  text: string;
+  tone: "error" | "info";
+  announced?: boolean;
+} | null;
 
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면 열기」 로 연다.
@@ -91,7 +96,7 @@ export function LoginForm({
         void login.submit();
       }}
     >
-      <FormNotice text={text} />
+      <FormNotice text={text} testId="login-card-text" />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
       {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
       {provider ? <ProviderHead provider={provider} /> : null}
@@ -232,22 +237,52 @@ function JudgingLine() {
   );
 }
 
-/** 칸 위 안내다. 틀린 값은 오류 색으로 쓴다. */
-function FormNotice({ text }: { text: FormText }) {
-  if (!text) return null;
-  return (
+/** 칸 위 안내 한 줄이다. 틀린 값은 오류 색으로 쓰고 바로 알린다. 다른 안내는 고칠 때만 읽힌다. */
+export function FormNotice({
+  text,
+  testId,
+}: {
+  text: FormText;
+  testId?: string;
+}) {
+  return text ? (
     <p
-      data-testid="login-card-text"
-      // 틀린 값은 바로 알리고, 안내는 고칠 때만 읽힌다
+      data-testid={testId}
       role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
           ? "text-sm font-semibold break-words text-destructive"
-          : "text-sm text-foreground-soft"
+          : "text-sm break-words text-foreground-soft"
       }
     >
       {text.text}
     </p>
+  ) : null;
+}
+
+/**
+ * 오류가 아닌데 읽어야 하는 안내(넣던 값을 비운 까닭)를 넣는 `status` 자리다. 화면 읽기 프로그램은 이미 있던 자리의 글이 바뀔 때 읽고, 글과
+ * 함께 새로 생긴 자리는 읽지 않을 수 있다. 그래서 글이 없을 때도 그려 둔다. 카드는 접히고 펼쳐져도 남는 자리(`LoginCard`)에 둔다.
+ *
+ * `silent` 면 `status` 를 달지 않는다. 휴대폰 입력창이 같은 글을 읽는 동안 뒤의 카드가 또 읽지 않게 한다.
+ */
+export function NoticeLive({
+  silent = false,
+  className,
+  children,
+}: {
+  silent?: boolean;
+  className: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      data-testid="login-notice-live"
+      role={silent ? undefined : "status"}
+      className={className}
+    >
+      {children}
+    </div>
   );
 }
 

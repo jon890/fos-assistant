@@ -23,6 +23,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/checks
     post:
       tags:
@@ -43,6 +49,12 @@ paths:
                 $ref: '#/components/schemas/DeployCheckView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -130,6 +142,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/checks/{publicId}
   /api/v1/admin/quality/checks/{publicId}/retry:
     post:
@@ -158,6 +176,12 @@ paths:
                 $ref: '#/components/schemas/DeployCheckView'
         4XX:
           description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
           content:
             application/json:
               schema:
@@ -282,7 +306,7 @@ components:
           type: array
           description: 모델을 정한 확인에서 그 기능의 실행이 실제로 돈 모델. 정하지 않은 확인이면 비어 있다
           items:
-            $ref: './common.yaml#/components/schemas/ServedModel'
+            $ref: '../common/eval.yaml#/components/schemas/ServedModel'
     CheckModelView:
       type: object
       required: [category, tier, unreadable]

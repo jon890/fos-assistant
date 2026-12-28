@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -21,7 +22,6 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
-import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
@@ -129,8 +129,8 @@ class HandoffDeferredSeatTest {
         HandoffLoginTurns loginTurns = new HandoffLoginTurns(executions, turns, mock(ConnectorHandoffRepository.class),
             mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
             mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class));
-        return new HandoffLoginContinuation(access, mock(ConversationEntry.class), agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
-            intake, loginTurns);
+        return new HandoffLoginContinuation(access, agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
+            intake, loginTurns, mock(ApplicationEventPublisher.class));
     }
 
 
@@ -154,6 +154,6 @@ class HandoffDeferredSeatTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(5), Duration.ofHours(1));
         return new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class), LiveProperties.fixed(BrowserTurnProperties.class, properties),
-            clock, mock(BrowserScreenLifecycle.class));
+            clock, mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
     }
 }

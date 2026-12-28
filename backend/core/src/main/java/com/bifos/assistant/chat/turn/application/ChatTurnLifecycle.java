@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -108,7 +109,7 @@ class ChatTurnLifecycle {
         RunCommand command = new RunCommand(
             agent.runtimeTarget(),
             text,
-            turnInstructions(user, context.instructions(), intent),
+            turnInstructions(user, context, intent),
             session.runtimeSessionId(),
             choice.provider(),
             choice.model(),
@@ -308,6 +309,7 @@ class ChatTurnLifecycle {
             // 검사하지 않은 답이 대화에 남지 않게 그때까지의 답 대신 멈춤 알림 줄만 남긴다.
             answer = "";
             stoppedNotice = proactive.check().stoppedNotice();
+            pending.execution().stoppedBy(proactive.check().stopReason());
         }
         answer = NoticeSummary.split(answer).text();
         Finished finished = saveStopped(pending, result, requested, stoppedNotice, answer);
@@ -426,12 +428,13 @@ class ChatTurnLifecycle {
      * turn 전용 지시다. 실행 기록의 지문을 뜬 뒤에 붙는다. 질문 카드의 형식 안내, turn 종류의 지시, 사람이 보낸 turn 이면 단계가 붙은 부탁의 안내,
      * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 오늘 날짜 줄의 차례다.
      */
-    private String turnInstructions(CurrentUser user, String instructions, TurnIntent intent) {
-        String appended = TurnIntent.appendTo(AskFormat.appendTo(instructions), intent);
+    private String turnInstructions(CurrentUser user, AssembledContext context, TurnIntent intent) {
+        InstructionSet set = context.instructionSet();
+        String appended = TurnIntent.appendTo(AskFormat.appendTo(context.instructions(), set), intent);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion) {
-            appended = TaskStepsGuide.appendTo(appended);
+            appended = TaskStepsGuide.appendTo(appended, set);
         }
-        return turnDate.appendTo(openWork.appendTo(appended, user, intent));
+        return turnDate.appendTo(openWork.appendTo(appended, user, intent, set));
     }
 
 

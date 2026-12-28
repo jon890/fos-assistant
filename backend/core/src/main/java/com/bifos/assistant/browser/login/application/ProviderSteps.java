@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
@@ -34,6 +33,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,14 +70,20 @@ public class ProviderSteps {
 
 
     /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
-    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15));
+    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15),
+            System::nanoTime);
     }
 
 
     /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
     void timing(Duration poll, Duration stable, Duration moving, Duration limit) {
-        this.timing = new Timing(poll, stable, moving, limit);
+        timing(poll, stable, moving, limit, System::nanoTime);
+    }
+
+
+    void timing(Duration poll, Duration stable, Duration moving, Duration limit, LongSupplier now) {
+        this.timing = new Timing(poll, stable, moving, limit, now);
     }
 
 
@@ -155,7 +161,7 @@ public class ProviderSteps {
             return Optional.empty();
         }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
-            ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
+            ProviderWatch watch = ProviderWatch.open(service, browser.target(), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
             // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (!watch.ready() || entry.taken.getAsBoolean()) {
@@ -432,7 +438,7 @@ public class ProviderSteps {
         try {
             driver.loginOpeners(entry.browserKey, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
-                    entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
+                    entry.provider.popups.put(tab, loginHold.guard(entry.browserKey, tab));
                 }
             });
         } catch (RuntimeException ex) {
@@ -477,12 +483,12 @@ public class ProviderSteps {
     private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch, boolean count) {
         ProviderStage stage = entry.provider;
         long deadline = deadline(timing.limit());
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             sleep(timing.poll());
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(BrowserWindow::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
-                    stage.popups.put(popup, loginHold.guard(entry.userId, popup));
+                    stage.popups.put(popup, loginHold.guard(entry.browserKey, popup));
                 }
             }
             stage.accountStep |= watch.accountStep();
@@ -505,10 +511,13 @@ public class ProviderSteps {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
         long pressedSince = 0;
-        while (System.nanoTime() < deadline) {
+        while (now() < deadline) {
             LoginTab tab = pick(entry);
             stage.current = tab;
             Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
                 judged(entry, shown.get());
@@ -517,7 +526,7 @@ public class ProviderSteps {
             // 화면 요약을 아직 읽지 못한 탭(빈 새 창)은 넘어가는 중과 같이 다시 본다
             JudgeStatus status = judgment == null ? JudgeStatus.MOVING : LoginJudgment.statusOf(judgment, true);
             if (status == JudgeStatus.MOVING) {
-                long now = System.nanoTime();
+                long now = now();
                 movingSince = movingSince == 0 ? now : movingSince;
                 if (now - movingSince > timing.moving().toNanos()) {
                     log.info("provider login screen kept moving site={}", entry.site);
@@ -532,6 +541,9 @@ public class ProviderSteps {
             judged(entry, shown.get());
             boolean provider = provider(shown.get());
             if (unplaced(entry, tab.tab(), shown.get())) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 // 제공자 화면을 처음 봤거나 다른 등록 도메인으로 옮겨 간 탭이다. 계정 로그인 탭으로 두고 다시 판단한다
                 if (!account(entry, tab, browserId, opensAfresh(entry, shown.get()))) {
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -559,6 +571,9 @@ public class ProviderSteps {
                 sleep(timing.stable());
                 continue;
             }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
                 judging.keep(entry, tab.tab(), shown.get());
             }
@@ -566,21 +581,100 @@ public class ProviderSteps {
             // 원래 사이트로 돌아온 뒤에는 판단이 제공자라고 잘못 답해도 계정 로그인 탭이 아니다
             boolean onAccountTab = stage.account != null && stage.returned == null;
             if (provider && onAccountTab && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 stage.filled = true;
                 Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
                 if (filled.isPresent()) {
                     return filled.get();
                 }
             }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
-                pressedSince = System.nanoTime();
+                pressedSince = now();
                 sleep(timing.poll());
                 continue;
             }
             log.info("provider login step site={} service={} step={}", entry.site, judgment.flow().service(), step);
             return new Judged(step, null, entry.progress);
         }
-        return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        return finishAfterDeadline(entry, Optional.empty());
+    }
+
+
+    /** 전체 상한 뒤에는 판단 답으로 단계만 정한다. 답이 없거나 처음 돌아온 화면의 완료 답 또는 전환 중이라는 답이면 한 번 더 판단한다. */
+    private Judged finishAfterDeadline(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        log.info("provider login tracking deadline reached");
+        if (entry.ended || entry.finished) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        ProviderStage stage = entry.provider;
+        if (needsLastJudgment(entry, shown)) {
+            if (entry.taken.getAsBoolean() || entry.screenHeld) {
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            stage.current = pick(entry);
+            shown = Optional.empty();
+            if (!entry.ended && !entry.finished && !entry.taken.getAsBoolean() && !entry.screenHeld) {
+                shown = judging.afterProviderDeadline(entry, stage.current.tab());
+            }
+        }
+        if (shown.isEmpty() || entry.ended || entry.finished) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        JudgeSlot.Result result = shown.get();
+        String tab = stage.current.tab();
+        judged(entry, result);
+        LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
+        String host = result.digest().host();
+        boolean originalSite = result.judgment() != null && result.judgment().flow().service() == LoginJudgment.Service.SITE && onSite(entry, host);
+        if (step == LoginStep.DONE) {
+            if (!originalSite && !(result.judgment().flow().service() == LoginJudgment.Service.SITE && stage.isReturned(tab, host))) {
+                entry.judges.forget(LoginJudging.printOf(entry, result.digest()));
+                if (entry.shown == result) {
+                    entry.shown = null;
+                }
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            log.info("provider login completed after tracking deadline");
+        }
+        if (originalSite) {
+            seen(entry, tab, result, driver);
+        }
+        entry.shown = result;
+        entry.shownTab = tab;
+        if (unverified(entry, result) && step != LoginStep.HUMAN) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        return new Judged(step, null, entry.progress);
+    }
+
+
+    /** 늦게 온 답이 처음 본 복귀 화면의 완료이면 복귀 물음으로 확인한다. 화면이 넘어가는 중이어도 한 번 더 본다. */
+    private boolean needsLastJudgment(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+        if (shown.isEmpty()) {
+            return true;
+        }
+        JudgeSlot.Result result = shown.get();
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null) {
+            return false;
+        }
+        return switch (LoginJudgment.statusOf(judgment, true)) {
+            case MOVING -> true;
+            case DONE -> {
+                boolean firstReturn = judgment.flow().service() == LoginJudgment.Service.SITE && onSite(entry, result.digest().host())
+                    && seen(entry, entry.provider.current.tab(), result, driver);
+                if (firstReturn) {
+                    entry.shown = null;
+                }
+                yield firstReturn;
+            }
+            default -> false;
+        };
     }
 
 
@@ -592,7 +686,7 @@ public class ProviderSteps {
      */
     private boolean awaitsPressed(LoginEntry entry, LoginTab tab, JudgeSlot.Result shown, JudgeStatus status, long pressedSince) {
         if (pressedSince == 0 || status == JudgeStatus.DONE || !LoginJudging.autoPressed(entry, tab, shown)
-            || System.nanoTime() - pressedSince >= timing.moving().toNanos()) {
+            || now() - pressedSince >= timing.moving().toNanos()) {
             return false;
         }
         entry.judges.again(LoginJudging.printOf(entry, shown.digest()));
@@ -710,7 +804,7 @@ public class ProviderSteps {
         if (host.isEmpty()) {
             return false;
         }
-        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
+        BrowserUsageHandle hold = loginHold.hold(entry.browserKey, browserId, site -> LoginSites.cookieDomain(site, host));
         if (stage.account != null) {
             stage.account.release().close();
         }
@@ -812,8 +906,13 @@ public class ProviderSteps {
     }
 
 
-    private static long deadline(Duration limit) {
-        return System.nanoTime() + limit.toNanos();
+    private long deadline(Duration limit) {
+        return now() + limit.toNanos();
+    }
+
+
+    private long now() {
+        return timing.now().getAsLong();
     }
 
 

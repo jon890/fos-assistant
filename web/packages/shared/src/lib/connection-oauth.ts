@@ -1,3 +1,4 @@
+import { safeBrowserLogin } from "./connection-browser-login.ts";
 import type { components } from "../../build/contracts/control-plane.ts";
 import {
   CONNECTOR_ID_PATTERN,
@@ -11,7 +12,7 @@ import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
 
 /**
  * 단추 연결(OAuth) 선언이다. `ready` 면 관리자가 앱을 설정해 단추를 쓸 수 있다.
- * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다.
+ * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다. 비어 있으면 단추로만 연결한다.
  */
 export type ConnectorOAuth = components["schemas"]["ConnectorOAuthSummaryView"];
 
@@ -52,6 +53,8 @@ export const OAUTH_REASON_PARAM = "reason";
 const PROVIDER_NAMES: Record<string, string> = {
   github: "GitHub",
   google: "Google",
+  // 드라이브와 시트가 쓰는 전용 Google 앱이다. 사용자에게는 같은 Google 이다.
+  "google-agent": "Google",
 };
 
 const PROVIDER_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
@@ -65,6 +68,42 @@ export function providerName(provider: string | null | undefined): string {
     : provider;
 }
 
+/** 단추로만 연결하는 플러그인인가. 단추가 대신할 칸이 없어 값을 직접 넣어 연결할 수 없다. */
+export function oauthButtonOnly(
+  oauth: { fields: readonly string[] } | null | undefined,
+): boolean {
+  return oauth?.fields.length === 0;
+}
+
+/** 단추로만 연결하는데 관리자가 앱을 설정하지 않았을 때의 안내다. */
+export function oauthSetupMessage(provider: string | null | undefined): string {
+  return `관리자가 아직 ${providerName(provider)} 연결을 설정하지 않았어요. 관리자에게 부탁해 주세요.`;
+}
+
+type ButtonDeclaration = { provider: string; fields: readonly string[] };
+
+/**
+ * 단추 연결의 시작이나 확인이 실패한 까닭이다.
+ * 단추로만 연결하면 넣은 값이 없으므로, 값을 말하는 공통 문구 대신 할 수 있는 일을 알린다.
+ */
+export function oauthFailureMessage(
+  oauth: ButtonDeclaration | null | undefined,
+  failure: { code: string; message: string },
+): string {
+  if (!oauthButtonOnly(oauth)) return failure.message;
+  switch (failure.code) {
+    case "CONNECTOR_OAUTH_NOT_CONFIGURED":
+      return oauthSetupMessage(oauth?.provider);
+    case "CONNECTOR_NOT_CONNECTED":
+    case "CONNECTOR_CREDENTIAL_REJECTED":
+      return "다시 연결해 주세요.";
+    case "CONNECTOR_FORBIDDEN":
+      return "이 계정의 권한으로는 쓸 수 없어요.";
+    default:
+      return failure.message;
+  }
+}
+
 export function isOAuthOutcome(value: unknown): value is OAuthOutcome {
   return (
     typeof value === "string" &&
@@ -76,10 +115,11 @@ export function isOAuthReason(value: unknown): value is string {
   return typeof value === "string" && REASON_PATTERN.test(value);
 }
 
-/** 돌아온 결과를 연결 화면에 보일 까닭으로 바꾼다. 성공은 null 이다. */
+/** 돌아온 결과를 연결 화면에 보일 까닭으로 바꾼다. 성공은 null 이다. 부르는 쪽이 플러그인 선언을 모르면 `oauth` 에 null 을 준다. */
 export function oauthOutcomeMessage(
   outcome: OAuthOutcome,
   reason: string | null,
+  oauth: ButtonDeclaration | null,
 ): string | null {
   switch (outcome) {
     case "CONNECTED":
@@ -94,7 +134,7 @@ export function oauthOutcomeMessage(
     case "APP_REJECTED":
       return "관리자 설정 문제로 연결하지 못했어요.";
     case "VERIFY_FAILED":
-      return `연결을 확인하지 못했어요. ${connectionErrorMessage(reason ?? "")}`;
+      return `연결을 확인하지 못했어요. ${oauthFailureMessage(oauth, { code: reason ?? "", message: connectionErrorMessage(reason ?? "") })}`;
     case "SUPERSEDED":
       return "나중에 시작한 연결이 있어 이 연결은 쓰지 않았어요.";
     case "UNAVAILABLE":
@@ -258,7 +298,10 @@ function link(value: unknown): string | null {
   return connectorLinkHref(typeof value === "string" ? value : null);
 }
 
-/** 카탈로그의 `oauth` 다. 모양이 틀리면 단추 없이 입력 칸만 보이도록 null 로 둔다. */
+/**
+ * 카탈로그의 `oauth` 다. 모양이 틀리면 단추 없이 입력 칸만 보이도록 null 로 둔다.
+ * 빈 `fields` 는 단추로만 연결하는 선언이다. 적힌 칸이 모두 틀려 비게 된 것은 틀린 모양으로 본다.
+ */
 export function safeOAuth(value: unknown): ConnectorOAuth | null {
   const item = object(value);
   if (
@@ -272,7 +315,7 @@ export function safeOAuth(value: unknown): ConnectorOAuth | null {
     (key): key is string =>
       typeof key === "string" && FIELD_KEY_PATTERN.test(key),
   );
-  if (fields.length === 0) return null;
+  if (fields.length === 0 && item.fields.length > 0) return null;
   return {
     provider: item.provider,
     ready: item.ready === true,
@@ -368,6 +411,7 @@ export function safeConnectionExtras(item: Record<string, unknown>) {
   return {
     auth: safeAuth(item.auth),
     oauthRevoke: safeRevoke(item.oauthRevoke),
+    browserLogin: safeBrowserLogin(item.browserLogin),
     attachment: safeAttachment(item.attachment),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
     secretCopied: item.secretCopied !== false,

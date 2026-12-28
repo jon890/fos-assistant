@@ -35,6 +35,7 @@
 
 - **`application` 직하**: 비워 간다. 새 빈은 `service` 나 `support` 에 두고, 남은 타입은 이름 목록에서 줄인다.
 - **빈 하나에만 딸린 도우미**: 그 빈 옆에 package-private 으로 둔다. `support` 로 빼면 public 이 되어 쓰는 곳이 넓어진다.
+- **같은 패키지의 빈 여럿이 쓰는 도우미**: 같은 까닭으로 그 빈들 옆에 package-private 으로 둘 수 있다.
 - **정한 이름의 폴더**: 파일이 하나여도 만든다. `application` 의 네 폴더와 `infra` 의 `repository`, `projection`, `client` 다.
 - **그 밖의 폴더**: 만들지 않는다. 검사가 폴더 이름으로 쓸 수 있는 곳을 판정하기 때문이다.
 
@@ -73,7 +74,7 @@
 
 - **이동 PR 은 다른 작업과 충돌한다**: 많은 파일의 `import` 가 함께 바뀐다. 짧게 하나씩 연다.
 - **두 모양이 함께 보인다**: 많은 기능의 빈이 아직 `application` 직하에 있고, 순서를 어긴 줄도 기준 파일에 남아 있다.
-- **`domain` 에 남은 인터페이스가 있다**: `BrowserRuntime`, `PriceCatalog` 는 `infra` 가 구현하지만 옮기지 않았다.
+- **`domain` 에 남은 인터페이스가 있다**: `BrowserHost`, `PriceCatalog` 는 `infra` 가 구현하지만 옮기지 않았다.
 - **컴파일이 잡지 못하는 이름이 있다**: JPQL 과 로거 설정에 글자로 적은 전체 이름은 옮기는 PR 이 직접 고친다.
 - **public 이 늘어난다**: 하위 기능이 갈리면 package-private 이던 클래스 일부를 열어야 한다.
 
@@ -111,6 +112,7 @@
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소. 승인 줄보다 먼저 생긴다 |
 | `connector.handoff` | 사람에게 화면을 넘긴 호출의 기록, 알림과 카드, 다음 turn 에서 닫기 |
+| `connector.ready` | 플러그인 연결을 마친 뒤 쓸 준비가 끝나기를 기다렸다가 멈춘 일을 이어 가기 |
 | `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로 대기 옮기기, 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn |
 | `connector.browserlock` | 사람이 브라우저를 쥐게 하는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기 |

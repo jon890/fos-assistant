@@ -26,7 +26,6 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -39,6 +38,8 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -52,7 +53,6 @@ import tools.jackson.databind.node.ObjectNode;
 class SimpleAuthScreensTest {
 
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String PAGE = "https://auth.example.com/simple";
     private static final String TAB = "AUTH1";
     private static final String NAME = "가짜이름";
@@ -118,7 +118,7 @@ class SimpleAuthScreensTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
@@ -597,6 +597,30 @@ class SimpleAuthScreensTest {
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
+    }
+
+
+    @ParameterizedTest(name = "작업 창으로 돌림: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("새로 연 창을 비서의 작업 창으로 돌려주고, 서비스가 돌리기를 거절하면 그 창을 닫아 비서가 다시 부탁할 수 있게 한다")
+    void closesReopenedWindowWhenNotReleased(boolean released) {
+        service.handler = (action, request) -> switch (action) {
+            case OPEN -> Map.of("tabId", "NEW1");
+            case REOPEN -> screen(request);
+            case RELEASE -> {
+                if (!released) {
+                    throw new BrowserLoginLink.Refused("page_changed");
+                }
+                yield Map.of("released", true);
+            }
+            default -> answer(action, request);
+        };
+
+        assertThat(screens.reopen(browser(OWNER), TAB)).isEqualTo(released ? Optional.of("NEW1") : Optional.empty());
+
+        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(1);
+        assertThat(service.requests(BrowserLoginLink.Action.CLOSE)).extracting(request -> request.get("tabId"))
+            .isEqualTo(released ? List.of() : List.of("NEW1"));
     }
 
 

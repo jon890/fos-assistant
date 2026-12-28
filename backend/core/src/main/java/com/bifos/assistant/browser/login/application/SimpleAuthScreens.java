@@ -464,12 +464,14 @@ public class SimpleAuthScreens {
     public Optional<String> reopen(BrowserKey browserKey, String stuckTab) {
         return driver.open(browserKey, stuckTab).flatMap(opened -> {
             try {
-                return driver.onService(browserKey, target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", opened.tab(), "purpose", "login")))
-                    .map(released -> opened.tab());
-            } catch (RuntimeException ex) {
-                log.warn("simple auth window stays dedicated cause={}", FailureCause.trace(ex));
-                driver.close(browserKey, opened.tab(), Set.of());
-                return Optional.empty();
+                Optional<String> released = driver.onService(browserKey,
+                    target -> service.call(target, BrowserLoginLink.Action.RELEASE, Map.of("tabId", opened.tab(), "purpose", "login"))).map(answer -> opened.tab());
+                if (released.isEmpty()) {
+                    // 열자마자 팝업을 띄운 화면은 서비스가 돌리지 않는다. 남기면 지금 화면이 전용 창이라 비서가 다시 부탁해도 읽지 못한다
+                    log.warn("simple auth window stays dedicated");
+                    driver.close(browserKey, opened.tab(), Set.of());
+                }
+                return released;
             } finally {
                 opened.release().close();
             }

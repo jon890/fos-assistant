@@ -5,6 +5,8 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactBundleFile;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.application.service.VaultDocumentCopies;
+import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.ArtifactReferences;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
@@ -72,6 +74,8 @@ public class ArtifactVaultService implements UserPurgeVault {
     private final ArtifactVaultBodies bodies;
     private final ArtifactVaultTitles titles;
     private final ArtifactVaultMeta metas;
+    private final ArtifactMakers makers;
+    private final VaultDocumentCopies documentCopies;
     private final ArtifactVaultProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -88,7 +92,7 @@ public class ArtifactVaultService implements UserPurgeVault {
      * 대화 주인 확인은 호출하는 쪽이 한다.
      */
     public ArtifactVaultItem vault(Long ownerUserId, Long conversationId, String relativePath) {
-        return vault(ownerUserId, conversationId, relativePath, true, null, null, null, null).orElseThrow().item();
+        return vault(ownerUserId, conversationId, null, relativePath, true, null, null, null, null).orElseThrow().item();
     }
 
 
@@ -97,7 +101,7 @@ public class ArtifactVaultService implements UserPurgeVault {
      * 빈 값을 준다. 나머지는 {@link #vault(Long, Long, String)} 와 같다.
      */
     public Optional<ArtifactVaultItem> vaultAutomatically(Long ownerUserId, Long conversationId, String relativePath) {
-        return vault(ownerUserId, conversationId, relativePath, false, null, null, null, null).map(ArtifactKept::item);
+        return vault(ownerUserId, conversationId, null, relativePath, false, null, null, null, null).map(ArtifactKept::item);
     }
 
 
@@ -106,11 +110,12 @@ public class ArtifactVaultService implements UserPurgeVault {
      *
      * <p>사용자가 지운 같은 보관본도 다시 만든다. 넣어 달라는 말은 직접 「보관」 을 누른 것과 같은 뜻이다.
      *
+     * @param agentId 도구를 부른 실행의 에이전트
      * @param wait 동시에 도는 보관이 꽉 찼을 때 자리를 기다릴 시간
      */
     public ArtifactKept keepBundle(
-        Long ownerUserId, Long conversationId, String relativePath, String title, String description, Duration wait) {
-        return vault(ownerUserId, conversationId, relativePath, true, VaultOrigin.PUT, title, description, wait)
+        Long ownerUserId, Long conversationId, Long agentId, String relativePath, String title, String description, Duration wait) {
+        return vault(ownerUserId, conversationId, agentId, relativePath, true, VaultOrigin.PUT, title, description, wait)
             .orElseThrow();
     }
 
@@ -121,12 +126,13 @@ public class ArtifactVaultService implements UserPurgeVault {
      * <p>받는 형식은 {@link VaultFileType} 이 정한다. 한 번 읽은 바이트로 지문을 만들고 그대로 암호화하므로 다시 읽지 않는다.
      *
      * @param conversationId 나온 대화. {@link VaultOrigin#IMPORT_WORKSPACE} 만 null 이다
+     * @param agentId 만든 에이전트. 모르면 null
      * @param origin 읽은 곳. {@link VaultOrigin#PUT_WORKSPACE} 와 {@link VaultOrigin#IMPORT_WORKSPACE} 면 경로는 실행 공간 안의 상대 경로다
      * @throws ApiException {@link ErrorCode#ARTIFACT_VAULT_UNSUPPORTED} 는 받지 않는 형식이거나 본문이 형식과 맞지 않거나 상한을 넘을 때,
      * {@link ErrorCode#ARTIFACT_VAULT_FULL} 은 용량을 넘을 때다
      */
     public ArtifactKept keep(
-        Long ownerUserId, Long conversationId, VaultOrigin origin, String path, byte[] bytes, String title,
+        Long ownerUserId, Long conversationId, Long agentId, VaultOrigin origin, String path, byte[] bytes, String title,
         String description, Duration wait) {
         String normalized = ArtifactReferences.normalize(path);
         VaultFileType type = VaultFileType.of(normalized).orElseThrow(() -> unsupported("this kind of file is not kept"));
@@ -154,7 +160,8 @@ public class ArtifactVaultService implements UserPurgeVault {
             SealedText sealed = bodies.seal(ownerUserId, conversationId, normalized, fingerprint, null, bytes);
             ChatArtifact root = ChatArtifact
                 .vaulted(conversationId, normalized, bytes.length, ownerUserId, sealed.keyId(), sealed.content(), fingerprint)
-                .withVaultMeta(origin, meta.map(SealedText::content).orElse(null), meta.map(SealedText::keyId).orElse(null));
+                .withVaultMeta(origin, meta.map(SealedText::content).orElse(null), meta.map(SealedText::keyId).orElse(null))
+                .madeBy(agentId);
             Long id = writer.insertDetached(root);
             log.info("artifact kept id={} origin={} bytes={}", id, origin, bytes.length);
             return item(id, normalized, bytes.length, 1, root.createdAt(), ownerUserId, conversationId, meta);
@@ -165,18 +172,19 @@ public class ArtifactVaultService implements UserPurgeVault {
 
 
     /**
+     * @param putBy 넣기 도구를 부른 실행의 에이전트. 자동 보관과 「보관」 단추는 null
      * @param revive 사용자가 지운 같은 보관본이 있을 때 다시 만든다. 사용자가 직접 보관하거나 에이전트에게 넣어 달라고 했을 때만 참이다
      * @param origin 넣기 도구가 넣으면 {@link VaultOrigin#PUT}, 자동 보관과 「보관」 단추는 null
      */
     private Optional<ArtifactKept> vault(
-        Long ownerUserId, Long conversationId, String relativePath, boolean revive, VaultOrigin origin, String title,
+        Long ownerUserId, Long conversationId, Long putBy, String relativePath, boolean revive, VaultOrigin origin, String title,
         String description, Duration wait) {
         String rootPath = ArtifactBundleReader.requireVaultableRoot(relativePath);
         return withSlot(wait, () -> {
             ArtifactBundle bundle = reader.scan(conversationId, rootPath, properties);
             return locked(
                 ownerUserId, bundle.fingerprint(), revive, origin != null,
-                existing -> save(ownerUserId, bundle, origin, title, description),
+                existing -> save(ownerUserId, bundle, makers.ofFile(conversationId, rootPath, putBy), origin, title, description),
                 existing -> item(
                     existing.getId(), existing.getPath(), bundle.totalBytes(), bundle.fileCount(), existing.getCreatedAt(),
                     ownerUserId, conversationId, existing));
@@ -316,7 +324,7 @@ public class ArtifactVaultService implements UserPurgeVault {
      * 보관본과 묶음 안의 파일을 지운다. 이미 없거나 남의 것이거나 묶음 안 파일의 번호면 없는 보관본으로 처리한다.
      *
      * <p>뿌리 행은 본문과 key 번호, 경로, 크기를 비운 지우기 이력으로 남는다. 자동 보관은 이 이력이 있으면 같은 보관본을 다시
-     * 만들지 않는다. 대화를 지웠으면 이력도 지운다.
+     * 만들지 않는다. 대화를 지웠으면 이력도 지운다. 비서가 읽으려고 놓은 문서 사본도 함께 지운다.
      */
     public void delete(Long ownerUserId, Long id) {
         if (deleteOne(ownerUserId, id) == 0) {
@@ -326,7 +334,7 @@ public class ArtifactVaultService implements UserPurgeVault {
 
 
     int deleteOne(Long ownerUserId, Long id) {
-        return new TransactionTemplate(transactionManager).execute(status -> {
+        int deleted = new TransactionTemplate(transactionManager).execute(status -> {
             int forgotten = rows.forgetVaulted(id, ownerUserId, clock.instant());
             if (forgotten == 1) {
                 rows.deleteVaultParts(id, ownerUserId);
@@ -334,6 +342,10 @@ public class ArtifactVaultService implements UserPurgeVault {
             }
             return forgotten;
         });
+        if (deleted == 1) {
+            documentCopies.deleteOf(ownerUserId, id);
+        }
+        return deleted;
     }
 
 
@@ -357,7 +369,7 @@ public class ArtifactVaultService implements UserPurgeVault {
      * <p>훑은 뒤 파일이 바뀌거나 지워졌으면 거절하고, 트랜잭션이 되돌려 일부만 남지 않는다.
      */
     private ArtifactVaultItem save(
-        Long ownerUserId, ArtifactBundle bundle, VaultOrigin origin, String title, String description) {
+        Long ownerUserId, ArtifactBundle bundle, Long agentId, VaultOrigin origin, String title, String description) {
         if (rows.sumVaultBytes(ownerUserId) + bundle.totalBytes() > properties.userQuotaBytes()) {
             throw new ApiException(ErrorCode.ARTIFACT_VAULT_FULL, "the vault of this user is full");
         }
@@ -371,7 +383,8 @@ public class ArtifactVaultService implements UserPurgeVault {
             .vaulted(
                 conversationId, rootFile.path(), rootFile.byteSize(), ownerUserId, sealedRoot.keyId(),
                 sealedRoot.content(), bundle.fingerprint())
-            .withVaultMeta(origin, meta.map(SealedText::content).orElse(null), meta.map(SealedText::keyId).orElse(null));
+            .withVaultMeta(origin, meta.map(SealedText::content).orElse(null), meta.map(SealedText::keyId).orElse(null))
+            .madeBy(agentId);
         Long rootId = writer.insertDetached(root);
         for (ArtifactBundleFile file : bundle.parts()) {
             byte[] bytes = reader.reread(conversationId, file, properties.maxFileBytes());

@@ -333,6 +333,7 @@ export class LoginService {
     }
     if (op === "login.marked") {
       const marked: string[] = [];
+      const auth: string[] = [];
       for (const tab of tabs) {
         if (!tab.url.startsWith("https://")) continue;
         const active = await w.session(tab.id, signal);
@@ -343,15 +344,19 @@ export class LoginService {
             "Page.createIsolatedWorld",
             { frameId: frameTree.frame.id, worldName: "fos-login" },
           );
-          if (
-            await invoke(session, executionContextId, () =>
-              document.documentElement.hasAttribute("data-fos-login"),
-            )
-          )
-            marked.push(tab.id);
+          // 결제 창의 본인 정보 표시는 돌려주지 않는다
+          const marks = await invoke(session, executionContextId, () => ({
+            login: document.documentElement.hasAttribute("data-fos-login"),
+            auth:
+              document.documentElement.getAttribute("data-fos-identity") ===
+                "auth" ||
+              performance.getEntriesByName("data-fos-simple-auth").length > 0,
+          }));
+          if (marks.login) marked.push(tab.id);
+          if (marks.auth) auth.push(tab.id);
         });
       }
-      return { marked };
+      return { marked, auth };
     }
     const tab = tabs.find((t) => t.id === r.tabId);
     if (op === "login.close") {

@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPackage, verifyPackage } from "./package.ts";
+import { distBuilds } from "./plugin-build.ts";
 
 // 변조 검사가 고치는 묶음 manifest 의 칸이다.
 type BundleManifest = {
@@ -46,8 +47,6 @@ async function fixture(args = ["${CLAUDE_PLUGIN_ROOT}/dist/sample-mcp.js"]) {
       "\n",
     ".claude-plugin/plugin.json": '{"name":"sample"}\n',
     "src/server.ts": 'console.log("sample ready");\n',
-    "scripts/build.ts":
-      'export async function buildBundle(outdir: string) { const result = await Bun.build({ entrypoints: [new URL("../src/server.ts", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "sample-mcp.js" }); if (!result.success) throw new Error("BUILD_FAILED"); }\n',
     "scripts/check.sh": '#!/bin/sh\nprintf "ready\\n"\n',
     "skills/sample/SKILL.md": "# Sample\n",
     "icon.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
@@ -103,30 +102,6 @@ test("dotenv 차단 옵션과 단일 entry를 실제 빌드와 설치 묶음에 
       ),
       { encoding: "utf8" },
     ),
-  ).toBe("sample ready\n");
-});
-
-test("scripts/build.ts 가 없는 플러그인은 공용 빌더로 MCP entry 를 만든다", async () => {
-  const f = await fixture();
-  f.git("rm", "--quiet", "sample/scripts/build.ts");
-  f.git(
-    "-c",
-    "user.name=Bundle test",
-    "-c",
-    "user.email=bundle-test@example.invalid",
-    "commit",
-    "--quiet",
-    "-m",
-    "shared build",
-  );
-  const commit = f.git("rev-parse", "HEAD").trim();
-  await buildPackage(f.root, f.output, commit);
-  await verifyPackage(f.root, f.output, commit);
-  const installed = join(f.output, "hermes/connectors/sample");
-  expect(
-    execFileSync(process.execPath, [join(installed, "dist/sample-mcp.js")], {
-      encoding: "utf8",
-    }),
   ).toBe("sample ready\n");
 });
 
@@ -274,12 +249,17 @@ test("플러그인 root 의 docs/ 는 추적해도 묶지 않고 verify 도 통�
   expect(manifest.connectors).toEqual(earlier.connectors);
 });
 
-test("플러그인들과 나란한 docs/ 와 core/ 는 플러그인으로 읽지 않는다", async () => {
+test("플러그인들과 나란한 changes/ 와 docs/, core/ 는 플러그인으로 읽지 않고 묶지 않는다", async () => {
   const f = await fixture();
   await mkdir(join(f.root, "docs/adr"), { recursive: true });
   await writeFile(join(f.root, "docs/adr/INDEX.md"), "# 목록\n");
   await mkdir(join(f.root, "core/runtime"), { recursive: true });
   await writeFile(join(f.root, "core/runtime/retry.ts"), "export {};\n");
+  await mkdir(join(f.root, "changes/sample"), { recursive: true });
+  await writeFile(
+    join(f.root, "changes/sample/search.minor.md"),
+    "- 찾을 수 있어요\n",
+  );
   await buildPackage(f.root, f.output, f.commit);
   await verifyPackage(f.root, f.output, f.commit);
   const manifest = JSON.parse(
@@ -493,11 +473,15 @@ test("build가 같은 경로의 출력을 덮어쓰지 않는다", async () => {
 
 test("실제 빌드 출력이 두 번 다르면 묶음을 남기지 않는다", async () => {
   const f = await fixture();
-  const source = f.files["scripts/build.ts"].replace(
-    'if (!result.success) throw new Error("BUILD_FAILED");',
-    'if (!result.success) throw new Error("BUILD_FAILED"); await Bun.write(result.outputs[0].path, (await result.outputs[0].text()) + crypto.randomUUID());',
+  // macro 는 빌드할 때마다 돌아 묶음에 다른 값을 남긴다.
+  await writeFile(
+    join(f.connector, "src/stamp.ts"),
+    "export function stamp() { return crypto.randomUUID(); }\n",
   );
-  await writeFile(join(f.connector, "scripts/build.ts"), source);
+  await writeFile(
+    join(f.connector, "src/server.ts"),
+    'import { stamp } from "./stamp.ts" with { type: "macro" };\nconsole.log(stamp());\n',
+  );
   await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
     "CONNECTOR_BUILD_NOT_REPRODUCIBLE",
   );
@@ -535,8 +519,6 @@ async function runnerFixture() {
   const repo = join(work, "repo");
   const root = join(repo, "connectors");
   const plugin = join(repo, "connectors/svc");
-  const build = (name: string, source: string) =>
-    `await (async () => { const result = await Bun.build({ entrypoints: [new URL("../${source}", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "${name}" }); if (!result.success) throw new Error("BUILD_FAILED"); })();`;
   const files: Record<string, string> = {
     "assistant.json": '{"id":"fos-svc"}\n',
     ".mcp.json":
@@ -551,7 +533,17 @@ async function runnerFixture() {
     ".claude-plugin/plugin.json": '{"name":"fos-svc"}\n',
     "src/server.ts": 'console.log("svc ready");\n',
     "agent-skills/svc/SKILL.md": "# Svc\n",
-    "scripts/build.ts": `export async function buildBundle(outdir: string) { ${build("svc-mcp.js", "src/server.ts")} }\nexport async function buildLocal(outdir: string) { ${build("svc-local.js", "runner/local.ts")} }\nexport const distBuilds = { "svc-mcp.js": buildBundle, "svc-local.js": buildLocal };\n`,
+    "package.json":
+      JSON.stringify({
+        name: "fos-svc",
+        extraBundles: [
+          {
+            name: "svc-local.js",
+            entry: "runner/local.ts",
+            dependencies: "runner",
+          },
+        ],
+      }) + "\n",
   };
   // 실행기는 자기 package.json 을 갖는 소스다. 설치본에는 이 소스로 만든 dist 파일만 들어간다.
   const runner: Record<string, string> = {
@@ -634,16 +626,61 @@ test("실행기로 만든 dist 파일이 묶음에서 빠지면 verify 가 거�
   await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
 });
 
-test("dist 목록에 MCP entry 가 없으면 INVALID_BUILD_DEFINITION 으로 거절한다", async () => {
+const localBundle = {
+  name: "svc-local.js",
+  entry: "runner/local.ts",
+  dependencies: "runner",
+};
+const badDeclarations: [string, unknown][] = [
+  ["배열이 아니다", localBundle],
+  ["객체가 아닌 항목", [null]],
+  ["MCP entry 와 같은 이름", [{ ...localBundle, name: "svc-mcp.js" }]],
+  ["같은 이름 둘", [localBundle, localBundle]],
+  ["경로가 든 이름", [{ ...localBundle, name: "../svc-local.js" }]],
+  ["플러그인 밖의 시작 위치", [{ ...localBundle, entry: "../local.ts" }]],
+  ["절대 경로 시작 위치", [{ ...localBundle, entry: "/local.ts" }]],
+  ["플러그인 밖의 의존성 폴더", [{ ...localBundle, dependencies: ".." }]],
+  ["빠진 칸", [{ name: "svc-local.js", entry: "runner/local.ts" }]],
+  ["모르는 칸", [{ ...localBundle, minify: false }]],
+];
+for (const [name, extraBundles] of badDeclarations) {
+  test(`추가 실행 파일 선언이 틀리면 INVALID_BUILD_DEFINITION 으로 거절한다: ${name}`, async () => {
+    const f = await runnerFixture();
+    await writeFile(
+      join(f.plugin, "package.json"),
+      JSON.stringify({ name: "fos-svc", extraBundles }),
+    );
+    await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+      "INVALID_BUILD_DEFINITION",
+    );
+  });
+}
+
+test("추가 실행 파일은 플러그인 폴더의 소스가 부른 패키지도 선언한 의존성 폴더의 것으로 묶는다", async () => {
   const f = await runnerFixture();
-  const source = f.files["scripts/build.ts"].replace(
-    'export const distBuilds = { "svc-mcp.js": buildBundle, ',
-    "export const distBuilds = { ",
-  );
-  await writeFile(join(f.plugin, "scripts/build.ts"), source);
-  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
-    "INVALID_BUILD_DEFINITION",
-  );
+  // 같은 패키지가 플러그인과 실행기에 따로 설치돼 있다. 실행기는 플러그인의 src/ 도 불러 쓴다.
+  const files = {
+    "node_modules/dep/package.json": '{"name":"dep","main":"index.js"}',
+    "node_modules/dep/index.js": 'export const from = "plugin";',
+    "runner/node_modules/dep/package.json": '{"name":"dep","main":"index.js"}',
+    "runner/node_modules/dep/index.js": 'export const from = "runner";',
+    "runner/package.json": '{"name":"svc-runner","dependencies":{"dep":"1"}}',
+    "src/shared.ts": 'export { from } from "dep";',
+    "src/server.ts": 'import { from } from "./shared.ts"; console.log(from);',
+    "runner/local.ts":
+      'import { from } from "../src/shared.ts"; console.log(from);',
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(join(f.plugin, name, ".."), { recursive: true });
+    await writeFile(join(f.plugin, name), body);
+  }
+  const outdir = join(f.work, "dist");
+  for (const build of Object.values(await distBuilds(f.plugin)))
+    await build(outdir);
+  const run = (name: string) =>
+    execFileSync(process.execPath, [join(outdir, name)], { encoding: "utf8" });
+  expect(run("svc-local.js")).toBe("runner\n");
+  expect(run("svc-mcp.js")).toBe("plugin\n");
 });
 
 test("plugin.json 의 name 이 id 와 다르면 CONNECTOR_ID_MISMATCH 로 거절한다", async () => {

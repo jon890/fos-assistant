@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   candidateShipping,
@@ -620,6 +621,15 @@ test("한 묶음에 영화가 둘 이상일 때만 이름을 주고, 이름에 �
     names({}, { title: "다른 영화 11:50", slotLabel: "11:50" }),
     ["합성 영화", "다른 영화"],
   );
+  // 이름이 회차 글뿐이면 시각이 달라도 다른 영화로 세지 않는다
+  assert.deepEqual(
+    names(
+      { title: "극장 A 화요일 14:30 2관", slotLabel: "14:30 2관" },
+      { title: "극장 A 화요일 16:00 2관", slotLabel: "16:00 2관" },
+      { title: "18:00", slotLabel: "18:00" },
+    ),
+    [],
+  );
   // 상영관을 읽지 못해 단추 글에 영화 이름을 넣은 회차다. 이름을 두 번 보이지 않는다
   assert.deepEqual(
     names(
@@ -682,3 +692,77 @@ test("회차 줄에 있는 말을 후보 이름에서 빼고, 고르기 전 카�
   );
   assert.equal(showtimeTitle([row({ priceKrw: 9000 })]), undefined);
 });
+
+test("금액을 모두 읽은 카드도 회차가 여럿이면 고르기 전 제목에 첫 회차를 쓰지 않고, 상품 카드와 회차가 하나인 카드는 그대로다", () => {
+  const row = (overrides: Record<string, unknown> = {}) =>
+    showtime({ priceKrw: 9000, ...overrides }) as unknown as ChoiceCandidate;
+  const later = { id: "later", title: "합성 영화 11:50", slotLabel: "11:50" };
+  assert.equal(showtimeTitle([row(), row(later)]), "합성 영화");
+  assert.equal(
+    showtimeTitle([row(), row({ ...later, title: "다른 영화 11:50" })]),
+    "어느 회차로 볼까요?",
+  );
+  // 같은 회차의 자리만 다르면 회차를 묻지 않는다
+  assert.equal(
+    showtimeTitle([row(), row({ id: "seat", title: "합성 영화 09:20 뒷줄" })]),
+    undefined,
+  );
+  const goods = { slotGroup: undefined, slotLabel: undefined };
+  assert.equal(
+    showtimeTitle([row(goods), row({ ...later, ...goods })]),
+    undefined,
+  );
+});
+
+const showtimeTable = JSON.parse(
+  readFileSync(
+    new URL("../../../test/fixtures/showtime-names.json", import.meta.url),
+    "utf8",
+  ),
+) as {
+  cases: {
+    name: string;
+    title: string;
+    slotGroup: string;
+    slotLabel: string;
+    shown: string;
+  }[];
+  pairs: {
+    name: string;
+    slotLabel: string;
+    titles: string[];
+    distinct: boolean;
+    buttons: (string | null)[];
+  }[];
+};
+
+for (const { name, shown, ...row } of showtimeTable.cases)
+  test(`회차 줄과 함께 보일 영화 이름은 서버와 같은 표를 따른다: ${name}`, () => {
+    assert.equal(
+      nameBesideShowtime(showtime(row) as unknown as ChoiceCandidate),
+      shown,
+    );
+  });
+
+for (const {
+  name,
+  slotLabel,
+  titles,
+  distinct,
+  buttons,
+} of showtimeTable.pairs)
+  test(`단추 글이 같은 두 회차가 이름으로 구별되는지는 서버와 같은 표를 따른다: ${name}`, () => {
+    const names = showtimeNames(
+      titles.map(
+        (title, index) =>
+          showtime({
+            id: `t${index}`,
+            title,
+            slotLabel,
+          }) as unknown as ChoiceCandidate,
+      ),
+    );
+    const shown = titles.map((_, index) => names.get(`t${index}`) ?? null);
+    assert.deepEqual(shown, buttons);
+    assert.equal(shown[0] !== shown[1], distinct);
+  });

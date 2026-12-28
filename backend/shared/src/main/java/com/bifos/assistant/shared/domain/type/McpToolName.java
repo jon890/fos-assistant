@@ -70,7 +70,9 @@ public enum McpToolName {
     TASK_UPDATE("task_update"),
     TASK_SET_STATE("task_set_state"),
     TASK_DELETE("task_delete"),
+    TASK_SUGGESTION_CHECK("task_suggestion_check"),
     CONNECTOR_LIST("connector_list"),
+    CONNECTION_RESUME("connection_resume"),
     SERVICE_CONNECT("service_connect"),
     // 브라우저와 구매
     BROWSER_PAGE_OPEN("browser_page_open"),

@@ -66,8 +66,14 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
     List<ProactiveCheck> findByTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(CheckTrigger trigger, Instant since);
 
 
-    /** 그 사용자의 그 계기와 상태의 마지막 살펴보기다. 하루 정리가 마지막으로 성공한 정리를 찾는다. */
-    Optional<ProactiveCheck> findFirstByUserIdAndTriggerAndStatusOrderByIdDesc(Long userId, CheckTrigger trigger, CheckStatus status);
+    /** 그 사용자의 그 계기와 상태의 마지막 살펴보기다. 모델 없이 건너뛴 줄은 뺀다. 하루 정리가 마지막으로 성공한 정리를 찾는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndTriggerAndStatusAndSkippedReasonIsNullOrderByIdDesc(
+        Long userId, CheckTrigger trigger, CheckStatus status);
+
+
+    /** 그 사용자의 그 계기 살펴보기 가운데 그 번호 사이(양 끝은 뺀다)에서 그 상태들로 끝난 것이다. 하루 정리가 마지막 성공 뒤 끝내지 못한 실행을 찾는다. */
+    List<ProactiveCheck> findByUserIdAndTriggerAndStatusInAndIdGreaterThanAndIdLessThanOrderByIdAsc(
+        Long userId, CheckTrigger trigger, Collection<CheckStatus> statuses, Long after, Long before);
 
 
     /** 그 루트 실행의 살펴보기가 그 계기 가운데 하나인가. 기억 작업 트리를 가린다. */
@@ -146,8 +152,8 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
         Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 
-    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태로 끝난 마지막 것. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
-    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusAndTriggerInOrderByIdDesc(
+    /** 그 사용자와 에이전트의 그 계기 살펴보기 가운데 그 상태로 끝난 마지막 것. 모델 없이 건너뛴 줄은 기억을 보지 않았으므로 뺀다. 기억에서 꺼낸 최근 일의 시작 경계를 읽는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndAgentIdAndStatusAndSkippedReasonIsNullAndTriggerInOrderByIdDesc(
         Long userId, Long agentId, CheckStatus status, Collection<CheckTrigger> triggers);
 
 

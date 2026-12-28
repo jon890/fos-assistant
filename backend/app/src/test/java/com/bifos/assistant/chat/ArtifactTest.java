@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -941,7 +940,7 @@ class ArtifactTest {
 
 
         FailingOnceWriter(ChatArtifactRepository repository, ChatArtifactWriter delegate) {
-            super(repository);
+            super(repository, null, null);
             this.delegate = delegate;
         }
 
@@ -1110,7 +1109,6 @@ class ArtifactTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
         primaries.make(owner, agents.save(agent));
     }

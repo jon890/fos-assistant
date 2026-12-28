@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
@@ -66,7 +67,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         + "로그인이 안 돼 있으면 같은 사이트에 다시 로그인하거나 로그인을 요청하지 말고, 멈춘 까닭을 결과로 알려 주세요.";
 
     static final String APPROVAL_RESUME = "멈춘 승인한 작업을 이어 간다. approval_resume 도구를 한 번 부른다.";
-    static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나 연결이 끊겨 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
+    static final String UNAVAILABLE = "사용자에게 넘긴 화면이 닫혔거나, 연결이 끊겼거나, 연결한 서비스를 쓸 준비를 마치지 못해 그 단계를 마치지 못했다. 그 단계는 다시 하지 말고 지금까지 한 것으로 마무리한다.";
     /** 함께 기다리던 로그인 카드가 그 카드의 대화를 지워 닫혔을 때의 글이다(docs/features/chat/mobile-default-chat/design.md 의 「대화를 지울 때」). */
     static final String SHARED_LOGIN_DROPPED = "기다리던 로그인 카드가 닫혔고 로그인은 끝나지 않았다. 로그인이 필요하면 다시 요청하고 멈춘 단계부터 이어 간다.";
     static final String REJECTED = "사용자가 그 동작을 거절했다. 같은 동작을 다시 시도하지 말고 지금까지 한 것으로 마무리한다.";
@@ -97,12 +98,20 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final Clock clock;
     /** 결제 묶음이 비서나 서버를 기다리는지 읽는다. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
     private final ObjectProvider<PaymentSubtaskInputs> paymentInputs;
+    private final ObjectProvider<ResumedPayments> resumedPayments;
 
 
     @Override
     @Transactional(readOnly = true)
     public SubtaskWaitState of(Long subtaskId, Instant since) {
         return read(subtaskId, since).state();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public SubtaskWaitState ofResumedPayment(Long subtaskId, Instant since, Long paymentRootId) {
+        return read(subtaskId, since, paymentRootId).state();
     }
 
 
@@ -227,6 +236,18 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean settleResumedPayment(Long userId, Long subtaskId, String errorCode) {
+        ResumedPayments payments = resumedPayments.getIfAvailable();
+        if (payments == null) {
+            return false;
+        }
+        // 할 일로 돌리면 열린 화면을 마쳐도 이어 가지 않고, 그 화면을 기다리는 동안에는 "지금 하기" 도 보이지 않는다
+        return read(subtaskId, clock.instant()).state().human() ? payments.resuming(subtaskId) : payments.returnToTodo(userId, subtaskId, errorCode);
+    }
+
+
+    @Override
     @Transactional
     public void dropUnneededConnections(Long userId, Long subtaskId) {
         openConnections(userId, subtaskId).forEach(handoffs::closeUnneededConnection);
@@ -256,6 +277,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 그만두기는 이어 가는 실행이 없어 남긴 탭을 놓을 쪽이 없다. 닫으면서 함께 놓는다(DelegatedTaskStop 과 같다)
         rows.stream().filter(ConnectorSubtaskWaits::openHandoff)
             .forEach(action -> transactions.executeWithoutResult(status -> handoffs.abandon(action, true, HandoffOutcome.STOPPED)));
+        // 그만둔 일은 준비가 끝나도 이어 가지 않고 준비 실패도 알리지 않는다
+        rows.stream().filter(ConnectorSubtaskWaits::awaitingReady).forEach(action -> handoffs.endWaiting(action, HandoffOutcome.STOPPED));
         List<UUID> pending = rows.stream().filter(action -> action.status() == ActionStatus.PENDING).map(ConnectorAction::publicId).toList();
         if (!pending.isEmpty()) {
             transactions.executeWithoutResult(status -> approvals.refusePendingOfTask(userId, pending, false, clock.instant()));
@@ -278,6 +301,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     SubtaskWaitRead read(Long subtaskId, Instant since) {
+        return read(subtaskId, since, null);
+    }
+
+
+    private SubtaskWaitRead read(Long subtaskId, Instant since, Long resumingPayment) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
@@ -286,7 +314,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<UUID> approvalsToShow = new ArrayList<>();
         // 결제 묶음이 비서나 서버를 기다리면 그 묶음의 넘기기는 사람 손이 아니다. 서버가 판단 중이면 실행 중으로, 비서 몫이면 이어 갈 글로 본다
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId);
+        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId, resumingPayment);
         Set<Long> paymentRoots = payment.map(PaymentSubtaskInputs.State::roots).orElse(Set.of());
         if (payment.isPresent() && payment.get().busy()) {
             executing = true;
@@ -325,6 +353,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             if (openHandoff(action) && status != ActionStatus.FAILED && status != ActionStatus.EXECUTING) {
                 openCards.add(action.publicId());
                 human = true;
+                continue;
+            }
+            if (status == null && awaitingReady(action) && !action.publicId().equals(actions.waitingLogin(subtaskId))) {
+                // 사람은 연결을 마쳤고 서버가 플러그인을 쓸 준비를 기다린다. 다른 실행의 카드에서 로그인만 함께 기다리던 줄은 로그인이 끝났으므로 이어 간다
+                executing = true;
                 continue;
             }
             if (status == null) {
@@ -379,13 +412,19 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
+        boolean timedOut = offers.timedOut() && payment.filter(PaymentSubtaskInputs.State::resumed).isEmpty();
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, timedOut, offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
         return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 
 
     private static boolean openHandoff(ConnectorAction action) {
         return action.handoff() != null && action.handoff().need() != null && action.handoff().closedAt() == null;
+    }
+
+
+    private static boolean awaitingReady(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().outcome() == HandoffOutcome.AWAITING_READY;
     }
 
 
@@ -407,14 +446,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             // 막힌 주문서 준비의 「다시 하기」 다. 준비를 다시 시작하면 카드가 넘기기를 잊으므로 카드 번호를 찾지 못하면 번호 없이 준다
             return Optional.of(offerWaits.offerOfHandoff(subtaskId, action.id()).map(ConnectorSubtaskWaits::retryInput).orElse(RETRY));
         }
-        if (HandoffOutcome.continues(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
+        if (HandoffOutcome.finished(handoff.outcome()) && handoff.need() == HandoffNeed.LOGIN
             && LoginCardDispatch.BLOCKED.equals(action.loginDispatch())) {
             return Optional.of(LOGIN_BLOCKED);
         }
         if (handoff.outcome() == HandoffOutcome.DONE_UNCONFIRMED) {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
-        if (handoff.outcome() == HandoffOutcome.DONE) {
+        if (handoff.outcome() == HandoffOutcome.DONE || handoff.outcome() == HandoffOutcome.AWAITING_READY) {
             return Optional.of(handoff.need().done());
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
@@ -422,7 +461,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 return Optional.empty();
             }
             return Optional.of(offerWaits.choiceReleased(subtaskId, handoff.at()) ? LoginReopens.CHOOSE_AGAIN
-                : LoginReopens.instruction(action, action.publicId().equals(actions.waitingLogin(subtaskId))));
+                : LoginReopens.instruction(action));
         }
         if (handoff.outcome() == HandoffOutcome.STOPPED && actions.droppedWithOtherConversation(action.id(), subtaskId)) {
             return Optional.of(SHARED_LOGIN_DROPPED);

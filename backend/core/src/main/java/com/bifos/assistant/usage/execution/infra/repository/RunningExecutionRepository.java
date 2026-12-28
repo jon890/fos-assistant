@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.infra.repository;
 
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
@@ -36,4 +37,20 @@ public interface RunningExecutionRepository extends Repository<AgentExecution, L
         @Param("startedBefore") Instant startedBefore,
         @Param("finishedAfter") Instant finishedAfter,
         Pageable page);
+
+
+    /**
+     * 그 시각 뒤에 같은 대화에서 돌았거나 지금 도는 다른 에이전트의 실행 번호다. turn 이 남긴 파일을 누가 썼는지 가릴 때 쓴다(파일 공간 스펙
+     * REQ28).
+     */
+    @Query("""
+            select e.id from AgentExecution e
+             where e.conversationId = :conversationId and e.agentId <> :agentId
+               and (e.status = :running or e.finishedAt >= :since)
+            """)
+    List<Long> findOtherAgentsSince(
+        @Param("conversationId") Long conversationId,
+        @Param("agentId") Long agentId,
+        @Param("since") Instant since,
+        @Param("running") ExecutionStatus running);
 }

@@ -63,6 +63,8 @@ public final class MemorySecrets {
     private static final int ACCOUNT_DIGITS_MIN = 10;
     private static final int ACCOUNT_WINDOW = 15;
     private static final int PHONE_GROUPS_MAX = 3;
+    /** 계좌번호의 첫 묶음으로 보는 가장 짧은 자릿수다. 나라 번호(82)는 두 자리라 들지 않는다. */
+    private static final int ACCOUNT_HEAD_MIN = 3;
     private static final int CARD_DIGITS_MIN = 13;
     private static final int CARD_DIGITS_MAX = 19;
     private static final int CARD_GROUP_MIN = 3;
@@ -85,6 +87,13 @@ public final class MemorySecrets {
             joined.append(text).append(' ');
         }
         return present(Normalizer.normalize(joined.toString(), Normalizer.Form.NFKC));
+    }
+
+
+    /** 비밀값 모양이 계좌번호뿐인가. 글들을 {@link #present(String...)} 처럼 이어 본다. 카드 번호나 신분번호, 비밀번호가 하나라도 있으면 거짓이다. */
+    public static boolean onlyAccount(String... texts) {
+        String text = Normalizer.normalize(joined(Arrays.asList(texts)), Normalizer.Form.NFKC);
+        return present(text) && passwordValues(text).isEmpty() && documentNumbers(text).isEmpty() && secretNumbers(text, false).isEmpty();
     }
 
 
@@ -386,12 +395,12 @@ public final class MemorySecrets {
     }
 
 
-    /** 전화번호 모양을 이루는 묶음 표시다. 묶음 하나에서 셋까지 이어 본다. */
+    /** 전화번호 모양을 이루는 묶음 표시다. 묶음 하나에서 셋까지 이어 본다. 계좌번호의 뒷부분이 우연히 전화번호 모양인 것은 뺀다. */
     private static boolean[] phoneGroups(String text, List<MatchResult> run) {
         boolean[] phone = new boolean[run.size()];
         for (int first = 0; first < run.size(); first++) {
             for (int last = first; last < Math.min(run.size(), first + PHONE_GROUPS_MAX); last++) {
-                if (PHONE.matcher(text.substring(run.get(first).start(), run.get(last).end())).matches()) {
+                if (PHONE.matcher(text.substring(run.get(first).start(), run.get(last).end())).matches() && !tailOfAccount(text, run, first, last)) {
                     for (int each = first; each <= last; each++) {
                         phone[each] = true;
                     }
@@ -399,6 +408,24 @@ public final class MemorySecrets {
             }
         }
         return phone;
+    }
+
+
+    /**
+     * 전화번호 모양이 앞 묶음과 한 번호를 이루는가. `3333-02-1234567` 처럼 계좌번호 가운데가 02 인 때다. 앞 묶음과 전화번호 안의 구분이 같은 하이픈이나 점이면 한 번호로 본다. 공백은
+     * 다른 번호와 나란히 쓴 것일 수 있어, 맨 앞 묶음 뒤에 두 묶음으로 쓴 꼴(`3333 02 1234567`)만 한 번호로 본다.
+     */
+    private static boolean tailOfAccount(String text, List<MatchResult> run, int first, int last) {
+        if (first == 0 || first == last) {
+            return false;
+        }
+        String head = run.get(first - 1).group();
+        if (head.length() < ACCOUNT_HEAD_MIN || PHONE.matcher(head).matches()) {
+            return false;
+        }
+        String before = text.substring(run.get(first - 1).end(), run.get(first).start());
+        String inside = text.substring(run.get(first).end(), run.get(first + 1).start());
+        return before.isBlank() ? inside.isBlank() && first == 1 && last == 2 : before.length() == 1 && before.equals(inside);
     }
 
 

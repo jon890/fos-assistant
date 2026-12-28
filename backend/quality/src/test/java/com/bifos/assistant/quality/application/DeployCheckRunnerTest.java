@@ -47,7 +47,7 @@ import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.FeatureStatus;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
@@ -103,7 +103,7 @@ class DeployCheckRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
-            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, cards, modelFailures, mock(BackgroundTasks.class),
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, cards, modelFailures, mock(LiveQualityRuns.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);

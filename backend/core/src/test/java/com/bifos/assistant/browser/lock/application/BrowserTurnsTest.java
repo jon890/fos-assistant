@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
@@ -80,7 +82,7 @@ class BrowserTurnsTest {
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         when(charge.known(anyLong())).thenAnswer(call -> human.get());
         when(charge.read(anyLong())).thenAnswer(call -> human.get().orElseThrow());
-        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
+        turns = new BrowserTurns(charge, holders, events, LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens, mock(BrowserSeats.class));
         seats = new BrowserTurnSeats(turns);
     }
 
@@ -175,7 +177,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:2", 20L, false);
         states.put("turn:1", HolderState.GONE);
         Mockito.doAnswer(call -> {
-            turns.change(USER, line -> line.cleanupPending = true);
+            turns.change(USER, "turn:1", line -> line.cleanupPending = true);
             assertThat(granted).isEmpty();
             return null;
         }).doAnswer(call -> {
@@ -514,6 +516,58 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("이어 가는 답이 앞 답과 같은 열쇠를 쓰면 쥔 자리를 그대로 받고, 그 답이 끝나면 기다리던 일이 3분을 기다리지 않고 바로 받는다")
+    void sameKeyContinuationKeepsAndReleasesSeat() {
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "subtask:2", null, true);
+        turns.hold(USER, "turn:1").orElseThrow();
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        states.put("turn:1", HolderState.ACTIVE);
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+        assertThat(granted).isEmpty();
+        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
+    }
+
+
+    @Test
+    @DisplayName("앞 답과 같은 열쇠로 이어 가도 줄에서 서 있던 자리가 바뀌지 않고, 기다린 시간은 새로 센다")
+    void sameKeyContinuationKeepsPlaceInLine() {
+        turns.request(USER, "subtask:1", null, true);
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "subtask:3", null, true);
+        clock.advance(Duration.ofMinutes(4));
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        assertThat(turns.ahead(USER, "turn:1")).contains(1);
+        assertThat(turns.ahead(USER, "subtask:3")).contains(2);
+        turns.request(USER, "turn:1", null, false);
+        assertThat(seats.waitingSince(USER, "turn:1")).contains(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("앞 답이 오래 기다려 포기했어도, 같은 열쇠로 이어 가는 답은 다시 브라우저를 받는다")
+    void sameKeyContinuationForgetsGiveUp() {
+        turns.request(USER, "turn:1", null, false);
+        seats.giveUp(USER, "turn:1");
+        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.GAVE_UP);
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("카드를 띄운 turn 이 브라우저 줄에 없으면 이어 가는 turn 에 넘길 자리가 없다")
     void continuationWithoutPlaceDoesNothing() {
         turns.request(USER, "subtask:1", null, true);
@@ -699,7 +753,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:1", null, false);
         turns.await(USER, "turn:3", null, Duration.ZERO);
 
-        assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+        assertThat(turns.<Long>lines(USER, -1L, lines -> lines.signals)).isZero();
 
         List<Function<String, BrowserTurnAnswer>> askers = List.of(key -> turns.request(USER, key, null, true),
             key -> turns.await(USER, key, null, Duration.ZERO));
@@ -711,7 +765,7 @@ class BrowserTurnsTest {
             assertThat(asker.apply("subtask:1")).isEqualTo(BrowserTurnAnswer.GRANTED);
 
             assertThat(granted).as("줄에 섰던 일이 스스로 다시 확인해 차례를 받았다").containsExactly(new BrowserTurnGranted(USER, "subtask:1"));
-            assertThat(turns.<Long>read(USER, -1L, line -> line.signals)).isZero();
+            assertThat(turns.<Long>lines(USER, -1L, lines -> lines.signals)).isZero();
         }
     }
 
@@ -823,7 +877,7 @@ class BrowserTurnsTest {
     @Test
     @DisplayName("브라우저 대기 하위 작업을 다시 세울 때 사람 차지를 줄의 잠금 밖에서 읽는다")
     void enqueueBlockedReadsChargeOutsideLine() {
-        Object line = turns.change(USER, held -> held);
+        Object line = turns.change(USER, "", held -> held.seats);
         List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
         when(charge.known(USER)).thenAnswer(call -> {
             readInsideLock.add(Thread.holdsLock(line));
@@ -867,7 +921,7 @@ class BrowserTurnsTest {
     @DisplayName("가상 스레드가 코어 수보다 많이 기다려도 줄의 잠금을 놓아 다른 가상 스레드가 차례를 넘기고, 사람 차지는 잠금 밖에서 읽는다")
     void virtualWaitersDoNotHoldLine() throws Exception {
         turns.request(USER, "subtask:1", null, true);
-        Object line = turns.change(USER, held -> held);
+        Object line = turns.change(USER, "", held -> held.seats);
         List<Boolean> readInsideLock = new CopyOnWriteArrayList<>();
         when(charge.known(USER)).thenAnswer(call -> {
             readInsideLock.add(Thread.holdsLock(line));
@@ -939,7 +993,7 @@ class BrowserTurnsTest {
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         BrowserTurns paused = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens);
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, screens, mock(BrowserSeats.class));
         paused.request(USER, "subtask:1", null, true);
         paused.request(USER, "subtask:2", null, true);
         Thread refresher = new Thread(() -> paused.refresh(USER));
@@ -1497,7 +1551,7 @@ class BrowserTurnsTest {
     @DisplayName("같은 대화의 답이 카드 주인의 자리를 받으면 제가 맡아 둔 자리도 함께 빠져, 이어 가는 답에 넘긴 뒤 줄에 남지 않는다")
     void takingSeatDropsOwnReservedSeat() {
         for (boolean promoted : new boolean[] {true, false}) {
-            BrowserTurnLine line = new BrowserTurnLine();
+            BrowserTurnLine line = new BrowserSeatLines().open(BrowserSeatLines.FIRST_SEAT);
             line.remember("turn:1", 10L);
             line.remember("turn:2", 10L);
             line.reserved.put("turn:1", BrowserTurnLine.BrowserSeatCause.HANDED);
@@ -1511,6 +1565,119 @@ class BrowserTurnsTest {
 
             assertThat(line.inLine("turn:2")).as("먼저 자리를 준 뒤인가: " + promoted).isFalse();
         }
+    }
+
+
+    @ParameterizedTest(name = "새 답이 {0}")
+    @ValueSource(strings = {"그대로 끝남", "사람이 가져갔다 돌려준 뒤 끝남", "사람이 가져간 동안 끝남", "승인 카드를 띄웠다 이어서 하고 끝남", "사람을 기다리다 포기하고 끝남"})
+    @DisplayName("카드의 이어 가기가 기다리는 자리를 같은 대화의 새 답이 받으면, 새 답이 어떻게 끝나든 기다리던 다른 대화보다 카드를 이어 가는 답이 먼저 받는다")
+    void deferredSeatReturnsAfterAnswerOfSameConversation(String how) {
+        deferredCardOf("turn:1", 3L);
+        assertThat(turns.request(USER, "turn:2", 3L, false).granted()).isTrue();
+        assertThat(turns.request(USER, "turn:9", 4L, false).granted()).isFalse();
+
+        if (how.startsWith("사람")) {
+            human.set(Optional.of(card("turn:8", 5L)));
+            turns.refresh(USER);
+            if (how.contains("포기")) {
+                seats.giveUp(USER, "turn:2");
+            } else if (how.contains("돌려준")) {
+                human.set(Optional.of(HumanCharge.NOBODY));
+                turns.refresh(USER);
+                assertThat(turns.request(USER, "turn:2", 3L, false).granted()).as("돌려받은 새 답").isTrue();
+            }
+        } else if (how.startsWith("승인")) {
+            seats.release(USER, "turn:2");
+            assertThat(turns.request(USER, "turn:2", 3L, false).granted()).as("승인 뒤의 새 답").isTrue();
+        }
+        states.put("turn:2", HolderState.GONE);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+
+        assertThat(turns.request(USER, "turn:9", 4L, false).granted()).as("다른 대화의 일").isFalse();
+        turns.handOver(USER, "turn:1", "turn:5");
+        assertThat(turns.request(USER, "turn:5", 3L, false).granted()).as("카드를 이어 가는 답").isTrue();
+        states.put("turn:5", HolderState.GONE);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("이어 가는 답이 끝났다").contains("turn:9");
+    }
+
+
+    @Test
+    @DisplayName("이어 가는 실행이 새 답의 끝을 확인하기 전에 시작해도, 새 답이 끝나면 기다리던 다른 대화보다 먼저 받는다")
+    void startedContinuationTakesSeatWhenAnswerEnds() {
+        deferredCardOf("turn:1", 3L);
+        turns.request(USER, "turn:2", 3L, false);
+        turns.request(USER, "turn:9", 4L, false);
+
+        turns.handOver(USER, "turn:1", "turn:5");
+        assertThat(turns.request(USER, "turn:5", 3L, false).granted()).as("새 답이 아직 쥐고 있다").isFalse();
+        states.put("turn:2", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).contains("turn:5");
+        assertThat(turns.usable(USER, "turn:5")).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "앞 카드를 이어 간 답의 끝난 뒤 상태 {0}")
+    @EnumSource(value = HolderState.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @DisplayName("새 답이 카드를 또 띄운 동안 앞 카드를 이어 가는 답이 이미 끝났으면, 그 답이 어떤 카드나 질문을 남겼든 뒤 카드의 일이 끝날 때 기다리던 다른 대화가 바로 받는다")
+    void endedContinuationDoesNotTakeSeatAgain(HolderState ended) {
+        deferredCardOf("turn:1", 3L);
+        turns.request(USER, "turn:2", 3L, false);
+        turns.request(USER, "turn:9", 4L, false);
+        turns.handOver(USER, "turn:1", "turn:5");
+        human.set(Optional.of(card("turn:2", 3L)));
+        states.put("turn:2", HolderState.HANDED);
+        turns.refresh(USER);
+        states.put("turn:5", ended);
+        turns.refresh(USER);
+
+        turns.handOver(USER, "turn:2", "turn:6");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:6", 3L, false).granted()).as("뒤 카드를 이어 가는 답").isTrue();
+        states.put("turn:6", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("앞 카드를 이어 간 답은 이미 끝났다").contains("turn:9");
+    }
+
+
+    @Test
+    @DisplayName("미룬 이어 가기의 표는 시간이 지나거나 같은 열쇠가 자리를 다시 받아도 풀리지 않고, 붙잡은 쪽이 놓을 때만 풀린다")
+    void deferredHoldEndsOnlyByRelease() {
+        BrowserTurnHold hold = deferredCardOf("turn:1", 3L);
+        turns.request(USER, "turn:9", 4L, false);
+        for (int minute = 0; minute < 60; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            turns.refresh(USER);
+        }
+        assertThat(turns.holder(USER)).as("한 시간이 지났다").contains("turn:1");
+
+        assertThat(turns.request(USER, "turn:1", 3L, false).granted()).as("같은 열쇠가 다시 받는다").isTrue();
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("같은 열쇠가 받은 뒤").contains("turn:1");
+
+        turns.release(USER, hold);
+        turns.refresh(USER);
+        assertThat(turns.holder(USER)).as("놓은 뒤").contains("turn:9");
+    }
+
+
+    /** 그 일의 카드를 사람이 마쳤지만 같은 대화의 답이 돌아 이어 가기를 미뤘다. 카드를 띄운 일은 이미 끝났다. */
+    private BrowserTurnHold deferredCardOf(String key, Long conversationId) {
+        turns.request(USER, key, conversationId, false);
+        human.set(Optional.of(card(key, conversationId)));
+        states.put(key, HolderState.HANDED);
+        turns.refresh(USER);
+        BrowserTurnHold hold = turns.holdDeferred(USER, key).orElseThrow();
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put(key, HolderState.GONE);
+        turns.refresh(USER);
+        return hold;
     }
 
 

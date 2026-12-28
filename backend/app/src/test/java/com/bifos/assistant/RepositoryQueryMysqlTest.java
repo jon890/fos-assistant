@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
@@ -24,7 +26,7 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityModelCallStore;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -163,15 +165,21 @@ class RepositoryQueryMysqlTest {
 
 
     @Test
+    @DisplayName("일의 열쇠로 브라우저를 찾는 조회가 실제 MySQL 에서 실행된다")
+    void executesBrowserLookupByWork() {
+        assertThatCode(() -> context.getBean(UserBrowserRepository.class).find(new BrowserKey(1L, "turn:1"))).doesNotThrowAnyException();
+    }
+
+
+    @Test
     @DisplayName("MemoryQueries 의 조건이 실제 MySQL 에서 실행된다")
     void executesMemorySpecifications() {
         MemoryRetrieval retrieval = MemoryRetrieval.values()[0];
         List<Specification<Memory>> specifications = List.of(
-            MemoryQueries.readableBy(1L, 1L),
-            MemoryQueries.readableBy(1L, null),
-            MemoryQueries.listedFor(1L, 1L),
-            MemoryQueries.injectable(1L, 1L, retrieval, null),
-            MemoryQueries.injectable(1L, 1L, retrieval, Set.of("core")),
+            MemoryQueries.readableBy(1L),
+            MemoryQueries.listedFor(1L),
+            MemoryQueries.injectable(1L, retrieval, null),
+            MemoryQueries.injectable(1L, retrieval, Set.of("core")),
             MemoryQueries.activePersonalTopics(1L, null),
             MemoryQueries.activePersonalTopics(1L, Set.of("core")),
             MemoryQueries.activePersonalTopics(1L, Set.of("core")).and(MemoryQueries.exceptNextStepHabits()));
@@ -182,9 +190,9 @@ class RepositoryQueryMysqlTest {
                 .as("%d번째 조건", i + 1)
                 .doesNotThrowAnyException();
         }
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, 1L, Set.of("core"), UnaryOperator.identity()))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, Set.of("core"), UnaryOperator.identity()))
             .doesNotThrowAnyException();
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, null, UnaryOperator.identity()))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, UnaryOperator.identity()))
             .doesNotThrowAnyException();
     }
 
@@ -199,8 +207,8 @@ class RepositoryQueryMysqlTest {
         AppUserRepository users = context.getBean(AppUserRepository.class);
         AppUser user = users.saveAndFlush(AppUser.of("quality-mysql@example.test", "평가 사용자", groupId, UserRole.MEMBER));
         users.markEvaluation(user.id(), started);
-        QualityRunRepository runs = context.getBean(QualityRunRepository.class);
-        QualityRun quality = runs.saveAndFlush(QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, null, 0,
+        EvalRunStore runs = context.getBean(EvalRunStore.class);
+        QualityRun quality = runs.save(QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, 0,
             EvalResult.started(null, List.of()), started));
         String root = RunSession.newQualitySessionId(quality.publicId());
         AgentExecution execution = context.getBean(AgentExecutionRepository.class).saveAndFlush(AgentExecution.builder()
@@ -220,20 +228,21 @@ class RepositoryQueryMysqlTest {
         assertThat(store.executionId(groupId, profile, firstCall)).contains(execution.id());
         assertThat(store.executionId(groupId, profile, childCall)).contains(execution.id());
 
-        store.record(quality.id(), execution.id(), firstCall);
-        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 2, null, null));
-        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 0, 2, null));
-        store.record(quality.id(), execution.id(), childCall);
-        runs.flush();
+        store.record(quality.publicId(), execution.id(), firstCall);
+        store.record(quality.publicId(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 2, null, null));
+        store.record(quality.publicId(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 0, 2, null));
+        store.record(quality.publicId(), execution.id(), childCall);
+        // 순번은 JPA 가 적으므로 SQL 로 읽기 전에 반영한다
+        context.getBean(AgentExecutionRepository.class).flush();
 
         String prefix = RunSession.qualityPrefix(quality.publicId());
-        ModelCallCoverage coverage = store.coverage(quality.id(), prefix);
+        ModelCallCoverage coverage = store.coverage(quality.publicId(), prefix);
         assertThat(coverage.expected()).containsExactlyInAnyOrder(
             new ExpectedTurn(execution.id(), root, true), new ExpectedTurn(execution.id(), child, true));
         assertThat(coverage.received()).containsExactlyInAnyOrder(
             new TurnCounts(execution.id(), root, 2, 2, 2), new TurnCounts(execution.id(), child, 1, 1, null));
-        store.clear(quality.id());
-        assertThat(store.coverage(quality.id(), prefix).received()).isEmpty();
+        store.clear(quality.publicId());
+        assertThat(store.coverage(quality.publicId(), prefix).received()).isEmpty();
     }
 
 

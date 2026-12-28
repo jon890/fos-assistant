@@ -15,6 +15,7 @@ import {
   EvalItemResult,
   EvalModelTotals,
   EvalTurns,
+  LocalNote,
   type ComparisonState,
 } from "./eval-item-detail.tsx";
 import { FactList } from "./fact-list.tsx";
@@ -95,11 +96,11 @@ function BundleHead({
 
 function ItemCard({
   item,
-  publicId,
+  run,
   comparison,
 }: {
   item: EvalItem;
-  publicId: string;
+  run: QualityEval;
   comparison: ComparisonState;
 }) {
   return (
@@ -109,11 +110,17 @@ function ItemCard({
     >
       <EvalItemResult
         item={item}
+        source={run.source}
         comparison={comparison}
         title={
           <h3 className="min-w-0 font-medium wrap-anywhere">
             <Link
-              href={evalQuestionHref(item.bundle, item.question, publicId)}
+              href={evalQuestionHref(
+                item.bundle,
+                item.question,
+                run.publicId,
+                item.attempt,
+              )}
               prefetch={false}
               className="touch-area underline underline-offset-4"
             >
@@ -179,7 +186,11 @@ function RunSummary({ run, readAt }: { run: QualityEval; readAt: number }) {
     ).values(),
   ];
   return (
-    <div className="space-y-3 rounded-md border border-border bg-card p-3 text-sm">
+    <div
+      data-testid="eval-run-summary"
+      className="space-y-3 rounded-md border border-border bg-card p-3 text-sm"
+    >
+      {run.source === "LOCAL" ? <LocalNote /> : null}
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge variant={status.variant}>{status.label}</Badge>
         <span className="tabular-nums">{formatWhen(run.startedAt)}</span>
@@ -292,9 +303,9 @@ function RunBody({
               <ul className="space-y-2">
                 {items.map((item) => (
                   <ItemCard
-                    key={item.question}
+                    key={`${item.question}/${item.attempt}`}
                     item={item}
-                    publicId={run.publicId}
+                    run={run}
                     comparison={comparison}
                   />
                 ))}

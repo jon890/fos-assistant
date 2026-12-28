@@ -12,13 +12,13 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -51,7 +51,6 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +72,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ExtendWith(OutputCaptureExtension.class)
 class McpTaskToolsTest {
     private static final String PROFILE = "mcp-task-tools";
+    private static final String UNATTENDED = "사람이 없는 예약 실행이나 그 실행에서 맡긴 일";
     private static final String START_TEXT = "이번 달 명세서를 정리해 줘";
 
     @LocalServerPort
@@ -136,21 +136,19 @@ class McpTaskToolsTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
-        clean();
         dad = users.save(AppUser.of("task-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.MEMBER));
         // 작업은 요청자의 기본 비서로 돈다(스펙 assistant-hub REQ7). 아빠의 기본 비서를 둔다.
         String dadCode = "task-dad-" + UUID.randomUUID().toString().substring(0, 8);
         primaries.make(dad, agents.save(Agent.of(dadCode, "아빠의 비서", dadCode, "http://runtime.test/p/" + dadCode,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id())));
         AppUser mom = users.save(AppUser.of("task-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         // 엄마가 그룹에 공개한 에이전트를 아빠가 쓴다. 검사 클래스들이 H2 하나를 함께 써서 앞 검사의 에이전트가 남으면 그것을 쓴다.
         momsAgent = agents.findAll().stream()
             .filter(agent -> PROFILE.equals(agent.hermesProfile()))
             .findFirst()
             .orElseGet(() -> agents.save(Agent.of(PROFILE, "엄마의 비서", PROFILE, "http://runtime.test/p/" + PROFILE,
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, mom.id())));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, mom.id())));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "날씨", momsAgent.id(), Instant.now()));
         token = tokens.issue(PROFILE, "task").rawToken();
         root = McpCallSigner.newRoot();
@@ -164,12 +162,6 @@ class McpTaskToolsTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(Instant.parse("2026-11-20T00:00:00Z"))
             .build());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        clean();
     }
 
 
@@ -255,6 +247,67 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("예약 실행과 그 실행이 맡긴 일, 예약에서 나와 따로 도는 일은 사용자가 멈춘 예약을 켜지 못하고, 사용자가 대화에서 부탁한 실행은 켠다")
+    void onlyPersonResumesPausedTask() throws Exception {
+        askedByPerson();
+        call("task_create", create("아침 메일 정리", "0 7 * * *"));
+        assertThat(isError(call("task_set_state", update("아침 메일 정리").put("state", "paused")))).isFalse();
+        String personRoot = root;
+
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertResumeRefused();
+        startChild();
+        assertResumeRefused();
+
+        root = personRoot;
+        jdbc.update("UPDATE agent_execution SET unattended = FALSE, from_unattended_work = FALSE WHERE id = ?", run.id());
+        JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(resumed)).as(text(resumed)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    @Test
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 멈춘 예약을 켜고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 켜지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 켜지 못한다")
+    void personTypingIntoRunningAnswerResumesTask() throws Exception {
+        call("task_create", create("아침 메일 정리", "0 7 * * *"));
+        call("task_set_state", update("아침 메일 정리").put("state", "paused"));
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE WHERE id = ?", run.id());
+        String text = "멈춘 아침 메일 정리 다시 켜 줘";
+        steered(dad.id(), text, SteerState.NOT_DELIVERED, null);
+        steered(dad.id(), text, SteerState.DELIVERED, SentParts.of(TextSource.BUTTON, text, Instant.now()));
+        steered(momsAgent.ownerUserId(), text, SteerState.DELIVERED, null);
+        assertResumeRefused();
+
+        steered(dad.id(), text, SteerState.DELIVERED, null);
+        String parentSession = session;
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
+        assertResumeRefused();
+        session = parentSession;
+        JsonNode resumed = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+
+        assertThat(isError(resumed)).as(text(resumed)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    private void steered(Long sender, String text, SteerState state, SentParts parts) {
+        messages.save(ChatMessage.fromSteer(conversation.id(), sender, text, run.id(), state, null, Instant.now()).withSentParts(parts));
+    }
+
+
+    private void assertResumeRefused() throws Exception {
+        JsonNode refused = call("task_set_state", update("아침 메일 정리").put("state", "active"));
+        assertThat(isError(refused)).as(text(refused)).isTrue();
+        assertThat(text(refused)).contains("user_only", "사용자에게 이 예약 작업은 멈춰 있고", "다음 대화");
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.PAUSED));
+    }
+
+
+    @Test
     @DisplayName("살펴보기는 쓰기 허용 여부에 관계없이 작업을 만들고 사용자가 요청해야 하는 지우기는 막는다")
     void checkTreeAllowsCreateAndDeniesDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
@@ -327,12 +380,65 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장을 거절하고 다음 대화를 안내한다")
+    @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장, 계좌 도구를 거절하고 다음 대화를 안내한다")
     void refusesUnattendedTree() throws Exception {
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
         assertUnattended();
         startChild();
         assertUnattended();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 일에서 나와 따로 도는 실행과 그 실행이 맡긴 일은 사용자가 부탁해야 하는 도구를 하나도 부르지 못하고 예약 작업도 그대로다")
+    void refusesWorkStartedWithoutPerson() throws Exception {
+        call("task_create", create("아침 날씨", "0 7 * * *"));
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        assertUnattended();
+        startChild();
+        assertUnattended();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+    }
+
+
+    @Test
+    @DisplayName("사용자가 대화에서 직접 부탁한 실행과 그 실행이 맡긴 일, 거기서 갈라진 Hermes 내장 위임의 자식은 사용자가 부탁해야 하는 도구의 문턱을 지난다")
+    void allowsWorkStartedByPerson() throws Exception {
+        askedByPerson();
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = FALSE WHERE id = ?", run.id());
+        assertAttended();
+        String parentRoot = root;
+        startChild();
+        assertAttended();
+        root = parentRoot;
+        startNativeChild();
+        assertAttended();
+    }
+
+
+    @Test
+    @DisplayName("예약에서 이어진 답이 도는 중에 사용자가 직접 쓴 글이 들어가면 예약 작업을 지우고, 단추가 넣은 글이나 전달되지 않은 글, 남이 쓴 글로는 지우지 못한다. 그 답에서 갈라진 Hermes 내장 위임의 자식도 지우지 못한다. 원고 임시저장과 계좌 목록은 글이 들어가도 열리지 않는다")
+    void personTypingIntoRunningAnswerDeletesTask() throws Exception {
+        call("task_create", create("아침 날씨", "0 7 * * *"));
+        jdbc.update("UPDATE agent_execution SET from_unattended_work = TRUE WHERE id = ?", run.id());
+        String text = "아침 날씨 예약 지워 줘";
+        steered(dad.id(), text, SteerState.NOT_DELIVERED, null);
+        steered(dad.id(), text, SteerState.DELIVERED, SentParts.of(TextSource.BUTTON, text, Instant.now()));
+        steered(momsAgent.ownerUserId(), text, SteerState.DELIVERED, null);
+        assertUnattended();
+
+        steered(dad.id(), text, SteerState.DELIVERED, null);
+        startNativeChild();
+        assertUnattended();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
+        session = null;
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertThat(text(call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))).contains(UNATTENDED);
+        assertThat(text(call("account_list", json.createObjectNode()))).contains("not_human_turn");
+        JsonNode deleted = call("task_delete", update("아침 날씨"));
+
+        assertThat(isError(deleted)).as(text(deleted)).isFalse();
+        assertThat(tasks.findAll()).singleElement().satisfies(task -> assertThat(task.state()).isEqualTo(TaskState.ARCHIVED));
     }
 
 
@@ -697,13 +803,40 @@ class McpTaskToolsTest {
 
 
     private void assertUnattended() throws Exception {
-        for (JsonNode result : List.of(
-            call("task_delete", json.createObjectNode().put("task", "아침 날씨")),
-            call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))) {
-            assertThat(isError(result)).as(text(result)).isTrue();
-            assertThat(text(result)).contains("사람이 없는", "다음 대화");
-        }
+        assertGate("아침 날씨", true);
         assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    /** 문턱만 본다. 없는 작업과 원고, 계좌를 주므로 문턱을 지난 뒤 도구가 저마다의 까닭으로 거절할 수 있다. */
+    private void assertAttended() throws Exception {
+        assertGate("없는 작업", false);
+    }
+
+
+    /** 사용자가 부탁해야 하는 도구({@code McpToolRule.ATTENDED_ONLY})를 모두 불러 문턱에서 거절하는지 본다. */
+    private void assertGate(String task, boolean refused) throws Exception {
+        for (JsonNode result : List.of(
+            call("task_delete", update(task)),
+            call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())),
+            call("connection_resume", json.createObjectNode().put("connector_id", "없는 서비스").put("resume", true)),
+            call("account_list", json.createObjectNode()),
+            call("account_save", json.createObjectNode().put("nickname", "생활비").put("asked", true)),
+            call("account_card", json.createObjectNode().put("account_id", "a1").put("action", "SHOW")))) {
+            if (refused) {
+                assertThat(isError(result)).as(text(result)).isTrue();
+                assertThat(text(result)).contains(UNATTENDED, "다음 대화");
+            } else {
+                assertThat(text(result)).doesNotContain(UNATTENDED);
+            }
+        }
+    }
+
+
+    /** 이 실행에서 갈라진 Hermes 내장 위임의 자식 session 으로 부르게 한다. */
+    private void startNativeChild() {
+        session = McpCallSigner.newRoot();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, session, run, root, root));
     }
 
 
@@ -737,13 +870,6 @@ class McpTaskToolsTest {
         ((ObjectNode)request.path("params").path("arguments")).set("_fos_ctx",
             McpCallSigner.context(token, tool, root, session, "call_" + UUID.randomUUID()));
         return request.toString();
-    }
-
-
-    private void clean() {
-        actions.deleteAll();
-        runs.deleteAll();
-        tasks.deleteAll();
     }
 
 

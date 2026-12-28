@@ -63,7 +63,7 @@ type ConversationEvent = {
 };
 type ToolsetsView = { toolsets: { name: string; enabled: boolean }[] };
 type AgentView = { code: string };
-type AdminAgentView = { code: string; enabled: boolean; visibility: string };
+type AdminAgentView = { code: string; enabled: boolean };
 type ConnectorActionView = { actionId: string; status: string };
 
 /** 살펴볼 일반 에이전트다. 연결의 주인인 아빠의 비공개 에이전트라 그 연결을 붙일 수 있다. */

@@ -84,7 +84,13 @@ public class LoginBoundary {
 
     /** 그 주소가 OAuth 승인 요청이면 열지 않는 결과다. 아니면 빈 값이다. 화면의 단추나 링크를 눌러 가는 것은 막지 않는다. */
     public static Optional<Map<String, Object>> oauth(String url, McpBrowserTabDefinitions resources) {
-        return OAuthRequests.authorize(url) ? Optional.of(refuse(resources, BrowserToolText.LOGIN_SCREEN_OAUTH_MESSAGE, BrowserToolText.LOGIN_SCREEN_OAUTH_NEXT)) : Optional.empty();
+        return OAuthRequests.authorize(url) ? Optional.of(oauthRefusal(resources)) : Optional.empty();
+    }
+
+
+    /** OAuth 승인 요청 주소라 열지 않았다는 결과다. */
+    public static Map<String, Object> oauthRefusal(McpBrowserTabDefinitions resources) {
+        return refuse(resources, BrowserToolText.LOGIN_SCREEN_OAUTH_MESSAGE, BrowserToolText.LOGIN_SCREEN_OAUTH_NEXT);
     }
 
 

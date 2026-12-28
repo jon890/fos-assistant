@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { versionOnly } from "./version-only.ts";
 
 // public-safe 와 quality 의 저장소 단위 검사, 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
 // 여기의 quality 는 그 job 안의 품질 검사(Gradle, lint, 포맷)를 돌릴지만 정한다.
@@ -27,8 +28,10 @@ export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
 // Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 관련 브라우저 테스트를 고르지 않는다.
 export const LIGHT_OUTPUT = "light";
-// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 정기 실행인지 내는 출력 이름.
+// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 실행인지 내는 출력 이름.
 export const ALREADY_PASSED_OUTPUT = "already-passed";
+// 플러그인의 버전 줄만 바꾼 PR 인지 내는 출력 이름. true 면 hermes 대신 quality 가 버전과 바뀐 점을 읽는 테스트만 돌린다.
+export const PLUGIN_VERSION_OUTPUT = "plugin-version-only";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -56,10 +59,12 @@ export const RULES = [
     ["backend", "browser", "e2e", "quality"],
   ],
 
+  // 커리어 플러그인의 테스트가 오류 코드 표를 이 흐름 문서에서 읽는다. 아래 문서 규칙보다 위에 둔다.
+  [/^docs\/features\/connectors\/connector\/flow\.md$/, ["hermes"]],
   // 어느 job 의 입력도 아닌 문서다. 문서를 읽는 테스트는 언제나 도는 저장소 단위 검사에 있다.
   [/^(docs|tasks|\.claude)\//, NONE],
-  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다.
-  [/^plugin-changes\//, NONE],
+  // 플러그인 바뀐 점 조각은 언제나 도는 플러그인 버전 조각 검사만 읽는다. 아래의 넓은 connectors/ 규칙보다 위에 둔다.
+  [/^connectors\/changes\//, NONE],
   // 공용 playbook 사본은 서버와 빌드가 읽지 않는다. 공개 정보와 문서 자리 검사는 언제나 돈다.
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
@@ -74,17 +79,20 @@ export const RULES = [
   // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 저장소 단위 테스트가 검사한다.
-  [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  [/^\.github\/workflows\/publish-(?:images|start)\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
+  // main 의 CI 가 끝난 뒤 전체 검사를 시작할지 정한다. 모양과 판정은 저장소 단위 테스트가 검사한다.
+  [/^\.github\/workflows\/main-full-check\.yml$/, NONE],
+  [/^scripts\/ci\/run\/main-full-check\.ts$/, NONE],
   // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
   [/^scripts\/ci\/run\/pick-tests\.ts$/, NONE],
-  // 사람이 시작할 때만 도는 실제 모델 회귀다. 순서와 공개할 칸은 unit 의 테스트가 검사한다.
+  // 사람이 시작하거나 main 의 CI 가 끝난 뒤 저절로 도는 실제 모델 회귀다. 순서와 공개할 칸은 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/model-regress\.yml$/, NONE],
-  [/^scripts\/ci\/run\/model-regress\.ts$/, NONE],
+  [/^scripts\/ci\/run\/model-regress(?:-main)?\.ts$/, NONE],
   [/^scripts\/ci\/release\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
-  [/^scripts\/ci\/release\/wait-ci\.ts$/, NONE],
+  [/^scripts\/ci\/release\/publish-start\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
@@ -112,11 +120,22 @@ export const RULES = [
     /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
-  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
-  [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
+  // hermes-python 이 읽는 backend 파일이다. 토스 플러그인 테스트와 Hermes 계약 테스트가 소스의 글자를 대조한다.
+  // 한 줄에 `backend/….확장자` 로 적은 경로를 새로 읽거나 옮기면 ci-paths.test.ts 가 실패한다. `"backend" / "core"` 처럼 나눠 적은 경로는
+  // 그 테스트가 찾지 못하므로 여기에 직접 더한다. 모든 소스를 훑는 칸 이름 검사는 아래 changesAnswerFields 가 고른다.
+  [
+    /^backend\/app\/src\/test\/java\/com\/bifos\/assistant\/connector\/ConnectorExecutionClaimMvcTest\.java$/,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/main\/(?:resources\/application\.yml|java\/com\/bifos\/assistant\/(?:chat\/conversation\/domain\/RunSession|connector\/financial\/application\/ConnectorExecutionClaim(?:Codec|s)|connector\/financial\/presentation\/ConnectorExecutionClaimDtos|hermes\/application\/dto\/UnselectedProvider|mcp\/domain\/ToolResultSize)\.java)$/,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
+  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 와 hermes 는 건너뛴다.
+  [/^backend\/src\/test\//, ["backend", "e2e", "quality"]],
   [
     /^backend\/(?:shared|user|core|quality|admin|app)\/src\/test\//,
-    ["backend", "e2e", "hermes", "quality"],
+    ["backend", "e2e", "quality"],
   ],
   [
     /^backend\/(?:shared|core)\/src\/testFixtures\//,
@@ -190,7 +209,7 @@ export const RULES = [
   ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
-  // 실제 서버 이미지의 파비콘 변환 검사는 backend-mysql 1/2 job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend job 하나가 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local\/check-local-actions\.ts$/, ["hermes"]],
@@ -249,6 +268,44 @@ export function classify(files) {
     }
   }
   return result;
+}
+
+// Hermes 계약 테스트(hermes/tests/contract/test_answer_redaction_contract.py)의 answer_fields 가 backend 소스에서 뽑는 파일과 JSON 칸 이름이다.
+const ANSWER_SOURCE = /^backend\/[^/]+\/src\/main\/.*\.(?:java|txt)$/;
+export const ANSWER_FIELD = /\\?"([A-Za-z0-9_.-]{1,64})\\?":/g;
+
+/**
+ * 바뀐 backend 소스에 적힌 JSON 칸 이름의 목록이 달라졌는지. 그 계약 테스트의 입력은 이 목록뿐이라, 같으면 결과도 같다.
+ * read 는 파일의 앞뒤 내용을 읽고, 없는 파일은 null 을 준다.
+ */
+export function changesAnswerFields(files, read) {
+  const names = (contents) =>
+    JSON.stringify(
+      [
+        ...new Set(
+          contents.flatMap((text) =>
+            [...(text ?? "").matchAll(ANSWER_FIELD)].map(([, name]) => name),
+          ),
+        ),
+      ].sort(),
+    );
+  const sources = files.filter((file) => ANSWER_SOURCE.test(file));
+  return names(sources.map(read.before)) !== names(sources.map(read.after));
+}
+
+/**
+ * 버전 줄과 바뀐 점만 바꾼 PR 의 판정에서 그 값으로 결과가 달라질 수 없는 검사를 뺀다.
+ * 남기는 것은 계약 lint, 포맷과 lint 를 도는 quality 와, 계약에서 타입을 만드는 web 이다. 까닭은 ADR 의 「버전만 바꾼 PR」 이 갖는다.
+ */
+export function forVersionOnly(result) {
+  return Object.fromEntries(
+    Object.entries(result).map(([job, judged]) => [
+      job,
+      judged.run && !LIGHT_JOBS.includes(job)
+        ? { run: false, because: "(버전 줄과 바뀐 점만 바뀜)" }
+        : judged,
+    ]),
+  );
 }
 
 /**
@@ -315,26 +372,55 @@ export function lightOnly(result) {
   );
 }
 
+const git = (...args) =>
+  execFileSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+/** 커밋 하나에 있는 파일의 내용. 없으면 null 이다. */
+const readAt = (rev) => (path) =>
+  git("ls-tree", "--name-only", rev, "--", path) === ""
+    ? null
+    : git("show", `${rev}:${path}`);
+
+/** PR 의 merge 커밋에서 합친 main 과 결과의 내용. */
+const sides = { before: readAt("HEAD^1"), after: readAt("HEAD") };
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
-  const parents = execFileSync(
-    "git",
-    ["rev-list", "--parents", "-n", "1", "HEAD"],
-    { encoding: "utf8" },
-  )
+  const parents = git("rev-list", "--parents", "-n", "1", "HEAD")
     .trim()
     .split(" ");
   if (parents.length !== 3)
     throw new Error(
       `PR merge 커밋이 아니다(부모 ${parents.length - 1}개). checkout 의 ref 와 fetch-depth 를 확인한다`,
     );
-  return execFileSync(
-    "git",
-    ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"],
-    { encoding: "utf8" },
-  )
+  const fields = git("diff", "--raw", "--no-renames", "-z", "HEAD^1", "HEAD")
     .split("\0")
     .filter(Boolean);
+  const files = [];
+  for (let at = 0; at < fields.length; at += 2) {
+    const [before, after] = fields[at].slice(1).split(" ");
+    files.push({ path: fields[at + 1], sameMode: before === after });
+  }
+  return files;
+}
+
+/** 버전 줄과 바뀐 점만 바꾼 PR 인지. 경로가 맞을 때만 내용을 읽는다. */
+function isVersionOnly(files) {
+  const mayBe = /^(?:connectors|contracts)\//;
+  if (files.length === 0 || !files.every(({ path }) => mayBe.test(path)))
+    return false;
+  return versionOnly(
+    files.map((file) => ({
+      ...file,
+      before: sides.before(file.path),
+      after: sides.after(file.path),
+    })),
+    sides,
+  );
 }
 
 function main() {
@@ -348,16 +434,35 @@ function main() {
     let jsQuality = true;
     let gradleQuality = true;
     let light = false;
-    // 표시는 정기 실행에서만 본다. 사람이 시작한 수동 실행은 같은 커밋이어도 다시 돌린다.
+    let pluginVersion = false;
+    // ci.yml 은 정기 실행과 저절로 시작한 실행에서만 표시를 찾는다. 사람이 시작한 수동 실행은 값이 비어 같은 커밋이어도 다시 돌린다.
     const alreadyPassed =
-      event === "schedule" && process.env.ALREADY_PASSED === "true";
+      ["schedule", "workflow_dispatch"].includes(event ?? "") &&
+      process.env.ALREADY_PASSED === "true";
     if (event === "pull_request") {
-      const files = changedFiles();
-      const classified = classify(files);
+      const changes = changedFiles();
+      const files = changes.map(({ path }) => path);
       jsQuality = needsJsQuality(files);
       gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       const full = process.env.FULL_LABEL === "true";
+      // 라벨로 전체를 고른 PR 은 버전만 바꿨어도 경로대로 모두 돌린다.
+      const version = !full && isVersionOnly(changes);
+      const classified = version
+        ? forVersionOnly(classify(files))
+        : classify(files);
+      if (version) gradleQuality = false;
+      if (
+        !classified.hermes.run &&
+        !version &&
+        changesAnswerFields(files, sides)
+      )
+        classified.hermes = {
+          run: true,
+          because: "(모델이 답하는 JSON 칸 이름이 바뀜)",
+        };
+      pluginVersion =
+        version && files.some((file) => file.startsWith("connectors/"));
       result = withoutSlow(classified, full);
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
@@ -395,6 +500,7 @@ function main() {
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
       `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
+      `${PLUGIN_VERSION_OUTPUT}=${pluginVersion}`,
       `${LIGHT_OUTPUT}=${light}`,
       `${ALREADY_PASSED_OUTPUT}=${alreadyPassed}`,
     ];

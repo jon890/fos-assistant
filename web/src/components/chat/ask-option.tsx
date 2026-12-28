@@ -16,23 +16,24 @@ import type { AskLayout, AskOption } from "@/lib/ask";
 export const COVER_INPUT =
   "absolute inset-0 z-10 m-0 size-full cursor-pointer appearance-none opacity-0 disabled:cursor-default";
 
-/** 선택지 모양마다 감싸는 줄과 한 칸의 모양이다. */
+/**
+ * 선택지 모양마다 감싸는 줄과 한 칸의 모양이다. 마우스로 누르는 화면에서만 보이는 높이를 줄이고,
+ * 누르는 자리는 `touch-area` 가 44px 로 지킨다. 넓힌 자리가 이웃을 덮지 않게 간격을 8px 아래로 줄이지 않는다.
+ * 칩의 모서리는 `rounded-full` 이 아니다. 긴 이름이 여러 줄이 되면 반지름이 높이를 따라 커져 글자가 모서리 밖으로 나간다.
+ */
 export const LAYOUT_CLASSES: Record<
   Exclude<AskLayout, "free">,
   { list: string; option: string }
 > = {
   rows: {
     list: "flex flex-col gap-2",
-    option: "flex items-start gap-3 rounded-md px-3 py-2.5 text-left",
+    option:
+      "flex items-start gap-3 rounded-md px-3 py-2.5 text-left pointer-fine:py-2",
   },
   chips: {
     list: "flex flex-wrap gap-2",
-    option: "inline-flex items-center gap-1.5 rounded-full px-4 py-2",
-  },
-  tiles: {
-    list: "grid grid-cols-2 gap-2",
     option:
-      "flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg px-3 py-3 text-center",
+      "inline-flex max-w-full items-center gap-1.5 rounded-2xl px-4 py-2 text-left pointer-fine:px-3 pointer-fine:py-1",
   },
 };
 
@@ -44,23 +45,20 @@ export function optionClass({
   layout,
   selected,
   dimmed = false,
-  wide,
 }: {
   layout: Exclude<AskLayout, "free">;
   selected: boolean;
   dimmed?: boolean;
-  wide: boolean;
 }) {
   return cn(
-    "relative min-h-11 min-w-0 cursor-pointer border text-sm outline-none transition-colors duration-fast",
+    "touch-area relative min-h-11 min-w-0 pointer-fine:min-h-9 cursor-pointer border text-sm outline-none transition-colors duration-fast",
     "focus-visible:ring-3 focus-visible:ring-ring/50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
     "disabled:cursor-default has-[:disabled]:cursor-default",
     LAYOUT_CLASSES[layout].option,
     selected
       ? "border-primary bg-primary-soft text-primary-soft-foreground"
-      : "border-border bg-background text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
+      : "border-border bg-card text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
     dimmed && "opacity-75",
-    wide && "col-span-2",
   );
 }
 
@@ -80,7 +78,7 @@ export function OptionFace({
       aria-hidden
       className={cn(
         "shrink-0 leading-none",
-        layout === "tiles" ? "text-3xl" : "text-lg",
+        layout === "chips" ? "text-base" : "text-lg",
       )}
     >
       {option.emoji}
@@ -121,22 +119,10 @@ export function OptionFace({
       </>
     );
   }
-  if (layout === "tiles") {
-    return (
-      <>
-        {emoji}
-        <span className="flex flex-wrap items-center justify-center gap-1.5">
-          <span className="break-words font-medium">{option.label}</span>
-          {check}
-        </span>
-        {recommended}
-      </>
-    );
-  }
   return (
     <>
       {emoji}
-      <span className="break-words font-medium">{option.label}</span>
+      <span className="min-w-0 break-words font-medium">{option.label}</span>
       {recommended}
       {check}
     </>
@@ -155,14 +141,16 @@ function RecommendedPill() {
   );
 }
 
-/** 「직접 입력」 칸이다. 빠른 답 카드에서는 누르면 입력칸과 보내기 단추가 열린다. */
+/** 선택지 뒤에 이어 놓는 「직접 입력」 칸이다. 선택지와 같은 모양이고 점선 테두리로만 구분한다. 빠른 답 카드에서는 누르면 입력칸과 보내기 단추가 열린다. */
 export function CustomChoice({
+  layout,
   quick,
   type,
   name,
   selected,
   onToggle,
 }: {
+  layout: Exclude<AskLayout, "free">;
   quick: boolean;
   type: "checkbox" | "radio";
   name: string;
@@ -170,12 +158,10 @@ export function CustomChoice({
   onToggle(): void;
 }) {
   const className = cn(
-    "relative flex min-h-11 cursor-pointer items-center gap-2 self-start rounded-md border border-dashed px-3 text-sm outline-none",
-    "focus-visible:ring-3 focus-visible:ring-ring/50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
-    "disabled:cursor-default has-[:disabled]:cursor-default",
-    selected
-      ? "border-primary bg-primary-soft text-primary-soft-foreground"
-      : "border-input text-foreground enabled:hover:bg-accent has-[:enabled]:hover:bg-accent",
+    optionClass({ layout, selected }),
+    "items-center border-dashed",
+    layout === "rows" && "self-start",
+    !selected && "border-input",
   );
   const content: ReactNode = (
     <>

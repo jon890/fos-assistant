@@ -12,7 +12,12 @@ import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
-import { submitLabel } from "./login-form";
+import {
+  FormNotice,
+  NoticeLive,
+  submitLabel,
+  type FormText,
+} from "./login-form";
 import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { SiteIcon } from "./site-icon";
@@ -44,8 +49,8 @@ export function LoginSheet({
   /** 카드 틀과 같은 서비스 색 CSS 변수다. 입력창은 카드 밖에 그리므로 따로 받는다 */
   style: CSSProperties;
   title: string;
-  /** 틀린 값이나 사이트 거부처럼 칸 위에 둘 안내다 */
-  notice: string | null;
+  /** 틀린 값이나 사이트 거부, 넣던 값을 비운 까닭처럼 칸 위에 둘 안내다 */
+  notice: FormText;
   onClose: () => void;
 }) {
   const close = useBackToClose(open, onClose, { release: "unmount" });
@@ -115,14 +120,11 @@ export function LoginSheet({
           void login.submit();
         }}
       >
-        {notice ? (
-          <p
-            role="alert"
-            className="text-sm font-semibold break-words text-destructive"
-          >
-            {notice}
-          </p>
-        ) : null}
+        {/* 비어 있을 때는 자리를 차지하지 않게 흐름에서만 뺀다. 숨기면 읽히는 자리가 아니게 된다 */}
+        <NoticeLive className="empty:absolute">
+          {notice?.announced ? <FormNotice text={notice} /> : null}
+        </NoticeLive>
+        {notice?.announced ? null : <FormNotice text={notice} />}
         <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">

@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -50,7 +52,6 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,7 +88,6 @@ import tools.jackson.databind.json.JsonMapper;
 class BrowserLoginDriverTest {
 
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
     /** 값을 받은 사이트다. */
     private static final String SITE = "naver.com";
@@ -154,7 +154,7 @@ class BrowserLoginDriverTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-02T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         return tabs;
     }
 
@@ -389,7 +389,7 @@ class BrowserLoginDriverTest {
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         BrowserTurns turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.PARKED, mock(ApplicationEventPublisher.class),
-            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
+            LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class), mock(BrowserSeats.class));
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
         assertThat(loginTab.workUrl()).isEqualTo(workUrl);
@@ -820,6 +820,26 @@ class BrowserLoginDriverTest {
 
 
     @Test
+    @DisplayName("다시 뜬 뒤 점검은 간편인증의 본인 정보가 든 작업 창을 작업 창으로 닫고, 열린 결제 카드의 탭과 보통 탭은 둔다")
+    void sweepClosesSimpleAuthWindow() {
+        List.of("AUTH", "PAYMENT").forEach(id -> cdp.pages.add(new BrowserWindow(id, "", LOGIN)));
+        service.handler = (action, request) -> {
+            boolean auth = "auth".equals(request.get("purpose"));
+            if (action == Action.MARKED) {
+                return Map.of("marked", List.of(), "auth", List.of("AUTH", "PAYMENT"));
+            }
+            return action == Action.CLOSE && auth ? Map.of("closed", true) : serve(action, request);
+        };
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+
+        assertThat(restarted.closeLeftLoginTabs(browser(OWNER), Set.of("PAYMENT"))).isEqualTo(1);
+
+        assertThat(service.requests(Action.CLOSE)).extracting(request -> request.get("tabId") + ":" + request.get("purpose"))
+            .containsExactly("AUTH:auth", "STUCK:login");
+    }
+
+
+    @Test
     @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 지키지 않는 탭마다 닫기를 보내 남은 전용 로그인 창만 닫고, 서비스가 거절한 보통 탭은 둔다")
     void sweepClosesUnfilledLoginTab() {
         open();
@@ -841,7 +861,7 @@ class BrowserLoginDriverTest {
         List<BrowserUsageHandle> handles = new ArrayList<>();
         service.handler = (action, request) -> {
             if (action == Action.MARKED) {
-                handles.add(restartedHold.hold(OWNER, 11L));
+                handles.add(restartedHold.hold(BrowserKeys.browser(OWNER), 11L));
             }
             return serve(action, request);
         };

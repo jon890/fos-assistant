@@ -71,12 +71,6 @@ public enum ExecutionEventType {
     CARRIED_MESSAGE;
 
 
-    /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */
-    public boolean isModelTrace() {
-        return this == MODEL_CALL || this == MODEL_TURN_END;
-    }
-
-
     /** 도구 호출 사건인가. 도구 이름을 채울 사건을 고를 때 쓴다. */
     public boolean isTool() {
         return this == TOOL_STARTED || this == TOOL_COMPLETED;

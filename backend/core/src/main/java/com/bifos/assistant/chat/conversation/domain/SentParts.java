@@ -11,15 +11,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용자 메시지에 든 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계). 대기 줄에서 합쳐 저장한 메시지와, 바로 보냈어도 단추가 만들었거나 서버가 남긴 글에
- * 있다. 사용자가 쓴 글 하나를 바로 보낸 메시지에는 없다.
+ * 사용자 메시지에 든 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계). 대기 줄에서 합쳐 저장한 메시지와, 바로 보냈어도 단추가 만들었거나 서버가 남긴 글,
+ * 서버가 확인한 질문 카드의 답에 있다. 입력창에서 쓴 글 하나를 바로 보낸 메시지에는 없다.
  *
  * <p>본문은 글을 {@link PendingMessages#SEPARATOR} 로 이은 것이라 길이로 다시 자를 수 있다. 글 내용은 담지 않는다. 화면이
  * 보낸 대로 말풍선을 나누고, 대기 말풍선과 행 말풍선을 대기 번호로 같은 글로 알아본다.
@@ -83,19 +83,20 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
      * @param resume 아침 브리핑의 [이어 하기] 로 보낸 글이면 그 브리핑 답과 항목이다. 아니면 null 이다(resume-yesterday 설계)
      * @param line 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. {@code CARRIED_OVER} 나 {@code STOPPED}, 아니면 null 이다(mid-turn-message 설계
      * 「다음 차례의 질문 행 조각」)
-     * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
+     * @param card 카드 단추가 만든 이어 가기 글이면 참, 아니면 null 이다. 지금은 새로 만들지 않고 이미 저장한 글에만 있다. 화면이 이 조각을 그리지 않는다. 실행 입력과 저장한 본문은 다른 글과 같다
      * @param button 제안의 「시작하기」 나 승인 카드의 「다시 시도」 처럼 단추가 대신 넣은 글이면 참, 아니면 null 이다. 화면은 다른 글처럼 그린다. 사용자가 직접 쓴 글로 세지
      * 않고, {@code originExecutionId} 를 어떻게 확인할지 정하는 데 쓴다
-     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 화면이 보낸 값일 수 있어 읽는 쪽이 확인한다.
+     * @param originExecutionId 카드 글이면 그 카드를, 승인 카드의 「다시 시도」 면 그 승인을 띄운 실행이다. 모르거나 다른 글이면 null 이다. 저장한 카드 글에는 화면이 보낸 값이 있어 읽는 쪽이 확인한다.
      * 카드 글은 주인과 대화를 본다. 「다시 시도」 는 다른 대화의 실행일 수 있어 주인만 본다. 번호가 있는데 저장된 실행이 없거나 남의
      * 실행이면 이어 간 답은 바깥 서비스를 보기만 한다. 번호가 없으면 카드 글은 보기만 하고, 단추 글은 새 일로 보아 쓸 수 있다. 화면에는 보내지 않는다
+     * @param askMessageId 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호, 아니면 null 이다. 답장이 아닌 답에도 있다. 화면이 그 답을 카드가 있던 부탁에 잇는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line, Boolean card,
-        Boolean button, @JsonIgnore Long originExecutionId) {
+        Boolean button, @JsonIgnore Long originExecutionId, Long askMessageId) {
 
         public Part(long pendingId, int length, Instant sentAt, Long replyMessageId, ResumeRef resume, SteerState line) {
-            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null);
+            this(pendingId, length, sentAt, replyMessageId, resume, line, null, null, null, null);
         }
 
 
@@ -134,19 +135,21 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     }
 
 
+    /** 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다. */
     public static SentParts of(TextSource source, String content, Instant sentAt) {
-        return of(source, null, content, sentAt);
+        return source == TextSource.PERSON ? null
+            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), null, null)));
     }
 
 
     /**
-     * 대기 줄을 거치지 않고 바로 보낸 글의 경계다. 대기 번호가 없어 0 이다. 사용자가 쓴 글이면 표시할 것이 없어 null 이다.
+     * 대기 줄을 거치지 않고 바로 보낸 질문 카드의 답의 경계다.
      *
-     * @param originExecutionId 카드 글이면 그 카드를 띄운 실행. 모르면 null 이다
+     * @param askMessageId 답한 카드가 든 답
+     * @param pointed 그 카드를 가리킨 글로도 남기는가. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때다
      */
-    public static SentParts of(TextSource source, Long originExecutionId, String content, Instant sentAt) {
-        return source == TextSource.PERSON ? null
-            : new SentParts(List.of(new Part(0L, content.length(), sentAt, null, null, null, source.card(), source.button(), originExecutionId)));
+    public static SentParts ofCardAnswer(Long askMessageId, boolean pointed, String content, Instant sentAt) {
+        return new SentParts(List.of(new Part(0L, content.length(), sentAt, pointed ? askMessageId : null, null, null, null, null, null, askMessageId)));
     }
 
 
@@ -163,7 +166,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /** 사용자가 직접 쓴 글이다. 단추가 대신 넣은 조각과 서버가 남긴 글은 뺀다. 그런 조각이 있는데 본문과 경계가 맞지 않으면 빈 목록이다. */
-    List<String> typed(String content) {
+    public List<String> typed(String content) {
         if (byServer) {
             return List.of();
         }
@@ -201,22 +204,27 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /**
-     * 지켜보기의 「이어서 하기」 가 넣은 조각을 그 조각이 대신하는 글로 바꾼 본문이다. 그 조각에는 모델이 지은 작업 이름이 들어 있어 사용자의 말로 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지
-     * 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
+     * 모델이 쓴 글이 든 조각을 다른 글로 바꾼 본문이다. 지켜보기의 「이어서 하기」 에는 모델이 지은 작업 이름이, 제안의 「지금 바로 진행하기」 에는 비서가 쓴 시작 글이 들어 있어 사용자의 말로
+     * 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
+     *
+     * @param replaced 조각의 참조와 글을 받아 대신할 글을 준다. 경계가 맞지 않으면 빈 글을 받는다
      */
-    public String replacingWatch(String content, Function<ResumeRef, String> original) {
-        if (parts.stream().noneMatch(SentParts::fromWatch)) {
+    public String replacingModelText(String content, BiFunction<ResumeRef, String, String> replaced) {
+        if (parts.stream().noneMatch(SentParts::modelText)) {
             return content;
         }
         List<PartReply> bubbles = bubbles(content);
-        return IntStream.range(0, parts.size()).filter(index -> !bubbles.isEmpty() || fromWatch(parts.get(index)))
-            .mapToObj(index -> fromWatch(parts.get(index)) ? original.apply(parts.get(index).resume()) : bubbles.get(index).text())
+        return IntStream.range(0, parts.size()).filter(index -> !bubbles.isEmpty() || modelText(parts.get(index)))
+            .mapToObj(index -> {
+                String text = bubbles.isEmpty() ? "" : bubbles.get(index).text();
+                return modelText(parts.get(index)) ? replaced.apply(parts.get(index).resume(), text) : text;
+            })
             .collect(Collectors.joining(PendingMessages.SEPARATOR));
     }
 
 
-    private static boolean fromWatch(Part part) {
-        return part.resume() != null && part.resume().watch();
+    private static boolean modelText(Part part) {
+        return writtenByAssistant(part) || part.resume() != null && part.resume().watch();
     }
 
 
@@ -299,7 +307,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
     public String encode() {
         List<StoredPart> stored = parts.stream()
             .map(part -> new StoredPart(part.pendingId(), part.length(), part.sentAt().toString(), part.replyMessageId(), part.resume(),
-                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId()))
+                part.line() == null ? null : part.line().name(), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
             .toList();
         return JSON.writeValueAsString(new Stored(VERSION, stored, stoppedQuestion, byServer ? true : null, scheduled ? true : null,
             newRequest ? true : null));
@@ -319,7 +327,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
             }
             return new SentParts(stored.parts().stream()
                 .map(part -> new Part(part.pendingId(), part.length(), Instant.parse(part.sentAt()), part.replyMessageId(),
-                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId()))
+                    ResumeRef.readable(part.resume()), lineOf(part.line()), part.card(), part.button(), part.originExecutionId(), part.askMessageId()))
                 .toList(), StoppedQuestionRef.readable(stored.stoppedQuestion()), Boolean.TRUE.equals(stored.byServer()),
                 Boolean.TRUE.equals(stored.scheduled()), Boolean.TRUE.equals(stored.newRequest()));
         } catch (JacksonException | DateTimeParseException ex) {
@@ -349,7 +357,7 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredPart(Long pendingId, Integer length, String sentAt, Long replyMessageId, ResumeRef resume, String line, Boolean card,
-        Boolean button, Long originExecutionId) {
+        Boolean button, Long originExecutionId, Long askMessageId) {
 
         boolean incomplete() {
             return pendingId == null || length == null || length < 0 || sentAt == null;

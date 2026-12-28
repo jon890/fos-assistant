@@ -36,12 +36,6 @@ public class McpMemoryKindsTool implements McpTool<MemorySetKindsArguments> {
 
 
     @Override
-    public String lead() {
-        return "Set the career document kinds of a saved memory without changing its text.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE);
     }

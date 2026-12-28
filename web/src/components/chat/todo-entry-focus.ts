@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { showCard } from "./card-hold";
 
 /**
  * 알림 진입이 찾아갈 카드다. `elsewhere` 는 다른 대화 줄의 대화 공개 번호, `handoff` 는 넘기기 카드(로그인과 연결 카드 포함)의 넘기기 번호,
@@ -44,7 +45,7 @@ export function scrollToFlowTodo(
   if (!scroll || !found) return false;
   // 메시지 목록이 맨 아래 따라가기를 멈춰, 뒤에 그려지는 카드가 이 자리를 맨 아래로 밀어내지 않게 한다.
   scroll.dispatchEvent(new Event(FLOW_SEEK_EVENT));
-  found.scrollIntoView({ block: "nearest" });
+  showCard(found);
   return true;
 }
 

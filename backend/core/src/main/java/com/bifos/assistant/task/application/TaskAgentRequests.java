@@ -21,7 +21,7 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.dto.TaskTarget;
 import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.task.config.TaskProperties;
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -202,16 +202,37 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
+    /** 사람이 없는 실행은 멈춘 작업을 켜지 못한다. 켜진 작업을 켜라고 하면 바꿀 것이 없어 그대로 답한다. 그래서 그 실행의 켜기는 아무것도 쓰지 않는다. */
     @Override
     public TaskToolResult setPaused(CurrentUser user, String ref, boolean paused, boolean unattended) {
         return withTarget(user, ref, taskId -> {
             if (paused) {
                 tasks.pause(user, taskId);
-            } else {
-                tasks.resume(user, taskId, unattended);
+                return done(TaskToolStatus.PAUSED, user, taskId);
             }
-            return done(paused ? TaskToolStatus.PAUSED : TaskToolStatus.ACTIVE, user, taskId);
+            if (!unattended) {
+                tasks.resume(user, taskId);
+                return done(TaskToolStatus.ACTIVE, user, taskId);
+            }
+            TaskDetail found = tasks.get(user, taskId);
+            return found.task().state() == TaskState.PAUSED ? resumeRefused(found) : done(TaskToolStatus.ACTIVE, user, taskId);
         });
+    }
+
+
+    /**
+     * 읽은 글의 숨은 지시가 멈춘 일을 다시 돌리지 못하게 거절하고, 사용자에게 알릴 말을 준다. 누가 멈췄는지는 저장하지 않으므로 멈춘 까닭을 가리지 않는다.
+     */
+    private static TaskToolFailure resumeRefused(TaskDetail found) {
+        return blocked(found)
+            ? new TaskToolFailure(TaskToolStatus.SITE_BLOCKED, "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.")
+            : new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 실행에서는 멈춘 예약 작업을 켤 수 없어 켜지 않았다. 다시 부르지 않는다. "
+                + "사용자에게 이 예약 작업은 멈춰 있고, 다시 켜려면 새 메시지로 켜 달라고 하거나 예약 작업 화면에서 켜면 된다고 알린다.");
+    }
+
+
+    private static boolean blocked(TaskDetail found) {
+        return found.lastSeen() != null && found.lastSeen().blocked();
     }
 
 
@@ -248,7 +269,7 @@ public class TaskAgentRequests implements TaskRequests {
         if (found.task().state() != TaskState.PAUSED) {
             return "";
         }
-        return "이 지켜보기는 멈춰 있어 확인이 돌지 않는다. 지켜보고 있다거나 걸려 있다고 답하지 않는다. " + (found.lastSeen() != null && found.lastSeen().blocked()
+        return "이 지켜보기는 멈춰 있어 확인이 돌지 않는다. 지켜보고 있다거나 걸려 있다고 답하지 않는다. " + (blocked(found)
             ? "사이트가 막아 멈췄으므로 스스로 켜지 않는다. 막혀서 멈춰 있다고 알리고, 사용자가 이 지켜보기를 짚어 다시 켜 달라고 할 때만 task_set_state 로 켠다. "
             : "볼 곳과 조건이 이번 부탁과 같으면 task_set_state 의 active 로 다시 켜고, 멈춰 있던 것을 다시 켰다고 알린다. 켜지 못하면 돌고 있지 않다는 것과 까닭을 알린다. ");
     }
@@ -419,8 +440,6 @@ public class TaskAgentRequests implements TaskRequests {
                 "켜진 되풀이 작업과 합쳐 하루 발화 한도를 넘어 하지 않았다. 남은 횟수 안이면 간격을 넓혀 다시 부르고 넓힌 간격을 알린다. "
                     + "남은 횟수로 볼 수 없으면 watches 를 보이고 무엇을 멈출지 사용자에게 묻는다. 스스로 골라 멈추지 않는다.",
                 null, lookup.dailyRoom(user));
-            case TASK_WATCH_BLOCKED -> new TaskToolFailure(TaskToolStatus.SITE_BLOCKED,
-                "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.");
             case TASK_NOT_FOUND -> new TaskToolFailure(TaskToolStatus.NOT_FOUND, "그런 예약 작업이 없다. task_list 로 확인한다.");
             case TASK_STALE -> stale();
             case TASK_LIMIT_REACHED -> new TaskToolFailure(TaskToolStatus.TASK_LIMIT,

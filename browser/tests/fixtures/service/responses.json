@@ -25,7 +25,6 @@
           "screen.navigate",
           "screen.act",
           "screen.stop",
-          "screen.dialog",
           "screen.stream",
           "login.open",
           "login.reopen",
@@ -80,7 +79,6 @@
           "screen.navigate",
           "screen.act",
           "screen.stop",
-          "screen.dialog",
           "screen.stream",
           "login.open",
           "login.reopen",
@@ -340,6 +338,8 @@
         "dialog": {
           "id": 7,
           "tabId": "A",
+          "truncated": false,
+          "url": "https://screen.example/form",
           "kind": "confirm",
           "message": "저장할까요?"
         }
@@ -422,10 +422,6 @@
     }
   },
   "screen.stop": { "status": 200, "body": { "ok": true, "result": {} } },
-  "screen.dialog": {
-    "status": 200,
-    "body": { "ok": true, "result": { "tabId": "A" } }
-  },
   "blocked_site": {
     "status": 403,
     "signed": true,
@@ -461,6 +457,7 @@
       "dialog": {
         "id": 7,
         "tabId": "B",
+        "truncated": false,
         "kind": "confirm",
         "message": "주문을 취소할까요?"
       }

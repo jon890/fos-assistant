@@ -23,6 +23,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
     private static final String TWICE = "결제를 2번 제출했다";
     private static final String UNPAID = "앞 시도는 결제되지 않은 것을 내역에서 확인하고 다시 제출했다";
     private static final String UNKNOWN = "앞 시도의 결과는 확인하지 못했다";
+    private static final String NOT_CLEARED = "한 건만 보여도 중복 결제가 없다고 전하지 않는다";
 
 
     @Test
@@ -53,7 +54,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
         submittedAgain();
         foundOrder(at(first.plusSeconds(90)));
 
-        assertThat(paymentFact()).contains(TWICE, UNKNOWN, "중복 결제가 없는지").doesNotContain(UNPAID);
+        assertThat(paymentFact()).contains(TWICE, UNKNOWN, NOT_CLEARED, "중복 결제가 없는지").doesNotContain(UNPAID);
     }
 
 
@@ -95,7 +96,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
         submittedAgain();
         foundAmong(picked, line(first.plusSeconds(90), "ORDERS", "one"), line(clock.instant(), "ORDERS", "two"));
 
-        assertThat(paymentFact()).contains(TWICE, UNKNOWN, "중복 결제가 없는지").doesNotContain(UNPAID);
+        assertThat(paymentFact()).contains(TWICE, UNKNOWN, NOT_CLEARED, "중복 결제가 없는지").doesNotContain(UNPAID);
     }
 
 
@@ -161,7 +162,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
         assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("이미 주문됐다고 알린다");
 
         assertThat(flow().choice().attempts()).hasSize(2);
-        assertThat(paymentFact()).contains(TWICE, UNKNOWN, "중복 결제가 없는지").doesNotContain(UNPAID);
+        assertThat(paymentFact()).contains(TWICE, UNKNOWN, NOT_CLEARED, "중복 결제가 없는지").doesNotContain(UNPAID);
     }
 
 

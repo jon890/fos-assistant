@@ -1,6 +1,7 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen } from "./fake-screen.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 /**
  * 대화의 간편인증 카드다. 서버 응답은 라우트에서 대신 답하고, 카드가 보내는 본문과 닫기만 본다. 동작은
@@ -102,10 +103,15 @@ async function cardWith(
     }
     return route.fulfill({ json: current });
   });
-  await page.route(`**/handoffs/${ID}/close`, (route) => {
+  await page.route(`**/handoffs/${ID}/close`, async (route) => {
     closes.push(route.request().postDataJSON());
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE", siteName: "정부24" } });
+    await resumeByServer(
+      page,
+      conversationId,
+      "간편인증 카드를 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    );
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page
@@ -169,7 +175,7 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
     expect(closes).toEqual([{ outcome: "DONE" }]);
     await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "끝난 것은 아닐 수 있어요",
+      "간편인증 카드를 마쳤어요",
     );
   });
 
@@ -345,7 +351,7 @@ test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 �
     /** 닫기 요청이 한 번 실패한 뒤 끝난 카드에 누를 단추가 없어 맡긴 일을 이어 가지 못하면 깨진다. */
     const { card, closes } = await cardWith(page, DONE);
     let fail = true;
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       if (!fail) return route.fallback();
       fail = false;
       return route.fulfill({

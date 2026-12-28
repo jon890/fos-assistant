@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.question.application.service.DeployedBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import java.io.IOException;
@@ -41,6 +42,10 @@ class LocalBundlesTest {
         List<String> localOnly = new ArrayList<>();
         for (ObjectNode source : sources) {
             for (JsonNode question : source.path("questions")) {
+                // 쉬는 문항은 묶음을 읽을 때 빠진다
+                if (question.path("resting").asBoolean(false)) {
+                    continue;
+                }
                 (question.path("local").asBoolean(false) ? localOnly : expected).add(question.path("id").asString());
             }
         }
@@ -52,7 +57,7 @@ class LocalBundlesTest {
             }
         }
 
-        List<EvalBundle> bundles = new EvalBundles(resolver, folder.toUri().toString()).all();
+        List<EvalBundle> bundles = DeployedBundles.load(folder.toUri().toString()).all();
 
         assertThat(selected).as("시나리오에 없는 로컬 전용 문항은 아무도 읽어 보지 않는다").containsAll(localOnly);
         assertThat(localOnly).contains("no-verbatim-copy", "judge-met-behind");

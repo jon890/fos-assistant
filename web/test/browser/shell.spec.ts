@@ -79,7 +79,7 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
     await expect(places(page).locator("[aria-current]")).toHaveCount(0);
     // 보관함은 파일이 먼저 열리고 옆의 탭으로 기억을 연다.
     await places(page).getByRole("link", { name: "보관함" }).click();
-    await expect(page).toHaveURL(/\/files(\?view=photos)?$/);
+    await expect(page).toHaveURL(/\/files$/);
     const tabs = page.getByRole("navigation", { name: "보관함" });
     await expect(tabs.getByRole("link")).toHaveText(["파일", "기억"]);
     await expect(tabs.getByRole("link", { name: "파일" })).toHaveAttribute(

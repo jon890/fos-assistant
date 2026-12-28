@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.UUID;
 import java.util.List;
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -13,7 +14,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.mcp.McpCallSigner;
@@ -52,7 +52,8 @@ class McpCallerResolverTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpPrincipal principal = new McpPrincipal(1L, PROFILE, AgentTokenService.hash(TOKEN));
     private final DelegationParentResolver parents = mock(DelegationParentResolver.class);
-    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, mock(AgentExecutionRepository.class));
+    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, mock(AgentExecutionRepository.class),
+        mock(TypedMessages.class));
 
 
     @BeforeEach
@@ -84,7 +85,8 @@ class McpCallerResolverTest {
         assertThat(resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read.wire(), root)).originExecution()).isSameAs(origin);
         McpToolName handoff = McpToolName.BROWSER_HANDOFF;
         assertThat(resolver.resolve(principal, handoff, McpCallSigner.context(TOKEN, handoff.wire(), root)).originExecution()).isSameAs(origin);
-        for (McpToolName name : List.of(McpToolName.PAYMENT_HANDOFF, McpToolName.PAYMENT_ORDERS_REPORT, McpToolName.BROWSER_PAGE_OPEN, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.APPROVAL_RESUME, McpToolName.AGENT_DELEGATE, McpToolName.MEMORY_READ)) {
+        for (McpToolName name : List.of(McpToolName.PAYMENT_HANDOFF, McpToolName.PAYMENT_ORDERS_REPORT, McpToolName.BROWSER_PAGE_OPEN, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.APPROVAL_RESUME, McpToolName.AGENT_DELEGATE, McpToolName.MEMORY_READ,
+            McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD)) {
             assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name.wire(), root))).isInstanceOf(ApiException.class);
         }
     }
@@ -170,7 +172,6 @@ class McpCallerResolverTest {
             "http://agent-runtime.test/p/calendar",
             CostMode.SUBSCRIPTION,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             USER_ID);
     }
 

@@ -43,6 +43,10 @@ public class AgentExecution {
 
     /** 신규 질문과 모델에 보여 주는 도구를 같은 배포에서 전환한다. 이미 받은 질문은 저장한 값을 쓴다. */
     public static final boolean LAST_CHOICE_INTAKE = true;
+    /** 하위 작업이 쓰는 브라우저의 일 열쇠 앞머리다. 뒤에 하위 작업 번호가 온다. */
+    public static final String SUBTASK_WORK = "subtask:";
+    /** 하위 작업이 아닌 실행 트리가 쓰는 브라우저의 일 열쇠 앞머리다. 뒤에 루트 실행 번호가 온다. */
+    public static final String TURN_WORK = "turn:";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -157,6 +161,10 @@ public class AgentExecution {
     @Enumerated(EnumType.STRING)
     @Column(name = "quota_scope", length = 16, updatable = false)
     private QuotaScope quotaScope;
+
+    /** 앞 일의 브라우저를 이어 쓰는 실행이면 그 일의 열쇠다. 시작할 때 한 번만 적고, 자기 일의 브라우저를 쓰면 비어 있다. 읽는 곳은 {@link #browserWork} 를 쓴다. */
+    @Column(name = "browser_work_key", length = 80, updatable = false)
+    private String browserWorkKey;
 
     /** 맡긴 실행의 마지막 중간 안내와 그 key. 암호문일 수 있어 {@code ExecutionProgress} 의 쿼리로만 쓰고 읽는다. */
     @Column(name = "progress_line", length = 1024, insertable = false, updatable = false)
@@ -322,6 +330,7 @@ public class AgentExecution {
         this.fromUnattendedWork = builder.fromUnattendedWork;
         this.viewOnly = builder.viewOnly;
         this.quotaScope = builder.quotaScope;
+        this.browserWorkKey = builder.browserWorkKey;
     }
 
 
@@ -349,11 +358,23 @@ public class AgentExecution {
 
 
     /**
+     * 그 실행이 쓰는 브라우저의 일 열쇠다. 하위 작업 안의 실행은 그 하위 작업, 앞 일을 이어 가는 실행은 앞 일, 그 밖에는 자기 트리다
+     * (docs/features/browser/browser-per-subtask/design.md 의 「호출과 소유권」).
+     */
+    public static String browserWork(AgentExecution execution) {
+        if (execution.subtaskId() != null) {
+            return SUBTASK_WORK + execution.subtaskId();
+        }
+        return execution.browserWorkKey() != null ? execution.browserWorkKey() : TURN_WORK + execution.treeRootId();
+    }
+
+
+    /**
      * 사람이 시작하지 않은 일(예약 작업, 먼저 살펴보기, 하루 정리)에서 나온 실행인가. {@link #unattended} 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는
      * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
      * ({@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」).
      *
-     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
+     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외, 사용자가 부탁해야 하는 도구를 받고 멈춘 예약 작업을 켜도 되는지에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
      *
      * @param lookup 실행 번호로 실행을 읽는 함수
      */
@@ -480,6 +501,15 @@ public class AgentExecution {
     }
 
 
+    /**
+     * 취소로 옮기기 전에 사람이 아니라 상한이 멈춘 까닭을 적는다. 사람이 멈췄으면 {@code reason} 은 null 이고 오류 코드가 비어 있다. 상태는 {@code CANCELLED}
+     * 로 둔다. 멈춘 뒤에 늦게 온 도구 호출은 그 상태를 보고 거절한다.
+     */
+    public void stoppedBy(String reason) {
+        this.errorCode = reason;
+    }
+
+
     /** 실제로 돈 모델과 끝난 시각을 채우고 CANCELLED 로 옮긴다. */
     public void markCancelled(String provider, String model, Instant finishedAt) {
         recordModel(provider, model);
@@ -570,6 +600,7 @@ public class AgentExecution {
         private Boolean fromUnattendedWork;
         private Boolean viewOnly;
         private QuotaScope quotaScope;
+        private String browserWorkKey;
 
 
         public Builder userId(Long userId) {
@@ -766,6 +797,13 @@ public class AgentExecution {
         /** 하루 한도의 어느 쪽에 드는 실행인가. 모델을 정하지 못했으면 null 이다. */
         public Builder quotaScope(QuotaScope quotaScope) {
             this.quotaScope = quotaScope;
+            return this;
+        }
+
+
+        /** 앞 일의 브라우저를 이어 쓰면 그 일의 열쇠다. 자기 일의 브라우저를 쓰면 null 이다. */
+        public Builder browserWorkKey(String browserWorkKey) {
+            this.browserWorkKey = browserWorkKey;
             return this;
         }
 

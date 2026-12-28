@@ -17,7 +17,8 @@
 화면 코드는 팩의 이름이나 `data-theme-pack` 속성을 보고 갈라지지 않는다.
 토큰으로 바꿀 수 없는 색만 `artifact-panel.tsx`의 `bg-white`처럼 그 줄 위에 `oxlint-disable-next-line fos/theme-colors -- 까닭`을 단다.
 연속값처럼 클래스로 표현할 수 없는 inline에는 바로 위에 까닭을 단다.
-primary는 주 단추, 선택, 초점과 사람이 보낸 말풍선에만 쓴다.
+primary는 주 단추, 선택, 초점과 사람이 보낸 말풍선, 답과 마크다운의 소제목·굵은 글·목록 표시에만 쓴다.
+대화와 마크다운의 링크는 `LINK_CLASS`(`web/packages/shared/src/lib/link-class.ts`)로 그린다. 주색 면인 내 말풍선의 링크만 말풍선의 글자색에 밑줄을 긋는다.
 안내는 Notice, 상태는 Badge의 의미 색을 쓴다.
 
 ## 이 저장소의 사례
@@ -35,4 +36,4 @@ Notice는 안내와 오류 상자를 의미 색으로 그리는 공통 부품이
 ## 리뷰가 보는 것
 
 도구는 직접 적은 색과 임의 값, 주석 유무를 본다.
-리뷰는 예외의 까닭이 맞는지, primary 가 주 단추, 선택, 초점과 사람이 보낸 말풍선에만 쓰이는지, 안내와 상태가 Notice 와 Badge 의 의미 색을 쓰는지 본다.
+리뷰는 예외의 까닭이 맞는지, primary 가 위에 적은 자리에만 쓰이는지, 안내와 상태가 Notice 와 Badge 의 의미 색을 쓰는지 본다.

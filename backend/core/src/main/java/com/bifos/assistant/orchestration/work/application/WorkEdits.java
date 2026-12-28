@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
+import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import java.util.function.Function;
@@ -47,6 +48,7 @@ class WorkEdits {
     private final SubtaskTexts texts;
     private final WorkPlans workPlans;
     private final SubtaskWaits waits;
+    private final BlockedPurchases blockedPurchases;
 
 
     /**
@@ -112,6 +114,7 @@ class WorkEdits {
                     : creation.insertRows(workId, rows.getLast().seq() + 1, userId, first.conversationId(), first.originExecutionId(),
                         first.questionMessageId(), createKey, steps, texts.title(first), now, null).stream().map(DelegatedSubtask::id).toList();
                 touched.forEach(id -> subtasks.requeueAsNew(id, now));
+                blockedPurchases.restarted(touched);
                 Set<Long> edited = new LinkedHashSet<>(added);
                 edited.addAll(touched);
                 if (editor.fromUnattendedWork()) {

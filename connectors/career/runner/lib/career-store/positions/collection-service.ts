@@ -1,5 +1,6 @@
 import type { PostingCandidate } from "./posting-candidate.ts";
 import type { CareerDatabase } from "../database.ts";
+import { formatSeoulIsoDate } from "../../date-format.ts";
 import {
   companyKey,
   positionContentHash,
@@ -32,6 +33,11 @@ import {
   DEFAULT_ANALYSIS_CONTRACT_VERSION,
 } from "./run-rules.ts";
 import { AnalysisQueueView } from "./analysis-queue-view.ts";
+
+type WantedRecheckScope = {
+  excludedIdentityHashes: string[];
+  dailyLimit: number;
+};
 
 /** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
 function isSkippedCompany(
@@ -81,14 +87,12 @@ export class CollectionService {
   async listAnalyzableCandidateIds(
     postings: PostingCandidate[],
     candidateContextVersion: string,
-    now = new Date().toISOString(),
   ): Promise<string[]> {
     return inWriteTransaction(this.db, async (tx) => {
       const settled = await this.analyses.listSettledVersionKeys(
         {
           candidateContextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-          today: now.slice(0, 10),
         },
         tx,
       );
@@ -111,6 +115,8 @@ export class CollectionService {
   async saveCollection(
     request: CollectionRequest,
     now = new Date().toISOString(),
+    /** 이번 실행의 모델 단계. 다시 보기 몫을 고를 때만 쓰고 멱등 본문에는 넣지 않는다. */
+    currentTier: string | null = null,
   ): Promise<PositionPreparationResponse> {
     const collectionRunId = request.pool.collectionRunId;
     const collectedAt = request.pool.collectedAt;
@@ -155,12 +161,30 @@ export class CollectionService {
         request.pool.filterSummary.personalExcludedCount,
         tx,
       );
+      const relook = await this.analyses.planRelook(
+        {
+          collectionRunId,
+          candidateContextVersion: contextVersion,
+          analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+          cap: policy.dailyAnalysisLimit,
+          candidateOrder: request.candidateOrder,
+          currentTier,
+          collectedAt,
+        },
+        tx,
+      );
+      await this.collections.writeRelook(
+        collectionRunId,
+        JSON.stringify(relook),
+        tx,
+      );
 
       const run = await this.openCompanyTierRun(
         request,
         policy,
         contextVersion,
         now,
+        relook.items.map((item) => item.companyKey),
         tx,
       );
       return this.preparationResponse(tx, contextVersion, run, now);
@@ -197,14 +221,99 @@ export class CollectionService {
       request.pool.collectedAt,
       tx,
     );
+    const positionIds = upserted.map((entry) => entry.positionId);
+    // 상세 마감을 먼저 반영해 목록 누락과 구분한다.
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      const ended = diagnostic.endedIdentityHashes ?? [];
+      if (ended.length === 0) continue;
+      await this.collections.markIdentitiesNotSeen(
+        diagnostic.source,
+        ended,
+        request.pool.collectedAt,
+        tx,
+      );
+    }
     await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
-        .filter((diagnostic) => diagnostic.status === "ok")
+        .filter(
+          (diagnostic) =>
+            diagnostic.status === "ok" &&
+            diagnostic.listComplete !== false &&
+            diagnostic.listedIdentityHashes === undefined,
+        )
         .map((diagnostic) => diagnostic.source),
-      upserted.map((entry) => entry.positionId),
+      { positionIds },
       tx,
     );
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      if (
+        diagnostic.status !== "failed" &&
+        diagnostic.listedIdentityHashes?.length
+      ) {
+        await this.collections.markMissingPositionsNotSeen(
+          [diagnostic.source],
+          { positionIds, identityHashes: diagnostic.listedIdentityHashes },
+          tx,
+        );
+      }
+    }
     return upserted;
+  }
+
+  /** 이번 목록에 없는 공고 한 건과 상세를 부를 횟수를 함께 확보한다. */
+  async reserveWantedRecheck(
+    input: WantedRecheckScope,
+    askedAt: string,
+  ): Promise<string | undefined> {
+    const day = formatSeoulIsoDate(askedAt);
+    return inWriteTransaction(this.db, async (tx) => {
+      const [identity] = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        1,
+        tx,
+      );
+      if (!identity) return undefined;
+      const reserved = await this.collections.reserveWantedRecheck(
+        day,
+        identity,
+        askedAt,
+        input.dailyLimit,
+        tx,
+      );
+      return reserved ? identity : undefined;
+    });
+  }
+
+  async countRemainingWantedRechecks(
+    input: WantedRecheckScope,
+    now: string,
+  ): Promise<number> {
+    const day = formatSeoulIsoDate(now);
+    return inWriteTransaction(this.db, async (tx) => {
+      const remaining = await this.collections.wantedRecheckRemaining(
+        day,
+        input.dailyLimit,
+        tx,
+      );
+      const identities = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        remaining,
+        tx,
+      );
+      return identities.length;
+    });
+  }
+
+  async applyWantedDetailResult(
+    identity: string,
+    askedAt: string,
+    result: "active" | "ended",
+  ): Promise<void> {
+    await inWriteTransaction(this.db, (tx) =>
+      this.collections.applyWantedDetailResult(identity, askedAt, result, tx),
+    );
   }
 
   private async openCompanyTierRun(
@@ -212,6 +321,7 @@ export class CollectionService {
     policy: AnalysisPolicy,
     contextVersion: string,
     now: string,
+    relookCompanyKeys: string[],
     tx: DbClient,
   ): Promise<CompanyTierRunRow> {
     await this.companyTiers.reclaimExpiredCompanyTierLeases(
@@ -225,7 +335,6 @@ export class CollectionService {
       {
         candidateContextVersion: contextVersion,
         analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        today: now.slice(0, 10),
       },
       tx,
     );
@@ -235,7 +344,13 @@ export class CollectionService {
       request.companyTierContractVersion,
       now.slice(0, 10),
       policy.dailyCompanyTierLimit,
-      [...new Set([...companyOrderOf(request), ...analyzedCompanies])],
+      [
+        ...new Set([
+          ...companyOrderOf(request),
+          ...relookCompanyKeys,
+          ...analyzedCompanies,
+        ]),
+      ],
       tx,
     );
     const run: CompanyTierRunRow = {
@@ -291,7 +406,6 @@ export class CollectionService {
         positions,
         contextVersion,
         DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        generatedAt,
       ),
     });
   }

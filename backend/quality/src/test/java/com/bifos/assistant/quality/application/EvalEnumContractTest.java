@@ -4,8 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
+import com.bifos.assistant.quality.question.application.dto.PendingAction;
+import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
+import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
+import com.bifos.assistant.quality.question.domain.type.DefinitionState;
 import com.bifos.assistant.shared.contract.ReadOnlyContract;
 import io.swagger.v3.oas.models.media.Schema;
 import java.util.Arrays;
@@ -24,8 +30,14 @@ class EvalEnumContractTest {
         return Stream.of(
             Arguments.of("EvalCause", EvalCause.class),
             Arguments.of("EvalItemStatus", EvalItemStatus.class),
+            Arguments.of("EvalRunSource", EvalRunSource.class),
+            Arguments.of("EvalOverviewSource", EvalOverviewSource.class),
             Arguments.of("EvalTurnState", EvalTurnState.class),
-            Arguments.of("EvalTurnStep", EvalTurnStep.class));
+            Arguments.of("EvalTurnStep", EvalTurnStep.class),
+            Arguments.of("EvalDefinitionKind", DefinitionKind.class),
+            Arguments.of("EvalDefinitionState", DefinitionState.class),
+            Arguments.of("EvalDefinitionReason", DefinitionReason.class),
+            Arguments.of("PendingEvalDefinitionAction", PendingAction.class));
     }
 
 

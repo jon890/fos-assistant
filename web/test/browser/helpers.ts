@@ -601,3 +601,31 @@ export async function routeHandoffEvents(page: Page, conversationId: string) {
     },
   };
 }
+
+/** 고른 요소들의 자리가 서로 겹치지 않는지 본다. 줄이 바뀌면 자리도 나뉘므로 폭마다 부른다. */
+export async function expectNoOverlap(targets: Locator): Promise<void> {
+  const boxes = await targets.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { text: element.textContent, left, right, top, bottom };
+    }),
+  );
+  expect(boxes.length).toBeGreaterThan(1);
+  const overlaps = boxes.flatMap((a, index) =>
+    boxes
+      .slice(index + 1)
+      .filter(
+        (b) =>
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+      )
+      .map((b) => `${a.text} / ${b.text}`),
+  );
+  expect(overlaps, "글이 서로 겹치지 않는다").toEqual([]);
+}
+
+/** 넓은 폭의 검사를 1120px 로 줄인다. 휴대폰 폭은 그대로 둔다. */
+export async function narrowDesktop(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 0) > 1120)
+    await page.setViewportSize({ width: 1120, height: 900 });
+}

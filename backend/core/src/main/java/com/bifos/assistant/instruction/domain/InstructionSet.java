@@ -17,11 +17,13 @@ public final class InstructionSet {
 
     private final int edition;
     private final Map<InstructionId, String> bodies;
+    private final Map<InstructionId, String> leads;
 
 
-    private InstructionSet(int edition, Map<InstructionId, String> bodies) {
+    private InstructionSet(int edition, Map<InstructionId, String> bodies, Map<InstructionId, String> leads) {
         this.edition = edition;
         this.bodies = Map.copyOf(bodies);
+        this.leads = Map.copyOf(leads);
     }
 
 
@@ -45,6 +47,7 @@ public final class InstructionSet {
         }
         List<String> problems = new ArrayList<>();
         Map<InstructionId, String> bodies = new HashMap<>();
+        Map<InstructionId, String> leads = new HashMap<>();
         for (InstructionDeclaration declaration : catalog.declarations()) {
             InstructionId id = declaration.id();
             StoredInstruction row = stored.get(id.documentKey());
@@ -62,6 +65,10 @@ public final class InstructionSet {
                 }
                 declaration.problems(document.body()).forEach(problem -> problems.add(id + " " + problem));
                 bodies.put(id, document.body());
+                document.lead().ifPresent(lead -> leads.put(id, lead));
+                if (ToolInstructions.all().contains(declaration) && document.lead().isEmpty()) {
+                    problems.add(id + " 의 머리에 영어 요지가 없다");
+                }
             } catch (IllegalArgumentException ex) {
                 problems.add(id + " " + ex.getMessage());
             }
@@ -69,7 +76,13 @@ public final class InstructionSet {
         if (!problems.isEmpty()) {
             throw new IncompleteInstructionsException(problems);
         }
-        return new InstructionSet(editionRow.revision(), bodies);
+        return new InstructionSet(editionRow.revision(), bodies, leads);
+    }
+
+
+    /** 담은 지시문의 수다. */
+    public int size() {
+        return bodies.size();
     }
 
 
@@ -96,6 +109,20 @@ public final class InstructionSet {
             throw new IllegalArgumentException("이 한 벌에 없는 지시문이다: " + declaration.id());
         }
         return body;
+    }
+
+
+    /**
+     * 그 도구 설명의 영어 요지다.
+     *
+     * @throws IllegalArgumentException 이 한 벌에 없거나 도구 설명이 아닌 선언일 때
+     */
+    public String lead(InstructionDeclaration declaration) {
+        String lead = leads.get(declaration.id());
+        if (lead == null) {
+            throw new IllegalArgumentException("이 한 벌에 영어 요지가 없는 지시문이다: " + declaration.id());
+        }
+        return lead;
     }
 
 

@@ -52,9 +52,10 @@ export function withoutRemovedPolicyFields(
     candidateContextVersion: _version,
     prioritySlots: _priority,
     agingSlots: _aging,
+    staleAfterDays: _stale,
     ...rest
   } = policy;
-  return { ...rest, schemaVersion: 3 };
+  return { ...rest, schemaVersion: 4 };
 }
 
 /** 수집 요청의 공고를 모두 목록 순서대로 고른 것으로 본다. */

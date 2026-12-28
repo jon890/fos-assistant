@@ -16,16 +16,16 @@ flowchart TD
   write[Control Plane 이 켜기 전에 프로필 폴더의 .fos-service/key 에 컨테이너 열쇠를 쓴다]:::cp
   read[시작 스크립트가 Chromium 을 띄우기 전에 열쇠 파일을 읽고 지운다]:::image
   spawn[시작 스크립트가 서비스를 띄우고 열쇠를 fd 3 의 파이프로 넘긴다]:::image
-  call[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
+  calls[Control Plane 이 요청에 시각, 한 번만 쓰는 값, 부른 쪽, 마감, 서명을 붙여 보낸다]:::cp
   check{서명과 시각, 한 번만 쓰는 값이 맞나}:::image
   reject[서명 없는 거절 no_key, bad_auth 또는 서명한 stale_request. 동작을 시작하지 않는다]:::image
   run[동작을 마감 안에서 돌린다]:::image
-  log[기록 폴더에 정한 칸만 한 줄 남긴다]:::image
   answer[응답에 서명을 붙여 답한다]:::image
   verify[Control Plane 이 응답 서명을 확인한다. 다르면 닿지 못한 것으로 본다]:::cp
-  write --> read --> spawn --> call --> check
+  log[Control Plane 이 서버 로그에 정한 칸만 한 줄 남긴다]:::cp
+  write --> read --> spawn --> calls --> check
   check -- 아니다 --> reject
-  check -- 일반 요청 --> run --> log --> answer --> verify
+  check -- 일반 요청 --> run --> answer --> verify --> log
   check -- 원격 화면 --> stream[서비스가 봉인한 열기를 확인하고 탭에 붙는다]:::image
   stream --> view[Control Plane 이 수락과 첫 탭을 확인한 뒤 웹에 화면을 보낸다]:::cp
   view --> input[사람과 탭 차지를 확인해 입력을 보내고 처리 확인을 받는다]:::cp
@@ -76,11 +76,11 @@ flowchart TD
 - `UserBrowserService` 가 요청자와 컨테이너를 확인하면 `BrowserScreens` 가 `GET /v1/screen.stream` 으로 연결한다. 양방향 메시지를 방향마다 다른 열쇠로 봉인한다. 수락과 첫 탭을 받은 뒤 웹에 화면을 보내고, 탭을 옮기면 앞 탭의 그림과 확인 창을 버린다.
 - 사람 입력과 시작 주소는 주인이 사람이고 탭을 비서가 쥐지 않았을 때만 보낸다. 크기만 주인 판정에서 뺀다. 탭을 비서가 쥐었을 때 바꾼 크기는 놓은 뒤 마지막 값만 적용한다. 차지를 넘길 때 이미 보낸 입력의 확인을 최대 1초 기다리고, 확인하지 못하면 조작을 시작하지 않는다. 카드가 끝날 때도 마지막 입력의 확인을 같은 시간만 기다리고, 오지 않아도 화면을 닫는다. 서비스가 끊기면 종료 사건 없이 웹 연결을 끝내 새 화면을 열게 한다. 앞 입력은 다시 보내지 않는다. [원격 화면 계약](design.md#5단계-원격-화면)이 메시지와 되돌리는 순서를 정한다.
 - Control Plane 이 쓰려는 동작 목록은 `ServiceOperation` 이고 `test/repo/browser-service-operations.test.ts` 가 이미지의 목록과 대조한다. 서명 글은 이미지의 견본 파일로 대조한다.
-- 켜진 브라우저를 쓰려는 자리가 지나는 진입점과 껐다 켜기, 서비스가 거듭 죽어 끝난 컨테이너의 처리, 기록 파일 정리는 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "버전 맞추기", "서비스가 거듭 죽어 끝난 컨테이너", "점검과 재시작" 이 갖는다.
+- 켜진 브라우저를 쓰려는 자리가 지나는 진입점과 껐다 켜기, 서비스가 거듭 죽어 끝난 컨테이너의 처리는 [사용자 브라우저 흐름](../user-browser/flow.md) 의 "버전 맞추기", "서비스가 거듭 죽어 끝난 컨테이너", "점검과 재시작" 이 갖는다.
 
 ## 서비스 프로세스
 
 - 서비스는 시작 스크립트의 네 번째 자식이다. 서비스가 끝나면 다른 자식을 끄지 않고 10분 안에 죽은 수가 하나면 0.5초, 둘이면 1초 뒤에 다시 띄운다. 같은 열쇠를 다시 넘긴다.
 - 시작 스크립트가 2초마다 살아 있음을 확인하고 연달아 3번 답이 없으면 강제로 끝내 다시 띄운다.
 - 10분 안에 3번 죽으면 Chromium 을 먼저 끄고 종료 코드 76 으로 컨테이너를 끝낸다.
-- 기록은 프로필 폴더 안의 `.fos-service/log/actions-<UTC 날짜>-<순번>.jsonl` 이다. 칸은 `at`, `op`, `caller`, `site`, `ms`, `result`, `code`, `steps`, `kind` 뿐이다. 파일 하나 2MiB, 프로필 하나 16MiB, 7일이 상한이다. 거절한 요청과 살아 있음 확인은 남기지 않고, 거절의 종류와 수만 10초에 한 줄로 컨테이너 로그에 남긴다.
+- 동작마다의 기록은 서비스가 아니라 Control Plane 이 서버 로그에 한 줄씩 남긴다. 칸은 `op`, `caller`, `ms`, `result`, `code`, `steps`, `kind`, `execution_id` 뿐이고 사이트 이름은 없다([설계](design.md#동작-기록)). 서비스는 거절의 종류와 수를 10초에 한 줄로, 원격 화면 세션의 실패를 한 줄로 컨테이너 로그에 남긴다.
