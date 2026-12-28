@@ -103,13 +103,17 @@ public class ContinuedRuns {
      * {@link #requests} 와 같고 지금까지의 글을 모두 주며, {@code waitingSince} 뒤에 시작했고 기다리던 일을 안내받지 않은 답을 멈추려 한 글 앞에 {@link #OTHER_STOP} 을
      * 붙인다. 그 글로는 이어 가기를 끝내지 않으므로({@link #stoppedLate}) 비서도 그렇게 읽게 한다. 어느 답을 멈추려던 글인지는 저장한 실행 번호로 안다.
      *
+     * <p>답은 두고 맡긴 일 하나만 그만둔 글에도 그때 돌던 실행 번호가 남는다. 이어 갈 일의 일부를 그만둔 글일 수 있으므로, 답이 멈추지 않았으면 붙이지 않는다.
+     *
      * @param waitingSince 카드를 닫아 연결 준비를 기다리기 시작한 시각
      */
     @Transactional(readOnly = true)
     public List<String> requestsAfterWaiting(Long executionId, Long userId, Long conversationId, Instant opened, Instant waitingSince) {
         return requests(executionId, userId, conversationId, opened, null, (conversation, said) -> said.stream()
             .filter(ContinuedRuns::unsent)
-            .filter(message -> runToStop(message, waitingSince).filter(run -> !questions.wasToldWaiting(run.id())).isPresent())
+            .filter(message -> runToStop(message, waitingSince)
+                .filter(run -> message.steerState() == SteerState.ALREADY_DONE || run.status() == ExecutionStatus.CANCELLED)
+                .filter(run -> !questions.wasToldWaiting(run.id())).isPresent())
             .collect(Collectors.toMap(ChatMessage::id, message -> OTHER_STOP)));
     }
 

@@ -294,6 +294,22 @@ class ContinuedRunsTest {
     }
 
 
+    @ParameterizedTest(name = "그때 돌던 답 {0}, 표시 {1}")
+    @CsvSource({"SUCCEEDED,false", "RUNNING,false", "CANCELLED,true"})
+    @DisplayName("연결 준비를 기다리는 동안 답은 두고 맡긴 일만 그만둔 글에는 다른 답을 멈추려고 쓴 글이라고 적지 않고, 답을 멈춘 글에만 적는다")
+    void doesNotMarkStopOfDelegatedWork(ExecutionStatus status, boolean marked) {
+        run(1L, 1L, DAD);
+        ChatMessage stop = lateStop(52L, 10L, CLOSED.plusSeconds(1));
+        when(stop.steerState()).thenReturn(SteerState.STOPPED);
+        AgentExecution running = executions.findById(10L).orElseThrow();
+        when(running.status()).thenReturn(status);
+        when(executionQuestions.wasToldWaiting(10L)).thenReturn(false);
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(stop));
+
+        assertThat(runs.requestsAfterWaiting(1L, DAD, ROOM, OPENED, CLOSED)).containsExactly((marked ? ContinuedRuns.OTHER_STOP + " " : "") + "아니 됐어");
+    }
+
+
     private ChatMessage lateStop(Long id, Long executionId, Instant startedAt) {
         ChatMessage stop = said(id, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
         when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
