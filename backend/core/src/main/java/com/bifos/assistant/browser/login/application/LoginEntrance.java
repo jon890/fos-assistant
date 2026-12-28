@@ -10,10 +10,12 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -63,7 +65,14 @@ public class LoginEntrance {
         entry.tab = opened.get();
         entry.progress = driver.progress(browserKey, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
         try {
-            return finish(entry, walk(entry, judging, driver, () -> fill.judgeNow(entry, entry.tab.tab())));
+            // 입구를 누르기 전 화면에 간편 로그인 단추가 있었는가. 들어가지 못하면 그 방법을 카드로 보인다
+            AtomicBoolean offered = new AtomicBoolean();
+            Optional<JudgeSlot.Result> shown = walk(entry, judging, driver, () -> {
+                Optional<JudgeSlot.Result> judged = fill.judgeNow(entry, entry.tab.tab());
+                judged.filter(result -> offers(result, site)).ifPresent(result -> offered.set(true));
+                return judged;
+            });
+            return finish(entry, shown, offered.get());
         } catch (RuntimeException ex) {
             log.warn("login entrance failed site={} cause={}", site, FailureCause.trace(ex));
             logins.discard(entry);
@@ -108,7 +117,7 @@ public class LoginEntrance {
     }
 
 
-    private Relogin finish(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
+    private Relogin finish(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean offered) {
         String site = entry.site;
         LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment != null && !judgment.login() && judgment.flow().done()) {
@@ -116,17 +125,46 @@ public class LoginEntrance {
             return new Relogin(ReloginOutcome.NO_LOGIN_SCREEN, null, false, site, LoginStep.NOT_LOGIN, null, null);
         }
         if (judgment != null && (!judgment.login() || judgment.entrance())) {
-            logins.discard(entry);
-            return notOpened(site, judgment.login() ? "entrance_left" : "not_login");
+            return left(entry, judgment.login() ? "entrance_left" : "not_login", offered);
         }
         String host = shown.map(result -> result.digest().host()).orElse(entry.tab.loginHost());
         if (!LoginSites.belongs(host, site)) {
             // 입구가 다른 등록 도메인으로 갔다. 카드의 사이트와 다른 곳에 값을 받지 않는다. 비서가 그 화면을 열어 다시 알린다
-            logins.discard(entry);
-            return notOpened(site, "other_site");
+            return left(entry, "other_site", offered);
         }
-        entry.tab = entry.tab.withLoginHost(host);
         entry.entered = true;
+        return parked(entry, shown, host);
+    }
+
+
+    /**
+     * 입구로 들어가지 못했다. 처음 화면에 간편 로그인 단추가 있었으면 그 화면으로 돌아가 그 방법을 카드로 보인다. 비서는 그 단추를 누를 수 없어, 카드도 없으면
+     * 로그인할 길이 없다. 사람이 화면을 열었거나 처음 화면으로 돌아가지 못했으면 로그인 탭을 닫는다.
+     */
+    private Relogin left(LoginEntry entry, String reason, boolean offered) {
+        if (offered && !entry.taken.getAsBoolean() && driver.reopen(entry.browserKey, entry.tab) == TabReopen.OPENED) {
+            Optional<JudgeSlot.Result> back = fill.judgeNow(entry, entry.tab.tab()).filter(result -> offers(result, entry.site));
+            if (back.isPresent()) {
+                log.info("login entrance fell back to providers site={} reason={}", entry.site, reason);
+                return parked(entry, back, back.get().digest().host());
+            }
+        }
+        logins.discard(entry);
+        return notOpened(entry.site, reason);
+    }
+
+
+    /** 카드의 사이트 화면이고, 카드에 보일 간편 로그인 단추가 있는 로그인 화면인가. */
+    private static boolean offers(JudgeSlot.Result shown, String site) {
+        LoginJudgment judgment = shown.judgment();
+        return judgment != null && judgment.login() && !judgment.providers().isEmpty() && LoginSites.belongs(shown.digest().host(), site);
+    }
+
+
+    /** 그 화면을 카드가 이어받게 맡긴다. */
+    private Relogin parked(LoginEntry entry, Optional<JudgeSlot.Result> shown, String host) {
+        String site = entry.site;
+        entry.tab = entry.tab.withLoginHost(host);
         entry.progress = driver.progress(entry.browserKey, host, Optional.empty(), 0, Set.of());
         entry.step = SavedLoginFill.stepOf(entry, shown, false);
         logins.park(entry);

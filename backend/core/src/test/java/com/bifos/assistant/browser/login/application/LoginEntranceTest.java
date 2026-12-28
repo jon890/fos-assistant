@@ -22,6 +22,7 @@ import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.TabReopen;
 import com.bifos.assistant.testsupport.TestClock;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -30,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** 로그인 입구만 있는 화면에서 로그인 화면까지 들어가는지 본다(docs/features/browser/in-chat-login/flow.md 의 "로그인 입구 누르기"). 화면과 판단 실행은 대역이다. */
 @DisplayName("로그인 입구 누르기")
@@ -228,5 +231,43 @@ class LoginEntranceTest {
         assertThat(judging.autoPress(entry, tab, judging.now(entry, outside).orElseThrow())).isEqualTo(AutoPressResult.NONE);
 
         verify(elements, times(1)).attempt(any(), any(), any(), any());
+    }
+
+
+    /** 가입 안내창이다. "로그인하기" 와 카카오로 시작하는 단추가 함께 있다. */
+    private static LoginScreenDigest signupNotice(double origin) {
+        return new LoginScreenDigest("https://m.example.com/", "화면", origin, List.of(new LoginScreenDigest.Text(0, "3초 만에 시작하기")),
+            List.of(new LoginScreenDigest.Element(2, "button", "", "", "로그인하기"), new LoginScreenDigest.Element(3, "button", "", "", "카카오로 시작하기")), List.of());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("가입 안내창의 로그인하기로 들어가지 못하면 처음 화면을 다시 열어 간편 로그인 단추를 카드로 보이고, 다시 열지 못하면 로그인 탭을 닫는다")
+    @CsvSource({"다른 등록 도메인으로 감, https://login.other.net/, OPENED, true", "눌러도 그대로임, https://m.example.com/, OPENED, true",
+        "로그인 화면이 아닌 곳으로 감, https://m.example.com/event, OPENED, true", "처음 화면을 다시 열지 못함, https://login.other.net/, FAILED, false"})
+    void fallsBackToProviders(String name, String next, TabReopen reopened, boolean card) {
+        String notice = PRESS.substring(0, PRESS.lastIndexOf('}')) + ", \"providers\": [{\"n\": 3, \"site\": \"kakao.com\"}]}";
+        boolean stays = next.equals("https://m.example.com/");
+        screens.add(signupNotice(1));
+        screens.add(stays ? signupNotice(1) : page(next, 2, new LoginScreenDigest.Element(1, "input", "text", "", "아이디")));
+        answers.addAll(List.of(notice, stays ? notice : next.endsWith("event") ? "{\"login\": false, \"done\": false}" : FIELDS));
+        when(driver.reopen(browser(OWNER), tab)).thenAnswer(call -> {
+            screens.clear();
+            screens.add(signupNotice(3));
+            answers.clear();
+            answers.add(notice);
+            return reopened;
+        });
+
+        Relogin result = enter();
+
+        assertThat(result.outcome()).isEqualTo(card ? ReloginOutcome.FAILED : ReloginOutcome.NOT_OPENED);
+        verify(elements, times(1)).attempt(any(), any(), any(), any());
+        verify(logins, times(card ? 1 : 0)).park(any());
+        verify(logins, times(card ? 0 : 1)).discard(any());
+        if (card) {
+            assertThat(result.step()).isEqualTo(LoginStep.CREDENTIALS);
+            assertThat(result.tab().loginHost()).isEqualTo("m.example.com");
+        }
     }
 }
