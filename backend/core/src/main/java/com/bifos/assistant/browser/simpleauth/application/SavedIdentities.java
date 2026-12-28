@@ -161,11 +161,12 @@ public class SavedIdentities {
             return SaveOutcome.UNAVAILABLE;
         }
         SimpleAuthValues merged = IdentityValues.merged(before.get(), added, offered, newer);
+        boolean keptCarrier = !newer.contains(IdentityKind.CARRIER.field()) && IdentityValues.keptCarrier(merged, added);
         if (receivedAt != null && IdentityValues.same(before.get(), merged)) {
             // 이번에만 쓰는 칸만 받았다. 저장했다고 알리지 않고 기록도 늘리지 않는다
             merged.wipe();
             before.get().wipe();
-            return SaveOutcome.UNCHANGED;
+            return keptCarrier ? SaveOutcome.UNCHANGED_KEEPING_CARRIER : SaveOutcome.UNCHANGED;
         }
         BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyIdentity(userId, now)));
         byte[] json = merged.json();
@@ -180,6 +181,9 @@ public class SavedIdentities {
         }
         SavedLoginHistory history = row.readHistory().add(replaced ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, null, now);
         row.replaceHistory(receivedAt == null ? history.edited(added.fields(), now) : history);
+        if (keptCarrier) {
+            return SaveOutcome.REPLACED_KEEPING_CARRIER;
+        }
         return replaced ? SaveOutcome.REPLACED : SaveOutcome.SAVED;
     }
 

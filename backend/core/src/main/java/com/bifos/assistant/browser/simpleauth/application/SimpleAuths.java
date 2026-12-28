@@ -771,8 +771,12 @@ public class SimpleAuths {
             log.warn("identity save failed kind={}", ex.getClass().getSimpleName());
             outcome = SaveOutcome.UNAVAILABLE;
         }
-        if (outcome != SaveOutcome.UNAVAILABLE) {
-            doubted.remove(new Target(entry.userId, entry.site));
+        Target target = new Target(entry.userId, entry.site);
+        if (outcome.keptCarrier()) {
+            // 이 사이트가 받지 않은 통신사일 수 있다. 다른 칸을 방금 저장했어도 저장값을 다시 보내지 않게 지금으로 미룬다
+            doubted.computeIfPresent(target, (key, at) -> clock.instant());
+        } else if (outcome != SaveOutcome.UNAVAILABLE) {
+            doubted.remove(target);
         }
         entry.pending = null;
         entry.savedNotice = outcome.notice().orElse(null);
