@@ -173,6 +173,21 @@ public class BrowserTurns {
     }
 
 
+    /** 다른 일이 브라우저를 쓰지 못하게 막은 열쇠다. 쥔 쪽이고, 없으면 확인이나 카드 때문에 맡아 둔 첫 자리다. 막은 쪽이 없으면 비어 있다. 줄을 바꾸지 않는다. */
+    public Optional<String> blocking(Long userId) {
+        return read(userId, Optional.empty(), line -> line.holder != null ? Optional.of(line.holder.key) : line.reserved.keySet().stream().findFirst());
+    }
+
+
+    /** 그 열쇠의 일이 카드, 질문, 승인을 남기고 사람을 기다리는가. 읽지 못하면 거짓이다. */
+    boolean awaitsUser(Long userId, String key, HumanCharge charge) {
+        return switch (stateOf(userId, key, charge)) {
+            case HANDED, PARKED, HOLDING, IDLE -> true;
+            case ACTIVE, GONE -> false;
+        };
+    }
+
+
     /** 앞 화면에서 준비한 일을 다시 시작해야 하면 이어 갈 실행에 그 까닭을 알려준다. */
     public Optional<String> resumeNote(Long userId, Instant observedAt) {
         return screens.resumeNote(userId, observedAt);

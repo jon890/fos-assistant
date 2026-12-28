@@ -2,10 +2,12 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -14,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +26,7 @@ import org.springframework.stereotype.Component;
  * <p>하위 작업은 막는 글을 받고 짧게 끝난 뒤 브라우저 대기로 멈췄다가 차례가 오면 같은 session 으로 이어 간다. 그 밖의 실행(사람의 turn, 예약 작업, 먼저
  * 살펴보기)은 {@code browser_turn_wait} 를 되풀이해 그 답 안에서 기다린다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class BrowserTurnRequests {
@@ -57,14 +61,21 @@ public class BrowserTurnRequests {
     public static final String EARLIER_CARD = "사용자가 이 대화에서 먼저 넘긴 카드로 브라우저를 쓰는 중이다. 브라우저 도구를 다시 부르지 않고 지금 단계에서 짧게 끝낸다. 이번 부탁은 저절로 이어지지 "
         + "않는다. 무엇을 못 했는지와, 카드를 마친 뒤 이번 부탁을 다시 말해 달라는 것을 사용자에게 알린다.";
 
+    /** 기다릴 수 있는 까닭으로 막혔을 때 고르는 일이다. 고르는 것은 모델이다. */
+    private static final String CHOOSE = " 더 기다릴지, 브라우저 없이 할 수 있는 일을 먼저 할지, 알리고 끝낼지는 네가 정한다.";
+
     private final BrowserTurns turns;
     private final LiveProperties<BrowserTurnProperties> properties;
     private final BrowserTurnSeats seats;
+    private final BrowserOwnership ownership;
     private final LiveProperties<HermesProperties> hermes;
     private final Clock clock;
 
 
-    /** 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 글이다. */
+    /**
+     * 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 글이다. 플러그인 도구의 판정은 3초 안에 답해야 해 쥔 일을 읽지 않는다. 이 글이 부르게 하는 {@code browser_turn_wait} 의
+     * 답이 쥔 일을 싣는다.
+     */
     public Optional<String> refusal(AgentExecution caller) {
         BrowserTurnAnswer answer = request(caller);
         return answer.granted() ? Optional.empty() : Optional.of(text(answer.reason(), caller.subtaskId() != null));
@@ -75,6 +86,40 @@ public class BrowserTurnRequests {
     public boolean otherHolds(AgentExecution caller) {
         String key = BrowserTurnKeys.of(caller);
         return turns.holder(caller.userId()).filter(held -> !held.equals(key)).isPresent();
+    }
+
+
+    /**
+     * 그 실행을 막은, 지금 브라우저를 쓰는 일이다. 하위 작업은 다른 일의 상태를 말하지 않고 짧게 끝내므로 비운다. 맡긴 비서가 {@code agent_status} 로 읽는다. 읽다가 실패해도 거절은
+     * 그대로 나가게 비운다.
+     */
+    public Optional<BrowserHolder> holder(AgentExecution caller) {
+        return caller.subtaskId() != null ? Optional.empty() : holder(caller.userId(), BrowserTurnKeys.of(caller));
+    }
+
+
+    /** 그 열쇠의 일을 막은, 지금 브라우저를 쓰는 일이다. */
+    public Optional<BrowserHolder> holder(Long userId, String key) {
+        try {
+            return ownership.busy(userId, key).map(BrowserHolder::of);
+        } catch (RuntimeException ex) {
+            log.warn("browser holder read failed userId={} kind={}", userId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+
+    /** 쥔 일로 사용자에게 할 수 있는 말이다. 기다려도 되는 까닭이면 무엇을 할지 모델이 고르게 한다. */
+    public static String guide(BrowserHolder holder, BrowserTurnReason reason) {
+        String how = switch (holder.state()) {
+            case AWAITING_USER -> "사용자를 기다리는 중이라, 사용자가 " + (holder.link() == null ? "그 카드를" : "link 의 대화에 있는 카드를") + " 끝내거나 그만두면 풀린다.";
+            case WORKING -> "하는 중이라 끝나면 풀리고 사용자가 할 일은 없다.";
+        };
+        String said = " holder 가 지금 브라우저를 쓰는 일이다. " + how + " 사용자에게 알릴 때는 이 값에 있는 이름과 링크로 말하고, 없는 이름을 지어내지 않는다.";
+        return switch (reason) {
+            case HUMAN, OTHER, HELD -> said + CHOOSE;
+            case GRANTED, HANDED, EARLIER_CARD, GAVE_UP -> said;
+        };
     }
 
 

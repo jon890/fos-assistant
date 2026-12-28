@@ -92,8 +92,7 @@ public class BrowserToolAccess {
             case HANDED, EARLIER_CARD, GAVE_UP -> STOP_HERE;
             default -> resources.text(subtask ? BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT : BrowserToolText.NOT_YOUR_TURN_NEXT);
         };
-        return Optional.of(McpToolService.jsonFailure(Map.of("status", NOT_YOUR_TURN, "message", BrowserTurnRequests.text(answer.reason(), subtask)),
-            ToolFailureText.alternative(NOT_YOUR_TURN, next)));
+        return Optional.of(held(caller, answer.reason(), NOT_YOUR_TURN, BrowserTurnRequests.text(answer.reason(), subtask), next));
     }
 
 
@@ -109,12 +108,12 @@ public class BrowserToolAccess {
         String wait = (caller.originExecution().subtaskId() == null ? "browser_turn_wait 로 기다린다. 차례가 오면 "
             : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
         return switch (reason) {
-            case GRANTED -> held(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
-            case HANDED, GAVE_UP -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
+            case GRANTED -> failed(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
+            case HANDED, GAVE_UP -> held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
-            case EARLIER_CARD -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
-            case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
-            case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
+            case EARLIER_CARD -> held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
+            case HUMAN -> held(caller, reason, HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
+            case OTHER, HELD -> held(caller, reason, NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
         };
     }
 
@@ -130,7 +129,16 @@ public class BrowserToolAccess {
     }
 
 
-    private static Map<String, Object> held(String status, String message, String next) {
+    /** 다른 일이나 카드가 브라우저를 쓰고 있어 하지 못한 답이다. 쥔 일을 알면 이름, 상태, 링크를 함께 싣는다. */
+    private Map<String, Object> held(McpCaller caller, BrowserTurnReason reason, String status, String message, String next) {
+        return turns.holder(caller.originExecution())
+            .map(holder -> McpToolService.jsonFailure(Map.of("status", status, "message", message + BrowserTurnRequests.guide(holder, reason), "holder", holder),
+                ToolFailureText.alternative(status, next)))
+            .orElseGet(() -> failed(status, message, next));
+    }
+
+
+    private static Map<String, Object> failed(String status, String message, String next) {
         return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, next));
     }
 
