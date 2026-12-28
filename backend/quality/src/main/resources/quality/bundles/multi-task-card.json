@@ -65,8 +65,11 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/DelegationCalls.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/WorkStates.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/SingleDelegations.java",
+        "instructions/tool-agent-delegate.md",
         "instructions/changes/tool-agent-delegate/",
+        "instructions/tool-agent-delegate-steps.md",
         "instructions/changes/tool-agent-delegate-steps/",
+        "instructions/delegation-tier-rules.md",
         "instructions/changes/delegation-tier-rules/"
       ],
       "timeoutMinutes": 15,
