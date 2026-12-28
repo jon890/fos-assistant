@@ -21,7 +21,6 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,12 +74,6 @@ class OpenAsksTest {
         agent = fixture.agent(owner, "비서");
         room = fixture.room(owner, agent, AT.minusSeconds(3600));
         second = 0;
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 

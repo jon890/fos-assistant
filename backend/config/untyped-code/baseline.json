@@ -74,7 +74,7 @@
     "backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/HandoffLogins.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/LoginJudgePurge.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/connector/handoff/application/WorkTaskCards.java": {"literalEquals":1},
-    "backend/core/src/main/java/com/bifos/assistant/connector/oauth/application/ConnectorOAuthFlows.java": {"literalEquals":2},
+    "backend/core/src/main/java/com/bifos/assistant/connector/oauth/application/service/ConnectorOAuthFlows.java": {"literalEquals":2},
     "backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutDrafts.java": {"literalEquals":3},
     "backend/core/src/main/java/com/bifos/assistant/connector/offer/application/CheckoutSheetReader.java": {"literalEquals":2},
     "backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ChoiceCards.java": {"literalEquals":3},

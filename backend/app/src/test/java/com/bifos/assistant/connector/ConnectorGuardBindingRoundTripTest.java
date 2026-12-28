@@ -184,21 +184,10 @@ class ConnectorGuardBindingRoundTripTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        try {
-            if (remote != null) {
-                remote.resetObservations();
-                remote.resetPlugin();
-                remote.assertNoRelayFailure();
-            }
-        } finally {
-            // 되돌림 단언이 실패해도 이 검사의 행은 지운다.
-            if (target != null) {
-                bindings.deleteById(target.bindingId());
-                connections.deleteById(target.connectionId());
-                agents.deleteById(target.agentId());
-                jdbc.update("delete from allowed_person where email = ?", target.user().email());
-                users.deleteById(target.user().id());
-            }
+        if (remote != null) {
+            remote.resetObservations();
+            remote.resetPlugin();
+            remote.assertNoRelayFailure();
         }
     }
 

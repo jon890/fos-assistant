@@ -540,13 +540,18 @@ components:
           format: int32
     ItemView:
       type: object
-      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause, attempt]
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause, attempt, definitionVersion]
       properties:
         attempt:
           type: integer
           format: int32
           minimum: 1
           description: 이 평가에서 같은 문항을 돌린 회차. 한 평가의 문항은 묶음, 문항, 회차로 하나가 정해진다
+        definitionVersion:
+          type: integer
+          format: int32
+          nullable: true
+          description: 돈 문항 글의 버전. 이 칸이 생기기 전의 기록과 버전을 찾지 못한 로컬 결과는 null 이다
         bundle:
           type: string
         question:

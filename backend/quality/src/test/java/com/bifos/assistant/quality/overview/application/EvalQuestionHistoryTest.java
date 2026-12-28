@@ -224,11 +224,12 @@ class EvalQuestionHistoryTest {
     void marksLocalResults() {
         bundle();
         QualityRun operations = run(1, 3, passed("a", null));
-        within(90, operations, local(run(2, 2, failed("a", "RULES", null, "RULE"))));
+        within(90, operations, local(run(2, 2, failed("a", "RULES", null, "RULE").withDefinitionVersion(3))));
 
         assertThat(history.questions(ADMIN, "demo").getFirst().lastResult().runPublicId()).isEqualTo(operations.publicId());
         assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::source)
             .containsExactly(EvalRunSource.LOCAL, EvalRunSource.OPERATIONS);
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::definitionVersion).containsExactly(3, null);
     }
 
 

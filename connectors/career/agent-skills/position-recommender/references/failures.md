@@ -43,10 +43,12 @@
 | `CAREER_STORE_SCHEMA_NEWER` | 이 실행기보다 새 실행기가 만든 파일이다. 파일은 멀쩡하다 | 파일을 지우지 않는다. 플러그인을 최신 버전으로 올려야 한다고 알린다 |
 | `POLICY_NOT_CONFIGURED` | 저장된 분석 정책의 형식이 깨졌다. 정책을 정한 적이 없을 때는 이 오류가 나지 않고 기본값으로 돈다 | 값을 지어내지 않는다. 사용자에게 정책 값을 받아 JSON 파일로 쓰고 `<CAREER_LOCAL> position configure-policy --input <파일>` 로 넣는다 |
 
-정책을 정한 적이 없으면 공고 분석 5건, 회사 판정 5곳, 유효 기간 공고 30일과 회사 90일, 기본 회사 등급 2 로 돌고 저장하지 않는다. 사용자가 값을 말하면 나머지 칸은 이 값으로 채워 `configure-policy` 로 저장한다. 다음 추천부터 그 값을 쓴다.
+정책을 정한 적이 없으면 공고 분석 5건, 회사 판정 5곳, 회사 유효 기간 90일, 기본 회사 등급 2 로 돌고 저장하지 않는다. 공고 분석은 날짜로 만료하지 않는다. `staleAfterDays` 가 든 정책은 거절한다.
+
+사용자가 값을 말하면 나머지 칸은 이 값으로 채워 `configure-policy` 로 저장한다. 다음 추천부터 그 값을 쓴다.
 
 ```json
-{"schemaVersion":3,"dailyAnalysisLimit":5,"staleAfterDays":30,"defaultCompanyTier":2,"dailyCompanyTierLimit":5,"companyTierStaleAfterDays":90}
+{"schemaVersion":4,"dailyAnalysisLimit":5,"defaultCompanyTier":2,"dailyCompanyTierLimit":5,"companyTierStaleAfterDays":90}
 ```
 
 `dailyAnalysisLimit` 은 추천 한 번에 분석할 공고 수(1~20)다. 어느 공고를 볼지는 정책이 아니라 스킬의 「볼 공고 고르기」 에서 정한다.
@@ -65,3 +67,4 @@
 
 반영 결과가 `partial`이면 실패한 항목만 다시 판단한다.
 같은 항목을 결과와 실패 양쪽에 넣지 않으며, 큐에 남은 항목을 빠뜨리지 않는다.
+stdout 이 실행 모델이 바뀌어 남은 공고를 다시 판단하라고 하면 종료 코드가 0 이어도 반영이 끝난 것이 아니다. 비워진 결과 틀을 다시 채워 `commit-analyses` 를 다시 실행한다.
