@@ -320,13 +320,33 @@ class McpBrowserFileUploadToolTest {
 
 
     @Test
-    @DisplayName("로그인 화면이면 파일을 보내지 않고 화면 조작과 같은 까닭으로 거절한다")
-    void refusesLoginScreen() throws Exception {
+    @DisplayName("로그인 화면이나 본인 인증 화면이라는 까닭으로는 올리기를 거절하지 않는다. 화면 조작과 같은 규칙이다")
+    void uploadsOnLoginAndIdentityScreen() throws Exception {
         long mine = keep(dad, "모임 안내.pdf", PDF);
         openForm();
         judgeRuns.answer("{\"login\": true, \"stage\": \"credentials\"}");
+        cdp.pageRead = FORM.replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
+        read();
 
-        assertThat(refused("/files?item=" + mine)).contains("login_screen");
+        Answer uploaded = upload("e1", "/files?item=" + mine);
+
+        assertThat(uploaded.error()).as(uploaded.text()).isFalse();
+        assertThat(screens.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 로그인 카드를 쓰는 탭에는 파일을 보내지 않는다. 빠지면 사람이 값을 넣는 화면을 비서가 바꾼다")
+    void refusesWhileLoginCardWaits() throws Exception {
+        long mine = keep(dad, "모임 안내.pdf", PDF);
+        openForm();
+        judgeRuns.answer("{\"login\": true, \"stage\": \"credentials\"}");
+        cdp.loginForm = """
+            {"result":{"value":{"url":"https://club.example.com/apply","top":true,"timeOrigin":1.5,"newPassword":false,"fields":[
+            {"n":0,"kind":"username","empty":true},{"n":1,"kind":"password","empty":true}]}}}""";
+        assertThat(call("browser_login_needed", new NoArguments()).text()).contains("login_required");
+
+        assertThat(refused("/files?item=" + mine)).contains("not_your_turn");
         assertNothingSent();
     }
 
