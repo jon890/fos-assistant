@@ -374,9 +374,18 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
-    /** 내역 읽기를 시작한다. */
+    /** 내역 읽기를 시작한다. 사람이 연 화면이 만료돼 읽으면 그 화면을 본 것으로 둔다({@link #screenSeen}). */
     public PaymentFlow lookingUp(Lookup request) {
-        return next(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, reading()).facts(timeAsked, false);
+        PaymentFlow started = next(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, reading()).facts(timeAsked, false);
+        return request.entry() == PaymentEntry.OPEN ? started.screenSeen() : started;
+    }
+
+
+    /**
+     * 내역을 확인하는 사이 사람이 그 결제 화면을 봤다. 거기서 새로 결제했을 수 있어, 다른 주문이라고 답했지만 같은 줄인지 알 수 없는 줄(금액이나 시각이 보이지 않던 줄)을 더 빼지 않는다.
+     */
+    public PaymentFlow screenSeen() {
+        return answering(answers.checked());
     }
 
 

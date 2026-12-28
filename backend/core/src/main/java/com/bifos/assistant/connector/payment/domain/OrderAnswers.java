@@ -18,7 +18,7 @@ import java.util.stream.Stream;
  * @param askedAt 물은 시각. 답을 기다리지 않으면 null
  * @param asked 이번에 물은 줄
  * @param others 사용자가 다른 주문이라고 답한 줄 가운데 금액과 시각이 모두 보인 것. 그 결제의 내역 확인마다 뺀다
- * @param once 다른 주문이라고 답했지만 금액이 보이지 않거나 시각 없이 날짜만 보인 줄. 답을 받고 바로 이어 가는 확인과 질문에서만 뺀다
+ * @param once 다른 주문이라고 답했지만 금액이 보이지 않거나 시각 없이 날짜만 보인 줄. 답을 받고 바로 이어 가는 확인과 질문에서만 빼고, 그 사이 사람이 결제 화면을 봤으면 빼지 않는다
  * @param answered 다른 주문이라는 답을 받은 적이 있는가
  * @param answerExecutionIds 다른 주문이라는 답을 받아 이 구매를 이어 간 실행 번호
  * @param unanswered 이번 결제일 수 있었고 사용자가 아직 답하지 않은 줄. 비서에게 시각을 되물은 줄, 물은 줄, 한 번에 짚지 못한 줄이다. 다음 보고에서 빠져도 이번 결제가 없다고 보지 않는다
@@ -103,7 +103,7 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
     }
 
 
-    /** 답을 받고 이어 가던 확인이 끝났다. 묻고 있는 동안에는 아직 끝나지 않았다. */
+    /** 답을 받고 이어 가던 확인이 끝났거나 그 사이 사람이 결제 화면을 봤다. 묻고 있는 동안에는 아직 끝나지 않았다. */
     OrderAnswers checked() {
         return once.isEmpty() || askedAt != null ? this : new OrderAnswers(askedCard, askedAt, asked, others, List.of(), answered, unanswered, answerExecutionIds);
     }

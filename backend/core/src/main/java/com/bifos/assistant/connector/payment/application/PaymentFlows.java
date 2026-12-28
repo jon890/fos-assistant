@@ -1567,13 +1567,14 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_DONE;
             }
             Set<PaymentOrderReport.Source> sources = EnumSet.of(PaymentOrderReport.Source.ORDERS);
-            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false, executionId));
+            PaymentFlow answered = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false, executionId));
+            boolean viewing = continuations.viewed(locked.first());
+            PaymentFlow rechecking = viewing ? answered.screenSeen() : answered;
             seal(locked.first(), rechecking, now);
             if (rechecking.scope().subtaskId() != null) {
                 after[0] = () -> lookups.request(rootId, sources);
                 return ANSWER_RECHECKS;
             }
-            boolean viewing = continuations.viewed(locked.first());
             if (viewing || continuations.otherScreenHeld(locked.first())) {
                 after[0] = () -> lookups.request(rootId, sources);
                 return viewing ? "사용자가 결제 화면을 보고 있어 주문 내역을 아직 열지 않는다. 화면을 닫으면 주문 내역을 한 번 더 확인한다고 알린다."
