@@ -197,3 +197,39 @@ test("장부를 꺼내면 받은 일과 판정, 짐작한 화면을 지났는지
   });
   assert.deepEqual(((await again.json()) as Report).ledger, []);
 });
+
+test("결제 창의 방식은 상황이 가게의 방식을 덮고, 만료 화면의 나가는 길이 방식을 따른다", async (t) => {
+  const press = async (situation: string) => {
+    const { call, control } = await visit(t, situation);
+    await call("market", "/choose", LINE);
+    const sheet = (await call("order", "/sheet")).text;
+    const form = new URLSearchParams({ shownKrw: "28800" });
+    await call("order", "/submit", form);
+    await control("/auth", {
+      ...JSON_POST,
+      body: JSON.stringify({ answer: "expire" }),
+    });
+    const expired = (await call("payment", "/auth")).text;
+    return [/data-window="(\w+)"/.exec(sheet)?.[1], expired] as const;
+  };
+  for (const [situation, opens] of [
+    ["auth-expired-unpaid", "popup"],
+    ["auth-expired-unpaid-redirect", "redirect"],
+    ["auth-expired-unpaid-frame", "frame"],
+  ] as const) {
+    const [shown, expired] = await press(situation);
+    assert.equal(shown, opens);
+    assert.equal(expired.includes("가게로 돌아가기"), opens === "redirect");
+    assert.equal(expired.includes("data-close-window"), opens !== "redirect");
+  }
+});
+
+test("상황이 방식을 적지 않으면 가게의 방식으로 결제 창을 연다", async (t) => {
+  const malls = data.malls.map((one) => ({
+    ...one,
+    paymentWindow: "frame" as const,
+  }));
+  const shop = await MockStore.start({ ...data, malls }, "password");
+  t.after(() => shop.stop());
+  assert.equal(shop.run.paymentWindow, "frame");
+});

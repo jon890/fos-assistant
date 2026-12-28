@@ -62,7 +62,6 @@ class BrowserScreensTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         usage = new BrowserUsage();
         screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(), TestBrowserOwners.human(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         runtime = new FakeBrowserRuntime();
@@ -76,7 +75,6 @@ class BrowserScreensTest {
     @AfterEach
     void tearDown() {
         screens.close();
-        jdbc.update("DELETE FROM user_browser");
     }
 
 
