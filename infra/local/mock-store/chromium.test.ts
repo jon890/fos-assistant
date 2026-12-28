@@ -294,3 +294,34 @@ test(
     assert.equal(reads.length, 1);
   },
 );
+
+test(
+  "인원과 좌석을 답을 기다리지 않고 잇달아 눌러도 모두 남고, 바로 누른 예매하기는 주문서로 간다",
+  live,
+  async (t) => {
+    const { shop, browser } = await openShop(t, "movie-plain");
+    const tab = await openTab(
+      browser,
+      "https://market.example.com/products/moon-1430",
+    );
+    await tab.until(
+      `document.readyState === "complete" && !!document.querySelector("[data-seating]")`,
+    );
+    // 한 번에 눌러 앞 요청의 답이 오기 전에 모두 누른 것이 되게 한다
+    await tab.until(`(() => {
+      for (const one of ['[data-people="adult"][value="1"]', '[data-people="teen"][value="1"]', '[data-seat="C4"]', '[data-seat="C5"]', "[data-order]"])
+        document.querySelector(one).click();
+      return true;
+    })()`);
+    await tab.until(`location.pathname === "/sheet"`);
+    const { lines, seats } = shop.run.store.view();
+    assert.deepEqual(
+      lines.map((one) => [one.options[0], one.quantity]),
+      [
+        ["adult", 1],
+        ["teen", 1],
+      ],
+    );
+    assert.deepEqual(seats, ["C4", "C5"]);
+  },
+);

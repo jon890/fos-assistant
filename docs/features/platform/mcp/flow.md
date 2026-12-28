@@ -186,7 +186,7 @@ session이 없는 실행 안에서는 사용자가 걸린 도구를 쓸 수 없�
 
 ### MCP 호출의 요청자를 정할 때
 
-`memory_read`, `memory_search`, `memory_set_kinds`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`, `file_space_search`, `file_space_read`가 모두 이 길을 지난다.
+`memory_read`, `memory_search`, `memory_set_kinds`, `memory_remember`, `artifact_write`, `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop`, `follow_up_propose`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save`, `approval_resume`, `file_space_put`, `file_space_search`, `file_space_read`, `file_space_send`가 모두 이 길을 지난다.
 그 호출의 session 에 하위 에이전트 등록이 있으면 등록의 origin 실행을, 없고 session 이 루트와 같으면 그 루트 session 으로 도는 실행 하나를 origin 으로 삼는다. 그 실행의 `user_id` 가 요청자다.
 
 같은 profile 에서 두 사용자의 실행이 함께 돌아도 섞이지 않는다.
@@ -285,6 +285,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `file_space_put` | 아래 "파일 공간에 넣는 도구" |
 | `file_space_search` | 아래 "파일 공간에서 찾는 도구" |
 | `file_space_read` | 아래 "파일 공간의 글을 읽는 도구" |
+| `file_space_send` | [받은 파일 설계](../../browser/browser-files/design.md) 의 "비서 도구 `file_space_send`". "내 파일" 의 파일 하나를 요청자가 연결한 본인 주소로 바로 보낸다. 받는 주소 인자가 없고, 쓸 수 있는 에이전트는 읽기와 같다. 살펴보기와 사람이 없는 실행, 예약 작업에서 이어진 실행은 받지 않는다 |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
 | `connection_resume` | [서비스 연결 설계](../../connectors/chat-service-connection/design.md#준비를-기다렸다가-이어-가기) 의 "준비를 기다렸다가 이어 가기". 준비 중인 서비스를 안내받은 답이, 준비가 끝난 뒤 앞서 부탁한 일을 저절로 이어 갈지 정한다. 살펴보기와 사람이 없는 실행은 받지 않는다 |
 | `task_list`, `task_read`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. `task_read` 는 작업 하나의 지시문까지 읽고, 그 내용은 실행 기록에 남기지 않는다. 지시문을 바꾸는 `task_update` 는 `task_read` 가 준 지문이 지금 값과 같을 때만 저장한다. 지우기도 승인 카드 없이 바로 한다. 기억의 출처 판정에서 `task_read` 는 바깥 글을 읽은 것으로 세고 나머지는 내부 도구다 |
@@ -399,7 +400,7 @@ profile 의 도구 구성이나 대화 길이가 달라지면 손익분기도 �
 - 인자는 `path`(필수), `title`, `description` 뿐이다. 대화와 사용자는 인자로 받지 않고 서명한 `_fos_ctx` 의 origin 실행에서 정한다
 - `path` 가 그 대화의 결과물 폴더 경로로 시작하거나 상대 경로면 결과물 폴더의 파일이다. `/workspace/` 로 시작하면 origin 실행의 에이전트가 쓰는 실행 공간(`Agent.sandboxOwner()`)의 파일이다. 그 밖의 절대 경로는 찾지 못한 것으로 답한다. `/workspace/` 가 아닌 경로에서 찾지 못하면 실패 글에 실행 공간에서 만든 파일은 `/workspace/` 경로로 다시 부르라는 안내를 덧붙인다. 실행 공간의 파일 도구가 결과물 폴더 경로에 쓴 파일은 Control Plane 에 보이지 않기 때문이다
 - 실행 공간은 Control Plane 이 읽기 전용으로 붙인 루트에서 링크를 따라가지 않고 읽는다. `mcp` 가 `workspace` 를 부르지 못해 `mcp.application.port.SandboxFiles` 를 `workspace` 가 구현한다
-- 결과는 성공이면 `saved`, `already`, `title`, `message` 를 담은 글이다. 실패면 `isError` 이고 "파일 공간에 넣지 못했다" 로 시작해 까닭(`UNSUPPORTED_TYPE`, `TOO_LARGE`, `QUOTA_FULL`, `NOT_FOUND`, `UNAVAILABLE`)과 "사용자에게 넣었다고 말하지 않는다" 를 담고 끝 줄로 끝난다. 호스트 경로와 내부 번호는 결과와 로그에 담지 않는다
+- 결과는 성공이면 `saved`, `already`, `title`, `link`, `message` 를 담은 글이다. 실패면 `isError` 이고 "파일 공간에 넣지 못했다" 로 시작해 까닭(`UNSUPPORTED_TYPE`, `TOO_LARGE`, `QUOTA_FULL`, `NOT_FOUND`, `UNAVAILABLE`)과 "사용자에게 넣었다고 말하지 않는다" 를 담고 끝 줄로 끝난다. 호스트 경로와 내부 번호는 결과와 로그에 담지 않는다
 - 보관 자리가 차 있으면 10초까지 기다린다
 
 ### 파일 공간에서 찾는 도구

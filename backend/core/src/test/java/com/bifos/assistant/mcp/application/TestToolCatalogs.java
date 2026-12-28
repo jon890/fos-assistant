@@ -38,6 +38,7 @@ import java.util.Properties;
 import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceRead;
+import com.bifos.assistant.mcp.tool.file.application.service.McpFileSpaceSendTool;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpaceSearch;
 import com.bifos.assistant.mcp.tool.file.application.McpFileSpacePut;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
@@ -167,11 +168,11 @@ public final class TestToolCatalogs {
             new McpTaskListTool(null, null), new McpTaskReadTool(null, null), new McpTaskCreateTool(null, null, null, new ServiceTimeProperties("Asia/Seoul")),
             new McpTaskUpdateTool(null, null, null, null), new McpTaskStateTool(null, null, null), new McpTaskDeleteTool(null, null),
             new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpTaskSuggestionCheckTool(null, null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null, null), new McpFileSpaceSendTool(null, null, null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpAskTool(null, null, null),
-            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
+            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
     }
 
 

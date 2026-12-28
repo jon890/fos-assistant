@@ -52,6 +52,7 @@ public enum McpToolName {
     FILE_SPACE_PUT("file_space_put"),
     FILE_SPACE_SEARCH("file_space_search"),
     FILE_SPACE_READ("file_space_read"),
+    FILE_SPACE_SEND("file_space_send"),
     LIST_MEDIA_OBSERVATIONS("list_media_observations"),
     RECORD_MEDIA_OBSERVATION("record_media_observation"),
     CONTENT_DRAFT_WRITE("content_draft_write"),

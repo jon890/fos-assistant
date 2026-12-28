@@ -37,6 +37,8 @@ import tools.jackson.databind.JsonNode;
  * @param ownedSites 플러그인이 맡는 소문자 호스트. 적은 호스트와 그 아래 호스트를 맡는다(ADR-20261203 / plugin-owned-sites). 선언하지 않았거나 옛 대시보드
  * plugin 이면 빈 목록
  * @param fileSend 파일을 본인에게 보내는 선언. 선언하지 않았거나 모양이 틀리면 null
+ * @param companions 함께 연결하면 좋은 플러그인. 카탈로그에 그 번호가 있는지는 보지 않는다. 선언하지 않았거나 모양이 틀리거나 옛 대시보드
+ * plugin 이면 빈 목록
  */
 public record ConnectorManifest(
     String id,
@@ -67,7 +69,8 @@ public record ConnectorManifest(
     ConnectorTransport transport,
     ConnectorRemote remoteServer,
     List<String> ownedSites,
-    ConnectorFileSend fileSend) {
+    ConnectorFileSend fileSend,
+    List<ConnectorCompanion> companions) {
 
     /** 브리핑에 줄이나 안내를 주는 선언이다. */
     public record Briefing(String tool, String instruction) {
@@ -88,6 +91,7 @@ public record ConnectorManifest(
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
         scheduledTasks = scheduledTasks == null ? List.of() : List.copyOf(scheduledTasks);
         ownedSites = ownedSites == null ? List.of() : List.copyOf(ownedSites);
+        companions = companions == null ? List.of() : List.copyOf(companions);
     }
 
 
@@ -119,7 +123,7 @@ public record ConnectorManifest(
         this(id, title, description, fields, verifyTool, mcpServer, schema, tools, skills,
             appearance, singleBinding, ownerBrowser, ownerBrowserLoginUrl, executionGuard, executionGuardManifestSha256, snapshot,
             unknownErrors, defaultToolPolicy, eventWatch, oauth, useCases, scheduledTasks, briefing, startUseCase, needsShell, transport,
-            remoteServer, ownedSites, null);
+            remoteServer, ownedSites, null, List.of());
     }
 
 

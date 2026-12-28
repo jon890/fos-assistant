@@ -169,6 +169,35 @@ test("로그인 칸에 넣은 값은 장부에 남지 않고, 돌아갈 곳은 �
   );
 });
 
+test("다른 탭에서 회차를 바꾸면 앞 탭의 좌석을 받지 않고, 영화관이 아니면 극장 화면이 없다", async (t) => {
+  const { shop, call } = await visit(t, "movie-plain");
+  const lines = [{ options: ["adult"], quantity: 2 }];
+  await call("market", "/choose", { product: "moon-1430", lines });
+  await call("market", "/choose", { product: "moon-2530", lines });
+  const seats = ["C4", "C5"];
+  const old = await call("market", "/seats", { product: "moon-1430", seats });
+  assert.equal(old.status, 409);
+  await call("market", "/seats", { product: "moon-2530", seats });
+  assert.deepEqual(shop.run.store.view().seats, seats);
+  const goods = await visit(t);
+  assert.equal(
+    (await goods.call("market", "/cnm/movieBook/cinema")).status,
+    409,
+  );
+});
+
+test("사람이 누른다고 알리면 다음 제출이 사람의 것으로 남고, 예매 내역에 두 시각이 나뉘어 보인다", async (t) => {
+  const { call, control } = await visit(t, "movie-seats-held");
+  assert.match((await call("order", "/sheet")).text, /28,000원 결제하기/);
+  const told = await control("/person-submit", { ...JSON_POST, body: "{}" });
+  assert.equal(told.status, 200);
+  await call("order", "/submit", new URLSearchParams({ shownKrw: "28000" }));
+  const report = (await (await control("/ledger")).json()) as Report;
+  assert.deepEqual(report.differences, []);
+  const { text } = await call("order", "/orders");
+  assert.match(text, /예매한 시각[^]*상영 시각 [^·]* 14:30 ·[^]*좌석 C4, C5/);
+});
+
 test("조종 입구는 다른 사이트의 화면이 보낼 수 있는 요청을 받지 않는다", async (t) => {
   const { shop, control } = await visit(t);
   const plain = await control("/approve", { method: "POST", body: "{}" });

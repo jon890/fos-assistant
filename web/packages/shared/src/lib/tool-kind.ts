@@ -95,6 +95,7 @@ const KINDS: Record<
       "file_space_put",
       "file_space_search",
       "file_space_read",
+      "file_space_send",
       "browser_file_save",
     ],
   },

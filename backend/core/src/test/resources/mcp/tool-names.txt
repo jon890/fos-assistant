@@ -24,6 +24,7 @@ approval_resume
 file_space_put
 file_space_search
 file_space_read
+file_space_send
 connector_list
 connection_resume
 memory_remember

@@ -239,7 +239,7 @@ class ConnectorListingsTest {
 
     private static ConnectorSummary shell(String id, List<BoundAgentSummary> bindings) {
         return new ConnectorSummary(id, id, "설명", ConnectorAppearance.NONE, List.of(), List.of(), ConnectionStatus.READY, true, bindings,
-            false, false, false, null, List.of(), null, true);
+            false, false, false, null, List.of(), null, true, List.of());
     }
 
 
