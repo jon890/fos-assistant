@@ -617,6 +617,21 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
+    @DisplayName("사이트가 로그인을 막은 화면이거나 이 화면의 로그인 카드가 이미 닫혔으면 저장한 로그인을 써 보지 않고 확인하지 못했다고 한다")
+    void checkOnlyStopsWhenBlockedOrCardClosed() {
+        when(pages.screenForLoginRequest(caller.browserKey(), 31L, 30L, "T1", true))
+            .thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, "https://www.linkedin.com/login", true, "linkedin.com", true));
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed");
+
+        when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(LoginCardResult.of(BrowserLoginRequests.CLOSED)));
+        assertThat(text(tool.checkOnly(caller))).contains("unconfirmed").doesNotContain("login_required");
+
+        verify(requests, never()).reloginOnly(any(), anyLong(), anyString());
+        verifyNoCard();
+    }
+
+
+    @Test
     @DisplayName("확인하려는 화면이 이 실행이 볼 수 있는 탭이 아니면 저장한 로그인을 쓰지 않는다")
     void checkOnlyStaysOnOwnTab() {
         when(tabs.list(eq(caller.browserKey()), any())).thenReturn(new BrowserTabs(true, List.of()));

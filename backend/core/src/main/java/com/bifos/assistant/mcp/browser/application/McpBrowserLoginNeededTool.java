@@ -421,7 +421,8 @@ public class McpBrowserLoginNeededTool {
         // 이미 띄운 카드가 지키는 탭은 목록에 없으므로 목록보다 먼저 같은 실행과 탭의 줄을 본다
         Optional<LoginCardResult> existing = requests.existing(caller.user(), caller.originExecution().id(), tabId);
         if (existing.isPresent()) {
-            return answer(existing.get(), "");
+            // 닫힌 카드는 다시 띄우지 못하고, 확인하려는 것이면 로그인해 달라고 하지 않는다
+            return checkOnly && existing.get().is(BrowserLoginRequests.CLOSED) ? unconfirmed("") : answer(existing.get(), "");
         }
         BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
         if (!found.running()) {
@@ -463,6 +464,10 @@ public class McpBrowserLoginNeededTool {
                 return unconfirmed(screen.site());
             }
             default -> {
+                if (screen.siteBlocked()) {
+                    // 사이트가 로그인을 막은 화면에 저장한 값을 또 넣지 않는다
+                    return unconfirmed(screen.site());
+                }
                 String status = requests.reloginOnly(caller.user(), caller.originExecution().id(), tabId);
                 return BrowserLoginRequests.RELOGGED.equals(status) || BrowserLoginRequests.REFRESHED.equals(status)
                     ? answer(LoginCardResult.of(status), screen.site(), ONCE) : unconfirmed(screen.site());
@@ -622,6 +627,7 @@ public class McpBrowserLoginNeededTool {
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 화면에 로그인 단추나 링크만 있으면 서버가 눌러 로그인 화면까지 들어간다. "
                 + "들어가지 못하면 not_login_screen 이고 카드가 없다. message 대로 로그인 입구를 직접 눌러 들어간 뒤 다시 부른다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "
                 + "site_change_pending 이면 다른 사이트에서 멈춘 일을 어떻게 할지 고르는 카드가 열린 것이다. 카드에서 고르기 전에는 이 도구를 다시 부르거나 새 로그인을 요청하지 않는다. "
+                + "이미 제출한 일의 결과를 확인하러 연 화면이면 check_only 만 true 로 넣어 부른다. 저장한 로그인으로 들어가지 못하면 카드 없이 unconfirmed 이고, 확인하지 못했다고 알린다. "
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "
                 + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
