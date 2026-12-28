@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
@@ -237,8 +238,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(candidates.report(caller, productOnly)).contains("조건을 카드에");
         assertThat(reached("example.com")).isEqualTo("ITEM");
 
-        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "배송비를 읽지 못했다");
-        unread.remove("shippingKrw");
+        var unread = preview(id, 3).put("orderSheet", true).put("ready", false).put("failureReason", "금액을 읽지 못했다");
+        unread.remove(List.of("shippingKrw", "orderSubtotalKrw", "orderTotalKrw"));
         assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
         assertThat(reached("example.com")).isEqualTo("ORDER_SHEET");
 
@@ -412,9 +413,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         Instant screen = clock.instant();
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("비서가 주문서를 준비하는 중").isEmpty();
 
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("오른 금액을 확인받는 중").singleElement().returns(id, ProductOffer::publicId);
+        assertThat(offerWaits.waitingOf(user.id() + 1, conversationId())).as("남의 카드").isEmpty();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
 
@@ -424,6 +428,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(now);
         offers.confirmPrice(user, id, 5, true);
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("확인한 카드").isEmpty();
     }
 
 
@@ -1116,11 +1121,11 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("상품을 고르면 조건을 읽는 지시에 도구 설명을 먼저 읽고 바로 주문될 수 있는 단추와 링크는 누르지 말라고 적는다")
+    @DisplayName("상품을 고르면 조건을 읽는 지시에 주문서나 옵션 창을 여는 단추를 누르고, 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받으라고 적는다")
     void warnsLookupAboutInstantOrderButtons() {
         preview(openChoice(withChoice("BUY")), 1);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
-            .contains("주문서를 열기 전에 purchase_preview_report 설명을 읽고, 바로 주문될 수 있거나 그런지 구분할 수 없는 단추와 링크는 누르지 않는다.");
+            .contains("읽지 못한 값은 주문서나 옵션 창을 여는 단추를 눌러 읽는다. 누르면 바로 결제될 수 있거나 알 수 없으면 구매 승인부터 받고, 승인받으면 누른다.");
     }
 
 
@@ -1264,7 +1269,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("합계를 읽지 못한 조회는 적립과 기본값을 저장하지 않고 그 사실을 답한다")
+    @DisplayName("합계를 읽지 못한 조회는 적립과 쓸 포인트를 저장하지 않고 그 사실을 답한다")
     void answersWhatUnreadTotalDrops() {
         var caller = withChoice("BUY");
         var report = preview(openChoice(caller), 1);
@@ -1272,7 +1277,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         report.put("ready", false).put("failureReason", "합계를 읽지 못했어요");
         report.putArray("rewards").addObject().put("pointsKrw", 0).put("expectedRewardKrw", 180);
         report.putObject("preferred").put("pointsKrw", 0).set("card", familyCard("1234"));
-        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred 전체");
+        assertThat(candidates.report(caller, report)).contains("저장하지 않은 값", "rewards 전체", "preferred.pointsKrw(조건을 다 읽지 못해");
     }
 
 

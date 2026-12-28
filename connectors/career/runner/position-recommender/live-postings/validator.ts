@@ -3,22 +3,13 @@
 import type {
   Posting,
   PostingEligibilityDecision,
-  PostingEligibilityOptions,
   PostingEligibilityPolicy,
   PostingRejectionCode,
 } from "./types.ts";
-import { isIneligibleEmployment, isTargetPostingRole } from "./policy.ts";
 
 const ACTIVE_POSTING_STATUSES: ReadonlySet<Posting["postingStatus"]> = new Set([
   "active",
   "open",
-]);
-
-/** `category` 에 직무 분류가 아니라 부서 이름을 담는 소스. "AI Platform" 부서의 운영 직무까지 통과시키지 않는다. */
-const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
-  "toss-careers",
-  "daangn-careers",
-  "krafton-careers",
 ]);
 
 /** `evidence` 는 원티드 공고를 뺄 근거를 고르는 공고 목록이다. */
@@ -69,10 +60,8 @@ function isExpired(posting: Posting, evaluatedAt: Date): boolean {
   return dateOnly < evaluatedDate;
 }
 
-export function createPostingEligibilityPolicy(
-  options: PostingEligibilityOptions = {},
-): PostingEligibilityPolicy {
-  const targetRoleOnly = options.targetRoleOnly ?? true;
+/** 직접 지원할 수 있고 마감이 지나지 않았는지만 본다. 직무와 고용 형태는 모델이 판단한다. */
+export function createPostingEligibilityPolicy(): PostingEligibilityPolicy {
   return {
     evaluate(posting, evaluatedAt = new Date()): PostingEligibilityDecision {
       if (posting.linkType !== "direct_posting") {
@@ -83,22 +72,6 @@ export function createPostingEligibilityPolicy(
       }
       if (isExpired(posting, evaluatedAt)) {
         return { eligible: false, rejectionCode: "expired_deadline" };
-      }
-
-      if (isIneligibleEmployment(posting.title, posting.employmentType)) {
-        return { eligible: false, rejectionCode: "ineligible_employment" };
-      }
-      if (
-        targetRoleOnly &&
-        !isTargetPostingRole(
-          posting.title,
-          posting.mainTasks,
-          DEPARTMENT_CATEGORY_SOURCES.has(posting.source)
-            ? ""
-            : posting.category,
-        )
-      ) {
-        return { eligible: false, rejectionCode: "not_target_role" };
       }
       return { eligible: true };
     },

@@ -20,6 +20,10 @@ public enum SaveOutcome {
     CHANGED(null),
     /** 받은 값에 저장할 새 값이 없어 있던 그대로 두었다. */
     UNCHANGED(null),
+    /** 다른 칸은 저장했지만, 받은 통신사는 이번에만 쓰는 것이라 저장된 다른 통신사를 남겼다. */
+    REPLACED_KEEPING_CARRIER("saved"),
+    /** 저장할 새 값이 없고, 받은 통신사는 이번에만 쓰는 것이라 저장된 다른 통신사를 남겼다. */
+    UNCHANGED_KEEPING_CARRIER(null),
     /** 아이디를 몰라 저장하지 않았다. */
     SKIPPED("save_skipped");
 
@@ -34,7 +38,13 @@ public enum SaveOutcome {
 
     /** 값을 저장소에 적었는가. */
     public boolean stored() {
-        return this == SAVED || this == REPLACED;
+        return this == SAVED || this == REPLACED || this == REPLACED_KEEPING_CARRIER;
+    }
+
+
+    /** 카드에서 받은 것과 다른 통신사가 저장값에 남았는가. */
+    public boolean keptCarrier() {
+        return this == REPLACED_KEEPING_CARRIER || this == UNCHANGED_KEEPING_CARRIER;
     }
 
 

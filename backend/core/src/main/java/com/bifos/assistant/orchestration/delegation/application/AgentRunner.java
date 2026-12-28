@@ -37,6 +37,7 @@ import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -56,6 +57,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -115,6 +117,7 @@ public class AgentRunner {
      * CANCELLED 와 함께 적고, 받은 답이 없으면 비워 둔다. 부르는 쪽은 이 결과를 기다리지 않고
      * {@code agent_status} 가 그 줄을 읽는다. 같은 키의 줄이 이미 있으면 실행 줄 저장이 예외로 올라온다.
      *
+     * @param instructionAddition 이 실행의 지침 끝에 덧붙일 글을 이 실행의 지시문 한 벌로 만든다. 덧붙일 글이 없으면 null이다
      * @param delegationKey 실행 줄에 함께 적을 위임 키. 위임이 아니면 null이다
      */
     public AgentRun run(
@@ -128,7 +131,7 @@ public class AgentRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled,
-        String instructionAddition,
+        Function<InstructionSet, String> instructionAddition,
         DelegationKey delegationKey) {
         return run(user, conversation, agent, input, parentExecutionId, rootExecutionId, session, onStarted, onSubmitted, cancelled,
             instructionAddition, delegationKey, null, false, false, null, new RunOrigin(parentExecutionId == null, false, false), StartKind.PART_OF_RUN);
@@ -153,7 +156,7 @@ public class AgentRunner {
         Consumer<AgentExecution> onStarted,
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled,
-        String instructionAddition,
+        Function<InstructionSet, String> instructionAddition,
         DelegationKey delegationKey,
         ModelTier tier,
         boolean unattended,
@@ -214,7 +217,7 @@ public class AgentRunner {
             target.runtimeTarget(),
             // 질문마다 바뀌는 관련 기억은 지침이 아니라 작업 글 앞에 붙인다. 대화의 turn 과 같은 자리이고 작업 글 앞에 표지를 둔다
             context.turnMemory() == null ? input.text() : context.inputWithTurnMemory(TASK_LABEL + input.text()),
-            turnInstructions(context.instructions(), instructionAddition),
+            turnInstructions(context.instructions(), instructionAddition == null ? null : instructionAddition.apply(context.instructionSet())),
             runSession.runtimeSessionId(),
             choice.provider(),
             choice.model(),

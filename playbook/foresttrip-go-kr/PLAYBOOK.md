@@ -24,7 +24,7 @@ domains: [foresttrip.go.kr]
 
 ## 약관 {#terms}
 
-휴양림 예약을 다른 사람에게 넘기거나 사고팔면 처음 적발돼도 1년 동안 이용이 정지될 수 있어요.
+별도 프로그램을 쓴 비정상적인 예약으로 판단되면 예약이 취소되고 이용이 정지될 수 있어요.
 
-[산림휴양통합플랫폼 이용약관](https://www.foresttrip.go.kr/pot/cc/sc/selectSiteUsCndtnView.do?hmpgId=&menuId=006004001)과 [숲나들e 공지](https://www.foresttrip.go.kr/pot/cc/nm/selectNticBbrssDtlView.do?twbbsId=232859&bbrssMsterId=BBRSSMSTER_00000001&hmpgId=FRIP&menuId=004001)를 2026-12-28에 확인했다. 넘기기로 약속하거나 시도한 것도 제재한다.
+[산림휴양통합플랫폼 이용약관](https://www.foresttrip.go.kr/pot/cc/sc/selectSiteUsCndtnView.do?hmpgId=&menuId=006004001)과 [숲나들e 공지](https://www.foresttrip.go.kr/pot/cc/nm/selectNticBbrssDtlView.do?twbbsId=232859&bbrssMsterId=BBRSSMSTER_00000001&hmpgId=FRIP&menuId=004001)를 2026-12-28에 확인했다. 휴양림 예약을 다른 사람에게 넘기거나 사고팔면 처음 적발돼도 1년 동안 이용이 정지될 수 있다. 넘기기로 약속하거나 시도한 것도 제재한다.
 같은 공지에 나온 국립자연휴양림 약관 제18조는 별도 프로그램 등을 이용한 비정상적인 방법의 예약도 예약 취소와 이용 정지 사유로 둔다. 사용자가 고른 한 건만 보통 화면에서 예약한다.

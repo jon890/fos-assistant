@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 서명한 브라우저 서비스의 파일 응답을 검사하고 조각을 한 파일로 모은다. 응답 하나의 상한이 파일보다 작아 나눠 읽는다. */
+/** 서명한 브라우저 서비스의 파일 응답을 검사하고 조각을 한 파일로 모은다. 요청과 응답 하나의 상한이 파일보다 작아 나눠 주고받는다. */
 @Component
 @RequiredArgsConstructor
 public class BrowserServiceFiles implements BrowserFileLink {
@@ -24,6 +25,8 @@ public class BrowserServiceFiles implements BrowserFileLink {
     private static final Duration LATEST_DEADLINE = Duration.ofSeconds(12);
     /** 서비스가 모르는 동작에 서명해 주는 원인 code 다. 이미지의 {@code protocol.ts} 가 원본이다. */
     private static final String UNKNOWN_OPERATION = "unknown_operation";
+    /** 한 번에 보내는 원본 바이트 수다. base64 로 바꿔도 요청 본문의 상한 1MiB 안에 든다. */
+    private static final int PART_BYTES = 512 * 1024;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserServiceClient client;
@@ -95,6 +98,22 @@ public class BrowserServiceFiles implements BrowserFileLink {
     public Reply<Void> remove(Target target, ReceivedFile file) {
         return call(target, ServiceOperation.FILE_REMOVE, BrowserServiceScreens.DEADLINE, Map.of("id", file.id())).isPresent() ? new Done<>(null)
             : new Unsupported<>();
+    }
+
+
+    @Override
+    public Reply<Void> put(Target target, UploadFile file) {
+        byte[] whole = file.body();
+        for (int offset = 0; offset < whole.length; offset += PART_BYTES) {
+            byte[] part = Arrays.copyOfRange(whole, offset, Math.min(offset + PART_BYTES, whole.length));
+            Optional<JsonNode> answered = call(target, ServiceOperation.FILE_PUT, BrowserServiceScreens.DEADLINE, Map.of("id", file.id(), "name", file.name(),
+                "type", file.type(), "size", whole.length, "offset", offset, "dataBase64", Base64.getEncoder().encodeToString(part)));
+            if (answered.isEmpty()) {
+                return new Unsupported<>();
+            }
+            require(answered.get().path("received").asInt(-1) == offset + part.length);
+        }
+        return new Done<>(null);
     }
 
 

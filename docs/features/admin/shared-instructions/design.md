@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획, 질문 형식, 열린 일, 첨부와 사진의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기기, 작업 보드, 연결 목록, 원고, 산출물, 매체 관찰, 작업 지식 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획, 질문 형식, 열린 일, 첨부와 사진의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필, 예약 작업과 할 일, 맡기기, 작업 보드, 연결 목록, 원고, 산출물, 매체 관찰, 작업 지식 도구의 설명, 맡긴 일의 결과 답과 맡기기 도구의 결과 안내, 하위 작업에 보내는 글, 맡은 에이전트의 질문 규칙만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 모든 지시문을 다루는 관리자 API 와 보호 문장의 확인도 구현했고, 그 화면은 다음 PR 이 만든다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -45,7 +45,7 @@ Java 는 주석을 뺀 문자열과 텍스트 블록을 모두 뽑아 셌다. �
 | 화면, 알림, 카드 문구 | `TaskNotices`, `SavedLoginSafety`, `BrowserPageActRunner` | 사람이 읽는다. 승인 카드의 결과처럼 모델이 같은 글을 함께 받는 자리도 화면 문구가 원본이다 |
 | 관리자와 개발자의 오류, 고칠 때의 경고 | `ToolArguments`, `ConnectorListings`, `InstructionSections` 의 경고 | 모델이 받지 않는다 |
 | 평가 문항과 채점의 대조 문장 | `DeployCheckItems`, `EvaluationFacts`, `AnswerQualityJudge` | 시험 입력이다 |
-| 서버 규칙의 낱말과 정규식 | `MemoryForgetIntent`, `MemoryTopicSimilarity` | 서버가 읽는다 |
+| 서버 규칙의 낱말과 정규식 | `MemoryTopicSimilarity` | 서버가 읽는다 |
 | 칸 설명과 자료의 이름표 | `MemoryKindArguments`, `MidTurnJudgeInput`, `EntrustedWorks` | 규격이거나 모델이 읽을 자료의 이름이다 |
 | 가림 표시와 작업 기록의 이름 | `LoginEntry`, `RunWorkLogs` | 시키는 글이 아니다 |
 
@@ -96,7 +96,7 @@ Java 파일 73개, 85,535자다.
 | `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
 | `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/memory/1.md`(`3.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더하고, `4.md` 가 지우라는 말을 `user_said` 로 옮기게 함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
 | `instructions/changes/plan-preview/1.md`(옮김) | 1,136 | 대화 답 | `agent_delegate_steps`, `plan_only`, `agent_stop` 외 8 | 일부 문장: 승인 |
 | `context/application/PlanPreviewInstructions.java` 의 구매 문장 | 1,338 | 대화 답 | `purchase_scope`, `purchase_sites`, `purchase_reach` 외 4 | 일부 문장: 승인, 결제 |
@@ -261,10 +261,13 @@ Java 파일 32개, 30,105자다.
 
 #### 도구 설명 파일
 
-`mcp/tools/*.md` 47개, 25,793자다. 쓰는 실행은 모두 그 도구를 받은 실행이다.
+`mcp/tools/*.md` 에 있던 설명과 각 도구의 영어 요지는 모두 DB 지시문으로 옮겼다. 쓰는 실행은 모두 그 도구를 받은 실행이다.
 
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
+| `instructions/changes/tool-account-card/1.md`(옮김) | 273 | 도구 설명 | `action`, `SHOW`, `DELETE`, `account_id` | 일부 문장: 승인, 개인 정보, 삭제, 바깥 글 |
+| `instructions/changes/tool-account-list/1.md`(옮김) | 160 | 도구 설명 | 없음 | 일부 문장: 개인 정보 |
+| `instructions/changes/tool-account-save/1.md`(옮김) | 1,333 | 도구 설명 | `asked`, `true`, `false`, `number_tail` | 일부 문장: 승인, 비밀값, 개인 정보, 삭제, 바깥 글 |
 | `instructions/changes/tool-agent-ask-answer/1.md`(옮김) | 359 | 도구 설명 | `work_id`, `ask_id` | 아니오 |
 | `instructions/changes/tool-agent-delegate/1.md`(옮김. `2.md` 가 되풀이하지 않을 것을 질문에서 선택지로 좁힘) | 2,051 | 도구 설명 | `agent_code`, `agent_list`, `agent_delegate_steps` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/delegation-tier-rules/1.md`(옮김) | 294 | 도구 설명 | `model_tier` | 일부 문장: 결제 |
@@ -274,6 +277,7 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-agent-status/1.md`(옮김) | 561 | 도구 설명 | `work_id`, `subtask_id`, `execution_id` 외 4 | 아니오 |
 | `instructions/changes/tool-agent-stop/1.md`(옮김) | 392 | 도구 설명 | `agent_delegate`, `agent_delegate_steps`, `subtask_id` 외 11 | 일부 문장: 승인, 결제 |
 | `instructions/changes/tool-artifact-write/1.md`(옮김) | 375 | 도구 설명 | 없음 | 아니오 |
+| `instructions/changes/tool-browser-file-save/1.md`(옮김) | 781 | 도구 설명 | `EARLIER_FILE`, `file`, `NOT_THIS_CONVERSATION`, `link` | 일부 문장: 승인, 개인 정보, 바깥 글 |
 | `instructions/changes/tool-connector-list/1.md`(옮김) | 936 | 도구 설명 | `service_connect`, `connector_id`, `thisAgent` 외 1 | 아니오 |
 | `instructions/changes/tool-content-draft-image/1.md`(옮김) | 211 | 도구 설명 | `photo_dir`, `assetId`, `fileName` 외 2 | 아니오 |
 | `instructions/changes/tool-content-draft-preview/1.md`(옮김) | 212 | 도구 설명 | `assetIds`, `omittedAssetIds`, `bindingId` | 아니오 |
@@ -291,17 +295,18 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-knowledge-archive/1.md`(옮김) | 143 | 도구 설명 | `memory_id` | 아니오 |
 | `instructions/changes/tool-knowledge-write/1.md`(옮김) | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `instructions/changes/tool-list-media-observations/1.md`(옮김) | 136 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-memory-forget/1.md`(옮김) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-forget/1.md`(옮김. `2.md` 가 지우라는 말을 `user_said` 로 옮기게 함) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
 | `instructions/changes/tool-memory-read/1.md`(옮김) | 111 | 도구 설명 | `memory_search` | 아니오 |
 | `instructions/changes/tool-memory-remember/1.md`(옮김. `2.md` 가 계좌를 `account_save` 로 보내는 문장을 더함) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-memory-set-kinds/1.md`(옮김) | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-undo/1.md` | 291 | 도구 설명 | `memory_id`, `memory_remember`, `knowledge_write` 외 5 | 아니오 |
 | `instructions/changes/tool-record-media-observation/1.md`(옮김) | 175 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-task-knowledge-read/1.md`(옮김) | 288 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-task-knowledge-result/1.md`(옮김) | 391 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-task-knowledge-write/1.md`(옮김) | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
 | `instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
-| `instructions/changes/tool-user-profile-update/1.md`(옮김) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
+| `instructions/changes/tool-user-profile-update/1.md`(옮김. `2.md` 가 바꾸라는 말을 `user_said` 로 옮기게 함) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
 | `instructions/changes/tool-work-tree-list/1.md`(옮김) | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
 | `instructions/changes/tool-work-tree-read/1.md`(옮김) | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
 
@@ -379,7 +384,7 @@ Java 파일 32개, 30,105자다.
 | --- | --- |
 | `key` | 지시문의 이름. 바꾸지 않는다 |
 | `contract` | 모양 번호. 아래 칸이 바뀌면 1 올린다 |
-| `title`, `group`, `scopes` | 화면의 이름, 종류, 쓰는 실행. 공통 지침이면 제목 줄과 순서도 여기다 |
+| `title`, `kind`, `usedBy` | 화면의 이름, 종류, 쓰는 실행. 공통 지침의 쓰는 실행은 여기 적지 않고 절 목록의 범위에서 만든다 |
 | `parts` | 꼭 있어야 하는 문장의 이름 |
 | `slots` | 코드가 값을 채우는 자리. 글에는 `{{seconds}}` 처럼 겹중괄호로 적는다. 글 안의 JSON 예시가 홑중괄호를 쓰므로 섞이지 않는다 |
 | `names` | 글이 꼭 말해야 하는 도구, 칸, 상태의 이름 |
@@ -456,7 +461,7 @@ accepted-names: [calendar_sync]
 
 ## 저장할 때 확인하는 것
 
-확인은 저장 트랜잭션 안에서 하고 아래 순서다.
+확인은 저장 트랜잭션 안에서 하고 아래 순서다. 되돌리기도 같은 확인을 거친다. "어디에도 없는 이름" 만 아직 구현하지 않았다.
 
 | 확인 | 틀리면 |
 | --- | --- |
@@ -477,19 +482,20 @@ accepted-names: [calendar_sync]
 - 허용한 Hermes 내장 도구의 이름
 - 설치한 플러그인의 선언에 있는 도구와 칸의 이름
 
-모르는 이름이면 그 이름과 가장 비슷한 이름을 보인다. 관리자가 확인하면 머리의 `accepted-names` 에 남겨 다음 저장에서 다시 묻지 않는다.
+아직 구현하지 않았다. 모르는 이름이면 그 이름과 가장 비슷한 이름을 보인다. 관리자가 확인하면 머리의 `accepted-names` 에 남겨 다음 저장에서 다시 묻지 않는다.
 
 이 확인이 못 하는 것이 있다. `url` 처럼 한 낱말로 된 이름은 보통 영어 낱말과 구별하지 못해, 선언의 `names` 에 든 것만 확인한다. 이름은 있는데 엉뚱한 도구를 말한 글도 찾지 못한다. 그것은 품질 평가가 본다.
 
 ### 보호 문장
 
+- 되돌린 버전이 갖던 보호 문장이 본문에 돌아왔는데 지금 목록에 없으면 다시 보호한다.
 - 머리의 `guards` 가 보호 문장과 그것이 지키는 것을 함께 갖는다. 옮기는 PR 이 "지시문 목록" 의 안전 규칙 칸을 보고 처음 목록을 정한다.
 - 저장할 때 보호 문장이 글자 그대로(빈칸과 줄바꿈의 차이는 무시) 남았는지 본다. 없으면 409 `INSTRUCTION_CONFIRM_REQUIRED` 로 저장하지 않고, 바뀐 문장과 `keeps` 를 돌려준다.
 - 화면은 "이 문장이 바뀌거나 빠졌어요" 와 지키던 것을 보인다. 관리자는 셋 가운데 고른다.
-  - 고친 문장을 새 보호 문장으로 지정하고 저장한다. 다듬기만 했을 때다.
+  - 고친 문장을 새 보호 문장으로 지정하고 저장한다. 다듬기만 했을 때다. 본문에 없는 문장과 문장의 조각은 지정하지 못한다. 두 보호 문장을 한 문장으로 합치면 지키던 것을 함께 남긴다.
   - 보호 문장 없이 저장한다. 머리의 `accepted-guards` 에 적고, 목록과 지시문 화면에 "보호 문장이 바뀜" 이 남는다. 보호 문장의 목록은 지우지 않아 되돌릴 때 알아볼 수 있다.
   - 돌아가 고친다.
-- 확인한 문장과 이름은 요청에 그대로 담아 다시 보낸다. 서버는 그 사이 바뀐 것이 없는지 확인한 내용과 대조한다. "모두 확인" 같은 값 하나로 넘기지 않는다.
+- 확인한 문장은 요청의 `confirmed.guards` 에 `{text, newText}` 로 하나씩 담아 다시 보낸다. `newText` 가 null 이면 보호 문장 없이 저장한다. 서버는 바뀐 문장마다 답이 있는지 대조하고, 하나라도 없으면 다시 409 다. "모두 확인" 같은 값 하나로 넘기지 않는다.
 
 **서버는 새 문장의 뜻이 약한지 판단하지 않는다.** 바뀐 사실과 그 문장이 지키던 것을 알리고 사람이 판단한다(스펙 DECISION26). 보호 문장은 두고 "이 경우는 예외다" 를 덧붙인 글은 이 확인에 걸리지 않는다. 그래서 `예` 로 적은 지시문은 무엇을 고쳐도 "안전 규칙이 든 지시문" 이라는 안내를 늘 보인다.
 
@@ -565,7 +571,7 @@ contract: 2
 
 변경 파일의 "앞" 문장을 `@1` 에서 찾지 못해도 배포 전 확인이 멈춘다. 푸는 법은 `@2` 가 있는지에 따라 다르다.
 
-- `@2` 가 아직 없으면 그 문장을 되돌리거나 변경 파일을 고쳐 다시 배포한다.
+- `@2` 가 아직 없으면 그 문장을 되돌리거나, 변경 파일이 아직 main 에 없으면 고쳐 다시 배포한다. main 에 있는 변경 파일은 CI 가 고치지 못하게 막는다.
 - `@2` 가 이미 있으면 변경 파일을 고치지 않는다. `@1` 을 앞 버전으로 되돌려 배포하고, 그 고침은 `@2` 에 저장한다.
 
 **한 번 적용된 변경 파일은 고치지 않는다.** 문장을 더 바꿔야 하면 모양 번호를 하나 더 올린다. `@3` 은 `@2` 의 지금 글에서 만들어지므로 관리자가 `@2` 에 저장한 고침이 남는다. `@3` 을 만들기 전에도 `@2` 의 `from-hash` 와 `@1` 의 지금 글을 먼저 비교하고, 다르면 위의 표를 따른다. `@2` 의 머리에 변경 파일의 해시를 `change-hash` 로 남기고, 해시가 다른 변경 파일이 오면 배포 전 확인이 멈추고 번호를 올리라고 알린다.
@@ -655,16 +661,20 @@ contract: 2
 
 ## 관리자 화면과 API
 
-지금의 `/admin/instructions` 와 `/admin/instructions/[key]` 를 넓힌다. 메뉴 이름은 "지시문" 이다. 경로 `/api/v1/admin/shared-instructions` 는 `/api/v1/admin/instructions` 로 바꾼다. 옛 경로를 남기지 않는다.
+API 는 구현했고 칸은 계약의 [`admin/instruction.yaml`](../../../../contracts/control-plane/admin/instruction.yaml) 이 갖는다. 화면은 다음 PR 이 만든다.
+
+지금의 `/admin/instructions` 와 `/admin/instructions/[key]` 를 넓힌다. 메뉴 이름은 "지시문" 이다. 경로 `/api/v1/admin/shared-instructions` 는 `/api/v1/admin/instructions` 로 바꾼다. 화면이 새 경로를 부르는 PR 이 옛 경로와 그 코드를 함께 지운다. 그때까지 옛 화면으로는 보호 문장이 바뀌는 저장을 하지 못한다. 확인을 보일 자리가 없어서다.
+
+목록은 코드의 선언(`InstructionCatalog`)에서 나온다. 지시문을 옮기며 선언을 더하면 목록에 나타나고, 화면에 이름을 따로 적지 않는다.
 
 | 요청 | 하는 일 |
 | --- | --- |
 | `GET /instructions` | 모든 지시문의 열쇠, 이름, 종류, 쓰는 실행, 글자 수, 마지막 저장, 바뀐 보호 문장의 수, 본문. 판 번호. 찾기를 화면이 하도록 본문까지 준다 |
 | `GET /instructions/{key}` | 한 지시문의 본문, 선언, 보호 문장, 이력 |
-| `PUT /instructions/{key}` | `{body, revision, confirmed}`. 확인이 필요하면 409 `INSTRUCTION_CONFIRM_REQUIRED` 와 문장, 이름 |
+| `PUT /instructions/{key}` | `{body, revision, confirmed}`. 확인이 필요하면 409 `INSTRUCTION_CONFIRM_REQUIRED` 이고 오류 응답의 `instructionConfirm.guards` 에 문장과 지키던 것이 있다 |
 | `POST /instructions/{key}/restore` | `{toRevision, revision, confirmed}` |
-| `GET /instructions/editions/{번호}` | 지난 판의 지시문. 읽기만 한다 |
-| `GET /instructions/preview?scope=` | 지금과 같다 |
+| `GET /instructions/editions/{번호}` | 지난 판의 지시문. 읽기만 한다. 아직 없다 |
+| `GET /instructions/preview?scope=` | 지금과 같다. 화면 PR 이 옛 경로에서 옮긴다 |
 
 - `default-change` 와 `defaultBody`, `baseDefault`, 상태 `DEFAULT`, `MODIFIED`, `DEFAULT_CHANGED` 는 지운다.
 - 모두 관리자만 부른다. 계약은 코드보다 먼저 고친다.
@@ -677,13 +687,13 @@ contract: 2
 | 순서 | 범위 | 앞에 둔 까닭 | 겹치는 열린 PR |
 | --- | --- | --- | --- |
 | 1 | 토대. 선언, `memory` 의 collection, 판 번호, 한 벌 읽기, 사본과 첫 채우기, 기동 확인, 변경 파일, 실행 기록의 판. 공통 지침 가운데 안전 문장이 없는 "선택을 바꿀 사실 알리기" 한 절로 끝까지 돌린다. 이 절의 저장은 지금 화면이 새 자리에 쓴다 | 뒤의 모든 PR 이 쓴다. 글 하나로 길 전체를 확인한다 | #2814 는 품질 모듈이라 겹치지 않는다 |
-| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 저장할 때의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
-| 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
+| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 보호 문장의 확인도 넣었다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 어디에도 없는 이름의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
+| 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로. 계약과 서버를 먼저 올리고 화면은 다음 PR 이다. 화면 PR 이 옛 경로와 그룹별 글, 기본값 개념의 코드를 지운다 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
-| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`), 기억 도구 다섯(`memory_*`), 개인 지식 도구 둘(`knowledge_*`), 프로필 도구 둘(`user_profile_*`), 예약 작업 도구 여섯(`task_create` 처럼 `task_` 뒤가 동작인 것), 할 일 도구 셋(`follow_up_*`), 맡기고 멈추는 도구 넷(`agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_stop`), 맡긴 일의 상태와 보고, 질문 도구 넷(`agent_status`, `agent_report`, `agent_ask_answer`, `ask_user`), 작업 보드 도구 둘(`work_tree_*`), 연결 목록 도구(`connector_list`), 원고 도구 다섯(`content_draft_*`), `artifact_write`, 매체 관찰 도구 둘, 작업 지식 도구 셋(`task_knowledge_*`)을 옮겼고 저장하면 갱신을 알린다. 남은 계정 도구(`account_*`)와 `browser_file_save` 는 9, 10 에서 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
+| 5 | `mcp/tools/*.md` 에 있던 설명과 영어 요지를 모두 옮겼다. 목록은 [도구 설명 파일](#도구-설명-파일)에 있다 | 저장하면 도구 목록 갱신을 알린다 | 화면, 로그인, 결제와 승인 도구에 남은 코드의 글은 9, 10 에서 옮긴다 |
 | 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 모두 옮겼다. 살펴보기와 브리핑이 함께 싣는 안전 경계 줄은 `check-safety` 다. 제안 칸의 설명(`ProposalText`)은 제안 도구의 설명도 쓰므로 순서 8 까지 코드에 두고 자리로 채운다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다. 모두 옮겼다. 섞여 있던 로그인과 구매 문장은 순서 9, 10 까지 코드에 두고 자리로 채운다. 원문 파일 안내(`SentTextHandover`)는 코드가 저장한 글에서 같은 문장을 찾아 떼므로 옮기지 않았다 | #2658 이 계획과 주문 제안 글을 고친다 |
-| 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
+| 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명. 맡긴 일의 결과와 이어 가기(`work-result`, `delegate-result`, `subtask-input`, `child-ask`)를 옮겼다. 섞여 있던 결제, 구매, 승인, 로그인 문장은 순서 9, 10 까지 코드에 두고 자리로 채우거나 코드가 붙인다. 오류 메시지와 상태 값, 화면 문구는 옮기지 않는다. 파일과 예약의 글은 다음 PR 로 나눴다 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
 | 9 | 화면 도구, 로그인 화면 판단, 간편인증 도구 | 로그인 PR 이 끝난 뒤에 옮긴다 | #2817, #2812, #2807, #2804, #2803, #2763, #2743, #2742, #2732, #2699, #2615, #2611 |
 | 10 | 결제와 승인의 도구, 판단, 이어 가기 | 틀리면 손해가 가장 크다. 앞의 길이 충분히 확인된 뒤에 옮긴다 | #2800, #2799, #2797, #2795, #2785, #2783, #2774, #2676, #2656, #2654, #2639, #2471, #2297 |
 | 11 | `fos-ctx` 의 글. 소스 검사의 기준 목록 지우기 | plugin 을 따로 배포하므로 맨 뒤에 둔다 | #2658 |

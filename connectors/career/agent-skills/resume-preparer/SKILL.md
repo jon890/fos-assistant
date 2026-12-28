@@ -124,6 +124,8 @@ PDF 는 이번 `resume export` 가 `PDF 도구 없음` 없이 끝났을 때만 �
 
 현재 HTML의 주장 원장을 `schemaVersion: 3`으로 만들고,
 `document`와 `user` 근거의 인용 위치를 `locator`에 기록한다.
+문장마다 근거를 하나 이상 적는다. 원장을 다 쓴 뒤 문장마다 적은 근거를 다시 열어 읽고, 그 근거가 문장을 뒷받침할 때만 `safe` 로 둔다.
+`validate-ledger` 는 형식과 근거 자리만 확인한다. 통과했다고 문장이 사실로 확인된 것은 아니다.
 세부 형식은 [주장 검증 모델](references/claim-model.md)을 따른다.
 근거 경로는 명령을 실행하는 작업 폴더 `root` 아래의 지원 디렉터리 기준 상대 경로나 절대 경로로 쓴다.
 `validate-ledger` 가 상대 경로를 실행 위치(`process.cwd()`) 기준으로 풀기 때문이다. `application-package-writer` 도 같은 자리에서 부른다.

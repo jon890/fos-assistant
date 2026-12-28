@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -65,6 +66,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -129,6 +131,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         McpBrowserActPlan.NAVIGATION_CANCELED);
     /** 링크 누르기에는 비서가 결과를 적는 칸이 없어, 판단 모델에 하려는 일만 알린다. */
     private static final MoneyPress OPENS_LINK = new MoneyPress(MoneyPress.Kind.NONE, true, "이 링크의 주소로 옮겨 간다");
+    /** 파일 올리기에도 비서가 결과를 적는 칸이 없다. 구매를 시작하는 단추가 아니므로 구매 판단을 부르지 않는다. */
+    private static final MoneyPress OPENS_CHOOSER = new MoneyPress(MoneyPress.Kind.NONE, false, "파일을 고르는 칸에 파일을 넣는다");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -418,7 +422,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (choiceNext.isEmpty() && purchase.checkingOrders(caller).isEmpty()) {
                 body.put("payment_handoff_required", true);
             }
-            body.put("message", "결제 화면이다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
+            body.put("message", "결제 화면으로 읽었다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
@@ -555,6 +559,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 파일 칸이나 파일을 고르는 단추에 파일을 넣는다. 화면 조작과 같은 판정을 지난다. 파일이 요청자의 것인지는 부르는 쪽이 확인한다. */
+    public McpToolResult upload(McpCaller caller, String ref, List<UploadFile> files) {
+        return BrowserToolAccess.typed(runTool(caller, ACT, () -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), false, false, false, null, null, OPENS_CHOOSER))));
+    }
+
+
     /** 주문 준비라고 명시한 요청이다. 인자는 권한을 만들지 않으며 서버가 실행과 탭을 대조한다. */
     public Map<String, Object> purchase(McpCaller caller, List<PageStep> steps, MoneyPress money) {
         return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, false, true, null, null, money)));
@@ -621,7 +632,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
-        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, delegated, money);
+        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, order, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
         }
@@ -730,7 +741,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = actLog(caller);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), (before, after) -> moneyGate.onlyOpened(caller, before, after));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -885,7 +896,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return McpBrowserActPlan.purchaseRequired();
         }
         // 누르기의 결과를 적지 못하는 도구로 왔으면 결과를 적어 묶음 조작으로 보내게 한다
-        return moneyGate.refusal(caller, steps, false, false, money)
+        return moneyGate.refusal(caller, steps, false, null, money)
             .orElseGet(() -> actPage(caller, null, steps, false, false, true, null, null, money));
     }
 
@@ -924,7 +935,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 글도 버린다.
      *
      * @param told {@code failure} 를 도구의 답으로 돌려주는가. 버리면 사람이 가져간 때 멈춘 일을 적지 않는다({@link #unlessTaken})
-     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
+     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다. {@code PAGE_CHANGED} 는 화면이 넘어가는 중이라 읽지 못한 때뿐이다. 사람이 쥐었거나, 다른 탭이거나,
+     * 플러그인이 맡는 사이트거나, 서비스에 닿지 못했으면 {@code UNKNOWN_TAB} 이다
      */
     private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean told) {
         AtomicReference<ScreenRead> met = new AtomicReference<>();
@@ -938,12 +950,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         ScreenRead unread = met.get();
         if (unread == null || unread.connectorId() != null) {
-            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+            return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB);
         }
         if (unread.read().status() != PageReadStatus.OK) {
             return ScreenRead.failed(unread.read().status()).with(unread.dialogs());
         }
-        return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
+        return ScreenRead.failed(PageReadStatus.UNKNOWN_TAB).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
     }
 
 

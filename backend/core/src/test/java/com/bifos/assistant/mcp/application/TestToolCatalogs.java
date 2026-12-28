@@ -125,7 +125,11 @@ public final class TestToolCatalogs {
     }
 
 
-    /** 도구에 비우지 않고 주는 협력 객체를 생성자 인자의 형으로 찾는 표다. 정의를 만들 때 부르는 형이 새로 생기면 여기에만 더한다. */
+    /**
+     * 등록부의 도구에 비우지 않고 주는 협력 객체를 생성자 인자의 형으로 찾는 표다. 정의를 만들 때 부르는 형이 새로 생기면 여기에 더한다.
+     *
+     * <p>아직 등록부로 옮기지 않은 도구는 이 표를 쓰지 않는다. 그 도구의 협력 객체는 {@link #catalog(McpToolRegistry)} 의 {@code given} 에 더한다.
+     */
     private static Map<Type, Object> collaborators(LiveProperties<DelegationProperties> properties) {
         Map<Type, Object> given = new HashMap<>();
         given.put(DELEGATION_SETTINGS, properties);
@@ -226,12 +230,6 @@ public final class TestToolCatalogs {
         @Override
         public int order() {
             return real.order();
-        }
-
-
-        @Override
-        public String lead() {
-            return real.lead();
         }
 
 

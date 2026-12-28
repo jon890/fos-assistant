@@ -193,19 +193,28 @@ async function runLane(
             tabs = await Tabs.start(browser, width);
           }
           problem = await runJob(tabs, shop, job, look);
-          for (const host of tabs.hosts)
-            if (!own.includes(host))
-              problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
-          tabs.hosts.clear();
           break;
         } catch (error) {
           problem = (error as Error).message;
+          // 띄우지 못하는 까닭은 다음 상황에서도 같다. 상황마다 되풀이하지 않고 지금까지 찾은 것과 함께 끝낸다
+          if (!browser) {
+            problems.push(
+              `${job.where} (폭 ${width}): Chromium 을 띄우지 못해 남은 상황을 돌리지 않는다: ${problem}`,
+            );
+            return problems;
+          }
           // 켜진 채로 난 오류는 화면이 순서대로 되지 않은 것이다
           if (browser && tabs && !browser.gone) break;
           if (!last)
             console.error(
               `${job.where} (폭 ${width}): Chromium 이 꺼져 새로 띄우고 다시 돌린다: ${problem}`,
             );
+        } finally {
+          // 상황이 도중에 멈춰도 그때까지 가게 밖을 부른 것은 남긴다
+          for (const host of tabs?.hosts ?? [])
+            if (!own.includes(host))
+              problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
+          tabs?.hosts.clear();
         }
       }
       if (problem) problems.push(`${job.where} (폭 ${width}): ${problem}`);

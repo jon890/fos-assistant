@@ -14,11 +14,15 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.Kind;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder.State;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,6 +80,21 @@ class BrowserToolAccessTest {
         assertThat(result.get("isError")).isEqualTo(true);
         assertThat(result.toString()).contains("\"status\":\"" + status + "\"", message, "눌렀는지 모른다", "browser_page_read", "되풀이하지 않는다")
             .doesNotContain("같은 호출을 다시");
+    }
+
+
+    @Test
+    @DisplayName("차례가 아니라는 거절과 도중에 끊긴 답은 지금 브라우저를 쓰는 일의 이름, 상태, 링크를 함께 싣는다")
+    void refusalCarriesHolder() {
+        McpCaller caller = caller();
+        when(turns.request(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+        when(turns.interrupted(caller.originExecution())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+        when(turns.holder(caller.originExecution()))
+            .thenReturn(Optional.of(new BrowserHolder(Kind.CARD, "쇼핑몰 로그인", State.AWAITING_USER, "/chat/c1", null)));
+
+        assertThat(access.turn(caller).orElseThrow().toString()).contains("\"status\":\"not_your_turn\"", "\"kind\":\"card\"", "\"name\":\"쇼핑몰 로그인\"",
+            "\"state\":\"awaiting_user\"", "\"link\":\"/chat/c1\"", "끝내거나 그만두면 풀린다").doesNotContain("more_cards");
+        assertThat(access.humanHeld(caller, "읽지 않았다").toString()).contains("\"status\":\"human_held\"", "\"link\":\"/chat/c1\"");
     }
 
 

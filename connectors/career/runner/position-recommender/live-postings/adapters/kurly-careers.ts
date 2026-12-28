@@ -9,14 +9,7 @@ import type {
   Posting,
   SourceAdapter,
 } from "../types.ts";
-import {
-  cleanDetail,
-  classify,
-  closeWindow,
-  isContractRole,
-  isNonTargetTitle,
-  isTargetRole,
-} from "../policy.ts";
+import { cleanDetail, classify, closeWindow } from "../policy.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://kurly.career.greetinghr.com";
@@ -98,8 +91,7 @@ export function parseKurlyPosting(url: string, html: string): Posting | null {
 
   const title = htmlTitle(html);
   const fullText = `${title} ${text}`;
-  if (!title || isContractRole(title)) return null;
-  if (isNonTargetTitle(title) || !isTargetRole(fullText)) return null;
+  if (!title) return null;
 
   const id = url.match(/\/o\/([0-9]+)/)?.[1] ?? url;
   return {

@@ -161,7 +161,6 @@
     "backend/core/src/main/java/com/bifos/assistant/browser/service/domain/LoginCipher.java": 6,
     "backend/core/src/main/java/com/bifos/assistant/browser/service/infra/HttpBrowserServiceTransport.java": 1,
     "backend/core/src/main/java/com/bifos/assistant/browser/service/infra/ScreenSocket.java": 2,
-    "backend/core/src/main/java/com/bifos/assistant/browser/simpleauth/application/SimpleAuthJudge.java": 3,
     "backend/core/src/main/java/com/bifos/assistant/chat/artifact/infra/ArtifactVaultMeta.java": 1,
     "backend/core/src/main/java/com/bifos/assistant/chat/artifact/presentation/ArtifactVaultDtos.java": 2,
     "backend/core/src/main/java/com/bifos/assistant/chat/attachment/application/MediaObservationInputReader.java": 7,

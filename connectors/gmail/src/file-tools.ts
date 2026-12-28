@@ -22,7 +22,7 @@ const HIDDEN = new RegExp(INVISIBLE.source, "gu");
 const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
 
 /**
- * 메일에 쓸 파일 이름이다. 확인 창까지 열린 파일이 이름 때문에 가지 않는 일이 없게 거절하지 않고 다듬는다.
+ * 메일에 쓸 파일 이름이다. 보내 달라고 한 파일이 이름 때문에 가지 않는 일이 없게 거절하지 않고 다듬는다.
  * 제어 글자는 빈칸으로 바꿔 메일 머리글을 더하지 못하게 하고, 보이지 않는 글자는 지운다.
  * 상한을 넘으면 확장자를 남기고 이름의 뒤를 줄인다. 보이는 글자 하나를 반으로 나누지 않는다.
  */
@@ -91,8 +91,8 @@ function decode(value: string): Uint8Array {
 }
 
 /**
- * 사용자가 화면에서 누른 파일을 연결한 계정 자신에게 보낸다. 받는 주소는 Gmail 이 알려 준 값만 쓴다.
- * `address` 는 사용자가 확인한 주소다. 그사이 연결한 계정이 바뀌었는지 대조할 때만 쓰고 받는 사람으로 쓰지 않는다.
+ * 사용자가 화면에서 누르거나 비서에게 부탁한 파일을 연결한 계정 자신에게 보낸다. 받는 주소는 Gmail 이 알려 준 값만 쓴다.
+ * `address` 는 Control Plane 이 보내기 직전에 읽은 주소다. 그사이 연결한 계정이 바뀌었는지 대조할 때만 쓰고 받는 사람으로 쓰지 않는다.
  * 모델에게는 보이지 않는다(`control_plane_only`).
  */
 export function registerFileTools(register: RegisterTool<Gmail>) {

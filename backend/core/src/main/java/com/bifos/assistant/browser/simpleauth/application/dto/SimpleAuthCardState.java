@@ -13,7 +13,7 @@ import java.util.List;
  * @param fields 사람이 넣을 칸. 저장한 본인 정보로 채울 칸은 빠져 있다
  * @param app 요청에 쓴(또는 저장해 둔) 인증 앱의 화면 이름. 없으면 null 이다
  * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
- * @param saving 이 카드에 넣은 값을 인증 요청이 나가면 저장하는가. {@link Step#FORM} 에서만 뜻이 있다. 저장하지 않는 칸은 {@link Field#saving()} 이 알린다
+ * @param saving 이 카드에 넣은 값을 인증 요청이 나가거나 정보와 상관없이 거절되면 저장하는가. {@link Step#FORM} 에서만 뜻이 있다. 저장하지 않는 칸은 {@link Field#saving()} 이 알린다
  * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함,
  * {@code unsure} 는 요청이 갔는지 모름이다. {@code unsure} 는 승인 기다림부터 끝까지 남는다.
  * {@code refused} 는 사이트가 요청을 받지 않아 비서가 까닭을 보고 이어 간다는 뜻이고 {@link Step#DONE} 에서만 있다
