@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.application;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import com.bifos.assistant.browser.domain.BrowserSeatMap;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -47,7 +49,7 @@ public class BrowserLoginHold {
     private static final ScopedValue<Long> SCREEN_USER = ScopedValue.newInstance();
 
     /** 그 일이 쓰는 자리를 묻는다. 차례 줄이 이 잠금에 기대므로 늦게 받는다. */
-    private final ObjectProvider<BrowserSeatMap> turns;
+    private final ObjectProvider<BrowserSeatMap> assignments;
     /** 자리마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
     private final Map<BrowserSeat, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
     /** 로그인 시작과 도구 호출 사이의 잠금이다. 호출이 끝난 자리의 잠금은 회수할 수 있다. */
@@ -252,7 +254,8 @@ public class BrowserLoginHold {
 
 
     private BrowserSeat seat(BrowserKey browserKey) {
-        return turns.getObject().seat(browserKey);
+        return assignments.getObject().assignedSeat(browserKey)
+            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_NOT_FOUND, "browser seat missing"));
     }
 
 

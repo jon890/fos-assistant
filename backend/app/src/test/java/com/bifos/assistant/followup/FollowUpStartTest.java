@@ -71,6 +71,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -1054,8 +1055,13 @@ class FollowUpStartTest {
     }
 
 
-    /** 그 일을 하는 동안 데이터베이스에 보낸 문장 수다. */
+    /** 그 일을 하는 동안 데이터베이스에 보낸 문장 수다. 통계는 서버 전체를 세어 뒤에서 도는 작업의 조회가 섞이므로, 여러 번 재고 가장 적은 수를 쓴다. */
     private long queries(Runnable read) {
+        return LongStream.range(0, 5).map(ignored -> queriesOnce(read)).min().orElseThrow();
+    }
+
+
+    private long queriesOnce(Runnable read) {
         var statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);

@@ -33,7 +33,7 @@ class BrowserActivityTrackerTest {
         when(browsers.find(first)).thenReturn(Optional.of(firstBrowser));
         when(browsers.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
-        when(browsers.findByUserId(1L)).thenReturn(Optional.of(firstBrowser));
+        when(browsers.findByUserIdAndSeatNo(1L, 1)).thenReturn(Optional.of(firstBrowser));
         BrowserActivityTracker tracker = new BrowserActivityTracker(browsers, Clock.fixed(NOW, ZoneOffset.UTC));
 
         tracker.touch(second);

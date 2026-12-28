@@ -129,11 +129,11 @@ test("단추 연결을 해제하면 허락 취소 결과에 맞는 안내를 보
     assert.equal(notice.links("GitHub 설정 열기")[0]!.attr("href"), SETTINGS);
     assert.equal(notice.links("앱 설치 화면 열기")[0]!.attr("href"), INSTALL);
   });
-  await t.test("같은 앱을 쓰는 다른 연결이 있으면 링크 없이", async (t) => {
+  await t.test("다른 연결도 함께 끊길 수 있으면 링크 없이", async (t) => {
     const notice = await release(t, { sharedApp: true });
     assert.equal(
       notice.text,
-      "다른 연결이 같은 앱을 쓰고 있어 GitHub 의 앱 허락은 남겼어요.",
+      "다른 연결도 함께 끊길 수 있어 GitHub 의 앱 허락은 남겼어요.",
     );
     assert.equal(notice.tags("a").length, 0);
   });

@@ -23,7 +23,11 @@ public class UserBrowserLookupImpl implements UserBrowserLookup {
 
     @Override
     public Optional<UserBrowser> find(BrowserKey browserKey) {
-        BrowserSeat seat = seats.getObject().seat(browserKey);
+        return seats.getObject().assignedSeat(browserKey).flatMap(this::findSeat);
+    }
+
+
+    private Optional<UserBrowser> findSeat(BrowserSeat seat) {
         return entityManager.createQuery("select b from UserBrowser b where b.userId = :userId and b.seatNo = :seatNo", UserBrowser.class)
             .setParameter("userId", seat.userId())
             .setParameter("seatNo", seat.no())

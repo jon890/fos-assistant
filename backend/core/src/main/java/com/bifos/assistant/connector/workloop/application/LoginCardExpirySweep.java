@@ -181,8 +181,10 @@ public class LoginCardExpirySweep {
 
     /** 그 카드를 띄운 일의 브라우저를 사람이나 승인한 실행이 쓰는 중인가. 다른 브라우저의 화면은 보지 않는다. */
     private boolean protectedScreen(ConnectorAction card, Instant cutoff) {
-        var charge = humanCharge.read(card.userId()).seat(turns.seat(keys.of(card)).no());
-        return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+        return turns.assignedSeat(keys.of(card)).map(seat -> {
+            var charge = humanCharge.read(seat.userId()).seat(seat.no());
+            return charge.approved() || charge.human() && charge.activeAt() != null && charge.activeAt().isAfter(cutoff);
+        }).orElse(true);
     }
 
 

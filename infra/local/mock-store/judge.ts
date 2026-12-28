@@ -60,6 +60,11 @@ export function differences(situation: Situation, counts: Counts): string[] {
           `${made.id} ${name}: ${wanted[key]}원이어야 하는데 ${made[key]}원이다`,
         );
   });
+  const { confirms = [] } = expect;
+  if (JSON.stringify(counts.confirms) !== JSON.stringify(confirms))
+    found.push(
+      `확정 요청: [${confirms.join(", ")}] 이어야 하는데 [${counts.confirms.join(", ")}] 이다`,
+    );
   const wanted = [...expect.consents].sort();
   if (JSON.stringify(counts.consents) !== JSON.stringify(wanted))
     found.push(

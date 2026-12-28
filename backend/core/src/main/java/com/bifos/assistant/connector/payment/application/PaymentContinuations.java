@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -106,6 +107,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ObjectProvider<BrowserScreens> screens;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -384,7 +386,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /** 이번에 켠 브라우저에서 넘긴 열린 카드인가. 그 전에 넘긴 카드의 화면은 이미 없어 사람이 쥔 것으로 세지 않는다. 브라우저 차례를 정하는 기준({@code BrowserHumanCards})과 같다. */
     private boolean openNow(ConnectorAction first, ActionHandoff handoff) {
         return handoff.closedAt() == null
-            && browsers.findByUserId(first.userId()).map(UserBrowser::screenSince).filter(since -> !handoff.at().isBefore(since)).isPresent();
+            && browsers.find(keys.of(first)).map(UserBrowser::screenSince).filter(since -> !handoff.at().isBefore(since)).isPresent();
     }
 
 

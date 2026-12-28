@@ -379,50 +379,80 @@ EVENT_LABEL_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 EVENT_SKIP_LABELS_MAX = 20
 EVENT_NOUN_MAX_CHARS = 20
 EVENT_LINK_MAX_CHARS = 300
+EVENT_QUOTA_PATTERN_MAX_CHARS = 100
+EVENT_ZONE_RE = re.compile(r"^[A-Za-z_]{1,30}(/[A-Za-z0-9_+-]{1,30}){1,2}$")
+
+# `args` 의 값이 이 글과 정확히 같으면 조회 시작 시각(밀리초 epoch 정수)이 들어갈 자리다.
+EVENT_SINCE = "{since}"
 
 
 def _event_args(args) -> bool:
-    """조회 도구에 넣을 인자의 모양이 맞는가. 글의 자리는 `{since}` 만 받는다."""
+    """조회 도구에 넣을 인자의 모양이 맞는가. 글 안에 섞인 자리는 받지 않는다."""
     return (isinstance(args, dict) and all(isinstance(key, str) and EVENT_FIELD_RE.match(key) for key in args)
             and all(type(value) in (str, int, bool) for value in args.values())
-            and all(not isinstance(value, str) or not value.replace("{since}", "").count("{") for value in args.values()))
+            and all(not isinstance(value, str) or value == EVENT_SINCE or "{" not in value for value in args.values()))
 
 
-def _connector_event_watch(declared: dict, tools: dict):
+def _event_quota(quota, fields: list):
+    """`event_watch.quota` 를 검증한다. 틀리면 예외다.
+
+    하루 한도와 그 가운데 대화 몫으로 남길 건수, 초기화하는 시간대, 한도를 함께 쓰는 단위(`project`)를 연결 칸의 값에서 꺼내는 규칙,
+    답을 받지 못한 호출을 셀 건수다. `project.pattern` 의 묶음 하나가 단위의 이름이라 비밀값 칸은 고르지 못한다.
+    """
+    if not isinstance(quota, dict) or set(quota) != {"daily_limit", "reserved", "reset_zone", "project", "unanswered"}:
+        raise ValueError("event_watch.quota 는 daily_limit, reserved, reset_zone, project, unanswered 를 모두 갖는다")
+    daily, reserved = quota["daily_limit"], quota["reserved"]
+    if type(daily) is not int or type(reserved) is not int or not 0 <= reserved < daily:
+        raise ValueError("event_watch.quota 의 reserved 는 0 이상이고 daily_limit 보다 작은 정수다")
+    zone = quota["reset_zone"]
+    if not isinstance(zone, str) or not EVENT_ZONE_RE.fullmatch(zone):
+        raise ValueError("event_watch.quota.reset_zone 은 `지역/도시` 꼴의 시간대 이름이다")
+    project = quota["project"]
+    if not isinstance(project, dict) or set(project) != {"field", "pattern"}:
+        raise ValueError("event_watch.quota.project 는 field 와 pattern 을 갖는다")
+    if not any(field["key"] == project["field"] and not field.get("secret", False) for field in fields):
+        raise ValueError("event_watch.quota.project.field 는 비밀값이 아닌 연결 칸이다")
+    pattern = project["pattern"]
+    try:
+        groups = re.compile(pattern).groups if isinstance(pattern, str) and len(pattern) <= EVENT_QUOTA_PATTERN_MAX_CHARS else 0
+    except re.error:
+        groups = 0
+    if groups != 1:
+        raise ValueError("event_watch.quota.project.pattern 은 묶음이 하나인 %d자까지의 정규식이다" % EVENT_QUOTA_PATTERN_MAX_CHARS)
+    unanswered = quota["unanswered"]
+    if (not isinstance(unanswered, dict) or set(unanswered) != {"list", "read"}
+            or any(type(value) is not int or value < 1 for value in unanswered.values())):
+        raise ValueError("event_watch.quota.unanswered 는 1 이상의 정수 list 와 read 를 갖는다")
+    return {"daily_limit": daily, "reserved": reserved, "reset_zone": zone, "project": dict(project), "unanswered": dict(unanswered)}
+
+
+def _connector_event_watch(declared: dict, tools: dict, fields: list):
     """`assistant.json` 의 `event_watch` 를 검증한다. 없으면 None 이고 틀리면 예외다(ADR-20261105 / event-watch).
 
     조회 도구는 `tools` 에 READ 와 none 으로 선언한 도구다. Control Plane 이 승인 없이 실행 밖에서 부르기 때문이다.
-    `args` 의 글 값은 `{since}` 자리만 갖고, 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다.
-    `requested_args` 는 사용자가 부탁한 항목을 찾을 때 쓰는 인자이고 `args` 와 같은 모양이다. `terms` 는 두 인자의 검색식에 더할 끝 시각과 보낸 사람의 조건이다.
+    `args` 의 값이 `{since}` 이면 대시보드가 조회 시작 시각(밀리초 epoch 정수)으로 바꾼다. `quota` 는 그 서비스의 하루 한도다.
     돌려줄 칸은 `id`, `received_at`, `labels` 셋으로 고정이다. 제목과 본문 칸을 이 선언으로 내보낼 수 없다.
     """
     watch = declared.get("event_watch")
     if watch is None:
         return None
     required = {"tool", "args", "items", "id", "received_at", "labels", "noun", "link"}
-    if not isinstance(watch, dict) or not required <= set(watch) or set(watch) - required - {"page_token", "skip_labels", "requested_args", "terms"}:
+    if not isinstance(watch, dict) or not required <= set(watch) or set(watch) - required - {"page_token", "skip_labels", "quota"}:
         raise ValueError("event_watch 는 tool, args, items, id, received_at, labels, noun, link 와 선택 칸 page_token, "
-                         "skip_labels, requested_args, terms 만 갖는다")
+                         "skip_labels, quota 만 갖는다")
     policy = tools.get(watch["tool"]) if isinstance(watch["tool"], str) else None
     if policy is None or policy["risk"] != "READ" or policy["approval"] != "none":
         raise ValueError("event_watch.tool 은 tools 에 READ 와 none 으로 선언한 도구다")
-    args, requested = watch["args"], watch.get("requested_args")
-    if not _event_args(args) or requested is not None and not _event_args(requested):
-        raise ValueError("event_watch 의 args 와 requested_args 는 칸 이름과 글, 정수, boolean 값이고 글의 자리는 {since} 하나다")
-    terms = watch.get("terms")
-    if terms is not None and (not isinstance(terms, dict) or set(terms) != {"arg", "until", "sender"}
-                              or any(not isinstance(value, str) for value in terms.values())
-                              or any(not isinstance(item.get(terms["arg"]), str) for item in (args, requested) if item is not None)
-                              or any(terms[key].count("{%s}" % key) != 1 or terms[key].replace("{%s}" % key, "").count("{")
-                                     for key in ("until", "sender"))):
-        raise ValueError("event_watch.terms 는 검색식 인자 arg 와 자리 하나씩인 until, sender 조건이다")
+    args = watch["args"]
+    if not _event_args(args):
+        raise ValueError("event_watch.args 는 칸 이름과 글, 정수, boolean 값이고 시각 자리는 값 전체가 {since} 인 것뿐이다")
     if any(not isinstance(watch[key], str) or not EVENT_FIELD_RE.match(watch[key])
            for key in ("items", "id", "received_at", "labels")):
         raise ValueError("event_watch 의 items, id, received_at, labels 는 칸 이름이다")
     page = watch.get("page_token")
     if page is not None and (not isinstance(page, dict) or set(page) != {"result", "arg"}
                              or any(not isinstance(value, str) or not EVENT_FIELD_RE.match(value) for value in page.values())
-                             or page["arg"] in args or page["arg"] in (requested or {})):
+                             or page["arg"] in args):
         raise ValueError("event_watch.page_token 은 결과 칸 result 와 args 에 없는 인자 arg 다")
     skip = watch.get("skip_labels", [])
     if (not isinstance(skip, list) or len(skip) > EVENT_SKIP_LABELS_MAX
@@ -434,8 +464,8 @@ def _connector_event_watch(declared: dict, tools: dict):
     if (not isinstance(link, str) or not link.startswith("https://") or len(link) > EVENT_LINK_MAX_CHARS
             or link.count("{id}") != 1 or link.replace("{id}", "").count("{") or any(ch.isspace() for ch in link)):
         raise ValueError("event_watch.link 는 {id} 자리 하나를 가진 https 주소다")
-    return {"tool": watch["tool"], "args": dict(args), "requested_args": None if requested is None else dict(requested),
-            "terms": None if terms is None else dict(terms), "items": watch["items"], "id": watch["id"],
+    return {"tool": watch["tool"], "args": dict(args),
+            "quota": None if watch.get("quota") is None else _event_quota(watch["quota"], fields), "items": watch["items"], "id": watch["id"],
             "received_at": watch["received_at"], "labels": watch["labels"], "page_token": page,
             "skip_labels": frozenset(skip), "noun": noun.strip(), "link": link}
 

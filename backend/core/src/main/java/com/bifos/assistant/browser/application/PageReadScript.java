@@ -297,8 +297,11 @@ final class PageReadScript {
     }
 
 
-    /** 켜고 끄는 요소의 켜짐 상태와 고르기 칸의 고른 이름, 선택지 이름을 옮긴다(design 의 「두 번째 PR 체크 칸, 스위치, 고르기 칸 읽기」). */
+    /** 켜짐과 펼침 상태, 고르기 칸의 고른 이름과 선택지 이름을 옮긴다. */
     private static void states(JsonNode row, String kind, Map<String, Object> element, int[] options) {
+        if (("button".equals(kind) || "link".equals(kind)) && row.path("expanded").isBoolean()) {
+            element.put("expanded", row.path("expanded").asBoolean());
+        }
         if (row.path("toggle").asBoolean(false) && !"select".equals(kind)) {
             element.put("toggle", true);
             if (row.path("radio").asBoolean(false)) {

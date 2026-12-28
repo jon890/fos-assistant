@@ -19,6 +19,6 @@ public class FinalPurchaseGate {
 
 
     public void requireAvailable(ConnectorAction action) {
-        ConnectorExecutionCurrent.require(!browsers.held(action.userId()) && !subtasks.stopped(action));
+        ConnectorExecutionCurrent.require(!browsers.held(action) && !subtasks.stopped(action));
     }
 }

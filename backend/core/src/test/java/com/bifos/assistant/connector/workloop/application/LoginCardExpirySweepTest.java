@@ -61,7 +61,7 @@ class LoginCardExpirySweepTest {
 
     @BeforeEach
     void setUp() {
-        when(turns.seat(any())).thenAnswer(call -> new BrowserSeat(call.<BrowserKey>getArgument(0).userId(), 1));
+        when(turns.assignedSeat(any())).thenAnswer(call -> Optional.of(new BrowserSeat(call.<BrowserKey>getArgument(0).userId(), 1)));
     }
 
 
