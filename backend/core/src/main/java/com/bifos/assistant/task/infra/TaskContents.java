@@ -178,9 +178,11 @@ public class TaskContents implements TaskContentOpener {
     private static Optional<WriteTarget> targetOf(String plain) {
         try {
             JsonNode target = JSON.readTree(plain).path(WRITE_TARGET);
+            // 링크를 만들지 못한 곳은 JSON null 로 저장된다. asString 은 그것을 빈 글로 읽어 링크가 있는 것처럼 보인다
+            JsonNode link = target.path("link");
             return target.path("id").isString() && target.path("tab").isString() && target.path("title").isString()
                 ? Optional.of(new WriteTarget(target.path("id").stringValue(), target.path("tab").stringValue(), target.path("title").stringValue(),
-                    target.path("link").asStringOpt().orElse(null)))
+                    link.isString() ? link.stringValue() : null))
                 : Optional.empty();
         } catch (JacksonException ex) {
             return Optional.empty();

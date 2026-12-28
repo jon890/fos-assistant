@@ -232,6 +232,19 @@ class TaskContentEncryptionTest {
     }
 
 
+    @Test
+    @DisplayName("링크를 만들지 못한 쓸 곳을 저장했다가 다시 읽으면 링크는 빈 글이 아니라 없는 것이다")
+    void writeTargetWithoutLinkStaysWithoutLink() {
+        WriteTarget target = new WriteTarget("sheet-marker-6622", "기록", "가상 장부");
+        Task created = service.createInConversation(owner, input(TITLE, INSTRUCTION), null, target, List.of(), InstructionSource.ASSISTANT).task();
+
+        WriteTarget read = tasks.findById(created.id()).orElseThrow().writeTarget();
+
+        assertThat(read).isEqualTo(target);
+        assertThat(read.link()).isNull();
+    }
+
+
     private Map<String, Object> rowOf(Long taskId) {
         return jdbc.queryForMap(
             "SELECT title, title_key_id, instruction, instruction_key_id FROM task WHERE id = ?", taskId);
