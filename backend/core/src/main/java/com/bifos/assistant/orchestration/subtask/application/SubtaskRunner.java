@@ -376,7 +376,10 @@ public class SubtaskRunner {
 
     /** 답을 받아 이어 간 손자마다의 결과 글이다. 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다. */
     private List<String> grandchildResults(InstructionSet set, List<AgentExecution> grandchildren) {
-        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / Math.max(1, grandchildren.size()));
+        if (grandchildren.isEmpty()) {
+            return List.of();
+        }
+        int maxChars = Math.max(1, properties.current().stepInputMaxChars() / grandchildren.size());
         return grandchildren.stream().map(resumed -> {
             String name = agents.findById(resumed.agentId()).map(Agent::name).orElse("맡은 에이전트");
             String output = nonNull(outputs.open(resumed));
