@@ -441,8 +441,8 @@ class McpWorkToolsTest {
         var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 사 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
 
-        JsonNode registered = result(call("agent_delegate_steps", stepsArguments(scoped(first)), root));
-        JsonNode again = result(call("agent_delegate_steps", stepsArguments(scoped(PurchaseScope.BUY)), root));
+        JsonNode registered = result(delegateScoped(root, first));
+        JsonNode again = result(delegateScoped(root, PurchaseScope.BUY));
 
         assertThat(registered.path("note").asString()).as("등록한 일").doesNotContain("구매 권한 없이");
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(again.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope).containsOnlyNulls();
@@ -459,7 +459,7 @@ class McpWorkToolsTest {
         var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵을 찾아서 사 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
 
-        JsonNode created = result(call("agent_delegate_steps", stepsArguments(scoped(PurchaseScope.LOOKUP, PurchaseScope.BUY)), root));
+        JsonNode created = result(delegateScoped(root, PurchaseScope.LOOKUP, PurchaseScope.BUY));
 
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(created.path("work_id").asLong())).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(PurchaseScope.LOOKUP, null);
@@ -467,12 +467,12 @@ class McpWorkToolsTest {
     }
 
 
-    private ArrayNode scoped(PurchaseScope... scopes) {
+    private HttpResponse<String> delegateScoped(String root, PurchaseScope... scopes) throws Exception {
         var steps = json.createArrayNode();
         for (PurchaseScope scope : scopes) {
             steps.add(step("s" + steps.size(), "컵 구매", "컵을 살펴본다").put("purchase_scope", scope.name()));
         }
-        return steps;
+        return call("agent_delegate_steps", stepsArguments(steps), root);
     }
 
 
