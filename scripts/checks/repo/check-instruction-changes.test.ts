@@ -94,6 +94,17 @@ test("사본의 모양 번호가 따라잡은 변경 파일은 지울 수 있고
   assert.match(repo.check().output, /고쳤다.*sample\/1\.md/);
 });
 
+test("지시문을 통째로 없애며 변경 파일을 모두 지우면 통과하고, 하나라도 남으면 실패한다", (t) => {
+  const repo = repository(t);
+  repo.remove(SECOND);
+  repo.commit();
+  assert.match(repo.check().output, /지웠다.*sample\/2\.md/);
+  repo.remove(FIRST);
+  repo.commit();
+  const { status, output } = repo.check();
+  assert.equal(status, 0, output);
+});
+
 test("기준이 비었거나 없거나 공통 조상이 없으면 통과하지 않는다", (t) => {
   const repo = repository(t);
   repo.git("checkout", "-q", "--orphan", "unrelated");
