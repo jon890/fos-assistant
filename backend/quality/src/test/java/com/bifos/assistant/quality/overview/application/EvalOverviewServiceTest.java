@@ -9,6 +9,7 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.local;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.served;
@@ -23,12 +24,15 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
+import com.bifos.assistant.quality.overview.application.dto.EvalModelUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
+import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.RunningEval;
 import com.bifos.assistant.quality.overview.application.dto.StuckQuestion;
 import com.bifos.assistant.shared.error.ApiException;
@@ -39,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -269,19 +274,61 @@ class EvalOverviewServiceTest {
     }
 
 
+    @Test
+    @DisplayName("로컬 결과는 함께 보기를 고를 때만 합계에 들고, 고르더라도 계속 막힘의 횟수에는 들지 않는다")
+    void countsLocalOnlyWhenAsked() {
+        QualityRun[] runs = {
+            run(1, 3, failed("a", "RULES", null, "RULE")),
+            local(run(2, 2, failed("a", "RULES", null, "RULE"), failed("b", "RULES", null, "RULE"), failed("b", "RULES", null, "RULE")))};
+
+        EvalOverview operations = overview(EvalOverviewSource.OPERATIONS, runs);
+        EvalOverview all = overview(EvalOverviewSource.ALL, runs);
+
+        assertThat(operations.current().items()).isEqualTo(1);
+        assertThat(operations.current().runs()).isEqualTo(1);
+        assertThat(all.current().items()).isEqualTo(4);
+        assertThat(all.current().runs()).isEqualTo(2);
+        assertThat(operations.stuck()).isEmpty();
+        assertThat(all.stuck()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로컬 결과를 함께 세도 모델의 평균 시간은 운영 결과만으로 내고, 운영 결과가 없는 모델은 평균이 없다")
+    void averageSkipsLocal() {
+        ItemResult slow = new ItemResult("demo", "a", EvalItemStatus.PASSED, null, List.of(), 9000, NOW, null, null, List.of(), false);
+        EvalOverview all = overview(EvalOverviewSource.ALL,
+            run(1, 3, null, MODEL_A, passed("a", null)),
+            local(run(2, 2, null, MODEL_A, slow)),
+            local(run(3, 1, null, MODEL_B, passed("a", null))));
+
+        assertThat(all.models()).extracting(EvalModelUsage::model).containsExactly(MODEL_A, MODEL_B);
+        assertThat(all.models().getFirst().ran()).as("수에는 로컬도 든다").isEqualTo(2);
+        assertThat(all.models().getFirst().averageElapsedMs()).isEqualTo(1000L);
+        assertThat(all.models().getLast().averageElapsedMs()).isNull();
+    }
+
+
     @ParameterizedTest
     @ValueSource(ints = {0, 91})
     @DisplayName("날 수가 1 부터 90 밖이면 거절한다")
     void rejectsDaysOutsideRange(int days) {
-        assertThatThrownBy(() -> service.overview(ADMIN, days)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.overview(ADMIN, days, EvalOverviewSource.OPERATIONS)).isInstanceOf(ApiException.class);
     }
 
 
     /** 오래된 평가부터 준다. 저장소는 앞 기간의 시작부터 읽는다. */
     private EvalOverview overview(QualityRun... runs) {
+        return overview(EvalOverviewSource.OPERATIONS, runs);
+    }
+
+
+    private EvalOverview overview(EvalOverviewSource source, QualityRun... runs) {
         when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(28)))).thenReturn(List.of(runs));
-        return service.overview(ADMIN, 14);
+        when(rows.findOperationsStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
+            NOW.minus(Duration.ofDays(28)))).thenReturn(Stream.of(runs).filter(run -> run.source() == EvalRunSource.OPERATIONS).toList());
+        return service.overview(ADMIN, 14, source);
     }
 
 

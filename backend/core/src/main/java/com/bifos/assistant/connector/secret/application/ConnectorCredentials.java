@@ -130,7 +130,9 @@ public class ConnectorCredentials {
         }
         workLogs.finished(workLog, WorkLogResult.DONE);
         // 단추 연결이면 본 연결 표식 주소를 주고 통로를 잠깐 연다. 값을 받은 자식 프로세스가 이 도구 호출 동안 토큰을 받는다.
-        String tokenUrl = found.get().fields().auth().usesOAuth() ? oauth.runTokenUrl(grant.connectionId()).orElse(null) : null;
+        // 원격 중계는 Control Plane 안에서 토큰을 꺼내므로 통로를 열지 않는다.
+        String tokenUrl = expectedProfile == null && found.get().fields().auth().usesOAuth()
+            ? oauth.runTokenUrl(grant.connectionId()).orElse(null) : null;
         return new CredentialRedeemed(null, values, tokenUrl);
     }
 

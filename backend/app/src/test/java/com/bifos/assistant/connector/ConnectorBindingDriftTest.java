@@ -53,7 +53,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -223,17 +222,6 @@ class ConnectorBindingDriftTest {
             .containsExactly(demo.id(), plain.id());
         applier = applier(properties);
         clearInvocations(connector);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE group_id = ?)", GROUP);
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        jdbc.update("DELETE FROM allowed_person WHERE email IN (SELECT email FROM app_user WHERE group_id = ?)", GROUP);
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", GROUP);
     }
 
 

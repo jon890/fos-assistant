@@ -87,14 +87,12 @@ export class CollectionService {
   async listAnalyzableCandidateIds(
     postings: PostingCandidate[],
     candidateContextVersion: string,
-    now = new Date().toISOString(),
   ): Promise<string[]> {
     return inWriteTransaction(this.db, async (tx) => {
       const settled = await this.analyses.listSettledVersionKeys(
         {
           candidateContextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-          today: now.slice(0, 10),
         },
         tx,
       );
@@ -117,6 +115,8 @@ export class CollectionService {
   async saveCollection(
     request: CollectionRequest,
     now = new Date().toISOString(),
+    /** 이번 실행의 모델 단계. 다시 보기 몫을 고를 때만 쓰고 멱등 본문에는 넣지 않는다. */
+    currentTier: string | null = null,
   ): Promise<PositionPreparationResponse> {
     const collectionRunId = request.pool.collectionRunId;
     const collectedAt = request.pool.collectedAt;
@@ -161,12 +161,30 @@ export class CollectionService {
         request.pool.filterSummary.personalExcludedCount,
         tx,
       );
+      const relook = await this.analyses.planRelook(
+        {
+          collectionRunId,
+          candidateContextVersion: contextVersion,
+          analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+          cap: policy.dailyAnalysisLimit,
+          candidateOrder: request.candidateOrder,
+          currentTier,
+          collectedAt,
+        },
+        tx,
+      );
+      await this.collections.writeRelook(
+        collectionRunId,
+        JSON.stringify(relook),
+        tx,
+      );
 
       const run = await this.openCompanyTierRun(
         request,
         policy,
         contextVersion,
         now,
+        relook.items.map((item) => item.companyKey),
         tx,
       );
       return this.preparationResponse(tx, contextVersion, run, now);
@@ -203,6 +221,7 @@ export class CollectionService {
       request.pool.collectedAt,
       tx,
     );
+    const positionIds = upserted.map((entry) => entry.positionId);
     // 상세 마감을 먼저 반영해 목록 누락과 구분한다.
     for (const diagnostic of request.pool.sourceDiagnostics) {
       const ended = diagnostic.endedIdentityHashes ?? [];
@@ -218,12 +237,26 @@ export class CollectionService {
       request.pool.sourceDiagnostics
         .filter(
           (diagnostic) =>
-            diagnostic.status === "ok" && diagnostic.listComplete !== false,
+            diagnostic.status === "ok" &&
+            diagnostic.listComplete !== false &&
+            diagnostic.listedIdentityHashes === undefined,
         )
         .map((diagnostic) => diagnostic.source),
-      upserted.map((entry) => entry.positionId),
+      { positionIds },
       tx,
     );
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      if (
+        diagnostic.status !== "failed" &&
+        diagnostic.listedIdentityHashes?.length
+      ) {
+        await this.collections.markMissingPositionsNotSeen(
+          [diagnostic.source],
+          { positionIds, identityHashes: diagnostic.listedIdentityHashes },
+          tx,
+        );
+      }
+    }
     return upserted;
   }
 
@@ -288,6 +321,7 @@ export class CollectionService {
     policy: AnalysisPolicy,
     contextVersion: string,
     now: string,
+    relookCompanyKeys: string[],
     tx: DbClient,
   ): Promise<CompanyTierRunRow> {
     await this.companyTiers.reclaimExpiredCompanyTierLeases(
@@ -301,7 +335,6 @@ export class CollectionService {
       {
         candidateContextVersion: contextVersion,
         analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        today: now.slice(0, 10),
       },
       tx,
     );
@@ -311,7 +344,13 @@ export class CollectionService {
       request.companyTierContractVersion,
       now.slice(0, 10),
       policy.dailyCompanyTierLimit,
-      [...new Set([...companyOrderOf(request), ...analyzedCompanies])],
+      [
+        ...new Set([
+          ...companyOrderOf(request),
+          ...relookCompanyKeys,
+          ...analyzedCompanies,
+        ]),
+      ],
       tx,
     );
     const run: CompanyTierRunRow = {
@@ -367,7 +406,6 @@ export class CollectionService {
         positions,
         contextVersion,
         DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        generatedAt,
       ),
     });
   }

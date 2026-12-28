@@ -23,13 +23,15 @@ import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets;
 import com.bifos.assistant.connector.connection.domain.ConnectionSecrets.OAuthGrant;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.connector.connection.presentation.ConnectorConnectionController;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthApps;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigner;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthTokens;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthApps;
+import com.bifos.assistant.connector.oauth.application.support.ConnectorOAuthSigner;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthTokens;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthController;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorTokenController;
 import com.bifos.assistant.hermes.domain.CallResult;
@@ -37,6 +39,7 @@ import com.bifos.assistant.hermes.domain.ConnectorAppearance;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Authorization;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Exchange;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Grant;
@@ -44,6 +47,7 @@ import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Mode;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Outcome;
 import com.bifos.assistant.hermes.application.dto.ConnectorOAuth.Token;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration;
+import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorOAuthDeclaration.AppScope;
 import com.bifos.assistant.hermes.application.port.ConnectorOAuthFlowConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -64,6 +68,9 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +81,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.domain.PageRequest;
@@ -104,7 +112,12 @@ class ConnectorOAuthFlowTest {
     private static final String INSTALL = "https://accounts.example.test/apps/demo-app/installations/new";
     /** 같은 GitHub App 을 함께 쓰는 다른 플러그인(운영의 커리어 플러그인 자리)이다. */
     private static final String SIBLING = "demo-career";
+    private static final String REMOTE = "remote-files";
+    private static final ConnectorRemote REMOTE_SERVER = new ConnectorRemote("https://remote.example.test/mcp", List.of());
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     ConnectorOAuthController controller;
@@ -141,6 +154,9 @@ class ConnectorOAuthFlowTest {
 
     @Autowired
     HermesConnectorOAuthClient oauth;
+
+    @Autowired
+    ConnectorRelayProbe relayProbe;
 
     @Autowired
     TestClock clock;
@@ -614,6 +630,129 @@ class ConnectorOAuthFlowTest {
         mvc.perform(start(LEGACY, REDIRECT, "{\"repo\":\"me/notes\"}"))
             .andExpect(jsonPath("$.code").value("CONNECTOR_UNAVAILABLE"));
         verify(oauth, never()).authorizeUrl(any());
+    }
+
+
+    @Test
+    @DisplayName("칸 없는 원격 플러그인을 단추로 연결하면 방금 받은 토큰으로 마지막 목록을 받아 함께 저장하고, 직접 등록은 거절한다")
+    void remoteConnectorStoresTheListReadWithTheNewToken(CapturedOutput output) throws Exception {
+        remoteCatalog();
+        when(relayProbe.snapshot(any(), eq(Map.of()), eq(ACCESS_TOKEN))).thenReturn(Optional.of("{\"v\":1}"));
+        mvc.perform(post("/api/v1/connections/" + REMOTE).contentType(MediaType.APPLICATION_JSON).content("{\"values\":{}}"))
+            .andExpect(status().isBadRequest());
+
+        mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+        mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(RelayTools.sameContent(connection.relayTools(), "{\"v\":1}")).isTrue();
+        assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, REFRESH_TOKEN);
+    }
+
+
+    @Test
+    @DisplayName("다시 연결하며 목록을 받는 사이 중계가 새 목록을 썼으면 두 목록에서 모두 열린 도구만 남긴다")
+    void reconnectMergesTheListTheRelayWroteMeanwhile() throws Exception {
+        remoteCatalog();
+        String received = relayTools("verify", "write");
+        when(relayProbe.snapshot(any(), any(), any())).thenReturn(Optional.of(received)).thenAnswer(call -> {
+            jdbc.update("UPDATE connector_connection SET relay_tools = ? WHERE connector_id = ?", relayTools("verify"), REMOTE);
+            return Optional.of(received);
+        });
+        for (int round = 0; round < 2; round++) {
+            mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+            mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+        }
+
+        String stored = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow().relayTools();
+        assertThat(JSON.readTree(stored).path("tools").path("tools").findValuesAsString("name")).containsExactly("verify");
+    }
+
+
+    private static String relayTools(String... names) {
+        return "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[" + Stream.of(names)
+            .map(name -> "{\"name\":\"" + name + "\",\"annotations\":{\"readOnlyHint\":true}}").collect(Collectors.joining(",")) + "]}}";
+    }
+
+
+    @Test
+    @DisplayName("원격 플러그인의 목록을 받지 못하면 연결을 저장하지 않고 받은 토큰을 취소한다")
+    void remoteConnectorWithoutAListIsNotStored() throws Exception {
+        remoteCatalog();
+        when(relayProbe.snapshot(any(), any(), any())).thenReturn(Optional.empty());
+
+        mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+        mvc.perform(complete(authorization().state(), CODE, null, null))
+            .andExpect(jsonPath("$.outcome").value("VERIFY_FAILED"))
+            .andExpect(jsonPath("$.reason").value("CONNECTOR_UNAVAILABLE"));
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        String nonce = exchangedNonce();
+        verify(oauth).discard(eq(connection.vault()), eq(REMOTE), eq(nonce), any(), eq(ACCESS_TOKEN));
+        assertThat(tokens.current(connection.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("확인 도구를 선언하지 않은 전용 Google 앱 플러그인은 토큰과 도구 목록을 받으면 연결되고, 다시 확인도 새 토큰으로 목록을 받아 끝난다")
+    void remoteConnectorWithoutVerifyToolConnectsWithTheList(CapturedOutput output) throws Exception {
+        remoteCatalog(null, "google-agent");
+        when(relayProbe.snapshot(any(), eq(Map.of()), eq(ACCESS_TOKEN))).thenReturn(Optional.of(relayTools("write")));
+        mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+        assertThat(authorization().clientId()).isEqualTo("example-client");
+        mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));
+
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
+        assertThat(connection.fields().auth()).isEqualTo(new ConnectionAuth("google-agent", false));
+        assertThat(JSON.readTree(connection.relayTools()).path("tools").path("tools").findValuesAsString("name")).containsExactly("write");
+
+        when(oauth.refresh(eq(connection.vault()), eq(REMOTE), any(), eq(REFRESH_TOKEN))).thenReturn(granted());
+        mvc.perform(post("/api/v1/connections/" + REMOTE + "/check")).andExpect(jsonPath("$.status").value("READY"));
+        verify(relayProbe, times(2)).snapshot(any(), eq(Map.of()), eq(ACCESS_TOKEN));
+        verify(hermes, never()).call(any(), any(), any(), any());
+        assertThat(output.getAll()).doesNotContain(ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_SECRET);
+    }
+
+
+    @Test
+    @DisplayName("확인 도구를 선언하지 않은 플러그인은 토큰을 받았어도 도구 목록을 받지 못하면 연결하지 않고 받은 토큰을 취소한다")
+    void remoteConnectorWithoutVerifyToolNeedsTheList() throws Exception {
+        remoteCatalog(null, "google-agent");
+        when(relayProbe.snapshot(any(), any(), any())).thenReturn(Optional.empty());
+
+        mvc.perform(start(REMOTE, REDIRECT, "{}")).andExpect(status().isOk());
+        String answer = mvc.perform(complete(authorization().state(), CODE, null, null))
+            .andExpect(jsonPath("$.outcome").value("VERIFY_FAILED"))
+            .andExpect(jsonPath("$.reason").value("CONNECTOR_UNAVAILABLE"))
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(answer).doesNotContain(ACCESS_TOKEN, REFRESH_TOKEN, CLIENT_SECRET);
+        ConnectorConnection connection = connections.findByUserIdAndConnectorId(owner.id(), REMOTE).orElseThrow();
+        assertThat(connection.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        String nonce = exchangedNonce();
+        verify(oauth).discard(eq(connection.vault()), eq(REMOTE), eq(nonce), any(), eq(ACCESS_TOKEN));
+        assertThat(tokens.current(connection.id())).isEmpty();
+    }
+
+
+    /** 칸 없이 단추로만 연결하는 원격 플러그인 하나를 카탈로그로 낸다. */
+    private void remoteCatalog() {
+        remoteCatalog("verify", "google");
+    }
+
+
+    private void remoteCatalog(String verifyTool, String provider) {
+        when(hermes.readCatalog()).thenReturn(List.of(new ConnectorManifest(
+            REMOTE, "원격 파일", "", List.of(), verifyTool, "remote", 2,
+            List.of(new ConnectorTool("verify", "READ", "none", null, null), new ConnectorTool("write", "WRITE", "none", null, null)), List.of(), ConnectorAppearance.NONE, false, false,
+            null, null, null, null, null, null, null,
+            new ConnectorOAuthDeclaration(provider, AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null),
+            List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE, REMOTE_SERVER)));
+        when(hermes.call(eq(REMOTE), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
+        apps.save(REMOTE, "example-client", CLIENT_SECRET, null, admin.id());
     }
 
 

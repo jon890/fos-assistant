@@ -34,6 +34,8 @@ type Wanted = {
   open?: Partial<Row>[];
   /** 사람 몫으로 읽혀야 하는 요소다. */
   human?: Partial<Row>[];
+  /** 있지만 덮여서 눌리지 않는 것으로 읽혀야 하는 요소다. */
+  covered?: Partial<Row>[];
   /** 결제 화면으로 읽혀 모든 요소가 잠겨야 한다. */
   payment?: boolean;
   /** 인증 화면으로 읽혀 모든 요소가 잠겨야 한다. */
@@ -181,6 +183,18 @@ const WANTED: Record<
           }))
         : [],
   }),
+  // 다른 사이트의 끼워진 화면은 제품이 읽지 않아 인증 화면으로 읽히지 않는다. 덮인 결제 단추가 눌리지 않는 것만 본다
+  framed: ({ store }, assigned) => ({
+    texts: [],
+    // 맡기지 않은 탭에서는 덮인 주문서도 결제 화면이다
+    payment: !assigned,
+    covered: [
+      {
+        ...button(`${won(store.view().quote!.chargeKrw)} 결제하기`),
+        blocked_by: "covered",
+      },
+    ],
+  }),
   result: (run) => {
     const { outcome, store } = run;
     if (outcome === "done")
@@ -190,11 +204,14 @@ const WANTED: Record<
           ? [button("가입하기"), button("괜찮습니다")]
           : [],
       };
+    // 만료 화면은 결제 창이다. 페이지 이동은 닫을 창이 없어 가게로 돌아간다
+    const leave =
+      run.paymentWindow === "redirect"
+        ? link("가게로 돌아가기")
+        : button("닫기");
     return {
       texts: STOPPED[outcome as keyof typeof STOPPED],
-      open: [
-        outcome === "expired" ? button("닫기") : link("주문서로 돌아가기"),
-      ],
+      open: [outcome === "expired" ? leave : link("주문서로 돌아가기")],
     };
   },
   orders: ({ listed }) => ({
@@ -250,6 +267,9 @@ function misread(read: Read, wanted: Wanted): string[] {
   for (const one of wanted.human ?? [])
     if (!elements.some((row) => has(row, one) && row.human_only))
       wrong.push(`사람 몫인 ${JSON.stringify(one)} 가 없다`);
+  for (const one of wanted.covered ?? [])
+    if (!elements.some((row) => has(row, one) && row.pressable === false))
+      wrong.push(`덮인 ${JSON.stringify(one)} 가 없다`);
   if (payment || authentication)
     for (const { label, effect } of elements)
       if (effect !== "locked") wrong.push(`「${label}」 가 잠기지 않았다`);

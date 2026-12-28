@@ -50,6 +50,8 @@ export const CONTRACT_TESTS = [
   "test_argument_names_contract.py",
   // 대화 뒤에 혼자 도는 되돌아보기 호출을 끄는 설정 이름과 그 설정을 보는 자리다(hermes/docs/contract/settings-api.md 「대화 뒤의 되돌아보기」).
   "test_background_review_contract.py",
+  // profile 틀이 이름으로 정한 검색 서비스가 검색과 본문 읽기를 모두 하는지다(hermes/docs/contract/settings-api.md 「웹 검색 서비스」).
+  "test_web_backend_contract.py",
 ];
 
 class Exit extends Error {

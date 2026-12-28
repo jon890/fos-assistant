@@ -8,7 +8,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { RecommendationResponse } from "../lib/career-store/positions/schema.ts";
-import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
+import {
+  finalizeRecommendation,
+  recommendationRunFromBackend,
+} from "./finalize_position_recommendation.ts";
 import { COLLECTION_WARNING_NOTE } from "./recommendation/final-answer.ts";
 
 function response(): RecommendationResponse {
@@ -26,10 +29,12 @@ function response(): RecommendationResponse {
     companyTierReason: "최근 투자 유치와 조직 확대 신호가 뚜렷하다.",
     companyTierEvidenceUrls: ["https://example.com/news/funding"],
     decision: "recommend" as const,
-    fitScore: 80,
+    fitScore: 73,
     reason: "현재 경험을 확장할 수 있다.",
     details: [],
     nextActions: ["운영 사례 정리"],
+    analyzedModel: "Sonnet 4.5",
+    analyzedAt: "2026-09-16",
   };
   return {
     schemaVersion: 1,
@@ -91,11 +96,13 @@ function response(): RecommendationResponse {
         pendingReason: "not_selected",
       },
     ],
+    previousBasis: [],
     analysisSummary: {
       activeCount: 2,
       analyzedNowCount: 1,
       reusedCount: 0,
       pendingCount: 1,
+      previousBasisCount: 0,
       personalExcludedCount: 2,
     },
     companyTierSummary: {
@@ -136,6 +143,9 @@ test("추천 JSON과 HTML을 만들고 대기와 부분 실패를 공개 범위 
     expect(html).toContain("실패 62건");
     expect(html).toContain("기술 블로그");
     expect(html).toContain("근거 없음");
+    expect(html).toContain("Sonnet 4.5 · 2026-09-16");
+    expect(html).not.toContain("현재 경험을 확장할 수 있다.");
+    expect(html).not.toContain("73");
     expect(html).not.toContain("Tier ");
     expect(html).not.toContain("private-error");
     expect(existsSync(outputJson)).toBe(true);
@@ -144,13 +154,13 @@ test("추천 JSON과 HTML을 만들고 대기와 부분 실패를 공개 범위 
   }
 });
 
-test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 기준 변경을 만료로 쓰지 않는다", async () => {
+test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 이전 기준을 만료로 쓰지 않는다", async () => {
   const directory = mkdtempSync("/tmp/finalize-position.");
   try {
     const waiting = response();
     const [notSelected] = waiting.pendingCandidates;
     waiting.pendingCandidates = [
-      { ...notSelected!, analysisStatus: "basis_changed" },
+      notSelected!,
       {
         ...notSelected!,
         candidateId: "wanted:3",
@@ -158,8 +168,21 @@ test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 기준 �
         pendingReason: "body_missing",
       },
     ];
-    waiting.analysisSummary.activeCount = 3;
+    waiting.previousBasis = [
+      {
+        candidateId: "wanted:4",
+        company: "이전 회사",
+        title: "이전 공고",
+        postingUrl: "https://example.com/jobs/4",
+        companyTier: 2,
+        decision: "recommend",
+        analyzedModel: "기록 없음",
+        analyzedAt: "2026-08-01",
+      },
+    ];
+    waiting.analysisSummary.activeCount = 4;
     waiting.analysisSummary.pendingCount = 2;
+    waiting.analysisSummary.previousBasisCount = 1;
     const outputHtml = join(directory, "index.html");
     const result = await finalizeRecommendation(
       { createRecommendation: async () => waiting },
@@ -171,7 +194,13 @@ test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 기준 �
     expect(html).toContain("분석 대기 · 큐에 뽑히지 않음 1건");
     expect(html).toContain("분석 대기 · 본문 보완 필요 1건");
     expect(html).not.toContain("분석 대기 · 분석 실패");
-    expect(html).toContain("기준 변경");
+    expect(html).toContain("이전 기준 · 1건");
+    expect(html).toContain("이전 기준 1건, 대기");
+    expect(recommendationRunFromBackend(waiting).summary[0]).toContain(
+      "이전 기준 1건, 대기",
+    );
+    expect(html).toContain("이전 회사");
+    expect(html).toContain("추천 · 기록 없음 · 2026-08-01");
     expect(html).not.toContain("분석 만료");
     expect(html).toContain("https://example.com/jobs/3");
     expect(result.pendingSummary).toBe(

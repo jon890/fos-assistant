@@ -46,7 +46,7 @@ class ProactiveCheckRunRecordTest {
         CheckKind kind = mock(CheckKind.class);
         when(kind.answer(check, 1L, "답")).thenReturn(
             new CheckKindAnswer(new CheckAnswer("답", false, false), CheckOutcome.FINDINGS, null, report, null, null));
-        ProactiveCheckRun run = new ProactiveCheckRun(null, check, false, false, kind, deps);
+        ProactiveCheckRun run = new ProactiveCheckRun(null, check, false, null, false, kind, deps);
         run.answer(1L, "답");
 
         run.record(0);

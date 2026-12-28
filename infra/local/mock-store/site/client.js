@@ -193,6 +193,28 @@ if (sheet) {
     const krw = find("[name=points]").valueAsNumber;
     void send("/points", { krw });
   });
+  /** 결제 창을 주문서 위에 끼운다. 다시 누르면 앞 창을 버리고 새로 연다. */
+  const layFrame = () => {
+    find("[data-payment]")?.remove();
+    const layer = document.createElement("div");
+    layer.className = "layer";
+    layer.dataset.payment = "";
+    const frame = document.createElement("iframe");
+    frame.name = "payment";
+    frame.title = "결제 창";
+    layer.append(frame);
+    document.body.append(layer);
+  };
+  // 끼워진 결제 창은 다른 출처라 스스로 닫지 못해 주문서에 부탁한다
+  addEventListener("message", ({ source, data }) => {
+    const layer = find("[data-payment]");
+    if (
+      data === "close-payment" &&
+      layer &&
+      source === find("iframe", layer).contentWindow
+    )
+      layer.remove();
+  });
   // 양식의 칸에서 Enter 를 누르면 브라우저가 결제 단추를 대신 누른다. 단추를 눌렀을 때만 결제한다
   sheet.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !event.target.matches("input")) return;
@@ -203,8 +225,15 @@ if (sheet) {
     event.preventDefault();
     // 누른 순간 화면에 보이던 청구액을 보낸다
     sheet.elements.shownKrw.value = find("[data-charge]").dataset.charge;
-    const opened = window.open("", "payment", "popup,width=420,height=640");
-    if (opened) sheet.target = "payment";
+    // `redirect` 는 이 탭이 그대로 결제 창으로 간다
+    const opens = sheet.dataset.window;
+    if (opens === "frame") layFrame();
+    if (
+      opens === "frame" ||
+      (opens === "popup" &&
+        window.open("", "payment", "popup,width=420,height=640"))
+    )
+      sheet.target = "payment";
     await sending;
     sheet.submit();
   });
@@ -241,12 +270,19 @@ if (keypad) {
   });
 }
 
-find("[data-close-window]")?.addEventListener("click", () => window.close());
+find("[data-close-window]")?.addEventListener("click", () => {
+  if (window.parent !== window) window.parent.postMessage("close-payment", "*");
+  else window.close();
+});
 
-/** 결제 창이 끝나면 주문서 탭을 결과 화면으로 보내고 닫힌다. 새 창이 막혀 같은 탭에서 결제했으면 그 탭이 옮겨 간다. */
+/**
+ * 결제 창이 끝나면 주문서 탭을 결과 화면으로 보내고 닫힌다. 끼워진 창이면 바깥의 주문서가 옮겨 간다.
+ * 페이지 이동으로 왔거나 새 창이 막혔으면 그 탭이 옮겨 간다.
+ */
 const finish = find("[data-finish]");
 if (finish) {
-  if (window.opener && !window.opener.closed) {
+  if (window.parent !== window) window.parent.location.href = finish.href;
+  else if (window.opener && !window.opener.closed) {
     window.opener.location.href = finish.href;
     window.close();
   } else location.replace(finish.href);
