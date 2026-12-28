@@ -800,31 +800,33 @@ class McpTaskToolsTest {
 
 
     private void assertUnattended() throws Exception {
-        for (JsonNode result : attendedOnly("아침 날씨")) {
-            assertThat(isError(result)).as(text(result)).isTrue();
-            assertThat(text(result)).contains(UNATTENDED, "다음 대화");
-        }
+        assertGate("아침 날씨", true);
         assertThat(actions.findAll()).isEmpty();
     }
 
 
     /** 문턱만 본다. 없는 작업과 원고, 계좌를 주므로 문턱을 지난 뒤 도구가 저마다의 까닭으로 거절할 수 있다. */
     private void assertAttended() throws Exception {
-        for (JsonNode result : attendedOnly("없는 작업")) {
-            assertThat(text(result)).doesNotContain(UNATTENDED);
-        }
+        assertGate("없는 작업", false);
     }
 
 
-    /** 사용자가 부탁해야 하는 도구({@code McpToolRule.ATTENDED_ONLY})를 모두 부른 결과다. */
-    private List<JsonNode> attendedOnly(String task) throws Exception {
-        return List.of(
+    /** 사용자가 부탁해야 하는 도구({@code McpToolRule.ATTENDED_ONLY})를 모두 불러 문턱에서 거절하는지 본다. */
+    private void assertGate(String task, boolean refused) throws Exception {
+        for (JsonNode result : List.of(
             call("task_delete", update(task)),
             call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())),
             call("connection_resume", json.createObjectNode().put("connector_id", "없는 서비스").put("resume", true)),
             call("account_list", json.createObjectNode()),
             call("account_save", json.createObjectNode().put("nickname", "생활비").put("asked", true)),
-            call("account_card", json.createObjectNode().put("account_id", "a1").put("action", "SHOW")));
+            call("account_card", json.createObjectNode().put("account_id", "a1").put("action", "SHOW")))) {
+            if (refused) {
+                assertThat(isError(result)).as(text(result)).isTrue();
+                assertThat(text(result)).contains(UNATTENDED, "다음 대화");
+            } else {
+                assertThat(text(result)).doesNotContain(UNATTENDED);
+            }
+        }
     }
 
 
