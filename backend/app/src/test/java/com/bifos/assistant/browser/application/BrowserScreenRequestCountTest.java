@@ -166,7 +166,7 @@ class BrowserScreenRequestCountTest {
     @Test
     @DisplayName("켜진 브라우저의 쿠키 지우기는 한 번 묻는다")
     void asksOnceToClearCookies() {
-        host.clearSiteCookies(repository.findByUserId(USER).orElseThrow());
+        host.clearSiteCookies(repository.findByUserIdAndSeatNo(USER, 1).orElseThrow());
 
         assertThat(servers.events()).containsExactly("inspect c1", "c1 cookies.clear");
     }

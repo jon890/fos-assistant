@@ -9,6 +9,10 @@ import {
   type ReadingSource,
 } from "./reading_contracts.js";
 import { resolveReadingSourceAdapter } from "./source/adapters/index.js";
+import {
+  DEFAULT_RETRY_DELAYS_MS,
+  RETRYABLE_HTTP_STATUSES,
+} from "./source/adapters/types.js";
 import { canonicalizeReadingUrl, readingContentKey } from "./url_identity.js";
 
 export type {
@@ -97,20 +101,45 @@ export async function collectReadingCandidatePool(input: {
   maxCandidatesPerSource: number;
   cacheTtlHours: number;
   timeoutMs: number;
+  /** 실패한 소스를 다시 읽기 전에 기다리는 시간. 원소 수가 다시 읽는 횟수다. */
+  retryDelaysMs?: number[];
 }): Promise<ReadingCandidatePool> {
   const maxCandidatesPerSource = input.maxCandidatesPerSource;
-  const results = await Promise.all(
-    input.readingSources.sources.map((source) =>
-      collectSource(
-        source,
-        input.cacheDir,
-        input.previousContentKeys ?? new Set<string>(),
-        maxCandidatesPerSource,
-        input.cacheTtlHours,
-        input.timeoutMs,
-      ),
-    ),
-  );
+  const collect = (source: ReadingSource) =>
+    collectSource(
+      source,
+      input.cacheDir,
+      input.previousContentKeys ?? new Set<string>(),
+      maxCandidatesPerSource,
+      input.cacheTtlHours,
+      input.timeoutMs,
+    );
+  const { sources } = input.readingSources;
+  const results = await Promise.all(sources.map(collect));
+  for (const delayMs of input.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
+    const failed = results.flatMap((result, index) =>
+      result.log.failures?.some((failure) =>
+        RETRYABLE_HTTP_STATUSES.some((status) =>
+          failure.endsWith(`_http_${status}`),
+        ),
+      )
+        ? [index]
+        : [],
+    );
+    if (failed.length === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    await Promise.all(
+      failed.map(async (index) => {
+        const retried = await collect(sources[index]!);
+        // 다시 읽다가 더 나빠지면 앞에서 얻은 후보(묵은 캐시, 채널 페이지)를 버리지 않는다.
+        if (
+          !retried.log.failures ||
+          retried.candidates.length >= results[index]!.candidates.length
+        )
+          results[index] = retried;
+      }),
+    );
+  }
   const candidatesByContentKey = new Map<string, ReadingCandidate>();
   for (const candidate of results.flatMap((result) => result.candidates)) {
     if (!candidatesByContentKey.has(candidate.contentKey)) {

@@ -21,17 +21,24 @@ public class FollowUpStartDetails {
     private final TextCipher cipher;
 
 
-    /** 넣은 줄에 적는다. 암호화가 꺼져 있으면 평문이고 key 가 비어 있다. */
+    /** 넣은 줄에 적는다. 암호화가 꺼져 있으면 평문이고 key 가 비어 있다. 적을 것이 없으면 칸을 비운다. 결제 할 일에는 시작 표시만 적는다. */
     public void write(FollowUp row, StartDetail detail) {
+        if (detail.blank()) {
+            row.clearDetail();
+            return;
+        }
+        if (detail.hasStartText() && row.paymentActionId() != null) {
+            throw new IllegalStateException("a payment follow-up cannot hold a start text");
+        }
         String plain = detail.encode();
         SealedText sealed = cipher.seal(row.userId(), aad(row), plain).orElseGet(() -> new SealedText(plain, null));
         row.keepStart(sealed.content(), sealed.keyId());
     }
 
 
-    /** 시작 글이 없는 할 일, 결제 할 일, 풀지 못한 글은 비어 있다. */
+    /** 시작 글도 시작 표시도 없는 할 일과 풀지 못한 글은 비어 있다. */
     public Optional<StartDetail> read(FollowUp row) {
-        if (!row.mayStart()) {
+        if (row.detailJson() == null) {
             return Optional.empty();
         }
         return (row.detailKeyId() == null

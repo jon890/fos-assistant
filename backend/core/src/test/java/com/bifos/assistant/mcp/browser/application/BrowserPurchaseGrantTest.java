@@ -142,7 +142,7 @@ class BrowserPurchaseGrantTest {
         McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
         PageActLog log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
         var scope = caller.browserTabScope();
-        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(grants.find(any(), eq(scope), eq("T1"))).thenReturn(Optional.of(GRANT));
         BrowserKey browserKey = caller.browserKey();
         when(tabs.list(browserKey, scope)).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "상품", PRODUCT + "?NaPm=ct"))));
         when(acts.act(eq(browserKey), eq(VIEW), anyString(), any(), eq(false), eq(false), eq(PRODUCT + "?NaPm=ct"), eq(log), eq(scope)))
@@ -189,9 +189,9 @@ class BrowserPurchaseGrantTest {
         when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
         BrowserKey browserKey = caller.browserKey();
         when(tabs.list(browserKey, caller.browserTabScope())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T2", "상품", PRODUCT))));
-        when(grants.find(7L, caller.browserTabScope(), "T2")).thenReturn(Optional.of(GRANT));
+        when(grants.find(caller.browserKey(), caller.browserTabScope(), "T2")).thenReturn(Optional.of(GRANT));
         assertThat(gate.delegated(caller, view, steps, log).body()).containsEntry("status", "purchase_page_changed");
-        when(grants.find(7L, caller.browserTabScope(), "T2")).thenReturn(Optional.empty());
+        when(grants.find(caller.browserKey(), caller.browserTabScope(), "T2")).thenReturn(Optional.empty());
         assertThat(gate.delegated(caller, view, steps, log).body()).containsEntry("status", "purchase_not_granted");
         verify(outputs).purchaseNotGranted(31L);
         when(preparation.startedPlan(31L)).thenReturn(true);
@@ -692,7 +692,7 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
 
         var scope = caller.browserTabScope();
-        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(grants.find(any(), eq(scope), eq("T1"))).thenReturn(Optional.of(GRANT));
         when(tabs.list(browserKey, scope)).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "상품", PRODUCT))));
         when(acts.shop(eq(browserKey), eq(view), anyString(), eq(steps), eq(log), eq(scope))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
         assertThat(gate.available(caller, seen)).isTrue();
@@ -828,7 +828,7 @@ class BrowserPurchaseGrantTest {
         var steps = List.of(PageStep.click("e1"));
         var log = mock(PageActLog.class);
         when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
-        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(grants.find(any(), eq(scope), eq("T1"))).thenReturn(Optional.of(GRANT));
         BrowserKey browserKey = caller.browserKey();
         when(tabs.list(browserKey, scope)).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "상품", PRODUCT))));
 

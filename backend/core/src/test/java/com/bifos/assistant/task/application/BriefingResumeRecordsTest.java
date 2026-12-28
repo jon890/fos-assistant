@@ -1,10 +1,12 @@
 package com.bifos.assistant.task.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
@@ -62,6 +64,40 @@ class BriefingResumeRecordsTest {
 
 
     @Test
+    @DisplayName("다르게 하기로 보낸 글은 할 일의 글과 사용자가 적은 방향을 갈라 적고, 방향이 앞서며 미루기만 했으면 끝내지 말라고 알린다")
+    void tellsDirectionApart() {
+        UUID id = UUID.randomUUID();
+        ResumeRef subject = ResumeRef.proposal(id);
+        ResumeRef direction = ResumeRef.direction(id);
+        PendingMessages queue = PendingMessages.EMPTY.append("다르게 할 할 일: 책 반납", NOW, null, subject).append("다음 주로 미뤄 줘", NOW, null, direction);
+
+        String section = sectionOf(queue, List.of(subject, direction));
+
+        assertThat(section.lines()).containsSubsequence("follow-up:" + id + " 보낸 글: \"다르게 할 할 일: 책 반납\"",
+            "follow-up:" + id + " 사용자가 적은 방향: \"다음 주로 미뤄 줘\"", BriefingResumeRecords.DIRECTION_INSTRUCTION);
+    }
+
+
+    @Test
+    @DisplayName("결제 할 일에서 온 글이면 방향이 없어도 이미 결제됐을 수 있다는 사실과 지금 하기로 내역부터 확인하라는 안내를 할 일마다 한 번 붙이고, 다른 할 일에는 붙이지 않는다")
+    void tellsPaymentMayBeDone() {
+        UUID directed = UUID.randomUUID();
+        UUID subjectOnly = UUID.randomUUID();
+        FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
+        when(followUps.payment(any(), eq(directed))).thenReturn(true);
+        when(followUps.payment(any(), eq(subjectOnly))).thenReturn(true);
+        BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
+
+        String section = records.sectionOf(mock(CurrentUser.class), 1L, List.of(ResumeRef.direction(UUID.randomUUID()), ResumeRef.followUp(UUID.randomUUID()),
+            ResumeRef.proposal(directed), ResumeRef.direction(directed), ResumeRef.proposal(subjectOnly)));
+
+        assertThat(section.lines().filter(line -> line.contains("이미 됐을 수 있다"))).containsExactly(
+            "follow-up:" + directed + BriefingResumeRecords.PAYMENT_DIRECTION, "follow-up:" + subjectOnly + BriefingResumeRecords.PAYMENT_DIRECTION);
+        assertThat(BriefingResumeRecords.PAYMENT_DIRECTION).contains("결제 방법을 바꾸라는 말", "새로 맡기거나 선택, 승인 카드를 열지 않고", "「지금 하기」", "주문 내역부터");
+    }
+
+
+    @Test
     @DisplayName("할 일 하나의 시작 글만 든 메시지에는 key 만 적는다")
     void keepsOnlyKeyForSingleStart() {
         ResumeRef only = ResumeRef.followUp(UUID.randomUUID());
@@ -69,7 +105,7 @@ class BriefingResumeRecordsTest {
         String section = sectionOf(PendingMessages.EMPTY.append("화분 물 주기를 정리해 줘", NOW, null, only), List.of(only));
 
         assertThat(section).isEqualTo(BriefingResumeRecords.FOLLOW_UP_HEADER + "\nfollow-up:" + only.followUp() + "\n"
-            + BriefingResumeRecords.FOLLOW_UP_INSTRUCTION + "\n\n");
+            + BriefingResumeRecords.FOLLOW_UP_INSTRUCTION + "\n\n").contains("예약 작업을 만드는 것으로 마쳤어도 그 할 일을 끝내고, 답에 언제 할지 적는다");
     }
 
 
@@ -124,8 +160,14 @@ class BriefingResumeRecordsTest {
 
 
     private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins) {
+        return records(messages, watches, origins, mock(FollowUpAgentRequests.class));
+    }
+
+
+    private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins,
+        FollowUpAgentRequests followUps) {
         return new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
             mock(ProactiveCheckRepository.class), messages, mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins, InstructionTestSupport.sets());
+            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins, InstructionTestSupport.sets(), followUps);
     }
 }

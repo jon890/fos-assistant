@@ -108,7 +108,7 @@ public class FollowUp {
 
     /**
      * 시작 글과 시작 표시, 비서가 스스로 낸 제안의 카드 글이다({@link StartDetail}). 사용자 데이터 key 로 암호화한 JSON 이고 {@code detailKeyId}
-     * 가 비면 평문이다. 시작할 글이 없는 할 일이면 비어 있다.
+     * 가 비면 평문이다. 시작할 글도 시작한 적도 없는 할 일이면 비어 있다. 결제 할 일에는 「다르게 하기」 의 시작 표시만 적는다.
      */
     @Column(name = "detail_json", columnDefinition = "LONGTEXT")
     private String detailJson;
@@ -282,7 +282,7 @@ public class FollowUp {
     }
 
 
-    /** 그만두었다. */
+    /** 하지 않기로 닫았다. */
     public void drop(Instant now) {
         require(FollowUpStatus.OPEN);
         close(FollowUpStatus.DROPPED, now);
@@ -326,19 +326,10 @@ public class FollowUp {
     }
 
 
-    /** 시작 글과 시작 표시의 암호문을 적는다. 결제 할 일에는 적지 않는다. */
+    /** 시작 글과 시작 표시의 암호문을 적는다. */
     public void keepStart(String detail, Long keyId) {
-        if (paymentActionId != null) {
-            throw new IllegalStateException("this follow-up cannot hold a start text");
-        }
         this.detailJson = detail;
         this.detailKeyId = keyId;
-    }
-
-
-    /** 시작 글을 담은 줄인가. 결제 할 일의 「지금 하기」 는 결제 카드를 다시 띄우는 다른 일이다. */
-    public boolean mayStart() {
-        return detailJson != null && paymentActionId == null;
     }
 
 

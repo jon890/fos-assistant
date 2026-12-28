@@ -12,6 +12,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param summaryMaxChars 결과 한 줄
  * @param basisMaxChars 기준 한 줄
+ * @param evidenceMaxChars 확인한 근거 한 줄. 확인하지 못했으면 그 까닭이다
  * @param fieldNameMaxChars 칸 이름
  * @param fieldValueMaxChars 칸 전후 값
  * @param waitLabelMaxChars 기다림 알약 글
@@ -24,6 +25,7 @@ import org.springframework.validation.annotation.Validated;
 public record SubtaskReportProperties(
     int summaryMaxChars,
     int basisMaxChars,
+    int evidenceMaxChars,
     int fieldNameMaxChars,
     int fieldValueMaxChars,
     int waitLabelMaxChars,
@@ -35,6 +37,7 @@ public record SubtaskReportProperties(
     public SubtaskReportProperties {
         requirePositive("summary-max-chars", summaryMaxChars);
         requirePositive("basis-max-chars", basisMaxChars);
+        requirePositive("evidence-max-chars", evidenceMaxChars);
         requirePositive("field-name-max-chars", fieldNameMaxChars);
         requirePositive("field-value-max-chars", fieldValueMaxChars);
         requirePositive("wait-label-max-chars", waitLabelMaxChars);
@@ -46,7 +49,7 @@ public record SubtaskReportProperties(
 
     /** 이 상한으로 보고를 검사하고 가리는 규칙이다. */
     public SubtaskReportRules rules() {
-        return new SubtaskReportRules(summaryMaxChars, basisMaxChars, fieldNameMaxChars, fieldValueMaxChars,
+        return new SubtaskReportRules(summaryMaxChars, basisMaxChars, evidenceMaxChars, fieldNameMaxChars, fieldValueMaxChars,
             waitLabelMaxChars, labelMaxChars, urlMaxChars, maxFields);
     }
 

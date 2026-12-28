@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -109,7 +110,7 @@ class ConnectorApprovalBrowserTest {
     @Test
     @DisplayName("사람이 브라우저를 쥐고 있으면 켜지 않고 CONNECTOR_BROWSER_HELD 로 거절한다. 브라우저를 쓰지 않는 플러그인은 그대로 지난다")
     void refusesWhileHeldByPerson() {
-        when(holds.human(7L)).thenReturn(true);
+        when(holds.human(KEY)).thenReturn(true);
         row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
 
         assertCode(ErrorCode.CONNECTOR_BROWSER_HELD);
@@ -117,6 +118,18 @@ class ConnectorApprovalBrowserTest {
 
         row(7L, "gmail", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
         assertThatCode(() -> approvalBrowser.require(USER, ACTION)).doesNotThrowAnyException();
+    }
+
+
+    @Test
+    @DisplayName("자리를 모르는 승인은 사람 차지 우회로로 들어가지 않는다")
+    void unassignedApprovalCannotSkipTheTurnQueue() {
+        row(USER.id(), "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
+        when(browsers.hasAssignedSeat(KEY)).thenReturn(false);
+
+        assertThat(approvalBrowser.held(USER.id(), ACTION)).isFalse();
+        assertThat(approvalBrowser.assignedHold(USER.id(), ACTION)).isEmpty();
+        verify(holds, never()).human(KEY);
     }
 
 
