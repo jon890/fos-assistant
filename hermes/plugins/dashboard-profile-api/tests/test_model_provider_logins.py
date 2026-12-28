@@ -31,12 +31,22 @@ class AuthError(RuntimeError):
     """Hermes 의 `AuthError` 대역이다."""
 
 
-def forever(piece, every=0.0):
+def forever(piece, every=0.0, status=200):
     """머리 뒤에 `piece` 를 끊길 때까지 보내는 답이다. 받는 쪽이 끊으면 `stopped` 가 켜진다."""
     def send(handler):
-        handler.send_response(200)
+        handler.send_response(status)
         handler.end_headers()
         drip(handler, piece, every)
+    return send
+
+
+def compressed(status, body):
+    """본문은 그대로 두고 압축했다고 알리는 답이다. 압축을 보지 않으면 그대로 읽힌다."""
+    def send(handler):
+        handler.send_response(status)
+        handler.send_header("Content-Encoding", "gzip")
+        handler.end_headers()
+        handler.wfile.write(json.dumps(body).encode())
     return send
 
 
@@ -88,6 +98,8 @@ class FakeCompany:
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.stopped = self.stopped = threading.Event()
+        # 받는 쪽이 먼저 끊는 것은 이 검사가 바라는 일이라 알리지 않는다.
+        self.server.handle_error = lambda *args: None
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
         self.answers["/discovery"] = (200, {"token_endpoint": self.base + "/token"})
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
@@ -266,21 +278,30 @@ class ModelProviderLoginsTest(support.ProfileApiRouteTest):
             self.company.stopped.clear()
             self.assertEqual(self.post(path, **body).body, {"outcome": "UNAVAILABLE"}, path)
             self.assertTrue(self.company.stopped.wait(2), path)
+        self.company.answers["/token"] = compressed(200, {"access_token": ACCESS, "refresh_token": REFRESH})
+        self.assertEqual(self.post(LOGIN + "/poll", login=self.login_value()).body, {"outcome": "UNAVAILABLE"})
 
-        def compressed(handler):
-            handler.send_response(200)
-            handler.send_header("Content-Encoding", "gzip")
-            handler.end_headers()
-        self.company.answers["/token"] = compressed
-        self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body, {"outcome": "UNAVAILABLE"})
+    def test_refusals_stand_when_the_body_cannot_be_read(self):
+        """거절의 본문이 압축됐거나 너무 크거나 끝나지 않아도 장애가 아니라 거절로 답한다"""
+        broken = (lambda status: compressed(status, {}), lambda status: forever(b"x" * 65536, status=status),
+                  lambda status: forever(b" ", 0.05, status))
+        with self.limit(REFUSAL_SECONDS=0.3):
+            for answer in broken:
+                for status, outcome in ((401, "AUTH"), (402, "UNSUPPORTED"), (403, "UNSUPPORTED"), (500, "UNAVAILABLE")):
+                    self.company.answers["/v1/responses"] = answer(status)
+                    self.assertEqual(self.post(CREDENTIAL + "/verify", value=ACCESS, model=MODEL).body, {"outcome": outcome}, status)
+                for status, outcome in ((400, "RELOGIN"), (401, "RELOGIN"), (403, "UNSUPPORTED")):
+                    self.company.answers["/token"] = answer(status)
+                    self.assertEqual(self.post(CREDENTIAL + "/refresh", refreshToken=REFRESH).body, {"outcome": outcome}, status)
 
     def test_verify_maps_each_answer(self):
         """구독 확인은 거절, 한도, 만료된 토큰, 모델 거절을 가리고 200 스트림 안의 오류도 본다"""
         quota = "You have run out of available resources or do not have an active Grok subscription."
         done = b'event: response.output_text.delta\ndata: {"type": "response.output_text.delta", "delta": "OK"}\n\n'
         inside = b"event: error\ndata: " + json.dumps({"type": "error", "message": quota}).encode() + b"\n\n"
+        refused = b'data: {"type": "error", "code": "unauthorized", "message": "fixture"}\n\n'
         for status, body, outcome in (
-                (200, done, "SUCCESS"), (200, inside, "UNSUPPORTED"), (200, b"", "UNAVAILABLE"), (401, {}, "AUTH"),
+                (200, done, "SUCCESS"), (200, inside, "UNSUPPORTED"), (200, refused, "AUTH"), (200, b"", "UNAVAILABLE"), (401, {}, "AUTH"),
                 (402, {}, "UNSUPPORTED"), (403, {"error": quota}, "UNSUPPORTED"),
                 (403, {"code": "unauthenticated:bad-credentials"}, "AUTH"), (404, {}, "MODEL_REJECTED"), (429, {}, "QUOTA"),
                 (500, {}, "UNAVAILABLE")):

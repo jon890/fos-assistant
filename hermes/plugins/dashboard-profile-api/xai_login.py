@@ -19,6 +19,8 @@ from .common import _failure_kind, logger
 TIMEOUT_SECONDS = 20
 # 거절은 바로 오고 추론 모델의 첫 글자만 늦다. 늦으면 거절이 아니라 확인하지 못한 것으로 답한다.
 VERIFY_SECONDS = 25
+# 거절의 본문을 읽는 시간이다. 상태 코드로 거절은 이미 알아 오래 기다리지 않는다.
+REFUSAL_SECONDS = 5
 # 토큰과 짧은 답에는 넉넉하고, 끝없이 보내는 답은 여기서 끊는다.
 ANSWER_BYTES_MAX = 1024 * 1024
 # 회사가 더 길게 줘도 기다리는 로그인은 15분에 끝낸다.
@@ -27,6 +29,8 @@ INTERVAL_SECONDS = 5
 # 한도 소진과 구독 없음은 상태 코드 없이 스트림 안의 글로도 온다.
 SUBSCRIPTION_REFUSED = ("out of available resources", "active grok subscription", "personal-team-blocked")
 BAD_CREDENTIALS = "bad-credentials"
+# 스트림 안의 오류는 상태 코드가 없어 글로 토큰 거절을 안다.
+TOKEN_REFUSED = ("unauthorized", "unauthenticated")
 POLL_OUTCOMES = {"authorization_pending": "PENDING", "slow_down": "SLOW_DOWN", "access_denied": "DENIED",
                  "authorization_denied": "DENIED", "expired_token": "EXPIRED"}
 
@@ -66,13 +70,28 @@ async def _read(response) -> bytes:
     return b"".join([chunk async for chunk in _chunks(response)])
 
 
-async def _json(client, method: str, url: str, form=None) -> tuple:
-    """`(상태 코드, JSON 본문)` 이다. 본문이 JSON 객체가 아니면 `(상태 코드, None)` 이다."""
+async def _refusal_text(response) -> str:
+    """거절의 본문이다. 읽지 못하면 빈 글이다. 거절을 장애로 답하지 않고 상태 코드로 정하게 한다."""
+    import httpx2
+
+    try:
+        async with asyncio.timeout(REFUSAL_SECONDS):
+            return (await _read(response)).decode("utf-8", "replace")
+    except (TimeoutError, httpx2.HTTPError, _Unusable):
+        return ""
+
+
+async def _json(client, method: str, url: str, form=None, decided=()) -> tuple:
+    """`(상태 코드, JSON 본문)` 이다. 본문이 JSON 객체가 아니면 `(상태 코드, None)` 이다.
+
+    `decided` 는 상태 코드만으로 뜻이 정해진 답이다. 본문을 읽지 않아 본문이 깨졌어도 그 뜻이 남는다."""
     content = None if form is None else urllib.parse.urlencode(form).encode()
     headers = {"Accept": "application/json"}
     if form is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded"
     async with client.stream(method, url, content=content, headers=headers) as response:
+        if response.status_code in decided:
+            return response.status_code, None
         status, raw = response.status_code, await _read(response)
     try:
         body = json.loads(raw)
@@ -173,20 +192,21 @@ async def refresh(refresh_token: str) -> dict:
     from hermes_cli.auth_constants import XAI_OAUTH_CLIENT_ID
 
     async def talk(client):
+        # 토큰 주소의 403 은 요금제로 막힌 계정이라 다시 로그인해도 풀리지 않는다.
+        refused = {400: "RELOGIN", 401: "RELOGIN", 403: "UNSUPPORTED"}
         status, body = await _json(client, "POST", await _token_endpoint(client), {
-            "grant_type": "refresh_token", "client_id": XAI_OAUTH_CLIENT_ID, "refresh_token": refresh_token})
+            "grant_type": "refresh_token", "client_id": XAI_OAUTH_CLIENT_ID, "refresh_token": refresh_token}, refused)
         if status == 200 and _has(body, "access_token"):
             # 회사가 갱신 토큰을 바꾸지 않고 접근 토큰만 줄 때는 보낸 것을 계속 쓴다.
             return _tokens("REFRESHED", body if _has(body, "refresh_token") else {**body, "refresh_token": refresh_token})
-        # 토큰 주소의 403 은 요금제로 막힌 계정이라 다시 로그인해도 풀리지 않는다.
-        return {"outcome": {400: "RELOGIN", 401: "RELOGIN", 403: "UNSUPPORTED"}.get(status, "UNAVAILABLE")}
+        return {"outcome": refused.get(status, "UNAVAILABLE")}
 
     return await _within(TIMEOUT_SECONDS, talk)
 
 
 def _refusal(status, text: str) -> str:
     text = text.lower()
-    if BAD_CREDENTIALS in text or status == 401:
+    if BAD_CREDENTIALS in text or status == 401 or status is None and any(part in text for part in TOKEN_REFUSED):
         return "AUTH"
     if status in (402, 403) or any(part in text for part in SUBSCRIPTION_REFUSED):
         return "UNSUPPORTED"
@@ -237,6 +257,6 @@ async def verify(access_token: str, model: str) -> dict:
         async with client.stream("POST", DEFAULT_XAI_OAUTH_BASE_URL + "/responses", json=body, headers=headers) as response:
             if response.status_code == 200:
                 return {"outcome": await _answered(response)}
-            return {"outcome": _refusal(response.status_code, (await _read(response)).decode("utf-8", "replace"))}
+            return {"outcome": _refusal(response.status_code, await _refusal_text(response))}
 
     return await _within(VERIFY_SECONDS, talk)
