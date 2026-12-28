@@ -73,7 +73,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -169,7 +168,6 @@ class McpMemoryRememberToolTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         String email = "mcp-memory-remember-" + UUID.randomUUID() + "@example.com";
         dad = users.save(AppUser.of(email, "아빠", 1L, UserRole.ADMIN));
         dadToken = tokens.issue(PROFILE, "memory-remember").rawToken();
@@ -177,21 +175,6 @@ class McpMemoryRememberToolTest {
         conversation = conversations.save(Conversation.startedBy(dad.id(), "기억 검사 대화", agent.id(), Instant.now()));
         dadRoot = McpCallSigner.newRoot();
         dadRun = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, dadRoot);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM chat_attachment WHERE uploaded_by_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -1415,15 +1398,6 @@ class McpMemoryRememberToolTest {
         run.start(Instant.now());
         run.succeed(execution.id(), Instant.now());
         taskRuns.save(run);
-    }
-
-
-    private void clear() {
-        jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update(
-            "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)",
-            PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

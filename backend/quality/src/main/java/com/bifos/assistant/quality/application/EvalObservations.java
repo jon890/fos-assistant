@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.application;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
 import com.bifos.assistant.quality.screenaction.application.EvalMemories;
+import com.bifos.assistant.quality.expect.domain.FollowUpLeft;
 import com.bifos.assistant.quality.expect.domain.KnowledgeLeft;
 import com.bifos.assistant.quality.expect.domain.SavedKinds;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -35,6 +36,7 @@ import com.bifos.assistant.task.application.TaskService;
 import java.util.stream.Collectors;
 import java.util.Set;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -234,6 +236,15 @@ class EvalObservations {
         @Override
         public SavedKinds savedKinds() {
             return memories.kinds(target.user(), target.id(), target.trail());
+        }
+
+
+        @Override
+        public List<FollowUpLeft> followUpsLeft() {
+            return actions.followUpsLeft(target.user(), target.id()).stream()
+                .map(row -> new FollowUpLeft(row.title(), row.status(),
+                    row.dueAt() == null ? null : LocalDate.ofInstant(row.dueAt(), serviceTime.zone())))
+                .toList();
         }
 
 

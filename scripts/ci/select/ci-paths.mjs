@@ -77,7 +77,7 @@ export const RULES = [
   // 정기 실행과 수동 실행에서만 도는 별도 workflow 다. 내용은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/bun-audit\.yml$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 저장소 단위 테스트가 검사한다.
-  [/^\.github\/workflows\/publish-images\.yml$/, NONE],
+  [/^\.github\/workflows\/publish-(?:images|start)\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 전체 검사를 시작할지 정한다. 모양과 판정은 저장소 단위 테스트가 검사한다.
@@ -90,7 +90,7 @@ export const RULES = [
   [/^\.github\/workflows\/model-regress\.yml$/, NONE],
   [/^scripts\/ci\/run\/model-regress\.ts$/, NONE],
   [/^scripts\/ci\/release\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
-  [/^scripts\/ci\/release\/wait-ci\.ts$/, NONE],
+  [/^scripts\/ci\/release\/publish-start\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
   [/^\.github\/workflows\/browser-image\.yml$/, NONE],
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
@@ -118,11 +118,21 @@ export const RULES = [
     /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
-  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
-  [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
+  // hermes-python 이 읽는 backend 파일이다. 토스 플러그인 테스트와 Hermes 계약 테스트가 소스의 글자를 대조한다.
+  // 이름을 옮기거나 새로 읽으면 ci-paths.test.ts 가 실패한다. 모든 소스를 훑는 칸 이름 검사는 아래 changesAnswerFields 가 고른다.
+  [
+    /^backend\/app\/src\/test\/java\/com\/bifos\/assistant\/connector\/ConnectorExecutionClaimMvcTest\.java$/,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/main\/(?:resources\/application\.yml|java\/com\/bifos\/assistant\/(?:chat\/conversation\/domain\/RunSession|connector\/financial\/application\/ConnectorExecutionClaim(?:Codec|s)|connector\/financial\/presentation\/ConnectorExecutionClaimDtos|hermes\/application\/dto\/UnselectedProvider|mcp\/domain\/ToolResultSize)\.java)$/,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
+  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 와 hermes 는 건너뛴다.
+  [/^backend\/src\/test\//, ["backend", "e2e", "quality"]],
   [
     /^backend\/(?:shared|user|core|quality|admin|app)\/src\/test\//,
-    ["backend", "e2e", "hermes", "quality"],
+    ["backend", "e2e", "quality"],
   ],
   [
     /^backend\/(?:shared|core)\/src\/testFixtures\//,
@@ -196,7 +206,7 @@ export const RULES = [
   ],
   // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 저장소 단위 검사가 돌린다.
   [/^infra\/local\//, NONE],
-  // 실제 서버 이미지의 파비콘 변환 검사는 backend-mysql 1/2 job 이 부른다. 아래 넓은 규칙보다 위에 둔다.
+  // 실제 서버 이미지의 파비콘 변환 검사는 backend job 하나가 부른다. 아래 넓은 규칙보다 위에 둔다.
   [/^scripts\/dev\/check-login-icon-image\.ts$/, ["backend"]],
   // 여기 적힌 테스트용 mcp SDK 버전을 hermes-python 의 테스트가 Hermes 의 고정 버전과 비교한다.
   [/^scripts\/dev\/check-local\/check-local-actions\.ts$/, ["hermes"]],
@@ -255,6 +265,29 @@ export function classify(files) {
     }
   }
   return result;
+}
+
+// Hermes 계약 테스트(hermes/tests/contract/test_answer_redaction_contract.py)의 answer_fields 가 backend 소스에서 뽑는 파일과 JSON 칸 이름이다.
+const ANSWER_SOURCE = /^backend\/[^/]+\/src\/main\/.*\.(?:java|txt)$/;
+export const ANSWER_FIELD = /\\?"([A-Za-z0-9_.-]{1,64})\\?":/g;
+
+/**
+ * 바뀐 backend 소스에 적힌 JSON 칸 이름의 목록이 달라졌는지. 그 계약 테스트의 입력은 이 목록뿐이라, 같으면 결과도 같다.
+ * read 는 파일의 앞뒤 내용을 읽고, 없는 파일은 null 을 준다.
+ */
+export function changesAnswerFields(files, read) {
+  const names = (contents) =>
+    JSON.stringify(
+      [
+        ...new Set(
+          contents.flatMap((text) =>
+            [...(text ?? "").matchAll(ANSWER_FIELD)].map(([, name]) => name),
+          ),
+        ),
+      ].sort(),
+    );
+  const sources = files.filter((file) => ANSWER_SOURCE.test(file));
+  return names(sources.map(read.before)) !== names(sources.map(read.after));
 }
 
 /**
@@ -349,6 +382,9 @@ const readAt = (rev) => (path) =>
     ? null
     : git("show", `${rev}:${path}`);
 
+/** PR 의 merge 커밋에서 합친 main 과 결과의 내용. */
+const sides = { before: readAt("HEAD^1"), after: readAt("HEAD") };
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
   const parents = git("rev-list", "--parents", "-n", "1", "HEAD")
@@ -374,14 +410,13 @@ function isVersionOnly(files) {
   const mayBe = /^(?:connectors|contracts|plugin-changes)\//;
   if (files.length === 0 || !files.every(({ path }) => mayBe.test(path)))
     return false;
-  const read = { before: readAt("HEAD^1"), after: readAt("HEAD") };
   return versionOnly(
     files.map((file) => ({
       ...file,
-      before: read.before(file.path),
-      after: read.after(file.path),
+      before: sides.before(file.path),
+      after: sides.after(file.path),
     })),
-    read,
+    sides,
   );
 }
 
@@ -414,6 +449,15 @@ function main() {
         ? forVersionOnly(classify(files))
         : classify(files);
       if (version) gradleQuality = false;
+      if (
+        !classified.hermes.run &&
+        !version &&
+        changesAnswerFields(files, sides)
+      )
+        classified.hermes = {
+          run: true,
+          because: "(모델이 답하는 JSON 칸 이름이 바뀜)",
+        };
       pluginVersion =
         version && files.some((file) => file.startsWith("connectors/"));
       result = withoutSlow(classified, full);

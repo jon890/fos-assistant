@@ -8,7 +8,7 @@ on:
   # Draft PR 은 public-safe, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, quality(저장소 단위 검사와 웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
-  # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
+  # 이 push 실행이 통과해야 이미지 게시가 시작되고, 운영 배포도 그 결과를 읽는다. 검사는 이 실행 하나만 돈다.
   # main push 는 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
@@ -38,7 +38,7 @@ env:
   GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE: shared
 
 # main push 는 묶음 하나를 쓰고 취소하지 않는다. 도는 실행 하나와 가장 새 실행 하나만 남고 그 사이 것은 GitHub 이 취소한다.
-# 취소된 commit 을 기다리던 이미지 게시는 scripts/ci/release/wait-ci.ts 가 처리한다. 근거는 ADR-20261201 / publish-images 다.
+# 이미지 게시는 통과한 실행만 받고, 취소된 commit 의 변경은 다음에 통과한 commit 이 담는다. 근거는 ADR-20261201 / publish-images 다.
 # PR 의 첫 시도는 PR 번호로만 묶는다. 새 커밋이 오면 GitHub 이 runner 없이 옛 커밋의 실행을 바로 취소한다.
 # 다시 돌린 실행은 커밋까지 붙여 묶는다. 옛 커밋을 다시 돌려도 새 커밋의 검사를 취소하지 않는다.
 # push 와 Ready 전환이 겹치면 같은 커밋의 실행이 둘 생기고, 둘 다 지금 PR 상태를 읽어 전체 검사를 돌았다(2026-12-24).

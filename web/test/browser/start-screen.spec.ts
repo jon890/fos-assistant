@@ -1,4 +1,5 @@
 import { FAKE_STARTER_PROMPTS } from "../../../test/e2e/fake-hermes.ts";
+import { surfaceAlpha } from "./color.ts";
 import {
   CONVERSATION_URL,
   expect,
@@ -371,5 +372,49 @@ test("새 대화에 올린 사진은 인사를 지우지 않고 보내거나 화
     await expectImageLoaded(
       page.getByTestId("user-message").last().getByTestId("message-attachment"),
     );
+  });
+});
+
+test("새 대화 화면의 추천 질문과 실패 안내는 바탕 그림이 비치지 않는 면에 둔다 @both", async ({
+  page,
+}) => {
+  // 물유리의 카드 면은 두 밝기 모두 88% 이상이다. 밝기는 열기 전에 정해 색이 바뀌는 도중의 값을 재지 않는다
+  const schemes = ["light", "dark"] as const;
+  const expectOpaque = async (surface: Locator) => {
+    await expect(surface).toBeVisible({ timeout: 15_000 });
+    expect(await surfaceAlpha(surface)).toBeGreaterThan(0.85);
+    await expectNoHorizontalScroll(page);
+  };
+
+  await test.step("추천 질문 칩의 면은 거의 불투명하다", async () => {
+    for (const scheme of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveClass(
+        new RegExp(`\\b${scheme}\\b`),
+      );
+      await expectOpaque(
+        page.getByRole("button", { name: PROMPT, exact: true }),
+      );
+    }
+  });
+
+  await test.step("에이전트 목록을 읽지 못한 안내의 면도 거의 불투명하다", async () => {
+    await page.route(
+      (url) => url.pathname === "/api/agents",
+      (route) => route.fulfill({ status: 500, json: {} }),
+    );
+    for (const scheme of schemes) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.reload();
+      await expect(page.locator("html")).toHaveClass(
+        new RegExp(`\\b${scheme}\\b`),
+      );
+      await expectOpaque(
+        page
+          .getByRole("alert")
+          .filter({ hasText: "에이전트 목록을 읽지 못했어요" }),
+      );
+    }
   });
 });
