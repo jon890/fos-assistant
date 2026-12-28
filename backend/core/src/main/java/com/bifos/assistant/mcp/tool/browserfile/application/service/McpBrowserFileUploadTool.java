@@ -45,7 +45,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
         NOT_ALLOWED("여러 사람이 함께 쓰는 에이전트라서 사용자의 파일을 쓸 수 없다"),
         INVALID_FILE("files 에 내 파일의 link 나 attachment:번호 가 아닌 값이 있다"),
         NOT_FOUND("그 파일을 찾지 못했다. 지웠거나 없는 파일이다"),
-        ATTACHMENT_GONE("이 대화에 올린 파일의 보관이 끝나 더는 읽을 수 없다"),
+        ATTACHMENT_GONE("이 대화에 올린 파일을 지웠거나 보관이 끝나 더는 읽을 수 없다"),
         TOO_LARGE("파일이 합쳐서 20MB 를 넘는다"),
         UNAVAILABLE("지금은 파일을 읽을 수 없다");
 

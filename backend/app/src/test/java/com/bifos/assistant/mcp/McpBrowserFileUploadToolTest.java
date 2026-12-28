@@ -37,7 +37,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -184,14 +183,14 @@ class McpBrowserFileUploadToolTest {
 
 
     @Test
-    @DisplayName("보관이 끝난 첨부는 다시 올려 달라고 안내하고, 한 파일이라도 읽지 못하면 다른 파일도 올리지 않는다")
+    @DisplayName("지운 첨부는 다시 올려 달라고 안내하고, 한 파일이라도 읽지 못하면 다른 파일도 올리지 않는다")
     void refusesWhenOneFileIsGone() throws Exception {
         long mine = keep(dad, "모임 안내.pdf", PDF);
-        long expired = attach(dad, conversation, "준비물.csv", CSV);
-        jdbc.update("UPDATE chat_attachment SET expires_at = ? WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(60)), expired);
+        long gone = attach(dad, conversation, "준비물.csv", CSV);
+        attachments.deleteByUser(current(dad), conversation.id(), gone);
         openForm();
 
-        assertThat(refused("/files?item=" + mine, "attachment:" + expired)).contains("ATTACHMENT_GONE", "다시 올려");
+        assertThat(refused("/files?item=" + mine, "attachment:" + gone)).contains("ATTACHMENT_GONE", "다시 올려");
         assertNothingSent();
     }
 
@@ -216,7 +215,7 @@ class McpBrowserFileUploadToolTest {
     @DisplayName("서버 경로와 다른 주소는 파일로 읽지 않고, ref 모양이 틀리거나 파일이 없거나 열 개를 넘으면 인자 오류다")
     void refusesPathsAndBadArguments() throws Exception {
         openForm();
-        for (String link : List.of("/etc/hosts", "/workspace/a.pdf", "file:///a.pdf", "../a.pdf", "https://files.example.com/files?item=1", "attachment:0")) {
+        for (String link : List.of("/etc/hosts", "/workspace/a.pdf", "file:///a.pdf", "../a.pdf", "https://files.example.com/a.pdf", "attachment:0")) {
             assertThat(refused(link)).as(link).contains("INVALID_FILE");
         }
         assertThat(McpInvalidParams.is(upload("첫 칸", "/files?item=1"))).isTrue();
@@ -281,7 +280,7 @@ class McpBrowserFileUploadToolTest {
     void refusesLoginScreen() throws Exception {
         long mine = keep(dad, "모임 안내.pdf", PDF);
         openForm();
-        judgeRuns.answer("{\"login\": true, \"stage\": \"password\"}");
+        judgeRuns.answer("{\"login\": true, \"stage\": \"credentials\"}");
 
         assertThat(refused("/files?item=" + mine)).contains("login_screen");
         assertNothingSent();
@@ -307,8 +306,12 @@ class McpBrowserFileUploadToolTest {
 
 
     private long attach(AppUser owner, Conversation chat, String name, byte[] body) {
-        CurrentUser uploader = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
-        return attachments.upload(uploader, chat.id(), name, "text/csv", body.length, () -> new ByteArrayInputStream(body)).id();
+        return attachments.upload(current(owner), chat.id(), name, "text/csv", body.length, () -> new ByteArrayInputStream(body)).id();
+    }
+
+
+    private static CurrentUser current(AppUser user) {
+        return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
 
