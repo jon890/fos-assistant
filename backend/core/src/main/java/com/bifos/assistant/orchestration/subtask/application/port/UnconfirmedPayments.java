@@ -21,6 +21,6 @@ public interface UnconfirmedPayments {
     Optional<String> unknownPayment(DelegatedSubtask subtask, Instant since);
 
 
-    /** 결제를 할 일로 내려, 사용자가 할 일의 "지금 하기" 를 눌러야 이어 가는가. */
-    boolean deferred(Long subtaskId);
+    /** 할 일로 내려가 사용자가 "지금 하기" 를 눌러야 이어 가는 결제의 종류에 맞는 사실이다. 비서가 제출한 결제와 사람에게 넘긴 주문서의 글이 다르다. 없으면 비어 있다. */
+    Optional<String> deferred(Long subtaskId);
 }

@@ -43,7 +43,7 @@ public class SingleDelegations {
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
     private static final String ASK_OPEN_IN_ANSWER = "질문 대기. " + WorkStates.ASKED_NEXT;
-    private static final String SCHEDULED_ASK_NOTE = "questions 를 보고 무엇을 아직 못 했고 왜 묻는지와, 일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 것을 한 문장으로 남긴다. "
+    private static final String SCHEDULED_ASK_NOTE = "questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지와, 일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 것을 한 문장으로 남긴다. "
         + "선택지는 되풀이하지 말고 나머지로 답을 마친다.";
     private static final String ASK_ANSWERED = "답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";

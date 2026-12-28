@@ -61,7 +61,7 @@ public class WorkViews {
     static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
 
     /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
-    static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다.";
+    static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다. 결제나 신청을 이미 제출했을 수 있으면 다시 하거나 맡기지 않는다.";
     /** 보고는 했지만 목표를 이뤘는지를 비워 둔 줄의 결과에 붙인다. 이미 제출하고 확인만 못 한 일은 이 칸을 비워 보고하므로, 다시 해 두 번 제출하지 않게 한다. */
     static final String UNVERIFIED_NOTE = "맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다. 이룬 것으로 보지 않는다. 이미 제출했고 확인만 못 한 일이면 다시 하거나 맡기지 않고, 제출한 것과 확인하지 못한 것을 말하고 내역 확인을 권한다.";
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
@@ -89,8 +89,8 @@ public class WorkViews {
     }
 
 
-    /** 결제를 할 일로 내려, 사용자가 할 일에서 이어 가야 하는 줄인가. */
-    public boolean paymentDeferred(Long subtaskId) {
+    /** 결제를 할 일로 내려 사용자가 할 일에서 이어 가야 하는 줄이면, 그 결제의 종류에 맞는 사실이다. */
+    public Optional<String> paymentDeferred(Long subtaskId) {
         return payments.getObject().deferred(subtaskId);
     }
 

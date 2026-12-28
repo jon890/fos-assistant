@@ -45,9 +45,9 @@ public class WorkStates {
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
-    static final String ASKED_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기. (3) 답을 받으면 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
+    static final String ASKED_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하기. (3) 답을 받으면 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
     /** 질문한 줄이 로그인 같은 사람 손도 함께 기다릴 때의 안내다. 답만 해서는 이어 가지 않는다. */
-    private static final String ASKED_AND_WAITING_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. "
+    private static final String ASKED_AND_WAITING_NEXT = "답에 셋을 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했거나 확인하지 못했고 왜 묻는지 한 문장. "
         + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마치기. (3) 둘을 모두 마쳐야 맡긴 그 일을 이어서 한다는 것. 선택지는 되풀이하지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
     private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. %s "
@@ -59,7 +59,7 @@ public class WorkStates {
         + "이 일을 답할 때는 멈춘 까닭, 결제 결과를 모른다는 것, 이 다음 행동을 함께 적는다. 결과를 알기 전에는 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다. "
         + "사용자가 내역을 확인한 뒤 이어 가겠다고 하면 일 카드의 「다시 찾기」를 누르게 한다.";
     /** 결제를 할 일로 내려 멈춘 줄의 안내다. 남은 카드나 질문을 마쳐도 저절로 이어 가지 않는다. */
-    private static final String DEFERRED_PAYMENT_NOTE = "결제를 마치지 못해 할 일로 옮기고 멈췄다. 사용자의 다음 행동: 할 일에서 \"지금 하기\" 를 누르면 이어 간다. "
+    private static final String DEFERRED_PAYMENT_NOTE = "맡긴 일이 멈췄다. %s 결제됐다거나 안 됐다고 말하지 않는다. 사용자의 다음 행동: 할 일에서 \"지금 하기\" 를 누르면 이어 간다. "
         + "waiting_for 나 questions 가 있으면 일 카드에서 그것부터 마친 뒤 누른다. 이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다.";
     /** 상태 조회에서 로그인이나 승인처럼 사람 손을 기다리는 줄의 안내다. */
     private static final String PERSON_NOTE = "사용자의 다음 행동: 일 카드에서 waiting_for 에 적힌 것을 마치면 이어 간다. 이 일을 답할 때는 무엇을 기다리는지와 이 다음 행동을 함께 적는다.";
@@ -99,8 +99,9 @@ public class WorkStates {
 
     /** 멈춘 까닭과 사용자의 다음 행동이다. 사용자가 할 것이 없는 줄이면 null 이다. */
     private String nextOf(WorkLine line, @Nullable SubtaskWaitState waiting, boolean timedOut) {
-        if (waiting != null && views.paymentDeferred(line.subtaskId())) {
-            return DEFERRED_PAYMENT_NOTE;
+        Optional<String> deferred = waiting == null ? Optional.empty() : views.paymentDeferred(line.subtaskId());
+        if (deferred.isPresent()) {
+            return DEFERRED_PAYMENT_NOTE.formatted(deferred.get());
         }
         if (timedOut) {
             return views.unknownPayment(line.subtaskId()).map(TIMED_OUT_UNKNOWN_PAYMENT_NOTE::formatted).orElse(TIMED_OUT_NOTE);

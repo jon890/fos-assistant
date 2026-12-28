@@ -601,9 +601,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public boolean deferred(Long subtaskId) {
+    public Optional<String> deferred(Long subtaskId) {
         return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
-            .anyMatch(flow -> flow.phase() == PaymentPhase.DEFERRED);
+            .filter(flow -> flow.phase() == PaymentPhase.DEFERRED)
+            .map(flow -> flow.kind() == PaymentKind.ORDER_SHEET ? SHEET_DEFERRED : SUBMITTED + PaymentFlows.AUTH_DEFERRED_NOTICE)
+            .distinct().reduce((left, right) -> left + " " + right);
     }
 
 

@@ -156,11 +156,16 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
     @ParameterizedTest(name = "비서가 결제를 보냈나={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("결제를 할 일로 내려 멈춘 일의 상태 안내는 멈춘 까닭과 할 일에서 지금 하기를 누르라는 것을 알리고, 다시 이어 가면 사라진다")
+    @DisplayName("결제를 할 일로 내려 멈춘 일의 상태 안내는 보낸 결제와 넘긴 주문서의 사실을 나눠 알리고 할 일에서 지금 하기를 누르라고 하며, 다시 이어 가면 사라진다")
     void deferredPaymentTellsNextStep(boolean sent) throws Exception {
         deferred(sent);
 
-        assertThat(note()).contains("결제를 마치지 못해 할 일로 옮기고 멈췄다", "할 일에서 \"지금 하기\" 를 누르면 이어 간다", "새 일로 맡기지도 않는다");
+        assertThat(note()).contains("결제됐다거나 안 됐다고 말하지 않는다", "할 일에서 \"지금 하기\" 를 누르면 이어 간다", "새 일로 맡기지도 않는다");
+        if (sent) {
+            assertThat(note()).contains("비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다", "결제 결과를 확인하지 않고 할 일로 옮겼어요").doesNotContain("마치지 못");
+        } else {
+            assertThat(note()).contains("이미 결제됐을 수 있으니 새로 넘기지 않고", "주문 내역을 확인한 뒤").doesNotContain("제출한 적이 있고");
+        }
 
         resume();
         assertThat(note()).isNull();
