@@ -34,7 +34,7 @@ public class ModelScreenText {
     /** 값이 주소인 칸이다. 주소는 가운데서 자르지 않고 주므로 끝에서 끊긴 값은 찾지 않는다. */
     private static final Set<String> ADDRESSES = Set.of(PageLinks.URL, PageRead.HREF, PageRead.DESTINATION);
     private static final Set<String> CHOICE_STATE = Set.of("checked", "selected", "pressed", "disabled", "readonly", "pressable", "blocked_by",
-        "value", "value_present", "value_empty", "value_truncated", "value_redacted", "href", "free_click", "was");
+        "expanded", "value", "value_present", "value_empty", "value_truncated", "value_redacted", "href", "free_click", "was");
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final HeldIdentities identities;
 

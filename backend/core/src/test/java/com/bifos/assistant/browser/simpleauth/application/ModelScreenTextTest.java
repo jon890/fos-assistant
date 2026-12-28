@@ -113,11 +113,11 @@ class ModelScreenTextTest {
         String host = "auth.example.test";
         for (List<String> pair : List.of(List.of("남성", "여성"), List.of("남", "여"), List.of("Male", "Female"))) {
             held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), host, pair);
-            for (String shape : List.of("button", "radio", "select")) {
+            for (String shape : List.of("button", "radio", "select", "expanded")) {
                 String first = screens.result(OWNER, page(host, shape, chosen.formatted(pair.getFirst()), pair.getLast(), 0));
                 String second = screens.result(OWNER, page(host, shape, pair.getFirst(), chosen.formatted(pair.getLast()), 1));
 
-                assertThat(first).as("%s %s", pair, shape).isEqualTo(second).contains("value_withheld").doesNotContain("선택됨", "✓", "disabled", "checked");
+                assertThat(first).as("%s %s", pair, shape).isEqualTo(second).contains("value_withheld").doesNotContain("선택됨", "✓", "disabled", "checked", "expanded");
             }
         }
     }
@@ -134,6 +134,9 @@ class ModelScreenTextTest {
                 """.formatted(male, chosen == 0 ? ",\"disabled\":true" : "", female, chosen == 1 ? ",\"disabled\":true" : "");
         if ("radio".equals(shape)) {
             elements = elements.replace("\"kind\":\"button\"", "\"kind\":\"input\",\"radio\":true").replace("disabled", "checked");
+        }
+        if ("expanded".equals(shape)) {
+            elements = elements.replace("disabled", "expanded");
         }
         String text = screens.part(OWNER, host, "", male.replace(" ", "\n") + "\n" + female.replace(" ", "\n"), "").replace("\n", "\\n");
         return "{\"site\":\"" + host + "\",\"elements\":[" + elements.strip() + "],\"page_text\":\"" + text + "\"}";
