@@ -50,4 +50,41 @@ describe("페이지 읽을거리 어댑터", () => {
       extractPageLinks(html, "https://example.com/research", 8)[0]?.title,
     ).toBe("Patterns and problems in emerging multiagent systems");
   });
+
+  test("같은 주소에서 제목 뒤에 오는 Read 단추 글자는 제목으로 쓰지 않는다", () => {
+    const html = `
+      <a href="/posts/one">분산 시스템 장애 복구기</a>
+      <a href="/posts/one?utm_source=card">Read</a>
+    `;
+    expect(
+      extractPageLinks(html, "https://example.com/blog", 8).map(
+        (link) => link.title,
+      ),
+    ).toEqual(["분산 시스템 장애 복구기"]);
+  });
+
+  test("단추가 먼저 나오거나 더 길어도 머리글 안의 링크를 제목으로 남긴다", () => {
+    const html = `
+      <a href="/posts/one">Read</a>
+      <h2><a href="/posts/one">장애 복구기</a></h2>
+      <h3><a href="/posts/two">캐시 설계</a></h3>
+      <a href="/posts/two">Read the full article</a>
+    `;
+    expect(
+      extractPageLinks(html, "https://example.com/blog", 8).map(
+        (link) => link.title,
+      ),
+    ).toEqual(["장애 복구기", "캐시 설계"]);
+  });
+
+  test("후보 수를 채운 뒤에 나오는 제목 링크도 제목으로 남긴다", () => {
+    const html = `
+      <a href="/posts/one">Read</a>
+      <a href="/posts/two">Read</a>
+      <a href="/posts/one">분산 시스템 장애 복구기</a>
+    `;
+    expect(extractPageLinks(html, "https://example.com/blog", 1)).toMatchObject(
+      [{ title: "분산 시스템 장애 복구기" }],
+    );
+  });
 });

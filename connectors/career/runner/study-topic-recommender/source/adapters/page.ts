@@ -1,3 +1,4 @@
+import { canonicalizeReadingUrl } from "../../url_identity.js";
 import { failureWord, type ReadingSourceAdapter } from "./types.js";
 
 const NAVIGATION_TITLES = new Set([
@@ -55,10 +56,15 @@ export function extractPageLinks(
   limit: number,
 ) {
   const source = new URL(sourceUrl);
+  // 카드 하나가 같은 주소로 제목 링크와 단추를 함께 두므로, 주소마다 제목 링크를 고른다.
+  // 머리글 안이거나 머리글을 담은 링크가 먼저고, 그 조건이 같으면 글이 긴 쪽이다.
   const found = new Map<
     string,
-    { title: string; url: string; published: string; kind: "page-link" }
+    { title: string; url: string; inHeading: boolean }
   >();
+  const headings = [...html.matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/gi)].map(
+    (match) => [match.index, match.index + match[0].length] as const,
+  );
   const pattern =
     /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(pattern)) {
@@ -80,15 +86,28 @@ export function extractPageLinks(
       continue;
     }
     if (url.toString() === source.toString() || url.pathname === "/") continue;
-    found.set(url.toString(), {
-      title,
-      url: url.toString(),
-      published: "",
-      kind: "page-link",
-    });
-    if (found.size >= limit) break;
+    const inHeading =
+      /<h[1-6]\b/i.test(match[2] ?? "") ||
+      headings.some(([start, end]) => match.index > start && match.index < end);
+    const key = canonicalizeReadingUrl(url.toString());
+    const previous = found.get(key);
+    if (
+      previous &&
+      (previous.inHeading === inHeading
+        ? title.length <= previous.title.length
+        : previous.inHeading)
+    ) {
+      continue;
+    }
+    found.set(key, { title, url: url.toString(), inHeading });
   }
-  return [...found.values()];
+  // 뒤에 나오는 제목 링크까지 본 다음에 자른다. 순서는 주소가 처음 나온 순서다.
+  return [...found.values()].slice(0, limit).map(({ title, url }) => ({
+    title,
+    url,
+    published: "",
+    kind: "page-link" as const,
+  }));
 }
 
 export const pageSourceAdapter: ReadingSourceAdapter = {
