@@ -147,7 +147,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[file_space_read 를 부른다]:::hermes
+  start[file_space_read 를 부른다]:::hermes
   own{요청자의 파일이고 요청자 혼자 쓰는 에이전트인가}:::rule
   kind{PDF, 엑셀, 워드, 파워포인트인가}:::rule
   tools{파일 도구와 셸이 모두 꺼졌는가}:::rule
@@ -158,7 +158,7 @@ flowchart TD
   text[글을 잘라 주거나 그림의 제목과 설명을 준다]:::cp
   refuse[읽지 못한 까닭을 준다. 파일을 놓지 않는다]:::cp
 
-  call --> own
+  start --> own
   own -- 아니오 --> refuse
   own -- 예 --> kind
   kind -- 아니오 --> text
