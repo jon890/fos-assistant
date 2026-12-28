@@ -494,7 +494,7 @@ class OrderChecks {
      * @param price 제출하거나 내역에서 찾을 금액
      */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice, LastChoice.Price price) {
-        var earlier = offers.earlierChoices(caller.subtaskId());
+        var earlier = earlierChoices(caller, choice);
         var unchecked = earlier.stream().flatMap(each -> returnedSinceChosen(caller, each.choice())).filter(screen -> unchecked(earlier, screen, price));
         return Stream.of(returnedSinceChosen(caller, choice), unchecked, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream())
             .flatMap(screens -> screens).distinct().toList();
@@ -507,9 +507,21 @@ class OrderChecks {
     }
 
 
+    /**
+     * 앞서 고른 선택들이다. 내역에서 이번 주문인지 가리지 못해 묻게 했으면, 그 확인 뒤에 묻고 이번 선택 전에 답한 질문이 있는지 함께 본다. 다른 주문이라는 뜻인지는 비서가 읽고, 그렇게
+     * 답했을 때만 새 카드를 연다({@link #withdrawHanded} 와 같다).
+     */
+    private List<EarlierChoice> earlierChoices(AgentExecution caller, LastChoice choice) {
+        return offers.earlierChoices(caller.subtaskId()).stream().map(each -> each.maybeOrdered() && asks.findBySubtask(caller.subtaskId()).stream()
+            .anyMatch(ask -> ask.getAnsweredAt() != null && ask.getAskedAt().isAfter(each.checkedAt()) && choice.chosenAt() != null && !ask.getAnsweredAt().isAfter(choice.chosenAt()))
+                ? each.withAnswer() : each)
+            .toList();
+    }
+
+
     /** 앞서 고른 선택 가운데 그때 넘긴 화면을 아직 확인하지 않은 것이다. 뒤 카드를 고른 다음에 넘긴 화면은 뒤 카드의 것이라 앞 선택의 주문까지 찾게 하지 않는다. */
     private List<EarlierChoice> uncheckedChoices(AgentExecution caller, LastChoice choice, LastChoice.Price price) {
-        var earlier = offers.earlierChoices(caller.subtaskId());
+        var earlier = earlierChoices(caller, choice);
         return IntStream.range(0, earlier.size()).filter(index -> {
             var next = index + 1 < earlier.size() ? earlier.get(index + 1).choice() : choice;
             var ofNext = returnedSinceChosen(caller, next).filter(screen -> next.chosenAt() != null && screen.at().isAfter(next.chosenAt())).toList();

@@ -21,6 +21,17 @@ public record EarlierChoice(LastChoice choice, Order order, Instant checkedAt, L
     }
 
 
+    /** 그 확인에서 읽은 주문이 이번 주문인지 가리지 못해 사용자에게 묻게 했는가. */
+    public boolean maybeOrdered() {
+        return checkedAt != null && choice.orderCheck() != null && choice.orderCheck().maybeOrdered();
+    }
+
+
+    public EarlierChoice withAnswer() {
+        return new EarlierChoice(choice, order, checkedAt, checkedPrice, true, absent);
+    }
+
+
     /** 그때 돌려받은 화면에서 결제하지 않은 것이 정해졌는가. */
     public boolean ruledOut(Instant returnedAt) {
         return absent && checkedAt != null && returnedAt != null && checkedAt.isAfter(returnedAt);

@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
-/** 승인을 다시 받은 구매의 주문 확인이 앞 선택까지 보는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
+/** 승인을 다시 받은 구매의 주문 확인이 앞 선택까지 보는지와, 답한 질문을 되풀이하지 않는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
 @ExtendWith(OwnCasesOnly.class)
 class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     private static final String EARLIER_TOO = "사용자가 앞서 다른 가게나 상품을 골랐고";
@@ -164,12 +164,69 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     }
 
 
+    @Test
+    @DisplayName("이번 주문인지 애매한 주문을 묻고 사용자가 다른 주문이라고 답했으면, 금액이 달라진 새 카드를 승인해도 다시 확인하지 않고 한 번에 결제한다")
+    void answeredOrderIsNotCheckedAgain() {
+        ambiguous();
+        clock.advance(Duration.ofMinutes(1));
+        answered(clock.instant());
+        approves(listing("컵", "가게", "example.com", 19800), 19800);
+
+        assertThat(click(order("컵", 0, 19800, false), false)).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "답한 때={0}")
+    @ValueSource(strings = {"답하지 않음", "확인을 시작하기 전", "새 카드를 승인한 뒤"})
+    @DisplayName("애매한 주문을 물은 답이 아니면, 금액이 달라진 새 카드를 승인한 뒤 내역을 다시 확인해야 결제한다")
+    void unansweredOrderIsCheckedAgain(String when) {
+        if ("확인을 시작하기 전".equals(when)) {
+            answered(clock.instant());
+        }
+        ambiguous();
+        clock.advance(Duration.ofMinutes(1));
+        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        if ("새 카드를 승인한 뒤".equals(when)) {
+            answered(clock.instant());
+        }
+
+        assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
+        assertThat(refusal).contains("lookupId=");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
+    @DisplayName("애매한 주문을 물어 답을 받은 뒤에 새로 넘긴 화면은 금액이 같아도 다시 확인한다")
+    void screenAfterAnswerIsChecked() {
+        ambiguous();
+        clock.advance(Duration.ofMinutes(1));
+        answered(clock.instant());
+        approves(listing("컵", "가게", "example.com", 19800), 19800);
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+
+        assertThat(click(order("컵", 0, 19800, false), false)).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 판매처를 바꿔 다시 승인한다. 금액은 앞과 같다. */
     private void movedToOtherShop(String screen) {
         approvedOnTab();
         handedAndReturned(screen);
         approvedAnew("다시 찾기만");
         approves(listing("컵", "옆 가게", "example.net", 18900), 18900);
+    }
+
+
+    /** 넘긴 화면을 돌려받은 뒤의 내역에서 이번 주문인지 가리지 못해 승인을 거뒀다. */
+    private void ambiguous() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        noneJudged();
+        assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("ask_user 로 한 번 묻는다");
     }
 
 
