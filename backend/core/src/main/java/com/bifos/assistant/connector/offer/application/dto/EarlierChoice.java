@@ -9,7 +9,7 @@ import java.time.Instant;
  *
  * @param order 그때 승인한 주문. 금액은 내역에서 찾을 금액이라 승인한 금액보다 내렸을 수 있다
  * @param checkedAt 그 선택에서 넘긴 화면을 이때 시작한 주문 내역 확인으로 보았다. 확인한 적이 없으면 null 이다
- * @param checkedPrice 그 확인에서 찾은 금액. 확인한 적이 없으면 null 이다
+ * @param checkedPrice 그 확인에서 찾은 금액. 확인한 적이 없거나 합계를 모르고 보낸 결제를 확인했으면 null 이다
  * @param answered 넘겨받은 화면에서 결제했는지 사용자에게 묻고 답도 받았는가
  * @param absent 그 확인에서 이 주문이 없는 것으로 정해졌는가. 읽지 못했거나 가리지 못했으면 거짓이다
  */

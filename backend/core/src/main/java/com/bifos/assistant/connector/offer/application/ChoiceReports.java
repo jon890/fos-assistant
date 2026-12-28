@@ -125,7 +125,7 @@ final class ChoiceReports {
             if (!terms.combinations().isEmpty() && saved.terms().combinations().isEmpty()) {
                 parts.add(buying ? "combinations 전체(주문 합계나 구성을 확인하지 못했다)" : "combinations 전체(주문서 준비만 맡긴 일에는 결제수단을 고르지 않는다)");
             }
-            if (saved.price() == null) {
+            if (saved.price() == null || !terms.ready()) {
                 if (!terms.rewards().isEmpty()) {
                     parts.add("rewards 전체(주문 합계나 구성을 확인하지 못했다)");
                 }
@@ -154,7 +154,7 @@ final class ChoiceReports {
             var sent = terms.preferred();
             var kept = saved.terms().preferred();
             if (sent.pointsKrw() != null && kept.pointsKrw() == null) {
-                parts.add("preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘거나 그 카드와 함께 쓸 수 없다)");
+                parts.add(!terms.ready() ? "preferred.pointsKrw(조건을 다 읽지 못해 포인트 없이 승인받는다)" : "preferred.pointsKrw(정수가 아니거나 쓸 수 있는 포인트를 넘거나 그 카드와 함께 쓸 수 없다)");
             }
             if (sent.cardId() != null && kept.cardId() == null) {
                 parts.add("preferred.card(포인트로 전액을 내어 카드가 필요 없거나 사람이 고른 카드가 cards 에 없다)");

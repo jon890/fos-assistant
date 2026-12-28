@@ -253,6 +253,42 @@ class EarlierChoiceOrdersTest extends ChoiceSubmissionTest {
     }
 
 
+    @ParameterizedTest(name = "다시 고른 가게={0}")
+    @ValueSource(strings = {"가게", "옆 가게"})
+    @DisplayName("앞에서 합계를 모르고 승인했으면, 다시 승인한 금액이 같아도 앞 주문을 따로 찾아 마무리하고 승인한 금액보다 많이 낸 것을 알리게 한다")
+    void findsEarlierOrderApprovedWithoutTotal(String store) {
+        boolean moved = "옆 가게".equals(store);
+        approvedWithoutTotal();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        approvedAnew("다시 찾기만");
+        approves(new Listing("컵", store, moved ? "example.net" : "example.com", 18900, false));
+        assertThat(pay()).isFalse();
+        assertThat(refusal.contains(EARLIER_TOO)).isEqualTo(moved);
+        opened("order.example.com");
+        opened("order.example.net");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 2, \"matchedSite\": \"example.com\", \"reason\": \"테스트 판정\"}");
+
+        String told = checked(true, List.of(seen("컵", 21900L)));
+
+        assertThat(told).contains("이미 주문됐다고 알린다", "실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다");
+        assertThat(told.contains("앞서 고른 것이다")).isEqualTo(moved);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    /** 배송비와 주문 합계를 읽지 못한 카드를 상품 금액으로 승인한다. */
+    private void approvedWithoutTotal() {
+        var report = preview(id, 1);
+        report.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw", "combinations"));
+        report.put("ready", false).put("orderSheet", false).put("failureReason", "주문서를 열지 못했어요").putArray("cards");
+        assertThat(candidates.report(caller, report)).contains("사람이 승인하거나");
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.BUY);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
     /** 판매처를 바꿔 다시 승인한다. 금액은 앞과 같다. */
     private void movedToOtherShop(String screen) {
         approvedOnTab();

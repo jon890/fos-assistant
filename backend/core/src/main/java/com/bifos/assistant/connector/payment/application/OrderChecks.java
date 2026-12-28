@@ -211,7 +211,8 @@ class OrderChecks {
 
 
     private static LastChoice.Price price(Order order) {
-        return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
+        // 합계를 읽지 못한 주문은 승인한 금액으로 확인한다
+        return order == null || order.totalUnread() ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
     }
 
 
@@ -302,9 +303,11 @@ class OrderChecks {
                 }
                 case FOUND -> {
                     var earlier = target.earlier(verdict.matchedOrder());
-                    ordered(caller, approved, earlier.orElseGet(() -> ChoiceSubmissions.attempt(approved.order(), receivedAt)), verdict.line(report));
+                    var line = verdict.line(report);
+                    var settlement = ordered(caller, approved, earlier.orElseGet(() -> ChoiceSubmissions.attempt(approved.order(), receivedAt)), line,
+                        flows.approvedKrw(caller.userId(), flow, line, verdict.matchedOrder()));
                     paid(caller, target, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()));
-                    yield earlier.isPresent() ? ALREADY_ORDERED + "\n" + EARLIER_ORDERED : ALREADY_ORDERED;
+                    yield ALREADY_ORDERED + settlement.over() + (earlier.isPresent() ? "\n" + EARLIER_ORDERED : "");
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     if (approved.row().actionId() == null && sheetReturned(caller, approved)) {
@@ -383,7 +386,9 @@ class OrderChecks {
         var earlier = new ArrayList<Attempt>();
         for (var each : uncheckedChoices(caller, approved.choice(), price)) {
             for (var next : attempts(each.order(), each.choice(), since)) {
-                if (attempts.stream().noneMatch(seen -> sameItem(caller, seen, next) && seen.orderTotalKrw() == next.orderTotalKrw() && seen.chargeKrw() == next.chargeKrw())) {
+                // 합계를 모르고 승인한 주문은 금액이 같아도 내역의 금액과 견주는 법이 달라 따로 찾는다
+                if (attempts.stream().noneMatch(seen -> sameItem(caller, seen, next) && seen.totalUnread().equals(next.totalUnread())
+                    && seen.orderTotalKrw() == next.orderTotalKrw() && seen.chargeKrw() == next.chargeKrw())) {
                     attempts.add(next);
                     if (!sameItem(caller, current, next)) {
                         earlier.add(next);
@@ -403,7 +408,7 @@ class OrderChecks {
 
 
     private static List<Attempt> attempts(Order order, LastChoice choice, Instant since) {
-        return Stream.of(choice.price(), choice.current(), price(order)).distinct()
+        return Stream.of(choice.price(), choice.current(), price(order)).filter(Objects::nonNull).distinct()
             .map(price -> ChoiceSubmissions.attempt(order, since).at(price.orderTotalKrw(), price.chargeKrw())).toList();
     }
 
@@ -440,15 +445,16 @@ class OrderChecks {
      * 이미 들어간 주문을 결제 묶음의 완료로 남긴다. 카드가 묶음에 붙어 그 승인으로 다시 제출할 수 없다.
      *
      * @param found 내역에서 찾은 주문. 앞서 고른 카드의 주문일 수 있다
+     * @param approvedKrw 그 줄의 금액과 견줄, 찾은 주문을 승인한 금액. 모르면 null
      */
-    private void ordered(AgentExecution caller, ApprovedPurchase approved, Attempt found, PaymentOrderReport.Line line) {
+    private PaymentSettlement ordered(AgentExecution caller, ApprovedPurchase approved, Attempt found, PaymentOrderReport.Line line, Long approvedKrw) {
         Instant now = clock.instant();
         // 앞서 비서가 보낸 결제가 있으면 그 주문이 늦게 나타난 것일 수 있어 사람이 냈다고 정하지 않는다
         boolean submitted = approved.row().actionId() != null || reapproving(caller).isPresent();
         boolean byPerson = !submitted && line != null && line.orderedAt() != null
             && handedSince(caller, approved.choice(), approved.choice().orderPrice(null)).stream().anyMatch(screen -> screen.covers(line.orderedAt()));
         var settlement = new PaymentSettlement(byPerson ? PaymentSettlement.Payer.PERSON : PaymentSettlement.Payer.UNKNOWN, submitted,
-            line == null ? null : line.amountKrw());
+            line == null ? null : line.amountKrw(), approvedKrw);
         var row = approved.row();
         Long rootId = row.actionId();
         if (rootId == null) {
@@ -463,6 +469,7 @@ class OrderChecks {
             row.attach(rootId);
         }
         flows.closeFound(flows.lock(rootId).orElseThrow(), settlement, now);
+        return settlement;
     }
 
 

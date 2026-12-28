@@ -153,7 +153,7 @@ class McpBrowserDialogStepTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             boundary, scope, new McpBrowserClicks(tabs, acts, ownedSites, boundary, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(judge, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
+            new MoneyPressGate(judge, null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
             new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
