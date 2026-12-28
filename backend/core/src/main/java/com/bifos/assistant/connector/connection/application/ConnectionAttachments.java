@@ -126,6 +126,7 @@ public class ConnectionAttachments {
     /** 연속 실패를 지우고 처음부터 센다. 사용자가 「연결 다시 확인」 을 누르면 확인 결과와 상관없이 먼저 부른다. */
     public void forgetFailures(CurrentUser user, String connectorId) {
         retries.forget(user.id(), connectorId);
+        retries.forgetCompanions(user.id(), connectorId);
     }
 
 
@@ -257,12 +258,38 @@ public class ConnectionAttachments {
             if (current != null && (current.origin() != BindingOrigin.COMPANION || !current.installStalled(clock.instant()))) {
                 continue;
             }
-            try {
-                bindingService.bindCompanion(user, agent.code(), companion.id(), host.connectorId());
-            } catch (RuntimeException failure) {
-                log.warn("동반 연결을 붙이지 못했다 connector={} error={}", companion.id(), failure.getClass().getSimpleName());
-            }
+            attachCompanion(user, agent, companion.id(), host.connectorId());
         }
+    }
+
+
+    /** 같은 연결을 기본 비서에 붙이거나 동반으로 붙이는 요청이 겹쳐도 실패를 한 번씩 센다. */
+    private void attachCompanion(CurrentUser user, Agent agent, String connectorId, String hostId) {
+        ReentrantLock lock = locks.computeIfAbsent(new Key(user.id(), connectorId), ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            if (retries.companionStopped(user.id(), connectorId, agent.id())) {
+                return;
+            }
+            bindingService.bindCompanion(user, agent.code(), connectorId, hostId);
+            retries.forgetCompanion(user.id(), connectorId, agent.id());
+        } catch (ApiException failure) {
+            if (failure.code() != ErrorCode.CONNECTOR_NOT_CONNECTED && failure.code() != ErrorCode.AGENT_NOT_FOUND
+                && failure.code() != ErrorCode.CONNECTOR_UNAVAILABLE) {
+                recordCompanionFailure(user, agent, connectorId, failure.code());
+            }
+        } catch (RuntimeException failure) {
+            ConnectorBindingInstalls.warn("attach-companion", connectorId, failure);
+            recordCompanionFailure(user, agent, connectorId, ErrorCode.CONNECTOR_OPERATION_FAILED);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+
+    private void recordCompanionFailure(CurrentUser user, Agent agent, String connectorId, ErrorCode code) {
+        AttachFailure failure = retries.failedCompanion(user.id(), connectorId, agent.id(), code.name());
+        log.warn("동반 연결을 붙이지 못했다 connector={} code={} count={}", connectorId, code, failure.count());
     }
 
 
