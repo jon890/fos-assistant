@@ -818,7 +818,9 @@ class MemoryMergeTest {
         Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
         Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
 
-        memoryService.update(DAD, middle, "부산 여행 2박. 표를 샀다", false, memories.findById(middle).orElseThrow().revision());
+        KnowledgeResult edited = knowledge.write(DAD, new KnowledgeWriteRequest(
+            null, "여행", "부산 여행 2박. 표를 샀다", middle, EXECUTIONS.incrementAndGet(), conversationId, false, List.of()));
+        assertThat(edited.memoryId()).isEqualTo(middle);
 
         assertThat(merges.undoableMergesOf(DAD, memoryService.readableBy(DAD))).as("되돌리기 단추").isEmpty();
         assertThat(merges.replacedKeysOf(DAD)).isEqualTo(Map.of(middle, List.of("trip-a")));
