@@ -516,7 +516,7 @@ public class ProviderSteps {
             stage.current = tab;
             Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
             if (now() >= deadline) {
-                break;
+                return finishAfterDeadline(entry, shown);
             }
             LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
             if (shown.isPresent() && judgment == null) {
@@ -541,6 +541,9 @@ public class ProviderSteps {
             judged(entry, shown.get());
             boolean provider = provider(shown.get());
             if (unplaced(entry, tab.tab(), shown.get())) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 // 제공자 화면을 처음 봤거나 다른 등록 도메인으로 옮겨 간 탭이다. 계정 로그인 탭으로 두고 다시 판단한다
                 if (!account(entry, tab, browserId, opensAfresh(entry, shown.get()))) {
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -568,6 +571,9 @@ public class ProviderSteps {
                 sleep(timing.stable());
                 continue;
             }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
+            }
             if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
                 judging.keep(entry, tab.tab(), shown.get());
             }
@@ -575,11 +581,17 @@ public class ProviderSteps {
             // 원래 사이트로 돌아온 뒤에는 판단이 제공자라고 잘못 답해도 계정 로그인 탭이 아니다
             boolean onAccountTab = stage.account != null && stage.returned == null;
             if (provider && onAccountTab && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
+                if (now() >= deadline) {
+                    return finishAfterDeadline(entry, shown);
+                }
                 stage.filled = true;
                 Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
                 if (filled.isPresent()) {
                     return filled.get();
                 }
+            }
+            if (now() >= deadline) {
+                return finishAfterDeadline(entry, shown);
             }
             if (judging.autoPress(entry, tab, shown.get()) != AutoPressResult.NONE) {
                 pressedSince = now();
@@ -589,30 +601,54 @@ public class ProviderSteps {
             log.info("provider login step site={} service={} step={}", entry.site, judgment.flow().service(), step);
             return new Judged(step, null, entry.progress);
         }
-        return finishAfterDeadline(entry);
+        return finishAfterDeadline(entry, Optional.empty());
     }
 
 
-    /** 전체 상한 뒤에는 지금 화면이 원래 사이트의 로그인 완료인지 확인하고 판단만으로 끝낸다. */
-    private Judged finishAfterDeadline(LoginEntry entry) {
+    /** 전체 상한 뒤에는 판단 답으로 단계만 정한다. 받은 답이 없을 때만 지금 화면을 한 번 판단한다. */
+    private Judged finishAfterDeadline(LoginEntry entry, Optional<JudgeSlot.Result> shown) {
         log.info("provider login tracking deadline reached");
-        ProviderStage stage = entry.provider;
-        LoginTab tab = pick(entry);
-        stage.current = tab;
-        Optional<JudgeSlot.Result> completed = judging.afterProviderDeadline(entry, tab.tab())
-            .filter(result -> result.judgment() != null && result.judgment().flow().service() == LoginJudgment.Service.SITE
-                && (!stage.onAccount(result.digest().host()) || onSite(entry, result.digest().host()))
-                && LoginJudgment.statusOf(result.judgment(), true) == JudgeStatus.DONE);
-        if (completed.isEmpty()) {
+        if (entry.ended || entry.finished) {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
         }
-        JudgeSlot.Result result = completed.get();
+        ProviderStage stage = entry.provider;
+        if (shown.isEmpty()) {
+            if (entry.taken.getAsBoolean() || entry.screenHeld) {
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            stage.current = pick(entry);
+            if (!entry.ended && !entry.finished && !entry.taken.getAsBoolean() && !entry.screenHeld) {
+                shown = judging.afterProviderDeadline(entry, stage.current.tab());
+            }
+        }
+        if (shown.isEmpty() || entry.ended || entry.finished) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        JudgeSlot.Result result = shown.get();
+        String tab = stage.current.tab();
         judged(entry, result);
-        seen(entry, tab.tab(), result, driver);
+        LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
+        String host = result.digest().host();
+        boolean originalSite = result.judgment() != null && result.judgment().flow().service() == LoginJudgment.Service.SITE && onSite(entry, host);
+        if (step == LoginStep.DONE) {
+            if (!originalSite && !(result.judgment().flow().service() == LoginJudgment.Service.SITE && stage.isReturned(tab, host))) {
+                entry.judges.forget(LoginJudging.printOf(entry, result.digest()));
+                if (entry.shown == result) {
+                    entry.shown = null;
+                }
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+            }
+            log.info("provider login completed after tracking deadline");
+        }
+        if (originalSite) {
+            seen(entry, tab, result, driver);
+        }
         entry.shown = result;
-        entry.shownTab = tab.tab();
-        log.info("provider login completed after tracking deadline");
-        return new Judged(LoginStep.DONE, null, entry.progress);
+        entry.shownTab = tab;
+        if (unverified(entry, result) && step != LoginStep.HUMAN) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        return new Judged(step, null, entry.progress);
     }
 
 

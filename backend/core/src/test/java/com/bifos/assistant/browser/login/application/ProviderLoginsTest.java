@@ -193,6 +193,8 @@ class ProviderLoginsTest {
     private final Map<String, String> answers = new ConcurrentHashMap<>();
     /** 판단 실행이 받은 입력이다. */
     private final List<String> judgeInputs = new ArrayList<>();
+    private Consumer<Page> onJudge = ignored -> {
+    };
     /** 계정 사이트 승인 화면의 안내 글이다. */
     private String approvalText = "앱에서 승인해 주세요";
     private LoginCards cards;
@@ -255,6 +257,7 @@ class ProviderLoginsTest {
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
+            onJudge.accept(judged);
             if (judged != null && !judged.url.contains("shop.example.com") && failedJudges.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
                 return Optional.empty();
             }
@@ -3644,6 +3647,90 @@ class ProviderLoginsTest {
         assertThat(result.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
         verify(saved, never()).recordValuesUsed(OWNER, "momo-id.net");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("상한 전에 시작한 판단이 늦게 도착하면 같은 화면을 다시 묻지 않고 확인한 단계로 이어 준다")
+    @CsvSource(delimiter = '|', textBlock = """
+        원래 사이트의 완료 답은 작업을 이어 간다   | example.com   | done     | DONE
+        제공자에서 틀렸다는 답은 그대로 이어 준다 | momo-id.net   | wrong    | WRONG
+        제공자에서 거부했다는 답은 그대로 쓴다    | momo-id.net   | rejected | REJECTED
+        인증번호 단계는 요청 단추를 누르지 않는다 | momo-id.net   | code     | CODE
+        별도 비밀번호는 사람이 화면에서 넣는다    | momo-id.net   | second   | HUMAN
+        제공자만 완료한 답으로는 끝내지 않는다    | momo-id.net   | done     | UNKNOWN
+        다른 주소의 완료 답은 끝으로 받지 않는다  | wrong-id.org  | done     | UNKNOWN
+        늦게 끝난 판단이 실패하면 카드로 이어 준다 | example.com   | failure  | UNKNOWN
+        """)
+    void usesLateTrackingAnswer(String scenario, String site, String stage, LoginStep expected) {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        String lastUrl = "https://" + site + "/last";
+        List<String> kinds = switch (stage) {
+            case "wrong" -> List.of("username", "password");
+            case "code" -> List.of("code");
+            case "second" -> List.of("password");
+            default -> List.of();
+        };
+        if (site.equals("example.com")) {
+            closePopup(POPUP);
+            loginTabReturnsTo(lastUrl);
+        } else {
+            pages.put(POPUP, page(lastUrl, kinds, List.of()));
+            replaceTarget(POPUP, lastUrl);
+        }
+        String serviceName = site.equals("momo-id.net") ? "provider" : "site";
+        answers.put(lastUrl, switch (stage) {
+            case "code" -> "{\"login\":true,\"stage\":\"code\",\"service\":\"provider\",\"code\":0,\"codeRequests\":[1],"
+                + "\"buttons\":[{\"n\":1,\"use\":\"continue\"}],\"auto\":1}";
+            case "done" -> "{\"login\":false,\"service\":\"" + serviceName + "\",\"done\":true}";
+            case "second" -> "{\"login\":true,\"stage\":\"human\",\"service\":\"provider\",\"secondPasswordScreen\":true}";
+            case "failure" -> "{}";
+            default -> "{\"login\":true,\"service\":\"" + serviceName + "\",\"stage\":\"" + stage + "\"}";
+        });
+        AtomicLong elapsed = new AtomicLong();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ofSeconds(15), () -> System.nanoTime() + elapsed.get());
+        onJudge = screen -> {
+            if (screen != null && screen.url.equals(lastUrl)) {
+                elapsed.addAndGet(Duration.ofSeconds(61).toNanos());
+            }
+        };
+        int presses = service.requests(Action.PRESS).size();
+
+        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+
+        assertThat(result.step()).as(scenario).isEqualTo(expected);
+        assertThat(judgeInputs.stream().filter(input -> input.contains(lastUrl))).hasSize(1);
+        assertThat(service.requests(Action.PRESS)).hasSize(presses);
+        assertThat(typed).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("시간 상한 뒤 더 진행할 수 없으면 판단을 부르지 않는다")
+    @CsvSource(delimiter = '|', textBlock = """
+        사람이 화면을 열었다 | taken
+        사용자가 로그인을 그만뒀다 | ended
+        팝업의 화면을 읽을 수 없다 | unreadable
+        """)
+    void skipsDeadlineJudgmentWithoutAvailableScreen(String scenario, String state) {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        LoginEntry entry = logins.entry(browser(OWNER), KEY).orElseThrow();
+        switch (state) {
+            case "taken" -> entry.taken = () -> true;
+            case "ended" -> entry.ended = true;
+            case "unreadable" -> pages.remove(POPUP);
+            default -> throw new IllegalArgumentException(state);
+        }
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofSeconds(15), Duration.ZERO);
+        int calls = judgeInputs.size();
+
+        Judged result = steps.afterFill(entry, new Judged(LoginStep.UNKNOWN, null, entry.progress));
+
+        assertThat(result.step()).as(scenario).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(judgeInputs).hasSize(calls);
     }
 
 
