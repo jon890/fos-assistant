@@ -19,8 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class FormulaCells {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** 부호 뒤에 와도 되는 것이다. 숫자와 전화번호, 소수점에 쓰는 기호뿐이다. */
-    private static final Pattern SIGNED_NUMBER = Pattern.compile("[+-][0-9 ().,-]*");
+    /** {@code -} 뒤에 와도 되는 것이다. 숫자와 전화번호, 소수점, 백분율에 쓰는 기호뿐이다. */
+    private static final Pattern NEGATIVE_NUMBER = Pattern.compile("-[0-9 ().,%-]*");
 
 
     /**
@@ -64,13 +64,14 @@ public final class FormulaCells {
 
 
     /**
-     * 수식으로 읽힐 수 있는 글인가. 앞의 빈칸과 보이지 않는 문자를 빼고 전각 문자를 반각으로 바꿔 본다. {@code =} 로 시작하면 수식이고, 부호로
-     * 시작하면 나머지가 수나 전화번호의 글자뿐일 때만 수식이 아니다.
+     * 수식으로 읽힐 수 있는 글인가. 앞의 빈칸과 보이지 않는 문자를 빼고 전각 문자를 반각으로 바꿔 본다. {@code =} 나 {@code +} 로 시작하면 수식이다.
+     * 전화번호도 {@code +} 로 시작하면 계산돼 다른 수가 된다. {@code -} 로 시작하면 나머지가 수나 전화번호의 글자뿐일 때만 수식이 아니다.
+     * 작은따옴표로 시작하는 글은 서비스가 글 그대로 둔다.
      */
     private static boolean formula(String text) {
         String shown = Normalizer.normalize(text, Normalizer.Form.NFKC).codePoints().dropWhile(FormulaCells::blank)
             .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
-        return shown.startsWith("=") || (shown.startsWith("+") || shown.startsWith("-")) && !SIGNED_NUMBER.matcher(shown).matches();
+        return shown.startsWith("=") || shown.startsWith("+") || shown.startsWith("-") && !NEGATIVE_NUMBER.matcher(shown).matches();
     }
 
 

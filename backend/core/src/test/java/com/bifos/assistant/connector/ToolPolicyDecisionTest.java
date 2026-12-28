@@ -484,7 +484,7 @@ class ToolPolicyDecisionTest {
     @Test
     @DisplayName("수식을 받지 않는 인자에 수식으로 읽힐 글이 있으면 앞 빈칸이나 겹친 배열 안이어도 FORMULA_REFUSED 로 거절한다")
     void refusesFormulasAnywhereInTheDeclaredArgument() {
-        for (String cell : List.of("=1+1", " =1+1", "\\t\\n=1", "\\u00a0=1", "\\u200b\\ufeff=1", "=", "＝1", " ＝1", "+A1", "-A1", " +A1", "＋A1", "+1+A1", "- 할 일")) {
+        for (String cell : List.of("=1+1", " =1+1", "\\t\\n=1", "\\u00a0=1", "\\u200b\\ufeff=1", "=", "＝1", " ＝1", "+A1", "-A1", " +A1", "＋A1", "+1+A1", "- 할 일", "-A1%", "+3", "+3.5%", "+82-10-0000-0000")) {
             assertThat(formula("{\"values\":[[\"글\",1],[\"글\",\"" + cell + "\"]]}")).as("칸 %s", cell).isEqualTo(new ToolPolicyDecision(
                 ActionDecision.DENIED, ActionDenyReason.FORMULA_REFUSED, ToolRisk.WRITE, ToolApproval.NONE));
         }
@@ -515,9 +515,9 @@ class ToolPolicyDecisionTest {
 
 
     @Test
-    @DisplayName("부호로 시작해도 수와 전화번호면 통과한다")
-    void keepsSignedNumbersAndPhoneNumbers() {
-        for (String cell : List.of("-3", "+3", "-3.5", "-1,200", "+82 10-0000-0000", "+82(0)10.0000.0000", "+821000000000", "-", "010-0000-0000")) {
+    @DisplayName("- 로 시작하는 수와 작은따옴표로 시작하는 글은 통과한다")
+    void keepsNegativeNumbersAndQuotedTexts() {
+        for (String cell : List.of("-3", "-3.5", "-3.5%", "-1,200", "-", "010-0000-0000", "'+82-10-0000-0000", "'007", "'=1", "'- 할 일")) {
             assertThat(formula("{\"values\":[[\"" + cell + "\"]]}").decision()).as("칸 %s", cell).isEqualTo(ActionDecision.ALLOWED);
         }
     }
