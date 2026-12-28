@@ -75,6 +75,13 @@ class RemoteOAuthCallTest(remote_call.RemoteCase):
         self.assertEqual(self.passage["hits"], 1)
         self.assert_no_secret(logs)
 
+    def test_plugin_without_verify_has_no_tool_to_call(self):
+        """확인 도구를 선언하지 않은 플러그인은 `call` 로 부를 도구가 없어 400 이고 원격 서버와 통로에 닿지 않는다."""
+        self.rewrite_remote("assistant.json", lambda value: value.pop("verify"))
+        status, _ = self.call()
+        self.assertEqual(status, 400)
+        self.assertEqual(self.passage["hits"], 0)
+
     def test_approved_write_sends_the_passage_token(self):
         """승인한 쓰기도 같은 자리에서 토큰을 받고, 받은 토큰은 profile 에 남지 않는다."""
         with call_base.collected_logs() as logs:

@@ -4,6 +4,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -116,10 +117,16 @@ public class TaskSuggestResults {
     }
 
 
+    /** 그날 다시 만들지 않는 끝난 줄인가. 카드를 냈거나, 고를 것이 없었거나, 검사가 카드를 모두 버렸다(스펙 DECISION16, DECISION37). */
+    public static boolean settled(ProactiveCheck check) {
+        return check.status() == CheckStatus.SUCCEEDED && (check.outcome() == CheckOutcome.FINDINGS || check.outcome() == CheckOutcome.NOTHING_NEW
+            || check.invalidReason() == CheckInvalidReason.ALL_DROPPED);
+    }
+
+
     /** 그 사용자가 그 하루에 이미 돌고 있거나 결과를 낸 비서 제안 줄을 가졌는가. 여는 자리의 잠금 안에서 부른다. 실패한 줄은 세지 않아 다시 연다. */
     boolean taken(Long userId, Instant dayStart) {
-        return since(userId, dayStart).stream().anyMatch(check -> check.status() == CheckStatus.RUNNING
-            || check.status() == CheckStatus.SUCCEEDED && (check.outcome() == CheckOutcome.FINDINGS || check.outcome() == CheckOutcome.NOTHING_NEW));
+        return since(userId, dayStart).stream().anyMatch(check -> check.status() == CheckStatus.RUNNING || settled(check));
     }
 
 
