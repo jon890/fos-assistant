@@ -181,15 +181,17 @@ class McpBrowserFileToolTest {
 
 
     @Test
-    @DisplayName("저장하면 결과가 보내기 단추와 메일 서비스 연결을 메일로 보내 달라고 했을 때만 알리라고 하고, 저장하지 못하면 단추를 말하지 않는다")
-    void tellsSendButtonOnlyAfterSaving() throws Exception {
+    @DisplayName("저장하면 결과가 그 파일의 링크를 주고 메일로 보내 달라고 했을 때만 바로 보내라고 하며, 저장하지 못하면 보내기를 말하지 않는다")
+    void tellsToSendOnlyAfterSaving() throws Exception {
         openBrowser();
 
-        assertThat(text(save("등본"))).contains("NO_FILE").doesNotContain("보내기 단추");
+        assertThat(text(save("등본"))).contains("NO_FILE").doesNotContain("file_space_send");
 
         files.receive("주민등록표 등본.pdf", PDF);
-        assertThat(json.readTree(text(save("등본"))).path("message").asString())
-            .contains("메일로 보내 달라고 했을 때만", "보내기 단추를 누르면", "메일 서비스를 연결하면", "크기를 넘었다는 안내가 보이면", "메일 이야기가 없었으면");
+        JsonNode saved = json.readTree(text(save("등본")));
+        assertThat(saved.path("message").asString())
+            .contains("메일로 보내 달라고 했으면", "link 를 file_space_send 에 넘겨 바로 보낸다", "메일 이야기가 없었으면");
+        assertThat(saved.path("link").asString()).isEqualTo("/files?item=" + vault.list(dad.id()).getFirst().id());
     }
 
 

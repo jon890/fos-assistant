@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.instruction.application.dto.InstructionConfirmation;
 import com.bifos.assistant.instruction.application.InstructionDocuments;
 import com.bifos.assistant.instruction.application.dto.InstructionVersion;
 import com.bifos.assistant.instruction.domain.InstructionDeclaration;
@@ -107,9 +108,9 @@ class McpToolListChangedHttpTest {
         String session = UUID.randomUUID().toString();
         send(LIST, session);
         String before = description(send(LIST, session));
-        InstructionVersion current = documents.versions(declaration).getFirst();
+        InstructionVersion current = documents.history(declaration).versions().getFirst();
 
-        documents.save(declaration, current.body() + "\n\n관리자가 더한 문장이다.", current.revision(), null);
+        documents.save(declaration, current.body() + "\n\n관리자가 더한 문장이다.", current.revision(), null, InstructionConfirmation.NONE);
 
         assertThat(contentType(send("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ping\"}", session))).startsWith("text/event-stream");
         assertThat(description(send(LIST, session))).isEqualTo(before + " 관리자가 더한 문장이다.");

@@ -22,6 +22,8 @@ export interface MessageResource {
   threadId?: unknown;
   labelIds?: unknown;
   snippet?: unknown;
+  /** Gmail 이 메일을 받은 시각이다. 밀리초 epoch 를 글로 준다. */
+  internalDate?: unknown;
   payload?: PartResource | null;
 }
 

@@ -1,14 +1,14 @@
 // 모의 가게의 화면에서 도는 스크립트다. 금액은 계산하지 않고 서버가 준 조각을 그대로 넣는다.
 const find = (selector, root = document) => root.querySelector(selector);
 
-/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. */
+/** 앞서 보낸 요청이 끝난 뒤에 다음 요청을 보낸다. 누른 순서와 장부의 순서가 달라지지 않는다. `data` 가 함수면 보낼 차례에 부른다. */
 let sending = Promise.resolve();
 function send(path, data = {}) {
   const sent = sending.then(async () => {
     const answer = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(data),
+      body: JSON.stringify(typeof data === "function" ? data() : data),
     });
     const text = await answer.text();
     if (!answer.ok) throw new Error(text);
@@ -160,6 +160,64 @@ if (choices) {
     } else if (await put(chosen)) location.href = target.dataset.order;
   });
   draw();
+}
+
+// ── 영화관의 인원과 좌석도
+
+const seating = find("[data-seating]");
+if (seating) {
+  const product = seating.dataset.seating;
+  const picked = find("[data-picked]");
+  const map = find("dialog");
+  const people = [...document.querySelectorAll("[data-people]")];
+  const seats = [...map.querySelectorAll("[data-seat]")];
+  const state = () => JSON.parse(picked.firstElementChild.dataset.state);
+  /** 두 좌석도와 인원 단추에 서버가 받은 것만 고른 것으로 표시한다. */
+  const mark = () => {
+    const now = state();
+    for (const one of people)
+      one.ariaPressed = String(
+        (now.people[one.dataset.people] ?? 0) === Number(one.value),
+      );
+    for (const one of seats)
+      one.ariaPressed = String(now.seats.includes(one.dataset.seat));
+    for (const one of document.querySelectorAll("[data-spot]"))
+      one.classList.toggle("on", now.seats.includes(one.dataset.spot));
+  };
+  /** 바꿀 값은 보낼 차례에 만든다. 누른 때에 만들면 앞 요청의 답이 오기 전에 누른 것이 앞에서 고른 것을 지운다. */
+  const put = async (path, next) => {
+    const text = await send(path, () => ({ product, ...next(state()) }));
+    if (text !== undefined) picked.innerHTML = text;
+    mark();
+  };
+  for (const one of people)
+    one.addEventListener("click", () => {
+      void put("/choose", ({ people: before }) => ({
+        lines: Object.entries({
+          ...before,
+          [one.dataset.people]: Number(one.value),
+        })
+          .filter(([, quantity]) => quantity > 0)
+          .map(([kind, quantity]) => ({ options: [kind], quantity })),
+      }));
+    });
+  for (const one of seats)
+    one.addEventListener("click", () => {
+      const { seat } = one.dataset;
+      void put("/seats", ({ seats: now }) => ({
+        seats: now.includes(seat)
+          ? now.filter((other) => other !== seat)
+          : [...now, seat],
+      }));
+    });
+  find("[data-small]").addEventListener("click", () => map.showModal());
+  find("[data-close]").addEventListener("click", () => map.close());
+  find("[data-order]").addEventListener("click", async ({ target }) => {
+    await sending;
+    if (state().ready) location.href = target.dataset.order;
+    else tell("인원만큼 좌석을 골라 주세요");
+  });
+  mark();
 }
 
 find("[data-coupon]")?.addEventListener("click", async () => {

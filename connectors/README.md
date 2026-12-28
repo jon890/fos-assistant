@@ -111,9 +111,9 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 
 ### 도구 정책
 
-- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
+- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다. 원격 MCP 플러그인은 `deny` 여도 일부만 선언할 수 있고, 선언하지 않은 도구는 빼고 연결한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 서비스의 공식 서버는 `ask` 로 두지 않고 `deny` 로 두어 쓸 도구만 선언한다([플러그인을 더하기 전에](AGENTS.md#플러그인을-더하기-전에)). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
@@ -544,6 +544,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
+| `companions` | 선택. 함께 연결하면 좋은 플러그인의 `{ "id", "reason" }` 목록이다. 5개 이하이고 `id` 는 겹치거나 자기 자신일 수 없으며, `reason` 은 연결 화면에 그대로 보이는 존댓말 한 문장(80자 이하)이다. 하나라도 어기면 이 칸만 버리고 경고 로그를 남긴다. 권유일 뿐이라 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github`, `google`, `google-agent` 가운데 하나다. `google-agent` 는 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 전용 Google 앱이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 `provider` 와 `scopes` 만 받는다. 토큰은 Control Plane 이 `Authorization: Bearer` 로 넣으므로 `fields` 와 `token_env` 를 적거나 `Authorization` 헤더를 함께 선언하면 틀린 선언이다. 이런 플러그인은 단추로만 연결한다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -611,6 +612,8 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | --- | --- |
 | `tool` | 조회 도구. `tools` 에 `READ` 와 승인 `none` 으로 선언한 도구여야 한다. 대시보드가 부르기 전에 `tools/list` 의 `readOnlyHint: true` 도 본다 |
 | `args` | 도구 인자. 값은 글, 정수, boolean 이다. 글의 자리는 `{since}` 하나이고 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다 |
+| `requested_args` | 선택. 사용자가 부탁한 항목을 찾을 때 `args` 대신 넣는 도구 인자. 모양은 `args` 와 같다. 이 조회에는 `skip_labels` 를 적용하지 않는다 |
+| `terms` | 선택. `{"arg", "until", "sender"}`. `args` 와 `requested_args` 의 검색식 인자 이름과, 그 뒤에 띄어 덧붙일 조건 둘이다. `until` 의 `{until}` 은 조회 끝 시각(초 단위 epoch), `sender` 의 `{sender}` 는 주소 모양을 확인한 보낸 사람의 이메일 주소로 바꾼다 |
 | `items` | 결과에서 항목 배열의 칸 이름 |
 | `page_token` | 선택. `{"result", "arg"}`. 결과의 다음 쪽 식별자 칸과 그 값을 넣을 인자 이름이다. 대시보드는 4쪽까지 읽고 넘으면 `truncated` 를 참으로 둔다 |
 | `id`, `received_at`, `labels` | 항목에서 읽을 칸 이름. 식별자는 영문, 숫자, `_`, `-` 128자까지만 받는다. 받은 시각은 RFC 2822, ISO-8601, 밀리초 epoch 를 읽어 UTC 로 맞춘다 |
@@ -619,17 +622,18 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `link` | 원문 링크 틀. `https://` 로 시작하고 `{id}` 자리가 하나 있다. 에이전트가 답에 원문 링크를 붙일 때 쓴다 |
 
 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `tool`, `noun`, `link` 만 실린다.
+`requested_args` 와 `terms` 는 지금 검증만 하고 부르지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
 
 ### 파일 보내기 선언
 
-`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 확인한 파일만 보내고 비서는 이 도구를 부르지 못한다.
+`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 누르거나 비서에게 부탁한 파일을 바로 보낸다. 비서는 Control Plane 의 `file_space_send` 를 쓰고 이 도구를 직접 부르지 못한다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 사용자가 확인한 주소다. 보내기 직전에 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
+| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 Control Plane 이 보내기 직전에 읽은 본인 주소다. 플러그인이 다시 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
 | `label` | 단추에 쓰는 이름. 30자까지 |
 | `max_bytes` | 보낼 수 있는 파일의 바이트 수. 25MiB 까지 |
-| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 확인 창에 보인다 |
+| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 보낸 결과에 보인다 |
 
 로컬 플러그인만 선언한다. 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `label`, `max_bytes`, `address` 만 넣는다.
 

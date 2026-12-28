@@ -33,6 +33,14 @@ export function salePrice(product: Product): number {
   return product.priceKrw - product.instantDiscountKrw;
 }
 
+/** 옵션 하나를 골랐을 때 한 개나 한 명의 값이다. */
+export function variantPrice(
+  product: Product,
+  { extraKrw }: Product["variants"][number],
+): number {
+  return salePrice(product) + extraKrw;
+}
+
 /**
  * 주문 하나의 금액을 계산한다.
  * 배송비와 무료 기준은 판매자마다 따로 본다. 무료 기준은 즉시할인을 뺀 상품 금액으로 보고 쿠폰은 빼지 않는다.

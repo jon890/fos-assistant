@@ -514,6 +514,39 @@ test("화면을 열지 못하거나 말없이 끊기면 할 일만 알리고 다
   });
 });
 
+test("브라우저를 켜는 동안은 여는 중이라고 하고, 화면이 열린 뒤 첫 그림이 10초 동안 오지 않으면 받지 못했다고 알리며, 다시 열면 새로 이어 그림을 보인다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const fake = await fakeScreen(page);
+  const opener = await openCard(page);
+  await fake.holdStart();
+  await opener.click();
+  await expect.poll(fake.opens).toHaveLength(1);
+  // 브라우저를 켜는 시간은 세지 않는다
+  await page.clock.runFor(15_000);
+  await expect(page.getByText("화면을 여는 중이에요…")).toBeVisible();
+  await expect(page.getByText("화면을 아직 받지 못했어요.")).toHaveCount(0);
+
+  await fake.started();
+  await fake.push([["owner", AGENT_OWNER]]);
+  await expect(page.getByTestId("screen-bar-view-only")).toBeVisible();
+  await page.clock.runFor(10_000);
+
+  await expect(page.getByText("화면을 아직 받지 못했어요.")).toBeVisible();
+  await page.getByRole("button", { name: "다시 열기" }).click();
+  await expect.poll(fake.opens).toHaveLength(2);
+  // 사람이 연 것이라 스스로 다시 잇는 요청으로 보내지 않는다
+  expect(new URL((await fake.opens())[1]!).searchParams.has("reconnect")).toBe(
+    false,
+  );
+  await expect(page.getByText("화면을 여는 중이에요…")).toBeVisible();
+  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+  await expect(
+    page.getByRole("img", { name: "내 브라우저 화면" }),
+  ).toBeVisible();
+});
+
 /** 터치 포인터 사건의 값이다. 첫 손가락(7)이 기본 포인터다. */
 function touchAt(clientX: number, clientY: number, pointerId = 7) {
   return {

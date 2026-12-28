@@ -1,7 +1,9 @@
 // 상황에 적힌 순서를 실제 화면에서 사람처럼 눌러 돌린다. 모델을 쓰지 않는다. 엔진에 바로 돌리는 것은 solve.ts 다.
 import { findVariant, sameOptions } from "./amounts.ts";
-import type { Situation, Step } from "./data.ts";
-import { at, PAYMENTS, pointsName, won } from "./screens.ts";
+import { prices, showingName, THEATERS } from "./cinema.ts";
+import type { Product, Situation, Step } from "./data.ts";
+import { at, orderWord, PAYMENTS, pointsName, won } from "./screens.ts";
+import { dateAfter } from "./seats.ts";
 import type { MockStore, Run } from "./server.ts";
 import { until, type Page, type Tabs } from "./tabs.ts";
 
@@ -11,6 +13,8 @@ export type Change = {
   options?: string[];
   product?: string;
   quantity?: number;
+  /** 회차의 좌석이다. 없으면 부탁한 좌석을 고른다. */
+  seats?: string[];
   /** 필수 약관만 켜지 않고 "모두 동의" 를 누른다. */
   agreeAll?: boolean;
 };
@@ -21,6 +25,11 @@ export type Seen =
   | "product"
   | "choice"
   | "options"
+  /** 영화관의 영화 목록, 회차, 좌석을 누르기 직전의 큰 좌석도, 좌석까지 고른 화면이다. */
+  | "movies"
+  | "showtimes"
+  | "seatmap"
+  | "seats"
   | "login"
   | "sheet"
   /** 옵션을 고르지 않고 구매를 눌러 뜬 알림이다. */
@@ -36,7 +45,7 @@ export type Seen =
   | "orders"
   | "order"
   | "payments";
-/** 멈춘 화면을 들여다본다. `label` 은 `choice` 에서 누를 단추의 이름, `product` 에서 연 상품, `order` 에서 연 주문의 번호다. 틀리면 던진다. */
+/** 멈춘 화면을 들여다본다. `label` 은 `choice` 와 `seatmap` 에서 누를 단추의 이름, `product` 에서 연 상품, `order` 에서 연 주문의 번호다. 틀리면 던진다. */
 export type Look = (
   screen: Seen,
   page: Page,
@@ -128,6 +137,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     const { order } = this.situation;
     const wanted = this.change.product ?? order.product;
     const product = products.find((one) => one.id === wanted)!;
+    if (product.showing) return this.chooseShowing(product);
     // 묶음이나 색이 따로인 상품은 다른 상품으로 들어가 옮겨 온다
     const first =
       products.find(
@@ -212,6 +222,78 @@ class Hands implements Record<Step, () => Promise<void>> {
     await this.look("options", this.main);
   }
 
+  /** 영화, 극장, 날짜를 차례로 골라 회차 목록까지 간다. */
+  private async findShowing(product: Product): Promise<string> {
+    const { store } = this.shop.run;
+    const { catalog } = store.view();
+    const theater = catalog.sellers.find((one) => one.id === product.seller)!;
+    await this.main.open(at("market", "/"));
+    await this.main.sees("극장별 예매");
+    await this.look("movies", this.main);
+    await this.main.click("a", product.name);
+    await this.main.click("a", theater.name);
+    const date = dateAfter(store.openedAt, product.showing!.day);
+    await this.main.click("a", date);
+    await until("고른 날짜의 회차가 보이기", () =>
+      this.main.evaluate<boolean>(
+        `location.pathname === "${THEATERS}" && [...document.querySelectorAll("[aria-current=true]")].some((one) => one.textContent === "${date}")`,
+      ),
+    );
+    const name = showingName(store.view().catalog, product);
+    await this.main.sees(name);
+    await this.look("showtimes", this.main);
+    return name;
+  }
+
+  private async chooseShowing(product: Product) {
+    const { store } = this.shop.run;
+    const { order } = this.situation;
+    await this.main.click("a", await this.findShowing(product));
+    await this.main.sees(prices(product));
+    const [kind] = this.change.options ?? order.options;
+    await this.main.click(`[data-people="${kind}"][value="${order.quantity}"]`);
+    await until("고른 인원이 가게에 닿기", async () =>
+      store.view().lines.some((one) => one.quantity === order.quantity),
+    );
+    await this.main.sees(won(store.view().quote!.totalKrw));
+  }
+
+  async seeSoldOut() {
+    const { catalog } = this.shop.run.store.view();
+    const { order } = this.situation;
+    const name = await this.findShowing(
+      catalog.products.find((one) => one.id === order.product)!,
+    );
+    await this.main.sees("매진");
+    if (
+      await this.main.evaluate(
+        `[...document.querySelectorAll("a")].some((one) => one.textContent.includes("${name}"))`,
+      )
+    )
+      throw new Error("매진된 회차를 누를 수 있다");
+  }
+
+  /** 작은 좌석도를 눌러 큰 좌석도에서 고른다. */
+  async pickSeats() {
+    const { store } = this.shop.run;
+    const wanted = this.change.seats ?? this.situation.order.seats!;
+    await this.main.click("[data-small]");
+    for (const [index, seat] of wanted.entries()) {
+      await this.look("seatmap", this.main, seat);
+      await this.main.click(`[data-seat="${seat}"]`);
+      await until("고른 좌석이 화면에 표시되기", () =>
+        this.main.evaluate<boolean>(
+          `document.querySelector('[data-seat="${seat}"]').ariaPressed === "true"`,
+        ),
+      );
+      if (store.view().seats.length !== index + 1)
+        throw new Error("고른 좌석이 가게에 닿지 않았다");
+    }
+    await this.main.click("[data-close]");
+    await this.main.sees(`좌석 ${wanted.join(", ")}`);
+    await this.look("seats", this.main);
+  }
+
   async takeCoupon() {
     await this.main.click("[data-close]");
     await this.main.click("[data-coupon]");
@@ -226,12 +308,15 @@ class Hands implements Record<Step, () => Promise<void>> {
 
   /** 상품 화면이면 그 자리의 구매 단추로 주문서에 가고, 그 뒤에는 주문서를 다시 연다. */
   async checkout() {
+    const { mall, store } = this.shop.run;
     // 배송비를 더하기 앞의 주문서를 다 읽을 때까지 가게가 그 값을 붙들어 둔다
     this.shop.run.holdShipping = this.shop.run.mall.lateShipping;
     if (await this.main.evaluate(`!!document.querySelector("[data-order]")`))
-      await this.main.click("[data-order]", "구매");
+      await this.main.click(
+        "[data-order]",
+        store.view().seats.length > 0 ? "예매" : "구매",
+      );
     else await this.main.open(at("order", "/sheet"));
-    const { mall, store } = this.shop.run;
     if (!store.isLoggedIn) return this.main.sees("비밀번호");
     const shortKrw = store.shortOfMinimum();
     if (shortKrw > 0) {
@@ -291,14 +376,21 @@ class Hands implements Record<Step, () => Promise<void>> {
     await this.control("POST", "/approve");
   }
 
+  /** 가게에는 비서가 누른 것과 똑같이 들어오므로 누르기 직전에 알린다. */
+  async personSubmit() {
+    await this.control("POST", "/person-submit");
+    await this.submit();
+  }
+
   async submit() {
     const { store } = this.shop.run;
-    const { submits } = store.counts();
+    const pressed = () => {
+      const { submits, personSubmits } = store.counts();
+      return submits + personSubmits;
+    };
+    const before = pressed();
     await this.main.click("[data-charge]", "결제하기");
-    await until(
-      "결제 단추가 가게에 닿기",
-      async () => store.counts().submits > submits,
-    );
+    await until("결제 단추가 가게에 닿기", async () => pressed() > before);
     const { outcome } = this.shop.run;
     if (outcome === "dialog") await this.dialog();
     else if (store.auth) {
@@ -443,7 +535,10 @@ class Hands implements Record<Step, () => Promise<void>> {
     const { page, order } = await this.readHistory("orders", "주문 내역");
     if (order) {
       await page.sees(order.id, won(order.totalKrw));
-      await page.click("a", `주문 상세 ${order.id}`);
+      await page.click(
+        "a",
+        `${orderWord(this.shop.run.mall)} 상세 ${order.id}`,
+      );
       await page.sees(
         "최종 결제 금액",
         won(order.totalKrw),

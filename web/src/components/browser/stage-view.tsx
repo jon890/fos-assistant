@@ -12,6 +12,8 @@ import { ScreenDialog } from "./screen-dialog";
 export type ScreenBarContext = {
   /** 사람 차례가 아니라 볼 수만 있으면 그 까닭이다. 입력할 수 있거나 끊겼으면 null 이다 */
   viewOnly: string | null;
+  /** 지금 브라우저를 쓰는 일의 대화 번호다. 열 수 있는 대화가 없으면 null 이다 */
+  holderConversation: string | null;
   /** 끊겼거나 보기 전용이면 참이다 */
   inputOff: boolean;
   /** 숨은 글자 칸에 초점을 둔다. 사용자 누름 안에서 불러야 휴대폰 키보드가 뜬다 */

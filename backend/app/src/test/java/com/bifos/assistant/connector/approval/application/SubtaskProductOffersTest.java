@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.connector.action.application.port.LoginCardChoices;
 import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
@@ -412,9 +413,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         Instant screen = clock.instant();
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("비서가 주문서를 준비하는 중").isEmpty();
 
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("오른 금액을 확인받는 중").singleElement().returns(id, ProductOffer::publicId);
+        assertThat(offerWaits.waitingOf(user.id() + 1, conversationId())).as("남의 카드").isEmpty();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
 
@@ -424,6 +428,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         clock.set(now);
         offers.confirmPrice(user, id, 5, true);
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("확인한 카드").isFalse();
+        assertThat(offerWaits.waitingOf(user.id(), conversationId())).as("확인한 카드").isEmpty();
     }
 
 

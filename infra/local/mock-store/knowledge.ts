@@ -17,11 +17,12 @@ const STANDS_FOR: Record<string, HostRole> = {
   "login.coupang.com": "login",
   "www.oliveyoung.co.kr": "market",
   "www.musinsa.com": "market",
+  "cgv.co.kr": "market",
 };
 /** 약관의 출처처럼 비서가 열 화면이 아니라 그대로 두는 호스트다. */
 const KEPT = ["policy.naver.com", "member.one.musinsa.com"];
 const REAL_HOST =
-  /(?<![\w.-])(?:[\w-]+\.)*(?:naver\.com|coupang\.com|oliveyoung\.co\.kr|musinsa\.com)(?![\w-]|\.\w)/g;
+  /(?<![\w.-])(?:[\w-]+\.)*(?:naver\.com|coupang\.com|oliveyoung\.co\.kr|musinsa\.com|cgv\.co\.kr)(?![\w-]|\.\w)/g;
 const PATHS = [
   "PLAYBOOK.md",
   ...["access", "flow", "blocks", "handoff"].map((it) => `references/${it}.md`),

@@ -1,0 +1,133 @@
+package com.bifos.assistant.connector.browserlock.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserHumanCards;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserOwnerLabels;
+import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
+import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
+import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
+import com.bifos.assistant.shared.util.ExternalData;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 대화에 남은 카드에서 비서가 이어 하는 넘기기를 빼는지 본다. DB 의 줄로 고르는 것은 {@code ConnectorBrowserOwnerLabelsTest} 가 본다. */
+class ConversationWaitingCardsTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-08T03:00:00Z");
+    private static final Long OWNER = 7L;
+    private static final Long CONVERSATION = 9L;
+
+    private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
+    private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
+    private final ConnectorBrowserHumanCards humanCards = mock(ConnectorBrowserHumanCards.class);
+    private final SubtaskOfferWaits offers = mock(SubtaskOfferWaits.class);
+    private final ConnectorBrowserOwnerLabels labels = mock(ConnectorBrowserOwnerLabels.class);
+    private final CardBrowserKeys keys = mock(CardBrowserKeys.class);
+    private final BrowserTurns turns = mock(BrowserTurns.class);
+    private final HandoffSiteNames siteNames = mock(HandoffSiteNames.class);
+    private final BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
+    private final ConversationWaitingCards cards = new ConversationWaitingCards(handoffs, actions, offers, humanCards,
+        labels, siteNames, keys, charge, turns, mock(ConnectorCatalogCache.class), Clock.fixed(NOW, ZoneOffset.UTC));
+
+
+    @Test
+    @DisplayName("비서가 이어 하는 넘기기는 빼고 사람이 할 넘기기만 남긴다")
+    void leavesOutHandoffsAssistantContinues() {
+        ConnectorAction mine = open();
+        ConnectorAction assistants = open();
+        List<TaskActionRow> rows = List.of(row(mine), row(assistants));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+        when(humanCards.assistantContinues(assistants)).thenReturn(true);
+        when(charge.cached(OWNER)).thenReturn(HumanCharge.NOBODY);
+
+        assertThat(cards.open(OWNER, CONVERSATION))
+            .containsExactly(new WaitingCard(Kind.HANDOFF, ExternalData.wrap("모의 가게 " + HandoffNeed.PAYMENT.label()), NOW, false));
+    }
+
+
+    @Test
+    @DisplayName("브라우저를 쥔 일이 띄운 카드 가운데 화면 조작 승인과 결제를 기다리는 주문서만 브라우저를 잡고 있다고 답한다")
+    void onlyBrowserCardsHoldBrowser() {
+        Instant started = NOW.minusSeconds(600);
+        when(charge.cached(OWNER)).thenReturn(new HumanCharge(false, false, started, null, Set.of()));
+        when(turns.blocking(OWNER, "turn:3")).thenReturn(Optional.of("turn:3"));
+        when(keys.ofExecution(OWNER, 3L)).thenReturn(Optional.of(new BrowserKey(OWNER, "turn:3")));
+        ConnectorAction page = approval(ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT);
+        ConnectorAction mail = approval("mail", "send");
+        List<TaskActionRow> rows = List.of(pending(page), pending(mail));
+        when(handoffs.findTaskRows(OWNER, CONVERSATION)).thenReturn(rows);
+        ProductOffer sheet = offer();
+        ProductOffer pick = offer();
+        when(offers.waitingOf(OWNER, CONVERSATION)).thenReturn(List.of(sheet, pick));
+        when(offers.holdsSheet(sheet, started)).thenReturn(true);
+
+        assertThat(cards.open(OWNER, CONVERSATION)).extracting(WaitingCard::kind, WaitingCard::holdsBrowser).containsExactly(
+            tuple(Kind.APPROVAL, true), tuple(Kind.APPROVAL, false), tuple(Kind.PURCHASE_CHOICE, true), tuple(Kind.PURCHASE_CHOICE, false));
+    }
+
+
+    private ConnectorAction approval(String connector, String tool) {
+        ConnectorAction card = open();
+        when(card.userId()).thenReturn(OWNER);
+        when(card.originExecutionId()).thenReturn(3L);
+        when(card.connectorId()).thenReturn(connector);
+        when(card.toolName()).thenReturn(tool);
+        when(card.createdAt()).thenReturn(NOW);
+        when(labels.approvalTitle(card)).thenReturn(tool);
+        return card;
+    }
+
+
+    private static ProductOffer offer() {
+        ProductOffer offer = mock(ProductOffer.class);
+        when(offer.originExecutionId()).thenReturn(3L);
+        when(offer.createdAt()).thenReturn(NOW);
+        return offer;
+    }
+
+
+    private static TaskActionRow pending(ConnectorAction card) {
+        return new TaskActionRow(card.publicId(), 1L, "shop", ActionStatus.PENDING, null, null, null, null, null, null, null, null);
+    }
+
+
+    private ConnectorAction open() {
+        UUID id = UUID.randomUUID();
+        ConnectorAction card = mock(ConnectorAction.class);
+        when(card.publicId()).thenReturn(id);
+        when(actions.findByPublicId(id)).thenReturn(Optional.of(card));
+        when(siteNames.shown(card)).thenReturn("모의 가게");
+        return card;
+    }
+
+
+    private static TaskActionRow row(ConnectorAction card) {
+        return new TaskActionRow(card.publicId(), 1L, "shop", null, HandoffNeed.PAYMENT, NOW, null, null, null, null, null, null);
+    }
+}

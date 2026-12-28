@@ -40,4 +40,13 @@ class WithheldToolContentTest {
         assertThat(ToolDetailRedactor.redactFailedArguments("{\"cards\":[{\"title\":\"합성제안제목\"}]}", name)).doesNotContain("합성제안제목");
         assertThat(WithheldToolContent.remembers("my_task_suggestion_check")).isFalse();
     }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"file_space_send", "mcp__fos_assistant__file_space_send"})
+    @DisplayName("내 파일을 메일로 보내는 도구는 파일 이름과 주소가 실린 내용과 오류 글을 가린다")
+    void withholdsFileSend(String name) {
+        assertThat(WithheldToolContent.remembers(name)).isTrue();
+        assertThat(WithheldToolContent.withholdsErrorText(name)).isTrue();
+    }
 }
