@@ -512,7 +512,8 @@ public class ConnectorRelay {
      */
     private RelayAnswer forward(Target target, RelayRequest request, String method, Map<String, String> credentials, byte[] body,
         String rpcMethod) throws IOException, InterruptedException {
-        Map<String, String> headers = new LinkedHashMap<>(credentials);
+        Map<String, String> headers = RemoteMcpTransport.staticHeaders(target.remote());
+        headers.putAll(credentials);
         if (body != null) {
             headers.put("Content-Type", "application/json");
         }
