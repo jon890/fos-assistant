@@ -632,6 +632,69 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("browser.docker 밖이 브라우저를 Docker 로 띄우는 구현을 쓰지 않는다")
+    void onlyBrowserDockerUsesBrowserDocker() {
+        ArchitectureRules.ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("browser.service 와 띄우는 구현 밖이 브라우저 서비스의 주소와 열쇠를 쓰지 않는다")
+    void onlyBrowserHostsUseServiceRoutes() {
+        ArchitectureRules.ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 규칙은 Docker 구현이나 서비스의 길을 직접 쓴 클래스만 거절하고, 띄우는 구현과 서비스는 허용한다")
+    void rejectsBrowserHostInternalsFixture() throws IOException {
+        JavaClasses fixture = compileFixture(
+            temporary,
+            Map.of(
+                "com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes", """
+                        package com.bifos.assistant.browser.service.application.port;
+                        import com.bifos.assistant.browser.service.application.dto.ServiceRoute;
+                        public interface BrowserServiceRoutes { ServiceRoute route(); }
+                        """,
+                "com.bifos.assistant.browser.service.application.dto.ServiceRoute", """
+                        package com.bifos.assistant.browser.service.application.dto;
+                        public class ServiceRoute {}
+                        """,
+                "com.bifos.assistant.browser.service.application.BrowserServiceClient", """
+                        package com.bifos.assistant.browser.service.application;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class BrowserServiceClient { BrowserServiceRoutes routes; }
+                        """,
+                "com.bifos.assistant.browser.docker.infra.DockerHost", """
+                        package com.bifos.assistant.browser.docker.infra;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class DockerHost { BrowserServiceRoutes routes; }
+                        """,
+                "com.bifos.assistant.browser.application.HostCaller", """
+                        package com.bifos.assistant.browser.application;
+                        import com.bifos.assistant.browser.docker.infra.DockerHost;
+                        public class HostCaller { DockerHost host; }
+                        """,
+                "com.bifos.assistant.browser.application.RouteCaller", """
+                        package com.bifos.assistant.browser.application;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class RouteCaller { Object key(BrowserServiceRoutes routes) { return routes.route(); } }
+                        """,
+                "com.bifos.assistant.fixture.application.ClientCaller", """
+                        package com.bifos.assistant.fixture.application;
+                        import com.bifos.assistant.browser.service.application.BrowserServiceClient;
+                        public class ClientCaller { BrowserServiceClient client; }
+                        """));
+        assertThat(fixture).hasSize(7);
+
+        assertThat(ArchitectureRules.ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER.evaluate(fixture).getFailureReport().toString())
+            .contains("HostCaller").doesNotContain("RouteCaller", "ClientCaller");
+        assertThat(ArchitectureRules.ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES.evaluate(fixture).getFailureReport().toString())
+            .contains("RouteCaller", "ServiceRoute", "ClientCaller").doesNotContain("HostCaller");
+    }
+
+
+    @Test
     @DisplayName("mcp 바로 아래의 application, domain, infra, presentation 에 새 타입이 생기지 않는다")
     void mcpRootLayersTakeNoNewTypes() {
         FreezingArchRule.freeze(ArchitectureRules.MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES).check(mainClasses);

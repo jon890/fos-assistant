@@ -2,12 +2,12 @@ package com.bifos.assistant.connector.secret;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -33,11 +33,11 @@ import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.CallResult;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
+import com.bifos.assistant.testsupport.LockWaitQuery;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -60,10 +60,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -73,6 +75,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -173,6 +176,8 @@ class ConnectorRelayTest {
     };
     /** 참이면 대역 원격 서버가 모든 요청에 302 로 답한다. */
     private volatile boolean redirecting;
+    /** {@link #heldWhileWriting} 이 잠금을 기다리는 요청을 보았는지다. */
+    private CompletableFuture<Boolean> lockWaited;
     private AppUser owner;
     private Agent agent;
     private AgentExecution run;
@@ -188,7 +193,6 @@ class ConnectorRelayTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        deleteRows();
         ConnectorCatalogTimes.expire();
         remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         remote.createContext("/mcp", this::answer);
@@ -201,7 +205,7 @@ class ConnectorRelayTest {
         catalog(1);
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         root = "fos-" + UUID.randomUUID();
         run = executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(7L)
             .profileName(PROFILE).hermesSessionId(root).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW)
@@ -231,7 +235,6 @@ class ConnectorRelayTest {
     @AfterEach
     void tearDown() {
         remote.stop(0);
-        deleteRows();
     }
 
 
@@ -402,7 +405,7 @@ class ConnectorRelayTest {
         Long first = bindingId;
         prepare(dueAt);
         Agent other = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", OTHER_PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         Long second = bindings.save(ConnectorBinding.pending(other, connection, "remote", NOW)).id();
         bindingId = second;
         prepare(dueAt);
@@ -533,8 +536,8 @@ class ConnectorRelayTest {
 
     private void verifies() {
         var real = new RemoteMcpProbe(transport);
-        when(relayProbe.snapshot(any(), any()))
-            .thenAnswer(call -> real.snapshot(call.getArgument(0), call.getArgument(1)));
+        when(relayProbe.snapshot(any(), any(), isNull()))
+            .thenAnswer(call -> real.snapshot(call.getArgument(0), call.getArgument(1), null));
         when(connector.call(any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
         when(connector.call(any(), any(), any(), any())).thenReturn(CallResult.success(json.createObjectNode()));
         when(connector.bindConnector(any(), any(), any(), any(), any(), anyBoolean(), any()))
@@ -651,6 +654,45 @@ class ConnectorRelayTest {
 
 
     @Test
+    @DisplayName("닫힌 도구가 열렸다 다시 닫혀 저장된 글이 처음과 같아져도 그 전에 열린 목록을 받은 늦은 요청이 도구를 열지 않는다")
+    void lateOpenListAfterReopenAndCloseStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(LOST.getFirst());
+        relayLists(LOST);
+        nextListing(OPEN, () -> {
+            relayLists(OPEN);
+            relayLists(LOST);
+        });
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        closed("열렸다 닫힘 뒤 늦은 중계");
+    }
+
+
+    @Test
+    @DisplayName("다른 요청이 저장된 것과 같은 닫힌 목록을 받은 뒤에도 그 전에 열린 목록을 받은 늦은 확인이 도구를 열지 않는다")
+    void lateOpenListAfterAnUnchangedClosedListStaysClosed() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(LOST.getFirst());
+        relayLists(LOST);
+        nextListing(OPEN, () -> relayLists(LOST));
+        check();
+        closed("같은 닫힌 목록 뒤 늦은 확인");
+    }
+
+
+    @Test
+    @DisplayName("겹친 두 요청이 같은 목록을 받으면 선언하지 않은 도구까지 그대로 남는다")
+    void overlappingEqualListsKeepUndeclaredTools() throws Exception {
+        catalog(2, READ_SEARCH);
+        storedBefore(OPEN.getFirst());
+        List<String> both = List.of(tool("search", true) + "," + tool("added", true));
+        nextListing(both, () -> relayLists(both));
+        assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        assertThat(json.readTree(now()).path("tools").path("tools").findValuesAsString("name")).containsExactly("search", "added");
+    }
+
+
+    @Test
     @DisplayName("목록이 없던 연결은 실제 확인이 처음 목록을 쓴다")
     void firstCheckStoresTheList() throws Exception {
         catalog(2, READ_SEARCH);
@@ -690,24 +732,48 @@ class ConnectorRelayTest {
     }
 
 
-    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고 1.2초 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
+    /** 다른 요청이 주인 행을 잠근 채 새 목록을 쓰고, 그 잠금을 기다리는 요청을 본 뒤에 커밋한다. 잠근 뒤에 돌아온다. */
     private void heldWhileWriting(String tool) {
         CountDownLatch locked = new CountDownLatch(1);
-        Thread.ofPlatform().start(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        lockWaited = CompletableFuture.supplyAsync(() -> new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(owner.id()).orElseThrow();
             storedBefore(tool);
             locked.countDown();
-            try {
-                Thread.sleep(1200);
-            } catch (InterruptedException ex) {
-                throw new IllegalStateException(ex);
-            }
-        }));
+            return ownerLockWaited();
+        }), command -> Thread.ofPlatform().start(command));
         try {
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
         } catch (InterruptedException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+
+    /** 지금 트랜잭션이 쥔 주인 행의 잠금을 다른 요청이 기다리는지 본다. 10초 안에 보지 못하면 거짓이다. */
+    private boolean ownerLockWaited() {
+        boolean mysql = Boolean.TRUE.equals(jdbc.execute(
+            (ConnectionCallback<Boolean>)held -> "MySQL".equals(held.getMetaData().getDatabaseProductName())));
+        Long holder = jdbc.queryForObject(mysql ? "select connection_id()" : "select session_id()", Long.class);
+        String waiting = mysql
+            ? "select count(*) from performance_schema.data_lock_waits w"
+                + " join performance_schema.data_locks l on l.engine_lock_id=w.requesting_engine_lock_id"
+                + " join performance_schema.threads t on t.thread_id=w.blocking_thread_id"
+                + " where l.object_schema=database() and l.object_name='app_user' and t.processlist_id=?"
+            : "select count(*) from information_schema.sessions where blocker_id=?"
+                + " and lower(executing_statement) like '%app_user%' and lower(executing_statement) like '%for update%'";
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            if (LockWaitQuery.count(jdbc, waiting, holder) > 0) {
+                return true;
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        return false;
+    }
+
+
+    private void assertLockWaited() throws Exception {
+        assertThat(lockWaited.get(20, TimeUnit.SECONDS)).as("다른 요청이 주인 행의 잠금을 실제로 기다렸다").isTrue();
     }
 
 
@@ -738,6 +804,7 @@ class ConnectorRelayTest {
         storedBefore(OPEN.getFirst());
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         assertThat(post(rpc("tools/list", "{}"), "s-1").statusCode()).isEqualTo(200);
+        assertLockWaited();
         closed("잠금 뒤 중계");
     }
 
@@ -750,6 +817,7 @@ class ConnectorRelayTest {
         storedBefore(OPEN.getFirst());
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         check();
+        assertLockWaited();
         closed("잠금 뒤 확인");
     }
 
@@ -763,6 +831,7 @@ class ConnectorRelayTest {
         nextListing(OPEN, () -> heldWhileWriting(LOST.getFirst()));
         verifies();
         service.register(me(), REMOTE, Map.of("api_key", SECRET));
+        assertLockWaited();
         closed("잠금 뒤 등록");
     }
 
@@ -903,16 +972,4 @@ class ConnectorRelayTest {
         return rpc("tools/call", "{\"name\":\"" + tool + "\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
     }
 
-
-    /** 이 테스트가 만든 줄만 지운다. MySQL 검사는 DB 를 함께 써서, 모두 지우면 다른 검사가 남긴 알림이 가리키는 사용자에서 막힌다. */
-    private void deleteRows() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
-        if (owner == null) {
-            return;
-        }
-        bindings.deleteAll(bindings.findByConnectionUserIdIn(List.of(owner.id())));
-        connections.deleteAll(connections.findByUserId(owner.id()));
-        agents.delete(agent);
-        users.delete(owner);
-    }
 }

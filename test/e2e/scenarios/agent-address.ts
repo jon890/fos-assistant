@@ -40,7 +40,6 @@ function patch(
     token: context.tokens.dad,
     body: {
       enabled: true,
-      visibility: "PRIVATE",
       ownerEmail: "dad@example.com",
       apiBaseUrl,
     },

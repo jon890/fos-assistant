@@ -28,6 +28,7 @@ export const PRESENCE_INSET =
  */
 export function AssistantPresence({
   look,
+  name,
   title,
   line,
   lineRef,
@@ -39,6 +40,8 @@ export function AssistantPresence({
   "data-testid": testId,
 }: {
   look: FaceLook;
+  /** 비서에게 지은 이름이다. 얼굴이 이 이름의 모습을 그린다. 짓기 전이면 null 이다 */
+  name: string | null;
   /** 얼굴 아래 이름이다. null 이면 이름을 그리지 않는다 */
   title: string | null;
   /** 이름 아래 한 줄로 그릴 노드다. 위 막대는 포털 자리(`lineRef`)를 대신 쓴다 */
@@ -61,7 +64,12 @@ export function AssistantPresence({
   );
   const body = (
     <>
-      <AssistantFace look={look} className="size-15" data-testid={faceTestId} />
+      <AssistantFace
+        look={look}
+        name={name}
+        className="size-15"
+        data-testid={faceTestId}
+      />
       {title === null ? null : (
         <span
           data-testid={titleTestId}

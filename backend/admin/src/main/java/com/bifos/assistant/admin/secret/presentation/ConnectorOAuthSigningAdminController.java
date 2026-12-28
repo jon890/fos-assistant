@@ -3,7 +3,7 @@ package com.bifos.assistant.admin.secret.presentation;
 import com.bifos.assistant.admin.secret.presentation.ConnectorOAuthSigningAdminDtos.RegeneratedSigningView;
 import com.bifos.assistant.admin.secret.presentation.ConnectorOAuthSigningAdminDtos.RewriteView;
 import com.bifos.assistant.admin.secret.presentation.ConnectorOAuthSigningAdminDtos.SigningView;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthSigning;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthSigning;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthSigningRewrite;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.user.application.UserDisplayNameService;

@@ -60,15 +60,6 @@ export const SWITCH_AGENT_CODE = "browserswitch";
 export const PERSONA_AGENT_CODE = "browserpersona";
 
 /**
- * 「고칠 수 없는 에이전트」 검사가 잠깐 그룹에 공개하는 에이전트다.
- *
- * <p>씨 뿌릴 때는 다른 에이전트와 같이 `PRIVATE` 이고 주인이 `TEST_EMAIL` 이다. 그 검사가
- * `setAgentVisibility` 로 `GROUP` 으로 바꿔 `MEMBER` 세션에서 읽기 전용으로 열고, 끝나면 되돌린다.
- * 여기서 바로 `GROUP` 으로 씨 루트면 다른 사용자의 에이전트 목록에도 보여 다른 검사가 어긋난다.
- */
-export const PERSONA_GROUP_AGENT_CODE = "browserpersonagroup";
-
-/**
  * 본문이 비어 있는 채로 두는 검사 전용이다.
  *
  * <p>다른 성격 검사가 저장을 걸어 두면 이 에이전트까지 함께 비어 있지 않게 될 수 있어 따로 둔다. 이
@@ -101,7 +92,6 @@ const PROFILE_KEYS: Record<string, string> = {
   browser: "browser-profile-key",
   browserswitch: "browser-switch-profile-key",
   browserpersona: "browser-persona-profile-key",
-  browserpersonagroup: "browser-persona-group-profile-key",
   browserpersonaempty: "browser-persona-empty-profile-key",
 };
 
@@ -211,40 +201,6 @@ async function fakeHermesControl(): Promise<FakeHermesControl> {
 /** 가짜 Hermes 가 듣고 있는 주소다. 에이전트 주소를 고치는 검사가 이 값으로 새 주소를 만든다. */
 export async function hermesBaseUrl(): Promise<string> {
   return (await readFile(HERMES_CONTROL_PATH, "utf-8")).trim();
-}
-
-/**
- * admin 세션과 무관하게 그 에이전트의 공개 범위를 직접 바꾼다.
- *
- * <p>브라우저의 세션 쿠키를 보지 않고 Control Plane 을 바로 부른다. 검사가 `setSession` 으로 세션을
- * `MEMBER` 로 바꾼 뒤에도 이 함수로 원래 범위를 되돌릴 수 있어야 하기 때문이다.
- */
-export async function setAgentVisibility(
-  code: string,
-  visibility: "PRIVATE" | "GROUP",
-): Promise<void> {
-  const token = await new SignJWT({ name: "브라우저 테스트" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(TEST_EMAIL)
-    .setIssuedAt()
-    .setExpirationTime("2m")
-    .sign(new TextEncoder().encode(JWT_SECRET));
-  const response = await fetch(
-    `${CONTROL_PLANE_BASE_URL}/api/v1/admin/agents/${code}`,
-    {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ enabled: true, visibility }),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `에이전트 공개 범위를 바꾸지 못했다: ${code} ${response.status} ${await response.text()}`,
-    );
-  }
 }
 
 /** 그 사용자의 메일로 서명한 Control Plane 토큰으로 경로 하나를 부른다. */
@@ -470,35 +426,24 @@ async function seedAgents(hermesBaseUrl: string): Promise<void> {
       code: "browser",
       name: "브라우저 비서",
       profile: "browser",
-      visibility: "PRIVATE" as const,
     },
     // 막힘 검사 전용이다. 다른 검사가 쓰는 에이전트와 섞이지 않게 나눈다.
     {
       code: SWITCH_AGENT_CODE,
       name: "막힘 비서",
       profile: "browserswitch",
-      visibility: "PRIVATE" as const,
     },
     // 성격을 읽고 쓰는 검사 전용이다. 주인이 TEST_EMAIL 이라 admin 세션이 언제나 고칠 수 있다.
     {
       code: PERSONA_AGENT_CODE,
       name: "성격 비서",
       profile: "browserpersona",
-      visibility: "PRIVATE" as const,
-    },
-    // 그룹에 공개할 에이전트다. 검사가 실행 중에만 GROUP 으로 바꿨다 되돌린다.
-    {
-      code: PERSONA_GROUP_AGENT_CODE,
-      name: "그룹 성격 비서",
-      profile: "browserpersonagroup",
-      visibility: "PRIVATE" as const,
     },
     // 본문이 비어 있는 채로 두는 검사 전용이다.
     {
       code: PERSONA_EMPTY_AGENT_CODE,
       name: "빈 성격 비서",
       profile: "browserpersonaempty",
-      visibility: "PRIVATE" as const,
     },
   ]) {
     const response = await fetch(
@@ -516,8 +461,7 @@ async function seedAgents(hermesBaseUrl: string): Promise<void> {
           apiBaseUrl: `${hermesBaseUrl}/p/${agent.profile}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: agent.visibility,
-          ownerEmail: agent.visibility === "PRIVATE" ? TEST_EMAIL : null,
+          ownerEmail: TEST_EMAIL,
         }),
       },
     );
@@ -590,7 +534,7 @@ async function seedModelTiers(token: string): Promise<void> {
   }
 }
 
-/** 그룹 공개 검사가 쓰는 profile 에 셸·파일 도구가 남지 않도록 API 실행 도구를 초기화한다. */
+/** 앞 검사가 켠 셸·파일 도구가 profile 에 남지 않도록 API 실행 도구를 초기화한다. */
 async function seedBrowserToolsets(hermesBaseUrl: string): Promise<void> {
   for (const profile of Object.keys(PROFILE_KEYS)) {
     const response = await fetch(`${hermesBaseUrl}/api/config`, {

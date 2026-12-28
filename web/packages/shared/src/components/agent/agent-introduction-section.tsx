@@ -183,6 +183,7 @@ export function AgentIntroductionSection({
           </label>
           {assistant ? null : (
             <IntroductionPickers
+              name={preview.name}
               code={code}
               icon={icon}
               color={color}
@@ -260,12 +261,15 @@ function NameField({
  * (docs/features/chat/assistant-presence/spec.md 의 DECISION20).
  */
 export function IntroductionPickers({
+  name,
   code,
   icon,
   color,
   onIcon,
   onColor,
 }: {
+  /** 지금 고치는 중인 이름이다. 첫 칸이 위 미리보기와 같은 모습이 된다 */
+  name: string;
   code: string;
   icon: string | null;
   color: AgentColor | null;
@@ -289,7 +293,7 @@ export function IntroductionPickers({
             }}
           >
             <AgentAvatar
-              agent={{ name: "", code, icon: null, color }}
+              agent={{ name, code, icon: null, color }}
               primary={false}
               mood="idle"
               motion="still"

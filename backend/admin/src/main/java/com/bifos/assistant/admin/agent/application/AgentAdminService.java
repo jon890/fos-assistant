@@ -33,7 +33,6 @@ public class AgentAdminService {
             command.apiBaseUrl(),
             command.costMode(),
             command.credentialScope(),
-            command.visibility(),
             command.ownerEmail()));
     }
 
@@ -45,7 +44,7 @@ public class AgentAdminService {
 
 
     /**
-     * 관리자가 에이전트의 사용 여부와 공개 범위, 주소를 고친다. 주인은 바꾸지 못한다.
+     * 관리자가 에이전트의 사용 여부와 주소, 런타임을 고친다. 주인은 바꾸지 못한다.
      */
     public ManagedAgent update(String code, AgentUpdateCommand command) {
         Long adminId = command.admin() == null ? null : command.admin().id();
@@ -54,7 +53,6 @@ public class AgentAdminService {
             : evaluationUsers.idIn(command.admin().groupId()).orElse(null);
         return registration.revise(code, new AgentRevision(
             command.enabled(),
-            command.visibility(),
             command.apiBaseUrl(),
             command.runtime(),
             adminId,

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
+import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -138,6 +140,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 실제 카드와 결제 저장소를 쓰고, 격리한 브라우저 대역에 도착한 클릭만 센다. */
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
+    @Autowired
+    ProductOfferRepository productOffers;
+    @Autowired
+    SubtaskOfferWaits offerWaits;
     @Autowired
     BrowserScreens browserScreens;
     @Autowired
@@ -578,7 +584,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
+    void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
         var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
         assertThat(opened.opened()).as(opened.toString()).isTrue();
@@ -2115,6 +2121,208 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다").doesNotContain("를 표시했다");
         assertThat(clicks).hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}, 다시 승인받는 길={1}")
+    @CsvSource({"일반 화면, 다시 찾기", "일반 화면, 다시 찾기 두 번", "일반 화면, 로그인을 다시 엶", "주문서, 다시 찾기", "주문서, 다시 찾기 두 번",
+        "일반 화면, 확인을 마치기 전에 승인을 거둠"})
+    @DisplayName("승인을 다시 받아도 앞에서 넘긴 화면을 기억해, 주문 내역에 이 주문이 없는 것을 확인한 뒤에만 한 번 결제한다")
+    void newApprovalChecksOrdersForEarlierScreens(String screen, String way) {
+        approvedOnTab();
+        handedAndReturned(screen);
+        if (way.startsWith("확인을 마치기 전")) {
+            assertThat(submissions.checkOrders(caller, null)).contains("lookupId=");
+        }
+        approvedAnew(way);
+
+        assertThat(pay()).as("내역을 확인하기 전").isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서"})
+    @DisplayName("앞에서 넘긴 화면에서 이미 주문된 구매는 승인을 다시 받아도 내역에서 그 주문을 찾아 다시 결제하지 않는다")
+    void newApprovalFindsOrderFromEarlierScreen(String screen) {
+        approvedOnTab();
+        handedAndReturned(screen);
+        var ordered = seen("컵", 18900L);
+        approvedAnew("다시 찾기");
+        assertThat(pay()).isFalse();
+        judgeRuns.answer(FOUND_FIRST);
+
+        assertThat(checked(true, List.of(ordered))).doesNotContain("이 주문이 없다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).as("한 번도 누르지 않는다").hasValue(0);
+    }
+
+
+    @ParameterizedTest(name = "다시 승인받는 길={0}")
+    @ValueSource(strings = {"다시 찾기", "다시 찾기 두 번", "로그인을 다시 엶"})
+    @DisplayName("화면을 넘긴 적이 없는 구매는 승인을 다시 받으면 전과 같이 바로 한 번 결제한다")
+    void newApprovalWithoutScreensPaysAtOnce(String way) {
+        approvedOnTab();
+        approvedAnew(way);
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞 카드에서 이미 내역을 확인한 화면은 승인을 다시 받은 뒤 또 확인하게 하지 않는다")
+    void newApprovalSkipsScreensAlreadyChecked() {
+        approvedOnTab();
+        handedAndReturned("일반 화면");
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        clock.advance(Duration.ofMinutes(1));
+        approvedAnew("다시 찾기 두 번");
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "앞 카드가 끝난 까닭={0}")
+    @ValueSource(strings = {"다시 고름", "금액이 적힌 새 카드로 바뀌어 접힘"})
+    @DisplayName("앞 카드가 취소되거나 접힌 구매도 넘긴 화면이 없으면 새 카드를 승인한 뒤 바로 한 번 결제한다")
+    void newApprovalPaysAfterEarlierCardEnded(String ended) {
+        choose(0);
+        UUID first = id;
+        var report = preview(first, onlyCard().lastChoice().revision());
+        id = offers.list(user, conversationId()).getLast().offerId();
+        assertThat(id).as("새 카드").isNotEqualTo(first);
+        assertThat(candidates.report(caller, report.put("offerId", id.toString()))).contains("조건을 카드에");
+        if (!"다시 고름".equals(ended)) {
+            jdbc.update("update product_offer set status = 'FOLDED' where user_id = ? and status = 'CANCELLED'", user.id());
+        }
+        var last = offers.list(user, conversationId()).getLast().lastChoice();
+        offers.commitChoice(user, id, last.revision(), new LastChoice.Selection("cup", List.of(), 1, 0, last.conditions().cards().getFirst().id()), ChoiceIntent.BUY);
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("앞 카드에서 확인한 금액과 다른 금액으로 새로 승인했으면, 그 금액으로 내역을 다시 확인한 뒤에만 결제한다")
+    void newApprovalAtOtherPriceChecksOrdersAgain() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        noneJudged();
+        var ordered = seen("컵", 19400L);
+        assertThat(checked(true, List.of(ordered))).as("앞 카드의 금액과 대조").contains("이 주문이 없다");
+        clock.advance(Duration.ofMinutes(1));
+        approvedAnew("다시 찾기");
+
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액 확인").isFalse();
+        acceptAndOpenNewTab();
+        assertThat(click(order("컵", 0, 19400, false), false)).as("오른 금액으로 내역을 확인하기 전").isFalse();
+        judgeRuns.answer(FOUND_FIRST);
+        assertThat(checked(true, List.of(ordered))).doesNotContain("이 주문이 없다");
+
+        assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
+        assertThat(clicks).as("한 번도 누르지 않는다").hasValue(0);
+    }
+
+
+    private void handedAndReturned(String screen) {
+        if ("주문서".equals(screen)) {
+            conversationSheetReturned();
+        } else {
+            plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        }
+    }
+
+
+    /** 승인의 기한이 지난 뒤 새 실행이 새 카드를 띄우고 사람이 다시 승인한다. */
+    private void approvedAnew(String way) {
+        for (int turn = 0; turn < ("다시 찾기 두 번".equals(way) ? 2 : 1); turn++) {
+            clock.advance(Duration.ofMinutes(61));
+            jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+            if (way.startsWith("확인을 마치기 전")) {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> lastChoices.approved(caller).ifPresent(lastChoices::withdraw));
+            } else if ("로그인을 다시 엶".equals(way)) {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> offerWaits.releaseExpiredChoice(user.id(), subtaskId, clock.instant()));
+            } else {
+                // 다시 찾기 단추는 뒤에서 그 일을 다시 시작한다. 아래에서 만드는 실행과 겹치지 않게 카드만 끝낸다
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> productOffers.findByPublicIdAndUserIdForUpdate(id, user.id()).orElseThrow()
+                    .retry("{\"retried_at\":\"" + clock.instant() + "\"}"));
+            }
+            jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+            var next = executionRows.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(caller.agentId()).conversationId(conversationId()).profileName(caller.profileName())
+                .hermesSessionId(session).costMode(caller.costMode()).status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+            jdbc.update("update agent_execution set last_choice = true, purchase_registered = true, question_message_id = ?, subtask_id = ? where id = ?", caller.questionMessageId(), subtaskId, next.id());
+            jdbc.update("update delegated_subtask set status = 'RUNNING', current_execution_id = ? where id = ?", next.id(), subtaskId);
+            caller = owners.resolve(profile, session, session);
+            if (!"다시 찾기만".equals(way)) {
+                approvesAgain();
+            }
+        }
+    }
+
+
+    @ParameterizedTest(name = "내역을 읽음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("서버가 내역을 읽지 못했거나 이번 주문인지 가리지 못해 승인을 거뒀으면, 새 카드를 띄운 답에서도 결제됐는지 모른다고 비서에게 알린다")
+    void tellsUnknownPaymentAfterUndecidedCheck(boolean readable) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        if (readable) {
+            judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        }
+        assertThat(checked(readable, readable ? List.of(seen("컵", 18900L)) : List.of())).contains("앞선 승인을 거뒀다");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "이미 결제했을 수 있고 결과를 아직 모른다");
+    }
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서", "비서가 내역을 읽었지만 보이지 않음", "없음", "이미 확인함"})
+    @DisplayName("다시 찾기 뒤의 지시와 새 카드, 조건 보고의 답은, 확인하지 않은 앞 화면이 남아 있을 때만 결제됐는지 모른다고 비서에게 알린다")
+    void tellsUnknownPaymentWhileSearchingAgain(String screen) {
+        String unknown = "이미 결제했을 수 있고 결과를 아직 모른다";
+        approvedOnTab();
+        if (!"없음".equals(screen)) {
+            handedAndReturned("주문서".equals(screen) ? screen : "일반 화면");
+        }
+        if ("이미 확인함".equals(screen)) {
+            assertThat(pay()).isFalse();
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+            clock.advance(Duration.ofMinutes(1));
+        }
+        if (screen.startsWith("비서가 내역을")) {
+            // 서버가 시킨 확인이 아니라 결과를 정하지 않는다
+            flows.report(user.id(), conversationId(), caller.id(), null, PaymentReports.read(true, List.of(), true, true));
+        }
+        approvedAnew("다시 찾기만");
+
+        String asked = String.join("\n", offerWaits.of(subtaskId, null).inputs());
+        String shown = candidates.receive(caller, cupListing());
+        id = offers.list(user, conversationId()).getLast().offerId();
+        String reported = candidates.report(caller, preview(id, onlyCard().lastChoice().revision()));
+
+        assertThat(asked).contains("사용자가 다시 찾기를 눌렀다");
+        assertThat(shown).contains("사람이 고를 카드");
+        assertThat(reported).contains("조건을 카드에 표시했다");
+        for (String told : List.of(asked, shown, reported)) {
+            if (List.of("없음", "이미 확인함").contains(screen)) {
+                assertThat(told).doesNotContain(unknown);
+            } else {
+                assertThat(told).containsOnlyOnce(unknown).contains("결제됐다거나 안 됐다고 말하지 않는다", "아직 보이지 않는다고만 말한다");
+            }
+        }
     }
 
 
@@ -4216,7 +4424,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private AgentExecution withChoice(String scope) {
+    AgentExecution withChoice(String scope) {
         jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", session);
         var caller = owners.resolve(profile, session, session);
         jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = ?, status = 'RUNNING' where id = ?",
@@ -4232,13 +4440,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID openChoice(AgentExecution caller) {
+    UUID openChoice(AgentExecution caller) {
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         return onlyCard().offerId();
     }
 
 
-    private ObjectNode preview(UUID id, long revision) {
+    ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
         // 정리 중인 결제가 있으면 그 이어 갈 글이 앞에 온다
@@ -4272,7 +4480,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     Long conversationId() {
-        return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
+        return jdbc.queryForObject("select distinct conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
     }
 
 

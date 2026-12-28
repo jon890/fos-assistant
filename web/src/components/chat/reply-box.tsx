@@ -67,7 +67,7 @@ export function ReplyPreview({
     </>
   );
   const frame = cn(
-    "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-2 border-primary bg-muted/60 px-2 py-1 text-left",
+    "flex min-w-0 flex-col items-start gap-0.5 rounded-md border-l-2 border-primary bg-muted px-2 py-1 text-left",
     className,
   );
   if (onJump)

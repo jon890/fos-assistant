@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -183,7 +182,6 @@ class ProactiveScheduleTransactionTest {
             "http://agent-runtime.test/p/" + suffix,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         createdAgents.add(agent.id());
         CurrentUser currentUser = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());

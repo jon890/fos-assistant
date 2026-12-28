@@ -7,7 +7,6 @@ import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
@@ -87,10 +86,8 @@ public class AgentDefaultToolsets {
     /**
      * 지금 켜진 도구에 기본 도구를 더해 쓴다.
      *
-     * <p>에이전트 행을 잠그고 최신 주인과 공개 범위를 다시 읽은 뒤 Hermes 에 쓴다(rule-68). 만든 직후 이 쓰기가 늦는 동안 주인이 그룹
-     * 공개로 바꾸거나 관리자가 주인을 바꾸면, 만들 때의 엔티티로 쓰면 그룹 공개 에이전트에 셸을 켜거나 옛 주인 키로 새 주인의 공간
-     * 설정을 덮는다. 도구 저장과 공개 범위 바꾸기, 주인 바꾸기가 같은 행 잠금을 쥐고 Hermes 를 쓰므로 그 사이에 끼지 않는다. 지운
-     * 에이전트면 쓰지 않는다. 쓰지 못하면 예외를 올리지 않고 로그만 남긴다.
+     * <p>에이전트 행을 잠그고 최신 값을 다시 읽은 뒤 Hermes 에 쓴다(rule-68). 도구 저장이 같은 행 잠금을 쥐고 Hermes 를 쓰므로 그
+     * 사이에 끼지 않는다. 지운 에이전트면 쓰지 않는다. 쓰지 못하면 예외를 올리지 않고 로그만 남긴다.
      */
     public void apply(Agent agent, List<String> defaults) {
         if (defaults.isEmpty()) {
@@ -123,21 +120,11 @@ public class AgentDefaultToolsets {
      * <p>목록에 실행 공간 도구가 있으면 격리된 쓰기만 하고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
      * 여기서는 기다리는 이름만 본다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      *
-     * <p>그룹 공개 에이전트와 주인 없는 에이전트는 그룹 공개에서 켤 수 있는 이름(셸 계열)만 에이전트 전용 공간에 켜고, 사진 계열은
-     * 켜지 않는다. 켤 수 있는 이름이 없으면 기다리지 않는다.
-     *
-     * @param pendingNames 기다리는 도구 이름. 비어 있지 않다
+     * @param names 기다리는 도구 이름. 비어 있지 않다
      * @return 그 profile 의 설정 때문에 Hermes 가 거절했으면 {@link PendingToolsetOutcome#PROFILE_CONFLICT} 다
      * @throws ApiException Hermes 가 답하지 않았거나 쓴 도구가 켜지지 않았을 때. 다음 차례에 다시 본다
      */
-    public PendingToolsetOutcome enablePending(Agent agent, List<String> pendingNames) {
-        // Hermes 에 묻기 전에 정한다. Hermes 가 답하지 않아도 기다리지 않을 에이전트는 빠져야 한다.
-        List<String> names = agent.visibility() == AgentVisibility.GROUP || agent.ownerUserId() == null
-            ? pendingNames.stream().filter(name -> !AgentToolPolicy.requiresPrivate(name)).toList()
-            : pendingNames;
-        if (names.isEmpty()) {
-            return PendingToolsetOutcome.NOT_ALLOWED;
-        }
+    public PendingToolsetOutcome enablePending(Agent agent, List<String> names) {
         // 셸 계열만 비밀값 요청 스킬과 함께 켜지 않는다. 그림과 영상 만들기는 스킬과 상관없이 켠다.
         if (names.stream().anyMatch(AgentToolPolicy::isShellToolset)
             && !skillFiles.uploadedRequestingSecrets(agent.hermesProfile()).isEmpty()) {
@@ -171,8 +158,8 @@ public class AgentDefaultToolsets {
     /**
      * 내장 위임을 빼고, 실행 공간 도구가 켜져 있으면 실행 공간 쓰기로 다시 저장한다.
      *
-     * <p>이미 local 로 켜진 셸을 바로잡는 기동 작업이 부른다. 공개 범위와 올린 스킬로 제외하지 않는다. 그런 에이전트도 이미 셸이
-     * 켜져 있다면 local 로 남아서는 안 되기 때문이다. 그룹 공개 에이전트는 에이전트 전용 공간 키로 다시 쓴다.
+     * <p>이미 local 로 켜진 셸을 바로잡는 기동 작업이 부른다. 올린 스킬로 제외하지 않는다. 그런 에이전트도 이미 셸이
+     * 켜져 있다면 local 로 남아서는 안 되기 때문이다.
      * plugin 이 정책에 없는 profile 이라 거절했고 {@code mayRemoveShell} 이 참일 때만 실행 공간 도구를 빼고 다시 쓴다. 정책이 없거나
      * 틀린 거절과 Hermes 실패는 그대로 올려 부르는 쪽이 다음에 다시 보게 한다.
      *
@@ -210,11 +197,25 @@ public class AgentDefaultToolsets {
 
 
     /**
+     * 켜진 실행 공간 도구를 지금 주인 키({@link Agent#sandboxOwner()})로 다시 저장한다. 이미 있는 profile 을 에이전트로 등록할 때와 꺼 둔
+     * 에이전트를 켤 때 부른다. 실행 공간 도구가 꺼져 있으면 아무것도 하지 않는다.
+     *
+     * @throws ApiException 정책 밖 profile 이라 다시 쓰지 못했다. 부르는 쪽의 등록이나 수정도 되돌린다
+     */
+    public void rewriteSandbox(Agent agent) {
+        List<String> desired = sandboxRewriteList(agent);
+        if (!desired.isEmpty() && !writeSandbox(agent.hermesProfile(), desired, agent.sandboxOwner())) {
+            throw new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "the sandbox could not be written for the agent owner");
+        }
+    }
+
+
+    /**
      * 실행 공간으로 다시 저장할 지금 목록이다. 실행 공간 도구가 꺼져 있으면 빈 목록이다.
      *
      * <p>Hermes 의 켜진 도구와 붙은 플러그인 서버를 읽기만 한다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      */
-    public List<String> sandboxRewriteList(Agent agent) {
+    private List<String> sandboxRewriteList(Agent agent) {
         List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
         if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
             return List.of();
@@ -229,7 +230,7 @@ public class AgentDefaultToolsets {
      * @return 정책 밖 profile 이라 거절됐으면 거짓이다. 그때 목록은 바뀌지 않았다
      * @throws ApiException 정책 밖 거절이 아닌 실패
      */
-    public boolean writeSandbox(String profileName, List<String> desired, String sandboxOwner) {
+    private boolean writeSandbox(String profileName, List<String> desired, String sandboxOwner) {
         try {
             toolsets.writeApiServerInSandbox(profileName, desired, sandboxOwner);
             return true;
@@ -310,14 +311,9 @@ public class AgentDefaultToolsets {
     }
 
 
-    /** 공개 범위와 올린 스킬 때문에 켤 수 없는 기본 도구를 빼고 남은 것이다. */
+    /** 올린 스킬 때문에 켤 수 없는 기본 도구를 빼고 남은 것이다. */
     private List<String> allowedFor(Agent agent, List<String> defaults) {
         List<String> result = defaults;
-        if (agent.visibility() == AgentVisibility.GROUP) {
-            result = result.stream()
-                .filter(name -> !AgentToolPolicy.requiresPrivate(name))
-                .toList();
-        }
         // 셸 도구가 켜지면 Hermes 가 스킬이 요청한 profile 의 환경 값과 파일을 실행 공간에 넣는다(ADR-086). 그 값에 닿는 셸 계열만
         // 뺀다.
         if (result.stream().anyMatch(AgentToolPolicy::isShellToolset)

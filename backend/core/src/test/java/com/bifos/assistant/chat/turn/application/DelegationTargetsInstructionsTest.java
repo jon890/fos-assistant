@@ -13,19 +13,23 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
-import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -56,7 +60,7 @@ class DelegationTargetsInstructionsTest {
     private final DelegatedModelTiers delegatedTiers = mock(DelegatedModelTiers.class);
     private final Conversation conversation = mock(Conversation.class);
     private final DelegationTargetsInstructions instructions = new DelegationTargetsInstructions(agents, capabilities,
-        new TurnModels(mock(ModelTierService.class), delegatedTiers, mock(FollowedModelTiers.class)));
+        new TurnModels(mock(ModelTierService.class), delegatedTiers, mock(FollowedModelTiers.class), mock(SharedQuotaGate.class)));
 
 
     @BeforeEach
@@ -68,7 +72,7 @@ class DelegationTargetsInstructionsTest {
     private static Agent agent(long id, String code, String name, String description) {
         Agent agent = Agent.of(
             code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, DAD.id());
+            CredentialScope.SHARED_HOUSEHOLD, DAD.id());
         if (description != null) {
             agent.changeIntroduction(AgentIntroduction.of(name, description, null, null));
         }
@@ -86,7 +90,7 @@ class DelegationTargetsInstructionsTest {
         when(capabilities.read(List.of(shopping)))
             .thenReturn(Map.of(shopping.id(), new AgentCapabilities(List.of("네이버 쇼핑"), List.of())));
 
-        AssembledContext result = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED);
+        AssembledContext result = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null);
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# 맡길 수 있는 에이전트")
@@ -151,7 +155,7 @@ class DelegationTargetsInstructionsTest {
         when(capabilities.read(List.of(train)))
             .thenReturn(Map.of(train.id(), new AgentCapabilities(List.of(), List.of(), true, List.of())));
 
-        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED)).isSameAs(CONTEXT);
+        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null)).isSameAs(CONTEXT);
     }
 
 
@@ -173,7 +177,7 @@ class DelegationTargetsInstructionsTest {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant));
 
-        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED)).isSameAs(CONTEXT);
+        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null)).isSameAs(CONTEXT);
     }
 
 
@@ -182,7 +186,7 @@ class DelegationTargetsInstructionsTest {
     void keepsInstructionsWhenReadingFails() {
         when(agents.readableBy(any())).thenThrow(new IllegalStateException("db down"));
 
-        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, agent(10L, "a0000000001", "비서", null), ASKED)).isSameAs(CONTEXT);
+        assertThat(instructions.appendTo(CONTEXT, DAD, conversation, agent(10L, "a0000000001", "비서", null), ASKED, null)).isSameAs(CONTEXT);
     }
 
 
@@ -309,10 +313,27 @@ class DelegationTargetsInstructionsTest {
         when(delegatedTiers.offeredIn(DAD, conversation, assistant, true, null)).thenReturn(new OfferedTiers(ModelTier.HIGH, List.of(
             new OfferedTiers.Offer(ModelTier.INSTANT, "fast-model"), new OfferedTiers.Offer(ModelTier.HIGH, "deep-model"))));
 
-        String text = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED).instructions();
+        String text = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null).instructions();
 
         assertThat(text).contains("model_tier 로 고를 수 있는 모델 단계", "INSTANT(fast-model), HIGH(deep-model)", "지금 나는 HIGH 단계로 돈다")
             .endsWith("- [a0000000002] 도우미");
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 써 자기 구독으로 넘어간 turn 은 대화의 범주가 아니라 넘어간 구독의 단계를 알려 준다")
+    void tellsTiersOfSwitchedSubscription() {
+        Agent assistant = agent(10L, "a0000000001", "비서", null);
+        when(agents.readableBy(DAD)).thenReturn(List.of(assistant, agent(11L, "a0000000002", "도우미", null)));
+        when(capabilities.read(anyList())).thenReturn(Map.of());
+        when(delegatedTiers.offeredIn(DAD, conversation, new CategoryChoice("own", ModelTier.MEDIUM)))
+            .thenReturn(new OfferedTiers(ModelTier.MEDIUM, List.of(new OfferedTiers.Offer(ModelTier.MEDIUM, "own-model"))));
+        SharedQuotaDecision switched = SharedQuotaDecision.switched(
+            new ResolvedModelTier(ModelChoice.of("own-provider", "own-model", null), ModelTier.MEDIUM, "own"));
+
+        String text = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, switched).instructions();
+
+        assertThat(text).contains("MEDIUM(own-model)", "지금 나는 MEDIUM 단계로 돈다");
     }
 
 
@@ -323,9 +344,9 @@ class DelegationTargetsInstructionsTest {
         when(agents.readableBy(DAD)).thenReturn(List.of(assistant, agent(11L, "a0000000002", "도우미", null)));
         when(capabilities.read(anyList())).thenReturn(Map.of());
 
-        String none = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED).instructions();
+        String none = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null).instructions();
         when(delegatedTiers.offeredIn(any(), any(), any(), anyBoolean(), any())).thenThrow(new IllegalStateException("db down"));
-        String unreadable = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED).instructions();
+        String unreadable = instructions.appendTo(CONTEXT, DAD, conversation, assistant, ASKED, null).instructions();
 
         assertThat(none).doesNotContain("model_tier").endsWith("- [a0000000002] 도우미");
         assertThat(unreadable).isEqualTo(none);

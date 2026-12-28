@@ -11,7 +11,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,14 +40,6 @@ class SiteNoticesTest {
     void setUp() {
         transactions = new TransactionTemplate(transactionManager);
         userId = users.save(AppUser.of("site-notices-" + UUID.randomUUID() + "@example.com", "site-notices", 1L, UserRole.MEMBER)).id();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        // H2 의 표는 엔티티에서 만들어 외래 키가 없다
-        jdbc.update("delete from user_site_notice where user_id = ?", userId);
-        users.deleteById(userId);
     }
 
 

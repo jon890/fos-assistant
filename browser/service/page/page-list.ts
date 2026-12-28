@@ -33,7 +33,7 @@ export const pageList = ({
   const { keypad } = keys;
   const { protectedTarget } = secret;
   const { confirms, paymentScreen } = payment;
-  const { PURCHASE_HINT, reserved, freeOf, effectOf, expanderOf } = press;
+  const { PURCHASE_HINT, reserved, freeOf, effectOf } = press;
   const { sides, beside, aroundOf } = around;
 
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -308,8 +308,6 @@ export const pageList = ({
         ? submissionOf(el)
         : null;
     if (submits) row.submits = submits;
-    const expanded = expanderOf(el, kind, row);
-    if (expanded !== null) row.expanded = expanded;
     if (
       kind === "button" &&
       label &&

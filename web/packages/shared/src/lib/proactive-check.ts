@@ -74,6 +74,8 @@ export function describeLastCheck(check: ProactiveCheckLastCheck): string {
       return "조용한 시간이라 건너뛰었어요";
     case "NOTICE_LIMIT":
       return "오늘은 충분히 알려 드려서 쉬었어요";
+    case "SHARED_QUOTA_EXHAUSTED":
+      return "오늘 공용 사용량을 다 써서 건너뛰었어요";
   }
   switch (check.status) {
     case "RUNNING":

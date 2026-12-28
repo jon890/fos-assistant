@@ -44,7 +44,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -350,7 +349,7 @@ class McpBrowserTabToolsTest {
         token = tokens.issue(PROFILE, "browser-tabs").rawToken();
         Agent agent = agents.save(Agent.of(
             "browser-tabs-agent", "탭 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
@@ -1445,6 +1444,24 @@ class McpBrowserTabToolsTest {
             {"ref":"e2","kind":"button","label":"다음","effect":"blocked"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
         readBeforeAction();
         ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "other");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
+
+        assertThat(service.acts).isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).isEqualTo(card.id());
+    }
+
+
+    @ParameterizedTest(name = "누르기의 결과={0}")
+    @ValueSource(strings = {"payment", "transfer"})
+    @DisplayName("넘기는 단추를 결제나 송금이라고 적었으면 넘기는 까닭을 적지 않아도 주문 요약을 받아 결제 묶음의 카드로 넘긴다")
+    void moneyKindHandOffTakesOrderSummary(String kind) throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
+        readBeforeAction();
+        ObjectNode arguments = withOrder(money(act("e2", "click", null).put("handoff_required", true), kind, false), true);
 
         assertThat(text(call("browser_page_act", arguments))).contains("handed_off");
 

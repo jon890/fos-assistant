@@ -6,7 +6,6 @@ import com.bifos.assistant.context.application.dto.ContextItem;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -61,7 +60,6 @@ class ContextAssemblerSupersedeTest {
                 "http://runtime.test/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.DEDICATED,
-                AgentVisibility.GROUP,
                 null)))
             .id();
     }

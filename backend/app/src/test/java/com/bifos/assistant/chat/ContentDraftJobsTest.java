@@ -19,7 +19,6 @@ import java.util.Date;
 import java.nio.charset.StandardCharsets;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.dao.TransientDataAccessException;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
@@ -607,7 +606,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
 
     private void setAgentEnabled(boolean enabled) {
         agentAdmin.update(binding.agent().code(), new AgentUpdateCommand(
-            enabled, AgentVisibility.PRIVATE, null, null, null));
+            enabled, null, null, null));
     }
 
 

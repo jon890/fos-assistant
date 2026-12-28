@@ -1,13 +1,11 @@
 package com.bifos.assistant.agent;
 
-import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -19,7 +17,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -45,9 +43,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
-import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.http.HttpStatus;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.Duration;
@@ -157,7 +152,7 @@ class AgentLifecycleServiceTest {
     void appliesDefaultToolsetsAfterCreate() {
         CurrentUser kid = member();
 
-        Agent created = create(kid, "기본 도구", null);
+        Agent created = create(kid, "기본 도구");
 
         verify(toolsets).writeApiServerInSandbox(
             created.hermesProfile(),
@@ -175,7 +170,7 @@ class AgentLifecycleServiceTest {
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
 
-        Agent created = create(kid, "실행 공간 없음", null);
+        Agent created = create(kid, "실행 공간 없음");
 
         assertThat(agents.findByCode(created.code())).isPresent();
         verify(toolsets).writeApiServer(
@@ -190,7 +185,7 @@ class AgentLifecycleServiceTest {
     void createsProfileAndTokenAndManagedRowOwnedByRequester() {
         CurrentUser kid = member();
 
-        Agent created = create(kid, "  숙제 도우미  ", null);
+        Agent created = create(kid, "  숙제 도우미  ");
 
         String profile = created.hermesProfile();
         assertThat(created.code()).matches("a[a-z0-9]{10}");
@@ -207,24 +202,9 @@ class AgentLifecycleServiceTest {
         assertThat(stored.profileManaged()).isTrue();
         assertThat(stored.ownerUserId()).isEqualTo(kid.id());
         assertThat(stored.name()).isEqualTo("숙제 도우미");
-        assertThat(stored.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(stored.credentialScope()).isEqualTo(CredentialScope.SHARED_HOUSEHOLD);
         assertThat(stored.apiBaseUrl()).isEqualTo(LISTENER + "/p/" + profile);
         assertThat(stored.isDeleted()).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("그룹 공개로 만들면 그룹에 보이고 주인은 요청자다")
-    void groupVisibleCreateShowsInGroupWithRequesterAsOwner() {
-        CurrentUser kid = member();
-        CurrentUser other = member();
-
-        Agent created = create(kid, "가족 요리사", AgentVisibility.GROUP);
-
-        assertThat(created.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(created.ownerUserId()).isEqualTo(kid.id());
-        assertThat(agentService.readableBy(other)).extracting(Agent::code).contains(created.code());
     }
 
 
@@ -234,7 +214,7 @@ class AgentLifecycleServiceTest {
         CurrentUser kid = member();
         seedAgents(kid, 5);
 
-        assertCode(() -> lifecycle.create(kid, "여섯째", null), ErrorCode.AGENT_LIMIT_REACHED);
+        assertCode(() -> lifecycle.create(kid, "여섯째"), ErrorCode.AGENT_LIMIT_REACHED);
 
         verifyNoInteractions(dashboard);
         assertThat(agents.countByOwnerUserIdAndDeletedAtIsNull(kid.id()))
@@ -248,7 +228,7 @@ class AgentLifecycleServiceTest {
         CurrentUser admin = admin();
         seedAgents(admin, 5);
 
-        Agent created = create(admin, "여섯째", null);
+        Agent created = create(admin, "여섯째");
 
         assertThat(created.ownerUserId()).isEqualTo(admin.id());
         assertThat(agents.countByOwnerUserIdAndDeletedAtIsNull(admin.id()))
@@ -265,7 +245,7 @@ class AgentLifecycleServiceTest {
         removed.markDeleted(Instant.parse("2026-09-01T00:00:00Z"));
         agents.save(removed);
 
-        Agent created = create(kid, "다시 다섯째", null);
+        Agent created = create(kid, "다시 다섯째");
 
         assertThat(created.ownerUserId()).isEqualTo(kid.id());
         assertThat(agents.countByOwnerUserIdAndDeletedAtIsNull(kid.id()))
@@ -293,7 +273,7 @@ class AgentLifecycleServiceTest {
                 for (int i = 0; i < 2; i++) {
                     results.add(pool.submit(() -> {
                         start.await(5, TimeUnit.SECONDS);
-                        return lifecycle.create(kid, "동시에", null);
+                        return lifecycle.create(kid, "동시에");
                     }));
                 }
                 for (Future<Agent> result : results) {
@@ -331,7 +311,7 @@ class AgentLifecycleServiceTest {
             .when(dashboard)
             .createProfile(anyString(), anyString());
 
-        assertCode(() -> lifecycle.create(kid, "셸이 켜진 틀", null), ErrorCode.HERMES_PROVISION_FAILED);
+        assertCode(() -> lifecycle.create(kid, "셸이 켜진 틀"), ErrorCode.HERMES_PROVISION_FAILED);
 
         assertThat(made).hasSize(1);
         String profile = made.get(0);
@@ -349,182 +329,40 @@ class AgentLifecycleServiceTest {
 
 
     @Test
-    @DisplayName("그룹으로 바꿔도 주인이 남는다")
-    void keepsOwnerWhenChangedToGroup() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-
-        Agent changed = lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP);
-
-        assertThat(changed.visibility()).isEqualTo(AgentVisibility.GROUP);
-        Agent stored = agents.findByCode(created.code()).orElseThrow();
-        assertThat(stored.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(stored.ownerUserId()).isEqualTo(kid.id());
-    }
-
-
-    @Test
-    @DisplayName("Hermes 가 아닌 런타임의 에이전트는 주인도 그룹으로 바꾸지 못한다")
-    void cannotChangeToGroupOnAnotherRuntime() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-        Agent stored = agents.findByCode(created.code()).orElseThrow();
-        stored.changeRuntime(RuntimeKind.ACP);
-        agents.save(stored);
-
-        assertCode(
-            () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
-            ErrorCode.AGENT_RUNTIME_NOT_ALLOWED);
-
-        assertThat(agents.findByCode(created.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("셸 도구가 켜진 에이전트를 그룹으로 바꾸면 에이전트 전용 공간으로, 비공개로 되돌리면 주인 공간으로 다시 저장한다")
-    void movesShellSandboxWhenVisibilityChanges() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-        when(toolsets.readEnabled(created.apiBaseUrl(), created.hermesProfile()))
-            .thenReturn(WITH_TERMINAL);
-        clearInvocations(toolsets);
-
-        lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP);
-
-        Agent stored = agents.findByCode(created.code()).orElseThrow();
-        assertThat(stored.visibility()).isEqualTo(AgentVisibility.GROUP);
-        verify(toolsets).writeApiServerInSandbox(
-            created.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "a" + stored.id());
-
-        lifecycle.changeVisibility(kid, created.code(), AgentVisibility.PRIVATE);
-
-        verify(toolsets).writeApiServerInSandbox(
-            created.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "u" + kid.id());
-    }
-
-
-    @Test
-    @DisplayName("셸 도구가 켜진 에이전트의 실행 공간을 옮기지 못하면 그룹으로 바꾸지 않는다")
-    void keepsPrivateWhenSandboxCannotMoveToGroup() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-        when(toolsets.readEnabled(created.apiBaseUrl(), created.hermesProfile()))
-            .thenReturn(WITH_TERMINAL);
-        doThrow(new HermesRequestRejected(
-            ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "unlisted", new HttpClientErrorException(HttpStatus.CONFLICT), true))
-                .when(toolsets)
-                .writeApiServerInSandbox(anyString(), anyList(), anyString());
-
-        assertCode(
-            () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
-            ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
-
-        assertThat(agents.findByCode(created.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("사진 보기만 켜진 에이전트도 그룹으로 바꿀 수 없다")
-    void cannotChangeToGroupWhenVisionOnlyEnabled() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "사진 도우미", null);
-        when(toolsets.readEnabled(created.apiBaseUrl(), created.hermesProfile()))
-            .thenReturn(List.of("vision", "fos-assistant"));
-
-        assertCode(
-            () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
-            ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("꺼진 에이전트는 Hermes 를 부르지 않고 그룹으로 바꾼다")
-    void changesDisabledAgentToGroupWithoutCallingHermes() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-        Agent stored = agents.findByCode(created.code()).orElseThrow();
-        stored.changeAccess(false, AgentVisibility.PRIVATE, kid.id());
-        agents.save(stored);
-        clearInvocations(toolsets);
-
-        Agent changed = lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP);
-
-        assertThat(changed.visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(changed.enabled()).as("공개 범위만 바꾸고 켜지 않는다").isFalse();
-        verify(toolsets, never()).readEnabled(anyString(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("주인 없는 그룹 에이전트를 ADMIN 이 자기만 보게 바꾸면 그 ADMIN 이 주인이다")
-    void adminSwitchingOwnerlessGroupAgentToPrivateBecomesOwner() {
-        CurrentUser administrator = admin();
-        String code = "ownerless-" + UUID.randomUUID().toString().substring(0, 13);
-        agents.save(Agent.of(
-            code,
-            code,
-            code,
-            "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null));
-
-        Agent changed = lifecycle.changeVisibility(administrator, code, AgentVisibility.PRIVATE);
-
-        assertThat(changed.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-        Agent stored = agents.findByCode(code).orElseThrow();
-        assertThat(stored.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-        assertThat(stored.ownerUserId()).as("주인이 비어 있던 에이전트의 새 주인").isEqualTo(administrator.id());
-        assertThat(stored.isReadableBy(administrator.id())).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("연결이 붙은 에이전트는 그룹으로 바꾸지 못하고 비공개로 남는다")
-    void cannotChangeAgentWithConnectionsToGroup() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-        bind(created, readyConnection(kid));
-
-        assertCode(
-            () -> lifecycle.changeVisibility(kid, created.code(), AgentVisibility.GROUP),
-            ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE);
-
-        assertThat(agents.findByCode(created.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.PRIVATE);
-    }
-
-
-    @Test
-    @DisplayName("공개 범위가 비면 거절한다")
-    void rejectsBlankVisibility() {
-        CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
-
-        assertCode(() -> lifecycle.changeVisibility(kid, created.code(), null), ErrorCode.VALIDATION_FAILED);
-    }
-
-
-    @Test
-    @DisplayName("다른 MEMBER 는 그룹 에이전트를 바꾸거나 지우지 못하고 비공개는 없는 것과 같다")
-    void otherMemberCannotEditOrDeleteGroupAgentAndPrivateLooksMissing() {
+    @DisplayName("다른 MEMBER 에게 남의 에이전트는 없는 것과 같아 목록에 없고 대화를 시작하거나 고치거나 지우지 못한다")
+    void otherMemberCannotReadStartEditOrDelete() {
         CurrentUser kid = member();
         CurrentUser other = member();
-        Agent shared = create(kid, "가족 요리사", AgentVisibility.GROUP);
-        Agent secret = create(kid, "비밀 일기", null);
+        Agent secret = create(kid, "비밀 일기");
 
+        assertThat(agentService.readableBy(other)).extracting(Agent::code).doesNotContain(secret.code());
+        assertCode(() -> agentService.requireReadable(other, secret.code()), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> agentService.requireStartable(other, secret.code()), ErrorCode.AGENT_NOT_FOUND);
         assertCode(
-            () -> lifecycle.changeVisibility(other, shared.code(), AgentVisibility.PRIVATE), ErrorCode.FORBIDDEN);
-        assertCode(() -> lifecycle.delete(other, shared.code()), ErrorCode.FORBIDDEN);
-        assertCode(
-            () -> lifecycle.changeVisibility(other, secret.code(), AgentVisibility.GROUP),
+            () -> lifecycle.changeIntroduction(other, secret.code(), new AgentIntroduction("남의 이름", null, null, null)),
             ErrorCode.AGENT_NOT_FOUND);
         assertCode(() -> lifecycle.delete(other, secret.code()), ErrorCode.AGENT_NOT_FOUND);
 
-        assertThat(agents.findByCode(shared.code()).orElseThrow().visibility()).isEqualTo(AgentVisibility.GROUP);
-        assertThat(agents.findByCode(shared.code()).orElseThrow().isDeleted()).isFalse();
-        assertThat(agents.findByCode(secret.code()).orElseThrow().isDeleted()).isFalse();
+        Agent stored = agents.findByCode(secret.code()).orElseThrow();
+        assertThat(stored.name()).isEqualTo("비밀 일기");
+        assertThat(stored.isDeleted()).isFalse();
         verify(dashboard, never()).deleteProfile(anyString());
+    }
+
+
+    @Test
+    @DisplayName("ADMIN 은 남의 에이전트의 소개를 고치지만 목록에서 보거나 대화를 시작하지는 못한다")
+    void adminManagesOthersAgentButCannotChatWithIt() {
+        CurrentUser kid = member();
+        CurrentUser administrator = admin();
+        Agent secret = create(kid, "비밀 일기");
+
+        Agent changed = lifecycle.changeIntroduction(administrator, secret.code(), new AgentIntroduction("숙제 도우미", null, null, null));
+
+        assertThat(changed.name()).isEqualTo("숙제 도우미");
+        assertThat(changed.ownerUserId()).as("관리자가 고쳐도 주인은 그대로다").isEqualTo(kid.id());
+        assertThat(agentService.readableBy(administrator)).extracting(Agent::code).doesNotContain(secret.code());
+        assertCode(() -> agentService.requireStartable(administrator, secret.code()), ErrorCode.AGENT_NOT_FOUND);
     }
 
 
@@ -532,7 +370,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("ADMIN 은 다른 사람의 비공개 에이전트를 지운다")
     void adminDeletesOthersPrivateAgent() {
         CurrentUser kid = member();
-        Agent secret = create(kid, "비밀 일기", null);
+        Agent secret = create(kid, "비밀 일기");
 
         lifecycle.delete(admin(), secret.code());
 
@@ -545,7 +383,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("만든 profile 의 에이전트를 지우면 profile 을 거두고 토큰을 폐기한다")
     void deleteRemovesCreatedProfileAndRevokesToken() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
 
         lifecycle.delete(kid, created.code());
 
@@ -563,7 +401,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("만든 profile 의 에이전트를 지우면 deprovision 뒤에 스킬 디렉터리가 없다")
     void deleteLeavesNoSkillDirectoryAfterDeprovision() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
         String profile = created.hermesProfile();
         skillStore.markPublished(
             profile,
@@ -589,7 +427,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("스킬 디렉터리를 지우지 못해도 에이전트 삭제는 성공한다")
     void deleteSucceedsEvenIfSkillDirectoryCannotBeRemoved() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
         doThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "could not access the skill store"))
             .when(skillStore)
             .deleteAll(created.hermesProfile());
@@ -619,7 +457,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("profile 을 지우지 못하면 에이전트를 지우지 않는다")
     void keepsAgentWhenProfileCannotBeRemoved() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
         doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "dashboard is down"))
             .when(dashboard)
             .deleteProfile(created.hermesProfile());
@@ -636,7 +474,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("연결이 붙은 에이전트를 지우면 profile 을 거두기 전에 붙은 연결을 떼고 바인딩 줄을 지운다")
     void deleteDetachesConnectionsBeforeRemovingProfile() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
         bind(created, readyConnection(kid));
 
         lifecycle.delete(kid, created.code());
@@ -669,7 +507,7 @@ class AgentLifecycleServiceTest {
     @DisplayName("붙은 연결을 떼지 못하면 profile 을 거두지 않고 에이전트와 바인딩을 남긴다")
     void keepsAgentWhenConnectionCannotBeDetached() {
         CurrentUser kid = member();
-        Agent created = create(kid, "숙제 도우미", null);
+        Agent created = create(kid, "숙제 도우미");
         bind(created, readyConnection(kid));
         doThrow(new IllegalStateException()).when(connector).unbindConnector(anyString(), anyString(), anyString());
 
@@ -686,19 +524,19 @@ class AgentLifecycleServiceTest {
     void rejectsBlankOr101CharNameAndAccepts100() {
         CurrentUser kid = member();
 
-        assertCode(() -> lifecycle.create(kid, "   ", null), ErrorCode.VALIDATION_FAILED);
-        assertCode(() -> lifecycle.create(kid, "가".repeat(101), null), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> lifecycle.create(kid, "   "), ErrorCode.VALIDATION_FAILED);
+        assertCode(() -> lifecycle.create(kid, "가".repeat(101)), ErrorCode.VALIDATION_FAILED);
         verifyNoInteractions(dashboard);
 
-        Agent created = create(kid, "가".repeat(100), null);
+        Agent created = create(kid, "가".repeat(100));
 
         assertThat(agents.findByCode(created.code()).orElseThrow().name()).isEqualTo("가".repeat(100));
     }
 
 
     /** 만들고 커밋 뒤 요청 밖에서 켜는 기본 도구까지 끝나기를 기다린다. 뒤의 스텁과 검증이 그 쓰기와 겹치지 않게 한다. */
-    private Agent create(CurrentUser user, String name, AgentVisibility visibility) {
-        Agent created = lifecycle.create(user, name, visibility);
+    private Agent create(CurrentUser user, String name) {
+        Agent created = lifecycle.create(user, name);
         createdProfiles.add(created.hermesProfile());
         try {
             backgroundTasks.awaitIdle(Duration.ofSeconds(30));
@@ -722,7 +560,6 @@ class AgentLifecycleServiceTest {
                 "http://agent-runtime.test/p/" + code,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 owner.id())));
         }
         return seeded;

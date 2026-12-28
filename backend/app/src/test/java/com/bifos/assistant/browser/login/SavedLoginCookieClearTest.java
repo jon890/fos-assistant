@@ -17,7 +17,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -116,8 +117,8 @@ class SavedLoginCookieClearTest {
         }).when(service).clearCookies(any(), any());
         StaticListableBeanFactory services = new StaticListableBeanFactory();
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
-        browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
+            workLogs, browsers, loginHold, new BrowserSiteCookies(service, UserBrowserServiceTestFactory.host(runtime, FakeBrowserService.ready())), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class), mock(BrowserSavedLoginRepository.class)));
+        browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(FileBrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), loginHold, saved);
         services.addBean("userBrowserService", browserService);
         browserService.create(owner);
@@ -205,7 +206,7 @@ class SavedLoginCookieClearTest {
         });
         saved.delete(owner, SITE);
         assertThat(row(owner).cookieClearPending()).isTrue();
-        assertThatThrownBy(() -> browserService.ensureRunning(owner)).isInstanceOfSatisfying(ApiException.class,
+        assertThatThrownBy(() -> browserService.ensureRunning(BrowserKeys.browser(owner))).isInstanceOfSatisfying(ApiException.class,
             error -> assertThat(error.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row(owner).cookieClearPending()).isTrue();
@@ -229,7 +230,7 @@ class SavedLoginCookieClearTest {
         rows.saveAndFlush(pending);
 
         starting = true;
-        browserService.ensureRunning(owner);
+        browserService.ensureRunning(BrowserKeys.browser(owner));
 
         assertThat(browser(owner).browserRef().value()).isNotEqualTo(oldContainer);
         assertThat(cleared).extracting(Target::browser).containsExactly(browser(owner).browserRef());

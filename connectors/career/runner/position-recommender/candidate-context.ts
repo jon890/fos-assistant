@@ -12,8 +12,10 @@ import { z } from "zod";
 import { assertOutsideRepository } from "../candidate-context/repository-guard.ts";
 import {
   contextVersion,
+  isPreferenceFingerprint,
   normalizeContextBody,
   POSITION_BASIS_KEYS,
+  preferenceFingerprintVersion,
   type PositionBasisKey,
 } from "../lib/career-store/context.ts";
 
@@ -26,6 +28,8 @@ export type CandidateContextInputs = {
   preferences?: string;
   runBasis?: string;
   applicationState?: string;
+  /** 확정된 선호 문서의 지문. 문서가 여럿이면 여러 개다. 파일 글에서 다시 계산하지 않는다. */
+  preferenceFingerprints?: string[];
 };
 
 export type CandidateContextSummary = {
@@ -44,6 +48,8 @@ const candidateContextSchema = z
       .object({ key: z.enum(POSITION_BASIS_KEYS), body: z.string() })
       .strict(),
     applicationState: z.string().nullable(),
+    /** 확정된 선호를 다시 쓸 때 버전을 계산하는 지문. 이번만의 기준은 빈 배열이다. */
+    preferenceFingerprints: z.array(z.string()).default([]),
   })
   .strict();
 type CandidateContext = z.infer<typeof candidateContextSchema>;
@@ -53,7 +59,8 @@ type CandidateContext = z.infer<typeof candidateContextSchema>;
  * 옮기기 전에 실패하면 입력 폴더를 지우지 않아 같은 명령을 다시 부를 수 있다.
  * 파일을 하나도 주지 않으면 이 실행 폴더에 남은 글을 다시 쓰고, 그것도 없으면 빈 기준으로 이어 간다.
  *
- * 기준 버전은 기준 글에서만 계산한다. 지원 이력은 버전에 들지 않는다(ADR-146).
+ * 확정된 선호는 지문을 정렬해 이은 글의 해시가 기준 버전이다. 이번만의 기준은 글의 해시다.
+ * 지원 이력은 버전에 들지 않는다(ADR-146).
  * 개인 맥락이므로 저장소 안 경로에는 쓰지 않는다.
  */
 export function prepareCandidateContext(
@@ -84,13 +91,34 @@ export function prepareCandidateContext(
       "--application-state",
       inputs.applicationState,
     );
+    const fingerprints = inputs.preferenceFingerprints ?? [];
     // 빈 선호는 받지 않은 것과 같다. 기준이 없는 실행끼리 같은 버전을 쓴다.
     const key = preferences ? "position-preferences" : "position-run-basis";
     const body = preferences || runBasis || "";
+    const preferenceFingerprints =
+      key === "position-preferences" ? [...fingerprints].sort() : [];
+    if (key === "position-preferences") {
+      if (
+        preferenceFingerprints.length === 0 ||
+        preferenceFingerprints.some((value) => !isPreferenceFingerprint(value))
+      ) {
+        throw new Error(
+          "확정된 선호에는 memory_read 의 지문이 필요합니다. 지문이 없거나 틀리면 수집하지 않고 memory_read 부터 다시 합니다.",
+        );
+      }
+    } else if (fingerprints.length > 0) {
+      throw new Error(
+        "--preferences-fingerprint는 확정된 선호 파일과 함께 지정할 수 있습니다.",
+      );
+    }
     context = {
-      candidateContextVersion: contextVersion(key, body),
+      candidateContextVersion:
+        key === "position-preferences"
+          ? preferenceFingerprintVersion(preferenceFingerprints)
+          : contextVersion(key, body),
       basis: { key, body },
       applicationState: applicationState || null,
+      preferenceFingerprints,
     };
     writeFileSync(output, `${JSON.stringify(context, null, 2)}\n`, {
       encoding: "utf8",
@@ -120,12 +148,21 @@ function readPreviousContext(file: string): CandidateContext {
   } catch (error) {
     throw new Error(failure, { cause: error });
   }
-  // 글과 버전이 어긋난 채 이어 가면 다른 기준의 분석과 섞인다.
+  const fingerprints = context.preferenceFingerprints;
+  const preferences = context.basis.key === "position-preferences";
+  // 지문이 없는 옛 확정 선호는 글 해시와 섞지 않고 다시 받는다.
   if (
-    contextVersion(context.basis.key, context.basis.body) !==
-    context.candidateContextVersion
-  )
+    preferences &&
+    (fingerprints.length === 0 ||
+      fingerprints.some((value) => !isPreferenceFingerprint(value)))
+  ) {
     throw new Error(failure);
+  }
+  if (!preferences && fingerprints.length > 0) throw new Error(failure);
+  const version = preferences
+    ? preferenceFingerprintVersion(fingerprints)
+    : contextVersion(context.basis.key, context.basis.body);
+  if (version !== context.candidateContextVersion) throw new Error(failure);
   return context;
 }
 

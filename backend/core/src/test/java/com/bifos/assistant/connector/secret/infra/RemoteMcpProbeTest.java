@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
@@ -64,7 +66,7 @@ class RemoteMcpProbeTest {
             default -> new Answer(202, null, "");
         });
 
-        Optional<String> snapshot = probe.snapshot(manifest(), Map.of("api_key", SECRET));
+        Optional<String> snapshot = probe.snapshot(manifest(), Map.of("api_key", SECRET), null);
 
         assertThat(snapshot).isPresent();
         JsonNode read = JSON.readTree(snapshot.get());
@@ -81,12 +83,41 @@ class RemoteMcpProbeTest {
 
 
     @Test
+    @DisplayName("단추 연결의 토큰은 선언한 헤더에 더해 Authorization 으로 보내고 로그와 결과에 남기지 않는다")
+    void snapshotSendsTheAccessToken(CapturedOutput output) throws IOException {
+        start(request -> "initialize".equals(request.path("method").asString(""))
+            ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
+            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":[{\"name\":\"a\"}]}}"));
+
+        Optional<String> snapshot = probe.snapshot(manifest(List.of(), new ConnectorRemote(remote().url(), List.of())), Map.of(), SECRET);
+
+        assertThat(snapshot).hasValueSatisfying(text -> assertThat(text).doesNotContain(SECRET));
+        assertThat(seen).isNotEmpty().allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
+        assertThat(output).doesNotContain(SECRET);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[{\"name\":\"other\"}]"})
+    @DisplayName("받은 목록이 비었거나 선언한 도구가 하나도 없으면 빈 값이다")
+    void snapshotNeedsADeclaredTool(String tools, CapturedOutput output) throws IOException {
+        start(request -> "initialize".equals(request.path("method").asString(""))
+            ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
+            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":" + tools + "}}"));
+
+        assertThat(probe.snapshot(manifest(), Map.of("api_key", SECRET), null)).isEmpty();
+
+        assertThat(output).contains("relay snapshot failed: no_declared_tools").doesNotContain(SECRET);
+    }
+
+
+    @Test
     @DisplayName("원격 서버가 거절하거나 칸 값이 비면 빈 값이고 로그에 값과 주소가 없다")
     void snapshotFailsQuietly(CapturedOutput output) throws IOException {
         start(request -> new Answer(401, "application/json", "{\"error\":\"unauthorized\"}"));
 
-        assertThat(probe.snapshot(manifest(), Map.of("api_key", SECRET))).isEmpty();
-        assertThat(probe.snapshot(manifest(), Map.of())).isEmpty();
+        assertThat(probe.snapshot(manifest(), Map.of("api_key", SECRET), null)).isEmpty();
+        assertThat(probe.snapshot(manifest(), Map.of(), null)).isEmpty();
 
         assertThat(output).contains("relay snapshot failed: status_401").contains("relay snapshot failed: missing_values")
             .doesNotContain(SECRET).doesNotContain("127.0.0.1");
@@ -130,11 +161,15 @@ class RemoteMcpProbeTest {
 
 
     private ConnectorManifest manifest() {
-        return new ConnectorManifest("remote-notes", "원격 메모", "",
-            List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)), "a", "remote", 2,
+        return manifest(List.of(new ConnectorField("api_key", "REMOTE_API_KEY", "키", "", true, true, null, null)), remote());
+    }
+
+
+    private ConnectorManifest manifest(List<ConnectorField> fields, ConnectorRemote remote) {
+        return new ConnectorManifest("remote-notes", "원격 메모", "", fields, "a", "remote", 2,
             List.of(new ConnectorTool("a", "READ", "none", null, null), new ConnectorTool("gone", "READ", "none", null, null)),
             List.of(), null, false, false, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null, false,
-            ConnectorTransport.REMOTE, remote());
+            ConnectorTransport.REMOTE, remote);
     }
 
 

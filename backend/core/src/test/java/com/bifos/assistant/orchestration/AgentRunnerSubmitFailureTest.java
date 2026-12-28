@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -30,7 +31,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -105,7 +105,6 @@ class AgentRunnerSubmitFailureTest {
         API_BASE_URL,
         CostMode.API,
         CredentialScope.DEDICATED,
-        AgentVisibility.PRIVATE,
         1L);
     private final AgentExecution started = mock(AgentExecution.class);
     private final AgentExecution failed = mock(AgentExecution.class);
@@ -162,7 +161,7 @@ class AgentRunnerSubmitFailureTest {
             mock(AgentExecutionRepository.class),
             new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
-            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null),
+            new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null, TestSharedQuotaGate.withQuotaLeft()),
             mock(PersonalRunFailures.class), mock(WorkMembership.class), mock(UnattendedOrigins.class),
             mock(FollowedModelTiers.class));
     }

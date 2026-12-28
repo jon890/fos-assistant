@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -163,7 +162,6 @@ class NextStepHabitTurnTest {
         awaitAllIdle();
         stub().reset();
         testResults.reset();
-        jdbc.update("DELETE FROM hermes_session_binding");
         deliveries.deleteAll();
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -755,7 +753,6 @@ class NextStepHabitTurnTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

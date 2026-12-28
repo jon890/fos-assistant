@@ -75,7 +75,7 @@ public class BrowserEntryPress {
                 return EntryPress.NOT_PRESSED;
             }
             EntryPress result = judge(browserKey, seen, target, inside, exchange(browserKey, browser, seen, target, site, rules.get()));
-            browsers.touch(browserKey.userId());
+            browsers.touch(browserKey);
             return result;
         } catch (RuntimeException ex) {
             // 요청이 나갔는지 알 수 없다. 눌렸을 수 있는 쪽으로 답해 그 탭에서 다시 누르지 않게 한다
