@@ -50,21 +50,17 @@ export const pagePayment = ({
       withoutHash(outer.href) !== withoutHash(location.href)
     );
   };
-  // 결제나 이체를 확정하는 이름인가
-  const confirmName = (el) => {
-    const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
-    return (
-      confirmsTransfer(name, transferArea) ||
-      (!purchaseAssigned &&
-        /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
-          name,
-        ))
-    );
-  };
+  // 결제나 이체를 확정하는 이름인가. 빈칸을 뺀 이름을 받는다
+  const confirmName = (name) =>
+    confirmsTransfer(name, transferArea) ||
+    (!purchaseAssigned &&
+      /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
+        name,
+      ));
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
-    if (!visible(el) || !confirmName(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
+    if (!visible(el) || !confirmName(name)) return false;
     return (
       paymentArea ||
       transferArea ||
@@ -279,8 +275,14 @@ export const pagePayment = ({
   const confirms = (el) => {
     for (let node = el; node; node = dom.parent(node))
       if (confirmTargets.has(node)) return true;
-    // 역할 표시 없는 글자도 확정하는 이름이면 사람 몫이다. 화면은 잠그지 않는다
-    if (parts.customControl(el) && confirmName(el)) return true;
+    // 역할 표시 없는 칸은 자기나 안쪽 요소의 이름 하나라도 확정하는 이름이면 사람 몫이다. 화면은 잠그지 않는다
+    if (
+      parts.customControl(el) &&
+      parts
+        .pressedNames(el)
+        .some((name) => confirmName(name.replace(/\s/g, "")))
+    )
+      return true;
     if (paymentScreen) return false;
     // 화면을 잠그지 않을 때는 결제 단추를 감싼 요소와 이름표도 막는다. 가운데를 누르면 안쪽 결제 단추가 눌린다
     if (

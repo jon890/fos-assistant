@@ -16,6 +16,9 @@ type Row = {
   effect?: string;
   human_only?: boolean;
   reason?: string;
+  toggle?: boolean;
+  radio?: boolean;
+  checked?: boolean;
 };
 
 const options = (labels: string[]) =>
@@ -191,7 +194,7 @@ test(
     });
 
     await t.test(
-      "역할 없는 결제수단 글자는 번호가 붙고, 결제를 확정하는 글자는 단추처럼 사람 몫이다",
+      "역할 없는 결제수단 글자는 번호가 붙고, 결제를 확정하는 글자는 버튼처럼 사람 몫이다",
       async () => {
         const methods = ["신용카드", "가상페이", "휴대폰 결제"];
         await page.setContent(`<h2>결제 수단</h2>
@@ -213,7 +216,7 @@ test(
         await press("가상페이");
         assert.equal(await page.locator("output").textContent(), "가상페이");
 
-        // 구매를 맡긴 탭에서는 이름이 같은 단추와 표시가 같다. 돈이 나가는지는 비서가 답하고 Control Plane 이 승인을 확인한다
+        // 구매를 맡긴 탭에서는 이름이 같은 버튼과 표시가 같다. 돈이 나가는지는 비서가 답하고 Control Plane 이 승인을 확인한다
         const marks = async (html: string) => {
           await page.setContent(`<h2>결제 수단</h2>${html}`);
           return (await read(true)).elements.map(
@@ -358,7 +361,7 @@ test(
     });
 
     await t.test(
-      "뒤쪽 화면이 단추로 가득 차도 뜬 달력의 날짜를 모두 담고, 기존 단추는 날짜 수까지만 뺀다",
+      "뒤쪽 화면이 버튼으로 가득 차도 뜬 달력의 날짜를 모두 담고, 기존 버튼은 날짜 수까지만 뺀다",
       async () => {
         const names = Array.from(
           { length: limits.MAX_ELEMENTS + 20 },
@@ -387,7 +390,7 @@ test(
           names.slice(0, limits.MAX_ELEMENTS - days.length - 1),
         );
 
-        // 앞 화면에 깔린 날짜가 있으면 기존 단추보다 먼저 자리를 내준다
+        // 앞 화면에 깔린 날짜가 있으면 기존 버튼보다 먼저 자리를 내준다
         const room = limits.MAX_ELEMENTS - days.length;
         await page.setContent(
           calendar(31) + buttons.slice(0, room).join("") + popup(calendar(31)),
@@ -396,7 +399,7 @@ test(
         assert.deepEqual(both.shown, days);
         assert.deepEqual(both.kept, names.slice(0, room));
 
-        // 두 달을 함께 띄워도 기존 단추를 더 빼지 않는다
+        // 두 달을 함께 띄워도 기존 버튼을 더 빼지 않는다
         await page.setContent(
           buttons.join("") + popup(calendar(31) + calendar(31)),
         );
@@ -420,6 +423,174 @@ test(
         const all = await labels();
         assert.ok(all.includes("구매 옵션"));
         assert.ok(all.includes("구매 수량"));
+      },
+    );
+
+    await t.test(
+      "선택지를 안에 품은 칸은 열기 전에는 칸에, 열면 선택지마다 번호가 붙는다",
+      async () => {
+        for (const handler of [
+          'onclick="now.textContent=this.textContent"',
+          "",
+        ]) {
+          const items = ["가상전자 우선", "가상화학"]
+            .map((name) => `<li ${handler}>${name}</li>`)
+            .join("");
+          await page.setContent(
+            plain(
+              `<span id="now">가상전자</span><ul id="list" hidden>${items}</ul>`,
+              "onclick=\"list.hidden=false;if(event.target.tagName==='LI')now.textContent=event.target.textContent\"",
+            ),
+          );
+          assert.deepEqual(await labels(), ["가상전자"]);
+          await press("가상전자");
+          assert.deepEqual(await labels(), ["가상전자 우선", "가상화학"]);
+          await press("가상화학");
+          assert.equal(await page.locator("#now").textContent(), "가상화학");
+        }
+        // 안쪽 항목을 눌러도 바깥 칸이 함께 눌리므로 바깥의 이름도 본다. 옆 항목의 이름은 보지 않는다
+        const marks = async (html: string) => {
+          await page.setContent(html);
+          return (await read(true)).elements.map(({ label, human_only }) => [
+            label,
+            human_only,
+          ]);
+        };
+        assert.deepEqual(
+          await marks(
+            plain("<ul><li>상품</li><li>금액</li></ul><b>송금하기</b>"),
+          ),
+          [
+            ["상품", true],
+            ["금액", true],
+          ],
+        );
+        assert.deepEqual(
+          await marks(plain("<ul><li>신용카드</li><li>계좌이체</li></ul>")),
+          [
+            ["신용카드", undefined],
+            ["계좌이체", true],
+          ],
+        );
+      },
+    );
+
+    await t.test(
+      "누르면 눌릴 수 있는 것 가운데 하나라도 결제를 확정하는 이름이면 사람 몫이다",
+      async () => {
+        const long = "주문 상품과 배송 안내를 모두 확인했습니다. ".repeat(6);
+        for (const html of [
+          plain('<img alt="결제하기" width="90" height="30">'),
+          `<span id="pay-name" hidden>결제하기</span>${plain("다음", 'aria-labelledby="pay-name"')}`,
+          plain("다음", 'title="결제하기"'),
+          plain("<div>총 12,000원</div><div>결제하기</div>"),
+          plain("총 12,000원<br>결제하기"),
+          plain(`<p>${long}</p><p>결제하기</p>`),
+          plain('<div>안내</div><div aria-label="결제하기">다음</div>'),
+          plain("<div>받는 분</div><div>송금하기</div>"),
+        ]) {
+          await page.setContent(html);
+          const rows = (await read()).elements;
+          assert.deepEqual(
+            rows.map(({ human_only, reason }) => [human_only, reason]),
+            [[true, "payment"]],
+            html,
+          );
+          assert.equal(await target(rows[0]).count(), 0, html);
+        }
+        await page.setContent(plain("<div>신용카드</div><div>3개월</div>"));
+        assert.equal((await read()).elements[0].human_only, undefined);
+      },
+    );
+
+    await t.test(
+      "역할 없는 요소로 만든 비밀번호 키패드는 어떻게 놓여도 번호를 붙이지 않는다",
+      async () => {
+        const digits = Array.from("4917305826");
+        const rows = (cell: (key: string) => string, box = "div") =>
+          [0, 3, 6, 9]
+            .map(
+              (at) =>
+                `<${box}>${digits
+                  .slice(at, at + 3)
+                  .map(cell)
+                  .join("")}</${box}>`,
+            )
+            .join("");
+        const key = (name: string) => plain(name);
+        const wrapped = (name: string) =>
+          `<div><div>${plain(name)}</div></div>`;
+        const bare = (name: string) => `<span>${name}</span>`;
+        const guide = "<div>비밀번호 6자리</div>";
+        for (const pad of [
+          rows(key),
+          rows(wrapped),
+          plain(rows(bare)),
+          rows(bare).replaceAll("<div>", '<div style="cursor:pointer">'),
+          plain(rows((name) => `<p>${name}</p>`)),
+        ]) {
+          // 다른 곳의 두 자리 수가 판정을 풀지 않는다
+          await page.setContent(
+            `<main>${plain("10")}${plain("20개씩 보기")}</main><section>${guide}<div>${pad}</div>${plain("닫기")}</section>`,
+          );
+          for (const assigned of [false, true])
+            assert.deepEqual(
+              await labels(assigned),
+              ["10", "20개씩 보기", "닫기"],
+              pad,
+            );
+        }
+      },
+    );
+
+    await t.test(
+      "늘 떠 있는 메뉴의 역할 없는 칸은 본문의 버튼을 밀어내지 않는다",
+      async () => {
+        const body = Array.from(
+          { length: limits.MAX_ELEMENTS + 1 },
+          (_, index) => `<button>담기 ${index}</button>`,
+        ).join("");
+        const menu = Array.from({ length: 40 }, (_, index) =>
+          plain(`분류 ${index}`),
+        ).join("");
+        await page.setContent(body);
+        const before = await labels();
+        await page.setContent(
+          `${body}<div style="position:fixed;top:0;left:0;background:white">${menu}</div>`,
+        );
+        assert.deepEqual(await labels(), before);
+      },
+    );
+
+    await t.test(
+      "숨긴 체크 칸과 라디오의 이름표는 켜졌는지 함께 준다",
+      async () => {
+        const choice = (type: string, name: string, more = "") =>
+          `<label style="cursor:pointer"><input type="${type}" name="pay" style="display:none" ${more}>${name}</label>`;
+        await page.setContent(
+          choice("radio", "신용카드", "checked") +
+            choice("radio", "가상페이") +
+            choice("checkbox", "약관 동의"),
+        );
+        const states = async () =>
+          (await read()).elements.map(({ label, toggle, radio, checked }) => [
+            label,
+            toggle,
+            radio,
+            checked,
+          ]);
+        assert.deepEqual(await states(), [
+          ["신용카드", true, true, true],
+          ["가상페이", true, true, false],
+          ["약관 동의", true, undefined, false],
+        ]);
+        await page.getByText("가상페이").click();
+        await page.getByText("약관 동의").click();
+        assert.deepEqual(await states(), [
+          ["신용카드", true, true, false],
+          ["가상페이", true, true, true],
+          ["약관 동의", true, undefined, true],
+        ]);
       },
     );
   },

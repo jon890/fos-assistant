@@ -386,8 +386,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
   };
   // 비밀 칸과 한 양식이라는 까닭만으로 잠긴 라디오나 체크 칸인가. 비서가 고를 수 있다(사용자 결정 2026-12-26).
   // 비밀 칸, 키패드의 단추, 제출 단추와 그 안의 요소, 보낼 곳이 막힌 양식은 여기에 들지 않는다
-  const choosable = (el) =>
-    toggleOf(el, kindOf(el)) && !submitterOf(el) && !sealed(el);
+  const choosable = (el) => toggleOf(el) && !submitterOf(el) && !sealed(el);
   // 비밀번호 칸과 한 양식이라는 까닭만으로 잠긴 단추나 이름, 연락처 같은 칸인가. 비서가 칸을 채우고 제출 단추도 누를 수 있다(사용자 결정 2026-12-26).
   // 결제와 주문서, 인증 화면인지는 부르는 쪽(page-press.ts)이 본다
   const usable = (el) => {
@@ -399,7 +398,7 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
           reasonOf(el, kind, labelOf(el, kind)) !== "secret" &&
           !parts.wasPassword(el))) &&
       // 켜고 끄는 칸처럼 꾸민 제출 단추는 고르려다 제출하게 되므로 열지 않는다
-      !toggleOf(el, kind) &&
+      !toggleOf(el) &&
       passwordOnly.get(
         formOf(el) || dom.closest(el, "[role=form],fieldset"),
       ) === true &&

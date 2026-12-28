@@ -213,13 +213,16 @@ export const pageElement = ({ parts, text }) => {
     const role = dom.attr(el, "role") || "";
     return parts.altered(role, role.toLowerCase());
   };
+  // 숨긴 체크 칸과 라디오의 이름표면 이어진 칸이다. 이름표를 누르면 그 칸이 바뀐다
+  const controlOf = (el) => (dom.matches(el, "label") && el.control) || el;
   // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
-  const toggleOf = (el, kind) =>
-    (kind === "input" && ["checkbox", "radio"].includes(el.type)) ||
+  const toggleOf = (el) =>
+    dom.matches(controlOf(el), "input[type=checkbox i],input[type=radio i]") ||
     ["checkbox", "radio", "switch"].includes(roleOf(el));
   // 켜짐 상태다. 정할 수 없으면(mixed, 속성 없음) null 이다
   const checkedOf = (el) => {
-    if (dom.tag(el).toLowerCase() === "input") return el.checked;
+    const control = controlOf(el);
+    if (dom.tag(control).toLowerCase() === "input") return control.checked;
     const aria = dom.attr(el, "aria-checked");
     return aria === "true" ? true : aria === "false" ? false : null;
   };
@@ -243,6 +246,7 @@ export const pageElement = ({ parts, text }) => {
     roleOf,
     toggleOf,
     checkedOf,
+    controlOf,
     withoutHash,
     submitsForm,
   };

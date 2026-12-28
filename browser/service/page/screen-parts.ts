@@ -177,11 +177,16 @@ export const screenParts = () => {
         !opaque(node) &&
         (node === el || !dom.matches(node, action) || !visible(node)),
     );
+  const pointing = (el) => getComputedStyle(el).cursor === "pointer";
+  // 손 모양 칸 안에서 따로 눌리는 항목이다. 선택지를 안에 품은 고르는 칸에 있다
+  const inner = "li, [onclick], [onpointerdown], [onmousedown], [onkeydown]";
   // 역할 표시 없이 스크립트로 누르기를 받는 칸이다. 사람에게 누를 수 있다고 알리는 손 모양으로 찾는다. 손 모양은 안쪽 요소로 물려
-  // 내려가므로 시작한 요소 하나만 센다. 글의 뜻은 보지 않는다
+  // 내려가므로 시작한 요소 하나만 센다. 그 칸이 조건에 맞지 않거나 항목을 여럿 품었으면 안쪽의 항목을 찾는다. 글의 뜻은 보지 않는다
   const pointed = () => {
     const found = [];
     if (!document.body) return found;
+    const lists = (el) =>
+      Array.from(dom.all(el, "li")).filter(visible).length > 1;
     const walker = Document.prototype.createTreeWalker.call(
       document,
       document.body,
@@ -189,15 +194,55 @@ export const screenParts = () => {
       (el) => {
         if (dom.matches(el, `${selector}, ${extra}, svg, [role=grid]`))
           return NodeFilter.FILTER_REJECT;
-        const { display, cursor } = getComputedStyle(el);
-        if (display === "none") return NodeFilter.FILTER_REJECT;
-        if (cursor !== "pointer") return NodeFilter.FILTER_SKIP;
+        if (getComputedStyle(el).display === "none")
+          return NodeFilter.FILTER_REJECT;
+        if (!pointing(el)) return NodeFilter.FILTER_SKIP;
+        const starts = !dom.parent(el) || !pointing(dom.parent(el));
+        if (!starts && !dom.matches(el, inner)) return NodeFilter.FILTER_SKIP;
+        if (!eligibleCustom(el) || lists(el)) return NodeFilter.FILTER_SKIP;
         found.push(el);
         return NodeFilter.FILTER_REJECT;
       },
     );
-    walker.nextNode();
+    while (walker.nextNode());
     return found;
+  };
+  const DIGIT = /^\d$/;
+  // 상자 안의 맨 안쪽 글이다
+  const words = new Map();
+  const wordsIn = (box) => {
+    if (!words.has(box))
+      words.set(
+        box,
+        Array.from(dom.all(box, "*"))
+          .filter((node) => !dom.one(node, "*"))
+          .map((node) => (dom.text(node) || "").trim())
+          .filter(Boolean),
+      );
+    return words.get(box);
+  };
+  // 한 자리 숫자 여럿을 감싼 상자인가. 손 모양이 키패드의 상자나 줄에만 있으면 그 전체가 칸 하나로 보인다
+  const wrapsDigits = (el) => {
+    const inner = wordsIn(el);
+    const digits = inner.filter((word) => DIGIT.test(word)).length;
+    return digits >= 9 || (digits >= 2 && digits === inner.length);
+  };
+  /**
+   * 역할 없는 요소로 만든 비밀번호 키패드의 키인가. 한 자리 숫자가 열 개 이상 모인 가장 가까운 묶음에서 본다(page-keypad.ts 와 같은 단위).
+   * 그 묶음에 두 자리 수가 있으면 달력이나 좌석이다. 다른 곳의 숫자는 보지 않는다.
+   */
+  const digitKey = (el, name) => {
+    if (!DIGIT.test(name)) return false;
+    for (
+      let box = dom.parent(el), depth = 0;
+      box && depth < 4;
+      box = dom.parent(box), depth++
+    ) {
+      const inner = wordsIn(box);
+      if (inner.filter((word) => DIGIT.test(word)).length >= 10)
+        return !inner.some((word) => /^\d{2}$/.test(word));
+    }
+    return false;
   };
   let custom;
   const customControls = () => {
@@ -205,23 +250,74 @@ export const screenParts = () => {
     const roles = Array.from(document.querySelectorAll(extra)).filter(
       (el) => !dom.matches(el, selector),
     );
-    const named = [...roles, ...pointed()]
-      .filter(eligibleCustom)
-      .map((el) => [el, customNames(el)[0]])
-      .filter(([, name]) => name);
-    // 숫자 한 글자짜리 칸이 열 개 넘게 모였고 두 자리 수가 없으면 비밀번호 키패드일 수 있어 번호를 붙이지 않는다. 달력과 좌석에는 두 자리
-    // 수가 있다
-    const keys = named.filter(([, name]) => /^\d$/.test(name));
-    const keypad =
-      keys.length >= 10 && !named.some(([, name]) => /^\d{2}$/.test(name));
     custom = new Set(
-      named
-        .filter(([, name]) => !keypad || !/^\d$/.test(name))
-        .map(([el]) => el),
+      [...roles.filter(eligibleCustom), ...pointed()].filter((el) => {
+        const [name] = customNames(el);
+        return !!name && !digitKey(el, name) && !wrapsDigits(el);
+      }),
     );
     return custom;
   };
   const customControl = (el) => customControls().has(el);
+  const ownTexts = (node) =>
+    Array.from(dom.get(node, "childNodes"))
+      .filter((child) => dom.type(child) === Node.TEXT_NODE)
+      .map(dom.content);
+  // 손 모양 칸마다, 안의 다른 칸에 들지 않은 이름이다. 안쪽 항목을 눌러도 바깥 칸의 처리기가 함께 눌린다
+  const outerNames = new Map();
+  const namesAround = (el) => {
+    let outer = null;
+    for (
+      let node = dom.parent(el);
+      node && pointing(node);
+      node = dom.parent(node)
+    )
+      outer = node;
+    if (!outer) return [];
+    if (!outerNames.has(outer)) {
+      const separate = (node) => {
+        for (let each = node; each !== outer; each = dom.parent(each))
+          if (customControl(each) || dom.matches(each, selector)) return true;
+        return false;
+      };
+      outerNames.set(
+        outer,
+        [outer, ...dom.all(outer, "*")]
+          .filter((node) => !separate(node))
+          .flatMap((node) => [
+            dom.attr(node, "aria-label"),
+            dom.attr(node, "title"),
+            dom.attr(node, "alt"),
+            associated(node),
+            ...ownTexts(node),
+          ]),
+      );
+    }
+    return outerNames.get(outer);
+  };
+  /** 이 칸을 누르면 눌릴 수 있는 것의 이름을 모두 모은다. 안쪽 요소의 이름과 줄마다의 글을 자르지 않고 준다. */
+  const pressedNames = (el) =>
+    [
+      ...[el, ...dom.all(el, "*")].flatMap((node) => [
+        ...customNames(node),
+        ...ownTexts(node),
+      ]),
+      ...namesAround(el),
+    ].flatMap((name) => (name || "").split("\n"));
+  /**
+   * 요소 수 상한 뒤에서 기존 요소의 자리를 받아도 되는 뜬 칸의 종류다. 날짜("12", "12일")와 창 안의 칸만 준다. 늘 떠 있는 메뉴의 역할 없는
+   * 칸은 본문의 버튼을 밀어내지 않는다.
+   */
+  const popupKind = (el) => {
+    if (day(el) >= 1 && day(el) <= 31) return "day";
+    return dom.matches(el, extra) ||
+      dom.closest(
+        el,
+        "dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]",
+      )
+      ? "field"
+      : null;
+  };
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -756,6 +852,8 @@ export const screenParts = () => {
     hasCustomControls: () => customControls().size > 0,
     customControl,
     customNames,
+    pressedNames,
+    popupKind,
     listed,
     fileField,
     labelText,
