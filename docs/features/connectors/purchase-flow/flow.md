@@ -99,6 +99,42 @@ flowchart TD
 | 돌려받은 뒤 결제 전 내역 확인 | 비서, 판정 모델, Control Plane | [화면을 돌려받은 뒤의 내역 확인](design.md#화면을-돌려받은-뒤의-내역-확인) |
 | 인증과 내역 확인 | 화면, Control Plane | [결제 넘기기](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우), [결과 확인](spec.md#결과-확인) |
 
+### 금액을 모르는 회차를 고른 뒤
+
+고른 회차와 새 후보를 견주는 규칙은 [경우의 표](design.md#고른-회차와-새-후보의-경우)가 갖는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  pick[사람이 금액을 모르는 회차를 고른다]:::human
+  read[비서가 그 회차의 상영관과 자리, 금액을 읽는다]:::hermes
+  priced{금액이 있는 후보인가}:::rule
+  again{이미 고른 회차를 또 묻는가}:::rule
+  hall[어느 상영관이나 회차인지 고르는 카드를 띄운다]:::web
+  refuse[거절하고 금액을 읽거나 읽지 못한 까닭을 보고하게 한다]:::cp
+  choose[금액이 적힌 새 카드에서 후보를 고른다]:::human
+  moved{고른 회차와 다른가}:::rule
+  notice[승인 단추 위에 고른 회차와 새 회차를 함께 보인다]:::web
+  approve[사람이 금액을 보고 따로 승인한다]:::human
+
+  pick --> read --> priced
+  priced -- 아니오 --> again
+  again -- "예" --> refuse --> read
+  again -- "아니오: 상영관이 여럿이거나 다른 회차" --> hall --> pick
+  priced -- 예 --> choose --> moved
+  moved -- 예 --> notice --> approve
+  moved -- 아니오 --> approve
+
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef human fill:#f5f5f4,stroke:#44403c
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+```
+
 ### 화면에서 그리는 것
 
 [신규 접수 전환](design.md#신규-접수-전환) 뒤에 접수한 구매는 맡긴 일에 마지막 선택 카드를 그린다. 카드 상태는 서버의 `lastChoice` 단계(`stage`)와 할 수 있는 동작(`can*`)을 따른다. 전환 전에 접수한 구매는 저장한 방식에 따라 기존 계획과 주문서 넘기기, 판매처 카드를 그린다.
