@@ -1,10 +1,12 @@
 package com.bifos.assistant.task.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
@@ -77,6 +79,25 @@ class BriefingResumeRecordsTest {
 
 
     @Test
+    @DisplayName("결제 할 일에 적은 방향에만 이미 결제됐을 수 있다는 사실과 지금 하기로 내역부터 확인하라는 안내를 붙인다")
+    void tellsPaymentMayBeDone() {
+        ResumeRef payment = ResumeRef.direction(UUID.randomUUID());
+        ResumeRef plain = ResumeRef.direction(UUID.randomUUID());
+        ResumeRef pressed = ResumeRef.followUp(UUID.randomUUID());
+        FollowUpAgentRequests followUps = mock(FollowUpAgentRequests.class);
+        when(followUps.payment(any(), eq(UUID.fromString(payment.followUp())))).thenReturn(true);
+        when(followUps.payment(any(), eq(UUID.fromString(pressed.followUp())))).thenReturn(true);
+        BriefingResumeRecords records = records(mock(ChatMessageRepository.class), mock(WatchResume.class), mock(UnattendedOrigins.class), followUps);
+
+        String section = records.sectionOf(mock(CurrentUser.class), 1L, List.of(plain, payment, pressed));
+
+        assertThat(section.lines().filter(line -> line.contains("이미 됐을 수 있다")))
+            .containsExactly("follow-up:" + payment.followUp() + BriefingResumeRecords.PAYMENT_DIRECTION);
+        assertThat(BriefingResumeRecords.PAYMENT_DIRECTION).contains("결제 방법을 바꾸라는 말", "새로 맡기거나 선택, 승인 카드를 열지 않고", "「지금 하기」", "주문 내역부터");
+    }
+
+
+    @Test
     @DisplayName("할 일 하나의 시작 글만 든 메시지에는 key 만 적는다")
     void keepsOnlyKeyForSingleStart() {
         ResumeRef only = ResumeRef.followUp(UUID.randomUUID());
@@ -139,8 +160,14 @@ class BriefingResumeRecordsTest {
 
 
     private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins) {
+        return records(messages, watches, origins, mock(FollowUpAgentRequests.class));
+    }
+
+
+    private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins,
+        FollowUpAgentRequests followUps) {
         return new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
             mock(ProactiveCheckRepository.class), messages, mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins, InstructionTestSupport.sets());
+            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins, InstructionTestSupport.sets(), followUps);
     }
 }

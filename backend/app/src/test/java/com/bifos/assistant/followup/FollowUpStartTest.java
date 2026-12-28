@@ -894,6 +894,23 @@ class FollowUpStartTest {
 
 
     @Test
+    @DisplayName("결제 할 일을 다르게 하기로 보내면 비서가 받는 입력에 이미 결제됐을 수 있다는 사실과 지금 하기 안내가 들어간다")
+    void redirectedPaymentTellsItMayBeDone() {
+        UUID payment = userFollowUp("가게 결제 마치기");
+        jdbc.update("UPDATE follow_up SET payment_action_id = 987654321 WHERE user_id = ?", owner.id());
+        UUID plain = userFollowUp("우유 사기");
+
+        starts.redirect(owner, payment, false, "다른 카드로 해 줘");
+        awaitSent(1);
+        assertThat(stub().received().getLast().input()).contains("follow-up:" + payment + " 는 결제 할 일이고, 이 결제는 이미 됐을 수 있다", "주문 내역부터 확인하라고 안내한다");
+
+        starts.redirect(owner, plain, false, "두유로 바꿔 줘");
+        awaitSent(2);
+        assertThat(stub().received().getLast().input()).contains("follow-up:" + plain).doesNotContain("이미 됐을 수 있다");
+    }
+
+
+    @Test
     @DisplayName("지금 하기로 시작한 일이 진행 중이면 다르게 하기도 새로 보내지 않는다")
     void redirectWaitsForStartedWork() {
         UUID id = startable();
