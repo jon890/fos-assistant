@@ -1819,10 +1819,37 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
 });
 
 test("백엔드 단위 검사는 모든 모듈과 app 의 모든 묶음을 job 사이에서 빠짐없이 한 번씩 돌린다", () => {
-  const units = [...workflowJobs("ci-backend.yml").values()].filter((job) =>
-    job.includes("BACKEND_SUITE: unit"),
+  const units = [...workflowJobs("ci-backend.yml").values()];
+  const body = units[0];
+  const envOf = (job: string, name: string) =>
+    new RegExp(`^ {6}${name}: "?([^"\\n]+)"?$`, "m").exec(job)?.[1];
+  // job 이 실제로 부르는 Gradle 인자다. 모든 job 은 첫 job 의 단계를 함께 쓴다.
+  for (const job of units.slice(1)) assert.match(job, /steps: \*backend-steps/);
+  const appTasks = /gradlew --continue --parallel (:app.+)$/m.exec(body)![1];
+  assert.match(
+    body,
+    /gradlew --continue --parallel \$\{\{ env\.BACKEND_MODULE_TASKS \}\}$/m,
   );
-  const tasks = units.map((job) => /BACKEND_TASKS: "(.+)"/.exec(job)![1]);
+  const tasks = units.flatMap((job) => [
+    envOf(job, "BACKEND_MODULE_TASKS") ?? "",
+    appTasks.replace(
+      "${{ env.BACKEND_APP_SHARD }}",
+      envOf(job, "BACKEND_APP_SHARD") ?? "",
+    ),
+  ]);
+  // MySQL 검사의 hash 갈래도 빠짐없이 한 번씩 돈다.
+  assert.match(
+    body,
+    /check-mysql-migration\.ts -PtestShard=\$\{\{ env\.BACKEND_MYSQL_SHARD \}\}$/m,
+  );
+  const mysql = units
+    .flatMap((job) => envOf(job, "BACKEND_MYSQL_SHARD") ?? [])
+    .toSorted();
+  assert.deepEqual(
+    mysql,
+    mysql.map((_, i) => `${i + 1}/${mysql.length}`),
+  );
+  assert.ok(mysql.length > 0);
   const build = readFileSync("backend/build.gradle.kts", "utf8");
   const packages = /val testShardPackages = mapOf\(([\s\S]*?)\n {4}\)/.exec(
     build,
@@ -1849,32 +1876,14 @@ test("백엔드 단위 검사는 모든 모듈과 app 의 모든 묶음을 job �
   }
 });
 
-test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
-  const jobs = workflowJobs("ci-backend.yml");
-  const body = jobs.get("backend-unit-core")!;
-  const steps = body.split(/^ {6}- /m);
-  const modules = [...jobs.values()].flatMap((job) => {
-    if (!job.includes("BACKEND_SUITE: mysql")) return [];
-    assert.match(job, /steps: \*backend-steps/);
-    return [/BACKEND_MODULE: (\S+)/.exec(job)![1]];
-  });
-  assert.ok(modules.length > 0);
+test("실제 플러그인을 띄우는 테스트에 필요한 Python과 금융 플러그인을 모든 job 이 준비한다", () => {
+  const body = [...workflowJobs("ci-backend.yml").values()][0];
   for (const command of [
     "setup-python@",
     "pip install",
     "bun install --cwd connectors/tossinvest",
-  ]) {
-    const step =
-      steps.find((part) => part.includes(command)) ?? assert.fail(command);
-    const condition = /^ {8}if: (.+)$/m.exec(step)?.[1] ?? "true";
-    const runs = new Function("env", `return ${condition}`);
-    for (const module of modules)
-      assert.equal(
-        runs({ BACKEND_MODULE: module }),
-        true,
-        `${module} ${command}`,
-      );
-  }
+  ])
+    assert.doesNotMatch(stepWith(body, command), /^ {8}if:/m, command);
 });
 
 /** 단계의 if 를 앞 단계의 결과와 env 로 계산한다. if 가 없으면 GitHub 처럼 앞 단계가 모두 성공했을 때만 돈다. */
@@ -1883,15 +1892,28 @@ function stepRuns(
   outcomes: Record<string, string>,
   env: Record<string, string> = {},
 ): boolean {
-  const condition = /^ {8}if: \$\{\{ (.+) \}\}$/m.exec(step)?.[1];
-  if (!condition) return !Object.values(outcomes).includes("failure");
+  const condition = /^ {8}if: (?:\$\{\{ )?(.+?)(?: \}\})?$/m.exec(step)?.[1];
+  // GitHub 은 상태 함수가 없는 if 에도 success() 를 붙인다.
+  if (
+    !/\b(?:cancelled|always|failure|success)\(\)/.test(condition ?? "") &&
+    Object.values(outcomes).includes("failure")
+  )
+    return false;
+  if (!condition) return true;
   // GitHub 식은 하이픈이 든 id 도 점으로 읽는다.
   const expression = condition.replace(
     /steps\.([\w-]+)\.outcome/g,
     'steps["$1"].outcome',
   );
-  return new Function("cancelled", "steps", "env", `return ${expression}`)(
+  return new Function(
+    "cancelled",
+    "github",
+    "steps",
+    "env",
+    `return ${expression}`,
+  )(
     () => false,
+    { event_name: "schedule" },
     new Proxy({}, { get: (_, id: string) => ({ outcome: outcomes[id] }) }),
     env,
   );
@@ -1955,37 +1977,96 @@ test("hermes job 하나가 커넥터와 Python 검사를 모두 돌리고, 하�
   assert.equal(stepRuns(last, { ready: "failure" }), true);
 });
 
-test("로그인 파비콘 검사는 MySQL 첫 갈래에서만 돌고, MySQL 검사가 실패해도 돌아 결과를 요약에 낸다", () => {
+test("백엔드 job 은 앞 검사가 실패해도 나머지를 돌리고, 파비콘 검사는 한 job 에서만 돌며, 결과를 요약에 낸다", () => {
   const jobs = workflowJobs("ci-backend.yml");
-  assert.deepEqual(
-    [...jobs]
-      .filter(([, job]) => job.includes('BACKEND_LOGIN_ICON_IMAGE: "true"'))
-      .map(([id]) => id),
-    ["backend-mysql-1"],
+  assert.equal(
+    [...jobs.values()].filter((job) =>
+      job.includes('BACKEND_LOGIN_ICON_IMAGE: "true"'),
+    ).length,
+    1,
   );
-  const body = jobs.get("backend-unit-core")!;
-  const on = { BACKEND_LOGIN_ICON_IMAGE: "true" };
-  const outcomes = {
-    gradle: "success",
-    mysql: "failure",
-    "icon-node": "success",
-    "icon-jar": "success",
+  const body = [...jobs.values()][0];
+  assert.doesNotMatch(
+    body.replace(
+      / {6}- name: 테스트 시간 기록\n[\s\S]*?(?=\n {6}(?:- |#))/,
+      "",
+    ),
+    /continue-on-error/,
+  );
+  const env = {
+    BACKEND_MODULE_TASKS: ":core:test",
+    BACKEND_APP_SHARD: "chat",
+    BACKEND_MYSQL_SHARD: "1/2",
+    BACKEND_FIRST_MYSQL: "true",
+    BACKEND_LOGIN_ICON_IMAGE: "true",
   };
-  const steps = [
-    "actions/setup-node@",
-    "run: ./gradlew :app:bootJar",
-    "check-login-icon-image.ts --image",
-    "name: 검사별 결과 요약",
-  ].map((text) => stepWith(body, text));
-  for (const step of steps) {
-    assert.equal(stepRuns(step, outcomes, on), true, step);
-    assert.equal(stepRuns(step, outcomes), false, step);
-    assert.doesNotMatch(step, /continue-on-error/);
+  const checks = {
+    modules: "env.BACKEND_MODULE_TASKS }}",
+    "link-race": ":core:linkRaceTest",
+    app: ":app:test :admin:test",
+    mysql: "check-mysql-migration.ts",
+    "icon-node": "actions/setup-node@",
+    "icon-jar": "run: ./gradlew :app:bootJar",
+    icon: "check-login-icon-image.ts --image",
+  };
+  const passed = Object.fromEntries(
+    ["gradle", "ready", ...Object.keys(checks)].map((id) => [id, "success"]),
+  );
+  const summary = stepWith(body, "name: 검사별 결과 요약");
+  for (const [id, text] of Object.entries(checks)) {
+    const step = stepWith(body, text);
+    assert.ok(step.includes(`id: ${id}\n`), id);
+    if (id !== "icon-node")
+      assert.ok(summary.includes(`steps.${id}.outcome`), id);
+    for (const failed of ["modules", "app", "mysql"])
+      if (failed !== id)
+        assert.equal(
+          stepRuns(step, { ...passed, [failed]: "failure" }, env),
+          true,
+          `${failed} 실패 뒤 ${id}`,
+        );
   }
-  for (const id of ["gradle", "mysql", "icon-jar", "icon"]) {
-    assert.ok(body.includes(`id: ${id}\n`), id);
-    assert.ok(steps.at(-1)!.includes(`steps.${id}.outcome`), id);
-  }
+  assert.equal(
+    stepRuns(
+      stepWith(body, "migration-test-prune.ts"),
+      { ...passed, app: "failure" },
+      env,
+    ),
+    true,
+  );
+  // ready 가 사라지거나 앞 단계로 옮겨지면 검사를 모두 건너뛴 job 이 성공한다. 첫 검사 바로 앞의 준비 단계가 갖는다.
+  const steps = stepsOf(body);
+  const first = steps.findIndex((step) => step.includes("id: modules\n"));
+  assert.match(steps[first - 1], /^ {8}id: ready$/m);
+  assert.match(steps[first - 1], /bun install --cwd connectors\/tossinvest/);
+  assert.ok(
+    steps
+      .slice(0, first)
+      .every((step) => !/\bif: .*(?:cancelled|always|failure)\(/.test(step)),
+  );
+  // 준비가 실패하면 테스트를 돌리지 않는다. job 은 준비의 실패로 이미 실패한다.
+  for (const id of ["modules", "link-race", "app", "mysql"] as const)
+    assert.equal(
+      stepRuns(
+        stepWith(body, checks[id]),
+        { ...passed, ready: "skipped" },
+        env,
+      ),
+      false,
+      id,
+    );
+  // 값을 주지 않은 job 은 그 검사를 건너뛴다. GitHub 은 없는 env 를 빈 글로 읽는다.
+  for (const [id, name] of [
+    ["modules", "BACKEND_MODULE_TASKS"],
+    ["mysql", "BACKEND_MYSQL_SHARD"],
+    ["icon", "BACKEND_LOGIN_ICON_IMAGE"],
+  ] as const)
+    assert.equal(
+      stepRuns(stepWith(body, checks[id]), passed, { ...env, [name]: "" }),
+      false,
+      id,
+    );
+  assert.equal(stepRuns(summary, { ready: "failure" }), true);
 });
 
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
@@ -2512,7 +2593,7 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
     ...workflowJobs(),
     ...CALLED.flatMap((id) => [...workflowJobs(`ci-${id}.yml`)]),
   ]);
-  // backend-unit-core 가 setup-gradle 단계를 갖고 나머지 backend job 이 그 단계를 함께 쓴다.
+  // 첫 backend job 이 setup-gradle 단계를 갖고 나머지 backend job 이 그 단계를 함께 쓴다.
   const savers = [...jobs].filter(
     ([, body]) =>
       body.includes("gradle/actions/setup-gradle@") &&
@@ -2533,7 +2614,7 @@ test("main 의 Gradle 캐시를 저장하는 job 은 저장 전에 서버 job �
     );
   }
   // 저장하는 backend job 의 조건과 받는 단계의 조건이 같은 값을 본다.
-  const backend = jobs.get("backend-unit-core") ?? "";
+  const backend = jobs.get("backend-core-chat") ?? "";
   assert.equal(
     [...backend.matchAll(/env\.BACKEND_SAVE_CACHE [!=]= 'true'/g)].length,
     2,
