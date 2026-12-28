@@ -63,7 +63,7 @@ class InstructionMemoryIsolationTest {
         assertThat(memories.indexedFor(ADMIN, all)).extracting(Memory::id).doesNotContainAnyElementsOf(ids);
         assertThat(memories.searchFor(ADMIN, all, QUERY, 20, MemorySearchCursor.first(QUERY), Optional.empty()).items()).isEmpty();
         assertThat(lookup.acceptedReadableAmong(ADMIN, ids)).isEmpty();
-        assertThat(memories.collectionsFor(ADMIN)).extracting(MemoryCollection::key).doesNotContain(MemoryCollection.INSTRUCTIONS);
+        assertThat(memories.collections()).extracting(MemoryCollection::key).doesNotContain(MemoryCollection.INSTRUCTIONS);
         assertThat(ids).allSatisfy(id -> {
             assertThatThrownBy(() -> memories.bodyFor(ADMIN, all, id)).isInstanceOf(ApiException.class);
             assertThatThrownBy(() -> memories.documentFor(ADMIN, id)).isInstanceOf(ApiException.class);

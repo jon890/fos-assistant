@@ -90,10 +90,10 @@ public class MemoryService {
     }
 
 
-    /** 요청자의 그룹이 쓰는 collection 이다. 그룹이 없으면 빈 목록이다. */
+    /** 모든 사용자가 함께 쓰는 collection 목록이다. */
     @Transactional(readOnly = true)
-    public List<MemoryCollection> collectionsFor(CurrentUser user) {
-        return user.groupId() == null ? List.of() : collections.collectionsOf(user.groupId());
+    public List<MemoryCollection> collections() {
+        return collections.collections();
     }
 
 
@@ -108,7 +108,7 @@ public class MemoryService {
         }
         // 잠금을 어떤 조회보다 먼저 잡는다. REPEATABLE READ 는 첫 조회에서 스냅샷을 정해, 잠금 전에 읽으면 잠금을 기다리는 사이 커밋된 문서를 아래 key 검사가 보지 못한다
         limit.lockWrites(user);
-        if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {
+        if (collections().stream().noneMatch(candidate -> candidate.key().equals(collection))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }
         if (memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
@@ -169,7 +169,7 @@ public class MemoryService {
             return MemoryAccess.none();
         }
         Set<String> areas = new HashSet<>(memories.findReadableCollections(user.id()));
-        collectionsFor(user).forEach(collection -> areas.add(collection.key()));
+        collections().forEach(collection -> areas.add(collection.key()));
         return MemoryAccess.of(areas);
     }
 

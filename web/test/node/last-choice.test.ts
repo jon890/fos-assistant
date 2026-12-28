@@ -28,7 +28,6 @@ import {
   safeLastChoice,
   safePreviewBody,
   selectableOption,
-  showtimeGroups,
   nameBesideShowtime,
   showtimeNames,
   showtimeText,
@@ -727,7 +726,7 @@ const showtime = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이름별로 나뉜다", () => {
+test("금액을 모르는 회차는 합계와 예산에서 빠진다", () => {
   const priced = view().candidates[0];
   const card = safeLastChoice(
     view({
@@ -754,16 +753,6 @@ test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이�
   });
   assert.equal(totalKrw, undefined);
   assert.equal(overBudget(card, totalKrw), false);
-  assert.deepEqual(
-    showtimeGroups(card.candidates).map(({ name, times }) => [
-      name,
-      times.map((row) => row.id),
-    ]),
-    [
-      ["극장 A, 화요일", ["t1", "t3"]],
-      ["극장 B, 화요일", ["t2"]],
-    ],
-  );
 });
 
 test("한 묶음에 영화가 둘 이상일 때만 이름을 주고, 이름에 적힌 시각은 다른 영화로 보지 않는다", () => {

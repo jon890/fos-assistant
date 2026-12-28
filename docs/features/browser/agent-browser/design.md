@@ -16,7 +16,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | `browser` 의 새 부품 `BrowserAgentControl` 이 사용자 스위치(`user_browser.agent_control_at`)와 관리자 전체 스위치(`group_setting` 의 `BROWSER_AGENT_CONTROL`)를 함께 본다. MCP 도구는 요청자(`McpCaller.user`)의 브라우저만 고르고, 승인한 동작은 실행 직전에 같은 판정을 다시 받는다 |
+| REQ1 | `browser` 의 새 부품 `BrowserAgentControl` 이 사용자 스위치(`user_browser.agent_control_at`)와 관리자 전체 스위치(`installation_setting` 의 `BROWSER_AGENT_CONTROL`)를 함께 본다. MCP 도구는 요청자(`McpCaller.user`)의 브라우저만 고르고, 승인한 동작은 실행 직전에 같은 판정을 다시 받는다 |
 | REQ2 | PR1 은 탭 목록. `BrowserTabControl.list` 가 CDP 탭에서 에이전트가 쥔 탭(`BrowserAgentTabs.agentTabs`)과 지킬 탭(`BrowserKeptTabs.kept` 에 이번에 켜진 시각을 준 판정)을 빼고 돌려준다. 구매를 이어 가도록 호출한 대화와 하위 작업에 넘긴 탭은 목록에 남기고, 다른 대화와 다른 하위 작업에는 뺀다. 닫기는 그 탭도 막는다. 목록, 카드 요청, 실행이 모두 같은 판정을 쓴다. 꺼진 브라우저는 켜지 않고 빈 목록이다. PR2 는 `BrowserTabControl.read` 가 같은 판정을 거친 탭 하나의 보이는 글과 요소를 읽는다. 막는 사이트의 탭은 목록에도 없다. PR4 의 사진(`BrowserTabControl.screenshot`)도 같은 판정을 거친다 |
 | REQ3 | 열기·닫기는 Control Plane 승인 카드(`ControlPlaneApprovals`)로 띄우고, 승인하면 서버가 승인한 인자로 한 번 실행한다. 카드에 대상 탭(제목과 사이트)과 동작을 보인다. 닫기는 여러 탭을 한 카드로 묶는다. 실행 직전 탭 주소의 지문이 요청 때와 다르거나 탭이 쥐어졌으면 그 탭을 건너뛴다. PR3 의 누르기와 글자 넣기는 한 화면의 단계를 카드 한 장(`browser_page_act`)으로 묶고, 단계마다 직전에 같은 문서인지와 그 단계의 대상 요소가 그대로인지 다시 본다(「PR3 화면 묶음 조작」) |
 | REQ4 | 사람이 연 탭도 같은 목록과 카드를 탄다. 별도 경고를 띄우지 않는다. 「직접 할게요」(`BrowserHumanHold`) 중이면 실행하지 않는다. PR1 의 동작은 탭 하나를 한 번 닫거나 여는 것이라 보기 전용으로 쥘 시간이 없다. PR3 의 화면 조작은 하는 동안 `BrowserAgentTabs.hold` 로 탭을 쥐어 보기 전용으로 보이고, 「직접 할게요」 가 연결을 닫아 남은 단계를 멈춘다 |
@@ -59,7 +59,7 @@
 
 - `user_browser.agent_control_at DATETIME(6) NULL`. 켠 시각이고 비어 있으면 꺼짐이다. 엔티티는 이 칸을 넣기와 고치기에서 빼고 전용 `UPDATE` 로만 쓴다(`human_held_at` 과 같다). 그래서 낙관적 잠금 버전을 올리지 않고, 오래된 엔티티 저장이 스위치를 되돌리지 않는다.
   브라우저를 지우면 줄과 함께 사라져 꺼진다. 브라우저가 없는 사용자는 켤 수 없다.
-- `group_setting` 의 키 `BROWSER_AGENT_CONTROL`, 값 `{"version":1,"enabled":false}`. 줄이 없으면 허용이고, 읽지 못하거나 버전이 다르면 끈 것으로 본다.
+- `installation_setting` 의 키 `BROWSER_AGENT_CONTROL`, 값 `{"version":1,"enabled":false}`. 줄이 없으면 허용이고, 읽지 못하거나 버전이 다르면 끈 것으로 본다.
 - 판정 `BrowserAgentControl.status(CurrentUser)` 는 기능 플래그(`assistant.browser.enabled`), 그룹 스위치, 사용자 스위치를 모두 본다. 결과는 `ALLOWED`, `FEATURE_OFF`, `ADMIN_OFF`, `USER_OFF`, `NO_BROWSER` 가운데 하나다.
 
 | API | 하는 일 |
@@ -168,7 +168,7 @@
 - 호스트는 `java.net.URI` 로 읽지 않고 `://` 뒤부터 `/ ? # \` 앞까지를 잘라 꺼낸다. Chrome 은 쿼리의 `|` 나 밑줄 든 호스트도 열지만 `URI` 는 읽지 못해, 읽지 못한 주소가 막히지 않는 길을 없앤다. 공개 웹 주소 검사(`requireWebAddress`)도 같은 방법으로 호스트를 꺼내, 쿼리에 `|` 가 든 공개 페이지를 읽고 연다. 이때 호스트는 소문자 ASCII 이름과 괄호 든 IPv6 만 받아 `%` 로 숨긴 내부 주소를 막는다. 항목과 같은 호스트와 그 아래 호스트를 막는다(`obank.kbstar.com` 은 `kbstar.com` 으로 막히고 `notkbstar.com` 은 막히지 않는다).
 - 막는 사이트의 탭은 목록(`browser_tabs`)에 없고, 닫기 카드의 대상이 되지 않고, 읽지 않는다. 열기는 카드 없이 `blocked_site` 로 거절하고, 실행기(`BrowserTabControl.open`)도 다시 본다.
 - 「이동 결과」 는 읽은 뒤 주소 지문 비교가 본다. 읽는 사이 막는 사이트로 가면 지문이 달라져 버린다. 열기 결과로 간 페이지는 다음 목록과 읽기가 다시 판정한다.
-- 관리자가 더하는 목록(`group_setting`)과 그 화면은 PR4 가 냈다(「PR4 관리자가 더하는 막는 사이트」).
+- 관리자가 더하는 목록(`installation_setting`)과 그 화면은 PR4 가 냈다(「PR4 관리자가 더하는 막는 사이트」).
 
 ### PR3 화면 묶음 조작
 
@@ -229,6 +229,7 @@
 - 대화가 없거나 사람이 지켜보지 않는 실행은 거절한다. 지금 탭이 없으면 넘기지 않는다
 - 구매 단추를 확인하다 막은 화면은 `unknown_screen`, `no_progress` 로 넘기지 않는다([구매 단추 다시 보기](../../connectors/money-screen-judgment/design.md)). 사람이 대신 누르면 모르는 사이 결제될 수 있어서다. 막은 실행의 결과를 받아 답하는 실행에도 적용한다. 막은 그대로인 것이 확실할 때만 거절한다. 그 뒤 그 탭에서 조작이 하나라도 성공했거나, 다른 주소로 갔거나, 사람이 어느 카드로든 브라우저를 받아 갔거나, 새 질문으로 연 차례이면 넘긴다. 맡긴 일의 결과를 전하는 차례는 그 사이 사용자가 다른 말을 했어도 같은 부탁으로 본다. 사람이 승인한 구매를 이어 가는 탭도 넘긴다. 기록은 탭마다 하나를 메모리에 둔다. 막은 화면을 `user_asked` 로 넘기는 것과 `browser_page_act` 의 넘기기는 막은 뒤 사용자가 대화의 글이나 막힌 일의 질문 카드에서 직접 하겠다고 했을 때만 받는다. 말의 뜻은 판단 모델이 정하고(`TakeoverJudge`), 답이 여럿이면 마지막 답을 따르며, 모르거나 실패하면 받지 않는다. 막은 적이 없는 구매 단추는 부탁을 연 글부터 본다. 결제 화면을 넘기는 것은 그대로다. 사람 확인, 본인 인증과 확인 창이 뜬 화면은 그대로 넘긴다
 - 사이트의 확인 창이 떠 있어 읽지 못하는 화면은 `unknown_screen` 으로 넘긴다. 맡긴 구매와 이어진 화면이면 넘기지 않고 사용자가 "내 브라우저" 에서 답하게 한다([사이트가 띄운 창](../browser-service/design.md#사이트가-띄운-창))
+- 서버가 화면을 읽지 못한 채 넘기는 카드는 비서가 준 type 과 상관없이 `UNEXPECTED_PAGE` 로 남긴다. 어떤 화면인지 확인하지 못했으므로, 마친 뒤에는 화면을 다시 읽고 사람이 할 일이 남아 있을 때만 다시 넘기라는 글이 간다. 이 카드는 비서의 설명을 보라고 안내하므로, 새로 띄울 때 `user_asked` 가 아니면 `message` 와 `reason` 이 모두 있어야 한다. 이미 넘긴 탭을 다시 가리킬 때는 없어도 된다
 - 같은 실행, 탭, 종류는 두 번까지 넘긴다. 열린 카드가 있으면 그 카드를 가리키고, 세 번째는 멈췄다고 알리라는 거절이다. 사용자가 다시 넘겨 달라고 말하면 카드를 다시 열 수 있다는 안내도 함께 준다. 그때는 `user_asked` 로 넘기고 횟수에 세지 않는다
 - 그 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르면 넘기되, 결과 글과 카드에 휴대폰을 먼저 확인하라는 안내를 붙인다([간편인증 설계](../../connectors/chat-service-connection/design.md) 의 "앞 요청이 갔는지 모를 때의 다시 부탁")
 - 넘기기 전에 서버가 화면에 앱에 넣을 코드가 있는지 읽는다(`HandoffShownCodes`). 코드가 있으면 넘기는 대신 `browser_login_needed` 와 같은 길로 로그인 카드를 띄우고 코드를 비서에게 준다. 이미 띄운 카드를 가리키거나 다른 사이트의 카드를 먼저 고르게 하는 답에도 먼저 읽은 코드를 더한다. 다시 로그인했거나 화면을 새로 고쳤으면 더하지 않는다. 비서가 어느 도구를 골라도 사용자가 대화에서 코드를 받게 하려는 것이다. 로그인 화면이 아니거나 카드를 띄우지 못했거나 `user_asked` 면 화면을 넘기면서 답에 `code` 를 함께 준다(사용자 요청 2026-12-26)
@@ -258,7 +259,7 @@
 ### PR4 관리자가 더하는 막는 사이트
 
 - 2026-12-09 개정: 이 설정과 관리자 화면, API 는 지웠다. 아래는 지우기 전의 설계다([서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기)).
-- `group_setting` 의 키 `BROWSER_BLOCKED_SITES`, 값 `{"version":1,"sites":["example.com"]}`. 줄이 없으면 더한 사이트가 없다. 읽지 못하거나 버전이 다르면 모든 사이트를 막는다. 관리자가 더한 목록을 잃고 여는 쪽으로 틀리지 않게 하려는 것이다.
+- `installation_setting` 의 키 `BROWSER_BLOCKED_SITES`, 값 `{"version":1,"sites":["example.com"]}`. 줄이 없으면 더한 사이트가 없다. 읽지 못하거나 버전이 다르면 모든 사이트를 막는다. 관리자가 더한 목록을 잃고 여는 쪽으로 틀리지 않게 하려는 것이다.
 - 항목은 호스트 이름이다. 소문자 ASCII 글자, 숫자, 점, 하이픈으로 된 점이 하나 이상 든 이름이고 253자까지, 200개까지다. 주소를 붙여 넣으면 호스트만 남기고, 앞의 `*.` 와 점을 뗀다. 같은 이름은 하나로 합친다. 그 호스트와 그 아래 호스트를 막는다.
 - 판정은 `BrowserSiteBlocks.forUser(userId)` 다. 그 사용자의 그룹 목록으로 만든 판정(`Predicate<String>`)을 한 동작에 한 번 만든다. 목록, 읽기 전과 읽은 뒤(식이 돈 주소와 링크 목적지), 열기 요청과 열기 실행, 닫기, 화면 조작의 실행 전과 단계마다, 사진 찍기가 모두 이 판정을 쓴다.
 
@@ -339,7 +340,7 @@
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 사용자 스위치를 두는 곳 | `user_browser.agent_control_at` | 작성자 | 테이블을 늘리지 않는다(사용자 결정 2026-11-01). 스위치는 그 브라우저와 수명이 같다. 지우면 함께 꺼지는 것이 「열어 준 동안만」(spec REQ1)과 맞다 |
-| DECISION2 | 관리자 전체 스위치를 두는 곳 | `group_setting` 의 `BROWSER_AGENT_CONTROL`. 줄이 없으면 허용 | 작성자 | 설정 성격의 그룹 데이터는 이 표의 새 키로 둔다(`data-schema.md`). 기능 플래그는 기동 때 값이라 화면에서 끌 수 없다 |
+| DECISION2 | 관리자 전체 스위치를 두는 곳 | `installation_setting` 의 `BROWSER_AGENT_CONTROL`. 줄이 없으면 허용 | 작성자 | 설치 전체에 하나뿐인 설정은 이 표의 새 키로 둔다(`data-schema.md`). 기능 플래그는 기동 때 값이라 화면에서 끌 수 없다 |
 | DECISION3 | 승인과 실행 | Control Plane 승인 카드. 승인하면 서버가 승인한 인자로 한 번 실행하고 결과는 알림 줄로 남긴다 | 작성자 | 기억 지우기와 연결 붙이기가 쓰는 흐름이다. 모델이 다시 부르지 않으므로 승인한 것과 다른 탭을 닫을 길이 없다 |
 | DECISION4 | 승인 뒤 탭이 바뀐 것을 아는 방법 | 요청 때 주소의 지문을 숨긴 칸에 두고 실행 때 비교한다 | 작성자 | 탭 번호는 같은 탭이 다른 페이지로 가도 그대로다. 주소 원문을 두 번 두지 않는다 |
 | DECISION5 | 꺼진 브라우저의 목록과 닫기 | 켜지 않는다. 열기만 켠다 | 작성자 | 꺼진 브라우저에는 닫을 탭이 없다. 목록 때문에 동시 자리를 쓰지 않는다 |
@@ -369,7 +370,7 @@
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | spec DECISION6, DECISION10, 이 설계의 DECISION3, DECISION7 | architecture | [ADR-20261128 / agent-browser](../../../../browser/docs/adr/ADR-20261128-agent-browser.md). [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md), [ADR-20261007 / user-browser](../../../../browser/docs/adr/ADR-20261007-user-browser.md) 에 예외와 대체를 적는다 | 이 문서의 「PR1 도구」, 「PR1 먼저 살펴보기와 사람이 없는 실행」 |
-| 이 설계의 DECISION1, DECISION2 | architecture | 필요 없음. 테이블을 늘리지 않는 기존 규칙을 따른 배치다 | `backend/docs/data-schema.md` 의 `user_browser`, `group_setting` |
+| 이 설계의 DECISION1, DECISION2 | architecture | 필요 없음. 테이블을 늘리지 않는 기존 규칙을 따른 배치다 | `backend/docs/data-schema.md` 의 `user_browser`, `installation_setting` |
 | 이 설계의 DECISION4~DECISION6, DECISION8~DECISION23 | architecture | 필요 없음. 기존 승인 카드와 기록 규칙 안의 값이다 | 이 문서의 「PR1 도구」, 「PR1 기록」, 「PR2 페이지 읽기」, 「PR2 막는 사이트」, 「PR4 화면 사진」, 「PR4 관리자가 더하는 막는 사이트」 |
 | 이 설계의 DECISION24, 스펙 REQ8 의 사이트 이름 | architecture | [ADR-20261128 / agent-browser](../../../../browser/docs/adr/ADR-20261128-agent-browser.md) 의 결정에 더하고 [ADR-038](../../../adr/ADR-038-도구의-명령-원문은-관리자에게만-보내고-사용자에게는-사람-말로-보인다.md) 의 예외 목록에서 그 ADR 을 가리킨다 | 이 문서의 「PR4 도구 줄의 사이트 이름」 |
 | 플러그인이 맡는 일을 안전 경계로 좁힌다(사용자 2026-11-29) | architecture | [ADR-20261213 / api-plugins-browser-playbooks](../../../../connectors/docs/adr/ADR-20261213-api-plugins-browser-playbooks.md) | [플러그인 연결](../../connectors/connector/flow.md) 의 "플러그인 코드의 범위" |

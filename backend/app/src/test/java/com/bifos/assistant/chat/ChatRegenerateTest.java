@@ -31,7 +31,7 @@ import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentReposi
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
@@ -121,7 +121,7 @@ class ChatRegenerateTest {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -156,8 +156,8 @@ class ChatRegenerateTest {
 
     @AfterEach
     void clearModelSetting() {
-        // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(groupSettings, transactions, 1L);
+        // 칸 정의는 설치 전체 설정 줄이라 다른 검사에 남는다.
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -304,7 +304,7 @@ class ChatRegenerateTest {
         Long conversationId = failedQuestion(dad, "질문");
         stub().willReturn(result("second", "새 답"));
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, dad.groupId(), dad.id(), conversationId,
+            settings, conversations, transactions, dad.id(), conversationId,
             ModelTier.HIGH, new ModelChoice("nvidia", "example-model-small", "high"));
 
         chat.retryQuestion(dad, conversationId, event -> {

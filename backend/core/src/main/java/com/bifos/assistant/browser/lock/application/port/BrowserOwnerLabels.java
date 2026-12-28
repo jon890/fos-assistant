@@ -2,8 +2,10 @@ package com.bifos.assistant.browser.lock.application.port;
 
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -19,10 +21,11 @@ public interface BrowserOwnerLabels {
     /**
      * 사람 차지를 만드는 열린 부탁 카드 가운데 가장 최근 카드와 나머지 수다. 없으면 비어 있다.
      *
+     * @param seatCards 이 브라우저의 사람 차지를 만든 일
      * @param since 그 브라우저가 이번에 켜진 시각
      * @param humanActiveAt 사람 차지 동안 원격 화면에 마지막으로 입력한 시각. 없으면 {@code null}
      */
-    Optional<BrowserHandedWork> handed(Long userId, Instant since, Instant humanActiveAt);
+    Optional<BrowserHandedWork> handed(Long userId, Set<HumanCard> seatCards, Instant since, Instant humanActiveAt);
 
 
     /** 그 사용자의 카드가 화면을 넘긴 시각이다. 없는 카드면 비어 있다. */

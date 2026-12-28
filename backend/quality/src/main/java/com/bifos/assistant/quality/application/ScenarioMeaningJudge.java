@@ -110,7 +110,7 @@ class ScenarioMeaningJudge {
             ModelChoice choice = started.model().choice();
             // 실행 줄을 먼저 만들고 그룹이 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 숨김 대상이 아니다
             if (started.model().category() == null) {
-                modelTiers.requireRunnable(evaluation, agent, choice);
+                modelTiers.requireRunnable(agent, choice);
             }
             RunCommand command = new RunCommand(agent.runtimeTarget(), prompt(expectedMeaning, answer), null, session,
                 choice.provider(), choice.model(), choice.reasoningEffort());
