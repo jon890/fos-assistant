@@ -114,6 +114,7 @@ export function candidateOffer(
   choice: LastChoice,
   candidate: ChoiceCandidate,
   configuration: ChoiceConfiguration,
+  { productOnly = false }: { productOnly?: boolean } = {},
 ): CandidateOffer {
   const comparison = comparisonOf(choice, candidate, configuration);
   const shown = filledOptions(
@@ -128,7 +129,7 @@ export function candidateOffer(
     totalKrw:
       unit === undefined
         ? undefined
-        : (comparison?.expectedTotalKrw ??
+        : ((productOnly ? undefined : comparison?.expectedTotalKrw) ??
           unit + extra * configuration.quantity),
     comparison,
   };

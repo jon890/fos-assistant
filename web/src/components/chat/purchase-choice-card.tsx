@@ -36,15 +36,10 @@ import {
 import {
   discountConsents,
   pickOf,
-  unlinkedComparisons,
   type ChangedPick,
 } from "@/lib/choice-benefit";
 import { ChatCardFrame } from "./chat-card-frame";
-import {
-  CandidateList,
-  ChosenCandidate,
-  ComparisonList,
-} from "./purchase-choice-candidates";
+import { CandidateList, ChosenCandidate } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
 import { ConsentLines } from "./purchase-choice-benefit";
 import { ChangedShowtime, UnreadShowtime } from "./purchase-choice-showtimes";
@@ -166,6 +161,20 @@ export function PurchaseChoiceCard({
         showtimeTitle(choice.candidates) ??
         offer.snapshot.title
       }
+      head={
+        stage === "CANDIDATES" || stage === "OPTIONS" ? (
+          <>
+            {showtimeTitle(choice.candidates) && stage === "CANDIDATES" ? (
+              <h3 className="wrap-anywhere text-sm font-semibold">
+                {showtimeTitle(choice.candidates)}
+              </h3>
+            ) : null}
+            <p className="sr-only" role="status">
+              {stageText(stage, candidate)}
+            </p>
+          </>
+        ) : undefined
+      }
       status={stageText(stage, candidate)}
       label="구매 선택"
       testId="purchase-choice-card"
@@ -193,13 +202,11 @@ export function PurchaseChoiceCard({
         update={update}
         preview={preview}
       />
-      {choice.comparisons && unlinkedComparisons(choice) ? (
-        <ComparisonList rows={choice.comparisons} />
-      ) : null}
       {stage === "OPTIONS" && candidate ? (
         <OptionPicker
           candidate={candidate}
           draft={value}
+          quantityUnit={choice.quantityUnit}
           disabled={!live || !choice.canPreview}
           onChange={update}
           onSubmit={() => preview(candidate.id, selectedIds(), value.quantity)}
@@ -551,12 +558,14 @@ function CardActions({
 function OptionPicker({
   candidate,
   draft,
+  quantityUnit,
   disabled,
   onChange,
   onSubmit,
 }: {
   candidate: ChoiceCandidate;
   draft: ChoiceDraft;
+  quantityUnit: string | undefined;
   disabled: boolean;
   onChange: (next: Partial<ChoiceDraft>) => void;
   onSubmit: () => void;
@@ -605,10 +614,10 @@ function OptionPicker({
         </fieldset>
       ))}
       {groups.some(
-        (group) => hasPhoto(group) && group.values.some((o) => !o.imageUrl),
+        (group) =>
+          !candidate.noShipping && group.values.some((o) => !o.imageUrl),
       ) ? (
         <p className="text-xs text-muted-foreground">
-          사진을 읽지 못한 옵션은{" "}
           <a
             href={candidate.url}
             target="_blank"
@@ -617,11 +626,12 @@ function OptionPicker({
           >
             상품 화면
           </a>
-          에서 확인해 주세요.
         </p>
       ) : null}
       <Quantity
         value={draft.quantity}
+        label={quantityUnit === "명" ? "인원" : "수량"}
+        unit={quantityUnit}
         disabled={disabled}
         onChange={(quantity) => onChange({ quantity })}
       />
@@ -681,23 +691,16 @@ function OptionTile({
       onClick={onSelect}
       className={cn(
         "flex min-w-0 items-center gap-1 rounded-md border border-border text-xs disabled:opacity-50",
-        textOnly ? "min-h-11 max-w-full px-3 py-1.5" : "flex-col p-2",
+        textOnly ? "min-h-11 max-w-full px-3 py-1.5" : "min-h-11 flex-col p-2",
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      {textOnly ? null : photo ? (
-        <OfferImage key={photo} url={photo} />
-      ) : (
-        <span
-          className="flex size-16 items-center justify-center rounded-md bg-muted text-xs text-muted-foreground"
-          data-testid="purchase-choice-no-photo"
-        >
-          사진 없음
-        </span>
-      )}
+      {photo ? <OfferImage key={photo} url={photo} /> : null}
       <span
         className={
-          textOnly ? "min-w-0 text-left break-words" : "max-w-full truncate"
+          textOnly
+            ? "min-w-0 text-left wrap-anywhere"
+            : "max-w-full wrap-anywhere"
         }
       >
         {label}

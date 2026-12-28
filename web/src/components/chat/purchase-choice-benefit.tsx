@@ -5,7 +5,7 @@ import {
   effectivePrice,
   type ChoiceConsent,
 } from "@/lib/choice-benefit";
-import { won } from "@/lib/last-choice";
+import { won, type LastChoice } from "@/lib/last-choice";
 
 /** 낱개 한 개의 값이다. 나누어떨어지지 않으면 약을 붙인다 */
 export function unitPrice(totalKrw: number, unitCount: number): string {
@@ -82,4 +82,26 @@ export function ConsentLines({ rows }: { rows: readonly ChoiceConsent[] }) {
       {consentText(row)}
     </p>
   ));
+}
+
+/** 후보를 골랐을 때 이 판매처에서 받을 쿠폰이다. 이미 동의한 판매처에는 보이지 않는다. */
+export function PlannedCoupon({
+  choice,
+  store,
+  coupon,
+}: {
+  choice: LastChoice;
+  store: string;
+  coupon: number | undefined;
+}) {
+  if (!coupon || choice.consents?.some((consent) => consent.store === store))
+    return null;
+  return (
+    <p
+      className="wrap-anywhere text-xs text-muted-foreground"
+      data-testid="purchase-choice-planned-coupon"
+    >
+      고르면 {store} 소식 받기에 동의하고 쿠폰 {won(coupon)}을 받을 예정이에요
+    </p>
+  );
 }
