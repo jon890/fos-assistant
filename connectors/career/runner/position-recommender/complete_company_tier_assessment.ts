@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { canonicalRequestHash } from "../lib/career-store/request-hash.ts";
+import type { StoredRunModel } from "../lib/career-store/positions/run-model.ts";
 import {
   companyTierQueueFileSchema,
   companyTierUpdatesInputSchema,
@@ -10,7 +11,9 @@ import { createPositionStore } from "./position-store.ts";
 
 type CompanyTierClient = Pick<
   PositionStore,
-  "saveCompanyTierResults" | "createPositionAnalysisRun"
+  | "saveCompanyTierResults"
+  | "createPositionAnalysisRun"
+  | "recordAnalysisRunModel"
 >;
 type ClientFactory = () => CompanyTierClient;
 
@@ -24,6 +27,8 @@ export async function completeCompanyTierAssessment(
   analysisQueueOutputPath: string,
   /** 모델이 고른 후보 id 의 순서다. */
   candidateOrder: string[],
+  /** 공고 분석 실행을 열 때 실행 줄에 적는다. */
+  runModel?: StoredRunModel,
   createClient: ClientFactory = createPositionStore,
 ) {
   const queue = companyTierQueueFileSchema.parse(
@@ -81,7 +86,14 @@ export async function completeCompanyTierAssessment(
       queue.collectionRunId,
       `analysis-run:${queue.collectionRunId}`,
       candidateOrder,
+      runModel,
     );
+    if (runModel) {
+      await client.recordAnalysisRunModel(
+        analysisQueue.analysisRunId,
+        runModel,
+      );
+    }
     analysisRunId = analysisQueue.analysisRunId;
     const resolvedOutput = resolve(analysisQueueOutputPath);
     mkdirSync(dirname(resolvedOutput), { recursive: true });

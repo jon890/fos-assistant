@@ -66,7 +66,7 @@ Control Plane 은 기억 본문의 지문과 실행의 모델 값만 주고 커�
 
 지난 추천이 `analysis_id` 로 분석 줄을 읽으므로 고치지 않고 더한다.
 
-- `SCHEMA_STEPS` 에 단계 하나를 더한다. `position_analyses` 를 `UNIQUE` 없이 다시 만들어 줄을 모두 옮기고 `idx_position_analyses_position` 과 `UNIQUE` 를 대신할 색인을 둔다. `analyzed_model`, `analyzed_model_tier` 를 더하고 `valid_until` 은 값을 남긴 채 비울 수 있게 한다.
+- `SCHEMA_STEPS` 끝에 단계를 하나 더한다. 원티드 상세를 다시 부른 횟수 칸이 4단계이므로, 분석 표를 옮기는 단계는 5단계다. `position_analyses` 를 `UNIQUE` 없이 다시 만들어 줄을 모두 옮기고 `idx_position_analyses_position` 과 `UNIQUE` 를 대신할 색인을 둔다. `analyzed_model`, `analyzed_model_tier` 를 더하고 `valid_until` 은 값을 남긴 채 비울 수 있게 한다.
 - `position_analysis_runs` 에 결과 틀을 만든 모델과 단계를, `position_recommendation_runs` 에 이전 기준 목록의 JSON 과 저장 권유를 냈는지를 더한다.
 - `applyAnalysisResults` 는 지금 기준의 분석이 없으면 넣는다. 있으면 이번 단계가 더 높을 때만 넣고, 아니면 `reused` 로 끝낸다.
 - 높고 낮음은 실행 기록의 `ModelTier` 순서다. 실행기가 순서 목록을 갖고 `test/repo` 테스트가 enum 과 맞춘다. 한쪽 단계를 모르거나 같은 단계에서 모델만 바뀌면 높다고 보지 않는다.

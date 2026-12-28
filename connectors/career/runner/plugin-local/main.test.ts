@@ -185,9 +185,8 @@ test("position 설정 명령은 작업 폴더 저장소에 쓰고, 깨진 저장
     writeFileSync(
       policy,
       JSON.stringify({
-        schemaVersion: 3,
+        schemaVersion: 4,
         dailyAnalysisLimit: 20,
-        staleAfterDays: 30,
         defaultCompanyTier: 3,
         dailyCompanyTierLimit: 5,
         companyTierStaleAfterDays: 90,

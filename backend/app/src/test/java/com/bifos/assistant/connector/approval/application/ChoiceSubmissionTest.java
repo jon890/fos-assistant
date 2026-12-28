@@ -584,7 +584,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
+    void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
         var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
         assertThat(opened.opened()).as(opened.toString()).isTrue();
@@ -4424,7 +4424,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private AgentExecution withChoice(String scope) {
+    AgentExecution withChoice(String scope) {
         jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", session);
         var caller = owners.resolve(profile, session, session);
         jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = ?, status = 'RUNNING' where id = ?",
@@ -4440,13 +4440,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID openChoice(AgentExecution caller) {
+    UUID openChoice(AgentExecution caller) {
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         return onlyCard().offerId();
     }
 
 
-    private ObjectNode preview(UUID id, long revision) {
+    ObjectNode preview(UUID id, long revision) {
         var view = offers.preview(user, id, revision, CUP);
         assertThat(view.lastChoice().loading()).isTrue();
         // 정리 중인 결제가 있으면 그 이어 갈 글이 앞에 온다

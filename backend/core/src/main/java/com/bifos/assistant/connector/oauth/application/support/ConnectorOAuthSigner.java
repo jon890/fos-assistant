@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.oauth.application;
+package com.bifos.assistant.connector.oauth.application.support;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthMark;

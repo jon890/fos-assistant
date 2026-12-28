@@ -127,7 +127,7 @@ public record ModelProviderDeclaration(
      * @param lifetimeDays 토큰의 수명 일수
      * @param noticeBeforeDays 끝나기 며칠 전에 미리 알리는가
      * @param howTo 토큰을 만드는 방법 안내. 없으면 null
-     * @param notices 넣기 전과 뒤에 늘 보이는 안내
+     * @param notices 구독을 쓸 때 알아 둘 안내. 언제 펼치는지는 화면이 정한다
      */
     public record Credential(String pattern, int lifetimeDays, int noticeBeforeDays, String howTo, List<String> notices) {
 

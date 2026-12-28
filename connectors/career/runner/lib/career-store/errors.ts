@@ -13,6 +13,8 @@ export type CareerStoreErrorCode =
   | "NOT_FOUND"
   | "POLICY_NOT_CONFIGURED"
   | "VERSION_CONFLICT"
+  /** 반영 직전에 실행 줄의 모델이 제출과 달라 결과를 쓰지 않는다. */
+  | "RUN_MODEL_CHANGED"
   /** 다른 실행이 파일을 쓰고 있어 잠금을 얻지 못했다. 다음 실행이 이어 간다. */
   | "CAREER_STORE_BUSY"
   /** 파일을 열 수 없거나 검사에 실패했다. 덮어쓰지 않는다. */
