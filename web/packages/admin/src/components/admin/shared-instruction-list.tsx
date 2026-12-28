@@ -148,7 +148,7 @@ function InstructionRow({ item }: { item: Instruction }) {
       <Link
         prefetch={false}
         href={`/admin/instructions/${encodeURIComponent(item.key)}`}
-        className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+        className="inline-flex min-h-11 min-w-11 items-center font-medium underline underline-offset-4"
       >
         {item.title}
       </Link>
