@@ -49,12 +49,6 @@ public class McpTaskKnowledgeResultTool implements McpTool<TaskKnowledgeResultAr
 
 
     @Override
-    public String lead() {
-        return "Record whether the task knowledge you followed actually worked.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY);
     }
