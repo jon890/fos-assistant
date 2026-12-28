@@ -14,7 +14,6 @@ import com.bifos.assistant.testsupport.OwnCasesOnly;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,12 +27,6 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
     private NotificationRepository sentNotices;
     @Autowired
     private UserBrowserRepository browserRows;
-
-
-    @AfterEach
-    void removeBrowser() {
-        jdbc.update("delete from user_browser where user_id = ?", user.id());
-    }
 
 
     @Test

@@ -9,6 +9,8 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import com.bifos.assistant.shared.cache.RefreshableCache;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -16,21 +18,39 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 공용 파일과 해당 버전을 DB에서 함께 읽는다. */
+/**
+ * 공용 파일과 해당 버전을 DB에서 함께 읽는다.
+ *
+ * <p>해석한 사이트 목록({@link #all})은 메모리에 둔다. 파일의 본문을 고치는 쪽은 {@link #changing} 을 부른다. 마지막으로 쓴 날과 실패한 횟수, 버전은 목록에 없어 그 칸만
+ * 고칠 때는 부르지 않는다. 그 칸을 내는 {@link #sites} 와 {@link #find} 는 늘 DB 를 읽는다.
+ */
 @Service
-@RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ServicePlaybooks {
 
+    /** 목록 하나를 통째로 담는 열쇠다. */
+    private static final String ALL = "all";
+
     private final TaskKnowledgeRepository entries;
+    private final RefreshableCache<String, List<Playbook>> playbooks;
 
 
+    public ServicePlaybooks(TaskKnowledgeRepository entries, RefreshableCaches caches) {
+        this.entries = entries;
+        this.playbooks = caches.create("playbooks", unused -> stored().stream().map(PlaybookSite::playbook).filter(ServicePlaybooks::available).toList());
+    }
+
+
+    @Transactional(readOnly = true)
     public List<PlaybookSite> sites() {
+        return stored();
+    }
+
+
+    private List<PlaybookSite> stored() {
         Map<String, Map<String, PlaybookFile>> sites = new TreeMap<>();
         for (Memory row : entries.publicFiles()) {
             String path = PlaybookFormat.pathOf(row.documentKey());
@@ -50,8 +70,9 @@ public class ServicePlaybooks {
     }
 
 
+    @Transactional(readOnly = true)
     public List<PlaybookSiteSummary> summaries() {
-        return sites().stream().sorted(Comparator.comparing((PlaybookSite site) -> !site.playbook().common()))
+        return stored().stream().sorted(Comparator.comparing((PlaybookSite site) -> !site.playbook().common()))
             .map(site -> new PlaybookSiteSummary(site.playbook().site(), site.playbook().title(), site.playbook().common(),
                 PlaybookFormat.FILES.stream().filter(site.files()::containsKey).toList()))
             .toList();
@@ -59,11 +80,17 @@ public class ServicePlaybooks {
 
 
     public List<Playbook> all() {
-        return sites().stream().map(PlaybookSite::playbook)
-            .filter(ServicePlaybooks::available).toList();
+        return playbooks.get(ALL);
     }
 
 
+    /** 지금 트랜잭션이 공용 파일을 만들거나 고치거나 지운다고 알린다. 커밋되면 목록을 다시 읽는다. */
+    void changing() {
+        playbooks.changing(ALL);
+    }
+
+
+    @Transactional(readOnly = true)
     public Optional<PlaybookSite> find(String site) {
         List<String> keys = PlaybookFormat.FILES.stream().map(path -> PlaybookFormat.documentKey(site, path)).toList();
         Map<String, PlaybookFile> files = new LinkedHashMap<>();
@@ -76,6 +103,7 @@ public class ServicePlaybooks {
 
 
     /** 범용 브라우저 요령이 있는 사이트는 플러그인 종료 뒤에도 비서의 조회에서 찾는다. */
+    @Transactional(readOnly = true)
     public Optional<PlaybookSite> findAvailable(String site) {
         return find(site).filter(found -> available(found.playbook()));
     }

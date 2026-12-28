@@ -40,11 +40,13 @@ import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
@@ -58,7 +60,6 @@ import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -141,16 +142,16 @@ class McpBrowserDialogStepTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        LoginScreenGuard login = mock(LoginScreenGuard.class);
         BrowserWorkPages pages = new BrowserWorkPages();
         BrowserToolAccess access = new BrowserToolAccess(policy, mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class), turns, scope, RESOURCES);
         purchase = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class),
             mock(PurchaseSubmissions.class), toolSites);
         var beans = new StaticListableBeanFactory(Map.of("payment", payment));
         var plan = new McpBrowserActPlan(RESOURCES, null, beans.getBeanProvider(PaymentHandoffGuard.class), null);
-        var modelScreenText = new ModelScreenText(new HeldIdentities(Clock.systemUTC()));
+        var boundary = new LoginBoundary(mock(LoginPages.class), mock(BrowserLoginRequests.class), tabs, RESOURCES,
+            new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            login, new LoginBoundary(modelScreenText), scope, new McpBrowserClicks(tabs, acts, ownedSites, login, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
+            boundary, scope, new McpBrowserClicks(tabs, acts, ownedSites, boundary, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
             new MoneyPressGate(judge, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
             new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
