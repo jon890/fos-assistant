@@ -66,8 +66,8 @@ export async function stage(t: TestContext, id: string) {
   /** 대화의 질문을 하고 답을 기다린다. */
   let paused = false;
   let handed = 0;
-  /** 맡긴 다른 일이 도는 중이다. */
-  let other = false;
+  /** 맡긴 다른 일이 도는 모양이다. 다른 카드, 같은 카드의 다른 줄, 아직 카드가 아닌 맡김이다. */
+  let other: "card" | "line" | "recheck" | undefined;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   let early = 0;
   /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
@@ -162,10 +162,14 @@ export async function stage(t: TestContext, id: string) {
         plan: { state: "UNSTARTED", plannedAt: "지난 때" },
       };
       const state = work?.plan ? "PLAN" : "NEEDS_ACTION";
-      const card = { state, summarizing: false, workId: 3, ...work };
+      const subtasks = other === "line" ? [{ state: "RUNNING" }] : [];
+      const card = { state, summarizing: false, workId: 3, subtasks, ...work };
       const running = { state: "RUNNING", summarizing: false, workId: 4 };
       const mine = waiting || screen || work ? [card] : [];
-      return ok({ cards: [folded, ...mine, ...(other ? [running] : [])] });
+      return ok({
+        cards: [folded, ...mine, ...(other === "card" ? [running] : [])],
+        recheckAt: other === "recheck" ? "다시 볼 때" : null,
+      });
     }
     const name = route.split("/").at(-1)!;
     calls.push(name);
@@ -247,7 +251,7 @@ export async function stage(t: TestContext, id: string) {
     ...{ calls, card, hands, engine, show, person, sent },
     /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
     slow: (times: number) => (early = times),
-    holdBusy: (on: boolean) => (other = on),
+    holdBusy: (how?: typeof other) => (other = how),
     turnOff: () => (gone = true),
     async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
       const send = sending(assistant);

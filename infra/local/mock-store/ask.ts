@@ -36,6 +36,7 @@ type Card = {
   /** 시작하지 않고 접은 계획도 `PLAN` 카드로 남는다. */
   plan?: Plan | null;
   asks?: { askId: number; state: string; questions: AskQuestion[] }[];
+  subtasks?: { state: string }[];
 };
 type Tasks = { cards: Card[]; recheckAt?: string | null };
 type Message = { id: number; role: string; content: string };
@@ -137,10 +138,16 @@ export async function ask(
     const { running } = await now.running();
     // 상품 카드와 함께 뜬 질문을 놓치지 않게 질문이 든 일 카드를 나중에 읽는다
     const { cards, recheckAt } = await now.tasks();
+    // 카드에 사람 손을 기다리는 줄이 있으면 다른 줄이 돌아도 카드는 확인 필요다
     const busy =
       sending > 0 ||
       running ||
-      cards.some((one) => one.state === "RUNNING" || one.summarizing);
+      cards.some(
+        (one) =>
+          one.state === "RUNNING" ||
+          one.summarizing ||
+          one.subtasks?.some((line) => line.state === "RUNNING"),
+      );
 
     let acted = false;
     // 승인하기 전에 뜬 질문을 승인한 뒤의 것으로 읽지 않게 질문부터 답한다.
@@ -149,7 +156,7 @@ export async function ask(
       const did = await replyAsk(cards, busy);
       // 사람 몫을 다 쓴 뒤의 질문이어도 다른 일이 돌고 있으면 기다린다
       if (typeof did !== "object") acted = did;
-      else if (did.why || !busy) return did.why;
+      else if (did.why || !(busy || recheckAt)) return did.why;
     }
     // 질문에 답했으면 카드가 바뀔 수 있어 다음 차례에 본다
     if (!acted) {
