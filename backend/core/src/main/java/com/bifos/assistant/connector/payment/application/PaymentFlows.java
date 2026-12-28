@@ -1261,6 +1261,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             close(locked, false, now);
             return flow.submitCountFact() + REPORT_UNKNOWN;
         }
+        choices.ordersAbsent(flow.scope().subtaskId(), lookup.startedAt());
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
         if (!retry && !awaitingChoice(locked, now)) {

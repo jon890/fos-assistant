@@ -49,6 +49,7 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
@@ -59,6 +60,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.testsupport.PaymentReports;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -133,6 +135,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     DelegatedAskOpening askOpening;
     @Autowired
     DelegatedAskAnswers askAnswers;
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
     @Autowired
     PlatformTransactionManager transactionManager;
     private Long conversation;
@@ -288,6 +292,85 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         assertThat(todo().paymentResumable()).isTrue();
         AgentExecution caller = lookedUpAgain();
         assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+    }
+
+
+    @ParameterizedTest(name = "가리지 못한 확인보다 나중에 시작함={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("이번 주문인지 모르겠다고 답해 할 일로 돌아온 구매는, 그 뒤에 시작한 확인에서 주문이 없는 것으로 정해졌을 때만 새 카드를 열고, 새로 승인한 뒤에도 내역을 다시 확인한 뒤 한 번 결제한다")
+    void laterAbsentLookupReopensUnsurePurchase(boolean later) throws Exception {
+        deferred(true);
+        Instant asked = unsure();
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
+        resume();
+        allowPurchase();
+        AgentExecution caller = executions.findById(currentRun()).orElseThrow();
+        if (!later) {
+            lookupStartedAt(asked.minusSeconds(1));
+        }
+
+        flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        if (!later) {
+            assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("새 카드를 만들지 않았다", "주문 내역을 직접 봐 달라고");
+            return;
+        }
+        choose(caller);
+        assertThat(click(caller, order(card()), false)).as("내역을 다시 확인하기 전").isFalse();
+        assertThat(checkedOrders(caller, List.of())).contains("이 주문이 없다");
+        assertThat(click(caller, order(card()), false)).isTrue();
+    }
+
+
+    /**
+     * 새 카드를 승인한 뒤 넘긴 화면을 돌려받아 확인한 내역이 애매하고, 사용자가 모르겠다고 골랐다.
+     *
+     * @return 그 확인을 시작한 때
+     */
+    private Instant unsure() throws Exception {
+        AgentExecution caller = chosenAgain();
+        clock.advance(Duration.ofMinutes(1));
+        screenApprovals.handOffScreen(user, caller.id(), "tab", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(handoffCards.close(actions.findAll().stream().filter(row -> row.handoff() != null && "tab".equals(row.handoff().tab()) && row.handoff().closedAt() == null)
+            .findFirst().orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        Instant started = clock.instant();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        var line = new PaymentHandoffs.Line("컵", 18900L, 1, started, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+        assertThat(checkedOrders(caller, List.of(line))).contains("ask_user 로 한 번 묻는다");
+        var doubt = submissions.doubtfulOrders(caller).orElseThrow();
+        Boolean opened = new TransactionTemplate(transactionManager)
+            .execute(status -> askOpening.open(caller.id(), ORDER_QUESTION.doubting(OrderDoubt.asked(0, doubt.checkId()), doubt.orders())));
+        assertThat(opened).isTrue();
+        endRun("SUCCEEDED", null);
+        askAnswers.answer(user.id(), conversation, subtaskId, caller.id(), List.of(List.of(OrderDoubt.Answer.UNSURE.label())));
+        background.awaitIdle(Duration.ofSeconds(20));
+        endRun("SUCCEEDED", null);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        return started;
+    }
+
+
+    /** 결제 전 주문 확인을 시작하고 읽은 주문을 보고한다. */
+    private String checkedOrders(AgentExecution caller, List<PaymentHandoffs.Line> lines) {
+        String asked = submissions.checkOrders(caller, null);
+        UUID lookupId = UUID.fromString(asked.replaceAll("(?s).*lookupId=([0-9a-f-]{36}).*", "$1"));
+        return paymentHandoffs.report(user.id(), caller.id(), lookupId, PaymentReports.handed(false, lines, true, false));
+    }
+
+
+    /** 도는 내역 확인을 그때 시작한 것으로 바꾼다. */
+    private void lookupStartedAt(Instant at) {
+        var root = actions.findPaymentRoots(user.id(), conversation).getFirst();
+        var flow = codec.open(root).orElseThrow();
+        var lookup = flow.lookup();
+        codec.seal(root, flow.lookingUp(new PaymentFlow.Lookup(lookup.lookupId(), lookup.sources(), lookup.entry(), at, lookup.withinResubmit())), clock.instant());
+        actions.saveAndFlush(root);
     }
 
 

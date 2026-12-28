@@ -61,6 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
 @Slf4j
@@ -84,6 +85,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
     /** 카드를 끝낼 때 남기는, 넘긴 화면을 주문 내역으로 확인한 때와 금액이다. */
     private static final String CHECKED = "orders_checked";
+    /** 이번 주문인지 가리지 못해 거둔 카드에, 그 뒤에 시작한 내역 확인에서 주문이 없는 것으로 정해졌다고 남긴다. 값은 그 확인을 시작한 때다. */
+    private static final String ABSENT_LATER = "orders_absent_at";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -757,11 +760,31 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 확인이다. 새 카드를 열면 비어 있다. */
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 확인이다. 새 카드를 열었거나, 그 뒤에 시작한 확인에서 주문이 없는 것으로 정해졌으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<LastChoice.OrderCheck> doubtful(Long subtaskId) {
+        return openDoubt(subtaskId).flatMap(this::doubt);
+    }
+
+
+    private Optional<ProductOffer> openDoubt(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
-        return rows.isEmpty() ? Optional.empty() : doubt(rows.getLast());
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getLast())
+            .filter(row -> doubt(row).isPresent() && !JsonMapper.shared().readTree(row.choice()).has(ABSENT_LATER));
+    }
+
+
+    /**
+     * 보낸 결제의 내역 확인에서 주문이 없는 것으로 정해졌다. 이번 주문인지 가리지 못해 거둔 카드가 남아 있으면 그 물음을 풀어 새 카드를 열 수 있게 한다. 사용자 줄을 잠근 쪽에서 부른다.
+     *
+     * @param startedAt 그 확인을 시작한 때. 가리지 못한 확인보다 먼저 시작했으면 늦게 끝났어도 풀지 않는다
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void ordersAbsent(Long subtaskId, Instant startedAt) {
+        openDoubt(subtaskId).filter(row -> doubt(row).filter(check -> startedAt.isAfter(check.startedAt())).isPresent()).ifPresent(row -> {
+            var ended = (ObjectNode)JsonMapper.shared().readTree(row.choice());
+            row.noteAfterRetry(ended.put(ABSENT_LATER, startedAt.toString()).toString());
+        });
     }
 
 
@@ -773,14 +796,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 이번 주문인지 묻는 동안 기다릴 수 있는 때다. 승인을 거둔 카드의 기한이고, 새 카드를 열었으면 비어 있다. */
+    /** 이번 주문인지 묻는 동안 기다릴 수 있는 때다. 승인을 거둔 카드의 기한이고, {@link #doubtful} 이 비어 있으면 이것도 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<Instant> doubtfulUntil(Long subtaskId) {
-        return offers.findOfSubtask(subtaskId).stream().reduce((first, last) -> last).filter(row -> doubt(row).isPresent()).map(row -> cards.read(row).expiresAt());
+        return openDoubt(subtaskId).map(row -> cards.read(row).expiresAt());
     }
 
 
-    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 선택들이다. 앞선 것부터 준다. */
+    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 선택들이다. 앞선 것부터 준다. 그 뒤에 물음이 풀렸어도 사용자의 답은 남아 함께 준다. */
     @Transactional(readOnly = true)
     public List<LastChoice> doubts(Long subtaskId) {
         return offers.findOfSubtask(subtaskId).stream().filter(row -> doubt(row).isPresent()).map(cards::read).toList();

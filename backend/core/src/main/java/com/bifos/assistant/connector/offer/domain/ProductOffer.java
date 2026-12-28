@@ -245,6 +245,19 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
+    /**
+     * 거둔 마지막 선택 카드에, 거둔 뒤에 알게 된 사실을 더한다.
+     *
+     * @param choice {@link #retry} 가 남긴 JSON 에 키를 더한 것
+     */
+    public void noteAfterRetry(String choice) {
+        if (!lastChoice || status != OfferStatus.RETRIED) {
+            throw new IllegalStateException("product offer is not a retried last choice");
+        }
+        this.choice = choice;
+    }
+
+
     public void expire() {
         requireOpen();
         this.status = OfferStatus.EXPIRED;
