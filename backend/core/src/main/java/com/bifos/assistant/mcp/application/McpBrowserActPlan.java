@@ -676,7 +676,7 @@ public class McpBrowserActPlan {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
-            Optional<String> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
+            Optional<PaymentHandoffs.Refusal> refusal = handOffRefusal(caller, request.tabId(), request.stopPayment(), request.sheet());
             if (refusal.isPresent()) {
                 return paymentRefused(refusal.get(), 0, Map.of());
             }
@@ -792,7 +792,7 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            return paymentRefused(opened.message(), outcome.body().get("done"), outcome.body());
+            return paymentRefused(opened.refusal(), outcome.body().get("done"), outcome.body());
         }
         return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
     }
@@ -801,10 +801,12 @@ public class McpBrowserActPlan {
     /**
      * 사람이 이미 마쳤거나 그만둔 구매라 결제 화면을 넘기지 않은 결과다.
      *
+     * @param refusal 거절한 까닭과, 사용자가 그만둔 구매인지
      * @param done 거절하기 전에 끝낸 단계 수. 있으면 그 단계를 다시 하지 않게 안내한다. 그만둔 구매는 다시 넘기지 않으므로 안내하지 않는다
      */
-    private Map<String, Object> paymentRefused(String message, Object done, Map<String, Object> met) {
-        boolean stopped = message.contains("사용자가 결제를 그만뒀다");
+    private Map<String, Object> paymentRefused(PaymentHandoffs.Refusal refusal, Object done, Map<String, Object> met) {
+        boolean stopped = refusal.stopped();
+        String message = refusal.message();
         String next = stopped ? message + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다." : message;
         int finished = done instanceof Number count ? count.intValue() : 0;
         if (finished > 0 && !stopped) {
@@ -841,7 +843,7 @@ public class McpBrowserActPlan {
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment,
         PaymentHandoffs.Order sheet, Map<String, Object> met) {
         // 거절할 구매면 카드를 띄우지 않는다. 띄웠다 닫으면 사용자에게 누를 수 없는 카드의 알림이 간다
-        Optional<String> refusal = handOffRefusal(caller, tabId, payment, sheet);
+        Optional<PaymentHandoffs.Refusal> refusal = handOffRefusal(caller, tabId, payment, sheet);
         if (refusal.isPresent()) {
             return paymentRefused(refusal.get(), done, met);
         }
@@ -862,7 +864,7 @@ public class McpBrowserActPlan {
 
 
     /** 카드를 띄우지 않고 거절할 넘기기의 까닭이다. */
-    private Optional<String> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
+    private Optional<PaymentHandoffs.Refusal> handOffRefusal(McpCaller caller, String tabId, boolean payment, PaymentHandoffs.Order sheet) {
         if (payments == null) {
             return Optional.empty();
         }
