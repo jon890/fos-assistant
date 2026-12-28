@@ -245,7 +245,7 @@ class SharedQuotaTurnTest {
         ChatMessage card = messages.save(ChatMessage.fromAssistant(room.id(), CARD, origin, clock.instant()));
         int sent = stub().received().size();
 
-        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, null, card.id(), event -> {
+        chat.stream(member, room.id(), "가게: 시장", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card.id(), event -> {
         });
         chat.runContinuation(member, room.id(), null, "이어서 한다", origin, event -> {
         });
