@@ -119,7 +119,15 @@ async function fakeQuality(
   guide: unknown = { weeks: [] },
 ): Promise<void> {
   await page.route("**/api/admin/quality/tool-denials**", (route) =>
-    route.fulfill({ status: 200, json: { days: 30, total: 0, reasons: [] } }),
+    route.fulfill({
+      status: 200,
+      json: {
+        days: 30,
+        total: 0,
+        reasons: [],
+        browser: { total: 0, reasons: [] },
+      },
+    }),
   );
   await page.route("**/api/admin/quality/task-outcomes**", (route) =>
     route.fulfill({ status: 200, json: outcomes }),
@@ -497,13 +505,16 @@ test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, �
   });
 });
 
-test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보이고, 모르는 이유와 빈 값, 읽기 실패도 알린다", async ({
+test("서버가 막은 플러그인 도구와 화면 도구를 이유별로 많은 것부터 보이고, 모르는 이유와 빈 값, 읽기 실패도 알린다", async ({
   page,
 }) => {
   await fakeQuality(page, () => READY, []);
   const denials = "**/api/admin/quality/tool-denials**";
   const section = page.getByRole("region", {
     name: "서버가 막은 플러그인 도구",
+  });
+  const screenSection = page.getByRole("region", {
+    name: "서버가 막은 화면 도구",
   });
 
   await test.step("Control Plane 의 값을 서버 라우트가 그대로 넘긴다", async () => {
@@ -515,7 +526,10 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
     await page.goto("/admin/quality/operations");
     const response = await read;
     expect(response.status()).toBe(200);
-    expect(((await response.json()) as { days: number }).days).toBe(30);
+    expect(await response.json()).toMatchObject({
+      days: 30,
+      browser: { total: 0, reasons: [] },
+    });
   });
 
   await test.step("이유마다 횟수와 도구를 서버가 준 차례로 보이고, 모르는 이유는 코드를 함께 적는다", async () => {
@@ -552,6 +566,24 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
               ],
             },
           ],
+          browser: {
+            total: 1503,
+            reasons: [
+              {
+                reason: "payment_screen:payment_area:secret,keypad",
+                count: 1500,
+                tools: [
+                  { tool: "browser_page_act", count: 1400 },
+                  { tool: "browser_page_click", count: 100 },
+                ],
+              },
+              {
+                reason: "new_screen:rule",
+                count: 3,
+                tools: [{ tool: "browser_open", count: 3 }],
+              },
+            ],
+          },
         },
       }),
     );
@@ -575,6 +607,31 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
         name: "아직 설명이 없는 이유예요 (NEW_REASON)",
       }),
     ).toBeVisible();
+
+    const screenReasons = screenSection.getByTestId("browser-denial-reason");
+    await expect(screenReasons).toHaveCount(2);
+    await expect(
+      screenReasons.nth(0).getByRole("heading", {
+        name: "결제 화면이라 누르거나 조작하지 않았어요",
+      }),
+    ).toBeVisible();
+    await expect(screenReasons.nth(0)).toContainText("1,500번");
+    await expect(screenReasons.nth(0)).toContainText(
+      "payment_screen:payment_area:secret,keypad",
+    );
+    await expect(
+      screenReasons
+        .nth(0)
+        .getByTestId("browser-denial-tool")
+        .nth(0)
+        .getByRole("cell"),
+    ).toHaveText(["browser_page_act", "1,400"]);
+    await expect(
+      screenReasons.nth(1).getByRole("heading", {
+        name: "아직 설명이 없는 이유예요",
+      }),
+    ).toBeVisible();
+    await expect(screenReasons.nth(1)).toContainText("new_screen:rule");
   });
 
   await test.step("읽지 못하면 알리고 「다시 읽기」 로 다시 불러와 빈 안내를 보인다", async () => {
@@ -585,7 +642,12 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
         ? route.fulfill({ status: 500, json: {} })
         : route.fulfill({
             status: 200,
-            json: { days: 30, total: 0, reasons: [] },
+            json: {
+              days: 30,
+              total: 0,
+              reasons: [],
+              browser: { total: 0, reasons: [] },
+            },
           });
     });
     await page.reload();
@@ -595,6 +657,9 @@ test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보�
     await section.getByRole("button", { name: "다시 읽기" }).click();
     await expect(
       section.getByText("최근 30일 동안 막은 도구가 없어요"),
+    ).toBeVisible();
+    await expect(
+      screenSection.getByText("최근 30일 동안 막은 화면 도구가 없어요"),
     ).toBeVisible();
   });
 });
