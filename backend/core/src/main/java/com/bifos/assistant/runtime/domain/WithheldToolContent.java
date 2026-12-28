@@ -106,7 +106,7 @@ public final class WithheldToolContent {
 
     /** 끝내기 도구의 성공 결과에 있는 상태만 기록하고 평가할 수 있다. */
     public static boolean followUpDoneStatus(String status) {
-        return "done".equals(status) || "started".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
+        return "done".equals(status) || "revised".equals(status) || "started".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
     }
 
 

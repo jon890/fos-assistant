@@ -3,23 +3,29 @@ package com.bifos.assistant.mcp.tool.followup.application.service;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpConfirmCards;
+import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
+import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
+import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpFailure;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeRefusal;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReply;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpReplyStatus;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpRight;
 import com.bifos.assistant.mcp.tool.followup.application.support.FollowUpReplies;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,7 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 에이전트가 요청자의 할 일을 끝내거나, 열린 제안을 대화에서 시작한 것으로 내리는 도구다(스펙 service-concepts REQ12). 바로 바꿔도 되는 실행인지는 {@link FollowUpRights} 가 정한다. 계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
+ * 에이전트가 요청자의 할 일을 끝내거나 제목과 기한을 고치거나, 열린 제안을 대화에서 시작한 것으로 내리는 도구다(스펙 service-concepts REQ12). 바로 바꿔도 되는 실행인지는 {@link FollowUpRights} 가 정한다. 계약은 {@code docs/features/agent/service-concepts/design.md} 의 「PR3 할 일과 기억 도구」 가 갖는다.
  *
  * <p>제목은 로그에 남기지 않는다. 결과의 제목은 모델이 쓴 글일 수 있어 바깥 글 표지로 감싼다.
  */
@@ -44,11 +50,14 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
         + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.";
     /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
-        + "완료 열에서 보고, 결과의 state 로 끝남과 그만둠을 구분해 답한다.";
+        + "완료 열에서 보고, 결과의 state 로 끝남과 하지 않음을 구분해 답한다.";
     static final String CONFIRM = "끝내지 않았다. 이 대화는 바깥 글을 읽어 할 일을 바로 끝내지 못하고, 답 아래에 이 할 일의 확인 카드를 띄웠다. "
         + "끝냈다고 말하지 않고, 답 아래 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
     static final String CONFIRM_EXISTS = "끝내지 않았고 새 카드도 만들지 않았다. 이 대화에 이 할 일의 누르지 않은 확인 카드가 이미 있다. "
         + "끝냈다고 말하지 않고, 앞의 카드에서 「다 했어요」 를 눌러 달라고 안내한다. " + CHECK_FINISHED;
+    static final String REVISED = "할 일을 고쳤다. 끝낸 것이 아니라 계속 챙긴다. 답에 무엇을 어떻게 바꿨는지 적고 /todo 링크를 붙인다.";
+    static final String NOT_REVISED = "이 실행은 이 할 일을 바로 고치지 못한다. 바꾸지 않았다. 고쳤다고 말하지 않고, 바꿀 제목이나 기한을 할 일의 「다르게 하기」 에 적어 달라고 안내한다.";
+    static final String REVISE_CONFLICT = "그 사이 할 일이 닫혔거나 같은 제목의 다른 할 일이 있어 고치지 못했다. 고쳤다고 말하지 않는다. follow_up_list 로 확인한다.";
     static final String STARTED = "이 제안을 대화에서 시작한 것으로 내렸다. 답 아래에 내린 제안과 되돌리는 단추가 보이니 답에 따로 적지 않고, 사용자가 부탁한 일을 이어서 한다. "
         + "그 일을 모두 마치면 같은 follow_up 으로 started 없이 다시 불러 끝낸다.";
     static final String NOT_STARTED = "이 실행은 제안을 대화에서 시작한 것으로 내리지 못한다. 바꾸지 않았다. 제안 이야기는 하지 않고 하던 일을 계속한다.";
@@ -59,6 +68,7 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     private final BrowserToolSites toolDetails;
     private final FollowUpChatStarts chatStarts;
     private final FollowUpReplies replies;
+    private final ServiceTimeProperties serviceTime;
 
 
     @Override
@@ -86,6 +96,14 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             if (Boolean.TRUE.equals(arguments.started())) {
                 return startInChat(caller, ref);
             }
+            FollowUpPatch patch = null;
+            if (arguments.revises()) {
+                Optional<McpToolResult> refused = refusal(arguments);
+                if (refused.isPresent()) {
+                    return refused.get();
+                }
+                patch = new FollowUpPatch(arguments.title(), arguments.dueAt() != null, dueAt(arguments).orElse(null), null);
+            }
             FollowUpRight right = rights.rightOf(caller, arguments.userSaid());
             String target = ref;
             if (right.only() != null) {
@@ -102,6 +120,13 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
                     return ambiguous(own);
                 }
                 target = own.getFirst().publicId().toString();
+                if (patch == null && requests.payment(caller.user(), own.getFirst().publicId())) {
+                    // 결제는 비서의 말로 끝내지 않는다. 서버가 주문 내역으로 확인하거나 사용자가 닫는다
+                    return replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_DIRECTED, List.of());
+                }
+            }
+            if (patch != null) {
+                return revise(caller, target, right, patch);
             }
             return switch (right.run()) {
                 case DIRECT -> finish(caller, target);
@@ -112,6 +137,54 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             warn(caller, ex);
             return replies.unavailable();
         }
+    }
+
+
+    /** 고칠 값이 틀렸으면 모델이 고쳐 다시 부르게 한다. 코드에 값을 넣지 않는다. */
+    private Optional<McpToolResult> refusal(FollowUpDoneArguments arguments) {
+        if (arguments.title() != null && arguments.title().strip().codePointCount(0, arguments.title().strip().length()) > FollowUpService.TITLE_MAX) {
+            return Optional.of(refused("title_length", "title 은 1자부터 200자까지다."));
+        }
+        if (arguments.dueAt() != null && !FollowUpDoneArguments.NO_DUE.equals(arguments.dueAt().strip()) && dueAt(arguments).isEmpty()) {
+            return Optional.of(refused("due_at_format", "due_at 은 2026-10-05 나 2026-10-05T18:00 형식이고, 기한을 없애면 none 이다."));
+        }
+        return Optional.empty();
+    }
+
+
+    private static McpToolResult refused(String code, String message) {
+        return McpToolResult.failed(new FollowUpProposeRefusal(code, message), ToolFailureText.alternative(message, "값을 고쳐 다시 부른다"));
+    }
+
+
+    private Optional<Instant> dueAt(FollowUpDoneArguments arguments) {
+        return Optional.ofNullable(arguments.dueAt()).map(String::strip).flatMap(text -> FollowUpDueAt.parseLenient(text, serviceTime.zone()));
+    }
+
+
+    /**
+     * 끝내지 않고 제목이나 기한을 고친다. 끝내기와 같은 실행만 받는다. 바깥 글을 읽은 대화에서 사용자가 직접 한 말을 확인하지 못했으면 비서가 시작한 할 일만 고치고, 나머지는 바꾸지
+     * 않는다. 되돌릴 수 있는 일이라 확인 카드는 만들지 않는다.
+     */
+    private McpToolResult revise(McpCaller caller, String ref, FollowUpRight right, FollowUpPatch patch) {
+        if (right.run() == FollowUpRight.Run.NONE) {
+            return replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_REVISED, List.of());
+        }
+        FollowUpMatch found = requests.locate(caller.user(), withoutWorkTreeKey(ref));
+        return switch (found.status()) {
+            case ONE -> {
+                UUID id = found.matches().getFirst().publicId();
+                if (right.run() == FollowUpRight.Run.CONFIRM && !requests.startedByAssistant(caller.user(), caller.originExecution().conversationId(), id)) {
+                    yield replies.failed(FollowUpReplyStatus.NOT_DIRECTED, NOT_REVISED, List.of());
+                }
+                yield requests.revise(caller.user(), id, patch)
+                    .map(row -> completed(caller, new FollowUpReply(FollowUpReplyStatus.REVISED, REVISED, replies.item(row), "/todo")))
+                    .orElseGet(() -> replies.failed(FollowUpReplyStatus.NOT_FOUND, REVISE_CONFLICT, List.of()));
+            }
+            case AMBIGUOUS -> ambiguous(found.matches());
+            case NOT_ACCEPTED -> notAccepted();
+            case NOT_FOUND -> notFound();
+        };
     }
 
 
@@ -168,7 +241,8 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             case ONE -> {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
-                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())) {
+                if (requests.startedByAssistant(caller.user(), origin.conversationId(), target.publicId())
+                    && !requests.payment(caller.user(), target.publicId())) {
                     // 사용자가 비서에게 맡긴 일이다. 비서가 마쳤으니 사용자에게 다 했는지 묻지 않는다
                     yield finish(caller, target.publicId().toString());
                 }
