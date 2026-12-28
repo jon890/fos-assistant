@@ -160,7 +160,7 @@
   "backend/core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java": [
     "ADR-20261214-memory-organize-all-areas"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/KnowledgeSeedCheck.java": [
+  "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/service/KnowledgeSeedCheck.java": [
     "ADR-20261203-personal-knowledge"
   ],
   "backend/core/src/main/java/com/bifos/assistant/runtime/domain/WithheldToolContent.java": [

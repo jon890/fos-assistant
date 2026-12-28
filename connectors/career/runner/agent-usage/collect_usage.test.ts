@@ -30,6 +30,7 @@ function measurement(
     month,
     claudeTokens,
     codexTokens,
+    grokTokens: 0,
     claudeCostUsd: 4321.09,
     codexCostUsd: 876.54,
     sessions: 77,
