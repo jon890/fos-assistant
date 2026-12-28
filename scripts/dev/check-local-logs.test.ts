@@ -73,11 +73,11 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     join(checks, "repo/check-public-safe.ts"),
     `console.log("synthetic-private-marker");\nprocess.exit(${failPublicSafe ? 1 : 0});\n`,
   );
-  linkStub(
-    join(checks, "plugins/check-plugin-versions.ts"),
-    "pass.ts",
-    "process.exit(0);\n",
-  );
+  for (const name of [
+    "plugins/check-plugin-versions.ts",
+    "repo/check-instruction-changes.ts",
+  ])
+    linkStub(join(checks, name), "pass.ts", "process.exit(0);\n");
   linkStub(
     join(checks, "repo/quality.ts"),
     `quality-${fail ? "fail" : "pass"}.ts`,
