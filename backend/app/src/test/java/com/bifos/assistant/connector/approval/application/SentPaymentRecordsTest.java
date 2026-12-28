@@ -1,12 +1,15 @@
 package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.payment.application.port.SentPayments;
 import com.bifos.assistant.mcp.payment.application.port.SentPayments.SentPayment;
 import com.bifos.assistant.mcp.payment.application.port.SentPayments.State;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +61,19 @@ class SentPaymentRecordsTest extends ChoiceSubmissionTest {
         flows.finished(handoff(), true);
         assertThat(only().state()).isEqualTo(State.AWAITING);
         assertThat(only().addresses()).containsExactly("first");
+    }
+
+
+    @Test
+    @DisplayName("브리핑처럼 대화도 하위 작업도 없는 실행이 물으면 예외 없이 다른 일의 결제라고 답한다")
+    void answersRunWithoutConversation() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
+        remember("first");
+        var briefing = mock(AgentExecution.class);
+        when(briefing.userId()).thenReturn(user.id());
+
+        assertThat(sentPayments.of(briefing)).singleElement().extracting(SentPayment::state).isEqualTo(State.OTHER);
     }
 
 

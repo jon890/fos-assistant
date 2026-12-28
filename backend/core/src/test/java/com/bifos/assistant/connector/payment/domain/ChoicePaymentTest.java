@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +53,19 @@ class ChoicePaymentTest {
         assertThat(twice.submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
         assertThat(twice.withPhase(PaymentPhase.UNKNOWN).submitCountFact()).isEqualTo("결제를 2번 제출했다. ");
         assertThat(twice.notSent().submitCountFact()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 탭에서 본 주소는 결제됐는지 모르는 마지막 시도에 적어, 마지막 시도만 결제되지 않은 것을 확인했어도 기억에 남는다")
+    void remembersScreenOnUnsureAttempt() {
+        var once = submitted().seen("B1", "first");
+        var twice = once.withPhase(PaymentPhase.REOPENING).sendingAgain(once.choice().current()).seen("B1", "second");
+        assertThat(twice.choice().unsureAddresses("B1")).get().asInstanceOf(InstanceOfAssertFactories.collection(String.class)).containsExactlyInAnyOrder("first", "second");
+
+        var lastUnpaid = twice.unpaid(true).seen("B1", "third");
+        assertThat(lastUnpaid.choice().unsureAddresses("B1")).get().asInstanceOf(InstanceOfAssertFactories.collection(String.class)).containsExactlyInAnyOrder("first", "third");
+        assertThat(once.unpaid(true).seen("B1", "late").choice().unsureAddresses("B1")).as("모두 결제되지 않은 것을 확인했다").isEmpty();
     }
 
 

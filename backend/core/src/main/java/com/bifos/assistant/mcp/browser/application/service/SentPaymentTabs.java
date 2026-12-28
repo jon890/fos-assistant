@@ -185,7 +185,9 @@ public class SentPaymentTabs {
                 return;
             }
             boolean moved = !address(arrived).isEmpty() && !left.equals(address(requested)) && !left.equals(address(arrived));
-            if (track.released.remove(tab) == null) {
+            Released released = track.released.remove(tab);
+            // 판단으로 푼 주소만 적지 않는다. 푼 뒤 다른 주소로 옮겨 간 탭의 주소는 적는다
+            if (released == null || !released.address().equals(left)) {
                 payment(payments.of(caller.originExecution()), root, left).ifPresent(payment -> remember(caller, payment, left));
             }
             if (moved) {

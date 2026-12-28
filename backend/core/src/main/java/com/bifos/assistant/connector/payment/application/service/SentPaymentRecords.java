@@ -42,7 +42,7 @@ public class SentPaymentRecords implements SentPayments {
     public List<SentPayment> of(AgentExecution caller) {
         return new TransactionTemplate(transactionManager).execute(status -> remembered(caller.userId())
             .sorted(Comparator.comparing((PaymentRoot root) -> root.flow().choice().current().sentAt()).reversed())
-            .map(root -> payment(root, new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()))).toList());
+            .map(root -> payment(root, scope(caller))).toList());
     }
 
 
@@ -55,12 +55,19 @@ public class SentPaymentRecords implements SentPayments {
     }
 
 
-    private static SentPayment payment(PaymentRoot root, PaymentFlow.Scope scope) {
+    /** 그 실행의 범위다. 브리핑처럼 대화도 하위 작업도 없는 실행이면 비어 있고, 어느 결제도 그 실행의 것이 아니다. */
+    private static Optional<PaymentFlow.Scope> scope(AgentExecution caller) {
+        return caller.subtaskId() == null && caller.conversationId() == null ? Optional.empty()
+            : Optional.of(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()));
+    }
+
+
+    private static SentPayment payment(PaymentRoot root, Optional<PaymentFlow.Scope> scope) {
         PaymentFlow flow = root.flow();
         String browser = flow.choice().sentBrowser().orElseThrow();
         var addresses = flow.choice().unsureAddresses(browser);
         State state = addresses.isEmpty() ? State.UNPAID : flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED ? State.CLOSED
-            : flow.scope().equals(scope) ? State.AWAITING : State.OTHER;
+            : scope.filter(flow.scope()::equals).isPresent() ? State.AWAITING : State.OTHER;
         return new SentPayment(root.first().id(), browser, addresses.orElseGet(Set::of), state);
     }
 

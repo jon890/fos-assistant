@@ -102,9 +102,13 @@ public record ChoicePayment(List<Attempt> attempts) {
     }
 
 
-    /** 지금 시도의 탭에서 본 주소를 기억한다. 다른 브라우저에서 보낸 앞 기억은 버린다. */
+    /** 보낸 결제의 탭에서 본 주소를 결제됐는지 모르는 마지막 시도에 기억한다. 그런 시도가 없으면 지금 시도다. 다른 브라우저에서 보낸 앞 기억은 버린다. */
     ChoicePayment seen(String browser, String address) {
-        return changed(attempts.size() - 1, attempt -> {
+        int unsure = attempts.size() - 1;
+        while (unsure > 0 && attempts.get(unsure).unpaid()) {
+            unsure--;
+        }
+        return changed(attempts.get(unsure).unpaid() ? attempts.size() - 1 : unsure, attempt -> {
             var addresses = new HashSet<>(Set.of(address));
             if (attempt.screens() != null && attempt.screens().browser().equals(browser)) {
                 addresses.addAll(attempt.screens().addresses());

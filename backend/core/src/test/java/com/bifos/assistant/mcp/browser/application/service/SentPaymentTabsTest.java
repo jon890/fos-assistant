@@ -211,6 +211,26 @@ class SentPaymentTabsTest {
 
 
     @Test
+    @DisplayName("주문 내역으로 판단해 푼 탭이 다른 화면으로 옮겨 간 뒤 읽지 않고 떠나도, 옮겨 간 화면의 주소를 기억해 그 주소로 간 탭을 묶는다")
+    void remembersAddressAfterReleasedTabMoved() {
+        pay();
+        window("PAY", ORDERS, "");
+        var orders = screen("PAY", ORDERS, "D2");
+        payments.settled = true;
+        assertThat(tabs.release(caller, tabs.of(caller, orders).orElseThrow(), orders)).isTrue();
+
+        window("PAY", "https://card.example/auth", "");
+        open("PAY", "https://news.example/2", "https://news.example/2");
+        assertThat(bound("PAY")).isFalse();
+
+        open("PAY", "https://card.example/auth", "https://card.example/auth");
+        assertThat(bound("PAY")).isTrue();
+        window("NEWS", ORDERS, "");
+        assertThat(bound("NEWS")).as("판단으로 푼 주소는 기억하지 않는다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("누를 탭의 주소를 모르거나 적지 못하면 예외이고 묶지 않아, 부르는 쪽이 결제 단추를 누르지 않는다")
     void failsBeforePressingWhenNotRecorded() {
         assertThatThrownBy(() -> tabs.pressing(caller, 1L, screen("PAY", "", "D1"))).isInstanceOf(IllegalStateException.class);
