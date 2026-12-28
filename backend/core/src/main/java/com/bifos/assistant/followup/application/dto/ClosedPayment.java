@@ -9,14 +9,24 @@ import org.jspecify.annotations.Nullable;
  * @param product 닫은 할 일에 딸린 구매의 상품 이름. 주문서에서 읽지 못했으면 null
  * @param site 그 구매의 가게 이름. 읽지 못했으면 null
  * @param request 그 구매를 맡긴 사용자의 메시지. 긴 글은 앞부분만 준다. 비서가 대화의 어느 부탁을 닫은 것인지 이 글로 안다. 읽지 못했으면 null
- * @param work 그 구매를 맡은 일의 이름. 결과를 정리하는 마무리 답이 남아 아직 진행 중으로 보일 때만 준다. 맡긴 일이 아니거나 이미 끝났거나 이름을 읽지 못했으면 null
- * @param ended 할 일과 함께 그 구매도 끝났는가. 사람이 결제 화면이나 새 승인 카드를 쥐고 있으면 거짓이다
+ * @param work 그 구매를 맡은 일. 아직 진행 중으로 보일 때만 준다. 맡긴 일이 아니거나 이미 끝났거나 이름을 읽지 못했으면 null
+ * @param ended 할 일과 함께 그 구매도 끝났는가. 사람이 결제 화면이나 새 승인 카드를 쥐고 있거나, 묶음을 끝내는 처리가 실패했으면 거짓이다
  * @param others 그 구매 말고 아직 끝나지 않은 그 사용자의 구매
+ * @param openWorks 구매 범위 없이 맡겨 아직 끝나지 않은 일. 구매가 더 들었는지 기록으로 알 수 없다. 닫은 구매를 맡은 일도 든다
+ * @param readAll 다른 구매를 기록에서 빠짐없이 찾아봤는가. 읽지 못한 결제가 있거나 맡긴 일이 아니어서 함께 부탁한 것을 모르면 거짓이다
  */
-public record ClosedPayment(@Nullable String product, @Nullable String site, @Nullable String request, @Nullable String work, boolean ended, List<OpenPurchase> others) {
+public record ClosedPayment(@Nullable String product, @Nullable String site, @Nullable String request, @Nullable ClosedWork work, boolean ended,
+    List<OpenPurchase> others, List<OpenWork> openWorks, boolean readAll) {
 
     public ClosedPayment {
         others = List.copyOf(others);
+        openWorks = List.copyOf(openWorks);
+    }
+
+
+    /** 남은 다른 구매가 없다고 말해도 되는가. 기록만으로 알 수 없으면 거짓이다. */
+    public boolean nothingElseLeft() {
+        return others.isEmpty() && openWorks.isEmpty() && readAll;
     }
 
 
@@ -26,6 +36,18 @@ public record ClosedPayment(@Nullable String product, @Nullable String site, @Nu
         return "ClosedPayment[ended=" + ended + ", others=" + others.size() + "]";
     }
 
+
+    /**
+     * 닫은 구매를 맡은 일이다.
+     *
+     * @param purchaseOnly 구매 범위로 맡겨 결제 한 건만 하는 일인가. 거짓이면 함께 부탁한 다른 상품을 이어 갈 수 있다
+     */
+    public record ClosedWork(String name, boolean purchaseOnly) {
+    }
+
+    /** @param title 일의 이름. 읽지 못했으면 null */
+    public record OpenWork(@Nullable String title) {
+    }
 
     /**
      * 끝나지 않은 다른 구매 하나다.

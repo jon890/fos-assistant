@@ -17,6 +17,9 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.followup.application.dto.ClosedPayment;
 import com.bifos.assistant.followup.application.dto.ClosedPayment.OpenPurchase;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -31,12 +34,14 @@ import org.junit.jupiter.api.Test;
 class ClosedPaymentReaderTest {
     private static final long USER = 1L;
     private static final long CONVERSATION = 7L;
+    private static final long OWN = 31L;
     private static final Instant NOW = Instant.parse("2026-12-29T00:00:00Z");
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
+    private final DelegatedSubtaskRepository subtasks = mock(DelegatedSubtaskRepository.class);
     private final SubtaskOfferWaits offers = mock(SubtaskOfferWaits.class);
     private final PurchaseOrderTitles titles = mock(PurchaseOrderTitles.class);
-    private final ClosedPaymentReader reader = new ClosedPaymentReader(actions, codec, mock(DelegatedSubtaskRepository.class), mock(SubtaskTexts.class),
+    private final ClosedPaymentReader reader = new ClosedPaymentReader(actions, codec, subtasks, mock(SubtaskTexts.class),
         mock(AgentExecutionRepository.class), offers, titles, mock(ChatMessageRepository.class));
     private ConnectorAction closed;
 
@@ -45,13 +50,14 @@ class ClosedPaymentReaderTest {
     void closeTodo() {
         closed = bundle(11L, handed("물티슈").todoClosed(NOW));
         when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed));
+        own(PurchaseScope.BUY);
     }
 
 
     @Test
     @DisplayName("닫은 구매만 있으면 끝났다고 하고 남은 구매는 비운다")
     void nothingLeft() {
-        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of()));
+        assertThat(reader.of(USER, 11L)).contains(new ClosedPayment("물티슈", "샘물장터", null, null, true, List.of(), List.of(), true));
     }
 
 
@@ -85,11 +91,55 @@ class ClosedPaymentReaderTest {
 
 
     @Test
+    @DisplayName("다른 결제 하나를 열지 못했으면 읽은 구매는 주고 남은 구매가 없다고 하지 않는다")
+    void unreadPaymentIsNotNothingLeft() {
+        ConnectorAction unread = bundle(12L, handed("세제"));
+        when(codec.open(unread)).thenReturn(Optional.empty());
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, unread));
+
+        assertThat(reader.of(USER, 11L).orElseThrow().others()).isEmpty();
+        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+
+        ConnectorAction open = bundle(13L, handed("휴지"));
+        when(actions.findPaymentRootsOfUser(USER)).thenReturn(List.of(closed, unread, open));
+        assertThat(reader.of(USER, 11L).orElseThrow().others()).containsExactly(new OpenPurchase("휴지"));
+        assertThat(reader.of(USER, 11L).orElseThrow().readAll()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫았으면 그 일이 이미 끝났어도 남은 구매가 없다고 하지 않는다")
+    void unscopedWorkIsNotNothingLeft() {
+        own(null);
+
+        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("비서가 대화에서 직접 하던 결제를 닫았으면 함께 부탁한 것을 모르므로 남은 구매가 없다고 하지 않는다")
+    void directPaymentIsNotNothingLeft() {
+        when(codec.open(closed)).thenReturn(Optional.of(PaymentFlow.orderSheet(new PaymentFlow.Scope(null, CONVERSATION), NOW, null).todoClosed(NOW)));
+
+        assertThat(reader.of(USER, 11L).orElseThrow().nothingElseLeft()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("남의 결제 묶음이거나 상태를 읽지 못하면 아무 사실도 주지 않는다")
     void unreadable() {
         assertThat(reader.of(2L, 11L)).isEmpty();
         when(codec.open(closed)).thenReturn(Optional.empty());
         assertThat(reader.of(USER, 11L)).isEmpty();
+    }
+
+
+    private void own(PurchaseScope scope) {
+        DelegatedSubtask task = mock(DelegatedSubtask.class);
+        when(task.id()).thenReturn(OWN);
+        when(task.status()).thenReturn(SubtaskStatus.SUCCEEDED);
+        when(task.purchaseScope()).thenReturn(scope);
+        when(subtasks.findById(OWN)).thenReturn(Optional.of(task));
     }
 
 
@@ -105,6 +155,6 @@ class ClosedPaymentReaderTest {
 
 
     private static PaymentFlow handed(String product) {
-        return PaymentFlow.orderSheet(new PaymentFlow.Scope(null, CONVERSATION), NOW, new PaymentSheet("샘물장터", product, List.of(), 1, 1000L));
+        return PaymentFlow.orderSheet(new PaymentFlow.Scope(OWN, CONVERSATION), NOW, new PaymentSheet("샘물장터", product, List.of(), 1, 1000L));
     }
 }

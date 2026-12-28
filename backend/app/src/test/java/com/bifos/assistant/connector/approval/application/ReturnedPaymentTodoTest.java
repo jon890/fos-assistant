@@ -295,7 +295,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         Long question = jdbc.queryForObject("select purchase_question_id from delegated_subtask where id = ?", Long.class, subtaskId);
         String request = purchaseMessages.findById(question).orElseThrow().content();
         assertThat(request).isNotBlank();
-        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", request, "구매", true, List.of()));
+        assertThat(closed.payment()).isEqualTo(new ClosedPayment("컵", "가게", request, new ClosedPayment.ClosedWork("구매", true), true, List.of(), List.of(), true));
     }
 
 
@@ -309,6 +309,36 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         assertThat(subtaskStatus()).isEqualTo("RUNNING");
         assertThat(note()).contains("그 구매는 더 진행하지 않고", "방금 닫은 구매와 같은 일이고 따로 맡긴 구매가 아니다", "결제했는지는 모른다");
+    }
+
+
+    @Test
+    @DisplayName("구매 범위 없이 맡긴 일의 결제를 닫으면 그 일이 아직 도는 동안 남은 구매가 없다고 하지 않고, 상태에도 다른 상품을 이어 갈 수 있다고 알린다")
+    void unscopedWorkMayGoOn() throws Exception {
+        deferred(false);
+
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(closed.nothingElseLeft()).isFalse();
+        assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("구매"));
+        assertThat(closed.work()).isEqualTo(new ClosedPayment.ClosedWork("구매", false));
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(note()).contains("함께 부탁한 다른 상품은 이 일이 이어 갈 수 있다").doesNotContain("결과를 정리하고 있다");
+    }
+
+
+    @Test
+    @DisplayName("구매 일의 결제를 닫을 때 구매 범위 없이 맡긴 다른 일이 돌고 있으면 그 이름을 주고 남은 구매가 없다고 하지 않는다")
+    void otherUnscopedWorkIsUnknown() throws Exception {
+        deferred(true);
+        otherWork("요금 두 건 내기", null, "RUNNING");
+
+        ClosedPayment closed = todoRequests.finish(user, todo().publicId().toString()).payment();
+
+        assertThat(closed.others()).isEmpty();
+        assertThat(closed.openWorks()).containsExactly(new ClosedPayment.OpenWork("요금 두 건 내기"));
+        assertThat(closed.nothingElseLeft()).isFalse();
     }
 
 

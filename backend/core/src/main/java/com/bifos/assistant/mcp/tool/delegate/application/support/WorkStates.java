@@ -50,6 +50,8 @@ public class WorkStates {
         + "waiting_for 나 questions 가 있으면 일 카드에서 그것부터 마친 뒤 누른다. 이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 이 구매를 새로 부탁하라고 하지 않고 새 일로 맡기지도 않는다.";
     /** 사용자가 결제를 닫은 뒤 결과를 정리하는 줄의 안내다. 이 사실이 없으면 비서가 방금 닫은 구매를 따로 진행 중인 구매로 읽는다. */
     private static final String CLOSED_PAYMENT_NOTE = "사용자가 결제를 닫아 그 구매는 더 진행하지 않고, 지금은 이 일의 결과를 정리하고 있다. 방금 닫은 구매와 같은 일이고 따로 맡긴 구매가 아니다. %s";
+    /** 구매 범위 없이 맡긴 일에서 결제 하나를 닫은 줄의 안내다. 요금 두 건처럼 다른 상품이 남았을 수 있어 일이 끝나 간다고 하지 않는다. */
+    private static final String CLOSED_PAYMENT_GOES_ON_NOTE = "사용자가 닫은 결제는 이 일의 것이고 더 진행하지 않는다. 함께 부탁한 다른 상품은 이 일이 이어 갈 수 있다. %s";
 
     private final WorkViews views;
     private final SubtaskWaits waits;
@@ -125,7 +127,7 @@ public class WorkStates {
         if (waiting != null && waiting.human()) {
             return set.part(InstructionCatalog.DELEGATE_RESULT, "person");
         }
-        return line.status().terminal() ? null : views.closedPayment(line.subtaskId()).map(CLOSED_PAYMENT_NOTE::formatted).orElse(null);
+        return line.status().terminal() ? null : views.closedPayment(line.subtaskId()).map((line.purchase() ? CLOSED_PAYMENT_NOTE : CLOSED_PAYMENT_GOES_ON_NOTE)::formatted).orElse(null);
     }
 
 

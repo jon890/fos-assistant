@@ -55,10 +55,15 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
     static final String PURCHASE_ENDED = " closed_purchase 가 이 할 일에 딸린 구매이고, 할 일과 함께 닫혀 비서가 더 진행하지 않는다.";
     static final String PURCHASE_REQUEST = " closed_purchase 의 request 가 이 구매를 맡긴 사용자의 메시지다.";
     static final String WORK_WRAPPING_UP = " closed_purchase 의 work 는 그 구매를 맡은 일이다. 닫은 결과를 정리하는 동안 진행 중으로 보이고, 따로 맡긴 구매가 아니다.";
-    static final String PURCHASE_LEFT = " closed_purchase 가 이 할 일에 딸린 구매이고, 사용자가 결제 화면이나 승인 카드를 열어 두어 아직 닫히지 않았다.";
-    static final String NO_OTHER_PURCHASE = " 사용자가 맡긴 구매 가운데 이것 말고 남은 것은 없다.";
-    static final String OTHER_PURCHASES = " other_open_purchases 는 이것과 다른 구매이고 닫지 않아 그대로 남아 있다.";
+    /** 구매 범위 없이 맡긴 일은 요금 두 건처럼 다른 상품을 이어 갈 수 있다. */
+    static final String WORK_MAY_GO_ON = " closed_purchase 의 work 는 그 결제를 맡은 일이다. 닫은 결제는 더 진행하지 않고, 함께 부탁한 다른 상품은 그 일이 이어 갈 수 있다.";
+    static final String PURCHASE_LEFT = " closed_purchase 가 이 할 일에 딸린 구매이고, 아직 닫히지 않았다.";
+    static final String NO_OTHER_PURCHASE = " 이 대화와 사용자가 맡긴 일에서 이것 말고 남은 구매는 없다.";
+    static final String OTHER_PURCHASES = " other_open_purchases 는 이것과 다른 구매이고 닫지 않아 그대로 남아 있다. 답에 그 이름도 알린다.";
+    static final String OPEN_WORKS = " other_open_works 는 아직 끝나지 않은 일이고, 그 일에 구매가 더 있는지는 서버 기록으로 알 수 없다.";
+    static final String OTHERS_UNKNOWN = " 이것 말고 남은 구매가 더 있는지는 서버 기록으로 알 수 없다.";
     private static final String UNNAMED_PURCHASE = "이름을 읽지 못한 구매";
+    private static final String UNNAMED_WORK = "이름을 읽지 못한 일";
     /** 끝났는지 물을 때 읽는 길이다. 카드 결과와 도구 설명에만 둔다(follow-up-confirm-card 설계 DECISION7). */
     static final String CHECK_FINISHED = "카드를 띄운 할 일이 끝났는지 물으면 work_tree_list 를 column finished, query 에 그 title 로 불러 "
         + "완료 열에서 보고, 결과의 state 로 끝남과 하지 않음을 구분해 답한다.";
@@ -247,11 +252,31 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
             return new FollowUpReply(FollowUpReplyStatus.CLOSED, PAYMENT_CLOSED, item, "/todo");
         }
         String message = PAYMENT_CLOSED + (payment.ended() ? PURCHASE_ENDED : PURCHASE_LEFT)
-            + (payment.request() != null ? PURCHASE_REQUEST : "") + (payment.ended() && payment.work() != null ? WORK_WRAPPING_UP : "")
-            + (payment.others().isEmpty() ? NO_OTHER_PURCHASE : OTHER_PURCHASES);
+            + (payment.request() != null ? PURCHASE_REQUEST : "") + (payment.ended() ? workFact(payment.work()) : "") + othersFact(payment);
         return new FollowUpReply(FollowUpReplyStatus.CLOSED, message, item, "/todo",
-            new FollowUpReply.ClosedPurchase(payment.product(), payment.site(), payment.request(), payment.work(), payment.ended()),
-            payment.others().stream().map(other -> new FollowUpReply.OpenPurchase(other.title() == null ? UNNAMED_PURCHASE : other.title())).toList());
+            new FollowUpReply.ClosedPurchase(payment.product(), payment.site(), payment.request(), payment.work() == null ? null : payment.work().name(),
+                payment.ended()),
+            payment.others().isEmpty() && !payment.nothingElseLeft() ? null
+                : payment.others().stream().map(other -> new FollowUpReply.OpenPurchase(other.title() == null ? UNNAMED_PURCHASE : other.title())).toList(),
+            payment.openWorks().isEmpty() ? null
+                : payment.openWorks().stream().map(work -> new FollowUpReply.OpenWork(work.title() == null ? UNNAMED_WORK : work.title())).toList());
+    }
+
+
+    private static String workFact(ClosedPayment.@Nullable ClosedWork work) {
+        if (work == null) {
+            return "";
+        }
+        return work.purchaseOnly() ? WORK_WRAPPING_UP : WORK_MAY_GO_ON;
+    }
+
+
+    /** 기록만으로 알 수 없으면 남은 구매가 없다고 하지 않는다. 믿고 다시 부탁하면 두 번 살 수 있다. */
+    private static String othersFact(ClosedPayment payment) {
+        if (payment.nothingElseLeft()) {
+            return NO_OTHER_PURCHASE;
+        }
+        return (payment.others().isEmpty() ? "" : OTHER_PURCHASES) + (payment.openWorks().isEmpty() ? "" : OPEN_WORKS) + (payment.readAll() ? "" : OTHERS_UNKNOWN);
     }
 
 
