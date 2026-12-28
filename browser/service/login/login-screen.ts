@@ -48,7 +48,7 @@ export const loginScreen = (command, parts) => {
       : refs
           .filter(({ ref }) => order.authRefs.includes(ref))
           .map(({ el }) => el);
-    if (!anchors.length) return [];
+    if (!anchors.length) return { authFields: [], authControls: [] };
     let common = anchors[0];
     while (common && !anchors.every((el) => dom.contains(common, el)))
       common = dom.parent(common);
@@ -75,31 +75,34 @@ export const loginScreen = (command, parts) => {
       }
       if (layer) scope = layer;
     }
-    return visibleAll
-      .filter(([, el]) => {
-        if (
-          !anchors.includes(el) &&
-          !dom.matches(
-            el,
-            "input, textarea, select, [role=checkbox], [role=switch]",
-          )
+    const scoped = visibleAll.filter(([, el]) => {
+      if (!scope) return false;
+      if (dom.tag(scope) === "FORM" && el.form === scope) return true;
+      if (!dom.contains(scope, el)) return false;
+      // 단추가 양식 밖에 있어도 인증 창 안의 양식은 검사한다. 창 밖의 별도 양식에 연결된 칸은 제외한다.
+      return (
+        !el.form ||
+        dom.contains(scope, el.form) ||
+        anchors.some(
+          (target) =>
+            dom.get(target, "form") === el.form ||
+            dom.contains(el.form, target),
         )
-          return false;
-        if (!scope) return false;
-        if (dom.tag(scope) === "FORM" && el.form === scope) return true;
-        if (!dom.contains(scope, el)) return false;
-        // 단추가 양식 밖에 있어도 인증 창 안의 양식은 검사한다. 창 밖의 별도 양식에 연결된 칸은 제외한다.
-        return (
-          !el.form ||
-          dom.contains(scope, el.form) ||
-          anchors.some(
-            (target) =>
-              dom.get(target, "form") === el.form ||
-              dom.contains(el.form, target),
-          )
-        );
-      })
-      .map(([n]) => n);
+      );
+    });
+    const authFields = [];
+    const authControls = [];
+    for (const [n, el] of scoped) {
+      if (
+        dom.matches(
+          el,
+          "input, textarea, select, [role=checkbox], [role=switch]",
+        )
+      )
+        authFields.push(n);
+      else if (anchors.includes(el)) authControls.push(n);
+    }
+    return { authFields, authControls };
   }
 
   // 유지 선택 하나를 다룬다. 같은 문서의 같은 번호와 서명인 요소일 때만 다룬다. 켜짐은 돌려주지만 화면 요약에는 넣지 않는다
@@ -293,6 +296,7 @@ export const loginScreen = (command, parts) => {
       performance.mark("data-fos-identity");
       performance.clearMarks("data-fos-simple-auth");
       if (order.simpleAuth) performance.mark("data-fos-simple-auth");
+      parts.markChoices(order.gender);
       return { top: window === window.top, ok: true };
     }
     if (order.op === "clear") {
@@ -413,18 +417,20 @@ export const loginScreen = (command, parts) => {
         }
         return "";
       };
-      const toggles = boxes.map((el) => ({
-        identity: identity(el),
-        name: radio(el) ? dom.attr(el, "name") || "" : "",
-        question: question(el),
-        label: labelOf(el),
-        radio: radio(el),
-        app: ofApp(el),
-        checked:
-          el instanceof HTMLInputElement
-            ? el.checked
-            : dom.attr(el, "aria-checked") === "true",
-      }));
+      const toggles = boxes
+        .filter((el) => !parts.privateChoice(el, labelOf(el)))
+        .map((el) => ({
+          identity: identity(el),
+          name: radio(el) ? dom.attr(el, "name") || "" : "",
+          question: question(el),
+          label: labelOf(el),
+          radio: radio(el),
+          app: ofApp(el),
+          checked:
+            el instanceof HTMLInputElement
+              ? el.checked
+              : dom.attr(el, "aria-checked") === "true",
+        }));
       // 켜진 라디오가 이 앱 하나의 것인가. 같은 이름의 라디오가 둘 이상이고, 앱과 함께 든 가장 작은 묶음에 누를 것이 이 앱뿐이어야 한다
       // "간편인증" 같은 방식의 라디오나 다른 앱의 라디오일 수 있어, 확실하지 않으면 골라지지 않은 것으로 본다
       const appRadio = (el) => {
@@ -466,8 +472,7 @@ export const loginScreen = (command, parts) => {
       order.op === "locate" ||
       order.op === "focus" ||
       order.op === "box" ||
-      order.op === "choose" ||
-      order.op === "markChoice"
+      order.op === "choose"
     ) {
       // 글자 입력으로 앞 요소의 번호가 밀려도 같은 노드에 초점이 남았는지 본다.
       const el =
@@ -526,12 +531,6 @@ export const loginScreen = (command, parts) => {
         )
           return { ok: false };
       }
-      if (order.op === "markChoice") {
-        el.setAttribute("data-fos-identity-choice", "");
-        for (const label of el.labels || [])
-          label.setAttribute("data-fos-identity-choice", "");
-        return { top: window === window.top, ok: true };
-      }
       if (order.op === "choose") {
         // 고를 칸에서 글이 같은 선택지 하나를 고른다. 사람이 카드에서 고른 글이고, 같은 글이 둘 이상이거나 없으면 고르지 않는다
         if (!(el instanceof HTMLSelectElement))
@@ -588,6 +587,8 @@ export const loginScreen = (command, parts) => {
     const elements = [];
     const entry = (n, el) => {
       const form = dom.get(el, "form");
+      const label = labelOf(el);
+      const withheld = !order.anchorNumbers && parts.privateChoice(el, label);
       return {
         n,
         ...(order.pin
@@ -600,12 +601,13 @@ export const loginScreen = (command, parts) => {
         tag: dom.tag(el).toLowerCase(),
         ...attrs(el),
         role: dom.attr(el, "role") || "",
-        label: labelOf(el),
+        label: withheld ? "가린 선택지" : label,
         form: form ? forms.indexOf(form) : -1,
         href: el.tagName === "A" ? host(dom.attr(el, "href")) : "",
         disabled:
-          Boolean(dom.get(el, "disabled")) ||
-          dom.attr(el, "aria-disabled") === "true",
+          !withheld &&
+          (Boolean(dom.get(el, "disabled")) ||
+            dom.attr(el, "aria-disabled") === "true"),
         // 숨은 체크 상자는 누르기가 그 label 을 누른다
         pressable: !parts.blockOf(visible(el) ? el : labelBox(el) || el),
       };
@@ -698,14 +700,19 @@ export const loginScreen = (command, parts) => {
         )
       )
         return "";
-      if (!visible(el) || dom.closest(el, "[aria-hidden=true]")) return "";
+      if (
+        !visible(el) ||
+        dom.closest(el, "[aria-hidden=true]") ||
+        parts.insidePrivateChoice(el)
+      )
+        return "";
       const whole = clean(
         Array.from(dom.get(el, "childNodes"))
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent)
           .join(" "),
       );
-      return parts.shorten(whole, 200);
+      return parts.shorten(parts.maskedChoices(whole), 200);
     };
     // 사이트가 띄운 창(대화 상자)의 글은 문서 전체에서 먼저 30개까지 모아 맨 앞에 dialog 로 둔다. 문서 끝에 붙는 오류 창이 150개 상한이나
     // 크기 상한에 밀려 빠지지 않게 하려는 것이다(docs/features/browser/in-chat-login/design.md 의 「오류 창의 글을 모은다」)
@@ -767,7 +774,7 @@ export const loginScreen = (command, parts) => {
       frames,
       // 읽기 식의 요소 번호가 가리킨 요소의 이 요약 번호다. 요약 요소가 아니면 -1 이다. 간편인증 카드 요청이 비서가 적은 요소를 찾는 데 쓴다
       ...(order.authRefs || order.anchorNumbers
-        ? { authFields: authFields(order, refs, visibleAll) }
+        ? authFields(order, refs, visibleAll)
         : {}),
       refs: refs.map(({ ref, el }) => ({ ref, n: all.indexOf(el) })),
     };

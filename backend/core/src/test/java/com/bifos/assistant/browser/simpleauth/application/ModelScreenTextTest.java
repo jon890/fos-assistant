@@ -40,6 +40,25 @@ class ModelScreenTextTest {
     }
 
 
+    @Test
+    @DisplayName("한 글자 성별 선택지는 인증한 호스트의 독립된 글자만 가린다")
+    void scopesGenderChoicesToAuthenticationHost() {
+        String authHost = "auth.example.test";
+        String anotherHost = "shop.example.test";
+        String text = "남은 금액과 여성용 상품, 성별 여. 항목 여2 A여";
+        held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), authHost, List.of("남", "여"));
+
+        assertThat(screens.text(OWNER, anotherHost, text)).isEqualTo(text);
+        assertThat(screens.text(OWNER, text)).isEqualTo(text);
+        String masked = "남은 금액과 여성용 상품, 성별 " + MASK + ". 항목 여2 A여";
+        assertThat(screens.part(OWNER, authHost, "", text, "")).isEqualTo(masked);
+        assertThat(screens.result(OWNER, "{\"site\":\"auth.example.test\",\"page_text\":\"" + text + "\"}"))
+            .contains(masked);
+        assertThat(screens.result(OWNER, "{\"site\":\"shop.example.test\",\"page_text\":\"" + text + "\"}"))
+            .contains(text);
+    }
+
+
     @ParameterizedTest(name = "{0}")
     @DisplayName("사이트가 구분 기호나 나라 번호를 넣거나 다른 값을 붙여 되보인 값을 가린다")
     @ValueSource(strings = {"01012345678", "010-1234-5678", "010\n1234\n5678", "+82 10-1234-5678", "+821012345678", "0082 1012345678", "***-1234-5678", "1234-5678",

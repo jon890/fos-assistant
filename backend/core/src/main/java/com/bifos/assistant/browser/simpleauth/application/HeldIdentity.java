@@ -56,9 +56,10 @@ final class HeldIdentity {
 
 
     HeldIdentity maskingChoices(List<String> choices) {
-        List<Pattern> labels = choices.stream().filter(label -> !label.isBlank())
-            .map(label -> pattern(label.matches("[a-zA-Z0-9]") ? "(?<![A-Za-z0-9])" + Pattern.quote(label) + "(?![A-Za-z0-9])" : Pattern.quote(label)))
-            .toList();
+        List<Pattern> labels = choices.stream().filter(label -> !label.isBlank()).map(label -> {
+            String exact = Pattern.quote(label);
+            return pattern(label.codePointCount(0, label.length()) == 1 ? "(?<![\\p{L}\\p{N}])" + exact + "(?![\\p{L}\\p{N}])" : exact);
+        }).toList();
         return new HeldIdentity(Stream.concat(whole.stream(), labels.stream()).toList(), cut);
     }
 

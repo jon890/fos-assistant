@@ -3065,6 +3065,10 @@ test(
         );
       },
     );
+    const genderButtons = (redraw: string) =>
+      `<div id="choices"><button type="button" id="first">가온</button><button type="button" id="second" onclick="window.choice='second';${redraw}">누리</button></div>`;
+    const redrawGenderButtons =
+      "document.getElementById('choices').innerHTML='<button type=button id=first>가온</button><button type=button id=second disabled>누리 선택됨</button>'";
     for (const [shape, controls] of [
       [
         "목록",
@@ -3073,6 +3077,15 @@ test(
       [
         "단추",
         `<button type="button" id="first" onclick="this.textContent+=' 선택됨';window.choice='first'">가온</button><button type="button" id="second" onclick="this.textContent+=' 선택됨';window.choice='second'">누리</button>`,
+      ],
+      ["단추 즉시 다시 그리기", genderButtons(redrawGenderButtons)],
+      [
+        "단추 늦게 다시 그리기",
+        genderButtons(`setTimeout(() => {${redrawGenderButtons}}, 200)`),
+      ],
+      [
+        "단추 비활성화",
+        genderButtons("this.textContent+=' 선택됨';this.disabled=true"),
       ],
       [
         "라디오",
@@ -3110,6 +3123,13 @@ test(
           });
           assert.equal(response.submitted, true, response.code);
           assert.equal(await page.evaluate(() => window.sent), "second");
+          if (shape.startsWith("단추 ") && shape !== "단추") {
+            await page.locator("#second:disabled").waitFor();
+            assert.equal(
+              await page.locator("#second").textContent(),
+              "누리 선택됨",
+            );
+          }
           assert.doesNotMatch(
             JSON.stringify(response),
             /FEMALE|누리|가온|kept_radios/,
@@ -3129,6 +3149,7 @@ test(
             assert.equal(choice.value_withheld, true);
             assert.equal(choice.selected, undefined);
             assert.equal(choice.checked, undefined);
+            assert.equal(choice.disabled, undefined);
           }
         },
       );

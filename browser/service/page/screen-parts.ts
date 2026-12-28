@@ -389,6 +389,90 @@ export const screenParts = () => {
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
 
+  // 선택을 표시하며 단추를 다시 그려도 같은 인증 문서에서 두 선택지의 원래 이름을 기억한다.
+  const choiceMark = "data-fos-gender-choices";
+  const validChoiceLabels = (labels) =>
+    Array.isArray(labels) &&
+    labels.length === 2 &&
+    labels.every(
+      (label) =>
+        typeof label === "string" && label.length > 0 && label.length <= 80,
+    );
+  const choiceLabels = (() => {
+    const recorded = performance.getEntriesByName(choiceMark).at(-1)?.detail;
+    if (validChoiceLabels(recorded)) return recorded;
+    try {
+      const saved = document.documentElement.getAttribute(choiceMark);
+      const labels = saved && saved.length <= 1000 ? JSON.parse(saved) : null;
+      return validChoiceLabels(labels) ? labels : [];
+    } catch {
+      return [];
+    }
+  })();
+  const markChoices = (labels) => {
+    if (!validChoiceLabels(labels)) return;
+    performance.mark(choiceMark, { detail: labels });
+    document.documentElement.setAttribute(choiceMark, JSON.stringify(labels));
+  };
+  const choiceSelector =
+    "button, input[type=button], input[type=radio], [role=button], [role=radio], [role=option], select";
+  const choiceNames = (el) => {
+    if (el instanceof HTMLSelectElement)
+      return Array.from(el.options, (option) => option.text.trim());
+    return [
+      dom.text(el),
+      dom.attr(el, "aria-label"),
+      dom.attr(el, "title"),
+      el instanceof HTMLInputElement && el.type === "button" ? el.value : "",
+      ...Array.from(el.labels ?? [], (label) => dom.text(label)),
+    ]
+      .filter(Boolean)
+      .map((name) => name.trim())
+      .filter(Boolean);
+  };
+  const privateChoice = (el, label = "") => {
+    if (!choiceLabels.length || !dom.matches(el, choiceSelector)) return false;
+    const names = choiceNames(el);
+    if (el instanceof HTMLSelectElement)
+      return choiceLabels.every((name) =>
+        names.some((text) => text.startsWith(name)),
+      );
+    return [...names, label].some((text) =>
+      choiceLabels.some((name) => text.startsWith(name)),
+    );
+  };
+  const choicePattern = () => {
+    const names = new Set(choiceLabels);
+    for (const el of document.querySelectorAll(choiceSelector)) {
+      if (!privateChoice(el)) continue;
+      for (const name of choiceNames(el)) {
+        if (choiceLabels.some((label) => name.startsWith(label)))
+          names.add(name);
+      }
+    }
+    const escape = (value) =>
+      Array.from(value, (char) =>
+        "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char,
+      ).join("");
+    const patterns = [...names]
+      .sort((a, b) => b.length - a.length)
+      .map((name) =>
+        Array.from(name).length === 1
+          ? `(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`
+          : escape(name),
+      );
+    return new RegExp(patterns.join("|"), "gu");
+  };
+  let privateText;
+  const maskedChoices = (text) =>
+    !choiceLabels.length
+      ? text
+      : text.replace((privateText ??= choicePattern()), "[가린 선택지]");
+  const insidePrivateChoice = (el) => {
+    const control = dom.closest(el, choiceSelector);
+    return control && privateChoice(control);
+  };
+
   // 비밀번호 칸이던 칸을 이 문서가 열려 있는 동안 기억한다. "비밀번호 보기" 를 켜면 종류가 text 로 바뀌어 이름만으로는 모를 수 있다.
   // 실행 공간마다 따로 남고 페이지 스크립트는 보지 못한다
   const passwords = () =>
@@ -795,6 +879,10 @@ export const screenParts = () => {
     secretField,
     fieldName,
     identityFilled,
+    markChoices,
+    privateChoice,
+    insidePrivateChoice,
+    maskedChoices,
     watchPasswords,
     wasPassword,
     codeName,

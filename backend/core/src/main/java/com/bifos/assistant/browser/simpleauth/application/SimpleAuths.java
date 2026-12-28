@@ -666,7 +666,7 @@ public class SimpleAuths {
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
             // 사이트가 넣은 값을 화면 글로 되보일 수 있어, 넣기 전에 가릴 값을 적는다
-            heldIdentities.hold(entry.userId, values, genderLabels(entry.plan));
+            heldIdentities.hold(entry.userId, values, entry.plan.host(), genderLabels(entry.plan));
             return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());

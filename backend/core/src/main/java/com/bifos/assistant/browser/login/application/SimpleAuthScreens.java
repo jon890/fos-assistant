@@ -321,6 +321,7 @@ public class SimpleAuthScreens {
         LoginScreenDigest.Element male = found.get(gender.male());
         LoginScreenDigest.Element female = found.get(gender.female());
         return scope.contains(male.n()) && scope.contains(female.n()) && genderControl(male) && genderControl(female)
+            && !male.label().isBlank() && !female.label().isBlank() && !male.label().equals(female.label())
             && male.form() == female.form() && radio(male) == radio(female)
             && (!male.type().equals("radio") || (female.type().equals("radio") && !male.name().isEmpty() && male.name().equals(female.name())))
             && !target(screen, male).signature().equals(target(screen, female).signature());

@@ -906,7 +906,7 @@ class SimpleAuthsTest {
         assertThat(view.step()).isEqualTo(Step.APPROVAL);
         assertThat(view.fields()).isEmpty();
         assertThat(JSON.writeValueAsString(view)).doesNotContain("FEMALE", "누리", "가온");
-        assertThat(held.of(OWNER).getFirst().shown("가온입니다. 누리입니다.")).doesNotContain("가온", "누리");
+        assertThat(new ModelScreenText(held).text(OWNER, HOST, "가온입니다. 누리입니다.")).doesNotContain("가온", "누리");
         verify(identities, never()).save(any(), any(), any(), any(), any());
     }
 

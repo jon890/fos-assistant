@@ -58,7 +58,7 @@ public class LoginBoundary {
 
     /** 읽은 화면의 글이다. 긴 글을 나눠 줄 때 나눈 자리에 걸린 본인 정보도 가린다. */
     public String pageText(McpCaller caller, ScreenRead screen) {
-        return screens.part(caller.user().id(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
+        return screens.part(caller.user().id(), screen.read().site(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
     }
 
 

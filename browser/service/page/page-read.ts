@@ -131,13 +131,10 @@ const readScreen = (command, functions, parts) => {
     press,
     list,
   });
-  let body = (document.body && document.body.innerText) || "";
-  // 누르기 전 표시한 두 선택지의 글을 모두 가린다. 사이트가 고른 단추에 "선택됨" 을 덧붙일 수 있다.
-  for (const el of document.querySelectorAll("[data-fos-identity-choice]")) {
-    const choice = (el.innerText || "").trim();
-    if (choice) body = body.replaceAll(choice, "[가린 선택지]");
-  }
-  const raw = body.replace(/\n{3,}/g, "\n\n").trim();
+  const raw = parts
+    .maskedChoices((document.body && document.body.innerText) || "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
   // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
   // 요약을 만들지 못하면 빼고 돌려준다. 서버가 값만 가리고 본문과 요소는 그대로 준다
   const judged = () => {
@@ -166,7 +163,7 @@ const readScreen = (command, functions, parts) => {
     url: location.href,
     // 이 문서가 열린 시각이다. 새로 고치거나 다른 페이지로 가면 바뀌고, 같은 문서 안에서 글이 바뀌는 것으로는 바뀌지 않는다(「PR3 화면 묶음 조작」)
     document: String(performance.timeOrigin),
-    title: cut(document.title || "", 300),
+    title: cut(parts.maskedChoices(document.title || ""), 300),
     text: cut(raw, maxText),
     text_truncated: raw.length > maxText,
     elements,

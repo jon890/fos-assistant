@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import java.net.URI;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +38,7 @@ public class ModelScreenText {
             return masked(text, userId);
         }
         try {
-            String body = JSON.writeValueAsString(value(JSON.readValue(text.substring(from, to), Object.class), userId));
+            String body = JSON.writeValueAsString(value(JSON.readValue(text.substring(from, to), Object.class), userId, null));
             return masked(text.substring(0, from), userId) + body + masked(text.substring(to), userId);
         } catch (JacksonException ex) {
             return masked(text, userId);
@@ -47,7 +48,12 @@ public class ModelScreenText {
 
     /** 화면에서 읽은 글 하나를 가린다. JSON 으로 감싸기 전의 글을 받는다. */
     public String text(Long userId, String text) {
-        return masked(text, userId);
+        return text(userId, null, text);
+    }
+
+
+    public String text(Long userId, String host, String text) {
+        return text == null || !identities.any(userId) ? text : masked(text, userId, host, true, 0, text.length());
     }
 
 
@@ -58,37 +64,52 @@ public class ModelScreenText {
      * @param after 조각 바로 뒤의 글
      */
     public String part(Long userId, String before, String part, String after) {
-        if (!identities.any(userId)) {
-            return part;
-        }
-        return masked(before + part + after, userId, after.isEmpty(), before.length(), before.length() + part.length());
+        return part(userId, null, before, part, after);
     }
 
 
-    private Object value(Object value, Long userId) {
+    public String part(Long userId, String host, String before, String part, String after) {
+        if (!identities.any(userId)) {
+            return part;
+        }
+        return masked(before + part + after, userId, host, after.isEmpty(), before.length(), before.length() + part.length());
+    }
+
+
+    private Object value(Object value, Long userId, String host) {
         return switch (value) {
             case Map<?, ?> map -> {
                 Map<Object, Object> copied = new LinkedHashMap<>();
+                String pageHost = map.get("site") instanceof String site ? site : host;
                 map.forEach((key, each) -> copied.put(key,
-                    ADDRESSES.contains(key) && each instanceof String url ? masked(url, userId, false, 0, url.length()) : value(each, userId)));
+                    ADDRESSES.contains(key) && each instanceof String url ? masked(url, userId, addressHost(url), false, 0, url.length()) : value(each, userId, pageHost)));
                 yield copied;
             }
-            case List<?> list -> list.stream().map(each -> value(each, userId)).toList();
-            case String text -> masked(text, userId);
+            case List<?> list -> list.stream().map(each -> value(each, userId, host)).toList();
+            case String text -> text(userId, host, text);
             case null, default -> value;
         };
     }
 
 
+    private static String addressHost(String address) {
+        try {
+            return URI.create(address).getHost();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+
     private String masked(String text, Long userId) {
-        return text == null || !identities.any(userId) ? text : masked(text, userId, true, 0, text.length());
+        return text(userId, text);
     }
 
 
     /** {@code start} 부터 {@code end} 까지를 가려 준다. 그 밖의 글은 값을 찾는 데만 쓴다. */
-    private String masked(String text, Long userId, boolean ends, int start, int end) {
+    private String masked(String text, Long userId, String host, boolean ends, int start, int end) {
         ReadableText readable = ReadableText.of(text);
-        List<int[]> spots = identities.spots(userId, readable.text(), ends).stream()
+        List<int[]> spots = identities.spots(userId, host, readable.text(), ends).stream()
             .map(readable::original)
             .sorted(Comparator.comparingInt(spot -> spot[0])).toList();
         StringBuilder masked = new StringBuilder();

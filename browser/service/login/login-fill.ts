@@ -255,9 +255,10 @@ function checkAuth(page: LoginPage) {
   if (app) check(pressable(page.find(app)));
   if (consent) check(toggle(page.find(consent)));
   for (const term of page.request.agree ?? []) check(toggle(page.find(term)));
-  const scope = page.target.screen.authFields;
-  check(scope);
-  for (const n of scope) {
+  const { authFields, authControls } = page.target.screen;
+  check(authFields);
+  const scope = [...authFields, ...(authControls ?? [])];
+  for (const n of authFields) {
     const el = page.target.screen.elements.find((e) => e.n === n);
     check(el);
     if (el.tag === "textarea" || authValueField(el))
@@ -273,6 +274,9 @@ function checkAuth(page: LoginPage) {
           !other.readOnly &&
           genderChoice(el) &&
           genderChoice(other) &&
+          el.label &&
+          other.label &&
+          el.label !== other.label &&
           radioChoice(el) === radioChoice(other) &&
           el.formIdentity === other.formIdentity &&
           (el.type !== "radio" ||
@@ -557,11 +561,16 @@ async function fillSteps(
   // 로그인 창에는 남은 창을 찾아 닫을 표시를 둔다. 본인 정보를 넣은 창은 비서가 이어 쓰므로
   // 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
   // 비서가 작업 탭에 넣는 저장한 값은 표시 대신 글에서 가린다(filled-values.ts)
+  const gender = r.fields.find((field) => field.kind === "gender");
+  const genderLabels = gender?.alternate
+    ? [page.find(gender).label, page.find(gender.alternate).label]
+    : gender?.options;
   if (!r.assistant)
     for (const at of new Set([page.top.context, context]))
       await invoke(page.session, at, loginScreenSource, {
         op: auth ? "markIdentity" : "mark",
         simpleAuth: r.purpose === "auth",
+        gender: at === context ? genderLabels : undefined,
       });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
@@ -578,15 +587,11 @@ async function fillSteps(
         const other = page.find(field.alternate);
         await page.point(el);
         await page.point(other);
-        for (const choice of [el, other]) {
-          await page.command(choice, "markChoice");
-          written.push(choice.identity);
-        }
         const selected = values.take(field.kind) === "MALE" ? el : other;
+        written.push(selected.identity);
         await page.click(selected);
-        // 같은 노드에 사이트가 선택됨을 표시하며 이름표를 바꿀 수 있다.
-        await page.verify();
-        check(adoptChoice(page, field) && adoptChoice(page, field.alternate));
+        // 두 단추에 다시 손대지 않는다. 사이트가 새 노드로 그려도 문서에 남긴 두 이름으로 가린다.
+        r.fields = r.fields.filter((entry) => entry !== field);
         continue;
       }
       await page.point(el);
