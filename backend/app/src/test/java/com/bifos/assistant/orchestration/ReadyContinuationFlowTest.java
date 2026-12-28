@@ -355,6 +355,58 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("답에 끼우지 못해 넘어온 사용자 글과 카드 단추의 글이 함께 연 답을 늦게 멈춰도, 준비가 끝난 뒤 이어 가지 않는다")
+    void lateStopOfCarriedMessageIsNotOvertaken() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        ChatMessage missed = messages.save(ChatMessage.fromSteer(
+            origin.conversationId(), dad.id(), "그대로 이어서 해 줘", origin.id(), SteerState.NOT_DELIVERED, null, Instant.now()));
+        pendingRows.change(origin.conversationId(), queue -> new PendingMessages(false, List.of(
+            new PendingMessage(1L, missed.content(), Instant.now(), missed.id(), false),
+            new PendingMessage(2L, "다시 시도해 줘", Instant.now()).withSource(TextSource.BUTTON, origin.id()))));
+        stopLate(origin, () -> {
+            assertThat(decide(origin, true)).isEqualTo(ConnectionResumeStatus.WILL_RESUME);
+        }, () -> dispatcher.tryNext(origin.conversationId()));
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기다리던 일을 안내받지 않은 다른 로그인 카드의 이어 가기를 늦게 멈춘 것은, 준비가 끝난 뒤 이어 가는 것을 막지 않는다")
+    void lateStopOfOtherLoginKeepsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        stopLate(origin, () -> {
+        }, () -> {
+            TurnHandle handle = turns.open(dad.id(), origin.conversationId());
+            try {
+                chat.runContinuation(dad, origin.conversationId(), handle, "로그인을 마쳤다", origin.id(), event -> {
+                });
+            } finally {
+                turns.close(handle);
+            }
+        });
+        assertThat(stub().received().getLast().input()).as("안내받지 않은 답이다").doesNotContain("# 연결 준비를 기다리던 일");
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("판단을 기다리는 글이 있으면 이어 가지 않고 두었다가, 중지로 판단되면 끝낸다")
     void judgingMessageIsNotOvertaken() throws Exception {
         AgentExecution origin = originTurn();
@@ -843,6 +895,24 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
             stub().beforeAwait(() -> {
             });
         }
+    }
+
+
+    /** {@code turn} 이 연 답이 끝나기 직전에 온 글을 모델이 순수한 중지로 판단했지만 답이 먼저 끝난다. */
+    private void stopLate(AgentExecution origin, Runnable during, Runnable turn) throws Exception {
+        stub().beforeAwait(() -> {
+            during.run();
+            judged(origin, "아니 됐어", PendingJudgment.STOPPING, latest(origin));
+        });
+        try {
+            turn.run();
+            idle();
+        } finally {
+            stub().beforeAwait(() -> {
+            });
+        }
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId())).filteredOn(line -> line.steerState() == SteerState.ALREADY_DONE)
+            .extracting(ChatMessage::content).containsExactly("아니 됐어");
     }
 
 

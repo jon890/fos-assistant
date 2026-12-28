@@ -267,20 +267,13 @@ class ContinuedRunsTest {
 
 
     @Test
-    @DisplayName("맡긴 결과를 전하는 답이나 카드가 남긴 글의 답을 멈추려 한 글은 늦은 중지가 아니다. 기다리던 일을 안내받지 않은 답이다")
-    void lateStopOfUnaskedRunIsIgnored() {
-        ChatMessage ofResults = lateStop(47L, 9L, CLOSED.plusSeconds(1));
-        ChatMessage ofCard = lateStop(48L, 10L, CLOSED.plusSeconds(1));
-        ChatMessage chosen = said(49L, ROOM, CLOSED.plusSeconds(1), "");
-        when(chosen.typed()).thenReturn(List.of());
-        AgentExecution results = executions.findById(9L).orElseThrow();
-        AgentExecution card = executions.findById(10L).orElseThrow();
-        when(results.questionMessageId()).thenReturn(null);
-        when(card.questionMessageId()).thenReturn(49L);
-        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(ofResults), List.of(ofCard));
+    @DisplayName("맡긴 결과를 전하는 답이나 다른 로그인 카드를 이어 간 답처럼 기다리던 일을 안내받지 않은 답을 멈추려 한 글은 늦은 중지가 아니다")
+    void lateStopOfUntoldRunIsIgnored() {
+        ChatMessage stop = lateStop(47L, 9L, CLOSED.plusSeconds(1));
+        when(executionQuestions.wasToldWaiting(9L)).thenReturn(false);
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(stop));
 
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("질문 없이 열린 답").isFalse();
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드가 남긴 글의 답").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isFalse();
     }
 
 
@@ -289,9 +282,9 @@ class ContinuedRunsTest {
         when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
         when(stop.steerExecutionId()).thenReturn(executionId);
         AgentExecution run = mock(AgentExecution.class);
+        when(run.id()).thenReturn(executionId);
         when(run.startedAt()).thenReturn(startedAt);
-        said(40L, ROOM, startedAt, "그대로 이어서 해 줘");
-        when(run.questionMessageId()).thenReturn(40L);
+        when(executionQuestions.wasToldWaiting(executionId)).thenReturn(true);
         when(executions.findById(executionId)).thenReturn(Optional.of(run));
         return stop;
     }

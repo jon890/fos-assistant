@@ -79,6 +79,22 @@ public class ExecutionQuestions {
     }
 
 
+    /** 그 실행이 연결 준비를 기다리던 일을 안내받았다고 적는다. */
+    @Transactional
+    public void toldWaiting(Long executionId) {
+        if (executions.lockById(executionId).isPresent()) {
+            events.save(ExecutionEvent.waitingTold(executionId, events.firstNegativeSequence(executionId) - 1, clock.instant()));
+        }
+    }
+
+
+    /** 연결 준비를 기다리던 일을 안내받은 실행인가. */
+    @Transactional(readOnly = true)
+    public boolean wasToldWaiting(Long executionId) {
+        return !events.findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(List.of(executionId), ExecutionEventType.WAITING_TOLD).isEmpty();
+    }
+
+
     /** 그 대화에서 그 질문에 답한 실행들이다. 다시 시도와 로그인을 마친 뒤 이어 간 실행이 원래 실행과 함께 든다. */
     @Transactional(readOnly = true)
     public List<Long> runsOf(Long conversationId, Long messageId) {

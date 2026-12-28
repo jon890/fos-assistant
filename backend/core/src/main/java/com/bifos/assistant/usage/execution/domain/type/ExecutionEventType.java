@@ -68,7 +68,13 @@ public enum ExecutionEventType {
      *
      * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    CARRIED_MESSAGE;
+    CARRIED_MESSAGE,
+    /**
+     * 연결 준비를 기다리던 일을 안내받은 실행이다. 이 답을 늦게 멈추려 한 글이면 기다리던 일도 그만둔 것으로 본다. {@code detail} 은 비어 있다.
+     *
+     * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    WAITING_TOLD;
 
 
     /** 도구 호출 사건인가. 도구 이름을 채울 사건을 고를 때 쓴다. */
