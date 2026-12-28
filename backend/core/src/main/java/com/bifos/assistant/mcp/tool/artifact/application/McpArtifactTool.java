@@ -64,12 +64,6 @@ public class McpArtifactTool implements McpTool<ArtifactWriteArguments> {
 
 
     @Override
-    public String lead() {
-        return "Write an HTML, CSS, or image file as a conversation artifact.";
-    }
-
-
-    @Override
     public Class<ArtifactWriteArguments> arguments() {
         return ArtifactWriteArguments.class;
     }
