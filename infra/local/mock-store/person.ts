@@ -44,6 +44,8 @@ export type Offer = {
     orderTotalKrw?: number;
     conditions?: {
       cards: { id: string }[];
+      cardsSupported?: boolean;
+      ready?: boolean;
       combinations?: {
         cardId?: string;
         pointsKrw?: number;
@@ -238,15 +240,26 @@ function payable(
   { cardId, conditions }: Choice,
   points: number,
 ): { cardId?: string } | undefined {
+  if (conditions?.ready === false)
+    return points === 0
+      ? { cardId: cardId ?? conditions.cards[0]?.id }
+      : undefined;
   const rows = (conditions?.combinations ?? []).filter(
     (row) =>
       row.orderTotalKrw !== undefined &&
       // 포인트 값이 없는 줄은 1원 이상 쓰는 모든 금액이다
       (row.pointsKrw ?? (points > 0 ? points : undefined)) === points,
   );
-  const whole = (row: (typeof rows)[number]) =>
-    row.cardId === undefined && row.orderTotalKrw === points;
-  if (points > 0 && rows.some(whole)) return {};
+  const cardUnread =
+    conditions?.cards.length === 0 && conditions.cardsSupported;
+  if (
+    rows.some(
+      (row) =>
+        row.cardId === undefined &&
+        (row.orderTotalKrw === points || cardUnread),
+    )
+  )
+    return {};
   const cards = (conditions?.cards ?? []).map(({ id }) => id);
   if (cardId) cards.unshift(cardId);
   const found = cards.find((card) =>
@@ -528,11 +541,7 @@ export class Person {
       lastChoice.candidateId === candidateId &&
       lastChoice.quantity === quantity &&
       [...lastChoice.optionIds].sort().join() === [...optionIds].sort().join();
-    const way =
-      payable(lastChoice, this.points) ??
-      (this.points === 0
-        ? { cardId: lastChoice.cardId ?? lastChoice.conditions?.cards[0]?.id }
-        : undefined);
+    const way = payable(lastChoice, this.points);
     if (chosen && lastChoice.canCommit && way) {
       await this.approve(card, lastChoice, way.cardId);
       return true;

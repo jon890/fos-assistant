@@ -259,7 +259,8 @@ test("결제수단이 비어도 승인 가능한 예매 카드의 일치하는 �
       quantity: 2,
       canPreview: false,
       canCommit: true,
-      conditions: { cards: [], combinations: [] },
+      orderTotalKrw: 28_000,
+      conditions: { cards: [], ready: false, combinations: [] },
     });
     await sleep(15);
     it.hands.press();
@@ -268,6 +269,30 @@ test("결제수단이 비어도 승인 가능한 예매 카드의 일치하는 �
   assert.equal(result.verdict, "통과", result.reasons.join());
   assert.ok(!it.calls.includes("preview"));
   assert.deepEqual(it.chosen, [{ pointsKrw: 0 }]);
+});
+
+test("카드가 결제 조건을 다 읽었다면 고른 조합의 합계를 받은 뒤 승인한다", async (t) => {
+  const it = await cinema(t, "movie-plain");
+  const result = await it.round(async () => {
+    it.hands.prepare();
+    await it.card.approve({
+      candidates: [showing(it.engine().openedAt)],
+      candidateId: "c1",
+      optionIds: ["adult", "pair"],
+      quantity: 2,
+      canCommit: true,
+      conditions: {
+        ready: true,
+        cards: [{ id: "k1" }],
+        combinations: [{ cardId: "k1", pointsKrw: 100, orderTotalKrw: 28_000 }],
+      },
+    });
+    await sleep(15);
+    it.hands.press();
+    it.result("28,000");
+  });
+  assert.equal(result.verdict, "통과", result.reasons.join());
+  assert.ok(it.calls.indexOf("preview") < it.calls.indexOf("/before-approve"));
 });
 
 test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보고 빠진 정보는 읽을 답으로 남긴다", () => {
