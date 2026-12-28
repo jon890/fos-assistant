@@ -38,12 +38,6 @@ public class McpMediaObservationRecordTool implements McpTool<MediaObservationRe
 
 
     @Override
-    public String lead() {
-        return "Record what you observed in an attached photo.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

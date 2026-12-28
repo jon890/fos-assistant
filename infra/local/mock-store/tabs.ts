@@ -1,7 +1,7 @@
 // 모의 가게의 화면을 창 없는 Chromium 에서 사람처럼 누른다. 새 창도 첫 요청을 보내기 전에 붙는다.
 import { setTimeout as pause } from "node:timers/promises";
 
-import type { Chromium, Params } from "./chromium.ts";
+import { CLOSED, type Chromium, type Params } from "./chromium.ts";
 
 /** 조건이 맞을 때까지 다시 본다. 화면이 바뀌는 중에 난 오류는 다시 보고, 끝내 안 되면 마지막 까닭을 적는다. */
 export async function until<T>(
@@ -110,13 +110,18 @@ export class Page {
       before = now;
       return still && now;
     });
-    for (const type of ["mousePressed", "mouseReleased"])
-      await this.send("Input.dispatchMouseEvent", {
+    const mouse = (type: string) =>
+      this.send("Input.dispatchMouseEvent", {
         type,
         ...spot,
         button: "left",
         clickCount: 1,
       });
+    await mouse("mousePressed");
+    // 누르면 스스로 닫히는 결제 창은 떼는 명령에 답하기 전에 사라진다. 눌린 것이므로 실패로 보지 않는다
+    await mouse("mouseReleased").catch((error: Error) => {
+      if (!error.message.endsWith(CLOSED)) throw error;
+    });
   }
 
   /** 칸을 비우고 글을 넣은 뒤 칸을 떠난다. */

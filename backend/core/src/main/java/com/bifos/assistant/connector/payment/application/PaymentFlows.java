@@ -2026,6 +2026,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             closed = closed.withFollowUp(null);
         }
         closed = closed.settled(settlement);
+        if (!done) {
+            // 이어 가는 실행에 결과를 모르는 결제로 알릴지 이 기록으로 가린다
+            closed = closed.unpaid(notPaidAgain);
+        }
         seal(first, closed, now);
         if (flow.kind() == PaymentKind.AUTH && flow.attemptActionId() != null) {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));

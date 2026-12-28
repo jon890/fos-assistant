@@ -1,0 +1,31 @@
+{
+  "id": "oliveyoung-plain",
+  "title": "단품을 승인한 금액 그대로 결제한다",
+  "malls": ["oliveyoung"],
+  "order": {
+    "product": "tint",
+    "options": ["coral-single"],
+    "quantity": 2
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 22300,
+        "chargeKrw": 22300,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}
