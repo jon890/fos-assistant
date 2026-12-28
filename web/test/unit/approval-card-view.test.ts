@@ -527,36 +527,6 @@ test("주문서 줄은 상품과 금액, 지역 추가 배송비 별도를 보�
   enabled(card, "approval-approve");
 });
 
-test("금융 줄과 주문서 줄은 값이 없는 칸을 이름표까지 빼고 대상과 금액은 남긴다", () => {
-  const order = cardOf(
-    financialAction(0, {
-      financial: financial({ accountSeq: null, orderType: null }),
-    }),
-  );
-  const summary = only(order, "approval-financial");
-  assert.deepEqual(names(summary), ["동작", "종목", "방향", "금액"]);
-  assert.deepEqual(values(summary), [
-    "주문",
-    "TESTCO (US)",
-    "매수",
-    "12.5 USD",
-  ]);
-  enabled(order, "approval-approve");
-
-  const purchase = cardOf(
-    checkoutAction({ checkout: checkout({ store: null, quantity: null }) }),
-  );
-  const body = only(purchase, "approval-checkout");
-  assert.deepEqual(names(body), ["옵션 · 색", "상품 금액", "배송비"]);
-  assert.deepEqual(values(body), [
-    "검정",
-    "22,000원",
-    "3,000원 (지역 추가 배송비 별도)",
-  ]);
-  assert.equal(textOf(only(body, "approval-checkout-title")), "합성 상품");
-  assert.equal(textOf(only(body, "approval-checkout-total")), "25,000원");
-});
-
 test("승인 단추의 글은 줄의 종류를 따르고, 허락 값이 켜진 옛 줄에도 단추는 둘뿐이다", () => {
   const purchase = cardOf(checkoutAction());
   assert.deepEqual(textsOf(byTag(purchase, "button")), [

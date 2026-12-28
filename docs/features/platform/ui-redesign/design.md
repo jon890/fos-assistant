@@ -205,9 +205,8 @@ flowchart LR
 | 보낸 사진 위의 답장 단추 | 반투명한 화면 바탕색 | 불투명한 카드 색(`bg-popover`) |
 | 제안으로 시작한 말풍선의 구분선 | 주색 위 글자색을 40% 로 흐린 선 | 흐리지 않은 선 |
 | 연결 카드의 머리 | 제목 아래에 서비스 이름을 한 번 더 | 제목에만 있다 |
-| 금융과 주문서 승인 카드의 요약 | 값이 없어도 "계좌 순번", "판매처" 같은 이름표 | 값이 있는 칸만 이름표와 함께 보인다. 배송비 줄은 "지역 추가 배송비 별도" 를 알려야 해 늘 둔다 |
 
-승인 카드의 "비어 있는 항목" 줄은 남긴다. 빈 값을 넣는 요청은 그 칸을 지우는 요청일 수 있어 승인할 내용이다([연결 도구의 승인](../../connectors/connector-policy/flow.md)). 올리는 중인 사진의 덮개는 사진이 비쳐야 해 반투명하게 둔다. 로그인, 간편인증, 구매, 넘기기, 할 일 카드는 다른 변경과 겹쳐 고치지 않았다.
+금융과 주문서 승인 카드의 요약은 고치지 않는다. 필수 칸이 빈 요약은 웹 서버가 열지 못한 줄로 낮춰 승인 단추 없이 보이므로 빈 칸이 화면에 오지 않는다. 승인 카드의 "비어 있는 항목" 줄은 남긴다. 빈 값을 넣는 요청은 그 칸을 지우는 요청일 수 있어 승인할 내용이다([연결 도구의 승인](../../connectors/connector-policy/flow.md)). 올리는 중인 사진의 덮개는 사진이 비쳐야 해 반투명하게 둔다. 로그인, 간편인증, 구매, 넘기기, 할 일 카드는 다른 변경과 겹쳐 고치지 않았다.
 
 ### 할 일 화면(PR 11b)
 
@@ -275,7 +274,7 @@ flowchart LR
 | REQ6 | 단위 테스트가 임시 폴더에 테스트용 팩을 하나 더해 생성기를 돌리고 목록과 대비 검사에 나오는지 본다. 같은 검사가 팩 폴더에서 이름을 읽어, 화면 코드와 `globals.css` 에 따옴표로 묶은 그 이름이나 `data-theme-pack` 이 나오면 파일과 줄을 알리며 실패한다. 레이아웃과 화면 틀 위의 상태, "화면 모양" 은 속성만 쓸 수 있고 이름은 쓸 수 없다. 기본 팩의 이름은 팩 폴더 옆 한 곳에만 둔다 |
 | REQ8 | 단위 테스트가 주소마다 고른 곳과 설정의 줄을 본다. 브라우저 테스트(`web/test/browser/shell.spec.ts`)가 전에 저장한 주소마다 같은 제목과 고른 메뉴, 이름 단추를 보고, 두 폭과 팩 셋에서 메뉴와 이름 단추가 화면 밖으로 나가거나 제목과 겹치지 않는지 본다. `tasks.spec.ts`, `todo-screen.spec.ts`, `settings.spec.ts` 가 예약 묶음, 작업 기록, 설정의 줄 목록을 본다 |
 | REQ13 | 브라우저 테스트(`web/test/browser/my-files.spec.ts`)가 두 폭에서 사진이 두 줄이고 그 아래 파일이 있는지, 사진과 파일을 함께 찾고 고르는지, 전에 저장한 주소와 링크, 뒤로 가기를 본다. 묶음마다 그리는 것은 `web/test/node/my-files-screen.test.ts` 가 본다 |
-| REQ10 대화 | 단위 테스트(`web/test/unit/approval-card-view.test.ts`)가 값이 없는 칸을 빼도 승인할 대상과 금액이 남는지 보고, `web/test/node/connection-card.test.ts` 가 머리에 서비스 이름이 한 번인지 본다 |
+| REQ10 대화 | 단위 테스트(`web/test/unit/approval-card-view.test.ts`)가 승인할 대상과 금액이 보이는지, `web/test/node/connection-card.test.ts` 가 머리에 서비스 이름이 한 번인지 본다 |
 | REQ10 할 일 | 단위 테스트(`web/test/node/finished-work.test.ts`, `work-tree.test.ts`)가 제목을 고르는 순서와 적지 않는 글을, `todo-board.test.ts` 가 실제 부품에서 줄마다 보이는 글과 펼치는 자리를 본다. 단추의 높이는 `watch.spec.ts` 가 두 폭에서 잰다 |
 | REQ10 연결 | 브라우저 테스트(`web/test/browser/connector-card.spec.ts`)가 상세의 이름이 한 번인지, 구역이 하나면 탭이 없는지, 두 폭의 단추 크기를 본다. `saved-logins.spec.ts` 와 단위 테스트(`web/test/unit/saved-logins.test.ts`)가 배지와 빈 칸을 본다 |
 | REQ9 | 단위 테스트(`web/test/node/admin-area.test.ts`)가 기능마다 메뉴와 탭의 주소, 전에 저장한 주소의 화면과 골라진 줄, 탭을 본다. 브라우저 테스트(`web/test/browser/admin-area.spec.ts`)는 두 폭에서 대표 줄과 탭을 눌러 옮긴다 |

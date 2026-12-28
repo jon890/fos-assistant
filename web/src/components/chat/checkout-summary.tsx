@@ -16,8 +16,6 @@ function Row({
   value: string;
   testId?: string;
 }) {
-  // 값이 없는 줄은 이름표까지 그리지 않는다(ui-redesign 스펙 REQ10)
-  if (value === "") return null;
   return (
     <div className="min-w-0" data-testid={testId}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -43,17 +41,15 @@ export function CheckoutSummaryView({ summary }: { summary: CheckoutSummary }) {
         >
           {summary.title ?? ""}
         </p>
-        {summary.expectedTotalKrw === null ? null : (
-          <p className="flex flex-wrap items-baseline gap-2">
-            <span className="text-xs text-muted-foreground">예상 합계</span>
-            <span
-              data-testid="approval-checkout-total"
-              className="text-2xl font-bold tabular-nums"
-            >
-              {won(summary.expectedTotalKrw)}
-            </span>
-          </p>
-        )}
+        <p className="flex flex-wrap items-baseline gap-2">
+          <span className="text-xs text-muted-foreground">예상 합계</span>
+          <span
+            data-testid="approval-checkout-total"
+            className="text-2xl font-bold tabular-nums"
+          >
+            {won(summary.expectedTotalKrw)}
+          </span>
+        </p>
       </div>
       <dl className="grid gap-2 rounded-md bg-muted px-3 py-2 text-sm sm:grid-cols-2">
         <Row label="판매처" value={summary.store ?? ""} />
@@ -64,10 +60,7 @@ export function CheckoutSummaryView({ summary }: { summary: CheckoutSummary }) {
             value={option.value}
           />
         ))}
-        <Row
-          label="수량"
-          value={summary.quantity === null ? "" : `${summary.quantity}개`}
-        />
+        <Row label="수량" value={`${summary.quantity ?? ""}개`} />
         <Row label="상품 금액" value={won(summary.itemAmountKrw)} />
         <Row
           label="배송비"

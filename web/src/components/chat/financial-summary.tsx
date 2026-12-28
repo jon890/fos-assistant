@@ -8,9 +8,7 @@ const OPERATION_LABELS = { CREATE: "주문", CANCEL: "주문 취소" } as const;
 const SIDE_LABELS = { BUY: "매수", SELL: "매도" } as const;
 const ORDER_TYPE_LABELS = { LIMIT: "지정가", MARKET: "시장가" } as const;
 
-/** 값이 없는 줄은 이름표까지 그리지 않는다(ui-redesign 스펙 REQ10) */
 function Row({ label, value }: { label: string; value: string }) {
-  if (value === "") return null;
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
