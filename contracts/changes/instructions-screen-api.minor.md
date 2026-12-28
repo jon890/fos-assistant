@@ -1,1 +1,0 @@
-관리자가 데이터베이스로 옮긴 모든 지시문을 읽고 고치는 `/api/v1/admin/instructions` 와 그 아래 한 지시문, 되돌리기 경로를 더한다. 바뀌거나 빠진 보호 문장을 확인하지 않은 저장은 `INSTRUCTION_CONFIRM_REQUIRED`(409)로 거절하고 오류 응답의 `instructionConfirm` 에 그 문장과 지키던 것을 담는다
