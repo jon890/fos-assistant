@@ -167,8 +167,15 @@ export const pageCommand = ({
     if (!top || !holds(el, top)) center();
     const hit = topAt(el);
     const own = ownLabel();
+    // 자기 이름표는 예전처럼 번호를 매기는 요소와 onclick 만 막는다. 더 넓은
+    // 안전 조건은 칸 바깥 이름표를 대신 누를 때만 적용한다.
+    const ownSafe =
+      own &&
+      Array.from(dom.all(own, parts.selector + ",[onclick]")).every(
+        (inner) => inner === el,
+      );
     const label = own
-      ? parts.safeToggleLabel(el, own) && own
+      ? ownSafe && own
       : !hit || !holds(el, hit) || parts.tinyCheckbox(el)
         ? parts.checkboxLabel(el)
         : undefined;

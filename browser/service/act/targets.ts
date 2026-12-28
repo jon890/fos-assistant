@@ -222,7 +222,7 @@ function sameRows(
 }
 
 /**
- * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
+ * 같은 번호의 요소가 승인 때와 같은가. 종류, 이름, 사람 몫 여부, 켜짐 상태와 펼침 상태가 같아야 하고, 이름이 같은 요소가 여럿이면 화면 전체의
  * 요소 줄도 같아야 한다({@link sameRows}). 번호가 밀린 것은 받지 않는다. 승인 지문과 같은 엄격한 비교다.
  *
  * @param drift 상한을 넘은 화면에서 담긴 줄이 조금 달라도 받는가. 승인, 구매, 결제의 조작에는 참을 주지 않는다
@@ -285,6 +285,7 @@ export function locateClick(
   | "kind,label"
   | "name_count"
   | "click_key"
+  | "expanded"
   | "human_only,state" {
   const names = now.filter((row) => sameName(row, target));
   if (names.length === 0) return "kind,label";
@@ -293,11 +294,9 @@ export function locateClick(
   if (exact) return { row: exact, requireClickKey: false };
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
-  return found[0].human ||
-    found[0].state !== "" ||
-    found[0].expanded !== target.expanded
-    ? "human_only,state"
-    : { row: found[0], requireClickKey: true };
+  if (found[0].human || found[0].state !== "") return "human_only,state";
+  if (found[0].expanded !== target.expanded) return "expanded";
+  return { row: found[0], requireClickKey: true };
 }
 
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */

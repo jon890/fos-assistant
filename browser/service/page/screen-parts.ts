@@ -778,6 +778,10 @@ export const screenParts = () => {
   // 이름표를 누르는 동안 링크나 다른 조작 요소가 대신 눌리면 안 된다.
   const safeToggleLabel = (el, label) =>
     label.control === el &&
+    (() => {
+      const wrapper = near(label, "a,button");
+      return !wrapper || holds(wrapper, el);
+    })() &&
     !dom.matches(el, ":disabled") &&
     dom.attr(el, "aria-disabled") !== "true" &&
     !near(el, "[inert]") &&
