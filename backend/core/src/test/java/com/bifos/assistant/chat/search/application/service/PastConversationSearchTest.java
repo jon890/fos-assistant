@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.search.application;
+package com.bifos.assistant.chat.search.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

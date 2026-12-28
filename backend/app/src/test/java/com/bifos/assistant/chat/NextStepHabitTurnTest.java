@@ -530,26 +530,22 @@ class NextStepHabitTurnTest {
 
 
     @Test
-    @DisplayName("예약 작업이 띄운 카드의 \"다 했어요\" 로 이어 간 답은 보기만 하고 다시 시도해도 같으며, 사람 대화의 카드였으면 둘 다 기준을 받지 않는다")
+    @DisplayName("예약 작업이 띄운 카드의 저장된 카드 글을 다시 시도하면 보기만 하고, 사람 대화의 카드였으면 기준을 받지 않는다")
     void cardTextKeepsViewOnly() {
         stub().willReturn(result("run", "completed", "그림 글자를 넣어 주세요"));
         Long scheduled = scheduledTurn();
         Long human = chat.send(dad, conversation.id(), "주문을 확인해 줘", "dad").executionId();
 
-        cardDone(scheduled);
-        assertViewOnly(true);
-        retry();
+        retryCardQuestion(scheduled);
         assertViewOnly(true);
 
-        cardDone(human);
-        assertViewOnly(false);
-        retry();
+        retryCardQuestion(human);
         assertViewOnly(false);
     }
 
 
     @Test
-    @DisplayName("카드 글이 어느 실행의 것인지 모르거나, 화면이 다른 사람이나 다른 대화의 실행 번호를 보내면 보기만 한다")
+    @DisplayName("저장된 카드 글이 어느 실행의 것인지 모르거나, 다른 사람이나 다른 대화의 실행 번호를 가지면 보기만 한다")
     void unverifiedCardTextIsViewOnly() {
         AppUser stranger = users.save(AppUser.of("mom@example.com", "mom", 1L, UserRole.MEMBER));
         Conversation elsewhere = conversations.save(Conversation.startedForRoom(dad.id(), "다른 대화", chief.id(), Instant.now()));
@@ -557,7 +553,7 @@ class NextStepHabitTurnTest {
         Long moved = executions.save(execution(chief).conversationId(elsewhere.id()).viewOnly(false).build()).id();
 
         for (Long origin : Arrays.asList(null, others, moved)) {
-            cardDone(origin);
+            retryCardQuestion(origin);
             assertViewOnly(true);
         }
     }
@@ -589,12 +585,11 @@ class NextStepHabitTurnTest {
     }
 
 
-    /** 카드 글을 바로 보낸다. 다시 시도할 수 있게 그 답은 실패로 끝낸다. */
-    private void cardDone(Long originExecutionId) {
-        stub().willReturn(result("run", "failed", null));
-        assertThatThrownBy(() -> chat.stream(dad, conversation.id(), "다 했어요", null, List.of(), null, null, PlanEdit.NONE, TextSource.CARD,
-            originExecutionId, null, event -> {
-            })).isInstanceOf(ApiException.class);
+    /** 카드 글 하나로 저장된 질문을 다시 시도한다. 카드 글은 새로 만들지 않아 저장된 질문에만 있다. */
+    private void retryCardQuestion(Long originExecutionId) {
+        PendingMessages queue = PendingMessages.EMPTY.append("다 했어요", Instant.now(), null, null, PlanEdit.NONE, TextSource.CARD, originExecutionId, false);
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), queue.questionText(), Instant.now()).withSentParts(queue.questionParts()));
+        retry();
     }
 
 
