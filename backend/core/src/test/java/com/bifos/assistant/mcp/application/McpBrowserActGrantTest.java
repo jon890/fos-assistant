@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
@@ -151,7 +152,7 @@ class McpBrowserActGrantTest {
         toolsWith = plan -> new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, plan, mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), blockedScreens);
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), mock(McpBrowserDialogAnswers.class), blockedScreens);
         tools = toolsWith.apply(new McpBrowserActPlan(RESOURCES));
     }
 
@@ -497,7 +498,7 @@ class McpBrowserActGrantTest {
         var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
             List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
 
-        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, () -> {
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null, null, () -> {
         });
 
         assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");

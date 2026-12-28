@@ -267,23 +267,10 @@ abstract class FinancialConnectorTestBase {
 
     @AfterEach
     void releasePlugin() throws Exception {
-        try {
-            // 되돌리지 못하는 상태를 남긴 검사 뒤에는 다음 검사가 새 프로세스를 띄운다.
-            // 검사 도중 끝난 프로세스도 여기서 종료 코드를 확인해 기동 실패와 비정상 종료를 그 검사의 실패로 남긴다.
-            if (shared != null && (shared.dirty() || !shared.process().isAlive())) {
-                stopShared();
-            }
-        } finally {
-            // 다음 대화 테스트가 사용자를 지울 수 있도록 이 fixture의 연결과 FK를 먼저 정리한다.
-            if (user != null) {
-                jdbc.update("delete from connector_action where user_id = ?", user.id());
-            }
-            if (bindingId != null) {
-                bindings.deleteById(bindingId);
-            }
-            if (connectionId != null) {
-                connections.deleteById(connectionId);
-            }
+        // 되돌리지 못하는 상태를 남긴 검사 뒤에는 다음 검사가 새 프로세스를 띄운다.
+        // 검사 도중 끝난 프로세스도 여기서 종료 코드를 확인해 기동 실패와 비정상 종료를 그 검사의 실패로 남긴다.
+        if (shared != null && (shared.dirty() || !shared.process().isAlive())) {
+            stopShared();
         }
     }
 

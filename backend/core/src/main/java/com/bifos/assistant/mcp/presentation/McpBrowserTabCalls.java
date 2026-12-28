@@ -39,8 +39,15 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.type.LogicalType;
 
 /**
  * 「내 브라우저」 탭 도구의 인자 모양을 확인하고 {@link McpBrowserTabTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자
@@ -240,6 +247,15 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         JsonNode arguments = rest.get();
+        if (arguments.path("steps").valueStream().anyMatch(step -> "dialog".equals(step.path("action").asString("")))) {
+            // 창에 답하는 단계 하나와 선택 money 만 받는다. 다른 단계나 구매, 넘기기 인자와 섞이면 인자 오류다
+            JsonNode effect = arguments.get(MONEY);
+            MoneyPress press = effect == null ? null : press(effect).orElse(null);
+            boolean alone = arguments.path("steps").size() == 1 && arguments.size() == (effect == null ? 1 : 2) && (effect == null || press != null);
+            return DialogStep.read(arguments.path("steps").path(0).toString()).filter(step -> alone && !isolated(caller))
+                .map(step -> response(id, tools.answerDialog(caller, step.dialog(), step.accept(), step.text(), press)))
+                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        }
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
@@ -279,6 +295,35 @@ public class McpBrowserTabCalls {
         }
         return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
             : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press));
+    }
+
+
+    /** 창에 답하는 단계다. 적힌 타입 그대로만 받고 모르는 칸이 있으면 받지 않는다. */
+    private record DialogStep(String action, Long dialog, Boolean accept, String text) {
+
+
+        private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+            .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+            .withCoercionConfig(LogicalType.Textual, text -> Stream.of(CoercionInputShape.Integer, CoercionInputShape.Float, CoercionInputShape.Boolean)
+                .forEach(shape -> text.setCoercion(shape, CoercionAction.Fail)))
+            .build();
+
+        /** 번호와 고른 답이 없거나 맞지 않으면 빈 값이다. 글은 확인으로 답할 때만 받는다. */
+        static Optional<DialogStep> read(String json) {
+            try {
+                return Optional.of(JSON.readValue(json, DialogStep.class)).filter(DialogStep::valid);
+            } catch (JacksonException ex) {
+                return Optional.empty();
+            }
+        }
+
+
+        private boolean valid() {
+            return dialog != null && dialog > 0 && accept != null
+                && (text == null || accept && !text.isEmpty() && text.length() <= McpBrowserTabTools.MAX_DIALOG);
+        }
     }
 
 
@@ -370,7 +415,7 @@ public class McpBrowserTabCalls {
 
     /**
      * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?, option?}} 다. 글자 넣기만 {@code text} 를,
-     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다.
+     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다. 창에 답하는 단계는 {@link DialogStep} 가 받는다.
      */
     static Optional<List<PageStep>> steps(JsonNode value) {
         if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {

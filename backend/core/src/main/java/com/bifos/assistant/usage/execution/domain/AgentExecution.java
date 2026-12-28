@@ -374,7 +374,7 @@ public class AgentExecution {
      * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
      * ({@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」).
      *
-     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
+     * <p>습관 문서와 묶음을 다루는 범위, 예약 제안이 세는 부탁, 결과 답에서 묶음 쓰기를 여는 예외, 멈춘 예약 작업을 켜도 되는지에만 쓴다. 결제, 연결 도구, 기억 쓰기 금지는 {@link #unattended} 를 그대로 본다.
      *
      * @param lookup 실행 번호로 실행을 읽는 함수
      */
@@ -498,6 +498,15 @@ public class AgentExecution {
     public void markFailed(String errorCode, Instant finishedAt) {
         this.errorCode = errorCode;
         finish(finishedAt, ExecutionStatus.FAILED);
+    }
+
+
+    /**
+     * 취소로 옮기기 전에 사람이 아니라 상한이 멈춘 까닭을 적는다. 사람이 멈췄으면 {@code reason} 은 null 이고 오류 코드가 비어 있다. 상태는 {@code CANCELLED}
+     * 로 둔다. 멈춘 뒤에 늦게 온 도구 호출은 그 상태를 보고 거절한다.
+     */
+    public void stoppedBy(String reason) {
+        this.errorCode = reason;
     }
 
 

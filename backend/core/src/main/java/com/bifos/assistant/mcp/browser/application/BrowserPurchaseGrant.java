@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -78,6 +80,8 @@ public class BrowserPurchaseGrant {
     private static final List<Duration> REREAD_PAUSES = List.of(Duration.ofSeconds(1), Duration.ofSeconds(2));
     /** 누른 뒤 처음 읽기 시작한 때부터 이 시간이 지나면 새로 읽지 않는다. */
     private static final Duration REREAD_LIMIT = Duration.ofSeconds(10);
+    /** 한 실행이 주소를 기억하는 탭의 상한이다. 넘어서 읽은 탭은 견줄 수 없어 사람이 답할 창으로 본다. */
+    private static final int MAX_ADDRESSES = 64;
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -87,11 +91,19 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
+    /** 실행마다 탭별로 마지막으로 열거나 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 따로 1,024개까지 기억한다. */
+    private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
+    /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
+    private long lastForgotten;
+    /** 구매를 시작하는 단추를 누르게 한 탭이다. 누른 실행이 끝나고 다른 실행이 이어 가도 남는다. 어느 실행이든 그 탭을 다른 주소로 읽으면 지운다. */
+    private final Map<String, PurchasePress> purchasePresses = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
     /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
     private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
+    /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과, 어느 실행이든 마지막으로 열거나 읽은 주소다. 여기 없으면 어떻게 열린 탭인지 모른다. */
+    private final Map<String, KnownTab> knownTabs = new LinkedHashMap<>();
 
 
     /**
@@ -259,6 +271,13 @@ public class BrowserPurchaseGrant {
     private record PurchaseTab(Long user, String site) {
     }
 
+    private record KnownTab(Long user, String address) {
+    }
+
+    /** @param executions 이 탭에서 누르게 한 실행 */
+    private record PurchasePress(Long user, String address, Set<Long> executions) {
+    }
+
 
     /** 구매로 등록한 일이 쓴 탭을 기억하고, 구매와 무관한 실행이 그 탭에서 다른 사이트로 옮겼으면 잊는다. */
     public void visited(McpCaller caller, String tabId, String site) {
@@ -298,6 +317,71 @@ public class BrowserPurchaseGrant {
             reads.remove(expired);
             assigned.remove(expired);
         }
+        String url = Objects.toString(screen.documentUrl(), "");
+        PurchasePress pressed = purchasePresses.get(screen.tabId());
+        if (pressed != null && moved(pressed.address(), url)) {
+            purchasePresses.remove(screen.tabId());
+        }
+        knows(caller, screen.tabId(), url);
+    }
+
+
+    /**
+     * 비서가 도구로 직접 열었거나 화면을 읽은 탭과 그 주소를 기억한다. 상한을 넘어 지워진 탭은 다시 모르는 탭이 된다.
+     *
+     * @param url 읽은 문서나 열어서 도착한 문서의 주소
+     */
+    public synchronized void knows(McpCaller caller, String tabId, String url) {
+        if (tabId == null) {
+            return;
+        }
+        knownTabs.remove(tabId);
+        knownTabs.put(tabId, new KnownTab(caller.user().id(), url));
+        if (knownTabs.size() > 1024) {
+            knownTabs.remove(knownTabs.keySet().iterator().next());
+        }
+        Map<String, String> urls = addresses.computeIfAbsent(caller.executionId(), id -> new LinkedHashMap<>());
+        if (urls.size() < MAX_ADDRESSES || urls.containsKey(tabId)) {
+            urls.put(tabId, url);
+        }
+        if (addresses.size() > 1024) {
+            Long expired = addresses.keySet().iterator().next();
+            addresses.remove(expired);
+            lastForgotten = Math.max(lastForgotten, expired);
+        }
+    }
+
+
+    /** 구매를 시작하는 단추를 확인하고 누르게 했다. 확인은 누르기 전의 화면만 본 것이라, 누르다 뜬 창은 사람이 답하게 기억한다. */
+    public synchronized void pressesPurchase(McpCaller caller, ScreenRead screen) {
+        PurchasePress before = purchasePresses.remove(screen.tabId());
+        Set<Long> executions = new HashSet<>(before == null ? Set.of() : before.executions());
+        executions.add(caller.executionId());
+        purchasePresses.put(screen.tabId(), new PurchasePress(caller.user().id(), Objects.toString(screen.documentUrl(), ""), executions));
+        if (purchasePresses.size() > 1024) {
+            purchasePresses.remove(purchasePresses.keySet().iterator().next());
+        }
+    }
+
+
+    /** 이 탭에서 구매를 시작하는 단추를 눌렀거나, 이 실행이 아직 열려 있는 다른 탭에서 눌렀는가. 누르다 새 탭이 열려 그 탭에 창이 뜰 수 있어 실행으로도 본다. */
+    private boolean pressedPurchase(McpCaller caller, String tabId) {
+        Set<String> pressed;
+        synchronized (this) {
+            PurchasePress press = purchasePresses.get(tabId);
+            if (press != null && press.user().equals(caller.user().id())) {
+                return true;
+            }
+            pressed = purchasePresses.entrySet().stream().filter(entry -> entry.getValue().executions().contains(caller.executionId()))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+        }
+        return !pressed.isEmpty() && !Collections.disjoint(pressed, tabs.openIds(caller.browserKey()));
+    }
+
+
+    /** 앞에서 본 주소와 다른 문서로 옮겨 갔는가. {@code #} 뒤는 보지 않는다. 앞의 주소를 모르면 거짓이다. */
+    private static boolean moved(String seen, String url) {
+        return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
     }
 
 
@@ -1019,16 +1103,36 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
-     * 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 구매를
+     * 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 탭, 비서가 연 적도 읽은 적도 없어 모르는
+     * 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+            if (caller.user().id().equals(guardedTabs.get(tabId)) || !knownTabs.containsKey(tabId)
+                || !caller.user().id().equals(knownTabs.get(tabId).user())) {
                 return true;
             }
         }
-        return purchaseRelated(caller, tabId, url);
+        return pressedPurchase(caller, tabId) || purchaseRelated(caller, tabId, url);
+    }
+
+
+    /**
+     * 어느 실행이든 그 탭을 마지막으로 열거나 읽은 뒤, 또는 이 실행이 그렇게 한 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 이 실행의 기억이
+     * 밀려났을 수 있으면 참이다.
+     */
+    public synchronized boolean movedSinceRead(McpCaller caller, String tabId, String url) {
+        KnownTab known = knownTabs.get(tabId);
+        if (known != null && moved(known.address(), url)) {
+            return true;
+        }
+        Map<String, String> urls = addresses.getOrDefault(caller.executionId(), Map.of());
+        String seen = urls.get(tabId);
+        if (seen == null) {
+            return urls.size() >= MAX_ADDRESSES || caller.executionId() <= lastForgotten;
+        }
+        return moved(seen, url);
     }
 
 

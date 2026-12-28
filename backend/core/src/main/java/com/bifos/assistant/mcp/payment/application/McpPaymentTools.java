@@ -189,7 +189,8 @@ public class McpPaymentTools {
         return switch (result) {
             case OPENED, ALREADY_OPEN -> handedOff(type, shown.code(), checkPhone(previous));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
-            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다.");
+            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알리고, 화면을 다시 넘겨 달라고 말하면 카드를 다시 열 수 있다고 함께 알린다. "
+                + "사용자가 그렇게 말하면 type 을 user_asked 로 주어 넘긴다.");
         };
     }
 
