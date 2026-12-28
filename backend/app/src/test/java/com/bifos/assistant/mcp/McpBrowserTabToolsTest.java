@@ -2556,7 +2556,7 @@ class McpBrowserTabToolsTest {
         openLockedCart(rule);
 
         assertPaymentScreenStep("장바구니나 상품 화면이면, 결제 화면으로 읽혔어도 사용자에게 넘기지 않는다", "이 질문에서는 구매를 맡길 수 없다", "이대로 살까요?",
-            "화면을 먼저 읽지 말고", "agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
+            "화면을 먼저 읽지 말고", "사이트 주소, 상품, 옵션, 수량, 금액을 task 에 적어(장바구니에 담긴 상품이면 그 사실도) agent_delegate_steps 의 purchase_scope", "내용만 물었으면 살지 묻지 않고", "그 밖의 결제 화면이고");
         assertThat(text(call("browser_page_act", money(act("e1", "click", null), "none", true)))).contains("이대로 살까요?");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
@@ -2598,7 +2598,7 @@ class McpBrowserTabToolsTest {
     private String delegatedScope() throws Exception {
         var arguments = json.createObjectNode().put("title", "머그컵 사기");
         arguments.putArray("steps").addObject().put("key", "buy").put("name", "머그컵 사기").put("agent_code", "browser-tabs-agent")
-            .put("task", "장바구니의 머그컵 2개, 합계 25,800원을 산다").put("purchase_scope", "BUY");
+            .put("task", "https://mail.example.com/cart 장바구니에 담긴 흰색 머그컵 2개, 합계 25,800원을 산다").put("purchase_scope", "BUY");
         var created = call("agent_delegate_steps", arguments);
         assertThat(isError(created)).as(text(created)).isFalse();
         return jdbc.queryForObject("SELECT purchase_scope FROM delegated_subtask WHERE origin_execution_id = ?", String.class, run.id());
