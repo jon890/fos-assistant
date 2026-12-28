@@ -222,7 +222,7 @@ flowchart TD
 메시지 상한과 `task` 상한이 같아 맡기는 지시를 더하면 넘치고, 글자 수가 같아도 모델이 낱말을 바꾼 것을 가려낼 수 없기 때문이다. 결정은 [커리어 근거 설계](../../connectors/career-evidence/design.md) 의 "근거를 맡기는 길" 이 갖는다.
 
 - 대상이 요청자 소유의 `PRIVATE` 에이전트인지 먼저 본다(`Agent.acceptsAttachmentsFrom`, ADR-091). 아니면 `NOT_ALLOWED` 로 거절하고 첨부를 만들거나 다시 쓰지 않으며 경로도 넘기지 않는다.
-- 루트 실행의 질문 메시지(`agent_execution.question_message_id`)가 없으면(먼저 살펴보기, 예약 작업) `INVALID_INPUT` 이다.
+- 루트 실행의 질문 메시지(`agent_execution.question_message_id`)가 없으면(먼저 살펴보기, 예약 작업) `INVALID_INPUT` 이다. 비서가 쓴 제안의 시작 글은 사용자의 원문이 아니어서 파일에 담지 않고, 그 글뿐인 메시지도 `INVALID_INPUT` 이다.
 - 통과하면 그 메시지 본문을 UTF-8 원문 그대로 "보낸 글.txt" TXT 문서 첨부로 저장해 그 메시지의 끝자리에 묶고(`SentTextAttachments`), 맡긴 실행의 입력 앞에 그 파일의 실행 공간 경로를 적는다. 화면에서는 그 메시지에 문서 칩이 생긴다.
 - 같은 실행에서 다시 부르면 내용까지 같은 첨부를 다시 쓴다. 저장하지 못하면 `NOT_SAVED` 로 맡기지 않는다.
 - 도구 설명과 위 구역 머리에 "붙여 넣은 글을 근거나 원문으로 넘길 때는 요약하지 말고 `with_user_message` 를 켠다" 를 적는다. 인자를 빼거나 끄면 지금 그대로다.

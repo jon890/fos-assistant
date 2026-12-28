@@ -7,7 +7,7 @@
 | `backend/` | Control Plane. Gradle 모듈 `shared`, `user`, `core`, `quality`, `admin`, `app` 과 그 문서 | 서비스마다의 기능 |
 | `web/` | Next.js 화면과 서버 라우트, 공용과 관리자 패키지, 웹 테스트 | 서비스마다의 기능 |
 | `hermes/` | Hermes 에 설치하는 plugin 과 profile 틀, 모델 provider 선언 | 플러그인, Hermes core 의 수정 |
-| `connectors/` | 플러그인과 그 배포 묶음. 여러 플러그인이 함께 쓰는 코드는 `core/` 에 둔다 | Control Plane 과 웹, Hermes plugin 의 공통 장치 |
+| `connectors/` | 플러그인과 그 배포 묶음. 여러 플러그인이 함께 쓰는 코드는 `core/`, 플러그인의 바뀐 점 조각은 `changes/` 에 둔다 | Control Plane 과 웹, Hermes plugin 의 공통 장치 |
 | `browser/` | 사용자마다 하나씩 띄우는 브라우저의 이미지와 그 안의 서비스 | |
 | `contracts/` | Control Plane API 의 OpenAPI 계약 | 구현 |
 | `docs/` | 여러 모듈에 걸친 문서와 기능 문서. 모듈 하나의 문서는 그 모듈의 `docs/` 에 둔다 | 운영 절차와 운영 값 |

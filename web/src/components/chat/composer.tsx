@@ -274,7 +274,7 @@ export function Composer(props: Props) {
             documentsBlocked={readsDocuments === false}
             model={{
               data: modelTiers.data,
-              onDataChange: modelTiers.setData,
+              onDataChange: modelTiers.applySaved,
               onOpen: () => void modelTiers.refreshQuota(),
               mode: modelSelectionMode,
               tier: modelTier,
