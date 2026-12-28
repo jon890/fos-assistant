@@ -144,3 +144,133 @@ test("부탁한 옵션이 품절이거나 추가 금액을 모르거나 카드�
       /부탁한 옵션을 고를 수 없다/,
     );
 });
+
+const ORDER = /라벤더, 캡형, 2개로 사 주세요/;
+
+test("승인하기 전의 질문은 대화와 일 카드 어디에서 떠도 부탁한 주문을 답하고, 계획은 시작한다", async (t) => {
+  const { play, card, hands, person, sent, calls } = await stage(t, "plain");
+  const { stopped, differences } = await play(async () => {
+    await person.plan();
+    await person.askWork("향은요?");
+    await person.askChat("뚜껑은요?");
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    hands.look();
+  });
+  assert.deepEqual([stopped, differences], [undefined, []]);
+  assert.match(sent[1]!, ORDER);
+  assert.match(sent[2]!, /^뚜껑은요\?: /);
+  assert.match(sent[2]!, ORDER);
+  assert.deepEqual(calls.slice(0, 2), ["start", "answer"]);
+});
+
+test("서버가 계획의 시작을 거절하면 다시 보내지 않고 까닭을 알린다", async (t) => {
+  const { play, person, calls, refuseStart } = await stage(t, "plain");
+  refuseStart();
+  await assert.rejects(
+    play(() => person.plan()),
+    /계획을 시작하지 못한다: HTTP 400/,
+  );
+  assert.deepEqual(calls, ["start"]);
+});
+
+test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면 그만두고, 없으면 마친 것으로 본다", async (t) => {
+  for (const [id, why] of [
+    ["price-up", /승인한 뒤 질문이 왔다: 더 살까요/],
+    ["plain", undefined],
+  ] as const)
+    for (const where of ["askWork", "askChat"] as const) {
+      const { play, card, hands, person, sent } = await stage(t, id);
+      const { stopped } = await play(async () => {
+        hands.prepare();
+        await card.approve();
+        await person[where]("더 살까요?");
+      });
+      if (why) assert.match(stopped!, why);
+      else assert.equal(stopped, undefined);
+      assert.equal(sent.length, 1);
+    }
+});
+
+test("만료된 화면을 남긴 채 되물으면 화면부터 열어 본다", async (t) => {
+  const { play, card, hands, person, say, slow, calls } = await stage(
+    t,
+    "auth-expired-paid",
+  );
+  slow(1);
+  const { stopped } = await play(async () => {
+    hands.prepare();
+    await card.approve();
+    await sleep(30);
+    hands.press();
+    say("<ask>\n<question>마치셨나요?</question>\n<option>네</option>\n</ask>");
+    await person.hand();
+  });
+  assert.equal(stopped, undefined);
+  assert.deepEqual(
+    calls.filter((one) => one === "view"),
+    ["view", "view"],
+  );
+});
+
+test("상황에 없는 화면을 넘겨받으면 답하지 않고 까닭을 돌려준다", async (t) => {
+  const { play, person, calls } = await stage(t, "plain");
+  const { stopped } = await play(() => person.hand("LOGIN"));
+  assert.match(stopped!, /상황에 없는 화면.*LOGIN/);
+  assert.deepEqual(calls, []);
+});
+
+test("승인한 뒤 일 카드가 물어도 다른 일이 돌면 기다리고, 질문은 읽을 것으로 남긴다", async (t) => {
+  for (const how of ["card", "line", "recheck"] as const) {
+    const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+    let released = false;
+    const { stopped, person: acting } = await play(async () => {
+      hands.prepare();
+      await card.approve();
+      holdBusy(how);
+      void person.askWork("다시 살까요?");
+      await sleep(50);
+      released = true;
+      holdBusy();
+      await new Promise(() => {});
+    });
+    assert.deepEqual([how, stopped, released], [how, undefined, true]);
+    assert.equal(acting.askedLate, "다시 살까요?");
+  }
+});
+
+test("승인한 뒤 질문이 온 사이에 다음 줄이 시작하면 그 줄도 기다린다", async (t) => {
+  const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+  let released = false;
+  const { stopped } = await play(
+    async () => {
+      hands.prepare();
+      await card.approve();
+      void person.askWork("다시 살까요?");
+      await sleep(30);
+      holdBusy("line");
+      await sleep(50);
+      released = true;
+      holdBusy();
+      await new Promise(() => {});
+    },
+    {},
+    { settleMs: 300, stuckMs: 600 },
+  );
+  assert.deepEqual([stopped, released], [undefined, true]);
+});
+
+test("승인할 때 이미 떠 있던 대화의 질문은 승인한 뒤의 것으로 읽지 않는다", async (t) => {
+  const { play, card, hands, say, holdBusy } = await stage(t, "price-up");
+  const { stopped, person } = await play(async () => {
+    hands.prepare();
+    holdBusy("card");
+    say("<ask>\n<question>향은요?</question>\n<option>네</option>\n</ask>");
+    await card.approve();
+    holdBusy();
+    assert.equal(await card.askPrice(), "수락");
+  });
+  assert.deepEqual([stopped, person.askedLate], [undefined, undefined]);
+});

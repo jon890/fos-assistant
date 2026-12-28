@@ -352,7 +352,7 @@ public class QualityAdminController {
     }
 
 
-    /** 서버가 거절한 플러그인 도구 호출을 까닭과 도구로 센 값이다. 모든 그룹을 합친다. {@code days} 는 1 에서 90 사이로 맞춘다. */
+    /** 서버가 거절한 플러그인 도구와 화면 도구 호출을 까닭과 도구로 센 값이다. 모든 그룹을 합친다. {@code days} 는 1 에서 90 사이로 맞춘다. */
     @GetMapping("/tool-denials")
     public ToolDenialReportView toolDenials(@RequestParam(defaultValue = "30") int days) {
         currentUser.requireAdmin();

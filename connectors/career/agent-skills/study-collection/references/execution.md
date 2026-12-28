@@ -55,6 +55,9 @@ mktemp -d "${CAREER_WORKSPACE_ROOT:-/workspace/career}/runs/study-topic-recommen
   --run-dir <RUN_DIR> --prepare-candidates --limit 100
 ```
 
+수집 결과의 `statuses[].reason` 이 뺀 항목을 알리면 그 항목만 저장하지 않은 것이고 수집은 이어진 것이다.
+`BAD_REQUEST` 로 끝나면 오류 글의 「필드」 가 저장 계약과 어긋난 자리다.
+
 `--prepare-candidates`는 후보 API의 `recentStudyTopicKeys`, `candidateContextVersion`, `learningInterests`를 후보풀 옆 메타데이터에 함께 저장한다.
 모델은 후보풀에서 선택한 자료와 선택하지 않은 모든 후보의 `rejections`를 `<RUN_DIR>/reading-selection.json`에 적는다.
 
