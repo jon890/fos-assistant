@@ -18,6 +18,7 @@ const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const dayValuesShape = {
   claudeTokens: count,
   codexTokens: count,
+  grokTokens: count.default(0),
   claudeCostUsd: cost,
   codexCostUsd: cost,
   /** 그날 기록이 있는 세션 수. 여러 날에 걸친 세션은 날마다 센다. */
@@ -75,7 +76,7 @@ export type DailyMergeResult = {
   added: number;
   /** 다시 잰 값이 기록 이상이고 달라져 바꾼 날짜 수. 오늘처럼 아직 기록이 늘어나는 날이 여기에 든다. */
   updated: number;
-  /** 다시 잰 Claude 나 Codex 토큰이 기록보다 작아 바꾸지 않은 날짜 수. */
+  /** 다시 잰 토큰이 기록보다 작아 바꾸지 않은 날짜 수. */
   kept: number;
 };
 
@@ -87,7 +88,7 @@ function sameValues(left: DailyMeasurement, right: DailyMeasurement): boolean {
 
 /**
  * 다시 잰 날짜별 값을 쌓은 기록에 합친다. 날짜 단위로 보며 측정에 없는 날짜는 그대로 둔다.
- * 다시 잰 Claude 나 Codex 토큰 중 하나라도 기록보다 작으면 그 날짜는 바꾸지 않는다. 세션 기록이 지워진 뒤에 다시 재면 이렇게 된다.
+ * 다시 잰 제공자별 토큰 중 하나라도 기록보다 작으면 그 날짜는 바꾸지 않는다.
  */
 export function mergeDailyRecords(
   stored: readonly DailyRecord[],
@@ -110,7 +111,8 @@ export function mergeDailyRecords(
     }
     if (
       measurement.claudeTokens < before.claudeTokens ||
-      measurement.codexTokens < before.codexTokens
+      measurement.codexTokens < before.codexTokens ||
+      measurement.grokTokens < before.grokTokens
     ) {
       kept += 1;
       continue;
@@ -161,6 +163,7 @@ export function parseDailyMeasurement(stdout: string): DailyMeasurement[] {
     date: "date",
     claude_tokens: "claudeTokens",
     codex_tokens: "codexTokens",
+    grokTokens: "grokTokens",
     claude_cost: "claudeCostUsd",
     codex_cost: "codexCostUsd",
     sessions: "sessions",
@@ -201,8 +204,8 @@ export function totalFromDays(
   }
   const observedMonths = [...byMonth.entries()].filter(([, monthDays]) =>
     monthDays.some(
-      ({ sessions, claudeTokens, codexTokens, agentSeconds }) =>
-        sessions + claudeTokens + codexTokens + agentSeconds > 0,
+      ({ sessions, claudeTokens, codexTokens, grokTokens, agentSeconds }) =>
+        sessions + claudeTokens + codexTokens + grokTokens + agentSeconds > 0,
     ),
   );
   return observedMonths.map(([month, monthDays]) => {
@@ -217,6 +220,7 @@ export function totalFromDays(
       coveredDays: monthDays.length,
       claudeTokens: Math.round(total("claudeTokens")),
       codexTokens: Math.round(total("codexTokens")),
+      grokTokens: Math.round(total("grokTokens")),
       claudeCostUsd: Math.round(total("claudeCostUsd") * 100) / 100,
       codexCostUsd: Math.round(total("codexCostUsd") * 100) / 100,
       sessions: Math.round(total("sessions")),
@@ -252,6 +256,7 @@ export function withInactiveDays(
       date,
       claudeTokens: 0,
       codexTokens: 0,
+      grokTokens: 0,
       claudeCostUsd: 0,
       codexCostUsd: 0,
       sessions: 0,

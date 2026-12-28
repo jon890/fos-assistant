@@ -47,7 +47,7 @@ const usage = `사용법: collect_usage.ts [--merge <파일>]... [--replace <YYY
   --estimate <YYYY-MM>       일부만 남은 기존 월을 날짜별 기록으로 다시 추정한다.
   --merge <파일>              다른 기기에서 agent_usage.py --totals-json 으로 내보낸 합계 파일을 더해 측정한다. 여러 번 줄 수 있다
   --replace <YYYY-MM>         이미 기록한 끝난 달을 다시 측정한 값으로 바꾼다. --note 가 있어야 한다.
-                              다시 잰 Claude 나 Codex 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않는다(REJECTED)
+                              다시 잰 제공자별 토큰이 기록보다 작으면 세션 기록이 지워졌을 수 있어 바꾸지 않는다(REJECTED)
   --fill-missing <YYYY-MM>    이미 기록한 달에서 기록에 없던 칸(agentHours, wallHours)만 다시 잰 값으로 채운다.
                               토큰과 비용은 바꾸지 않는다. --note 가 있어야 한다
   --note <사유>               기록을 바꾸거나 채우는 사유. 파일에 함께 남는다
@@ -153,7 +153,10 @@ export async function collectUsage(deps: {
     let failure: unknown;
     if (
       !measurement ||
-      measurement.claudeTokens + measurement.codexTokens === 0
+      measurement.claudeTokens +
+        measurement.codexTokens +
+        measurement.grokTokens ===
+        0
     ) {
       code = "NO_SESSIONS";
       // 바꾸거나 채우라고 지정한 달을 그러지 못했는데 성공으로 끝나면 바뀐 줄 안다.
@@ -305,7 +308,9 @@ export function estimateFromNeighbor(
     claudeCostUsd: adjacent("claudeCostUsd", 2),
     codexCostUsd: adjacent("codexCostUsd", 2),
     sessions: Math.round(neighbor.sessions * factor),
-    unpricedTokens: Math.round(neighbor.unpricedTokens * factor),
+    unpricedTokens:
+      Math.round((neighbor.unpricedTokens - neighbor.grokTokens) * factor) +
+      total.grokTokens,
     agentHours: adjacent("agentHours", 1),
     wallHours: adjacent("wallHours", 1),
   };
