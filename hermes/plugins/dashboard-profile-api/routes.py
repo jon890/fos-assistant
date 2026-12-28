@@ -128,7 +128,7 @@ TOOLS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/tools$")
 PREPARE_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/prepare$")
 # 사건 감지의 목록 조회 경로다(ADR-20261105 / event-watch).
 EVENTS_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/events$")
-# 사용자가 확인한 파일을 연결한 계정 자신에게 보내는 경로다.
+# 사용자가 보내 달라고 한 파일을 연결한 계정 자신에게 보내는 경로다.
 FILE_SEND_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/send-file$")
 SNAPSHOT_ROUTE_RE = re.compile(r"^/api/connectors/([^/]+)/snapshot$")
 MODEL_DEFAULTS_RE = re.compile(r"^/api/profiles/([^/]+)/model-defaults$")
