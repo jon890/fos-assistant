@@ -141,7 +141,7 @@ public class PendingMessageStore {
                 .map(item -> new StoredItem(item.id(), item.content(), item.createdAt().toString(), item.replyMessageId(), item.resume(),
                     nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()), choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null,
                     item.directQuestion() ? true : null, item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null,
-                    item.followed().executionId()))
+                    item.followed().executionId(), item.followed().cardAnswer() ? true : null))
                 .toList();
             return JSON.writeValueAsString(new Stored(VERSION, queue.held(), items));
         }
@@ -151,7 +151,7 @@ public class PendingMessageStore {
                 item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
                 choicesOf(item.planEdit()), item.planEdit().workId(), item.beforeRun() ? true : null, item.directQuestion() ? true : null,
                 item.source().card(), item.source().button(), item.originExecutionId(), item.evaluation() ? true : null,
-                item.followed().executionId()))
+                item.followed().executionId(), item.followed().cardAnswer() ? true : null))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
@@ -197,7 +197,7 @@ public class PendingMessageStore {
                     item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
                     new PlanEdit(item.planWorkId(), item.planChoices()), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion()),
                     TextSource.of(item.card(), item.button()), item.originExecutionId(), Boolean.TRUE.equals(item.evaluation()),
-                    Followed.of(item.followedExecutionId())))
+                    new Followed(item.followedExecutionId(), Boolean.TRUE.equals(item.cardAnswer()))))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -243,7 +243,7 @@ public class PendingMessageStore {
     private record StoredItem(
         Long id, String content, String createdAt, Long replyMessageId, ResumeRef resume, String judgment, Long judgedExecutionId,
         String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion, Boolean card, Boolean button, Long originExecutionId, Boolean evaluation,
-        Long followedExecutionId) {
+        Long followedExecutionId, Boolean cardAnswer) {
     }
 
     /** 버전 2 와 3 의 모양이다. 버전 1 도 이 모양으로 읽고 steer 칸은 버린다. 비어 있는 칸은 쓰지 않는다. */
@@ -256,7 +256,7 @@ public class PendingMessageStore {
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
         String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Long planWorkId, Boolean beforeRun, Boolean directQuestion,
         Boolean card, Boolean button, Long originExecutionId, Boolean evaluation,
-        Long followedExecutionId) {
+        Long followedExecutionId, Boolean cardAnswer) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

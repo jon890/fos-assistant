@@ -45,12 +45,6 @@ public class McpConnectorListTool implements McpTool<NoArguments> {
 
 
     @Override
-    public String lead() {
-        return "List plugins and their connection status when the user wants to connect one.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }
