@@ -462,7 +462,6 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
 | `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation?, frames? }`. `frames` 는 [끼운 화면의 사실](#끼운-화면의-사실)로 읽은 요소를 다룰 때 준다 | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
-| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
 - `conversation` 은 그 조작을 시킨 대화다. 서비스가 받은 파일의 주인을 가리는 데만 쓴다([받은 파일 설계](../browser-files/design.md#파일을-받은-대화)).
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
@@ -897,7 +896,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 #### 다른 기능과 만나는 곳
 
-- [대화 안 로그인](../in-chat-login/spec.md)의 REQ8, REQ30 과 DECISION75 가 입력 경계와 사람 없이 누를 수 있는 단추를 정한다. [간편인증](../../connectors/chat-service-connection/design.md)은 카드와 저장값의 합치기, 자동 시도 예약과 승인 기다림을 그대로 맡는다. `screen.entry` 로 작업 탭의 여는 항목만 대신 누르는 길에는 본인 정보를 보내지 않는다.
+- [대화 안 로그인](../in-chat-login/spec.md)의 REQ8, REQ30 과 DECISION75 가 입력 경계와 사람 없이 누를 수 있는 단추를 정한다. [간편인증](../../connectors/chat-service-connection/design.md)은 카드와 저장값의 합치기, 자동 시도 예약과 승인 기다림을 그대로 맡는다. 비서가 `screen.act` 로 작업 탭의 여는 항목을 누르고, 본인 정보는 간편인증 요청에서 따로 받는다.
 - [로그인 유지](../login-keep/design.md)의 유지 선택과 기기 기억은 입력 전, 승인 대기와 유지 질문은 해당 판단 뒤, 원격 화면은 넘기기 직전에 처리한다. Control Plane 이 문서와 요소마다 한 번만 허용하고 `ConsentWords` 목록을 붙인다. 서비스가 누르기 직전 요소와 해당 유지 질문 대화상자의 동의 문구를 다시 검사한다. 이미 켜져 있거나 거절되면 누르지 않는다. 유지 누르기 중의 창은 기존대로 알림만 확인하고 나머지는 취소하며 사이트 거부 글로 쓰지 않는다. 유지 실패만으로 로그인을 막지 않는다. 서버가 켠 선택은 제출 직전에 다시 읽고 사람 입력은 표시한 선택의 제출 사건으로 확인한다. 마지막에 실제로 켠 사이트만 Control Plane 이 기록한다.
 - [플러그인 중계](../browser-single-screen/design.md#옮기기-전-플러그인의-탭)는 8단계에서 닫는다. 로그인 잠금을 잡을 때 등록된 연결을 닫고, 추가 인증 대기와 창 정리까지 새 연결은 `BROWSER_LOGIN_BUSY`, 비서 화면 도구는 `login_in_progress` 로 거절한다. [일마다 브라우저](../browser-per-subtask/spec.md)는 8단계 뒤에 대상 브라우저 선택을 바꾼다. 서비스가 사용자나 카드로 대상을 다시 찾지 않는다.
 

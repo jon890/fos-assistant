@@ -64,7 +64,7 @@
 
 | 남는 것 | 줄 | 언제 | 지금 지우지 못하는 까닭 |
 | --- | --- | --- | --- |
-| `login/entry.ts`, `login/login-release.ts` | 420 | [#3192](https://github.com/jon890/fos-assistant/pull/3192) 가 머지되면 바로 | 지금 간편인증이 부른다. #3192 가 부르는 곳을 끊는다 |
+| `login/entry.ts`, `login/login-release.ts` | 420 | [#3192](https://github.com/jon890/fos-assistant/pull/3192) 가 머지되면 바로 | 완료. 여는 항목 대신 누르기와 쓰이지 않는 창 확인 파일을 제거했다. 간편인증이 부르는 `login.release` 동작은 유지한다 |
 | `authentication_required` 로 거절하는 갈래 | 50 | [결제 인증 넘기기](#결제를-보낸-뒤의-인증-화면) 바로 뒤 | 결제를 보낸 직후의 인증 화면을 `BrowserPurchaseGrant` 가 이 신호로 알아본다. 먼저 지우면 결제 비밀번호 화면이 사람에게 넘어가지 않는다 |
 | `page-secret.ts` 전체와 `page-keypad.ts` | 780 | 결제 화면 판단 2-2 뒤, 양식 잠금을 지우는 PR 에서 한꺼번에 | 비밀번호 양식의 잠금이 `linkedKeypad`, `crowded`, `protectKeypad` 의 답을 쓴다. 이것만 먼저 지우면 보안 키패드가 든 양식의 제출 단추가 열린다. `page-keypad` 의 답도 결제 화면 잠금이 쓴다 |
 | `page-payment.ts` 의 결제 이름 규칙과 딸린 갈래 | 약 284 | 결제 화면 판단 2-2, 2-3 뒤, 위와 같은 PR | 지금은 비서가 "구매 단추" 라고 적은 누르기만 빠른 모델이 다시 본다. 비서가 아니라고 적은 "결제하기" 를 막는 것이 이 규칙뿐이다 |
@@ -113,7 +113,7 @@
 | `file.latest`, `file.read`, `file.remove`, `file.put`, `document.read` | 브라우저의 일 | 파일. 열어도 되는 주소인지는 Control Plane 이 먼저 본다 |
 | `cookies.clear` | 브라우저의 일 | 띄우는 곳의 `wipe` 와 다르다. 사이트 하나의 로그인을 지운다. 파일과 같은 필수 아닌 동작이다 |
 | `secret.fill` | 섞임 | 조작의 입력. 넣어도 되는 화면인지는 Control Plane 이 정한다 |
-| `login.*`, `screen.entry` | 지울 것 | 없다. `login.watch` 의 저장은 원격 화면과 입력 읽기로 다시 짠다 |
+| `login.*` | 지울 것 | 없다. `login.watch` 의 저장은 원격 화면과 입력 읽기로 다시 짠다 |
 | `evaluation.*` | 브라우저가 아닌 것 | 평가 쪽으로 옮긴다 |
 
 ## 얇은 화면 계약
@@ -695,7 +695,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 차례 | 하는 일 | `browser/service` 에서 줄어드는 줄(어림) |
 | --- | --- | --- |
 | 지우기 1 | [먼저 지울 것](#먼저-지울-것). 펼치기 요소 규칙. 끝났다 | 150 |
-| 지우기 2 | [#3192](https://github.com/jon890/fos-assistant/pull/3192) 가 머지되면 부르는 곳이 없어지는 `entry`, `login-release` | 420 |
+| 지우기 2 | 완료. [#3192](https://github.com/jon890/fos-assistant/pull/3192) 이후 부르는 곳이 없는 `screen.entry` 와 `login-release.ts` 를 제거했다. 간편인증이 쓰는 `login.release` 동작은 유지한다 | 420 |
 | 넘기기 | [결제를 보낸 뒤의 인증 화면](#결제를-보낸-뒤의-인증-화면) 을 결제 묶음과 잇는다. 백엔드만 고친다. 고정할 테스트: `forgetsPaymentAddressesWhenOrderIsAbsent`(내역에 주문이 없으면 새 주문서를 누를 수 있다), `reportsClosedPaymentScreenWithoutReopening`(닫힌 결제는 다시 열지 않고 사실을 돌려준다), `keepsPaymentAddressesUntilResultOrBrowserStops`(탭이 떠나거나 닫혀도 기억하고, 결과를 알거나 브라우저가 꺼지면 버린다) | 0 |
 | 지우기 3 | 넘기기 뒤. `authentication_required` 로 거절하는 갈래. 숫자 단추가 많은 좌석 화면이 풀린다 | 50 |
 | 지우기 4 | [결제 화면 판단](../../connectors/money-screen-judgment/design.md#pr-나눔) 의 2-2, 2-3 뒤. 양식 잠금과 결제 이름 규칙, 그 둘이 쓰는 키패드와 인증 찾기를 한꺼번에 | 1,064 |

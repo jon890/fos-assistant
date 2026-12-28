@@ -91,7 +91,6 @@ public final class BrowserActionLog {
     private static Integer steps(ServiceOperation operation, JsonNode result) {
         return switch (operation) {
             case SCREEN_ACT -> result.path("done").asInt(0);
-            case SCREEN_ENTRY -> result.path("clicked").asBoolean(false) ? 1 : 0;
             default -> null;
         };
     }
