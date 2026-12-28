@@ -58,6 +58,7 @@ class TaskSuggestCheck implements CheckKind {
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
+        receiver.started(check, context);
         return TaskSuggestInput.of(set.part(InstructionCatalog.TASK_SUGGESTIONS, "opening"), context, now.instant(), now.zone(), now.zoneName());
     }
 
@@ -66,5 +67,11 @@ class TaskSuggestCheck implements CheckKind {
     public CheckKindAnswer answer(ProactiveCheck check, Long executionId, String output) {
         SuggestReceipt receipt = receiver.receive(check, output, context);
         return CheckKindAnswer.quiet(receipt.outcome(), receipt.invalid());
+    }
+
+
+    @Override
+    public void closing(ProactiveCheck check) {
+        receiver.ended(check);
     }
 }

@@ -451,30 +451,25 @@ class McpKnowledgeToolTest {
         var outcome = json.createObjectNode().put("outcome", "failed");
         outcome.put("reason", "내역 화면에 절이 말한 메뉴가 없다.").putArray("refs").add(first).add(second);
 
-        try {
-            call("task_knowledge_result", outcome);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
-            assertThat(text(call("task_knowledge_read", selector))).contains(first);
-            assertThat(text(call("task_knowledge_read", selector.put("section", "returns")))).contains(second);
-            taskTrail.visitHost(run.id(), "www.coupang.com");
-            call("task_knowledge_result", outcome);
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
-            assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
-                .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
-            assertThat(proposals.list("coupang")).allSatisfy(row -> assertThat(row.content()).isEqualTo("내역 화면에 절이 말한 메뉴가 없다."));
+        call("task_knowledge_result", outcome);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
+        assertThat(text(call("task_knowledge_read", selector))).contains(first);
+        assertThat(text(call("task_knowledge_read", selector.put("section", "returns")))).contains(second);
+        taskTrail.visitHost(run.id(), "www.coupang.com");
+        call("task_knowledge_result", outcome);
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
+        assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
+            .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
+        assertThat(proposals.list("coupang")).allSatisfy(row -> assertThat(row.content()).isEqualTo("내역 화면에 절이 말한 메뉴가 없다."));
 
-            jdbc.update("update memory set revision = revision + 1 where id = ?", id);
-            for (var row : proposals.list("coupang")) {
-                jdbc.update("delete from memory where id = ?", row.id());
-            }
-            call("task_knowledge_result", outcome);
-            assertThat(proposals.list("coupang")).isEmpty();
-            call("task_knowledge_result", outcome.put("outcome", "followed"));
-            assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
-        } finally {
-            jdbc.update("update memory set revision = ?, failure_count = ? where id = ?", revision, failures, id);
-            proposals.list("coupang").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+        jdbc.update("update memory set revision = revision + 1 where id = ?", id);
+        for (var row : proposals.list("coupang")) {
+            jdbc.update("delete from memory where id = ?", row.id());
         }
+        call("task_knowledge_result", outcome);
+        assertThat(proposals.list("coupang")).isEmpty();
+        call("task_knowledge_result", outcome.put("outcome", "followed"));
+        assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
     }
 
 
