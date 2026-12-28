@@ -474,6 +474,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         refusal = String.valueOf(outcome.body().get("message"));
         if (auth && !outcome.refused()) {
             // 누른 뒤의 화면이 사람 차례라고 비서가 읽고 넘긴다. 서버는 화면을 판정하지 않는다
+            clock.advance(Duration.ofMillis(1));
             submissions.handVerification(caller, screenTab);
         }
         return !outcome.refused();
@@ -3308,7 +3309,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("전송 기록 뒤 서버가 재시작하면 재전송 없이 두 내역만 조회한다")
     void lostResponse() {
         choose(0);
-        click(order("컵", 0, 18900, true), true, sweep::sweep);
+        click(order("컵", 0, 18900, true), false, sweep::sweep);
         assertThat(flow().lookup().entry()).isEqualTo(PaymentEntry.FINISH);
         empty(flow().lookup().lookupId());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
