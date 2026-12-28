@@ -23,11 +23,17 @@ function library(
   const admin: Product = async (method, route, sent) => {
     const url = new URL(route, "http://api");
     const path = url.searchParams.get("path")!;
-    if (!files.has(path))
-      files.set(path, [
-        { revision: 4, content: readFileSync(`${ROOT}/${path}`, "utf-8") },
+    const site = /playbooks\/([\w-]+)/.exec(url.pathname)![1]!;
+    // 네이버의 것은 파일 이름만으로, 다른 가게의 것은 사이트를 붙여 담는다
+    const key = site === "naver-shopping" ? path : `${site}/${path}`;
+    if (!files.has(key))
+      files.set(key, [
+        {
+          revision: 4,
+          content: readFileSync(`${PLAYBOOKS}/${site}/${path}`, "utf-8"),
+        },
       ]);
-    const versions = files.get(path)!;
+    const versions = files.get(key)!;
     const now = versions.at(-1)!;
     if (method === "GET")
       return {
@@ -109,6 +115,25 @@ test("앞 실행이 되돌리지 못한 것은 이력의 원문으로 되돌린�
   const next = new Knowledge(admin, MALLS);
   await next.swap();
   assert.equal(next.versions[`naver-shopping/${MAIN}`], 4);
+  await next.restore();
+  assert.equal(text(MAIN), original(MAIN));
+});
+
+test("앞 실행이 다른 가게에 남긴 주소는 시작할 때 원문으로 되돌린다", async () => {
+  const coupang = ALL.filter((one) => one.id === "coupang");
+  const rest = ALL.filter((one) => one.id !== "naver-shopping");
+  const { admin, text } = library();
+  await new Knowledge(admin, coupang).swap();
+  const source = readFileSync(`${PLAYBOOKS}/coupang/${MAIN}`, "utf-8");
+  assert.notEqual(text(`coupang/${MAIN}`), source);
+
+  const next = new Knowledge(admin, MALLS, rest);
+  await next.swap();
+  assert.equal(text(`coupang/${MAIN}`), source);
+  assert.deepEqual(Object.keys(next.versions), [
+    `naver-shopping/${MAIN}`,
+    `naver-shopping/${FLOW}`,
+  ]);
   await next.restore();
   assert.equal(text(MAIN), original(MAIN));
 });

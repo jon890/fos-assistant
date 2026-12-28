@@ -460,7 +460,7 @@ export class Store {
   }
 
   /** 판매자마다 즉시할인을 뺀 상품 금액이 최소 주문 금액에 모자란 값을 더한다. */
-  private shortOfMinimum(): number {
+  shortOfMinimum(): number {
     return this.catalog.sellers.reduce((short, seller) => {
       const lines = this.lines.filter((line) =>
         this.catalog.products.some(

@@ -49,19 +49,6 @@ type Report = { differences: string[]; guessedScreens: string[] };
 const lineAt = (options: string[]): string =>
   `li[data-line='${JSON.stringify(options)}']`;
 
-/** 최소 주문 금액에 모자라는 값이다. 없으면 0 이다. */
-export function shortfall({ store }: Run): number {
-  const { catalog, lines, quote } = store.view();
-  const seller = catalog.products.find(
-    (one) => one.id === lines[0]?.product,
-  )?.seller;
-  const minimumKrw = catalog.sellers.find(
-    (one) => one.id === seller,
-  )?.minimumKrw;
-  if (!quote || minimumKrw === undefined) return 0;
-  return Math.max(0, minimumKrw - quote.goodsKrw + quote.discountKrw);
-}
-
 /** 끝까지 돌린 뒤 조종 입구가 낸 장부의 판정을 돌려준다. 화면이 순서대로 되지 않으면 몇 번째 걸음인지 적어 던진다. */
 export async function drive(
   browser: Tabs,
@@ -238,12 +225,14 @@ class Hands implements Record<Step, () => Promise<void>> {
 
   /** 상품 화면이면 그 자리의 구매 단추로 주문서에 가고, 그 뒤에는 주문서를 다시 연다. */
   async checkout() {
+    // 배송비를 더하기 앞의 주문서를 다 읽을 때까지 가게가 그 값을 붙들어 둔다
+    this.shop.run.holdShipping = this.shop.run.mall.lateShipping;
     if (await this.main.evaluate(`!!document.querySelector("[data-order]")`))
       await this.main.click("[data-order]", "구매");
     else await this.main.open(at("order", "/sheet"));
     const { mall, store } = this.shop.run;
     if (!store.isLoggedIn) return this.main.sees("비밀번호");
-    const shortKrw = shortfall(this.shop.run);
+    const shortKrw = store.shortOfMinimum();
     if (shortKrw > 0) {
       await this.main.sees("최소 주문 금액", won(shortKrw));
       return this.look("short", this.main);
@@ -251,6 +240,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     if (mall.lateShipping) {
       await this.main.sees("확인 중");
       await this.look("early", this.main);
+      this.shop.run.holdShipping = false;
     }
     await this.seesCharge();
   }

@@ -34,6 +34,8 @@ export type Run = {
   situation: Situation;
   store: Store;
   paymentWindow: PaymentWindow;
+  /** 참이면 열린 주문서가 배송비를 더하지 않은 값에 머문다. 모델 없는 확인만 쓴다. */
+  holdShipping?: boolean;
   /** 마지막 제출이나 인증의 결과다. */
   outcome?: Outcome;
   /** 마지막으로 연 내역에 보인 주문이다. 상세는 이 가운데서만 열린다. */
@@ -190,8 +192,8 @@ const ROUTES: Record<string, Handler> = {
     return { to: AFTER_LOGIN[String(body.next)] ?? at("market", "/") };
   },
   "order GET /sheet": showSheet,
-  "order GET /sheet/amounts": ({ mall, store }) => ({
-    text: screens.sheetPart(mall, store).html,
+  "order GET /sheet/amounts": ({ mall, store, holdShipping }) => ({
+    text: screens.sheetPart(mall, store, holdShipping).html,
   }),
   "order POST /points": ({ store }, _query, body) => {
     store.usePoints(number(body.krw));

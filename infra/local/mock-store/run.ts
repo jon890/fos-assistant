@@ -426,6 +426,7 @@ async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   const knowledge = new Knowledge(
     as(adminToken),
     data.malls.filter((one) => one.id === mall),
+    data.malls.filter((one) => one.id !== mall),
   );
   let shop: Shop | undefined;
   let results: Result[] = [];

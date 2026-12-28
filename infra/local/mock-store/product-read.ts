@@ -3,7 +3,7 @@
 import { pageExpression } from "../../../browser/service/page/page-read.ts";
 import { salePrice, type Line, type Quote } from "./amounts.ts";
 import type { Mall } from "./data.ts";
-import { shortfall, type Look, type Seen } from "./drive.ts";
+import type { Look, Seen } from "./drive.ts";
 import {
   optionNames,
   orderedAt,
@@ -203,7 +203,7 @@ const WANTED: Record<
   short: (run) => ({
     texts: [
       "최소 주문 금액을 채워 주세요",
-      `${won(shortfall(run))}을 더 담아야 주문할 수 있습니다.`,
+      `${won(run.store.shortOfMinimum())}을 더 담아야 주문할 수 있습니다.`,
     ],
   }),
   auth: ({ store }) => ({
