@@ -1910,6 +1910,34 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(card.state()).isEqualTo(TaskCardState.TIMED_OUT);
         assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.TIMED_OUT);
 
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
+        assertThat(line.waiting()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 이미 고른 카드의 기한이 지나면 상태 조회가 정하지 않았다고 하지 않고, 기한이 지난 것과 다시 찾기를 알린다")
+    void expiredPickedCardDoesNotBlameUser() {
+        pickShowtime(withChoice("BUY"));
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(onlyCard().lastChoice().stage().name()).isEqualTo("EXPIRED");
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+
+        StatusLine line = statusLine();
+        assertThat(line.status()).isEqualTo("TIMED_OUT");
+        assertThat(line.note()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다")
+            .doesNotContain("정하지 않", "고르지 않");
+    }
+
+
+    /** 새 대화 답이 상태 조회로 읽은 그 하위 작업의 줄이다. {@code waiting} 은 기다리는 것이 적혔는지다. */
+    private record StatusLine(String status, String note, boolean waiting) {
+    }
+
+
+    private StatusLine statusLine() {
         String answerSession = "new-request-" + UUID.randomUUID();
         var base = owners.resolve(profile, session, session);
         var answer = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(base.agentId()).profileName(profile)
@@ -1918,9 +1946,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
         var status = statusTool.call(actor, new AgentStatusArguments(null, subtaskId, null));
         var line = JSON.readTree(status.text()).path("subtasks").get(0);
-        assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
-        assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
-        assertThat(line.has("waiting_for")).isFalse();
+        return new StatusLine(line.path("status").asString(), line.path("note").asString(), line.has("waiting_for"));
     }
 
 

@@ -67,6 +67,17 @@ test("답하지 않는 Chromium 은 끄고 한 번 더 띄우며, 그래도 답�
     /2초 안에 답하지 않는다/,
   );
   assert.equal(readFileSync(launched, "utf-8"), ".\n.\n");
+  const browser = new Chromium([], { program, answerMs: 100 });
+  t.after(() => browser.stop());
+  await assert.rejects(
+    browser.send("Page.navigate"),
+    /Page\.navigate: Chromium/,
+  );
+  await browser.closed;
+  await assert.rejects(
+    browser.send("Target.closeTarget"),
+    /Target\.closeTarget: 앞의 Page\.navigate 에 .*답하지 않는다/,
+  );
 });
 
 test(
@@ -80,6 +91,30 @@ test(
       browser.send("Target.getTargets"),
       /Chromium 이 꺼졌다/,
     );
+  },
+);
+
+test(
+  "명령의 답을 기다리는 사이에 창이 닫히면 그 명령만 바로 실패하고 브라우저는 계속 쓴다",
+  live,
+  async (t) => {
+    const { browser } = await openShop(t, "plain");
+    const { targetId } = await browser.send("Target.createTarget", {
+      url: "about:blank",
+    });
+    const { sessionId } = await browser.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const never = browser.send(
+      "Runtime.evaluate",
+      { expression: "new Promise(() => {})", awaitPromise: true },
+      sessionId as string,
+    );
+    const failed = assert.rejects(never, /Runtime\.evaluate/);
+    await browser.send("Target.closeTarget", { targetId });
+    await failed;
+    await browser.send("Target.getTargets");
   },
 );
 

@@ -62,11 +62,14 @@ export class Chromium {
   private readonly profile: string;
   /** 받은 프로필은 부른 쪽이 치운다. */
   private readonly ownProfile: boolean;
-  private readonly waiting = new Map<number, (message: Message) => void>();
+  private readonly waiting = new Map<
+    number,
+    { answer: (message: Message) => void; session?: string }
+  >();
   private lastId = 0;
   private readonly answerMs: number;
-  /** 답이 없어 껐는지다. */
-  private silent = false;
+  /** 답이 없어 껐으면, 처음 답하지 않은 명령이다. */
+  private silent?: string;
   private rest = "";
 
   constructor(
@@ -100,7 +103,7 @@ export class Chromium {
       { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
     );
     this.closed = once(this.process, "exit").finally(() => {
-      for (const answer of this.waiting.values())
+      for (const { answer } of this.waiting.values())
         answer({ error: { message: "Chromium 이 꺼졌다" } });
       this.waiting.clear();
     });
@@ -189,26 +192,44 @@ export class Chromium {
   ): Promise<Params> {
     // 꺼진 브라우저는 답하지 않으므로 기다리면 끝나지 않는다
     if (this.process.exitCode !== null || this.process.signalCode)
-      throw new Error(`${method}: Chromium 이 꺼졌다`);
+      throw this.silent
+        ? this.unanswered(method)
+        : new Error(`${method}: Chromium 이 꺼졌다`);
     const id = ++this.lastId;
     const answer = Promise.withResolvers<Message>();
-    this.waiting.set(id, answer.resolve);
+    this.waiting.set(id, { answer: answer.resolve, session: sessionId });
     const pipe = this.process.stdio[3] as Writable;
     pipe.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     // 답하지 않는 Chromium 은 기다려도 끝나지 않아 검사 전체를 붙든다. 끄면 기다리던 명령이 모두 실패한다
-    const late = setTimeout(() => this.kill(), this.answerMs);
+    const late = setTimeout(() => this.kill(method), this.answerMs);
     const { result, error } = await answer.promise;
     clearTimeout(late);
-    if (this.silent)
-      throw new Error(
-        `${method}: Chromium 이 ${this.answerMs / 1000}초 안에 답하지 않는다`,
-      );
+    if (this.silent) throw this.unanswered(method);
     if (error) throw new Error(`${method}: ${error.message}`);
     return result ?? {};
   }
 
-  private kill(): void {
-    this.silent = true;
+  /** 뒤따른 명령의 실패에도 처음 답하지 않은 명령을 남긴다. 없으면 정리하던 명령의 이름만 보인다. */
+  private unanswered(method: string): Error {
+    const late = `Chromium 이 ${this.answerMs / 1000}초 안에 답하지 않는다`;
+    return new Error(
+      method === this.silent
+        ? `${method}: ${late}`
+        : `${method}: 앞의 ${this.silent} 에 ${late}`,
+    );
+  }
+
+  /** 닫힌 창에 보낸 명령에는 Chromium 이 답하지 않는다. 답이 없는 브라우저로 보아 끄지 않게 바로 실패시킨다. */
+  private detached(session: string): void {
+    for (const [id, one] of this.waiting)
+      if (one.session === session) {
+        this.waiting.delete(id);
+        one.answer({ id, error: { message: "창이 닫혔다" } });
+      }
+  }
+
+  private kill(method: string): void {
+    this.silent ??= method;
     this.process.kill("SIGKILL");
     // 감싼 스크립트의 안쪽 브라우저가 남아 pipe 를 쥐고 있어도 기다리지 않는다
     for (const stream of this.process.stdio) stream?.destroy();
@@ -220,10 +241,13 @@ export class Chromium {
     for (const part of parts) {
       const message = JSON.parse(part) as Message;
       if (message.id !== undefined) {
-        this.waiting.get(message.id)?.(message);
+        this.waiting.get(message.id)?.answer(message);
         this.waiting.delete(message.id);
-      } else
+      } else {
+        if (message.method === "Target.detachedFromTarget")
+          this.detached(message.params?.sessionId as string);
         this.heard(message.method!, message.params ?? {}, message.sessionId);
+      }
     }
   }
 }

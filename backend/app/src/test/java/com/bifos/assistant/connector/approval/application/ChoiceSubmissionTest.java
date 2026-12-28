@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -165,8 +169,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     SubtaskWaits waits;
     @Autowired
-    SubtaskScheduler scheduler;
-    @Autowired
     DelegatedTaskStop taskStop;
     @Autowired
     WorkDelegations delegations;
@@ -174,6 +176,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     BrowserWaitDemand demand;
     @Autowired
     WorkViews views;
+    @Autowired
+    WorkStates workStates;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    TrackingBackgroundTasks background;
     @Autowired
     PaymentFlowCodec codec;
     @Autowired
@@ -2698,6 +2706,44 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
                 assertThat(told).containsOnlyOnce(unknown).contains("결제됐다거나 안 됐다고 말하지 않는다", "아직 보이지 않는다고만 말한다");
             }
         }
+    }
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서"})
+    @DisplayName("결제 화면을 돌려받은 뒤 카드의 기한이 지나면, 상태 안내가 결제 결과를 모른다는 사실과 주문 내역 확인을 알리고 새로 부탁하라고 하지 않는다")
+    void expiredAfterReturnedScreenPointsToOrderHistory(String screen) throws Exception {
+        approvedOnTab();
+        handedAndReturned(screen);
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("결제", "사용자의 다음 행동: 주문 내역에서 이번 결제가 있는지 확인하기", "새 일로 맡기지도 않는다")
+            .doesNotContain("새로 부탁해도 된다", "새 일로 바로 맡긴다");
+    }
+
+
+    @Test
+    @DisplayName("돌려받은 화면의 주문이 내역에 없다고 확인한 뒤 카드의 기한이 지나면, 상태 안내가 다시 찾기와 새로 부탁하기를 알린다")
+    void expiredAfterOrderRuledOutAllowsAskingAgain() throws Exception {
+        approvedOnTab();
+        handedAndReturned("일반 화면");
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of())).contains("이 주문이 없다");
+
+        assertThat(noteAfterExpiry()).startsWith("카드의 기한이 지나 멈췄다.").contains("「다시 찾기」를 누르면 이어 가고", "새로 부탁해도 된다").doesNotContain("주문 내역");
+    }
+
+
+    /** 카드의 기한이 지난 뒤 맡은 실행이 답을 내고 끝났을 때, 비서가 상태 조회에서 받는 안내다. */
+    private String noteAfterExpiry() throws Exception {
+        clock.advance(Duration.ofMinutes(61));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+        scheduler.onDelegationFinished(new DelegationFinished(conversationId(), caller.id()));
+        background.awaitIdle(Duration.ofSeconds(20));
+        var row = jdbc.queryForMap("select work_id, status from delegated_subtask where id = ?", subtaskId);
+        assertThat(row.get("status")).isEqualTo("PAUSED");
+        var line = workStates.subtasks(views.work(user.id(), conversationId(), ((Number)row.get("work_id")).longValue(), 0).orElseThrow()).getFirst();
+        assertThat(line.status()).isEqualTo(WorkSubtaskStatus.TIMED_OUT);
+        return line.note();
     }
 
 
