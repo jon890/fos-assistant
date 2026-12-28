@@ -24,6 +24,7 @@ import {
   reasonToWait,
   reportable,
   reusable,
+  reusableForPull,
   settledResults,
 } from "./model-regress-main.ts";
 import { ALLOWED_SCENARIOS } from "./model-regress.ts";
@@ -362,19 +363,33 @@ test("허용한 시나리오는 모두 입력의 값이 있고, 함께 쓰는 �
   const real = [...readQualityBundles().scenarios].map(
     ([name, { text, sources }]) => parseScenario(name, text, sources),
   );
-  const context = "backend/core/src/main/java/com/bifos/assistant/context";
+  const main = "backend/core/src/main";
+  const code = `${main}/java/com/bifos/assistant`;
   for (const file of [
     "infra/local/model-account/personal-subscription.ts",
     "infra/local/stack/prepare.ts",
     "hermes/profile-template/config.yaml.template",
     "instructions/changes/answer-format/one.md",
     "instructions/memory.md",
-    `${context}/application/SharedInstructions.java`,
+    `${code}/context/application/SharedInstructions.java`,
+    // 한 시나리오만 `paths` 에 적었거나 폴더째 적은 코드다
+    `${code}/chat/turn/application/ChatDeliveryInput.java`,
+    `${code}/usage/execution/domain/AgentExecution.java`,
+    `${code}/connector/payment/application/PaymentFlows.java`,
+    `${main}/resources/mcp/browser-tools.json`,
+    `${main}/resources/mcp/schemas/agent_delegate_steps.json`,
+    `${main}/resources/application.yml`,
   ]) {
+    assert.ok(
+      files.includes(file) || file.startsWith("instructions/"),
+      `${file} 이 저장소에 없다`,
+    );
     const at = (blob: string) =>
       inputValues(real, [`100644 blob ${blob}\t${file}`]);
+    const before = at("0");
+    assert.equal(before.size, ALLOWED_SCENARIOS.length);
     for (const [name, value] of at("1"))
-      assert.notEqual(value, at("0").get(name), `${file} ${name}`);
+      assert.notEqual(value, before.get(name), `${file} ${name}`);
   }
 });
 
@@ -384,6 +399,19 @@ test("실패했거나 정한 횟수를 채우지 못한 결과는 입력이 같�
   assert.equal(reusable({ value: "v", pass: passAt(0, 2) }, "v", 3), undefined);
   assert.equal(reusable({ value: "v", pass: passAt(0) }, "w", 3), undefined);
   assert.equal(reusable(undefined, undefined, 3), undefined);
+});
+
+test("사람이 고른 PR 은 이레가 넘은 통과를 쓰지 않는다", () => {
+  const at = (ago: number) =>
+    reusableForPull({ value: "v", pass: passAt(ago) }, "v", 3, NOW);
+  assert.ok(at(0));
+  assert.ok(at(RECHECK_MS));
+  assert.equal(at(RECHECK_MS + 1), undefined);
+  assert.equal(reusableForPull({ value: "v" }, "v", 3, NOW), undefined);
+  assert.equal(
+    reusableForPull({ value: "v", pass: passAt(0) }, "w", 3, NOW),
+    undefined,
+  );
 });
 
 test("끝난 시나리오만 결과를 남기고, 틀린 시나리오는 앞의 통과를 지우고, 판정하지 못한 것은 적지 않는다", () => {

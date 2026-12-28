@@ -59,12 +59,12 @@ export const RECHECK_MS = 7 * 24 * 60 * 60_000;
 export const COMMON_INPUTS: readonly string[] = [
   // 스택과, 답하는 모델과 판단 모델의 이름과 추론 강도다. Claude Code 의 버전이 별칭 `sonnet` 의 실제 모델을 정한다
   "infra/local/",
-  "backend/core/src/main/resources/application",
   // 에이전트 profile 의 틀과 plugin 이다
   "hermes/",
-  // 공통 지침의 절과 도구 설명, 그것을 조립하는 코드다
+  // 공통 지침의 절과 도구 설명이다
   "instructions/",
-  "backend/core/src/main/java/com/bifos/assistant/context/application/",
+  // 대화 처리, 실행 기록, 지침 조립, 도구 선언, 설정처럼 여러 시나리오가 함께 지나는 서버 코드다
+  "backend/core/src/main/",
 ];
 
 /** 비서의 답에 닿지 않는 것이 분명한 파일이다. 문서와 테스트, 평가가 거치지 않는 화면이다. 여기 없으면 모르는 파일로 본다. */
@@ -207,6 +207,21 @@ export const reusable = (
     ? result.pass
     : undefined;
 
+/** 통과한 지 이레가 넘었는지다. 통과하지 않았으면 거짓이다. */
+const stale = (pass: Result["pass"], now: number) =>
+  now - Date.parse(pass?.at ?? "") > RECHECK_MS;
+
+/** 사람이 고른 PR 에 쓸 앞 결과다. 이레가 넘은 통과는 쓰지 않고 다시 돌린다. */
+export function reusableForPull(
+  result: Result | undefined,
+  value: string | undefined,
+  repeat: number | undefined,
+  now: number,
+): Result["pass"] {
+  const pass = reusable(result, value, repeat);
+  return stale(pass, now) ? undefined : pass;
+}
+
 /** 정기 검사가 더 돌 시나리오다. */
 type Daily = { changed: string[]; old: string[] };
 
@@ -223,11 +238,10 @@ export function dailyQueue(
   const changed = names.filter(
     (name) => results[name]?.value !== values.get(name),
   );
-  // 통과하지 않은 것은 NaN 이라 고르지 않는다
-  const age = (name: string) => now - Date.parse(results[name]?.pass?.at ?? "");
+  const passedAt = (name: string) => Date.parse(results[name].pass!.at);
   const old = names
-    .filter((name) => !changed.includes(name) && age(name) > RECHECK_MS)
-    .toSorted((a, b) => age(b) - age(a));
+    .filter((name) => !changed.includes(name) && stale(results[name].pass, now))
+    .toSorted((a, b) => passedAt(a) - passedAt(b));
   return { changed, old };
 }
 
@@ -423,7 +437,12 @@ function reusableInPull(state: State, name: string, sha: string) {
     git(SOURCE_ROOT, "fetch", "--no-tags", "origin", sha);
     git(SOURCE_ROOT, "worktree", "add", "--detach", root, sha);
     const repeat = scenariosIn(root).find((it) => it.name === name)?.repeat;
-    return reusable(state.results[name], inputsIn(root).get(name), repeat);
+    return reusableForPull(
+      state.results[name],
+      inputsIn(root).get(name),
+      repeat,
+      Date.now(),
+    );
   } catch {
     // PR 의 글이 오류에 섞일 수 있어 내용은 적지 않는다. 값을 모르면 앞 결과를 쓰지 않는다
     console.log("PR 의 입력을 읽지 못해 앞 결과를 쓰지 않는다");
@@ -431,7 +450,7 @@ function reusableInPull(state: State, name: string, sha: string) {
   }
 }
 
-/** 사람이 고른 PR 이다. main 에서 저절로 돈 앞 결과와 입력이 같으면 시작하지 않는다. 이 실행의 결과는 상태에 적지 않는다. */
+/** 사람이 고른 PR 이다. main 에서 저절로 돈 앞 결과와 입력이 같고 이레가 넘지 않았으면 시작하지 않는다. 이 실행의 결과는 상태에 적지 않는다. */
 async function planPull(): Promise<void> {
   const sha = await pullCommit();
   const name = required("SCENARIO");
