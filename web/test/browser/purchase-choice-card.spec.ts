@@ -454,7 +454,7 @@ test("옵션이 있는 후보를 고르면 옵션 사진과 추가 금액, 품�
   await expect(tiles.nth(2)).toContainText("품절");
   await expect(tiles.nth(2)).toBeDisabled();
   await expect(
-    card.getByRole("link", { name: "상품 화면", exact: true }),
+    card.getByRole("link", { name: "상품 화면에서 사진 보기", exact: true }),
   ).toBeVisible();
   const done = card.getByTestId("purchase-choice-options-done");
   await expect(done).toBeDisabled();
@@ -2588,6 +2588,116 @@ test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편�
         ),
       ],
       check: (card) => title(card, /^다른 영화 11:50/),
+    },
+  ]);
+});
+
+test("좌석마다 금액이 다른 회차는 시간 단추 아래에 어느 좌석의 금액인지 보이고, 좌석을 고를 것이 없으면 보이지 않는다", async ({
+  page,
+}) => {
+  const seats = ["앞자리", "뒷자리"].map((label, index) => ({
+    id: label,
+    group: "좌석",
+    label,
+    extraKrw: index * 1000,
+    soldOut: false,
+  }));
+  const priced = (time: string, options: typeof seats) => ({
+    ...showtime("극장 A, 화요일", time),
+    priceKrw: 14000,
+    options,
+  });
+  const seated = priced("09:20", seats);
+  const plain = priced("11:50", []);
+  await openWith(page, [
+    offer(
+      choice({
+        candidates: [seated, plain],
+        requestedQuantity: 1,
+        comparisons: [
+          ...seats.map(({ id, extraKrw }) => ({
+            title: seated.title,
+            candidateId: seated.id,
+            optionIds: [id],
+            expectedTotalKrw: 14000 + extraKrw,
+          })),
+          {
+            title: plain.title,
+            candidateId: plain.id,
+            optionIds: [],
+            configuration: "합성 구성",
+            expectedTotalKrw: 14000,
+          },
+        ],
+      }),
+    ),
+  ]);
+  const group = page.getByTestId("purchase-choice-showtimes");
+  await expect(group).toContainText("14,000원");
+  await expect(group.getByTestId("purchase-choice-compared-name")).toHaveText([
+    "앞자리 기준",
+  ]);
+});
+
+test("회차를 고른 뒤 다른 후보를 펼쳐도 영화 이름이 남고, 돌아오면 고른 회차의 이름을 한 번만 보인다", async ({
+  page,
+}) => {
+  const candidates = ["09:20", "11:50"].map((time) =>
+    showtime("극장 A, 화요일", time),
+  );
+  const picked = {
+    candidates,
+    candidateId: candidates[0].id,
+    quantity: 2,
+    revision: 3,
+  };
+  const seats = ["앞자리", "뒷자리"].map((label) => ({
+    id: label,
+    group: "좌석",
+    label,
+    extraKrw: 0,
+    soldOut: false,
+  }));
+  const browse = async (card: Locator) => {
+    await card.getByRole("button", { name: "다른 후보 보기" }).click();
+    await expect(card.getByTestId("purchase-choice-showtime")).toHaveCount(2);
+    await expect(
+      card.getByRole("heading", { name: "합성 영화", exact: true }),
+    ).toBeVisible();
+    await card.getByRole("button", { name: "고른 상품으로 돌아가기" }).click();
+    await expect(card.getByTestId("purchase-choice-slot")).toBeVisible();
+    await expect(card.getByTestId("purchase-choice-showtime")).toHaveCount(0);
+  };
+  await checkEach(page, [
+    {
+      name: "자리와 금액을 읽지 못한 회차에서 펼친다",
+      offers: [
+        offer(
+          choice({
+            ...picked,
+            stage: "READY",
+            conditions: { cards: [], ready: false },
+          }),
+        ),
+      ],
+      check: browse,
+    },
+    {
+      name: "좌석을 고르는 단계에서 펼친다",
+      offers: [
+        offer(
+          choice({
+            ...picked,
+            candidates: candidates.map((row) => ({
+              ...row,
+              priceKrw: 9000,
+              options: seats,
+            })),
+            stage: "OPTIONS",
+          }),
+        ),
+      ],
+      check: browse,
     },
   ]);
 });

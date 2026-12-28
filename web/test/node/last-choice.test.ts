@@ -684,7 +684,7 @@ test("아직 고르지 않은 옵션 묶음의 이름을 알맞은 조사로 알
   assert.equal(missingOptionText(sizes, {}), "크기를 골라 주세요");
 });
 
-test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 주문서에서 확인한다고 알린다", () => {
+test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무료배송, 모르면 아직 모른다고 알린다", () => {
   const fee = (shipping: Record<string, unknown>) => {
     const { shippingKrw: _, ...row } = view().candidates[0];
     return candidateShipping(
@@ -694,7 +694,7 @@ test("후보 카드의 배송비는 배송 없음이면 없고, 0원이면 무�
   assert.equal(fee({ noShipping: true }), null);
   assert.equal(fee({ noShipping: true, shippingKrw: 0 }), null);
   assert.equal(fee({ shippingKrw: 0 }), "무료배송");
-  assert.equal(fee({}), "배송비는 주문서에서 확인돼요");
+  assert.equal(fee({}), "배송비는 아직 몰라요. 고르면 주문서에서 확인해요.");
   assert.equal(fee({ shippingKrw: 3000 }), "배송비 3,000원 포함");
 });
 
