@@ -175,8 +175,7 @@ public class TaskAgentRequests implements TaskRequests {
             if (watch && changes.writeTarget() != null) {
                 return new TaskToolFailure(TaskToolStatus.INVALID, "지켜보는 일은 바깥 서비스를 보기만 해서 write_target 을 저장할 수 없다. 아무것도 바꾸지 않았다.");
             }
-            boolean needsHash = changes.instruction() != null || changes.writeTarget() != null;
-            if (needsHash && !task.contentHash().equals(changes.baseHash())) {
+            if ((changes.instruction() != null || changes.writeTarget() != null) && !task.contentHash().equals(changes.baseHash())) {
                 return stale();
             }
             List<Long> stored = watch ? task.requestMessageIds() : List.of();
@@ -214,8 +213,7 @@ public class TaskAgentRequests implements TaskRequests {
                 task.modelTier());
             List<Long> basis = watch ? request
                 : Optional.ofNullable(originExecutionId).flatMap(executions::findById).map(origin -> basis(user, origin, task.requestMessageIds())).orElse(List.of());
-            String baseHash = needsHash ? changes.baseHash() : task.contentHash();
-            TaskDetail updated = tasks.updateInConversation(user, taskId, edited, baseHash, changes.startText(), target(changes.writeTarget()), basis,
+            TaskDetail updated = tasks.updateInConversation(user, taskId, edited, task.contentHash(), changes.startText(), target(changes.writeTarget()), basis,
                 source(instructedByPerson));
             return withOutsideAccess(done(TaskToolStatus.UPDATED, user, taskId), user, updated.task());
         });
