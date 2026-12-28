@@ -26,7 +26,6 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -60,6 +59,8 @@ import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -87,7 +88,6 @@ import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
-import com.bifos.assistant.worktree.application.WorkTreeSection;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -138,9 +138,10 @@ import java.sql.Timestamp;
 @BackendIntegrationTest
 class ChatServiceTest {
     /** 작업이 없는 사용자의 turn 전용 지시에 붙는 작업 보드 구역이다(work-tree 설계 「매 실행 구역(PR1)」). */
-    private static final String EMPTY_WORK = WorkTreeSection.TITLE + "\n\n" + WorkTreeSection.EMPTY;
-
-    private static final String STEPS_GUIDE = TaskStepsGuide.appendTo(null, InstructionTestSupport.sets().current());
+    private static final InstructionSet SET = InstructionTestSupport.sets().current();
+    private static final String ASK_GUIDE = AskFormat.appendTo(null, SET);
+    private static final String STEPS_GUIDE = TaskStepsGuide.appendTo(null, SET);
+    private static final String EMPTY_WORK = InstructionCatalog.WORK_BOARD.heading() + "\n\n" + SET.part(InstructionCatalog.WORK_BOARD, "empty");
 
     /** turn 을 열 때 낸 사건을 본다. 화면 넘기기 카드가 이 사건으로 닫힌다. */
     @Autowired
@@ -321,7 +322,6 @@ class ChatServiceTest {
                 "http://agent-runtime.test/p/" + profileName,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 user.id())));
         }
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -474,7 +474,7 @@ class ChatServiceTest {
             // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+                .endsWith(ASK_GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
                     + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
@@ -495,7 +495,7 @@ class ChatServiceTest {
         assertThat(execution.estimatedCostMicros()).isNull();
         assertThat(execution.latencyMs()).isGreaterThanOrEqualTo(0);
         String sentInstructions = stub().received().getFirst().instructions();
-        String commonInstructions = sentInstructions.substring(0, sentInstructions.indexOf("\n\n" + AskFormat.GUIDE));
+        String commonInstructions = sentInstructions.substring(0, sentInstructions.indexOf("\n\n" + ASK_GUIDE));
         // 대화 turn 도 서비스 개념 목록을 받는다(스펙 service-concepts REQ1)
         assertThat(sentInstructions).contains("# 이 서비스의 기능", "/tasks/new", "/connections").doesNotContain("/usage");
         assertThat(execution.contextChars()).isEqualTo(commonInstructions.length());
@@ -617,6 +617,24 @@ class ChatServiceTest {
     }
 
 
+    @Test
+    @DisplayName("카드를 마치고 이어 가는 답은 카드를 띄운 답이 쓰던 브라우저의 열쇠를 그대로 쓰고, 여러 번 이어 가도 첫 답의 열쇠다")
+    void continuationKeepsBrowserOfTheAnswerThatOpenedTheCard() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        AgentExecution next = continueFrom(dad, asked);
+        chat.runContinuation(dad, asked.conversationId(), null, "인증을 마쳤어요. 이어 가세요", next.id(), event -> {
+        });
+        AgentExecution last = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+
+        assertThat(last.id()).isNotEqualTo(next.id());
+        assertThat(AgentExecution.browserWork(next)).isEqualTo("turn:" + asked.executionId());
+        assertThat(AgentExecution.browserWork(last)).isEqualTo("turn:" + asked.executionId());
+    }
+
+
     private AgentExecution continueFrom(CurrentUser user, ChatTurn turn) {
         chat.runContinuation(user, turn.conversationId(), null, "로그인을 마쳤어요. 이어 가세요", turn.executionId(), event -> {
         });
@@ -655,7 +673,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+        String turnOnly = "\n\n" + ASK_GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
             + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
@@ -676,7 +694,7 @@ class ChatServiceTest {
         chat.send(dad, null, "너 이름이 뭐야?", "dad");
 
         String named = stub().received().getFirst().instructions();
-        String section = "\n\n" + AssistantNameInstructions.section("토리") + "\n\n" + AskFormat.GUIDE;
+        String section = "\n\n" + AssistantNameInstructions.section("토리") + "\n\n" + ASK_GUIDE;
         assertThat(named).contains(section);
         // 모든 사용자에게 같은 공통 지시는 이름 구역 앞에 그대로 있다
         assertThat(named.indexOf("# 이 서비스의 기능")).isLessThan(named.indexOf(AssistantNameInstructions.HEADER));
@@ -730,24 +748,20 @@ class ChatServiceTest {
         CurrentUser mom = member("mom@example.com", "mom");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         clock.set(Instant.parse("2026-11-18T03:00:00Z"));
-        try {
-            ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
-            openFollowUp(dad, "병원 예약하기");
-            openFollowUp(mom, "엄마의 할 일");
-            ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        openFollowUp(dad, "병원 예약하기");
+        openFollowUp(mom, "엄마의 할 일");
+        ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
 
-            List<HermesRunCommand> received = stub().received();
-            assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
-            String instructions = received.get(1).instructions();
-            assertThat(instructions)
-                .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
-                .doesNotContain("엄마의 할 일")
-                .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
-            assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
-                .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
-        } finally {
-            jdbc.update("DELETE FROM follow_up");
-        }
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
+        String instructions = received.get(1).instructions();
+        assertThat(instructions)
+            .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
+            .doesNotContain("엄마의 할 일")
+            .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
+            .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
     }
 
 
@@ -871,7 +885,6 @@ class ChatServiceTest {
             "http://agent-runtime.test/p/dad-shop",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             dad.id()));
         shopping.changeIntroduction(AgentIntroduction.of("쇼핑 담당", "쇼핑 일을 맡아요", null, null));
         agents.save(shopping);

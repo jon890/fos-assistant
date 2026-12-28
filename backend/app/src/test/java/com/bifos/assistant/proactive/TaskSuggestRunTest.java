@@ -18,6 +18,7 @@ import com.bifos.assistant.proactive.check.application.dto.SuggestedCard;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckInvalidReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -35,6 +36,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -72,6 +74,9 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
     private static final String TAX = "연말정산 서류 정리해 드릴게요";
     private static final String CAR = "자동차 보험 갱신 비교해 드릴게요";
     private static final String INK = "프린터 잉크 다시 찾아 드릴게요";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     SuggestionCards cards;
@@ -112,6 +117,26 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primary = primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 비서 제안은 건너뛴 까닭만 남기고, 한도가 채워지면 같은 날에도 다시 연다")
+    void leavesSkipWhenSharedQuotaIsExhausted() throws Exception {
+        quotas.changeLimit(user.id(), 0L);
+
+        cards.prepare(user);
+        awaitIdle();
+
+        assertThat(onlyRow().skippedReason()).isEqualTo(CheckSkippedReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(cards.state(user)).isEqualTo(SuggestionsView.NONE);
+        assertThat(stub().received()).isEmpty();
+
+        quotas.changeLimit(user.id(), null);
+        answers(suggestions());
+        cards.prepare(user);
+        awaitIdle();
+        assertThat(suggestRows()).hasSize(2).last().satisfies(check -> assertThat(check.outcome()).isEqualTo(CheckOutcome.NOTHING_NEW));
     }
 
 

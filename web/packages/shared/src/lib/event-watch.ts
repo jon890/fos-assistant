@@ -61,6 +61,8 @@ export function describeEventWatchResult(
       return "에이전트나 연결 조건이 맞지 않아 살펴보지 못했어요";
     case "DAILY_LIMIT":
       return "오늘 살펴볼 수 있는 횟수를 다 썼어요";
+    case "SHARED_QUOTA_EXHAUSTED":
+      return "오늘 공용 사용량을 다 써서 살펴보지 못했어요";
     case "FAILED":
       return `${watch.noun} 목록을 읽지 못했어요`;
   }

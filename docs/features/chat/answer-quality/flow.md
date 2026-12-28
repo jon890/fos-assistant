@@ -52,7 +52,7 @@ flowchart TD
 ## 멈춤과 실패
 
 - 검색하지 못했으면 답 첫머리에 그 사실과 아는 정보의 기준 시점을 밝힌다. 플러그인이나 브라우저로 그 실행에서 확인한 사실에는 "확인하지 못했다" 를 붙이지 않는다.
-- 무료 검색 등급이 429 로 막히면 유료 key 가 있는 서비스를 먼저 쓰고, key 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다.
+- 검색과 본문 읽기는 Exa 로 한다. Exa 의 key 가 있으면 key 로 부르고, key 호출이 실패하거나 무료 등급이 429 로 막히면 그 호출만 다음 무료 서비스로 다시 해 본다.
 - 느린 페이지 하나는 본문 읽기 제한 시간에 실패로 돌아와 다른 출처를 읽게 한다.
 - Hermes 가 스스로 띄운 하위 작업은 이 지침을 받지 않아, 지침이 찾은 주소를 함께 돌려받게 시킨다.
 
@@ -122,18 +122,19 @@ Hermes 가 시스템 지시문에 넣는 날짜는 UTC 라 한국 시간 0시부
 
 ## 검색 서비스
 
-어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 주석이, Hermes 의 동작은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 가 갖는다.
+어느 검색 서비스를 쓸지는 코드가 아니라 Hermes profile 설정이 정한다. 설정 자리는 `hermes/profile-template/config.yaml.template` 의 `web` 절이, Hermes 의 동작은 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 의 "웹 검색 서비스" 가 갖는다.
 
 | 후보 | 차이 |
 | --- | --- |
-| Hermes 가 스스로 고르는 key 없는 서비스(지금) | 검색이 Hermes 의 도구로 돌아 검색어와 횟수가 실행 사건에 남고 작업 과정에 검색어가 보인다 |
+| key 없는 Exa(지금) | 검색이 Hermes 의 도구로 돌아 검색어와 횟수가 실행 사건에 남고 작업 과정에 검색어가 보인다 |
 | OpenAI 내장 검색 | 검색이 OpenAI 서버에서 돌아 검색어와 횟수가 실행 사건에 남지 않고 화면에도 보이지 않는다. ChatGPT 구독 경로의 모델에서만 된다. 본문 읽기는 여전히 다른 서비스가 맡는다 |
 
-**값을 정하지 않고 Hermes 자동 선택(지금은 key 없는 Exa)을 유지한다**(2026-11-18, [답변 품질의 정한 규칙](README.md#정한-규칙)).
+**key 없는 Exa 를 쓴다**(2026-11-18, [답변 품질의 정한 규칙](README.md#정한-규칙)). profile 틀의 `web.search_backend` 와 `web.extract_backend` 가 `exa` 다.
+전에는 두 값을 비우고 Hermes 의 자동 선택에 맡겼다. Hermes 를 올린 뒤 이미지에 든 DDGS 패키지가 무료 등급보다 먼저 뽑혀, 2026-12-24 밤부터 본문 읽기가 모두 실패하고 한국어 검색 결과가 질문과 어긋났다. 그래서 이름을 정해 둔다(2026-12-28).
 OpenAI 내장 검색(`web.search_backend: openai-native`)으로 같은 평가를 돌렸더니 평가 세트 20문항 모두(검색 문항 17 포함) 답에 출처 링크가 없었고, 실행 사건에도 검색이 남지 않았다. 스펙 DECISION2 의 규칙대로 지금 서비스(출처 13문항)보다 낮아(0문항) 되돌렸다.
 링크가 없는 까닭(서버 검색이 돌지 않았는지, 인용이 응답의 annotation 으로만 오고 본문에 쓰이지 않았는지)은 확인하지 않았다.
 
-**무료 등급의 429 한도는 유료 key 로 넘는다**(2026-11-21, 스펙 DECISION34). 서비스를 고르는 값은 그대로 비워 두고, key 가 있으면 Hermes 가 그 서비스를 먼저 고른다. key 로 부른 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다(profile 틀의 `web.keyless_rescue`).
+**무료 등급의 429 한도는 유료 key 로 넘는다**(2026-11-21, 스펙 DECISION34). 무료 Exa 가 한도에 걸리면 Hermes 가 다음 무료 서비스로 넘긴다. `EXA_API_KEY` 가 있으면 그 key 를 쓰고, 다른 서비스의 key 를 쓰려면 profile 틀의 두 값도 바꾼다. key 로 부른 호출이 실패하면 그 호출만 무료 등급으로 다시 해 본다(profile 틀의 `web.keyless_rescue`).
 key 는 운영이 profile 의 `.env` 나 Hermes 의 관리용 `.env` 에 넣는다. 저장소와 Control Plane 데이터베이스에는 두지 않는다. Hermes 프로세스의 환경 변수로는 profile 에 보이지 않는다. 어느 key 를 어떤 순서로 고르는지는 [`settings-api.md`](../../../../hermes/docs/contract/settings-api.md#웹-검색-서비스) 가 갖는다.
 본문 읽기 한 번의 제한 시간은 profile 틀의 `web.extract_timeout` 45초다(Hermes 기본 120초). 느린 페이지 하나가 답을 붙잡지 않고 실패로 돌아와 다른 출처를 읽게 한다.
 처음 정한 20초는 지난 7일 `web_extract` 실패 23건 중 6건을 시간 초과로 끊어 45초로 늘렸다(2026-11-30, 스펙 DECISION33).

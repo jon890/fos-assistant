@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -45,7 +46,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -342,7 +342,7 @@ class AgentRunnerConnectorContextTest {
 
             runChildOf(10L, false);
 
-            verify(starts).start(any(), any(), eq(expected.getValue()), any(), any());
+            verify(starts).start(any(), any(), eq(expected.getValue()), isNull(), any(), any());
         }
     }
 
@@ -580,7 +580,7 @@ class AgentRunnerConnectorContextTest {
 
     /** 실행 시작이 잠금 안에서 다시 읽는 에이전트다. */
     private static final Agent LOCKED_AGENT = agent();
-    private final ModelExecutionStart starts = spy(new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null));
+    private final ModelExecutionStart starts = spy(new ModelExecutionStart(TestAgentProfileChanges.lockedOn(LOCKED_AGENT), null, TestSharedQuotaGate.withQuotaLeft()));
 
 
     private static Agent agent() {
@@ -591,7 +591,6 @@ class AgentRunnerConnectorContextTest {
             "http://agent-runtime.test/p/runner",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             1L);
     }
 

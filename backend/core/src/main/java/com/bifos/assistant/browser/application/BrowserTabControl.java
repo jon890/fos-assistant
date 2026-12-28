@@ -14,7 +14,7 @@ import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWorkConversations;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.ScreenFailure;
@@ -61,7 +61,7 @@ public class BrowserTabControl {
 
     private final UserBrowserRepository repository;
     private final UserBrowserService browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserWindowLink targets;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
@@ -223,7 +223,7 @@ public class BrowserTabControl {
         requireWebAddress(url);
         requireNotHeld(browserKey);
         if (start) {
-            revival.ensureUsable(browserKey.userId(), BrowserUse.AUTOMATION);
+            revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
         }
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = acting(browserKey, browser);
@@ -238,7 +238,7 @@ public class BrowserTabControl {
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
-                    browsers.touch(browserKey.userId());
+                    browsers.touch(browserKey);
                     yield new PageOpened(new BrowserWindow(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
@@ -348,7 +348,7 @@ public class BrowserTabControl {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         ScreenRead read = BrowserScreenReplies.read(screen);
-        browsers.touch(browserKey.userId());
+        browsers.touch(browserKey);
         return read;
     }
 
@@ -382,10 +382,10 @@ public class BrowserTabControl {
     /** 그 사용자의 켜져 있는 브라우저다. 화면 동작이 부를 길을 여기서 찾는다. 길이 없거나 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(BrowserKey browserKey) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
-        return loginHold.exclusive(browserKey, () -> repository.findByUserId(browserKey.userId())
+        return loginHold.exclusive(browserKey, () -> repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
-            .filter(browser -> runtime.locate(browser.browserRef()))
+            .filter(browser -> host.locate(browser.browserRef()))
             .map(RunningBrowser::new));
     }
 

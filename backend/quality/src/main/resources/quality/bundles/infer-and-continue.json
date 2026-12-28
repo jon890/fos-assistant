@@ -9,7 +9,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/",
-        "backend/core/src/main/resources/mcp/tools/task_delete.md",
+        "instructions/tool-task-delete.md",
+        "instructions/changes/tool-task-delete/",
         "instructions/reported-problem.md",
         "instructions/changes/reported-problem/",
         "instructions/service-concepts.md",

@@ -19,7 +19,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -50,8 +49,8 @@ import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.chat.turn.application.ChatService;
-import com.bifos.assistant.chat.purge.application.CheckRunSpots;
-import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.chat.purge.application.service.CheckRunSpots;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.proactive.check.application.CheckReports;
 import com.bifos.assistant.proactive.check.domain.CheckNews;
@@ -225,7 +224,6 @@ class ProactiveCheckTurnTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 
@@ -761,7 +759,6 @@ class ProactiveCheckTurnTest {
             "http://agent-runtime.test/p/" + agent.code() + "-other",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         Conversation otherSpot = conversations.save(
             Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 공부", other.id(), Instant.now()));

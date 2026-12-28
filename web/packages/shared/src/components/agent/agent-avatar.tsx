@@ -56,6 +56,7 @@ export function AgentAvatar({
         data-testid={testId}
         mood={mood}
         motion={motion}
+        name={agent.name}
         className="size-full"
       />
       {primary || !agent.icon ? null : (

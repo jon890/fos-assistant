@@ -774,7 +774,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet);
+            boolean paymentStop = handoff && (paymentHandoff || read.paymentScreen()) || MoneyPressGate.handsMoney(steps, handoff, money);
+            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, paymentStop, sheet);
             // 비서가 넘기려 했든 서버가 사람 몫의 단추에서 멈추든 같다. 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
             if (request.stopLabel() != null && !read.paymentScreen()) {
                 // 서버가 스스로 멈춘 단추는 누르려던 것이라, 누르기의 결과에 구매 단추인지가 있다

@@ -8,9 +8,7 @@ import com.bifos.assistant.shared.purge.UserPurgeKeys;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.user.application.port.UserPurgeVault;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.domain.NoAdminToTakeOverException;
 import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
-import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
@@ -43,25 +41,21 @@ public class UserPurgeWriter {
 
     /**
      * 그 사람의 사용자 한 명에게 단계 하나를 한다. 사용자 줄이 이미 없으면 마친 것으로 본다.
-     *
-     * @throws NoAdminToTakeOverException 그룹 공개 에이전트를 넘겨받을 켜진 관리자가 없으면. 아무것도 바꾸지 않는다
      */
     @Transactional
     public UserPurgeOutcome run(Long personId, Long userId, UserPurgeStep step, Instant cutoff, Instant now) {
         if (lockDue(personId, cutoff).isEmpty()) {
             return UserPurgeOutcome.CANCELLED;
         }
-        AppUser user = users.findById(userId).orElse(null);
-        if (user == null) {
+        if (users.findById(userId).isEmpty()) {
             return UserPurgeOutcome.DONE;
         }
         switch (step) {
-            case TRANSFER_AGENTS -> transferGroupAgents(user);
             case DELETE_VAULT -> vault.purgeUser(userId);
             case DELETE_PERSONAL_DATA -> deletePersonalData(userId);
             case MARK_DELETED -> {
                 conversations.deleteAll(userId, now);
-                agents.deletePrivateAgents(userId, now);
+                agents.deleteAgents(userId, now);
             }
             case DELETE_USER -> {
                 return deleteUser(userId);
@@ -85,16 +79,6 @@ public class UserPurgeWriter {
         person.get().cancelPurge();
         people.save(person.get());
         return true;
-    }
-
-
-    private void transferGroupAgents(AppUser user) {
-        if (!agents.ownsGroupAgents(user.id())) {
-            return;
-        }
-        Long newOwner = people.findAdminToTakeOver(user.groupId(), UserRole.ADMIN, user.id())
-            .orElseThrow(NoAdminToTakeOverException::new);
-        agents.transferGroupAgents(user.id(), newOwner);
     }
 
 

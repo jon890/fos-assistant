@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.application.dto.AssembledContext;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -427,11 +428,12 @@ class ChatTurnLifecycle {
      * 비서의 루트 turn 이면 「지금 맡았거나 챙기는 일」 구역, 오늘 날짜 줄의 차례다.
      */
     private String turnInstructions(CurrentUser user, AssembledContext context, TurnIntent intent) {
-        String appended = TurnIntent.appendTo(AskFormat.appendTo(context.instructions()), intent);
+        InstructionSet set = context.instructionSet();
+        String appended = TurnIntent.appendTo(AskFormat.appendTo(context.instructions(), set), intent);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion) {
-            appended = TaskStepsGuide.appendTo(appended, context.instructionSet());
+            appended = TaskStepsGuide.appendTo(appended, set);
         }
-        return turnDate.appendTo(openWork.appendTo(appended, user, intent));
+        return turnDate.appendTo(openWork.appendTo(appended, user, intent, set));
     }
 
 

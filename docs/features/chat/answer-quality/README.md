@@ -7,7 +7,7 @@
 covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `instructions/changes/answer-format/1.md`, `instructions/changes/result-block/1.md`, `instructions/changes/search/1.md`, `instructions/changes/verify-before-answer/1.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/quality/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/quality/src/main/resources/quality/bundles/answer-quality.json`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
-지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
+지금은 지침과 평가까지 들어갔다. 검색 서비스는 key 없는 Exa 를 쓴다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
 
 지침의 범위부터 검색과 답 모양까지의 실제 흐름과 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 이 파일에는 평가와 배포 뒤 확인을 둔다.
 
@@ -18,9 +18,9 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Cont
 
 ## 정한 규칙
 
-- **검색 서비스를 정해 두지 않는다**: profile 의 `web.search_backend` 를 비워 Hermes 가 스스로 고르게 한다. 검색어와 횟수가 실행 기록에 남고, 측정에서 출처가 붙은 답이 가장 많았다(2026-11-18).
+- **검색과 본문 읽기는 Exa 로 정해 둔다**: 측정에서 출처가 붙은 답이 가장 많았고 검색어와 횟수가 실행 기록에 남는다(2026-11-18). 처음에는 값을 비워 Hermes 가 고르게 했는데, Hermes 를 올린 뒤 본문을 읽지 못하는 서비스가 뽑혀 이름을 정했다(2026-12-28).
 - **OpenAI 내장 검색은 쓰지 않는다**: 같은 평가에서 답에 출처 링크가 하나도 없었고 검색한 기록도 남지 않았다. 까닭은 확인하지 못했으므로 Hermes 버전이 바뀌면 다시 잴 수 있다(2026-11-18).
-- **유료 검색 key 를 넣어도 값은 비워 둔다**: 무료 등급의 호출 한도를 넘으려고 key 를 넣을 수 있다. Hermes 가 key 있는 서비스를 스스로 고른다(2026-11-21).
+- **유료 검색 key 를 넣을 수 있다**: 무료 등급의 호출 한도를 넘으려고 key 를 넣을 수 있다(2026-11-21). Exa 의 key 는 넣기만 하면 쓰이고, 다른 서비스의 key 는 profile 의 서비스 이름도 함께 바꾼다.
 - **바꾸기 전에 잰다**: 지침이나 검색 서비스를 바꾸면 아래 평가를 다시 돌려 비교한다(2026-11-18).
 
 

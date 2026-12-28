@@ -9,7 +9,6 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PersonaService;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -175,7 +174,6 @@ class PersonaServiceTest {
             "http://127.0.0.1:1/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerUserId);
     }
 }

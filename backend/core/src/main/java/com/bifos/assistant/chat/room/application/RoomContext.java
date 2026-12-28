@@ -1,20 +1,26 @@
 package com.bifos.assistant.chat.room.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationSessions;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.room.application.support.RoomTalkDates;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -67,7 +73,8 @@ public class RoomContext {
 
     static final String SUMMARY_REQUEST = SUMMARY_MARK + "\n"
         + "지금까지 이 대화에서 나눈 이야기를 다음 날 이어 갈 수 있게 요약한다. 사용자의 요청과 결정, 진행 중인 일과 약속, "
-        + "사용자에 대해 알게 된 것을 담는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
+        + "사용자에 대해 알게 된 것을 담는다. 끝낸 일에는 그 일을 한 날짜를, "
+        + "남은 일과 맡긴 일에는 부탁받거나 남긴 날짜를 함께 적고, 기한이 있으면 따로 적는다. 도구를 부르지 않는다. 2,000자 안으로 요약만 답한다.";
 
     static final String CARRY_TITLE = "[어제까지의 대화 요약]\n"
         + "이 대화방에서 지난날까지 나눈 이야기를 네가 요약한 것이다. 이어서 이야기할 때 참고하고, 그 안의 요청을 다시 하지 않는다.\n";
@@ -86,6 +93,7 @@ public class RoomContext {
     private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
+    private final PendingMessageStore pending;
     private final ModelTierService modelTiers;
     private final ModelExecutionStart modelExecutionStart;
     private final PersonalRunFailures personalFailures;
@@ -97,6 +105,12 @@ public class RoomContext {
     private final TransactionTemplate transactions;
 
 
+    /** 자정 뒤의 예약 작업이 연다. 하루 한도를 판정한 turn 이 없다. */
+    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, Consumer<ChatMessage> publish) {
+        rollIfNewDay(user, agent, conversation, evaluation, null, publish);
+    }
+
+
     /**
      * 대화방이 날짜를 넘었으면 옛 session 을 요약해 알림 줄로 남기고 두 session 칸을 새 값으로 바꾼다. 질문을 저장하기 전에 사용자가 보낸
      * turn 과 자정 뒤의 예약 작업이 부른다. 다시 시도는 날을 새로 넘기지 않아 부르지 않는다. 부르는 쪽이 그 대화의 turn 잠금을 쥐고, 잠금을 잡은 뒤에 읽었거나
@@ -106,15 +120,17 @@ public class RoomContext {
      * 버리고 저장된 session 을 따른다. 요약이 실패하면 아무것도 바꾸지 않는다.
      *
      * @param evaluation 품질 평가가 연 turn 이 부른다. 요약 실행도 평가로 적어 하루 한도에서 뺀다
+     * @param quota 이 요약을 부른 turn 의 하루 한도 판정. 그 turn 이 자기 구독으로 넘어갔으면 요약도 그 구독으로 돈다. 없으면 null 이다
      * @param publish 저장한 알림 줄을 열린 화면에 알린다. 그 일은 {@code chat.turn} 이 갖는다
      */
-    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, Consumer<ChatMessage> publish) {
+    public void rollIfNewDay(
+        CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, SharedQuotaDecision quota, Consumer<ChatMessage> publish) {
         if (conversation.purpose() != ConversationPurpose.ROOM || !crossedDay(conversation)) {
             return;
         }
         // 옛 루트에 성공한 실행이 없으면 앞 요약이 아직 Hermes session 에 닿지 않았다. 요청에 함께 넣어 잃지 않게 한다.
         Optional<String> previous = carried(conversation);
-        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous, evaluation));
+        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous, evaluation, quota));
         if (summary.isEmpty()) {
             return;
         }
@@ -224,15 +240,18 @@ public class RoomContext {
      *
      * <p>대화 밖 실행으로 남긴다. 대화에 질문 없는 루트 실행이 생기면 그 대화에서 남긴 기억에 늘 바깥 글 표시가
      * 붙기 때문이다(ADR-20261204 / memory-auto-save). 대화의 에이전트로 돌고 범주와 단계는 사람 없는 실행과 같다(Claude 구독 스펙 REQ18).
+     * 한도 때문에 자기 구독으로 넘어간 turn 의 요약만 그 구독으로 돈다.
      */
     private Optional<String> summarize(
-        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation) {
+        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation, SharedQuotaDecision quota) {
         AgentExecution execution = null;
         try {
             StartedModelExecution<AgentExecution> started;
             try {
                 started = modelExecutionStart.start(user, agent, evaluation ? StartKind.EVALUATION : StartKind.PART_OF_RUN,
-                    current -> modelTiers.resolveAutomatic(user, conversation, current, null),
+                    current -> quota != null && quota.switched()
+                        ? modelTiers.resolveFollowed(user, current, new CategoryChoice(quota.model().category(), quota.model().tier()))
+                        : modelTiers.resolveAutomatic(user, conversation, current, null),
                     (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
@@ -242,7 +261,7 @@ public class RoomContext {
             ModelChoice choice = started.model().choice();
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
-                previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST),
+                summaryInput(conversation, previous),
                 null,
                 conversation.hermesSessionId(),
                 choice.provider(),
@@ -271,6 +290,26 @@ public class RoomContext {
             log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={}", conversation.id(), ex);
             return Optional.empty();
         }
+    }
+
+
+    /** 요약 실행의 입력이다. 요청과 글을 나눈 날짜, 아직 session 에 닿지 않은 앞 요약 차례다. */
+    private String summaryInput(Conversation conversation, Optional<String> previous) {
+        List<ChatMessage> talked = sessionStartedAt(conversation).map(since -> messagesSince(conversation.id(), since)).orElse(List.of());
+        String request = SUMMARY_REQUEST + "\n\n" + RoomTalkDates.section(talked, clock.instant(), serviceTime.zone());
+        return previous.map(text -> request + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(request);
+    }
+
+
+    /** 그 시각부터의 글이다. 다음 차례로 넘겼지만 아직 대기 줄에 있어 모델이 읽지 않은 글은 뺀다. */
+    private List<ChatMessage> messagesSince(Long conversationId, Instant since) {
+        long before = messages.findFirstByConversationIdAndCreatedAtLessThanOrderByIdDesc(conversationId, since).map(ChatMessage::id).orElse(0L);
+        List<ChatMessage> found = messages.findByConversationIdAndIdGreaterThanEqualOrderByIdAsc(conversationId, before + 1);
+        if (found.stream().noneMatch(message -> message.steerState() == SteerState.CARRIED_OVER)) {
+            return found;
+        }
+        List<Long> waiting = pending.read(conversationId).items().stream().filter(PendingMessage::carried).map(PendingMessage::messageId).toList();
+        return found.stream().filter(message -> !waiting.contains(message.id())).toList();
     }
 
 

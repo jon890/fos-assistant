@@ -1,3 +1,9 @@
+import {
+  failedCareersList,
+  missingCareerEvidence,
+  readCareersList,
+  stripCareerHtml,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -54,13 +60,7 @@ function htmlTitle(html: string): string {
 }
 
 function htmlText(html: string): string {
-  return cleanDetail(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-    6000,
-  );
+  return cleanDetail(stripCareerHtml(html), 6000);
 }
 
 function skillsFromText(text: string): string[] {
@@ -146,14 +146,18 @@ export const kurlyCareersAdapter: SourceAdapter = {
   name: "kurly-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchHtml(LISTING_URL);
-    const urls = listing.ok ? extractKurlyDetailUrls(listing.text) : [];
-    if (!listing.ok)
-      errors.push(`kurly-careers listing: HTTP ${listing.status}`);
+    let urls: string[];
+    try {
+      const listing = await fetchHtml(LISTING_URL);
+      if (!listing.ok) throw new Error(`HTTP ${listing.status}`);
+      urls = readCareersList(extractKurlyDetailUrls(listing.text)).rows;
+    } catch (error) {
+      return failedCareersList("kurly-careers", error);
+    }
 
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = listing.ok ? 0 : 1;
+    let failedCount = 0;
     for (const url of urls) {
       try {
         const detail = await fetchHtml(url);
@@ -166,7 +170,17 @@ export const kurlyCareersAdapter: SourceAdapter = {
         }
         const posting = parseKurlyPosting(url, detail.text);
         if (posting) postings.push(posting);
-        else skippedCount++;
+        else {
+          const reason = missingCareerEvidence(
+            htmlText(detail.text),
+            htmlTitle(detail.text),
+          );
+          if (reason)
+            throw new Error(
+              `공고 ${url.match(/\/o\/[0-9]+/)?.[0] ?? url}: ${reason}`,
+            );
+          skippedCount++;
+        }
       } catch (error) {
         failedCount++;
         errors.push(`kurly-careers detail fetch failed: ${error}`);
@@ -178,6 +192,7 @@ export const kurlyCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "kurly-careers",
         status: failedCount > 0 ? "partial" : "ok",
+        listComplete: true,
         collectedCount: postings.length,
         skippedCount,
         failedCount,

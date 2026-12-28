@@ -2,7 +2,6 @@ package com.bifos.assistant.agent.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -19,7 +18,6 @@ class AgentRuntimeTargetTest {
         "http://runtime.test/p/current-profile",
         CostMode.SUBSCRIPTION,
         CredentialScope.SHARED_HOUSEHOLD,
-        AgentVisibility.PRIVATE,
         1L);
 
 
@@ -45,7 +43,7 @@ class AgentRuntimeTargetTest {
         agent.changeRuntime(RuntimeKind.ACP);
         Agent other = Agent.of(
             "other", "남", "other-profile", "http://runtime.test/p/other-profile", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, 2L);
+            CredentialScope.SHARED_HOUSEHOLD, 2L);
         other.changeRuntime(RuntimeKind.ACP);
 
         assertThat(agent.runtimeTarget()).isEqualTo(new RuntimeTarget(RuntimeKind.ACP, null, "user-1"));

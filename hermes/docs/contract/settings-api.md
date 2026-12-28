@@ -154,7 +154,7 @@ managed scope 의 [apply_managed_overlay](https://github.com/NousResearch/hermes
 | OpenAI 내장 검색 | `search_backend` 가 `openai-native` 이고 요청이 ChatGPT 구독 경로(Codex backend)로 갈 때, 모델에 주는 `web_search` 함수를 OpenAI 서버가 실행하는 내장 검색 도구로 바꿔 보낸다. 검색만 맡고 본문 읽기는 다른 서비스가 맡는다 | [_openai_prefers_native_web_search](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/transports/codex.py#L213) |
 | 내장 검색의 사건 | 서버에서 돈 검색은 응답의 `web_search_call` 항목으로 오고 Hermes 는 이것을 도구 호출로 다루지 않는다. `tool.started` 와 `tool.completed` 가 오지 않아 Control Plane 의 실행 사건에 검색이 남지 않는다. 답의 출처 주석도 읽지 않아 출처는 모델이 답 글에 쓴 링크로만 남는다 | [_SERVER_SIDE_TOOL_CALL_TYPES](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/codex_responses_adapter.py#L231) |
 | 내장 검색과 다른 경로 | 내장 검색을 고른 채 ChatGPT 구독 경로가 아닌 모델로 돌면 `web_search` 가 오류를 돌려준다. 다른 서비스로 넘어가지 않는다 | [provider.py](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/plugins/web/openai_native/provider.py#L68) |
-| key 가 있는 서비스의 순서 | 고른 값이 없으면 `TAVILY_API_KEY`, `PERPLEXITY_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`, `KEENABLE_API_KEY`, `FIRECRAWL_API_KEY` 순으로 key 가 있는 첫 서비스를 쓴다. 그 뒤는 Nous 관리형 gateway, SearXNG, Brave, DDGS 패키지, plugin 서비스 순이고, 모두 없으면 key 없는 무료 서비스를 쓴다 | [_autodetect_backend](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools.py#L118), `_keyless_backend` |
+| key 가 있는 서비스의 순서 | 고른 값이 없으면 `TAVILY_API_KEY`, `PERPLEXITY_API_KEY`, `EXA_API_KEY`, `PARALLEL_API_KEY`, `KEENABLE_API_KEY`, `FIRECRAWL_API_KEY` 순으로 key 가 있는 첫 서비스를 쓴다. 그 뒤는 Nous 관리형 gateway, SearXNG, Brave, DDGS 패키지, plugin 서비스 순이고, 모두 없으면 key 없는 무료 서비스를 쓴다. 공식 이미지에는 DDGS 패키지가 들어 있어 값을 비워 두면 무료 서비스까지 가지 않는다. DDGS 는 본문을 읽지 못한다. 그래서 profile 틀이 두 값을 `exa` 로 정한다 | [_autodetect_backend](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools.py#L118), `_keyless_backend` |
 | key 를 읽는 곳 | profile 마다 실행 범위가 따로라 Hermes 프로세스의 환경 변수는 보이지 않는다. 그 profile 의 `.env` 나, 모든 profile 에 덮어 적용되는 관리용(managed scope) `.env` 에 있어야 한다 | [get_secret](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/secret_scope.py#L245), `build_profile_secret_scope` |
 | key 가 있는 호출이 실패했을 때 | `web.keyless_rescue`(기본 켜짐)이면 그 호출 하나만 key 없는 무료 서비스로 다시 해 본다. 다음 호출은 다시 key 가 있는 서비스로 간다. 본문 읽기는 담긴 주소가 모두 실패했을 때만 다시 해 보고, 그 페이지가 스스로 낸 HTTP 4xx, 5xx 가 섞여 있으면 하지 않는다. 실패한 검색 응답은 캐시하지 않는다 | [_fetch_with_rescue](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools_extract.py#L155), [_memoized_search](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools.py#L363) |
 | 본문 읽기 제한 시간 | `web.extract_timeout` 초(기본 120, 0 이하면 제한 없음)가 지나면 그 호출에 담긴 주소 모두를 시간 초과 실패로 돌려준다. 한 호출 안의 주소는 같은 제한 시간을 나눠 쓴다. 제한은 첫 서비스에만 걸린다. key 가 있는 서비스가 시간 초과되면 무료 등급으로 다시 해 보는 쪽에는 제한이 없다. key 가 없으면 첫 서비스가 무료 등급이고 다시 해 보지 않아 호출 전체가 제한 안에 든다 | [_extract_timeout_seconds](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/web_tools_extract.py#L136) |
@@ -238,13 +238,13 @@ profile 설정 때문에 고칠 수 없는 두 거절(다른 platform 의 목록
 
 | 호출 | 읽는 범위 |
 | --- | --- |
-| `profile` 인자 없음 | 지금 profile 의 `state.db` 에 있는 모든 대화. API, Discord, CLI 를 가리지 않고, 그룹 공개 에이전트로 다른 사용자가 나눈 대화도 들어 있다 |
+| `profile` 인자 없음 | 지금 profile 의 `state.db` 에 있는 모든 대화. API, Discord, CLI 를 가리지 않는다 |
 | `profile` 인자 있음, 기본 profile 에서 부름 | 그 이름의 profile 의 `state.db` 를 읽기 전용으로 연다 |
 | `profile` 인자 있음, 공유 gateway 의 다른 profile 에서 부름 | 자기 profile 이 아니면 거절한다 |
 
 거절은 [_cross_profile_reads_confined](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/session_search_tool.py#L754) 가 판정하고 [_resolve_profile_db](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/session_search_tool.py#L777) 가 한다.
 `kanban`, `subagent`, `tool` 에서 시작한 세션만 목록에서 뺀다.
-다른 사용자의 대화가 섞일 수 있어 이 도구는 관리자 등급이고 켜진 에이전트는 비공개로만 둔다([ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
+다른 사용자의 대화가 섞일 수 있어 이 도구는 관리자 등급이다([ADR-029](../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)).
 
 #### 스킬 파일과 색인 적용 시점
 

@@ -84,7 +84,7 @@
 - [에이전트 도구 기본 열기 스펙](../../agent/open-agent-tools/spec.md): "사람이 없는 실행의 도구 경계" 절과 REQ6, REQ9, REQ11, DECISION24.
 - [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md): "보기만 하는 기준" 과, "사용자가 예약에 직접 적은 쓰기는 한다" 를 버린 대안.
 - [예약 작업 흐름](../schedule/flow.md): "예약 작업은 바깥 서비스를 보기만 한다" 문단.
-- `UnattendedInstructions` 와 예약 작업 도구의 설명(`mcp/tools/task_*.md`): 모델이 받는 글의 원본이다.
+- `UnattendedInstructions` 와 예약 작업 도구의 설명(DB 의 지시문 `tool-task-*` 와 `task-write-rules`): 모델이 받는 글의 원본이다.
 
 카드를 만들지 않으므로 [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다) 은 바꾸지 않는다.
 캘린더를 여는 PR 은 [일정 연동 스펙](../../connectors/calendar-link/spec.md) 의 REQ16 을 먼저 고친다.

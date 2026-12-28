@@ -188,37 +188,6 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/agents/{code}/starters
-  /api/v1/agents/{code}/visibility:
-    patch:
-      tags:
-      - agent
-      operationId: changeVisibility
-      parameters:
-      - name: code
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChangeVisibilityRequest'
-        required: true
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
-      summary: PATCH /api/v1/agents/{code}/visibility
 components:
   schemas:
     WritePersonaRequest:
@@ -250,18 +219,14 @@ components:
       properties:
         name:
           type: string
-        visibility:
-          $ref: '#/components/schemas/AgentVisibility'
     AgentView:
       type: object
-      required: [code, name, visibility, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
+      required: [code, name, acceptsAttachments, editable, ownedByMe, primary, description, icon, color, capabilities, connectorRemoved]
       properties:
         code:
           type: string
         name:
           type: string
-        visibility:
-          $ref: '#/components/schemas/AgentVisibility'
         acceptsAttachments:
           type: boolean
           description: 이 에이전트와 대화할 때 사진을 붙일 수 있는가
@@ -304,13 +269,6 @@ components:
           description: 올린 스킬의 이름이다
           items:
             type: string
-    ChangeVisibilityRequest:
-      type: object
-      properties:
-        visibility:
-          $ref: '#/components/schemas/AgentVisibility'
-      required:
-      - visibility
     ChangeIntroductionRequest:
       type: object
       properties:
@@ -333,9 +291,6 @@ components:
             type: string
         status:
           $ref: '#/components/schemas/StarterStatus'
-    AgentVisibility:
-      type: string
-      enum: [PRIVATE, GROUP]
     AgentColor:
       type: string
       nullable: true

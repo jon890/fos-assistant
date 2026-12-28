@@ -7,16 +7,13 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
-import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -46,7 +43,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,12 +91,6 @@ class ConnectorRestartOpsTest {
     ConnectorBindingRepository bindings;
 
     @Autowired
-    ConnectorConnectionRepository connections;
-
-    @Autowired
-    ConnectorActionRepository actions;
-
-    @Autowired
     AgentRepository agents;
 
     @Autowired
@@ -141,18 +131,6 @@ class ConnectorRestartOpsTest {
             .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
         owner = user();
         connectionService.register(owner, DEMO, Map.of("token", "demo_ok_0123456789"));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        actions.deleteAll();
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        jdbc.update("DELETE FROM allowed_person WHERE email = ?", owner.email());
-        users.deleteAll();
-        clock.reset();
     }
 
 
@@ -248,7 +226,6 @@ class ConnectorRestartOpsTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         service.bind(owner, agent.code(), DEMO);
         List<ConnectorBinding> found = bindings.findByAgentId(agent.id());

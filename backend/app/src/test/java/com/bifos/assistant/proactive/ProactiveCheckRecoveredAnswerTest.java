@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -101,7 +100,6 @@ class ProactiveCheckRecoveredAnswerTest {
             "http://agent-runtime.test/p/recovered-" + suffix,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id()));
         conversation = conversations.save(Conversation.startedForCheckRun(user.id(), "먼저 살펴보기 · 커리어", agent.id(), STARTED));
     }

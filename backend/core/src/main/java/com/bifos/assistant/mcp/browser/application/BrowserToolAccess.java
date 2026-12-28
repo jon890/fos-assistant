@@ -153,7 +153,7 @@ public class BrowserToolAccess {
             return BrowserStart.READY;
         }
         try {
-            return browsers.ensureReachable(caller.user().id()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
+            return browsers.ensureReachable(caller.browserKey()).restarted() ? BrowserStart.RESTARTED : BrowserStart.READY;
         } catch (BrowserStrainedException ex) {
             log.warn("browser start strained executionId={}", caller.executionId());
             return BrowserStart.STRAINED;
@@ -210,7 +210,7 @@ public class BrowserToolAccess {
      * @return 탭 렌더러 종료가 연달아 났으면 참이다
      */
     public boolean cdpFailed(McpCaller caller, Throwable error) {
-        return browsers.cdpFailed(caller.user().id(), error);
+        return browsers.cdpFailed(caller.browserKey(), error);
     }
 
 

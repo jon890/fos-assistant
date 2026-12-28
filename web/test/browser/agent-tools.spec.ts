@@ -1,9 +1,4 @@
-import {
-  expect,
-  setAgentVisibility,
-  setSession,
-  test as base,
-} from "./fixtures.ts";
+import { expect, setSession, test as base } from "./fixtures.ts";
 import { TEST_EMAIL } from "./settings.ts";
 import type { AgentToolsView } from "../../packages/shared/src/lib/agent.ts";
 import type {
@@ -130,18 +125,6 @@ async function sendUnlessBusy(
   return response!;
 }
 
-async function makePrivate(page: Page, code: string) {
-  const response = await sendUnlessBusy(() =>
-    page.request.patch(`/api/admin/agents/${code}`, {
-      data: { enabled: true, visibility: "PRIVATE" },
-    }),
-  );
-  if (!response.ok())
-    throw new Error(
-      `에이전트를 비공개로 바꾸지 못했다: ${response.status()} ${await response.text()}`,
-    );
-}
-
 async function disableConfigurableTools(page: Page, code: string) {
   const response = await sendUnlessBusy(() =>
     page.request.put(`/api/admin/agents/${code}/tools`, {
@@ -159,7 +142,6 @@ test("주인이 web 도구와 명령 실행 도구를 확인 창 없이 켜고, 
   page,
 }, testInfo) => {
   const { code, owner } = await ownedAgent(context, page, testInfo);
-  await makePrivate(page, code);
   await disableConfigurableTools(page, code);
   await setSession(context, owner);
   try {
@@ -243,7 +225,6 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
   page,
 }, testInfo) => {
   const { code } = await ownedAgent(context, page, testInfo);
-  await makePrivate(page, code);
   await disableConfigurableTools(page, code);
   try {
     await page.goto(`/admin/agents/${code}`);
@@ -264,29 +245,6 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
   } finally {
     await disableConfigurableTools(page, code);
   }
-});
-
-test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 절은 보지 못한다 @both", async ({
-  context,
-  page,
-  agentCode,
-}) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, ADMIN);
-  await setAgentVisibility(agentCode, "GROUP");
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  await page.goto(`/agents/${agentCode}`);
-  await expect(
-    page.getByRole("textbox", { name: `${AGENT_NAME} 성격` }),
-  ).toBeVisible();
-  await expect(toolsSection(page)).toHaveCount(0);
 });
 
 test("오래 열어 둔 화면에서 다른 도구를 켜도 그사이 끈 도구가 다시 켜지지 않는다", async ({
@@ -332,7 +290,6 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
         tier: "OWNER",
         enabled: false,
         editable: true,
-        requiresPrivate: false,
       },
       {
         name: "terminal",
@@ -341,7 +298,6 @@ test("저장 뒤 도구가 빠지면 다시 읽은 상태와 안내를 보인다
         tier: "ADMIN",
         enabled: false,
         editable: true,
-        requiresPrivate: true,
       },
     ],
     unclassifiedEnabled: ["profile-only-tool"],

@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
@@ -66,7 +65,7 @@ class ModelCategoryAvailabilityTest {
     void usableWhenEveryConditionHolds() {
         ready();
 
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.PRIVATE, 1L), setting(true, true), PERSONAL))
+        assertThat(availability.judge(OWNER, agent(1L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.USABLE);
     }
 
@@ -75,7 +74,7 @@ class ModelCategoryAvailabilityTest {
     @DisplayName("관리자가 켜지 않았거나 채운 단계가 없거나 설정에 그 범주가 없으면 내지 않는다")
     void adminSettingGatesCategory() {
         ready();
-        Agent agent = agent(AgentVisibility.PRIVATE, 1L);
+        Agent agent = agent(1L);
 
         assertThat(availability.judge(OWNER, agent, setting(false, true), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
         assertThat(availability.judge(OWNER, agent, setting(true, false), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
@@ -88,24 +87,22 @@ class ModelCategoryAvailabilityTest {
     void declarationsGateCategory() {
         ready();
         when(client.listProviders()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.PRIVATE, 1L), setting(true, true), PERSONAL))
+        assertThat(availability.judge(OWNER, agent(1L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.UNREADABLE);
 
         ModelCategoryAvailability withoutDeclaration = new ModelCategoryAvailability(
             new ModelProviderDeclarations(() -> List.of(), Clock.systemUTC()), options, credentialBeans);
-        assertThat(withoutDeclaration.judge(OWNER, agent(AgentVisibility.PRIVATE, 1L), setting(true, true), PERSONAL))
+        assertThat(withoutDeclaration.judge(OWNER, agent(1L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.NOT_OFFERED);
     }
 
 
     @Test
-    @DisplayName("공개 에이전트와 남의 비공개 에이전트에서는 내지 않는다")
-    void onlyOwnersPrivateAgent() {
+    @DisplayName("남의 에이전트에서는 내지 않는다")
+    void onlyOwnersAgent() {
         ready();
 
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.GROUP, 1L), setting(true, true), PERSONAL))
-            .isEqualTo(CategoryUse.NOT_OFFERED);
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.PRIVATE, 2L), setting(true, true), PERSONAL))
+        assertThat(availability.judge(OWNER, agent(2L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.NOT_OFFERED);
     }
 
@@ -115,11 +112,11 @@ class ModelCategoryAvailabilityTest {
     void credentialGatesCategory() {
         ready();
         when(credentials.usable(1L, PERSONAL)).thenReturn(false);
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.PRIVATE, 1L), setting(true, true), PERSONAL))
+        assertThat(availability.judge(OWNER, agent(1L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.NO_CREDENTIAL);
 
         when(credentialBeans.getIfAvailable()).thenReturn(null);
-        assertThat(availability.judge(OWNER, agent(AgentVisibility.PRIVATE, 1L), setting(true, true), PERSONAL))
+        assertThat(availability.judge(OWNER, agent(1L), setting(true, true), PERSONAL))
             .isEqualTo(CategoryUse.NO_CREDENTIAL);
     }
 
@@ -128,7 +125,7 @@ class ModelCategoryAvailabilityTest {
     @DisplayName("profile 목록에 provider 가 없거나 목록을 읽지 못하면 아직 인증됨이 아니다")
     void profileCatalogGatesAuthentication() {
         ready();
-        Agent agent = agent(AgentVisibility.PRIVATE, 1L);
+        Agent agent = agent(1L);
         when(options.unfilteredForAgent(agent)).thenReturn(catalog("shared-provider"));
         assertThat(availability.judge(OWNER, agent, setting(true, true), PERSONAL)).isEqualTo(CategoryUse.NOT_AUTHENTICATED);
 
@@ -149,8 +146,8 @@ class ModelCategoryAvailabilityTest {
 
 
     @Test
-    @DisplayName("범주가 꺼져도 항목이 남은 비공개 에이전트의 공용 실행은 토큰을 읽는 provider 로 보내지 않는다")
-    void rejectsSharedTokenReadersOnlyForPrivateAgentsWithStoredCredential() {
+    @DisplayName("범주가 꺼져도 항목이 남은 에이전트의 공용 실행은 토큰을 읽는 provider 로 보내지 않는다")
+    void rejectsSharedTokenReadersOnlyForAgentsWithStoredCredential() {
         ready();
         when(client.listProviders()).thenReturn(List.of(
             new ModelProviderDeclaration(PERSONAL, "구독", "구독 이름", PROVIDER, List.of(), List.of("anthropic"), true)));
@@ -160,7 +157,7 @@ class ModelCategoryAvailabilityTest {
         when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
         ProfileModelDefaultsClient defaults = mock(ProfileModelDefaultsClient.class);
         SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, defaults);
-        Agent privateWithToken = agent(AgentVisibility.PRIVATE, 1L);
+        Agent privateWithToken = agent(1L);
         ModelChoice direct = ModelChoice.of("anthropic", "claude-direct", null);
         when(defaults.readCurrent(privateWithToken.hermesProfile())).thenReturn(new ProfileModelDefaults("anthropic", "claude-direct", null));
         assertThat(availability.judge(OWNER, privateWithToken, setting(false, true), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
@@ -172,8 +169,8 @@ class ModelCategoryAvailabilityTest {
             .isInstanceOf(ApiException.class)
             .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
         shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.of("openai-codex", "gpt", null));
-        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), direct);
-        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), direct);
+        shared.requireRunnable(OWNER.groupId(), agent(2L), direct);
+        shared.requireRunnable(OWNER.groupId(), agent(null), direct);
     }
 
 
@@ -187,7 +184,7 @@ class ModelCategoryAvailabilityTest {
 
 
     @Test
-    @DisplayName("시작 뒤 선언을 한 번도 읽지 못하면 토큰 항목이 남은 비공개 에이전트의 공용 실행을 거절한다")
+    @DisplayName("시작 뒤 선언을 한 번도 읽지 못하면 토큰 항목이 남은 에이전트의 공용 실행을 거절한다")
     void failsClosedForStoredCredentialUntilDeclarationsAreRead() {
         when(client.listProviders()).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
         when(credentialBeans.getIfAvailable()).thenReturn(credentials);
@@ -197,11 +194,11 @@ class ModelCategoryAvailabilityTest {
         SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class));
         ModelChoice choice = ModelChoice.of("anthropic", "claude-direct", null);
 
-        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 1L), choice))
+        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), agent(1L), choice))
             .isInstanceOf(ApiException.class)
             .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_PROVIDER_UNREADABLE));
-        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.GROUP, 1L), choice);
-        shared.requireRunnable(OWNER.groupId(), agent(AgentVisibility.PRIVATE, 2L), choice);
+        shared.requireRunnable(OWNER.groupId(), agent(null), choice);
+        shared.requireRunnable(OWNER.groupId(), agent(2L), choice);
     }
 
 
@@ -211,9 +208,9 @@ class ModelCategoryAvailabilityTest {
     }
 
 
-    private static Agent agent(AgentVisibility visibility, Long owner) {
+    private static Agent agent(Long owner) {
         return Agent.of("runner", "실행기", "runner-profile", "http://agent-runtime.test/p/runner", CostMode.API,
-            CredentialScope.DEDICATED, visibility, owner);
+            CredentialScope.DEDICATED, owner);
     }
 
 

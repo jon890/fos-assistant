@@ -220,6 +220,26 @@ public final class ArchitectureRules {
         .as("acp 밖은 ACP 구현에 의존하지 않는다");
 
     /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
+    public static final ArchRule ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER = noClasses()
+        .that()
+        .resideOutsideOfPackage("com.bifos.assistant.browser.docker..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("com.bifos.assistant.browser.docker..")
+        .as("browser.docker 밖은 브라우저를 Docker 로 띄우는 구현에 의존하지 않는다");
+
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
+    public static final ArchRule ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES = noClasses()
+        .that()
+        .resideOutsideOfPackages("com.bifos.assistant.browser.service..", "com.bifos.assistant.browser.docker..")
+        .should()
+        .dependOnClassesThat(resideInAPackage("com.bifos.assistant.browser.service..")
+            .and(simpleName("BrowserServiceRoutes")
+                .or(simpleName("ServiceRoute"))
+                .or(simpleName("BrowserServiceClient"))))
+        .as("browser.service 와 브라우저를 띄우는 구현 밖은 브라우저 서비스의 주소와 열쇠에 의존하지 않는다");
+
+    /** rule-11: 까닭과 예외는 docs/code-rules/rule-11.md를 본다. */
     public static final ArchRule ORCHESTRATION_DOES_NOT_CALL_CHAT_SERVICE = noClasses()
         .that()
         .resideInAPackage("com.bifos.assistant.orchestration..")

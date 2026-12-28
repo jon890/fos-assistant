@@ -9,8 +9,11 @@ import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.docker.infra.DockerBrowserHost;
 import com.bifos.assistant.browser.docker.infra.DockerServiceRoutes;
+import com.bifos.assistant.browser.domain.BrowserFileLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -19,7 +22,6 @@ import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserScreenLifecycle;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
-import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.service.application.BrowserServiceClient;
 import com.bifos.assistant.browser.service.application.BrowserServiceFiles;
 import com.bifos.assistant.browser.service.application.BrowserServiceGate;
@@ -51,8 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 브라우저를 켜고 끄고 쓰는 운영 클래스를 {@link BrowserHostServers} 에 붙여 조립한다. 브라우저 실행을 한 계약으로 모으는 PR 이 클래스를 합치거나 이름을
  * 바꾸면 여기만 고친다. 순서를 보는 테스트의 기대값은 고치지 않는다(docs/features/browser/browser-runtime/design.md 의 「PR 나눔」).
  *
- * <p>쉬는 자리는 시계를 그만큼 옮기는 함수로 바꿔 실제로 기다리지 않는다. 켜는 중에 준비를 되묻는 자리({@code UserBrowserService.awaitReady})만 바꿔 끼울
- * 자리가 없어 실제로 0.5초를 쉰다. 준비되지 않는 켜기를 보려면 {@code servers.when("c1 ready", ...)} 에서 시계를 {@link #START_TIMEOUT} 만큼 옮긴다.
+ * <p>쉬는 자리는 시계를 그만큼 옮기는 함수로 바꿔 실제로 기다리지 않는다. 준비되지 않는 켜기를 보려면 {@code servers.when("c1 ready", ...)} 에서 시계를 {@link #START_TIMEOUT} 만큼 옮긴다.
  */
 public final class BrowserHostAssembly {
 
@@ -68,6 +69,14 @@ public final class BrowserHostAssembly {
     public final BrowserAgentTabs agentTabs = new BrowserAgentTabs();
     /** 켜기 전에 지울 쿠키가 남았는가. */
     final AtomicBoolean pendingCookies = new AtomicBoolean();
+    final DockerBrowserHost host;
+    final BrowserWindowLink windows;
+    final BrowserFileLink fileLink;
+    /** 열쇠를 넘긴 뒤 컨테이너를 켜기 직전에 부른다. */
+    Runnable beforeStart = () -> {
+    };
+    /** 참이면 열쇠 파일 지우기가 실패한다. */
+    boolean keyRemovalFails;
     public final UserBrowserService browsers;
     final UserBrowserRevival revival;
     final UserBrowserSweeper sweeper;
@@ -83,6 +92,12 @@ public final class BrowserHostAssembly {
 
     /** @param commit 기대하는 이미지 commit. null 이면 태그와 commit 을 비교하지 않는다 */
     public BrowserHostAssembly(BrowserHostServers servers, Path profileRoot, UserBrowserRepository repository, String commit) {
+        this(servers, profileRoot, repository, commit, mock(ServerSecrets.class));
+    }
+
+
+    /** @param secrets 앞 기동의 열쇠를 이어 쓸지 볼 때 넘긴다. 같은 것을 넘기면 다음 기동이다 */
+    BrowserHostAssembly(BrowserHostServers servers, Path profileRoot, UserBrowserRepository repository, String commit, ServerSecrets secrets) {
         clock.set(Instant.parse("2026-12-01T00:00:00Z"));
         Consumer<Duration> skip = clock::advance;
         // 열쇠를 받지 못한 컨테이너를 켜면 준비를 끝없이 되묻는다. 순서가 깨진 테스트가 멈추지 않고 바로 실패하게 한다
@@ -90,18 +105,33 @@ public final class BrowserHostAssembly {
         LiveProperties<BrowserProperties> settings = LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(true, servers.proxyUrl(), IMAGE,
             BrowserHostServers.NETWORK, servers.servicePort() - 2, profileRoot.toString(), "/example/browser-profiles", "/example/profile", 1024, 1.0, 256,
             256, 2, IDLE_TIMEOUT, START_TIMEOUT, Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, commit));
-        var secret = new BrowserServiceSecret(mock(ServerSecrets.class));
+        var secret = new BrowserServiceSecret(secrets);
         var routes = new DockerServiceRoutes(secret);
-        var runtime = new DockerProxyBrowserRuntime(settings, routes);
-        var profiles = new FileBrowserProfileStore(settings);
+        var runtime = new DockerProxyBrowserRuntime(settings, routes) {
+            @Override
+            public void start(BrowserRef browser) {
+                beforeStart.run();
+                super.start(browser);
+            }
+        };
+        var profiles = new FileBrowserProfileStore(settings) {
+            @Override
+            public void deleteServiceKey(String profileKey) {
+                if (keyRemovalFails) {
+                    throw new IllegalStateException("example removal failure");
+                }
+                super.deleteServiceKey(profileKey);
+            }
+        };
         var client = new BrowserServiceClient(routes, new HttpBrowserServiceTransport(), settings, clock);
         ReflectionTestUtils.setField(client, "pause", skip);
-        var link = new BrowserServiceGate(client, secret, profiles, settings);
-        var images = new BrowserImageVersions(settings, runtime, link);
-        BrowserWindowLink windows = new BrowserServiceWindows(client);
+        var link = new BrowserServiceGate(client, settings);
+        host = new DockerBrowserHost(runtime, routes, profiles, secret, link, settings, clock);
+        ReflectionTestUtils.setField(host, "pause", skip);
+        windows = new BrowserServiceWindows(client);
         screenLink = new BrowserServiceScreens(client);
         loginLink = new BrowserServiceLogins(client);
-        siteCookies = new BrowserSiteCookies(loginLink, runtime);
+        siteCookies = new BrowserSiteCookies(loginLink, host);
         BrowserStartupCookies startupCookies = new BrowserStartupCookies() {
             @Override
             public void clearPending(Long userId, BrowserScreenLink.Target target) {
@@ -120,13 +150,13 @@ public final class BrowserHostAssembly {
         var charge = TestBrowserOwners.noCharge();
         var background = mock(BackgroundTasks.class);
         var screens = new BrowserScreens(client, background, usage, agentTabs, owners, settings);
-        browsers = UserBrowserServiceTestFactory.create(repository, runtime, profiles, link, settings, clock, screens, loginHold, startupCookies, images);
+        browsers = UserBrowserServiceTestFactory.create(repository, host, settings, clock, screens, loginHold, startupCookies);
         browsers.sleeper = skip;
-        revival = new UserBrowserRevival(browsers, repository, runtime, link, loginHold, charge, clock, (userId, since) -> false, images);
+        revival = new UserBrowserRevival(browsers, repository, host, loginHold, charge, clock, (userId, since) -> false);
         revival.pause = skip;
-        sweeper = new UserBrowserSweeper(browsers, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, event -> {
-        }, settings, clock, link, mock(PlatformTransactionManager.class), revival);
-        tabs = new BrowserTabControl(repository, browsers, runtime, windows, agentTabs, mock(BrowserKeptTabs.class, CALLS_REAL_METHODS), owners, usage,
+        sweeper = new UserBrowserSweeper(browsers, screens, repository, host, usage, userId -> true, (userId, since) -> false, event -> {
+        }, settings, clock, mock(PlatformTransactionManager.class), revival);
+        tabs = new BrowserTabControl(repository, browsers, host, windows, agentTabs, mock(BrowserKeptTabs.class, CALLS_REAL_METHODS), owners, usage,
             loginHold, startupCookies, new BrowserCurrentScreen(screenLink), revival, screenLink, key -> Optional.of(77L));
         var workLogs = mock(WorkLogWriter.class);
         when(workLogs.record(any())).thenReturn(mock(WorkLog.class));
@@ -137,11 +167,12 @@ public final class BrowserHostAssembly {
         when(checkout.blocked()).thenReturn(url -> false);
         acts = new BrowserPageActs(tabs, windows, screenLink, agentTabs, stops, owners, usage, browsers, workLogs, mock(WorkLogResults.class), background,
             checkout);
-        leftTabs = new BrowserLeftTabs(repository, runtime, windows, tabs);
-        files = new BrowserReceivedFiles(tabs, usage, new BrowserServiceFiles(client));
+        leftTabs = new BrowserLeftTabs(repository, host, windows, tabs);
+        fileLink = new BrowserServiceFiles(client);
+        files = new BrowserReceivedFiles(tabs, usage, fileLink);
         @SuppressWarnings("unchecked")
         ObjectProvider<BrowserScreens> remote = mock(ObjectProvider.class);
-        lifecycle = new BrowserScreenLifecycle(repository, runtime, new BrowserCurrentScreen(screenLink), loginHold, charge, mock(ApplicationContext.class),
+        lifecycle = new BrowserScreenLifecycle(repository, host, new BrowserCurrentScreen(screenLink), loginHold, charge, mock(ApplicationContext.class),
             remote, mock(TransactionTemplate.class), settings);
     }
 
