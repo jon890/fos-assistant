@@ -133,6 +133,8 @@ class MemorySecretsTest {
         "케이뱅크, 100-123-456789",
         "부산은행, 123-4567-8901-23",
         "대구은행, 123-45-678901-2",
+        "카카오뱅크, 3333-02-1234567",
+        "신한은행, 110-02-1234567",
         "제주은행, 12-34-567890"})
     @DisplayName("은행마다 흔한 자릿수의 계좌번호는 하이픈, 공백, 붙여 쓴 꼴 모두 막고, 앞뒤에 날짜와 시각이 있어도 막는다")
     void detectsAccountsOfEachBank(String bank, String account) {
@@ -176,6 +178,29 @@ class MemorySecretsTest {
     @DisplayName("은행 이름 가까이의 날짜와 시각 밖에 전화번호만 있으면 막지 않는다")
     void ignoresPhonesApartFromDates(String text) {
         assertThat(MemorySecrets.present(text)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "「{0}」 는 계좌번호가 아니다")
+    @ValueSource(strings = {
+        "국민은행 02-1234567",
+        "국민은행 02 1234567",
+        "국민은행 고객센터 1588-9999 02-123-4567",
+        "국민은행 고객센터 1588 9999 02 1234567",
+        "은행 연락처 010-1234-5678 02-123-4567",
+        "은행 연락처 010 1234 5678 02 1234567",
+        "은행 연락처 010 1234 5678 02 123 4567",
+        "은행 연락처 01012345678 02 1234567",
+        "국민은행 123 010 1234 5678",
+        "우체국 1-02-123-4567",
+        "은행 연락처 +82-02-123-4567",
+        "우체국 2026-12-26 02-1234567",
+        "주문 번호 3333-02-1234567",
+        "주문 번호 20261226-1234567, 우체국 택배"})
+    @DisplayName("은행 이름 가까이의 전화번호는 앞에 다른 짧은 숫자나 전화번호, 날짜가 있어도 계좌번호로 막지 않는다")
+    void ignoresPhonesNextToOtherNumbers(String text) {
+        assertThat(MemorySecrets.present(text)).isFalse();
+        assertThat(MemorySecrets.redact(text)).doesNotContain(MemorySecrets.REDACTED);
     }
 
 

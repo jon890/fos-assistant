@@ -40,6 +40,12 @@ import org.hibernate.type.SqlTypes;
 @Accessors(fluent = true)
 public class ProactiveCheck {
 
+    /** 시간 상한으로 멈췄을 때 {@code errorCode} 와 실행 줄의 오류 코드다. */
+    public static final String TIME_LIMIT = "CHECK_TIME_LIMIT";
+
+    /** 도구 호출 상한으로 멈췄을 때 {@code errorCode} 와 실행 줄의 오류 코드다. */
+    public static final String TOOL_LIMIT = "CHECK_TOOL_LIMIT";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -266,6 +272,12 @@ public class ProactiveCheck {
         if (reportOpenedAt == null) {
             reportOpenedAt = now;
         }
+    }
+
+
+    /** 시간이나 도구 호출 상한으로 멈췄는가. */
+    public boolean stoppedByLimit() {
+        return TIME_LIMIT.equals(errorCode) || TOOL_LIMIT.equals(errorCode);
     }
 
 

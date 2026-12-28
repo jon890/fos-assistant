@@ -83,6 +83,8 @@ export function decide(
 // 이 파일만 바꾼 커밋은 게시하지 않는다. 게시가 없으면 배포도 시작되지 않는다. 하나라도 밖에 있으면 게시한다.
 const NOT_IN_IMAGES = [
   /^(?:docs|tasks|(?:backend|web|hermes|browser)\/docs|connectors\/(?:[^/]+\/)?docs)\//,
+  // 플러그인 바뀐 점 조각은 배포 묶음에 들지 않는다.
+  /^connectors\/changes\//,
   // 사용자 브라우저 이미지는 게시할 때 빌드하지 않지만 browser/ 만 바꾼 커밋도 게시한다.
   // 묶음의 browser_image_inputs 가 바뀌어야 운영 저장소가 그 커밋으로 이미지를 빌드한다.
   /^\.github\/workflows\/browser-image\.yml$/,

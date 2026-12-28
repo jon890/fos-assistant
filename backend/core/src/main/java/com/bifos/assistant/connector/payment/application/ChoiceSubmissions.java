@@ -158,6 +158,12 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     }
 
 
+    @Override
+    public boolean paid(Long paymentRootId) {
+        return flows.peek(paymentRootId).filter(root -> root.flow().phase().confirmed()).isPresent();
+    }
+
+
     static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
         var policy = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
         String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
