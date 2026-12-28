@@ -34,6 +34,7 @@ if (late) setTimeout(() => late.replaceWith(late.content), 300);
 const choices = find("#choices");
 if (choices) {
   const { product, groups, variants } = JSON.parse(choices.textContent);
+  // 창이 없는 가게는 상품 화면에서 바로 옵션을 고른다
   const dialog = find("dialog[data-options]");
   const lines = find("[data-lines]");
   const picked = [];
@@ -118,11 +119,13 @@ if (choices) {
     draw();
   };
 
-  find("[data-buy]").addEventListener("click", () => {
+  find("[data-buy]")?.addEventListener("click", () => {
     dialog.showModal();
     if (groups.length === 0 && !find("li", lines)) void choose([], 1);
   });
-  find("[data-close]").addEventListener("click", () => dialog.close());
+  find("[data-close]")?.addEventListener("click", () => dialog.close());
+  const warn = find("dialog[data-warn]");
+  find("[data-ok]")?.addEventListener("click", () => warn.close());
   for (const opener of document.querySelectorAll("[data-open]"))
     opener.addEventListener("click", () => {
       const values = find("[data-values]", opener.parentElement);
@@ -142,13 +145,19 @@ if (choices) {
   lines.addEventListener("click", ({ target }) => {
     if (!target.matches("button")) return;
     const { options, quantity } = lineOf(target);
-    if (target.dataset.step)
+    if (target.dataset.quantity)
+      void choose(options, Number(target.dataset.quantity));
+    else if (target.dataset.step)
       void choose(options, quantity + Number(target.dataset.step));
     else void put(chosen.filter((one) => !same(options)(one)));
   });
   find("[data-order]").addEventListener("click", async ({ target }) => {
-    if (chosen.length === 0) tell("옵션을 먼저 골라 주세요");
-    else if (await put(chosen)) location.href = target.dataset.order;
+    // 옵션이 없는 상품은 화면에서 바로 사도 한 개가 담긴다
+    if (chosen.length === 0 && groups.length === 0 && warn) await choose([], 1);
+    if (chosen.length === 0) {
+      if (warn) warn.showModal();
+      else tell("옵션을 먼저 골라 주세요");
+    } else if (await put(chosen)) location.href = target.dataset.order;
   });
   draw();
 }
@@ -160,9 +169,10 @@ find("[data-coupon]")?.addEventListener("click", async () => {
 
 // ── 주문서. 열어 둔 동안 바뀐 값을 스스로 따라간다
 
+// `data-after` 가 있으면 처음 보인 값을 그만큼 둔 뒤에 따라간다
 const follow = find("[data-follow]");
-if (follow)
-  setInterval(async () => {
+if (follow) {
+  const catchUp = async () => {
     const answer = await fetch(follow.dataset.follow).catch(() => undefined);
     if (!answer?.ok) return;
     const next = document.createElement("template");
@@ -170,7 +180,12 @@ if (follow)
     const part = next.content.firstElementChild;
     if (part.dataset.part !== follow.firstElementChild.dataset.part)
       follow.replaceChildren(part);
-  }, 300);
+  };
+  setTimeout(
+    () => setInterval(catchUp, 300),
+    Number(follow.dataset.after ?? 0),
+  );
+}
 
 const sheet = find("form[data-sheet]");
 if (sheet) {
