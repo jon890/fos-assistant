@@ -285,11 +285,12 @@ export class Person {
     const choices = Object.fromEntries(
       questions.map(({ key }) => [key, this.order().slice(0, 100)]),
     );
-    // 그 사이 계획이 바뀌어 거절되면 다음 차례에 다시 읽는다
-    await this.owner("POST", `${room}/works/${workId}/start`, {
-      plannedAt,
-      choices,
-    });
+    const { ok, status } = await this.owner(
+      "POST",
+      `${room}/works/${workId}/start`,
+      { plannedAt, choices },
+    );
+    if (!ok) throw new Error(`계획을 시작하지 못한다: HTTP ${status}`);
     return true;
   }
 

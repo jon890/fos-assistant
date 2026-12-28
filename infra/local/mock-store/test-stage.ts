@@ -70,6 +70,8 @@ export async function stage(t: TestContext, id: string) {
   let other: "card" | "line" | "recheck" | undefined;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   let early = 0;
+  /** 계획의 시작을 거절한다. */
+  let refusing = false;
   /** 실행기가 대화에 보낸 글과 질문에 한 답이다. */
   const sent: string[] = [];
   const wait = () => (returned = Promise.withResolvers<string>()).promise;
@@ -187,10 +189,11 @@ export async function stage(t: TestContext, id: string) {
     } else if (name === "start" || name === "answer") {
       if (name === "answer") sent.push(String(body.answers));
       else {
-        const { plannedAt, choices } = body;
-        assert.equal(plannedAt, "계획한 때");
         // 서버는 조건 질문마다 100자 이내의 답이 없으면 거절한다
-        assert.match(choices.scent!, /^.{1,100}$/);
+        const value = body.choices?.scent?.trim();
+        if (refusing || !value || value.length > 100)
+          return { ok: false, status: 400, body: undefined };
+        assert.equal(body.plannedAt, "계획한 때");
       }
       work = undefined;
       returned.resolve(name);
@@ -251,6 +254,7 @@ export async function stage(t: TestContext, id: string) {
     ...{ calls, card, hands, engine, show, person, sent },
     /** 처음 몇 번 연 화면은 제품이 만료를 알아채지 못한다. */
     slow: (times: number) => (early = times),
+    refuseStart: () => (refusing = true),
     holdBusy: (how?: typeof other) => (other = how),
     turnOff: () => (gone = true),
     async play(

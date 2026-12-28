@@ -166,6 +166,16 @@ test("승인하기 전의 질문은 대화와 일 카드 어디에서 떠도 부
   assert.deepEqual(calls.slice(0, 2), ["start", "answer"]);
 });
 
+test("서버가 계획의 시작을 거절하면 다시 보내지 않고 까닭을 알린다", async (t) => {
+  const { play, person, calls, refuseStart } = await stage(t, "plain");
+  refuseStart();
+  await assert.rejects(
+    play(() => person.plan()),
+    /계획을 시작하지 못한다: HTTP 400/,
+  );
+  assert.deepEqual(calls, ["start"]);
+});
+
 test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면 그만두고, 없으면 마친 것으로 본다", async (t) => {
   for (const [id, why] of [
     ["price-up", /승인한 뒤 질문이 왔다: 더 살까요/],
