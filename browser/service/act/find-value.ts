@@ -88,12 +88,19 @@ export function wanted(value: string): Wanted {
       };
 }
 
-/** 계좌번호처럼 긴 번호다. 화면이 붙임표나 빈칸을 넣어 보이거나 다른 숫자에 이어 적어도 찾는다. */
+/** 계좌번호처럼 긴 번호다. 화면이 붙임표나 빈칸을 넣거나 전각으로 보이거나 다른 숫자에 이어 적어도 찾는다. */
 export const wantedNumber = (value: string): Wanted => ({
-  ...wanted(value),
+  tokens: Array.from(
+    value,
+    (digit) => (letter) => letter.normalize("NFKC") === digit,
+  ),
+  first: 0,
+  last: value.length,
   digits: false,
   separated: true,
 });
+/** 번호 사이에 낀 태그 하나의 길이 상한이다. */
+const MAX_TAG = 500;
 const isSeparator = (letter: string) =>
   isBlank(letter) || /[-+.\u00b7\u2010-\u2015\u2212\uff0d]/.test(letter);
 
@@ -421,6 +428,12 @@ function one(
     if (whole && !(before[at] & after.apart)) start = false;
     if (!start && !states) continue;
     waiting.delete(at);
+    // 원문은 번호를 태그로 나눠 적기도 한다
+    if (separated && bytes && states && code === 0x3c) {
+      const close = text.indexOf(">", at);
+      if (close > 0 && close - at <= MAX_TAG)
+        for (const [count, from] of states) reach(count, close + 1, from);
+    }
     for (const unit of letters.at(at)) {
       if (start && fits(tokens[0], unit.letter)) reach(1, unit.end, at);
       if (start && first && fits(tokens[first], unit.letter))

@@ -1,6 +1,7 @@
 // 서버가 넣은 비밀번호를 비서에게 가는 글에서 가린다(docs/features/browser/assistant-login/design.md 의 "넣은 값 가리기").
 // 사이트는 넣은 값을 오류 글이나 주소에 다시 보이기도 한다. 값은 이 서비스의 메모리에만 두고 기록하지 않는다.
 
+import type { Protocol } from "playwright-core";
 import { ScreenFailure } from "../server/sites.ts";
 import {
   SHORTEST,
@@ -63,6 +64,8 @@ export class FilledValues {
   private current: [string, string] | undefined;
   /** 자른 자리에 넣은 값이 걸린 글과, 그 값을 가린 글이다. */
   private readonly cut = new Map<string, string>();
+  /** 계좌번호를 치다 멈춰 일부가 남았을 수 있는 문서의 번호(loaderId)다. 일부는 값으로 찾지 못해 문서로 기억한다. */
+  readonly partial = new Set<string>();
   private readonly now: () => number;
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -81,6 +84,13 @@ export class FilledValues {
     const whole = text.trim();
     const [first] = find(numbers, whole);
     return first?.[0] === 0 && first[1] === whole.length;
+  }
+  /** 계좌번호의 일부가 남았을 수 있는 화면인가. */
+  leftPartial({ frame, childFrames = [] }: Protocol.Page.FrameTree): boolean {
+    return (
+      this.partial.has(frame.loaderId) ||
+      childFrames.some((child) => this.leftPartial(child))
+    );
   }
   private kept() {
     for (const [value, { at }] of this.values)

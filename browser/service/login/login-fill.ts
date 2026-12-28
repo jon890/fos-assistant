@@ -15,10 +15,7 @@ export const authValueField = (el: ElementInfo) =>
     [...textTypes, "email", "search", "url", "password"].includes(el.type));
 /** 계좌번호를 넣을 수 있는 보통 글 칸인가. */
 export const numberField = (el: ElementInfo) =>
-  el.tag === "input" &&
-  textTypes.includes(el.type) &&
-  !el.readOnly &&
-  !/password|one-time-code|cc-/i.test(el.autocomplete);
+  el.tag === "input" && textTypes.includes(el.type) && !el.readOnly;
 const pressable = (el: ElementInfo) =>
   ["a", "button", "summary"].includes(el.tag) ||
   (el.tag === "input" &&

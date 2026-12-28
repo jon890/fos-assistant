@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { createServer as createHttp } from "node:http";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
@@ -18,6 +19,7 @@ const SPLIT = "907-361-825452";
 const HOST = "www.example.org";
 const STYLE =
   "<style>input,button,select,textarea{display:block;width:300px;height:40px;margin:10px}</style>";
+const REFUND = `<label>예금주<input name="holder"></label><label>환불 계좌<input name="no"></label>`;
 /** 숫자 사이에 붙임표를 넣는 칸이다. */
 const HYPHENS =
   "const d=this.value.replace(/\\D/g,'');this.value=[d.slice(0,3),d.slice(3,6),d.slice(6)].filter(Boolean).join('-')";
@@ -79,6 +81,7 @@ test("화면이 붙임표나 빈칸, 점을 넣거나 다른 숫자에 이어 �
     "907 - 361 - 825452",
     "907–361–825452",
     "9 0 7 3 6 1 8 2 5 4 5 2",
+    "９０７－３６１－８２５４５２",
   ]) {
     assert.equal(
       values.mask({ text: `환불 계좌 ${shown} 가 맞지 않아요` }).text,
@@ -100,6 +103,13 @@ test("화면이 붙임표나 빈칸, 점을 넣거나 다른 숫자에 이어 �
     );
   }
   assert.equal(values.mask({ text: `088${NUMBER}` }).text, "088[가린 값]");
+  const split = Buffer.from(
+    '<b>907</b>-<b class="a">361</b><!-- -->-<b>825452</b>',
+  ).toString("base64");
+  assert.equal(
+    Buffer.from(values.mask({ htmlBase64: split }).htmlBase64, "base64") + "",
+    "<b>hidden-value</b>",
+  );
 });
 
 test("계좌번호가 아닌 번호와 금액, 날짜, 뒤 네 자리는 그대로 읽힌다", () => {
@@ -115,9 +125,12 @@ test("계좌번호가 아닌 번호와 금액, 날짜, 뒤 네 자리는 그대�
 test("숫자와 붙임표가 길게 이어진 글에서도 가리는 일이 멈추지 않는다", () => {
   const values = new FilledValues();
   values.noteNumber("1111111");
-  for (const run of ["1-", "1 ", "-", "1", "9073-"]) {
+  for (const run of ["1-", "1 ", "-", "1", "9073-", "1<b>", "1<"]) {
     const started = performance.now();
-    values.mask({ text: run.repeat(20_000) });
+    values.mask({
+      text: run.repeat(20_000),
+      htmlBase64: Buffer.from(run.repeat(20_000)).toString("base64"),
+    });
     assert.ok(performance.now() - started < 1_500, run);
   }
 });
@@ -126,14 +139,17 @@ test("숫자와 붙임표가 길게 이어진 글에서도 가리는 일이 멈�
 async function refunds(t: TestContext) {
   const pages = new Map<string, string>();
   const requests: string[] = [];
+  /** 주소마다 다음 응답부터 옮겨 갈 곳이다. */
+  const moves = new Map<string, string>();
   const server = createServer(certificate(), (request, response) => {
     const { host } = request.headers;
     requests.push(`${request.method} ${host}${request.url}`);
+    const url = host!.split(":")[0] + request.url;
+    const location = moves.get(url);
+    if (location) return response.writeHead(302, { location }).end();
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(
-      "<!doctype html>" +
-        STYLE +
-        (pages.get(host!.split(":")[0] + request.url) ?? "<p>빈 화면</p>"),
+      "<!doctype html>" + STYLE + (pages.get(url) ?? "<p>빈 화면</p>"),
     );
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -141,13 +157,23 @@ async function refunds(t: TestContext) {
     server.closeAllConnections();
     server.close();
   });
+  const plain = createHttp((_, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(STYLE + REFUND);
+  }).listen(0, "127.0.0.1");
+  await once(plain, "listening");
+  t.after(() => {
+    plain.closeAllConnections();
+    plain.close();
+  });
   const { port } = server.address() as AddressInfo;
+  const { port: plainPort } = plain.address() as AddressInfo;
   const live = await LiveBrowser.start(
     [],
     [
       "--ignore-certificate-errors",
       "--no-proxy-server",
-      `--host-resolver-rules=MAP *.example.org 127.0.0.1:${port}`,
+      `--host-resolver-rules=MAP plain.example.org 127.0.0.1:${plainPort},MAP *.example.org 127.0.0.1:${port},MAP *.example.net 127.0.0.1:${port}`,
     ],
   );
   t.after(() => live.stop());
@@ -158,27 +184,34 @@ async function refunds(t: TestContext) {
       const { result } = await call("screen.read");
       return result?.page && result;
     });
+  const go = async (url: string) => {
+    const moved = await call("screen.navigate", { url });
+    assert.equal(moved.ok, true, JSON.stringify(moved));
+  };
   return {
     live,
     requests,
     read,
-    open: async (html: string, path = "/refund", scheme = "https") => {
+    moves,
+    open: async (html: string, path = "/refund") => {
       pages.set(HOST + path, html);
-      const moved = await call("screen.navigate", {
-        url: `${scheme}://${HOST}${path}`,
-      });
-      assert.equal(moved.ok, true, JSON.stringify(moved));
+      await go(`https://${HOST}${path}`);
     },
+    go,
     page: (url: string, html: string) => pages.set(url, html),
     photo: () => call("screen.screenshot"),
     /** 비서가 이름으로 고른 칸에 지어낸 번호를 넣는다. */
-    fill: async (label: string, work = "1") => {
+    fill: async (
+      label: string,
+      work = "1",
+      { deadline, ...more }: { deadline?: number; document?: string } = {},
+    ) => {
       const { tabId, page } = await until(async () => {
         const seen = await read();
         return seen.page.elements.some((each) => each.label === label) && seen;
       });
       const { ref, kind } = page.elements.find((each) => each.label === label)!;
-      return live.filled({
+      const request = {
         tabId,
         work,
         site: "example.org",
@@ -186,7 +219,9 @@ async function refunds(t: TestContext) {
         conversation: "101",
         fields: [{ ref, kind, label, secret: "account_number" }],
         values: { account_number: NUMBER },
-      });
+        ...more,
+      };
+      return live.filled(request, deadline);
     },
     /** 칸에 지금 든 값이다. 비서에게는 가지 않는다. */
     value: async (selector: string) => {
@@ -289,6 +324,17 @@ test(
         input('style="-webkit-text-security:disc"'),
         "not_allowed_field",
       ],
+      [
+        "이름표만 인증번호인 칸",
+        input("").replaceAll("환불 계좌", "인증번호"),
+        "not_allowed_field",
+      ],
+      [
+        "이름표만 카드번호인 칸",
+        input("").replaceAll("환불 계좌", "카드번호"),
+        "not_allowed_field",
+      ],
+      ["카드 칸", input('autocomplete="cc-number"'), "not_allowed_field"],
       ["읽기 전용 칸", input("readonly"), "not_allowed_field"],
       [
         "여러 줄 칸",
@@ -311,6 +357,11 @@ test(
         "not_allowed_page",
       ],
       [
+        "등록 도메인이 다른 끼워진 화면은 비서의 읽기에 칸이 없다",
+        frame("pay.example.net"),
+        "missing",
+      ],
+      [
         "결제 화면",
         `<h1>결제하기</h1><p>총 12,000원</p>${input("")}<button>결제하기</button>`,
         "not_allowed_page",
@@ -321,10 +372,161 @@ test(
     ];
     for (const [at, [name, html, status]] of cases.entries()) {
       await s.open(html, `/case${at}`);
-      const answer = await s.fill("환불 계좌", String(at + 1));
+      if (status === "missing") {
+        const { page } = await s.read();
+        assert.ok(!page.elements.some((each) => each.label === "환불 계좌"));
+        continue;
+      }
+      const label = /<label>([^<]+)/.exec(html)?.[1] ?? "환불 계좌";
+      const answer = await s.fill(label, String(at + 1));
       assert.equal(answer.status, status, name);
       if (status !== "filled" && !html.includes("iframe"))
         assert.equal(await s.value("[name=no]"), "", name);
     }
+  },
+);
+
+test(
+  "화면을 다시 연 뒤에는 넣지 못했어도 다시 열었다고 알리고, 같은 사이트의 다른 호스트를 거쳐도 화면을 보고 답한다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const s = await refunds(t);
+    const reopened = true;
+    // 번호의 뒤를 버리는 칸이다. 적어 둔 예금주도 다시 열며 비었다
+    await s.open(
+      REFUND.replace(
+        'name="no"',
+        `name="no" oninput="this.value=this.value.slice(0,6)"`,
+      ),
+    );
+    const { tabId } = await s.read();
+    await s.live.evaluate(
+      tabId,
+      "document.querySelector('[name=holder]').value='홍길동'",
+    );
+    assert.deepEqual(await s.fill("환불 계좌", "1"), {
+      status: "does_not_fit",
+      reopened,
+    });
+    assert.equal(await s.value("[name=holder]"), "");
+    assert.equal(await s.value("[name=no]"), "");
+    assert.equal((await s.photo()).ok, true);
+
+    // 다시 열면 다른 호스트의 로그인 화면에 도착한다
+    s.page("login.example.org/", "<h1>로그인</h1>");
+    await s.open(REFUND, "/moved");
+    s.moves.set(HOST + "/moved", "https://login.example.org/");
+    assert.deepEqual(await s.fill("환불 계좌", "2"), {
+      status: "reopened",
+      reopened,
+    });
+
+    // 로그인을 확인하는 다른 호스트를 거쳐 신청서로 돌아온다
+    s.page(
+      "login.example.org/check",
+      `<script>location.replace("https://${HOST}/back")</script>`,
+    );
+    s.page(HOST + "/back", REFUND);
+    await s.open(REFUND, "/around");
+    s.moves.set(HOST + "/around", "https://login.example.org/check");
+    assert.deepEqual(await s.fill("환불 계좌", "3"), {
+      status: "filled",
+      reopened,
+    });
+    assert.equal(await s.value("[name=no]"), NUMBER);
+
+    // 다시 열면 다른 사이트로 간다
+    s.page("other.example.net/", REFUND);
+    await s.open(REFUND, "/away");
+    s.moves.set(HOST + "/away", "https://other.example.net/");
+    assert.deepEqual(await s.fill("환불 계좌", "4"), {
+      status: "not_allowed_page",
+      reopened,
+    });
+    assert.equal(await s.value("[name=no]"), "");
+  },
+);
+
+test(
+  "https 가 아닌 화면, 덮인 칸, 읽은 뒤 바뀐 화면에는 넣지 않고, 넣은 번호는 다른 탭에서도 가린다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const s = await refunds(t);
+    await s.go("http://plain.example.org/");
+    assert.equal((await s.fill("환불 계좌")).status, "not_allowed_page");
+
+    await s.open(REFUND);
+    const stale = await s.fill("환불 계좌", "1", { document: "1" });
+    assert.deepEqual(stale, { status: "page_changed" });
+    assert.equal((await s.fill("환불 계좌")).status, "filled");
+    const { tabId } = await s.read();
+    await s.live.evaluate(
+      tabId,
+      `document.querySelector('[name=no]').value='';
+       document.body.insertAdjacentHTML('beforeend','<div style="position:fixed;inset:0;background:#fff">공지</div>')`,
+    );
+    assert.deepEqual(await s.fill("환불 계좌"), { status: "covered" });
+    assert.equal(await s.value("[name=no]"), "");
+
+    s.page(HOST + "/other", `<p>신청 계좌 ${SPLIT}</p>`);
+    await s.live.create(`https://${HOST}/other`);
+    const seen = await until(async () => {
+      const now = await s.read();
+      return now.page.text.includes("신청 계좌") && now;
+    });
+    assert.notEqual(seen.tabId, tabId);
+    assert.match(seen.page.text, /신청 계좌 \[가린 값\]/);
+    assert.equal((await s.photo()).code, "secret_visible");
+  },
+);
+
+test(
+  "넣기가 중간에 끝나면 칸을 비우고, 비운 것을 확인하지 못한 화면은 벗어날 때까지 칸의 값과 사진을 주지 않는다",
+  { skip: !process.env.TEST_CHROMIUM, timeout: 120_000 },
+  async (t) => {
+    const s = await refunds(t);
+    const input = (code: string) =>
+      REFUND.replace('name="no"', `name="no" oninput="${code}"`);
+    const part = NUMBER.slice(0, 3);
+    // 먼저 한 번 넣어, 뒤에서는 화면을 다시 여는 시간 없이 바로 친다
+    await s.open(REFUND);
+    assert.equal((await s.fill("환불 계좌")).status, "filled");
+
+    // 글자마다 0.4초씩 걸리는 칸이다. 마감까지 다 치지 못한다
+    await s.open(
+      input(
+        "window.typed=(window.typed||0)+1;const u=performance.now()+400;while(performance.now()<u);",
+      ),
+      "/slow",
+    );
+    const slow = await s.fill("환불 계좌", "1", { deadline: 2_500 });
+    assert.notEqual(slow.status, "filled");
+    const seen = await s.read();
+    assert.ok(
+      Number(await s.live.evaluate(seen.tabId, "window.typed")) > 0,
+      "한 글자도 치지 않아 확인할 것이 없다",
+    );
+    assert.equal(await s.value("[name=no]"), "");
+    assert.ok(!JSON.stringify(seen.page.elements).includes(part));
+    assert.equal((await s.photo()).ok, true);
+
+    // 치는 도중 사이트가 적힌 값을 옮긴 새 칸으로 바꿔, 넣던 칸을 찾지 못한다
+    await s.open(
+      input(
+        "if(this.value.length===5){const n=document.createElement('input');n.name='no';n.setAttribute('aria-label','새 칸');n.value=this.value;this.replaceWith(n)}",
+      ),
+      "/redrawn",
+    );
+    assert.deepEqual(await s.fill("환불 계좌"), { status: "page_changed" });
+    assert.equal(await s.value("[name=no]"), NUMBER.slice(0, 5));
+    const left = await s.read();
+    const rows = left.page.elements as unknown as Row[];
+    const field = rows.find(({ label }) => label === "새 칸")!;
+    assert.equal(field.value, undefined);
+    assert.equal(field.value_withheld, true);
+    assert.equal(field.value_present, true);
+    assert.equal((await s.photo()).code, "secret_visible");
+    await s.open("<p>다른 화면</p>", "/next");
+    assert.equal((await s.photo()).ok, true);
   },
 );
