@@ -43,7 +43,7 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
       await route.fulfill({ json: refreshed([]) });
     };
     await expect(
-      page.getByText("데이터베이스에서 직접 고친 값을 서버에 바로 반영합니다."),
+      page.getByText("데이터베이스에서 직접 고친 값을 서버에 바로 반영해요."),
     ).toBeVisible();
     await button.click();
     await expect(button).toBeDisabled();

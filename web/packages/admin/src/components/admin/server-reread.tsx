@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import { Button } from "@fos/shared/components/ui/button.tsx";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { formatWhen } from "@fos/shared/lib/format.ts";
+import { readInstructionResult } from "./shared-instruction-editor.tsx";
 import {
   cacheLabel,
   refreshServerValues,
@@ -18,34 +18,17 @@ type Outcome =
   | null;
 
 async function reread(): Promise<Outcome> {
-  try {
-    const response = await refreshServerValues();
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => ({}))) as {
-        code?: string;
-        message?: string;
-      };
-      return {
-        kind: "failed",
-        text: describeAdminError(
-          payload.code ?? "INTERNAL_ERROR",
-          payload.message ?? "요청을 처리하지 못했어요.",
-        ),
-      };
-    }
-    const { caches, kept } = (await response.json()) as CacheRefresh;
-    if (kept.length > 0) return { kind: "kept", names: kept };
-    // 모두 다시 읽었으면 어느 항목의 시각이든 이번에 읽은 때다.
-    return {
-      kind: "done",
-      at: caches[0]?.refreshedAt ?? new Date().toISOString(),
-    };
-  } catch {
-    return {
-      kind: "failed",
-      text: "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.",
-    };
-  }
+  const result = await readInstructionResult<CacheRefresh>(
+    refreshServerValues(),
+  );
+  if (!result.ok) return { kind: "failed", text: result.text };
+  const { caches, kept } = result.data;
+  if (kept.length > 0) return { kind: "kept", names: kept };
+  // 모두 다시 읽었으면 어느 항목의 시각이든 이번에 읽은 때다.
+  return {
+    kind: "done",
+    at: caches[0]?.refreshedAt ?? new Date().toISOString(),
+  };
 }
 
 /**
@@ -76,7 +59,7 @@ export function ServerReread({ children }: { children?: ReactNode }) {
         {children}
       </div>
       <p className="text-xs text-muted-foreground">
-        데이터베이스에서 직접 고친 값을 서버에 바로 반영합니다.
+        데이터베이스에서 직접 고친 값을 서버에 바로 반영해요.
       </p>
       {outcome === null ? null : outcome.kind === "done" ? (
         <p role="status" className="text-sm">
