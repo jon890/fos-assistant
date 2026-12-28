@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import java.net.URLEncoder;
+import tools.jackson.databind.json.JsonMapper;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -56,6 +57,52 @@ class ModelScreenTextTest {
             .contains(masked);
         assertThat(screens.result(OWNER, "{\"site\":\"shop.example.test\",\"page_text\":\"" + text + "\"}"))
             .contains(text);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"button", "radio", "select"})
+    @DisplayName("최근 인증한 호스트를 다시 읽을 때 순서가 바뀐 두 선택지의 이름은 남기고 현재 선택 상태는 가린다")
+    void showsBothChoiceNamesWithoutTheirState(String shape) {
+        String host = "auth.example.test";
+        held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), host, List.of("남성", "여성"));
+        String elements = "select".equals(shape)
+            ? """
+                [{"ref":"e2","kind":"select","label":"성별","options":["고르기","여성","남성"],"selected":"여성","disabled":true,"pressable":false}]
+                """
+            : """
+                [{"ref":"e2","kind":"button","label":"여성","pressed":true,"disabled":true,"pressable":false},
+                 {"ref":"e3","kind":"button","label":"남성","pressed":false,"pressable":true}]
+                """;
+        if ("radio".equals(shape)) {
+            elements = elements.replace("\"kind\":\"button\"", "\"kind\":\"input\",\"radio\":true").replace("\"pressed\"", "\"checked\"");
+        }
+        var json = JsonMapper.builder().build();
+        var result = json.readTree(screens.result(OWNER, "{\"site\":\"" + host + "\",\"elements\":" + elements + ",\"page_text\":\"선택한 성별 여성\"}"));
+        var first = result.path("elements").get(0);
+        if ("select".equals(shape)) {
+            assertThat(first.path("options").valueStream().map(option -> option.asString())).containsExactlyInAnyOrder("여성", "남성");
+        } else {
+            assertThat(first.path("label").asString()).isEqualTo("여성");
+            assertThat(result.path("elements").get(1).path("label").asString()).isEqualTo("남성");
+        }
+        for (var row : result.path("elements")) {
+            assertThat(row.path("value_withheld").asBoolean()).isTrue();
+            assertThat(row.propertyNames()).doesNotContain("selected", "pressed", "checked", "disabled", "pressable");
+        }
+        assertThat(result.path("page_text").asString()).isEqualTo("선택한 성별 " + MASK);
+    }
+
+
+    @Test
+    @DisplayName("인증한 호스트에 한 선택지의 이름과 선택 표시만 나타나면 둘 다 가린다")
+    void masksChangedOrUnpairedChoiceNames() {
+        held.hold(OWNER, SimpleAuthsTest.values("gender", "FEMALE"), "auth.example.test", List.of("남성", "여성"));
+        String result = screens.result(OWNER, """
+            {"site":"auth.example.test","elements":[{"ref":"e1","kind":"button","label":"여성 선택됨","disabled":true},
+            {"ref":"e2","kind":"button","label":"남성"}],"page_text":"여성 선택됨"}
+            """);
+        assertThat(result).doesNotContain("여성", "남성", "선택됨", "disabled").contains(MASK);
     }
 
 

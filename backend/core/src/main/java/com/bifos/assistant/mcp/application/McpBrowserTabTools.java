@@ -481,8 +481,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
         String result = fitted(body, links, screen);
+        boolean fits = ToolResultSize.overLimit(result) <= 0;
+        loginBoundary.rememberGenderChoices(caller, screen, links, fits);
         // 상한보다 긴 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다
-        if (!received && ToolResultSize.overLimit(result) <= 0) {
+        if (!received && fits) {
             readNotices.gave(caller);
         }
         return McpToolService.success(result);

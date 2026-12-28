@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarge
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.simpleauth.domain.type.SimpleAuthWindow;
 
@@ -890,6 +891,29 @@ class SimpleAuthsTest {
             return Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false));
         });
         return genderPlan;
+    }
+
+
+    @Test
+    @DisplayName("가린 성별 선택지를 번호 순서로 짐작한 요청은 거절하고 같은 탭에서 실제로 읽은 번호와 이름이 맞으면 받는다")
+    void requiresSeenLabelsForPreviouslyMaskedChoices() {
+        var male = new SimpleAuthPlan.Target("sig-male", "가온");
+        var female = new SimpleAuthPlan.Target("sig-female", "누리");
+        var field = new SimpleAuthPlan.Field("gender", male, List.of(), null, new SimpleAuthPlan.GenderOptions(male, female));
+        var genderPlan = new SimpleAuthPlan(HOST, plan.apps(), List.of(field), plan.submit(), null);
+        var mapping = new SimpleAuthRequest.Field(null, "gender", null, new SimpleAuthRequest.GenderOptions("e3", "e2"));
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(mapping), "e4", null);
+        held.hold(OWNER, values("gender", "FEMALE"), HOST, List.of("가온", "누리"));
+
+        assertThat(auths.genderChoicesHidden(OWNER, 99L, STUCK, genderPlan, request)).isTrue();
+
+        held.rememberChoices(OWNER, 99L, STUCK, HOST, Map.of("e2", List.of("누리"), "e3", List.of("가온")));
+        assertThat(auths.genderChoicesHidden(OWNER, 99L, "OTHER", genderPlan, request)).isTrue();
+        assertThat(auths.genderChoicesHidden(OWNER, 99L, STUCK, genderPlan, request)).isFalse();
+
+        held.rememberChoices(OWNER, 99L, STUCK, HOST, Map.of("e2", List.of("가온"), "e3", List.of("누리")));
+        assertThat(auths.genderChoicesHidden(OWNER, 99L, STUCK, genderPlan, request)).isTrue();
+        verify(screens, never()).adopt(any(), any(), any());
     }
 
 

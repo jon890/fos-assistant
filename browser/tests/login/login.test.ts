@@ -3078,6 +3078,10 @@ test(
         "단추",
         `<button type="button" id="first" onclick="this.textContent+=' 선택됨';window.choice='first'">가온</button><button type="button" id="second" onclick="this.textContent+=' 선택됨';window.choice='second'">누리</button>`,
       ],
+      [
+        "이름이 그대로인 단추",
+        genderButtons("this.setAttribute('aria-pressed','true')"),
+      ],
       ["단추 즉시 다시 그리기", genderButtons(redrawGenderButtons)],
       [
         "단추 늦게 다시 그리기",
@@ -3144,7 +3148,9 @@ test(
           const { elements } = reading;
           const choices = elements.filter(
             (row) =>
-              row.kind === "select" || row.radio || row.label === "가린 선택지",
+              row.kind === "select" ||
+              row.radio ||
+              ["가린 선택지", "가온", "누리"].includes(row.label),
           );
           assert.equal(choices.length, select ? 1 : 2);
           for (const choice of choices) {
@@ -3155,6 +3161,13 @@ test(
             assert.equal(choice.pressable, undefined);
             assert.equal(choice.blocked_by, undefined);
           }
+          if (["이름이 그대로인 단추", "라디오"].includes(shape)) {
+            assert.deepEqual(
+              choices.map((choice) => choice.label),
+              ["가온", "누리"],
+            );
+          }
+          if (select) assert.deepEqual(choices[0].options, ["가온", "누리"]);
           if (shape === "단추 비활성화") {
             const [first, second] = choices.map(
               ({ ref: _ref, ...state }) => state,

@@ -242,6 +242,9 @@ public class SimpleAuthScreens {
                 return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
             }
             if (SimpleAuthValues.GENDER.equals(field.kind())) {
+                if (genderWithheld(field, found)) {
+                    return Optional.of(new SimpleAuthVerdict(SimpleAuthVerdict.Kind.UNSUPPORTED, null, site, SimpleAuthVerdict.GENDER_CHOICES_HIDDEN));
+                }
                 if (!genderFits(field, found, scope, screen)) {
                     return Optional.of(SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site));
                 }
@@ -302,6 +305,15 @@ public class SimpleAuthScreens {
     private static String shortLabel(LoginScreenDigest.Element element) {
         String label = element.label().replaceAll("[\\p{Cntrl}\\p{Cf}<>\\s]+", " ").strip();
         return label.isEmpty() ? "이름 없는 칸" : label.length() > MAX_MISSING_LABEL ? label.substring(0, MAX_MISSING_LABEL) : label;
+    }
+
+
+    private static boolean genderWithheld(SimpleAuthRequest.Field field, Map<String, LoginScreenDigest.Element> found) {
+        if (field.ref() != null) {
+            return "가린 선택지".equals(found.get(field.ref()).label());
+        }
+        return field.gender() != null && ("가린 선택지".equals(found.get(field.gender().male()).label())
+            || "가린 선택지".equals(found.get(field.gender().female()).label()));
     }
 
 

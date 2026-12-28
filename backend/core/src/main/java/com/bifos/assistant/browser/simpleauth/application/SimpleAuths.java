@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpene
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthMoved;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -672,6 +673,25 @@ public class SimpleAuths {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+
+    /** 가렸을 수 있는 선택지는 같은 실행이 그 탭에서 실제로 읽은 번호와 이름이 맞을 때만 쓴다. */
+    public boolean genderChoicesHidden(Long userId, Long executionId, String tab, SimpleAuthPlan plan, SimpleAuthRequest request) {
+        Optional<SimpleAuthRequest.Field> gender = request.fields().stream().filter(field -> field.gender() != null).findFirst();
+        List<String> current = genderLabels(plan);
+        if (gender.isEmpty() || heldIdentities.choiceNames(userId, plan.host()).stream().flatMap(List::stream)
+            .noneMatch(name -> current.stream().anyMatch(label -> label.startsWith(name)))) {
+            return false;
+        }
+        Map<String, List<String>> shown = heldIdentities.shownChoices(userId, executionId, tab, plan.host());
+        SimpleAuthRequest.Field field = gender.get();
+        if (field.ref() != null) {
+            return !shown.getOrDefault(field.ref(), List.of()).containsAll(current);
+        }
+        SimpleAuthPlan.GenderOptions options = plan.fields().stream().map(SimpleAuthPlan.Field::gender).filter(Objects::nonNull).findFirst().orElseThrow();
+        return !shown.getOrDefault(field.gender().male(), List.of()).equals(List.of(options.male().label()))
+            || !shown.getOrDefault(field.gender().female(), List.of()).equals(List.of(options.female().label()));
     }
 
 

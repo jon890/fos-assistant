@@ -418,7 +418,9 @@ export const screenParts = () => {
     "button, input[type=button], input[type=radio], [role=button], [role=radio], [role=option], select";
   const choiceNames = (el) => {
     if (el instanceof HTMLSelectElement)
-      return Array.from(el.options, (option) => option.text.trim());
+      return Array.from(el.options)
+        .filter((option) => option.value !== "")
+        .map((option) => option.text.trim());
     return [
       dom.text(el),
       dom.attr(el, "aria-label"),
@@ -440,6 +442,27 @@ export const screenParts = () => {
     return [...names, label].some((text) =>
       choiceLabels.some((name) => text.startsWith(name)),
     );
+  };
+  // 이름이 그대로인 두 선택지의 이름만 읽을 수 있다. 켜짐과 누를 수 있는지는 따로 가린다.
+  const shownChoiceNames = (el, label) => {
+    if (!privateChoice(el, label)) return [];
+    if (el instanceof HTMLSelectElement) {
+      const options = choiceNames(el).filter(Boolean);
+      return options.length === 2 &&
+        choiceLabels.every((name) => options.includes(name))
+        ? options
+        : [];
+    }
+    if (!choiceLabels.includes(label)) return [];
+    const peers = Array.from(document.querySelectorAll(choiceSelector)).filter(
+      (each) => !(each instanceof HTMLSelectElement) && visible(each),
+    );
+    return choiceLabels.every(
+      (name) =>
+        peers.filter((each) => choiceNames(each)[0] === name).length === 1,
+    )
+      ? [label]
+      : [];
   };
   const choicePattern = () => {
     const names = new Set(choiceLabels);
@@ -881,6 +904,7 @@ export const screenParts = () => {
     identityFilled,
     markChoices,
     privateChoice,
+    shownChoiceNames,
     insidePrivateChoice,
     maskedChoices,
     watchPasswords,

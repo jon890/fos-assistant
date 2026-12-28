@@ -593,7 +593,10 @@ export const loginScreen = (command, parts) => {
     const entry = (n, el) => {
       const form = dom.get(el, "form");
       const label = labelOf(el);
-      const withheld = !order.anchorNumbers && parts.privateChoice(el, label);
+      const withheld =
+        !order.anchorNumbers &&
+        parts.privateChoice(el, label) &&
+        !parts.shownChoiceNames(el, label).length;
       return {
         n,
         ...(order.pin

@@ -5,11 +5,15 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -26,6 +30,8 @@ public class ModelScreenText {
 
     /** 값이 주소인 칸이다. 주소는 가운데서 자르지 않고 주므로 끝에서 끊긴 값은 찾지 않는다. */
     private static final Set<String> ADDRESSES = Set.of(PageLinks.URL, PageRead.HREF, PageRead.DESTINATION);
+    private static final Set<String> CHOICE_STATE = Set.of("checked", "selected", "pressed", "disabled", "readonly", "pressable", "blocked_by",
+        "value", "value_present", "value_empty", "value_truncated", "value_redacted", "href", "free_click", "was");
     private static final JsonMapper JSON = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private final HeldIdentities identities;
 
@@ -81,14 +87,109 @@ public class ModelScreenText {
             case Map<?, ?> map -> {
                 Map<Object, Object> copied = new LinkedHashMap<>();
                 String pageHost = map.get("site") instanceof String site ? site : host;
-                map.forEach((key, each) -> copied.put(key,
-                    ADDRESSES.contains(key) && each instanceof String url ? masked(url, userId, addressHost(url), false, 0, url.length()) : value(each, userId, pageHost)));
+                ChoiceRows choices = map.get("elements") instanceof List<?> rows ? choices(userId, pageHost, rows) : ChoiceRows.EMPTY;
+                map.forEach((key, each) -> {
+                    Object shown;
+                    if ("elements".equals(key) && each instanceof List<?> rows && !choices.withheld().isEmpty()) {
+                        shown = rows.stream().map(row -> choiceRow(row, userId, pageHost, choices)).toList();
+                    } else if (ADDRESSES.contains(key) && each instanceof String url) {
+                        shown = masked(url, userId, addressHost(url), false, 0, url.length());
+                    } else if (each instanceof String text && !choices.changedNames().isEmpty()) {
+                        for (String name : choices.changedNames()) {
+                            text = text.replace(name, LoginScreenDigest.MASK);
+                        }
+                        shown = text(userId, pageHost, text);
+                    } else {
+                        shown = value(each, userId, pageHost);
+                    }
+                    copied.put(key, shown);
+                });
                 yield copied;
             }
             case List<?> list -> list.stream().map(each -> value(each, userId, host)).toList();
             case String text -> text(userId, host, text);
             case null, default -> value;
         };
+    }
+
+
+    /** 화면으로 내보낸 이름과 현재 이름이 일치할 때만 저장값을 넣게 한다. 긴 응답은 실제로 전달된 범위가 불분명하다. */
+    public void rememberChoiceView(Long userId, Long executionId, String tab, String host, PageLinks links, boolean fits) {
+        if (!identities.choiceNames(userId, host).isEmpty()) {
+            identities.rememberChoices(userId, executionId, tab, host, fits ? choices(userId, host, links.elements()).shown() : Map.of());
+        }
+    }
+
+
+    private record ChoiceRow(String ref, String label, List<String> options) {
+    }
+
+    private record ChoiceRows(Map<String, List<String>> shown, Set<String> withheld, List<String> changedNames) {
+        private static final ChoiceRows EMPTY = new ChoiceRows(Map.of(), Set.of(), List.of());
+    }
+
+
+    private ChoiceRows choices(Long userId, String host, List<?> rows) {
+        List<List<String>> pairs = identities.choiceNames(userId, host);
+        if (pairs.isEmpty()) {
+            return ChoiceRows.EMPTY;
+        }
+        List<ChoiceRow> controls = new ArrayList<>();
+        for (Object value : rows) {
+            if (value instanceof Map<?, ?> row && row.get("ref") instanceof String ref && row.get("label") instanceof String label) {
+                if ("select".equals(row.get("kind")) && row.get("options") instanceof List<?> options) {
+                    controls.add(new ChoiceRow(ref, label, options.stream().filter(String.class::isInstance).map(String.class::cast).toList()));
+                } else if ("button".equals(row.get("kind")) || "option".equals(row.get("kind")) || Boolean.TRUE.equals(row.get("radio"))) {
+                    controls.add(new ChoiceRow(ref, label, List.of()));
+                }
+            }
+        }
+        Map<String, List<String>> shown = new HashMap<>();
+        Set<String> withheld = new HashSet<>();
+        Set<String> changedNames = new HashSet<>();
+        for (List<String> pair : pairs) {
+            List<ChoiceRow> matched = controls.stream().filter(row -> pair.stream().anyMatch(name -> row.options().isEmpty()
+                ? row.label().startsWith(name) : row.options().stream().anyMatch(option -> option.startsWith(name)))).toList();
+            for (ChoiceRow row : matched) {
+                withheld.add(row.ref());
+                if (row.options().isEmpty() && !pair.contains(row.label())) {
+                    changedNames.add(row.label());
+                }
+                if (row.options().containsAll(pair) && pair.stream().allMatch(name -> name.equals(text(userId, name)))) {
+                    shown.put(row.ref(), pair);
+                }
+            }
+            var exact = matched.stream().filter(row -> row.options().isEmpty() && pair.contains(row.label()) && row.label().equals(text(userId, row.label())))
+                .collect(Collectors.groupingBy(row -> row.ref().split("e", 2)[0]));
+            exact.values().stream().filter(group -> group.size() == pair.size() && group.stream().map(ChoiceRow::label).distinct().count() == pair.size())
+                .forEach(group -> group.forEach(row -> shown.put(row.ref(), List.of(row.label()))));
+        }
+        return new ChoiceRows(shown, withheld, changedNames.stream().sorted(Comparator.comparingInt(String::length).reversed()).toList());
+    }
+
+
+    private Object choiceRow(Object value, Long userId, String host, ChoiceRows choices) {
+        if (!(value instanceof Map<?, ?> row) || !(row.get("ref") instanceof String ref) || !choices.withheld().contains(ref)) {
+            return value(value, userId, host);
+        }
+        Map<Object, Object> shown = new LinkedHashMap<>();
+        List<String> visible = choices.shown().getOrDefault(ref, List.of());
+        row.forEach((key, each) -> {
+            if (CHOICE_STATE.contains(key)) {
+                return;
+            }
+            if ("label".equals(key)) {
+                shown.put(key, visible.contains(each) ? each : "select".equals(row.get("kind")) && !visible.isEmpty() ? text(userId, each.toString()) : LoginScreenDigest.MASK);
+            } else if ("options".equals(key)) {
+                shown.put(key, visible);
+            } else if ("ref".equals(key)) {
+                shown.put(key, ref);
+            } else {
+                shown.put(key, value(each, userId, host));
+            }
+        });
+        shown.put("value_withheld", true);
+        return shown;
     }
 
 

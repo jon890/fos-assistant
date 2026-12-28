@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -262,6 +263,9 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "browser_page_read 로 읽고 browser_page_act 로 간편인증 화면을 다시 연 뒤 새 요소 번호로 이 도구를 다시 부른다.");
             case SimpleAuthRequests.UNSUPPORTED -> {
                 details.recordSimpleAuth(caller.executionId(), caller.context().toolCallId(), status + " " + result.reason());
+                if (SimpleAuthVerdict.GENDER_CHOICES_HIDDEN.equals(result.reason())) {
+                    return failure(status, "화면에서 성별 선택지 두 개를 확실히 구분할 수 없어 값을 넣지 않았다. " + ASK_USER);
+                }
                 return McpToolService.jsonFailure(Map.of("status", status, "reason", result.reason(), "message", "이 화면을 카드로 받지 못해 띄우지 않았다. " + why(result.reason())),
                     ToolFailureText.alternative(status, "까닭을 보고 다른 길을 고른다. browser_page_act 로 다른 인증 방식을 고르거나 앞 단계를 마친 뒤 다시 부른다. "
                         + "다른 길이 없을 때만 browser_handoff 에 type identity 로 지금 화면을 넘긴다"));
@@ -373,7 +377,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "phone_prefix(휴대폰 번호 앞 세 자리를 따로 고르는 칸) 가운데 하나다. 앞자리를 고르는 칸이 있으면 phone_prefix 로, 나머지 번호 칸은 phone 으로 둘 다 적는다. "
                 + "번호는 서버가 나눠 넣는다. 같은 kind 를 두 번 쓰지 않는다. 생년월일의 자릿수는 칸의 이름과 안내 글을 보고 고른다. "
                 + "gender 에는 options 의 MALE 과 FEMALE 을 서로 다른 화면 선택지에 연결한다. 목록이면 ref 에 목록 번호를, options 에 두 선택지 글을 적는다. "
-                + "단추나 라디오 두 개면 ref 를 빼고 options 에 두 요소 번호를 적는다. 저장한 성별을 인자에 적지 않는다.",
+                + "단추나 라디오 두 개면 ref 를 빼고 options 에 두 요소 번호를 적는다. 이름을 읽지 못하면 순서로 짐작하지 말고 browser_handoff 에 type identity 로 사용자가 직접 고르게 한다. 저장한 성별을 인자에 적지 않는다.",
             "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("kind"),
                 "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", FIELD_KINDS),
                     "options", Map.of("type", "object", "additionalProperties", false, "required", List.of("MALE", "FEMALE"),

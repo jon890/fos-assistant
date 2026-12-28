@@ -200,7 +200,11 @@ export const pageList = ({
       continue;
     const originalLabel = customLabel ?? labelOf(el, kind);
     const privateChoice = parts.privateChoice(el, originalLabel);
-    const label = privateChoice ? "가린 선택지" : originalLabel;
+    const choiceNames = privateChoice
+      ? parts.shownChoiceNames(el, originalLabel)
+      : [];
+    const label =
+      privateChoice && !choiceNames.length ? "가린 선택지" : originalLabel;
     if (!custom && (kind === "button" || kind === "link")) {
       const shape = shapeOf(kind, label);
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
@@ -343,6 +347,8 @@ export const pageList = ({
       if (row.radio && parts.identityFilled()) row.value_withheld = true;
       else if (checked !== null && !privateChoice) row.checked = checked;
     }
+    if (kind === "select" && privateChoice && choiceNames.length)
+      row.options = choiceNames;
     if (kind === "select" && !privateChoice) {
       const chosen =
         el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
