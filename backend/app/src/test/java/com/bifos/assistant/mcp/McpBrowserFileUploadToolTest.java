@@ -207,6 +207,18 @@ class McpBrowserFileUploadToolTest {
 
 
     @Test
+    @DisplayName("예약 작업에서 이어진 답은 사람이 답한 뒤여도 파일을 보내지 않는다. 빠지면 예약이 읽은 바깥 글로 사용자의 파일이 나간다")
+    void refusesRunContinuedFromSchedule() throws Exception {
+        long mine = keep(dad, "모임 안내.pdf", PDF);
+        openForm();
+        jdbc.update("UPDATE agent_execution SET view_only = TRUE, from_unattended_work = FALSE WHERE id = ?", run.id());
+
+        assertThat(refused("/files?item=" + mine)).contains("VIEW_ONLY", "예약 작업에서 이어진 답", "직접 부탁하면");
+        assertNothingSent();
+    }
+
+
+    @Test
     @DisplayName("남의 파일, 지운 파일, 없는 번호, 다른 대화의 첨부, 남의 첨부는 모두 같은 답으로 거절하고 브라우저에 아무것도 보내지 않는다")
     void refusesFilesOfOthersAsMissing() throws Exception {
         long deleted = keep(dad, "지운 글.txt", CSV);

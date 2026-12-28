@@ -15,6 +15,7 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
     /** 화면을 만지기 전에 올리지 않은 까닭이다. 도구 결과에 이름 그대로 나간다. */
     @RequiredArgsConstructor
     private enum Reason {
+        VIEW_ONLY("예약 작업에서 이어진 답이라서 파일을 바깥으로 보낼 수 없다"),
         NOT_ALLOWED("여러 사람이 함께 쓰는 에이전트라서 사용자의 파일을 쓸 수 없다"),
         INVALID_FILE("files 에 내 파일의 link 나 attachment:번호 가 아닌 값이 있다"),
         NOT_FOUND("그 파일을 찾지 못했다. 지웠거나 없는 파일이다"),
@@ -54,6 +56,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
 
 
     private final AgentService agents;
+    private final UnattendedOrigins origins;
     private final BrowserUploadSource source;
     private final McpBrowserTabTools pages;
     private final LoginBoundary boundary;
@@ -89,6 +92,10 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
         Long conversationId = caller.originExecution().conversationId();
         if (conversationId == null) {
             return McpToolResult.failed(McpToolService.INVALID_CONTEXT);
+        }
+        // 예약 작업에서 이어진 답은 사람이 없는 실행이 아니어도 바깥 서비스를 보기만 한다. file_space_send 와 같은 판정이다
+        if (origins.viewOnly(caller.executionId())) {
+            return failure(caller, Reason.VIEW_ONLY);
         }
         if (McpFileSpaceSearch.usable(agents, caller).isEmpty()) {
             return failure(caller, Reason.NOT_ALLOWED);
@@ -130,6 +137,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
         log.info("browser file upload refused userId={} executionId={} reason={}", caller.user().id(), caller.executionId(), reason);
         String message = "파일을 올리지 않았다. 까닭: " + reason.name() + ". " + reason.text + ". 사용자에게 올렸다고 말하지 않는다.";
         return McpToolResult.failed(switch (reason) {
+            case VIEW_ONLY -> ToolFailureText.alternative(message, "다음 대화에서 사용자가 직접 부탁하면 올리겠다고 안내한다");
             case NOT_ALLOWED -> ToolFailureText.alternative(message, "사용자에게 혼자 쓰는 에이전트에서 부탁하라고 안내한다");
             case INVALID_FILE -> ToolFailureText.alternative(message, "file_space_search 로 찾아 받은 link 를 그대로 넘기거나, 이 대화에 올린 파일이면 attachment:번호 로 적는다");
             case NOT_FOUND -> ToolFailureText.alternative(message, "file_space_search 로 다시 찾는다. 그래도 없으면 사용자에게 파일을 이 대화에 올려 달라고 한다");
