@@ -3240,6 +3240,7 @@ test(
         "이름은 두고 누르지 못하게 하는",
         "el.setAttribute('aria-pressed','true');el.disabled=true",
       ],
+      ["펼침 값만 바꾸는", "el.setAttribute('aria-expanded','true')"],
     ])
       for (const names of [
         ["가온", "누리"],

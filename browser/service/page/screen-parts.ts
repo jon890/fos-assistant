@@ -931,6 +931,33 @@ export const screenParts = () => {
     return "";
   };
 
+  // 이름표를 누르는 동안 링크나 다른 조작 요소가 대신 눌리면 안 된다.
+  const safeToggleLabel = (el, label) =>
+    label.control === el &&
+    (() => {
+      const wrapper = near(label, "a,button");
+      return !wrapper || holds(wrapper, el);
+    })() &&
+    !dom.matches(el, ":disabled") &&
+    dom.attr(el, "aria-disabled") !== "true" &&
+    !near(el, "[inert]") &&
+    !near(label, "[inert]") &&
+    visible(label) &&
+    dom.shown(label, { opacityProperty: true, visibilityProperty: true }) &&
+    Array.from(dom.all(label, action)).every((inner) => inner === el);
+  const checkbox = "input[type=checkbox i]";
+  const tinyCheckbox = (el) => {
+    if (!dom.matches(el, checkbox)) return false;
+    const box = dom.box(el);
+    return box.width <= 1 || box.height <= 1;
+  };
+  const checkboxLabel = (el) =>
+    dom.matches(el, checkbox)
+      ? Array.from(el.labels).find(
+          (label) => safeToggleLabel(el, label) && !blockOf(label),
+        )
+      : undefined;
+
   return {
     cuts,
     altered,
@@ -967,5 +994,8 @@ export const screenParts = () => {
     topAt,
     shownPoint,
     blockOf,
+    safeToggleLabel,
+    tinyCheckbox,
+    checkboxLabel,
   };
 };

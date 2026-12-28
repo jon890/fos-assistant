@@ -151,10 +151,14 @@ export const pageAround = ({ command, parts, text, traits }) => {
       const el = nodes[index];
       if (parts.privateChoice(el, labelOf(el, row.kind))) return;
       const blocked = blockOf(el);
-      row.pressable = !blocked;
+      const label =
+        row.toggle && (blocked || parts.tinyCheckbox(el))
+          ? parts.checkboxLabel(el)
+          : undefined;
+      row.pressable = !!label || !blocked;
       // 끼워진 화면이면 바깥 문서에서 그 자리가 덮였는지 frames.ts 가 다시 본다
-      if (command?.inner) row.at = parts.shownPoint(el);
-      if (blocked) row.blocked_by = blocked;
+      if (command?.inner) row.at = parts.shownPoint(label ?? el);
+      if (blocked && !label) row.blocked_by = blocked;
     });
   };
 

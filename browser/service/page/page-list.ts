@@ -288,6 +288,11 @@ export const pageList = ({
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
+    if (kind === "button" || kind === "link") {
+      const expanded = dom.attr(el, "aria-expanded")?.toLowerCase();
+      if (expanded === "true" || expanded === "false")
+        row.expanded = expanded === "true";
+    }
     if (kind === "input")
       row.input_type = cut(
         parts.altered(
@@ -334,6 +339,8 @@ export const pageList = ({
       delete row.delegatable;
       delete row.disabled;
       delete row.readonly;
+      // 고른 쪽만 펼침 값이 달라지는 사이트가 있다
+      delete row.expanded;
       row.value_withheld = true;
       row.human_only = true;
       delete row.href;
