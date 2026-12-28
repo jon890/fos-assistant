@@ -98,11 +98,8 @@ public class RemoteMcpTransport {
 
     /** 헤더 틀에 칸 값을 넣은 헤더다. 칸 값이 비었으면 빈 값이다. */
     public static Optional<Map<String, String>> credentialHeaders(ConnectorRemote remote, Map<String, String> values) {
-        Map<String, String> headers = staticHeaders(remote);
+        Map<String, String> headers = new LinkedHashMap<>();
         for (ConnectorRemote.Header header : remote.headers()) {
-            if (header.value() != null) {
-                continue;
-            }
             String value = values.get(header.field());
             if (value == null || value.isBlank()) {
                 return Optional.empty();
@@ -110,18 +107,6 @@ public class RemoteMcpTransport {
             headers.put(header.name(), header.prefix() + value);
         }
         return Optional.of(headers);
-    }
-
-
-    /** 인증 없이 조회하는 요청에도 같은 도구 선택을 적용한다. */
-    public static Map<String, String> staticHeaders(ConnectorRemote remote) {
-        Map<String, String> headers = new LinkedHashMap<>();
-        for (ConnectorRemote.Header header : remote.headers()) {
-            if (header.value() != null) {
-                headers.put(header.name(), header.value());
-            }
-        }
-        return headers;
     }
 
 
