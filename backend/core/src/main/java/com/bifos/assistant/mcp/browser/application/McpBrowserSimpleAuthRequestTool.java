@@ -138,13 +138,14 @@ public class McpBrowserSimpleAuthRequestTool {
             || !agree.valueStream().allMatch(each -> each.isString() && AGREE.matcher(each.asString()).matches()))) {
             return Optional.empty();
         }
+        List<String> agreed = picked ? agree.valueStream().map(JsonNode::asString).toList() : List.of();
         return Optional.of(new SimpleAuthCall(new SimpleAuthRequest(appRefs, fieldRefs, arguments.path("submit").asString(),
-            chosen == null || chosen.isNull() ? null : chosen.asString(), picked ? agreeIds(agree, false) : null, picked ? agreeIds(agree, true) : List.of()), guide, previousSettled));
+            chosen == null || chosen.isNull() ? null : chosen.asString(), picked ? agreeIds(agreed, false) : null, agreeIds(agreed, true)), guide, previousSettled));
     }
 
 
-    private static List<String> agreeIds(JsonNode agree, boolean radio) {
-        return agree.valueStream().map(JsonNode::asString).filter(id -> id.startsWith(RADIO) == radio).toList();
+    private static List<String> agreeIds(List<String> agreed, boolean radio) {
+        return agreed.stream().filter(id -> id.startsWith(RADIO) == radio).toList();
     }
 
 
