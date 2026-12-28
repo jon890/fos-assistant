@@ -19,6 +19,19 @@ const DATE_HEAD =
 /** 한 줄에 인용이나 목록 기호가 이보다 많이 겹치면 글자로 본다. 수천 겹이면 그리다가 화면이 깨진다. */
 const TOO_DEEP = /^(?:\s*(?:>|[-+*](?=\s)|\d{1,9}[.)](?=\s))){9}/;
 
+/** 뒤에 빈칸이 없는 `>` 다. `>_<`, `>= 100`, `>>> print(1)` 은 인용이 아니다. */
+const BARE_QUOTE = /^((?:\s*(?:>|[-+*]|\d{1,9}[.)])\s)*\s*)>(?=\S)/;
+/** 구분선으로 읽히는 줄 가운데 `---` 만 구분선으로 그린다. `****` 나 `* * *` 는 쓴 글자다. */
+const OTHER_RULE = /^(\s*)(?=(?:\*\s*){3,}$|(?:_\s*){3,}$|-\s+(?:-\s*){2,}$)/;
+/** 울타리 뒤의 낱말을 언어 이름으로 볼 목록이다. 없는 낱말은 화면에서 사라지지 않게 코드의 첫 줄로 옮긴다. */
+const LANGUAGES = new Set(
+  (
+    "bash sh shell zsh console java javascript js jsx json jsonc yaml yml markdown md python py sql " +
+    "typescript ts tsx html css scss xml diff text txt plaintext go rust rs c cpp kotlin kt swift ruby rb " +
+    "php toml ini dockerfile graphql mermaid csv log"
+  ).split(" "),
+);
+
 type Fence = { character: string; length: number };
 
 function fenceCloses(line: string, fence: Fence): boolean {
@@ -32,22 +45,30 @@ function fenceCloses(line: string, fence: Fence): boolean {
 
 /**
  * 울타리를 여는 줄을 어떻게 쓸지 정한다. 코드가 아니면 `fence` 가 null 이다.
- * 닫지 않은 물결 셋은 말투로 보고, 뒤에 내용이 없는 백틱 셋도 글자로 둔다. 언어 이름이 아닌 글이 붙어 있으면 버려지지 않게 코드의 첫 줄로 옮긴다.
+ * 닫지 않은 물결 셋은 말투로 보고, 내용이 없는 울타리도 글자로 둔다. `used` 는 함께 처리한 뒤 줄의 수다. 언어 이름이 아닌 글이 붙어 있으면 버려지지 않게 코드의 첫 줄로 옮긴다.
  */
 function openFence(
   match: RegExpExecArray,
   rest: string[],
-): { lines: string[]; fence: Fence | null } {
+): { lines: string[]; fence: Fence | null; used: number } {
   const [line, prefix, mark, tail] = match;
   const info = tail.trim();
   const fence = { character: mark[0], length: mark.length };
-  const closed = rest.some((next) => fenceCloses(next, fence));
-  const hasBody = rest.some((next) => next.trim() !== "");
-  if (!closed && (mark[0] === "~" || !hasBody))
-    return { lines: [`${prefix}${GUARD}${mark}${tail}`], fence: null };
-  if (prefix.trim() === "" && !/^[\w+#.-]*$/.test(info))
-    return { lines: [`${prefix}${mark}`, `${prefix}${info}`], fence };
-  return { lines: [line], fence };
+  const end = rest.findIndex((next) => fenceCloses(next, fence));
+  const body = end < 0 ? rest : rest.slice(0, end);
+  const empty = body.every((next) => next.trim() === "");
+  const literal = (text: string) => text.replace(mark, GUARD + mark);
+  if (end < 0 && (mark[0] === "~" || empty))
+    return { lines: [literal(line)], fence: null, used: 0 };
+  if (empty && info === "")
+    return {
+      lines: [literal(line), literal(rest[end])],
+      fence: null,
+      used: end + 1,
+    };
+  if (prefix.trim() === "" && info !== "" && !LANGUAGES.has(info.toLowerCase()))
+    return { lines: [`${prefix}${mark}`, `${prefix}${info}`], fence, used: 0 };
+  return { lines: [line], fence, used: 0 };
 }
 
 function keepIndent(line: string): string {
@@ -68,59 +89,76 @@ export function plainMessageSource(source: string): string {
   // 바로 윗줄이 속한 묶음이다. 빈 줄이 오면 없다.
   let above: "list" | "quote" | "table" | "text" | null = null;
 
-  lines.forEach((raw, index) => {
+  for (let index = 0; index < lines.length; index += 1) {
     if (fence) {
-      result.push(raw);
-      if (fenceCloses(raw, fence)) fence = null;
-      return;
+      result.push(lines[index]);
+      if (fenceCloses(lines[index], fence)) fence = null;
+      continue;
     }
+    const raw = lines[index]
+      .replace(BARE_QUOTE, `$1${GUARD}>`)
+      .replace(OTHER_RULE, `$1${GUARD}`);
     if (TOO_DEEP.test(raw)) {
       if (above !== null && above !== "text") result.push("");
       result.push(GUARD + raw.trimEnd());
       above = "text";
       list = false;
-      return;
+      continue;
     }
     const opening = FENCE.exec(raw);
     if (opening) {
       const opened = openFence(opening, lines.slice(index + 1));
       result.push(...opened.lines);
       fence = opened.fence;
+      index += opened.used;
       above = fence ? null : "text";
-      return;
+      continue;
     }
     // 줄 끝 빈칸은 보이지 않는다. 두 칸이면 줄바꿈이 두 번 되므로 지운다.
     let line = raw.trimEnd();
     if (line === "") {
+      const next = lines.findIndex((after, at) => at > index && after.trim());
+      const extra = next - index - 1;
       result.push("");
       above = null;
-      return;
+      // 빈 줄을 더 넣은 간격은 빈칸만 든 문단으로 남긴다. 목록 안에서 이어지는 줄 앞이면 목록이 끊기지 않게 둔다.
+      if (
+        extra > 0 &&
+        result.length > 1 &&
+        !(list && /^\s/.test(lines[next]))
+      ) {
+        result.push(...Array<string>(extra).fill(KEPT_SPACE), "");
+        list = false;
+      }
+      if (next > 0) index = next - 1;
+      continue;
     }
     if (/^\s*>/.test(line)) {
       result.push(line);
       above = "quote";
       list = false;
-      return;
+      continue;
     }
     line = line
       .replace(DATE_HEAD, `$1${GUARD}$2`)
-      .replace(/^(\s*)(#{1,6})$/, `$1${GUARD}$2`);
+      .replace(/^(\s*)(#{1,6})$/, `$1${GUARD}$2`)
+      .replace(/^(\s*#{1,6}\s.*\s)(#+)$/, `$1${GUARD}$2`);
     if (ITEM.test(line)) {
       result.push(line);
       above = "list";
       list = true;
-      return;
+      continue;
     }
     const indented = /^[ \t]/.test(line);
     if (!indented) list = false;
     if (line.includes("|")) {
-      const starts = above !== "table" && DELIMITER_ROW.test(line);
+      const starts: boolean = above !== "table" && DELIMITER_ROW.test(line);
       if (above === "quote" || (above === "list" && !indented)) result.push("");
       result.push(
         list || starts || /^\s*\|/.test(line) ? line : keepIndent(line),
       );
       above = above === "table" || starts ? "table" : "text";
-      return;
+      continue;
     }
     if (
       above === "quote" ||
@@ -130,7 +168,7 @@ export function plainMessageSource(source: string): string {
       result.push("");
     result.push(list ? line : keepIndent(line));
     above = list ? "list" : "text";
-  });
+  }
   return result.join("\n");
 }
 
@@ -140,6 +178,7 @@ type MdNode = {
   value?: string;
   url?: string;
   alt?: string | null;
+  title?: string | null;
   checked?: boolean | null;
   children?: MdNode[];
   position?: { start: Point; end: Point };
@@ -226,11 +265,29 @@ function plainNodes(node: MdNode, source: string): MdNode[] {
   if (node.type === "listItem") markItem(node, source);
   if (["strong", "emphasis", "delete"].includes(node.type))
     return literalMark(node, source) ? withMarks(node, source) : [node];
+  // 여러 줄을 감싼 백틱은 줄바꿈이 빈칸으로 합쳐지므로 원문으로 되돌린다.
+  if (node.type === "inlineCode") {
+    const raw = rawText(node, source);
+    return raw.value?.includes("\n") ? [raw] : [node];
+  }
+  // 머리보다 칸이 많은 줄의 남는 칸은 그려지지 않는다. 그런 표는 원문으로 보인다.
+  if (node.type === "table") {
+    const [head, ...rows] = node.children ?? [];
+    const width = head?.children?.length ?? 0;
+    return rows.some((row) => (row.children?.length ?? 0) > width)
+      ? [{ type: "paragraph", children: [rawText(node, source)] }]
+      : [node];
+  }
   if (node.type !== "link" && node.type !== "image") return [node];
-  // `목록[0](값)` 처럼 주소가 아닌 것은 쓴 글자 그대로 둔다.
-  if (!SAFE_LINK.test(node.url ?? "")) return [rawText(node, source)];
-  if (node.type === "link")
-    return node.children?.length ? [node] : [rawText(node, source)];
+  // `목록[0](값)` 처럼 주소가 아닌 것과 화면에 보이지 않는 설명이 붙은 것은 쓴 글자 그대로 둔다.
+  if (!SAFE_LINK.test(node.url ?? "") || node.title)
+    return [rawText(node, source)];
+  if (node.type === "link") {
+    if (!node.children?.length) return [rawText(node, source)];
+    return source[node.position?.start.offset ?? 0] === "<"
+      ? [{ type: "text", value: "<" }, node, { type: "text", value: ">" }]
+      : [node];
+  }
   // 바깥 그림은 불러오지 않고 링크로만 보인다.
   const label: MdNode = { type: "text", value: node.alt || node.url };
   return [{ type: "link", url: node.url, children: [label] }];

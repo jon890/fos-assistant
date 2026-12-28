@@ -199,6 +199,50 @@ test("울타리 코드와 목록의 가운데에서 나뉜 조각도 저마다 �
   assert.match(draw("  - 하위"), /<ul><li>하위<\/li><\/ul>/);
 });
 
+test("뒤에 빈칸이 없는 > 는 인용이 아니라 쓴 글자다", () => {
+  for (const text of [
+    ">_< 힘들어",
+    ">= 100 이면 알려줘",
+    ">>> print(1)",
+    ">>>>>>> feature",
+    "앞 줄\n>_< 힘들어",
+  ])
+    assert.equal(read(text), text);
+  assert.doesNotMatch(draw(">_< 힘들어\n>>> print(1)"), /<blockquote>/);
+  assert.equal(
+    draw("> 받은 말\n>\n> > 앞 말"),
+    "<blockquote><p>받은 말</p><blockquote><p>앞 말</p></blockquote></blockquote>",
+  );
+});
+
+test("그리면서 사라질 글자는 쓴 그대로 둔다", () => {
+  for (const text of [
+    "`첫 줄\n둘째 줄` 끝",
+    "****",
+    "***",
+    "___",
+    "* * *",
+    "앞\n****\n뒤",
+    "```\n```",
+    '[안내](https://example.com "설명")',
+    "<https://example.com/x>",
+    "가 | 나\n--- | ---\n1 | 2 | 3",
+  ])
+    assert.equal(read(text), text);
+  assert.equal(draw("# 제목 #"), "<h1>제목 #</h1>");
+  assert.match(draw("```ERROR\nx\n```"), /<pre><code>ERROR\nx<\/code>/);
+  assert.equal(draw("---"), "<hr/>");
+});
+
+test("빈 줄을 여러 개 넣은 간격이 남고, 목록 안의 이어진 줄은 끊기지 않는다", () => {
+  assert.equal(draw("가\n\n\n\n나"), "<p>가</p><p> \n </p><p>나</p>");
+  assert.equal(draw("가\n\n나\n\n\n"), "<p>가</p><p>나</p>");
+  assert.match(
+    draw("- 가\n\n\n  - 나"),
+    /^<ul>.*<ul><li>나<\/li><\/ul>.*<\/ul>$/,
+  );
+});
+
 test("인용이나 목록 기호가 수천 번 겹친 줄도 화면을 깨뜨리지 않고 글자로 보인다", () => {
   for (const mark of [">", "> ", "+ ", "> - "]) {
     const text = `${mark.repeat(2000)}끝`;
