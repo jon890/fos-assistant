@@ -136,12 +136,6 @@ public class LoginScreenGuard {
     }
 
 
-    /** 그 주소가 OAuth 승인 요청이면 열지 않는 결과다. 아니면 빈 값이다. */
-    public static Optional<Map<String, Object>> oauth(String url, McpBrowserTabDefinitions resources) {
-        return OAuthRequests.authorize(url) ? Optional.of(oauthRefusal(resources)) : Optional.empty();
-    }
-
-
     /** OAuth 승인 요청 주소면 참이고 {@code seen} 에 표시를 남기는 술어다. 누르기가 링크 목적지를 볼 때 맡는 사이트처럼 멈추게 한다. */
     public static Predicate<String> authorizeMarking(AtomicBoolean seen) {
         return url -> {
