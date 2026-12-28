@@ -262,7 +262,9 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 요지는 무엇을 하는지와 언제 부르는지를 80자 안에 담고, 서비스 이름과 사이트 이름은 넣지 않는다.
 새 방식의 도구는 [도구 등록부 ADR](../../../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md)을 따른다. `McpTool` 을 구현한 클래스가 이름과 부를 수 있는 조건(`McpToolRule`)을 갖고, 한국어 설명과 영어 요지는 `ToolInstructions` 가 선언한 DB 지시문에서 읽는다. 초기 문장은 [지시문 변경 파일](../../../../instructions/README.md)에 둔다.
 
-아직 옮기지 않은 도구는 `@McpToolMethod` 를 붙인 메서드이거나 `McpToolDeclaration` 이다. 화면 도구의 요지는 `browser/service/tools/agent-tools.ts` 의 `lead` 에 있다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지는 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 요지를 붙인다.
+아직 옮기지 않은 도구는 `McpToolDeclaration` 으로 선언한다. `@McpToolMethod` 를 붙인 도구는 남아 있지 않다.
+
+승인 재개 도구 `approval_resume` 의 영어 요지와 부를 수 있는 조건(`McpToolRule`)은 `McpApprovalResumeTool.declaration()` 이 갖고, 인자에 따라 부르는 처리를 고르는 곳은 `McpController` 다. 화면 도구의 요지는 `browser/service/tools/agent-tools.ts` 의 `lead` 에 있다. 브라우저 순서와 로그인, 서비스 연결, 구매 후보, 결제 도구의 요지는 `McpToolCatalog` 의 `ENGLISH_LEADS` 에 있고 조건은 `McpController` 에 있다. 목록을 만들 때 한국어 설명 앞에 요지를 붙인다.
 계획 카드가 켜져 있으면 `agent_delegate_steps` 의 요지만 계획 카드를 말하는 문장으로 바뀐다([계획 카드 설계](../../agent/plan-preview/design.md) 의 "비서의 지시").
 `McpToolCatalogTest` 가 목록의 모든 도구를 만들어 이름이 영어 낱말 둘 이상의 snake_case 인지, 이름이 겹치지 않는지, 설명이 이름의 낱말을 담은 영어 문장으로 시작하는지 본다. 플러그인 도구의 같은 규칙은 `hermes/tests/connectors/test_connectors_contract.py` 의 `tool_search_problems` 가 본다.
 
