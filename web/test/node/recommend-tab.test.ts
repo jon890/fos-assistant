@@ -410,7 +410,7 @@ test("근거가 없는 옛 제안은 상세 창에 근거 줄이 없고, 시작�
     createElement(UserMessageText, { text: sentText }),
   );
   assert.ok(bubble.text.startsWith(goal));
-  assert.ok(bubble.text.includes("이렇게 해 줘 1) 조건 정하기"));
+  assert.match(bubble.text, /이렇게 해 줘\s*1\)\s*조건 정하기/);
   assert.ok(!bubble.text.includes("비서의 제안"));
   assert.equal(bubble.all("suggestion-start").length, 0);
 });

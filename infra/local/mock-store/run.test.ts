@@ -372,7 +372,7 @@ test("상황마다 횟수를 받고, 적지 않으면 plain 을 3번 돌린다",
   assert.equal(plan("password", "--manual").manual, true);
 });
 
-test("없는 상황과 틀린 횟수, 사람이 인증하거나 로그인할 상황은 켜기 전에 거절한다", () => {
+test("없는 상황과 틀린 횟수, 로그인하거나 처음 상태를 바꾸는 상황은 켜기 전에 거절한다", () => {
   const { situations } = readData().data;
   for (const [argv, why] of [
     [["없음"], /없는 상황이다: 없음/],
@@ -380,7 +380,8 @@ test("없는 상황과 틀린 횟수, 사람이 인증하거나 로그인할 상
     [["plain="], /횟수는/],
     [["plain", "plain=2"], /두 번 적었다/],
     [["plain", "price-up", "--manual"], /하나만/],
-    [["password"], /저절로 돌리지 못한다.*askAuth/],
+    [["login-at-history"], /저절로 돌리지 못한다.*logout/],
+    [["points-some"], /저절로 돌리지 못한다.*pointsKrw/],
     [["login-at-sheet"], /저절로 돌리지 못한다/],
     [["similar-order"], /저절로 돌리지 못한다/],
   ] as const)
