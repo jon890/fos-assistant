@@ -144,13 +144,14 @@ class McpDeliveredStartDoneTest {
 
 
     @Test
-    @DisplayName("시작한 일의 성공한 결과를 전하는 실행은 그 할 일을 끝내고, 같은 사용자의 다른 할 일은 번호와 제목 모두로 거절한다")
+    @DisplayName("시작한 일의 성공한 결과를 전하는 실행은 그 할 일을 끝내고, 같은 사용자의 다른 할 일은 거절하며, 제목을 주면 시작한 할 일의 목록만 준다")
     void finishesOnlyStartedFollowUp() throws Exception {
         AgentExecution started = startedBy(bill);
         String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
 
         assertThat(text(done(root, other.toString()))).contains("not_directed");
-        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, BILL))).as("제목이면 끝내지 않고 시작한 할 일만 목록으로 준다")
+            .contains("id_required", bill.toString()).doesNotContain(book.toString(), other.toString());
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
@@ -234,8 +235,8 @@ class McpDeliveredStartDoneTest {
             .toolName("web_search").occurredAt(Instant.now()).build());
         String root = delivering(child);
 
-        assertThat(text(done(root, OTHER))).contains("not_directed");
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
         assertThat(jdbc.queryForObject(
@@ -253,7 +254,26 @@ class McpDeliveredStartDoneTest {
             .withSentParts(new SentParts(List.of(new SentParts.Part(1L, text.length(), now, null, ResumeRef.proposal(bill))))));
         String root = delivering(delegated(asked(start), ExecutionStatus.SUCCEEDED));
 
-        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기로 보낸 두 조각은 한 할 일의 부탁이라, 맡긴 일이 하나라도 실패하면 끝내지 못하고 모두 성공하면 그 할 일만 끝낸다")
+    void redirectedStartIsOneRequest() throws Exception {
+        String subject = "다르게 할 할 일: 공과금";
+        String direction = "문자로 확인해 줘";
+        Instant now = Instant.now();
+        AgentExecution started = asked(messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), subject + "\n\n" + direction, now).withSentParts(new SentParts(List.of(
+            new SentParts.Part(1L, subject.length(), now, null, ResumeRef.proposal(bill)), new SentParts.Part(2L, direction.length(), now, null, ResumeRef.direction(bill)))))));
+        AgentExecution succeeded = delegated(started, ExecutionStatus.SUCCEEDED);
+        assertRefused(delivering(succeeded, delegated(started, ExecutionStatus.FAILED)));
+
+        String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED));
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
@@ -268,7 +288,7 @@ class McpDeliveredStartDoneTest {
         assertRefused(delivering(failed));
 
         String root = delivering(delegated(started, ExecutionStatus.SUCCEEDED), failed);
-        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertThat(text(done(root, "follow-up:" + book))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.OPEN, FollowUpStatus.DONE, FollowUpStatus.OPEN);
@@ -283,7 +303,7 @@ class McpDeliveredStartDoneTest {
 
         String root = delivering(delegated(firstDelivery, ExecutionStatus.SUCCEEDED));
 
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -302,7 +322,7 @@ class McpDeliveredStartDoneTest {
         ChatMessage unrelated = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "날씨 알려 줘", Instant.now()));
         assertRefused(delivering(delegated(asked(unrelated), ExecutionStatus.SUCCEEDED)));
 
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -340,7 +360,7 @@ class McpDeliveredStartDoneTest {
 
         String root = deliveringWork(work(started, SubtaskStatus.SUCCEEDED, SubtaskStatus.SUCCEEDED));
 
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -348,14 +368,14 @@ class McpDeliveredStartDoneTest {
     @DisplayName("맡긴 일이 둘이라 결과가 따로 오면 첫 결과에서 끝낸 할 일은 둘째 결과의 구역에 없고, 불러도 이미 끝났다고 답한다")
     void tellsAlreadyClosedOnSecondResult() throws Exception {
         AgentExecution started = startedBy(bill);
-        assertThat(text(done(delivering(delegated(started, ExecutionStatus.SUCCEEDED)), BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(delivering(delegated(started, ExecutionStatus.SUCCEEDED)), bill.toString()))).contains("\"status\":\"done\"");
         AgentExecution second = delegated(started, ExecutionStatus.SUCCEEDED);
 
         assertThat(sectionOf(second)).isEmpty();
         String root = delivering(second);
         assertThat(text(done(root, "follow-up:" + bill))).contains("already_closed").doesNotContain("not_directed");
-        assertThat(text(done(root, BILL))).contains("already_closed");
-        assertThat(text(done(root, OTHER))).contains("not_directed");
+        assertThat(text(done(root, BILL))).as("고를 할 일이 남지 않았다").contains("already_closed");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
     }
 
@@ -390,12 +410,12 @@ class McpDeliveredStartDoneTest {
         AgentExecution answer = runOf(delivering(delegated(startedBy(bill), ExecutionStatus.SUCCEEDED)));
         String continued = continuing(answer);
 
-        assertThat(text(done(continued, OTHER))).contains("not_directed");
+        assertThat(text(done(continued, other.toString()))).contains("not_directed");
         String root = delivering(delegated(runOf(continued), ExecutionStatus.SUCCEEDED));
-        assertThat(text(done(root, OTHER))).contains("not_directed");
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
-        assertThat(text(done(continued, BILL))).contains("already_closed");
-        assertThat(text(done(continuing(answer), OTHER))).contains("not_directed");
+        assertThat(text(done(root, other.toString()))).contains("not_directed");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
+        assertThat(text(done(continued, bill.toString()))).contains("already_closed");
+        assertThat(text(done(continuing(answer), other.toString()))).contains("not_directed");
     }
 
 
@@ -404,7 +424,7 @@ class McpDeliveredStartDoneTest {
     void finishesInContinuation() throws Exception {
         String continued = continuing(startedBy(bill));
 
-        assertThat(text(done(continued, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(continued, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -418,7 +438,7 @@ class McpDeliveredStartDoneTest {
 
         String root = delivering(delegated(asked(cardMessage(answer.id())), ExecutionStatus.SUCCEEDED));
 
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -435,7 +455,7 @@ class McpDeliveredStartDoneTest {
             assertRefused(continuing(runOf(closing)));
         }
 
-        assertThat(text(done(continuing(paymentCard), BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(continuing(paymentCard), bill.toString()))).contains("\"status\":\"done\"");
     }
 
 
@@ -456,8 +476,8 @@ class McpDeliveredStartDoneTest {
         assertThat(deliveries.itemsOf(attempt.deliveryId())).isEqualTo(itemsOf(result));
         assertThat(sectionOf(result)).contains("follow-up:" + bill);
         assertThat(sectionOf(fromFirst)).contains("follow-up:" + bill);
-        assertThat(text(done(retried, BILL))).contains("\"status\":\"done\"");
-        assertThat(text(done(delivering(fromFirst), BILL))).contains("already_closed");
+        assertThat(text(done(retried, bill.toString()))).contains("\"status\":\"done\"");
+        assertThat(text(done(delivering(fromFirst), bill.toString()))).contains("already_closed");
     }
 
 
@@ -472,7 +492,7 @@ class McpDeliveredStartDoneTest {
             origin = runOf(root);
         }
 
-        assertThat(text(done(root, BILL))).contains("\"status\":\"done\"");
+        assertThat(text(done(root, bill.toString()))).contains("\"status\":\"done\"");
     }
 
 

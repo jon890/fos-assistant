@@ -154,7 +154,7 @@ class ModelCategoryAvailabilityTest {
         when(credentials.usable(1L, PERSONAL)).thenReturn(false);
         when(credentials.contains(1L, PERSONAL)).thenReturn(true);
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         ProfileModelDefaultsClient defaults = mock(ProfileModelDefaultsClient.class);
         SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, defaults);
         Agent privateWithToken = agent(1L);
@@ -162,15 +162,15 @@ class ModelCategoryAvailabilityTest {
         when(defaults.readCurrent(privateWithToken.hermesProfile())).thenReturn(new ProfileModelDefaults("anthropic", "claude-direct", null));
         assertThat(availability.judge(OWNER, privateWithToken, setting(false, true), PERSONAL)).isEqualTo(CategoryUse.NOT_OFFERED);
 
-        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, direct))
+        assertThatThrownBy(() -> shared.requireRunnable(privateWithToken, direct))
             .isInstanceOf(ApiException.class)
             .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
-        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.defaults()))
+        assertThatThrownBy(() -> shared.requireRunnable(privateWithToken, ModelChoice.defaults()))
             .isInstanceOf(ApiException.class)
             .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_NOT_CONFIGURED));
-        shared.requireRunnable(OWNER.groupId(), privateWithToken, ModelChoice.of("openai-codex", "gpt", null));
-        shared.requireRunnable(OWNER.groupId(), agent(2L), direct);
-        shared.requireRunnable(OWNER.groupId(), agent(null), direct);
+        shared.requireRunnable(privateWithToken, ModelChoice.of("openai-codex", "gpt", null));
+        shared.requireRunnable(agent(2L), direct);
+        shared.requireRunnable(agent(null), direct);
     }
 
 
@@ -190,15 +190,15 @@ class ModelCategoryAvailabilityTest {
         when(credentialBeans.getIfAvailable()).thenReturn(credentials);
         when(credentials.containsAny(1L)).thenReturn(true);
         ModelVisibilityService visibility = mock(ModelVisibilityService.class);
-        when(visibility.hiddenFor(OWNER.groupId())).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         SharedModelPolicy shared = new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class));
         ModelChoice choice = ModelChoice.of("anthropic", "claude-direct", null);
 
-        assertThatThrownBy(() -> shared.requireRunnable(OWNER.groupId(), agent(1L), choice))
+        assertThatThrownBy(() -> shared.requireRunnable(agent(1L), choice))
             .isInstanceOf(ApiException.class)
             .satisfies(ex -> assertThat(((ApiException)ex).code()).isEqualTo(ErrorCode.MODEL_PROVIDER_UNREADABLE));
-        shared.requireRunnable(OWNER.groupId(), agent(null), choice);
-        shared.requireRunnable(OWNER.groupId(), agent(2L), choice);
+        shared.requireRunnable(agent(null), choice);
+        shared.requireRunnable(agent(2L), choice);
     }
 
 

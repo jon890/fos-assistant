@@ -76,7 +76,7 @@ public class ConnectorBrowserHumanCards implements BrowserHumanCards {
     }
 
 
-    private HumanCard humanCard(ConnectorAction card) {
+    HumanCard humanCard(ConnectorAction card) {
         String work = keys.of(card).work();
         return new HumanCard(work, BrowserTurnKeys.rootId(work).isPresent() ? card.conversationId() : null);
     }

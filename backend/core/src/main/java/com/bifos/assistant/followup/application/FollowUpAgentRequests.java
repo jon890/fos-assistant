@@ -5,26 +5,26 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.followup.application.dto.FollowUpFinish;
 import com.bifos.assistant.followup.application.dto.FollowUpMatch;
+import com.bifos.assistant.followup.application.dto.FollowUpPatch;
 import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.port.ScheduledStartTexts;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -167,27 +167,23 @@ public class FollowUpAgentRequests {
 
 
     /**
-     * 끝내 달라고 한 할 일을 찾는다. {@code ref} 는 번호나 제목이다. 번호가 맞으면 그 줄, 아니면 제목이 같은 줄, 그것도 없으면 제목에 그 글이
-     * 든 줄이다. 챙기는 줄에서 못 찾았을 때만 같은 규칙으로 받아들이지 않은 제안을 본다. 남의 줄은 없는 것과 같다.
+     * 끝내 달라고 한 할 일을 번호로 찾는다. 챙기는 줄에서 못 찾았을 때만 받아들이지 않은 제안을 본다. 남의 줄은 없는 것과 같다. {@code ref} 가 번호가 아니면 고르지 않고 챙기는
+     * 줄과 받아들이지 않은 제안을 모두 낸다. 어느 것인지는 모델이 그 목록을 보고 정한다.
      */
     public FollowUpMatch locate(CurrentUser user, String ref) {
-        List<FollowUpSnapshot> rows = service.list(user);
-        List<FollowUpSnapshot> open = match(rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).toList(), ref);
-        if (open.size() == 1) {
-            return new FollowUpMatch(FollowUpMatch.Status.ONE, open);
+        Optional<UUID> id = uuid(ref.strip());
+        if (id.isEmpty()) {
+            List<FollowUpSnapshot> rows = service.list(user);
+            return new FollowUpMatch(rows.isEmpty() ? FollowUpMatch.Status.NOT_FOUND : FollowUpMatch.Status.ID_REQUIRED, rows);
         }
-        if (!open.isEmpty()) {
-            return new FollowUpMatch(FollowUpMatch.Status.AMBIGUOUS, open);
-        }
-        List<FollowUpSnapshot> proposed = match(rows.stream().filter(row -> row.status() == FollowUpStatus.PROPOSED).toList(), ref);
-        return proposed.isEmpty()
-            ? new FollowUpMatch(FollowUpMatch.Status.NOT_FOUND, List.of())
-            : new FollowUpMatch(FollowUpMatch.Status.NOT_ACCEPTED, proposed);
+        return service.list(user).stream().filter(row -> row.publicId().equals(id.get())).findFirst()
+            .map(row -> new FollowUpMatch(row.status() == FollowUpStatus.OPEN ? FollowUpMatch.Status.ONE : FollowUpMatch.Status.NOT_ACCEPTED, List.of(row)))
+            .orElseGet(() -> new FollowUpMatch(FollowUpMatch.Status.NOT_FOUND, List.of()));
     }
 
 
     /**
-     * 사용자가 「지금 하기」 나 「지금 바로 진행하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
+     * 사용자가 「지금 하기」, 「지금 바로 진행하기」, 「다르게 하기」 를 눌렀거나 그 대화에서 부탁해 비서가 시작한 할 일인가. 이런 일은 비서가 하는 일이라 마쳤을 때 사용자에게 다 했는지 묻지 않는다.
      */
     public boolean startedByAssistant(CurrentUser user, Long conversationId, UUID publicId) {
         return followUps.findByPublicIdAndUserId(publicId, user.id()).flatMap(startDetails::read).filter(detail -> detail.started() != null).isPresent()
@@ -195,11 +191,33 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 이고, 하나가 맞을 때만 끝낸다. 여럿이면 바꾸지 않고 후보를 낸다. */
+    /** 결제 할 일인가. 결제가 됐는지는 서버가 주문 내역으로 확인하므로 비서가 마쳤다는 말만으로 끝내지 않는다. */
+    public boolean payment(CurrentUser user, UUID publicId) {
+        return followUps.findByPublicIdAndUserId(publicId, user.id()).filter(row -> row.paymentActionId() != null).isPresent();
+    }
+
+
+    /** 챙기는 할 일의 제목이나 기한을 고친다. 그 사이 닫혔거나 같은 제목의 다른 할 일이 열려 있으면 비어 있다. */
+    public Optional<FollowUpSnapshot> revise(CurrentUser user, UUID publicId, FollowUpPatch patch) {
+        try {
+            return Optional.of(service.update(user, publicId, patch));
+        } catch (ApiException ex) {
+            if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
+                throw ex;
+            }
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 챙기는 할 일 하나를 끝낸다. 찾기는 {@link #locate} 다. 번호가 아니면 바꾸지 않고 고를 목록을 낸다. 결제 할 일은 비서의 판단과 상관없이 하지 않기로 닫아 결제했는지 모른다고 남긴다(결제 넘기기
+     * 설계 DECISION51).
+     */
     public FollowUpFinish finish(CurrentUser user, String ref) {
         FollowUpMatch found = locate(user, ref);
-        if (found.status() == FollowUpMatch.Status.AMBIGUOUS) {
-            return new FollowUpFinish(FollowUpFinish.Status.AMBIGUOUS, found.matches());
+        if (found.status() == FollowUpMatch.Status.ID_REQUIRED) {
+            return new FollowUpFinish(FollowUpFinish.Status.ID_REQUIRED, found.matches());
         }
         if (found.status() != FollowUpMatch.Status.ONE) {
             return new FollowUpFinish(found.status() == FollowUpMatch.Status.NOT_ACCEPTED
@@ -207,7 +225,10 @@ public class FollowUpAgentRequests {
                 : FollowUpFinish.Status.NOT_FOUND, List.of());
         }
         try {
-            return new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, found.matches().getFirst().publicId())));
+            UUID id = found.matches().getFirst().publicId();
+            return payment(user, id)
+                ? new FollowUpFinish(FollowUpFinish.Status.CLOSED, List.of(service.drop(user, id)))
+                : new FollowUpFinish(FollowUpFinish.Status.DONE, List.of(service.done(user, id)));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.FOLLOW_UP_NOT_FOUND && ex.code() != ErrorCode.FOLLOW_UP_STATE_CONFLICT) {
                 throw ex;
@@ -218,30 +239,12 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 그 할 일들 가운데 {@code ref} 가 가리키는 것이 이미 끝났거나 지워졌는가. 번호나 제목으로 찾는다. 지워진 줄은 번호로만 알 수 있다. */
+    /** 그 할 일들 가운데 {@code ref} 번호의 것이 이미 끝났거나 지워졌는가. 번호가 아니면 그 할 일들이 모두 그런지 본다. */
     public boolean closedAmong(CurrentUser user, Set<String> publicIds, String ref) {
-        List<FollowUp> rows = followUps.findByUserIdAndPublicIdIn(user.id(), publicIds.stream().map(UUID::fromString).toList());
-        Optional<UUID> id = uuid(ref.strip());
-        if (id.isPresent()) {
-            return publicIds.contains(id.get().toString()) && rows.stream().noneMatch(row -> row.publicId().equals(id.get()) && row.status().open());
-        }
-        String wanted = normalized(ref);
-        return !wanted.isEmpty() && rows.stream().anyMatch(row -> !row.status().open() && normalized(row.title()).contains(wanted));
-    }
-
-
-    private static List<FollowUpSnapshot> match(List<FollowUpSnapshot> rows, String ref) {
-        String stripped = ref.strip();
-        Optional<UUID> id = uuid(stripped);
-        if (id.isPresent()) {
-            return rows.stream().filter(row -> row.publicId().equals(id.get())).toList();
-        }
-        String wanted = normalized(stripped);
-        List<FollowUpSnapshot> same = rows.stream().filter(row -> normalized(row.title()).equals(wanted)).toList();
-        if (!same.isEmpty() || wanted.isEmpty()) {
-            return same;
-        }
-        return rows.stream().filter(row -> normalized(row.title()).contains(wanted)).toList();
+        Set<UUID> open = followUps.findByUserIdAndPublicIdIn(user.id(), publicIds.stream().map(UUID::fromString).toList()).stream()
+            .filter(row -> row.status().open()).map(FollowUp::publicId).collect(Collectors.toSet());
+        return uuid(ref.strip()).map(id -> publicIds.contains(id.toString()) && !open.contains(id))
+            .orElseGet(() -> !publicIds.isEmpty() && open.isEmpty());
     }
 
 
@@ -251,11 +254,5 @@ public class FollowUpAgentRequests {
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
-    }
-
-
-    /** {@link FollowUpService#titleKey} 와 같은 정규화다. */
-    private static String normalized(String title) {
-        return Normalizer.normalize(title, Normalizer.Form.NFC).strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 }

@@ -24,6 +24,7 @@ import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
+import com.bifos.assistant.proactive.check.application.port.CheckPlugins;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
@@ -91,6 +92,7 @@ class ProactiveCheckRun implements CheckTurn {
      * @param reactions 최근 제안의 마지막 사용자 반응을 읽어 입력에 싣는다
      * @param rooms "그 뒤 사용자가 기본 대화에 보낸 메시지" 를 셀 기본 대화를 찾는다
      * @param wakeMemory 그 사용자의 기억에서 지난 살펴보기 뒤에 바뀐 항목과 이어진 항목을 꺼내 입력에 싣는다
+     * @param plugins 그 에이전트에 붙은 플러그인의 id 와 이름을 입력에 싣는다
      */
     record Deps(
         LiveProperties<ProactiveCheckProperties> properties,
@@ -99,6 +101,7 @@ class ProactiveCheckRun implements CheckTurn {
         FollowUpSuggestions suggestions,
         ReactionLedger reactions,
         WakeMemoryRead wakeMemory,
+        CheckPlugins plugins,
         ChatMessageRepository messages,
         RoomConversations rooms,
         AgentExecutionRepository executions,

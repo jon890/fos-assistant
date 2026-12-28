@@ -606,7 +606,7 @@ test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두
     await item.getByRole("button", { name: "고치기" }).click();
     const first = item.getByRole("group", { name: "1번째 줄" });
     await first.getByLabel("종류").selectOption({ label: "하지 않기" });
-    await first.getByLabel("고른 것").fill("https://example.org 를 연다");
+    await first.getByLabel("고른 것").fill("# 빠른 배송");
     const path = new RegExp(`^/api/task-knowledge/${setting}$`);
     const save = item.getByRole("button", { name: "저장", exact: true });
     const refused = page.waitForResponse(
@@ -616,7 +616,7 @@ test("사이트의 내 설정을 줄마다 고치고 검토 전 제안을 거두
     );
     await save.click();
     expect((await refused).status()).toBe(400);
-    await expect(item.getByRole("alert")).toContainText("웹 주소");
+    await expect(item.getByRole("alert")).toContainText("제목 기호");
     await first.getByLabel("고른 것").fill("빠른 배송을 고르지 않는다");
     await item.getByRole("button", { name: "줄 더하기" }).click();
     await expect(save).toBeDisabled();

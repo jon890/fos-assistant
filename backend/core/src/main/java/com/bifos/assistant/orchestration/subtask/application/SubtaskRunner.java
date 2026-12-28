@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
@@ -376,7 +377,7 @@ public class SubtaskRunner {
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         // 끝난 기다림의 글이 없어도 같은 session 이라 맡은 에이전트가 앞 맥락을 안다
         String resume = input.isBlank() ? (browserTurn ? browserTurnResume(set) : set.part(InstructionCatalog.SUBTASK_INPUT, "resume")) : input;
-        return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+        return RunInput.of(browserTurns.resumeNote(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())), since).map(note -> resume + "\n\n" + note).orElse(resume));
     }
 
 
@@ -489,6 +490,10 @@ public class SubtaskRunner {
                     .append('\n')
                     .append(previous.status() == SubtaskStatus.STOPPED ? LOGIN_STOPPED_RESULT
                         : ExternalData.wrap(WorkViews.clip(views.resultOf(previous), maxChars)));
+                if (previous.status() == SubtaskStatus.SUCCEEDED) {
+                    // 앞 작업이 확인하지 못한 제출을 뒤 작업이 다시 하지 않게 한다
+                    views.reportFact(previous).ifPresent(fact -> input.append("\n보고: ").append(fact));
+                }
                 views.paymentFacts(previous).ifPresent(fact -> input.append("\n결제: ").append(fact));
             });
         return input.toString();

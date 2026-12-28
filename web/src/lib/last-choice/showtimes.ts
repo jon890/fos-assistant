@@ -7,16 +7,6 @@ export function unpriced(
   return candidate.priceKrw === undefined;
 }
 
-/** 금액을 모르는 회차를 비서가 적은 묶음 이름별로 나눈다. 이름에서 극장이나 시각을 뽑지 않는다. 차례는 처음 나온 차례다 */
-export function showtimeGroups(candidates: readonly ChoiceCandidate[]) {
-  const groups = new Map<string, ChoiceCandidate[]>();
-  for (const row of candidates.filter(unpriced)) {
-    const name = row.slotGroup ?? row.store;
-    groups.set(name, [...(groups.get(name) ?? []), row]);
-  }
-  return [...groups].map(([name, times]) => ({ name, times }));
-}
-
 const split = (value: string) => value.trim().split(/\s+/);
 /** 낱말의 앞뒤에 붙은 괄호와 쉼표를 뺀다 */
 const bare = (word: string) => word.replace(/^[([,·]+|[)\],·]+$/g, "");

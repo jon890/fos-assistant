@@ -13,9 +13,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 공용 실행이 그룹에서 숨긴 모델이나 사용자의 개인 토큰을 읽는 provider 로 가는 것을 막는다.
+ * 공용 실행이 관리자가 숨긴 모델이나 사용자의 개인 토큰을 읽는 provider 로 가는 것을 막는다.
  *
- * <p>profile 기본 모델에도 그룹의 숨김 설정을 적용한다.
+ * <p>profile 기본 모델에도 숨김 설정을 적용한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,17 +30,17 @@ public class SharedModelPolicy {
     /**
      * 공용 실행으로 보내도 되는 값인지 본다.
      *
-     * @throws ApiException 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED}, 그룹이 숨긴 모델이거나 개인 토큰을 읽는 provider 면
+     * @throws ApiException 보낼 모델을 정하지 못했으면 {@code MODEL_NOT_CONFIGURED}, 관리자가 숨긴 모델이거나 개인 토큰을 읽는 provider 면
      * {@code MODEL_HIDDEN}
      */
-    public void requireRunnable(Long groupId, Agent agent, ModelChoice choice) {
+    public void requireRunnable(Agent agent, ModelChoice choice) {
         if (choice.usesDefaultModel()) {
             if (runsOwnModel(agent)) {
                 return;
             }
             throw new ApiException(ErrorCode.MODEL_NOT_CONFIGURED, "no model is configured for a shared run");
         }
-        HiddenModels hidden = visibility.hiddenFor(groupId);
+        HiddenModels hidden = visibility.hidden();
         Set<String> tokenReaders = availability.tokenReaders(agent);
         if (hidden.isEmpty() && tokenReaders.isEmpty()) {
             return;
@@ -52,7 +52,7 @@ public class SharedModelPolicy {
 
 
     /**
-     * 단계표가 모두 빈 그룹의 공용 실행이 보낼 profile 의 기본 모델이다. effort 는 비워 profile 의 설정값으로 돈다.
+     * 단계표가 모두 빌 때 공용 실행이 보낼 profile 의 기본 모델이다. effort 는 비워 profile 의 설정값으로 돈다.
      *
      * <p>profile 에 실제 기본 모델이 없으면(이름만 있는 제공자를 둔 설정이 그렇다) {@link ModelChoice#defaults()} 이고
      * {@link #requireRunnable} 이 거절한다. 개인 토큰이 있는 profile 은 저장해 둔 목록 대신 지금 설정을 읽는다.

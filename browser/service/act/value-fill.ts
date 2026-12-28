@@ -229,7 +229,7 @@ export class ValueFills {
       };
     };
     const { page: read, url } = await open();
-    await unchanged(session, r);
+    await unchanged(active.page, session, r);
     await read.read();
     const chosen = pick(read, r);
     let now = { page: read, picks: named(r, chosen) };
@@ -339,14 +339,14 @@ export class ValueFills {
 }
 
 /** 비서가 읽은 화면 그대로인가. 결제 화면이거나 결제 단추를 골랐으면 거절한다. */
-async function unchanged(session: CDPSession, r: FillRequest) {
+async function unchanged(page: Page, session: CDPSession, r: FillRequest) {
   const { frameTree } = await session.send("Page.getFrameTree");
   const value = await evaluateIn(
     session,
     frameTree.frame.id,
     pageExpression({ op: "read", acting: true }),
   ).catch(() => check(false));
-  await mergeFrames(session, frameTree, value, { ownedSites: [] });
+  await mergeFrames(page, session, frameTree, value, { ownedSites: [] });
   if (value.payment_screen) throw new Refused("not_allowed_page");
   check(value.document === r.document);
   const rows = screenRows(value, readableAddress);

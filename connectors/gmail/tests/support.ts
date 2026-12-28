@@ -167,6 +167,8 @@ export async function expectFailure(
       }
     : {};
   // 이 코드로 끝난 도구는 메일함을 바꾸지 않았다. 그렇다고 함께 알려야 한다.
-  const count = code === "GMAIL_UNAVAILABLE" ? { changed_count: 0 } : {};
+  const count = ["GMAIL_UNAVAILABLE", "GMAIL_DAILY_LIMIT"].includes(code)
+    ? { changed_count: 0 }
+    : {};
   expect(body).toEqual({ error: { code, ...retry, ...count } });
 }

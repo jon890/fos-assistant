@@ -26,8 +26,8 @@ public class MemorySettingAdminController {
 
     @GetMapping
     public MemoryContextSettingView get() {
-        CurrentUser admin = currentUser.requireAdmin();
-        return view(settings.budgetFor(admin.groupId()));
+        currentUser.requireAdmin();
+        return view(settings.budget());
     }
 
 

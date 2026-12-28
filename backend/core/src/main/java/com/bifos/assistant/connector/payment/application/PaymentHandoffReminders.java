@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -40,6 +41,7 @@ public class PaymentHandoffReminders {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final UserBrowserRepository browsers;
+    private final CardBrowserKeys keys;
     private final HandoffOpenings openings;
     private final PaymentHandoffProperties properties;
     private final PlatformTransactionManager transactionManager;
@@ -88,7 +90,7 @@ public class PaymentHandoffReminders {
         }
         Duration elapsed = Duration.between(from, now);
         if (flow.kind() == PaymentKind.LAST_CHOICE && !flow.opened() && (!now.isBefore(open.getLast().handoff().at().plus(properties.deferAfter()))
-            || browsers.findByUserId(first.userId()).filter(browser -> browser.status() == UserBrowserStatus.RUNNING
+            || browsers.find(keys.of(first)).filter(browser -> browser.status() == UserBrowserStatus.RUNNING
                 && browser.startedAt() != null && !browser.startedAt().isAfter(open.getLast().handoff().at())).isEmpty())
             || flow.kind() == PaymentKind.ORDER_SHEET && elapsed.compareTo(properties.deferAfter()) >= 0) {
             flows.defer(locked, now);

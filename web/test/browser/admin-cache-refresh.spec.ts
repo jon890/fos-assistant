@@ -2,7 +2,7 @@ import type { Route } from "../../node_modules/@playwright/test/index.js";
 import { expect, HOME_URL, setSession, test } from "./fixtures.ts";
 
 /**
- * 관리자 「공통 지침」 화면의 「다시 읽기」 를 본다. 다시 읽기의 응답은 바꿔 끼운다. 실제 다시 읽기와 권한은 Control Plane 테스트가 본다.
+ * 관리자 지시문 화면의 "다시 읽기"를 본다. 다시 읽기의 응답은 바꿔 끼운다. 실제 다시 읽기와 권한은 Control Plane 테스트가 본다.
  */
 
 /** 지난 날짜라 날짜와 시각이 함께 보인다. UTC 01:05 는 한국 시간 10:05 다. */
@@ -10,7 +10,7 @@ const REFRESHED_AT = "2026-12-01T01:05:00Z";
 
 function refreshed(kept: string[]) {
   return {
-    caches: ["group-settings", "instructions"].map((name) => ({
+    caches: ["installation-settings", "instructions"].map((name) => ({
       name,
       size: 0,
       refreshedAt: REFRESHED_AT,
@@ -62,7 +62,7 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
       route.fulfill({
         json: refreshed([
           "instructions",
-          "group-settings",
+          "installation-settings",
           "playbooks",
           "server-secrets",
           "unknown-name",
@@ -71,7 +71,7 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
     await button.click();
     await expect(
       page.getByText(
-        "다시 읽지 못해 옛 값을 계속 써요: 지시문, 그룹 설정, 공용 작업 지식, 서버 비밀값, unknown-name",
+        "다시 읽지 못해 옛 값을 계속 써요: 지시문, 설치 전체 설정, 공용 작업 지식, 서버 비밀값, unknown-name",
       ),
     ).toBeVisible();
     await expect(page.getByText(/다시 읽었어요/)).toHaveCount(0);

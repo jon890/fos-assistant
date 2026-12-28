@@ -34,6 +34,7 @@ export function safeCandidate(value: unknown): ChoiceCandidate {
     ...num("shippingKrw", item.shippingKrw),
     ...(item.noShipping === true ? { noShipping: true } : {}),
     ...soft("arrival", item.arrival, line(TEXT_MAX)),
+    ...soft("difference", item.difference, line(200)),
     ...num("lastPriceKrw", item.lastPriceKrw),
     ...soft("lastPaidAt", item.lastPaidAt, line(TEXT_MAX)),
     available: item.available,

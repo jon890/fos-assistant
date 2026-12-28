@@ -24,6 +24,11 @@ export const deadlineError = (stage: string) =>
 export const isDeadline = (error: unknown) =>
   error instanceof GmailError && error.diagnostic?.reason === DEADLINE;
 
+/** 구글이 오늘 쓸 수 있는 호출을 다 썼다고 답했다. 하루 한도로 확인되지 않은 호출 한도(`GMAIL_UNAVAILABLE`)와 나눠 알린다. */
+export const DAILY_LIMIT = "GMAIL_DAILY_LIMIT";
+export const isDailyLimit = (error: unknown) =>
+  error instanceof GmailError && error.code === DAILY_LIMIT;
+
 /** 보낸 쓰기의 답을 받지 못해 됐는지 모르는 실패인가. */
 export const isOutcomeUnknown = (error: unknown) =>
   !(error instanceof GmailError) || error.code.endsWith("_UNKNOWN");
@@ -40,7 +45,7 @@ export function withNothingChanged(error: unknown) {
       { changed_count: 0 },
       { stage: "unknown", error_class: errorClass(error) },
     );
-  if (error.code !== "GMAIL_UNAVAILABLE") return error;
+  if (error.code !== "GMAIL_UNAVAILABLE" && !isDailyLimit(error)) return error;
   return new GmailError(
     error.code,
     { ...error.extra, changed_count: 0 },

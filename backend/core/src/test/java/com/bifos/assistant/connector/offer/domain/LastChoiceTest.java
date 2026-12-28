@@ -455,7 +455,7 @@ class LastChoiceTest {
     @Test
     @DisplayName("조건 조회, 마지막 선택, 오른 금액의 수락만 사람이 이어 가게 한 것이고, 서버가 금액을 대조하거나 다시 준비시키면 사람이 누른 것으로 보지 않는다")
     void remembersWhoResumed() {
-        var tab = new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false);
+        var tab = new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false, 1);
         var preview = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
         assertThat(LastChoice.open(NOW.plusSeconds(1800)).pickedByPerson()).isFalse();
         assertThat(preview.pickedByPerson()).as("조건 조회").isTrue();
@@ -478,6 +478,22 @@ class LastChoiceTest {
         assertThat(accepted.consumed().pickedByPerson()).as("제출에 씀").isFalse();
         assertThat(accepted.prepareAgain(NOW, false).pickedByPerson()).as("금액이 바뀐 뒤 보내지 못해 다시 준비").isFalse();
         assertThat(accepted.reopen(NOW, NOW.plusSeconds(600), null).pickedByPerson()).as("금액이 바뀐 뒤 인증이 만료됨").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("자리 번호를 저장하기 전에 화면을 묶은 구매 카드도 다시 읽을 수 있다")
+    void readsOlderTabWithoutSeatNumber() {
+        var choice = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW)
+            .withTab(new LastChoice.Tab(NOW, "TAB1", "TAB1", "document", false, 1));
+        var mapper = JsonMapper.builder().build();
+        ObjectNode saved = mapper.valueToTree(choice);
+        ((ObjectNode)saved.path("tab")).remove("seatNo");
+
+        var restored = mapper.treeToValue(saved, LastChoice.class);
+
+        assertThat(restored.tab().seatNo()).isNull();
+        assertThat(restored.tab().current()).isEqualTo("TAB1");
     }
 
 

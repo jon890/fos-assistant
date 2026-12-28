@@ -35,6 +35,24 @@ function action(index: number, title = "메모 쓰기") {
   };
 }
 
+/** 답이 화면에 없어 대화 맨 아래에 놓이는 저장한 계좌 카드다. */
+function account(cardId: string, state = "OPEN") {
+  return {
+    cardId,
+    kind: "DELETE",
+    state,
+    accountId: "0a1b2c3d",
+    owner: "SELF",
+    holder: "김합성",
+    bank: "가짜은행",
+    nickname: "생활비",
+    last4: "4821",
+    newLast4: null,
+    expiresAt: "2999-01-01T00:00:00Z",
+    answerExecutionId: null,
+  };
+}
+
 async function createConversation(page: Page): Promise<string> {
   const created = await page.request.post("/api/chat", {
     data: { text: `대화 흐름 진입 ${Date.now()}`, agentCode: "browser" },
@@ -217,5 +235,70 @@ test("승인과 넘기기, 결제 카드는 대화 흐름에만 보이고 단추
     await expect(page.getByTestId("assistant-message").last()).toContainText(
       DEVICE_DONE,
     );
+  });
+});
+
+test("계좌 카드의 알림은 넘기기나 다른 계좌 카드가 함께 열려 있어도 그 카드로 가고, 끝난 카드면 대화만 연다 @both", async ({
+  page,
+}) => {
+  const TARGET = "0190f5b4-0000-7000-8000-0000000000a1";
+  const others = Array.from({ length: 6 }, (_, index) =>
+    account(`0190f5b4-0000-7000-8000-0000000000b${index}`),
+  );
+  await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  const state = { handoffs: [HANDOFF] as unknown[], actions: [] };
+  await routeTodo(page, conversationId, state);
+  let cards = [account(TARGET), ...others];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/account-cards`,
+    (route: Route) => route.fulfill({ json: cards }),
+  );
+  const scroll = page.getByTestId("message-scroll");
+  const target = scroll.locator(`[data-account-open="${TARGET}"]`);
+  const newest = scroll.locator(
+    `[data-account-open="${others.at(-1)!.cardId}"]`,
+  );
+  const enter = async (query: string) => {
+    await page.goto(`/chat/${conversationId}?${query}`);
+    await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
+  };
+
+  await test.step("넘기기와 더 새 계좌 카드가 함께 열려 있다", async () => {
+    await enter(`account=${TARGET}`);
+    await expect(target).toBeInViewport();
+    await expect(newest).not.toBeInViewport();
+    await expect(scroll.getByTestId("handoff-card")).toHaveCount(1);
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  });
+
+  await test.step("같은 대화의 넘기기 알림은 넘기기 카드로 가서 화면을 펼친다", async () => {
+    await enter(`handoff=${conversationId}`);
+    await expect(page.getByTestId("handoff-screen")).toBeVisible();
+  });
+
+  await test.step("계좌 카드 하나만 열려 있다", async () => {
+    state.handoffs = [];
+    cards = [account(TARGET)];
+    await enter(`account=${TARGET}`);
+    await expect(target).toBeInViewport();
+  });
+
+  await test.step("그 카드는 끝났고 다른 카드가 열려 있으면 대화만 연다", async () => {
+    state.handoffs = [HANDOFF];
+    cards = [account(TARGET, "DONE"), ...others];
+    await enter(`account=${TARGET}`);
+    // 옮겨 가지 않으면 대화는 평소처럼 맨 아래에서 열린다
+    await expect(newest).toBeAttached();
+    await expect(target).toHaveCount(0);
+    await expect
+      .poll(() =>
+        scroll.evaluate(
+          (element) =>
+            element.scrollHeight - element.scrollTop - element.clientHeight,
+        ),
+      )
+      .toBeLessThan(4);
+    await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
   });
 });

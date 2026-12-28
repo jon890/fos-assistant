@@ -183,7 +183,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             return "이 카드로는 주문서 준비를 이어 갈 수 없어요. 새 카드에서 다시 준비해 주세요.";
         }
         if (!waiting.expiresAt().isAfter(clock.instant())
-            || !browsers.runningSince(user.id(), waiting.waiting().since())) {
+            || !browsers.runningSince(waiting, waiting.waiting().since())) {
             // 수명이 다했거나 남긴 탭이 있던 브라우저가 꺼졌다. 표식과 승인을 함께 끝낸다(spec REQ9).
             return ended(user, conversationId, actionId);
         }
@@ -251,7 +251,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         }
         ConnectorAction waiting = found.get();
         Long conversationId = waiting.conversationId();
-        if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(userId, waiting.waiting().since())) {
+        if (waiting.handoff().tab() == null || !waiting.expiresAt().isAfter(clock.instant()) || !browsers.runningSince(waiting, waiting.waiting().since())) {
             return endLocked(userId, actionId, clock.instant(), false) ? ReloggedResume.ENDED : ReloggedResume.KEPT;
         }
         Prepared prepared;
@@ -319,7 +319,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
             || stoppedSubtasks.stopped(action)) {
             return Optional.empty();
         }
-        if (browsers.screenPassedSince(user.id(), action.waiting().since())) {
+        if (browsers.screenPassedSince(action, action.waiting().since())) {
             bodies.fail(action, "screen_passed", "그사이 다른 작업이 브라우저 화면을 썼어요. 주문서를 다시 준비해 주세요.", now);
             workLogs.settleApproved(action);
             settled(action, now, !relogged);
@@ -395,7 +395,7 @@ public class ConnectorApprovalResume implements ApprovalResumes {
         for (ConnectorAction candidate : actions.findByStatus(ActionStatus.WAITING)) {
             try {
                 boolean stale = !candidate.expiresAt().isAfter(now)
-                    || !browsers.runningSince(candidate.userId(), candidate.waiting().since());
+                    || !browsers.runningSince(candidate, candidate.waiting().since());
                 if (stale && endLocked(candidate.userId(), candidate.publicId(), now, true, true)) {
                     ended++;
                 }

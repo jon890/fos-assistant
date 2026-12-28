@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
@@ -120,6 +122,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpRepository followUps;
+
+    @Autowired
+    TestPrimaryAgents primaries;
 
     @Autowired
     FollowUpStartDetails startDetails;
@@ -287,7 +292,7 @@ class McpFollowUpDirectToolTest {
         assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
 
-        assertThat(isError(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).isFalse();
+        assertThat(isError(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).isFalse();
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
         assertThat(cardEvents()).isZero();
     }
@@ -302,7 +307,7 @@ class McpFollowUpDirectToolTest {
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "책 반납을 알려 줘", now)
             .withSentParts(new SentParts(List.of(new SentParts.Part(1L, 10, now, null, ResumeRef.proposal(UUID.randomUUID()))))));
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
 
         assertThat(text(result)).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
@@ -458,7 +463,7 @@ class McpFollowUpDirectToolTest {
             ProactiveCheck saved = checks.save(check);
             try {
                 assertThat(text(call(PROPOSE, suggested(TITLE + writesAllowed).put("requested", true)))).as("먼저 살펴보기").doesNotContain(HABIT_CHECK);
-                JsonNode done = call(DONE, json.createObjectNode().put("follow_up", "이미 챙기는 일 4471"));
+                JsonNode done = call(DONE, json.createObjectNode().put("follow_up", idOf("이미 챙기는 일 4471")));
 
                 assertThat(isError(done)).isTrue();
                 assertThat(text(done)).contains("not_directed");
@@ -479,7 +484,7 @@ class McpFollowUpDirectToolTest {
         JsonNode listed = call("follow_up_list", json.createObjectNode());
         assertThat(text(listed)).contains(TITLE, onlyRow().publicId().toString(), "2026-12-05 09:00 (Asia/Seoul)");
 
-        JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "done");
+        JsonNode result = callDoneAndCheckRecordedStatus(idOf(TITLE), "done");
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("\"status\":\"done\"", "/todo", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
@@ -490,16 +495,16 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("맞는 할 일이 둘이면 후보를 돌려주고 바꾸지 않으며, 번호로 다시 부르면 그것만 끝낸다")
-    void returnsCandidatesWhenAmbiguous() throws Exception {
+    @DisplayName("제목을 주면 맞는 할 일이 하나뿐이어도 끝내지 않고 목록을 돌려주며, 모델이 고른 번호로 다시 부르면 그것만 끝낸다")
+    void returnsListWithoutId() throws Exception {
         askedByHuman();
         call(PROPOSE, requested("병원 예약 4471 치과"));
         call(PROPOSE, requested("병원 예약 4471 안과"));
 
-        JsonNode ambiguous = call(DONE, json.createObjectNode().put("follow_up", "병원 예약 4471"));
+        JsonNode listed = call(DONE, json.createObjectNode().put("follow_up", "병원 예약 4471 치과"));
 
-        assertThat(isError(ambiguous)).isTrue();
-        assertThat(text(ambiguous)).contains("ambiguous", "치과", "안과");
+        assertThat(isError(listed)).isTrue();
+        assertThat(text(listed)).contains("id_required", "치과", "안과", rows().getFirst().publicId().toString());
         assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
 
         UUID dental = rows().getFirst().publicId();
@@ -507,6 +512,25 @@ class McpFollowUpDirectToolTest {
 
         assertThat(isError(done)).isFalse();
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("번호가 아니면 받아들이지 않은 제안도 상태와 함께 목록에 주고, 그 제안을 고르면 끝내지 않고 먼저 받아들여 달라고 알린다")
+    void listsProposalsWithState() throws Exception {
+        askedByHuman();
+        call(PROPOSE, requested(OTHER_TITLE));
+        FollowUp proposal = followUps.save(FollowUp.proposed(dad.id(), null, null, TITLE, FollowUpService.titleKey(TITLE), null, false, Instant.now()));
+
+        JsonNode listed = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+
+        assertThat(isError(listed)).isTrue();
+        assertThat(text(listed)).contains("id_required", OTHER_TITLE, "\"state\":\"open\"", proposal.publicId().toString(), "\"state\":\"proposed\"");
+
+        JsonNode chosen = call(DONE, json.createObjectNode().put("follow_up", proposal.publicId().toString()));
+
+        assertThat(text(chosen)).contains("not_accepted", "받아들여 달라고");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.OPEN, FollowUpStatus.PROPOSED);
     }
 
 
@@ -550,7 +574,7 @@ class McpFollowUpDirectToolTest {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
         toolStarted(run.id(), "mcp__fos_assistant__file_space_read");
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
 
         assertThat(text(result)).contains("\"status\":\"confirm\"");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
@@ -563,13 +587,13 @@ class McpFollowUpDirectToolTest {
     void refusesFinishOutsideDirectedRun() throws Exception {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
 
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("not_directed", "끝냈다고 말하지 않고");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
         assertThat(McpInvalidParams.is(call(DONE, json.createObjectNode()))).isTrue();
-        assertThat(McpInvalidParams.is(call(DONE, json.createObjectNode().put("follow_up", TITLE).put("user_id", 1)))).isTrue();
+        assertThat(McpInvalidParams.is(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("user_id", 1)))).isTrue();
         assertThat(McpInvalidParams.is(call("follow_up_list", json.createObjectNode().put("status", "DONE")))).isTrue();
         assertThat(McpInvalidParams.is(call(PROPOSE, requested(TITLE).put("requested", "yes")))).isTrue();
     }
@@ -582,7 +606,7 @@ class McpFollowUpDirectToolTest {
         askedByHuman();
         toolStarted(run.id(), "web_search");
 
-        JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "confirm");
+        JsonNode result = callDoneAndCheckRecordedStatus(idOf(TITLE), "confirm");
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("\"status\":\"confirm\"", "끝내지 않았다", "끝냈다고 말하지 않고", "work_tree_list", "finished", TITLE);
@@ -623,9 +647,9 @@ class McpFollowUpDirectToolTest {
         followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
         toolStarted(run.id(), "web_search");
 
-        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).contains("\"status\":\"done\"");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).contains("\"status\":\"done\"");
         assertThat(cardEvents()).isZero();
-        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", OTHER_TITLE)))).contains("\"status\":\"confirm\"");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE))))).contains("\"status\":\"confirm\"");
 
         assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
         assertThat(cardEvents()).isEqualTo(1);
@@ -643,7 +667,7 @@ class McpFollowUpDirectToolTest {
         assertThat(startDetails.read(accepted).orElseThrow().started()).isNull();
         toolStarted(run.id(), "web_search");
 
-        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", TITLE)));
+        assertConfirmedOnly(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))));
     }
 
 
@@ -654,7 +678,7 @@ class McpFollowUpDirectToolTest {
         asked(ChatMessage.fromUser(conversation.id(), dad.id(), "고마워.\n그거 끝냈어", Instant.now()));
         toolStarted(run.id(), "web_search");
 
-        JsonNode result = call(DONE, doneSaying(TITLE, " 그거 끝냈어 "));
+        JsonNode result = call(DONE, doneSaying(idOf(TITLE), " 그거 끝냈어 "));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("\"status\":\"done\"");
@@ -671,7 +695,7 @@ class McpFollowUpDirectToolTest {
         asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그 메일 요약해 줘", Instant.now()));
         toolStarted(run.id(), "web_search");
 
-        assertConfirmedOnly(call(DONE, doneSaying(TITLE, quote)));
+        assertConfirmedOnly(call(DONE, doneSaying(idOf(TITLE), quote)));
     }
 
 
@@ -693,15 +717,15 @@ class McpFollowUpDirectToolTest {
             questions.link(next.id(), messages.save(questionsNow.get(i)).id());
             toolStarted(next.id(), "web_search");
 
-            assertThat(text(call(DONE, doneSaying(title, said), nextRoot))).as(title).contains("\"status\":\"confirm\"");
+            assertThat(text(call(DONE, doneSaying(idOf(title), said), nextRoot))).as(title).contains("\"status\":\"confirm\"");
         }
         assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
     }
 
 
     @Test
-    @DisplayName("직접 한 말을 옮겨도 맞는 할 일이 여럿이면 끝내지 않고 되묻는다")
-    void ownWordsStillAskWhenAmbiguous() throws Exception {
+    @DisplayName("직접 한 말을 옮겨도 번호가 없으면 끝내지 않고 목록을 준다")
+    void ownWordsStillNeedId() throws Exception {
         followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 치과", null, false, null));
         followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 안과", null, false, null));
         asked(ChatMessage.fromUser(conversation.id(), dad.id(), "병원 예약 끝냈어", Instant.now()));
@@ -709,7 +733,7 @@ class McpFollowUpDirectToolTest {
 
         JsonNode result = call(DONE, doneSaying("병원 예약 4471", "병원 예약 끝냈어"));
 
-        assertThat(text(result)).contains("ambiguous", "치과", "안과");
+        assertThat(text(result)).contains("id_required", "치과", "안과");
         assertThat(rows()).extracting(FollowUp::status).containsOnly(FollowUpStatus.OPEN);
         assertThat(cardEvents()).isZero();
     }
@@ -726,7 +750,7 @@ class McpFollowUpDirectToolTest {
         questions.link(child.id(), question.id());
         toolStarted(run.id(), "web_search");
 
-        JsonNode result = call(DONE, doneSaying(TITLE, "그거 끝냈어"), childRoot);
+        JsonNode result = call(DONE, doneSaying(idOf(TITLE), "그거 끝냈어"), childRoot);
 
         assertThat(text(result)).contains("not_directed");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
@@ -740,13 +764,13 @@ class McpFollowUpDirectToolTest {
         followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
         askedByHuman();
         toolStarted(run.id(), "web_search");
-        call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
         String nextRoot = McpCallSigner.newRoot();
         AgentExecution next = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, nextRoot);
         ChatMessage nextQuestion = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "병원 예약 끝내 줘", Instant.now()));
         questions.link(next.id(), nextQuestion.id());
 
-        JsonNode again = call(DONE, json.createObjectNode().put("follow_up", TITLE), nextRoot);
+        JsonNode again = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)), nextRoot);
 
         assertThat(isError(again)).as(text(again)).isFalse();
         assertThat(text(again)).contains("\"status\":\"confirm_exists\"", "앞의 카드", "work_tree_list");
@@ -764,10 +788,10 @@ class McpFollowUpDirectToolTest {
         askedByHuman();
         toolStarted(run.id(), "web_search");
         for (int i = 0; i < 10; i++) {
-            assertThat(text(call(DONE, json.createObjectNode().put("follow_up", TITLE + " 번호" + i)))).contains("\"status\":\"confirm\"");
+            assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE + " 번호" + i))))).contains("\"status\":\"confirm\"");
         }
 
-        JsonNode over = call(DONE, json.createObjectNode().put("follow_up", TITLE + " 번호10"));
+        JsonNode over = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE + " 번호10")));
 
         assertThat(isError(over)).isTrue();
         assertThat(text(over)).contains("too_many", "다시 말해 달라고");
@@ -777,18 +801,18 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("웹 글을 읽은 대화에서 맞는 할 일이 여럿이거나 없으면 카드 없이 되묻거나 없다고 하고 할 일은 그대로다")
-    void noCardWhenAmbiguousOrMissing() throws Exception {
+    @DisplayName("웹 글을 읽은 대화에서 번호가 없거나 그 번호의 할 일이 없으면 카드 없이 목록을 주거나 없다고 하고 할 일은 그대로다")
+    void noCardWithoutKnownId() throws Exception {
         followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 치과", null, false, null));
         followUpService.create(current(dad), new NewFollowUp("병원 예약 4471 안과", null, false, null));
         askedByHuman();
         toolStarted(run.id(), "web_search");
 
-        JsonNode ambiguous = call(DONE, json.createObjectNode().put("follow_up", "병원 예약 4471"));
-        JsonNode missing = call(DONE, json.createObjectNode().put("follow_up", "없는 일 9182"));
+        JsonNode listed = call(DONE, json.createObjectNode().put("follow_up", "병원 예약 4471"));
+        JsonNode missing = call(DONE, json.createObjectNode().put("follow_up", UUID.randomUUID().toString()));
 
-        assertThat(isError(ambiguous)).isTrue();
-        assertThat(text(ambiguous)).contains("ambiguous", "치과", "안과");
+        assertThat(isError(listed)).isTrue();
+        assertThat(text(listed)).contains("id_required", "치과", "안과");
         assertThat(isError(missing)).isTrue();
         assertThat(text(missing)).contains("not_found");
         assertThat(cardEvents()).isZero();
@@ -806,7 +830,7 @@ class McpFollowUpDirectToolTest {
             toolStarted(run.id(), "web_search");
         }
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
 
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("not_accepted", "받아들여 달라고");
@@ -836,18 +860,18 @@ class McpFollowUpDirectToolTest {
             .build());
         toolStarted(child.id(), "web_search");
 
-        JsonNode delegated = call(DONE, json.createObjectNode().put("follow_up", TITLE), childRoot);
+        JsonNode delegated = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)), childRoot);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         JsonNode checked;
         try {
-            checked = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+            checked = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
         } finally {
             checks.delete(saved);
         }
         deliveryWriter.markUnattended(run.id());
-        JsonNode scheduled = call(DONE, json.createObjectNode().put("follow_up", OTHER_TITLE));
+        JsonNode scheduled = call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)));
 
         assertThat(text(delegated)).contains("not_directed");
         assertThat(text(checked)).contains("not_directed");
@@ -868,7 +892,7 @@ class McpFollowUpDirectToolTest {
         ProactiveCheck saved = checks.save(check);
         JsonNode result;
         try {
-            result = call(DONE, json.createObjectNode().put("follow_up", TITLE));
+            result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)));
         } finally {
             checks.delete(saved);
         }
@@ -891,12 +915,135 @@ class McpFollowUpDirectToolTest {
         questions.link(checkRun.id(), question.id());
         toolStarted(checkRun.id(), "web_search");
 
-        JsonNode result = call(DONE, doneSaying(TITLE, "그 할 일 끝내 줘"), checkRoot);
+        JsonNode result = call(DONE, doneSaying(idOf(TITLE), "그 할 일 끝내 줘"), checkRoot);
 
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("not_directed");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
         assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 미루거나 이름을 바꿔 달라고 하면 끝내지 않고 제목과 기한을 고치고, 기한을 없애 달라면 지운다")
+    void revisesTitleAndDue() throws Exception {
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", OTHER_TITLE).put("due_at", "2027-01-05"));
+
+        assertThat(isError(result)).as(text(result)).isFalse();
+        assertThat(text(result)).contains("\"status\":\"revised\"", OTHER_TITLE, "2027-01-05 23:59", "/todo");
+        FollowUp revised = onlyRow();
+        assertThat(revised.status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(revised.title()).isEqualTo(OTHER_TITLE);
+        assertThat(revised.dueAt()).isNotNull();
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "none")))).contains("\"status\":\"revised\"");
+        assertThat(onlyRow().dueAt()).isNull();
+        assertThat(onlyRow().title()).as("주지 않은 칸은 그대로다").isEqualTo(OTHER_TITLE);
+    }
+
+
+    @Test
+    @DisplayName("읽지 못하는 기한과 긴 제목, 같은 제목의 다른 할 일, 남의 할 일은 고치지 않고 고쳤다고 하지 않는다")
+    void refusesWrongRevision() throws Exception {
+        askedByHuman();
+        followUpService.create(current(dad), new NewFollowUp(TITLE, null, false, null));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+        UUID moms = followUpService.create(current(user("엄마")), new NewFollowUp("엄마 할 일", null, false, null)).publicId();
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "다음 주")))).contains("due_at_format");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", "가".repeat(201))))).contains("title_length");
+        JsonNode same = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("title", OTHER_TITLE));
+        assertThat(isError(same)).isTrue();
+        assertThat(text(same)).contains("고치지 못했다");
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", moms.toString()).put("title", "바꾼 제목")))).contains("not_found");
+
+        assertThat(rows()).extracting(FollowUp::title).containsExactly(TITLE, OTHER_TITLE);
+        assertThat(rows()).allMatch(row -> row.dueAt() == null && row.status() == FollowUpStatus.OPEN);
+        assertThat(followUpService.list(current(dad))).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("웹 글을 읽은 대화에서는 사용자가 이번 메시지에서 한 말을 옮기거나 비서가 시작한 할 일일 때만 고치고, 나머지는 카드 없이 바꾸지 않는다")
+    void revisesLikeFinishingAfterOutsideText() throws Exception {
+        for (String title : List.of(TITLE, OTHER_TITLE)) {
+            followUpService.create(current(dad), new NewFollowUp(title, null, false, null));
+        }
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그건 다음 주로 미뤄 줘", Instant.now()));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode refused = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05"));
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains("not_directed", "다르게 하기");
+        assertThat(cardEvents()).isZero();
+        assertThat(rows()).allMatch(row -> row.dueAt() == null);
+
+        assertThat(text(call(DONE, doneSaying(idOf(TITLE), "다음 주로 미뤄 줘").put("due_at", "2027-01-05")))).contains("\"status\":\"revised\"");
+        FollowUp started = rows().getLast();
+        startDetails.write(started, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(started);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(OTHER_TITLE)).put("due_at", "2027-01-06")))).contains("\"status\":\"revised\"");
+        assertThat(rows()).allMatch(row -> row.dueAt() != null && row.status() == FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("지금 하기로 시작한 일이 예약 작업을 만드는 것으로 끝나면 비서가 그 할 일을 끝내고, 예약 작업은 남는다")
+    void finishesAfterSchedulingStartedWork() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp pressed = onlyRow();
+        pressed.accept(Instant.now());
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        toolStarted(run.id(), "web_search");
+
+        String code = "schedule-" + UUID.randomUUID().toString().substring(0, 8);
+        primaries.make(dad, agents.save(Agent.of(code, "아빠의 비서", code, "http://runtime.test/p/" + code, CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD, dad.id())));
+        JsonNode scheduled = call("task_create", json.createObjectNode().put("title", "책 반납 알림").put("instruction", "책을 반납하라고 알린다").put("cron", "0 19 * * 4"));
+        assertThat(isError(scheduled)).as(text(scheduled)).isFalse();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", "follow-up:" + pressed.publicId())))).contains("\"status\":\"done\"");
+
+        assertThat(followUpService.list(current(dad))).as("목록에서 빠진다").isEmpty();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ?", Integer.class, dad.id())).isEqualTo(1);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("다르게 하기로 비서가 시작한 결제 할 일은 비서가 마쳤다고 해도 끝내지 않고 확인 카드로 묻는다")
+    void neverFinishesPaymentTodoOnAssistantsWord() throws Exception {
+        askedByHuman();
+        FollowUp payment = followUps.save(FollowUp.payment(dad.id(), conversation.id(), TITLE, FollowUpService.titleKey(TITLE), 987_654_321L, Instant.now()));
+        startDetails.write(payment, StartDetail.markOnly().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(payment);
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE))))).contains("\"status\":\"confirm\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)).put("due_at", "2027-01-05")))).as("미루기는 한다").contains("\"status\":\"revised\"");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 대화에서 직접 닫아 달라고 한 결제 할 일은 하지 않기로 닫고 결제됐는지 확인하지 못했다고 답하며, 보통 할 일은 전처럼 끝낸다")
+    void closesPaymentTodoWithoutClaimingPayment() throws Exception {
+        asked(ChatMessage.fromUser(conversation.id(), dad.id(), "그 할 일들 닫아 줘", Instant.now()));
+        FollowUp payment = followUps.saveAndFlush(FollowUp.payment(dad.id(), conversation.id(), TITLE, FollowUpService.titleKey(TITLE), 987_654_321L, Instant.now()));
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+
+        JsonNode closed = call(DONE, doneSaying(payment.publicId().toString(), "닫아 줘"));
+        JsonNode done = call(DONE, doneSaying(idOf(OTHER_TITLE), "닫아 줘"));
+
+        assertThat(isError(closed)).as(text(closed)).isFalse();
+        assertThat(text(closed)).contains("\"status\":\"closed\"", "할 일을 닫았고 결제됐는지는 확인하지 못했다").doesNotContain("끝냈다", "마쳤다");
+        assertThat(text(done)).contains("\"status\":\"done\"");
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DROPPED, FollowUpStatus.DONE);
     }
 
 
@@ -1041,7 +1188,7 @@ class McpFollowUpDirectToolTest {
         readOutsideIn(dayBefore, Instant.now().minusSeconds(172_800 - 60));
         repliedToTransferAt(Instant.now().minusSeconds(172_800 - 120), dayBefore, Instant.now().minusSeconds(172_800 - 120));
 
-        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", TITLE), today);
+        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)), today);
         assertThat(isError(done)).as(text(done)).isFalse();
         assertThat(text(done)).contains("\"status\":\"done\"");
         JsonNode proposed = call(PROPOSE, requested(OTHER_TITLE), today);
@@ -1208,7 +1355,7 @@ class McpFollowUpDirectToolTest {
 
     /** 기본 대화의 지금 turn 이 바깥 글을 읽은 대화로 판정되어 끝내기는 할 일을 바꾸지 않고 확인 카드를 만들고, 적기는 제안이 되었다. */
     private void assertRoomJudgedExternal(String today) throws Exception {
-        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", TITLE), today);
+        JsonNode done = call(DONE, json.createObjectNode().put("follow_up", idOf(TITLE)), today);
         assertThat(isError(done)).as(text(done)).isFalse();
         assertThat(text(done)).contains("\"status\":\"confirm\"");
         assertThat(cardEvents()).isEqualTo(1);
@@ -1302,6 +1449,11 @@ class McpFollowUpDirectToolTest {
 
     private List<FollowUp> rows() {
         return followUps.findByUserIdAndStatusInOrderByIdAsc(dad.id(), List.of(FollowUpStatus.values()));
+    }
+
+
+    private String idOf(String title) {
+        return rows().stream().filter(row -> row.title().equals(title)).findFirst().orElseThrow().publicId().toString();
     }
 
 

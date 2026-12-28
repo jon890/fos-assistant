@@ -305,7 +305,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
                 input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
-                views.missingReport(row).ifPresent(fact -> input.append("\n보고: ").append(fact));
+                views.reportFact(row).ifPresent(fact -> input.append("\n보고: ").append(fact));
                 // 결과 글은 화면에 남은 결제 전 주문서만 볼 수 있고, 앞에서 확인한 결제를 빠뜨릴 수 있다. 결제의 사실은 서버가 따로 준다
                 views.paymentFacts(row).ifPresent(fact -> input.append("\n결제: ").append(fact));
             } else if (row.status() == SubtaskStatus.FAILED) {

@@ -142,7 +142,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 2),
+        new InstructionId("verify-before-answer", 3),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
@@ -300,12 +300,13 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 붙는다. 제안 칸의 설명은 제안 도구와 함께 쓰는 {@code ProposalText} 가 채운다.
      */
     public static final InstructionDeclaration PROACTIVE_CHECK = new InstructionDeclaration(
-        new InstructionId("proactive-check", 1),
+        new InstructionId("proactive-check", 2),
         "먼저 살펴보기",
         Set.of("opening", "event-opening", "memory-guide", "rules", "event-rules"),
         Set.of("safety", "title-guide", "reason-guide", "source-guide", "offer-guide", "start-text-guide", "principle"),
-        Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence", "proposedAction", "confidence",
-            "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」")).usedIn(InstructionKind.RUN, "먼저 살펴보기");
+        Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "connectorId", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence",
+            "proposedAction", "confidence",
+            "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「붙은 플러그인」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」")).usedIn(InstructionKind.RUN, "먼저 살펴보기");
 
     /**
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
@@ -438,7 +439,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 맡긴 일이 끝나 자동 turn 으로 보내는 결과 글이다. {@code stopped} 는 맡기기 도구의 결과 안내도 함께 쓴다. 결제, 구매, 승인의 문장은 코드가 자리에 넣는다. */
     public static final InstructionDeclaration WORK_RESULT = new InstructionDeclaration(
-        new InstructionId("work-result", 1),
+        new InstructionId("work-result", 2),
         "맡긴 일의 결과 답",
         Set.of("header", "not-done", "stopped", "failed", "site-blocked"),
         Set.of("stopped", "purchase", "approval", "notes", "count", "not-done", "unknown", "server-retry"),
@@ -455,11 +456,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 하위 작업의 한 번 시도에 보내는 글에서 서버가 덧붙이는 문장이다. 결제, 승인, 로그인의 문장은 코드가 갖는다. */
     public static final InstructionDeclaration SUBTASK_INPUT = new InstructionDeclaration(
-        new InstructionId("subtask-input", 1),
+        new InstructionId("subtask-input", 2),
         "하위 작업에 보내는 글",
         Set.of("results-header", "grandchild-failed", "retry", "resume", "browser-turn", "role", "report", "conditions"),
         Set.of("agent", "cause", "approval", "payment", "conditions", "report-call"),
-        Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "site_refused", "site_blocked", "web_extract",
+        Set.of("ask_user", "agent_report", "skill_view", "summary", "achieved", "verified", "evidence", "site_refused", "site_blocked", "web_extract",
             "connection_not_needed", "sensitive")).usedIn(InstructionKind.RUN, "맡긴 실행");
 
     /** 맡은 에이전트의 실행에 덧붙이는, 사람에게 묻는 규칙이다. */

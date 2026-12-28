@@ -152,7 +152,7 @@ class LoginValueSavingTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(judge.port), cards, tasks, JudgeDoubles.accountPicks(), judge.keepDriver, clock);
         ProviderSteps steps = mock(ProviderSteps.class);
         when(steps.settle(any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(steps.screenInput(OWNER)).thenAnswer(call -> screenInput);
+        when(steps.screenInput(any())).thenAnswer(call -> screenInput);
         when(steps.afterFill(any(), any())).thenAnswer(call -> {
             followed.accept(call.getArgument(0));
             return call.getArgument(1);

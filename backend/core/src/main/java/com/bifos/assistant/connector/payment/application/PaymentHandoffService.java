@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.action.application.BrowserHandoffCards;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -17,6 +16,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.dto.PriorPayment;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
@@ -53,6 +53,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     static final String HANDED = "결제 화면을 사람에게 넘겼다. 결제 단추와 본인 확인은 사람이 한다. 사람이 마칠 때까지 그 화면을 누르지 않는다.";
     static final String NO_CONVERSATION = "대화 밖의 실행이라 결제 화면을 넘기지 못했다. 사용자에게 직접 결제해 달라고 안내한다.";
     static final String STOPPED_PURCHASE = "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.";
+    static final String CLOSED_PURCHASE = "사용자가 이 결제의 할 일을 닫았고 결제했는지는 모른다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다. 결제했는지 묻지 않고 주문 내역에서 확인해 보라고까지만 말한다.";
     /** 자리에는 닫은 결제들과, 함께 있으면 내역에서 확인한 결제들을 넣는다. 지금 넘기려는 것이 같은 주문인지는 비서가 보고, 다른 주문이면 밝혀 다시 넘긴다(사용자 결정 2026-12-25). */
     static final String CLOSED_PAYMENT = "이 구매 일에서 사용자가 닫았거나 내역에서 확인된 결제가 있다: %s. 넘기려는 것이 이 가운데 하나와 같은 주문이면 다시 넘기지 않는다. 사용자가 닫은 결제는 그 단추를 누르라고 하거나 결제했는지 묻지 않고, "
         + "결제 여부는 주문 내역에서 확인해 보라고까지만 말한다. 내역에서 결제를 확인한 주문은 결제가 끝났다고 말한다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
@@ -113,15 +114,15 @@ public class PaymentHandoffService implements PaymentHandoffs {
     public Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             if (users.findByIdForUpdate(userId).isEmpty()) {
-                return new Opened(false, NO_CONVERSATION);
+                return Opened.refused(Refusal.of(NO_CONVERSATION));
             }
             AgentExecution origin = executions.findById(originExecutionId).orElse(null);
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
-                return new Opened(false, NO_CONVERSATION);
+                return Opened.refused(Refusal.of(NO_CONVERSATION));
             }
-            Optional<String> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order, List.of()) : Optional.empty();
+            Optional<Refusal> refusal = stage == Stage.ORDER_SHEET ? sheetRefusal(origin, order, List.of()) : Optional.empty();
             if (refusal.isPresent()) {
-                return new Opened(false, refusal.get());
+                return Opened.refused(refusal.get());
             }
             if (stage == Stage.ORDER_SHEET) {
                 withdrawApproval(origin);
@@ -135,7 +136,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (stage == Stage.VERIFY) {
                 bodies.noteHandoff(row, VERIFY_NOTE);
                 flows.verifyHanded(row, now);
-                return new Opened(true, HANDED);
+                return Opened.handed(HANDED);
             }
             Optional<String> unsettled = unsettledNotice(origin, List.of());
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
@@ -147,7 +148,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             }
             // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
             noteClosed(handed, origin, List.of());
-            return new Opened(true, Stream.of(Optional.of(HANDED), differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" ")));
+            return Opened.handed(Stream.of(Optional.of(HANDED), differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" ")));
         });
     }
 
@@ -165,12 +166,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
             AgentExecution origin = executions.findById(originExecutionId)
                 .filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId)).orElse(null);
             List<PaymentFlow> earlier = flows.earlierPayments(handedOnTab);
-            Optional<String> refusal = origin == null ? Optional.empty() : sheetRefusal(origin, order, earlier);
+            Optional<Refusal> refusal = origin == null ? Optional.empty() : sheetRefusal(origin, order, earlier);
             if (row == null) {
                 return new HumanStep(refusal.orElse(null), null);
             }
             if (refusal.isPresent()) {
-                handoffs.close(row, true, refusal.get().equals(STOPPED_PURCHASE) ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
+                handoffs.close(row, true, refusal.get().stopped() ? HandoffOutcome.STOPPED : HandoffOutcome.MOVED_ON);
                 return new HumanStep(refusal.orElse(null), null);
             }
             if (origin != null) {
@@ -188,7 +189,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     @Override
-    public Optional<String> refusal(Long userId, Long originExecutionId, String tab, Order order) {
+    public Optional<Refusal> refusal(Long userId, Long originExecutionId, String tab, Order order) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             return executions.findById(originExecutionId).filter(found -> found.conversationId() != null && Objects.equals(found.userId(), userId))
@@ -198,11 +199,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
 
     @Override
-    public Optional<String> undeclaredRefusal(Long userId, Long originExecutionId, String tab) {
+    public Optional<Refusal> undeclaredRefusal(Long userId, Long originExecutionId, String tab) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             List<PaymentFlow> earlier = flows.earlierPayments(cards.all(userId, originExecutionId, tab));
-            return earlier.isEmpty() ? Optional.empty() : Optional.of(UNDECLARED_AFTER_PAYMENT.formatted(closedTexts(earlier.stream())));
+            return earlier.isEmpty() ? Optional.empty() : Optional.of(Refusal.of(UNDECLARED_AFTER_PAYMENT.formatted(closedTexts(earlier.stream()))));
         });
     }
 
@@ -223,17 +224,20 @@ public class PaymentHandoffService implements PaymentHandoffs {
      *
      * @param earlier 같은 실행이 같은 탭에서 앞서 넘긴 결제
      */
-    private Optional<String> sheetRefusal(AgentExecution origin, Order order, List<PaymentFlow> earlier) {
+    private Optional<Refusal> sheetRefusal(AgentExecution origin, Order order, List<PaymentFlow> earlier) {
         boolean differentOrder = order != null && order.differentOrder();
         if (flows.stoppedPurchase(origin)) {
-            return Optional.of(STOPPED_PURCHASE);
+            return Optional.of(new Refusal(true, STOPPED_PURCHASE));
+        }
+        if (flows.todoClosedPurchase(origin)) {
+            return Optional.of(new Refusal(true, CLOSED_PURCHASE));
         }
         if (flows.submittedCard(origin)) {
-            return Optional.of(CARD_SUBMITTED);
+            return Optional.of(Refusal.of(CARD_SUBMITTED));
         }
         // 다른 주문이라고 밝혀도 받지 않는 구매면, 밝히라고 안내하지 않는다
         if (flows.answeredReopening(origin, true)) {
-            return Optional.of(ANSWERED_REOPENING);
+            return Optional.of(Refusal.of(ANSWERED_REOPENING));
         }
         // 확인했거나 결과를 모르는 결제가 있으면 다른 주문이라고 밝혀도 넘기지 못하므로, 밝히라고 안내하지 않는다
         Optional<String> ended = flows.handedSheetEnded(origin).map(reason -> reason + SHEET_ENDED);
@@ -245,13 +249,13 @@ public class PaymentHandoffService implements PaymentHandoffs {
             List<PaymentFlow> related = flows.relatedPayments(origin).stream().filter(flow -> !closed.contains(flow) && !confirmed.contains(flow)).toList();
             if (!unknown.isEmpty() || !closed.isEmpty() || !confirmed.isEmpty() || !related.isEmpty()) {
                 String text = !related.isEmpty() ? RELATED_PAYMENT : !unknown.isEmpty() ? UNKNOWN_PAYMENT : closed.isEmpty() ? CONFIRMED_PAYMENT : CLOSED_PAYMENT;
-                return Optional.of(text.formatted(closedTexts(Stream.of(related, unknown, closed, confirmed, earlier).flatMap(List::stream).distinct())));
+                return Optional.of(Refusal.of(text.formatted(closedTexts(Stream.of(related, unknown, closed, confirmed, earlier).flatMap(List::stream).distinct()))));
             }
         }
         if (flows.answeredReopening(origin, differentOrder)) {
-            return Optional.of(ANSWERED_REOPENING);
+            return Optional.of(Refusal.of(ANSWERED_REOPENING));
         }
-        return ended.or(() -> differentOrder || earlier.isEmpty() ? Optional.empty() : Optional.of(EARLIER_PAYMENT.formatted(closedTexts(earlier.stream()))));
+        return ended.or(() -> differentOrder || earlier.isEmpty() ? Optional.empty() : Optional.of(EARLIER_PAYMENT.formatted(closedTexts(earlier.stream())))).map(Refusal::of);
     }
 
 
@@ -295,6 +299,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private static String closedText(PaymentFlow flow) {
         String facts = Stream.of(flow.siteName(), flow.amountKrw().map(amount -> amount + "원"), Optional.of(switch (flow.phase()) {
             case TODO_DONE -> "사용자가 마쳤다고 함";
+            case TODO_CLOSED -> "사용자가 할 일을 닫았고 결제했는지는 모름";
             case STOPPED -> "사용자가 그만둠";
             case DONE, PAYMENT_CONFIRMED -> "내역에서 결제를 확인함";
             case DEFERRED -> "사용자가 나중에 하기로 함";
@@ -334,7 +339,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 결제 결과를 아직 모르는가. */
     private static boolean unsettled(PaymentPhase phase) {
         return switch (phase) {
-            case DONE, PAYMENT_CONFIRMED, TODO_DONE, STOPPED, DEFERRED -> false;
+            case DONE, PAYMENT_CONFIRMED, TODO_DONE, TODO_CLOSED, STOPPED, DEFERRED -> false;
             default -> true;
         };
     }

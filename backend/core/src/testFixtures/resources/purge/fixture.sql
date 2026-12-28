@@ -55,8 +55,8 @@ VALUES (900000001, 900000001, 900000001, 900000001, 900000001, 'CREATED', '2020-
 INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type, status, title, content, retrieval, changed_at)
 VALUES (900000001, 1, 'UPDATED', 'USER', 900000001, 'coverage-900000001', 'MEMORY', 'ACCEPTED', 'coverage-900000001', 'coverage-900000001', 'ALWAYS', '2020-01-01 00:00:00');
 
-INSERT INTO group_setting (group_id, setting_key, setting_value)
-VALUES (900000001, 'coverage-900000001', '{}');
+INSERT INTO installation_setting (setting_key, setting_value)
+VALUES ('900000001', '{}');
 
 INSERT INTO server_secret (name, created_at)
 VALUES ('900000001', '2020-01-01 00:00:00');
@@ -124,6 +124,9 @@ VALUES (900000001, 900000001, 'STOPPED', LOWER(LPAD(HEX(900000001), 64, '0')), '
 
 INSERT INTO agent_connector_binding (id, agent_id, connection_id, status, restart_required, desired_enabled, created_at, updated_at)
 VALUES (900000001, 900000001, 900000001, 'coverage-900000001', 1, 1, '2020-01-01 00:00:00', '2020-01-01 00:00:00');
+
+INSERT INTO detached_companion (connection_id, agent_id)
+VALUES (900000001, 900000001);
 
 INSERT INTO connector_action_execution (action_id, connection_id, binding_id, connection_updated_at, binding_updated_at, execution_args_json, summary_json, scope_json, execution_args_sha256, scope_sha256, request_key, protocol, created_at)
 VALUES (900000001, 900000001, 900000001, '2020-01-01 00:00:00', '2020-01-01 00:00:00', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00');

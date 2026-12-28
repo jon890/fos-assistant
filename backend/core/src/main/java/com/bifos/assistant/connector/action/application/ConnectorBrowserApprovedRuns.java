@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import java.util.stream.Collectors;
+import java.util.Set;
 import com.bifos.assistant.browser.application.port.BrowserApprovedRuns;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -26,12 +28,20 @@ public class ConnectorBrowserApprovedRuns implements BrowserApprovedRuns {
 
     private final ConnectorActionRepository actions;
     private final ConnectorCatalogCache catalog;
+    private final CardBrowserKeys keys;
 
 
     @Override
     public boolean running(long userId) {
         return actions.findConnectorIdsByStatusAndRiskIn(userId, ActionStatus.EXECUTING, APPROVED_RUNS).stream()
             .anyMatch(this::usesBrowserOrUnknown);
+    }
+
+
+    @Override
+    public Set<String> works(long userId) {
+        return actions.findByUserIdAndStatusAndRiskIn(userId, ActionStatus.EXECUTING, APPROVED_RUNS).stream()
+            .filter(action -> usesBrowserOrUnknown(action.connectorId())).map(action -> keys.of(action).work()).collect(Collectors.toUnmodifiableSet());
     }
 
 
