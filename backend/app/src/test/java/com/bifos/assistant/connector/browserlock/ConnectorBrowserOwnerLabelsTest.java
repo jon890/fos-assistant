@@ -184,12 +184,12 @@ class ConnectorBrowserOwnerLabelsTest {
 
 
     @Test
-    @DisplayName("승인 카드를 띄운 일이 차례를 쥔 동안에는 그 카드가 브라우저를 잡고 있다고 답한다")
-    void waitingCardHoldsBrowser() {
+    @DisplayName("브라우저를 쓰지 않는 플러그인의 승인은 띄운 일이 차례를 쥐었어도 그 카드가 브라우저를 잡고 있다고 답하지 않는다")
+    void plainApprovalDoesNotHoldBrowser() {
         pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
         turns.request(owner.id(), BrowserTurnKeys.of(origin), conversation.id(), false);
 
-        assertThat(waitingCards.open(owner.id(), conversation.id())).singleElement().returns(true, WaitingCard::holdsBrowser);
+        assertThat(waitingCards.open(owner.id(), conversation.id())).singleElement().returns(false, WaitingCard::holdsBrowser);
     }
 
 

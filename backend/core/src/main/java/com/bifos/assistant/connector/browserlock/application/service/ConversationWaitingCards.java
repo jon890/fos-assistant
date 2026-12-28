@@ -7,8 +7,10 @@ import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.browserlock.application.BrowserApprovalCards;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserHumanCards;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserOwnerLabels;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
 import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
@@ -45,6 +47,7 @@ public class ConversationWaitingCards implements WaitingCards {
     private final CardBrowserKeys keys;
     private final BrowserHumanCharge charge;
     private final BrowserTurns turns;
+    private final ConnectorCatalogCache catalog;
     private final Clock clock;
 
 
@@ -58,7 +61,8 @@ public class ConversationWaitingCards implements WaitingCards {
             .flatMap(row -> actions.findByPublicId(row.publicId()).stream().flatMap(card -> waiting(row, card, human, blocker, now).stream()))
             .forEach(found::add);
         offers.waitingOf(userId, conversationId)
-            .forEach(offer -> found.add(card(Kind.PURCHASE_CHOICE, PICK, offer.createdAt(), holds(userId, offer.originExecutionId(), blocker))));
+            .forEach(offer -> found.add(card(Kind.PURCHASE_CHOICE, PICK, offer.createdAt(),
+                human.startedAt() != null && offers.holdsSheet(offer, human.startedAt()) && holds(userId, offer.originExecutionId(), blocker))));
         return List.copyOf(found);
     }
 
@@ -76,7 +80,8 @@ public class ConversationWaitingCards implements WaitingCards {
             return Optional.empty();
         }
         Kind kind = row.status() == ActionStatus.UNKNOWN ? Kind.RESULT_CHECK : Kind.APPROVAL;
-        return Optional.of(card(kind, labels.approvalTitle(card), card.createdAt(), holds(card.userId(), card.originExecutionId(), blocker)));
+        boolean holds = kind == Kind.APPROVAL && BrowserApprovalCards.usesBrowser(card, catalog) && holds(card.userId(), card.originExecutionId(), blocker);
+        return Optional.of(card(kind, labels.approvalTitle(card), card.createdAt(), holds));
     }
 
 

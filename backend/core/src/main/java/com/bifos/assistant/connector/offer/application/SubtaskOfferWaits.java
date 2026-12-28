@@ -102,15 +102,29 @@ public class SubtaskOfferWaits {
     }
 
 
-    /** 그 대화에서 사용자가 고르거나 결제를 정하기를 기다리는 카드다. */
+    /** 그 대화에서 사용자가 고르거나 결제를 정하거나 오른 금액을 확인하기를 기다리는 카드다. 비서가 상품을 읽거나 주문서를 준비하는 카드는 넣지 않는다. */
     @Transactional(readOnly = true)
     public List<ProductOffer> waitingOf(Long userId, Long conversationId) {
         Instant now = clock.instant();
         Stream<ProductOffer> picking = offers.findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(userId, conversationId,
             OfferStatus.OPEN, now).stream();
-        Stream<ProductOffer> paying = offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
-            .filter(offer -> conversationId.equals(offer.conversationId())).filter(offer -> draft(offer).filter(draft -> awaitsPayment(draft, now)).isPresent());
-        return Stream.concat(picking, paying).toList();
+        Stream<ProductOffer> paying = offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream().filter(offer -> !offer.lastChoice());
+        Stream<ProductOffer> confirming = offers.findLastChoices(userId, OfferStatus.CHOSEN).stream()
+            .filter(offer -> conversationId.equals(offer.conversationId()) && confirmingPrice(offer, Instant.EPOCH));
+        return Stream.of(picking, paying, confirming).flatMap(found -> found)
+            .filter(offer -> conversationId.equals(offer.conversationId()) && waitOf(offer, now) == Wait.HUMAN).toList();
+    }
+
+
+    /** 이번 켜기의 화면에 결제를 기다리는 주문서가 떠 있어 브라우저를 비울 수 없는 카드인가. */
+    @Transactional(readOnly = true)
+    public boolean holdsSheet(ProductOffer offer, Instant since) {
+        return draft(offer).filter(draft -> holdsSheet(draft, since)).isPresent();
+    }
+
+
+    private boolean holdsSheet(CheckoutDraft draft, Instant since) {
+        return awaitsPayment(draft, clock.instant()) && !draft.screenObservedAt().isBefore(since);
     }
 
 
@@ -140,7 +154,7 @@ public class SubtaskOfferWaits {
     private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
-            .filter(draft -> awaitsPayment(draft, clock.instant()) && !draft.screenObservedAt().isBefore(since));
+            .filter(draft -> holdsSheet(draft, since));
     }
 
 

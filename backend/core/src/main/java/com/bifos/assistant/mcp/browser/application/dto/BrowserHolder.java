@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 브라우저를 쓰지 못한 답에 싣는, 지금 브라우저를 쓰는 일이다(docs/features/browser/browser-lock/design.md 의 「쥔 일을 답에 담기」). 요청자 자신의 일만 싣는다.
+ * 브라우저를 쓰지 못한 답에 싣는, 지금 브라우저를 쓰는 일이다(docs/features/browser/browser-lock/design.md 의 「쥔 일을 답에 담기(REQ12, REQ13)」). 요청자 자신의 일만 싣는다.
  *
  * @param kind 일의 종류. 이름을 찾지 못하면 없다
  * @param name 하위 작업 이름, 대화 제목, 카드의 사이트와 단계. 바깥 글이 섞일 수 있어 감싼 채다
