@@ -5,7 +5,6 @@ import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -115,7 +114,7 @@ public class McpBrowserFileUploadTool implements McpTool<BrowserFileUploadArgume
                 ex.getClass().getSimpleName());
             return failure(caller, Reason.UNAVAILABLE);
         }
-        return BrowserToolAccess.typed(boundary.withoutIdentity(caller, pages.upload(caller, arguments.ref(), files)));
+        return boundary.withoutIdentity(caller, pages.upload(caller, arguments.ref(), files));
     }
 
 

@@ -67,6 +67,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -561,9 +562,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 파일 칸이나 파일을 고르는 단추에 파일을 넣는다. 화면 조작과 같은 판정을 지난다. 파일이 요청자의 것인지는 부르는 쪽이 확인한다. */
-    public Map<String, Object> upload(McpCaller caller, String ref, List<UploadFile> files) {
-        return runTool(caller, ACT, () -> onScreen(caller,
-            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), false, false, false, null, null, OPENS_CHOOSER)));
+    public McpToolResult upload(McpCaller caller, String ref, List<UploadFile> files) {
+        return BrowserToolAccess.typed(runTool(caller, ACT, () -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), false, false, false, null, null, OPENS_CHOOSER))));
     }
 
 

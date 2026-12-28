@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,12 @@ public class LoginBoundary {
         masked.put("content", content.stream().map(each -> each instanceof Map<?, ?> part && part.get("text") instanceof String text
             ? Map.of("type", "text", "text", screens.result(caller.user().id(), text)) : each).toList());
         return masked;
+    }
+
+
+    /** 등록부의 결과에서 같은 것을 가린다. */
+    public McpToolResult withoutIdentity(McpCaller caller, McpToolResult result) {
+        return new McpToolResult(screens.result(caller.user().id(), result.text()), result.error());
     }
 
 
