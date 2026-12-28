@@ -1,12 +1,17 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.support.DelegationCalls;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.service.McpTaskUpdateTool;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -453,6 +458,26 @@ class McpToolRegistryTest {
             assertThatThrownBy(() -> TestToolCatalogs.registryOf(tool))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("고른 문장이 선언과 다르다");
         }
+    }
+
+
+    @Test
+    @DisplayName("영어 요지로 고른 문장도 자리를 채우고 한 줄로 잇는다")
+    void fillsLeadPart() {
+        InstructionDeclaration steps = ToolInstructions.of(McpToolName.AGENT_DELEGATE_STEPS).orElseThrow();
+        InstructionSet set = mock(InstructionSet.class);
+        when(set.body(InstructionCatalog.DELEGATION_TIER_RULES)).thenReturn("기준.");
+        when(set.part(eq(steps), eq("rules"), anyMap())).thenReturn("글.");
+        when(set.part(eq(steps), eq("plan.lead"), argThat((Map<String, String> values) -> values != null && values.containsKey("waitSeconds"))))
+            .thenReturn("Plan\nlead.");
+        InstructionSets sets = mock(InstructionSets.class);
+        when(sets.current()).thenReturn(set);
+        McpAgentDelegateStepsTool tool = mock(McpAgentDelegateStepsTool.class, CALLS_REAL_METHODS);
+        doReturn(ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", 0)).shared(List.of(DelegationCalls.TIER)).parts(List.of("rules"))
+            .leadPart("plan.lead").build()).when(tool).variant();
+        var registry = new McpToolRegistry(List.of(tool), new StaticListableBeanFactory(), sets);
+
+        assertThat(registry.definitions().getFirst().description()).isEqualTo("Plan lead. 글.");
     }
 
 

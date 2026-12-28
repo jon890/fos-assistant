@@ -89,7 +89,7 @@ final class BoundTool<A extends Record> {
         Map<String, String> sharedTexts = new HashMap<>();
         current.shared().forEach(shared -> sharedTexts.put(shared.name(), shared.declaration().fill(instructions.body(shared.declaration()), values)));
         values.putAll(sharedTexts);
-        String lead = current.leadPart() == null ? instructions.lead(declared) : instructions.part(declared, current.leadPart());
+        String lead = current.leadPart() == null ? instructions.lead(declared) : oneLine(instructions.part(declared, current.leadPart(), values));
         String text = current.parts().isEmpty()
             ? declared.fill(instructions.body(declared), values)
             : current.parts().stream().map(part -> instructions.part(declared, part, values)).collect(Collectors.joining("\n"));
