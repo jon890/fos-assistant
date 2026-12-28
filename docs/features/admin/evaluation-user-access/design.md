@@ -70,12 +70,12 @@
 
 ### 브라우저 동시 수
 
-`UserBrowserService.beginStart` 가 켜기 잠금 안에서 `BrowserShares.requireRoom` 을 불러 해당 사용자의 몫을 확인한다.
+`UserBrowserService.beginStart` 가 켜기 잠금 안에서 `BrowserSeats.requireRoom` 을 불러 해당 사용자의 몫을 확인한다.
 
 | 켜는 사람 | 세는 줄 | 상한 |
 | --- | --- | --- |
 | 평가 사용자가 아닌 사용자 | 주인이 평가 사용자가 아닌 줄 | 지금 운영 값(`maxRunning`) |
-| 평가 사용자 | 주인이 평가 사용자인 줄(그룹 상관없이 전체) | `BrowserShares.EVALUATION_MAX_RUNNING` 의 한 대 |
+| 평가 사용자 | 주인이 평가 사용자인 줄(그룹 상관없이 전체) | `BrowserSeats.EVALUATION_MAX_RUNNING` 의 한 대 |
 
 - `STARTING`, `RUNNING`, 끄다 실패해 컨테이너가 남은 `FAILED` 줄은 주인 쪽 몫에 센다(이 문서 DECISION3).
 - 넘으면 지금과 같은 `BROWSER_CAPACITY` 다. 다른 그룹의 평가 사용자 브라우저가 이미 켜져 있으면 두 번째 평가 사용자도 이 오류를 받는다.

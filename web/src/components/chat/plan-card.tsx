@@ -390,7 +390,7 @@ function PlanQuestion({
                 "touch-area rounded-full border px-3 py-1 text-xs disabled:opacity-50",
                 picked
                   ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-muted",
+                  : "border-border bg-card hover:bg-muted",
               )}
             >
               {chip}
@@ -407,7 +407,7 @@ function PlanQuestion({
         disabled={disabled}
         value={typed}
         onChange={(event) => onChange(event.target.value)}
-        className="h-(--control-height) w-full min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+        className="h-(--control-height) w-full min-w-0 rounded-md border border-input bg-card px-2 text-base md:text-sm"
       />
     </fieldset>
   );

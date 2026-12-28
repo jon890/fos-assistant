@@ -42,7 +42,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -92,7 +91,6 @@ class UserBrowserVersionMatchTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM user_browser");
         runtime = new FakeBrowserRuntime();
         lacking.clear();
         down.clear();
@@ -116,12 +114,6 @@ class UserBrowserVersionMatchTest {
         charge = TestBrowserOwners.noCharge();
         service = service(Duration.ofSeconds(5));
         revival = revival(service);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM user_browser");
     }
 
 

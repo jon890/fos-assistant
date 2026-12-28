@@ -34,6 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentHandoffReminders {
 
     static final NoticeBody REMINDER = NoticeBody.sentence("결제 화면이 아직 기다리고 있어요. 열어서 결제를 마쳐 주세요.", "결제 화면이 아직 기다리고 있어. 열어서 결제를 마쳐 줘.");
+    /** 결제를 이미 보낸 묶음의 다시 알림이다. 결제를 마치라고 하면 다시 결제하라는 말로 읽힌다. */
+    static final NoticeBody SENT_REMINDER = NoticeBody.sentence("결제 인증이 아직 끝나지 않았어요. 화면을 열어 인증을 마쳐 주세요.", "결제 인증이 아직 끝나지 않았어. 화면을 열어 인증을 마쳐 줘.");
 
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
@@ -98,7 +100,7 @@ public class PaymentHandoffReminders {
         }
         // 일정이 몇 분 멈췄다 돌아도 알림은 한 번만 낸다
         first.markPaymentReminded(due);
-        openings.renotify(open.getLast(), HandoffNotice.of(REMINDER));
+        openings.renotify(open.getLast(), flow.kind() == PaymentKind.ORDER_SHEET ? HandoffNotice.of(REMINDER) : HandoffNotice.of(SENT_REMINDER).paymentSent());
         log.info("결제 넘기기를 다시 알림 userId={} rootId={} count={}", first.userId(), rootId, due);
     }
 }

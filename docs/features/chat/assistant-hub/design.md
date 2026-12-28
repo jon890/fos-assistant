@@ -38,7 +38,7 @@
 - 중지: 기다리는 동안 루트 turn 의 중지 표시(`TurnCancellation`)가 서면 기다림을 곧바로 푼다. 전달 표시는 루트 turn 이 아직 돌고 중지가 확정되지 않았을 때만 적는다. 아니면 적지 않고 `RUNNING` 이나 끝난 상태만 돌려주어 결과를 지금 깨우기(ADR-040)와 중지 뒤 규칙에 맡긴다. 기다림은 중지 표시와 자식의 끝 가운데 먼저 오는 것으로 풀리도록 짧은 간격으로 나눠 기다린다.
 - 결과 모양: 끝났으면 `agent_status` 와 같은 `execution_id`, `status`, `output`(연결이 붙은 에이전트면 `<external-data>` 로 감쌈), `error_code` 다. `FAILED`, `CANCELLED` 도 끝난 결과다(스펙 DECISION19). `RUNNING` 이면 `execution_id`, `status` 와 `note` 한 줄 「아직 끝나지 않았다. 결과는 끝나면 다음 답으로 자동 전달된다. 이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다」 를 넣는다.
 - 전달 표시: 끝난 결과를 돌려줄 때 `markResultDelivered` 를 적는다. `agent_status` 가 이미 쓰는 규칙이다(`SingleDelegations.markDeliveredIfFinished`).
-- 도구 설명(`resources/mcp/tools/agent_delegate_wait_lead.md`): `agent_delegate` 에 「대화에서는 정한 시간까지 결과를 기다려 함께 돌려준다」 를 더한다. 상한 값은 설정에서 읽어 넣는다.
+- 도구 설명(지시문 `tool-agent-delegate` 의 `wait` 문장): `agent_delegate` 에 「대화에서는 정한 시간까지 결과를 기다려 함께 돌려준다」 를 더한다. 상한 값은 설정에서 읽어 넣는다.
 - 설정: `DelegationProperties.delegateWaitMax`(`assistant.delegation.delegate-wait-max`, 기본 `2m`). 0 은 허용하고 음수는 기동 실패다. `LiveProperties` 라 다시 띄우지 않고 바꾼다.
 
 ### PR1 맡긴 실행의 사건

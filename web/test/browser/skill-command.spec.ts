@@ -44,6 +44,16 @@ async function putSkill(page: Page, code: string, name: string) {
     );
 }
 
+/** 실제 입력기처럼 초점이 있는 칸에 한글을 넣고 조합을 끝내지 않은 채 둔다. */
+async function composeHangul(page: Page, text: string) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", {
+    text,
+    selectionStart: text.length,
+    selectionEnd: text.length,
+  });
+}
+
 /** 그 에이전트와의 대화를 연다. 새 대화는 기본 비서로만 열려 다른 에이전트는 지난 대화로 연다(스펙 assistant-hub REQ4). */
 async function startWith(page: Page, agentCode: string, email?: string) {
   await openConversationWith(page, agentCode, email);
@@ -152,33 +162,27 @@ test.describe("스킬을 올린 에이전트", () => {
     );
   });
 
-  test("슬래시 목록에서 스킬을 고르거나 이름을 적어 커맨드로 보내고 없는 이름은 알린다 @both", async ({
+  test("슬래시 목록에서 스킬을 고르거나 이름을 적어 보내고 없는 이름은 일반 글로 보낸다 @both", async ({
     page,
   }, testInfo) => {
-    await test.step("없는 이름은 입력창 위에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async () => {
+    await test.step("없는 이름과 파일 경로는 칩 없이 보낸다", async () => {
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
       await input.fill("/nope 해 줘");
       await input.press("Enter");
-
-      const notice = page.getByTestId("skill-command-notice");
-      await expect(notice).toHaveText("/nope 스킬이 이 에이전트에 없어요");
-      await expect(input).toHaveValue("/nope 해 줘");
-      await expect(page.getByTestId("user-message")).toHaveCount(0);
-      await expect(page.getByText("no enabled skill")).toHaveCount(0);
-      const inputBox = await page.getByTestId("composer-shell").boundingBox();
-      const noticeBox = await notice.boundingBox();
-      expect(inputBox, "입력창의 자리를 읽지 못했다").not.toBeNull();
-      expect(noticeBox, "알림의 자리를 읽지 못했다").not.toBeNull();
-      expect(
-        noticeBox!.y + noticeBox!.height,
-        "알림이 입력창 위에 있지 않다",
-      ).toBeLessThanOrEqual(inputBox!.y);
+      const plain = page.getByTestId("user-message").last();
+      await expect(plain.locator("p")).toHaveText("/nope 해 줘");
+      await expect(plain.getByTestId("skill-chip")).toHaveCount(0);
+      await expect(
+        page
+          .getByTestId("assistant-message")
+          .last()
+          .getByRole("button", { name: "답 복사" }),
+      ).toBeVisible();
 
       await input.fill("/usr/bin 은 뭐야");
       await input.press("Enter");
-      await expect(notice).toHaveCount(0);
       const userMessage = page.getByTestId("user-message").last();
       await expect(userMessage.locator("p")).toHaveText("/usr/bin 은 뭐야");
       await expect(userMessage.getByTestId("skill-chip")).toHaveCount(0);
@@ -209,7 +213,6 @@ test.describe("스킬을 올린 에이전트", () => {
           .getByRole("button", { name: "답 복사" }),
       ).toBeVisible();
       await expect(input).toHaveValue("");
-      await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
     });
 
     await test.step("맨 앞 / 에서 켜진 스킬 목록이 뜨고 글자로 걸러지며 Esc 는 목록만 닫고 Enter 로 /이름 을 넣는다", async () => {
@@ -275,20 +278,42 @@ test.describe("스킬을 올린 에이전트", () => {
       await expect(page.getByTestId("user-message")).toHaveCount(0);
     });
 
-    await test.step("커맨드로 보낸 말풍선에 스킬 칩이 붙고 답이 끝난다", async () => {
+    await test.step("글 중간에서 한글 조합 중에는 고르거나 보내지 않고 조합을 끝낸 뒤 선택해 보낸다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await startWith(page, SKILL_AGENT_CODE);
       const input = composer(page);
 
-      await input.fill(`/${NAME} 이번 주 계획`);
+      await input.fill("앞에 쓴 글 /week 이전에 쓴 뒤쪽 글");
+      const caret = "앞에 쓴 글 /week".length;
+      await input.press("Home");
+      for (let offset = 0; offset < caret; offset++) {
+        await input.press("ArrowRight");
+      }
+      const list = skillList(page);
+      await expect(list.getByTestId("skill-option-name")).toHaveText([
+        `/${NAME}`,
+      ]);
+      await input.dispatchEvent("compositionstart");
+      await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+      await expect(input).toHaveValue("앞에 쓴 글 /week 이전에 쓴 뒤쪽 글");
+      await expect(page.getByTestId("user-message")).toHaveCount(0);
+      await input.dispatchEvent("compositionend");
+      await input.press("Tab");
+      await expect(input).toHaveValue(`앞에 쓴 글 /${NAME} 이전에 쓴 뒤쪽 글`);
+      expect(
+        await input.evaluate(
+          (element) => (element as HTMLTextAreaElement).selectionStart,
+        ),
+      ).toBe(`앞에 쓴 글 /${NAME} `.length);
       await input.press("Enter");
 
       const userMessage = page.getByTestId("user-message").last();
       await expect(userMessage.getByTestId("skill-chip")).toHaveText(
         `/${NAME}`,
       );
-      await expect(userMessage.locator("p")).toContainText("이번 주 계획");
+      await expect(userMessage.locator("p")).toContainText("앞에 쓴 글");
+      await expect(userMessage.locator("p")).toContainText("이전에 쓴 뒤쪽 글");
       await expect(
         page
           .getByTestId("assistant-message")
@@ -296,7 +321,6 @@ test.describe("스킬을 올린 에이전트", () => {
           .getByRole("button", { name: "답 복사" }),
       ).toBeVisible();
       await expect(input).toHaveValue("");
-      await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
     });
 
     await test.step("사진을 받지 않는 에이전트도 스킬 목록과 보낸 커맨드의 칩을 보인다", async () => {
@@ -436,34 +460,75 @@ test("슬래시 목록은 설명을 한 줄로 보이고 쓸 스킬이 없거나
     await input.fill("/nope 해 줘");
     await input.press("Enter");
     await expect(page.getByText("응답 연결을 열지 못했어요.")).toBeVisible();
-    await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
     await expect(input).toHaveValue("/nope 해 줘");
     await expect(page.getByTestId("user-message")).toHaveCount(0);
     await expect(page.getByTestId("assistant-message")).toHaveCount(0);
     expect(fallbackPosts).toBe(0);
   });
 
-  await test.step("스트림이 HTTP 오류로 거절해도 없는 이름을 같은 문구로 입력창 아래에 알린다", async () => {
+  await test.step("한글을 조합하는 중에 목록의 스킬을 누르면 글자가 겹치거나 사라지지 않고 이름이 들어간다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.route("**/api/chat/stream", (route) =>
+    await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
+    // 한글 이름은 맡길 에이전트의 스킬에만 있다. 나중에 건 route 가 앞의 빈 목록보다 먼저 답한다.
+    await page.route("**/api/chat/skill-delegations/targets", (route) =>
       route.fulfill({
-        status: 400,
-        contentType: "application/json",
-        body: JSON.stringify({
-          code: "SKILL_COMMAND_UNKNOWN",
-          message: "this agent has no enabled skill with that name",
-        }),
+        json: [
+          {
+            agentCode: "career-fake",
+            agentName: "커리어",
+            skills: ["position-recommender"],
+            skillDescriptions: {},
+          },
+        ],
       }),
     );
     await openStart(page);
     const input = composer(page);
-    await input.fill("/nope");
-    await input.press("Enter");
-    await expect(page.getByTestId("skill-command-notice")).toHaveText(
-      "/nope 스킬이 이 에이전트에 없어요",
+    await input.fill("/");
+    const option = skillList(page).getByRole("option", {
+      name: "/커리어 · position-recommender",
+    });
+    await expect(option).toBeVisible();
+    await composeHangul(page, "커리");
+    await expect(input).toHaveValue("/커리");
+
+    await option.click();
+
+    await expect(input).toHaveValue("/커리어 · position-recommender ");
+    await expect(input).toBeFocused();
+    await expect(skillList(page)).toHaveCount(0);
+    await input.pressSequentially("공고");
+    await expect(input).toHaveValue("/커리어 · position-recommender 공고");
+  });
+
+  await test.step("한글을 조합하는 중에도 보내기 단추를 누르면 쓴 글을 보낸다", async () => {
+    if (testInfo.project.name !== "desktop") return;
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
+    await page.route("**/api/chat/stream", (route) =>
+      route.fulfill({
+        status: 404,
+        json: { code: "NOT_FOUND", message: "응답 연결을 열지 못했어요." },
+      }),
     );
-    await expect(input).toHaveValue("/nope");
-    await expect(page.getByText("no enabled skill")).toHaveCount(0);
+    await openStart(page);
+    const input = composer(page);
+    await input.fill("이번 주 ");
+    await composeHangul(page, "계획");
+    await expect(input).toHaveValue("이번 주 계획");
+
+    const sent = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === "/api/chat/stream" &&
+        request.method() === "POST",
+    );
+    // Safari 처럼 단추가 초점을 받지 않는 브라우저에서는 조합이 끝나지 않은 채 눌린다. 초점을 옮기지 않고 누름만 보낸다.
+    await page
+      .getByRole("button", { name: "보내기", exact: true })
+      .dispatchEvent("click");
+    expect(((await sent).postDataJSON() as { text: string }).text).toBe(
+      "이번 주 계획",
+    );
   });
 });
