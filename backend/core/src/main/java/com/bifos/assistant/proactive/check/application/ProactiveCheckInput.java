@@ -307,7 +307,7 @@ class ProactiveCheckInput {
         String lines = event.ids().stream()
             .map(id -> "- " + id + " · " + event.linkOf(id))
             .collect(Collectors.joining("\n"));
-        return "새 사건\n- 원천: " + event.sourceTitle()
+        return "새 사건\n- 원천: " + event.sourceTitle() + " (플러그인 id: " + event.connectorId() + ")"
             + "\n- 새 " + event.noun() + ": " + event.newCount() + "건, 아래에 " + event.ids().size() + "건을 싣는다\n"
             + ExternalData.wrap(lines);
     }

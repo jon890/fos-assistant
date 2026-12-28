@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
 import com.bifos.assistant.chat.conversation.domain.RoomResult.Line;
 import com.bifos.assistant.chat.conversation.domain.RoomResult.Link;
 import com.bifos.assistant.chat.conversation.domain.RoomResult.Source;
+import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.SourceFailure;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultFacts.Plugin;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultMaterial;
@@ -13,7 +14,6 @@ import com.bifos.assistant.shared.util.KoreanParticles;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -165,10 +165,10 @@ final class CheckResultLines {
 
 
     /**
-     * 확인하지 못한 출처다(설계 「확인하지 못한 출처」). 실패만 한 플러그인, 블록 글에 후보 플러그인 이름이 꼭 하나 든 글, 나머지 글 차례다. 같은
-     * 플러그인은 한 줄이다.
+     * 확인하지 못한 출처다(설계 「확인하지 못한 출처」). 실패만 한 플러그인, 모델이 후보 플러그인의 id 를 적은 실패, 나머지 글 차례다. 같은 플러그인은 한
+     * 줄이다.
      */
-    private static List<Failure> failures(List<String> texts, CheckResultFacts facts) {
+    private static List<Failure> failures(List<SourceFailure> reported, CheckResultFacts facts) {
         Map<String, Plugin> candidates = new LinkedHashMap<>();
         facts.plugins().forEach(plugin -> candidates.putIfAbsent(plugin.connectorId(), plugin));
         EventBatch event = facts.event();
@@ -180,15 +180,13 @@ final class CheckResultLines {
             .filter(Plugin::onlyFailed)
             .forEach(plugin -> byPlugin.putIfAbsent(plugin.connectorId(), pluginFailure(plugin, event)));
         List<Failure> warnings = new ArrayList<>();
-        for (String text : texts) {
-            List<Plugin> named = candidates.values().stream()
-                .filter(plugin -> mentions(text, plugin.title()))
-                .toList();
-            if (named.size() == 1) {
-                byPlugin.putIfAbsent(named.getFirst().connectorId(), pluginFailure(named.getFirst(), event));
+        for (SourceFailure failure : reported) {
+            Plugin plugin = candidates.get(failure.connectorId());
+            if (plugin != null) {
+                byPlugin.putIfAbsent(plugin.connectorId(), pluginFailure(plugin, event));
             } else {
                 warnings.add(new Failure(null,
-                    new Line("SOURCE_FAILURE", oneLine(text, FAILURE_MAX, ""), new Source(WARNING, null, null), null)));
+                    new Line("SOURCE_FAILURE", oneLine(failure.text(), FAILURE_MAX, ""), new Source(WARNING, null, null), null)));
             }
         }
         List<Failure> all = new ArrayList<>(byPlugin.values());
@@ -216,12 +214,6 @@ final class CheckResultLines {
 
     private static boolean blank(String value) {
         return value == null || value.isBlank();
-    }
-
-
-    private static boolean mentions(String text, String title) {
-        return text != null && title != null && !title.isBlank()
-            && text.toLowerCase(Locale.ROOT).contains(title.strip().toLowerCase(Locale.ROOT));
     }
 
 

@@ -300,11 +300,12 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 붙는다. 제안 칸의 설명은 제안 도구와 함께 쓰는 {@code ProposalText} 가 채운다.
      */
     public static final InstructionDeclaration PROACTIVE_CHECK = new InstructionDeclaration(
-        new InstructionId("proactive-check", 1),
+        new InstructionId("proactive-check", 2),
         "먼저 살펴보기",
         Set.of("opening", "event-opening", "memory-guide", "rules", "event-rules"),
         Set.of("safety", "title-guide", "reason-guide", "source-guide", "offer-guide", "start-text-guide", "principle"),
-        Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence", "proposedAction", "confidence",
+        Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "connectorId", "connector_list", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence",
+            "proposedAction", "confidence",
             "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」")).usedIn(InstructionKind.RUN, "먼저 살펴보기");
 
     /**
