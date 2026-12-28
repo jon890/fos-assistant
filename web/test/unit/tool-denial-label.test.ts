@@ -38,6 +38,17 @@ test("화면 도구를 막은 코드는 가장 긴 앞부분의 글로 보인다
   );
 });
 
+test("읽지 않고 조작한 거절은 화면이 바뀐 것과 나눠 보인다", () => {
+  assert.equal(
+    browserDenialLabel("observation:observation"),
+    "먼저 읽지 않은 화면이라 누르지 않았어요",
+  );
+  assert.equal(
+    browserDenialLabel("click_observation:unread_ref"),
+    "먼저 읽지 않은 요소라 누르지 않았어요",
+  );
+});
+
 test("화면이 모르는 화면 도구 코드는 설명이 없다고 적는다", () => {
   assert.equal(
     browserDenialLabel("money_recheck:other"),

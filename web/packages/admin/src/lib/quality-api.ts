@@ -199,6 +199,11 @@ const BROWSER_DENIAL_LABELS: Record<string, string> = {
   identity_screen: "본인 인증 화면이라 사람에게 넘겨야 해요",
   observation: "읽은 뒤 화면이 바뀌어 누르지 않았어요",
   click_observation: "읽은 뒤 누를 대상이 바뀌어 누르지 않았어요",
+  // 아래 넷은 화면이 바뀐 것이 아니라 읽지 않고 조작한 것이다
+  "observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
+  "click_observation:observation": "먼저 읽지 않은 화면이라 누르지 않았어요",
+  "click_observation:unread_ref": "먼저 읽지 않은 요소라 누르지 않았어요",
   "money_press:transfer": "송금하는 단추라 사람에게 넘겨야 해요",
   "money_press:payment": "돈이 나갈 수 있는 단추라 누르지 않았어요",
   "money_press:submission": "결제로 이어지는 제출 단추라 누르지 않았어요",
