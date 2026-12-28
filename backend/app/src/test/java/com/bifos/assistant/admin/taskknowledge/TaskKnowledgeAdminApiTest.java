@@ -1,5 +1,6 @@
 package com.bifos.assistant.admin.taskknowledge;
 
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalRequest;
 import com.bifos.assistant.memory.taskknowledge.application.dto.ProposalSubmission;
@@ -690,8 +691,8 @@ class TaskKnowledgeAdminApiTest {
             }
             return taskKnowledge.lockPublicFile(mainKey);
         }).when(racingEntries).lockPublicFile(mainKey);
-        var racingEdits = new ServicePlaybookEdits(racingEntries, new ServicePlaybooks(racingEntries), memories, revisions, users, clock);
-        var reviews = new TaskProposalReviews(racingEntries, racingEdits, new ServicePlaybooks(racingEntries), transactions, clock);
+        var racingEdits = new ServicePlaybookEdits(racingEntries, new ServicePlaybooks(racingEntries, new RefreshableCaches(clock)), memories, revisions, users, clock);
+        var reviews = new TaskProposalReviews(racingEntries, racingEdits, new ServicePlaybooks(racingEntries, new RefreshableCaches(clock)), transactions, clock);
         var acceptance = new TaskProposalAcceptance(1, PlaybookFormat.MAIN, main.revision(), main.content() + duplicateSection, null);
 
         try {
