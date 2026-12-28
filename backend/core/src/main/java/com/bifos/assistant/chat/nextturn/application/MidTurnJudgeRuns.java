@@ -91,7 +91,7 @@ public class MidTurnJudgeRuns {
             return new MidTurnJudged(MidTurnVerdict.failed(prepared.failure()), execution.id(), elapsed(started));
         }
         Agent judge = prepared.agent();
-        MidTurnVerdict verdict = submit(execution, judge, user, prepared.resolved(), input, listedCards);
+        MidTurnVerdict verdict = submit(execution, judge, prepared.resolved(), input, listedCards);
         return new MidTurnJudged(verdict, execution.id(), elapsed(started));
     }
 
@@ -123,11 +123,11 @@ public class MidTurnJudgeRuns {
 
 
     private MidTurnVerdict submit(
-        AgentExecution execution, Agent judge, CurrentUser user, ResolvedModelTier resolved, String input, Set<String> listedCards) {
+        AgentExecution execution, Agent judge, ResolvedModelTier resolved, String input, Set<String> listedCards) {
         ModelAnswer<MidTurnVerdict> answer = asks.ask(
             new ModelQuestion(execution, judge, resolved.choice(), RunWait.LOGIN_JUDGMENT, properties.current().judgeTimeout(), UnfinishedRun.STOP,
                 HERMES_ERROR, HERMES_ERROR),
-            () -> command(execution, judge, user, resolved, input),
+            () -> command(execution, judge, resolved, input),
             runId -> {
             }, output -> MidTurnVerdict.parse(output, listedCards));
         if (execution.hermesRunId() != null) {
@@ -141,10 +141,10 @@ public class MidTurnJudgeRuns {
     }
 
 
-    private RunCommand command(AgentExecution execution, Agent judge, CurrentUser user, ResolvedModelTier resolved, String input) {
+    private RunCommand command(AgentExecution execution, Agent judge, ResolvedModelTier resolved, String input) {
         ModelChoice choice = resolved.choice();
         if (resolved.category() == null) {
-            modelTiers.requireRunnable(user, judge, choice);
+            modelTiers.requireRunnable(judge, choice);
         }
         return new RunCommand(judge.runtimeTarget(), input, instructions(), execution.hermesSessionId(), choice.provider(), choice.model(),
             choice.reasoningEffort());

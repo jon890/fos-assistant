@@ -104,10 +104,10 @@ public class ModelOptionsService {
     /**
      * 이미 권한을 확인한 에이전트의 profile 모델 목록을 읽는다.
      *
-     * <p>그 그룹이 숨긴 provider 와 모델은 뺀다. 기본 모델은 profile 의 값이다.
+     * <p>관리자가 숨긴 provider 와 모델은 뺀다. 기본 모델은 profile 의 값이다.
      */
-    public ModelOptions optionsForAgent(Long groupId, Agent agent) {
-        return optionsOf(catalogFor(agent), visibility.hiddenFor(groupId));
+    public ModelOptions optionsForAgent(Agent agent) {
+        return optionsOf(catalogFor(agent), visibility.hidden());
     }
 
 
@@ -119,9 +119,9 @@ public class ModelOptionsService {
      * 목록을 돌려준다. 다시 읽다 실패하면 들고 있던 목록을 돌려준다. 이 실패는 판정을 막지 않고 목록 불일치의
      * 원인도 아니므로 호출한 쪽은 원래 목록으로 판정한 것과 같은 결과를 받는다.
      */
-    public ModelOptions refreshedOptionsForAgent(Long groupId, Agent agent) {
+    public ModelOptions refreshedOptionsForAgent(Agent agent) {
         refresh(agent);
-        return optionsForAgent(groupId, agent);
+        return optionsForAgent(agent);
     }
 
 

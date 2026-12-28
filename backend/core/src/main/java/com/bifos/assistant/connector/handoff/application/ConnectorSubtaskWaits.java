@@ -480,10 +480,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         }
         if (handoff.outcome() == HandoffOutcome.DONE) {
             // 결제를 이미 확인한 넘기기에 "단추를 눌렀어요" 만 주면 맡은 에이전트가 내역을 다시 의심해 새 결제인지 되묻는다
-            return confirmedPayment(action).or(() -> Optional.of(handoff.need().done()));
+            return confirmedPayment(action).or(() -> Optional.of(handoff.need().doneText(action.handedOutsidePayment())));
         }
         if (handoff.outcome() == HandoffOutcome.AWAITING_READY) {
-            return Optional.of(handoff.need().done());
+            return Optional.of(handoff.need().doneText(action.handedOutsidePayment()));
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
             if (!reopened(action, subtaskId)) {

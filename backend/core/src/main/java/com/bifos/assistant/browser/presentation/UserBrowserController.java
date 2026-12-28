@@ -127,7 +127,7 @@ public class UserBrowserController {
 
 
     private AgentControlView controlView(CurrentUser user) {
-        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed(user.groupId()));
+        return new AgentControlView(agentControl.userEnabled(user.id()), agentControl.adminAllowed());
     }
 
 

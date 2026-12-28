@@ -42,7 +42,7 @@ class ToolsetCatalogTest {
             CredentialScope.SHARED_HOUSEHOLD,
             1L);
         agent.changeEnabled(false);
-        when(visibility.hiddenFor(1L)).thenReturn(Set.of("spotify", "discord"));
+        when(visibility.hidden()).thenReturn(Set.of("spotify", "discord"));
         when(toolsets.readCatalog())
             .thenReturn(List.of(
                 new ToolsetCatalogEntry("spotify", "Spotify", "음악"),

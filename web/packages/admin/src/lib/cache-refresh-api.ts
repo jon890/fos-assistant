@@ -6,7 +6,7 @@ export type CacheRefresh = components["schemas"]["CacheRefreshView"];
 /** 다시 읽지 못한 것을 알릴 때 쓰는 이름이다. 모르는 이름은 그대로 보인다. */
 const CACHE_LABELS: Record<string, string> = {
   instructions: "지시문",
-  "group-settings": "그룹 설정",
+  "installation-settings": "설치 전체 설정",
   playbooks: "공용 작업 지식",
   "server-secrets": "서버 비밀값",
 };

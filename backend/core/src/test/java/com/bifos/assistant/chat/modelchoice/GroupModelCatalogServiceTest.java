@@ -46,8 +46,6 @@ import org.junit.jupiter.api.Test;
  */
 class GroupModelCatalogServiceTest {
 
-    private static final Long GROUP_ID = 1L;
-
     private final HermesModelClient hermes = mock(HermesModelClient.class);
     private final AgentRepository agentRepository = mock(AgentRepository.class);
     private final ModelVisibilityService visibility = mock(ModelVisibilityService.class);
@@ -59,7 +57,7 @@ class GroupModelCatalogServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(visibility.hiddenFor(GROUP_ID)).thenReturn(HiddenModels.none());
+        when(visibility.hidden()).thenReturn(HiddenModels.none());
         when(agentRepository.findByEnabledTrueOrderByCodeAsc()).thenReturn(agents);
         AgentService agentService = new AgentService(agentRepository);
         ModelOptionsService options = new ModelOptionsService(
@@ -99,7 +97,7 @@ class GroupModelCatalogServiceTest {
         catalogOf("dad-profile", provider("openai-codex", "b", "a", "c"), provider("anthropic", "x"));
         catalogOf("kid-profile", provider("openai-codex", "a", "b"), provider("openrouter", "x"));
 
-        GroupModelCatalog catalog = service.catalogFor(GROUP_ID);
+        GroupModelCatalog catalog = service.catalog();
 
         assertThat(catalog.providers()).extracting(Provider::slug).containsExactly("openai-codex");
         assertThat(catalog.providers().getFirst().name()).isEqualTo("openai-codex 이름");
@@ -116,7 +114,7 @@ class GroupModelCatalogServiceTest {
             provider("openai-codex", "a"), provider("claude-subscription", "sonnet"), provider("anthropic", "claude-x"));
         when(declarations.personalProviders()).thenReturn(Set.of("claude-subscription"));
 
-        GroupModelCatalog catalog = service.catalogFor(GROUP_ID);
+        GroupModelCatalog catalog = service.catalog();
 
         assertThat(catalog.providers()).extracting(Provider::slug).containsExactly("openai-codex", "anthropic");
         assertThat(catalog.offers("anthropic", "claude-x")).isTrue();
@@ -139,13 +137,13 @@ class GroupModelCatalogServiceTest {
         catalogOf("kid-profile", provider("openai-codex", "old"));
         refreshedCatalogOf("dad-profile", provider("openai-codex", "old", "new"));
         refreshedCatalogOf("kid-profile", provider("openai-codex", "old", "new"));
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("old");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("old");
 
         CatalogRefresh result = service.refreshAll();
 
         assertThat(result.status()).isEqualTo(CatalogRefresh.Status.REFRESHED);
         assertThat(result.refreshedAt()).isNotNull();
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("old", "new");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("old", "new");
     }
 
 
@@ -165,7 +163,7 @@ class GroupModelCatalogServiceTest {
         assertThat(result).isEqualTo(new CatalogRefresh(CatalogRefresh.Status.FAILED, null));
         verify(hermes, times(1)).readCatalog("http://agent-runtime.test/p/kid-profile", "kid-profile", true);
         // 교집합이라 그룹 목록은 그대로지만, 성공한 profile 은 새 목록을 들고 있어 숨길 후보(합집합)에 새 모델이 보인다.
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("old");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("old");
         assertThat(service.hideCandidates().providers().getFirst().models()).containsExactly("old", "new");
     }
 
@@ -198,7 +196,7 @@ class GroupModelCatalogServiceTest {
         agentOf("mom", "shared-profile");
         catalogOf("shared-profile", provider("openai-codex", "a"));
 
-        assertThat(service.catalogFor(GROUP_ID).providers()).hasSize(1);
+        assertThat(service.catalog().providers()).hasSize(1);
         verify(hermes, times(1)).readCatalog(eq("http://agent-runtime.test/p/shared-profile"), eq("shared-profile"));
     }
 
@@ -213,7 +211,7 @@ class GroupModelCatalogServiceTest {
         catalogOf("kid-profile", new Provider("openai-codex", "ChatGPT", List.of("a"), Map.of(
             "a", new ReasoningCapability(SUPPORTED, UNSUPPORTED))));
 
-        ReasoningCapability capability = service.catalogFor(GROUP_ID).providers().getFirst().reasoning().get("a");
+        ReasoningCapability capability = service.catalog().providers().getFirst().reasoning().get("a");
 
         assertThat(capability).isEqualTo(new ReasoningCapability(SUPPORTED, UNKNOWN));
     }
@@ -222,18 +220,18 @@ class GroupModelCatalogServiceTest {
     @Test
     @DisplayName("그룹이 숨긴 모델은 그룹 목록에도 없다")
     void leavesOutHiddenModels() {
-        when(visibility.hiddenFor(GROUP_ID)).thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "a"))));
+        when(visibility.hidden()).thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "a"))));
         agentOf("dad", "dad-profile");
         catalogOf("dad-profile", provider("openai-codex", "a", "b"));
 
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("b");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("b");
     }
 
 
     @Test
     @DisplayName("켜진 에이전트가 없으면 빈 목록이다")
     void returnsEmptyListWithoutEnabledAgents() {
-        assertThat(service.catalogFor(GROUP_ID).providers()).isEmpty();
+        assertThat(service.catalog().providers()).isEmpty();
     }
 
 
@@ -246,7 +244,7 @@ class GroupModelCatalogServiceTest {
         when(hermes.readCatalog("http://agent-runtime.test/p/kid-profile", "kid-profile"))
             .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
 
-        assertThatThrownBy(() -> service.catalogFor(GROUP_ID))
+        assertThatThrownBy(() -> service.catalog())
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_UNAVAILABLE));
     }
 
@@ -265,21 +263,21 @@ class GroupModelCatalogServiceTest {
         assertThat(candidates.providers().getFirst().models()).containsExactly("b", "a", "c");
         assertThat(candidates.reasoningEfforts()).isEqualTo(ModelChoice.REASONING_EFFORTS);
         // 같은 profile 들의 교집합이면 한 profile 에만 있는 모델은 숨길 방법이 없다
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("a");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("a");
     }
 
 
     @Test
     @DisplayName("숨길 모델의 후보에는 이미 숨긴 모델도 남아 풀 수 있다")
     void hideCandidatesKeepAlreadyHiddenModels() {
-        when(visibility.hiddenFor(GROUP_ID)).thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "a"))));
+        when(visibility.hidden()).thenReturn(new HiddenModels(List.of(new HiddenModels.Entry("openai-codex", "a"))));
         agentOf("dad", "dad-profile");
         catalogOf("dad-profile", provider("openai-codex", "a", "b"), provider("anthropic", "x"));
 
         GroupModelCatalog candidates = service.hideCandidates();
 
         assertThat(candidates.providers().getFirst().models()).containsExactly("a", "b");
-        assertThat(service.catalogFor(GROUP_ID).providers().getFirst().models()).containsExactly("b");
+        assertThat(service.catalog().providers().getFirst().models()).containsExactly("b");
     }
 
 
