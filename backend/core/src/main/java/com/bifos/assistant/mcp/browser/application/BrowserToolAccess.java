@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -92,7 +94,7 @@ public class BrowserToolAccess {
             case HANDED, EARLIER_CARD, GAVE_UP -> STOP_HERE;
             default -> resources.text(subtask ? BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT : BrowserToolText.NOT_YOUR_TURN_NEXT);
         };
-        return Optional.of(held(caller, answer.reason(), NOT_YOUR_TURN, BrowserTurnRequests.text(answer.reason(), subtask), next));
+        return Optional.of(failed(held(caller, answer.reason(), NOT_YOUR_TURN, BrowserTurnRequests.text(answer.reason(), subtask)), next));
     }
 
 
@@ -108,12 +110,13 @@ public class BrowserToolAccess {
         String wait = (caller.originExecution().subtaskId() == null ? "browser_turn_wait 로 기다린다. 차례가 오면 "
             : "지금 단계에서 멈추고 짧게 끝낸다. 이어 할 때는 ") + READ_FIRST;
         return switch (reason) {
-            case GRANTED -> failed(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", READ_FIRST);
-            case HANDED, GAVE_UP -> held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null),
+            case GRANTED -> failed(new HeldRefusal(GIVEN_BACK, "사용자가 카드로 브라우저를 넘겨받았다가 이미 마쳤다. " + done + ". 멈추지 않고 이어서 한다.", null),
+                READ_FIRST);
+            case HANDED, GAVE_UP -> failed(held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.text(reason, caller.originExecution().subtaskId() != null)),
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
-            case EARLIER_CARD -> held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
-            case HUMAN -> held(caller, reason, HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
-            case OTHER, HELD -> held(caller, reason, NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
+            case EARLIER_CARD -> failed(held(caller, reason, HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD), STOP_HERE);
+            case HUMAN -> failed(held(caller, reason, HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done)), wait);
+            case OTHER, HELD -> failed(held(caller, reason, NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다."), wait);
         };
     }
 
@@ -130,16 +133,26 @@ public class BrowserToolAccess {
 
 
     /** 다른 일이나 카드가 브라우저를 쓰고 있어 하지 못한 답이다. 쥔 일을 알면 이름, 상태, 링크를 함께 싣는다. */
-    private Map<String, Object> held(McpCaller caller, BrowserTurnReason reason, String status, String message, String next) {
+    private HeldRefusal held(McpCaller caller, BrowserTurnReason reason, String status, String message) {
         return turns.holder(caller.originExecution())
-            .map(holder -> McpToolService.jsonFailure(Map.of("status", status, "message", message + BrowserTurnRequests.guide(holder, reason), "holder", holder),
-                ToolFailureText.alternative(status, next)))
-            .orElseGet(() -> failed(status, message, next));
+            .map(holder -> new HeldRefusal(status, message + BrowserTurnRequests.guide(holder, reason), holder))
+            .orElseGet(() -> new HeldRefusal(status, message, null));
     }
 
 
-    private static Map<String, Object> failed(String status, String message, String next) {
-        return McpToolService.jsonFailure(Map.of("status", status, "message", message), ToolFailureText.alternative(status, next));
+    private static Map<String, Object> failed(HeldRefusal refusal, String next) {
+        Map<String, ?> fields = refusal.holder() == null ? Map.of("status", refusal.status(), "message", refusal.message())
+            : Map.of("status", refusal.status(), "message", refusal.message(), "holder", refusal.holder());
+        return McpToolService.jsonFailure(fields, ToolFailureText.alternative(refusal.status(), next));
+    }
+
+
+    /**
+     * 다른 일이나 카드가 브라우저를 쥐어 하지 못한 까닭이다.
+     *
+     * @param holder 지금 브라우저를 쓰는 일. 알지 못하면 {@code null}
+     */
+    private record HeldRefusal(String status, String message, @Nullable BrowserHolder holder) {
     }
 
 
