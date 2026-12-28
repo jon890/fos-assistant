@@ -36,6 +36,16 @@ class UnattendedInstructionsTest {
 
 
     @Test
+    @DisplayName("허용한 쓰기가 있어도 휴대폰 승인과 인증 문자는 요청하지 않게 한다. 서버는 로그인 화면의 단추를 막지 않으므로 이 글이 지킨다")
+    void directedWritesDoNotOpenAuthRequests() {
+        String rule = "휴대폰 승인이나 인증 문자를 요청하는 것은 무엇을 보내는 일이라 하지 않는다";
+
+        assertThat(UnattendedInstructions.SECTION).contains(rule);
+        assertThat(UnattendedInstructions.appendTo(null, true, ARCHIVE)).contains(rule, "다른 방법(브라우저, 셸, 코드)으로 하는 쓰기는 위 기준대로 할 일로 남긴다");
+    }
+
+
+    @Test
     @DisplayName("판단하지 못한 발화는 보기만 하는 기준에 그 까닭을 알리라는 글을 더한다")
     void undecidedRunTellsWhy() {
         assertThat(UnattendedInstructions.appendTo("앞 글", true, DirectedWriting.UNDECIDED))
