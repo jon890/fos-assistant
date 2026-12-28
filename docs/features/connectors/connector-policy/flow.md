@@ -12,7 +12,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[모델이 플러그인 도구를 부른다]:::hermes
+  calls[모델이 플러그인 도구를 부른다]:::hermes
   hook[fos-ctx hook 이 원래 이름을 찾아 서명한 판정 요청을 보낸다]:::hermes
   check[Control Plane 이 session 으로 실행과 바인딩을 찾고 줄을 남긴다]:::cp
   fin{금융 준비 도구인가}:::cp
@@ -27,7 +27,7 @@ flowchart TD
   result[결과를 저장하고 알림 줄과 자동 turn 으로 전한다]:::cp
   stop[거절하면 줄을 끝낸다]:::cp
 
-  call --> hook --> check --> fin
+  calls --> hook --> check --> fin
   fin -- 예 --> intake --> card
   fin -- 아니오 --> decide
   decide -- 거절 --> deny

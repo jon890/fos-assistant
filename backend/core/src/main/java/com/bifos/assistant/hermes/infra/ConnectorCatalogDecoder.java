@@ -54,12 +54,15 @@ final class ConnectorCatalogDecoder {
         // 판이나 도구 선언의 모양이 틀리면 둘을 함께 버린다. 도구만 비우면 도구를 선언하지 않는 판으로 읽혀 통과한다.
         boolean readable = readableSchema(schema) && ConnectorCatalogTools.readable(tools);
         boolean standard = readable && schema(schema) == SCHEMA_STANDARD;
+        // 확인 도구는 표준 플러그인에 없고, 원격 플러그인은 선언하지 않을 수 있다. 로컬에서 빠지거나 모양이 틀리면 카탈로그 읽기를 실패로 다룬다.
+        JsonNode verify = item.get("verify");
+        boolean noVerify = standard || (verify == null || verify.isNull()) && transport(item) == ConnectorTransport.REMOTE;
         return new ConnectorManifest(
             requiredText(item, "id"),
             requiredText(item, "title"),
             text(item, "description"),
             fields,
-            standard ? null : verifyTool(item),
+            noVerify ? null : requiredText(verify, "tool"),
             requiredText(item, "mcp_server"),
             readable ? schema(schema) : SCHEMA_UNREADABLE,
             readable ? ConnectorCatalogTools.read(tools) : List.of(),
@@ -84,14 +87,6 @@ final class ConnectorCatalogDecoder {
             remote(item.get("remote"), fields),
             ownedSites(item.get("owned_sites")),
             ConnectorFileSend.read(item.get("file_send")));
-    }
-
-
-    /** 확인 도구의 이름이다. 원격 플러그인만 선언하지 않을 수 있고 그때 null 이다. 로컬에서 빠지거나 모양이 틀리면 카탈로그 읽기를 실패로 다룬다. */
-    private static String verifyTool(JsonNode item) {
-        JsonNode declared = item.get("verify");
-        boolean absent = declared == null || declared.isNull();
-        return absent && transport(item) == ConnectorTransport.REMOTE ? null : requiredText(declared, "tool");
     }
 
 
