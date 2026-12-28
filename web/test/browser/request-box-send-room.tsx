@@ -44,7 +44,6 @@ function SendList({ turns }: { turns: Turn[] }) {
     reportTurnError: ignore,
     reportComposerTurnError: ignore,
     clearTurnFailure: ignore,
-    setUnknownSkill: ignore,
     setDraft: ignore,
     setActivity: ignore,
     setLiveExpanded: ignore,

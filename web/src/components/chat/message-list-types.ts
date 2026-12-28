@@ -44,7 +44,6 @@ export type Props = {
   assistantName?: string | null;
   /** 도는 답에서 비서가 하는 일과 답 자리가 보이는지 받을 곳이다. 기본 비서 대화만 주고, 주면 답 자리에 비서 캐릭터를 둔다(agent-avatar 스펙 REQ4, REQ5) */
   liveAvatar?: LiveAvatar;
-  /** 사용자 메시지 맨 앞의 스킬 커맨드를 칩으로 그린다. */
   /** 실패하거나 중지한 결과 전달을 다시 전달한다 */
   onRetryDelivery?(deliveryId: number): void;
   /** 다시 전달을 보내는 중이다. 알림 줄의 단추를 막는다 */

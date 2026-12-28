@@ -15,22 +15,6 @@ const FENCED_CODE =
   /(?:^|(?<=[\r\n]))[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*(?:\r\n|[\r\n]|$)[\s\S]*?(?:(?:^|(?<=[\r\n]))[ \t]{0,3}\1[`~]*[ \t]*(?=[\r\n]|$)|(?![\s\S]))/g;
 
 /**
- * 메시지 맨 앞의 스킬 커맨드다. Control Plane 의 `SkillCommand` 판별식과 같다.
- *
- * <p>이름 뒤에 공백이나 끝이 올 때만 커맨드다. `/usr/bin` 은 커맨드가 아니다.
- */
-const SKILL_COMMAND_PATTERN = /^\/([a-z0-9][a-z0-9-]{0,63})([ \t\n\v\f\r]|$)/;
-
-/** 메시지가 스킬 커맨드이면 그 이름과 이름 뒤의 글을 돌려준다. 이름 뒤 공백 하나는 뺀다 */
-export function parseSkillCommand(
-  text: string,
-): { name: string; rest: string } | null {
-  const match = SKILL_COMMAND_PATTERN.exec(text);
-  if (!match) return null;
-  return { name: match[1]!, rest: text.slice(match[0].length) };
-}
-
-/**
  * 커맨드로 부를 수 있는 이름이다. `skills` toolset 이 꺼져 있으면 없다.
  *
  * <p>Hermes 기본 스킬에는 점이나 밑줄이 든 이름이 있다. Control Plane 은 그 이름을 커맨드로 보지 않으므로 뺀다.

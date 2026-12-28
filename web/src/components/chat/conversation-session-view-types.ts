@@ -44,7 +44,6 @@ export type Props = Pick<
   | "liveImages"
   | "stopRequested"
   | "setComposerBlocking"
-  | "unknownSkill"
   | "composerBlocking"
   | "panelTarget"
   | "jumpTarget"
