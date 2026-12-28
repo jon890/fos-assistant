@@ -103,6 +103,11 @@ public class UserBrowser extends CreatedAtEntity {
     private Long version;
 
 
+    public BrowserSeat seat() {
+        return new BrowserSeat(userId, seatNo);
+    }
+
+
     /** 이번 켜기와 마지막 화면 인계 중 나중 시각이다. 켜지 않은 브라우저에는 화면이 없다. */
     public Instant screenSince() {
         return startedAt != null && screenPassedAt != null && screenPassedAt.isAfter(startedAt) ? screenPassedAt : startedAt;

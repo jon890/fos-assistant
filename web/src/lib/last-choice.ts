@@ -57,7 +57,6 @@ export {
   totalUnread,
 } from "./last-choice/commit.ts";
 export {
-  showtimeGroups,
   nameBesideShowtime,
   showtimeNames,
   showtimeText,

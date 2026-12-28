@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
@@ -376,7 +377,7 @@ public class SubtaskRunner {
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         // 끝난 기다림의 글이 없어도 같은 session 이라 맡은 에이전트가 앞 맥락을 안다
         String resume = input.isBlank() ? (browserTurn ? browserTurnResume(set) : set.part(InstructionCatalog.SUBTASK_INPUT, "resume")) : input;
-        return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+        return RunInput.of(browserTurns.resumeNote(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())), since).map(note -> resume + "\n\n" + note).orElse(resume));
     }
 
 

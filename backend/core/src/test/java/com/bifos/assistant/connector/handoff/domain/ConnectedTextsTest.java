@@ -29,7 +29,19 @@ class ConnectedTextsTest {
             throw new IllegalStateException("읽지 않아야 한다");
         });
 
-        assertThat(text).isEqualTo(HandoffNeed.LOGIN.doneFor("네이버"));
+        assertThat(text).isEqualTo(HandoffNeed.LOGIN.doneFor("네이버", false));
+    }
+
+
+    @Test
+    @DisplayName("마지막 단추 카드를 마치면 그 카드가 닫혔다고 알리고, 결제 화면이 아닌 것을 확인하지 못한 카드면 새 카드를 띄우라고 적지 않는다")
+    void lastButtonCardTellsItIsClosed() {
+        ConnectorAction post = card(HandoffNeed.HUMAN_STEP);
+        ConnectorAction order = card(HandoffNeed.HUMAN_STEP);
+        when(post.handedOutsidePayment()).thenReturn(true);
+
+        assertThat(ConnectedTexts.resume(post, "예시 게시판", List::of)).contains("이 카드는 닫혔어요", "화면을 넘기는 카드를 새로 띄워").endsWith("다른 일은 그대로 두세요.");
+        assertThat(ConnectedTexts.resume(order, "예시 쇼핑", List::of)).isEqualTo("[예시 쇼핑] 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요. 다른 일은 그대로 두세요.");
     }
 
 

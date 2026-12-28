@@ -47,6 +47,8 @@ public class McpPaymentTools {
         "unknown_screen", "unexpected_page",
         "no_progress", "unexpected_page",
         "user_asked", "unexpected_page");
+    /** 화면을 읽지 못한 채 넘긴 카드의 넘기기 종류다. */
+    private static final String UNREAD_NEED = "unexpected_page";
     /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
     static final String USER_ASKED = "user_asked";
     private static final ShownCode NO_CODE = new ShownCode(Optional.empty(), Optional.empty());
@@ -177,17 +179,21 @@ public class McpPaymentTools {
             return refused(PURCHASE_NOT_ASKED);
         }
         // 이미 넘긴 탭은 사람이 쥐고 있어 다시 읽지 않는다
-        ShownCode shown = requests.handedOff(caller.user(), target.tab()) ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
+        boolean handed = requests.handedOff(caller.user(), target.tab());
+        ShownCode shown = handed ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
         if (shown.login().isPresent()) {
             return shown.login().get();
         }
-        if (stuck
+        // 진행하지 못한 화면과 읽지 못한 화면의 카드는 비서의 설명을 보라고 안내하므로 설명 없이 새로 띄우지 않는다. 이미 넘긴 탭은 열린 카드를 가리키면 된다
+        boolean needsGuide = !handed && (stuck || target.unread() && !userAsked);
+        if (needsGuide
             && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
         Optional<Instant> previous = unconfirmed(caller, target.tab());
-        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
-            userAsked);
+        // 서버가 보지 못한 화면을 비서가 적은 종류로 남기면, 마친 뒤의 글이 확인하지 않은 화면을 확인한 것처럼 안내한다
+        String need = target.unread() ? UNREAD_NEED : SCREEN_TYPES.get(type);
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), need, message, reason, userAsked);
         return switch (result) {
             case OPENED, ALREADY_OPEN -> handedOff(type, shown.code(), checkPhone(previous));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);

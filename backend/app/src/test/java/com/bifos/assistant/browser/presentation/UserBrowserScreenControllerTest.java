@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -399,7 +400,7 @@ class UserBrowserScreenControllerTest {
             screens);
         UserBrowserRevival revival = UserBrowserServiceTestFactory.revival(browsers, repository, runtime);
         return MockMvcBuilders.standaloneSetup(new UserBrowserController(
-            browsers, new CurrentUserProvider(), mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody(), cards))
+            browsers, new CurrentUserProvider(), mock(BrowserAgentControl.class), new SseShutdown(), revival, TestBrowserOwners.nobody(), cards, key -> new BrowserSeat(key.userId(), 1)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }

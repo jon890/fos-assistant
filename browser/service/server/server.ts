@@ -91,11 +91,7 @@ export class RejectLog {
 }
 
 /** 파일을 받게 할 수 있는 조작이다. 받은 파일이 이 조작 뒤의 것인지 가릴 때 쓴다. */
-const OPENS_FILE = new Set<Operation>([
-  "screen.navigate",
-  "screen.act",
-  "screen.entry",
-]);
+const OPENS_FILE = new Set<Operation>(["screen.navigate", "screen.act"]);
 
 export interface ServiceOptions {
   key: Buffer | null;
