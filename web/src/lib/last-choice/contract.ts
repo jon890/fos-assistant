@@ -15,6 +15,7 @@ export type ChoiceCombination = S["ChoiceCombination"];
 export type ChoiceConditions = S["ChoiceConditions"];
 export type ChoiceReward = S["ChoiceReward"];
 export type ChoicePriceChange = S["ChoicePriceChange"];
+export type ChoiceShowtimeChange = S["ChoiceShowtimeChange"];
 export type ChoiceConsentView = S["ChoiceConsentView"];
 export type ChoiceConsentState = S["ChoiceConsentState"];
 
