@@ -664,7 +664,7 @@ class PendingMessageServiceTest {
             List<Thread> windows = new ArrayList<>();
             for (String answer : List.of("가게: 마트", "가게: 시장")) {
                 windows.add(Thread.ofVirtual().start(() -> pending.enqueue(dad, conversation.id(), answer, true, card.id(), PlanEdit.NONE,
-                    TextSource.PERSON, null, card.id())));
+                    TextSource.PERSON, card.id())));
             }
             for (Thread window : windows) {
                 window.join(WAIT_LIMIT.toMillis());

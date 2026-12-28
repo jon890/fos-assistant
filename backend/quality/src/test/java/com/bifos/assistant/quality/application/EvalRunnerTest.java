@@ -119,6 +119,12 @@ import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
+import com.bifos.assistant.quality.question.application.service.DeployedBundles;
+import com.bifos.assistant.quality.question.application.service.EvalDefinitionEditor;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
+import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -127,9 +133,12 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.user.application.UserDisplayNameService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.time.Duration;
@@ -146,6 +155,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -257,6 +267,43 @@ class EvalRunnerTest {
             row.recordEval(row.evalResult().withItems(item -> item.withTurns(invocation.getArgument(3))));
             return null;
         }).when(runs).recordTurns(eq(RUN), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("평가가 도는 중에 관리자가 문항을 고치면 도는 평가는 앞 글과 앞 버전으로 끝나고, 다음 평가가 새 글로 돈다")
+    void finishesWithDefinitionsReadAtStart(@TempDir Path folder) throws IOException {
+        EvalDatabase database = EvalTestDatabase.connected();
+        try {
+            DeployedBundles server = DeployedBundles.on(database);
+            Files.writeString(folder.resolve("b.json"), "{\"id\":\"b\",\"title\":\"보기\",\"questions\":[" + question("first", "첫 글") + ","
+                + question("second", "앞 글") + "]}");
+            server.deploy(folder.toUri().toString());
+            EvalDefinitionEditor editor = new EvalDefinitionEditor(server.store(), server.bundles(), mock(UserDisplayNameService.class));
+            CurrentUser admin = new CurrentUser(9L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
+            when(driver.send(any(), eq(CONVERSATION), eq("첫 글"), anyList(), any(), any())).thenAnswer(call -> {
+                editor.save(admin, "b", "second", 1, new GivenDefinition(DefinitionBody.read(question("second", "새 글"))));
+                return TurnOutcome.DONE;
+            }).thenReturn(TurnOutcome.DONE);
+
+            runner.run(RUN, 7L, server.bundles().all(), null);
+
+            verify(driver).send(any(), eq(CONVERSATION), eq("앞 글"), anyList(), any(), any());
+            verify(driver, never()).send(any(), eq(CONVERSATION), eq("새 글"), anyList(), any(), any());
+            assertThat(lastItem().definitionVersion()).isEqualTo(1);
+
+            runner.run(RUN, 7L, server.bundles().all(), null);
+
+            verify(driver).send(any(), eq(CONVERSATION), eq("새 글"), anyList(), any(), any());
+            assertThat(lastItem().definitionVersion()).isEqualTo(2);
+        } finally {
+            database.destroy();
+        }
+    }
+
+
+    private static String question(String id, String text) {
+        return "{\"id\":\"%s\",\"tag\":\"갈래\",\"turns\":[{\"text\":\"%s\"}],\"expect\":{\"includes\":[\"답\"]}}".formatted(id, text);
     }
 
 

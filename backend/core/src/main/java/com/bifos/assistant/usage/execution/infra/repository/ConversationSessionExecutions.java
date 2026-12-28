@@ -78,6 +78,10 @@ public interface ConversationSessionExecutions extends Repository<AgentExecution
         Pageable page);
 
 
+    /** 그 대화에서 그 session 으로 돈 루트 실행이다. 요약 요청의 날짜 단락이 이 실행들이 가져간 말풍선을 가린다. */
+    List<AgentExecution> findByConversationIdAndHermesSessionIdAndParentExecutionIdIsNull(Long conversationId, String hermesSessionId);
+
+
     /** 그 대화에서 그 session 으로 그 상태인 실행이 있는지. */
     boolean existsByHermesSessionIdAndConversationIdAndStatus(
         String hermesSessionId, Long conversationId, ExecutionStatus status);

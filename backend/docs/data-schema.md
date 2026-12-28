@@ -99,7 +99,7 @@ Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 
 node scripts/checks/migrations/check-mysql-migration.ts
 ```
 
-Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 `backend-tests` 의 `mysql` 갈래도 이 스크립트를 돌린다.
+Docker 로 일회용 MySQL 을 운영과 같은 버전으로 `--collation-server=utf8mb4_unicode_ci` 로 띄우고 `@Tag("mysql")` 이 붙은 검사를 모두 돌린다. CI 의 실제 MySQL 검사도 이 스크립트를 돌린다.
 저장소 쿼리 검사는 [rule-50](../../docs/code-rules/rule-50.md)이 갖는다.
 **H2 에서 도는 검사를 MySQL 에서 되풀이하지 않는다.** MySQL 은 행 잠금, 정렬 규칙, 마이그레이션 DDL 처럼 H2 와 다르게 동작하는 것만 본다.
 그런 H2 검사만 `@MysqlCase` 로 표시하고, 근거와 이유 목록은 [ADR-20261007 / test-context-base](adr/ADR-20261007-test-context-base.md) 의 「MySQL 검사」 가 갖는다.
@@ -112,7 +112,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 - 지우는 기준은 **운영 적용 뒤 14일**이다. 기준 버전은 운영 저장소의 Flyway 적용 기록에서 읽는다. 적용 시각이 14일 전보다 앞선 마지막 버전이 기준 버전이고, 그 버전 이하 마이그레이션의 `*MigrationTest` 와 `*MysqlMigrationTest` 가 지울 대상이다. 버전 칸은 문자열이라 옛 정수 버전(`V9`, `V54`)과 날짜 버전을 숫자로 비교한다
 - 전체 마이그레이션을 적용한 뒤 스키마를 보는 검사는, 그 검사가 보는 칸이나 제약을 만든 마이그레이션까지 모두 기준 버전 이하일 때만 지운다. 이름의 마이그레이션이 기준 이하여도 뒤 마이그레이션이 만든 칸을 보면 남긴다
 - 지우는 PR 에는 기준 버전과 지운 목록을 적는다. 이 저장소는 운영 적용 기록을 볼 수 없으므로 기준 버전은 운영 저장소를 맡은 쪽이 읽어 알려 준다
-- 후보는 `scripts/checks/migrations/migration-test-prune.ts` 가 마이그레이션 버전의 날짜(번호를 받은 날이라 머지 날짜와 가깝다)로 뽑는다. CI 의 `backend-mysql` job 이 후보를 경고로 알리고 실패시키지 않는다. 버전 날짜는 운영 적용 날짜가 아니므로 경고가 떠도 바로 지우지 않는다. 지우는 PR 에서 코디네이터가 운영 Flyway 적용 기록과 대조해 기준 버전을 정하고, 기준보다 늦은 후보는 남긴다
+- 후보는 `scripts/checks/migrations/migration-test-prune.ts` 가 마이그레이션 버전의 날짜(번호를 받은 날이라 머지 날짜와 가깝다)로 뽑는다. CI 의 실제 MySQL 검사가 후보를 경고로 알리고 실패시키지 않는다. 버전 날짜는 운영 적용 날짜가 아니므로 경고가 떠도 바로 지우지 않는다. 지우는 PR 에서 코디네이터가 운영 Flyway 적용 기록과 대조해 기준 버전을 정하고, 기준보다 늦은 후보는 남긴다
 - 오래돼도 지우지 않을 검사는 파일에 `// migration-test-prune: keep <까닭>` 줄을 두어 후보에서 뺀다. 그 클래스를 상속한 클래스도 빠진다. 이 표시는 아래 「지우지 않는 것」 에 든 검사에만 붙인다. 옛 버전까지 올린 뒤 줄을 넣는 데이터 검사에는 붙이지 않는다. 지금 스키마의 제약을 보려면 전체 마이그레이션 뒤에 줄을 넣는 스키마 검사(`MediaObservationSchemaTest` 처럼)로 쓰면 버전을 적지 않아 후보가 되지 않는다
 - 다른 검사가 그 클래스를 상속하거나 도우미, fixture 를 쓰면 지우지 않고 PR 에 적는다. MySQL 하위 클래스와 그 H2 부모는 함께 지운다
 - **지우지 않는 것.** 스키마와 정렬 규칙을 대조하는 `MysqlMigrationTest` 와 기준 스냅샷의 `BaselineSnapshotTest` 는 마이그레이션이 얼마나 오래됐는지와 상관없이 지금 스키마와 운영 MySQL 설정의 차이를 잡는다. 장애나 리뷰 지적에서 생긴 검사도 그 교훈이 이 검사들이나 이 절의 규칙으로 일반화돼 있을 때만 지운다
@@ -827,7 +827,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 ### user_browser
 
-사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 자리를 일에 배정하기 전까지 한 사람은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
+사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 `seat_no` 로 구별하고 `(user_id, seat_no)` 가 유일하다. 어느 일이 어느 자리를 쓰는지는 표가 아니라 메모리의 차례 줄이 갖는다. 한 사람의 상한이 1인 동안은 1번 자리만 쓴다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 
@@ -910,7 +910,7 @@ action 을 지우면 실행 내용도 지운다(`ON DELETE CASCADE`). 연결·�
 
 ### eval_definition_version
 
-평가 DB 의 표다. 묶음이나 문항의 글을 고친 기록 하나가 한 줄이다. 고치거나 지우지 않는다. `eval_item.definition_version` 이 이 표의 `version` 이다.
+평가 DB 의 표다. 묶음이나 문항의 글을 고친 기록 하나가 한 줄이다. 고치거나 지우지 않는다. `eval_item.definition_version` 이 이 표의 `version` 이다. `author` 는 비서 사용자의 내부 번호다. 칸 주석은 공개 번호라고 적지만 사용자에게 공개 번호가 없다. API 로 내지 않는다.
 
 ### quality_model_call
 

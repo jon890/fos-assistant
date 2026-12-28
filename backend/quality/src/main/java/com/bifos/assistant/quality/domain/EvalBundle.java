@@ -19,13 +19,15 @@ import java.util.Map;
  *
  * @param id 묶음 id. 파일 이름과 같다
  * @param title 화면에 보일 이름
- * @param timeoutMinutes 문항 하나의 상한(분). 없으면 10
+ * @param timeoutMinutes 문항 하나의 상한(분). 없으면 10, 가장 길게 120
  * @param pass 묶음 통과 규칙. 없으면 통과 문항 비율 0.85
  */
 public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRule pass, List<EvalQuestion> questions) {
 
 
     public static final int DEFAULT_TIMEOUT_MINUTES = 10;
+    /** 멈춘 문항 하나가 평가를 오래 붙들지 않게 하는 상한이다. */
+    public static final int MAX_TIMEOUT_MINUTES = 120;
     public static final double DEFAULT_RATIO = 0.85;
 
     public EvalBundle {

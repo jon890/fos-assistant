@@ -524,11 +524,11 @@ class RoomSummaryAheadTest {
             assertThat(summaryRequests()).as("첫 답을 저장하기 전 요약하는 중이다").hasSize(1);
             assertThat(messages.findByConversationIdOrderByIdAsc(roomId).getLast().id()).isEqualTo(card.id());
             assertThat(turns.findByConversation(roomId).orElseThrow().cardAnswer().executionId()).as("첫 답은 이어 하기다").isEqualTo(run.id());
-            second.addAll(pending.enqueue(dad, roomId, "가게: 시장", false, pointsToCard ? card.id() : null, PlanEdit.NONE, TextSource.PERSON, null,
+            second.addAll(pending.enqueue(dad, roomId, "가게: 시장", false, pointsToCard ? card.id() : null, PlanEdit.NONE, TextSource.PERSON,
                 card.id()).items());
         });
 
-        chat.stream(dad, roomId, "가게: 마트", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, null, card.id(), event -> {
+        chat.stream(dad, roomId, "가게: 마트", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, card.id(), event -> {
         });
         background.awaitIdle(Duration.ofSeconds(20));
 

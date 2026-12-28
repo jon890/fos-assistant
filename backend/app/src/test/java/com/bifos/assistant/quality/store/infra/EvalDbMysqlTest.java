@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.store.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalResult;
@@ -11,10 +12,15 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
+import com.bifos.assistant.quality.question.application.service.EvalDefinitionEditor;
 import com.bifos.assistant.quality.question.domain.BundleFile;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
+import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
+import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
@@ -22,6 +28,8 @@ import com.bifos.assistant.quality.upload.application.EvalImportReader;
 import com.bifos.assistant.quality.upload.application.EvalImportService;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -35,9 +43,17 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,8 +67,13 @@ class EvalDbMysqlTest {
     private static final Instant NOW = Instant.parse("2026-12-11T06:00:00.123456Z");
     private static final String TABLES = "select table_name from information_schema.tables where table_schema = database()";
 
+    private static final CurrentUser EDITOR = new CurrentUser(7L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
+
     @Autowired
     EvalDatabase database;
+
+    @Autowired
+    EvalDefinitionEditor editor;
 
     @Autowired
     EvalRunStore runs;
@@ -165,6 +186,97 @@ class EvalDbMysqlTest {
         } finally {
             database.query(jdbc -> jdbc.sql("update eval_definition set pending_body = null, pending_rev = null where id = :id").param("id", first.id()).update());
         }
+    }
+
+
+    @Test
+    @DisplayName("두 관리자가 같은 버전에서 거의 함께 저장하거나 같은 문항을 함께 더하면 하나만 저장되고 나머지는 409 다")
+    void savesOnlyOneOfConcurrentEdits() throws Exception {
+        String bundle = "concurrent-edit";
+        try {
+            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, given("{\"id\":\"" + bundle + "\",\"title\":\"함께 고치기\"}"));
+            assertThat(together(turn -> editor.add(EDITOR, DefinitionKind.QUESTION, bundle, question("더함 " + turn))))
+                .containsExactlyInAnyOrder("SAVED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED");
+
+            assertThat(together(turn -> editor.save(EDITOR, bundle, "q", 1, question("고침 " + turn))))
+                .containsExactlyInAnyOrder("SAVED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED");
+
+            EvalDefinitionDetail saved = editor.get(bundle, "q");
+            assertThat(saved.definition().version()).isEqualTo(2);
+            assertThat(saved.versions()).extracting(EvalDefinitionDetail.Version::version).containsExactly(2, 1);
+            assertThat(saved.body()).isEqualTo(saved.versions().getFirst().body());
+
+            // 읽은 뒤 잠그기 전에 배포가 고친 것과 같다
+            EvalDefinition stale = definitions.findAll(bundle).getLast();
+            editor.save(EDITOR, bundle, "q", 2, question("먼저"));
+            assertThat(definitions.revise(stale, question("늦음").body(), DefinitionReason.EDIT, null, 7L)).isFalse();
+            assertThat(editor.get(bundle, "q").versions()).hasSize(3);
+        } finally {
+            forget(bundle);
+        }
+    }
+
+
+    @Test
+    @DisplayName("MySQL 이 JSON 의 모양을 바꿔도 같은 글을 저장하면 버전이 늘지 않고, 되돌린 글로 새 버전이 생긴다")
+    void restoresStoredBody() {
+        String bundle = "restore-stored";
+        try {
+            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, given("""
+                {"title":"되돌리기","id":"restore-stored","pass":{"type":"ratio","ratio":0.50}}
+                """));
+            editor.add(EDITOR, DefinitionKind.QUESTION, bundle, question("처음"));
+            assertThat(editor.save(EDITOR, bundle, "_bundle", 1, new GivenDefinition(editor.get(bundle, "_bundle").body())).versions()).hasSize(1);
+
+            editor.save(EDITOR, bundle, "q", 1, question("고침"));
+            EvalDefinitionDetail restored = editor.restore(EDITOR, bundle, "q", 2, 1);
+
+            assertThat(restored.versions()).extracting(EvalDefinitionDetail.Version::reason, EvalDefinitionDetail.Version::restoredFrom)
+                .containsExactly(tuple(DefinitionReason.RESTORE, 1), tuple(DefinitionReason.EDIT, null), tuple(DefinitionReason.EDIT, null));
+            assertThat(bundles.find(bundle).orElseThrow().questions().getFirst().turns().getFirst().text()).isEqualTo("처음");
+        } finally {
+            forget(bundle);
+        }
+    }
+
+
+    /** 네 요청을 함께 보내고 저장했으면 {@code SAVED}, 거절됐으면 그 코드를 모은다. */
+    private static List<String> together(IntConsumer request) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(4);
+        try (ExecutorService threads = Executors.newFixedThreadPool(4)) {
+            List<Future<String>> outcomes = IntStream.range(0, 4).mapToObj(turn -> threads.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    request.accept(turn);
+                    return "SAVED";
+                } catch (ApiException ex) {
+                    return ex.code().name();
+                }
+            })).toList();
+            List<String> codes = new ArrayList<>();
+            for (Future<String> outcome : outcomes) {
+                codes.add(outcome.get(30, TimeUnit.SECONDS));
+            }
+            return codes;
+        }
+    }
+
+
+    private static GivenDefinition given(String json) {
+        return new GivenDefinition(DefinitionBody.read(json));
+    }
+
+
+    private static GivenDefinition question(String text) {
+        return given("{\"turns\":[{\"text\":\"%s\"}],\"tag\":\"갈래\",\"id\":\"q\",\"expect\":{\"includes\":[\"답\"]}}".formatted(text));
+    }
+
+
+    private void forget(String bundle) {
+        database.query(jdbc -> jdbc.sql("""
+            delete v from eval_definition_version v join eval_definition d on d.id = v.definition_id where d.bundle_key = :bundle
+            """).param("bundle", bundle).update());
+        database.query(jdbc -> jdbc.sql("delete from eval_definition where bundle_key = :bundle").param("bundle", bundle).update());
     }
 
 

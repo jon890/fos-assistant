@@ -473,7 +473,7 @@ main 의 저장 job 은 사진을 첨부 번호가 아니라 파일로 받아 �
 | 실행 입력 | 사진 구역 뒤에 "[이 대화의 문서 참조]" 구역을 둔다. 몇 번째 문서인지, 실행 공간의 파일 경로, 올린 이름, 형식을 적고 셸이나 파일 도구로 읽게 한다. 보관이 끝난 문서는 보관 종료로 적는다. 순번은 사진과 따로 센다. 문서가 없으면 구역을 넣지 않는다 |
 | 내려받기 | 문서에는 `Content-Disposition: attachment` 와 `X-Content-Type-Options: nosniff` 를 단다. 화면은 대화 안에서 펼치지 않고 파일 이름과 형식의 칩으로 내려받게 한다 |
 | 실행 공간 없는 에이전트 | 화면이 대화 에이전트의 도구(`/api/agents/{code}/tools` 의 `shellOrFileEnabled`)를 읽어 셸과 파일 도구가 모두 꺼졌으면 "파일" 메뉴를 막고 까닭을 보인다. 모르면 막지 않는다 |
-| 보낸 글의 원문 | `agent_delegate` 의 `with_user_message` 가 루트 실행의 사용자 메시지를 원문 그대로 "보낸 글.txt" 문서 첨부로 저장해 그 메시지에 묶는다. 규칙은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "보낸 글의 원문 넘기기" 가 갖는다 |
+| 보낸 글의 원문 | `agent_delegate` 의 `with_user_message` 가 루트 실행의 사용자 메시지를 비서가 쓴 제안의 시작 글만 빼고 원문 그대로 "보낸 글.txt" 문서 첨부로 저장해 그 메시지에 묶는다. 규칙은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "보낸 글의 원문 넘기기" 가 갖는다 |
 
 배포 뒤 품질 묶음 `attachment` 가 XLSX, PPTX, CSV 를 올려 에이전트가 심은 값을 읽어 답하는지 본다.
 
@@ -503,7 +503,7 @@ Hermes 의 셸 명령 요약은 `cd`, `export`, `source` 같은 앞부분을 빼
 정리 대상은 아래를 모두 만족하는 첨부 행이다. 고르는 일은 `ChatAttachmentRepository` 의 질의가, 지우는 일은 보관 기간 정리와 같은 `AttachmentCleaner` 가 한다.
 
 - 메시지에 묶이지 않았다(보내지 않았다)
-- 원고용 그림 사본(`source_artifact_id`)이 아니다. 사본은 보관 기간까지 둔다(DECISION7)
+- 원고용 그림 사본(`source_artifact_id`)이 아니다. 사본은 보관 기간까지 둔다(DECISION7). 비서가 읽으려고 놓은 "내 파일" 문서의 사본도 같은 칸을 쓰지만 보관 기간이 마지막으로 읽은 뒤 하루다([문서를 놓는 흐름](../../agent/file-space-read/design.md#문서를-놓는-흐름))
 - 지운 시각과 삭제 요청 시각이 비었다
 - 올린 시각(`created_at`)이 하루(`ChatAttachment.UNSENT_RETENTION`) 넘게 지났다
 

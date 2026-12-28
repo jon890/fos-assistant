@@ -147,6 +147,7 @@ export function AiSubscriptionSettings() {
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
         내 구독을 연결하면 내 비서가 그 구독으로 답해요.
       </p>
+      <SharedQuotaContinuation rows={rows ?? []} />
       {error ? (
         <Notice variant="error" role="alert" className="mb-3">
           {error}
@@ -173,6 +174,38 @@ export function AiSubscriptionSettings() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * 공용 한도를 다 쓴 뒤에도 이 구독의 한도를 쓴다는 안내다(하루 한도 스펙의 「다른 기능의 규칙 변경」). 넣을 수 있는 구독이 있을 때만 보인다.
+ * 이어 가는 순서는 `SharedQuotaGate` 가 정한다. 사용자 기본 범주가 먼저고 다음은 이 목록의 차례인 선언 순서다.
+ */
+function SharedQuotaContinuation({
+  rows,
+}: {
+  rows: readonly AiSubscription[];
+}) {
+  const offered = rows.filter((row) => row.offered);
+  if (offered.length === 0) return null;
+  const connected = offered.filter(
+    (row) => row.credential && row.credential.state !== "REMOVING",
+  );
+  return (
+    <div
+      data-testid="shared-quota-continuation"
+      className="-mt-2 mb-4 text-sm text-muted-foreground"
+    >
+      <p>
+        오늘 공용 사용량을 다 쓰면 내 비서는 연결한 구독으로 이어서 답해요.
+        그때는 그 구독의 한도를 써요.
+      </p>
+      {connected.length > 1 ? (
+        <p>
+          새 대화의 기본으로 둔 구독을 먼저 쓰고, 다음은 이 화면의 순서예요.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,0 +1,4 @@
+{
+  "shared_code": ["core"],
+  "repository_only": ["changes", "docs"]
+}
