@@ -9,6 +9,10 @@ import {
   type ReadingSource,
 } from "./reading_contracts.js";
 import { resolveReadingSourceAdapter } from "./source/adapters/index.js";
+import {
+  DEFAULT_RETRY_DELAYS_MS,
+  RETRYABLE_HTTP_STATUSES,
+} from "./source/adapters/types.js";
 import { canonicalizeReadingUrl, readingContentKey } from "./url_identity.js";
 
 export type {
@@ -16,10 +20,6 @@ export type {
   ReadingCandidatePool,
   ReadingCollectionLog,
 } from "./reading_contracts.js";
-
-/** 잠깐의 장애로도 나오는 상태라 수집 끝에 그 소스만 다시 읽는다. */
-const RETRYABLE_FAILURE = /_http_(404|500|503)$/;
-const DEFAULT_RETRY_DELAYS_MS = [5_000, 15_000];
 
 function sourceName(source: ReadingSource): string {
   return source.title;
@@ -118,7 +118,11 @@ export async function collectReadingCandidatePool(input: {
   const results = await Promise.all(sources.map(collect));
   for (const delayMs of input.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS) {
     const failed = results.flatMap((result, index) =>
-      result.log.failures?.some((failure) => RETRYABLE_FAILURE.test(failure))
+      result.log.failures?.some((failure) =>
+        RETRYABLE_HTTP_STATUSES.some((status) =>
+          failure.endsWith(`_http_${status}`),
+        ),
+      )
         ? [index]
         : [],
     );

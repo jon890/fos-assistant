@@ -196,6 +196,7 @@ describe("study-library ingestion", () => {
       mode: "recent",
       maxItems: 10,
       timeoutMs: 1000,
+      retryDelaysMs: [],
       fetchImpl: async (url) => responses.get(String(url))!,
     });
 
@@ -336,6 +337,7 @@ describe("study-library ingestion", () => {
       mode: "recent",
       maxItems: 10,
       timeoutMs: 1000,
+      retryDelaysMs: [],
       fetchImpl: async () => response("<html><body>no links</body></html>"),
       now: () => new Date("2026-09-07T00:00:00.000Z"),
     });
@@ -354,6 +356,7 @@ describe("study-library ingestion", () => {
         mode: "recent",
         maxItems: 10,
         timeoutMs: 1000,
+        retryDelaysMs: [],
         fetchImpl,
         now: () => new Date("2026-09-07T00:00:00.000Z"),
       });
@@ -904,5 +907,47 @@ describe("library collect-only CLI", () => {
     }
 
     expect(messages).toEqual(["CAREER_STORE_BUSY: 다른 실행이 쓰고 있습니다."]);
+  });
+});
+
+describe("공부 추천 수집의 실패한 소스 다시 읽기", () => {
+  const atom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><title>글</title><link rel="alternate" href="https://example.com/post"/></entry></feed>`;
+  const collectWith = (statuses: number[], calls: number[]) =>
+    collectAndIngestStudyLibrary({
+      client: new MockClient() as unknown as StudyLibraryClient,
+      sources: [youtubeSource],
+      mode: "recent",
+      maxItems: 10,
+      timeoutMs: 1_000,
+      retryDelaysMs: [0, 0],
+      fetchImpl: async () => {
+        const status = statuses[calls.length] ?? statuses.at(-1)!;
+        calls.push(status);
+        return response(status === 200 ? atom : "", { status });
+      },
+    });
+
+  for (const status of [404, 500, 503]) {
+    test(`유튜브 피드가 ${status} 뒤에 성공하면 그날 수집에 넣는다`, async () => {
+      const calls: number[] = [];
+      const result = await collectWith([status, 200], calls);
+      expect(calls).toEqual([status, 200]);
+      expect(result).toMatchObject({
+        acceptedCount: 1,
+        cursorUpdates: 1,
+        statuses: [{ status: "ingested", acceptedCount: 1 }],
+      });
+    });
+  }
+
+  test("두 번 다시 읽어도 503 이면 실패로 남고, 429 는 다시 읽지 않는다", async () => {
+    const down: number[] = [];
+    expect((await collectWith([503], down)).statuses).toMatchObject([
+      { status: "failed", reason: "HTTP 503" },
+    ]);
+    expect(down).toHaveLength(3);
+    const limited: number[] = [];
+    await collectWith([429], limited);
+    expect(limited).toHaveLength(1);
   });
 });
