@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaFallback;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.accountcard.domain.type.AccountCardState;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -86,6 +87,7 @@ class ChatWorkEnumContractTest {
     static Stream<Arguments> shared() {
         return Map.<String, Class<? extends Enum<?>>>ofEntries(
             Map.entry("AskState", AskState.class),
+            Map.entry("SharedQuotaAction", SharedQuotaFallback.Action.class),
             Map.entry("AccountCardKind", AccountCardKind.class),
             Map.entry("AccountCardState", AccountCardState.class),
             Map.entry("WorkPlanState", WorkPlanView.State.class),
@@ -107,6 +109,7 @@ class ChatWorkEnumContractTest {
 
     static Stream<Arguments> refs() {
         return Stream.of(
+            Arguments.of("SharedQuotaFallback", "action", "SharedQuotaAction"),
             Arguments.of("DeliveryRef", "status", "DeliveryStatus"),
             Arguments.of("DeliveryView", "status", "DeliveryStatus"),
             Arguments.of("SubtaskResultView", "status", "SubtaskStatus"),

@@ -48,7 +48,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -121,23 +120,9 @@ class SavedLoginControllerTest {
     @Autowired
     MemoryTexts texts;
 
-    private final List<Long> userIds = new ArrayList<>();
-    private final List<String> playbookSites = new ArrayList<>();
-
 
     @AfterEach
     void tearDown() {
-        for (String site : playbookSites) {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE document_key LIKE ?)", site + "%");
-            jdbc.update("DELETE FROM memory WHERE document_key LIKE ?", site + "%");
-        }
-        playbookSites.clear();
-        for (Long id : userIds) {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE owner_user_id = ?)", id);
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", id);
-        }
-        userIds.clear();
         SecurityContextHolder.clearContext();
     }
 
@@ -401,7 +386,6 @@ class SavedLoginControllerTest {
     /** 요약과 약관 절이 있는 합성 공용 작업 지식을 관리자 기능으로 만든다. 사이트 key 를 돌려준다. */
     private String publicPlaybook(CurrentUser admin, String domain, String summary) {
         String site = PlaybookFormat.siteKey(domain, List.of()).orElseThrow();
-        playbookSites.add(site);
         edits.createDirectly(admin.id(), site, Map.of(
             "PLAYBOOK.md", "---\nsite: " + site + "\ntitle: 예시 상점\ndomains: [" + domain + "]\n---\n## 할 수 있는 일 {#summary}\n" + summary
                 + "\n\n## 검색 {#search}\n검색 칸을 연다.\n\n## 약관 {#terms}\n이 상점은 약관으로 AI 접속을 막아요\n근거 줄\n",
@@ -427,7 +411,6 @@ class SavedLoginControllerTest {
     private CurrentUser user(UserRole role) {
         String email = "saved-login-api-" + UUID.randomUUID() + "@example.com";
         AppUser user = users.save(AppUser.of(email, email, 1L, role));
-        userIds.add(user.id());
         return new CurrentUser(user.id(), email, email, 1L, role);
     }
 
