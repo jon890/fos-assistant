@@ -91,7 +91,7 @@ flowchart TD
 
 ## 도구와 정책
 
-MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` 의 `max_results`, `get_message` 의 `body_start` 와 `read_attachment` 의 번호와 자리 셋(정수)을 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
+MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` 의 `max_results`, `get_message` 의 `body_start`, `read_attachment` 의 번호와 자리 셋(정수), `list_new_messages` 의 시각 둘(정수)과 `include_tabs`(boolean)를 빼고 모두 글자다. 승인 카드가 인자를 키와 값으로 그대로 보이기 때문이다.
 
 | 도구 | 위험도 | 승인 | 상시 허락 | 카드 제목 | 하는 일 |
 | --- | --- | --- | --- | --- | --- |
@@ -99,6 +99,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `list_labels` | `READ` | 없음 | | | 라벨의 이름과 종류를 읽는다 |
 | `list_filters` | `READ` | 없음 | | | 저장된 자동 분류 필터를 읽는다 |
 | `search_messages` | `READ` | 없음 | | | Gmail 검색 문법으로 메일을 찾는다 |
+| `list_new_messages` | `READ` | 없음 | | | 비서에게 보이지 않는다(`control_plane_only`). [사건 감지](#사건-감지)만 부른다. 새 메일의 번호, 받은 시각, 라벨만 읽는다 |
 | `get_message` | `READ` | 없음 | | | 메일 하나의 머리와 본문을 읽는다 |
 | `get_thread` | `READ` | 없음 | | | 스레드의 메일을 차례로 읽는다 |
 | `read_attachment` | `READ` | 없음 | | | 메일에 붙은 파일 하나의 글을 읽는다 |
@@ -120,7 +121,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 
 분류의 까닭이다.
 
-- 읽기 일곱은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
+- 읽기 여덟은 계정의 상태를 바꾸지 않는다. 메일 본문과 첨부는 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
 - 초안은 계정 안에서 되돌릴 수 있는 쓰기다. 밖으로 나가지 않으므로 상시 허락을 줄 수 있다.
 - 라벨 바꾸기도 계정 안의 쓰기지만 상시 허락을 닫았다. 속은 모델이 보안 알림 메일을 보관하거나 읽음 처리해 주인의 눈에서 숨길 수 있기 때문이다.
 - 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다.
@@ -139,7 +140,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `get_profile` | 없음 | `{email, messages_total, threads_total}` |
 | `list_labels` | 없음 | `{labels: [{id, name, type}]}`. `type` 은 `system` 이나 `user` |
 | `search_messages` | `query`(Gmail 검색 문법, 비우면 최근 메일), `max_results`(1~25, 기본 10), `page_token` | `{messages: [{id, thread_id, from, to, subject, date, snippet, labels}], next_page_token}` |
-| `get_message` | `message_id` | `{id, thread_id, from, to, cc, subject, date, labels, body, body_truncated, attachments: [{index, filename, mime_type, size}]}` |
+| `list_new_messages` | `since`, `until`(밀리초 epoch. `until` 은 비우면 지금까지), `include_tabs`(광고함과 소셜함 포함, 기본 거짓), `page_token` | `{messages: [{id, thread_id, internal_date, labels}], next_page_token, quota_units}` |
+| `get_message` | `message_id`, `body_start`(선택) | `{id, thread_id, from, to, cc, subject, date, labels, body, body_truncated, attachments: [{index, filename, mime_type, size}], quota_units}` |
 | `get_thread` | `thread_id` | `{id, messages: [get_message 와 같은 모양], messages_truncated}` |
 | `read_attachment` | `message_id`, `attachment_index`(기본 1), `start_page`(기본 1), `start_char`(기본 0) | 아래 「첨부 읽기」 |
 | `create_draft` | `to`, `subject`, `body`, `cc`, `bcc`, `reply_to_message_id` | `{draft_id, message_id, thread_id}` |
@@ -181,7 +183,10 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - 읽기 도구 넷(`search_messages`, `get_message`, `get_thread`, `read_attachment`)의 결과에는 `notice` 칸이 더 붙는다. 아래 「보안」 이 갖는다
 - 결과의 `labels` 는 Gmail 의 라벨 번호다. 시스템 라벨은 번호가 이름과 같고, 사용자 라벨의 이름은 `list_labels` 로 찾는다
 - `message_id`, `thread_id`, `reply_to_message_id` 는 영문자, 숫자, `_`, `-` 로 된 64자까지의 글만 받는다. 아니면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 이다
-- 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 토큰 통로나 refresh token 으로 받는다
+- `list_new_messages` 는 `since` 에 받은 메일을 넣고 `until` 에 받은 메일을 뺀다. Gmail 검색은 초 단위라 앞뒤로 조금 넓게 찾고 받은 시각으로 거른다. 받은 시각을 모르는 메일은 빼지 않고 `internal_date` 를 null 로 낸다. 제목, 보낸 사람, 요약은 Gmail 에 달라고 하지도 않는다. 휴지통과 스팸함은 보지 않는다
+- `quota_units` 는 하루 한도에서 센 건수다. 찾기 한 쪽은 10, 메일 읽기는 1, 둔 본문에서 답하면 0 이다. 안에서 나눠 보낸 요청 수가 아니라 [중요한 메일 설계](../../proactive/mail-watch/design.md#감지와-판단이-쓰는-도구)가 정한 건수다
+- `body_start` 로 읽은 본문만 프로세스 메모리에 잠시 두고 다음 쪽에 쓴다. 두는 시간과 수, 길이는 [긴 메일 나눠 읽기](../../proactive/mail-watch/design.md#긴-메일-나눠-읽기) 가 갖는다. 이때도 access token 은 새로 받으므로 끊긴 연결에는 답하지 않는다. 붙여 넣은 연결은 등록 값으로, 단추로 만든 연결은 받은 access token 으로 같은 연결인지 가른다. 읽지 못한 조각이 있는 본문은 두지 않는다
+- 그 밖의 도구는 프로세스 안의 상태에 기대지 않는다. access token 은 그 프로세스가 필요할 때 토큰 통로나 refresh token 으로 받는다
 
 ### 첨부 읽기
 
@@ -227,7 +232,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_NOT_MOVED` | `invalid_input` | `recheck`, 세부 `starred_count`, `matched_count` | `trash_messages` 에 별표 메일이 섞였거나 `trash_messages_by_query` 가 옮기지 않고 멈췄다. 아무 메일도 옮기지 않았고 까닭은 `reason` 이다 |
 | `GMAIL_WRITE_UNKNOWN` | `outcome_unknown` | | 초안, 라벨, 필터, 휴지통, 되살리기의 쓰는 요청을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 됐는지 모른다. 토큰을 받거나 대상을 읽다 끝난 실패는 `GMAIL_UNAVAILABLE` 이다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
-| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
+| `GMAIL_DAILY_LIMIT` | `unavailable` | `retry_later`, 세부 `changed_count` | Gmail API 가 403 이나 429 로 답했고 본문의 까닭이 `dailyLimitExceeded` 다. 태평양 시간 자정에 초기화될 때까지 다시 불러도 되지 않는다. 본문 조각을 받다가 닿아도 이 코드로 끝난다 |
+| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded` 이면 1분 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
 오류가 싣는 칸은 가는 길에 따라 다르다.
 
@@ -351,10 +357,10 @@ flowchart TD
 
 ## 사건 감지
 
-아래는 현재 조회다. 부탁한 메일을 소셜함과 광고함에서도 찾는 검색(`requested_args`)과 끝 시각, 보낸 사람 조건(`terms`)은 선언만 있고 아직 부르지 않는다. [중요한 메일 설계](../../proactive/mail-watch/design.md#판단과-호출-비용)의 감지가 쓴다. 메일 글은 목록 확인에서 돌려주지 않고, 판단 실행이 허용된 메일만 직접 읽는다.
+아래는 현재 조회다. 도구의 끝 시각(`until`)과 광고함, 소셜함 포함(`include_tabs`), 선언의 하루 한도(`quota`)는 아직 쓰지 않는다. [중요한 메일 설계](../../proactive/mail-watch/design.md#하루-한도와-확인-간격)의 감지가 쓴다. 메일 글은 목록 확인에서 돌려주지 않고, 판단 실행이 허용된 메일만 직접 읽는다.
 
-`assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 조회 도구는 `search_messages` 이고 검색식은 `in:inbox -category:promotions -category:social after:{since}` 다. 프로모션과 소셜 분류는 검색식이 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
-대시보드는 메일마다 ID, Gmail 이 받은 시각(`internal_date`), 라벨만 Control Plane 에 넘긴다. `search_messages` 가 함께 읽는 제목, 보낸 사람, 요약은 넘기지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.
+`assistant.json` 의 `event_watch` 가 새 메일 확인을 선언한다([ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md)). 조회 도구는 `list_new_messages` 이고 `since` 만 넣는다. 프로모션과 소셜 분류는 도구가 검색에서 빼고, 결과에 그 라벨(`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`)이 붙은 메일은 대시보드가 한 번 더 뺀다.
+대시보드는 메일마다 ID, Gmail 이 받은 시각(`internal_date`), 라벨만 Control Plane 에 넘긴다. 제목, 보낸 사람, 요약은 대시보드에도 닿지 않는다. 원문 링크 틀은 `https://mail.google.com/mail/#all/{id}` 다.
 흐름은 [먼저 살펴보기](../../proactive/proactive/flow.md) 의 "사건 감지" 가 갖는다.
 
 ## 보안

@@ -257,7 +257,7 @@
 | 번호 | 이름 | 맡는 요구사항 | 앞 PR | 크기 |
 | --- | --- | --- | --- | --- |
 | 1 | 부탁 메일 검색, 목록의 `internalDate`, 판단용 `get_message`의 1,000자 단위 읽기. [머지됨](https://github.com/jon890/fos-assistant/pull/3379) | REQ1, REQ3, REQ8, REQ10 | - | - |
-| 2 | 플러그인과 대시보드 plugin 의 계약. `list_new_messages`, 한도 선언과 `GMAIL_DAILY_LIMIT`, 본문을 잠시 두기. `requested_args` 와 `terms` 지우기. 지금 감지는 새 도구로 그대로 돈다 | REQ3, REQ8 | 1 | B |
+| 2 | 플러그인과 대시보드 plugin 의 계약. `list_new_messages`, 한도 선언과 `GMAIL_DAILY_LIMIT`, 본문을 잠시 두기. `requested_args` 와 `terms` 지우기. 지금 감지는 새 도구로 그대로 돈다. 들어왔다 | REQ3, REQ8 | 1 | - |
 | 3 | Control Plane 의 감지. 연결 행의 상태, 간격과 몫, 한도 알림, 재연결, 끊었을 때 지우기. 판단할 곳이 없어 켜지 않는다 | REQ3, REQ10 | 2 | B~C |
 | 4 | 판단 실행과 읽기 범위 강제, 알림 대상의 발신자만 전달하는 계약, 기록 경계 | REQ3, REQ4, REQ8 | 3 | C |
 | 5 | Control Plane 의 메일 지켜보기 등록과 멈추기, 연결 뒤 등록 재개 | REQ1, REQ2, REQ9 | 3 | B |
