@@ -177,11 +177,14 @@ public class McpPaymentTools {
             return refused(PURCHASE_NOT_ASKED);
         }
         // 이미 넘긴 탭은 사람이 쥐고 있어 다시 읽지 않는다
-        ShownCode shown = requests.handedOff(caller.user(), target.tab()) ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
+        boolean handed = requests.handedOff(caller.user(), target.tab());
+        ShownCode shown = handed ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);
         if (shown.login().isPresent()) {
             return shown.login().get();
         }
-        if (stuck
+        // 읽지 못한 화면의 카드는 비서의 설명을 보라고 안내하므로 설명 없이 새로 띄우지 않는다
+        boolean needsGuide = stuck || target.unread() && !handed && !userAsked;
+        if (needsGuide
             && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
