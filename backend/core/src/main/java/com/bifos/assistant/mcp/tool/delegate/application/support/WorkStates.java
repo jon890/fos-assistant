@@ -37,7 +37,7 @@ public class WorkStates {
     private static final Duration ATTACH_POLL = Duration.ofMillis(100);
     private static final String NEEDS_USER_NOTE = "하위 작업이 waiting_for 에 적힌 것을 기다린다. "
         + "무엇을 기다리고 사용자가 일 카드에서 무엇을 하면 이어지는지 알린다. 끝나면 결과가 이 대화에 따로 온다.";
-    private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 사용자가 할 일은 없어요";
+    private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 지금 브라우저를 쓰는 일은 agent_status 의 browser_holder 에 있어요";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String CLOSED_PAYMENT_NEXT = "사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다시 하거나 맡기지 않고, 결과에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 맡길 수 있다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";

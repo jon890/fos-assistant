@@ -5,14 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserOwnerLabels;
 import com.bifos.assistant.mcp.McpCallSigner;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -48,6 +53,12 @@ class ConnectorBrowserOwnerLabelsTest {
 
     @Autowired
     ConnectorBrowserOwnerLabels labels;
+
+    @Autowired
+    WaitingCards waitingCards;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     AppUserRepository users;
@@ -129,6 +140,39 @@ class ConnectorBrowserOwnerLabelsTest {
         assertThat(labels.handed(owner.id(), STARTED, null))
             .contains(new BrowserHandedWork(new BrowserWork(CONNECTOR + " 결제", conversation.publicId(), latest), 1));
         assertThat(labels.handed(owner.id(), NOW, null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대화에 남은 카드는 열린 넘기기와 기한 안의 승인이고, 닫힌 카드와 기한이 지난 승인, 다른 대화와 남의 카드는 넣지 않는다")
+    void waitingCardsOfConversation() {
+        card(owner, "LOGIN", NOW.minusSeconds(60));
+        UUID closed = card(owner, "PAYMENT", NOW.minusSeconds(50));
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ? WHERE public_id = ?", Timestamp.from(NOW), bytes(closed));
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        pending(card(owner, null, NOW.minusSeconds(30)), NOW.minusSeconds(1));
+        Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
+        cardIn(owner, elsewhere, run(owner, elsewhere), "LOGIN", NOW.minusSeconds(20));
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).containsExactly(
+            new WaitingCard(Kind.HANDOFF, ExternalData.wrap(CONNECTOR + " 로그인"), NOW.minusSeconds(60), false),
+            new WaitingCard(Kind.APPROVAL, ExternalData.wrap(CONNECTOR), NOW.minusSeconds(40), false));
+        assertThat(waitingCards.open(other.id(), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인 카드를 띄운 일이 차례를 쥔 동안에는 그 카드가 브라우저를 잡고 있다고 답한다")
+    void waitingCardHoldsBrowser() {
+        pending(card(owner, null, NOW.minusSeconds(40)), NOW.plusSeconds(60));
+        turns.request(owner.id(), BrowserTurnKeys.of(origin), conversation.id(), false);
+
+        assertThat(waitingCards.open(owner.id(), conversation.id())).singleElement().returns(true, WaitingCard::holdsBrowser);
+    }
+
+
+    private void pending(UUID card, Instant expiresAt) {
+        jdbc.update("UPDATE connector_action SET status = 'PENDING', expires_at = ? WHERE public_id = ?", Timestamp.from(expiresAt), bytes(card));
     }
 
 

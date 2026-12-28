@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.tool.delegate.application.service;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
@@ -8,16 +10,21 @@ import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkList;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkState;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.mcp.tool.delegate.application.support.SingleDelegations;
 import com.bifos.assistant.mcp.tool.delegate.application.support.WorkLookupFailure;
 import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,6 +44,8 @@ public class McpAgentStatusTool implements McpTool<AgentStatusArguments> {
     private final WorkStates states;
     private final WorkDelegations works;
     private final WorkViews views;
+    private final WaitingCards cards;
+    private final BrowserTurnRequests browserTurns;
     private final LiveProperties<DelegationProperties> properties;
 
 
@@ -87,11 +96,20 @@ public class McpAgentStatusTool implements McpTool<AgentStatusArguments> {
             return WorkLookupFailure.notAllowed();
         }
         if (arguments.workId() == null) {
-            return McpToolResult.json(new WorkList(views.open(caller.user().id(), origin.conversationId()).stream()
-                .map(lines -> new WorkState(lines.getFirst().workId(), states.subtasks(lines), null, null)).toList()));
+            return McpToolResult.json(openIn(caller.user().id(), origin.conversationId()));
         }
         return views.work(caller.user().id(), origin.conversationId(), arguments.workId(), STATUS_RESULT_CHARS)
             .map(lines -> McpToolResult.json(new WorkState(arguments.workId(), states.subtasks(lines), null, null)))
             .orElseGet(WorkLookupFailure::notFound);
+    }
+
+
+    /** 이 대화에 남은 일과 사용자를 기다리는 카드다. 브라우저 차례를 기다리는 하위 작업이 있으면 지금 쓰는 일도 준다. */
+    private WorkList openIn(Long userId, Long conversationId) {
+        List<List<WorkLine>> open = views.open(userId, conversationId);
+        BrowserHolder holder = open.stream().flatMap(List::stream).filter(line -> line.status() == SubtaskStatus.BROWSER_WAIT).findFirst()
+            .flatMap(line -> browserTurns.holder(userId, BrowserTurnKeys.subtask(line.subtaskId()))).orElse(null);
+        return new WorkList(open.stream().map(lines -> new WorkState(lines.getFirst().workId(), states.subtasks(lines), null, null)).toList(),
+            cards.open(userId, conversationId), holder);
     }
 }

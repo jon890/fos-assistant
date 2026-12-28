@@ -14,8 +14,11 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserHolder;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.StepsRequest;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.WaitingCard.Kind;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -367,6 +370,13 @@ class DelegateToolContractTest {
             when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(false, false, List.of(), true, false, null, null));
         }));
         all.put("status: 빈 일 목록", new Case("agent_status", "{\"work_id\":null}", calls -> {
+        }));
+        all.put("status: 맡긴 일 없이 카드만 남음", new Case("agent_status", "{}", calls -> when(calls.cards.open(7L, 9L)).thenReturn(List.of(
+            new WaitingCard(Kind.HANDOFF, "쇼핑몰 로그인", DelegateToolCalls.NOW, true), new WaitingCard(Kind.APPROVAL, "메일 보내기", DelegateToolCalls.NOW, false)))));
+        all.put("status: 브라우저를 기다리는 일", new Case("agent_status", "{}", calls -> {
+            when(calls.views.open(7L, 9L)).thenReturn(List.of(List.of(line(SubtaskStatus.BROWSER_WAIT, null, null, null, false))));
+            when(calls.browserTurns.holder(7L, "subtask:11"))
+                .thenReturn(Optional.of(new BrowserHolder(BrowserHolder.Kind.CONVERSATION, "장보기", BrowserHolder.State.WORKING, "/chat/c1", null)));
         }));
         all.put("status: 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
             when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false))));

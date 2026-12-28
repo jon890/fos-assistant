@@ -102,6 +102,23 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 그 대화에서 사용자가 고르거나 결제를 정하기를 기다리는 카드다. */
+    @Transactional(readOnly = true)
+    public List<ProductOffer> waitingOf(Long userId, Long conversationId) {
+        Instant now = clock.instant();
+        Stream<ProductOffer> picking = offers.findByUserIdAndConversationIdAndStatusAndActionIdIsNullAndExpiresAtAfterOrderByIdDesc(userId, conversationId,
+            OfferStatus.OPEN, now).stream();
+        Stream<ProductOffer> paying = offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
+            .filter(offer -> conversationId.equals(offer.conversationId())).filter(offer -> draft(offer).filter(draft -> awaitsPayment(draft, now)).isPresent());
+        return Stream.concat(picking, paying).toList();
+    }
+
+
+    private static boolean awaitsPayment(CheckoutDraft draft, Instant now) {
+        return draft.sheet() != null && !draft.ended() && now.isBefore(draft.expiry());
+    }
+
+
     /**
      * 이번 켜기의 화면에서 금액이 올라 사람이 다시 확인할 카드인가. 수명은 카드 줄이 아니라 봉인한 선택의 기한으로 본다. 그만둔 하위 작업의 카드는 받아도 이어 갈
      * 실행이 없어 세지 않는다.
@@ -123,8 +140,7 @@ public class SubtaskOfferWaits {
     private Stream<CheckoutDraft> waitingSheets(Long userId, Instant since) {
         return offers.findWaitingDrafts(userId, OfferStatus.CHOSEN).stream()
             .flatMap(offer -> draft(offer).stream())
-            .filter(draft -> draft.sheet() != null && !draft.ended() && clock.instant().isBefore(draft.expiry())
-                && !draft.screenObservedAt().isBefore(since));
+            .filter(draft -> awaitsPayment(draft, clock.instant()) && !draft.screenObservedAt().isBefore(since));
     }
 
 

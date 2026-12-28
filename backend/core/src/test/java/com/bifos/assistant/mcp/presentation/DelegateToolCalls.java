@@ -13,12 +13,14 @@ import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
 import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingCards;
 import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachText;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
@@ -90,6 +92,8 @@ class DelegateToolCalls {
     final WorkPlanDrafts drafts = mock(WorkPlanDrafts.class);
     final WorkPlanStarts starts = mock(WorkPlanStarts.class);
     final WaitingAskReplies replies = mock(WaitingAskReplies.class);
+    final WaitingCards cards = mock(WaitingCards.class);
+    final BrowserTurnRequests browserTurns = mock(BrowserTurnRequests.class);
     boolean planPreview = true;
 
 
@@ -130,7 +134,7 @@ class DelegateToolCalls {
         var service = new McpToolService(catalog(planPreview, Duration.ofSeconds(120)));
         var tools = DelegateToolBeans.builder().delegations(delegations).capabilities(capabilities).sentTexts(sentTexts).waiter(waiter).deliveries(deliveries)
             .outputs(outputs).agents(agents).bindings(bindings).progress(progress).works(works).views(views).scheduler(scheduler).asks(asks).membership(membership)
-            .waits(waits).notices(notices).drafts(drafts).starts(starts).replies(replies).properties(properties).clock(clock).build().all();
+            .waits(waits).notices(notices).drafts(drafts).starts(starts).replies(replies).cards(cards).browserTurns(browserTurns).properties(properties).clock(clock).build().all();
         var callers = mock(McpCallerResolver.class);
         var checks = mock(ProactiveCheckGuard.class);
         var context = new McpCallContext("fos-root", "fos-root", "call_1");
