@@ -3,7 +3,6 @@ package com.bifos.assistant.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -46,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -154,7 +154,7 @@ class ChangedPlaybookTurnTest {
         allowed.add(people.save(AllowedPerson.of(profile + "@example.com", name, profile)));
         AppUser user = users.save(AppUser.of(profile + "@example.com", name, 1L, UserRole.MEMBER));
         agents.save(Agent.of(profile, "비서", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 
@@ -402,7 +402,7 @@ class ChangedPlaybookTurnTest {
         send("주문 내역 봐 줘");
         read(SITE, FLOW, "screen-flow");
         trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
-        writer.submitFromExecution(dad, new ProposalRequest(lastRun().id(), room, null, SITE, "screen-flow", "위쪽 메뉴에서 내역을 연다.", false, false));
+        writer.submitFromExecution(dad, new ProposalRequest(lastRun().id(), room, null, Set.of(), SITE, "screen-flow", "위쪽 메뉴에서 내역을 연다.", false, false));
         var pending = proposals.list(SITE).getFirst();
         trail.read(lastRun().id(), "proposal:" + pending.id(), "r" + pending.revision(), "INLINE", "call-" + UUID.randomUUID());
         String shared = ref(SITE, FLOW, "screen-flow");

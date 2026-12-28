@@ -88,13 +88,11 @@ class MemoryTopicKeyTest {
 
 
     @Test
-    @DisplayName("화면에서 만든 개인 기억도 key 를 받고 그룹 기억은 받지 않는다")
-    void screenMemoryGetsKeyButGroupDoesNot() {
+    @DisplayName("화면에서 만든 개인 기억도 key 를 받는다")
+    void screenMemoryGetsKey() {
         Memory own = memories.create(DAD, MemoryScope.USER, "취미", "주말마다 등산한다", false);
-        Memory shared = memories.create(DAD, MemoryScope.GROUP, "가족 규칙", "저녁은 7시에 먹는다", false);
 
         assertThat(memory(own.id()).documentKey()).isEqualTo("memory-" + own.id());
-        assertThat(memory(shared.id()).documentKey()).isNull();
     }
 
 

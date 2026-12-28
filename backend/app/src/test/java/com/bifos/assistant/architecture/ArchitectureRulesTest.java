@@ -20,10 +20,13 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftSaveStart;
+import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.subscription.application.service.ProviderCredentialService;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
@@ -433,6 +436,27 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("user 모듈에 둔 클래스는 user 와 shared 와 같은 모듈만 쓴다")
+    void userModuleUsesOnlyUserAndShared() {
+        assertThat(mainClasses.stream()
+            .anyMatch(type -> ArchitectureRules.IN_USER_MODULE.test(type)
+                && type.getPackageName().startsWith("com.bifos.assistant.subscription")))
+                    .as("user 모듈의 subscription 클래스")
+                    .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(OwnedTextCipher.class)))
+            .as("crypto")
+            .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(ProviderCredentialService.class)))
+            .as("core 의 subscription 서비스")
+            .isTrue();
+        assertThat(ArchitectureRules.OUTSIDE_USER_MODULE_BOUNDARY.test(mainClasses.get(ProviderCredential.class)))
+            .as("user 모듈의 저장 값")
+            .isFalse();
+        ArchitectureRules.USER_MODULE_USES_ONLY_USER_AND_SHARED.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("아래 층이 위 층을 새로 쓰지 않고 presentation 이 infra 를 새로 바로 쓰지 않는다")
     void layerDirection() {
         FreezingArchRule.freeze(ArchitectureRules.LAYER_DIRECTION).check(mainClasses);
@@ -604,6 +628,69 @@ class ArchitectureRulesTest {
     @DisplayName("acp 밖이 ACP 구현을 쓰지 않는다")
     void onlyAcpUsesAcp() {
         FreezingArchRule.freeze(ArchitectureRules.ONLY_ACP_USES_ACP).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("browser.docker 밖이 브라우저를 Docker 로 띄우는 구현을 쓰지 않는다")
+    void onlyBrowserDockerUsesBrowserDocker() {
+        ArchitectureRules.ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("browser.service 와 띄우는 구현 밖이 브라우저 서비스의 주소와 열쇠를 쓰지 않는다")
+    void onlyBrowserHostsUseServiceRoutes() {
+        ArchitectureRules.ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES.check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("브라우저 규칙은 Docker 구현이나 서비스의 길을 직접 쓴 클래스만 거절하고, 띄우는 구현과 서비스는 허용한다")
+    void rejectsBrowserHostInternalsFixture() throws IOException {
+        JavaClasses fixture = compileFixture(
+            temporary,
+            Map.of(
+                "com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes", """
+                        package com.bifos.assistant.browser.service.application.port;
+                        import com.bifos.assistant.browser.service.application.dto.ServiceRoute;
+                        public interface BrowserServiceRoutes { ServiceRoute route(); }
+                        """,
+                "com.bifos.assistant.browser.service.application.dto.ServiceRoute", """
+                        package com.bifos.assistant.browser.service.application.dto;
+                        public class ServiceRoute {}
+                        """,
+                "com.bifos.assistant.browser.service.application.BrowserServiceClient", """
+                        package com.bifos.assistant.browser.service.application;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class BrowserServiceClient { BrowserServiceRoutes routes; }
+                        """,
+                "com.bifos.assistant.browser.docker.infra.DockerHost", """
+                        package com.bifos.assistant.browser.docker.infra;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class DockerHost { BrowserServiceRoutes routes; }
+                        """,
+                "com.bifos.assistant.browser.application.HostCaller", """
+                        package com.bifos.assistant.browser.application;
+                        import com.bifos.assistant.browser.docker.infra.DockerHost;
+                        public class HostCaller { DockerHost host; }
+                        """,
+                "com.bifos.assistant.browser.application.RouteCaller", """
+                        package com.bifos.assistant.browser.application;
+                        import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
+                        public class RouteCaller { Object key(BrowserServiceRoutes routes) { return routes.route(); } }
+                        """,
+                "com.bifos.assistant.fixture.application.ClientCaller", """
+                        package com.bifos.assistant.fixture.application;
+                        import com.bifos.assistant.browser.service.application.BrowserServiceClient;
+                        public class ClientCaller { BrowserServiceClient client; }
+                        """));
+        assertThat(fixture).hasSize(7);
+
+        assertThat(ArchitectureRules.ONLY_BROWSER_DOCKER_USES_BROWSER_DOCKER.evaluate(fixture).getFailureReport().toString())
+            .contains("HostCaller").doesNotContain("RouteCaller", "ClientCaller");
+        assertThat(ArchitectureRules.ONLY_BROWSER_HOSTS_USE_SERVICE_ROUTES.evaluate(fixture).getFailureReport().toString())
+            .contains("RouteCaller", "ServiceRoute", "ClientCaller").doesNotContain("HostCaller");
     }
 
 

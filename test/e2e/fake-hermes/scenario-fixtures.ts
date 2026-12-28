@@ -51,7 +51,7 @@ export function actualModelFor(input: string, requested: string): string {
 }
 
 /**
- * Control Plane 이 모든 대화 실행에 붙이는 묻는 형식 안내의 첫 줄이다. `AskFormat.GUIDE` 와 같아야 한다.
+ * Control Plane 이 모든 대화 실행에 붙이는 묻는 형식 안내의 첫 줄이다. `InstructionCatalog.ASK_FORMAT` 의 제목과 같아야 한다.
  *
  * <p>대역은 받은 instructions 를 답에 되돌려 준다. 안내에는 `<ask>` 예시가 있어서 그대로 두면 모든 답에 카드가 그려진다.
  * 그래서 되돌릴 때 그 구역만 뺀다. 안내가 붙었는지는 `lastSubmittedInstructions()` 로 따로 본다.
@@ -524,7 +524,7 @@ export function withoutAskGuide(instructions: string): string {
   if (last < 0) {
     // 안내의 마지막 줄이 바뀐 것이다. 끝을 짐작해 뒤에 붙은 다시 생성 지시까지 지우지 말고 곧바로 드러낸다.
     throw new Error(
-      `묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. AskFormat.GUIDE 와 맞춘다`,
+      `묻는 형식 안내의 끝 줄 "${ASK_GUIDE_LAST_LINE}" 을 찾지 못했다. instructions/changes/ask-format 의 글과 맞춘다`,
     );
   }
   const lineEnd = instructions.indexOf("\n", last);
@@ -582,11 +582,10 @@ export const MODEL_GUIDE_HEADERS = [
 
 /**
  * 공통 지침 뒤에 이어질 수 있는 구역의 제목 앞부분이다. 여기서 지침을 멈춘다.
- * 기억 요약, 그룹이 함께 아는 것, 질문과 관련된 기억, 색인, 맡길 수 있는 에이전트, 비서 이름, 물을 때 안내가 해당한다.
+ * 기억 요약, 질문과 관련된 기억, 색인, 맡길 수 있는 에이전트, 비서 이름, 물을 때 안내가 해당한다.
  */
 const GUIDE_TAIL_PREFIXES = [
   "# 지금 묻는 사람",
-  "# 우리 그룹이 함께 아는 것",
   "# 질문과 관련된 기억",
   "# 더 물어볼 수 있는 것",
   "# 맡길 수 있는 에이전트",
@@ -727,7 +726,7 @@ function startsWithInnerHeading(text: string, at: number): boolean {
   return !MODEL_GUIDE_HEADERS.some((header) => line === header);
 }
 
-/** 비서의 루트 turn 지시 끝(날짜 줄 앞)에 붙는 작업 보드 구역의 제목이다. `WorkTreeSection.TITLE` 과 같아야 한다. */
+/** 비서의 루트 turn 지시 끝(날짜 줄 앞)에 붙는 작업 보드 구역의 제목이다. `InstructionCatalog.WORK_BOARD` 의 제목과 같아야 한다. */
 export const OPEN_WORK_HEADER = "# 지금 맡았거나 챙기는 일";
 
 /**

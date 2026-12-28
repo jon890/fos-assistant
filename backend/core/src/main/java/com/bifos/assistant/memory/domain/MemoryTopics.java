@@ -67,7 +67,7 @@ public final class MemoryTopics {
 
     /**
      * 개인 맥락 층의 주제 문서인가. 요청자의 받아들인 기억 항목이거나 작업 지식 밖의 개인 문서이고, 대체되지 않았다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다
-     * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「주제 문서 범위 넓히기(PR1)」). 보관한 문서도 든다. 제안, 거절, 지우기 대기, 그룹 기억,
+     * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「주제 문서 범위 넓히기(PR1)」). 보관한 문서도 든다. 제안, 거절, 지우기 대기,
      * 출처 원문, 작업 지식은 아니다.
      */
     public static boolean personal(Memory memory) {

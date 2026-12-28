@@ -14,6 +14,7 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.subscription.application.service.CredentialOwnerNotices;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialExpiryNotice;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
@@ -30,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,8 +66,10 @@ class ProviderCredentialExpiryNoticeTest {
     @Autowired
     NotificationRepository notificationRows;
 
+    @Autowired
+    CredentialOwnerNotices ownerNotices;
+
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
-    private final List<Long> userIds = new ArrayList<>();
     private ProviderCredentialExpiryNotice check;
 
 
@@ -80,14 +82,8 @@ class ProviderCredentialExpiryNoticeTest {
         doReturn(Optional.of(List.of(declaration))).when(declarations).current();
         doReturn(Optional.of(declaration)).when(declarations).find(PROVIDER);
         enable(true);
-        check = new ProviderCredentialExpiryNotice(credentialRows, store, declarations, settings, users, Clock.fixed(NOW, ZoneOffset.UTC));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        userIds.forEach(id -> jdbc.update("DELETE FROM notification WHERE user_id = ?", id));
-        userIds.forEach(users::deleteById);
+        check = new ProviderCredentialExpiryNotice(
+            credentialRows, store, declarations, settings, users, ownerNotices, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
 
@@ -146,7 +142,6 @@ class ProviderCredentialExpiryNoticeTest {
 
     private Long userWithToken(Duration age) {
         Long id = users.save(AppUser.of("expiry-" + UUID.randomUUID() + "@example.com", "만료", 1L, UserRole.MEMBER)).id();
-        userIds.add(id);
         store.put(id, ProviderCredential.saved(PROVIDER, 1L, "sealed", "sk-a", NOW.minus(age), UUID.randomUUID().toString()));
         return id;
     }

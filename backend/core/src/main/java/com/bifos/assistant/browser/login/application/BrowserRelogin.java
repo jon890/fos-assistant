@@ -207,7 +207,7 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
-        Optional<CompletableFuture<Relogin>> seat = gate.seat(browserKey.userId(), site, mine, () -> !taken.getAsBoolean() && !loginHold.held(browserKey.userId()));
+        Optional<CompletableFuture<Relogin>> seat = gate.seat(browserKey.userId(), site, mine, () -> !taken.getAsBoolean() && !loginHold.held(browserKey));
         if (seat.isEmpty()) {
             return Relogin.skipped(site);
         }

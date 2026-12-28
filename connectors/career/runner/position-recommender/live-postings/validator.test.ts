@@ -42,6 +42,31 @@ test("공식 개별 공고가 없으면 Wanted 항목을 유지한다", () => {
   expect(dedupe([posting({})])).toHaveLength(1);
 });
 
+const officialListing = posting({
+  source: "toss-careers",
+  discoveryMode: "official-listing",
+  company: "토스",
+  title: "Data Engineer",
+  url: "https://toss.im/career/job-detail?job_id=1",
+  postingStatus: "open",
+});
+
+test("본문이 있는 공식 목록과 Wanted 에 같은 공고가 있으면 Wanted 항목을 제외한다", () => {
+  const wanted = posting({ company: "토스", title: "Data Engineer" });
+  expect(dedupe([wanted, officialListing])).toEqual([officialListing]);
+});
+
+test("Wanted 에만 있는 공고는 유지한다", () => {
+  const wanted = posting({ company: "토스", title: "ML Engineer" });
+  expect(dedupe([wanted, officialListing])).toEqual([wanted, officialListing]);
+});
+
+test("본문이 없는 공식 목록 공고는 Wanted 항목을 지우지 않는다", () => {
+  const wanted = posting({ company: "토스", title: "Data Engineer" });
+  const bodyless = { ...officialListing, mainTasks: " ", requirements: "" };
+  expect(dedupe([wanted, bodyless])).toEqual([wanted, bodyless]);
+});
+
 test("마감일이 지난 공고는 모델 입력 전에 제외한다", () => {
   const result = filterEligiblePostings(
     [posting({ closesAt: "2026-08-12", daysUntilClose: "-1" })],

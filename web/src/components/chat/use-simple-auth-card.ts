@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   callSimpleAuthCard,
   type SimpleAuthCardState,
   type SimpleAuthValues,
 } from "@/lib/handoff-simple-auth";
+import { useAutoFinish, type FinishEnd } from "./use-auto-finish";
 
 /** 승인을 기다리는 동안 다시 읽는 간격이다(설계 「PR8 간편인증 카드」). */
 const POLL_MS = 2_000;
@@ -71,7 +65,9 @@ export function useSimpleAuthCard(
   conversationId: string,
   handoffId: string,
   expanded: boolean,
-  onFinished: () => void,
+  onFinished: () => Promise<FinishEnd>,
+  /** 사람이 새로 보냈을 때 부른다 */
+  onActed?: () => void,
 ) {
   const { state, sending } = useEntry(handoffId);
   const [values, setValues] = useState<SimpleAuthValues>({});
@@ -80,11 +76,6 @@ export function useSimpleAuthCard(
   const [asked, setAsked] = useState(false);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
-  const finished = useRef(false);
-  const latest = useRef(onFinished);
-  useLayoutEffect(() => {
-    latest.current = onFinished;
-  });
   const rev = useCallback(() => entries.get(handoffId)?.rev ?? 0, [handoffId]);
   const bump = useCallback(
     () => patchEntry(handoffId, { rev: rev() + 1 }),
@@ -139,17 +130,13 @@ export function useSimpleAuthCard(
     };
   }, [accept, conversationId, handoffId, polling, rev]);
 
-  // 끝났으면 안내를 보인 뒤 닫는다. 카드가 새로 그려져 끝난 상태를 이어받아도 닫는다
-  const done = state?.step === "DONE";
-  useEffect(() => {
-    if (!done || finished.current) return;
-    finished.current = true;
-    const timer = window.setTimeout(() => latest.current(), DONE_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      finished.current = false;
-    };
-  }, [done]);
+  // 끝났으면 안내를 보인 뒤 닫는다
+  const finish = useAutoFinish(
+    handoffId,
+    state === null ? null : state.step === "DONE" ? "DONE" : "OPEN",
+    DONE_DELAY_MS,
+    onFinished,
+  );
 
   const apps = state?.apps ?? [];
   const fields = state?.fields ?? [];
@@ -167,6 +154,7 @@ export function useSimpleAuthCard(
     for (const field of fields) body[field.kind] = values[field.kind] ?? "";
     patchEntry(handoffId, { sending: true });
     setFailure(null);
+    onActed?.();
     bump();
     const result = await callSimpleAuthCard(conversationId, handoffId, body);
     bump();
@@ -205,5 +193,6 @@ export function useSimpleAuthCard(
     },
     ready,
     submit,
+    finish,
   };
 }

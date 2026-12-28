@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -95,7 +94,6 @@ class ConnectorActionDeliveryWithoutWakeTest {
     @BeforeEach
     void setUp() {
         ((StubHermesRunsClient)hermes).reset();
-        jdbc.update("DELETE FROM connector_action");
         when(connector.readCatalog()).thenThrow(new IllegalStateException());
         AppUser user = users.save(
             AppUser.of("no-wake-" + UUID.randomUUID() + "@example.com", "dad", 1L, UserRole.MEMBER));
@@ -108,7 +106,6 @@ class ConnectorActionDeliveryWithoutWakeTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), Instant.now()));
         root = executions.save(AgentExecution.builder()
@@ -128,7 +125,6 @@ class ConnectorActionDeliveryWithoutWakeTest {
     @AfterEach
     void tearDown() {
         unsubscribe.run();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 

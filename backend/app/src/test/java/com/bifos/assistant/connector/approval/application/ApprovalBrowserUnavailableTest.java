@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -112,7 +111,7 @@ class ApprovalBrowserUnavailableTest {
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
         agent = agents.saveAndFlush(Agent.of(PROFILE, "승인 검사", PROFILE, "http://runtime.test",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), "승인 브라우저 대화", agent.id(), clock.instant()));
         runtime.failingActions().add("create");
     }

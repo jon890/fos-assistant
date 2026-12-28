@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -91,7 +90,7 @@ class KnowledgeDocumentsTest {
         repository.deleteAll();
         agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "지식 쓰기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
+            CostMode.API, CredentialScope.DEDICATED, null))).id();
     }
 
 

@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.EntryPress;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -24,7 +25,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +79,7 @@ class BrowserEntryPressTest {
     void setUp() {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
+        RunningBrowser running = new RunningBrowser(browser);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
         when(tabs.acting(browser(OWNER), running)).thenReturn(running.target().of(77L));
         when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
@@ -189,7 +189,7 @@ class BrowserEntryPressTest {
     @Test
     @DisplayName("사람이 카드로 브라우저를 쓰고 있으면 서비스에 보내지 않는다")
     void heldBrowserIsNotPressed() {
-        when(owners.human(OWNER)).thenReturn(true);
+        when(owners.human(BrowserKeys.browser(OWNER))).thenReturn(true);
 
         assertThat(press()).isEqualTo(EntryPress.TAKEN);
 

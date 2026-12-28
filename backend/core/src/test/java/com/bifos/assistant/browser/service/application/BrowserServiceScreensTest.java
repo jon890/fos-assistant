@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.service.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -27,13 +28,13 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Unreachable;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.FakeServiceRoutes;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -57,7 +58,7 @@ class BrowserServiceScreensTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONTAINER = "container-a";
-    private static final Target TARGET = new Target(CONTAINER, URI.create("http://browser-host:9000"));
+    private static final Target TARGET = new Target(new BrowserRef(CONTAINER));
     private static final List<OwnedSite> OWNED = List.of(new OwnedSite("mail.example", "probe"));
     private static final Rules RULES = new Rules(OWNED, Set.of("K1"), Set.of("L1"));
 
@@ -362,8 +363,7 @@ class BrowserServiceScreensTest {
     void actSendsStepsAndRulesOnce() {
         ActTarget name = new ActTarget("e1", "input", "이름", false, "", null);
         ActTarget save = new ActTarget("e2", "button", "저장", false, true,
-            List.of(List.of("e1", "input", "이름", false), List.of("e2", "button", "저장", false), List.of("e3", "button", "저장", true)),
-            null, "false");
+            List.of(List.of("e1", "input", "이름", false), List.of("e2", "button", "저장", false), List.of("e3", "button", "저장", true)));
         Act act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
             new ActStep(BrowserScreenLink.TYPE, name, "홍길동", null, null, false, false),
             new ActStep(BrowserScreenLink.CLICK, save, null, null, null, true, true)));
@@ -386,7 +386,6 @@ class BrowserServiceScreensTest {
         assertThat(second.path("target").path("rows").get(2).toString()).isEqualTo("[\"e3\",\"button\",\"저장\",true]");
         assertThat(second.path("free").asBoolean()).isTrue();
         assertThat(second.path("allowHuman").asBoolean()).isTrue();
-        assertThat(second.path("target").path("expanded").asString()).as("펼치기 대상의 읽은 때 펼침 값").isEqualTo("false");
         assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
         assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[]");
         assertThat(body.has("blockedSites")).isFalse();
@@ -634,7 +633,7 @@ class BrowserServiceScreensTest {
 
 
     private BrowserServiceClient client() {
-        BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), request -> {
             sent.add(request);
             if (unreachable > 0) {
                 unreachable--;

@@ -40,7 +40,7 @@ class ProfileApiConnectorVaultTest(support.ProfileApiRouteTest):
         self.store_values("c7", DEMO, {})
         seen = []
 
-        async def verify(manifest, tool, env, timeout):
+        async def verify(manifest, tool, env, timeout, _rejection=None):
             seen.append((tool, env))
             return types.SimpleNamespace(structured_content={"scopes": []}, is_error=False, content=[])
 

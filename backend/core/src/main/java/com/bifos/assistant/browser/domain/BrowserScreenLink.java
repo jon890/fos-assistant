@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.net.URI;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -15,7 +14,7 @@ import tools.jackson.databind.JsonNode;
  */
 public interface BrowserScreenLink {
 
-    /** 서비스가 답한 부른 쪽이다. 서명에 들어가고 동작 기록에 남는다. */
+    /** 서비스가 답한 부른 쪽이다. 서명에 들어가고 동작 로그에 남는다. */
     String TOOL = "tool";
     String SCREEN = "screen";
     String LOGIN = "login";
@@ -41,21 +40,21 @@ public interface BrowserScreenLink {
 
 
     /**
-     * 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다.
+     * 부를 브라우저다.
      *
      * @param conversationId 이 요청을 시킨 대화의 번호. 서버가 아는 값으로만 채운다. 브라우저 서비스가 받은 파일을 그 대화의 것으로 적는다. 모르면 null 이고
      * 그때 받은 파일은 어느 대화에도 저장하지 못한다
      */
-    record Target(String containerId, URI cdp, Long conversationId) {
+    record Target(BrowserRef browser, Long conversationId) {
 
-        public Target(String containerId, URI cdp) {
-            this(containerId, cdp, null);
+        public Target(BrowserRef browser) {
+            this(browser, null);
         }
 
 
-        /** 같은 컨테이너를 그 대화의 일로 부른다. */
+        /** 같은 브라우저를 그 대화의 일로 부른다. */
         public Target of(Long conversation) {
-            return new Target(containerId, cdp, conversation);
+            return new Target(browser, conversation);
         }
     }
 
@@ -168,13 +167,11 @@ public interface BrowserScreenLink {
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
      * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
-     * @param expanded 펼치기 요소의 읽은 때 aria-expanded 값({@code "true"}, {@code "false"})이다. 펼치기 요소가 아니면 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch,
-        String expanded) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
 
         public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
-            this(ref, kind, label, human, state, rows, null, null);
+            this(ref, kind, label, human, state, rows, null);
         }
 
 

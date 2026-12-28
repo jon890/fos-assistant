@@ -1,7 +1,6 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -61,7 +60,7 @@ public final class FinishedWorkFixture {
     public Agent agent(CurrentUser owner, String name) {
         String code = "finished-" + UUID.randomUUID().toString().substring(0, 8);
         return agents.save(Agent.of(code, name, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 
@@ -100,6 +99,12 @@ public final class FinishedWorkFixture {
             .rootExecutionId(parent.treeRootId())
             .delegationKey("task-" + UUID.randomUUID());
         return executions.save(builder.build());
+    }
+
+
+    /** 맡길 때 모델이 준 일의 이름을 적는다. */
+    public void title(AgentExecution execution, String title) {
+        jdbc.update("UPDATE agent_execution SET task_title = ? WHERE id = ?", title, execution.id());
     }
 
 

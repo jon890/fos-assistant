@@ -10,7 +10,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -177,7 +176,6 @@ class ConnectorActionDeliveryTest {
     void setUp() {
         awaitAllIdle();
         stub().reset();
-        jdbc.update("DELETE FROM connector_action");
         PendingQueueFixtures.clearAll(jdbc);
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -213,7 +211,6 @@ class ConnectorActionDeliveryTest {
     void tearDown() {
         unsubscribe.run();
         awaitAllIdle();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 
@@ -777,7 +774,6 @@ class ConnectorActionDeliveryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

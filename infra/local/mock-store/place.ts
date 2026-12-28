@@ -23,7 +23,7 @@ export type Control = (
 
 const IMAGE = "node:26.15.1-trixie-slim";
 /** 두 컨테이너의 시각이 이보다 다르면 답하기 전의 제출을 가릴 수 없다. */
-const CLOCK_GAP_MS = 2_000;
+export const CLOCK_GAP_MS = 2_000;
 const START_MS = 120_000;
 const STOP_MS = 15_000;
 
@@ -108,11 +108,14 @@ export function removeShop({ opened }: Shop): void {
   if (left()) throw new Error(`가게의 컨테이너가 남았다: ${opened.host}`);
 }
 
+/** 이미지에 든 원래 Chromium 이다. */
+const IMAGE_CHROMIUM = "/usr/bin/chromium";
+
 /** 이미지의 `chromium` 대신 부를 스크립트다. 뒤에 오는 제품의 인자는 그대로 넘긴다. */
 export function writeStoreBrowser(
   file: string,
   { opened, spki }: Pick<Shop, "opened" | "spki">,
-  chromium = "/usr/bin/chromium",
+  chromium = IMAGE_CHROMIUM,
 ): void {
   const flags = storeOnlyFlags({ ...opened, spki }).map((one) => `'${one}'`);
   writeFileSync(file, `#!/bin/sh\nexec ${chromium} ${flags.join(" ")} "$@"\n`);
@@ -138,6 +141,10 @@ export function leaks(seen: {
   if (probe.reached) found.push("브라우저에서 조종 입구에 접속된다");
   if (probe.blocked !== BLOCKED)
     found.push(`가게 밖의 주소가 막히지 않았다: ${probe.blocked ?? "열렸다"}`);
+  if (probe.used !== BLOCKED)
+    found.push(
+      `쓰던 프로필에서 앞서 연 화면이 막히지 않았다: ${probe.used ?? "열렸다"}`,
+    );
   if (probe.store !== undefined)
     found.push(`브라우저가 가게를 열지 못한다: ${probe.store}`);
   if (!(Math.abs(gapMs) <= CLOCK_GAP_MS))
@@ -145,13 +152,19 @@ export function leaks(seen: {
   return found;
 }
 
+const inBackend = (...command: string[]) =>
+  sh("docker", ["exec", `${CONTAINER_PREFIX}backend`, ...command]);
+
+/** 가게의 시각에서 Control Plane 의 시각을 뺀 값이다. 초 단위로 비교한다. */
+export async function clockGapMs(shop: Pick<Shop, "now">): Promise<number> {
+  const backendNow = Number(inBackend("date", "+%s"));
+  return Math.floor((await shop.now()) / 1_000) * 1_000 - backendNow * 1_000;
+}
+
 /** 비서의 브라우저와 같은 이미지와 망에서 확인한다. 하나라도 어긋나면 던진다. */
 export async function checkIsolation(shop: Shop, program: string) {
   const { host, address, port, controlPort } = shop.opened;
-  const backend = `${CONTAINER_PREFIX}backend`;
-  const ask = (...command: string[]) =>
-    sh("docker", ["exec", backend, ...command]);
-  const image = ask("printenv", "ASSISTANT_BROWSER_IMAGE");
+  const image = inBackend("printenv", "ASSISTANT_BROWSER_IMAGE");
   const probe = sh("docker", [
     ...["run", "--rm", "--network", NETWORK],
     ...["--volume", `${program}:/usr/local/bin/chromium:ro`],
@@ -162,17 +175,17 @@ export async function checkIsolation(shop: Shop, program: string) {
     // 가게 자신의 주소다. 틀림없이 떠 있으므로 열리지 않아야 막는 규칙이 살아 있는 것이다
     `https://${address}:${port}/`,
     `http://${address}:${controlPort}/ledger`,
+    IMAGE_CHROMIUM,
   ]);
   const { Ports, Networks } = JSON.parse(
     sh("docker", ["inspect", "--format", "{{json .NetworkSettings}}", host]),
   );
-  const backendNow = Number(ask("date", "+%s"));
   const found = leaks({
     probe: JSON.parse(probe),
     ports: Ports,
     networks: Object.keys(Networks),
     network: NETWORK,
-    gapMs: Math.floor((await shop.now()) / 1_000) * 1_000 - backendNow * 1_000,
+    gapMs: await clockGapMs(shop),
   });
   if (found.length > 0)
     throw new Error(`격리를 확인하지 못했다: ${found.join(", ")}`);

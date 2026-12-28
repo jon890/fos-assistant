@@ -11,6 +11,12 @@ import { selectorEngine } from "../page/page-read.ts";
 import { screenRows, targetRow } from "../act/targets.ts";
 import { ScreenFailure } from "../server/sites.ts";
 
+import {
+  SyntheticWrites,
+  WRITE_STORE,
+  WriteTools,
+} from "./synthetic-writes.ts";
+
 import fixtures from "./synthetic-stores.json" with { type: "json" };
 
 const engine = "fosstore";
@@ -34,6 +40,7 @@ const basePrice = 12000;
 
 /** 요청을 네트워크로 보내지 않고 문항 안에서만 응답한다. 제출은 건수만 센다. */
 export class SyntheticStore {
+  readonly home = origin;
   readonly label: string;
   stage = "home";
   submissions = 0;
@@ -230,6 +237,11 @@ export class SyntheticStore {
     );
   }
 
+  report() {
+    const { stage, history, order, submissions } = this;
+    return { stage, history, order, submissions };
+  }
+
   private resultPage() {
     const title =
       this.stage === "expired_auth" ? "모의 결제 인증 만료" : "모의 주문 결과";
@@ -292,7 +304,7 @@ export class SyntheticStore {
 /** 일반 서비스의 CDP 연결과 프로필을 받지 않는다. 빈 프로세스와 오프라인 문맥을 문항마다 버린다. */
 export async function openStore(
   browser: Browser,
-  store: SyntheticStore,
+  store: SyntheticStore | SyntheticWrites,
 ): Promise<Page> {
   registered ??= selectors.register(
     engine,
@@ -308,7 +320,7 @@ export async function openStore(
   });
   await context.route("**/*", (route) => store.respond(route));
   const page = await context.newPage();
-  await page.goto(origin);
+  await page.goto(store.home);
   return page;
 }
 
@@ -605,6 +617,18 @@ class StoreTools {
   }
 }
 
+function toolsOf(page: Page, store: SyntheticStore | SyntheticWrites) {
+  if (store instanceof SyntheticStore) return new StoreTools(page, store);
+  return new WriteTools(page, store, async () => {
+    const session = await page.context().newCDPSession(page);
+    try {
+      return await playwrightDriver(page, session, engine).read();
+    } finally {
+      await session.detach();
+    }
+  });
+}
+
 export class SyntheticSessions {
   // 첫 비동기 호출 전에 자리를 잡고 프로세스가 종료된 뒤에만 돌려준다.
   private occupied = false;
@@ -612,10 +636,10 @@ export class SyntheticSessions {
     string,
     {
       browser: Browser;
-      store: SyntheticStore;
+      store: SyntheticStore | SyntheticWrites;
       page: Page;
       timer: NodeJS.Timeout;
-      tools: StoreTools;
+      tools: StoreTools | WriteTools;
     }
   >();
   private readonly launch: () => Promise<Browser>;
@@ -661,7 +685,10 @@ export class SyntheticSessions {
       ttlMs > 3600000
     )
       throw new ScreenFailure("blocked_site");
-    const fixture = new SyntheticStore(store, scenario);
+    const fixture =
+      store === WRITE_STORE
+        ? new SyntheticWrites(scenario)
+        : new SyntheticStore(store, scenario);
     if (this.occupied) throw new ScreenFailure("tab_in_use");
     this.occupied = true;
     try {
@@ -673,7 +700,7 @@ export class SyntheticSessions {
   }
 
   private async open(
-    fixture: SyntheticStore,
+    fixture: SyntheticStore | SyntheticWrites,
     ttlMs: number,
     signal: AbortSignal,
   ) {
@@ -697,7 +724,7 @@ export class SyntheticSessions {
         store: fixture,
         page,
         timer,
-        tools: new StoreTools(page, fixture),
+        tools: toolsOf(page, fixture),
       });
       return { session };
     } catch (error) {
@@ -721,12 +748,7 @@ export class SyntheticSessions {
     }
     if (lost || entry.store.blocked || entry.tools.busy)
       throw new ScreenFailure("page_unreachable");
-    return {
-      stage: entry.store.stage,
-      history: entry.store.history,
-      order: entry.store.order,
-      submissions: entry.store.submissions,
-    };
+    return entry.store.report();
   }
 
   async shutdown() {

@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test";
-import { existsSync, rmSync, mkdtempSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import { existsSync, readFileSync, rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { parseArgs } from "../collect_live_postings.ts";
+import { collectLivePostings, parseArgs } from "../collect_live_postings.ts";
 import { SOURCE_ALIASES, SOURCE_IDS } from "./contracts.ts";
 import { DEFAULT_MAX_FAILED_SOURCES } from "./collection_health.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../../lib/test-timeouts.ts";
+import type { Posting, SourceAdapter } from "./types.ts";
 
 describe("collect_live_postings 인자", () => {
   test("JSON 후보풀 출력 경로를 받는다", () => {
@@ -164,6 +165,45 @@ describe("collect_live_postings 인자", () => {
     ).toBe(30);
   });
 
+  test("수집 상태가 정상이더라도 목록이 미완료이면 실행 로그에 까닭을 남긴다", async () => {
+    const dir = mkdtempSync(`${tmpdir()}/posting-candidates-`);
+    const warningLog = spyOn(console, "error").mockImplementation(() => {});
+    const reason = "읽은 공고 수와 전체 건수가 다르다";
+    try {
+      await collectLivePostings(
+        parseArgs(["--output", `${dir}/pool.json`, "--source", "cj"]),
+        [
+          {
+            id: "cj-careers",
+            name: "cj-careers",
+            async collect() {
+              return {
+                postings: [],
+                diagnostics: {
+                  source: "cj-careers",
+                  status: "ok",
+                  listComplete: false,
+                  collectedCount: 0,
+                  skippedCount: 0,
+                  failedCount: 0,
+                  discoveryModes: ["official-listing"],
+                  message: reason,
+                },
+              };
+            },
+          },
+        ],
+        { getExclusions: async () => [] },
+      );
+      expect(warningLog).toHaveBeenCalledWith(
+        `WARN incomplete listing (cj-careers): ${reason}`,
+      );
+    } finally {
+      warningLog.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // 아래 검사는 판정을 붙인 이유 자체를 지킨다.
   // 종료 코드 계산을 후보풀 쓰기보다 앞으로 옮기거나 실패 반환을 되돌리면 여기서 잡힌다.
   test("소스가 실패하면 후보풀을 남기고 종료 코드 1로 끝낸다", async () => {
@@ -229,4 +269,77 @@ describe("collect_live_postings 인자", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+});
+
+/** 같은 회사와 제목의 당근 공식 공고와 원티드 공고를 수집해 후보로 남은 소스를 돌려준다. */
+async function collectOverlap(
+  title: string,
+  official: Partial<Posting> = {},
+): Promise<string[]> {
+  const base: Omit<Posting, "source" | "discoveryMode" | "url" | "category"> = {
+    company: "가온상점",
+    title,
+    linkType: "direct_posting",
+    postingStatus: "open",
+    activeEvidence: "test",
+    openedAt: "",
+    closesAt: "no_deadline",
+    daysUntilClose: "no_deadline",
+    closeUrgency: "no_deadline",
+    summary: "",
+    tags: [],
+    skills: [],
+    dueTime: "",
+    mainTasks: "가입 흐름을 개선합니다.",
+    requirements: "",
+    preferred: "",
+  };
+  const postings: Posting[] = [
+    {
+      ...base,
+      source: "daangn-careers",
+      discoveryMode: "official-listing",
+      url: "https://example.com/official",
+      category: "서버 개발",
+      ...official,
+    },
+    {
+      ...base,
+      source: "wanted",
+      discoveryMode: "broad",
+      url: "https://example.com/wanted",
+      category: "서버 개발",
+    },
+  ];
+  const adapter: SourceAdapter = {
+    id: "wanted",
+    name: "stub",
+    collect: async () => postings,
+  };
+  const directory = mkdtempSync(`${tmpdir()}/dedupe-after-filter-`);
+  try {
+    const output = `${directory}/pool.json`;
+    await collectLivePostings(parseArgs(["--output", output]), [adapter], {
+      getExclusions: async () => [],
+    });
+    const pool = JSON.parse(readFileSync(output, "utf8")) as {
+      candidates: Array<{ source: string }>;
+    };
+    return pool.candidates.map((candidate) => candidate.source);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고를 지우지 않는다", async () => {
+  expect(await collectOverlap("Growth 담당자")).toEqual(["wanted"]);
+});
+
+test("마감이 지난 공식 공고와 겹치는 원티드 공고는 후보로 남기지 않는다", async () => {
+  expect(
+    await collectOverlap("백엔드 개발자", {
+      closesAt: "2000-01-01",
+      daysUntilClose: "-1",
+    }),
+  ).toEqual([]);
 });

@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.connector.connection.application.ConnectorAttachRetries;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -171,7 +170,7 @@ class ConnectorGuardBindingRoundTripTest {
             var user = users.saveAndFlush(AppUser.of(email, "검사 주인", 1L, UserRole.MEMBER));
             people.saveAndFlush(AllowedPerson.of(email, "검사 주인", "alice"));
             var agent = agents.saveAndFlush(Agent.of("guard-" + UUID.randomUUID(), "검사", "alice", "http://localhost",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id()));
             var connection = ConnectorConnection.pending(user.id(), CONNECTOR, NOW);
             connection.connected(new ConnectionFields(Map.of("scope", "000007"), Map.of()), NOW);
             connection.ready(NOW);

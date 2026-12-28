@@ -1,6 +1,5 @@
 package com.bifos.assistant.agent;
 
-import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentRegistrationService;
@@ -26,26 +25,15 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.AdminAgentVie
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.CreateAgentRequest;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRequest;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
-import com.bifos.assistant.agent.application.AgentSandboxRelocation;
-import com.bifos.assistant.agent.application.port.AgentRunningExecutions;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
-import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
-import com.bifos.assistant.agent.application.AgentLifecycleService;
-import com.bifos.assistant.agent.config.AgentProperties;
-import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.config.PeopleProperties;
-import com.bifos.assistant.agent.application.port.ProfileProvisioning;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
-import com.bifos.assistant.hermes.application.port.HermesProfileRunGate;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
@@ -53,14 +41,12 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.UserIds;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -74,7 +60,6 @@ class AgentApiBaseUrlUpdateTest {
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final HermesToolsetClient hermesToolsets = mock(HermesToolsetClient.class);
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
-    private final HermesProfileRunGate runGate = mock(HermesProfileRunGate.class);
 
     private final AgentDefaultToolsets defaultToolsets = new AgentDefaultToolsets(
         hermesToolsets,
@@ -85,34 +70,13 @@ class AgentApiBaseUrlUpdateTest {
         agents,
         mock(TransactionTemplate.class));
 
-    /** 그룹 공개 검사는 실제 서비스가 한다. 도구 목록을 읽는 대역만 이 테스트가 정한다. */
-    private final AgentLifecycleService lifecycle = new AgentLifecycleService(
-        agents,
-        mock(AgentService.class),
-        users,
-        mock(ReservedProfileNames.class),
-        mock(ProfileProvisioning.class),
-        hermesToolsets,
-        mock(HermesProperties.class),
-        mock(PeopleProperties.class),
-        mock(AgentProperties.class),
-        mock(ProfileSkillFiles.class),
-        mock(AgentConnectorBindings.class),
-        mock(AgentConnectorDetacher.class),
-        defaultToolsets,
-        new AgentSandboxRelocation(defaultToolsets, runGate, mock(AgentRunningExecutions.class)),
-        mock(TransactionTemplate.class),
-        Clock.systemUTC(), mock(AgentProfileChanges.class));
-
     private final AgentAdminController controller = new AgentAdminController(
         new AgentAdminService(
             new AgentRegistrationService(
                 agents,
-                lifecycle,
                 endpointProbe,
-                mock(AgentConnectorBindings.class),
                 new AgentRuntimeSetting(new AgentRuntimes(List.of())),
-                mock(AgentDefaultToolsets.class),
+                defaultToolsets,
                 TestAgentProfileChanges.passthrough(),
                 new UserIds(users),
                 mock(AgentCapabilitiesReader.class),
@@ -132,8 +96,7 @@ class AgentApiBaseUrlUpdateTest {
             CURRENT_URL,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null);
+            1L);
         when(agents.findByCode("dad")).thenReturn(Optional.of(agent));
         when(agents.findByCodeForUpdate("dad")).thenAnswer(call -> Optional.of(agent));
         when(agents.save(any(Agent.class))).thenAnswer(call -> call.getArgument(0));
@@ -207,86 +170,8 @@ class AgentApiBaseUrlUpdateTest {
 
 
     @Test
-    @DisplayName("그룹 공개 전에 도구를 읽지 못하면 접근 범위를 바꾸지 않는다")
-    void keepsAccessScopeWhenToolsUnreadableBeforeGroupPublish() {
-        agent = Agent.of(
-            "dad",
-            "Dad",
-            "dad",
-            CURRENT_URL,
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
-            1L);
-        when(agents.findByCode("dad")).thenReturn(Optional.of(agent));
-        when(agents.findByCodeForUpdate("dad")).thenAnswer(call -> Optional.of(agent));
-        doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "invalid toolset response"))
-            .when(hermesToolsets)
-            .readEnabled(CURRENT_URL, "dad");
-
-        assertThatThrownBy(() -> controller.update("dad", request(null)))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);
-
-        assertThat(agent.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-        verify(agents, never()).save(agent);
-    }
-
-
-    @Test
-    @DisplayName("그룹 공개와 주소 변경을 함께 보내도 새 주소의 도구를 검사한다")
-    void checksToolsOfNewUrlWhenPublishingToGroupAndChangingUrl() {
-        agent = Agent.of(
-            "dad",
-            "Dad",
-            "dad",
-            CURRENT_URL,
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
-            1L);
-        when(agents.findByCode("dad")).thenReturn(Optional.of(agent));
-        when(agents.findByCodeForUpdate("dad")).thenAnswer(call -> Optional.of(agent));
-        when(hermesToolsets.readEnabled("http://127.0.0.1:2/p/dad", "dad")).thenReturn(List.of("vision"));
-
-        assertThatThrownBy(() -> controller.update("dad", request("http://127.0.0.1:2/p/dad")))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
-
-        assertThat(agent.apiBaseUrl()).isEqualTo(CURRENT_URL);
-        assertThat(agent.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-        verify(agents, never()).save(agent);
-    }
-
-
-    @Test
-    @DisplayName("그룹 에이전트를 새로 만들 때도 private toolset을 거절한다")
-    void rejectsPrivateToolsetWhenCreatingGroupAgent() {
-        when(agents.findByCode("group")).thenReturn(Optional.empty());
-        when(hermesToolsets.readEnabled("http://127.0.0.1:2/p/group", "group-profile"))
-            .thenReturn(List.of("vision"));
-
-        assertThatThrownBy(() -> controller.create(new CreateAgentRequest(
-            "group",
-            "Group",
-            "group-profile",
-            "http://127.0.0.1:2/p/group",
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null)))
-                .isInstanceOf(ApiException.class)
-                .extracting(ex -> ((ApiException)ex).code())
-                .isEqualTo(ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
-        verify(agents, never()).save(any(Agent.class));
-    }
-
-
-    @Test
-    @DisplayName("provider 없이 자기만 보는 에이전트를 등록하면 주소만 확인하고 저장한다")
-    void onlyProbesUrlForPrivateAgentWithoutProvider() {
+    @DisplayName("provider 없이 에이전트를 등록하면 주소만 확인하고 저장한다")
+    void onlyProbesUrlForAgentWithoutProvider() {
         when(agents.findByCode("mom")).thenReturn(Optional.empty());
         AppUser owner = owner(7L);
         when(users.findByEmail("mom@example.com")).thenReturn(Optional.of(owner));
@@ -297,12 +182,11 @@ class AgentApiBaseUrlUpdateTest {
             .extracting(
                 AdminAgentView::code,
                 AdminAgentView::apiBaseUrl,
-                AdminAgentView::visibility,
                 AdminAgentView::ownerUserId)
-            .containsExactly("mom", "http://127.0.0.1:2/p/mom", "PRIVATE", 7L);
+            .containsExactly("mom", "http://127.0.0.1:2/p/mom", 7L);
         verify(endpointProbe).requireReachable("http://127.0.0.1:2/p/mom/", "mom-profile");
         verify(agents).save(any(Agent.class));
-        // 자기만 보는 에이전트는 그룹 공개 검사를 하지 않는다. 실행 공간을 맞추려고 켜진 도구를 읽기만 하고, 실행 공간 도구가 꺼져 있어 쓰지 않는다.
+        // 실행 공간을 맞추려고 켜진 도구를 읽기만 하고, 실행 공간 도구가 꺼져 있어 쓰지 않는다.
         verify(hermesToolsets).readEnabled("http://127.0.0.1:2/p/mom", "mom-profile");
         verifyNoMoreInteractions(hermesToolsets);
     }
@@ -327,36 +211,12 @@ class AgentApiBaseUrlUpdateTest {
 
 
     @Test
-    @DisplayName("그룹 에이전트를 끄는 요청은 도구를 읽지 않는다")
-    void skipsToolReadWhenDisablingGroupAgent() {
-        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, AgentVisibility.GROUP, null, null));
+    @DisplayName("에이전트를 끄는 요청은 도구를 읽지 않는다")
+    void skipsToolReadWhenDisablingAgent() {
+        AdminAgentView view = controller.update("dad", new UpdateAgentRequest(false, null, null));
 
         assertThat(view.enabled()).isFalse();
         verifyNoInteractions(hermesToolsets);
-    }
-
-
-    @Test
-    @DisplayName("꺼진 그룹 에이전트를 켜기 전에는 private toolset을 검사한다")
-    void checksPrivateToolsetBeforeEnablingDisabledGroupAgent() {
-        agent.changeAccess(false, AgentVisibility.GROUP, null);
-        when(hermesToolsets.readEnabled(CURRENT_URL, "dad")).thenReturn(List.of("vision"));
-
-        assertThatThrownBy(() -> controller.update("dad", request(null)))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.AGENT_TOOLS_REQUIRE_PRIVATE);
-
-        assertThat(agent.enabled()).isFalse();
-        verify(agents, never()).save(agent);
-    }
-
-
-    /** 관리 요청의 트랜잭션이 끝난 것처럼 등록된 동기화를 부른다. */
-    private static void complete(int status) {
-        List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
-        TransactionSynchronizationManager.clearSynchronization();
-        registered.forEach(sync -> sync.afterCompletion(status));
     }
 
 
@@ -368,7 +228,6 @@ class AgentApiBaseUrlUpdateTest {
             apiBaseUrl,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             code + "@example.com");
     }
 
@@ -381,6 +240,6 @@ class AgentApiBaseUrlUpdateTest {
 
 
     private static UpdateAgentRequest request(String apiBaseUrl) {
-        return new UpdateAgentRequest(true, AgentVisibility.GROUP, apiBaseUrl, null);
+        return new UpdateAgentRequest(true, apiBaseUrl, null);
     }
 }

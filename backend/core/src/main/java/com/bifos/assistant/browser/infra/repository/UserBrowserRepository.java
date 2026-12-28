@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.infra.repository;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import java.time.Instant;
@@ -17,12 +18,23 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
 
 
     /**
+     * 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다.
+     *
+     * <p>{@code BrowserTabControl}, {@code BrowserLeftTabs}, {@code BrowserActivityTracker} 처럼 아직 {@link #findByUserId} 로 찾는 곳이 있다. 그 조회를 여기로 모은
+     * 뒤에 자리를 일에 배정한다. 먼저 배정하면 켠 브라우저와 조작하는 브라우저가 달라진다.
+     */
+    default Optional<UserBrowser> find(BrowserKey browserKey) {
+        return findByUserId(browserKey.userId());
+    }
+
+
+    /**
      * 주인이 평가 전용 사용자인 줄 가운데 돌고 있는 수다. 그룹과 상관없이 모두 센다. {@code counted} 는 {@code STARTING} 과 {@code RUNNING}, {@code failed} 는
      * 컨테이너가 남았을 때만 세는 {@code FAILED} 다.
      */
     @Query("""
             select count(b) from UserBrowser b
-             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+             where (b.status in :counted or (b.status = :failed and b.browserRef is not null))
                and exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
             """)
     long countRunningOfEvaluation(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
@@ -31,7 +43,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     /** 평가 몫이 아닌 줄 가운데 돌고 있는 수다. 주인 행이 없는 줄도 센다. 인자는 {@link #countRunningOfEvaluation} 과 같다. */
     @Query("""
             select count(b) from UserBrowser b
-             where (b.status in :counted or (b.status = :failed and b.containerId is not null))
+             where (b.status in :counted or (b.status = :failed and b.browserRef is not null))
                and not exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
             """)
     long countRunningOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
@@ -50,7 +62,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
 
 
     /** 끄다 실패해 컨테이너가 남았을 수 있는 줄이다. 점검이 다시 끈다. */
-    List<UserBrowser> findByStatusAndContainerIdIsNotNull(UserBrowserStatus status);
+    List<UserBrowser> findByStatusAndBrowserRefIsNotNull(UserBrowserStatus status);
 
 
     /** 관리자 목록과 상태 맞추기가 읽는다. 사용자 하나에 한 줄이라 가족 규모에서는 작다. */
@@ -69,11 +81,11 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
 
 
     /**
-     * 모든 줄에서 열쇠를 넘긴 컨테이너 번호를 비운다. 서버 비밀값을 저장하지 못하는 설치에서 Control Plane 이 뜰 때 부른다. 버전은 올리지 않는다.
+     * 모든 줄에서 다룰 수 있는 브라우저의 번호를 비운다. 서버 비밀값을 저장하지 못하는 설치에서 Control Plane 이 뜰 때 부른다. 버전은 올리지 않는다.
      *
      * @return 비운 줄 수
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update UserBrowser b set b.serviceContainerId = null where b.serviceContainerId is not null")
-    int clearServiceContainers();
+    @Query("update UserBrowser b set b.controlledRef = null where b.controlledRef is not null")
+    int clearControlledRefs();
 }

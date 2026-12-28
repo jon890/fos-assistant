@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { cn } from "cn";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { describeFailure } from "@/components/error-message";
 import {
@@ -10,6 +11,7 @@ import {
   lengthOf,
   useInstructionDraft,
 } from "@/components/settings/briefing-instruction";
+import { SETTINGS_CARD } from "@/components/settings/settings-style";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -414,7 +416,7 @@ function AddWebServiceForm({
   }
 
   return (
-    <div className="space-y-3 rounded-md border p-3">
+    <div className={cn("space-y-3", SETTINGS_CARD)}>
       <h3 className="font-semibold">웹 서비스 더하기</h3>
       {logins === null ? (
         <p className="text-sm text-muted-foreground">

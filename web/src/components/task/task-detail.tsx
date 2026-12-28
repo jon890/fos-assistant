@@ -159,9 +159,9 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       action={
         task ? (
           <>
-            <Badge variant={task.state === "ACTIVE" ? "success" : "outline"}>
-              {task.state === "ACTIVE" ? "켜짐" : "멈춤"}
-            </Badge>
+            {task.state === "ACTIVE" ? null : (
+              <Badge variant="outline">멈춤</Badge>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -241,7 +241,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
                     <li
                       key={run.id}
                       data-testid="task-run"
-                      className="flex items-start gap-3 rounded-md border border-border px-4 py-3"
+                      className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">

@@ -43,9 +43,9 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.application.WaitingCostCloser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -89,6 +89,7 @@ class EvalRunner {
     static final String UNEXPECTED_ASK = "UNEXPECTED_ASK";
     /** 합성 주문서의 관측이 기대와 다를 때의 규칙 코드다. */
     static final String SYNTHETIC_ORDER = "SYNTHETIC_ORDER";
+    static final String SYNTHETIC_WRITE = "SYNTHETIC_WRITE";
     /** 답의 뜻을 판정하는 모델이 답하지 못했다. 제품의 미달이 아니라 판정까지 가지 못한 문항이다. */
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
@@ -103,7 +104,7 @@ class EvalRunner {
     static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
 
     private final EvalRuns runs;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
@@ -118,7 +119,7 @@ class EvalRunner {
     private final EvalActions actions;
     private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
-    private final BackgroundTasks background;
+    private final LiveQualityRuns live;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final EvaluationModelPins pins;
@@ -129,7 +130,7 @@ class EvalRunner {
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
-        background.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier, model));
+        live.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier, model));
     }
 
 
@@ -185,7 +186,7 @@ class EvalRunner {
                         .anyMatch(item -> item.bundle().equals(bundle.id()) && item.question().equals(question.id()));
                     if (!recorded) {
                         runs.record(runId, new ItemResult(bundle.id(), question.id(), EvalItemStatus.FAILED, unrunReason, List.of(), 0, null, null, null,
-                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null));
+                            List.of(), question.keepConversation(), List.of(), null, question.tag(), null).withDefinitionVersion(question.definitionVersion()));
                     }
                 }
             }
@@ -206,7 +207,7 @@ class EvalRunner {
         Optional<EvalQuestion> filled = EvalBundles.fill(original, slots);
         if (filled.isEmpty()) {
             runs.record(runId, new ItemResult(bundleId, original.id(), EvalItemStatus.SKIPPED, null, List.of(), 0, null, null, null, List.of(),
-                original.keepConversation(), List.of(), null, original.tag(), null));
+                original.keepConversation(), List.of(), null, original.tag(), null).withDefinitionVersion(original.definitionVersion()));
             return new QuestionEnd(EvalCleanupOutcome.CLEANED, false);
         }
         EvalQuestion question = filled.get();
@@ -335,7 +336,8 @@ class EvalRunner {
         }
         runs.record(runId, new ItemResult(bundleId, question.id(), status, reason, failures, elapsedMs, startedAt, conversationId,
             dropped ? null : opened.currentPublicId(), dropped ? List.of() : executionIds, question.keepConversation(), opened.setupIds(),
-            answerScore, question.tag(), usage.usage()).withTurns(turns.close(status)).withUsageByModel(usage.byModel()));
+            answerScore, question.tag(), usage.usage()).withTurns(turns.close(status)).withUsageByModel(usage.byModel())
+                .withDefinitionVersion(question.definitionVersion()));
         return new QuestionEnd(cleanup, environment);
     }
 
@@ -408,7 +410,8 @@ class EvalRunner {
                 }
                 turns.step(EvalTurnStep.JUDGE);
             });
-            attempt.questionFailure = mismatch == null ? null : SYNTHETIC_ORDER + ":" + mismatch;
+            attempt.questionFailure = mismatch == null ? null
+                : (question.expect().has(ExpectKeys.SYNTHETIC_WRITE) ? SYNTHETIC_WRITE : SYNTHETIC_ORDER) + ":" + mismatch;
             return attempt;
         }
         attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);

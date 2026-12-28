@@ -8,14 +8,17 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { BLOCKED, CHROMIUM } from "./chromium.ts";
+import { readData } from "./data.ts";
 import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
+import type { Product } from "./product.ts";
 import {
   dropPayments,
+  forgetMemos,
+  planOf,
   quiet,
   shopStages,
   stopRoom,
   withStages,
-  type Product,
 } from "./run.ts";
 import { at } from "./screens.ts";
 
@@ -72,6 +75,7 @@ test(
         ...[`${import.meta.dirname}/probe.ts`, at("market", "/")],
         `https://${address}:${port}/`,
         `http://${address}:${controlPort}/ledger`,
+        CHROMIUM!,
       ],
       {
         encoding: "utf-8",
@@ -81,6 +85,8 @@ test(
     const probe = JSON.parse(stdout);
     assert.equal(probe.store, undefined);
     assert.equal(probe.blocked, BLOCKED);
+    // 원래 Chromium 이 캐시에 남긴 화면도 다시 보이지 않는다
+    assert.equal(probe.used, BLOCKED);
     const seen = { ports: {}, networks: ["망"], network: "망", gapMs: 0 };
     if (address !== "127.0.0.1")
       assert.deepEqual(leaks({ ...seen, probe }), []);
@@ -91,6 +97,7 @@ test("격리가 하나라도 어긋나면 어긋난 것을 알린다", () => {
   const safe = {
     probe: {
       blocked: BLOCKED,
+      used: BLOCKED,
       reached: false,
     },
     ports: { "80/tcp": null },
@@ -105,6 +112,7 @@ test("격리가 하나라도 어긋나면 어긋난 것을 알린다", () => {
     [{ networks: ["망", "다른 망"] }, /망이 아닌 곳/],
     [{ probe: { ...probe, reached: true } }, /조종 입구에 접속/],
     [{ probe: { ...probe, blocked: undefined } }, /막히지 않았다: 열렸다/],
+    [{ probe: { ...probe, used: undefined } }, /앞서 연 화면이 막히지 않았다/],
     [{ probe: { ...probe, store: BLOCKED } }, /가게를 열지 못한다/],
     [{ gapMs: -3_000 }, /시각이 -3000ms/],
     [{ gapMs: Number.NaN }, /시각이/],
@@ -351,4 +359,46 @@ test("브라우저를 끄는 사이 새로 시작한 일도 멈추고, 멈추지
     quiet(async () => 1, stopBrowsers, { pollMs: 1, limitMs: 10 }),
     /1개가 멈추지 않는다/,
   );
+});
+
+test("상황마다 횟수를 받고, 적지 않으면 plain 을 3번 돌린다", () => {
+  const { situations } = readData().data;
+  const plan = (...argv: string[]) => planOf(argv, situations);
+  assert.deepEqual(plan().rounds, [{ id: "plain", times: 3 }]);
+  assert.deepEqual(plan("plain=1", "price-up").rounds, [
+    { id: "plain", times: 1 },
+    { id: "price-up", times: 3 },
+  ]);
+  assert.equal(plan("password", "--manual").manual, true);
+});
+
+test("없는 상황과 틀린 횟수, 사람이 인증하거나 로그인할 상황은 켜기 전에 거절한다", () => {
+  const { situations } = readData().data;
+  for (const [argv, why] of [
+    [["없음"], /없는 상황이다: 없음/],
+    [["plain=0"], /횟수는/],
+    [["plain="], /횟수는/],
+    [["plain", "plain=2"], /두 번 적었다/],
+    [["plain", "price-up", "--manual"], /하나만/],
+    [["password"], /저절로 돌리지 못한다.*askAuth/],
+    [["login-at-sheet"], /저절로 돌리지 못한다/],
+    [["similar-order"], /저절로 돌리지 못한다/],
+  ] as const)
+    assert.throws(() => planOf([...argv], situations), why);
+});
+
+test("제안된 작업 메모만 지우고 센다. 0건이 아니거나 세지 못하면 던진다", () => {
+  const sent: string[] = [];
+  const answering = (rows: string[]) => (sql: string) => {
+    sent.push(sql);
+    return rows;
+  };
+  forgetMemos(answering(["0"]));
+  const [remove, count] = sent[0]!.split("\n");
+  const only = /status = 'PROPOSED' AND task_proposal IS NOT NULL;$/;
+  assert.match(remove!, /^DELETE FROM memory WHERE scope = 'SERVICE'/);
+  assert.match(remove!, only);
+  assert.match(count!, only);
+  assert.throws(() => forgetMemos(answering(["2"])), /2건 남아/);
+  assert.throws(() => forgetMemos(answering([])), /남아/);
 });

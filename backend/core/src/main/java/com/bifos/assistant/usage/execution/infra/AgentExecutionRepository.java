@@ -32,6 +32,9 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
 
 
+    List<AgentExecution> findByConversationIdAndQuestionMessageIdIn(Long conversationId, Collection<Long> questionMessageIds);
+
+
     @Modifying
     @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
     int markExternalRead(@Param("id") Long id, @Param("now") Instant now);
@@ -495,6 +498,14 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
 
     /** 그 답이 맡긴 그 하위 작업의 첫 실행이다. 하위 작업이 다시 돌아도 대화의 맡긴 줄을 하나로 둔다. */
     Optional<AgentExecution> findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(Long subtaskId, Long parentExecutionId);
+
+
+    /** 그 일의 브라우저를 이어 쓰는 실행 트리의 루트들이다. 그 일을 처음 연 트리는 들지 않는다. */
+    @Query("""
+            select distinct coalesce(e.rootExecutionId, e.id) from AgentExecution e
+            where e.userId = :userId and e.browserWorkKey = :work and e.subtaskId is null
+            """)
+    List<Long> findRootsContinuing(@Param("userId") Long userId, @Param("work") String work);
 
 
     /** 그 사용자의 그 루트 실행 트리에서 하위 작업이 아닌 실행이 돌고 있는가. 브라우저 차례 줄이 turn 열쇠를 놓을지 본다. */

@@ -88,7 +88,7 @@ function SettingsGroupLinks({
  * 넓은 화면은 「대화로」 를 제목 옆에 둔다.
  * `/settings` 는 두 폭 모두 묶음 목록만 보인다(ui-redesign spec REQ8). 다른 주소는 넓은 화면이면 왼쪽에 묶음 목록, 오른쪽에 본문이고,
  * 휴대폰은 본문만 보이고 머리의 뒤로 가기가 목록으로 돌아간다.
- * 목록만 보일 때는 화면 전체라 면을 칠하지 않고 화면 틀의 바탕이 보이게 둔다.
+ * 목록만 보일 때는 화면 틀의 바탕이 보이고 묶음마다 카드 면에 둔다(ui-redesign spec REQ1). 옆 기둥에서는 기둥의 면을 그대로 쓴다.
  * 넓이는 CSS 로만 나눠 첫 그림과 hydration 사이에 배치가 바뀌지 않게 한다.
  */
 export function SettingsShell({
@@ -139,7 +139,7 @@ export function SettingsShell({
           className={cn(
             "flex shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-4 pb-[calc(1rem+var(--menu-bottom))]",
             onList
-              ? "mx-auto min-h-0 w-full max-w-md flex-1"
+              ? "mx-auto min-h-0 w-full max-w-md flex-1 *:rounded-lg *:border *:border-border *:bg-card *:p-1"
               : "max-md:hidden md:w-64 md:border-r md:border-border md:bg-muted",
           )}
         >

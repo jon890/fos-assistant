@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -78,17 +77,11 @@ class MemoryEmbeddingRefresherTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        MemoryEmbeddingRows.clearAll(jdbc);
-    }
-
-
     @Test
     @DisplayName("풀린 색인 항목만 줄이 생기고 풀지 못한, 제안, 보관, 출처 원문 항목은 생기지 않는다")
     void embedsOnlyPlainSearchableItems() {
         Memory plain = memories.create(USER, MemoryScope.USER, "타이어", "작년 11월에 갈았다", false);
-        Memory group = memories.create(USER, MemoryScope.GROUP, "보일러", "10월에 점검한다", false);
+        Memory boiler = memories.create(USER, MemoryScope.USER, "보일러", "10월에 점검한다", false);
         memories.create(USER, MemoryScope.USER, "보관", "오래된 메모", Memory.DEFAULT_COLLECTION, MemoryRetrieval.ARCHIVE);
         memories.create(USER, MemoryScope.USER, "항상", "항상 싣는 메모", true);
         memories.proposeUser(USER, "제안", "아직 받아들이지 않은 메모", null);
@@ -100,7 +93,7 @@ class MemoryEmbeddingRefresherTest {
         int written = refresher(ENABLED).refreshOnce();
 
         assertThat(written).isEqualTo(2);
-        assertThat(MemoryEmbeddingRows.memoryIds(jdbc)).containsExactlyInAnyOrder(plain.id(), group.id());
+        assertThat(MemoryEmbeddingRows.memoryIds(jdbc)).containsExactlyInAnyOrder(plain.id(), boiler.id());
         assertThat(client.inputs()).containsExactly("타이어\n작년 11월에 갈았다", "보일러\n10월에 점검한다");
         MemoryEmbeddingVector row = MemoryEmbeddingRows.find(jdbc, plain.id()).orElseThrow();
         assertThat(row.model()).isEqualTo("test-model");

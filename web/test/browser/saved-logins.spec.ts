@@ -185,7 +185,7 @@ function safetyIds(row: Locator) {
     );
 }
 
-test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치면 설명 세 절과 아이디, 최근 기록이 보이며 비밀번호 칸은 없다 @both", async ({
+test("저장한 로그인을 이름과 다시 볼 상태, 끊기로 보이고 줄을 펼치면 설명 세 절과 아이디, 최근 기록이 보이며 비밀번호 칸은 없다 @both", async ({
   page,
 }) => {
   /** 세 절의 차례나 자리가 바뀌거나, 작업 지식 요약이 글자 그대로 나오거나, 공통 글을 Markdown 으로 풀거나, HTML 을 그리거나, 안전 줄이 빠지면 깨진다(connection-guide spec REQ2, REQ3, REQ8, rule-55). */
@@ -223,7 +223,7 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
   const rows = section.getByTestId("saved-login");
   const naver = rows.filter({ hasText: "naver.com" });
 
-  await test.step("접힌 줄은 이름과 상태, 끊기만 보인다", async () => {
+  await test.step("접힌 줄은 이름과 끊기만 보이고, 상태는 다시 볼 것이 있을 때만 보인다", async () => {
     await expect(rows).toHaveCount(4);
     // 서비스 이름 순이다. 한국어 순서라 한글 이름이 먼저다
     await expect(rows.nth(0)).toContainText("네이버");
@@ -237,9 +237,10 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
     await expect(
       section.getByRole("button", { name: /로그인 지우기$/ }),
     ).toHaveCount(0);
-    await expect(rows.filter({ hasText: "shop.example" })).toContainText(
-      "로그인 저장됨",
-    );
+    // 저장했다는 사실은 목록 제목이 이미 말한다(ui-redesign 스펙 REQ10)
+    await expect(
+      rows.filter({ hasText: "shop.example" }).locator("[data-slot=badge]"),
+    ).toHaveCount(0);
     await expect(rows.filter({ hasText: "원티드" })).toContainText(
       "다시 확인 필요",
     );
@@ -251,7 +252,9 @@ test("저장한 로그인을 이름과 상태, 끊기로 보이고 줄을 펼치
   await test.step("작업 지식이 여럿이면 이름마다 요약을 보이고 공통 글과 알아 둘 점은 Markdown 으로 그리지 않는다", async () => {
     await openRow(page, "naver.com");
     await expect(naver).toContainText("naver.com-id");
-    await expect(naver).toContainText("로그인 저장됨");
+    // 쓴 적이 없으면 그 칸은 이름표까지 없다(ui-redesign 스펙 REQ10)
+    await expect(naver.getByText("저장한 때")).toBeVisible();
+    await expect(naver.getByText("마지막으로 쓴 때")).toHaveCount(0);
     await expect(naver).toContainText("저장했어요");
     const abilities = naver.getByTestId("saved-login-ability");
     await expect(abilities).toHaveCount(3);

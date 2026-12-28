@@ -6,7 +6,7 @@ import { AgentList } from "../admin/agent-list.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import { Notice } from "@fos/shared/components/ui/notice.tsx";
 import { createAdminAgent, fetchAdminAgents } from "../../lib/agent-api.ts";
-import { PRIVATE_VISIBILITY, type AdminAgent } from "@fos/shared/lib/agent.ts";
+import { type AdminAgent } from "@fos/shared/lib/agent.ts";
 
 export type { AdminAgent } from "@fos/shared/lib/agent.ts";
 
@@ -50,7 +50,6 @@ export function AgentAdminPanel({
         apiBaseUrl: form.get("apiBaseUrl"),
         costMode: form.get("costMode"),
         credentialScope: form.get("credentialScope"),
-        visibility: PRIVATE_VISIBILITY,
         ownerEmail: form.get("ownerEmail"),
       });
       if (response.ok) {

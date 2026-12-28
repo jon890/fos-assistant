@@ -1,8 +1,8 @@
 -- 삭제 전 모든 테이블에 한 행씩 넣는다. 900000001은 검사마다 고유 번호로 치환한다.
 -- nullable FK는 참조 대상 삽입 뒤 연결한다. FK 검사와 CHECK는 끄지 않는다.
 
-INSERT INTO agent (id, code, name, hermes_profile, api_base_url, cost_mode, credential_scope, visibility, owner_user_id, enabled, created_at, profile_managed)
-VALUES (900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'http://agent-runtime.test', 'SUBSCRIPTION', 'SHARED_HOUSEHOLD', 'PRIVATE', 900000001, 1, '2020-01-01 00:00:00', 0);
+INSERT INTO agent (id, code, name, hermes_profile, api_base_url, cost_mode, credential_scope, owner_user_id, enabled, created_at, profile_managed)
+VALUES (900000001, 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', 'http://agent-runtime.test', 'SUBSCRIPTION', 'SHARED_HOUSEHOLD', 900000001, 1, '2020-01-01 00:00:00', 0);
 
 INSERT INTO agent_execution (id, user_id, conversation_id, agent_id, profile_name, cost_mode, status, input_tokens, output_tokens, estimated_cost_micros, started_at, output_text, event_observation, question_message_id)
 VALUES (900000001, 900000001, 900000001, 900000001, 'coverage-900000001', 'SUBSCRIPTION', 'SUCCEEDED', 17, 23, 123, '2020-01-01 00:00:00', '지워야 할 실행 본문', 'coverage-900000001', 900000001);
@@ -46,14 +46,14 @@ VALUES (900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '2020-
 INSERT INTO hermes_session_binding (id, profile_name, session_id, user_id, origin_execution_id, root_session_id, parent_session_id, created_at, wake_eligible, goal_preview, stopped_at, result_status, result_text, result_key_id, result_delivered_at, notice_message_id)
 VALUES (900000001, 'coverage-900000001', 'coverage-900000001', 900000001, 900000001, 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', TRUE, 'coverage-goal', '2020-01-01 00:01:00', 'SUCCEEDED', 'coverage-result', 900000001, '2020-01-01 00:02:00', 900000001);
 
-INSERT INTO memory (id, scope, owner_user_id, group_id, title, content, always_inject, status, proposed_by_execution_id, accepted_by_user_id, accepted_at, created_at, updated_at, collection, entry_type, retrieval, revision)
-VALUES (900000001, 'USER', 900000001, 900000001, 'coverage-900000001', 'coverage-900000001', 1, 'ACCEPTED', 900000001, 900000001, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:00:00', 'coverage-900000001', 'MEMORY', 'ALWAYS', 1);
+INSERT INTO memory (id, scope, owner_user_id, title, content, always_inject, status, proposed_by_execution_id, accepted_by_user_id, accepted_at, created_at, updated_at, collection, entry_type, retrieval, revision)
+VALUES (900000001, 'USER', 900000001, 'coverage-900000001', 'coverage-900000001', 1, 'ACCEPTED', 900000001, 900000001, '2020-01-01 00:00:00', '2020-01-01 00:00:00', '2020-01-01 00:00:00', 'coverage-900000001', 'MEMORY', 'ALWAYS', 1);
 
 INSERT INTO memory_capture (id, memory_id, user_id, conversation_id, execution_id, kind, created_at)
 VALUES (900000001, 900000001, 900000001, 900000001, 900000001, 'CREATED', '2020-01-01 00:00:00');
 
-INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, group_id, collection, entry_type, status, title, content, retrieval, changed_at)
-VALUES (900000001, 1, 'UPDATED', 'USER', 900000001, 900000001, 'coverage-900000001', 'MEMORY', 'ACCEPTED', 'coverage-900000001', 'coverage-900000001', 'ALWAYS', '2020-01-01 00:00:00');
+INSERT INTO memory_revision (memory_id, revision, change_type, scope, owner_user_id, collection, entry_type, status, title, content, retrieval, changed_at)
+VALUES (900000001, 1, 'UPDATED', 'USER', 900000001, 'coverage-900000001', 'MEMORY', 'ACCEPTED', 'coverage-900000001', 'coverage-900000001', 'ALWAYS', '2020-01-01 00:00:00');
 
 INSERT INTO group_setting (group_id, setting_key, setting_value)
 VALUES (900000001, 'coverage-900000001', '{}');
@@ -148,11 +148,8 @@ UPDATE decision_feedback_event SET conversation_id = 900000001 WHERE id = 900000
 UPDATE decision_feedback_event SET origin_execution_id = 900000001 WHERE id = 900000001;
 UPDATE proactive_check SET root_execution_id = 900000001 WHERE id = 900000001;
 
-INSERT INTO quality_run (id, public_id, group_id, kind, trigger_type, status, started_at, item_count, model_call_count, result_json, requested_by_user_id, created_at)
-VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'DEPLOY_CHECK', 'PIPELINE', 'RUNNING', '2020-01-01 00:00:00', 0, 0, '[]', NULL, '2020-01-01 00:00:00');
-
-INSERT INTO quality_model_call (quality_run_id, execution_id, session_id, turn_key, sequence_no, expected_count)
-VALUES (900000001, 900000001, 'coverage-900000001', LPAD('1', 64, '0'), 1, NULL);
+INSERT INTO quality_model_call (run_public_id, execution_id, session_id, turn_key, sequence_no, expected_count)
+VALUES (UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'coverage-900000001', LPAD('1', 64, '0'), 1, NULL);
 
 INSERT INTO work_log (id, public_id, user_id, agent_id, agent_name, conversation_public_id, execution_id, kind, target, summary, source_key, occurred_at, raw_sealed, raw_key_id)
 VALUES (900000001, UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 900000001, 'coverage-900000001', UNHEX(LPAD(HEX(900000001), 32, '0')), 900000001, 'WRITE', 'coverage-900000001', 'coverage-900000001', 'coverage-900000001', '2020-01-01 00:00:00', 'v1.coverage', 900000001);
