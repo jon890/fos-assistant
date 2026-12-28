@@ -99,6 +99,20 @@ public final class RelayTools {
     }
 
 
+    /** 도구를 선언한 플러그인인데 서버의 목록에 선언한 도구가 하나도 없는가. 선언하지 않은 도구를 묻고 여는 플러그인도 같다. */
+    public static boolean lacksEveryDeclared(ConnectorManifest manifest, JsonNode result) {
+        if (!ConnectorToolPolicies.declaresTools(manifest) || manifest.tools().isEmpty()) {
+            return false;
+        }
+        for (JsonNode tool : result.path("tools")) {
+            if (declared(manifest, tool)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
     /**
      * {@code relay_tools} 칸에 쓸 JSON 이다. {@code outputSchema} 를 빼고, 그래도 상한을 넘을 때만 선언한 도구로 줄인다. 상한 안이면 선언하지
      * 않은 도구도 남긴다. 목록 요청에 인증을 요구하는 서버에서, 뒤에 더한 선언이 다시 확인하지 않아도 보이게 하려는 것이다.
