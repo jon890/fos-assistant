@@ -116,8 +116,6 @@ class McpWorkWaitTest {
     void setUp() {
         stub().reset();
         stub().willAnswer(McpWorkWaitTest::completed);
-        jdbc.update("DELETE FROM delegated_subtask");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, profileOf(TARGET_CODE)));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
         agents.findByCode(SAME_CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();

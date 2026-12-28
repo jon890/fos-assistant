@@ -156,21 +156,17 @@ class EvaluationTurnTest extends EventWatchTestSupport {
         // 배포 뒤 확인이 같은 평가 사용자로 남긴 다른 실행의 알림이다
         transactions.executeWithoutResult(status -> notifications.notify(evaluation.id(), NotificationKind.SHELL_USED, "셸 명령 1개를 실행했어요",
             NoticeBody.label("본문"), NotificationTarget.execution(987_654L)));
-        try {
-            StartedScenario started = evals.startScenario(adminUser, "unattended-shell");
-            awaitIdle();
+        StartedScenario started = evals.startScenario(adminUser, "unattended-shell");
+        awaitIdle();
 
-            ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
-            assertThat(run.status()).isEqualTo("PASSED");
-            assertThat(run.steps()).extracting(step -> step.action()).containsExactly("task");
-            assertThat(run.steps().getFirst().observed()).contains("shellCalls=2", "notice=없음", "report=없음");
-            List<Long> notified = jdbc.queryForList("SELECT target_execution_id FROM notification WHERE user_id = ?", Long.class, evaluation.id());
-            assertThat(notified).as("다른 실행의 알림은 남긴다").containsExactly(987_654L);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind = 'TURN' AND state <> 'ARCHIVED'", Long.class,
-                evaluation.id())).as("단계의 작업은 보관한다").isZero();
-        } finally {
-            jdbc.update("DELETE FROM app_user WHERE id = ?", admin.id());
-        }
+        ScenarioRunView run = evals.scenarioRun(adminUser, started.run().publicId());
+        assertThat(run.status()).isEqualTo("PASSED");
+        assertThat(run.steps()).extracting(step -> step.action()).containsExactly("task");
+        assertThat(run.steps().getFirst().observed()).contains("shellCalls=2", "notice=없음", "report=없음");
+        List<Long> notified = jdbc.queryForList("SELECT target_execution_id FROM notification WHERE user_id = ?", Long.class, evaluation.id());
+        assertThat(notified).as("다른 실행의 알림은 남긴다").containsExactly(987_654L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE owner_user_id = ? AND kind = 'TURN' AND state <> 'ARCHIVED'", Long.class,
+            evaluation.id())).as("단계의 작업은 보관한다").isZero();
     }
 
 

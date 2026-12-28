@@ -746,24 +746,20 @@ class ChatServiceTest {
         CurrentUser mom = member("mom@example.com", "mom");
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         clock.set(Instant.parse("2026-11-18T03:00:00Z"));
-        try {
-            ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
-            openFollowUp(dad, "병원 예약하기");
-            openFollowUp(mom, "엄마의 할 일");
-            ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        ChatTurn empty = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
+        openFollowUp(dad, "병원 예약하기");
+        openFollowUp(mom, "엄마의 할 일");
+        ChatTurn withWork = chat.send(dad, freshRoom(dad), "진행 중인 거 있어?", "dad");
 
-            List<HermesRunCommand> received = stub().received();
-            assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
-            String instructions = received.get(1).instructions();
-            assertThat(instructions)
-                .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
-                .doesNotContain("엄마의 할 일")
-                .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
-            assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
-                .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
-        } finally {
-            jdbc.update("DELETE FROM follow_up");
-        }
+        List<HermesRunCommand> received = stub().received();
+        assertThat(received.get(0).instructions()).contains(EMPTY_WORK);
+        String instructions = received.get(1).instructions();
+        assertThat(instructions)
+            .contains("# 지금 맡았거나 챙기는 일", "<external-data>", "- [대기] 병원 예약하기(할 일) key=follow-up:")
+            .doesNotContain("엄마의 할 일")
+            .endsWith("</external-data>\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        assertThat(executions.findById(withWork.executionId()).orElseThrow().instructionsHash())
+            .isEqualTo(executions.findById(empty.executionId()).orElseThrow().instructionsHash());
     }
 
 
