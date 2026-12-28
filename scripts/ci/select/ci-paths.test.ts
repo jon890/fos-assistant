@@ -226,7 +226,14 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
 });
 
 test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
-  assert.deepEqual(running(["plugin-changes/gmail/search.minor.md"]), []);
+  // connectors/ 의 넓은 규칙에 걸리면 플러그인 테스트와 E2E 가 돈다. 더하거나 지운 조각은 경로가 같아 판정도 같다.
+  const fragments = [
+    "connectors/changes/gmail/search.minor.md",
+    "connectors/changes/career/fix.patch.md",
+  ];
+  assert.deepEqual(running(fragments), []);
+  assert.equal(needsGradleQuality(fragments), false);
+  assert.equal(needsJsQuality(fragments), false);
 });
 
 test("공용 playbook 사본만 바뀌면 언제나 도는 저장소 단위 검사 밖의 검사는 돌지 않는다", () => {
