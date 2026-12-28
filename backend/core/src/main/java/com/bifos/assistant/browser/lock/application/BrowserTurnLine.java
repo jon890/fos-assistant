@@ -100,6 +100,12 @@ final class BrowserTurnLine {
     }
 
 
+    /** 화면을 쓸 차례를 받았거나 이 자리를 자기 화면으로 맡겨 둔 일이다. */
+    boolean received(String key) {
+        return received.contains(key) || key.equals(lastReceived) || reserved.containsKey(key);
+    }
+
+
     /** 새 일이 바로 받을 수 있는 자리인가. */
     boolean free() {
         return idle() && waiting.isEmpty();

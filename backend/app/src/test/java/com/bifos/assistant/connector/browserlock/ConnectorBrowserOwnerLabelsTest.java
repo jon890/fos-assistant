@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserHandedWork;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.BrowserWork;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -30,6 +31,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -127,16 +129,20 @@ class ConnectorBrowserOwnerLabelsTest {
 
 
     @Test
-    @DisplayName("부탁받은 차례는 가장 최근 부탁 카드의 사이트와 단계, 그 카드 번호와 남은 카드 수이고 남의 카드는 세지 않는다")
+    @DisplayName("부탁받은 차례는 자기 자리의 가장 최근 카드와 남은 카드 수를 보여 준다")
     void handedPicksLatestCardAndCountsRest() {
         card(owner, "LOGIN", NOW.minusSeconds(60));
         UUID latest = card(owner, "PAYMENT", NOW.minusSeconds(30));
         Conversation theirs = conversations.save(Conversation.startedBy(other.id(), OTHER_TITLE, agent.id(), NOW));
         cardIn(other, theirs, run(other, theirs), "CAPTCHA", NOW.minusSeconds(5));
 
-        assertThat(labels.handed(owner.id(), STARTED, null))
+        Conversation elsewhere = conversations.save(Conversation.startedBy(owner.id(), "같은 사용자의 다른 작업", agent.id(), NOW));
+        cardIn(owner, elsewhere, run(owner, elsewhere), "LOGIN", NOW.minusSeconds(3));
+
+        var here = Set.of(new HumanCard(BrowserTurnKeys.of(origin), conversation.id()));
+        assertThat(labels.handed(owner.id(), here, STARTED, null))
             .contains(new BrowserHandedWork(new BrowserWork(CONNECTOR + " 결제", conversation.publicId(), latest), 1));
-        assertThat(labels.handed(owner.id(), NOW, null)).isEmpty();
+        assertThat(labels.handed(owner.id(), here, NOW, null)).isEmpty();
     }
 
 

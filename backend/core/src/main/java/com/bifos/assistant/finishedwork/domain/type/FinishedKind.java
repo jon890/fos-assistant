@@ -4,7 +4,7 @@ package com.bifos.assistant.finishedwork.domain.type;
 public enum FinishedKind {
     /** 맡긴 일 카드나 일 카드 */
     TASK,
-    /** 끝냄이나 그만둠으로 닫은 할 일 */
+    /** 끝났거나 하지 않기로 닫은 할 일 */
     FOLLOW_UP,
     /** 사람이 승인해 실행한 일. 승인 묶음도 이 종류다 */
     APPROVAL,

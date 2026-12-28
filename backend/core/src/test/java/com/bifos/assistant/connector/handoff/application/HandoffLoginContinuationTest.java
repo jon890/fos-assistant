@@ -113,7 +113,7 @@ class HandoffLoginContinuationTest {
             eq("[네이버 쇼핑] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), relay.capture());
         verify(turns).close(handle);
         var woke = inOrder(loginTurns, chat);
-        woke.verify(loginTurns).awaitLoginSettled(OWNER.id());
+        woke.verify(loginTurns).awaitLoginSettled(eq(OWNER.id()), any());
         woke.verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
         // 이어 가는 turn 의 루트 실행이 생기면 카드를 띄운 turn 의 브라우저 차례 자리를 물려받고, 사건은 대화로 그대로 보낸다
         ChatEvent started = ChatEvent.started(null, 42L, null);

@@ -5,10 +5,14 @@ import com.bifos.assistant.followup.application.FollowUpConfirmCards;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpStarts;
 import com.bifos.assistant.followup.application.dto.FollowUpPatch;
+import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.followup.application.service.FollowUpProgress;
 import com.bifos.assistant.followup.domain.FollowUpDueAt;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.CreateFollowUpRequest;
+import com.bifos.assistant.followup.presentation.FollowUpDtos.RedirectFollowUpRequest;
 import com.bifos.assistant.followup.presentation.FollowUpDtos.StartFollowUpRequest;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.FollowUpConfirmView;
 import com.bifos.assistant.shared.contract.common.FollowUpStartView;
@@ -17,6 +21,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,14 +46,16 @@ public class FollowUpController {
     private final FollowUpConfirmCards confirmCards;
     private final FollowUpStarts starts;
     private final FollowUpChatStarts chatStarts;
+    private final FollowUpProgress progress;
     private final CurrentUserProvider currentUser;
 
 
     @GetMapping
     public List<FollowUpView> list() {
-        return followUps.list(currentUser.require()).stream()
-            .map(FollowUpDtos::from)
-            .toList();
+        CurrentUser user = currentUser.require();
+        List<FollowUpSnapshot> rows = followUps.list(user);
+        Map<UUID, UUID> running = progress.of(user, rows.stream().map(FollowUpSnapshot::publicId).toList());
+        return rows.stream().map(row -> FollowUpDtos.from(row, running)).toList();
     }
 
 
@@ -59,7 +66,7 @@ public class FollowUpController {
             request.dueAt() == null ? null : FollowUpDueAt.parseWithOffset(request.dueAt()),
             Boolean.TRUE.equals(request.waiting()),
             request.conversationId() == null ? null : parseConversationId(request.conversationId()));
-        return FollowUpDtos.from(followUps.create(currentUser.require(), input));
+        return view(followUps.create(currentUser.require(), input));
     }
 
 
@@ -98,26 +105,25 @@ public class FollowUpController {
             }
             dueAt = FollowUpDueAt.parseWithOffset(dueAtNode.asString());
         }
-        return FollowUpDtos.from(
-            followUps.update(currentUser.require(), id, new FollowUpPatch(title, dueAtPresent, dueAt, waiting)));
+        return view(followUps.update(currentUser.require(), id, new FollowUpPatch(title, dueAtPresent, dueAt, waiting)));
     }
 
 
     @PostMapping("/{id}/accept")
     public FollowUpView accept(@PathVariable UUID id) {
-        return FollowUpDtos.from(followUps.accept(currentUser.require(), id));
+        return view(followUps.accept(currentUser.require(), id));
     }
 
 
     @PostMapping("/{id}/reject")
     public FollowUpView reject(@PathVariable UUID id) {
-        return FollowUpDtos.from(followUps.reject(currentUser.require(), id));
+        return view(followUps.reject(currentUser.require(), id));
     }
 
 
     @PostMapping("/{id}/done")
     public FollowUpView done(@PathVariable UUID id) {
-        return FollowUpDtos.from(followUps.done(currentUser.require(), id));
+        return view(followUps.done(currentUser.require(), id));
     }
 
 
@@ -131,6 +137,16 @@ public class FollowUpController {
     }
 
 
+    /** 할 일의 글과 사용자가 적은 방향을 함께 기본 대화로 보낸다. */
+    @PostMapping("/{id}/redirect")
+    public FollowUpStartView redirect(@PathVariable UUID id, @RequestBody RedirectFollowUpRequest request) {
+        if (request.proposal() == null) {
+            throw invalid("proposal is required");
+        }
+        return FollowUpDtos.from(starts.redirect(currentUser.require(), id, request.proposal(), request.direction()));
+    }
+
+
     /** 확인 카드에서 「아직이에요」 를 누른다. 할 일은 바꾸지 않는다. */
     @PostMapping("/{id}/confirms/{answerExecutionId}/keep")
     public FollowUpConfirmView keep(@PathVariable UUID id, @PathVariable long answerExecutionId) {
@@ -141,13 +157,19 @@ public class FollowUpController {
     /** 답이 대화에서 시작한 것으로 잘못 내린 제안을 다시 띄운다. 이미 시작한 일은 멈추지 않는다. */
     @PostMapping("/{id}/chat-starts/{answerExecutionId}/undo")
     public FollowUpView undoChatStart(@PathVariable UUID id, @PathVariable long answerExecutionId) {
-        return FollowUpDtos.from(chatStarts.undo(currentUser.require(), id, answerExecutionId));
+        return view(chatStarts.undo(currentUser.require(), id, answerExecutionId));
     }
 
 
+    /** 「하지 않기」 다. 챙기는 할 일과 받아들이지 않은 제안을 모두 닫는다. */
     @PostMapping("/{id}/drop")
     public FollowUpView drop(@PathVariable UUID id) {
-        return FollowUpDtos.from(followUps.drop(currentUser.require(), id));
+        return view(followUps.drop(currentUser.require(), id));
+    }
+
+
+    private FollowUpView view(FollowUpSnapshot row) {
+        return FollowUpDtos.from(row, progress.of(currentUser.require(), List.of(row.publicId())));
     }
 
 
