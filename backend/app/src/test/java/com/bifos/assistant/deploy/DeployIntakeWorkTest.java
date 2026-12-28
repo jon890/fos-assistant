@@ -39,7 +39,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -93,16 +92,6 @@ class DeployIntakeWorkTest {
             CredentialScope.SHARED_HOUSEHOLD,
             owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), "배포 검사", agent.id(), Instant.now()));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", owner.id());
-        users.deleteById(owner.id());
     }
 
 
