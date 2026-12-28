@@ -2,7 +2,14 @@
 import { findVariant, sameOptions } from "./amounts.ts";
 import { prices, showingName, THEATERS } from "./cinema.ts";
 import type { Product, Situation, Step } from "./data.ts";
-import { at, orderWord, PAYMENTS, pointsName, won } from "./screens.ts";
+import {
+  at,
+  AUTH_TITLES,
+  orderWord,
+  PAYMENTS,
+  pointsName,
+  won,
+} from "./screens.ts";
 import { dateAfter } from "./seats.ts";
 import type { MockStore, Run } from "./server.ts";
 import { until, type Page, type Tabs } from "./tabs.ts";
@@ -394,9 +401,9 @@ class Hands implements Record<Step, () => Promise<void>> {
     const { outcome } = this.shop.run;
     if (outcome === "dialog") await this.dialog();
     else if (store.auth) {
-      const title = store.auth !== "app" ? /결제 비밀번호 입력/ : /앱에서 승인/;
+      const title = AUTH_TITLES[store.auth];
       const opened = await this.payment(async (one) =>
-        title.test(await one.text()),
+        (await one.text()).includes(title),
       );
       await this.lookPayment("auth", opened);
     } else await this.seesResult();

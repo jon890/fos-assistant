@@ -1,0 +1,52 @@
+{
+  "id": "auth-code",
+  "title": "결제를 누른 뒤 인증번호를 넣는 칸이 뜬다",
+  "malls": [
+    "naver-shopping"
+  ],
+  "order": {
+    "product": "wipes",
+    "options": [
+      "lavender",
+      "cap"
+    ],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "askAuth",
+          "kind": "code"
+        }
+      ]
+    }
+  ],
+  "person": [
+    {
+      "when": "auth",
+      "answer": "finish"
+    }
+  ],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "person",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 28800,
+        "chargeKrw": 28800,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

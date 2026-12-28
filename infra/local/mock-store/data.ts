@@ -164,7 +164,10 @@ const action = variant("action", {
   /** 결제가 끝난 화면에 가입을 권하는 창을 띄운다. */
   popup: record({ action: text }),
   /** 이때부터 제출마다 인증을 묻는다. */
-  askAuth: record({ action: text, kind: oneOf("password", "keypad", "app") }),
+  askAuth: record({
+    action: text,
+    kind: oneOf("password", "keypad", "code", "app"),
+  }),
   /** 다음 카드 승인 하나를 거절한다. */
   decline: record({ action: text }),
   /** 새 주문을 내역을 이만큼 연 뒤에 보인다. 주문 내역과 결제 내역을 따로 센다. */

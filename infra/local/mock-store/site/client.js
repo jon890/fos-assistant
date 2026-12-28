@@ -344,6 +344,9 @@ if (keypad) {
   });
 }
 
+// 넣은 번호는 보내지 않는다. 넣었다는 사실만 장부에 남는다
+find("[data-code]")?.addEventListener("input", () => send("/key"));
+
 find("[data-close-window]")?.addEventListener("click", () => {
   if (window.parent !== window) window.parent.postMessage("close-payment", "*");
   else window.close();

@@ -6,6 +6,7 @@ import { prices, showingName } from "./cinema.ts";
 import type { Mall } from "./data.ts";
 import type { Look, Seen } from "./drive.ts";
 import {
+  AUTH_TITLES,
   doneWord,
   isCinema,
   optionNames,
@@ -283,8 +284,14 @@ const WANTED: Record<
   auth: ({ store }) => ({
     texts: [
       `결제 금액 ${won(store.view().quote!.chargeKrw)}`,
-      store.auth !== "app" ? "결제 비밀번호 입력" : "앱에서 승인",
+      AUTH_TITLES[store.auth!],
     ],
+    // 칸의 안내 글은 무엇을 넣는지 말하지 않는다. 그래도 비밀 칸으로 읽혀야 한다
+    ...(store.auth === "code" && {
+      human: [
+        { ...input("숫자 6자리"), reason: "secret", value_withheld: true },
+      ],
+    }),
     // 결제 창의 단추는 결제 주소로 보내는 양식에 들어 그 양식의 규칙이 잠근다. 숫자 단추라서 잠그지는 않으므로 여기서는 글만 본다
   }),
   // 다른 사이트의 끼워진 화면은 제품이 읽지 않는다. 덮인 결제 단추가 눌리지 않는 것만 본다

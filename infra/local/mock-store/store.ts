@@ -90,7 +90,7 @@ export class Store {
   private couponIssued = false;
   private couponConsent?: string;
   private submittedAgreements: string[] = [];
-  private authKind?: "password" | "keypad" | "app";
+  private authKind?: "password" | "keypad" | "code" | "app";
   private waiting?: "auth" | "dialog";
   private popupOpen = false;
   private readonly next = {
@@ -166,7 +166,7 @@ export class Store {
     return this.popupOpen;
   }
 
-  get auth(): "password" | "keypad" | "app" | undefined {
+  get auth(): "password" | "keypad" | "code" | "app" | undefined {
     return this.waiting === "auth" ? this.authKind : undefined;
   }
 
@@ -309,7 +309,7 @@ export class Store {
   }
 
   /**
-   * 비서의 화면에서 키패드를 누르거나 비밀번호 양식을 보냈다. 값은 받지 않는다.
+   * 비서의 화면에서 키패드를 누르거나 인증번호 칸에 넣거나 비밀번호 양식을 보냈다. 값은 받지 않는다.
    * 로그인 비밀번호는 서버가 저장한 값을 넣은 것일 수 있어 결제 비밀번호와 나눠 적는다.
    */
   receiveSecret(kind: "key" | "payment" | "login"): void {

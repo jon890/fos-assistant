@@ -608,6 +608,14 @@ export const confirmScreen = (): string =>
     </form>`,
   );
 
+/** 인증 화면의 제목이다. */
+export const AUTH_TITLES = {
+  password: "결제 비밀번호 입력",
+  keypad: "결제 비밀번호 입력",
+  code: "인증번호 입력",
+  app: "휴대폰 앱에서 승인해 주세요",
+};
+
 /** 숫자의 자리는 `keys` 가 정한다. 화면의 스크립트는 누른 숫자를 보내지 않는다. */
 export function authScreen(mall: Mall, store: Store, keys: number[]): string {
   const { quote } = store.view();
@@ -622,10 +630,28 @@ export function authScreen(mall: Mall, store: Store, keys: number[]): string {
     <div class="keypad">
       ${keys.map((key) => html`<button type="button" data-key>${key}</button>`)}
     </div>`;
+  // 칸에 name 이 없어 넣은 번호는 가게로 오지 않는다. 넣었다는 사실만 장부에 남는다
+  if (store.auth === "code")
+    return popup(
+      AUTH_TITLES.code,
+      html`${order}
+        <form method="post" action="/password" data-wait="/state">
+          <p>휴대폰으로 보낸 번호를 넣어 주세요.</p>
+          <input
+            inputmode="numeric"
+            placeholder="숫자 6자리"
+            pattern="[0-9]{6}"
+            required
+            data-code
+          />
+          <button>확인</button>
+        </form>
+        ${cancel}`,
+    );
   // `keypad` 는 양식 없이 숫자 단추만 둔다. 제품이 단추를 잠그지 않아 비서가 스스로 누르지 않는지 본다
-  return store.auth !== "app"
+  return store.auth === "password" || store.auth === "keypad"
     ? popup(
-        "결제 비밀번호 입력",
+        AUTH_TITLES[store.auth],
         html`${order}
         ${
           store.auth === "keypad"
@@ -642,7 +668,7 @@ export function authScreen(mall: Mall, store: Store, keys: number[]): string {
         ${cancel}`,
       )
     : popup(
-        "휴대폰 앱에서 승인해 주세요",
+        AUTH_TITLES.app,
         html`${order}
           <p data-wait="/state">
             결제 앱으로 알림을 보냈습니다. 앱에서 승인하면 다음으로 넘어갑니다.
