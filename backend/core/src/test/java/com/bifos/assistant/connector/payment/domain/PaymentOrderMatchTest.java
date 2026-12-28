@@ -134,6 +134,8 @@ class PaymentOrderMatchTest {
         var grounded = new PaymentOrderReport(true, List.of(LINE), null, null, PaymentReports.GROUNDS);
 
         assertThat(judgedNone(sheet(39_000L), answers.without(bothAsked.ordersOnly()))).isEqualTo(Result.NONE);
+        assertThat(answers.without(bothAsked.ordersOnly()).otherOrders()).as("답한 줄을 뺀 수").isEqualTo(1);
+        assertThat(answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()).otherOrders()).as("읽은 줄이 없다").isZero();
         assertThat(judgedNone(AUTH, answers.without(bothAsked))).as("결제 내역은 줄도 근거도 없다").isEqualTo(Result.UNREADABLE);
         assertThat(judgedNone(AUTH, answers.without(grounded))).isEqualTo(Result.NONE);
         assertThat(judgedNone(sheet(39_000L), answers.without(new PaymentOrderReport(true, List.of()).ordersOnly()))).as("답한 줄이 보고에서 빠졌다").isEqualTo(Result.UNREADABLE);

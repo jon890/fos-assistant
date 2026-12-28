@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
  * @param readable 읽을 내역을 모두 읽었는가. 하나라도 읽지 못했으면 거짓이다
  * @param emptyHistories 줄이 없는 내역을 비었다고 본 근거
  * @param asked 읽으라고 한 내역. 사용자가 다른 주문이라고 답해 줄을 모두 뺀 내역은 들지 않는다
+ * @param otherOrders 사용자가 다른 주문이라고 답해 {@code orders} 에서 뺀 줄의 수. 줄이 비었을 때 읽지 못한 것과 구별하게 판정 모델에 준다
  */
-public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
+public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked, int otherOrders) {
 
 
     /** 내역이 취소가 끝난 주문에 보이는 상태다. 글자와 숫자만 남긴 글과 비교한다. */
@@ -36,6 +37,11 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
 
+    public PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
+        this(readable, orders, ordersReadable, paymentsReadable, emptyHistories, asked, 0);
+    }
+
+
     public PaymentOrderReport {
         orders = orders == null ? List.of() : List.copyOf(orders);
         emptyHistories = emptyHistories == null ? List.of() : List.copyOf(emptyHistories);
@@ -45,7 +51,7 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
 
     /** 주문 내역만 읽으라고 한 보고로 바꾼다. 주문 내역의 읽기 표시가 있으면 그 값이 {@code readable} 이고, 없으면 그대로다. */
     public PaymentOrderReport ordersOnly() {
-        return new PaymentOrderReport(ordersReadable == null ? readable : ordersReadable, orders, null, null, emptyHistories, EnumSet.of(Source.ORDERS));
+        return new PaymentOrderReport(ordersReadable == null ? readable : ordersReadable, orders, null, null, emptyHistories, EnumSet.of(Source.ORDERS), otherOrders);
     }
 
 

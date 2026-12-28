@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
@@ -126,6 +127,18 @@ class PaymentOrderJudgeTest {
             "\"lines\":[]");
         assertThat(input.indexOf("</external-data>")).isEqualTo(input.lastIndexOf("</external-data>"));
         assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("이번 결제가 들어갔다면 보였을 화면을 끝까지 본 것이 분명할 때만 비었다고 본다", "비었다고 볼 수 없는 내역이 있으면 `NONE` 이 아니라 `UNSURE` 다");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 다른 주문이라고 답해 줄을 모두 뺀 내역은 뺀 줄의 수를 보내, 아무것도 읽지 못한 내역과 다른 입력이 된다")
+    void tellsAnsweredLinesApartFromUnread() {
+        String answered = PaymentOrderJudge.input(Map.of(), new PaymentOrderReport(true, List.of(), null, null, List.of(), Set.of(), 2), ZONE).orElseThrow();
+        String unread = PaymentOrderJudge.input(Map.of(), new PaymentOrderReport(false, List.of()).ordersOnly(), ZONE).orElseThrow();
+
+        assertThat(answered).contains("\"asked\":[]", "\"otherOrders\":2", "\"lines\":[]");
+        assertThat(unread).contains("\"asked\":[\"ORDERS\"]", "\"lines\":[]").doesNotContain("otherOrders");
+        assertThat(PaymentOrderJudge.INSTRUCTIONS).contains("`otherOrders` 는", "그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다");
     }
 
 

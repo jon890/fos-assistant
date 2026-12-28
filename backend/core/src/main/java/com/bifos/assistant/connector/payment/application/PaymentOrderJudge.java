@@ -50,7 +50,7 @@ public class PaymentOrderJudge {
         - `since`: 이번 결제를 처음 보낸 시각. 이보다 하루 넘게 앞선 주문은 이번 결제가 아니다.
         - `orders`: 이번 결제로 들어갔을 수 있는 주문들(승인값이나 제출한 시도). `order` 가 번호이고 나머지는 상품, 옵션, 수량, 금액이다. 이 가운데 하나가 내역에 있으면 결제가 들어간 것이다. `kind` 가 `LAST_CHOICE` 면 `sentAt` 은 그 시도의 결제 단추를 누른 시각이고 `site` 는 누른 사이트다. 주문은 단추를 누른 뒤에 생기므로 `latest` 는 `sentAt` 보다 앞서지 않는다.
         내역 줄의 `line` 은 번호이고 `source` 는 읽은 곳이다. `ORDERS` 는 주문이나 예매 내역, `PAYMENTS` 는 결제 내역이다. `orderedAt` 은 시각, `orderedOn` 은 날짜만 보인 경우다. `latest` 는 그 줄이 가장 늦게 주문됐을 수 있는 시각이다. 초까지 보이면 그 초의 끝, 분까지만 보이면 그 분의 끝, 날짜만 보이면 그날의 끝이다. `timeZoneShown` 은 화면에 `orderedAt` 의 시간대가 적혀 있었는지다. false 면 화면의 시각을 한국 시각으로 읽은 값이라 다른 나라 시각일 수 있다. 주문 시각을 `since` 나 `sentAt` 과 비교할 때는 `latest` 로 비교한다.
-        `asked` 는 읽으라고 한 내역이다. 줄을 읽었지만 그 줄이 모두 사용자가 다른 주문이라고 답한 것이면 줄과 함께 여기서도 뺀다. `asked` 에 없는 내역은 비었는지 따지지 않는다. `emptyHistories` 는 줄이 없다고 보고한 내역의 근거다. `seenText` 는 그 화면이 보인 글, `viewedRange` 는 본 기간과 걸러 보는 조건이다.
+        `asked` 는 읽으라고 한 내역이다. 줄을 읽었지만 그 줄이 모두 사용자가 다른 주문이라고 답한 것이면 줄과 함께 여기서도 뺀다. `asked` 에 없는 내역은 비었는지 따지지 않는다. `otherOrders` 는 내역에서 읽었지만 사용자가 다른 주문이라고 답해 서버가 뺀 줄의 수다. 그래서 남은 줄이 없으면 내역을 읽지 못한 것이 아니다. 이 칸이 없으면 뺀 줄이 없다. `emptyHistories` 는 줄이 없다고 보고한 내역의 근거다. `seenText` 는 그 화면이 보인 글, `viewedRange` 는 본 기간과 걸러 보는 조건이다.
 
         답의 모양은 이렇다. 모든 칸을 이 순서로 쓴다. `reason` 에서 먼저 따져 보고, 나머지 칸은 그 결론과 똑같이 쓴다.
 
@@ -191,6 +191,9 @@ public class PaymentOrderJudge {
             history.put("paymentsRead", report.paymentsReadable());
         }
         history.put("asked", report.asked().stream().sorted().map(Enum::name).toList());
+        if (report.otherOrders() > 0) {
+            history.put("otherOrders", report.otherOrders());
+        }
         // 읽으라고 하지 않은 내역의 근거까지 주면 그 내역이 덜 열렸다는 글 때문에 모름이 될 수 있다
         var empties = report.emptyHistories().stream().filter(empty -> report.asked().contains(empty.source())).map(PaymentOrderJudge::empty).toList();
         if (!empties.isEmpty()) {
