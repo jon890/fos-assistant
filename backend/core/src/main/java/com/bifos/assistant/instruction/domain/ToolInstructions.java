@@ -1,5 +1,6 @@
 package com.bifos.assistant.instruction.domain;
 
+import com.bifos.assistant.shared.contract.admin.InstructionKind;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -22,7 +23,7 @@ public final class ToolInstructions {
         Map.entry(McpToolName.ACCOUNT_SAVE, tool("tool-account-save", "도구: 계좌 저장 또는 수정",
             "asked", "true", "false", "number_tail", "owner", "SELF", "holder", "account_list", "account_id", "account_card", "status", "saved", "updated", "card_opened", "card_waiting", "isError")),
         Map.entry(McpToolName.BROWSER_FILE_SAVE, tool("tool-browser-file-save", "도구: 브라우저에서 받은 파일 저장",
-            "EARLIER_FILE", "file", "NOT_THIS_CONVERSATION", "file_space_search", "link", "file_space_read", "name")),
+            "EARLIER_FILE", "file", "NOT_THIS_CONVERSATION", "link", "file_space_read", "name", "file_space_send")),
         Map.entry(McpToolName.CONVERSATION_SEARCH, tool("tool-conversation-search", "도구: 지난 대화 찾기",
             "memory_search", "query", "from", "to", "items", "message", "day", "speaker", "user", "assistant", "excerpt", "attachments", "available", "link",
             "nextCursor", "cursor", "searchedFrom", "unreadable", "isError")),
@@ -35,6 +36,8 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool(2, "tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "path", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
+        Map.entry(McpToolName.FILE_SPACE_SEND, tool("tool-file-space-send", "도구: 내 파일을 내 메일로 보내기",
+            "file_space_search", "link", "connector_id", "connections", "confirmed", "name", "address", "isError")),
         Map.entry(McpToolName.MEMORY_READ, tool(3, "tool-memory-read", "도구: 기억 읽기",
             "memory_search", "ids")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
@@ -139,6 +142,10 @@ public final class ToolInstructions {
             "ref", "followed", "failed", "overlay", "pending", "proposal", "reason")),
         Map.entry(McpToolName.TASK_KNOWLEDGE_WRITE, tool("tool-task-knowledge-write", "도구: 작업 지식 남기기",
             "task_knowledge_read", "site", "section", "proposal", "includes_unverified", "overlay", "revision", "expected_revision", "USUAL_OPTION", "DO_NOT", "ADD", "REPLACE", "kind", "mode", "about", "text", "browser", "topic", "title", "content", "item_id"))));
+
+    static {
+        DECLARATIONS.replaceAll((tool, declaration) -> declaration.usedIn(InstructionKind.TOOL, "이 도구를 받은 실행"));
+    }
 
 
     /** 그 도구의 설명 선언이다. 등록부 밖에서 정의하는 도구라면 빈 값이다. */
