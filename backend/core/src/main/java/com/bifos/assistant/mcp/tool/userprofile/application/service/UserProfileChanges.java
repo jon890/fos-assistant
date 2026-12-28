@@ -20,13 +20,9 @@ import tools.jackson.databind.JsonNode;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 프로필 바꾸기 도구가 받은 인자를 칸별 새 값으로 바꾸고, 그 값이 사용자의 말에서 왔는지 본다. */
+/** 프로필 바꾸기 도구가 받은 인자를 칸별 새 값으로 바꾼다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class UserProfileChanges {
-    /** 글 값이 질문 글과 겹쳐야 하는 길이다. 한 글자 값은 질문 글에 그대로 있어야 한다. */
-    private static final int OVERLAP = 2;
-
-
     /** 인자를 칸별 새 값으로 바꾼다. 일부 키만 준 칸은 지금 값과 합친다. */
     static Map<UserProfileField, Object> of(UserProfile current, JsonNode arguments) {
         Map<UserProfileField, Object> changes = new EnumMap<>(UserProfileField.class);
@@ -77,60 +73,6 @@ final class UserProfileChanges {
                 year == null || year.isNull() ? null : year.asInt()));
         }
         return new Dates(birthday, new ArrayList<>(byName.values()));
-    }
-
-
-    /**
-     * 인자의 값이 질문 글에 닿았는가. 글(부를 이름, 지역, 직업, 회사, 기념일 이름)은 공백을 뺀 값과 질문이 두 글자 이상 겹쳐야 하고, 날짜는 월과 일의
-     * 숫자가 질문에 모두 있어야 한다. 말투와 시간대, 비우기, 지우기, {@code asked} 는 보지 않는다. 인자로 준 값만 보므로 이미 저장된 다른 기념일은 걸리지 않는다.
-     */
-    static boolean grounded(JsonNode arguments, String question) {
-        String compact = compact(question);
-        List<String> texts = new ArrayList<>();
-        texts.add(text(arguments.get("name")));
-        texts.add(text(arguments.path("place").get("region")));
-        texts.add(text(arguments.path("work").get("job")));
-        texts.add(text(arguments.path("work").get("company")));
-        for (JsonNode item : arguments.path("anniversaries_set")) {
-            texts.add(text(item.get("name")));
-            if (!dayIn(item.path("month").asInt(0), item.path("day").asInt(0), compact)) {
-                return false;
-            }
-        }
-        JsonNode birthday = arguments.get("birthday");
-        if (birthday != null && birthday.isObject() && !dayIn(birthday.path("month").asInt(0), birthday.path("day").asInt(0), compact)) {
-            return false;
-        }
-        return texts.stream().allMatch(text -> text == null || touches(text, compact));
-    }
-
-
-    private static boolean touches(String value, String compactQuestion) {
-        String text = compact(value);
-        if (text.isEmpty()) {
-            return true;
-        }
-        if (text.codePointCount(0, text.length()) < OVERLAP) {
-            return compactQuestion.contains(text);
-        }
-        int[] points = text.codePoints().toArray();
-        for (int i = 0; i + OVERLAP <= points.length; i++) {
-            if (compactQuestion.contains(new String(points, i, OVERLAP))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-
-    /** 달과 날의 숫자가 질문에 모두 있는가. */
-    private static boolean dayIn(int month, int day, String compactQuestion) {
-        return compactQuestion.contains(String.valueOf(month)) && compactQuestion.contains(String.valueOf(day));
-    }
-
-
-    private static String compact(String text) {
-        return text == null ? "" : text.replaceAll("\\s+", "");
     }
 
 
