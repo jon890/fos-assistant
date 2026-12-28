@@ -994,7 +994,7 @@ class UserBrowserServiceTest {
 
         BrowserEndpoint endpoint = service.ensureRunning(BrowserKeys.browser(101L));
 
-        var saved = repository.findByUserId(101L).orElseThrow();
+        var saved = repository.findByUserIdAndSeatNo(101L, 1).orElseThrow();
         assertThat(saved.id()).isNotEqualTo(removed);
         assertThat(endpoint).isEqualTo(new BrowserEndpoint(saved.id(), saved.browserRef()));
         assertThat(saved.status()).isEqualTo(UserBrowserStatus.RUNNING);
