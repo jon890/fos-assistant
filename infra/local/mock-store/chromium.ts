@@ -62,7 +62,10 @@ export class Chromium {
   private readonly profile: string;
   /** 받은 프로필은 부른 쪽이 치운다. */
   private readonly ownProfile: boolean;
-  private readonly waiting = new Map<number, (message: Message) => void>();
+  private readonly waiting = new Map<
+    number,
+    { answer: (message: Message) => void; session?: string }
+  >();
   private lastId = 0;
   private readonly answerMs: number;
   /** 답이 없어 껐으면, 처음 답하지 않은 명령이다. */
@@ -100,7 +103,7 @@ export class Chromium {
       { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
     );
     this.closed = once(this.process, "exit").finally(() => {
-      for (const answer of this.waiting.values())
+      for (const { answer } of this.waiting.values())
         answer({ error: { message: "Chromium 이 꺼졌다" } });
       this.waiting.clear();
     });
@@ -194,7 +197,7 @@ export class Chromium {
         : new Error(`${method}: Chromium 이 꺼졌다`);
     const id = ++this.lastId;
     const answer = Promise.withResolvers<Message>();
-    this.waiting.set(id, answer.resolve);
+    this.waiting.set(id, { answer: answer.resolve, session: sessionId });
     const pipe = this.process.stdio[3] as Writable;
     pipe.write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     // 답하지 않는 Chromium 은 기다려도 끝나지 않아 검사 전체를 붙든다. 끄면 기다리던 명령이 모두 실패한다
@@ -216,6 +219,15 @@ export class Chromium {
     );
   }
 
+  /** 닫힌 창에 보낸 명령에는 Chromium 이 답하지 않는다. 답이 없는 브라우저로 보아 끄지 않게 바로 실패시킨다. */
+  private detached(session: string): void {
+    for (const [id, one] of this.waiting)
+      if (one.session === session) {
+        this.waiting.delete(id);
+        one.answer({ id, error: { message: "창이 닫혔다" } });
+      }
+  }
+
   private kill(method: string): void {
     this.silent ??= method;
     this.process.kill("SIGKILL");
@@ -229,10 +241,13 @@ export class Chromium {
     for (const part of parts) {
       const message = JSON.parse(part) as Message;
       if (message.id !== undefined) {
-        this.waiting.get(message.id)?.(message);
+        this.waiting.get(message.id)?.answer(message);
         this.waiting.delete(message.id);
-      } else
+      } else {
+        if (message.method === "Target.detachedFromTarget")
+          this.detached(message.params?.sessionId as string);
         this.heard(message.method!, message.params ?? {}, message.sessionId);
+      }
     }
   }
 }

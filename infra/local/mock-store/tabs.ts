@@ -217,26 +217,33 @@ export class Tabs {
         : target.type === "iframe"
           ? "frames"
           : undefined;
-    try {
-      if (list) {
-        this.sessions.set(session, page);
-        await send("Page.enable");
-        await send("Network.enable");
-        // 다른 출처의 끼워진 화면은 따로 붙어야 읽고, 그 화면이 부른 주소도 센다
-        await send("Target.setAutoAttach", {
+    // 멈춰 둔 창은 다시 돌기 전에는 답하지 않을 때가 있다. 답을 하나씩 기다리면 서로 기다리다 멈추므로 차례로 보내기만 하고 함께 기다린다.
+    // 보낸 차례대로 처리되므로 폭과 기록은 첫 요청 전에 켜진다
+    const sent: Promise<Params>[] = [];
+    if (list) {
+      this.sessions.set(session, page);
+      sent.push(send("Page.enable"), send("Network.enable"));
+      // 다른 출처의 끼워진 화면은 따로 붙어야 읽고, 그 화면이 부른 주소도 센다
+      sent.push(
+        send("Target.setAutoAttach", {
           autoAttach: true,
           waitForDebuggerOnStart: true,
           flatten: true,
-        });
-      }
-      if (list === "pages")
-        await send("Emulation.setDeviceMetricsOverride", {
+        }),
+      );
+    }
+    if (list === "pages")
+      sent.push(
+        send("Emulation.setDeviceMetricsOverride", {
           width: this.width,
           height: 800,
           deviceScaleFactor: 1,
           mobile: this.width < 600,
-        });
-      await send("Runtime.runIfWaitingForDebugger");
+        }),
+      );
+    sent.push(send("Runtime.runIfWaitingForDebugger"));
+    try {
+      await Promise.all(sent);
       if (list && this.sessions.has(session)) this[list].push(page);
     } catch {
       // 붙는 사이에 닫힌 창이다

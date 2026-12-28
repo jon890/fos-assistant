@@ -94,6 +94,30 @@ test(
   },
 );
 
+test(
+  "명령의 답을 기다리는 사이에 창이 닫히면 그 명령만 바로 실패하고 브라우저는 계속 쓴다",
+  live,
+  async (t) => {
+    const { browser } = await openShop(t, "plain");
+    const { targetId } = await browser.send("Target.createTarget", {
+      url: "about:blank",
+    });
+    const { sessionId } = await browser.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    const never = browser.send(
+      "Runtime.evaluate",
+      { expression: "new Promise(() => {})", awaitPromise: true },
+      sessionId as string,
+    );
+    const failed = assert.rejects(never, /Runtime\.evaluate/);
+    await browser.send("Target.closeTarget", { targetId });
+    await failed;
+    await browser.send("Target.getTargets");
+  },
+);
+
 /** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
 async function openTab(browser: Chromium, url: string) {
   const { targetId } = await browser.send("Target.createTarget", { url });
