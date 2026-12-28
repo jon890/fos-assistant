@@ -147,14 +147,14 @@ class McpMemoryUndoToolTest {
             forgetting.settleCaptured(dad.id(), conversation.id());
         }
 
-        JsonNode result = undo(merged);
+        ToolAnswer result = undo(merged);
 
-        assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("합치기를 되돌렸다", String.valueOf(first.id()), String.valueOf(second.id())).doesNotContain("산책");
+        assertThat(result.error()).as(result.text()).isFalse();
+        assertThat(result.text()).contains("합치기를 되돌렸다", String.valueOf(first.id()), String.valueOf(second.id())).doesNotContain("산책");
         assertRestored(first);
         assertRestored(second);
         assertThat(memoryRepository.findById(merged)).isEmpty();
-        assertThat(text(undo(merged))).contains("이미 되돌린 것이다");
+        assertThat(undo(merged).text()).contains("이미 되돌린 것이다");
     }
 
 
@@ -166,10 +166,10 @@ class McpMemoryUndoToolTest {
         jdbc.update("UPDATE memory_capture SET created_at = ? WHERE memory_id = ?",
             Timestamp.from(clock.instant().minus(Duration.ofHours(24))), merged);
 
-        JsonNode result = undo(merged);
+        ToolAnswer result = undo(merged);
 
-        assertThat(isError(result)).isTrue();
-        assertThat(text(result)).contains("24시간이 지나");
+        assertThat(result.error()).isTrue();
+        assertThat(result.text()).contains("24시간이 지나");
         assertThat(status(merged)).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(status(old.id())).isEqualTo(MemoryStatus.FORGOTTEN);
     }
@@ -179,17 +179,17 @@ class McpMemoryUndoToolTest {
     @DisplayName("합친 뒤 고친 문서는 되돌리지 않고 까닭과 지금 문서를 읽을 번호를 준다. 또 합쳤으면 마지막 문서의 번호를 준다")
     void refusesChangedMerge() throws Exception {
         Long merged = merge("trip-b", "여행", document("trip-a", "여행 메모", "부산 여행"));
-        JsonNode edit = send("knowledge_write", json.createObjectNode().put("memory_id", merged).put("title", "여행").put("content", "부산 여행 3박"));
-        assertThat(isError(edit)).as(text(edit)).isFalse();
+        ToolAnswer edit = send("knowledge_write", json.createObjectNode().put("memory_id", merged).put("title", "여행").put("content", "부산 여행 3박").toString());
+        assertThat(edit.error()).as(edit.text()).isFalse();
 
-        JsonNode edited = undo(merged);
+        ToolAnswer edited = undo(merged);
 
-        assertThat(isError(edited)).isTrue();
-        assertThat(text(edited)).contains("그 뒤에 문서가 바뀌었다", "memory_read 에 id " + merged);
+        assertThat(edited.error()).isTrue();
+        assertThat(edited.text()).contains("그 뒤에 문서가 바뀌었다", "memory_read 에 id " + merged);
         assertThat(memoryRepository.findById(merged).orElseThrow().content()).isEqualTo("부산 여행 3박");
 
         Long last = merge("trip-c", "여행 정리", memoryRepository.findById(merged).orElseThrow());
-        assertThat(text(undo(merged))).contains("memory_read 에 id " + last);
+        assertThat(undo(merged).text()).contains("memory_read 에 id " + last);
     }
 
 
@@ -200,20 +200,20 @@ class McpMemoryUndoToolTest {
         asked();
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
 
-        JsonNode undone = undo(memory.id());
+        ToolAnswer undone = undo(memory.id());
 
-        assertThat(isError(undone)).as(text(undone)).isFalse();
-        assertThat(text(undone)).contains("지우기를 되돌렸다").doesNotContain("회사");
+        assertThat(undone.error()).as(undone.text()).isFalse();
+        assertThat(undone.text()).contains("지우기를 되돌렸다").doesNotContain("회사");
         assertRestored(memory);
 
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "다음 이야기", clock.instant().plusSeconds(5)));
-        assertThat(text(undo(memory.id()))).contains("이미 실제로 지워져 되돌릴 수 없다");
+        assertThat(undo(memory.id()).text()).contains("이미 실제로 지워져 되돌릴 수 없다");
         forgetting.settleCaptured(dad.id(), conversation.id());
-        JsonNode erased = undo(memory.id());
+        ToolAnswer erased = undo(memory.id());
 
-        assertThat(isError(erased)).isTrue();
-        assertThat(text(erased)).contains("이미 실제로 지워져 되돌릴 수 없다");
+        assertThat(erased.error()).isTrue();
+        assertThat(erased.text()).contains("이미 실제로 지워져 되돌릴 수 없다");
         assertThat(memoryRepository.findById(memory.id())).isEmpty();
     }
 
@@ -226,18 +226,18 @@ class McpMemoryUndoToolTest {
         Long merged = merge("trip-b", "여행", old);
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
 
-        JsonNode unasked = undo(memory.id());
-        assertThat(isError(unasked)).isTrue();
-        assertThat(text(unasked)).contains("사용자가 직접 말을 건 대화의 답에서만");
+        ToolAnswer unasked = undo(memory.id());
+        assertThat(unasked.error()).isTrue();
+        assertThat(unasked.text()).contains("사용자가 직접 말을 건 대화의 답에서만");
 
         AgentExecution child = run;
         asked();
         AgentExecution parent = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
         jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", parent.id(), child.id());
-        assertThat(text(undo(memory.id()))).isEqualTo(text(unasked));
+        assertThat(undo(memory.id()).text()).isEqualTo(unasked.text());
         assertThat(status(memory.id())).isEqualTo(MemoryStatus.FORGOTTEN);
 
-        assertThat(isError(undo(merged))).isFalse();
+        assertThat(undo(merged).error()).isFalse();
         assertRestored(old);
     }
 
@@ -258,9 +258,9 @@ class McpMemoryUndoToolTest {
         }).when(memoryRepository).findById(eq(merged));
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<JsonNode> first = pool.submit(() -> undo(merged));
-            Future<JsonNode> second = pool.submit(() -> undo(merged));
-            List<String> answers = List.of(text(first.get(30, TimeUnit.SECONDS)), text(second.get(30, TimeUnit.SECONDS)));
+            Future<ToolAnswer> first = pool.submit(() -> undo(merged));
+            Future<ToolAnswer> second = pool.submit(() -> undo(merged));
+            List<String> answers = List.of(first.get(30, TimeUnit.SECONDS).text(), second.get(30, TimeUnit.SECONDS).text());
 
             assertThat(answers).filteredOn(answer -> answer.contains("합치기를 되돌렸다")).hasSize(1);
             assertThat(answers).filteredOn(answer -> answer.contains("이미 되돌린 것이다")).hasSize(1);
@@ -279,15 +279,15 @@ class McpMemoryUndoToolTest {
         Memory old = document("trip-a", "여행 메모", "부산 여행");
         Long merged = merge("trip-b", "여행", old);
         Memory plain = document("fruit", "과일", "사과");
-        String missing = text(undo(999_999_999L));
+        String missing = undo(999_999_999L).text();
         assertThat(missing).contains("되돌릴 합치기나 지우기가 없다");
-        assertThat(text(undo(plain.id()))).isEqualTo(missing);
+        assertThat(undo(plain.id()).text()).isEqualTo(missing);
 
         startRun(mom);
-        assertThat(text(undo(merged))).isEqualTo(missing);
+        assertThat(undo(merged).text()).isEqualTo(missing);
         assertThat(status(merged)).isEqualTo(MemoryStatus.ACCEPTED);
         assertThat(status(old.id())).isEqualTo(MemoryStatus.FORGOTTEN);
-        assertThat(McpInvalidParams.is(send("memory_undo", json.createObjectNode()))).isTrue();
+        assertThat(send("memory_undo", "{}").invalidArguments()).isTrue();
     }
 
 
@@ -297,7 +297,7 @@ class McpMemoryUndoToolTest {
         Long merged = merge("trip-b", "합성표식 여행", document("trip-a", "여행 메모", "부산 여행"));
         Memory plain = document("fruit", "합성표식 과일", "사과");
 
-        String found = text(send("memory_search", json.createObjectNode().put("query", "합성표식")));
+        String found = send("memory_search", json.createObjectNode().put("query", "합성표식").toString()).text();
         JsonNode items = json.readTree(found.substring(found.indexOf('{'), found.lastIndexOf('}') + 1)).path("items");
 
         assertThat(items.size()).isEqualTo(2);
@@ -318,7 +318,7 @@ class McpMemoryUndoToolTest {
         check.attachRoot(run.id(), null);
         ProactiveCheck saved = checks.save(check);
         try {
-            assertThat(text(undo(merged))).contains("되돌릴 합치기나 지우기가 없다");
+            assertThat(undo(merged).text()).contains("되돌릴 합치기나 지우기가 없다");
             assertThat(status(old.id())).isEqualTo(MemoryStatus.FORGOTTEN);
         } finally {
             checks.delete(saved);
@@ -351,8 +351,8 @@ class McpMemoryUndoToolTest {
         for (Memory old : olds) {
             arguments.withArray("replaces").add(old.id());
         }
-        JsonNode result = send("knowledge_write", arguments);
-        assertThat(isError(result)).as(text(result)).isFalse();
+        ToolAnswer result = send("knowledge_write", arguments.toString());
+        assertThat(result.error()).as(result.text()).isFalse();
         return memoryRepository.findAll().stream().filter(row -> title.equals(row.title())).findFirst().orElseThrow().id();
     }
 
@@ -370,14 +370,14 @@ class McpMemoryUndoToolTest {
     }
 
 
-    private JsonNode undo(Long memoryId) throws Exception {
-        return send("memory_undo", json.createObjectNode().put("memory_id", memoryId));
+    private ToolAnswer undo(Long memoryId) throws Exception {
+        return send("memory_undo", json.createObjectNode().put("memory_id", memoryId).toString());
     }
 
 
-    private JsonNode send(String tool, ObjectNode arguments) throws Exception {
+    private ToolAnswer send(String tool, String arguments) throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
-        request.putObject("params").put("name", tool).set("arguments", arguments);
+        request.putObject("params").put("name", tool).set("arguments", json.readTree(arguments));
         HttpResponse<String> response = client.send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
                 .header("Authorization", "Bearer " + token)
@@ -387,10 +387,9 @@ class McpMemoryUndoToolTest {
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode body = json.readTree(response.body());
-        if (body.has("result")) {
-            McpToolResultShape.assertCallToolResult(tool, body.path("result"));
-        }
-        return body;
+        JsonNode result = body.path("result");
+        McpToolResultShape.assertCallToolResult(tool, result);
+        return new ToolAnswer(result.path("content").get(0).path("text").asString(), result.path("isError").asBoolean(), McpInvalidParams.is(body));
     }
 
 
@@ -406,12 +405,7 @@ class McpMemoryUndoToolTest {
     }
 
 
-    private static boolean isError(JsonNode result) {
-        return result.path("result").path("isError").asBoolean();
-    }
-
-
-    private static String text(JsonNode result) {
-        return result.path("result").path("content").get(0).path("text").asString();
+    /** 도구가 돌려준 결과에서 이 테스트가 보는 값이다. */
+    private record ToolAnswer(String text, boolean error, boolean invalidArguments) {
     }
 }
