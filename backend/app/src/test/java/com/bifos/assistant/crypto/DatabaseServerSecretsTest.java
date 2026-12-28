@@ -10,6 +10,7 @@ import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
 import com.bifos.assistant.crypto.infra.FileKeyEncryptionKeys;
 import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
+import com.bifos.assistant.shared.cache.RefreshableCaches;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -32,6 +33,9 @@ class DatabaseServerSecretsTest {
 
     @Autowired
     DatabaseServerSecrets secrets;
+
+    @Autowired
+    RefreshableCaches caches;
 
     @Autowired
     ServerSecretRepository rows;
@@ -93,7 +97,7 @@ class DatabaseServerSecretsTest {
         ServerSecret source = rows.findById("probe_a").orElseThrow();
         secrets.write("probe_b", "other-value-0000000000", Map.of(), 1L);
         replaceSealedValue("probe_b", source.kekId(), source.sealedValue());
-        secrets.invalidateAll();
+        caches.refresh("server-secrets");
 
         assertThat(secrets.read("probe_b")).isEmpty();
     }
@@ -137,7 +141,7 @@ class DatabaseServerSecretsTest {
     @DisplayName("쓰기 커밋 전에 옛 줄을 읽은 값은 커밋 뒤 캐시에 남지 않는다")
     void readBeforeCommitDoesNotOverwriteNewValue() {
         secrets.write("probe_race", VALUE, Map.of(), 1L);
-        secrets.invalidateAll();
+        caches.refresh("server-secrets");
 
         transactions.executeWithoutResult(status -> {
             secrets.write("probe_race", "new-value-after-commit-33", Map.of(), 1L);
@@ -188,7 +192,7 @@ class DatabaseServerSecretsTest {
             return transactions.execute(status -> work.getAsInt());
         });
 
-        secrets.invalidateAll();
+        caches.refresh("server-secrets");
         assertThat(secrets.read("probe_rewrap_write")).contains("written-during-rewrap-66");
         assertThat(rows.findById("probe_rewrap_write").orElseThrow().updatedBy()).isEqualTo(2L);
         assertThat(rewrapped).isZero();
