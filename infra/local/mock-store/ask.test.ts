@@ -231,6 +231,27 @@ test("승인한 뒤 일 카드가 물어도 다른 일이 돌면 기다리고, �
   }
 });
 
+test("승인한 뒤 질문이 온 사이에 다음 줄이 시작하면 그 줄도 기다린다", async (t) => {
+  const { play, card, hands, person, holdBusy } = await stage(t, "plain");
+  let released = false;
+  const { stopped } = await play(
+    async () => {
+      hands.prepare();
+      await card.approve();
+      void person.askWork("다시 살까요?");
+      await sleep(30);
+      holdBusy("line");
+      await sleep(50);
+      released = true;
+      holdBusy();
+      await new Promise(() => {});
+    },
+    {},
+    { settleMs: 300, stuckMs: 600 },
+  );
+  assert.deepEqual([stopped, released], [undefined, true]);
+});
+
 test("승인할 때 이미 떠 있던 대화의 질문은 승인한 뒤의 것으로 읽지 않는다", async (t) => {
   const { play, card, hands, say, holdBusy } = await stage(t, "price-up");
   const { stopped, person } = await play(async () => {

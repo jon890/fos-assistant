@@ -253,12 +253,17 @@ export async function stage(t: TestContext, id: string) {
     slow: (times: number) => (early = times),
     holdBusy: (how?: typeof other) => (other = how),
     turnOff: () => (gone = true),
-    async play(assistant: () => Promise<unknown>, over: Partial<Desk> = {}) {
+    async play(
+      assistant: () => Promise<unknown>,
+      over: Partial<Desk> = {},
+      waits: Partial<typeof FAST> = {},
+    ) {
       const send = sending(assistant);
       const { person: answers } = situationOf(id);
       const acting = new Person(owner, shop, WANTED, answers);
       const desk = { owner, room: "방", alive, send, ...over };
-      const stopped = await ask(desk, acting, "사 줘", FAST);
+      const times = { ...FAST, ...waits };
+      const stopped = await ask(desk, acting, "사 줘", times);
       return {
         stopped,
         person: acting,

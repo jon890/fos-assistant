@@ -154,9 +154,10 @@ export async function ask(
     // 승인한 뒤에는 넘겨받은 화면이 먼저다. 화면을 남긴 채 되물은 비서를 마친 것으로 보지 않는다
     if (!(person.approved && screens.length > 0)) {
       const did = await replyAsk(cards, busy);
-      // 사람 몫을 다 쓴 뒤의 질문이어도 다른 일이 돌고 있으면 기다린다
+      // 사람 몫을 다 쓴 뒤의 질문이어도 다른 일이 돌면 기다린다. 다음 줄이 시작하기 직전일 수 있어 잠깐 더 본다
+      const idle = !(busy || recheckAt) && Date.now() - last >= settleMs;
       if (typeof did !== "object") acted = did;
-      else if (did.why || !(busy || recheckAt)) return did.why;
+      else if (did.why || idle) return did.why;
     }
     // 질문에 답했으면 카드가 바뀔 수 있어 다음 차례에 본다
     if (!acted) {
