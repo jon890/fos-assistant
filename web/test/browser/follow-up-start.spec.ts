@@ -6,6 +6,12 @@ import {
   test,
 } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
+import {
+  gateStartedEvents,
+  openStartedGate,
+  setStartedGate,
+  waitForHeldStart,
+} from "./started-gate.ts";
 
 /**
  * 시작 글이 있는 할 일의 「지금 하기」 를 본다(docs/features/connectors/card-statement/spec.md 의 REQ2, design.md 의 「할 일에서 시작하기」).
@@ -203,7 +209,9 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
     });
   const composer = page.getByRole("textbox", { name: "메시지" });
   const bubble = page.getByTestId("queued-bubble");
+  const noAnswer = page.getByTestId("no-answer");
 
+  await gateStartedEvents(page);
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const roomId = conversationIdOf(page.url());
@@ -322,6 +330,37 @@ test("답이 도는 중에 지금 하기를 누르면 대기 말풍선 하나로
       "도는 질문",
       SHORT_TEXT,
     ]);
+  });
+
+  await test.step("쉬는 대화의 카드에서 시작하면 답이 시작하기 전에도 답을 받지 못했다고 하지 않는다", async () => {
+    runningConversationId = null;
+    await page.reload();
+    await expect(startButton(page, title)).toBeEnabled({ timeout: 10_000 });
+    await setStartedGate(page, "hold");
+    // 도는지 물은 답도 늦춰, 서버가 질문을 저장했다고 알린 것만 아는 때를 벌려 본다
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(
+      `**/api/chat/conversations/${roomId}/running`,
+      async (route: Route) => {
+        await asked;
+        await route.continue();
+      },
+    );
+
+    await startButton(page, title).click();
+    await waitForHeldStart(page);
+    await expect(page.getByTestId("user-message")).toHaveCount(4);
+    await expect(noAnswer).toHaveCount(0);
+
+    answer();
+    await openStartedGate(page);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(4, {
+      timeout: 30_000,
+    });
+    await expect(noAnswer).toHaveCount(0);
   });
 });
 
