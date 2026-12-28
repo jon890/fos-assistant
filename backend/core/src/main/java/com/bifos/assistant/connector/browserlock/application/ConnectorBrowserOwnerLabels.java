@@ -116,7 +116,8 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
     }
 
 
-    private String approvalTitle(ConnectorAction action) {
+    /** 승인 카드로 할 일의 이름이다. */
+    public String approvalTitle(ConnectorAction action) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(action.connectorId())) {
             return ControlPlaneActions.TITLE;
         }

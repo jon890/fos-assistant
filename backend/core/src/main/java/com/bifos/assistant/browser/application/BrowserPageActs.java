@@ -17,11 +17,13 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BrowserFileLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.FileRefusal;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -75,6 +77,7 @@ public class BrowserPageActs {
     private final BrowserTabControl tabs;
     private final BrowserWindowLink targets;
     private final BrowserScreenLink service;
+    private final BrowserFileLink files;
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanStops stops;
     private final BrowserOwnership owners;
@@ -307,6 +310,11 @@ public class BrowserPageActs {
     /** 카드와 별도 클릭이 같은 검사를 지난다. 허락은 선택한 옵션과 수량, 확인한 주문서 이동에만 쓴다. */
     private static ActStep checked(ScreenRead seen, ActStep step, Authority authority, Predicate<String> checkout) {
         var row = seen.read().element(step.target().ref()).orElseThrow();
+        boolean upload = BrowserScreenLink.UPLOAD.equals(step.action());
+        if (upload && authority != Authority.TOOL) {
+            // 구매를 맡긴 탭과 승인 카드로는 파일을 올리지 않는다
+            return null;
+        }
         if (authority == Authority.PAYMENT_CONFIRM || authority == Authority.PAYMENT_DISMISS) {
             boolean confirm = authority == Authority.PAYMENT_CONFIRM;
             if (!BrowserScreenLink.CLICK.equals(step.action()) || !"button".equals(step.target().kind())
@@ -332,7 +340,7 @@ public class BrowserPageActs {
         }
         if (authority == Authority.CARD) {
             effect = "approved";
-        } else if (authority == Authority.TOOL && !step.free()
+        } else if (upload || authority == Authority.TOOL && !step.free()
             && !effect.startsWith("query:") && !effect.startsWith("search:") && !effect.startsWith("details:")) {
             // 일반 쓰기는 사이트의 입력과 변경 처리를 실행한다. 읽기 전용 클릭과 구매 준비에는 주지 않는다.
             effect = "write";
@@ -340,7 +348,7 @@ public class BrowserPageActs {
         if (authority == Authority.PREPARATION && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
             effect = "checkout:" + effect.substring("link:".length());
         }
-        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, effect);
+        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, effect, step.files());
         return BrowserEffects.allows(seen.documentUrl(), bound) ? bound : null;
     }
 
@@ -382,6 +390,7 @@ public class BrowserPageActs {
                     null, null, null, false, false);
                 case TYPE -> new ActStep(BrowserScreenLink.TYPE, target.get(), step.text(), null, null, false, false);
                 case SELECT -> new ActStep(BrowserScreenLink.SELECT, target.get(), null, step.option(), null, false, false);
+                case UPLOAD -> new ActStep(BrowserScreenLink.UPLOAD, target.get(), null, null, null, false, false, null, step.files());
             });
         }
         return out;
@@ -443,6 +452,7 @@ public class BrowserPageActs {
                     case "page_waiting" -> PageActStatus.PAGE_WAITING;
                     case "tab_in_use" -> PageActStatus.UNKNOWN_TAB;
                     case "blocked_site" -> PageActStatus.NON_PUBLIC_ADDRESS;
+                    case BrowserScreenReplies.FILE_NOT_SENT -> PageActStatus.FILE_NOT_SENT;
                     default -> throw BrowserScreenReplies.actFailure(refused);
                 }, 0, tabId);
             }
@@ -459,7 +469,8 @@ public class BrowserPageActs {
                 for (int i = 0; i < lines.size(); i++) {
                     // 가려져서 멈춘 단계는 대상이 눌리지 않은 것이 확실하다
                     boolean halted = i == count && verified >= acted.steps().size() && acted.cover() == null
-                        && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped()));
+                        && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped())
+                            || acted.refused() == FileRefusal.NO_CHOOSER);
                     boolean unknown = halted || uncertain && i == 0;
                     settle(lines.get(i), i < count ? WorkLogResult.DONE : unknown ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
                 }
@@ -480,7 +491,15 @@ public class BrowserPageActs {
                     yield new PageActResult(BrowserScreenReplies.notStarted(done) ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, count, tabId);
                 }
                 if (acted.stopped() == null) {
-                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());
+                    yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId(), BrowserScreenLink.PageDialogs.NONE, null, null, acted.moved());
+                }
+                if (acted.refused() != null) {
+                    log.info("browser file upload refused reason={}", acted.refused());
+                    yield new PageActResult(switch (acted.refused()) {
+                        case ACCEPT -> PageActStatus.FILE_TYPE_REFUSED;
+                        case MULTIPLE -> PageActStatus.FILE_COUNT_REFUSED;
+                        case NO_CHOOSER -> PageActStatus.NO_FILE_CHOOSER;
+                    }, count, tabId, acted.openedTabId());
                 }
                 // 첫 단계부터 못 한 것도 남긴다. 앞 단계가 있으면 페이지가 옮겨져 다음 대상을 찾지 못한 것일 수 있다
                 if (!BrowserScreenLink.CLEARED.equals(acted.stopped())) {
@@ -512,8 +531,25 @@ public class BrowserPageActs {
             if (taken.get() || owners.human(browserKey)) {
                 return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
             }
+            if (!putFiles(target, steps)) {
+                return new Sent(new BrowserScreenLink.Refused<>(BrowserScreenReplies.FILE_NOT_SENT, "", "", ""), false);
+            }
+            if (taken.get() || owners.human(browserKey)) {
+                return new Sent(new BrowserScreenLink.Refused<>("taken", "", "", ""), true);
+            }
             BrowserScreenLink.Reply<Acted> reply = service.act(target, new Act(actId, seen.tabId(), seen.documentUrl(), seen.documentOpened(), steps), rules);
             return new Sent(reply, taken.get());
+        }
+    }
+
+
+    /** 올릴 파일의 사본을 보낸다. 화면의 판정이 모두 끝나 조작 요청만 남았을 때 보낸다. 올릴 파일이 없으면 참이다. */
+    private boolean putFiles(BrowserScreenLink.Target target, List<ActStep> steps) {
+        try {
+            return steps.stream().flatMap(step -> step.files().stream()).allMatch(file -> files.put(target, file) instanceof BrowserFileLink.Done<Void>);
+        } catch (RuntimeException ex) {
+            log.warn("browser upload copy failed kind={}", ex.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -688,7 +724,7 @@ public class BrowserPageActs {
 
     /**
      * 쓰기 단계 하나를 조작 요청 전에 작업 기록에 남긴다(ADR-20261203 / work-log). 요약은 호스트와 단계 종류뿐이고, 누른 요소 이름과 넣은 글은 가린 뒤
-     * 원문에만 둔다(설계 open-agent-tools DECISION2). 키는 맥락의 키와 0부터 센 단계 번호다.
+     * 원문에만 둔다. 올린 파일은 이름을 남기지 않고 개수만 둔다(설계 open-agent-tools DECISION2). 키는 맥락의 키와 0부터 센 단계 번호다.
      *
      * @return 작업 기록 줄 번호
      * @throws RuntimeException 기록하지 못했을 때. 조작을 보내지 않는다
@@ -697,14 +733,18 @@ public class BrowserPageActs {
         boolean typing = BrowserScreenLink.TYPE.equals(step.action());
         boolean selecting = BrowserScreenLink.SELECT.equals(step.action());
         Map<String, Object> raw = new LinkedHashMap<>();
-        raw.put("action", typing ? "type" : selecting ? "select" : "click");
+        boolean uploading = BrowserScreenLink.UPLOAD.equals(step.action());
+        raw.put("action", typing ? "type" : selecting ? "select" : uploading ? "upload" : "click");
         raw.put("label", step.target().label());
         if (typing) {
             raw.put("text", step.text());
         }
         raw.put("option", selecting ? step.option() : "");
+        if (uploading) {
+            raw.put("files", step.files().size());
+        }
         String target = host == null || host.isBlank() ? "내 브라우저" : host;
-        String verb = typing ? "글자를 넣었다" : selecting ? "고르기를 했다" : "누르기를 했다";
+        String verb = typing ? "글자를 넣었다" : selecting ? "고르기를 했다" : uploading ? "파일을 올렸다" : "누르기를 했다";
         return workLogs.record(new WorkLogEntry(actLog.context(), WorkLogKind.BROWSER, target, target + "에서 " + verb, actLog.keyPrefix() + ":" + index,
             ToolDetailRedactor.redactArguments(JSON.writeValueAsString(raw)))).id();
     }

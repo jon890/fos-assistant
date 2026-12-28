@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserFileLink.UploadFile;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -67,6 +68,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -131,6 +133,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         McpBrowserActPlan.NAVIGATION_CANCELED);
     /** 링크 누르기에는 비서가 결과를 적는 칸이 없어, 판단 모델에 하려는 일만 알린다. */
     private static final MoneyPress OPENS_LINK = new MoneyPress(MoneyPress.Kind.NONE, true, "이 링크의 주소로 옮겨 간다");
+    /** 파일 올리기에도 비서가 결과를 적는 칸이 없다. 구매를 시작하는 단추가 아니므로 구매 판단을 부르지 않는다. */
+    private static final MoneyPress OPENS_CHOOSER = new MoneyPress(MoneyPress.Kind.NONE, false, "파일을 고르는 칸에 파일을 넣는다");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -420,7 +424,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (choiceNext.isEmpty() && purchase.checkingOrders(caller).isEmpty()) {
                 body.put("payment_handoff_required", true);
             }
-            body.put("message", "결제 화면이다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
+            body.put("message", "결제 화면으로 읽었다. " + choiceNext.orElseGet(() -> paymentNext(caller)));
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
@@ -554,6 +558,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public Map<String, Object> act(McpCaller caller, List<PageStep> steps, HandedButton handed, PaymentHandoffs.Order sheet,
         MoneyPress money) {
         return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, handed, false, null, sheet, money)));
+    }
+
+
+    /** 파일 칸이나 파일을 고르는 단추에 파일을 넣는다. 화면 조작과 같은 판정을 지난다. 파일이 요청자의 것인지는 부르는 쪽이 확인한다. */
+    public McpToolResult upload(McpCaller caller, String ref, List<UploadFile> files) {
+        return BrowserToolAccess.typed(runTool(caller, ACT, () -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.upload(ref, files)), null, false, null, null, OPENS_CHOOSER))));
     }
 
 

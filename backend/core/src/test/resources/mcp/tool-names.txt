@@ -24,6 +24,7 @@ approval_resume
 file_space_put
 file_space_search
 file_space_read
+file_space_send
 connector_list
 connection_resume
 memory_remember
@@ -58,6 +59,7 @@ browser_page_click
 browser_page_act
 browser_simple_auth_request
 browser_file_save
+browser_file_upload
 knowledge_write
 knowledge_archive
 task_knowledge_read

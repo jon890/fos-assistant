@@ -33,12 +33,6 @@ public class McpContentDraftSaveTool implements McpTool<ContentDraftSaveArgument
 
 
     @Override
-    public String lead() {
-        return "Start saving a draft preview to the connected service as a draft.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }

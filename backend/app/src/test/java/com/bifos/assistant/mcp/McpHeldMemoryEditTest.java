@@ -186,7 +186,8 @@ class McpHeldMemoryEditTest {
         Memory memory = heldMemory("호칭과 음식", NAME_QUOTE + FOOD, List.of(new Segment("name", NAME_QUOTE), new Segment(null, FOOD)));
         asked("매운 음식 얘기는 기억에서 빼 줘");
 
-        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("remaining_content", "해산물을 좋아한다"));
+        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("user_said", "기억에서 빼 줘")
+            .put("remaining_content", "해산물을 좋아한다"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("지울 부분만 지우고", NOTICE);
@@ -222,7 +223,8 @@ class McpHeldMemoryEditTest {
         jdbc.update("UPDATE memory SET profile_hold = ? WHERE id = ?", "v1.깨진-암호문", memory.id());
         asked("매운 음식 얘기는 기억에서 빼 줘");
 
-        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("remaining_content", "해산물을 좋아한다"));
+        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("user_said", "기억에서 빼 줘")
+            .put("remaining_content", "해산물을 좋아한다"));
 
         assertThat(isError(result)).as(text(result)).isTrue();
         assertThat(text(result)).contains("지금은 기억을 고칠 수 없다");
@@ -266,7 +268,7 @@ class McpHeldMemoryEditTest {
         Memory memory = heldMemory("호칭과 음식", NAME_QUOTE + FOOD, List.of(new Segment("name", NAME_QUOTE), new Segment(null, FOOD)));
         asked("호칭과 음식 기억에서 지워 줘");
 
-        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()));
+        JsonNode result = send("memory_forget", json.createObjectNode().put("memory_id", memory.id()).put("user_said", "기억에서 지워 줘"));
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.FORGOTTEN);

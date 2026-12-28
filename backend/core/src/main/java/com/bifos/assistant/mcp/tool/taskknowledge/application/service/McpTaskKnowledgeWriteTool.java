@@ -75,12 +75,6 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
 
 
     @Override
-    public String lead() {
-        return "Write a personal task tip or propose a change to shared task knowledge.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY);
     }

@@ -68,12 +68,6 @@ final class AnnotatedTool implements McpTool<Record> {
 
 
     @Override
-    public String lead() {
-        return tool.lead();
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(tool.rules());
     }

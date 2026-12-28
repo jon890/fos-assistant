@@ -20,6 +20,8 @@
 여기 두지 않는 플러그인도 같은 `assistant.json` 으로 붙는다. 그 서비스의 저장소에 두고 운영 목록에 올리면 된다.
 서비스가 MCP 를 직접 열면 그 저장소의 플러그인을 원격 MCP 플러그인으로 받는다. 주소는 운영 목록의 `url` 이 갖는다([ADR-20261026 / remote-mcp-plugin](docs/adr/ADR-20261026-remote-mcp-plugin.md)). 금융 워크벤치가 그렇다.
 
+남이 운영하는 공식 MCP 서버에 붙는 플러그인은 이 저장소에 둔다. [`google-sheets/`](google-sheets) 가 그렇다. 우리가 띄울 코드가 없어 `src/`, `dist/`, `package.json`, `bun.lock`, `tsconfig.json` 을 두지 않고, `.mcp.json` 에는 `type: http` 와 `url` 만 적는다. 실제로 붙는 주소는 운영 목록의 `url` 이라 저장소에 있어도 그 항목을 넣기 전에는 카탈로그에 나오지 않는다. 서버의 도구 목록은 `tests/server-tools.json` 에 적어 두고 공통 검사가 선언과 견준다. 검사와 CI 는 그 서버에 접속하지 않는다.
+
 ## 디렉터리
 
 ```
@@ -111,9 +113,9 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 
 ### 도구 정책
 
-- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
+- `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다. 남이 운영하는 원격 MCP 플러그인은 `deny` 여도 여는 도구만 선언할 수 있다. 선언하지 않은 도구는 빼고 연결하고, 불러도 판정이 거절한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 서비스의 공식 서버는 `ask` 로 두지 않고 `deny` 로 두어 쓸 도구만 선언한다([플러그인을 더하기 전에](AGENTS.md#플러그인을-더하기-전에)). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
@@ -136,6 +138,7 @@ MCP 서버의 시작 코드와 오류 처리, HTTP 요청도 복사하지 않고
 - **고쳐 다시 제안하는 값을 저장하는 도구는 `"pending": "replace"` 를 적는다.** 그 도구의 새 승인 카드가 생기면 Control Plane 이 같은 사용자의 같은 연결, 같은 도구에서 아직 답을 기다리는 앞 카드를 거절(`replaced`)로 닫는다. 늦게 누른 앞 카드가 고치기 전 값을 저장하지 않게 하려는 것이다. 이미 실행 중인 카드와 다른 사용자의 카드는 닫지 않으므로, 그 사이 값이 바뀌었는지는 서버가 버전으로 따로 확인한다. 같은 도구를 여러 번 부르는 것이 정상인 도구(지출 기록 같은 것)에는 적지 않는다. `approval` 이 `required` 인 도구에만 적는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md)의 "승인이 필요한 호출")
 - **사람이 그 자리에서 보는 대화에서만 써야 하는 도구는 `"attended_only": true` 를 적는다.** 예약 작업과 먼저 살펴보기처럼 사람이 없는 실행이 부르면 Control Plane 이 거절한다. 위험도와 상관없이 적을 수 있고 확인 도구에도 적을 수 있다. 연결 확인은 판정 없이 돈다. 사용자 브라우저로 화면을 여는 도구처럼 사람이 없을 때 반복해 돌면 안 되는 도구가 쓴다([정한 규칙](../docs/features/connectors/connector-policy/README.md#정한-규칙))
 - **기록에 남기면 안 되는 값을 받는 인자는 `"secret_arguments": ["approvalNumber"]` 처럼 이름을 적는다.** Control Plane 이 그 도구의 작업 기록, 실행 기록에 남는 실패한 호출의 인자, 그 실패의 WARN 로그에 모든 값을 `[가림]` 으로 바꾸고 칸 이름과 배열의 모양만 남긴다. 모델이 칸 이름을 틀려도 값이 남지 않게 하려는 것이라, 선언하지 않은 다른 인자의 값도 함께 가려진다. 승인번호처럼 짧고 평범해 모양으로 알아볼 수 없는 값에 쓴다. 경로가 아니라 칸 이름만 적는다. 배열과 객체 안의 칸도 적을 수 있다. 같은 플러그인의 다른 도구도 그 이름을 받으면 그 도구에도 적는다. 위험도와 상관없이 적을 수 있고 `identifiers` 와 같은 이름은 적을 수 없다. 이름 형식은 `identifiers` 와 같다. 승인 카드와 Hermes session 의 인자는 가리지 않는다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다([ADR-20261225 / plugin-secret-arguments](docs/adr/ADR-20261225-plugin-secret-arguments.md))
+- **표에 값을 넣는 도구처럼 `=` 로 시작하는 글이 수식이 될 수 있으면 `"formula_free": "values"` 처럼 그 인자 이름을 적는다.** 수식은 칸의 값을 밖으로 보낼 수 있다. Control Plane 이 그 인자의 배열을 끝까지 보고 다른 인자의 글도 함께 본다. 앞 빈칸을 뺀 첫 글자가 `=` 이나 `+`(전각 포함)인 글, `-` 로 시작하는데 수와 전화번호가 아닌 글이 있거나 모양을 읽지 못하면 호출을 거절한다. 맨 위 인자 이름 하나만 적고 `READ` 도구에는 적을 수 없다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인 전체를 카탈로그에서 빼므로, 대시보드 plugin 을 먼저 배포한 뒤 선언한다. **수식을 막는 쪽은 Control Plane 이다.** 이 거절이 든 Control Plane 의 배포를 확인한 뒤 플러그인을 운영 목록에 넣고, 되돌릴 때는 목록에서 먼저 뺀 뒤 Control Plane 을 되돌린다([도구 정책](../docs/features/connectors/connector-policy/flow.md#도구-정책))
 - **사용자가 예약 작업의 지시로 시키면 묻지 않고 해도 되는, 되돌릴 수 있는 쓰기는 `scheduled_write` 를 적는다.** 적지 않으면 닫힌다. 선언이 있어도 그 발화의 지시가 시킨 도구만 열린다. 칸의 뜻과 조건은 [예약 작업의 쓰기 허용 설계](../docs/features/proactive/scheduled-write-permission/design.md#도구-선언) 가 갖는다
   - `risk` 가 `WRITE` 이고 `outbound` 를 `false` 로 적은 도구에만 적는다. 결제와 주문, 영구 삭제, 다른 사람에게 보내기는 선언할 수 없다. `attended_only`, `secret_arguments` 와 함께 적을 수 없다
   - 예: `"scheduled_write": {"items": "subjects", "ids": "note_ids", "undone_by": "restore_notes"}`
@@ -211,7 +214,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 ### MCP 서버
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
-- `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
+- `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다. 남의 원격 서버에 붙는 플러그인은 이 절의 대상이 아니다
 - 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](core/bundle/plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](core/bundle/plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/repo/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
@@ -337,7 +340,7 @@ manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마�
 
 | 칸 | 값 |
 | --- | --- |
-| `entry` | `dist/<MCP 서버 이름>-mcp.js`. `.mcp.json`은 서버 하나만 선언하고, command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나다. 이 디렉터리의 플러그인은 서버 이름이 `id`와 같고, 커리어는 서버 이름이 `career`다 |
+| `entry` | `dist/<MCP 서버 이름>-mcp.js`. `.mcp.json`은 서버 하나만 선언하고, command는 `bun`, args는 `${CLAUDE_PLUGIN_ROOT}/`를 붙인 이 경로 하나다. 이 디렉터리의 플러그인은 서버 이름이 `id`와 같고, 커리어는 서버 이름이 `career`다. `type`이 `http`인 원격 플러그인은 실행할 파일이 없어 `null`이다. 그때 `.mcp.json`의 서버는 `type`과 HTTPS `url`만 갖는다 |
 | `files` | 플러그인 기준 상대 경로를 키로, 파일 바이트의 sha256 소문자 hex를 값으로 갖는 객체 |
 | `modes` | `files`와 같은 키를 갖고, 권한 문자열 `0644` 또는 `0755`를 값으로 갖는 객체 |
 
@@ -379,19 +382,20 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 | 대시보드 plugin 의 manifest 검증을 통과한다 | 카탈로그에 나오지 않는 플러그인다 |
 | `id` 와 `plugin.json` 의 `name` 이 같고, 디렉터리 이름이거나 앞에 `fos-` 를 붙인 이름이다 | 운영 목록의 이름과 맞지 않는다 |
 | `schema` 가 `2` 다 | 조회 도구도 쓰기로 읽어 먼저 살펴보기에서 거절된다 |
-| 서버를 띄워 읽은 도구 이름이 `tools` 의 키와 정확히 같다 | 선언 없는 도구는 거절되고, 없는 도구의 선언은 죽은 글이다 |
+| 서버를 띄워 읽은 도구 이름이 `tools` 의 키와 정확히 같다. 원격 플러그인은 `tests/server-tools.json` 에 적어 둔 목록에 선언한 도구가 모두 있다 | 선언 없는 도구는 거절되고, 없는 도구의 선언은 죽은 글이다 |
 | `READ` 도구만 서버에서 `read_only_hint` 가 참이다 | 선언과 서버의 뜻이 다르다 |
 | `READ` 가 아닌 도구에 `title` 이 있다 | 승인 카드가 「이름 없는 동작」 으로 보인다 |
 | 모든 도구에 `title` 과 200자 안의 `summary` 가 있고, 둘 다 도구 이름을 담지 않으며, README 의 도구 표에 `\| title \| summary \|` 줄이 있다 | 화면이 「이름 없는 도구」 를 보이거나 README 와 화면의 말이 어긋난다 |
 | `DESTRUCTIVE` 선언이 없고, `FINANCIAL` 과 `PURCHASE` 선언은 `execution_guard.operations` 에 든 도구뿐이다 | 되돌리기 어려운 도구가 승인 카드 없이 실행되고, 직접 호출이 늘 거절되는 금융·구매 도구가 남는다 |
 | `READ` 가 아닌 도구가 모두 `outbound` 를 boolean 으로 선언했고, 참인 도구는 `grant` 가 거짓이다 | 밖으로 나가는 도구에 상시 허락이 열린다 |
 | `identifiers` 에 적은 이름이 모두 서버의 그 도구 입력 스키마에 있다 | 없는 인자의 선언은 아무것도 가림에서 빼지 않는 죽은 글이다 |
+| `formula_free` 에 적은 이름이 서버의 그 도구 맨 위 인자에 있다 | 배열을 찾지 못해 그 도구의 호출이 모두 거절된다 |
 | `secret_arguments` 에 적은 이름이 모두 서버의 그 도구 입력 스키마에 있다. 배열과 객체 안의 칸도 본다 | 선언이 실제 인자를 가리키지 않는 죽은 글이 된다 |
 | 한 도구가 `secret_arguments` 에 적은 이름을 같은 플러그인의 다른 도구도 받으면 그 도구에도 적었다 | 한쪽만 선언해 같은 값이 다른 도구의 기록에 남는다 |
 | `arg_labels`를 선언한 도구의 표시 이름이 검증을 통과하고 키가 실제 입력 스키마와 정확히 같다 | 승인 카드의 이름이 빠지거나 실행 인자와 다른 칸을 가리킨다 |
 | env 이름에 `TOKEN`, `SECRET`, `PASSWORD`, `KEY` 가 든 칸이 `secret: true` 다 | 비밀값이 화면과 응답에 보인다 |
 | `operator_secrets` 와 `operator_env` 가 비었다 | 운영 값 없이 돌지 않는다 |
-| `.mcp.json` 의 `command` 가 `bun` 이고 `dist/<id>-mcp.js` 하나를 실행한다. TypeScript 소스가 있고 Python 서버는 없다 | 운영자의 환경에서 뜨지 않는다 |
+| `.mcp.json` 의 `command` 가 `bun` 이고 `dist/<id>-mcp.js` 하나를 실행한다. TypeScript 소스가 있고 Python 서버는 없다. 원격 플러그인은 `type` 과 HTTPS `url` 만 있고 실행 코드가 없다 | 운영자의 환경에서 뜨지 않는다 |
 | 플러그인 스킬이나 `agent_skills` 의 스킬이 하나 이상 있다 | 붙인 에이전트에 지침이 없다 |
 | `icon` 과 `link` 를 선언했고, `.svg` 아이콘이 `xmlns="http://www.w3.org/2000/svg"` 를 선언했다 | 카드가 기본 아이콘이나 빈 아이콘으로 보이고 서비스로 가는 길이 없다 |
 | `tests/<id>.test.ts`, `README.md`, `CODEOWNERS` 의 줄이 있다 | 검사나 안내나 소유자가 없다 |
@@ -426,7 +430,7 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 `runner/` 의 소스도 실행기 묶음에 들어가 같이 본다. 그 안에서는 테스트 파일과 `.md` 만 뺀다.
 `connectors/core/` 는 플러그인 폴더 밖이라 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
 
-**바뀐 점 조각**은 `connectors/changes/<폴더>/<이름>.<major|minor|patch>.md` 다. `changes/` 는 플러그인으로 세지 않고 설치 묶음에 넣지 않으며, 조각만 더하거나 지운 PR 은 플러그인 테스트를 돌리지 않고 이미지를 게시하지 않는다. 조각이 다른 자리 `plugin-changes/` 에 있으면 버전 검사가 새 자리를 알리며 실패하고, 그 파일을 내용 그대로 옮긴 것은 새 조각으로 세지 않는다. `<폴더>` 는 `connectors/` 바로 아래 플러그인 폴더 이름이고(커리어는 `career`), `<이름>` 은 영문 소문자, 숫자, `.`, `_`, `-` 로 짓는다. 브랜치 이름처럼 다른 PR 과 겹치지 않게 짓는다.
+**바뀐 점 조각**은 `connectors/changes/<폴더>/<이름>.<major|minor|patch>.md` 다. `changes/` 는 플러그인으로 세지 않고 설치 묶음에 넣지 않으며, 조각만 더하거나 지운 PR 은 플러그인 테스트를 돌리지 않고 이미지를 게시하지 않는다. `<폴더>` 는 `connectors/` 바로 아래 플러그인 폴더 이름이고(커리어는 `career`), `<이름>` 은 영문 소문자, 숫자, `.`, `_`, `-` 로 짓는다. 브랜치 이름처럼 다른 PR 과 겹치지 않게 짓는다.
 등급은 위 버전 규칙을 따른다. 도구 이름이나 입력 칸이 바뀌거나 기능이 늘면 `minor`, 고침만 있으면 `patch` 다. `major` 는 1.0.0 을 내기로 사용자가 정했을 때만 쓴다.
 본문은 `CHANGELOG.md` 의 항목 본문과 같은 꼴이다. `- ` 로 시작하는 줄 1줄 이상 10줄 이하, 한 줄 300자 이하, 제어 문자 없음. 사용자가 읽는 말로 쓴다.
 
@@ -513,6 +517,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `schema` | `1` 이나 `2`. `2` 는 [플러그인 도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "도구 정책" 이 적은 `tools` 를 선언한다 |
 | `tools.<이름>.arg_labels` | 선택. 도구별 승인 인자의 표시 이름 객체다. 누락·불량 metadata는 빈 객체로 읽고 원래 키로 표시한다 |
 | `tools.<이름>.secret_arguments` | 선택. 기록에 남기면 안 되는 값을 받는 인자 이름의 비어 있지 않은 배열이다. 선언한 도구는 작업 기록과 실패한 호출의 기록에 인자의 모양만 남긴다 |
+| `tools.<이름>.formula_free` | 선택. 수식을 받지 않을 맨 위 인자 이름 하나다. 뜻은 위 「도구 정책」 이 갖는다 |
 | `id` | 플러그인 번호. `^[a-z0-9][a-z0-9-]{0,63}$`. 운영 목록의 이름과 같아야 한다 |
 | `title`, `description` | 화면에 그대로 보인다. `description` 은 "외부 서비스 연결" 목록 카드와 상세 머리에 함께 보이는 대표 설명이다. 지금 구현된 동작으로 할 수 있는 일을 읽기와 쓰기로 나눠 쓰고, 사용자 승인이 필요한 중요한 작업과 하지 않는 일(발행하지 않음, 결제는 사용자가 함)을 밝힌다. 로그인 절차나 로그인한 브라우저를 전제로 하는 문구는 쓰지 않는다. 사이트 로그인 안내는 [대화 안 로그인 카드](../docs/features/browser/in-chat-login/spec.md)가 맡고, `hermes/tests/connectors/test_connectors_contract.py` 가 `로그인`, `내 브라우저` 를 막는다. 도구마다의 세부 규칙은 도구 설명과 README 에 둔다 |
 | `tools.<이름>.title`, `tools.<이름>.summary` | 화면에 보일 한글 도구 이름과 "~해요"체 한두 문장의 요약. 모든 도구에 둔다. 화면은 도구 이름을 보이지 않는다. 쓰는 법은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "도구 이름과 요약" 이 갖는다 |
@@ -544,6 +549,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `file_send` | 선택. 사용자의 파일을 연결한 계정 자신에게 보내는 선언이다. 칸과 검증은 아래 "파일 보내기 선언" 이 갖는다 |
 | `use_cases` | 선택. 사용 사례 탭의 「이런 일을 맡길 수 있어요」 카드 목록이다. 칸과 검사는 아래 「사용 사례 선언」 이 갖는다 |
 | `start_use_case` | 선택. `use_cases` 의 `id` 하나다. 연결 완료 안내가 그 사례의 제목으로 시작 단추를 그리고, 누르면 사례의 글을 기본 대화에 보낸다. 문자열이 아니거나 검사를 통과한 사례의 `id` 가 아니면 이 칸만 버리고 경고 로그를 남긴다 |
+| `companions` | 선택. 함께 연결하면 좋은 플러그인의 `{ "id", "reason" }` 목록이다. 5개 이하이고 `id` 는 겹치거나 자기 자신일 수 없으며, `reason` 은 연결 화면에 그대로 보이는 존댓말 한 문장(80자 이하)이다. 하나라도 어기면 이 칸만 버리고 경고 로그를 남긴다. 권유일 뿐이라 연결, 바인딩, 도구 정책, 승인은 이 칸을 읽지 않는다 |
 | `operator_secrets` | 운영자가 주는 비밀의 env 이름 목록. 지금은 지원하지 않는다. 비어 있지 않으면 그 플러그인을 카탈로그에 내지 않는다([ADR-046](docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)) |
 | `oauth` | 선택. 「GitHub 으로 연결」 같은 단추로 연결할 수 있다는 선언이다. `provider` 는 `github`, `google`, `google-agent` 가운데 하나다. `google-agent` 는 구글의 공식 MCP 서버에 붙는 플러그인이 쓰는 전용 Google 앱이다. `scopes` 는 Google 만 받는 비지 않은 scope 목록이다. `fields` 는 단추로 연결하면 비워 두는 칸 key 목록이다. 대개 `"secret": true` 칸이고, Gmail 의 `client_id` 처럼 공유 앱 값으로 대신하는 비밀 아닌 칸도 된다. `token_env` 는 토큰 통로 주소를 받을 env 이름이다. 제공자 주소는 선언하지 않고 대시보드 plugin 의 제공자 표가 갖는다. 틀린 선언은 그 칸만 버리고 경고 로그를 남기며 입력 칸 연결은 남는다. 원격 MCP 플러그인은 `provider` 와 `scopes` 만 받는다. 토큰은 Control Plane 이 `Authorization: Bearer` 로 넣으므로 `fields` 와 `token_env` 를 적거나 `Authorization` 헤더를 함께 선언하면 틀린 선언이다. 이런 플러그인은 단추로만 연결한다([ADR-20261120 / connector-oauth](docs/adr/ADR-20261120-connector-oauth.md)) |
 | `errors` | 도구 오류 코드를 공통 어휘로 바꾸는 표. 키는 `^[A-Z][A-Z0-9_]{0,63}$` 이다. 값은 공통 어휘 글이거나 아래 「오류 복구 계약」 의 객체다. 표에 없는 코드는 `unavailable` 이다. `outcome_unknown` 은 쓰기를 보냈는데 됐는지 모른다는 뜻이다 |
@@ -611,6 +617,8 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | --- | --- |
 | `tool` | 조회 도구. `tools` 에 `READ` 와 승인 `none` 으로 선언한 도구여야 한다. 대시보드가 부르기 전에 `tools/list` 의 `readOnlyHint: true` 도 본다 |
 | `args` | 도구 인자. 값은 글, 정수, boolean 이다. 글의 자리는 `{since}` 하나이고 대시보드가 조회 시작 시각(초 단위 epoch)으로 바꾼다 |
+| `requested_args` | 선택. 사용자가 부탁한 항목을 찾을 때 `args` 대신 넣는 도구 인자. 모양은 `args` 와 같다. 이 조회에는 `skip_labels` 를 적용하지 않는다 |
+| `terms` | 선택. `{"arg", "until", "sender"}`. `args` 와 `requested_args` 의 검색식 인자 이름과, 그 뒤에 띄어 덧붙일 조건 둘이다. `until` 의 `{until}` 은 조회 끝 시각(초 단위 epoch), `sender` 의 `{sender}` 는 주소 모양을 확인한 보낸 사람의 이메일 주소로 바꾼다 |
 | `items` | 결과에서 항목 배열의 칸 이름 |
 | `page_token` | 선택. `{"result", "arg"}`. 결과의 다음 쪽 식별자 칸과 그 값을 넣을 인자 이름이다. 대시보드는 4쪽까지 읽고 넘으면 `truncated` 를 참으로 둔다 |
 | `id`, `received_at`, `labels` | 항목에서 읽을 칸 이름. 식별자는 영문, 숫자, `_`, `-` 128자까지만 받는다. 받은 시각은 RFC 2822, ISO-8601, 밀리초 epoch 를 읽어 UTC 로 맞춘다 |
@@ -619,17 +627,18 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `link` | 원문 링크 틀. `https://` 로 시작하고 `{id}` 자리가 하나 있다. 에이전트가 답에 원문 링크를 붙일 때 쓴다 |
 
 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `tool`, `noun`, `link` 만 실린다.
+`requested_args` 와 `terms` 는 지금 검증만 하고 부르지 않는다. [중요한 메일 감시](../docs/features/proactive/mail-watch/design.md)의 감지가 쓴다. 이 칸을 모르는 옛 대시보드 plugin 은 플러그인을 카탈로그에서 빼므로 plugin 과 함께 배포한다.
 
 ### 파일 보내기 선언
 
-`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 확인한 파일만 보내고 비서는 이 도구를 부르지 못한다.
+`file_send` 를 선언한 플러그인으로만 "내 파일" 의 파일을 연결한 계정 자신에게 보낼 수 있다. 사용자가 화면에서 누르거나 비서에게 부탁한 파일을 바로 보낸다. 비서는 Control Plane 의 `file_space_send` 를 쓰고 이 도구를 직접 부르지 못한다.
 
 | 칸 | 뜻 |
 | --- | --- |
-| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 사용자가 확인한 주소다. 보내기 직전에 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
+| `tool` | 보내는 도구. `tools` 에 `WRITE` 와 `control_plane_only: true` 로 선언한다. 인자는 `name`, `type`, `content_base64`, `address` 다. `address` 는 Control Plane 이 보내기 직전에 읽은 본인 주소다. 플러그인이 다시 읽은 본인 주소와 다르면 보내지 않고, 받는 사람으로 쓰지 않는다 |
 | `label` | 단추에 쓰는 이름. 30자까지 |
 | `max_bytes` | 보낼 수 있는 파일의 바이트 수. 25MiB 까지 |
-| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 확인 창에 보인다 |
+| `address` | 확인 도구(`verify.tool`)의 결과에서 본인 주소를 읽을 칸 이름. 보낸 결과에 보인다 |
 
 로컬 플러그인만 선언한다. 틀린 선언은 그 플러그인을 카탈로그에서 뺀다. 카탈로그에는 `label`, `max_bytes`, `address` 만 넣는다.
 

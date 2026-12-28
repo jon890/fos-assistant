@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
 import com.bifos.assistant.connector.connection.application.dto.AdminConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
+import com.bifos.assistant.connector.connection.application.dto.ConnectorCompanionSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,6 +151,13 @@ public class ConnectorConnectionService {
         List<ConnectorManifest> manifests = connectorManifests.read();
         Map<String, ConnectorConnection> mine = connections.findByUserId(user.id()).stream()
             .collect(Collectors.toMap(ConnectorConnection::connectorId, connection -> connection));
+        // 아래 반복이 mine 에서 항목을 빼므로 함께 쓸 플러그인의 이름과 연결 여부는 먼저 모은다.
+        Map<String, String> titles = manifests.stream()
+            .collect(Collectors.toMap(ConnectorManifest::id, ConnectorManifest::title));
+        Set<String> connected = mine.values().stream()
+            .filter(connection -> connection.status() == ConnectionStatus.READY)
+            .map(ConnectorConnection::connectorId)
+            .collect(Collectors.toSet());
         List<ConnectorSummary> result = new ArrayList<>();
         for (ConnectorManifest manifest : manifests) {
             ConnectorConnection connection = mine.remove(manifest.id());
@@ -168,7 +177,8 @@ public class ConnectorConnectionService {
                 ConnectorOAuthSummary.from(manifest.oauth(), manifest.oauth() != null && oauth.ready(manifest)),
                 manifest.useCases(),
                 manifest.startUseCase(),
-                manifest.needsShell()));
+                manifest.needsShell(),
+                companions(manifest, titles, connected)));
         }
         mine.values().stream()
             .filter(connection -> connection.status() != ConnectionStatus.DISCONNECTED)
@@ -184,6 +194,17 @@ public class ConnectorConnectionService {
                 bindingService.boundAgents(connection)))
             .forEach(result::add);
         return List.copyOf(result);
+    }
+
+
+    /** 함께 연결하면 좋은 플러그인 가운데 카탈로그에 있는 것이다. 권유일 뿐이라 연결과 붙이기는 이 목록을 읽지 않는다. */
+    private static List<ConnectorCompanionSummary> companions(
+        ConnectorManifest manifest, Map<String, String> titles, Set<String> connected) {
+        return manifest.companions().stream()
+            .filter(companion -> titles.containsKey(companion.id()))
+            .map(companion -> new ConnectorCompanionSummary(
+                companion.id(), titles.get(companion.id()), companion.reason(), connected.contains(companion.id())))
+            .toList();
     }
 
 

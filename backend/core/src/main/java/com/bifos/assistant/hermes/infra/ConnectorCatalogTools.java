@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.StreamReadFeature;
@@ -74,7 +75,9 @@ final class ConnectorCatalogTools {
                 replacesPending(policy),
                 policy.has("control_plane_only") && !Boolean.FALSE.equals(policy.path("control_plane_only").booleanValue()),
                 secretArguments(policy),
-                ConnectorScheduledWrite.read(policy.get("scheduled_write"))));
+                ConnectorScheduledWrite.read(policy.get("scheduled_write")),
+                // 읽을 수 없는 선언은 없는 것이 아니라 빈 글이다. 없는 것으로 읽으면 막으라고 한 수식이 나간다. 받는 쪽은 빈 글인 도구의 정책을 읽지 못한 것으로 다룬다.
+                policy.has("formula_free") ? Objects.requireNonNullElse(text(policy, "formula_free"), "").strip() : null));
         }
         return List.copyOf(tools);
     }

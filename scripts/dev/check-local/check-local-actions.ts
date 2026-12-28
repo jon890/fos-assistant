@@ -206,7 +206,7 @@ export function actions(ROOT: string) {
         out,
       );
     };
-  // CI 의 hermes-python job 처럼 assistant.json 이 있는 플러그인마다 의존성과 생성 entry 를 준비한 뒤 계약을 검사한다. 뒤의 카탈로그 검사도 이 빌드 결과를 쓴다.
+  // CI 의 hermes-python job 처럼 assistant.json 과 package.json 이 있는 플러그인마다(원격 플러그인은 우리 코드가 없다) 의존성과 생성 entry 를 준비한 뒤 계약을 검사한다. 뒤의 카탈로그 검사도 이 빌드 결과를 쓴다.
   const checkConnectorContracts: Action = (out) => {
     const connectors = join(ROOT, "connectors");
     const prepared = (
@@ -217,7 +217,8 @@ export function actions(ROOT: string) {
       .filter(
         (entry) =>
           entry.isDirectory() &&
-          existsSync(join(connectors, entry.name, "assistant.json")),
+          existsSync(join(connectors, entry.name, "assistant.json")) &&
+          existsSync(join(connectors, entry.name, "package.json")),
       )
       .map((entry) => join(connectors, entry.name));
     return chain(
