@@ -75,10 +75,15 @@ public class ConnectorAttachRetries {
         if (connection.status() != ConnectionStatus.READY || !connection.valuesStored() || !kept.test(connection.connectorId())) {
             return Optional.empty();
         }
-        return users.findById(connection.userId())
-            .filter(owner -> !access.revoked(owner.email()))
-            .map(owner -> new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role()))
+        return activeOwner(connection.userId())
             .flatMap(user -> primaryAgents.of(user).map(primary -> new AttachTarget(user, primary)));
+    }
+
+
+    Optional<CurrentUser> activeOwner(Long userId) {
+        return users.findById(userId)
+            .filter(owner -> !access.revoked(owner.email()))
+            .map(owner -> new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role()));
     }
 
 
