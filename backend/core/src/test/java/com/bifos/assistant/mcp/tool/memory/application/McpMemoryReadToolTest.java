@@ -229,6 +229,19 @@ class McpMemoryReadToolTest {
 
 
     @Test
+    @DisplayName("여러 번호를 읽다 중간에 실패하면 모델이 받지 못한 앞 번호도 읽은 기록을 남기지 않는다")
+    void recordsNothingWhenLaterReadFails() {
+        ExecutionContextSourceWriter writer = mock(ExecutionContextSourceWriter.class);
+        body(5L, "첫 본문");
+        when(memories.bodyFor(eq(user), any(), eq(6L))).thenThrow(new IllegalStateException("합성 저장소 실패"));
+
+        assertThatThrownBy(() -> readTool(writer).call(caller, idsOf(5, 6))).isInstanceOf(IllegalStateException.class);
+
+        verify(writer, times(0)).append(any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("모두 읽을 수 없는 번호면 하나를 읽지 못했을 때와 같은 실패로 답한다")
     void failsWhenNoIdIsReadable() {
         when(memories.bodyFor(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MEMORY_NOT_FOUND, "memory not found"));

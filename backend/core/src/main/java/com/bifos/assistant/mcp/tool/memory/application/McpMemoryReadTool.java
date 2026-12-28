@@ -89,6 +89,7 @@ public class McpMemoryReadTool implements McpTool<MemoryReadArguments> {
     private McpToolResult readAll(McpCaller caller, MemoryAccess access, List<Long> ids, boolean fingerprint) {
         StringBuilder text = new StringBuilder();
         List<Long> missing = new ArrayList<>();
+        List<Long> loaded = new ArrayList<>();
         int next = 0;
         while (next < ids.size()) {
             Long id = ids.get(next);
@@ -102,13 +103,15 @@ public class McpMemoryReadTool implements McpTool<MemoryReadArguments> {
                     break;
                 }
                 text.append(block);
-                recordRead(caller, id);
+                loaded.add(id);
             }
             next++;
         }
         if (text.isEmpty()) {
             return unreadable();
         }
+        // 중간 항목에서 실패하면 모델은 앞 항목도 받지 못한다. 결과를 다 만든 뒤에 남긴다
+        loaded.forEach(id -> recordRead(caller, id));
         if (!missing.isEmpty()) {
             text.append("[읽을 수 없는 번호: ").append(joined(missing)).append("]\n");
         }
