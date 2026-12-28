@@ -4,6 +4,7 @@ import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
 import com.bifos.assistant.quality.question.application.dto.PendingAction;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
 import jakarta.validation.constraints.NotBlank;
@@ -103,11 +104,11 @@ public final class QualityAdminDtos {
      * @param bundleKey 더할 묶음의 id 이거나 문항을 더할 묶음의 id
      * @param body 묶음 파일과 같은 모양의 글. 칸은 저장할 때 검사한다
      */
-    public record AddEvalDefinitionRequest(@NotNull DefinitionKind kind, @NotBlank String bundleKey, @NotNull JsonNode body) {
+    public record AddEvalDefinitionRequest(@NotNull DefinitionKind kind, @NotBlank String bundleKey, @NotNull GivenDefinition body) {
     }
 
     /** 고친 글을 저장하는 요청이다. {@code version} 은 화면이 읽은 버전이다. */
-    public record SaveEvalDefinitionRequest(@NotNull Integer version, @NotNull JsonNode body) {
+    public record SaveEvalDefinitionRequest(@NotNull Integer version, @NotNull GivenDefinition body) {
     }
 
     /** 앞 버전의 글로 되돌리는 요청이다. {@code version} 은 화면이 읽은 버전이다. */

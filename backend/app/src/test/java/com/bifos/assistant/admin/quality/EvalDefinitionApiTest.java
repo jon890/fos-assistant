@@ -1,8 +1,14 @@
 package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail;
+import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail.Version;
+import com.bifos.assistant.quality.question.application.dto.EvalDefinitionRow;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
+import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -82,14 +88,14 @@ class EvalDefinitionApiTest {
         assertThat(send("PUT", QUESTION, admin, save(1, question("고침"))).statusCode()).isEqualTo(200);
         assertThat(send("POST", QUESTION + "/restore", admin, "{\"version\":2,\"toVersion\":1}").statusCode()).isEqualTo(200);
 
-        JsonNode detail = read(QUESTION);
-        assertThat(detail.path("body").path("turns").path(0).path("text").asString()).isEqualTo("처음");
-        assertThat(detail.path("versions").valueStream().map(version -> version.path("version").asInt() + "/" + version.path("reason").asString() + "/"
-            + version.path("changedByName").asString()).toList()).containsExactly("3/RESTORE/관리자", "2/EDIT/관리자", "1/EDIT/관리자");
-        assertThat(detail.path("versions").valueStream()).allSatisfy(version -> assertThat(Instant.parse(version.path("changedAt").asString())).isNotNull());
-        assertThat(read(DEFINITIONS).valueStream().filter(row -> row.path("bundleKey").asString().equals(BUNDLE))
-            .map(row -> row.path("questionKey").asString() + "/" + row.path("version").asInt()).toList()).containsExactly("_bundle/1", "q/3");
-        assertThat(read(DEFINITIONS + "/" + BUNDLE + "/_bundle").path("definition").path("title").asString()).isEqualTo("시험 묶음");
+        EvalDefinitionDetail detail = read(QUESTION, EvalDefinitionDetail.class);
+        assertThat(detail.body()).isEqualTo(DefinitionBody.read(question("처음")));
+        assertThat(detail.versions()).extracting(Version::version, Version::reason, Version::changedByName).containsExactly(
+            tuple(3, DefinitionReason.RESTORE, "관리자"), tuple(2, DefinitionReason.EDIT, "관리자"), tuple(1, DefinitionReason.EDIT, "관리자"));
+        assertThat(detail.versions()).extracting(Version::changedAt).doesNotContainNull();
+        assertThat(read(DEFINITIONS, EvalDefinitionRow[].class)).filteredOn(row -> row.bundleKey().equals(BUNDLE))
+            .extracting(EvalDefinitionRow::questionKey, EvalDefinitionRow::version).containsExactly(tuple("_bundle", 1), tuple("q", 3));
+        assertThat(read(DEFINITIONS + "/" + BUNDLE + "/_bundle", EvalDefinitionDetail.class).definition().title()).isEqualTo("시험 묶음");
     }
 
 
@@ -108,7 +114,11 @@ class EvalDefinitionApiTest {
         assertThat(stale.body()).contains("EVAL_DEFINITION_CHANGED");
         assertThat(send("GET", DEFINITIONS + "/" + BUNDLE + "/none", admin, null).statusCode()).isEqualTo(404);
         assertThat(send("PUT", QUESTION, admin, "{\"body\":{}}").body()).contains("VALIDATION_FAILED");
-        assertThat(read(QUESTION).path("versions").size()).isEqualTo(1);
+        assertThat(send("PUT", QUESTION, admin, save(1, "[]")).body()).contains("EVAL_DEFINITION_INVALID");
+        HttpResponse<String> tooBig = send("PUT", QUESTION, admin, save(1, question("글").replaceFirst("\\{", "{\"n\":1e999,")));
+        assertThat(tooBig.statusCode()).as("담지 못하는 크기의 수").isEqualTo(400);
+        assertThat(tooBig.body()).contains("VALIDATION_FAILED");
+        assertThat(read(QUESTION, EvalDefinitionDetail.class).versions()).hasSize(1);
     }
 
 
@@ -117,7 +127,7 @@ class EvalDefinitionApiTest {
     void discardsPending() throws Exception {
         database.query(jdbc -> jdbc.sql("update eval_definition set pending_body = :body, pending_rev = 4 where bundle_key = :bundle and question_key = 'q'")
             .param("body", question("배포")).param("bundle", BUNDLE).update());
-        assertThat(read(QUESTION).path("pending").path("body").path("turns").path(0).path("text").asString()).isEqualTo("배포");
+        assertThat(read(QUESTION, EvalDefinitionDetail.class).pending().body()).isEqualTo(DefinitionBody.read(question("배포")));
 
         HttpResponse<String> resolved = send("POST", QUESTION + "/pending", admin, "{\"version\":1,\"pendingRev\":4,\"action\":\"DISCARD\"}");
 
@@ -160,10 +170,10 @@ class EvalDefinitionApiTest {
     }
 
 
-    private JsonNode read(String path) throws Exception {
+    private <T> T read(String path, Class<T> type) throws Exception {
         HttpResponse<String> response = send("GET", path, admin, null);
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body());
+        return json.readValue(response.body(), type);
     }
 
 

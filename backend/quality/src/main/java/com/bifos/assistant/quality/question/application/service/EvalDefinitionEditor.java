@@ -6,6 +6,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionProblem;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionRow;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
 import com.bifos.assistant.quality.question.application.dto.PendingAction;
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
@@ -35,7 +36,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -75,9 +75,9 @@ public class EvalDefinitionEditor {
         StoredDefinition found = require(all, bundle, question);
         List<DefinitionVersion> versions = store.findVersions(found.definition().id());
         Map<Long, String> people = people(versions.stream());
-        return new EvalDefinitionDetail(row(found, problems(all).get(found.definition().question()), people), found.current().body().node(),
-            found.pending() == null ? null : new EvalDefinitionDetail.Pending(found.pending().rev(), found.pending().body().node()),
-            versions.stream().map(version -> new EvalDefinitionDetail.Version(version.version(), version.body().node(), version.reason(),
+        return new EvalDefinitionDetail(row(found, problems(all).get(found.definition().question()), people), found.current().body(),
+            found.pending() == null ? null : new EvalDefinitionDetail.Pending(found.pending().rev(), found.pending().body()),
+            versions.stream().map(version -> new EvalDefinitionDetail.Version(version.version(), version.body(), version.reason(),
                 version.restoredFrom(), name(version, people), version.createdAt())).toList());
     }
 
@@ -88,9 +88,9 @@ public class EvalDefinitionEditor {
      * @throws ApiException 글이 틀리면 {@code EVAL_DEFINITION_INVALID}, 문항을 더할 묶음이 없으면 {@code QUALITY_EVAL_BUNDLE_UNKNOWN}, 같은 이름이 이미 있으면
      * {@code EVAL_DEFINITION_CHANGED}
      */
-    public EvalDefinitionDetail add(CurrentUser admin, DefinitionKind kind, String bundle, JsonNode given) {
+    public EvalDefinitionDetail add(CurrentUser admin, DefinitionKind kind, String bundle, GivenDefinition given) {
         return edit(() -> {
-            DefinitionBody body = body(bundle, given);
+            DefinitionBody body = requireObject(bundle, given.body());
             if (kind == DefinitionKind.BUNDLE) {
                 bundles.readBundle(bundle, body);
                 store.add(bundle, "", body, 0, admin.id());
@@ -119,8 +119,9 @@ public class EvalDefinitionEditor {
      * @throws ApiException 없으면 {@code QUALITY_EVAL_NOT_FOUND}, 읽은 버전이 지금과 다르면 {@code EVAL_DEFINITION_CHANGED}, 글이 틀리면
      * {@code EVAL_DEFINITION_INVALID}
      */
-    public EvalDefinitionDetail save(CurrentUser admin, String bundle, String question, int version, JsonNode given) {
-        return change(bundle, question, version, (found, siblings) -> revise(found, siblings, body(bundle, given), DefinitionReason.EDIT, null, admin));
+    public EvalDefinitionDetail save(CurrentUser admin, String bundle, String question, int version, GivenDefinition given) {
+        return change(bundle, question, version,
+            (found, siblings) -> revise(found, siblings, requireObject(bundle, given.body()), DefinitionReason.EDIT, null, admin));
     }
 
 
@@ -217,16 +218,11 @@ public class EvalDefinitionEditor {
     }
 
 
-    private static DefinitionBody body(String bundle, JsonNode given) {
-        if (!given.isObject()) {
+    private static DefinitionBody requireObject(String bundle, DefinitionBody body) {
+        if (!body.isObject()) {
             throw new InvalidDefinitionException(bundle + ".json", "", "the body must be an object");
         }
-        try {
-            return DefinitionBody.of(given);
-        } catch (JacksonException ex) {
-            // 담지 못하는 크기의 수다
-            throw new InvalidDefinitionException(bundle + ".json", "", ex.getOriginalMessage(), ex);
-        }
+        return body;
     }
 
 

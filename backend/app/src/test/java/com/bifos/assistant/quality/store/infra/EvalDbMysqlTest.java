@@ -16,6 +16,7 @@ import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionEditor;
 import com.bifos.assistant.quality.question.domain.BundleFile;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -57,8 +58,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** 실제 MySQL 에 비서 DB 와 평가 DB 를 함께 띄워 표가 섞이지 않고 평가를 적고 읽는지 본다. */
 @BackendIntegrationTest
@@ -68,7 +67,6 @@ class EvalDbMysqlTest {
     private static final Instant NOW = Instant.parse("2026-12-11T06:00:00.123456Z");
     private static final String TABLES = "select table_name from information_schema.tables where table_schema = database()";
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser EDITOR = new CurrentUser(7L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
 
     @Autowired
@@ -196,7 +194,7 @@ class EvalDbMysqlTest {
     void savesOnlyOneOfConcurrentEdits() throws Exception {
         String bundle = "concurrent-edit";
         try {
-            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, JSON.readTree("{\"id\":\"" + bundle + "\",\"title\":\"함께 고치기\"}"));
+            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, given("{\"id\":\"" + bundle + "\",\"title\":\"함께 고치기\"}"));
             assertThat(together(turn -> editor.add(EDITOR, DefinitionKind.QUESTION, bundle, question("더함 " + turn))))
                 .containsExactlyInAnyOrder("SAVED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED", "EVAL_DEFINITION_CHANGED");
 
@@ -211,7 +209,7 @@ class EvalDbMysqlTest {
             // 읽은 뒤 잠그기 전에 배포가 고친 것과 같다
             EvalDefinition stale = definitions.findAll(bundle).getLast();
             editor.save(EDITOR, bundle, "q", 2, question("먼저"));
-            assertThat(definitions.revise(stale, DefinitionBody.of(question("늦음")), DefinitionReason.EDIT, null, 7L)).isFalse();
+            assertThat(definitions.revise(stale, question("늦음").body(), DefinitionReason.EDIT, null, 7L)).isFalse();
             assertThat(editor.get(bundle, "q").versions()).hasSize(3);
         } finally {
             forget(bundle);
@@ -224,11 +222,11 @@ class EvalDbMysqlTest {
     void restoresStoredBody() {
         String bundle = "restore-stored";
         try {
-            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, JSON.readTree("""
+            editor.add(EDITOR, DefinitionKind.BUNDLE, bundle, given("""
                 {"title":"되돌리기","id":"restore-stored","pass":{"type":"ratio","ratio":0.50}}
                 """));
             editor.add(EDITOR, DefinitionKind.QUESTION, bundle, question("처음"));
-            assertThat(editor.save(EDITOR, bundle, "_bundle", 1, editor.get(bundle, "_bundle").body()).versions()).hasSize(1);
+            assertThat(editor.save(EDITOR, bundle, "_bundle", 1, new GivenDefinition(editor.get(bundle, "_bundle").body())).versions()).hasSize(1);
 
             editor.save(EDITOR, bundle, "q", 1, question("고침"));
             EvalDefinitionDetail restored = editor.restore(EDITOR, bundle, "q", 2, 1);
@@ -264,8 +262,13 @@ class EvalDbMysqlTest {
     }
 
 
-    private static JsonNode question(String text) {
-        return JSON.readTree("{\"turns\":[{\"text\":\"%s\"}],\"tag\":\"갈래\",\"id\":\"q\",\"expect\":{\"includes\":[\"답\"]}}".formatted(text));
+    private static GivenDefinition given(String json) {
+        return new GivenDefinition(DefinitionBody.read(json));
+    }
+
+
+    private static GivenDefinition question(String text) {
+        return given("{\"turns\":[{\"text\":\"%s\"}],\"tag\":\"갈래\",\"id\":\"q\",\"expect\":{\"includes\":[\"답\"]}}".formatted(text));
     }
 
 

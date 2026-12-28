@@ -120,6 +120,8 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.question.application.service.DeployedBundles;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionEditor;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
@@ -277,7 +279,7 @@ class EvalRunnerTest {
             EvalDefinitionEditor editor = new EvalDefinitionEditor(server.store(), server.bundles(), mock(UserDisplayNameService.class));
             CurrentUser admin = new CurrentUser(9L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
             when(driver.send(any(), eq(CONVERSATION), eq("첫 글"), anyList(), any(), any())).thenAnswer(call -> {
-                editor.save(admin, "b", "second", 1, JsonMapper.shared().readTree(question("second", "새 글")));
+                editor.save(admin, "b", "second", 1, new GivenDefinition(DefinitionBody.read(question("second", "새 글"))));
                 return TurnOutcome.DONE;
             }).thenReturn(TurnOutcome.DONE);
 

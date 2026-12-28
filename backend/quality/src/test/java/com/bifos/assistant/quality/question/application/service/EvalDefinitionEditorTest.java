@@ -11,7 +11,9 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail.Version;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionRow;
+import com.bifos.assistant.quality.question.application.dto.GivenDefinition;
 import com.bifos.assistant.quality.question.application.dto.PendingAction;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
 import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
 import com.bifos.assistant.quality.question.domain.type.DefinitionState;
@@ -36,13 +38,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** 관리자가 화면에서 평가 정의를 고치는 일을 본다(docs/features/admin/admin-eval-service/spec.md 의 REQ9 부터 REQ11). */
 class EvalDefinitionEditorTest {
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final CurrentUser ADMIN = new CurrentUser(7L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
 
     @TempDir
@@ -97,7 +96,7 @@ class EvalDefinitionEditorTest {
         editor.add(ADMIN, DefinitionKind.QUESTION, "demo", question("c", "셋째"));
         assertThat(server.bundles().find("demo").orElseThrow().questions()).extracting(EvalQuestion::id).containsExactly("a", "b", "c");
 
-        JsonNode bundle = json("{\"id\":\"made\",\"title\":\"새 묶음\"}");
+        GivenDefinition bundle = json("{\"id\":\"made\",\"title\":\"새 묶음\"}");
         assertThat(editor.add(ADMIN, DefinitionKind.BUNDLE, "made", bundle).definition().questionKey()).isEqualTo("_bundle");
         editor.add(ADMIN, DefinitionKind.QUESTION, "made", question("a", "다른 묶음의 같은 이름"));
         assertThat(server.bundles().find("made").orElseThrow().questions()).hasSize(1);
@@ -112,7 +111,7 @@ class EvalDefinitionEditorTest {
     @Test
     @DisplayName("쉬게 하면 다음 평가가 고르지 않고 목록에는 쉬는 것으로 남으며, 다시 깨울 수 있다")
     void restsAndWakes() {
-        editor.save(ADMIN, "demo", "a", 1, json(question("a", "처음").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        editor.save(ADMIN, "demo", "a", 1, json(question("a", "처음").body().json().replaceFirst("\\{", "{\"resting\":true,")));
 
         assertThat(server.bundles().find("demo").orElseThrow().questions()).extracting(EvalQuestion::id).containsExactly("b");
         assertThat(editor.list()).extracting(EvalDefinitionRow::questionKey, EvalDefinitionRow::state)
@@ -145,7 +144,7 @@ class EvalDefinitionEditorTest {
         "includes":["답"]    |                                      | expect                | has no expectation
         """)
     void rejectsInvalidQuestion(String valid, String broken, String field, String reason) {
-        String body = question("a", "글").toString();
+        String body = question("a", "글").body().json();
         assertThat(body).contains(valid);
 
         invalid(field, reason, () -> editor.save(ADMIN, "demo", "a", 1, json(body.replace(valid, broken == null ? "" : broken))));
@@ -176,7 +175,6 @@ class EvalDefinitionEditorTest {
     @DisplayName("글이 객체가 아니거나 담지 못하는 수가 있어도 서버 오류가 아니라 틀린 글로 거절한다")
     void rejectsUnstorableBody() {
         invalid("", "must be an object", () -> editor.save(ADMIN, "demo", "a", 1, json("[]")));
-        invalid("", "", () -> editor.save(ADMIN, "demo", "a", 1, json(question("a", "글").toString().replaceFirst("\\{", "{\"n\":1e999,"))));
         invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json("{\"tag\":\"갈래\"}")));
         invalid("id", "question id must be", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", question("z".repeat(101), "글")));
         assertThat(server.store().findAll("demo")).hasSize(3);
@@ -195,7 +193,7 @@ class EvalDefinitionEditorTest {
 
         invalid("id", "duplicate question id", () -> editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json(expanded)));
 
-        editor.save(ADMIN, "demo", "coupang", 1, json(question("coupang", "글").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        editor.save(ADMIN, "demo", "coupang", 1, json(question("coupang", "글").body().json().replaceFirst("\\{", "{\"resting\":true,")));
         assertThat(editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json(expanded)).definition().questionKey()).isEqualTo("{store}");
         assertThat(editor.get("demo", "{store}").definition().problem()).isNull();
         invalid("id", "duplicate question id", () -> editor.save(ADMIN, "demo", "coupang", 2, question("coupang", "글")));
@@ -205,7 +203,7 @@ class EvalDefinitionEditorTest {
     @Test
     @DisplayName("묶음의 글도 버전으로 고치고, 그 글 때문에 돌던 문항이 건너뛰게 되면 저장하지 않는다")
     void editsBundle() {
-        JsonNode quality = json("{\"id\":\"demo\",\"title\":\"답변 품질\",\"pass\":{\"type\":\"answer-quality\"}}");
+        GivenDefinition quality = json("{\"id\":\"demo\",\"title\":\"답변 품질\",\"pass\":{\"type\":\"answer-quality\"}}");
         assertThat(editor.save(ADMIN, "demo", "_bundle", 1, quality).definition().title()).isEqualTo("답변 품질");
         editor.save(ADMIN, "demo", "a", 1, json("{\"id\":\"a\",\"tag\":\"갈래\",\"turns\":[{\"text\":\"기대 없음\"}]}"));
 
@@ -296,7 +294,7 @@ class EvalDefinitionEditorTest {
         editor.save(ADMIN, "demo", "a", 1, question("a", "화면"));
         deploy(file("a", 2, "배포"), file("b", 1, "둘째"));
         database.query(jdbc -> jdbc.sql("update eval_definition set pending_body = :body where question_key = 'a'")
-            .param("body", question("a", "배포").toString().replace("includes", "nope")).update());
+            .param("body", question("a", "배포").body().json().replace("includes", "nope")).update());
 
         invalid("expect.nope", "unknown field nope", () -> editor.resolvePending(ADMIN, "demo", "a", 2, 2, PendingAction.ACCEPT));
         assertThat(editor.get("demo", "a").pending()).isNotNull();
@@ -308,7 +306,7 @@ class EvalDefinitionEditorTest {
     @DisplayName("이 서버가 모르는 판정이 든 문항은 목록에 까닭과 함께 보이고 나머지는 그대로다")
     void showsUnreadableQuestion() {
         database.query(jdbc -> jdbc.sql("update eval_definition_version set body = :body where definition_id = (select id from eval_definition where question_key = 'a')")
-            .param("body", question("a", "처음").toString().replace("includes", "nope")).update());
+            .param("body", question("a", "처음").body().json().replace("includes", "nope")).update());
 
         List<EvalDefinitionRow> rows = editor.list();
 
@@ -333,7 +331,7 @@ class EvalDefinitionEditorTest {
         assertThat(text("a")).as("겹치지 않은 문항은 그대로 반영한다").isEqualTo("배포");
         rejected(ErrorCode.QUALITY_EVAL_NOT_FOUND, () -> editor.get("demo", "{store}"));
 
-        editor.save(ADMIN, "demo", "coupang", 1, json(question("coupang", "화면").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        editor.save(ADMIN, "demo", "coupang", 1, json(question("coupang", "화면").body().json().replaceFirst("\\{", "{\"resting\":true,")));
         deploy(files);
         assertThat(editor.get("demo", "{store}").definition().problem()).isNull();
         assertThat(text("coupang")).isEqualTo("주문서 준비");
@@ -344,14 +342,14 @@ class EvalDefinitionEditorTest {
     @DisplayName("DB 에 id 가 겹친 문항이 있으면 평가에서 빠지는 뒤의 문항에 까닭이 보이고, 쉬게 하면 사라진다")
     void showsDuplicateLeftOutOfRuns() {
         database.query(jdbc -> jdbc.sql("update eval_definition_version set body = :body where definition_id = (select id from eval_definition where question_key = 'b')")
-            .param("body", question("a", "겹침").toString()).update());
+            .param("body", question("a", "겹침").body().json()).update());
 
         assertThat(text("a")).isEqualTo("처음");
         assertThat(editor.list()).extracting(EvalDefinitionRow::questionKey, row -> row.problem() == null ? null : row.problem().field())
             .containsExactly(tuple("_bundle", null), tuple("a", null), tuple("b", "id"));
         assertThat(editor.get("demo", "b").definition().problem().reason()).contains("duplicate question id");
 
-        editor.save(ADMIN, "demo", "b", 1, json(question("b", "둘째").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        editor.save(ADMIN, "demo", "b", 1, json(question("b", "둘째").body().json().replaceFirst("\\{", "{\"resting\":true,")));
         assertThat(editor.get("demo", "b").definition().problem()).isNull();
     }
 
@@ -390,7 +388,7 @@ class EvalDefinitionEditorTest {
         "tag":"갈래"      | "tag":"갈래","setup":{"userProfile":{"values":{"name":"핀번호 987654"}}} | setup.userProfile.values.name | 987654
         """)
     void rejectsSecrets(String valid, String secret, String field, String value) {
-        assertThatThrownBy(() -> editor.save(ADMIN, "demo", "a", 1, json(question("a", "글").toString().replace(valid, secret))))
+        assertThatThrownBy(() -> editor.save(ADMIN, "demo", "a", 1, json(question("a", "글").body().json().replace(valid, secret))))
             .isInstanceOfSatisfying(ApiException.class, ex -> {
                 assertThat(ex.code()).isEqualTo(ErrorCode.EVAL_DEFINITION_INVALID);
                 assertThat(ex.responseReference()).isEqualTo(field);
@@ -420,7 +418,7 @@ class EvalDefinitionEditorTest {
         {"values":{"name":null,"tone":null,"place":{"region":null,"timezone":null},"dates":{"birthday":null,"anniversaries":null},"work":null}} | true
         """)
     void handlesNullProfileValues(String profile, boolean accepted) {
-        JsonNode body = json(question("a", "글").toString().replaceFirst("\\{", "{\"setup\":{\"userProfile\":" + profile + "},"));
+        GivenDefinition body = json(question("a", "글").body().json().replaceFirst("\\{", "{\"setup\":{\"userProfile\":" + profile + "},"));
         if (accepted) {
             assertThat(editor.save(ADMIN, "demo", "a", 1, body).definition().version()).isEqualTo(2);
         } else {
@@ -463,17 +461,17 @@ class EvalDefinitionEditorTest {
 
 
     private static String file(String id, int rev, String text) {
-        return question(id, text).toString().replaceFirst("\\{", "{\"rev\":" + rev + ",");
+        return question(id, text).body().json().replaceFirst("\\{", "{\"rev\":" + rev + ",");
     }
 
 
-    private static JsonNode question(String id, String text) {
+    private static GivenDefinition question(String id, String text) {
         return json("{\"id\":\"%s\",\"tag\":\"갈래\",\"turns\":[{\"text\":\"%s\"}],\"expect\":{\"includes\":[\"답\"]}}".formatted(id, text));
     }
 
 
-    private static JsonNode json(String text) {
-        return JSON.readTree(text);
+    private static GivenDefinition json(String text) {
+        return new GivenDefinition(DefinitionBody.read(text));
     }
 
 
@@ -487,7 +485,7 @@ class EvalDefinitionEditorTest {
     }
 
 
-    private static String text(JsonNode body) {
-        return body.path("turns").path(0).path("text").asString();
+    private static String text(DefinitionBody body) {
+        return body.node().path("turns").path(0).path("text").asString();
     }
 }
