@@ -19,10 +19,28 @@ import {
 } from "@/lib/follow-up-api";
 import type { MemoryApiResult } from "@/lib/memory-api";
 import { useStartedInChat } from "./briefing-resume";
+import { useUnsentFollowUpDirection } from "./follow-up-redirect-notices";
 
 const PAYMENT_BLOCKS = ["PAYMENT_WORK_ENDED", "PAYMENT_WORK_WAITING"];
 type Action = "start" | "redirect" | "resume" | "accept" | "drop";
 type ActionResult = MemoryApiResult<FollowUpStart | FollowUpView | null>;
+type ActionError = { message: string; untilRead?: boolean };
+
+function errorOf(
+  action: Action,
+  result: Extract<ActionResult, { ok: false }>,
+): ActionError {
+  if (result.code && PAYMENT_BLOCKS.includes(result.code)) {
+    return { message: describeError(result.code, ""), untilRead: true };
+  }
+  if (result.code === "FOLLOW_UP_STATE_CONFLICT") {
+    if (action === "resume")
+      return { message: "이미 이어 가고 있거나 끝난 결제예요." };
+    if (action === "start")
+      return { message: "지금은 시작할 수 없는 할 일이에요." };
+  }
+  return { message: result.message };
+}
 
 /** 서버가 단추 대신 보이라고 한 까닭이다. 이어 갈 수 있거나 결제 할 일이 아니면 없다. */
 function paymentBlock(followUp: FollowUpView): string | null {
@@ -106,14 +124,12 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   const startedInChat = useStartedInChat();
   const directionId = useId();
   const pressing = useRef(false);
+  const unsent = useUnsentFollowUpDirection(id);
   const [pending, setPending] = useState<Action | null>(null);
   const [settling, setSettling] = useState(false);
   // 결제를 이어 가는 응답에는 본문이 없다. 다음 목록에서 대화 식별자를 받는다.
   const [started, setStarted] = useState<string | true | null>(null);
-  const [error, setError] = useState<{
-    message: string;
-    untilRead?: boolean;
-  } | null>(null);
+  const [error, setError] = useState<ActionError | null>(null);
   const [shown, setShown] = useState(followUp);
   if (shown !== followUp) {
     setShown(followUp);
@@ -128,7 +144,11 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   const busy = pending !== null || settling;
   const canStart = Boolean(startText) || paymentResumable;
 
-  async function press(action: Action, request: () => Promise<ActionResult>) {
+  async function press(
+    action: Action,
+    request: () => Promise<ActionResult>,
+    direction?: string,
+  ) {
     if (pressing.current) return;
     pressing.current = true;
     setPending(action);
@@ -139,6 +159,11 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
         if (result.data && "outcome" in result.data) {
           setStarted(result.data.conversationId);
           void startedInChat(result.data.conversationId);
+          if (direction !== undefined) {
+            unsent.setText(
+              result.data.outcome === "ALREADY_STARTED" ? direction : null,
+            );
+          }
         } else if (action === "resume") {
           setStarted(true);
           setSettling(true);
@@ -146,20 +171,8 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
           setSettling(true);
         }
         if (action === "redirect") setDirectionOpen(false);
-      } else if (result.code && PAYMENT_BLOCKS.includes(result.code)) {
-        setError({ message: describeError(result.code, ""), untilRead: true });
-      } else if (
-        result.code === "FOLLOW_UP_STATE_CONFLICT" &&
-        (action === "start" || action === "resume")
-      ) {
-        setError({
-          message:
-            action === "resume"
-              ? "이미 이어 가고 있거나 끝난 결제예요."
-              : "지금은 시작할 수 없는 할 일이에요.",
-        });
       } else {
-        setError({ message: result.message });
+        setError(errorOf(action, result));
       }
       if (
         result.ok ||
@@ -178,6 +191,7 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
   return (
     <>
       {running ? <RunningStatus conversation={running} /> : null}
+      {unsent.text ? <UnsentDirection text={unsent.text} /> : null}
       {blocked ? (
         <p
           data-testid="follow-up-payment-blocked"
@@ -239,7 +253,11 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
           disabled={busy}
           sending={pending === "redirect"}
           onSend={(text) =>
-            void press("redirect", () => redirectFollowUp(id, proposed, text))
+            void press(
+              "redirect",
+              () => redirectFollowUp(id, proposed, text),
+              text,
+            )
           }
         />
       ) : null}
@@ -249,6 +267,18 @@ function FollowUpChoices({ followUp }: { followUp: FollowUpView }) {
         </Notice>
       ) : null}
     </>
+  );
+}
+
+function UnsentDirection({ text }: { text: string }) {
+  return (
+    <Notice variant="warning" role="alert" className="mt-2">
+      <p>
+        이미 진행 중이라 적은 글을 보내지 않았어요. 대화에서 이어서 말할 수
+        있어요.
+      </p>
+      <p className="mt-1 break-words whitespace-pre-wrap">{text}</p>
+    </Notice>
   );
 }
 

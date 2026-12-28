@@ -363,3 +363,40 @@ test("다르게 하기에 공백만 적으면 보낼 수 없고 방향을 보내
   await expect(input).toHaveCount(0);
   expect(received).toEqual([{ proposal: false, direction }]);
 });
+
+test("다른 창에서 먼저 시작한 할 일은 다르게 하기에 적은 글이 전해지지 않았다고 알린다", async ({
+  page,
+}) => {
+  const title = "채팅으로 문의하기";
+  const roomId = "0190f5b4-0000-7000-8000-0000000000b2";
+  const direction = "문자로 답해 줘";
+  let runningConversationId: string | null = null;
+  await routeFollowUps(page, () => [
+    followUp(START_ID, title, { startText: SHORT_TEXT, runningConversationId }),
+  ]);
+  await page.route(`**/api/follow-ups/${START_ID}/redirect`, (route: Route) => {
+    runningConversationId = roomId;
+    return route.fulfill({
+      json: { outcome: "ALREADY_STARTED", conversationId: roomId },
+    });
+  });
+
+  await page.goto("/todo");
+  const card = cardOf(page, title);
+  await card.getByRole("button", { name: "다르게 하기" }).click();
+  await card.getByRole("textbox", { name: "다르게 할 내용" }).fill(direction);
+  await clickAndWaitForResponse(
+    page,
+    card.getByRole("button", { name: "보내기" }),
+    "POST",
+    /\/redirect$/,
+  );
+  const running = page
+    .getByTestId("todo-running")
+    .getByTestId("follow-up-card");
+  await expect(running).toContainText("적은 글을 보내지 않았어요");
+  await expect(running).toContainText(direction);
+  await expect(
+    running.getByRole("link", { name: "대화에서 보기" }),
+  ).toHaveAttribute("href", `/chat/${roomId}`);
+});

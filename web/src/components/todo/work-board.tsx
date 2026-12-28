@@ -9,6 +9,7 @@ import {
 } from "react";
 import { FollowUpCard } from "@/components/chat/follow-up-card";
 import { FollowUpDialog } from "@/components/chat/follow-up-dialog";
+import { FollowUpRedirectNoticesProvider } from "@/components/chat/follow-up-redirect-notices";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
@@ -135,45 +136,47 @@ export function WorkBoard({
   }, [settled, onSettled]);
 
   return (
-    <ResumeNoticesProvider>
-      <div
-        data-testid="work-board"
-        className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4"
-      >
-        <WaitingColumn
-          tree={tree.loaded}
-          onRetryTree={tree.retry}
-          followUps={followUps.loaded}
-          onRetryFollowUps={followUps.retry}
-          state={waitingState}
-          items={waiting}
-          open={waitingFollowUps}
-        />
-        <Column
-          id="todo-running"
-          title="진행 중"
-          state={waitingState}
-          count={running.length + runningFollowUps.length}
-          empty="진행 중인 일이 없어요"
+    <FollowUpRedirectNoticesProvider>
+      <ResumeNoticesProvider>
+        <div
+          data-testid="work-board"
+          className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4"
         >
-          {tree.loaded.status === "failed" ? (
-            <LoadFailure message={tree.loaded.message} onRetry={tree.retry} />
-          ) : null}
-          {running.map((item) => (
-            <WorkCard key={item.key} item={item} />
-          ))}
-          {runningFollowUps.map((row) => (
-            <FollowUpCard key={row.id} followUp={row} />
-          ))}
-        </Column>
-        <FinishedColumn
-          loaded={finished.loaded}
-          retry={finished.retry}
-          more={pages.more}
-          wanted={pages.wanted}
-        />
-      </div>
-    </ResumeNoticesProvider>
+          <WaitingColumn
+            tree={tree.loaded}
+            onRetryTree={tree.retry}
+            followUps={followUps.loaded}
+            onRetryFollowUps={followUps.retry}
+            state={waitingState}
+            items={waiting}
+            open={waitingFollowUps}
+          />
+          <Column
+            id="todo-running"
+            title="진행 중"
+            state={waitingState}
+            count={running.length + runningFollowUps.length}
+            empty="진행 중인 일이 없어요"
+          >
+            {tree.loaded.status === "failed" ? (
+              <LoadFailure message={tree.loaded.message} onRetry={tree.retry} />
+            ) : null}
+            {running.map((item) => (
+              <WorkCard key={item.key} item={item} />
+            ))}
+            {runningFollowUps.map((row) => (
+              <FollowUpCard key={row.id} followUp={row} />
+            ))}
+          </Column>
+          <FinishedColumn
+            loaded={finished.loaded}
+            retry={finished.retry}
+            more={pages.more}
+            wanted={pages.wanted}
+          />
+        </div>
+      </ResumeNoticesProvider>
+    </FollowUpRedirectNoticesProvider>
   );
 }
 
