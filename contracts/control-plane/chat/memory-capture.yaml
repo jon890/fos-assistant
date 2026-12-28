@@ -53,6 +53,7 @@ components:
           type: string
         content:
           type: string
+          description: 항목의 지금 본문이다. 고친 기록(UPDATED), 지우기 기록, 개인 작업 지식과 풀지 못한 항목은 빈 글이다. 고친 기록의 앞뒤 본문은 GET /api/v1/memory-captures/{id}/changes 가 준다
         alwaysInject:
           type: boolean
         revision:

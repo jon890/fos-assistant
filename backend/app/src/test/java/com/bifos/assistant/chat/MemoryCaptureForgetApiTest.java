@@ -27,11 +27,14 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
+import com.bifos.assistant.memory.domain.entity.MemoryRevision;
+import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -53,12 +56,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * 기억 기록 API 가 지우기 기록을 「지웠어요」 줄로 내고, 다음 메시지 전에만 되돌리며, 다음 메시지가 지우기를 확정하는지 HTTP 경계에서 본다
- * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4). 저장한 기록에는 고칠 때 돌려보낼 버전 번호가 있는지도 본다.
+ * (docs/features/memory/memory-capture-rules/spec.md 의 REQ4). 저장한 기록에는 고칠 때 돌려보낼 버전 번호가 있는지, 고친 기록의 앞뒤 본문을 주인만 읽는지도 본다.
  */
 @BackendIntegrationTest
 class MemoryCaptureForgetApiTest {
@@ -78,6 +82,9 @@ class MemoryCaptureForgetApiTest {
 
     @Autowired
     MemoryCaptureRepository captures;
+
+    @Autowired
+    MemoryRevisionRepository revisions;
 
     @Autowired
     ChatService chat;
@@ -221,6 +228,94 @@ class MemoryCaptureForgetApiTest {
             .andExpect(jsonPath("$[0].title").value(""))
             .andExpect(jsonPath("$[0].revision").value(nullValue()))
             .andExpect(jsonPath("$[0].undoable").value(false));
+    }
+
+
+    /** 기억을 만들고 비서가 고친 것처럼 고친 기록을 남긴다. */
+    private MemoryCapture updated(String before, String after) {
+        Memory memory = memories.create(dad, MemoryScope.USER, "산책 습관", before, false);
+        memories.update(dad, memory.id(), after, false, 1);
+        return captures.save(MemoryCapture.of(
+            memory.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.UPDATED, 1, null, false));
+    }
+
+
+    private static String changesPath(Long captureId) {
+        return "/api/v1/memory-captures/" + captureId + "/changes";
+    }
+
+
+    private void expectNotFound(Long captureId) throws Exception {
+        mvc.perform(get(changesPath(captureId)))
+            .andExpect(status().isNotFound())
+            .andExpect(matchesContract("memory"))
+            .andExpect(jsonPath("$.code").value("MEMORY_NOT_FOUND"))
+            .andExpect(jsonPath("$.message").value("no such memory capture"));
+    }
+
+
+    @Test
+    @DisplayName("고친 기록은 목록에 본문 없이 나오고, 바뀐 곳은 따로 읽으며 그 뒤에 다시 고쳐도 그 고치기의 앞뒤를 낸다")
+    void readsChangesOfUpdate() throws Exception {
+        signIn(dad);
+        MemoryCapture capture = updated("아침에 걷는다", "저녁에 걷는다");
+
+        String list = mvc.perform(get(listPath()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].kind").value("UPDATED"))
+            .andExpect(jsonPath("$[0].content").value(""))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(list).doesNotContain("걷는다");
+        mvc.perform(get(changesPath(capture.id())))
+            .andExpect(status().isOk())
+            .andExpect(matchesContract("memory"))
+            .andExpect(jsonPath("$.comparable").value(true))
+            .andExpect(jsonPath("$.before").value("아침에 걷는다"))
+            .andExpect(jsonPath("$.after").value("저녁에 걷는다"));
+
+        memories.update(dad, capture.memoryId(), "주말에만 걷는다", false, 2);
+
+        mvc.perform(get(changesPath(capture.id())))
+            .andExpect(jsonPath("$.before").value("아침에 걷는다"))
+            .andExpect(jsonPath("$.after").value("저녁에 걷는다"));
+    }
+
+
+    @Test
+    @DisplayName("남의 기록과 없는 기록, 고친 기록이 아닌 것, 되돌린 기록의 바뀐 곳은 모두 같은 404 다")
+    void hidesChangesOfOthers() throws Exception {
+        signIn(dad);
+        MemoryCapture capture = updated("아침에 걷는다", "저녁에 걷는다");
+        MemoryCapture created = captures.save(MemoryCapture.of(
+            capture.memoryId(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.CREATED, 1, null, false));
+        AppUser other = users.save(AppUser.of(UUID.randomUUID() + "@example.com", "엄마", GROUP, UserRole.MEMBER));
+
+        expectNotFound(created.id());
+        expectNotFound(Long.MAX_VALUE);
+        signIn(current(other));
+        expectNotFound(capture.id());
+
+        signIn(dad);
+        mvc.perform(post("/api/v1/memory-captures/" + capture.id() + "/undo")).andExpect(status().isOk());
+        expectNotFound(capture.id());
+    }
+
+
+    @Test
+    @DisplayName("이전 버전의 값을 지웠으면 바뀐 곳은 본문 없이 비교할 수 없다고 답한다")
+    void refusesToCompareErasedRevision() throws Exception {
+        signIn(dad);
+        MemoryCapture capture = updated("아침에 걷는다", "저녁에 걷는다");
+        MemoryRevision before = revisions.findById(new MemoryRevisionId(capture.memoryId(), 1)).orElseThrow();
+        ReflectionTestUtils.setField(before, "erasedAt", Instant.now());
+        revisions.save(before);
+
+        mvc.perform(get(changesPath(capture.id())))
+            .andExpect(status().isOk())
+            .andExpect(matchesContract("memory"))
+            .andExpect(jsonPath("$.comparable").value(false))
+            .andExpect(jsonPath("$.before").value(""))
+            .andExpect(jsonPath("$.after").value(""));
     }
 
 

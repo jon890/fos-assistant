@@ -27,7 +27,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
+import com.bifos.assistant.memory.application.dto.MemoryCaptureChanges;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
@@ -456,9 +458,18 @@ public final class ChatDtos {
     }
 
     /**
+     * 고친 기억 기록의 고치기 전과 뒤의 본문이다. {@code comparable} 이 거짓이면 어느 한쪽 버전을 읽을 수 없어 두 본문이 빈 글이다.
+     */
+    public record MemoryCaptureChangesView(boolean comparable, String before, String after) {
+        static MemoryCaptureChangesView from(MemoryCaptureChanges changes) {
+            return new MemoryCaptureChangesView(changes.comparable(), changes.before(), changes.after());
+        }
+    }
+
+    /**
      * 대화의 답 아래에 그릴 기억 기록 하나다(ADR-20261204 / memory-auto-save).
      * <p>{@code kind} 는 {@code CREATED}, {@code UPDATED}, {@code PROPOSED}, {@code ARCHIVED} 이고 {@code status} 는 항목의 지금 승인 상태다. 풀지
-     * 못한 항목은 본문을 싣지 않는다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
+     * 못한 항목과 고친 기록({@code UPDATED})은 본문을 싣지 않는다. 고친 기록의 앞뒤 본문은 {@link MemoryCaptureChangesView} 가 따로 준다. {@code replacedTitles} 는 합치기에서 대신한(제안이면 대신할) 옛 기억 가운데 요청자가 지금 읽을 수 있는 것의
      * 제목이고 합치기가 아니면 빈 배열이다. {@code document} 는 개인 지식 문서의 기록이고, {@code archive} 는 그 항목이 보관(제안이면 보관 제안)이다.
      * {@code revision} 은 항목의 지금 버전 번호다. 카드의 고치기가 {@code expectedRevision} 으로 돌려보낸다. 지우기가
      * 확정되어 항목이 없으면 null 이다.
@@ -496,7 +507,7 @@ public final class ChatDtos {
                 capture.kind().name(),
                 memory.status().name(),
                 memory.title(),
-                memory.readable() && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()) ? memory.content() : "",
+                showsContent(capture.kind(), memory) ? memory.content() : "",
                 memory.alwaysInject(),
                 memory.revision(),
                 capture.externalRead(),
@@ -507,6 +518,11 @@ public final class ChatDtos {
                 memory.documentKey(),
                 memory.retrieval() == MemoryRetrieval.ARCHIVE,
                 captured.undoable());
+        }
+
+
+        private static boolean showsContent(MemoryCaptureKind kind, Memory memory) {
+            return kind != MemoryCaptureKind.UPDATED && memory.readable() && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection());
         }
 
 

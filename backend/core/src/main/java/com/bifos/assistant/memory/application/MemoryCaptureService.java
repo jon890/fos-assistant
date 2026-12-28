@@ -6,6 +6,7 @@ import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemoryCaptureChanges;
 import com.bifos.assistant.memory.application.dto.MemoryRememberOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRememberRequest;
 import com.bifos.assistant.memory.application.dto.MemoryRememberResult;
@@ -267,6 +268,38 @@ public class MemoryCaptureService {
     /** 지우기 기록은 확정되어 줄이 없어도 「지웠어요」 줄로 보인다. 그 밖의 기록은 줄이 있고 지우기 대기가 아닐 때만 보인다. 지운 글이 다시 보이지 않게 한다. */
     private static boolean shown(MemoryCapture row, Memory memory) {
         return MemoryCaptureKind.forgetting(row.kind()) || memory != null && memory.status() != MemoryStatus.FORGOTTEN;
+    }
+
+
+    /**
+     * 고친 기록 하나의 고치기 전과 뒤의 본문을 낸다. 뒤의 본문은 그 고치기가 남긴 버전이라 그 뒤에 다시 고쳤어도 그대로다. 대화 목록에 고친 줄로 보이지 않는
+     * 기록(되돌린 기록, 지우기 대기 항목, 작업 지식)은 없는 기록과 같다.
+     *
+     * @throws ApiException 남의 기록이거나 없거나 고친 줄로 보이지 않으면 모두 같은 MEMORY_NOT_FOUND
+     */
+    public MemoryCaptureChanges changesOf(CurrentUser user, Long captureId) {
+        MemoryCapture capture = captures.findById(captureId)
+            .filter(row -> row.userId().equals(user.id()) && !row.undone() && row.kind() == MemoryCaptureKind.UPDATED)
+            .orElseThrow(MemoryCaptureService::notFound);
+        Memory memory = memories.findById(capture.memoryId())
+            .filter(row -> row.isReadableBy(user.id()) && shown(capture, row) && MemoryQueries.notTaskKnowledge(row))
+            .orElseThrow(MemoryCaptureService::notFound);
+        int base = capture.baseRevision();
+        Optional<String> before = revisionContent(memory.id(), base);
+        Optional<String> after = memory.revision() == base + 1
+            ? Optional.of(memory).filter(Memory::readable).map(Memory::content)
+            : revisionContent(memory.id(), base + 1);
+        return before.isPresent() && after.isPresent()
+            ? MemoryCaptureChanges.of(before.get(), after.get())
+            : MemoryCaptureChanges.INCOMPARABLE;
+    }
+
+
+    /** 남아 있는 버전의 본문이다. 지운 때가 적힌 버전은 되돌릴 수 있는 동안에도 내지 않는다. */
+    private Optional<String> revisionContent(Long memoryId, int revision) {
+        return revisions.findById(new MemoryRevisionId(memoryId, revision))
+            .filter(row -> row.erasedAt() == null && row.readable())
+            .map(MemoryRevision::content);
     }
 
 
