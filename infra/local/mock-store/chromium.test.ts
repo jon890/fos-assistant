@@ -6,9 +6,10 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
-import { Chromium, CHROMIUM } from "./chromium.ts";
+import { Chromium, CHROMIUM, CLOSED } from "./chromium.ts";
 import { readData } from "./data.ts";
 import { MockStore } from "./server.ts";
+import { Page } from "./tabs.ts";
 
 if (process.env.CI && !CHROMIUM)
   throw new Error("CI 머신에 Chromium 이 없어 모의 가게를 확인하지 못한다");
@@ -117,6 +118,17 @@ test(
     await browser.send("Target.getTargets");
   },
 );
+
+test("눌러서 스스로 닫힌 창은 눌린 것으로 보고, 누르기 전에 닫힌 창과 다른 오류는 실패로 본다", async () => {
+  const click = (type: string, message: string) =>
+    new Page("target", "context", async (method, params) => {
+      if (params?.type === type) throw new Error(`${method}: ${message}`);
+      return { result: { value: { x: 1, y: 1 } } };
+    }).click("button");
+  await click("mouseReleased", CLOSED);
+  await assert.rejects(click("mousePressed", CLOSED), /창이 닫혔다/);
+  await assert.rejects(click("mouseReleased", "다른 오류"), /다른 오류/);
+});
 
 /** 빈 탭을 열고, 화면의 식이 참이 될 때까지 기다리는 함수를 함께 준다. */
 async function openTab(browser: Chromium, url: string) {
