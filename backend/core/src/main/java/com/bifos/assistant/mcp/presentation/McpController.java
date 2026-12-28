@@ -259,7 +259,9 @@ public class McpController {
                 return refused(id, toolName, tools.notAllowedInCheck());
             }
         }
-        if (rules.contains(McpToolRule.ATTENDED_ONLY) && callers.unattended(caller)) {
+        // 원고 임시저장은 바깥 서비스에 쓰므로 무인 실행에서는 도는 중에 사용자의 글이 들어가도 열지 않는다(ADR-20261203 / unattended-tools)
+        if (rules.contains(McpToolRule.ATTENDED_ONLY)
+            && (callers.withoutPerson(caller) || toolName == McpToolName.CONTENT_DRAFT_SAVE && callers.unattended(caller))) {
             return response(id, McpToolService.failure(ToolFailureText.alternative(
                 "사람이 없는 예약 실행이나 그 실행에서 맡긴 일에서는 이 작업을 할 수 없다.",
                 "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));

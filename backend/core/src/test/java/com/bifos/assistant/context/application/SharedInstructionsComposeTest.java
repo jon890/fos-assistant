@@ -8,21 +8,16 @@ import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.context.application.dto.InstructionScope;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -35,22 +30,21 @@ class SharedInstructionsComposeTest {
     private static final long GROUP = 41L;
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
-    private final GroupSettingStore settings = mock(GroupSettingStore.class);
     private final InstructionSet moved = InstructionTestSupport.sets().current();
     private final String calendar = moved.body(InstructionCatalog.CALENDAR);
     private final String memory = moved.part(InstructionCatalog.MEMORY, "common");
     private final String memoryAccount = moved.part(InstructionCatalog.MEMORY, "account");
     private final String nextStep = moved.body(InstructionCatalog.NEXT_STEP_HABIT);
-    private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class), InstructionTestSupport.sets());
+    private final SharedInstructions shared = new SharedInstructions(mock(ServicePlaybooks.class), InstructionTestSupport.sets());
 
 
     @Test
     @DisplayName("그룹 설정에 옛 줄이 남아 있어도 모든 절이 DB 의 글이고 다른 그룹의 글과 같다")
     void groupRowsNoLongerChangeSections() {
-        when(settings.readByPrefix(GROUP, GroupSetting.INSTRUCTION_PREFIX)).thenReturn(Arrays.stream(InstructionSectionKey.values())
-            .collect(Collectors.toMap(InstructionSectionKey::settingKey, key -> "{\"version\":1,\"revision\":3,\"body\":\"그룹이 고친 글\",\"baseDefault\":null,\"versions\":[]}")));
+        Map<String, String> rows = Arrays.stream(InstructionSectionKey.values())
+            .collect(Collectors.toMap(InstructionSectionKey::settingKey, key -> "{\"version\":1,\"revision\":3,\"body\":\"그룹이 고친 글\",\"baseDefault\":null,\"versions\":[]}"));
 
-        String mine = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
+        String mine = shared.compose(GROUP, rows, InstructionScope.CONVERSATION);
 
         assertThat(mine).doesNotContain("그룹이 고친 글").contains("# 기억\n\n" + memory + "\n" + memoryAccount + "\n\n# 개인 지식")
             .isEqualTo(shared.compose(null, InstructionScope.CONVERSATION, true).text());
@@ -155,13 +149,12 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("그룹이 없는 요청자는 그룹 설정을 읽지 않고 같은 글을 받는다")
-    void noGroupReadsNothing() {
+    @DisplayName("그룹이 없는 요청자도 같은 글을 받는다")
+    void noGroupGetsSameSections() {
         String composed = shared.compose(null, InstructionScope.PROACTIVE, false).text();
 
         assertThat(composed).startsWith("# 답변 형식\n\n" + moved.body(InstructionCatalog.ANSWER_FORMAT)).contains("# 작업 지식")
             .endsWith("# 이 서비스의 기능\n\n" + moved.body(InstructionCatalog.SERVICE_CONCEPTS));
-        verify(settings, never()).readByPrefix(any(), anyString());
     }
 
 
@@ -172,7 +165,7 @@ class SharedInstructionsComposeTest {
         when(playbooks.all()).thenReturn(List.of(
             new Playbook(PlaybookFormat.COMMON, "브라우저 공통", List.of(), null, List.of()),
             new Playbook("shop-example-com", "예시 가게", List.of("shop.example.com"), null, List.of())));
-        SharedInstructions composer = new SharedInstructions(settings, playbooks, InstructionTestSupport.sets());
+        SharedInstructions composer = new SharedInstructions(playbooks, InstructionTestSupport.sets());
 
         for (InstructionScope scope : InstructionScope.values()) {
             String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
