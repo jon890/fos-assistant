@@ -23,6 +23,7 @@
   <dict>
     <key>PATH</key>
     <string>/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin</string>
+{{COLLECTOR_ENV}}
   </dict>
   <key>StandardOutPath</key>
   <string>{{LOG_DIR}}/agent-usage.log</string>

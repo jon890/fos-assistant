@@ -22,7 +22,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.userprofile.application.dto.SeedBatch;
-import com.bifos.assistant.proactive.check.memoryjob.application.ProfileSeedTurns;
+import com.bifos.assistant.proactive.check.memoryjob.application.service.ProfileSeedTurns;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;

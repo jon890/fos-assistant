@@ -8,8 +8,16 @@ import java.util.UUID;
 
 /** 주문서와 선택은 모델이 비교한다. 서버가 보고받은 조건과 시도를 먼저 기록한 호출만 주문을 전송한다. */
 public interface PurchaseSubmissions {
+    /** @param totalUnread 주문 합계를 읽지 못했는가. 참이면 합계는 배송비를 뺀 상품 금액이고 청구액은 거기서 포인트를 뺀 금액이다 */
     record Order(UUID offerId, long revision, String product, String store, List<String> options, List<String> matchedOptions, int quantity,
-        long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean humanConfirms) {
+        long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean humanConfirms, boolean totalUnread) {
+        /** 주문 합계를 읽은 주문이다. */
+        public Order(UUID offerId, long revision, String product, String store, List<String> options, List<String> matchedOptions, int quantity,
+            long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean humanConfirms) {
+            this(offerId, revision, product, store, options, matchedOptions, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, humanConfirms, false);
+        }
+
+
         public Order {
             options = List.copyOf(options);
             matchedOptions = List.copyOf(matchedOptions);
@@ -19,12 +27,22 @@ public interface PurchaseSubmissions {
             }
             pointsKrw = Math.min(pointsKrw, orderTotalKrw);
         }
+
+
+        /** 승인한 금액과 비교할 금액을 읽었는가. */
+        public boolean priced() {
+            return !totalUnread || orderTotalKrw > 0;
+        }
     }
 
     record Claim(Long rootId, UUID attempt) {
     }
 
     final class ConfigurationMismatch extends RuntimeException {
+    }
+
+    /** 승인한 금액에 배송비가 얼마 들었는지 몰라, 주문 합계를 읽지 못한 제출은 비교할 수 없다. 이번 시도는 기록하지 않았다. */
+    final class TotalRequired extends RuntimeException {
     }
 
     /** 승인한 뒤 사람에게 넘긴 화면 때문에 아직 이어 가거나 제출할 수 없다. */
@@ -114,6 +132,15 @@ public interface PurchaseSubmissions {
 
 
     void sent(AgentExecution caller, Claim claim, String verificationTab);
+
+
+    /**
+     * 누른 뒤 서버가 읽은 화면에서 결제되지 않고 주문서나 옵션 창만 열린 것을 확인했다. 시도 기록을 풀어 같은 승인으로 이어서 제출할 수 있게 한다.
+     *
+     * @param tab 열린 화면의 탭
+     * @return 이어서 제출할 때 쓸 개정. 그 사이 다른 쪽이 그 시도를 정리했으면 빈 값
+     */
+    Optional<Long> onlyOpened(AgentExecution caller, Claim claim, String tab);
 
 
     /** 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리는가(주문 내역 확인 중 등). 늦게 뜬 결제 인증 화면을 결제로 볼지 정한다. */
