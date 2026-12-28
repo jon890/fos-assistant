@@ -36,15 +36,10 @@ import {
 import {
   discountConsents,
   pickOf,
-  unlinkedComparisons,
   type ChangedPick,
 } from "@/lib/choice-benefit";
 import { ChatCardFrame } from "./chat-card-frame";
-import {
-  CandidateList,
-  ChosenCandidate,
-  ComparisonList,
-} from "./purchase-choice-candidates";
+import { CandidateList, ChosenCandidate } from "./purchase-choice-candidates";
 import { OfferImage, Quantity } from "./product-offer-parts";
 import { ConsentLines } from "./purchase-choice-benefit";
 import { ChangedShowtime, UnreadShowtime } from "./purchase-choice-showtimes";
@@ -125,8 +120,15 @@ export function PurchaseChoiceCard({
       choice.stage !== "DECLINED" &&
       Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
-  // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
-  const inDiscount = stage === "READY" ? discountConsents(choice, pick) : [];
+  const browsingCandidates =
+    value.showCandidates &&
+    choice.canPreview &&
+    (stage === "READY" || stage === "OPTIONS");
+  // 결제 조건을 접거나 만료되면 할인 아래에 두던 동의도 카드 아래에 보인다.
+  const inDiscount =
+    stage === "READY" && !browsingCandidates
+      ? discountConsents(choice, pick)
+      : [];
   const live = !expired && !sending;
   useExpiryReload(expired && choice.stage !== "EXPIRED", onChanged);
   const candidate = choice.candidates.find(
@@ -166,6 +168,20 @@ export function PurchaseChoiceCard({
         showtimeTitle(choice.candidates) ??
         offer.snapshot.title
       }
+      head={
+        stage === "CANDIDATES" || stage === "OPTIONS" || browsingCandidates ? (
+          <>
+            {showtimeTitle(choice.candidates) && stage === "CANDIDATES" ? (
+              <h3 className="wrap-anywhere text-sm font-semibold">
+                {showtimeTitle(choice.candidates)}
+              </h3>
+            ) : null}
+            <p className="sr-only" role="status">
+              {stageText(browsingCandidates ? "CANDIDATES" : stage, candidate)}
+            </p>
+          </>
+        ) : undefined
+      }
       status={stageText(stage, candidate)}
       label="구매 선택"
       testId="purchase-choice-card"
@@ -184,22 +200,31 @@ export function PurchaseChoiceCard({
           {choice.closedNote}
         </p>
       ) : null}
+      {browsingCandidates && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => update({ showCandidates: false })}
+        >
+          고른 상품으로 돌아가기
+        </Button>
+      )}
       <CandidateSection
         choice={choice}
         stage={stage}
+        browsingCandidates={browsingCandidates}
         value={value}
         totalKrw={shownTotal(choice, pick)}
         live={live}
         update={update}
         preview={preview}
       />
-      {choice.comparisons && unlinkedComparisons(choice) ? (
-        <ComparisonList rows={choice.comparisons} />
-      ) : null}
-      {stage === "OPTIONS" && candidate ? (
+      {stage === "OPTIONS" && candidate && !browsingCandidates ? (
         <OptionPicker
           candidate={candidate}
           draft={value}
+          quantityUnit={choice.quantityUnit}
           disabled={!live || !choice.canPreview}
           onChange={update}
           onSubmit={() => preview(candidate.id, selectedIds(), value.quantity)}
@@ -212,14 +237,20 @@ export function PurchaseChoiceCard({
             : `비서가 ${candidate?.noShipping ? "" : "배송비, "}포인트와 카드를 읽고 있어요.`}
         </p>
       ) : null}
-      {stage === "READY" && candidate && unpriced(candidate) ? (
+      {stage === "READY" &&
+      candidate &&
+      !browsingCandidates &&
+      unpriced(candidate) ? (
         <UnreadShowtime
           choice={choice}
           live={live}
           onRead={() => preview(candidate.id, [], choice.quantity)}
         />
       ) : null}
-      {stage === "READY" && candidate && !unpriced(candidate) ? (
+      {stage === "READY" &&
+      candidate &&
+      !browsingCandidates &&
+      !unpriced(candidate) ? (
         <ReadyStep
           choice={choice}
           pick={pick}
@@ -332,6 +363,7 @@ function useChoiceSend(
 function CandidateSection({
   choice,
   stage,
+  browsingCandidates,
   value,
   totalKrw,
   live,
@@ -340,6 +372,7 @@ function CandidateSection({
 }: {
   choice: LastChoice;
   stage: LastChoice["stage"];
+  browsingCandidates: boolean;
   value: ChoiceDraft;
   /** 고른 카드와 포인트에서 읽은 주문 합계다 */
   totalKrw: number | undefined;
@@ -352,14 +385,14 @@ function CandidateSection({
   );
   // 고르는 중인 옵션과 수량이 비교한 때와 다르면 앞 금액과 체감가가 남지 않게 화면의 값을 쓴다.
   const configuration = {
-    optionIds: Object.values(value.options),
+    optionIds:
+      stage === "READING" ? choice.optionIds : Object.values(value.options),
     quantity: value.quantity,
   };
   // 맡긴 뒤(CHOSEN)와 인상 확인 중(PRICE)에는 다시 고르는 단추를 두지 않는다. 한 번 눌러 맡긴 구매가 바로 끝나지 않게 한다.
   const reopenable =
     choice.canPreview && live && (stage === "OPTIONS" || stage === "READY");
-  return stage === "CANDIDATES" ||
-    (value.showCandidates && choice.canPreview) ? (
+  return stage === "CANDIDATES" || browsingCandidates ? (
     <CandidateList
       choice={choice}
       configuration={configuration}
@@ -551,12 +584,14 @@ function CardActions({
 function OptionPicker({
   candidate,
   draft,
+  quantityUnit,
   disabled,
   onChange,
   onSubmit,
 }: {
   candidate: ChoiceCandidate;
   draft: ChoiceDraft;
+  quantityUnit: string | undefined;
   disabled: boolean;
   onChange: (next: Partial<ChoiceDraft>) => void;
   onSubmit: () => void;
@@ -605,23 +640,24 @@ function OptionPicker({
         </fieldset>
       ))}
       {groups.some(
-        (group) => hasPhoto(group) && group.values.some((o) => !o.imageUrl),
+        (group) =>
+          !candidate.noShipping && group.values.some((o) => !o.imageUrl),
       ) ? (
         <p className="text-xs text-muted-foreground">
-          사진을 읽지 못한 옵션은{" "}
           <a
             href={candidate.url}
             target="_blank"
             rel="noreferrer noopener"
-            className={LINK_CLASS}
+            className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
           >
             상품 화면
           </a>
-          에서 확인해 주세요.
         </p>
       ) : null}
       <Quantity
         value={draft.quantity}
+        label={quantityUnit === "명" ? "인원" : "수량"}
+        unit={quantityUnit}
         disabled={disabled}
         onChange={(quantity) => onChange({ quantity })}
       />
@@ -681,23 +717,16 @@ function OptionTile({
       onClick={onSelect}
       className={cn(
         "flex min-w-0 items-center gap-1 rounded-md border border-border text-xs disabled:opacity-50",
-        textOnly ? "min-h-11 max-w-full px-3 py-1.5" : "flex-col p-2",
+        textOnly ? "min-h-11 max-w-full px-3 py-1.5" : "min-h-11 flex-col p-2",
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      {textOnly ? null : photo ? (
-        <OfferImage key={photo} url={photo} />
-      ) : (
-        <span
-          className="flex size-16 items-center justify-center rounded-md bg-muted text-xs text-muted-foreground"
-          data-testid="purchase-choice-no-photo"
-        >
-          사진 없음
-        </span>
-      )}
+      {photo ? <OfferImage key={photo} url={photo} /> : null}
       <span
         className={
-          textOnly ? "min-w-0 text-left break-words" : "max-w-full truncate"
+          textOnly
+            ? "min-w-0 text-left wrap-anywhere"
+            : "max-w-full wrap-anywhere"
         }
       >
         {label}

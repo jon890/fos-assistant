@@ -51,7 +51,7 @@ public final class ServiceFixtures {
     }
 
 
-    /** OAuth 승인 요청 주소 판정의 견본이다. 서비스의 {@code oauthAuthorize} 와 Control Plane 의 {@code OAuthRequests.authorize} 가 같은 답을 내야 한다. */
+    /** Control Plane 의 OAuth 승인 요청 주소 판정에 쓰는 견본이다. */
     public static JsonNode oauth() {
         return read("oauth.json");
     }

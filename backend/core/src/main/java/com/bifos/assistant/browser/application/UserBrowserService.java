@@ -28,6 +28,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -102,7 +103,13 @@ public class UserBrowserService {
 
 
     public Optional<UserBrowserSnapshot> get(Long userId) {
-        return browsers.findByUserId(userId).map(UserBrowserSnapshot::of);
+        return browsers.findByUserIdOrderBySeatNoAsc(userId).stream()
+            .min(Comparator.comparingInt(row -> switch (row.status()) {
+                case RUNNING -> 0;
+                case STARTING, STOPPING -> 1;
+                case FAILED -> 2;
+                case STOPPED -> 3;
+            })).map(UserBrowserSnapshot::of);
     }
 
 
@@ -202,7 +209,7 @@ public class UserBrowserService {
     }
 
 
-    /** 끈 뒤 프로필 디렉터리와 줄을 지운다. 로그인이 모두 풀린다. */
+    /** 첫 자리를 끄고 프로필과 줄을 지운다. 아직 모든 자리를 정리하는 로그아웃은 연결되지 않았다. */
     public void delete(Long userId) {
         requireEnabled();
         remove(owned(userId));
@@ -230,7 +237,7 @@ public class UserBrowserService {
             .filter(row -> host.locate(row.browserRef()))
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(browserKey);
-        screens.open(browser.id(), browserKey.userId(), card, new Target(browser.browserRef()), sink);
+        screens.open(browser.id(), browser.seat(), card, new Target(browser.browserRef()), sink);
     }
 
 
@@ -315,15 +322,17 @@ public class UserBrowserService {
     }
 
 
-    void awaitScreenInputs(Long userId) {
-        screens.awaitInputs(userId);
+    void awaitScreenInputs(BrowserKey browserKey) {
+        browsers.find(browserKey).ifPresent(browser -> screens.awaitInputsOf(browser.id()));
     }
 
 
     /** 요청자가 그 카드로 연 화면에 입력을 보내고 활동을 기록한다. 열린 화면이 없으면 {@code BROWSER_SCREEN_CLOSED} 다. */
     public void screenInput(BrowserKey browserKey, UUID card, BrowserScreenInput input) {
         requireEnabled();
-        screens.input(browserKey.userId(), card, input);
+        UserBrowser browser = seatMap.assignedSeat(browserKey).flatMap(browsers::findSeat)
+            .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_SCREEN_CLOSED, "no browser for this card"));
+        screens.input(browser.id(), browser.userId(), card, input);
         touch(browserKey);
     }
 
