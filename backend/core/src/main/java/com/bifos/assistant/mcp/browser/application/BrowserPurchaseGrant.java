@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Collections;
@@ -666,23 +667,6 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 승인한 구매의 단추를 누르기 전과 뒤의 화면을 보는 판단이다. */
-    public interface SubmitJudge {
-        /** 누르기 전과 뒤의 화면을 받아, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호를 준다. 모르면 비어 있다. */
-        Optional<String> opened(ScreenRead before, ScreenRead after);
-
-
-        /**
-         * 승인한 배송비도 주문 합계도 몰라 금액을 비교할 수 없을 때, 누를 단추가 주문서나 옵션 창만 여는지 본다.
-         *
-         * @return 그렇다고 답했으면 판단 뒤에 다시 읽은 화면. 그 사이 화면이 바뀌었으면 읽지 못한 화면이다. 바로 결제될 수 있거나 모르면 비어 있다
-         */
-        default Optional<ScreenRead> opensOnly(ScreenRead before, PageStep step) {
-            return Optional.empty();
-        }
-    }
-
-
     /**
      * 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. 서버가 읽은 뒤 화면에서 주문서나 옵션 창만 열리고
      * 결제되지 않은 것을 확인했을 때만 시도 기록을 풀어 같은 승인으로 이어 가게 한다.
@@ -724,7 +708,7 @@ public class BrowserPurchaseGrant {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
                 "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
         } catch (PurchaseSubmissions.TotalRequired ex) {
-            var opening = judge.opensOnly(screen, steps.getFirst());
+            var opening = judge.opensOnly().apply(screen, steps.getFirst());
             if (opening.isPresent()) {
                 // 판단하는 사이 달라졌을 수 있어 화면, 승인, 앞선 결제를 처음부터 다시 본다. 시도 기록도 거기서 남긴다
                 return opening.get().read().status() != PageReadStatus.OK ? pageChanged()
@@ -773,7 +757,7 @@ public class BrowserPurchaseGrant {
                 if (same && read.read().authenticationRequired()) {
                     verify = pressed;
                 } else if (same && dialogs.open() == null && read.read().status() == PageReadStatus.OK
-                    && judge.opened(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()
+                    && judge.opened().apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()
                     // 읽고 판단하는 사이 사용자가 그만뒀으면 기록을 풀지 않는다
                     && attended(caller)) {
                     opened = pressed;

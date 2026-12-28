@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
@@ -72,7 +73,7 @@ class BrowserPurchaseGrantTest {
         mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
 
     /** 누른 뒤의 화면에서 결제되지 않았다고 확인하지 못한다. */
-    private static final BrowserPurchaseGrant.SubmitJudge NOTHING_OPENED = (before, after) -> Optional.empty();
+    private static final SubmitJudge NOTHING_OPENED = new SubmitJudge((before, after) -> Optional.empty(), (before, step) -> Optional.empty());
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
     private static final PageRead READ = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "본문", false, List.of(

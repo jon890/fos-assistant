@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.WorkSubtaskStatus;
@@ -505,20 +506,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
                     return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
                 }
                 return new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1");
-            }, new BrowserPurchaseGrant.SubmitJudge() {
-                @Override
-                public Optional<String> opened(ScreenRead before, ScreenRead now) {
-                    whileJudging.run();
-                    return Optional.ofNullable(stillToPress);
-                }
-
-
-                @Override
-                public Optional<ScreenRead> opensOnly(ScreenRead before, PageStep step) {
-                    openingAsked.incrementAndGet();
-                    return Optional.ofNullable(judgedOpening);
-                }
-            });
+            }, new SubmitJudge((before, now) -> {
+                whileJudging.run();
+                return Optional.ofNullable(stillToPress);
+            }, (before, step) -> {
+                openingAsked.incrementAndGet();
+                return Optional.ofNullable(judgedOpening);
+            }));
         status = String.valueOf(outcome.body().get("status"));
         told = new ToldCard(outcome.body().get("offerId"), outcome.body().get("revision"));
         refusal = String.valueOf(outcome.body().get("message"));

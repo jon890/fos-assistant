@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.SubmitJudge;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -741,19 +742,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = actLog(caller);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), new BrowserPurchaseGrant.SubmitJudge() {
-                        @Override
-                        public Optional<String> opened(ScreenRead before, ScreenRead after) {
-                            return moneyGate.onlyOpened(caller, before, after);
-                        }
-
-
-                        @Override
-                        public Optional<ScreenRead> opensOnly(ScreenRead before, PageStep step) {
-                            return moneyGate.opensOnly(caller, before, step, money,
-                                () -> readPage(caller, sites.get(), null, new LinkedHashMap<>(), false, null, delegated, Asked.NONE));
-                        }
-                    });
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), new SubmitJudge((before, after) -> moneyGate.onlyOpened(caller, before, after),
+                        (before, step) -> moneyGate.opensOnly(caller, before, step, money,
+                            () -> readPage(caller, sites.get(), null, new LinkedHashMap<>(), false, null, delegated, Asked.NONE))));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다

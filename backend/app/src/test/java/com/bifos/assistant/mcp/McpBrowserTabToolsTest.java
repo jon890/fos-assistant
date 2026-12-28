@@ -2854,21 +2854,17 @@ class McpBrowserTabToolsTest {
 
 
     private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder) {
-        choosePurchaseInCurrentTask(caller, differentOrder, report -> {
-        });
+        choosePurchaseInCurrentTask(caller, differentOrder, true);
     }
 
 
     /** 합계만 읽고 승인해, 승인한 금액에 든 배송비를 모르는 구매다. */
     private void choosePurchaseWithUnknownShipping(AgentExecution caller) {
-        choosePurchaseInCurrentTask(caller, false, report -> {
-            report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "combinations"));
-            report.put("ready", false).put("failureReason", "배송비를 읽지 못했어요");
-        });
+        choosePurchaseInCurrentTask(caller, false, false);
     }
 
 
-    private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder, Consumer<ObjectNode> read) {
+    private void choosePurchaseInCurrentTask(AgentExecution caller, boolean differentOrder, boolean shippingKnown) {
         takeChoicePurchase("BUY");
         assertThat(candidates.receive(caller, cup(differentOrder))).contains("사람이 고를 카드");
         CurrentUser user = current(dad);
@@ -2884,7 +2880,10 @@ class McpBrowserTabToolsTest {
         report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         report.putArray("combinations").addObject().put("pointsKrw", 0).put("discountKrw", 0).put("orderTotalKrw", 18900);
-        read.accept(report);
+        if (!shippingKnown) {
+            report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "combinations"));
+            report.put("ready", false).put("failureReason", "배송비를 읽지 못했어요");
+        }
         assertThat(candidates.report(caller, report)).contains("카드");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
