@@ -203,7 +203,7 @@ class MemoryTrailTest {
 
 
     @Test
-    @DisplayName("합치기의 되돌리기 시간이 끝나면 옛 기억 줄이 없어지고, 이력에는 값 없이 새 번호만 까닭으로 남는다")
+    @DisplayName("합치기의 되돌리기 시간이 끝나면 옛 기억 줄이 없어지고, 이력에는 값 없이 새 번호와 옛 key 의 지문만 까닭으로 남는다")
     void mergeSettles() {
         Long old = save("아침 산책", "아침마다 공원을 걷는다");
         Long id = merge("산책 습관", "아침마다 공원을 한 시간 걷는다", old).memoryId();
@@ -217,7 +217,7 @@ class MemoryTrailTest {
             assertThat(last.revision()).isEqualTo(2);
             assertThat(last.change()).isEqualTo("DELETED");
             assertThat(last.changedBy()).as("시간이 끝나 지운 것은 사람이 바꾼 것이 아니다").isNull();
-            assertThat(last.reason()).matches("merged:" + id + "(:was:[0-9a-f]+)?");
+            assertThat(last.reason()).matches("merged:" + id + ":was:[0-9a-f]+");
             assertThat(last.erased()).isTrue();
         });
         assertThat(versionTexts(old)).containsExactly("", "");
