@@ -278,15 +278,27 @@ test("두 폭에서 추천과 상세를 펼쳐 보고 같은 이름의 후보나
           ...showtime("third", "합성 극장 A, 화요일", "14:00 2관"),
           priceKrw: 16000,
         },
-        showtime("unread", "합성 극장 B, 화요일", "11:30 3관"),
+        {
+          ...showtime("unread", "합성 극장 B, 화요일", "11:30 3관"),
+          title: "다른 합성 영화",
+        },
         {
           ...showtime("sold", "합성 극장 B, 화요일", "15:00 3관"),
+          title: "다른 합성 영화",
           available: false,
         },
       ],
       quantity: 2,
       requestedQuantity: 2,
       quantityUnit: "명",
+      comparisons: [
+        {
+          candidateId: "second",
+          title: "합성 영화",
+          expectedTotalKrw: 30000,
+          expectedRewardKrw: 500,
+        },
+      ],
       recommendation: {
         candidateId: "first",
         optionIds: [],
@@ -305,6 +317,14 @@ test("두 폭에서 추천과 상세를 펼쳐 보고 같은 이름의 후보나
     ).toBeVisible();
     await expect(
       group.getByRole("button", { name: /14:00 2관.*32,000원/ }),
+    ).toBeVisible();
+    await expect(
+      group.getByText("적립 500원을 빼면 29,500원인 셈이에요"),
+    ).toBeVisible();
+    await expect(
+      card
+        .getByRole("group", { name: "합성 극장 B, 화요일" })
+        .getByText("다른 합성 영화"),
     ).toBeVisible();
     await expect(
       card.getByRole("button", { name: /15:00 3관/ }),

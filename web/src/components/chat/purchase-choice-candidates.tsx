@@ -156,7 +156,14 @@ export function CandidateList({
         choice={choice}
         rows={showtimes}
         quantity={quantity}
-        details={(row) => <CandidateDetails row={row} />}
+        details={(row) => (
+          <>
+            {!unknownShipping(row.candidate) && !row.reason && (
+              <CandidateReward comparison={row.comparison} />
+            )}
+            <CandidateDetails row={row} />
+          </>
+        )}
         folded={Boolean(featured)}
         disabled={disabled}
         onPick={onPick}

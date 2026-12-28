@@ -94,6 +94,10 @@ function ShowtimeGroup({
   const names = showtimeNames(
     choice.candidates.filter((candidate) => candidate.slotGroup === name),
   );
+  const movie =
+    names.size === 0
+      ? showtimeNames(choice.candidates).get(rows[0].candidate.id)
+      : undefined;
   const commonAmount = rows[0].amount;
   const people = choice.quantityUnit ? `${quantity}${choice.quantityUnit}` : "";
   return (
@@ -105,6 +109,7 @@ function ShowtimeGroup({
       <p className="text-sm wrap-anywhere" aria-hidden="true">
         {name}
       </p>
+      {movie && <p className="text-xs wrap-anywhere">{movie}</p>}
       <p className="text-xs text-muted-foreground">
         {people && <span>{people} · </span>}
         {commonAmount === undefined
