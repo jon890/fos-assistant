@@ -11,6 +11,7 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +47,12 @@ public class LoginBoundary {
         masked.put("content", content.stream().map(each -> each instanceof Map<?, ?> part && part.get("text") instanceof String text
             ? Map.of("type", "text", "text", screens.result(caller.user().id(), text)) : each).toList());
         return masked;
+    }
+
+
+    /** 등록부의 결과에서 같은 것을 가린다. */
+    public McpToolResult withoutIdentity(McpCaller caller, McpToolResult result) {
+        return new McpToolResult(screens.result(caller.user().id(), result.text()), result.error());
     }
 
 

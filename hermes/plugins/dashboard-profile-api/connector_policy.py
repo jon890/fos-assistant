@@ -135,6 +135,19 @@ def _tool_secret_arguments(declared_tool: dict, identifiers: list) -> list:
     return list(names)
 
 
+def _tool_formula_free(declared_tool: dict, risk: str) -> str:
+    """`tools.<이름>.formula_free` 를 검증해 인자 이름을 낸다. 틀리면 예외다.
+
+    그 인자(배열)에 `=` 로 시작하는 글이 있으면 Control Plane 이 호출을 거절하라는 선언이다. 쓰는 도구에만 둔다.
+    """
+    name = declared_tool["formula_free"]
+    if not isinstance(name, str) or not TOOL_IDENTIFIER_RE.fullmatch(name):
+        raise ValueError("formula_free 는 인자 이름 하나다")
+    if risk == "READ":
+        raise ValueError("formula_free 는 READ 가 아닌 도구에만 선언한다")
+    return name
+
+
 def _tool_scheduled_write(declared_tool: dict, risk: str) -> dict:
     """`tools.<이름>.scheduled_write` 를 검증해 선언한 칸만 낸다. 틀리면 예외다.
 
@@ -201,6 +214,7 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
     `secret_arguments` 는 기록에 남기면 안 되는 값을 받는 인자의 이름이다. 위험도와 상관없이 선언하고, 선언한 도구의 정책에만 싣는다.
     `scheduled_write` 는 사람이 허용하면 예약 작업에 열어도 되는, 되돌릴 수 있는 쓰기라는 선언이다. 없으면 닫힌다. 선언한 도구의
     정책에만 싣는다.
+    `formula_free` 는 수식으로 읽힐 글을 받지 않을 배열 인자의 이름이다. 무엇을 막는지는 Control Plane 이 정한다. 선언한 도구의 정책에만 싣는다.
     """
     call_tools = set(option_tools) if verify_tool is None else {verify_tool} | set(option_tools)
     if declared["schema"] == 1:
@@ -223,10 +237,10 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
         if not isinstance(declared_tool, dict) or set(declared_tool) - {
                 "risk", "approval", "title", "grant", "outbound", "conversation_grant", "identifiers", "description",
                 "summary", "arg_labels", "attended_only", "payment_context", "pending", "control_plane_only",
-                "secret_arguments", "scheduled_write"}:
+                "secret_arguments", "scheduled_write", "formula_free"}:
             raise ValueError("tools 의 값은 risk, approval, title, grant, outbound, conversation_grant, identifiers, description,"
                              " summary, arg_labels, attended_only, payment_context, pending, control_plane_only,"
-                             " secret_arguments, scheduled_write 만 갖는 객체다")
+                             " secret_arguments, scheduled_write, formula_free 만 갖는 객체다")
         risk = declared_tool.get("risk")
         if not isinstance(risk, str) or risk not in TOOL_RISKS:
             raise ValueError("risk 는 정해 둔 위험도 가운데 하나다")
@@ -276,6 +290,8 @@ def _connector_tools(declared: dict, verify_tool: str | None, option_tools: set,
             policies[name]["secret_arguments"] = _tool_secret_arguments(declared_tool, identifiers)
         if "scheduled_write" in declared_tool:
             policies[name]["scheduled_write"] = _tool_scheduled_write(declared_tool, risk)
+        if "formula_free" in declared_tool:
+            policies[name]["formula_free"] = _tool_formula_free(declared_tool, risk)
         if "control_plane_only" in declared_tool:
             if type(declared_tool["control_plane_only"]) is not bool:
                 raise ValueError("control_plane_only 는 true 나 false 다")

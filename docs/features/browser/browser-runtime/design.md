@@ -109,7 +109,7 @@
 | `screen.screenshot` | 섞임 | 사진. 칠할 자리를 받는다 |
 | `screen.tabs`, `screen.windows`, `screen.close`, `screen.trim` | 브라우저의 일 | 탭. 남길 탭은 부르는 쪽이 고른다 |
 | `screen.stop`, `screen.frame`, `screen.stream` | 브라우저의 일 | 멈춤, 원격 화면 |
-| `file.latest`, `file.read`, `file.remove`, `document.read` | 브라우저의 일 | 파일. 열어도 되는 주소인지는 Control Plane 이 먼저 본다 |
+| `file.latest`, `file.read`, `file.remove`, `file.put`, `document.read` | 브라우저의 일 | 파일. 열어도 되는 주소인지는 Control Plane 이 먼저 본다 |
 | `cookies.clear` | 브라우저의 일 | 띄우는 곳의 `wipe` 와 다르다. 사이트 하나의 로그인을 지운다. 파일과 같은 필수 아닌 동작이다 |
 | `secret.fill` | 섞임 | 조작의 입력. 넣어도 되는 화면인지는 Control Plane 이 정한다 |
 | `login.*`, `screen.entry` | 지울 것 | 없다. `login.watch` 의 저장은 원격 화면과 입력 읽기로 다시 짠다 |
