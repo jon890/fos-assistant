@@ -117,7 +117,7 @@ public class ChatService {
     }
 
 
-    /** 받은 사용자 메시지마다 마지막 차례가 커맨드로 적용한 스킬을 찾는다. */
+    /** 받은 사용자 메시지마다 마지막 차례가 커맨드로 적용한 스킬을 찾는다. 카드를 마친 뒤 이어 간 실행도 그 질문에 이어지지만 질문을 다시 보낸 것이 아니라 뺀다. */
     public Map<Long, String> appliedSkillNames(Long conversationId, List<ChatMessage> history) {
         List<Long> questionIds = history.stream()
             .filter(message -> message.role() == MessageRole.USER && message.steerState() == null && message.content().contains("/"))
@@ -128,7 +128,7 @@ public class ChatService {
         }
         Map<Long, Long> executionByQuestion = executions.findByConversationIdAndQuestionMessageIdIn(conversationId, questionIds)
             .stream()
-            .filter(execution -> execution.parentExecutionId() == null)
+            .filter(execution -> execution.parentExecutionId() == null && !execution.continuesEarlierTurn())
             .collect(Collectors.toMap(AgentExecution::questionMessageId, AgentExecution::id, Math::max));
         if (executionByQuestion.isEmpty()) {
             return Map.of();

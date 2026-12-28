@@ -369,6 +369,12 @@ public class AgentExecution {
     }
 
 
+    /** 사람이 카드를 마친 뒤 앞 답을 이어 가는 루트 실행인가. 그런 실행만 앞 일의 브라우저를 물려받는다. */
+    public boolean continuesEarlierTurn() {
+        return parentExecutionId == null && browserWorkKey != null;
+    }
+
+
     /**
      * 사람이 시작하지 않은 일(예약 작업, 먼저 살펴보기, 하루 정리)에서 나온 실행인가. {@link #unattended} 와 달리 질문을 올려 따로 도는 일과 로그인 뒤 이어 가는
      * 답도 안다. 적어 둔 값이 없으면 무인 표시와 트리 루트로 정하고, 루트 줄이 없으면 참이다
