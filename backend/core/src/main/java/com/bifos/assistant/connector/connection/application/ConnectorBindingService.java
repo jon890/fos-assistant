@@ -233,15 +233,18 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
                 .flatMap(found -> bindings.findByAgentIdAndConnectionId(agent.id(), found.id()))
                 .filter(binding -> binding.installStalled(now()))
-                .map(binding -> {
-                    ConnectorBindingAttempt resumed = attempts.begin(
-                        binding, Optional.of(manifest), true, false, false, now(), true, CycleStep.NONE);
-                    binding.clearApplyFailed();
-                    return resumed;
-                })
+                .map(binding -> resumeInstall(binding, Optional.of(manifest)))
                 .orElse(null);
         });
         return attempt == null ? Optional.empty() : attempts.execute(attempt);
+    }
+
+
+    private ConnectorBindingAttempt resumeInstall(ConnectorBinding binding, Optional<ConnectorManifest> manifest) {
+        ConnectorBindingAttempt resumed = attempts.begin(
+            binding, manifest, true, false, false, now(), true, CycleStep.NONE);
+        binding.clearApplyFailed();
+        return resumed;
     }
 
 
@@ -255,7 +258,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
             .orElseThrow(() -> new ApiException(ErrorCode.CONNECTOR_NOT_CONNECTED, "connect this connector first"));
         DetachedCompanionId pair = new DetachedCompanionId(connection.id(), agent.id());
-        if (hostId != null && (detachedCompanions.existsById(pair) || !isCompanionHost(user.id(), agent.id(), hostId))) {
+        if (hostId != null && (detachedCompanions.existsById(pair) || !isCompanionHost(user.id(), agent.id(), hostId, false))) {
             return new Bound(null, null);
         }
         Optional<ConnectorBinding> existing = bindings.findByAgentIdAndConnectionId(agent.id(), connection.id());
@@ -265,7 +268,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 binding.keepByOwner();
                 forgetDetachedCompanion(binding);
             } else if (hostId != null && binding.origin() == BindingOrigin.COMPANION && binding.installStalled(now())) {
-                return new Bound(null, attempts.begin(binding, manifest, false, false, false, now()));
+                return new Bound(null, resumeInstall(binding, manifest));
             }
             return new Bound(view(connection, binding, manifest.orElse(null)), null);
         }
@@ -324,19 +327,20 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
                 .filter(binding -> binding.connection().userId().equals(user.id()))
                 .filter(binding -> !binding.installInFlight(now()))
                 .filter(binding -> !connectionReady(binding.connection())
-                    || hostIds.stream().noneMatch(id -> isCompanionHost(user.id(), agent.id(), id)))
+                    || hostIds.stream().noneMatch(id -> isCompanionHost(user.id(), agent.id(), id, true)))
                 .ifPresent(detachments::detachCompanion);
             return null;
         });
     }
 
 
-    private boolean isCompanionHost(Long userId, Long agentId, String hostId) {
+    private boolean isCompanionHost(Long userId, Long agentId, String hostId, boolean keepInFlight) {
         return connections.findByUserIdAndConnectorId(userId, hostId)
             .filter(ConnectorBindingService::connectionReady)
             .filter(host -> host.homeAgent().filter(agentId::equals).isPresent())
             .flatMap(host -> bindings.findByAgentIdAndConnectionId(agentId, host.id()))
-            .filter(binding -> binding.origin() != BindingOrigin.COMPANION && binding.desiredEnabled())
+            .filter(binding -> binding.origin() != BindingOrigin.COMPANION)
+            .filter(binding -> binding.desiredEnabled() || keepInFlight && binding.installInFlight(now()))
             .isPresent();
     }
 

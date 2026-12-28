@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.dto.AttachFailure;
 import com.bifos.assistant.connector.connection.application.dto.AttachTarget;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.type.BindingOrigin;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -67,8 +68,15 @@ public class ConnectorAttachRetries {
      */
     boolean scheduled(ConnectorBinding binding, Instant now, Predicate<String> kept) {
         ConnectorConnection connection = binding.connection();
-        return binding.installStalled(now)
-            && stopped(connection.userId(), connection.connectorId()).isEmpty()
+        if (!binding.installStalled(now)) {
+            return false;
+        }
+        if (binding.origin() == BindingOrigin.COMPANION) {
+            return ConnectorBindingService.connectionReady(connection)
+                && !companionStopped(connection.userId(), connection.connectorId(), binding.agent().id())
+                && activeOwner(connection.userId()).isPresent();
+        }
+        return stopped(connection.userId(), connection.connectorId()).isEmpty()
             && target(connection, kept).filter(target -> target.primary().id().equals(binding.agent().id())).isPresent();
     }
 
