@@ -961,7 +961,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             return instruction(flow, serviceTime.zone());
         }
         String address = actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream().filter(PaymentBundleHandoffs::closedByBundle)
-            .reduce((before, last) -> last).flatMap(row -> left.handedAddress(row.id())).flatMap(found -> LinkAddress.shareable(found, true))
+            .reduce((before, last) -> last).flatMap(row -> left.handedAddress(row.id())).flatMap(LinkAddress::shareable)
             .map(url -> "넘겼던 주문서의 주소는 " + url + " 이다. browser_page_open 으로 이 주소부터 열고, 만료됐다고 나오면 장바구니나 상품에서 주문서를 새로 연다. ").orElse("");
         return "[결제 다시 열기] 결제 화면이 만료됐고, 서버가 내역에서 본 주문이 이번 결제인지 묻자 사용자가 다른 주문이라고 답했다. 그 주문을 빼면 주문 내역에 이번 주문이 없다. "
             + "주문 내역 확인은 끝났으므로 내역을 더 열거나 읽지 않는다. 같은 상품과 금액의 주문이 보여도 사용자가 이번 결제가 아니라고 한 주문이다. 그 주문을 까닭으로 멈추거나 이미 결제됐다고 전하지 않는다. "

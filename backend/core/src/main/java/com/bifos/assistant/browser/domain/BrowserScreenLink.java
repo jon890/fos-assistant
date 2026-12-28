@@ -293,11 +293,13 @@ public interface BrowserScreenLink {
      * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
      * @param refused 파일을 넣지 않은 까닭. {@link #REFUSED} 에만 있고 아니면 null 이다
      * @param moved 파일을 넣은 뒤 화면이 양식을 보냈거나 옮겨 갔는가. 화면의 코드가 따로 보낸 요청은 모르므로 거짓이어도 올라갔을 수 있다
+     * @param loading 이번 조작이 띄운 화면이 답할 때까지 다 뜨지 않았거나 할 일이 남았는가
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused, boolean moved) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused, boolean moved,
+        boolean loading) {
 
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover, FileRefusal refused) {
-            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, refused, false);
+            this(tabId, done, stopped, steps, openedTabId, dialogs, cover, refused, false, false);
         }
 
 

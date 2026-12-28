@@ -239,14 +239,13 @@ public class MemoryForgetting {
     }
 
 
-    /** 그 대화에서 그 사용자의 되돌리지 않은 지우기 가운데 그 뒤 메시지가 있는 것을 확정한다. 사용자 메시지를 저장한 트랜잭션이 끝난 뒤 부른다. */
+    /** 그 대화에서 그 사용자의 되돌리지 않은 지우기 가운데 그 뒤 메시지가 있는 것을 확정한다. 합치기는 메시지로 확정하지 않는다. 사용자 메시지를 저장한 트랜잭션이 끝난 뒤 부른다. */
     public void settleCaptured(Long userId, Long conversationId) {
         Instant now = clock.instant();
         captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(userId, conversationId, KINDS, now.minus(SCAN_WINDOW))
             .stream()
             .filter(capture -> !undoable(capture, now))
             .forEach(capture -> quietly(capture.memoryId(), () -> settle(capture)));
-        merges.settleCaptured(userId, conversationId);
     }
 
 
@@ -338,11 +337,11 @@ public class MemoryForgetting {
 
 
     /**
-     * 같은 key 로 새로 쓰려는 지우기 대기 줄을 다룬다. 대화의 지우기 대기면 먼저 확정하고 참을 낸다. 출처별 지우기의 대기면 24시간 되돌리기를 지키려고 확정하지 않고
+     * 같은 key 로 새로 쓰려는 지우기 대기 줄을 다룬다. 대화의 지우기 대기면 먼저 확정하고 참을 낸다. 출처별 지우기나 합치기의 대기면 24시간 되돌리기를 지키려고 확정하지 않고
      * 거짓을 낸다. 부르는 쪽은 거짓이면 다른 key 를 쓰라고 답한다.
      */
     public boolean settleIfCaptured(Long memoryId) {
-        if (memories.findById(memoryId).filter(row -> pendingOfCapture(row) || merges.mergedInto(row).isPresent()).isEmpty()) {
+        if (memories.findById(memoryId).filter(this::pendingOfCapture).isEmpty()) {
             return false;
         }
         settle(memoryId);

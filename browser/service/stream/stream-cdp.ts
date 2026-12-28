@@ -32,7 +32,7 @@ export class ScreenCdp {
   private id = 0;
   private pending = new Map<
     number,
-    ReturnType<typeof Promise.withResolvers<Reply>>
+    ReturnType<typeof Promise.withResolvers<Reply>> & { sessionId?: string }
   >();
   event: (method: string, params: Params, session?: string) => void = () => {};
   lost: () => void = () => {};
@@ -88,12 +88,20 @@ export class ScreenCdp {
       this.pending.size >= STREAM.queue * 2
     )
       return Promise.reject(new Error("unavailable"));
-    const job = Promise.withResolvers<Reply>();
+    const job = { ...Promise.withResolvers<Reply>(), sessionId };
     const id = ++this.id;
     this.pending.set(id, job);
     this.socket.send(JSON.stringify({ id, method, params, sessionId }));
     return job.promise;
   };
+  /** 사라진 세션에 보낸 명령을 끝낸다. Chromium 은 그 답을 주지 않는다. 두면 쌓여서 다음 명령을 보내지 못한다. */
+  forget(sessionId: string) {
+    for (const [id, job] of this.pending)
+      if (job.sessionId === sessionId) {
+        this.pending.delete(id);
+        job.reject(new Error("detached"));
+      }
+  }
   close() {
     this.lost = () => {};
     this.event = () => {};

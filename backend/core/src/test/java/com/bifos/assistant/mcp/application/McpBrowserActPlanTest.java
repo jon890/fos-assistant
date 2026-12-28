@@ -107,7 +107,7 @@ class McpBrowserActPlanTest {
     void returnsPaymentHandoffRefusalReason() {
         var handoffs = Mockito.mock(PaymentHandoffs.class);
         Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
-            .thenReturn(new PaymentHandoffs.Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다."));
+            .thenReturn(PaymentHandoffs.Opened.refused(new PaymentHandoffs.Refusal(true, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다.")));
         var beans = new StaticListableBeanFactory();
         beans.addBean("handoffs", handoffs);
         var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
@@ -119,13 +119,13 @@ class McpBrowserActPlanTest {
         Mockito.verify(handoffs).open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB1"), Mockito.any(), Mockito.isNull());
 
         Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB2"), Mockito.any(), Mockito.isNull()))
-            .thenReturn(new PaymentHandoffs.Opened(false, "대화를 찾지 못했다."));
+            .thenReturn(PaymentHandoffs.Opened.refused(PaymentHandoffs.Refusal.of("대화를 찾지 못했다.")));
         String unrelatedRefusal = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB2", new PurchaseActOutcome(false, Map.of("done", true)), false));
 
         assertThat(unrelatedRefusal).contains("대화를 찾지 못했다.").doesNotContain("구매를 끝내고 같은 주문서를 다시 넘기지 않는다");
 
         Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB3"), Mockito.any(), Mockito.isNull()))
-            .thenReturn(new PaymentHandoffs.Opened(true, "주문서를 넘겼다."));
+            .thenReturn(PaymentHandoffs.Opened.handed("주문서를 넘겼다."));
         var alerted = new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(RESOURCES, Map.of("done", 1),
             new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
         for (String tab : List.of("TAB1", "TAB3")) {
@@ -136,12 +136,12 @@ class McpBrowserActPlanTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다., false", "앞서 넘긴 결제가 있다., true"})
+    @CsvSource({"그만둔 구매다., true, false", "앞 결제를 사용자가 결제를 그만뒀다고 적은 글이다., false, true"})
     @DisplayName("앞 단계를 마친 뒤 결제 넘기기가 거절되면, 그만둔 구매에는 다시 넘기는 방법을 안내하지 않고 다른 거절에는 안내한다")
-    void stoppedPurchaseGetsNoHandoffRetryGuide(String refusal, boolean guided) {
+    void stoppedPurchaseGetsNoHandoffRetryGuide(String refusal, boolean stopped, boolean guided) {
         var handoffs = Mockito.mock(PaymentHandoffs.class);
         Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
-            .thenReturn(new PaymentHandoffs.Opened(false, refusal));
+            .thenReturn(PaymentHandoffs.Opened.refused(new PaymentHandoffs.Refusal(stopped, refusal)));
         var beans = new StaticListableBeanFactory();
         beans.addBean("handoffs", handoffs);
         var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
@@ -158,7 +158,8 @@ class McpBrowserActPlanTest {
     void paymentPopupDecidesBeforePurchaseGrant() {
         var acts = Mockito.mock(BrowserPageActs.class);
         Mockito.when(acts.dismissPaymentPopup(Mockito.any(), Mockito.any(PageActScreen.class), Mockito.anyString(),
-            Mockito.any(PageActLog.class), Mockito.any())).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+            Mockito.any(PageActLog.class), Mockito.any())).thenReturn(new PageActResult(PageActStatus.DONE, 1).loading(true))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 1));
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
@@ -176,10 +177,12 @@ class McpBrowserActPlanTest {
             .contains("page_changed");
         Mockito.verifyNoInteractions(acts);
         assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
-            .contains("payment_popup", "done");
+            .contains("payment_popup", "done", "page_loading", "같은 단추를 다시 누르지 않는다");
+        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
+            .as("다 끝난 누르기").contains("payment_popup", "done").doesNotContain("page_loading");
         var scope = caller(7L).browserTabScope();
         BrowserKey browserKey = caller(7L).browserKey();
-        Mockito.verify(acts).dismissPaymentPopup(browserKey, view, "e3", log, scope);
+        Mockito.verify(acts, Mockito.times(2)).dismissPaymentPopup(browserKey, view, "e3", log, scope);
     }
 
 

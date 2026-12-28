@@ -90,7 +90,7 @@ public class CheckAnswerRenderer {
         if (!fresh.isEmpty()) {
             addSection(parts, "할 일 후보", block.followUpCandidates());
         }
-        addSection(parts, "확인하지 못한 출처", block.sourceFailures());
+        addSection(parts, "확인하지 못한 출처", block.sourceFailures().stream().map(CheckResultBlock.SourceFailure::text).toList());
         return String.join("\n\n", parts);
     }
 
