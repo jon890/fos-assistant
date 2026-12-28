@@ -707,6 +707,14 @@ paths:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
+  /api/v1/admin/quality/eval-definitions:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}/restore:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}~1restore'
+  /api/v1/admin/quality/eval-definitions/{bundleKey}/{questionKey}/pending:
+    $ref: './admin/eval-definition.yaml#/paths/~1api~1v1~1admin~1quality~1eval-definitions~1{bundleKey}~1{questionKey}~1pending'
   /api/v1/admin/quality/eval-import-token:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-import-token'
   /api/v1/admin/quality/evals:

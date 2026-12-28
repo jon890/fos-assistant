@@ -20,4 +20,10 @@ public record EvalDefinition(
     public boolean edited() {
         return !currentHash.equals(appliedHash);
     }
+
+
+    /** 배포가 이 파일의 글로 지금 글을 바꾸는가. 이미 반영했거나, 지금 글과 같거나, 화면에서 고쳐 기다리게 둘 글이면 거짓이다. */
+    public boolean replacedBy(BundleFile.Entry entry) {
+        return entry.rev() > appliedRev && !entry.body().hash().equals(currentHash) && !edited();
+    }
 }

@@ -183,13 +183,15 @@ test("승인한 뒤의 질문은 답하지 않는다. 사람 몫이 남았으면
   ] as const)
     for (const where of ["askWork", "askChat"] as const) {
       const { play, card, hands, person, sent } = await stage(t, id);
-      const { stopped } = await play(async () => {
+      const { stopped, person: acting } = await play(async () => {
         hands.prepare();
         await card.approve();
         await person[where]("더 살까요?");
       });
       if (why) assert.match(stopped!, why);
       else assert.equal(stopped, undefined);
+      // 그만둔 까닭에 질문이 있으면 읽을 질문으로 다시 남기지 않는다
+      assert.equal(acting.askedLate, why ? undefined : "더 살까요?");
       assert.equal(sent.length, 1);
     }
 });

@@ -503,7 +503,7 @@ Hermes 의 셸 명령 요약은 `cd`, `export`, `source` 같은 앞부분을 빼
 정리 대상은 아래를 모두 만족하는 첨부 행이다. 고르는 일은 `ChatAttachmentRepository` 의 질의가, 지우는 일은 보관 기간 정리와 같은 `AttachmentCleaner` 가 한다.
 
 - 메시지에 묶이지 않았다(보내지 않았다)
-- 원고용 그림 사본(`source_artifact_id`)이 아니다. 사본은 보관 기간까지 둔다(DECISION7)
+- 원고용 그림 사본(`source_artifact_id`)이 아니다. 사본은 보관 기간까지 둔다(DECISION7). 비서가 읽으려고 놓은 "내 파일" 문서의 사본도 같은 칸을 쓰지만 보관 기간이 마지막으로 읽은 뒤 하루다([문서를 놓는 흐름](../../agent/file-space-read/design.md#문서를-놓는-흐름))
 - 지운 시각과 삭제 요청 시각이 비었다
 - 올린 시각(`created_at`)이 하루(`ChatAttachment.UNSENT_RETENTION`) 넘게 지났다
 

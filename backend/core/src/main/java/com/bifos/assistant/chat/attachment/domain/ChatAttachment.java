@@ -28,7 +28,7 @@ public class ChatAttachment extends CreatedAtEntity {
 
     /**
      * 사용자가 올렸지만 메시지에 묶지 않은 첨부를 두는 기간이다. 지나면 그다음 정리 때 지운다(첨부 스펙 DECISION6).
-     * 원고용 그림 사본은 이 규칙을 받지 않는다(DECISION7).
+     * 원고용 그림 사본은 이 규칙을 받지 않는다(DECISION7). 비서가 읽으려고 놓은 「내 파일」 문서 사본의 보관 기간도 이 값이다.
      */
     public static final Duration UNSENT_RETENTION = Duration.ofDays(1);
 
@@ -91,6 +91,7 @@ public class ChatAttachment extends CreatedAtEntity {
 
     /**
      * 만든 그림을 블로그 원고에 넣으려고 만든 사본이면 그 그림 행 번호다(ADR-20261120 / generated-image-draft).
+     * 비서가 읽으려고 놓은 「내 파일」 문서의 사본이면 그 보관 행 번호다(docs/features/agent/file-space-read/design.md).
      *
      * <p>사본은 메시지에 묶지 않는다. 그래서 대화 화면과 사진 순번, 실행 입력의 사진 참조 목록에 나오지 않는다.
      * 사용자가 올린 사진이면 비어 있다. 대화 정리가 그림 행도 함께 지우므로 외래 키를 두지 않는다.
@@ -130,9 +131,10 @@ public class ChatAttachment extends CreatedAtEntity {
 
 
     /**
-     * 만든 그림의 원고용 사본을 만든다. 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
+     * 서버가 만드는 사본이다. 만든 그림의 원고용 사본과 비서가 읽을 「내 파일」 문서의 사본에 쓴다.
+     * 올린 사람은 대화 주인이고 메시지에는 묶지 않는다. 디스크 이름은 번호를 받은 뒤 채운다.
      */
-    public static ChatAttachment draftImageCopy(
+    public static ChatAttachment serverCopy(
         Long conversationId,
         Long ownerUserId,
         Long sourceArtifactId,
@@ -147,8 +149,11 @@ public class ChatAttachment extends CreatedAtEntity {
     }
 
 
-    /** 만든 그림을 원고에 넣으려고 만든 사본인가. 사본은 사용자가 보낸 사진으로 세지 않는다. */
-    public boolean isDraftImageCopy() {
+    /**
+     * 서버가 만든 사본인가. 원고에 넣을 그림의 사본과 비서가 읽을 「내 파일」 문서의 사본이다. 문서 사본은 {@link #isPhoto()} 가
+     * 거짓이라 원고에 들어가지 않는다. 사본은 사용자가 보낸 첨부로 세지 않는다.
+     */
+    public boolean isServerCopy() {
         return sourceArtifactId != null;
     }
 
@@ -159,6 +164,14 @@ public class ChatAttachment extends CreatedAtEntity {
      */
     public boolean isPhoto() {
         return contentType != null && contentType.startsWith("image/");
+    }
+
+
+    /** 사본을 다시 읽을 때 보관 기간을 늘린다. 더 이른 시각으로 줄이지 않는다. */
+    public void keepUntil(Instant until) {
+        if (until.isAfter(expiresAt)) {
+            expiresAt = until;
+        }
     }
 
 
@@ -185,7 +198,7 @@ public class ChatAttachment extends CreatedAtEntity {
      * 입력창에서 바로 뺀 첨부는 하루 안에 요청이 들어와 여기 들지 않는다.
      */
     public boolean isUnsentCleanedFor(Long requesterId) {
-        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isDraftImageCopy()
+        return requesterId != null && requesterId.equals(uploadedByUserId) && messageId == null && !isServerCopy()
             && deletionRequestedAt != null && createdAt() != null
             && !deletionRequestedAt.isBefore(createdAt().plus(UNSENT_RETENTION));
     }

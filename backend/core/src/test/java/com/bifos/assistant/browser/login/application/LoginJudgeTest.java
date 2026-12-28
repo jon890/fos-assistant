@@ -64,6 +64,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("로그인 카드를 판단할 때만 강도를 낮추는 대상으로 표시하고 비서가 직접 화면을 읽을 때는 표시하지 않는다")
+    void marksOnlyLoginFlowForEffortOverride() {
+        LoginJudge judge = judge(null);
+        LoginJudgeAsk question = ask(11L, List.of());
+
+        judge.judge(question, SCREEN);
+        judge.judgeScreen(question, SCREEN);
+
+        assertThat(runs).extracting(LoginJudgeRun::loginScreen).containsExactly(true, false);
+    }
+
+
+    @Test
     @DisplayName("사용 가능한 자체 로그인 저장값이 있으면 모델에 그 사실만 알린다")
     void savedSiteLoginInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());
