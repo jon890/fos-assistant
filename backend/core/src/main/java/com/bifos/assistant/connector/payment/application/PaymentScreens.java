@@ -158,7 +158,7 @@ public class PaymentScreens {
             log.info("확정 단추 판단 건너뜀: reason=screen");
             return Optional.empty();
         }
-        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get(), false);
+        Optional<JsonNode> answer = ask(browserKey.userId(), originExecutionId, CONFIRM_INSTRUCTIONS, order, read.get(), false).flatMap(ModelAnswerJson::object);
         Optional<PaymentConfirmTarget> target = answer.flatMap(node -> ref(node, read.get()).map(ref -> new PaymentConfirmTarget(ref,
             read.get().screen(List.of(ref)), node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue(),
             node.path("optionsMatch").isBoolean() ? node.path("optionsMatch").booleanValue() : null,
@@ -176,7 +176,7 @@ public class PaymentScreens {
         if (originExecutionId == null || read.status() != PageReadStatus.OK) {
             return Optional.empty();
         }
-        Optional<String> target = ask(userId, originExecutionId, DECLINE_INSTRUCTIONS, Map.of(), read, false).flatMap(node -> ref(node, read))
+        Optional<String> target = ask(userId, originExecutionId, DECLINE_INSTRUCTIONS, Map.of(), read, false).flatMap(ModelAnswerJson::object).flatMap(node -> ref(node, read))
             .filter(ref -> read.element(ref).map(element -> !Boolean.TRUE.equals(element.get("human_only"))).orElse(false));
         log.info("거절 단추 판단: found={}", target.isPresent());
         return target;
@@ -214,14 +214,18 @@ public class PaymentScreens {
     }
 
 
-    /** @param toolless 사이트 글을 읽고 누르기를 풀지 정하는 판단이라 도구를 모두 거절하는가 */
-    private Optional<JsonNode> ask(Long userId, Long originExecutionId, String instructions, Map<String, Object> order, PageRead read, boolean toolless) {
+    /**
+     * 모델의 답을 글자 그대로 준다.
+     *
+     * @param toolless 사이트 글을 읽고 누르기를 풀지 정하는 판단이라 도구를 모두 거절하는가
+     */
+    private Optional<String> ask(Long userId, Long originExecutionId, String instructions, Map<String, Object> order, PageRead read, boolean toolless) {
         Optional<String> input = fitPage(order, read);
         if (input.isEmpty()) {
             return Optional.empty();
         }
         try {
-            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get(), toolless)).flatMap(ModelAnswerJson::object);
+            return runs.run(new LoginJudgeRun(userId, originExecutionId, false, instructions, input.get(), toolless));
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
@@ -288,12 +292,16 @@ public class PaymentScreens {
 
     static PaymentJudgement parse(String answer) {
         // 주문 내역이라는 답은 묻지 않았으므로 판단하지 못한 것으로 본다
-        return ModelAnswerJson.object(answer).map(PaymentScreens::judgement).filter(judgement -> judgement.screen() != Screen.ORDERS)
-            .orElseGet(() -> PaymentJudgement.of(Screen.UNREADABLE));
+        PaymentJudgement judged = judgement(answer);
+        return judged.screen() == Screen.ORDERS ? PaymentJudgement.of(Screen.UNREADABLE) : judged;
     }
 
 
-    private static PaymentJudgement judgement(JsonNode node) {
+    private static PaymentJudgement judgement(String answer) {
+        JsonNode node = ModelAnswerJson.object(answer).orElse(null);
+        if (node == null) {
+            return PaymentJudgement.of(Screen.UNREADABLE);
+        }
         Screen screen;
         try {
             screen = Screen.valueOf(node.path("screen").isString() ? node.path("screen").stringValue() : "");
