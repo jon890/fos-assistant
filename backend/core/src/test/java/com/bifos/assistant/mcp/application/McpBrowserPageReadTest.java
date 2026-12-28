@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.dto.UnreadFrames;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.BrowserWindow;
@@ -937,8 +938,28 @@ class McpBrowserPageReadTest {
     }
 
 
+    @Test
+    @DisplayName("보이는데 읽지 못한 끼워진 화면이 있으면 까닭과 수, 까닭마다의 다음 할 일을 알리고, 없으면 칸을 두지 않는다")
+    void readReportsUnreadFrames() {
+        PageRead page = new PageRead(PageReadStatus.OK, "shop.example.com", "관리", "메뉴", false, List.of(), false, "S1");
+        var json = JsonMapper.builder().build();
+        screenOn(new ScreenRead("A1", page, null, "", "", null, PageDialogs.NONE, ScreenRead.TextRest.NONE,
+            List.of(new UnreadFrames(UnreadFrames.Reason.OTHER_SITE, 1, List.of("office.example.net")),
+                new UnreadFrames(UnreadFrames.Reason.LOADING, 2, List.of()))));
+
+        var body = json.readTree(text(tools.read(caller)));
+
+        assertThat(body.path("unread_frames").toString())
+            .isEqualTo("[{\"reason\":\"other_site\",\"count\":1,\"sites\":[\"office.example.net\"]},{\"reason\":\"loading\",\"count\":2}]");
+        assertThat(body.path("unread_frames_notice").asString()).contains("없다고 답하지 말고", "other_site: ", "browser_handoff", "loading: ", "다시 부른다")
+            .doesNotContain("protected: ", "limit: ");
+        screenOn("A1", page);
+        assertThat(json.readTree(text(tools.read(caller))).has("unread_frames")).isFalse();
+    }
+
+
     private static ScreenRead rest(PageRead read, ScreenRead.TextRest rest) {
-        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest);
+        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest, List.of());
     }
 
 

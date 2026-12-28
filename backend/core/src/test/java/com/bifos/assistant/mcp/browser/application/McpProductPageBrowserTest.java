@@ -31,6 +31,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -66,10 +68,23 @@ class McpProductPageBrowserTest {
     }
 
 
-    @Test
-    @DisplayName("상품 원문 읽기로 주문서 제출 주소를 열 수 없다")
-    void rejectsCheckoutThroughHtml() {
-        body.put("url", "https://shop.invalid/checkout/submit");
+    @ParameterizedTest
+    @ValueSource(strings = {"https://shop.example.com/checkout/item", "https://pay.example.com/item", "https://shop.example.com/결제하기"})
+    @DisplayName("주소에 결제나 주문을 뜻하는 말이 있어도 모델이 고른 상품 주소를 읽는다")
+    void readsAddressChosenByModel(String url) {
+        body.put("url", url);
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
+        when(html.read(browserKey, url, List.of())).thenReturn(BrowserHtmlResponse.response(url, 200, null, null, null));
+        assertThat(subject.read(principal, body).outcome()).isEqualTo("response");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "file:///etc/hosts", "https://name:word@shop.example.com/item", "item"})
+    @DisplayName("웹 주소의 꼴이 아니면 읽지 않는다")
+    void rejectsMalformedAddress(String url) {
+        body.put("url", url);
         BrowserKey browserKey = caller.browserKey();
         when(tabs.running(browserKey)).thenReturn(Optional.of(mock(RunningBrowser.class)));
         assertThat(subject.read(principal, body).outcome()).isEqualTo("blocked");

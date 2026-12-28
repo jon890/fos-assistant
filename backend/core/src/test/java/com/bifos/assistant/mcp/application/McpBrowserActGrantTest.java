@@ -456,7 +456,7 @@ class McpBrowserActGrantTest {
         ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(payments);
         when(requests.handOff(user, 31L, "T1")).thenReturn(requested);
-        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep("주문서를 다시 넘기지 않는다.", null));
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep(PaymentHandoffs.Refusal.of("주문서를 다시 넘기지 않는다."), null));
         when(caller.originExecution().id()).thenReturn(31L);
 
         var result = new McpBrowserActPlan(RESOURCES, provider, null, null).purchaseResult(requests, caller, "T1",
@@ -496,8 +496,8 @@ class McpBrowserActGrantTest {
         BrowserPageActs acts = mock(BrowserPageActs.class);
         when(provider.getObject()).thenReturn(payments);
         when(caller.originExecution().id()).thenReturn(31L);
-        when(payments.refusal(7L, 31L, "T1", null)).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
-        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        when(payments.refusal(7L, 31L, "T1", null)).thenReturn(Optional.of(PaymentHandoffs.Refusal.of("앞서 넘긴 결제가 있다.")));
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of(PaymentHandoffs.Refusal.of("앞서 넘긴 결제가 있다.")));
         var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
             List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
 
@@ -518,7 +518,7 @@ class McpBrowserActGrantTest {
         ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(payments);
         when(caller.originExecution().id()).thenReturn(31L);
-        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of(PaymentHandoffs.Refusal.of("앞서 넘긴 결제가 있다.")));
 
         var result = new McpBrowserActPlan(RESOURCES, provider, null, null).handOff(requests, caller, "T1", 0);
 
@@ -559,7 +559,7 @@ class McpBrowserActGrantTest {
         when(caller.originExecution().id()).thenReturn(31L);
         var cup = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L);
         var declared = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true);
-        when(payments.refusal(7L, 31L, "T1", cup)).thenReturn(Optional.of("닫은 결제가 있다."));
+        when(payments.refusal(7L, 31L, "T1", cup)).thenReturn(Optional.of(PaymentHandoffs.Refusal.of("닫은 결제가 있다.")));
         when(payments.refusal(7L, 31L, "T1", declared)).thenReturn(Optional.empty());
         when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(new PaymentHandoffs.HumanStep(null, "금액이 4000원에서 5000원으로 바뀌었다."));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);

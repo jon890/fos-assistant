@@ -1,5 +1,6 @@
 import {
   STREAM,
+  type ScreenInput,
   type ScreenRequest,
   type ScreenEvent,
 } from "../server/protocol.ts";
@@ -7,6 +8,11 @@ import { currentScreen, ScreenCdp } from "./stream-cdp.ts";
 import { TabInputs } from "./stream-input.ts";
 import type { BrowserWindows } from "../server/windows.ts";
 import { watchDialogs } from "../act/dialogs.ts";
+
+/** 화면을 조작하는 입력인가. 보기만 하는 것은 뺀다. */
+const handled = (input: ScreenInput) =>
+  !["resize", "wheel", "scroll"].includes(input.type) &&
+  !(input.type === "mouse" && input.action === "move");
 
 export class ScreenSession {
   private readonly life = new AbortController();
@@ -80,6 +86,8 @@ export class ScreenSession {
     if (!current || ((tab.start || tab.asking) && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
     this.pending++;
+    // 사람이 화면을 다루기 시작했다. 비서의 누르기가 남긴 판정으로 사람이 보내는 것을 막지 않는다
+    if (handled(m.input)) this.windows.kept(tab.id).release();
     void tab.inputs
       .run(m.input)
       .catch(() => "failed" as const)
