@@ -79,16 +79,16 @@ public final class ToolInstructions {
             "cards", "accepted", "problems", "field", "problem")),
         Map.entry(McpToolName.AGENT_LIST, tool("tool-agent-list", "도구: 맡길 에이전트 읽기",
             "code", "description", "connectors", "skills", "detached_connectors")),
-        Map.entry(McpToolName.AGENT_DELEGATE, withParts("tool-agent-delegate", "도구: 일 맡기기",
+        Map.entry(McpToolName.AGENT_DELEGATE, withParts(2, "tool-agent-delegate", "도구: 일 맡기기",
             Set.of("wait", "nowait", "rules", "wait.end", "nowait.end", "plan"), Set.of("waitSeconds", "tier-rules"),
             "agent_list", "agent_delegate_steps", "agent_ask_answer", "ask_user", "agent_code", "task", "purchase_scope", "note", "output", "wait", "title",
             "with_user_message")),
-        Map.entry(McpToolName.AGENT_DELEGATE_STEPS, withParts("tool-agent-delegate-steps", "도구: 일을 단계로 나눠 맡기기",
+        Map.entry(McpToolName.AGENT_DELEGATE_STEPS, withParts(1, "tool-agent-delegate-steps", "도구: 일을 단계로 나눠 맡기기",
             Set.of("rules", "wait.end", "nowait.end", "plan", "plan.lead"), Set.of("waitSeconds", "tier-rules"),
             "agent_delegate", "agent_status", "agent_stop", "ask_user", "steps", "key", "name", "agent_code", "task", "after", "work_id", "subtask_id",
             "replaces", "STOPPED", "ALREADY_ENDED", "with_user_message", "title", "purchase_scope", "purchase_sites", "LOOKUP", "PREPARE", "BUY", "preview",
             "plan_only", "summary", "known", "questions", "label", "chips", "subtasks", "output", "note")),
-        Map.entry(McpToolName.AGENT_STOP, withParts("tool-agent-stop", "도구: 맡긴 일 멈추기", Set.of("rules", "plan"), Set.of(),
+        Map.entry(McpToolName.AGENT_STOP, withParts(1, "tool-agent-stop", "도구: 맡긴 일 멈추기", Set.of("rules", "plan"), Set.of(),
             "agent_delegate", "agent_delegate_steps", "agent_status", "subtask_id", "work_id", "execution_id", "result", "STOPPED", "ALREADY_ENDED",
             "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested")),
         Map.entry(McpToolName.AGENT_ASK_ANSWER, tool("tool-agent-ask-answer", "도구: 맡은 에이전트의 질문에 답 넘기기",
@@ -136,8 +136,9 @@ public final class ToolInstructions {
 
 
     /** 지금 설정에 따라 문장을 골라 잇는 설명이다. 이을 문장은 도구 클래스의 {@code variant()} 가 고른다. */
-    private static InstructionDeclaration withParts(String key, String title, Set<String> parts, Set<String> slots, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, parts, slots, Set.of(names));
+    private static InstructionDeclaration withParts(
+        int contract, String key, String title, Set<String> parts, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, parts, slots, Set.of(names));
     }
 
 

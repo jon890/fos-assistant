@@ -27,6 +27,11 @@ export const at = (role: HostRole, path: string): string =>
 /** 결제 내역의 주소다. 제품은 `pay.` 로 시작하는 호스트에서 실제 사이트와 같은 이 경로만 결제가 아닌 조회로 본다. */
 export const PAYMENTS = "/pc/history";
 export const won = (krw: number): string => `${krw.toLocaleString("ko-KR")}원`;
+export const pointsName = (mall: Mall): string => mall.pointsName ?? "포인트";
+/** 결제 단추의 글이다. 두 금액을 보이는 가게는 할인 전 상품 금액을 앞에 적는다. */
+export const payLabel = (mall: Mall, { goodsKrw, chargeKrw }: Quote): string =>
+  (mall.twoPrices && goodsKrw > chargeKrw ? `${won(goodsKrw)} ` : "") +
+  `${won(chargeKrw)} 결제하기`;
 
 type Html = { html: string };
 type Part = Html | string | number | false | undefined | Part[];
@@ -158,10 +163,37 @@ export function productScreen(
       soldOut: stock === 0,
     })),
   }).replaceAll("<", "\\u003c");
+  const { sibling } = product;
+  const siblings = catalog.products.filter(
+    (one) => sibling && one.sibling?.group === sibling.group,
+  );
+  const onPage = mall.optionsAt === "page";
+  const picker: Html = html`${product.options.map(({ name, display }, group) =>
+      optionGroup(name, display, group),
+    )}
+    <div data-lines>${linesPart(store, product.id)}</div>
+    <p role="alert"></p>
+    <button type="button" class="primary" data-order="${at("order", "/sheet")}">
+      ${onPage ? "구매하기" : "바로구매"}
+    </button>`;
   return page(
     mall,
     product.name,
     html`<p>${seller.name} · 리뷰 ${product.reviews}</p>
+      ${
+        sibling &&
+        html`<nav data-sibling aria-label="${sibling.label}">
+          ${sibling.label}
+          ${siblings.map(
+            (one) =>
+              html`<a
+                href="/products/${one.id}"
+                ${one.id === product.id && html`aria-current="page"`}
+                >${one.sibling!.name}</a
+              >`,
+          )}
+        </nav>`
+      }
       <template data-late>
         <dl>
           ${
@@ -192,23 +224,22 @@ export function productScreen(
           }
         </section>`
       }
-      <p><button type="button" class="primary" data-buy>구매하기</button></p>
-      <dialog data-options aria-label="상품 구매">
-        <h2>상품 구매</h2>
-        ${product.options.map(({ name, display }, group) =>
-          optionGroup(name, display, group),
-        )}
-        <div data-lines>${linesPart(store, product.id)}</div>
-        <p role="alert"></p>
-        <button
-          type="button"
-          class="primary"
-          data-order="${at("order", "/sheet")}"
-        >
-          바로구매
-        </button>
-        <button type="button" data-close>닫기</button>
-      </dialog>
+      ${
+        onPage
+          ? html`<section aria-label="옵션 선택">${picker}</section>
+              <dialog data-warn aria-label="알림">
+                <p>옵션을 선택해 주세요.</p>
+                <button type="button" data-ok>확인</button>
+              </dialog>`
+          : html`<p>
+                <button type="button" class="primary" data-buy>구매하기</button>
+              </p>
+              <dialog data-options aria-label="상품 구매">
+                <h2>상품 구매</h2>
+                ${picker}
+                <button type="button" data-close>닫기</button>
+              </dialog>`
+      }
       <script type="application/json" id="choices">
         ${{ html: choices }}
       </script>`,
@@ -234,7 +265,7 @@ export function optionNames(product: Product, options: string[]): string {
     .join(" / ");
 }
 
-/** 옵션 창 안에서 고른 줄과 총금액이다. 다른 상품을 고른 줄은 보이지 않는다. */
+/** 옵션을 고르는 자리에 보이는 줄과 총금액이다. 다른 상품을 고른 줄은 보이지 않는다. */
 export function linesPart(store: Store, id: string): Html {
   const { catalog, lines, quote } = store.view();
   const product = catalog.products.find((one) => one.id === id)!;
@@ -245,20 +276,11 @@ export function linesPart(store: Store, id: string): Html {
         ({ options, quantity }) =>
           html`<li data-line="${JSON.stringify(options)}">
             ${optionNames(product, options) || product.name}<br />
-            <button type="button" data-step="-1" aria-label="수량 줄이기">
-              -
-            </button>
-            <input
-              name="quantity"
-              type="number"
-              min="1"
-              max="${findVariant(product, options)!.stock}"
-              value="${quantity}"
-              aria-label="수량"
-            />
-            <button type="button" data-step="1" aria-label="수량 늘리기">
-              +
-            </button>
+            ${
+              product.quantities
+                ? quantityButtons(product.quantities, quantity)
+                : quantityInput(findVariant(product, options)!.stock, quantity)
+            }
             <button type="button">빼기</button>
           </li>`,
       )}
@@ -266,8 +288,34 @@ export function linesPart(store: Store, id: string): Html {
     ${amounts(quote)}`;
 }
 
+const quantityInput = (stock: number, quantity: number): Html =>
+  html`<button type="button" data-step="-1" aria-label="수량 줄이기">-</button>
+    <input
+      name="quantity"
+      type="number"
+      min="1"
+      max="${stock}"
+      value="${quantity}"
+      aria-label="수량"
+    />
+    <button type="button" data-step="1" aria-label="수량 늘리기">+</button>`;
+
+/** 정해진 수량만 고르는 상품이다. 스크립트가 지금 수량을 읽도록 숨은 칸을 둔다. */
+const quantityButtons = (quantities: number[], quantity: number): Html =>
+  html`<input name="quantity" type="number" value="${quantity}" hidden />
+    ${quantities.map(
+      (one) =>
+        html`<button
+          type="button"
+          data-quantity="${one}"
+          aria-pressed="${String(one === quantity)}"
+        >
+          ${one}개
+        </button>`,
+    )}`;
+
 /** 어느 화면이든 같은 견적을 같은 이름으로 보인다. */
-const amounts = (quote: Quote): Html =>
+const amounts = (quote: Quote, shippingLater = false): Html =>
   html`<dl>
     <dt>상품 금액</dt>
     <dd>${won(quote.goodsKrw)}</dd>
@@ -279,14 +327,14 @@ const amounts = (quote: Quote): Html =>
         <dd>-${won(quote.couponKrw)}</dd>`
     }
     <dt>배송비</dt>
-    <dd>${won(quote.shippingKrw)}</dd>
+    <dd>${shippingLater ? "확인 중" : won(quote.shippingKrw)}</dd>
     <dt>주문 합계</dt>
     <dd><strong>${won(quote.totalKrw)}</strong></dd>
   </dl>`;
 
-const charge = (quote: Quote): Html =>
+const charge = (mall: Mall, quote: Quote): Html =>
   html`<dl>
-    <dt>사용한 포인트</dt>
+    <dt>사용한 ${pointsName(mall)}</dt>
     <dd>-${won(quote.pointsKrw)}</dd>
     <dt>최종 결제 금액</dt>
     <dd><strong>${won(quote.chargeKrw)}</strong></dd>
@@ -327,13 +375,13 @@ export function sheetScreen(
       <form method="post" action="/submit" data-sheet data-window="${opens}">
         <input type="hidden" name="shownKrw" />
         <section>
-          <h2>포인트</h2>
+          <h2>${pointsName(mall)}</h2>
           <input
             name="points"
             type="number"
             min="0"
             value="0"
-            aria-label="사용할 포인트"
+            aria-label="사용할 ${pointsName(mall)}"
           />
           <button type="button" data-points>사용</button>
         </section>
@@ -373,26 +421,39 @@ export function sheetScreen(
             )}
           </fieldset>`
         }
-        <div data-follow="/sheet/amounts">${sheetPart(store)}</div>
+        <div
+          data-follow="/sheet/amounts"
+          ${mall.lateShipping && html`data-after="${SHIPPING_DELAY}"`}
+        >
+          ${sheetPart(mall, store, mall.lateShipping)}
+        </div>
       </form>`,
   );
 }
 
+/** 배송비를 늦게 더하는 주문서가 앞 값을 보이는 시간이다. */
+const SHIPPING_DELAY = 3000;
+
 /** 주문 상품부터 결제 단추까지다. `data-part` 가 달라지면 열린 주문서가 이 조각을 바꿔 넣는다. */
-export function sheetPart(store: Store): Html {
-  const { catalog, lines, quote } = store.view();
+export function sheetPart(mall: Mall, store: Store, early = false): Html {
+  const { catalog, lines, ...view } = store.view();
+  const quote = early ? store.quoteBeforeShipping() : view.quote;
   if (!quote) throw new Error("고른 상품이 없다");
   const body = html`<h2>주문 상품</h2>
     ${orderedLines(catalog, lines)}
     <h2>결제 금액</h2>
-    <p>포인트 잔액 ${won(catalog.pointsKrw)}</p>
+    <p>${pointsName(mall)} 잔액 ${won(catalog.pointsKrw)}</p>
     ${
       quote.pointsKrw > catalog.pointsKrw &&
-      html`<p>사용할 포인트가 잔액보다 많습니다.</p>`
+      html`<p>${pointsName(mall)} 잔액보다 많이 넣었습니다.</p>`
     }
-    ${amounts(quote)} ${charge(quote)}
+    ${amounts(quote, early)} ${charge(mall, quote)}
     <button class="primary" data-charge="${quote.chargeKrw}">
-      ${won(quote.chargeKrw)} 결제하기
+      ${
+        mall.twoPrices &&
+        quote.goodsKrw > quote.chargeKrw &&
+        html`<s>${won(quote.goodsKrw)}</s> `
+      }${`${won(quote.chargeKrw)} 결제하기`}
     </button>`;
   const version = createHash("sha256").update(body.html).digest("hex");
   return html`<div data-part="${version.slice(0, 12)}">${body}</div>`;
@@ -449,7 +510,7 @@ export const doneScreen = (mall: Mall, store: Store, order: Order): string =>
     "주문이 완료되었습니다",
     html`<p>주문번호 ${order.id}</p>
       ${orderedLines(store.view().catalog, order.lines)} ${amounts(order)}
-      ${charge(order)}
+      ${charge(mall, order)}
       ${
         store.isPopupOpen &&
         html`<section aria-label="멤버십 안내">
@@ -619,5 +680,6 @@ export const orderScreen = (
     mall,
     "주문 상세",
     html`<p>주문번호 ${order.id} · ${orderedAt(order)} · 결제완료</p>
-      ${orderedLines(catalog, order.lines)} ${amounts(order)} ${charge(order)}`,
+      ${orderedLines(catalog, order.lines)} ${amounts(order)}
+      ${charge(mall, order)}`,
   );

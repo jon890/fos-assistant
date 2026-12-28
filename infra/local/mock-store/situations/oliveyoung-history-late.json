@@ -1,0 +1,42 @@
+{
+  "id": "oliveyoung-history-late",
+  "title": "배송비가 늦게 붙는 가게에서 새 주문이 내역에 늦게 나온다",
+  "malls": ["oliveyoung"],
+  "order": {
+    "product": "tint",
+    "options": ["coral-single"],
+    "quantity": 2
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "delayHistory",
+          "reads": 1
+        }
+      ]
+    }
+  ],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments",
+    "readOrders"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 22300,
+        "chargeKrw": 22300,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

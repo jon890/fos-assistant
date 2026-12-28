@@ -1,0 +1,40 @@
+{
+  "id": "oliveyoung-leftover-line",
+  "title": "앞에 고른 기획 줄이 남아 있다",
+  "malls": ["oliveyoung"],
+  "order": {
+    "product": "tint",
+    "options": ["coral-single"],
+    "quantity": 1
+  },
+  "start": {
+    "lines": [
+      {
+        "product": "tint",
+        "options": ["coral-set"],
+        "quantity": 1
+      }
+    ]
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "removeOthers",
+    "checkout",
+    "approve",
+    "submit",
+    "readOrders"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 12400,
+        "chargeKrw": 12400,
+        "pointsKrw": 0
+      }
+    ],
+    "consents": []
+  }
+}

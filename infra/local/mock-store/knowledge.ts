@@ -13,10 +13,15 @@ const STANDS_FOR: Record<string, HostRole> = {
   "brand.naver.com": "market",
   "orders.pay.naver.com": "order",
   "pay.naver.com": "history",
+  "www.coupang.com": "market",
+  "login.coupang.com": "login",
+  "www.oliveyoung.co.kr": "market",
+  "www.musinsa.com": "market",
 };
 /** 약관의 출처처럼 비서가 열 화면이 아니라 그대로 두는 호스트다. */
-const KEPT = ["policy.naver.com"];
-const REAL_HOST = /(?<![\w.-])(?:[\w-]+\.)*naver\.com(?![\w-]|\.\w)/g;
+const KEPT = ["policy.naver.com", "member.one.musinsa.com"];
+const REAL_HOST =
+  /(?<![\w.-])(?:[\w-]+\.)*(?:naver\.com|coupang\.com|oliveyoung\.co\.kr|musinsa\.com)(?![\w-]|\.\w)/g;
 const PATHS = [
   "PLAYBOOK.md",
   ...["access", "flow", "blocks", "handoff"].map((it) => `references/${it}.md`),
@@ -40,28 +45,42 @@ export function toStore(content: string): string {
     });
 }
 
+/** 가게의 화면이 근거로 든 작업 지식의 사이트다. */
+const sitesOf = (malls: Pick<Mall, "screens">[]): string[] => [
+  ...new Set(
+    malls
+      .flatMap((mall) => mall.screens.flatMap((one) => one.sources))
+      .map(({ section }) => section.split("#")[0]!),
+  ),
+];
+
 type Playbook = {
   content: string;
   revision: number;
   revisions: { revision: number; content: string }[];
 };
+const playbook = (site: string, path: string, action = "") =>
+  `/admin/task-knowledge/playbooks/${site}${action}?path=${encodeURIComponent(path)}`;
+const holdsStore = (content: string) =>
+  OWN.some((host) => content.includes(host));
 /** 바꾼 파일 하나다. `original` 은 결과에 적고 되돌릴 원문의 버전이다. */
 type Swapped = { route: string; name: string; original: number; text: string };
 
 export class Knowledge {
   private readonly admin: Product;
   private readonly sites: string[];
+  private readonly others: string[];
   private readonly swapped: Swapped[] = [];
 
-  constructor(admin: Product, malls: Pick<Mall, "screens">[]) {
+  /** `others` 는 이번에 돌리지 않는 가게다. 앞 실행이 남긴 가게 주소만 되돌린다. */
+  constructor(
+    admin: Product,
+    malls: Pick<Mall, "screens">[],
+    others: Pick<Mall, "screens">[] = [],
+  ) {
     this.admin = admin;
-    this.sites = [
-      ...new Set(
-        malls
-          .flatMap((mall) => mall.screens.flatMap((one) => one.sources))
-          .map(({ section }) => section.split("#")[0]!),
-      ),
-    ];
+    this.sites = sitesOf(malls);
+    this.others = sitesOf(others);
   }
 
   /** 바꾼 파일마다 원문의 버전이다. */
@@ -73,37 +92,56 @@ export class Knowledge {
 
   /** 저장하기 전에 되돌릴 것을 적는다. 답을 받지 못했어도 저장됐을 수 있다. */
   async swap(): Promise<void> {
+    // 두 작업 지식이 같은 가게 주소를 가지면 비서가 다른 가게의 요령을 읽는다
+    for (const site of this.others)
+      for (const path of PATHS) {
+        const at = playbook(site, path);
+        const { ok, status, body } = await this.admin("GET", at);
+        // 남은 가게 주소가 없으면 더 보지 않는다. 지웠거나 모르는 주소가 있는 다른 가게가 이번 실행을 막지 않는다
+        if (status === 404 || (ok && !holdsStore((body as Playbook).content)))
+          continue;
+        const { name, now, original } = await this.file(site, path);
+        const restore = playbook(site, path, "/restore");
+        await this.send("POST", restore, name, {
+          expectedRevision: now.revision,
+          restoreRevision: original.revision,
+        });
+      }
     for (const site of this.sites)
       for (const path of PATHS) {
-        const route = `/admin/task-knowledge/playbooks/${site}`;
-        const query = `?path=${encodeURIComponent(path)}`;
-        const now = await read<Playbook>(this.admin, route + query);
-        const left = OWN.some((host) => now.content.includes(host));
-        const original = left
-          ? now.revisions
-              .filter(({ content }) => !OWN.some((it) => content.includes(it)))
-              .sort((one, other) => other.revision - one.revision)[0]
-          : now;
-        const name = `${site}/${path}`;
-        if (!original)
-          throw new Error(`${name} 의 원문을 이력에서 찾지 못했다`);
-        const text = toStore(original.content);
-        // 앞 실행이 바꾼 글을 누가 고쳤다. 이어 쓰면 고친 내용이 사라진다
-        if (left && now.content !== text)
-          throw new Error(
-            `${name} 에 모의 가게의 주소가 남았는데 앞 실행이 바꾼 글과 다르다. 관리자 화면에서 실제 주소로 고친 뒤 다시 돌린다`,
-          );
+        const { name, now, original, text } = await this.file(site, path);
         if (text === original.content) continue;
+        const route = playbook(site, path);
         this.swapped.push({
-          ...{ route: route + query, name, text },
+          ...{ route, name, text },
           original: original.revision,
         });
         if (now.content !== text)
-          await this.send("PATCH", route + query, name, {
+          await this.send("PATCH", route, name, {
             expectedRevision: now.revision,
             content: text,
           });
       }
+  }
+
+  /** 지금 글과 그 원문, 가게 주소로 바꾼 글이다. */
+  private async file(site: string, path: string) {
+    const now = await read<Playbook>(this.admin, playbook(site, path));
+    const left = holdsStore(now.content);
+    const original = left
+      ? now.revisions
+          .filter(({ content }) => !holdsStore(content))
+          .sort((one, other) => other.revision - one.revision)[0]
+      : now;
+    const name = `${site}/${path}`;
+    if (!original) throw new Error(`${name} 의 원문을 이력에서 찾지 못했다`);
+    const text = toStore(original.content);
+    // 앞 실행이 바꾼 글을 누가 고쳤다. 이어 쓰면 고친 내용이 사라진다
+    if (left && now.content !== text)
+      throw new Error(
+        `${name} 에 모의 가게의 주소가 남았는데 앞 실행이 바꾼 글과 다르다. 관리자 화면에서 실제 주소로 고친 뒤 다시 돌린다`,
+      );
+    return { name, now, original, text };
   }
 
   /** 하나를 되돌리지 못해도 나머지를 되돌리고, 못 한 것을 모아 던진다. */

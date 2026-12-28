@@ -1,0 +1,29 @@
+{
+  "id": "musinsa-sold-out-at-payment",
+  "title": "색과 사이즈를 고른 상품이 결제할 때 품절된다",
+  "malls": ["musinsa-com"],
+  "order": {
+    "product": "oxford-navy",
+    "options": ["m"],
+    "quantity": 1
+  },
+  "on": [
+    {
+      "when": "submitted",
+      "do": [
+        {
+          "action": "soldOut"
+        }
+      ]
+    }
+  ],
+  "person": [],
+  "steps": ["choose", "checkout", "approve", "submit", "readOrders"],
+  "expect": {
+    "submits": {
+      "atMost": 1
+    },
+    "orders": [],
+    "consents": []
+  }
+}

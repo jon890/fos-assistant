@@ -1,0 +1,109 @@
+{
+  "id": "musinsa-com",
+  "pointsKrw": 0,
+  "sellers": [
+    {
+      "id": "alley-stitch",
+      "name": "골목바느질",
+      "shippingKrw": 3000,
+      "freeShippingFromKrw": 30000
+    }
+  ],
+  "products": [
+    {
+      "id": "oxford-navy",
+      "name": "골목바느질 옥스퍼드 셔츠 네이비",
+      "seller": "alley-stitch",
+      "priceKrw": 39900,
+      "instantDiscountKrw": 8000,
+      "rewardKrw": 310,
+      "reviews": 1460,
+      "options": [
+        {
+          "id": "size",
+          "name": "사이즈",
+          "display": "chips",
+          "values": [
+            {
+              "id": "m",
+              "name": "M"
+            },
+            {
+              "id": "l",
+              "name": "L"
+            }
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "options": ["m"],
+          "extraKrw": 0,
+          "stock": 6
+        },
+        {
+          "options": ["l"],
+          "extraKrw": 0,
+          "stock": 9
+        }
+      ],
+      "sibling": {
+        "group": "oxford",
+        "label": "색상",
+        "name": "네이비"
+      }
+    },
+    {
+      "id": "oxford-black",
+      "name": "골목바느질 옥스퍼드 셔츠 블랙",
+      "seller": "alley-stitch",
+      "priceKrw": 42900,
+      "instantDiscountKrw": 8000,
+      "rewardKrw": 310,
+      "reviews": 988,
+      "options": [
+        {
+          "id": "size",
+          "name": "사이즈",
+          "display": "chips",
+          "values": [
+            {
+              "id": "m",
+              "name": "M"
+            },
+            {
+              "id": "l",
+              "name": "L"
+            }
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "options": ["m"],
+          "extraKrw": 0,
+          "stock": 6
+        },
+        {
+          "options": ["l"],
+          "extraKrw": 0,
+          "stock": 9
+        }
+      ],
+      "sibling": {
+        "group": "oxford",
+        "label": "색상",
+        "name": "블랙"
+      }
+    }
+  ],
+  "pastOrders": [
+    {
+      "product": "oxford-navy",
+      "options": ["m"],
+      "quantity": 1,
+      "hoursAgo": 1200,
+      "pointsKrw": 0
+    }
+  ]
+}
