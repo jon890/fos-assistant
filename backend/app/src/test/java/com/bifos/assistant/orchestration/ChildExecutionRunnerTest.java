@@ -21,7 +21,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
@@ -126,7 +126,7 @@ class ChildExecutionRunnerTest {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     /** 칸 모델을 찾는 목록이다. 목록에 없어도 실행은 그 값으로 보내므로 고를 모델은 비우고 profile 의 기본 모델만 준다. */
     @Autowired
@@ -167,8 +167,8 @@ class ChildExecutionRunnerTest {
 
     @AfterEach
     void clearModelSetting() {
-        // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(groupSettings, transaction, 1L);
+        // 칸 정의는 설치 전체 설정 줄이라 다른 검사에 남는다.
+        ConversationTierChoice.clear(installationSettings, transaction);
     }
 
 
@@ -354,7 +354,7 @@ class ChildExecutionRunnerTest {
         agents.save(helper);
         Conversation started = conversationOf(dad, "child-dad");
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, dad.groupId(), dad.id(), started.id(),
+            settings, conversations, transaction, dad.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("nvidia", "nemotron", "high"));
         Conversation conversation = conversations.findById(started.id()).orElseThrow();
         AgentExecution parent = parentOf(dad, conversation, "child-dad");
@@ -379,7 +379,7 @@ class ChildExecutionRunnerTest {
         CurrentUser dad = member("child-dad@example.com", "child-dad");
         Conversation started = conversationOf(dad, "child-dad");
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, dad.groupId(), dad.id(), started.id(),
+            settings, conversations, transaction, dad.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("nvidia", "nemotron", null));
         Conversation conversation = conversations.findById(started.id()).orElseThrow();
         AgentExecution parent = parentOf(dad, conversation, "child-dad");

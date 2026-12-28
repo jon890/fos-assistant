@@ -33,9 +33,9 @@ public class CheckModelResolver {
     public CheckModel resolve(CurrentUser evaluation, Agent primary) {
         Optional<CheckModelChoice> chosen;
         try {
-            chosen = settings.read(evaluation.groupId());
+            chosen = settings.read();
         } catch (IllegalStateException ex) {
-            log.warn("배포 뒤 확인의 모델 설정을 읽지 못해 확인을 돌리지 않는다 groupId={}", evaluation.groupId(), ex);
+            log.warn("배포 뒤 확인의 모델 설정을 읽지 못해 확인을 돌리지 않는다", ex);
             return new CheckModel(null, CheckReason.MODEL_UNAVAILABLE);
         }
         return chosen.map(choice -> resolve(evaluation, primary, choice)).orElseGet(CheckModel::shared);
@@ -43,7 +43,7 @@ public class CheckModelResolver {
 
 
     private CheckModel resolve(CurrentUser evaluation, Agent primary, CheckModelChoice chosen) {
-        ModelSetting setting = models.read(evaluation.groupId());
+        ModelSetting setting = models.read();
         CategoryUse use = availability.judge(evaluation, primary, setting, chosen.category());
         if (use == CategoryUse.NOT_OFFERED || use == CategoryUse.UNREADABLE) {
             return new CheckModel(null, CheckReason.MODEL_UNAVAILABLE);

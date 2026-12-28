@@ -11,7 +11,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 | REQ1 | PR1 | `memory.summary`, `memory_revision.summary` 칸을 더하고 제목·본문과 같은 주인 key 로 암호화한다. AAD 의 칸 이름은 `summary` 다. 길이 상한 200자는 `Memory.SUMMARY_MAX` 가 갖는다 |
 | REQ2 | PR1 | `ContextAssembler` 의 개인 사실 구역을 요약 구역으로 바꾼다. 후보는 색인 후보 가운데 `USER`, `MEMORY`, 풀림, 요약이 빈 글이 아닌 것이다. 질문 관련 구역 후보에서 빼지 않는다 |
 | REQ3 | PR1 | 고르는 순서와 건너뛰기는 지금 `chooseFacts` 를 쓴다. 빠진 요약은 색인 줄의 선택 근거에 `summary-over-budget` 을 붙여 실행 기록에 남긴다 |
-| REQ4 | PR1 | `group_setting` 의 새 키 `MEMORY_CONTEXT` 와 읽는 쪽 `MemoryContextSettings`, 관리자 API `/api/v1/admin/memory-settings` |
+| REQ4 | PR1 | `installation_setting` 의 새 키 `MEMORY_CONTEXT` 와 읽는 쪽 `MemoryContextSettings`, 관리자 API `/api/v1/admin/memory-settings` |
 | REQ5 | PR1 | `memory_remember` 의 선택 인자 `summary`. 판정은 `McpMemoryRemember` 와 `MemoryCaptureService` 의 지금 자리에서 요약까지 본다 |
 | REQ6 | PR1b | `memory_remember` 의 선택 인자 `replaces`. 바로 저장이면 같은 트랜잭션에서 대체 칸을 채우고, 제안이면 `memory_capture.replaced_memory_ids` 에 두었다가 받아들일 때 채운다. 기록 목록 응답과 대화의 기록 줄이 옛 제목을 보인다 |
 | REQ7 | PR1 | `ContextAssembler.MEMORY_INSTRUCTIONS` 와 요약 구역 머리 글을 고치고, 기억 회수 측정의 합성 사례에 세 질문을 더한다 |
@@ -23,12 +23,12 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 
 ## 책임과 경계
 
-- `memory` 모듈이 요약 칸의 저장, 암호화, revision 기록, 대체, 그룹 설정 `MEMORY_CONTEXT` 의 모양과 검사를 갖는다. 새 모듈은 만들지 않는다.
+- `memory` 모듈이 요약 칸의 저장, 암호화, revision 기록, 대체, 설치 전체 설정 `MEMORY_CONTEXT` 의 모양과 검사를 갖는다. 새 모듈은 만들지 않는다.
 - `context` 모듈의 `ContextAssembler` 가 요약 구역을 조립한다. 예산은 `MemoryService` 를 거쳐 `MemoryContextSettings` 에서 받는다. `context` 가 `user` 를 새로 import 하지 않게 한다(패키지 순환을 늘리지 않는다).
 - `mcp` 모듈의 `McpMemoryRemember` 가 도구 인자와 조건 1~5 를 본다. 조건 3 과 6, 7 은 지금처럼 각 자리가 본다.
-- 관리자 API 는 이미 있는 `admin/memory/presentation`에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.GroupSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
+- 관리자 API 는 이미 있는 `admin/memory/presentation`에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.entity.InstallationSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
 - `mcp` 의 인자 경로 전체(`McpDtos.MemoryRememberArguments.FIELDS`, `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember`)와 `MemoryRememberRequest` 가 새 인자를 받는다. 모르는 인자와 모양 오류의 인자 오류는 지금처럼 `McpController` 가 낸다.
-- 그룹 설정 줄의 읽기와 쓰기는 `user.application.GroupSettingStore` 를 쓴다. 모델 설정과 도구 숨김이 같은 방식이다.
+- 설정 줄의 읽기와 쓰기는 `user.application.service.InstallationSettingStore` 를 쓴다. 모델 설정과 도구 숨김이 같은 방식이다.
 
 ## 인터페이스와 데이터
 
@@ -69,13 +69,13 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 - 요약 구역 한 줄은 `- [번호] 제목: 요약` 이다. 줄바꿈은 공백 하나로 바꾼다(`MemoryItems.oneLine`). 항목 본문 칸(`ContextItem.body`)에는 요약을 넣는다. 「참고한 기억」 은 `MEMORY_FACTS` 줄을 읽지 않고 `memory_read` 로 읽은 `MEMORY_READ` 줄만 보인다(스펙 DECISION31). `MEMORY_FACTS` 줄은 실행 기록에 그대로 남는다
 - 요약 구역에 든 기억도 질문 관련 구역의 후보다. `MemorySearchSection.place` 에 「색인에 다시 놓지 않을 번호」(요약 구역에 든 번호)를 넘긴다. 요약 구역에 든 기억이 색인에 두 번 오르지 않게 한다
 - 요약 구역의 고른 규칙 이름은 `facts-recent-v2` 로 올린다(`ContextSelection` 의 「규칙을 바꾸면 버전을 올린다」)
-- 예산은 `MemoryContextSettings.budgetFor(groupId)` 의 `summaryMaxChars` 와 `maxChars` 다. `assistant.context.max-chars`, `facts-max-chars`, `facts-item-max-chars` 설정은 지운다. 그룹이 없는 사용자는 기본값이다
+- 예산은 `MemoryContextSettings.budget()` 의 `summaryMaxChars` 와 `maxChars` 다. `assistant.context.max-chars`, `facts-max-chars`, `facts-item-max-chars` 설정은 지운다.
 - 요약 구역 예산이 0 이 되는 값은 받지 않는다(최솟값 1,000). 운영에서 구역을 끄는 길은 없다. 회수 측정의 `factsOff` 모드는 테스트가 예산을 0 으로 주는 seam(`MemoryContextSettings` 의 값을 테스트가 바꾸는 것)으로 유지한다
 - 요약 구역은 색인 몫을 떼어 둔 뒤의 자리에 담긴다. 그래서 저장 검사에 `summaryMaxChars ≤ maxChars - maxChars / index-budget-ratio` 를 더한다(기본 비율 4 에서 전체의 3/4). 스펙의 「요약은 전체를 넘지 못한다」 보다 좁고, 설정 값과 실제로 담기는 예산이 어긋나지 않게 한다
 - 넘친 요약은 색인 줄로 가고, 그 색인 항목의 선택 근거 이름을 `summary-over-budget-v1` 로 둔다. 질문 점수가 있어도 이 근거가 앞선다. 넘친 번호 집합을 `MemorySearchPlacement` 에 넘겨 `appendIndex` 가 점수 근거로 덮지 않게 한다. `execution_context_source` 에 그대로 남는다. `context_omitted_items` 는 지금처럼 색인에서도 빠진 항목만 센다
 - `assembleForOwner` 는 지금처럼 collection 을 필터링하지 않고 조립한다. PR2 의 사용량과 「요약에 못 들어감」 표시가 이 결과를 쓴다(스펙 DECISION23)
 
-### 그룹 설정 `MEMORY_CONTEXT`(PR1, PR3 에서 칸을 더함)
+### 설치 전체 설정 `MEMORY_CONTEXT`(PR1, PR3 에서 칸을 더함)
 
 ```json
 {"version":1,"summaryMaxChars":4000,"maxChars":10000}
@@ -156,7 +156,7 @@ PR3 을 시작할 때 이 절을 자세히 쓴다. 지금 정한 것만 적는�
 - 요약을 암호화하지 못하면 지금 제목·본문과 같이 `MEMORY_ENCRYPTION_UNAVAILABLE` 로 저장을 거절한다. 평문으로 내려 저장하지 않는다
 - 합치기의 대체 칸은 새 기억 저장과 같은 트랜잭션에서 쓴다. 저장이 실패하면 대체도 남지 않는다
 - 배포 순서: 마이그레이션과 코드가 한 이미지다. 직전 이미지로 되돌려도 새 칸만 남고 옛 코드는 읽지 않는다. 되돌린 동안 만든 기억은 `summary` 가 `NULL` 이라 고칠 때까지 요약 구역에 들지 않는다. 되돌린 동안 본문을 고친 기억은 요약이 옛 사실로 남을 수 있다. 되돌리기는 드물고 사용자가 화면과 대화에서 고칠 수 있어 이 위험을 받아들인다. 되돌렸다가 다시 올렸으면 운영 확인에서 `updated_at` 이 배포 시각 뒤이고 요약이 있는 줄을 확인한다
-- 관리자 설정 저장 둘이 동시에 오면 줄 잠금으로 하나씩 돈다. 줄이 없던 첫 저장 둘은 한쪽이 409 `AGENT_BUSY` 로 실패한다. 서로 다른 설정이나 다른 그룹의 첫 저장은 둘 다 저장된다(`GroupSettingStore`)
+- 관리자 설정 저장 둘이 동시에 오면 줄 잠금으로 하나씩 돈다. 줄이 없던 첫 저장 둘은 한쪽이 409 `AGENT_BUSY` 로 실패한다. 서로 다른 설정의 첫 저장은 둘 다 저장된다(`InstallationSettingStore`)
 
 ## 검증 전략
 
@@ -179,7 +179,7 @@ MySQL 의 새 칸은 PR CI 의 실제 MySQL 검사로 확인한다.
 | --- | --- | --- | --- | --- |
 | DECISION1 | 요약 저장 자리 | `memory`, `memory_revision` 의 새 칸 | 작성자 | revision 기록, 암호화, 권한이 기억 한 줄 단위로 맞는다(스펙 DECISION2). 본문 안에 섞으면 검색과 `memory_read` 가 모두 바뀐다 |
 | DECISION2 | 이 기능 전에 만든 줄의 표지 | 요약 칸 `NULL`. 이 기능 뒤 쓰기는 늘 빈 글이라도 적는다 | 작성자 | 따로 표지 칸이나 표를 두지 않는다 |
-| DECISION3 | 예산을 읽는 자리 | `group_setting` 의 `MEMORY_CONTEXT` 를 조립마다 읽는다. 캐시 없음 | 작성자 | 그룹 설정의 기존 방식이고 줄 하나 읽기라 비용이 작다. 저장 뒤 비울 캐시가 없다 |
+| DECISION3 | 예산을 읽는 자리 | `installation_setting` 의 `MEMORY_CONTEXT` 를 조립마다 읽는다. 캐시 없음 | 작성자 | 다른 설정과 같은 방식이고 줄 하나 읽기라 비용이 작다. 저장 뒤 비울 캐시가 없다 |
 | DECISION4 | 넘친 요약의 기록 | 색인 항목의 선택 근거 이름 `summary-over-budget` | 작성자 | 기존 실행 기록 칸으로 남기고, 빠진 항목 수의 뜻(색인에서도 빠짐)을 바꾸지 않는다 |
 | DECISION5 | 제안 상태 합치기의 대신할 번호 | `memory_capture.replaced_memory_ids` 에 두고 받아들일 때 다시 판정 | 작성자 | 제안 카드가 받아들일 때까지 아무것도 바꾸지 않는다. 받아들이는 트랜잭션이 기록을 이미 읽는다 |
 | DECISION6 | 설정 파일의 기억 예산 값 | `max-chars`, `facts-max-chars`, `facts-item-max-chars` 를 지운다 | 작성자 | 같은 값의 원본이 둘이면 어느 쪽이 쓰이는지 헷갈린다(스펙 DECISION4) |

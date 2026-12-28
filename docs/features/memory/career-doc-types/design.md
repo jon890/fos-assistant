@@ -58,7 +58,7 @@ covers: `docs/features/memory/career-doc-types/spec.md`
 | 커리어 스킬(`connectors/career/agent-skills/`) | 종류별로 무엇을 어떻게 쓰는지, 빠진 것 채우기, 답과 카드의 내용 | 권한, 저장 여부의 판정 |
 | 화면(`web/`) | 새 도구의 진행 문구 하나 | 종류 보이기와 고치기(스펙 DECISION17) |
 
-Control Plane 은 커리어 플러그인의 이름, 번호, 붙음 여부로 갈라지지 않는다([rule-65](../../../code-rules/rule-65.md)). 종류는 그룹마다 처음부터 있는 `career` 영역과 같은 기억의 분류이고 플러그인이 없는 사용자에게도 같게 동작한다.
+Control Plane 은 커리어 플러그인의 이름, 번호, 붙음 여부로 갈라지지 않는다([rule-65](../../../code-rules/rule-65.md)). 종류는 처음부터 있는 `career` 영역과 같은 기억의 분류이고 플러그인이 없는 사용자에게도 같게 동작한다.
 
 ## 인터페이스와 데이터
 

@@ -113,7 +113,7 @@ public class AgentToolService {
      */
     private AgentToolsetsView toggle(CurrentUser user, Agent agent, String name, boolean enabled, boolean adminView) {
         requireOwnerOrAdmin(user, agent);
-        Set<String> hidden = adminView ? Set.of() : visibility.hiddenFor(user.groupId());
+        Set<String> hidden = adminView ? Set.of() : visibility.hidden();
         if (hidden.contains(name)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "hidden toolsets cannot be changed here");
         }
@@ -156,7 +156,7 @@ public class AgentToolService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the requested toolset is not in the Hermes catalog");
         }
         if (!adminView && requested != null) {
-            Set<String> hidden = visibility.hiddenFor(user.groupId());
+            Set<String> hidden = visibility.hidden();
             // 일반 화면이 받지 않은 숨김 도구는 현재 상태를 보존한다.
             List<String> preserved = new ArrayList<>(requested);
             current.stream().filter(hidden::contains).forEach(preserved::add);
@@ -266,7 +266,7 @@ public class AgentToolService {
 
     private List<AgentToolView> views(
         CurrentUser user, Agent agent, List<ToolsetCatalogEntry> catalog, List<String> enabled, boolean adminView) {
-        Set<String> hidden = visibility.hiddenFor(user.groupId());
+        Set<String> hidden = visibility.hidden();
         return catalog.stream()
             .filter(entry -> AgentToolPolicy.isKnown(entry.name()))
             .filter(entry -> adminView || !hidden.contains(entry.name()))

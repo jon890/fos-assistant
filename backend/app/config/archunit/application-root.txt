@@ -405,7 +405,6 @@ GeneratedImageService
 GeneratedImageUploadService
 GroupModelCatalogService
 GroupModelSettingService
-GroupSettingStore
 HandoffButtons
 HandoffConnections
 HandoffLoginContinuation
@@ -429,7 +428,6 @@ InstructionCheck
 InstructionCopies
 InstructionDocuments
 InstructionHeadings
-InstructionRows
 InstructionSections
 InstructionSets
 InstructionStartup

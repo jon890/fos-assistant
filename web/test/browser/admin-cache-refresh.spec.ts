@@ -10,7 +10,7 @@ const REFRESHED_AT = "2026-12-01T01:05:00Z";
 
 function refreshed(kept: string[]) {
   return {
-    caches: ["group-settings", "instructions"].map((name) => ({
+    caches: ["installation-settings", "instructions"].map((name) => ({
       name,
       size: 0,
       refreshedAt: REFRESHED_AT,
@@ -62,7 +62,7 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
       route.fulfill({
         json: refreshed([
           "instructions",
-          "group-settings",
+          "installation-settings",
           "playbooks",
           "server-secrets",
           "unknown-name",
@@ -71,7 +71,7 @@ test("다시 읽기는 결과를 알리고 읽는 동안 다시 누르지 못하
     await button.click();
     await expect(
       page.getByText(
-        "다시 읽지 못해 옛 값을 계속 써요: 지시문, 그룹 설정, 공용 작업 지식, 서버 비밀값, unknown-name",
+        "다시 읽지 못해 옛 값을 계속 써요: 지시문, 설치 전체 설정, 공용 작업 지식, 서버 비밀값, unknown-name",
       ),
     ).toBeVisible();
     await expect(page.getByText(/다시 읽었어요/)).toHaveCount(0);

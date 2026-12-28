@@ -180,7 +180,7 @@ MCP 호출은 공개 facade의 Spring proxy를 거치므로 바깥 트랜잭션�
 - **사람이 시작하지 않은 일의 실행에는 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 넣지 않는다.** 예약 작업, 먼저 살펴보기, 하루 정리, 사용자 프로필 나누기와 거기서 나온 하위 실행, 이어 가는 답, 결과 답이 모두 해당한다. 조립과 기억 도구가 같은 `MemoryAccess` 를 쓰므로 검색, 읽기, 고치기, 보관, 합치기, 지우기도 하지 못한다. 기억 본문을 입력으로 바로 받는 프로필 나누기는 대상을 고를 때와 결과를 적을 때 뺀다. 어떤 실행이 해당하는지는 실행 줄의 `from_unattended_work` 가 정한다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "사람이 시작한 일인지 판정하기"). 사용자의 `/memory` 화면에는 그대로 보인다
 - **예매나 구매와 딸린 기록의 묶음(`document_key` 가 `linked-record-`)도 사람이 시작하지 않은 일의 실행에 넣지 않는다.** 습관 문서와 같은 자리에서 같은 도구를 막고, 새로 쓰는 것도 거절한다. 하루 정리의 루트 실행만 묶음을 읽고 보관한다(아래 "하루 정리"). 하루 정리가 맡긴 하위 실행은 받지 않는다. 사람이 시작한 실행에서는 요약 구역에 넣지 않고 색인에 제목만 둔다. 예매가 늘면 가족 사실과 취향이 요약 구역에서 밀려나기 때문이다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "요약 구역에서 빼기", "사람이 없는 실행")
 - `retrieval` 이 `ALWAYS` 면 항상 층에 본문을, `SEARCH` 면 색인 층에 제목과 번호만 넣는다. `ARCHIVE` 와 종류가 `SOURCE` 인 항목은 넣지 않는다. 요약 줄이 있는 개인 항목은 아래 「요약 구역」 에 요약을 넣는다
-- 조립한 Memory 문맥은 그룹의 기억 전체 상한으로 제한한다(아래 「기억 예산 설정」). 들어가지 않는 항목은 그 항목만 빼고 다음 항목을 계속 담는다. **넘친 항목을 잘라서 넣지 않는다.** 잘린 사실은 틀린 사실이 될 수 있다
+- 조립한 Memory 문맥은 기억 전체 상한으로 제한한다(아래 「기억 예산 설정」). 들어가지 않는 항목은 그 항목만 빼고 다음 항목을 계속 담는다. **넘친 항목을 잘라서 넣지 않는다.** 잘린 사실은 틀린 사실이 될 수 있다
 - **색인 층에 쓸 자리를 먼저 떼어 둔다.** 몫은 `assistant.context.index-budget-ratio` 다. 색인에서 빠진 허용 항목도 `memory_search` 로 찾고 `memory_read` 로 읽을 수 있다
 - 질문이 있는 조립은 아래 "질문과 관련된 기억 구역" 을 지침 밖에 따로 만들어 이번 입력 앞에 붙인다. 지침의 색인은 질문이 있든 없든 번호 순이다. 그래서 지침은 질문과 상관없이 같다
 - 빠진 항목 수는 실행의 `context_omitted_items` 에 남기고 `/memory` 목록의 그 항목에 표시를 단다. 대화 화면에는 끼우지 않는다. 목록의 표시는 `assembleForOwner` 가 collection 을 거르지 않고 조립한 결과로 정한다
@@ -229,9 +229,9 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 기억 예산 설정
 
-기억 전체 상한과 요약 구역 예산은 그룹 설정 `group_setting` 의 `MEMORY_CONTEXT` 줄이 갖고 관리자가 바꾼다. 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 설정 파일에는 두지 않는다.
+기억 전체 상한과 요약 구역 예산은 설치 전체 설정 `installation_setting` 의 `MEMORY_CONTEXT` 줄이 갖고 관리자가 바꾼다. 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 설정 파일에는 두지 않는다.
 
-- 줄이 없는 그룹은 요약 4,000자, 전체 10,000자다. 모르는 버전이나 깨진 JSON 은 기본값으로 돌고 경고를 남긴다. 오류로 올리면 그 그룹의 모든 실행이 멈추기 때문이다
+- 줄이 없으면 요약 4,000자, 전체 10,000자다. 모르는 버전이나 깨진 JSON 은 기본값으로 돌고 경고를 남긴다. 오류로 올리면 모든 실행이 멈추기 때문이다
 - `GET`, `PUT /api/v1/admin/memory-settings` 가 지금 값과 기본값, 허용 범위를 주고받는다. `ADMIN` 만 쓴다. 경로와 칸은 `MemorySettingAdminController` 와 `MemoryAdminDtos` 가 갖는다
 - 허용 범위는 요약 1,000부터, 전체 4,000부터 40,000까지다. 요약은 전체에서 색인 몫(`assistant.context.index-budget-ratio`)을 뺀 자리와 20,000 가운데 작은 쪽을 넘지 못한다. 요약 구역은 색인 몫을 떼어 둔 나머지에 담기므로 그보다 큰 값은 실제로 담기지 않는다
 - 저장하면 다음 조립부터 쓰인다. 그룹의 설정 줄은 메모리에 두고, 저장이 커밋되면 그 그룹만 비운다([DB 의 값을 메모리에 두기](../../../../backend/docs/code-architecture.md#db-의-값을-메모리에-두기))
@@ -255,7 +255,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 후보는 색인 후보 전체다. 요약 구역에 든 항목도 후보라 질문과 맞으면 상세가 이 구역에 든다. 키워드 순위와 의미 순위를 RRF(k=60, `assistant.memory.relevance.rrf-k`)로 합친다(`search-hybrid-v1`). 임베딩을 끄거나 질문 임베딩이 `assistant.memory.embedding.query-timeout` 안에 오지 않거나 실패하면 키워드 점수만 쓴다(`search-keyword-v1`). 어느 규칙으로 골랐는지는 선택 근거의 `selector` 에 남는다
 - 관련 있다는 판정은 키워드 쪽은 질문 토큰 가운데 그 항목에 있는 토큰의 비율이 `assistant.memory.relevance.keyword-min-coverage` 이상, 의미 쪽은 코사인이 `assistant.memory.relevance.semantic-min-similarity` 이상인 것이다. 둘 다 아니면 점수가 없다. 관련 항목이 없는 질문에는 이 구역을 싣지 않는다
 - 풀지 못한 항목은 이 구역에도 색인에도 싣지 않는다
-- 건수와 항목당 글자 수, 구역 글자 예산은 `assistant.context.search` 의 `max-items`, `item-max-chars`, `max-chars` 다. `max-items` 가 0 이면 구역을 끈다. 항목은 요약 구역처럼 한 줄로 넣고, 넘치는 항목은 자르지 않고 건너뛴다. 구역 예산은 항목 줄과 구분 줄만 세고 머리 글은 세지 않는다. 그룹의 기억 전체 상한과도 따로 센다
+- 건수와 항목당 글자 수, 구역 글자 예산은 `assistant.context.search` 의 `max-items`, `item-max-chars`, `max-chars` 다. `max-items` 가 0 이면 구역을 끈다. 항목은 요약 구역처럼 한 줄로 넣고, 넘치는 항목은 자르지 않고 건너뛴다. 구역 예산은 항목 줄과 구분 줄만 세고 머리 글은 세지 않는다. 기억 전체 상한과도 따로 센다
 - 이 구역에 든 항목도 지침의 색인에 제목으로 남는다. 색인을 질문마다 바꾸지 않으려는 것이다. 점수를 받았지만 구역에 들지 못한 색인 항목은 점수 근거를 실행 기록에 남기고, 글의 차례는 번호 순이다
 - 지시문 지문(`instructions_hash`)은 지침만 센다. 질문이 바뀌어도 지문은 바뀌지 않는다. `context_chars` 는 이 실행에 넣은 문맥의 양이라 이 구역의 글도 함께 센다
 - 색인의 고른 규칙 이름은 `index-id-v2`, `index-keyword-v2`, `index-hybrid-v2` 다. v1 은 구역에 든 항목을 색인에서 빼고 점수 순으로 늘어놓던 규칙이다
@@ -271,7 +271,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | --- | --- |
 | `USER` | 주인. 실행을 요청한 사람이 주인일 때만 읽는다 |
 
-- 영역은 그룹의 collection 목록 전부(신원과 개인 지식 포함)에, 목록에서 빠졌어도 요청자가 읽을 수 있는 기억이 있는 collection 을 더한 것이다. 판정은 `MemoryService.accessOf` 하나이고 조립, 기억 도구, 하루 정리가 함께 쓴다
+- 영역은 collection 목록 전부(신원과 개인 지식 포함)에, 목록에서 빠졌어도 요청자가 읽을 수 있는 기억이 있는 collection 을 더한 것이다. 판정은 `MemoryService.accessOf` 하나이고 조립, 기억 도구, 하루 정리가 함께 쓴다
 - 에이전트의 종류로 나누지 않는다. 어느 에이전트를 써도 요청한 사람 자신의 기억을 읽는다
 - 찾지 못한 에이전트와 에이전트가 없는 실행은 아무것도 받지 않는다
 - 작업 지식(`task-knowledge`)은 이 목록에 들지 않는다. 전용 도구로만 읽는다
@@ -290,9 +290,9 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 담지 못한 것은 번호가 큰 제목부터 빠지고, `memory_search` 로 찾아 읽는다. 영역에 따라 앞뒤를 정하지 않는다.
 
-#### 그룹의 영역 목록
+#### 영역 목록
 
-그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([`GroupSetting`](../../../../backend/user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java)).
+collection 목록은 설치 전체에 하나이고 `installation_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없으면 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([`InstallationSetting`](../../../../backend/user/src/main/java/com/bifos/assistant/user/domain/entity/InstallationSetting.java)).
 목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다([개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙)). `knowledge` 에는 사람도 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
 
 ### Memory 본문을 읽는 길
