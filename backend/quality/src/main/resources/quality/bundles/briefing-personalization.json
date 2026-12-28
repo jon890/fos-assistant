@@ -163,6 +163,7 @@
     },
     {
       "id": "web-login-between-news",
+      "rev": 2,
       "tag": "소식 사이의 로그인 안내",
       "turns": [
         {
@@ -190,6 +191,7 @@
     },
     {
       "id": "web-refused-service-moves-on",
+      "rev": 2,
       "tag": "웹 서비스의 읽지 못함",
       "turns": [
         {
