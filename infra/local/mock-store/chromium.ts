@@ -37,6 +37,9 @@ export function storeOnlyFlags(store: {
   ];
 }
 
+/** 명령에 답하기 전에 그 창이 닫혔을 때의 오류다. */
+export const CLOSED = "창이 닫혔다";
+
 /** 이름 풀이를 막은 주소를 열었을 때의 오류다. */
 export const BLOCKED = "net::ERR_NAME_NOT_RESOLVED";
 
@@ -229,7 +232,7 @@ export class Chromium {
     for (const [id, one] of this.waiting)
       if (one.session === session) {
         this.waiting.delete(id);
-        one.answer({ id, error: { message: "창이 닫혔다" } });
+        one.answer({ id, error: { message: CLOSED } });
       }
   }
 
