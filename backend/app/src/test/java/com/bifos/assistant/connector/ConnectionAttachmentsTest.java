@@ -2,7 +2,6 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -39,6 +38,9 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.infra.repository.DetachedCompanionRepository;
+import com.bifos.assistant.connector.secret.application.ConnectorCredentials;
+import com.bifos.assistant.connector.secret.application.ConnectorPolicyCredentials;
+import com.bifos.assistant.connector.secret.application.dto.CredentialRejection;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorCompanion;
@@ -63,6 +65,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -150,6 +153,12 @@ class ConnectionAttachmentsTest {
 
     @Autowired
     ConnectorPolicyService policies;
+
+    @Autowired
+    ConnectorPolicyCredentials policyCredentials;
+
+    @Autowired
+    ConnectorCredentials credentials;
 
     @Autowired
     AgentExecutionRepository executions;
@@ -379,19 +388,8 @@ class ConnectionAttachmentsTest {
         primary(owner);
         Agent specialist = connectSpecialist(owner);
         connectAndAttach(owner, DEMO);
-        ConnectorBinding binding = companionOf(specialist);
-        transactions.executeWithoutResult(status -> bindings.findById(binding.id()).orElseThrow().ready(Instant.now()));
-        String session = "fos-" + UUID.randomUUID();
-        AgentExecution run = executions.save(AgentExecution.builder()
-            .userId(owner.id())
-            .agentId(specialist.id())
-            .conversationId(7L)
-            .profileName(specialist.hermesProfile())
-            .hermesSessionId(session)
-            .costMode(CostMode.SUBSCRIPTION)
-            .status(ExecutionStatus.RUNNING)
-            .startedAt(Instant.now())
-            .build());
+        AgentExecution run = startCompanionRun(owner, specialist);
+        String session = run.hermesSessionId();
         try {
             var answer = policies.decide(specialist.hermesProfile(), session, session, "pay",
                 "mcp__demo__pay_note", "pay_note", "{}");
@@ -405,6 +403,75 @@ class ConnectionAttachmentsTest {
             actions.deleteAll();
             executions.delete(run);
         }
+    }
+
+
+    @Test
+    @DisplayName("두 담당 비서는 각자 연결 값만 받고 상대 연결 번호로 바꾼 요청은 거절한다")
+    void companionCredentialsStayWithTheirOwner() {
+        companionCatalog();
+        CurrentUser owner = member();
+        CurrentUser other = member();
+        primary(owner);
+        primary(other);
+        Agent specialist = connectSpecialist(owner);
+        Agent otherSpecialist = connectSpecialist(other);
+        String otherValue = "demo_other_9876543210";
+        connectAndAttach(owner, DEMO);
+        connectionService.register(other, DEMO, Map.of("token", otherValue));
+        attachments.attachReady(other, DEMO);
+        AgentExecution run = startCompanionRun(owner, specialist);
+        AgentExecution otherRun = startCompanionRun(other, otherSpecialist);
+        try {
+            ConnectorConnection mine = companionOf(specialist).connection();
+            ConnectorConnection theirs = companionOf(otherSpecialist).connection();
+
+            assertThat(mine.userId()).isEqualTo(owner.id());
+            assertThat(theirs.userId()).isEqualTo(other.id());
+            assertOnlyOwnCredentials(run, mine, theirs, VALUES.get("token"));
+            assertOnlyOwnCredentials(otherRun, theirs, mine, otherValue);
+        } finally {
+            jdbc.update("delete from work_log where execution_id in (?, ?)", run.id(), otherRun.id());
+            actions.deleteAll();
+            executions.deleteAll(List.of(run, otherRun));
+        }
+    }
+
+
+    private AgentExecution startCompanionRun(CurrentUser owner, Agent specialist) {
+        Long bindingId = companionOf(specialist).id();
+        transactions.executeWithoutResult(status -> bindings.findById(bindingId).orElseThrow().ready(Instant.now()));
+        return executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .agentId(specialist.id())
+            .conversationId(7L)
+            .profileName(specialist.hermesProfile())
+            .hermesSessionId("fos-" + UUID.randomUUID())
+            .costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING)
+            .startedAt(Instant.now())
+            .build());
+    }
+
+
+    private void assertOnlyOwnCredentials(
+        AgentExecution run, ConnectorConnection own, ConnectorConnection foreign, String expectedValue) {
+        var accepted = credentials.redeem(companionTicket(run), own.vault(), DEMO);
+        assertThat(accepted.rejection()).isNull();
+        assertThat(accepted.values()).containsExactlyEntriesOf(Map.of("token", expectedValue));
+
+        var rejected = credentials.redeem(companionTicket(run), foreign.vault(), DEMO);
+        assertThat(rejected.rejection()).isEqualTo(CredentialRejection.CONNECTION_MISMATCH);
+        assertThat(rejected.values()).isNull();
+    }
+
+
+    private String companionTicket(AgentExecution run) {
+        String session = run.hermesSessionId();
+        String callId = UUID.randomUUID().toString();
+        var answer = policies.decide(run.profileName(), session, session, callId, "mcp__demo__list_scopes", "list_scopes", "{}");
+        assertThat(answer.allowed()).isTrue();
+        return policyCredentials.issue(answer, run.profileName(), session, session, callId).orElseThrow();
     }
 
 
@@ -808,8 +875,8 @@ class ConnectionAttachmentsTest {
         for (String connectorId : List.of(DEMO, SHELL)) {
             connect(owner, connectorId);
             CountDownLatch start = new CountDownLatch(1);
-            CompletableFuture<ConnectionAttachment> first = CompletableFuture.supplyAsync(() -> attachAfterLatch(start, owner, connectorId));
-            CompletableFuture<ConnectionAttachment> second = CompletableFuture.supplyAsync(() -> attachAfterLatch(start, owner, connectorId));
+            CompletableFuture<ConnectionAttachment> first = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
+            CompletableFuture<ConnectionAttachment> second = CompletableFuture.supplyAsync(() -> await(start, owner, connectorId));
             start.countDown();
             assertThat(List.of(first.get(30, TimeUnit.SECONDS).status(), second.get(30, TimeUnit.SECONDS).status()))
                 .containsExactlyInAnyOrder(Status.ATTACHED, Status.SKIPPED);
@@ -1070,12 +1137,14 @@ class ConnectionAttachmentsTest {
 
         doReturn(List.of(SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();
         attachments.retryMissing();
-        await().untilAsserted(() -> assertThat(adminRow(primary).preparing()).as("꺼진 플러그인").isFalse());
+        ConnectorCatalogTimes.expire();
+        assertThat(adminRow(primary).preparing()).as("꺼진 플러그인").isFalse();
         assertThat(adminRow(primary).installStalled()).isTrue();
 
         doThrow(new IllegalStateException("down")).when(connector).readCatalog();
         attachments.retryMissing();
-        await().untilAsserted(() -> assertThat(adminRow(primary).preparing()).as("카탈로그를 읽지 못했다").isTrue());
+        ConnectorCatalogTimes.expire();
+        assertThat(adminRow(primary).preparing()).as("카탈로그를 읽지 못했다").isTrue();
 
         doReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST)).when(connector).readCatalog();
         when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
@@ -1215,7 +1284,7 @@ class ConnectionAttachmentsTest {
     }
 
 
-    private ConnectionAttachment attachAfterLatch(CountDownLatch start, CurrentUser owner, String connectorId) {
+    private ConnectionAttachment await(CountDownLatch start, CurrentUser owner, String connectorId) {
         try {
             start.await();
         } catch (InterruptedException ex) {
