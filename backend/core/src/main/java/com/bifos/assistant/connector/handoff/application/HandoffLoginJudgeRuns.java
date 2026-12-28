@@ -160,8 +160,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
         if (!run.loginScreen() || choice.reasoningEffort() == null
             || ModelChoice.REASONING_EFFORTS.indexOf(choice.reasoningEffort()) <= ModelChoice.REASONING_EFFORTS.indexOf(SCREEN_EFFORT)
             || providers.cachedByHermesProvider(choice.provider())
-            .flatMap(provider -> provider.model(choice.model()))
-            .filter(model -> model.efforts().contains(SCREEN_EFFORT)).isEmpty()) {
+                .flatMap(provider -> provider.model(choice.model()))
+                .filter(model -> model.efforts().contains(SCREEN_EFFORT)).isEmpty()) {
             return resolved;
         }
         return new ResolvedModelTier(ModelChoice.of(choice.provider(), choice.model(), SCREEN_EFFORT), resolved.tier(), resolved.category());
