@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
+  nameBesideShowtime,
   showtimeNames,
+  showtimeTitle,
   won,
   type ChoiceCandidate,
   type LastChoice,
@@ -94,11 +96,15 @@ function ShowtimeGroup({
   const names = showtimeNames(
     choice.candidates.filter((candidate) => candidate.slotGroup === name),
   );
+  const first = rows[0];
+  const commonAmount = first.amount;
   const movie =
     names.size === 0
-      ? showtimeNames(choice.candidates).get(rows[0].candidate.id)
+      ? (showtimeNames(choice.candidates).get(first.candidate.id) ??
+        (commonAmount !== undefined && !showtimeTitle(choice.candidates)
+          ? nameBesideShowtime(first.candidate)
+          : undefined))
       : undefined;
-  const commonAmount = rows[0].amount;
   const people = choice.quantityUnit ? `${quantity}${choice.quantityUnit}` : "";
   return (
     <fieldset

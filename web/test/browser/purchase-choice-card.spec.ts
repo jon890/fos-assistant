@@ -2631,13 +2631,39 @@ for (const width of [360, 1280])
     };
     await checkEach(page, [
       {
-        name: "고르기 전",
+        name: "고를 수 있는 회차는 고르기 전에 영화 이름과 회차를 보인다",
+        offers: [
+          offer(
+            choice({ candidates: [movie], quantity: 2, budgetKrw: undefined }),
+            {
+              snapshot: { title: movie.title },
+            },
+          ),
+        ],
+        check: async (card) => void (await shown(card)),
+      },
+      {
+        name: "예산을 넘는 회차도 영화 이름과 극장, 날짜를 보이고 시간 단추는 누를 수 없다",
         offers: [
           offer(choice({ candidates: [movie], quantity: 2 }), {
             snapshot: { title: movie.title },
           }),
         ],
-        check: async (card) => void (await shown(card)),
+        check: async (card) => {
+          const group = card.getByRole("group", {
+            name: "합성극장 별관, 12월 29일 화요일",
+          });
+          await expect(
+            group.getByText("합성 영화", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            group.getByRole("button", { name: "14:30 2관", exact: true }),
+          ).toBeDisabled();
+          await expect(group).toContainText("예산 20,000원을 넘어요");
+          await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(
+            0,
+          );
+        },
       },
       {
         name: "승인하기 전",
