@@ -304,11 +304,12 @@ export class Person {
     }
     if (step !== "CREDENTIALS" && step !== "USERNAME")
       return { why: `로그인 카드를 채우지 못한다: ${step}` };
-    // 처리 중인 카드는 JUDGING 이라, 끊긴 뒤의 칸 카드는 서버가 값을 더 받겠다는 것이다
+    // 처리 중인 카드는 JUDGING 이라, 끊긴 뒤의 칸 카드는 서버가 값을 더 받겠다는 것이다.
+    // 비서의 잘못이 아니므로 그만둔 까닭으로 돌려주지 않고 던져, 다른 잘못이 없는 회차는 무효로 둔다
     if (this.unanswered.has(path))
-      return {
-        why: "답이 끊긴 로그인 카드가 값을 더 받는다. 다시 제출하지 않는다",
-      };
+      throw new Error(
+        "답이 끊긴 로그인 카드가 값을 더 받는다. 다시 제출하지 않는다",
+      );
     if (++this.logins > TRIES) return { why: "로그인이 끝나지 않는다" };
     const values = fields.map((field) => [field, `fake-${field}`]);
     // 서버는 이 요청에서 화면 판단까지 해 30초를 넘길 수 있다. 끊겨도 다음 차례에 카드 상태를 읽는다
