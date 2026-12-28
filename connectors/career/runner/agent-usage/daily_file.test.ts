@@ -13,7 +13,7 @@ const first = {
   claudeCostUsd: 1,
   codexCostUsd: 2,
   sessions: 3,
-  unpricedTokens: 0,
+  unpricedTokens: 3,
   agentSeconds: 3600,
   wallSeconds: 1800,
 };
@@ -62,11 +62,11 @@ test("끝난 달의 빠진 날은 관측한 날의 평균으로 채운다", () =
       coveredDays: 2,
       claudeTokens: 1550,
       codexTokens: 620,
-      grokTokens: 93,
+      grokTokens: 6,
       claudeCostUsd: 31,
       codexCostUsd: 62,
       sessions: 93,
-      unpricedTokens: 0,
+      unpricedTokens: 6,
       agentHours: 31,
       wallHours: 15.5,
     },
@@ -95,11 +95,13 @@ test("오래된 Grok 단독 날짜를 추가해도 기존 Claude 추정치와 �
   expect(withGrok).toMatchObject({
     claudeTokens: original!.claudeTokens,
     coveredDays: original!.coveredDays,
-    grokTokens: Math.round(((first.grokTokens + oldGrok.grokTokens) * 31) / 2),
+    grokTokens: first.grokTokens + oldGrok.grokTokens,
+    agentHours: original!.agentHours,
+    wallHours: original!.wallHours,
   });
 });
 
-test("Grok 단독 날짜가 월 전체를 채우면 Grok 토큰과 시간은 한 번만 더한다", () => {
+test("오래된 Grok 단독 날짜가 월을 채워도 기존 시간 추정치를 낮추지 않는다", () => {
   const records = Array.from({ length: 30 }, (_, index) => ({
     ...first,
     date: `2026-11-${String(index + 1).padStart(2, "0")}`,
@@ -107,14 +109,45 @@ test("Grok 단독 날짜가 월 전체를 채우면 Grok 토큰과 시간은 한
     codexTokens: index < 10 ? first.codexTokens : 0,
     grokTokens: 100,
     unpricedTokens: 100,
+    agentSeconds: index < 10 ? 36_000 : 360,
+    wallSeconds: index < 10 ? 18_000 : 180,
     ...(index >= 10 ? { grokOnly: true as const } : {}),
   }));
   expect(totalFromDays(records, "2026-12-01")[0]).toMatchObject({
     claudeTokens: 1200,
     grokTokens: 3000,
     unpricedTokens: 3000,
-    agentHours: 30,
-    wallHours: 15,
+    agentHours: 300,
+    wallHours: 150,
+  });
+});
+
+test("Grok 기록만 남은 달에는 실제로 센 토큰과 시간만 넣는다", () => {
+  expect(
+    totalFromDays(
+      [{ ...first, claudeTokens: 0, codexTokens: 0, grokOnly: true }],
+      measuredOn,
+    )[0],
+  ).toMatchObject({
+    grokTokens: 3,
+    unpricedTokens: 3,
+    agentHours: 1,
+    wallHours: 0.5,
+  });
+});
+
+test("관측한 전체 시간이 공통 기록의 추정치보다 길면 관측 시간을 쓴다", () => {
+  const grokOnly = {
+    ...second,
+    claudeTokens: 0,
+    codexTokens: 0,
+    grokOnly: true as const,
+    agentSeconds: 432_000,
+    wallSeconds: 216_000,
+  };
+  expect(totalFromDays([first, grokOnly], measuredOn)[0]).toMatchObject({
+    agentHours: 121,
+    wallHours: 60.5,
   });
 });
 
@@ -126,7 +159,7 @@ test("Claude 기록이 지워진 날은 새 Grok 토큰과 단가 미상 토큰�
     "2026-12-01",
   );
   expect(updated).toBe(1);
-  expect(days).toEqual([{ ...before, grokTokens: 20, unpricedTokens: 17 }]);
+  expect(days).toEqual([{ ...before, grokTokens: 20, unpricedTokens: 20 }]);
 });
 
 test("금요일 이후 월요일에 다시 수집하면 사용하지 않은 주말을 0으로 남긴다", () => {

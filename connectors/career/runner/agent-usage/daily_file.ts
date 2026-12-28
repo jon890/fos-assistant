@@ -225,17 +225,17 @@ export function totalFromDays(
     const calendarDays = new Date(Date.UTC(year!, number!, 0)).getUTCDate();
     const commonDays = monthDays.filter((day) => !day.grokOnly);
     const factor = commonDays.length > 0 ? calendarDays / commonDays.length : 1;
-    const observedFactor =
-      commonDays.length > 0 ? calendarDays / monthDays.length : 1;
     const sum = (
       records: readonly DailyMeasurement[],
       key: Exclude<keyof typeof dayValuesShape, "grokOnly">,
     ) => records.reduce((total, day) => total + day[key], 0);
     const commonTotal = (key: Parameters<typeof sum>[1]) =>
       sum(commonDays, key) * factor;
-    const observedTotal = (key: Parameters<typeof sum>[1]) =>
-      sum(monthDays, key) * observedFactor;
-    const grokTokens = Math.round(observedTotal("grokTokens"));
+    // Grok 은 남아 있는 기록을 전부 읽으므로 사용하지 않은 날까지 평균으로 채우지 않는다.
+    const grokTokens = sum(monthDays, "grokTokens");
+    // 공통 기록의 시간 추정치가 이미 관측한 전체 시간보다 작으면 관측값을 쓴다.
+    const timeTotal = (key: "agentSeconds" | "wallSeconds") =>
+      Math.max(commonTotal(key), sum(monthDays, key));
     return {
       month,
       estimated: commonDays.length < calendarDays,
@@ -249,8 +249,8 @@ export function totalFromDays(
       unpricedTokens:
         Math.round(commonTotal("unpricedTokens") - commonTotal("grokTokens")) +
         grokTokens,
-      agentHours: Math.round(observedTotal("agentSeconds") / 360) / 10,
-      wallHours: Math.round(observedTotal("wallSeconds") / 360) / 10,
+      agentHours: Math.round(timeTotal("agentSeconds") / 360) / 10,
+      wallHours: Math.round(timeTotal("wallSeconds") / 360) / 10,
     };
   });
 }
