@@ -14,7 +14,7 @@ config:
 flowchart TD
   ask[사용자 요청 또는 사람이 없는 실행에서 그림이 필요하다]:::web
   input[결과물 폴더 단락과 그림 규칙을 붙인 입력을 보낸다]:::cp
-  call[비서가 image_generate 를 부른다]:::hermes
+  calls[비서가 image_generate 를 부른다]:::hermes
   gate{도구 판정}:::plugin
   refuse[권한이나 실행 맥락을 확인하지 못하면 거절한다]:::plugin
   source[바탕과 참고의 가리킴마다 원본을 받는다]:::cp
@@ -26,7 +26,7 @@ flowchart TD
   show[답 안에 그림과 보관 상태, 그림 지시문 보기를 보인다]:::web
   draft[원고에 넣어 달라면 content_draft_image 가 사진 첨부 사본을 만든다]:::cp
 
-  ask --> input --> call --> gate
+  ask --> input --> calls --> gate
   gate -- 막힘 --> refuse
   gate -- 바탕이나 참고 있음 --> source
   source -- 모두 받음 --> make
