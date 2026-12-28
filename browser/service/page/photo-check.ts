@@ -103,8 +103,8 @@ export const photoSafe = (screenParts, codes = []) => {
     )
       .filter((found) => found[1] || parts.residentDigits(found[0]))
       .map((found) => [found.index, found.index + found[0].length]);
-  // 앞뒤를 다른 요소로 나눠 적어도 찾게 숫자와 줄표만 있는 글은 이어 본다. 이으면 옆 칸의 날짜나 순번이 붙어 번호로 보이지 않을 수
-  // 있어 글 하나하나도 따로 본다
+  // 앞뒤를 다른 요소로 나눠 적어도 찾게 이 글부터 앞으로 이웃한 글을 하나씩 늘려 이어 본다. 한꺼번에 이으면 옆 칸의 날짜나 순번이 붙어
+  // 번호로 보이지 않는다. 글자가 섞인 글은 앞에 이름표가 붙은 번호일 수 있어 거기까지만 잇는다
   const written = (root) => {
     const walker = Document.prototype.createTreeWalker.call(
       document,
@@ -124,25 +124,34 @@ export const photoSafe = (screenParts, codes = []) => {
       const box = range.getBoundingClientRect();
       return box.width > 0 && box.height > 0 && style.visibility !== "hidden";
     };
-    let text = "";
-    const pieces = [];
+    const before = [];
     for (let node; (node = walker.nextNode());) {
+      if (!node.data) continue;
       // 판정할 때만 전각 숫자와 줄표를 바꾼다. 글의 길이는 그대로다
       const data = node.data.replace(/[０-９－　]/g, (char) =>
         char.normalize("NFKC"),
       );
       if (residents(data).length && seen(node)) return true;
-      const joined = /^[\d\s\-\u2010-\u2015\u2212\uff0d*]*$/.test(data);
-      if (!joined) text += "|";
-      pieces.push({ at: text.length, node });
-      text += data;
-      if (!joined) text += "|";
+      let text = data.slice(0, 40);
+      const pieces = [{ node, length: text.length }];
+      for (const near of before) {
+        const tail = near.data.slice(-40);
+        text = tail + text;
+        pieces.unshift({ node: near.node, length: tail.length });
+        for (const [from, to] of residents(text)) {
+          let at = 0;
+          for (const piece of pieces) {
+            if (at < to && at + piece.length > from && seen(piece.node))
+              return true;
+            at += piece.length;
+          }
+        }
+        if (/[^\d\s\-\u2010-\u2015\u2212\uff0d*]/.test(near.data)) break;
+      }
+      before.unshift({ data, node });
+      before.length = Math.min(before.length, 6);
     }
-    return residents(text).some(([from, to]) =>
-      pieces.some(
-        ({ at, node }) => at < to && at + node.data.length > from && seen(node),
-      ),
-    );
+    return false;
   };
   // 다섯 겹보다 깊은 shadow DOM 은 다 보지 못했으므로 찍지 않는다
   const safe = (root, depth) =>
