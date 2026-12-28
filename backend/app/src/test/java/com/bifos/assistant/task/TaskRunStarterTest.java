@@ -335,7 +335,9 @@ class TaskRunStarterTest {
 
         assertThat(notificationsOf(owner)).singleElement().satisfies(notification -> {
             assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SKIPPED);
-            assertThat(notification.title()).isEqualTo("「" + NotifyPolicy.ON_FAILURE.name() + "」 실행을 건너뛰었어요");
+            // 앞 발화가 자리를 놓는 순간에 따라 뒤 작업이 먼저 열리기도 한다. 알림을 끈 작업의 이름만 아니면 된다
+            assertThat(notification.title()).isIn(
+                "「" + NotifyPolicy.ON_FAILURE.name() + "」 실행을 건너뛰었어요", "「" + NotifyPolicy.ALWAYS.name() + "」 실행을 건너뛰었어요");
             assertThat(notification.body()).contains("공용 사용량을 다 썼어요", "한국 시간 0시부터");
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.TASK);
         });

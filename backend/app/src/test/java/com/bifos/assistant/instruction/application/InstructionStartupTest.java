@@ -420,7 +420,7 @@ class InstructionStartupTest {
         InstructionTestSupport.clear(jdbc);
         InstructionDeclaration now = InstructionCatalog.MEMORY;
         InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
-            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked").contains(name)).collect(Collectors.toSet()));
+            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked", "user_said").contains(name)).collect(Collectors.toSet()));
         Image previous = realImage(replaced(now, first));
         previous.start();
         documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L, InstructionConfirmation.NONE);
