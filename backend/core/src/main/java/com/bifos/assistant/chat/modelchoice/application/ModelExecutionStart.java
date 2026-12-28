@@ -12,6 +12,7 @@ import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -48,8 +49,9 @@ public class ModelExecutionStart {
     public <T> StartedModelExecution<T> start(
         CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision quota, Function<Agent, ResolvedModelTier> resolve,
         ModelRunBegin<T> begin) {
-        return profileChanges.locked(agent.id(), current -> {
-            ResolvedModelTier fresh = resolve(() -> {
+        AtomicReference<SharedQuotaDecision> settled = new AtomicReference<>();
+        StartedModelExecution<T> started = profileChanges.locked(agent.id(), current -> {
+            SharedQuotaDecision decision = resolve(() -> {
                 if (!current.isReadableBy(user.id())) {
                     throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no such agent");
                 }
@@ -58,10 +60,15 @@ public class ModelExecutionStart {
                 }
                 return quotaGate.settle(user, current, kind, quota, () -> resolve.apply(current));
             });
+            settled.set(decision);
+            ResolvedModelTier fresh = decision.model();
             // 실행 줄을 만들기 전에 읽는다. 이 잠금 밖에서 새 토큰이 반영되면 이 실행은 옛 번호를 든다
             String applied = appliedRevision(current.id(), fresh.category());
             return new StartedModelExecution<>(fresh, begin.begin(current, fresh, fresh.quotaScope(kind == StartKind.EVALUATION)), applied);
         });
+        // 알림은 사용자 줄을 잠그므로 에이전트 잠금을 놓은 뒤에, 실제로 시작한 실행에만 낸다
+        quotaGate.started(user, settled.get());
+        return started;
     }
 
 
@@ -74,7 +81,7 @@ public class ModelExecutionStart {
     }
 
 
-    private static ResolvedModelTier resolve(Supplier<ResolvedModelTier> resolver) {
+    private static SharedQuotaDecision resolve(Supplier<SharedQuotaDecision> resolver) {
         try {
             return resolver.get();
         } catch (RuntimeException ex) {

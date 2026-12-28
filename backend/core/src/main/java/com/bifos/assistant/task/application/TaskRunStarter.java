@@ -368,6 +368,10 @@ public class TaskRunStarter {
             if (run == null || run.status() != TaskRunStatus.QUEUED) {
                 return;
             }
+            if (reason == TaskRunReason.SHARED_QUOTA_EXHAUSTED) {
+                // 함께 건너뛴 발화가 하루 하나인 알림을 둘 만들지 않게, 알림을 읽기 전에 주인을 잠근다
+                users.findByIdForUpdate(run.ownerUserId());
+            }
             Task task = tasks.findById(run.taskId()).orElseThrow();
             skip(task, run, reason, now);
         });

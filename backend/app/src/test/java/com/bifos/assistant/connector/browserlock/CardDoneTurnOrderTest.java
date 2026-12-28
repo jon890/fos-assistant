@@ -55,7 +55,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -138,7 +137,6 @@ class CardDoneTurnOrderTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("card-done-turn@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
@@ -546,20 +544,6 @@ class CardDoneTurnOrderTest {
 
     private HandoffCloseResult finish(UUID card) {
         return buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
-    }
-
-
-    @AfterEach
-    void cleanup() {
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE email = 'card-done-turn@example.com')");
-        // 결제와 로그인 카드도 지운다. 남기면 같은 탭 이름으로 카드를 찾는 다른 테스트가 집어 간다
-        jdbc.update("DELETE FROM connector_action WHERE user_id IN (SELECT id FROM app_user WHERE email = 'card-done-turn@example.com')");
-        jdbc.update("DELETE FROM user_browser WHERE user_id IN (SELECT id FROM app_user WHERE email = 'card-done-turn@example.com')");
-        jdbc.update("DELETE FROM delegated_subtask WHERE user_id IN (SELECT id FROM app_user WHERE email = 'card-done-turn@example.com')");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM app_user WHERE email = 'card-done-turn@example.com'");
     }
 
 
