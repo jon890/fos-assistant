@@ -118,7 +118,6 @@ export function ConnectionCard({
       expanded={expanded}
       className="mt-2"
       title={title}
-      status={handoff.connectorTitle}
     >
       {shown ? <Notice variant="error">{shown}</Notice> : null}
       {finished && finish.left ? (
