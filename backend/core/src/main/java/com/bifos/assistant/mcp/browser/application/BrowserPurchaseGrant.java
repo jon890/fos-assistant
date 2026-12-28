@@ -30,6 +30,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.browser.application.support.SeenAmounts;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.shared.error.ApiException;
@@ -91,6 +92,7 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
+    private final SeenAmounts amounts = new SeenAmounts();
     /** 실행마다 탭별로 마지막으로 열거나 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 따로 1,024개까지 기억한다. */
     private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
     /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
@@ -261,9 +263,12 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
+    /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. 승인한 구매면 본문의 숫자만 {@link SeenAmounts} 에 둔다. */
     public void remember(McpCaller caller, ScreenRead screen) {
         visited(caller, screen.tabId(), screen.read().site());
+        if (usesChoice(caller)) {
+            submissions.approvedAt(caller.originExecution()).ifPresent(at -> amounts.remember(caller.executionId(), at, screen.read()));
+        }
         remember(caller, screen, bound(caller, screen, false).orElse(null));
     }
 
@@ -669,6 +674,11 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return pageChanged();
         }
+        if (!order.totalUnread() && !totalSeen(caller, screen, order.orderTotalKrw())) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_total_required", "message",
+                "적은 주문 합계가 승인한 뒤 읽은 화면에 없어 결제 단추를 누르지 않았다. 주문 합계를 다시 읽어 그 값을 보낸다. "
+                    + "읽을 수 없으면 totalUnread 를 true 로 두고 상품 금액을 적는다."));
+        }
         Optional<PurchaseSubmissions.Claim> claim;
         try {
             claim = submissions.claim(caller.originExecution(), grant, order);
@@ -781,6 +791,13 @@ public class BrowserPurchaseGrant {
             Thread.currentThread().interrupt();
             return false;
         }
+    }
+
+
+    /** 적은 주문 합계가 누를 화면이나, 승인한 뒤 이 실행이 같은 가게에서 읽은 다른 화면에 적혀 있는가. */
+    private boolean totalSeen(McpCaller caller, ScreenRead screen, long total) {
+        return SeenAmounts.shows(screen.read(), total) || submissions.approvedAt(caller.originExecution())
+            .filter(at -> amounts.has(caller.executionId(), at, screen.read(), total)).isPresent();
     }
 
 

@@ -440,6 +440,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 누르는 화면의 탭. 새 탭에서 이어 가는 경우만 바꾼다. */
     String screenTab = "tab";
+    /** 누르는 화면의 글. 없으면 제출하는 주문 합계가 적힌 화면이다. */
+    private String screenText;
+    /** 누를 화면에 앞서 이 실행이 읽은 다른 화면이다. */
+    private ScreenRead readBefore;
 
 
     boolean click(Order order, boolean auth) {
@@ -464,12 +468,16 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions, new BrowserToolSites());
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
-        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
+        String text = screenText != null ? screenText : order == null ? "" : "주문 합계 %,d원".formatted(order.orderTotalKrw());
+        var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", text, false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");
         var screen = new ScreenRead(screenTab, read, null, "https://example.org/checkout", "1");
         when(tabs.screenSince(actor.browserKey())).thenReturn(Optional.of(now));
         when(tabs.stillOpen(eq(actor.browserKey()), any(), eq(now))).thenAnswer(call -> tabStays);
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
+        if (readBefore != null) {
+            gate.remember(actor, readBefore);
+        }
         gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             if (order != null) {
@@ -801,6 +809,45 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(onlyCard().lastChoice().stage()).as("승인은 그대로다").isEqualTo(ChoiceStage.CHOSEN);
 
         assertThat(click(order("컵", 0, 21900, false), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    private static ScreenRead cart(String site, String text) {
+        return new ScreenRead("cart", new PageRead(PageReadStatus.OK, site, "장바구니", text, false, List.of(), false, "cart-doc"), null, "https://" + site + "/cart", "1");
+    }
+
+
+    @ParameterizedTest(name = "누를 화면={0}")
+    @ValueSource(strings = {"상품 금액 16,000원 배송비 2,900원", "주문 합계 118,900원", "주문번호 18900-18900", "합계 3만 18,900원", ""})
+    @DisplayName("적은 주문 합계가 승인한 뒤 읽은 화면에 없으면 시도를 기록하지 않고 누르지 않으며, 합계를 다시 읽거나 모른다고 적게 한다")
+    void refusesTotalNotSeenAfterApproval(String text) {
+        choose(0);
+        screenText = text;
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
+        assertThat(status).isEqualTo("purchase_total_required");
+        assertThat(refusal).contains("다시 읽어", "totalUnread");
+        assertThat(clicks).hasValue(0);
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
+        assertThat(onlyCard().lastChoice().stage()).as("승인은 그대로다").isEqualTo(ChoiceStage.CHOSEN);
+
+        // 같은 승인으로 합계를 모른다고 적으면 상품 금액으로 이어 간다
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("승인한 뒤 같은 가게의 다른 화면에서 읽은 주문 합계는 누를 화면에 없어도 받고, 다른 가게의 화면에서 읽은 값은 받지 않는다")
+    void acceptsTotalSeenOnOtherScreen() {
+        choose(0);
+        screenText = "상품 금액 16,000원";
+        readBefore = cart("other.example", "결제 예정 금액 18,900원");
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
+        assertThat(status).isEqualTo("purchase_total_required");
+
+        readBefore = cart("cart.example.org", "결제 예정 금액 18,900원");
+        assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
         assertThat(clicks).hasValue(1);
     }
 
