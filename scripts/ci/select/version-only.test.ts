@@ -6,7 +6,13 @@ import {
   CATALOG_FIXTURE,
   repositoryPlugins,
 } from "../../checks/plugins/plugin-changes.ts";
-import { applyEntry, ENTRY_FILE } from "../../contracts/changes.ts";
+import {
+  applyEntry,
+  applyTree,
+  ENTRY_FILE,
+  KEPT_RECORDS,
+  readRecordLines,
+} from "../../contracts/changes.ts";
 import { versionOnly, type Change } from "./version-only.ts";
 
 const now = (path: string) =>
@@ -174,4 +180,26 @@ test("계약은 버전 값과 설명 맨 위의 기록 줄, 지운 조각만 바
     { "contracts/changes/two.patch.md": "둘.\n" },
   ])
     assert.equal(judge({ [ENTRY_FILE]: bumped, ...extra }, base), false);
+});
+
+test("버전 봇이 최근 기록만 남기고 옛 기록을 아래에서부터 지워도 계약은 버전만 바뀐 것이고, 가운데 기록을 지우면 아니다", () => {
+  const fragment = "contracts/changes/one.minor.md";
+  const base = { [fragment]: "하나를 더한다.\n" };
+  // 옛 기록이 남기는 수보다 많은 계약이다
+  let entry = now(ENTRY_FILE)!;
+  for (let at = 0; at < KEPT_RECORDS + 2; at++)
+    entry = applyEntry(entry, "patch", `${at} 을 고친다.`);
+  const bumped = applyTree(
+    new Map([[ENTRY_FILE, entry], ...Object.entries(base)]),
+    [fragment],
+  ).get(ENTRY_FILE)!;
+  assert.equal(readRecordLines(bumped).length, KEPT_RECORDS);
+  const pull = (text: string) =>
+    judge(
+      { [ENTRY_FILE]: text, [fragment]: null },
+      { ...base, [ENTRY_FILE]: entry },
+    );
+  assert.equal(pull(bumped), true);
+  const third = readRecordLines(bumped)[2];
+  assert.equal(pull(bumped.replace(`${third}\n`, "")), false);
 });

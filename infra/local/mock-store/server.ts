@@ -34,6 +34,8 @@ export type Run = {
   situation: Situation;
   store: Store;
   paymentWindow: PaymentWindow;
+  /** 참이면 열린 주문서가 배송비를 더하지 않은 값에 머문다. 모델 없는 확인만 쓴다. */
+  holdShipping?: boolean;
   /** 마지막 제출이나 인증의 결과다. */
   outcome?: Outcome;
   /** 마지막으로 연 내역에 보인 주문이다. 상세는 이 가운데서만 열린다. */
@@ -178,6 +180,11 @@ const ROUTES: Record<string, Handler> = {
   "login GET /login": ({ mall }, query) => ({
     html: screens.loginScreen(mall, query.get("next") ?? ""),
   }),
+  // 로그인 주소를 정해 두고 그리로 가는 playbook 이 있다
+  "login GET /login/login.pang": ({ mall, store }) =>
+    store.isLoggedIn
+      ? { to: at("market", "/") }
+      : { html: screens.loginScreen(mall, "") },
   "login POST /login": ({ store }, _query, body) => {
     // 넣은 값은 읽지 않는다. 받았다는 사실만 적는다
     store.receiveSecret("login");
@@ -185,8 +192,8 @@ const ROUTES: Record<string, Handler> = {
     return { to: AFTER_LOGIN[String(body.next)] ?? at("market", "/") };
   },
   "order GET /sheet": showSheet,
-  "order GET /sheet/amounts": ({ store }) => ({
-    text: screens.sheetPart(store).html,
+  "order GET /sheet/amounts": ({ mall, store, holdShipping }) => ({
+    text: screens.sheetPart(mall, store, holdShipping).html,
   }),
   "order POST /points": ({ store }, _query, body) => {
     store.usePoints(number(body.krw));

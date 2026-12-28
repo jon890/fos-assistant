@@ -1,0 +1,94 @@
+{
+  "id": "musinsa-com",
+  "name": "무늬옷장",
+  "catalog": "musinsa-com",
+  "pointsName": "적립금",
+  "optionsAt": "page",
+  "twoPrices": true,
+  "paymentMethods": [
+    {
+      "id": "card-wall",
+      "name": "돌담카드 (가짜 6666)"
+    },
+    {
+      "id": "card-wave",
+      "name": "파도카드 (가짜 7777)"
+    }
+  ],
+  "screens": [
+    {
+      "id": "search",
+      "evidence": "일부 확인",
+      "sources": [
+        {
+          "section": "musinsa-com#browser-search",
+          "sha": "90c554857223"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "musinsa-com#browser-product",
+          "sha": "31db1ebcbf3d"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "musinsa-com#browser-blocks",
+          "sha": "be7190067b6b"
+        },
+        {
+          "section": "musinsa-com#browser-product",
+          "sha": "31db1ebcbf3d"
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "evidence": "확인함",
+      "sources": [
+        {
+          "section": "musinsa-com#browser-checkout",
+          "sha": "139120daf4e0"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "auth",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "done",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "orders",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "order",
+      "evidence": "짐작",
+      "sources": []
+    },
+    {
+      "id": "payments",
+      "evidence": "짐작",
+      "sources": []
+    }
+  ]
+}
