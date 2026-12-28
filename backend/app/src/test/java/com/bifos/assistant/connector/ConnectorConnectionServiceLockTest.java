@@ -109,6 +109,9 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     ConnectorBindingInstalls installs;
 
     @Autowired
+    ConnectorAttachRetries retries;
+
+    @Autowired
     SignInRevocation access;
 
     @Autowired
@@ -338,7 +341,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         assertThat(first.attemptId()).isNotEqualTo(second.attemptId());
         assertThat(first.startedAt()).isEqualTo(second.startedAt());
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-        ConnectorInstallAttempts recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access, transactions, new ConnectorExecutionGuard(), events);
+        ConnectorInstallAttempts recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, retries, access, transactions, new ConnectorExecutionGuard(), events);
         assertThat(recreated.complete(first, READY)).isEmpty();
         assertThat(recreated.complete(second, READY)).contains(ResyncOutcome.READY);
         assertThat(recreated.complete(second, READY)).isEmpty();
@@ -384,7 +387,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
                 });
             }
         };
-        ConnectorInstallAttempts failed = new ConnectorInstallAttempts(bindings, agents, users, installs, access, failing, new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
+        ConnectorInstallAttempts failed = new ConnectorInstallAttempts(bindings, agents, users, installs, retries, access, failing, new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         assertThatThrownBy(() -> failed.complete(attempt, READY)).isInstanceOf(IllegalStateException.class);
         assertThat(observe(target.bindingId()).attempt()).isEqualTo(attempt.attemptId());
         assertThat(observe(target.bindingId()).status()).isEqualTo("PENDING");

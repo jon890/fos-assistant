@@ -53,8 +53,8 @@ public class ConnectorAttachRetries {
 
 
     /**
-     * 첫 설치가 실패해 남은 이 바인딩에 서버가 설치를 다시 보낼 예정인가. {@link #target} 이 고른 기본 비서의 줄이고 연속 실패가 상한 전일
-     * 때 참이다. 카탈로그 보관 시간이 지났으면 대시보드를 부르므로 사용자나 에이전트를 잠근 채 부르지 않는다.
+     * 첫 설치에 실패한 바인딩을 예약에서 재시도하는가. 기본 비서의 줄은 {@link #target} 의 조건과 실패 상한을 보고, 담당 비서의
+     * 동반 연결은 연결 준비 상태와 담당 비서별 실패 상한을 본다. 카탈로그를 새로 읽을 수 있어 사용자나 에이전트를 잠근 채 부르지 않는다.
      */
     public boolean scheduled(ConnectorBinding binding, Instant now) {
         return scheduled(binding, now, connectorId -> keptConnectors().test(connectorId));
