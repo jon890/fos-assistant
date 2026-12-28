@@ -57,9 +57,9 @@ jobs:
   # 다른 job 이 이 결과를 기다리므로 오래 걸리는 검사를 넣지 않는다.
   changes:
     name: public-safe
-    # 짧은 작업은 GitHub 의 동시 실행 자리를 쓰지 않게 우리 실행기로 보낸다. 우리 저장소 브랜치의 PR 만 보내고,
+    # 짧은 작업은 GitHub 의 동시 실행 자리를 쓰지 않게 우리 실행기로 보낸다. 우리 저장소 브랜치의 PR 과 main push 만 보내고,
     # 저장소 변수 SHORT_JOB_RUNNER 를 지우면(실행기를 끌 때) GitHub 의 실행기로 돈다.
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.SHORT_JOB_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && vars.SHORT_JOB_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 3
     permissions:
       contents: read
@@ -214,7 +214,8 @@ jobs:
     name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
-    runs-on: ubuntu-latest
+    # 짧은 작업보다 메모리가 더 들어 실행기를 따로 둔다. 저장소 변수 MEDIUM_JOB_RUNNER 를 지우면 GitHub 의 실행기로 돈다.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.MEDIUM_JOB_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     defaults:
       run:
@@ -245,7 +246,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-      # GitHub 실행기에 Chromium 이 쓰는 라이브러리가 이미 있어 `--with-deps` 를 붙이지 않는다.
+      # GitHub 실행기와 우리 실행기에 Chromium 이 쓰는 라이브러리가 이미 있어 `--with-deps` 를 붙이지 않는다.
       # 붙이면 apt 가 글꼴까지 받아, 느린 날 job 의 시간 제한을 넘긴다. 라이브러리가 없다는 오류가 나면 실행기 이미지가 바뀐 것이다.
       - run: pnpm exec playwright install chromium
       - name: 서버 없는 브라우저 spec

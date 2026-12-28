@@ -35,7 +35,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 // gateway 를 다시 띄워야 하는 변경의 입력이다. Hermes 가 읽는 plugin,
 // 플러그인, Control Plane 의 MCP 도구가 여기에 든다.
 // 옛 운영 배포가 경로 패턴으로 하던 판정을 옮겨 왔고, 이 목록이 그 판정의 원본이다.
-// 저장소에 없는 경로는 건너뛴다. Hermes plugin 의 테스트 폴더와 플러그인의 문서 폴더는 설치 묶음에 들지 않아 값에서 뺀다(installedTree).
+// 저장소에 없는 경로는 건너뛴다. Hermes plugin 의 테스트 폴더, 플러그인의 문서 폴더와 바뀐 점 조각은 설치 묶음에 들지 않아 값에서 뺀다(installedTree).
 export const GATEWAY_INPUT_PATHS = [
   "hermes/plugins",
   "connectors",
@@ -99,6 +99,10 @@ const PLUGINS_PATH = "hermes/plugins";
 const PLUGIN_TESTS_DIR = "tests";
 const CONNECTORS_PATH = "connectors";
 const DOCS_DIR = "docs";
+// connectors/ 바로 아래에서 설치본에 없는 폴더다. 묶음 빌더와 같은 목록을 읽는다.
+const CONNECTORS_REPOSITORY_ONLY: string[] = JSON.parse(
+  readFileSync(join(ROOT, "connectors/core/reserved-dirs.json"), "utf8"),
+).repository_only;
 
 /** `git ls-tree` 와 `git mktree` 가 함께 쓰는 줄(`<mode> <type> <id>\t<이름>`)을 읽는다. */
 function treeEntries(root: string, tree: string) {
@@ -147,7 +151,7 @@ function treeWithoutNested(
 
 /**
  * gateway 입력에서 설치되지 않는 폴더를 뺀 tree id 다. 테스트나 문서만 고친 변경이 운영 gateway 를 다시 띄우지 않게 한다.
- * `hermes/plugins` 는 plugin 마다의 `tests/` 를, `connectors` 는 바로 아래와 플러그인마다의 `docs/` 를 뺀다.
+ * `hermes/plugins` 는 plugin 마다의 `tests/` 를, `connectors` 는 바로 아래의 `changes/` 와 `docs/`, 플러그인마다의 `docs/` 를 뺀다.
  */
 function installedTree(root: string, path: string, tree: string): string {
   if (path === PLUGINS_PATH)
@@ -155,7 +159,9 @@ function installedTree(root: string, path: string, tree: string): string {
   if (path === CONNECTORS_PATH)
     return treeWithoutNested(
       root,
-      entriesWithout(root, tree, DOCS_DIR),
+      treeEntries(root, tree).filter(
+        (entry) => !CONNECTORS_REPOSITORY_ONLY.includes(entry.name),
+      ),
       DOCS_DIR,
     );
   return tree;
