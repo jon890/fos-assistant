@@ -1295,7 +1295,7 @@ class McpBrowserTabToolsTest {
         var moved = service.moved;
         try {
             return call(tool, switch (tool) {
-                case "browser_page_open", "browser_login_needed", "service_connect" -> {
+                case "browser_page_open", "service_connect" -> {
                     service.moved = (tab, url) -> {
                         human.run();
                         return moved.apply(tab, url);
@@ -1304,6 +1304,15 @@ class McpBrowserTabToolsTest {
                 }
                 case "browser_page_click" -> click("e1");
                 case "browser_page_act" -> act("e2", "type", "안녕하세요");
+                // 대화에서는 로그인 주소를 받지 않고 지금 화면을 읽어 카드를 띄운다. 그 읽기 도중에 사람이 쓴다
+                case "browser_login_needed" -> {
+                    service.onRead = () -> {
+                        service.onRead = () -> {
+                        };
+                        human.run();
+                    };
+                    yield json.createObjectNode();
+                }
                 default -> {
                     cdp.onLoginRead = human;
                     ObjectNode arguments = json.createObjectNode().put("submit", "e1").putNull("app");
@@ -1316,6 +1325,8 @@ class McpBrowserTabToolsTest {
             // 이동 대역은 검사 사이에 비워지지 않아 되돌린다
             service.moved = moved;
             cdp.onLoginRead = null;
+            service.onRead = () -> {
+            };
         }
     }
 
