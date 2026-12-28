@@ -5,7 +5,6 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -65,7 +64,6 @@ class LostRunReleaseTest {
                 "http://127.0.0.1:1/p/dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 USER_ID)));
     }
 

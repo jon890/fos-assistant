@@ -37,7 +37,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -104,12 +103,6 @@ class WorkTreeServiceTest {
         owner = fixture.user();
         agent = fixture.agent(owner, "쇼핑 도우미");
         room = fixture.room(owner, agent, NOW.minusSeconds(30 * 86400));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        fixture.cleanup();
     }
 
 

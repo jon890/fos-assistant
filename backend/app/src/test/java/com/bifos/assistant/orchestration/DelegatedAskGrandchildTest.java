@@ -3,7 +3,6 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
@@ -98,7 +97,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
     void setUp() {
         pool = Executors.newVirtualThreadPerTaskExecutor();
         helper = agents.save(Agent.of(HELPER, "도우미", HELPER, "http://agent-runtime.test/p/" + HELPER, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
     }
 
 

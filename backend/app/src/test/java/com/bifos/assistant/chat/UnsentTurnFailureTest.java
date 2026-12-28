@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -84,8 +83,7 @@ class UnsentTurnFailureTest {
         users.deleteAll();
         AppUser saved = users.save(AppUser.of("unsent-turn@example.com", "unsent-turn", 1L, UserRole.MEMBER));
         primaries.make(saved, agents.save(Agent.of("unsent-turn", "unsent-turn", "unsent-turn",
-            "http://agent-runtime.test/p/unsent-turn", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE, saved.id())));
+            "http://agent-runtime.test/p/unsent-turn", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, saved.id())));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
     }
 

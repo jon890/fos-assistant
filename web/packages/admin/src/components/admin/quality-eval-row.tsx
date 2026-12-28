@@ -43,6 +43,9 @@ export function QualityEvalRow({
             {plannedName(evaluation)}
           </span>
           <Badge variant={status.variant}>{status.label}</Badge>
+          {evaluation.source === "LOCAL" ? (
+            <Badge variant="outline">로컬</Badge>
+          ) : null}
           <span className="text-foreground-soft">
             {modelCallLabel(evaluation)}
           </span>

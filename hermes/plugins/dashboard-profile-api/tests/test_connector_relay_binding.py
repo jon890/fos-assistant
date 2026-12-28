@@ -12,7 +12,7 @@ import sys
 from unittest import mock
 
 from dashboard_profile_api_support import (DEMO, DEMO_VALUE, OTHER, OTHER_VALUE, REMOTE, REMOTE_URL, REMOTE_VALUE,
-                                           remote_connector)
+                                           remote_connector, remote_oauth_connector)
 import dashboard_profile_api_support as support
 from plugin_loading import patch_plugin
 from test_connector_launcher_relay import FAKE, Launched
@@ -249,6 +249,20 @@ class RemoteRelayBindingTest(RelayFixture):
         (root / ".mcp.json").write_text(json.dumps(mcp), encoding="utf-8")
         self.assertEqual(self.plugin._connector_manifest(REMOTE)["fields"], [])
         self.assertEqual(self.install(REMOTE, "c3", relay_url=RELAY_URL).status_code, 400)
+
+    def test_button_only_remote_plugin_is_installed_by_relay_only(self):
+        """칸 없이 단추만 있는 원격 플러그인은 중계로 설치하고 값 표식을 받는다. 값으로는 설치하지 않는다."""
+        root = remote_oauth_connector(self.root.parent / "remote-oauth")
+        roots = {**json.loads(os.environ["FOS_ASSISTANT_CONNECTOR_ROOTS"]), REMOTE: {"root": str(root), "url": REMOTE_URL}}
+        with mock.patch.dict(os.environ, {"FOS_ASSISTANT_CONNECTOR_ROOTS": json.dumps(roots)}):
+            before = self.tree("alice")
+            self.assertEqual(self.install(REMOTE, "c3", values={}).status_code, 400)
+            self.assertEqual(self.tree("alice"), before)
+            response = self.install(REMOTE, "c3", relay_url=RELAY_URL)
+            self.assertEqual(response.status_code, 200, response.body)
+            definition = self.alice_config()["mcp_servers"]["remote"]
+            self.assertEqual((definition["url"], definition["headers"]), (RELAY_URL, {}))
+            self.assertIs(self.tool_map()["servers"]["remote"]["credential"], True)
 
     def test_another_remote_plugin_with_the_same_server_name_never_takes_the_server(self):
         """같은 서버 이름을 선언한 다른 원격 플러그인은 붙은 서버를 떼지도 가져가지도 못한다."""

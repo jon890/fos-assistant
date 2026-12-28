@@ -174,6 +174,7 @@ export async function collectLivePostings(
   const collected: Posting[] = [];
   const errors: string[] = [];
   const sourceDiagnostics: SourceDiagnostic[] = [];
+  let wantedListedIdentityHashes: string[] | undefined;
 
   for (const adapter of adapters) {
     try {
@@ -181,6 +182,9 @@ export async function collectLivePostings(
       if (isAdapterCollectionResult(result)) {
         collected.push(...result.postings);
         sourceDiagnostics.push({ ...result.diagnostics, importedCount: 0 });
+        if (result.wantedListedIdentityHashes?.length) {
+          wantedListedIdentityHashes = result.wantedListedIdentityHashes;
+        }
         errors.push(...(result.errors ?? []));
       } else {
         collected.push(...result);
@@ -213,13 +217,16 @@ export async function collectLivePostings(
     }
   }
 
-  const eligibility = filterEligiblePostings(
-    dedupe(collected),
-    new Date(),
-    createPostingEligibilityPolicy({ targetRoleOnly }),
+  const evaluatedAt = new Date();
+  const policy = createPostingEligibilityPolicy({ targetRoleOnly });
+  const eligibility = filterEligiblePostings(collected, evaluatedAt, policy);
+  // 직무 때문에 빠진 공식 공고는 원티드 공고를 지우지 않는다. 마감처럼 지원할 수 없어 빠진 공고는 지운다.
+  const officialEvidence = collected.filter(
+    (posting) =>
+      policy.evaluate(posting, evaluatedAt).rejectionCode !== "not_target_role",
   );
   const personalFilter = filterExcludedPostings(
-    eligibility.eligible,
+    dedupe(eligibility.eligible, officialEvidence),
     exclusions,
   );
   const personalExcludedCount = [
@@ -244,6 +251,7 @@ export async function collectLivePostings(
     wantedLimit,
     includeTossArticles,
     sourceDiagnostics: normalizedDiagnostics,
+    ...(wantedListedIdentityHashes ? { wantedListedIdentityHashes } : {}),
     errors: [
       ...errors,
       ...Object.entries(eligibility.rejectedCounts).map(
@@ -266,6 +274,13 @@ export async function collectLivePostings(
   }
   if (errors.length > 0) {
     console.error(`WARN source errors: ${errors.join("; ")}`);
+  }
+  for (const diagnostic of normalizedDiagnostics) {
+    if (diagnostic.listComplete === false) {
+      console.error(
+        `WARN incomplete listing (${diagnostic.source}): ${diagnostic.message}`,
+      );
+    }
   }
   // 후보풀은 위에서 이미 썼다. 사람이 실패 실행의 내용을 열어 볼 수 있어야 하기 때문이다.
   // 종료 코드만 실패로 바꿔 크론과 후속 단계가 이 실행을 정상으로 읽지 않게 한다.

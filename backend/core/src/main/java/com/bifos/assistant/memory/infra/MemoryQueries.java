@@ -25,19 +25,19 @@ import org.springframework.data.jpa.domain.Specification;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class MemoryQueries {
 
-    /** 이 사용자가 볼 수 있는 항목이다. USER 는 주인만, GROUP 은 같은 그룹이 본다. 상태와 종류는 거르지 않는다. */
-    public static Specification<Memory> readableBy(Long userId, Long groupId) {
-        return (root, query, builder) -> readable(root, builder, userId, groupId);
+    /** 이 사용자가 주인인 개인 항목이다. 상태와 종류는 거르지 않는다. */
+    public static Specification<Memory> readableBy(Long userId) {
+        return (root, query, builder) -> readable(root, builder, userId);
     }
 
 
     /**
-     * 목록 API 는 볼 수 있는 기억, 요청자 자신의 받아들인 문서(지식 문서와 사람의 문서), 요청자 자신의 지식 문서 제안을 한 목록으로 낸다. 지우기 대기 줄, 대체된
+     * 목록 API 는 요청자의 기억, 요청자 자신의 받아들인 문서(지식 문서와 사람의 문서), 요청자 자신의 지식 문서 제안을 한 목록으로 낸다. 지우기 대기 줄, 대체된
      * 문서, 작업 지식은 내지 않는다.
      */
-    public static Specification<Memory> listedFor(Long userId, Long groupId) {
+    public static Specification<Memory> listedFor(Long userId) {
         return (root, query, builder) -> builder.and(
-            readable(root, builder, userId, groupId),
+            readable(root, builder, userId),
             notTaskKnowledge(root, builder),
             builder.or(
                 builder.and(
@@ -45,12 +45,10 @@ public final class MemoryQueries {
                     root.get("status").in(MemoryStatus.ACCEPTED, MemoryStatus.PROPOSED, MemoryStatus.REJECTED)),
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
-                    builder.equal(root.get("scope"), MemoryScope.USER),
                     builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
                     builder.isNull(root.get("supersededByMemoryId"))),
                 builder.and(
                     builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
-                    builder.equal(root.get("scope"), MemoryScope.USER),
                     builder.equal(root.get("status"), MemoryStatus.PROPOSED),
                     builder.equal(root.get("collection"), MemoryCollection.KNOWLEDGE.key()))));
     }
@@ -67,12 +65,11 @@ public final class MemoryQueries {
      */
     public static Specification<Memory> injectable(
         Long userId,
-        Long groupId,
         MemoryRetrieval retrieval,
         Set<String> collections) {
         return (root, query, builder) -> {
             Predicate selected = builder.and(
-                readable(root, builder, userId, groupId),
+                readable(root, builder, userId),
                 notTaskKnowledge(root, builder),
                 builder.equal(root.get("status"), MemoryStatus.ACCEPTED),
                 builder.notEqual(root.get("entryType"), MemoryEntryType.SOURCE),
@@ -139,14 +136,8 @@ public final class MemoryQueries {
     }
 
 
-    private static Predicate readable(Root<Memory> root, CriteriaBuilder builder, Long userId, Long groupId) {
-        Predicate own = builder.and(
+    private static Predicate readable(Root<Memory> root, CriteriaBuilder builder, Long userId) {
+        return builder.and(
             builder.equal(root.get("scope"), MemoryScope.USER), builder.equal(root.get("ownerUserId"), userId));
-        if (groupId == null) {
-            return own;
-        }
-        Predicate shared = builder.and(
-            builder.equal(root.get("scope"), MemoryScope.GROUP), builder.equal(root.get("groupId"), groupId));
-        return builder.or(own, shared);
     }
 }

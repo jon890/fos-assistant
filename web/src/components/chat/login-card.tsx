@@ -170,7 +170,7 @@ export function LoginCard({
   };
   const shown = error ?? login.failure;
   const step = state?.step;
-  const stopCard = () => onDone(handoff, stop);
+  const stopCard = () => login.finish.stopping(onDone(handoff, stop));
   // 서비스 색은 표마다 다른 값이라 클래스로 만들 수 없어 카드 틀과 휴대폰 입력창에 CSS 변수로 둔다
   const markStyle = serviceMarkVars(mark) as CSSProperties;
   const frame = {

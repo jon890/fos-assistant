@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.application.port.ConnectionExecutionGuards;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
@@ -249,8 +248,7 @@ public class ConnectorInstallAttempts {
             || !Objects.equals(agent.hermesProfile(), attempt.profile())
             || !Objects.equals(agent.apiBaseUrl(), attempt.apiBaseUrl())
             || !Objects.equals(agent.sandboxOwner(), attempt.sandboxOwner())
-            || agent.credentialScope() != attempt.credentialScope()
-            || agent.visibility() != AgentVisibility.PRIVATE) {
+            || agent.credentialScope() != attempt.credentialScope()) {
             return null;
         }
         ConnectorBinding binding = bindings.findById(attempt.bindingId()).orElse(null);

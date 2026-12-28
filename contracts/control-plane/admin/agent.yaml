@@ -103,13 +103,9 @@ components:
           enum:
           - SHARED_HOUSEHOLD
           - DEDICATED
-        visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
         ownerEmail:
           type: string
+          minLength: 1
       required:
       - apiBaseUrl
       - code
@@ -117,11 +113,11 @@ components:
       - credentialScope
       - hermesProfile
       - name
-      - visibility
+      - ownerEmail
     AdminAgentView:
       type: object
       required:
-        [id, code, name, hermesProfile, apiBaseUrl, costMode, credentialScope, visibility,
+        [id, code, name, hermesProfile, apiBaseUrl, costMode, credentialScope,
          ownerUserId, enabled, description, icon, color, runtime, connectorRemoved, primary]
       properties:
         id:
@@ -139,9 +135,6 @@ components:
           type: string
         credentialScope:
           type: string
-        visibility:
-          type: string
-          enum: [PRIVATE, GROUP]
         ownerUserId:
           type: integer
           nullable: true
@@ -169,11 +162,6 @@ components:
       properties:
         enabled:
           type: boolean
-        visibility:
-          type: string
-          enum:
-          - PRIVATE
-          - GROUP
         ownerEmail:
           type: string
         apiBaseUrl:
@@ -182,4 +170,3 @@ components:
           type: string
       required:
       - enabled
-      - visibility

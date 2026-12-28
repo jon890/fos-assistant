@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.task.application.service;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -40,12 +41,6 @@ public class McpTaskCreateTool implements McpTool<TaskCreateArguments> {
 
 
     @Override
-    public String lead() {
-        return "Create a scheduled task that runs once or on a cron schedule.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.OPENS_NEW_RUN);
     }
@@ -60,9 +55,9 @@ public class McpTaskCreateTool implements McpTool<TaskCreateArguments> {
     /** 시각의 기준은 서비스 시간대라 설정에서 채우고, 시작 글의 상한은 인자를 보는 상수에서 채운다. */
     @Override
     public ToolVariant variant() {
-        return ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-            .fills(List.of(new ToolVariant.Fill("serviceTime", serviceTime.name()),
-                new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX))))
+        return ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+            .fills(List.of(new ToolVariant.Fill("service-time", serviceTime.name()),
+                new ToolVariant.Fill("start-text-max", String.valueOf(TaskToolInput.START_TEXT_MAX))))
             .build();
     }
 

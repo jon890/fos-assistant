@@ -30,7 +30,7 @@ class MemoryTextsTest {
         when(repository.saveAndFlush(any(Memory.class))).thenAnswer(invocation -> invocation.getArgument(0));
         MemoryTexts texts = new MemoryTexts(cipher, repository);
         Memory memory = Memory.accepted(
-            MemoryScope.USER, 7L, null, "합성 제목", "합성 본문",
+            MemoryScope.USER, 7L, "합성 제목", "합성 본문",
             MemoryPlacement.core(MemoryRetrieval.SEARCH), 7L, Instant.parse("2026-11-03T00:00:00Z"));
 
         Memory saved = texts.insert(memory);
@@ -49,7 +49,7 @@ class MemoryTextsTest {
     void hashesPlainWithoutKek() {
         MemoryTexts texts = new MemoryTexts(mock(OwnedTextCipher.class), mock(MemoryRepository.class));
 
-        assertThat(texts.embeddingFingerprint(MemoryScope.USER, 7L, "model", "제목\n본문"))
+        assertThat(texts.embeddingFingerprint(7L, "model", "제목\n본문"))
             .hasValueSatisfying(value -> assertThat(value).isEqualTo(EmbeddingText.plainFingerprint("model", "제목\n본문")));
     }
 }

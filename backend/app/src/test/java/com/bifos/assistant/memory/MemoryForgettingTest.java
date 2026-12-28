@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -106,7 +105,7 @@ class MemoryForgettingTest {
         clock.set(NOW);
         Long agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "기억 지우기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
+            CostMode.API, CredentialScope.DEDICATED, null))).id();
         conversationId = conversations.save(Conversation.startedBy(DAD.id(), "기억 지우기", agentId, NOW.minusSeconds(600))).id();
     }
 
@@ -318,12 +317,10 @@ class MemoryForgettingTest {
 
 
     @Test
-    @DisplayName("그룹 기억, 받지 않는 collection 의 기억, 비밀값이 든 남길 본문은 지우지 않는다")
+    @DisplayName("받지 않는 collection 의 기억, 비밀값이 든 남길 본문은 지우지 않는다")
     void refusals() {
-        Memory group = memoryService.create(DAD, MemoryScope.GROUP, "가족 규칙", "저녁은 7시", false);
         Memory own = memory("매운 음식을 못 먹는다");
 
-        assertThat(forget(group.id(), null)).isEqualTo(MemoryForgetOutcome.GROUP);
         assertThat(forgetting.forget(DAD, MemoryAccess.of(Set.of("other")), own.id(), null, 1L, conversationId, false))
             .isEqualTo(MemoryForgetOutcome.NOT_READABLE);
         assertThat(forget(own.id(), "카드 4111-1111-1111-1111")).isEqualTo(MemoryForgetOutcome.SECRET_REFUSED);

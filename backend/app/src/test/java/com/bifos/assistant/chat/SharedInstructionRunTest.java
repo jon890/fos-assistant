@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -31,7 +30,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -106,12 +104,6 @@ class SharedInstructionRunTest {
     }
 
 
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM group_setting WHERE group_id IN (?, ?)", groupA, groupB);
-    }
-
-
     @Test
     @DisplayName("기억 절에 더한 문장이 모든 그룹 사용자의 다음 실행 지침 같은 절 자리에 들고 관리자 미리보기와 같다")
     void savedSectionReachesEveryGroupsRun() {
@@ -183,7 +175,6 @@ class SharedInstructionRunTest {
             "http://agent-runtime.test/p/" + profileName,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id())));
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }

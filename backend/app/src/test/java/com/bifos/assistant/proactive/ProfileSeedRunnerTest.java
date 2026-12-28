@@ -33,6 +33,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 class ProfileSeedRunnerTest extends ProactiveTestSupport {
 
     private static final String NAME_QUOTE = "지수라고 불러 줘.";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     ProfileSeedRunner runner;
@@ -86,6 +90,20 @@ class ProfileSeedRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다해 열지 못한 처음 나누기는 살펴보기 줄도 시도도 남기지 않는다")
+    void exhaustedQuotaIsNotAnAttempt() throws Exception {
+        memoryService.create(user, MemoryScope.USER, "호칭", NAME_QUOTE, true);
+        quotas.changeLimit(user.id(), 0L);
+
+        tick();
+
+        assertThat(seedChecks()).isEmpty();
+        assertThat(progress().seed().attempts()).isZero();
+        assertThat(stub().received()).isEmpty();
     }
 
 

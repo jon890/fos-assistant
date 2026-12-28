@@ -155,6 +155,34 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("이미 제출했고 확인만 못 했다고 achieved 를 비워 보고한 하위 작업은 다시 돌지 않고, 결과 답이 확인하지 못한 사실을 받는다")
+    void doesNotRetrySubmittedButUnverifiedReport() {
+        AgentExecution origin = originTurn();
+        String told = "응모를 제출했지만 응모 내역이 열리지 않아 접수됐는지 확인하지 못했다";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport unverified = new SubtaskReport(null, null, told, List.of(), null, null, null, null, false, null);
+            assertThat(views.recordReport(dad.id(), executionId, unverified).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", told);
+        });
+
+        Long work = create(origin, step("[이벤트 응모]"));
+
+        eventually(() -> delivered(work), "제출한 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(attemptsOf("[이벤트 응모] 를 한다")).as("다시 돌면 같은 신청이 두 번 들어간다").singleElement()
+            .satisfies(command -> assertThat(command.input()).as("보고 안내")
+                .contains("이미 제출했고", "false 가 아니라 achieved 를 비우고", "무엇을 제출했고 무엇을 확인하지 못했는지 적는다"));
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains(told));
+    }
+
+
+    @Test
     @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
     void handsStoppedReasonToAssistantWithNextAction() {
         AgentExecution origin = originTurn();

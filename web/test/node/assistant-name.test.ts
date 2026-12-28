@@ -13,7 +13,6 @@ function agent(name: string, primary: boolean): AgentView {
   return {
     code: name,
     name,
-    visibility: "PRIVATE",
     acceptsAttachments: true,
     editable: true,
     ownedByMe: true,

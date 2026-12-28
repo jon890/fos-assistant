@@ -34,15 +34,15 @@ public final class ToolInstructions {
             "memory_search")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
             "memory_read", "query", "kinds", "id", "nextCursor", "cursor")),
-        Map.entry(McpToolName.MEMORY_REMEMBER, tool(2, "tool-memory-remember", "도구: 기억 남기기",
+        Map.entry(McpToolName.MEMORY_REMEMBER, tool(3, "tool-memory-remember", "도구: 기억 남기기",
             "account_save", "knowledge_write", "task_knowledge_write", "user_profile_update", "memory_read", "memory_search", "memory_set_kinds", "content",
             "summary", "collection", "memory_id", "kinds", "replaces", "saved", "status", "similar_found", "profile_field", "kinds_updated",
             "already_saved", "unknown")),
         Map.entry(McpToolName.MEMORY_FORGET, tool("tool-memory-forget", "도구: 기억 지우기",
             "memory_search", "memory_id", "remaining_title", "remaining_content", "remaining_summary", "isError", "message")),
-        Map.entry(McpToolName.MEMORY_SET_KINDS, tool("tool-memory-set-kinds", "도구: 기억의 종류 바꾸기",
+        Map.entry(McpToolName.MEMORY_SET_KINDS, tool(2, "tool-memory-set-kinds", "도구: 기억의 종류 바꾸기",
             "memory_search", "memory_id", "kinds", "saved", "unknown")),
-        Map.entry(McpToolName.KNOWLEDGE_WRITE, tool("tool-knowledge-write", "도구: 개인 지식 쓰기",
+        Map.entry(McpToolName.KNOWLEDGE_WRITE, tool(2, "tool-knowledge-write", "도구: 개인 지식 쓰기",
             "memory_remember", "memory_read", "memory_search", "memory_set_kinds", "user_profile_update", "document_key", "title", "content",
             "summary", "collection", "memory_id", "kinds", "replaces", "saved", "status", "similar_found", "profile_field", "kinds_updated",
             "already_saved", "unknown")),
@@ -52,6 +52,27 @@ public final class ToolInstructions {
         Map.entry(McpToolName.USER_PROFILE_UPDATE, tool("tool-user-profile-update", "도구: 프로필 바꾸기",
             "tone.formality", "POLITE", "CASUAL", "tone.length", "SHORT", "DETAILED", "place.timezone", "anniversaries_set", "anniversaries_remove",
             "asked", "isError")),
+        Map.entry(McpToolName.TASK_LIST, tool("tool-task-list", "도구: 예약 작업 목록",
+            "id", "title", "state", "ACTIVE", "PAUSED", "schedule", "next_run", "notify", "link", "daily_runs", "start_text", "watch", "created",
+            "last_checked", "last_state", "site_blocked", "request", "text", "deleted", "daily_used", "daily_limit", "task_read", "/agents/", "isError", "next")),
+        Map.entry(McpToolName.TASK_READ, tool("tool-task-read", "도구: 예약 작업 읽기",
+            "task", "task_list", "instruction", "base_hash", "external-data", "isError", "next")),
+        Map.entry(McpToolName.TASK_CREATE, withSlots("tool-task-create", "도구: 예약 작업 만들기", Set.of("service-time", "write-rules"),
+            "watch", "title", "instruction", "request_quotes", "status", "daily_limit", "message", "cron", "fire_at", "next_run", "link", "isError", "next")),
+        Map.entry(McpToolName.TASK_UPDATE, withSlots("tool-task-update", "도구: 예약 작업 고치기", Set.of("write-rules"),
+            "instruction", "task_read", "external-data", "/tasks/", "watch", "request_quotes", "task_list", "request", "id", "drop_request_ids", "start_text",
+            "notify", "isError", "next")),
+        Map.entry(McpToolName.TASK_SET_STATE, tool("tool-task-set-state", "도구: 예약 작업 멈추기와 켜기",
+            "paused", "active", "task_delete", "watch", "site_blocked", "isError", "next")),
+        Map.entry(McpToolName.TASK_DELETE, tool("tool-task-delete", "도구: 예약 작업 지우기",
+            "watch", "task_set_state", "isError", "next")),
+        Map.entry(McpToolName.FOLLOW_UP_PROPOSE, tool("tool-follow-up-propose", "도구: 할 일 남기기",
+            "offer", "requested", "reason", "source", "start_text", "due_at", "/todo", "isError")),
+        Map.entry(McpToolName.FOLLOW_UP_LIST, tool("tool-follow-up-list", "도구: 할 일 목록",
+            "id", "title", "due_at", "waiting", "start_text", "follow_up_propose", "/todo")),
+        Map.entry(McpToolName.FOLLOW_UP_DONE, tool("tool-follow-up-done", "도구: 할 일 끝내기",
+            "user_said", "follow_up_list", "start_text", "started", "status", "already_closed", "follow_up", "follow-up:", "key", "id", "ambiguous", "done",
+            "confirm", "confirm_exists", "work_tree_list", "column", "finished", "query", "title", "state", "/todo", "isError", "message")),
         Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
             "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError"))));
 
@@ -69,6 +90,12 @@ public final class ToolInstructions {
 
     private static InstructionDeclaration tool(String key, String title, String... names) {
         return tool(1, key, title, names);
+    }
+
+
+    /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
+    private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
     }
 
 

@@ -33,12 +33,6 @@ public class McpTaskReadTool implements McpTool<TaskRefArguments> {
 
 
     @Override
-    public String lead() {
-        return "Read one scheduled task of the user with its full instruction.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

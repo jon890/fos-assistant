@@ -691,7 +691,7 @@ project(":shared") {
         "BrowserQueueStateView", "AgentLabelView", "DraftActionStatusView", "ContentDraftActionSummary",
         "FinancialActionSummary", "Normalization", "CheckoutActionSummary", "Option",
         "PreparedActionDisplay", "Row", "Notice", "OfferView",
-        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceCombination", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceStage", "ChoiceIntent",
+        "LastChoiceView", "OfferCandidate", "OfferRecommendation", "OfferComparison", "OfferVariant", "ChoiceConditions", "ChoiceReward", "ChoiceCombination", "ChoiceConsentView", "ChoiceConsentState", "ChoicePriceChange", "ChoiceShowtimeChange", "ChoiceStage", "ChoiceIntent",
         "PurchaseApprovalView", "PurchasePointsMode", "PurchaseApprovalStatus", "PurchaseFact",
         "PurchaseChoiceGroup", "PurchaseChoiceOption", "PurchasePointChoice", "PurchaseCardChoice",
         "MessageFile", "MessageFileType",

@@ -91,7 +91,6 @@ export const mediaObservationMcpScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${MEDIA_OBSERVATION_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "DEDICATED",
-          visibility: "PRIVATE",
           ownerEmail: NEW_PERSON.email,
         },
       }),
@@ -668,7 +667,6 @@ export const mediaObservationMcpScenario: Scenario = {
           token: context.tokens.dad,
           body: {
             enabled: false,
-            visibility: "PRIVATE",
             ownerEmail: NEW_PERSON.email,
           },
         }).then((response) =>

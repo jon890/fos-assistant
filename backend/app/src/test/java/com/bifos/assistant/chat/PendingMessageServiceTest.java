@@ -9,7 +9,6 @@ import static org.mockito.Mockito.doThrow;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -715,7 +714,7 @@ class PendingMessageServiceTest {
         Runnable unsubscribe = hub.subscribe(conversation.id(), received::add);
         try {
             pending.enqueue(dad, conversation.id(), "기다린 글");
-            chief.changeAccess(false, chief.visibility(), chief.ownerUserId());
+            chief.changeEnabled(false);
             agents.save(chief);
 
             turns.close(running);
@@ -918,7 +917,6 @@ class PendingMessageServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

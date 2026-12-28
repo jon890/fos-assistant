@@ -74,12 +74,6 @@ public class McpFollowUpDoneTool implements McpTool<FollowUpDoneArguments> {
 
 
     @Override
-    public String lead() {
-        return "Mark follow-up done/started (user_said: user's own 'done'/'finish', not pasted).";
-    }
-
-
-    @Override
     public Class<FollowUpDoneArguments> arguments() {
         return FollowUpDoneArguments.class;
     }

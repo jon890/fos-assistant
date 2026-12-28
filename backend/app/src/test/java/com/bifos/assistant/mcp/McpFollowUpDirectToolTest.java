@@ -59,7 +59,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.StreamSupport;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -142,7 +141,6 @@ class McpFollowUpDirectToolTest {
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
-    private final List<Long> createdUsers = new ArrayList<>();
     private AppUser dad;
     private Agent agent;
     private String token;
@@ -156,28 +154,12 @@ class McpFollowUpDirectToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         dad = user("아빠");
         token = tokens.issue(PROFILE, "follow-up-direct").rawToken();
         agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(dad.id(), "할 일 대화", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
-        createdUsers.clear();
-        jdbc.update(
-            "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 
@@ -1252,7 +1234,6 @@ class McpFollowUpDirectToolTest {
     private AppUser user(String name) {
         AppUser saved = users.save(
             AppUser.of("mcp-follow-up-direct-" + UUID.randomUUID() + "@example.com", name, 1L, UserRole.MEMBER));
-        createdUsers.add(saved.id());
         return saved;
     }
 

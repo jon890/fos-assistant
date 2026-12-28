@@ -21,7 +21,6 @@ const { AvatarFigureProvider } = loadScreenModule<{
 const AGENT = {
   code: "other",
   name: "다른 에이전트",
-  visibility: "PRIVATE",
   acceptsAttachments: true,
   primary: false,
 };

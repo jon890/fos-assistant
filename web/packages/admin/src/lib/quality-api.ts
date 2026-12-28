@@ -245,10 +245,17 @@ export type EvalOverview = components["schemas"]["EvalOverview"];
 /** 묶음의 문항 하나와 90일 안의 마지막 결과다. */
 export type EvalQuestionRow = components["schemas"]["EvalQuestionRow"];
 
-export function fetchEvalOverview(days: number): Promise<Response> {
-  return fetch(`/api/admin/quality/evals/overview?days=${days}`, {
-    cache: "no-store",
-  });
+/** 집계가 셀 결과다. `OPERATIONS` 는 서버가 돌린 평가만, `ALL` 은 개발자가 올린 로컬 결과도 함께다. */
+export type EvalOverviewSource = components["schemas"]["EvalOverviewSource"];
+
+export function fetchEvalOverview(
+  days: number,
+  source: EvalOverviewSource = "OPERATIONS",
+): Promise<Response> {
+  return fetch(
+    `/api/admin/quality/evals/overview?days=${days}&source=${source}`,
+    { cache: "no-store" },
+  );
 }
 
 export function fetchEvalQuestions(bundleId: string): Promise<Response> {
@@ -294,14 +301,16 @@ export function fetchEvalQuestion(
   );
 }
 
-/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를 펼쳐 보인다. */
+/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를, 같은 문항을 여러 번 돌린 평가면 `attempt` 회차를 펼쳐 보인다. */
 export function evalQuestionHref(
   bundleId: string,
   questionId: string,
   runPublicId?: string,
+  attempt = 1,
 ): string {
   const path = `/admin/quality/questions/${encodeURIComponent(bundleId)}/${encodeURIComponent(questionId)}`;
-  return runPublicId ? `${path}?run=${runPublicId}` : path;
+  if (!runPublicId) return path;
+  return `${path}?run=${runPublicId}${attempt > 1 ? `&attempt=${attempt}` : ""}`;
 }
 
 /** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */

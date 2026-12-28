@@ -60,7 +60,7 @@ export const delegationScenario: Scenario = {
   name: "다른 에이전트에게 맡기기",
 
   async run(context) {
-    step("관리자가 GROUP 에이전트를 새 profile 로 등록한다");
+    step("관리자가 자기 에이전트를 새 profile 로 등록한다");
     expectStatus(
       await call(context, "/admin/agents", {
         method: "POST",
@@ -72,8 +72,7 @@ export const delegationScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${DELEGATION_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "GROUP",
-          ownerEmail: null,
+          ownerEmail: "dad@example.com",
         },
       }),
       200,
@@ -509,7 +508,7 @@ export const delegationScenario: Scenario = {
           await call(context, `/admin/agents/${AGENT_CODE}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+            body: { enabled: false },
           }),
           200,
           "위임 검사 에이전트 끄기",

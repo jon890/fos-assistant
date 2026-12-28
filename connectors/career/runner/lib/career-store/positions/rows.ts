@@ -17,6 +17,12 @@ export function iso(value: unknown): string {
  * 드라이버가 `DATE` 를 지역 시간 자정의 `Date` 로 주기 때문이다.
  * 진입점이 시간대를 고정하는 순서에 기대지 않도록 지역 시간 필드를 그대로 읽는다.
  */
+/** `DATE` 열이 비었으면 null 이다. `String(null)` 은 `"null"` 이 되어 날짜로 쓰면 안 된다. */
+export function nullableDateOnly(value: unknown): string | null {
+  if (value == null) return null;
+  return dateOnly(value);
+}
+
 export function dateOnly(value: unknown): string {
   if (!(value instanceof Date)) return String(value).slice(0, 10);
   const month = String(value.getMonth() + 1).padStart(2, "0");
