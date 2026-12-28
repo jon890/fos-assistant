@@ -116,7 +116,8 @@ export function paymentReopened(
 
 /**
  * 얇은 줄의 한 줄이다. 넘긴 화면이 바뀌었으면 왼쪽 단추를 누르라고 알린다(스펙 REQ6, DECISION33). 결제 화면을 새로 띄웠으면 그
- * 까닭이 정해 둔 글과 비서 글보다 앞선다(payment-handoff 스펙 DECISION25). 아니면 정해 둔 글이다(REQ11).
+ * 까닭이 정해 둔 글과 비서 글보다 앞선다(payment-handoff 스펙 DECISION25). 비서가 결제를 이미 보냈으면 결제하라고 하지 않고 남은
+ * 단계를 마치라고 한다. 아니면 정해 둔 글이다(REQ11).
  */
 export function stageLine({
   need,
@@ -124,6 +125,7 @@ export function stageLine({
   changed,
   doneLabel,
   reopened = false,
+  paymentSent = false,
 }: {
   need: HandoffNeed;
   siteName: string | null;
@@ -131,10 +133,14 @@ export function stageLine({
   doneLabel: string;
   /** 만료된 결제 화면 대신 새로 띄운 넘기기다(`paymentReopened`) */
   reopened?: boolean;
+  /** 비서가 결제를 이미 보낸 뒤 넘긴 화면이다 */
+  paymentSent?: boolean;
 }): string {
   if (changed)
     return `화면이 바뀌었어요. 다 마치셨으면 ${doneLabel}${objectParticle(doneLabel)} 눌러 주세요`;
   if (reopened) return PAYMENT_REOPENED_NOTE;
+  if (paymentSent)
+    return `${siteName ? `${siteName}에서 ` : ""}인증 같은 남은 단계를 마쳐 주세요`;
   return stageText(need, siteName);
 }
 
@@ -143,7 +149,7 @@ export type StageAction = { label: string; kind: "done" | "stop" | "fold" };
 
 /** 화면을 연 곳이다. 넘기기 카드(알림 진입 포함)와 로그인 카드다. */
 export type StageEntry =
-  | { kind: "handoff"; need: HandoffNeed }
+  | { kind: "handoff"; need: HandoffNeed; paymentSent?: boolean }
   | { kind: "login"; doneLabel: string };
 
 /**
@@ -156,7 +162,7 @@ export function stageActions(entry: StageEntry): [StageAction, StageAction] {
       { label: entry.doneLabel, kind: "done" },
       { label: "그만할래요", kind: "fold" },
     ];
-  const [done, stop] = handoffActions(entry.need);
+  const [done, stop] = handoffActions(entry.need, entry.paymentSent);
   return [
     { label: done.label, kind: "done" },
     { label: stop.label, kind: "stop" },

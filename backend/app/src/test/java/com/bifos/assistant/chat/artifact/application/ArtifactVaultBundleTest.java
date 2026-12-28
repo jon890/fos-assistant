@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactBundle;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.application.service.VaultDocumentCopies;
 import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.config.ArtifactProperties;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
@@ -124,6 +125,9 @@ class ArtifactVaultBundleTest {
 
     @Autowired
     ArtifactMakers makers;
+
+    @Autowired
+    VaultDocumentCopies documentCopies;
 
     @Autowired
     ArtifactVaultMeta metas;
@@ -601,7 +605,7 @@ class ArtifactVaultBundleTest {
 
 
     private ArtifactVaultService service(ArtifactVaultProperties limits) {
-        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, documentCopies, limits, transactions, Clock.systemUTC());
     }
 
 
@@ -616,7 +620,7 @@ class ArtifactVaultBundleTest {
                 return bundle;
             }
         };
-        return new ArtifactVaultService(hooked, rows, writer, bodies, titles, metas, makers, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(hooked, rows, writer, bodies, titles, metas, makers, documentCopies, limits, transactions, Clock.systemUTC());
     }
 
 

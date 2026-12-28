@@ -20,9 +20,9 @@ public final class OtherLogins {
     }
 
 
-    /** 로그인이 끝났다. */
+    /** 로그인이 끝났다. 앞으로 끝날 수 있다고 적은 때는 더 이른 때로 바꾸지 않는다. */
     public void ended(Long userId, Instant at) {
-        ended.put(userId, at);
+        ended.merge(userId, at, (before, now) -> before.isAfter(now) ? before : now);
     }
 
 

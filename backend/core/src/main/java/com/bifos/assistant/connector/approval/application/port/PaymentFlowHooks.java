@@ -99,6 +99,16 @@ public interface PaymentFlowHooks {
     Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs);
 
 
+    /**
+     * 비서가 사람의 승인으로 결제를 이미 보낸 뒤 넘긴 결제 넘기기({@code PAYMENT})다. 카드가 결제 전이라고 안내하지 않게 한다. 결제를 보내기 전에 넘긴 주문서와 사람이 직접 결제하는
+     * 화면은 넣지 않는다. 잠그지 않고 읽는다.
+     *
+     * @param handoffs 결제 묶음에 든 열린 넘기기 줄
+     * @return 결제를 보낸 넘기기의 줄 번호
+     */
+    Set<Long> sentPayments(Collection<ConnectorAction> handoffs);
+
+
     /** 결제를 보낸 카드에서 사람이 승인한 예매 회차를 넘기기 줄 번호별로 준다. 보내기 전에 넘긴 주문서와 예매가 아닌 줄, 읽지 못한 줄은 넣지 않는다. */
     Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs);
 
