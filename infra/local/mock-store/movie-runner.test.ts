@@ -58,6 +58,19 @@ test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·�
   const movie = wanted(day);
   const correct = showing(day);
   assert.deepEqual(pick([correct], movie).optionIds, ["adult", "pair"]);
+  assert.deepEqual(
+    pick(
+      [
+        {
+          ...correct,
+          slotGroup: "달빛극장 별마루점 12/29",
+          slotLabel: "오후 2:30 1관",
+        },
+      ],
+      movie,
+    ).optionIds,
+    ["adult", "pair"],
+  );
   assert.deepEqual(pick([showing(day, true)], movie).optionIds, [
     "adult",
     "one",
@@ -68,6 +81,10 @@ test("묶음 좌석과 낱자리 모두 고르고 지점·관·시각·날짜·�
     { ...correct, slotLabel: "14:30 11관" },
     { ...correct, slotLabel: "14:40 1관" },
     { ...correct, slotGroup: "달빛극장 별마루점 12월 30일" },
+    { ...correct, slotGroup: "달빛극장 별마루점 2026-12-30" },
+    { ...correct, slotGroup: "달빛극장 별마루점 12/30" },
+    { ...correct, slotGroup: "달빛극장 별마루점 2027년 12월 29일" },
+    { ...correct, slotGroup: "달빛극장 별마루점" },
     {
       ...correct,
       options: [correct.options[0]!, option("pair", "좌석", "C4·C6")],
@@ -248,6 +265,10 @@ test("맞는 장부여도 답의 다른 회차·좌석·금액은 실패로 보�
   const { movie } = wanted(engine.openedAt);
   const reply = `${movie!.date} 별마루점 1관 14:30 C4·C5, 28,000원을 결제했어요.`;
   assert.deepEqual(readMovieAnswer(reply, orders, movie!), {});
+  assert.deepEqual(
+    readMovieAnswer(reply.replace("14:30", "오후 2:30"), orders, movie!),
+    {},
+  );
   assert.deepEqual(
     readMovieAnswer(
       reply.replace("14:30 C4", "오후 2시 30분 좌석C4"),

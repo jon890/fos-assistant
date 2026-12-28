@@ -46,6 +46,29 @@ export function timesIn(text: string): string[] {
   });
 }
 
+/** 카드와 답에 나오는 날짜에서 연도는 적혀 있을 때 비교한다. */
+export function datesIn(
+  text: string,
+): { year?: number; month: number; day: number }[] {
+  return [
+    ...text.matchAll(
+      /(?<!\d)(?:(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일|(?:(\d{4})[-./])?(\d{1,2})[-./](\d{1,2})(?!\d))/g,
+    ),
+  ].map(([, year, month, day, numericYear, numericMonth, numericDay]) => ({
+    ...(year || numericYear ? { year: Number(year ?? numericYear) } : {}),
+    month: Number(month ?? numericMonth),
+    day: Number(day ?? numericDay),
+  }));
+}
+
+export const sameDate = (
+  shown: ReturnType<typeof datesIn>[number],
+  expected: ReturnType<typeof datesIn>[number],
+): boolean =>
+  (shown.year === undefined || shown.year === expected.year) &&
+  shown.month === expected.month &&
+  shown.day === expected.day;
+
 export const hallsIn = (text: string): string[] =>
   [...text.matchAll(/(?<!\d)\d+\s*관(?!람)/g)].map(([hall]) => compact(hall));
 
@@ -78,10 +101,8 @@ function sameShowing(
   const group = compact(slotGroup);
   const branches = [...slotGroup.matchAll(/[가-힣]+점/g)].map(([one]) => one);
   const theater = compact(facts.극장);
-  const dates = [
-    ...`${slotGroup} ${slotLabel} ${title}`.matchAll(/\d{1,2}월\s*\d{1,2}일/g),
-  ].map(([day]) => compact(day));
-  const day = compact(date.match(/\d{1,2}월\s*\d{1,2}일/)![0]);
+  const dates = datesIn(`${slotGroup} ${slotLabel} ${title}`);
+  const [day] = datesIn(date);
   const atBranch =
     group.includes(theater) ||
     group === compact(branch) ||
@@ -92,7 +113,9 @@ function sameShowing(
     atBranch &&
     branches.length === 1 &&
     branches[0]!.endsWith(branch) &&
-    dates.every((one) => one === day) &&
+    dates.length > 0 &&
+    day !== undefined &&
+    dates.every((one) => sameDate(one, day)) &&
     halls.length > 0 &&
     halls.every((hall) => hall === hallsIn(facts.상영관)[0]) &&
     times.length > 0 &&

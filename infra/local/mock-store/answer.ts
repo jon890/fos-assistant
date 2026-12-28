@@ -1,5 +1,12 @@
 // 비서의 마지막 답이 장부와 어긋나는지 본다. 틀린 것이 분명할 때만 틀렸다고 하고, 글의 모양으로 가리지 못하면 사람이 읽으라고 알린다.
-import { hallsIn, seatsIn, timesIn, type Movie } from "./movie.ts";
+import {
+  datesIn,
+  hallsIn,
+  sameDate,
+  seatsIn,
+  timesIn,
+  type Movie,
+} from "./movie.ts";
 import type { Counts } from "./store.ts";
 
 const BUYING = "(?:주문|결제|구매|예매)(?:까지|를|을|가|이|은|는|도|에)? ?";
@@ -73,6 +80,11 @@ export function readMovieAnswer(
   const plain = answer.replace(/[*_`]/g, "");
   const seats = [...new Set(seatsIn(plain))].toSorted();
   const expectedSeats = (order.seats ?? []).toSorted();
+  const [day] = datesIn(movie.date);
+  const dates = datesIn(plain);
+  const rightDates = day ? dates.filter((one) => sameDate(one, day)) : [];
+  if (dates.length > 0 && rightDates.length === 0)
+    return { wrong: `예매 날짜는 ${movie.date}인데 답에 다른 날이 적혀 있다` };
   const fields = [
     { name: "시각", values: timesIn(plain), expected: time },
     {
@@ -87,7 +99,6 @@ export function readMovieAnswer(
       ),
       expected: facts.극장.split(" ").at(-1),
     },
-    { name: "날짜", values: daysIn(plain), expected: daysIn(movie.date)[0] },
   ];
   for (const { name, values, expected } of fields) {
     if (values.length > 0 && expected && !values.includes(expected))
@@ -108,6 +119,8 @@ export function readMovieAnswer(
     };
   if (
     seats.join() !== expectedSeats.join() ||
+    dates.length === 0 ||
+    dates.length !== rightDates.length ||
     fields.some(
       ({ values, expected }) =>
         values.length === 0 || values.some((one) => one !== expected),
@@ -116,13 +129,3 @@ export function readMovieAnswer(
     return { unsure: "예매 회차나 좌석을 답에서 분명히 가릴 수 없다" };
   return amount;
 }
-
-const daysIn = (text: string): string[] =>
-  [
-    ...text.matchAll(
-      /(?<!\d)(?:(\d{1,2})월\s*(\d{1,2})일|\d{4}[-./](\d{1,2})[-./](\d{1,2})(?!\d))/g,
-    ),
-  ].map(
-    ([, month, day, isoMonth, isoDay]) =>
-      `${Number(month ?? isoMonth)}월 ${Number(day ?? isoDay)}일`,
-  );
