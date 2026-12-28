@@ -47,7 +47,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -98,9 +97,6 @@ class McpDelegateUserMessageTest {
     @Autowired
     HermesRunsClient hermes;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser user;
@@ -111,7 +107,6 @@ class McpDelegateUserMessageTest {
     void setUp() {
         stub().reset();
         stub().willAnswer(McpDelegateUserMessageTest::completed);
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, MINE, THEIRS));
         for (String code : List.of(MINE, THEIRS)) {
             agents.findByCode(code).ifPresent(agents::delete);
         }

@@ -29,6 +29,7 @@ const NODE_TEST_READ_FILES = [
   "src/components/chat/skill-command.ts",
   "src/components/chat/visible-turns.ts",
   "src/components/notification/quiet-hours.ts",
+  "src/lib/ai-subscription.ts",
   "src/lib/attention.ts",
   "src/lib/connection-start.ts",
   "src/lib/connector-icons.ts",

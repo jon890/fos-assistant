@@ -22,7 +22,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingAlerts;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
@@ -57,7 +56,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -119,9 +117,6 @@ class ConnectorBindingCycleTest {
     ConnectorConnectionRepository connections;
 
     @Autowired
-    ConnectorActionRepository actions;
-
-    @Autowired
     AgentRepository agents;
 
     @Autowired
@@ -169,18 +164,6 @@ class ConnectorBindingCycleTest {
         owner = user(UserRole.MEMBER);
         connectionService.register(owner, DEMO, VALUES);
         agent = agent(owner);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification");
-        actions.deleteAll();
-        bindings.deleteAll();
-        connections.deleteAll();
-        agents.deleteAll();
-        users.deleteAll();
-        clock.reset();
     }
 
 

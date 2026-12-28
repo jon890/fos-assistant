@@ -22,6 +22,12 @@ final class ShowtimeName {
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
 
 
+    /** 시각 모양이 든 낱말인가. */
+    static boolean timed(String word) {
+        return TIME.matcher(word).find();
+    }
+
+
     /** 회차 글에 덧붙일 영화 이름이다. 회차 글뿐이거나 회차 글에 이미 든 이름이면 비어 있다. */
     static String of(String title, String slotGroup, String slotLabel) {
         String name = withoutShowtime(title, slotGroup, slotLabel);
@@ -30,7 +36,7 @@ final class ShowtimeName {
 
 
     /** 되풀이한 회차 글을 뺀 나머지다. 회차 글뿐이면 비어 있다. */
-    private static String withoutShowtime(String title, String slotGroup, String slotLabel) {
+    static String withoutShowtime(String title, String slotGroup, String slotLabel) {
         List<String> words = split(title);
         // 이름과 회차 글 사이의 가운뎃점은 견주지 않는다
         List<Integer> places = IntStream.range(0, words.size()).filter(i -> !bare(words.get(i)).isEmpty()).boxed().toList();
@@ -92,7 +98,7 @@ final class ShowtimeName {
         for (int size = Math.min(rest.size(), label.size()); size >= (atEnd ? 1 : 2); size--) {
             List<String> part = edge(rest, size, atEnd);
             String beside = atEnd ? part.getFirst() : part.getLast();
-            if (!NUMBER.matcher(beside).matches() && part.stream().anyMatch(word -> TIME.matcher(word).find())
+            if (!NUMBER.matcher(beside).matches() && part.stream().anyMatch(ShowtimeName::timed)
                 && (Collections.indexOfSubList(label, part) >= 0 || reordered(part, label))) {
                 return size;
             }
@@ -124,7 +130,7 @@ final class ShowtimeName {
     }
 
 
-    private static List<String> bareWords(String value) {
+    static List<String> bareWords(String value) {
         return split(value).stream().map(ShowtimeName::bare).filter(word -> !word.isEmpty()).toList();
     }
 
