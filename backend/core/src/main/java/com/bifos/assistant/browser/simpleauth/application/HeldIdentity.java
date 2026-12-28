@@ -55,6 +55,14 @@ final class HeldIdentity {
     }
 
 
+    HeldIdentity maskingChoices(List<String> choices) {
+        List<Pattern> labels = choices.stream().filter(label -> !label.isBlank())
+            .map(label -> pattern(label.matches("[a-zA-Z0-9]") ? "(?<![A-Za-z0-9])" + Pattern.quote(label) + "(?![A-Za-z0-9])" : Pattern.quote(label)))
+            .toList();
+        return new HeldIdentity(Stream.concat(whole.stream(), labels.stream()).toList(), cut);
+    }
+
+
     /** 여러 화면에 쓰는 것이다. 휴대폰 뒤 네 자리만 따로는 가리지 않는다. 가격과 주문 번호까지 가려진다. */
     static HeldIdentity onScreen(SimpleAuthValues values) {
         List<Pattern> whole = new ArrayList<>();

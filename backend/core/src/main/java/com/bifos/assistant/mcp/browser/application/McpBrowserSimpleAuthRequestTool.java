@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.mcp.application.dto.SimpleAuthResult;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -51,7 +52,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final Set<String> ARGUMENTS = Set.of("apps", "fields", "submit", "app", "agree", "message", "previous_settled");
     private static final int MAX_APPS = 20;
     /** 도구 인자의 칸 종류다. 생년월일은 화면이 묻는 자릿수로 나눈다. 결제 창의 본인 정보 도구와 같은 이름이다. */
-    private static final List<String> FIELD_KINDS = List.of("name", "birth6", "birth8", "gender_digit", "rrn_back", "phone", "carrier", SimpleAuthPlan.PHONE_PREFIX);
+    private static final List<String> FIELD_KINDS = List.of("name", "birth6", "birth8", SimpleAuthValues.GENDER, "gender_digit", "rrn_back", "phone", "carrier", SimpleAuthPlan.PHONE_PREFIX);
     private static final Pattern AGREE = Pattern.compile("^[cr][0-9a-f]{12}$");
     /** 브라우저 서비스가 사이트가 스스로 고른 라디오에 주는 번호의 첫 글자다. */
     private static final String RADIO = "r";
@@ -85,6 +86,11 @@ public class McpBrowserSimpleAuthRequestTool {
             case "birth8" -> new SimpleAuthRequest.Field(ref, "birth", 8);
             default -> new SimpleAuthRequest.Field(ref, kind);
         };
+    }
+
+
+    private static boolean choice(String value) {
+        return !value.isBlank() && value.length() <= 40;
     }
 
 
@@ -127,10 +133,28 @@ public class McpBrowserSimpleAuthRequestTool {
         }
         List<SimpleAuthRequest.Field> fieldRefs = new ArrayList<>();
         for (JsonNode field : fields) {
-            if (!field.isObject() || field.size() != 2 || !ref(field.path("ref")) || !FIELD_KINDS.contains(field.path("kind").asString(""))) {
+            String kind = field.path("kind").asString("");
+            if (!field.isObject() || !FIELD_KINDS.contains(kind)) {
                 return Optional.empty();
             }
-            fieldRefs.add(fieldOf(field.path("ref").asString(), field.path("kind").asString()));
+            if (!SimpleAuthValues.GENDER.equals(kind)) {
+                if (field.size() != 2 || !ref(field.path("ref"))) {
+                    return Optional.empty();
+                }
+                fieldRefs.add(fieldOf(field.path("ref").asString(), kind));
+                continue;
+            }
+            JsonNode options = field.path("options");
+            JsonNode male = options.path("MALE");
+            JsonNode female = options.path("FEMALE");
+            boolean select = field.has("ref");
+            if (field.size() != (select ? 3 : 2) || !options.isObject() || options.size() != 2
+                || !male.isString() || !female.isString() || !choice(male.asString()) || !choice(female.asString())
+                || male.asString().strip().equals(female.asString().strip()) || (select ? !ref(field.path("ref")) : !ref(male) || !ref(female))) {
+                return Optional.empty();
+            }
+            fieldRefs.add(new SimpleAuthRequest.Field(select ? field.path("ref").asString() : null, kind, null,
+                new SimpleAuthRequest.GenderOptions(male.asString(), female.asString())));
         }
         JsonNode agree = arguments.path("agree");
         boolean picked = arguments.has("agree") && !agree.isNull();
@@ -345,11 +369,16 @@ public class McpBrowserSimpleAuthRequestTool {
             "인증 앱 선택지(인증에 쓸 앱을 고르는 단추나 선택 칸) 요소 번호 목록. 화면에 보이는 선택지를 모두 적는다."));
         properties.put("fields", Map.of("type", "array", "maxItems", FIELD_KINDS.size(), "description",
             "화면이 묻는 본인 정보 칸을 빠짐없이 적는다. kind 는 name(이름), birth6(생년월일 여섯 자리), birth8(생년월일 여덟 자리), gender_digit(주민등록번호 뒷자리의 첫 숫자), "
-                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사), "
+                + "rrn_back(주민등록번호 뒷자리), phone(휴대폰 번호), carrier(통신사), gender(성별), "
                 + "phone_prefix(휴대폰 번호 앞 세 자리를 따로 고르는 칸) 가운데 하나다. 앞자리를 고르는 칸이 있으면 phone_prefix 로, 나머지 번호 칸은 phone 으로 둘 다 적는다. "
-                + "번호는 서버가 나눠 넣는다. 같은 kind 를 두 번 쓰지 않는다. 생년월일의 자릿수는 칸의 이름과 안내 글을 보고 고른다.",
-            "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("ref", "kind"),
-                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", FIELD_KINDS)))));
+                + "번호는 서버가 나눠 넣는다. 같은 kind 를 두 번 쓰지 않는다. 생년월일의 자릿수는 칸의 이름과 안내 글을 보고 고른다. "
+                + "gender 에는 options 의 MALE 과 FEMALE 을 서로 다른 화면 선택지에 연결한다. 목록이면 ref 에 목록 번호를, options 에 두 선택지 글을 적는다. "
+                + "단추나 라디오 두 개면 ref 를 빼고 options 에 두 요소 번호를 적는다. 저장한 성별을 인자에 적지 않는다.",
+            "items", Map.of("type", "object", "additionalProperties", false, "required", List.of("kind"),
+                "properties", Map.of("ref", ref, "kind", Map.of("type", "string", "enum", FIELD_KINDS),
+                    "options", Map.of("type", "object", "additionalProperties", false, "required", List.of("MALE", "FEMALE"),
+                        "properties", Map.of("MALE", Map.of("type", "string", "minLength", 1, "maxLength", 40),
+                            "FEMALE", Map.of("type", "string", "minLength", 1, "maxLength", 40)))))));
         properties.put("agree", Map.of("type", "array", "maxItems", MAX_AGREE, "items", Map.of("type", "string", "pattern", AGREE.pattern()), "description",
             "켤 필수 동의의 id 목록. 처음에는 넣지 않고 부른다. 화면에 켜고 끄는 칸이 있으면 missing_agree 가 checks 로 id 와 이름표를 준다. " + AGREE_RULE
                 + ". agree_changed 의 changed_radios 에서 고른 id 도 여기에 더한다."));

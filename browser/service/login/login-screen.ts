@@ -78,6 +78,7 @@ export const loginScreen = (command, parts) => {
     return visibleAll
       .filter(([, el]) => {
         if (
+          !anchors.includes(el) &&
           !dom.matches(
             el,
             "input, textarea, select, [role=checkbox], [role=switch]",
@@ -266,7 +267,10 @@ export const loginScreen = (command, parts) => {
       for (const el of all) {
         if (!order.ids.includes(globalThis.__fosLoginIds?.get(el))) continue;
         if (el instanceof HTMLSelectElement) el.selectedIndex = -1;
-        else if (el instanceof HTMLInputElement) el.value = "";
+        else if (el instanceof HTMLInputElement && el.type === "radio")
+          el.checked = false;
+        else if (el instanceof HTMLInputElement && el.type !== "button")
+          el.value = "";
         else continue;
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -316,7 +320,9 @@ export const loginScreen = (command, parts) => {
         const el = all[n];
         if (el instanceof HTMLSelectElement)
           options[n] = Array.from(el.options)
-            .filter((option) => !option.disabled && option.value !== "")
+            .filter(
+              (option) => !option.matches(":disabled") && option.value !== "",
+            )
             .slice(0, 30)
             .map((option) => {
               const whole = clean(option.text);
@@ -460,7 +466,8 @@ export const loginScreen = (command, parts) => {
       order.op === "locate" ||
       order.op === "focus" ||
       order.op === "box" ||
-      order.op === "choose"
+      order.op === "choose" ||
+      order.op === "markChoice"
     ) {
       // 글자 입력으로 앞 요소의 번호가 밀려도 같은 노드에 초점이 남았는지 본다.
       const el =
@@ -518,6 +525,12 @@ export const loginScreen = (command, parts) => {
           ) !== el
         )
           return { ok: false };
+      }
+      if (order.op === "markChoice") {
+        el.setAttribute("data-fos-identity-choice", "");
+        for (const label of el.labels || [])
+          label.setAttribute("data-fos-identity-choice", "");
+        return { top: window === window.top, ok: true };
       }
       if (order.op === "choose") {
         // 고를 칸에서 글이 같은 선택지 하나를 고른다. 사람이 카드에서 고른 글이고, 같은 글이 둘 이상이거나 없으면 고르지 않는다

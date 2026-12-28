@@ -30,7 +30,12 @@ public class HeldIdentities {
 
 
     void hold(Long userId, SimpleAuthValues values) {
-        Held added = new Held(HeldIdentity.onScreen(values), clock.instant().plus(LIFETIME));
+        hold(userId, values, List.of());
+    }
+
+
+    void hold(Long userId, SimpleAuthValues values, List<String> choices) {
+        Held added = new Held(HeldIdentity.onScreen(values).maskingChoices(choices), clock.instant().plus(LIFETIME));
         entries.compute(userId, (id, held) -> Stream.concat(left(held).stream().filter(each -> !each.identity().same(added.identity())), Stream.of(added)).toList());
     }
 

@@ -112,8 +112,14 @@ async function readToggles(
   return read;
 }
 
-const toggles = async (page: LoginPage) =>
-  (await readToggles(page, page.request.app?.identity)).toggles;
+const toggles = async (page: LoginPage) => {
+  const gender = page.request.fields.find((field) => field.kind === "gender");
+  return (await readToggles(page, page.request.app?.identity)).toggles.filter(
+    (toggle) =>
+      toggle.identity !== gender?.identity &&
+      toggle.identity !== gender?.alternate?.identity,
+  );
+};
 
 /**
  * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
@@ -236,6 +242,13 @@ function checkLogin(page: LoginPage) {
   }
 }
 
+const radioChoice = (el: ElementInfo) =>
+  el.type === "radio" || el.role === "radio";
+const genderChoice = (el: ElementInfo) =>
+  el.tag === "input" || el.tag === "button"
+    ? el.type === "button" || el.type === "radio"
+    : el.tag !== "a" && ["button", "radio", "option"].includes(el.role);
+
 function checkAuth(page: LoginPage) {
   const { fields, submit, app, consent } = page.request;
   check(pressable(page.find(submit!)) && app?.n !== submit!.n);
@@ -253,7 +266,19 @@ function checkAuth(page: LoginPage) {
   for (const f of fields) {
     const el = page.find(f);
     check(scope.includes(el.n) && !el.readOnly);
-    if (el.tag === "select") {
+    if (f.alternate) {
+      const other = page.find(f.alternate);
+      check(
+        scope.includes(other.n) &&
+          !other.readOnly &&
+          genderChoice(el) &&
+          genderChoice(other) &&
+          radioChoice(el) === radioChoice(other) &&
+          el.formIdentity === other.formIdentity &&
+          (el.type !== "radio" ||
+            (other.type === "radio" && el.name && el.name === other.name)),
+      );
+    } else if (el.tag === "select") {
       check(
         f.options && JSON.stringify(f.options) === JSON.stringify(el.options),
       );
@@ -269,8 +294,8 @@ function checkAuth(page: LoginPage) {
   }
 }
 
-// 앱을 누른 뒤에 쓴다. 고른 앱의 이름표에 "선택됨" 이 붙는 사이트가 있어(정부24) 서명은 달라질 수 있다. 같은 문서의 같은 노드면 누른 그 앱이다
-function adoptApp(page: LoginPage, app: Picked) {
+// 앱이나 선택지를 누른 뒤 사이트가 같은 노드의 이름표에 "선택됨" 을 붙이면 그 서명을 새로 읽는다.
+function adoptChoice(page: LoginPage, app: Picked) {
   const same = page.target.screen.elements.find(
     (el) => el.identity === app.identity && !el.disabled,
   );
@@ -295,11 +320,11 @@ async function refresh(page: LoginPage, rebind = false) {
     }
     await page.verify([
       ...(app ? [app.n] : []),
-      ...fields.map((f) => f.n),
+      ...fields.flatMap((f) => (f.alternate ? [f.n, f.alternate.n] : [f.n])),
       submit!.n,
     ]);
     if (app) {
-      adoptApp(page, app);
+      adoptChoice(page, app);
       // 동의를 켜면 화면이 바뀌어 다른 동의 칸의 번호가 밀리는 사이트가 있다. 같은 노드의 지금 번호로 바꾼다
       if (rebind)
         for (const term of page.request.agree ?? []) page.rebind(term);
@@ -361,7 +386,14 @@ async function prepareAuth(page: LoginPage, at: Progress) {
   const signature = app?.signature ?? "";
   const targets: [string, Picked][] = [
     ...(app ? [["app", app] as [string, Picked]] : []),
-    ...r.fields.map((f): [string, Picked] => [f.kind, f]),
+    ...r.fields.flatMap((f): [string, Picked][] =>
+      f.alternate
+        ? [
+            [f.kind, f],
+            [f.kind, f.alternate],
+          ]
+        : [[f.kind, f]],
+    ),
     ["submit", r.submit!],
     ...(r.consent ? [["consent", r.consent] as [string, Picked]] : []),
     ...(r.agree ?? []).map((term): [string, Picked] => ["agree", term]),
@@ -371,7 +403,7 @@ async function prepareAuth(page: LoginPage, at: Progress) {
     for (const [target, p] of targets) {
       at.target = target;
       if (app && p === app) {
-        if (adoptApp(page, app)) continue;
+        if (adoptChoice(page, app)) continue;
         // 노드가 새로 그려졌으면 누르기 전의 서명으로 찾는다
         app.signature = signature;
       }
@@ -542,6 +574,21 @@ async function fillSteps(
       at.target = field.kind;
       await refresh(page, true);
       let el = page.find(field);
+      if (field.alternate) {
+        const other = page.find(field.alternate);
+        await page.point(el);
+        await page.point(other);
+        for (const choice of [el, other]) {
+          await page.command(choice, "markChoice");
+          written.push(choice.identity);
+        }
+        const selected = values.take(field.kind) === "MALE" ? el : other;
+        await page.click(selected);
+        // 같은 노드에 사이트가 선택됨을 표시하며 이름표를 바꿀 수 있다.
+        await page.verify();
+        check(adoptChoice(page, field) && adoptChoice(page, field.alternate));
+        continue;
+      }
       await page.point(el);
       written.push(el.identity);
       if (el.tag === "select") {

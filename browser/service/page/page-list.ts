@@ -198,7 +198,10 @@ export const pageList = ({
       !find
     )
       continue;
-    const label = customLabel ?? labelOf(el, kind);
+    const privateChoice = dom.has(el, "data-fos-identity-choice");
+    const label = privateChoice
+      ? "가린 선택지"
+      : (customLabel ?? labelOf(el, kind));
     if (!custom && (kind === "button" || kind === "link")) {
       const shape = shapeOf(kind, label);
       alike.set(shape, (alike.get(shape) ?? 0) + 1);
@@ -324,18 +327,26 @@ export const pageList = ({
       !(kind === "editor" && parts.secretName(label))
     )
       row.delegatable = true;
+    if (privateChoice) {
+      delete row.delegatable;
+      row.value_withheld = true;
+      row.human_only = true;
+      delete row.href;
+    }
     if (toggleOf(el, kind)) {
       row.toggle = true;
       // 라디오 단추는 다시 눌러도 꺼지지 않는다. 고르기로 다룬다
       if ((kind === "input" && el.type === "radio") || roleOf(el) === "radio")
         row.radio = true;
       const checked = checkedOf(el);
-      if (checked !== null) row.checked = checked;
+      if (row.radio && parts.identityFilled()) row.value_withheld = true;
+      else if (checked !== null && !privateChoice) row.checked = checked;
     }
     if (kind === "select") {
       const chosen =
         el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
-      if (chosen) row.selected = clip(chosen.label || chosen.text);
+      if (parts.identityFilled()) row.value_withheld = true;
+      else if (chosen) row.selected = clip(chosen.label || chosen.text);
       const names = [];
       for (const option of el.options) {
         // 꺼진 선택지와 꺼진 묶음(optgroup) 안의 선택지는 사람이 고를 수 없어 돌려주지 않는다
@@ -350,8 +361,9 @@ export const pageList = ({
       row.options = names;
     }
     if (!custom && freeOf(el, kind, row)) row.free_click = true;
-    row.effect = effectOf(el, row);
+    if (!privateChoice) row.effect = effectOf(el, row);
     if (
+      !privateChoice &&
       kind === "button" &&
       label &&
       label.length < MAX_LABEL - 1 &&

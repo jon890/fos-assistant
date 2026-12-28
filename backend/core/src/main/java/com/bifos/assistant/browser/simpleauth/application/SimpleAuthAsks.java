@@ -6,11 +6,13 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState.Step;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityGender;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -30,7 +32,8 @@ final class SimpleAuthAsks {
         Set<String> missing = new LinkedHashSet<>();
         for (SimpleAuthPlan.Field field : plan.fields()) {
             Optional<String> value = merged.get(field.kind()).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
-            boolean choosable = !field.select() || value.isEmpty() || field.options().contains(value.get());
+            boolean choosable = value.isEmpty() || (isGender(field) ? IdentityGender.fromName(value.get()).isPresent()
+                : !field.select() || field.options().contains(value.get()));
             boolean phone = !SimpleAuthPlan.PHONE.equals(field.kind()) || value.isEmpty() || plan.takesPhone(value.get().replaceAll("\\D", ""));
             if (!choosable || !phone) {
                 if (given.get(field.kind()).isPresent()) {
@@ -87,10 +90,19 @@ final class SimpleAuthAsks {
 
     /** 통신사를 저장하는 기준은 {@link IdentityValues#merged} 와 같다. */
     private static SimpleAuthCardState.Field shown(SimpleAuthPlan.Field field) {
+        if (isGender(field)) {
+            List<String> options = Arrays.stream(IdentityGender.values()).map(Enum::name).toList();
+            return new SimpleAuthCardState.Field(field.kind(), "성별", false, options, true, List.of());
+        }
         boolean secret = SimpleAuthValues.SECRET.equals(field.kind());
         boolean carrier = IdentityKind.CARRIER.field().equals(field.kind());
         boolean saving = !secret && (!carrier || IdentityCarrier.complete(IdentityCarrier.offeredBy(field.options())));
         List<String> once = carrier ? field.options().stream().filter(option -> IdentityCarrier.of(option).isEmpty()).toList() : List.of();
         return new SimpleAuthCardState.Field(field.kind(), field.target().label(), secret, field.options(), saving, once);
+    }
+
+
+    private static boolean isGender(SimpleAuthPlan.Field field) {
+        return SimpleAuthValues.GENDER.equals(field.kind());
     }
 }

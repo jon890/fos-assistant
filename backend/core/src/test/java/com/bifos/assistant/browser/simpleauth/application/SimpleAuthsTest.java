@@ -878,6 +878,61 @@ class SimpleAuthsTest {
     }
 
 
+    private SimpleAuthPlan genderPlan() {
+        SimpleAuthPlan.Target app = plan.apps().getFirst();
+        var gender = new SimpleAuthPlan.Field("gender", new SimpleAuthPlan.Target("sig-gender", "성별"), List.of("가온", "누리"), null,
+            new SimpleAuthPlan.GenderOptions(new SimpleAuthPlan.Target(null, "가온"), new SimpleAuthPlan.Target(null, "누리")));
+        var genderPlan = new SimpleAuthPlan(HOST, List.of(app), List.of(gender), plan.submit(), app);
+        when(screens.request(eq(browser(OWNER)), any(), eq(genderPlan), eq(app.label()), any())).thenAnswer(call -> {
+            SimpleAuthValues supplied = call.getArgument(4);
+            assertThat(supplied.get("gender")).hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo("FEMALE".getBytes(StandardCharsets.UTF_8)));
+            assertThat(supplied.get("gender_digit")).isEmpty();
+            return Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false));
+        });
+        return genderPlan;
+    }
+
+
+    @Test
+    @DisplayName("저장한 성별을 묻지 않고 넣으며 카드 응답에 성별이나 사이트 선택지를 싣지 않는다")
+    void usesSavedGenderWithoutDisclosingTheChoice() {
+        SimpleAuthPlan genderPlan = genderPlan();
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("gender", "FEMALE", "gender_digit", "1"), 55L)));
+
+        assertThat(auths.auto(browser(OWNER), key, SITE, genderPlan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.REQUESTED);
+
+        SimpleAuthCardState view = auths.view(browser(OWNER), key, SITE, genderPlan);
+        assertThat(view.step()).isEqualTo(Step.APPROVAL);
+        assertThat(view.fields()).isEmpty();
+        assertThat(JSON.writeValueAsString(view)).doesNotContain("FEMALE", "누리", "가온");
+        assertThat(held.of(OWNER).getFirst().shown("가온입니다. 누리입니다.")).doesNotContain("가온", "누리");
+        verify(identities, never()).save(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("성별이 없으면 주민등록번호 뒷자리 첫 숫자가 있어도 카드가 성별을 묻고 고른 값만 저장한다")
+    void asksAndSavesGender() {
+        SimpleAuthPlan genderPlan = genderPlan();
+        when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(0)));
+        when(identities.open(OWNER, 99L, SITE)).thenReturn(Optional.of(new SavedIdentityOpened(values("gender_digit", "1"), 55L)));
+        assertThat(auths.auto(browser(OWNER), key, SITE, genderPlan, STUCK, 99L)).isEqualTo(SimpleAuthAuto.NOT_SENT);
+        SimpleAuthCardState form = auths.view(browser(OWNER), key, SITE, genderPlan);
+        assertThat(form.fields()).singleElement().satisfies(field -> {
+            assertThat(field.kind()).isEqualTo("gender");
+            assertThat(field.options()).containsExactly("MALE", "FEMALE");
+        });
+        verify(screens, never()).adopt(any(), any(), any());
+        assertThat(auths.submit(browser(OWNER), key, SITE, genderPlan, STUCK, values("gender", "FEMALE"), null, 40L).step()).isEqualTo(Step.APPROVAL);
+        assertThat(auths.view(browser(OWNER), key, SITE, genderPlan).step()).isEqualTo(Step.APPROVAL);
+        ArgumentCaptor<SimpleAuthValues> saved = ArgumentCaptor.forClass(SimpleAuthValues.class);
+        verify(identities).save(eq(OWNER), eq(SITE), saved.capture(), any(), eq(now));
+        assertThat(saved.getValue().fields()).containsExactlyInAnyOrder("app", "gender");
+        assertThat(saved.getValue().get("gender")).hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo("FEMALE".getBytes(StandardCharsets.UTF_8)));
+    }
+
+
     @Test
     @DisplayName("저장값을 쓴 요청이 끝날 때 사용 기록 저장이 실패해도 잠금을 놓고, 만료면 인증 탭도 닫는다")
     void releasesEvenWhenEndRecordFails() {

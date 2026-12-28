@@ -49,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -407,9 +408,9 @@ public class SimpleAuths {
             if (!requested.get().agreeChanged().isEmpty()) {
                 // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
                 tab.get().release().close();
-                refusals.put(key, new Refusal(new Target(entry.userId, entry.site), names(requested.get().agreeChanged(), HeldIdentity.of(merged)),
-                    SimpleAuthAuto.AGREE_CHANGED,
-                    radios(requested.get().changedRadios(), HeldIdentity.of(merged)), clock.instant()));
+                HeldIdentity held = HeldIdentity.of(merged).maskingChoices(genderLabels(plan));
+                refusals.put(key, new Refusal(new Target(entry.userId, entry.site), names(requested.get().agreeChanged(), held),
+                    SimpleAuthAuto.AGREE_CHANGED, radios(requested.get().changedRadios(), held), clock.instant()));
                 entry.notice = REFUSED;
                 entry.step = Step.DONE;
                 finishSaved(entry, usedSaved, opened);
@@ -469,7 +470,7 @@ public class SimpleAuths {
      */
     private void confirm(UUID key, Entry entry) {
         entry.confirms++;
-        HeldIdentity held = HeldIdentity.of(entry.held);
+        HeldIdentity held = HeldIdentity.of(entry.held).maskingChoices(genderLabels(entry.plan));
         Optional<LoginScreenDigest> screen = screens.after(entry.browserKey, entry.tab, entry.requested, entry.confirms > 1);
         entry.print = screen.map(LoginScreenDigest::fingerprint).orElse(null);
         SimpleAuthJudged judged = screen.map(digest -> judge.judge(entry.userId, entry.originExecutionId, entry.child, entry.site, digest, held)).orElse(SimpleAuthJudged.UNKNOWN);
@@ -665,12 +666,19 @@ public class SimpleAuths {
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
             // 사이트가 넣은 값을 화면 글로 되보일 수 있어, 넣기 전에 가릴 값을 적는다
-            heldIdentities.hold(entry.userId, values);
+            heldIdentities.hold(entry.userId, values, genderLabels(entry.plan));
             return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+
+
+    /** 어느 값을 골랐는지 가려낸 글의 차이로 알 수 없게 두 선택지 이름을 모두 가린다. */
+    private static List<String> genderLabels(SimpleAuthPlan plan) {
+        return plan.fields().stream().filter(field -> field.gender() != null)
+            .flatMap(field -> Stream.of(field.gender().male().label(), field.gender().female().label())).distinct().toList();
     }
 
 

@@ -3065,6 +3065,74 @@ test(
         );
       },
     );
+    for (const [shape, controls] of [
+      [
+        "목록",
+        '<select id="gender"><option value="">고르기</option><option value="first">가온</option><option value="second">누리</option></select>',
+      ],
+      [
+        "단추",
+        `<button type="button" id="first" onclick="this.textContent+=' 선택됨';window.choice='first'">가온</button><button type="button" id="second" onclick="this.textContent+=' 선택됨';window.choice='second'">누리</button>`,
+      ],
+      [
+        "라디오",
+        `<label><input id="first" type="radio" name="gender" onchange="window.choice='first'">가온</label><label><input id="second" type="radio" name="gender" onchange="window.choice='second'">누리</label>`,
+      ],
+    ]) {
+      await t.test(
+        `성별 ${shape}에서 연결한 선택지를 고르고 비서가 읽는 화면에는 고른 상태를 가린다`,
+        async () => {
+          const result = await load(
+            `<form onsubmit="event.preventDefault();window.sent=window.choice||document.getElementById('gender').value"><button type="button" id="app">앱</button>${controls}<button id="submit">인증 요청</button></form>`,
+            "auth",
+          );
+          const { screen, frameId } = result.frames[0];
+          const element = (id: string) =>
+            screen.elements.find((row) => row.id === id);
+          const select = element("gender");
+          const gender = select
+            ? { ...select, kind: "gender" }
+            : {
+                ...element("first"),
+                kind: "gender",
+                alternate: element("second"),
+              };
+          const response = await call("auth", {
+            ...base,
+            purpose: "auth",
+            tabId,
+            documents: result.documents,
+            frameId,
+            app: element("app"),
+            submit: element("submit"),
+            fields: [gender],
+            values: { gender: select ? "누리" : "FEMALE" },
+          });
+          assert.equal(response.submitted, true, response.code);
+          assert.equal(await page.evaluate(() => window.sent), "second");
+          assert.doesNotMatch(
+            JSON.stringify(response),
+            /FEMALE|누리|가온|kept_radios/,
+          );
+          const reading = await page.evaluate(
+            pageExpression({ op: "read", fieldValues: true }),
+          );
+          assert.doesNotMatch(reading.text, /선택됨/);
+          assert.doesNotMatch(JSON.stringify(log), /FEMALE|누리|가온/);
+          const { elements } = reading;
+          const choices = elements.filter(
+            (row) =>
+              row.kind === "select" || row.radio || row.label === "가린 선택지",
+          );
+          assert.equal(choices.length, select ? 1 : 2);
+          for (const choice of choices) {
+            assert.equal(choice.value_withheld, true);
+            assert.equal(choice.selected, undefined);
+            assert.equal(choice.checked, undefined);
+          }
+        },
+      );
+    }
     await t.test(
       "작은 그림만 자르고, 유지 선택은 모델이 고른 체크 칸만 켜며 이름표의 낱말로 막지 않는다",
       async () => {
