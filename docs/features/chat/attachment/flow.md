@@ -306,8 +306,8 @@ root/data의 preview/detail/result와 delta/text/output 모두 이 규칙을 적
 도구 로그를 남기면 도구 이름·실행 ID·공개 오류 코드만 남긴다.
 새 도구는 memory_remember의 INTERNAL_TOOLS에 추가하지 않아 개인 기억의 바로 저장 조건을 완화하지 않는다.
 
-MCP의 JSON 파싱 실패는 @RequestBody JsonNode를 역직렬화하는 동안 발생하므로 controller·도구 handler에 진입하기 전이다.
-McpController에 한정한 HttpMessageNotReadableException 처리로 응답하며 원문·예외 메시지·cause를 공통 예외 로그로 넘기지 않는다.
+MCP의 JSON 파싱 실패는 McpController가 본문을 MCP SDK로 읽는 동안 발생하므로 도구 handler에 진입하기 전이다.
+McpController가 그 예외를 잡아 응답하며 원문·예외 메시지·cause를 로그로 넘기지 않는다.
 이 처리는 관찰뿐 아니라 같은 /mcp의 다른 도구와 initialize/tools/list의 잘못된 JSON에도 적용된다.
 인증 필터의 토큰 누락·오류·폐기는 기존 401, Origin 거절은 기존 403을 유지하고 parse error로 바꾸지 않는다.
 유효 JSON의 도구 인자 오류와 기존 성공 응답 계약도 유지한다.
@@ -324,7 +324,7 @@ McpToolCatalog는 기존 도구와 관찰 도구의 순서를 유지하고 끝�
 McpToolService는 catalog를 호출하고 실행 handler를 유지한다. McpController는 검색과 관찰 도구를 같은 요청자 판정 뒤에 처리한다.
 HermesRunEventStream이 새 도구의 start/complete/fail detail과 text를 수집 전에 null로 만든다.
 공용 테스트 컨텍스트는 변경하지 않는다. Memory 검색의 detail, text 가림과 후보 질의 하나, COUNT 비조회를 확인하는 SQL 관측 대역도 유지한다.
-JSON 역직렬화 실패는 chat의 새 controller와 McpController 각각의 한정 예외 처리에서 안전한 응답으로 바꾼다.
+JSON 역직렬화 실패는 chat의 새 controller의 한정 예외 처리와 McpController의 본문 읽기에서 안전한 응답으로 바꾼다.
 MCP의 처리는 도구 분기 전에 적용되며 공통 예외 로그에 원문, cause를 넘기지 않는다. 인증 실패는 기존 필터가 처리한다.
 
 ## 합성 사진 검증

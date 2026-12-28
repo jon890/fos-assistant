@@ -52,7 +52,7 @@ public class BrowserApprovalCards {
 
 
     /** 브라우저를 쓰는 승인 카드인가. 화면 조작 카드와 「내 브라우저」 를 쓰는 플러그인의 승인 카드다. 카탈로그를 읽지 못하면 놓지 않는다. */
-    static boolean usesBrowser(ConnectorAction card, ConnectorCatalogCache catalog) {
+    public static boolean usesBrowser(ConnectorAction card, ConnectorCatalogCache catalog) {
         if (ControlPlaneActions.CONNECTOR_ID.equals(card.connectorId())) {
             return ControlPlaneActions.BROWSER_APPROVAL_TOOLS.contains(card.toolName());
         }

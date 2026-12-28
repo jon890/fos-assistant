@@ -41,7 +41,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -68,7 +67,7 @@ class McpWorkTreeCheckTreeTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastSearch, pastRead, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastSearch, pastRead, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -114,6 +113,6 @@ class McpWorkTreeCheckTreeTest {
         arguments.putObject(McpCallContext.FIELD).put("sig", "signed");
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", name).set("arguments", arguments);
-        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+        return json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request.toString()).getBody());
     }
 }

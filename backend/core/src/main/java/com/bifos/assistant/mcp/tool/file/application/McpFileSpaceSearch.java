@@ -46,7 +46,7 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
     static final int LIMIT = 20;
-    static final String LINK_PREFIX = "/files?item=";
+    public static final String LINK_PREFIX = "/files?item=";
     static final String NOT_ALLOWED = "여러 사람이 함께 쓰는 에이전트라서 사용자의 파일 공간을 찾을 수 없다. 사용자 혼자 쓰는 에이전트에서만 찾을 수 있다. "
         + "찾았다고 말하지 않는다.";
     static final String UNAVAILABLE = "파일 공간을 지금 찾지 못했다. 찾았다고 말하지 않는다.";

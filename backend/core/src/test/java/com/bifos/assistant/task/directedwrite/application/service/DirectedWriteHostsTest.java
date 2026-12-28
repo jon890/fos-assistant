@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.site.config.OwnServiceProperties;
@@ -56,7 +57,7 @@ class DirectedWriteHostsTest {
 
     private DirectedWriteReader reader(String host) {
         return new DirectedWriteReader(primaryAgents, mock(ConnectorBindingLookup.class),
-            LiveProperties.fixed(OwnServiceProperties.class, new OwnServiceProperties(List.of(host))), mock(DirectedWriteJudge.class),
+            LiveProperties.fixed(OwnServiceProperties.class, new OwnServiceProperties(List.of(host))), mock(DirectedWriteJudge.class), mock(TypedMessages.class),
             mock(TaskRunRepository.class), mock(TaskRepository.class), mock(TransactionTemplate.class));
     }
 }

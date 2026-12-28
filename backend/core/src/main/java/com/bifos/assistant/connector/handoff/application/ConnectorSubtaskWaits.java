@@ -79,6 +79,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
      */
     static final String NO_RETRY = "같은 동작을 새 승인으로 바로 다시 시도하지 않는다. 결과를 모르면 먼저 결과를 확인한다. "
         + "다른 방법이나 다시 할지를 사람이 정해야 하면 ask_user 로 묻는다.";
+    private static final String UNKNOWN_SPENDING = "구매나 결제 결과를 모른다.";
     /** 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았을 때의 글이다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). */
     static final String RETRY = "사용자가 같은 판매처와 같은 값으로 주문서 준비를 처음부터 다시 해 달라고 했다. 열린 탭을 닫고 같은 카드 번호로 approval_resume 을 "
         + "다시 부른다.";
@@ -184,6 +185,24 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> unconfirmedPayment(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        Stream<String> tracked = payments == null ? Stream.empty() : payments.unconfirmedPayment(subtaskId, since).stream();
+        // 결제 묶음에 든 승인은 묶음의 상태가 결과를 갖는다
+        Stream<String> others = actions.findOfSubtask(subtaskId).stream()
+            .filter(action -> action.paymentRootId() == null && action.status() == ActionStatus.UNKNOWN && spends(action) && after(action.executedAt(), since))
+            .map(action -> UNKNOWN_SPENDING + " " + NO_RETRY).distinct();
+        return Stream.concat(tracked, others).reduce((left, right) -> left + "\n" + right);
+    }
+
+
+    private static boolean spends(ConnectorAction action) {
+        return action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE;
+    }
+
+
     private Optional<String> actionNoRetryReason(Long subtaskId, Instant since) {
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             if (action.status() == ActionStatus.EXPIRED && after(action.decidedAt(), since)) {
@@ -193,12 +212,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
                 && !ConnectorActionService.TASK_STOPPED.equals(action.errorCode())) {
                 return Optional.of(REJECTED);
             }
-            if ((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
+            if (spends(action)
                 && action.status() != null && EXECUTED_STATUSES.contains(action.status()) && after(action.executedAt(), since)) {
                 String outcome = switch (action.status()) {
                     case SUCCEEDED -> "구매나 결제를 실행했다.";
                     case FAILED -> "구매나 결제가 실패했다.";
-                    default -> "구매나 결제 결과를 모른다.";
+                    default -> UNKNOWN_SPENDING;
                 };
                 return Optional.of(outcome + " " + NO_RETRY);
             }

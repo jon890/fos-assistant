@@ -3,10 +3,17 @@ import {
   ATTACHMENTS_MAX,
   FILENAME_MAX_CHARS,
   ATTACHMENT_ID,
+  BODY_CHUNK_CHARS,
+  BODY_CHUNKS_MAX,
   BODY_PART_MAX_BYTES,
   ID,
 } from "./constants.ts";
-import { codePoints, isDeadline, truncateCodePoints } from "./errors.ts";
+import {
+  codePoints,
+  GmailError,
+  isDeadline,
+  truncateCodePoints,
+} from "./errors.ts";
 import { plainHtml } from "./html.ts";
 import type {
   AttachmentResponse,
@@ -119,14 +126,15 @@ export function header(part: PartResource | null | undefined, name: string) {
     HEADER_MAX_CHARS,
   );
 }
+/** 본문 조각의 내용을 글로 푼다. 내용이 없거나 상한을 넘거나 깨졌으면 undefined 다. */
 function decodeData(part: PartResource, value: unknown, maxBytes = Infinity) {
-  if (typeof value !== "string" || !value) return "";
+  if (typeof value !== "string" || !value) return undefined;
   try {
     const bytes = Uint8Array.fromBase64(
       value.replace(/-/g, "+").replace(/_/g, "/"),
       { alphabet: "base64", lastChunkHandling: "loose" },
     );
-    if (bytes.byteLength > maxBytes) return "";
+    if (bytes.byteLength > maxBytes) return undefined;
     const contentType = headers(part)["content-type"] ?? "";
     const charset =
       /charset\s*=\s*[\"']?([^;\s\"']+)/i.exec(contentType)?.[1] ?? "utf-8";
@@ -136,7 +144,7 @@ function decodeData(part: PartResource, value: unknown, maxBytes = Infinity) {
       return new TextDecoder().decode(bytes);
     }
   } catch {
-    return "";
+    return undefined;
   }
 }
 
@@ -151,7 +159,7 @@ export interface BodyPartSource {
 
 /**
  * 본문 조각의 글이다. 큰 메일은 Gmail 이 내용(`body.data`) 대신 따로 받을 번호(`body.attachmentId`)만 주므로,
- * 그때는 상한 안에서 그 조각을 받아 읽는다. 받지 못하면 빈 글이다.
+ * 그때는 상한 안에서 그 조각을 받아 읽는다. 내용이 있는데 읽지 못했으면 undefined 이고, 원래 빈 조각은 빈 글이다.
  * 읽기 상한에 닿아 받지 못했으면 본문이 없는 메일로 보이지 않게 오류로 끝낸다.
  */
 async function partText(
@@ -163,6 +171,8 @@ async function partText(
   if (typeof inline === "string" && inline) return decodeData(part, inline);
   const attachmentId = part?.body?.attachmentId;
   const size = part?.body?.size;
+  // 빈 조각은 Gmail 이 받을 번호 없이 크기 0 으로 준다.
+  if (typeof attachmentId !== "string" && !size) return "";
   if (
     !source ||
     source.remaining <= 0 ||
@@ -172,14 +182,14 @@ async function partText(
     !ATTACHMENT_ID.test(attachmentId) ||
     (typeof size === "number" && size > BODY_PART_MAX_BYTES)
   )
-    return "";
+    return undefined;
   source.remaining -= 1;
   try {
     const fetched = await source.fetch(messageId, attachmentId);
     return decodeData(part, fetched?.data, BODY_PART_MAX_BYTES);
   } catch (error) {
     if (isDeadline(error)) throw error;
-    return "";
+    return undefined;
   }
 }
 function collect(part: PartResource | null | undefined, found: CollectedParts) {
@@ -221,6 +231,19 @@ export function labels(resource: MessageResource) {
       )
     : [];
 }
+/** 메일의 본문을 뺀 칸이다. */
+function envelope(resource: MessageResource) {
+  return {
+    id: resource?.id,
+    thread_id: resource?.threadId,
+    from: header(resource?.payload, "from"),
+    to: header(resource?.payload, "to"),
+    cc: header(resource?.payload, "cc"),
+    subject: header(resource?.payload, "subject"),
+    date: header(resource?.payload, "date"),
+    labels: labels(resource),
+  };
+}
 /**
  * 메일 한 통을 도구 결과로 바꾼다. 본문은 글 조각(`text/plain`)을 먼저 쓰고,
  * 그 조각이 없거나 공백뿐이면 HTML 조각(`text/html`)을 글로 바꿔 쓴다.
@@ -235,25 +258,111 @@ export async function message(
   };
   collect(resource?.payload, found);
   const plain = found.plain
-    ? await partText(found.plain, resource?.id, source)
+    ? ((await partText(found.plain, resource?.id, source)) ?? "")
     : "";
   const body =
     !plain.trim() && found.html
-      ? plainHtml(await partText(found.html, resource?.id, source))
+      ? plainHtml((await partText(found.html, resource?.id, source)) ?? "")
       : plain;
   return {
-    id: resource?.id,
-    thread_id: resource?.threadId,
-    from: header(resource?.payload, "from"),
-    to: header(resource?.payload, "to"),
-    cc: header(resource?.payload, "cc"),
-    subject: header(resource?.payload, "subject"),
-    date: header(resource?.payload, "date"),
-    labels: labels(resource),
+    ...envelope(resource),
     body: truncateCodePoints(body, limit),
     body_truncated: codePoints(body) > limit,
     attachments: found.attachments.map(attachmentSummary),
   };
+}
+/**
+ * 나눠 읽을 본문 전체다. `message` 와 달리 이름 없는 글 조각을 모두 이어 뒤 조각의 글도 빠뜨리지 않는다.
+ * 같은 글의 다른 꼴(`multipart/alternative`)은 모두 읽어 읽을 글이 가장 많은 꼴을 쓰고, 같으면 앞의 것을 쓴다.
+ * 글 꼴에는 안내만 있고 내용은 HTML 에만 있는 메일이 있기 때문이다. 일정처럼 본문의 꼴이 아닌 글 조각은 뒤에 그대로 잇는다.
+ * 읽지 못한 조각이 있으면 undefined 다. 다른 조각으로 바꾸면 쪽마다 다른 글을 잘라 사이가 빠진다.
+ */
+async function wholeBody(
+  part: PartResource | null | undefined,
+  messageId: unknown,
+  source: BodyPartSource,
+): Promise<string | undefined> {
+  if (!part || typeof part !== "object" || part.filename) return "";
+  const mime =
+    typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
+  if (mime === "text/plain") return partText(part, messageId, source);
+  if (isHtml(mime)) {
+    const html = await partText(part, messageId, source);
+    return html === undefined ? undefined : plainHtml(html);
+  }
+  if (!part.parts?.length && /^(text|message)\//.test(mime))
+    return partText(part, messageId, source);
+  if (!mime.startsWith("multipart/") && !mime.startsWith("message/")) return "";
+  const texts: string[] = [];
+  let chosen: string | undefined;
+  for (const child of part.parts ?? []) {
+    const text = await wholeBody(child, messageId, source);
+    if (text === undefined) return undefined;
+    if (!text.trim()) continue;
+    if (mime === "multipart/alternative" && isBodyForm(child)) {
+      if (chosen === undefined || readableLength(text) > readableLength(chosen))
+        chosen = text;
+    } else texts.push(text);
+  }
+  return (chosen === undefined ? texts : [chosen, ...texts]).join("\n");
+}
+/** `text/html` 과 태그로 쓴 다른 꼴(`text/x-amp-html`)이다. */
+function isHtml(mime: string) {
+  return /^text\/(.*-)?html$/.test(mime);
+}
+/** `multipart/alternative` 안에서 본문의 한 꼴인 조각이다. 일정(`text/calendar`) 같은 글 조각은 본문의 꼴로 보지 않는다. */
+function isBodyForm(part: PartResource | null | undefined) {
+  const mime =
+    typeof part?.mimeType === "string" ? part.mimeType.toLowerCase() : "";
+  return mime === "text/plain" || isHtml(mime) || mime.startsWith("multipart/");
+}
+/**
+ * 사람이 읽을 글의 길이다. 링크 주소와 공백, 미리보기 칸을 채우는 보이지 않는 글자는 세지 않는다.
+ * HTML 은 글로 바꿀 때 링크 주소를 버리므로, 주소를 세면 긴 링크만 든 안내가 내용 있는 HTML 을 이긴다.
+ */
+function readableLength(text: string) {
+  return codePoints(
+    text.replace(
+      /https?:\/\/[\x21-\x7e]+|[\s\p{Cf}\p{Default_Ignorable_Code_Point}]+/giu,
+      "",
+    ),
+  );
+}
+/**
+ * 메일 한 통의 본문을 `start` 번째 글자(코드 포인트)부터 한 쪽만 낸다. 쪽을 차례로 이으면 원래 본문과 같다.
+ * `body_complete` 는 이 쪽으로 본문이 끝났을 때만 참이다. 끝나지 않았으면 `next_body_start` 로 이어 읽고,
+ * 이어 읽을 수 없으면 `body_unread` 가 까닭이다. `limit` 은 쪽 수의 상한에 닿은 것, `missing` 은 본문 조각을 읽지 못한 것이다.
+ */
+export async function messageChunk(
+  resource: MessageResource,
+  start: number,
+  source: BodyPartSource,
+) {
+  const whole = await wholeBody(resource?.payload, resource?.id, source);
+  const points = Array.from(whole ?? "");
+  if (whole !== undefined && start > 0 && start >= points.length)
+    throw new GmailError("GMAIL_INVALID_INPUT");
+  const limit = BODY_CHUNK_CHARS * BODY_CHUNKS_MAX;
+  const end = Math.min(start + BODY_CHUNK_CHARS, limit);
+  const more = points.length > end;
+  let unread: "limit" | "missing" | null = null;
+  if (whole === undefined) unread = "missing";
+  else if (more && end >= limit) unread = "limit";
+  return {
+    ...envelope(resource),
+    body: points.slice(start, end).join(""),
+    body_truncated: more,
+    body_complete: whole !== undefined && !more,
+    next_body_start: more && !unread ? end : null,
+    body_unread: unread,
+    attachments: attachmentParts(resource).map(attachmentSummary),
+  };
+}
+/** Gmail 이 메일을 받은 시각(밀리초 epoch)이다. 보낸 쪽이 쓰는 `Date` 머리와 다르다. 읽지 못하면 null 이다. */
+function receivedAt(resource: MessageResource) {
+  const value = resource?.internalDate;
+  if (typeof value !== "string" || !/^[0-9]{1,15}$/.test(value)) return null;
+  return Number(value);
 }
 export function summary(resource: MessageResource) {
   return {
@@ -263,6 +372,7 @@ export function summary(resource: MessageResource) {
     to: header(resource?.payload, "to"),
     subject: header(resource?.payload, "subject"),
     date: header(resource?.payload, "date"),
+    internal_date: receivedAt(resource),
     snippet: typeof resource?.snippet === "string" ? resource.snippet : "",
     labels: labels(resource),
   };

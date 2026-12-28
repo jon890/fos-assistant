@@ -71,6 +71,22 @@ public class TypedMessages {
     }
 
 
+    /**
+     * 그 대화에서 사용자가 직접 쓴 최근 메시지의 번호를 보낸 순서로 준다. 비서가 대신 적은 예약 지시의 근거로 쓴다. 단추와 서버가 넣은 글, 비서의 답은 들지 않는다.
+     *
+     * @param since 이 시각 뒤에 보낸 것만 본다
+     * @param limit 뒤에서부터 고르는 수
+     */
+    public List<Long> recent(Long userId, Long conversationId, Instant since, int limit) {
+        if (conversationId == null || own(userId, Set.of(conversationId)).isEmpty()) {
+            return List.of();
+        }
+        return messages.findByConversationIdAndRoleOrderByIdDesc(conversationId, MessageRole.USER, PageRequest.of(0, SCAN)).stream()
+            .filter(message -> userId.equals(message.senderUserId()) && message.createdAt().isAfter(since) && !message.typed().isEmpty())
+            .limit(limit).map(ChatMessage::id).sorted().toList();
+    }
+
+
     /** 메시지 번호마다 사용자가 직접 쓴 글이다. 보낸 순서다. 요청자의 것이 아니거나 지워졌거나 읽을 수 없는 메시지는 맵에 없다. */
     public SortedMap<Long, String> originals(Long userId, Collection<Long> messageIds) {
         List<ChatMessage> found = messages.findAllById(messageIds).stream()

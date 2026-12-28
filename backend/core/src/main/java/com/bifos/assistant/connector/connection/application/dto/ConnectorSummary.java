@@ -22,6 +22,7 @@ import java.util.List;
  * @param startUseCase 연결 완료 안내의 시작 단추가 쓰는 사례. 고르지 않았거나 카탈로그에서 빠진 커넥터는 null
  * @param needsShell 셸이 필요한 플러그인인가. 연결 완료 안내가 전문 에이전트의 셸 상태를 읽을지 정한다.
  * 카탈로그에서 빠진 커넥터는 거짓
+ * @param companions 함께 연결하면 좋은 플러그인 가운데 카탈로그에 있는 것. 선언하지 않았거나 카탈로그에서 빠진 커넥터는 빈 목록
  */
 public record ConnectorSummary(
     String id,
@@ -39,11 +40,13 @@ public record ConnectorSummary(
     ConnectorOAuthSummary oauth,
     List<ConnectorUseCase> useCases,
     ConnectorUseCase startUseCase,
-    boolean needsShell) {
+    boolean needsShell,
+    List<ConnectorCompanionSummary> companions) {
 
     public ConnectorSummary {
         bindings = List.copyOf(bindings);
         useCases = useCases == null ? List.of() : List.copyOf(useCases);
+        companions = List.copyOf(companions);
     }
 
 
@@ -54,7 +57,7 @@ public record ConnectorSummary(
         boolean standardPlugin, boolean singleBinding, boolean ownerBrowser,
         ConnectorOAuthSummary oauth, List<ConnectorUseCase> useCases) {
         this(id, title, description, appearance, fields, tools, myStatus, available, bindings,
-            standardPlugin, singleBinding, ownerBrowser, oauth, useCases, null, false);
+            standardPlugin, singleBinding, ownerBrowser, oauth, useCases, null, false, List.of());
     }
 
 

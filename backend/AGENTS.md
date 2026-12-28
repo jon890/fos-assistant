@@ -45,7 +45,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 | `mcp.registry` | 도구의 정의와 등록 |
 | `mcp.tool.<주제>` | 도구 하나하나. 입력, 결과, 구현, port 를 함께 둔다. 안의 층은 다른 기능과 같다 |
 
-지금은 `mcp.registry` 와 `mcp.tool` 만 있고, 나머지 파일은 `mcp` 바로 아래의 층 패키지와 `mcp.browser` 같은 옛 하위 기능에 있다. 주제마다 PR 하나로 옮긴다.
+지금은 `mcp.registry` 와 `mcp.tool`, 공식 MCP SDK 를 부르는 `mcp.server` 의 `McpSdkServer` 만 있고, 나머지 파일은 `mcp` 바로 아래의 층 패키지와 `mcp.browser` 같은 옛 하위 기능에 있다. 주제마다 PR 하나로 옮긴다.
 
 도구를 더할 때는 `McpToolName` 에 이름 하나를 더하고 `mcp.tool.<주제>` 에 아래 셋만 만든다. 카탈로그와 컨트롤러는 고치지 않는다([ADR-20261225 / mcp-tool-registry](docs/adr/ADR-20261225-mcp-tool-registry.md)).
 

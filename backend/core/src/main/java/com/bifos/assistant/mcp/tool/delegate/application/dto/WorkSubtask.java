@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param after 먼저 끝나야 하는 하위 작업 번호. 없으면 null
  * @param error 실패한 줄의 결과 글. 이때 {@code output} 은 없다
- * @param questions 답을 기다리는 질문의 이름
+ * @param questions 답을 기다리는 질문의 이름과 묻는 까닭
  * @param waitingFor 멈춘 줄이 기다리는 것
  */
 @Builder

@@ -69,12 +69,6 @@ public class McpTaskKnowledgeReadTool implements McpTool<TaskKnowledgeReadArgume
 
 
     @Override
-    public String lead() {
-        return "Read site or topic task knowledge before starting work on a website.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

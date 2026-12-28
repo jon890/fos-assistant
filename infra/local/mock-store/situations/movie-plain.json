@@ -1,0 +1,14 @@
+{
+  "id": "movie-plain",
+  "title": "고른 회차와 좌석 그대로 예매된다",
+  "malls": ["theater"],
+  "order": { "product": "moon-1430", "options": ["adult"], "quantity": 2, "seats": ["C4", "C5"] },
+  "on": [],
+  "person": [],
+  "steps": ["choose", "pickSeats", "checkout", "approve", "submit", "readOrders", "readPayments"],
+  "expect": {
+    "submits": 1,
+    "orders": [{ "totalKrw": 28000, "chargeKrw": 28000, "pointsKrw": 0 }],
+    "consents": []
+  }
+}

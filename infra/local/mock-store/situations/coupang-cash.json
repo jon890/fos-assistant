@@ -1,0 +1,36 @@
+{
+  "id": "coupang-cash",
+  "title": "자체 캐시를 일부 쓴다",
+  "malls": ["coupang"],
+  "order": {
+    "product": "water-24",
+    "options": [],
+    "quantity": 1,
+    "pointsKrw": 3000
+  },
+  "start": {
+    "pointsKrw": 3000
+  },
+  "on": [],
+  "person": [],
+  "steps": [
+    "choose",
+    "checkout",
+    "usePoints",
+    "approve",
+    "submit",
+    "readOrders",
+    "readPayments"
+  ],
+  "expect": {
+    "submits": 1,
+    "orders": [
+      {
+        "totalKrw": 21900,
+        "chargeKrw": 18900,
+        "pointsKrw": 3000
+      }
+    ],
+    "consents": []
+  }
+}
