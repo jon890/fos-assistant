@@ -452,12 +452,12 @@ test(
     assert.equal(await s.value("[name=no]"), NUMBER);
 
     // 다시 연 화면이 치는 도중 다른 화면으로 옮겨 간다. 옮겨 가는 때에 따라 멈추는 명령이 다르다
-    // 옮기기 시작한 뒤에는 글자마다 0.1초씩 붙잡아, 다 치기 전에 화면이 바뀌게 한다
+    // 옮기기 시작한 뒤에는 글자마다 1초씩 붙잡아, 다 치기 전에 화면이 바뀌게 한다
     for (const [at, length] of [1, 2, 5, 9].entries()) {
       await s.open(
         REFUND.replace(
           'name="no"',
-          `name="no" oninput="const n=this.value.length;if(n===${length})location.href='/gone';if(n>=${length}){const u=performance.now()+100;while(performance.now()<u);}"`,
+          `name="no" oninput="const n=this.value.length;if(n===${length})location.href='/gone';if(n>=${length}){const u=performance.now()+1000;while(performance.now()<u);}"`,
         ),
         "/moving",
       );
