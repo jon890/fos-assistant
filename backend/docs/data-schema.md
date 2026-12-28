@@ -698,7 +698,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 **로그인과 선택 카드.**
 
-- 로그인 카드의 사이트(`login_site`)와 다시 열기 상태(`login_dispatch`), 만료와 교체는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트) 가 갖는다. 교체한 새 카드의 참조와 참조 없는 옛 `SUPERSEDED` 의 구분은 [업무 순환 설계](../../docs/features/agent/agent-work-loop/design.md) 가 갖는다.
+- 로그인 카드의 사이트(`login_site`)와 다시 열기 상태(`login_dispatch`), 만료와 교체는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트) 가 갖는다. `SUPERSEDED` 로 닫은 줄의 `login_replacement_id` 가 비면 대신할 로그인 카드를 연결하지 않고 닫은 것이다. 새 카드로 교체하는 규칙은 [업무 순환 설계](../../docs/features/agent/agent-work-loop/design.md) 가 갖는다.
 - 내부 도구 `site_change` 줄은 승인 상태를 만들지 않는다. 인자에는 요청 사이트와 탭, 브라우저 회차, 중단할 줄과 그 실행을, 결과에는 선택 또는 대체 카드를 봉인한다. 접수된 로그인 요청의 `login_dispatch` 는 `PENDING`, `CLAIMED`, `DONE`, `RETRY_REQUEST` 다. 로그인 카드에서는 같은 칸이 `CONFIRMED`, `CLOSING` 과 다시 열기 상태를 갖고 닫힌 뒤에도 남는다.
 - 내부 도구 `account_card` 줄은 저장한 계좌의 카드다([저장한 계좌 설계](../../docs/features/memory/account-numbers/design.md#카드)). `dedupe_key` 와 `args_sha256` 은 번호와 상관없는 임의 값이고, `expires_at` 이 9000년이면 저장할지 묻는 카드를 아직 숨긴 것이다.
 - 되돌릴 때는 접수한 요청을 마치고 새 상태를 읽을 수 있는 서버를 유지한다. 이전 바이너리가 필요하면 백업 뒤 로그인 만료와 무효의 닫힌 결과를 `MOVED_ON`으로, 만료된 하위 작업을 `SKIPPED`로 변환하고 이전 자동 전달 후보에서 생략한 일이 빠지는지 먼저 확인한다. 이 변환은 자동으로 실행하지 않는다.
