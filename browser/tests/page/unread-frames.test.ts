@@ -400,76 +400,53 @@ test("보이는데 읽지 못한 끼워진 화면을 알린다", { skip }, async
     }
   });
 
-  await t.test(
-    "읽는 사이 다른 사이트로 넘어간 화면도 뜨는 중이라고 알린다",
-    async () => {
-      for (const [at, nth] of [
-        ["Page.createIsolatedWorld", 1],
-        ["Runtime.evaluate", 1],
-        ["Page.createIsolatedWorld", 2],
-      ] as const) {
-        await open(frame(NEAR), { [NEAR]: inner, [OTHER]: inner });
-        const { frameTree } = await session.send("Page.getFrameTree");
-        const { id } = frameTree.childFrames![0].frame;
-        const send = before(session, id, at, nth, async () => {
-          await page.evaluate((src) => {
-            document.querySelector("iframe")!.src = src;
-          }, OTHER);
-          await page.frames()[1].waitForURL(OTHER);
+  for (const [name, next, nth] of [
+    ["바뀌어도", APART + "next", 2],
+    ["다른 사이트로 넘어가도", OTHER, 1],
+  ] as const)
+    await t.test(
+      `읽는 사이 다른 렌더러의 화면이 ${name} 뜨는 중이라고 알린다`,
+      async () => {
+        await open(frame(APART), {
+          [APART]: alone(inner),
+          [next]: alone(inner),
         });
-        const value = await read(false, { send } as unknown as CDPSession);
-        assert.deepEqual(
-          value.unread_frames,
-          [{ reason: "loading", count: 1 }],
-          `${at} ${nth}`,
-        );
-      }
-    },
-  );
-
-  await t.test(
-    "읽는 사이 다른 렌더러의 화면이 바뀌어도 뜨는 중이라고 알린다",
-    async () => {
-      await open(frame(APART), {
-        [APART]: alone(inner),
-        [APART + "next"]: alone(inner),
-      });
-      await told();
-      const inside = page.frames()[1];
-      const real = context.newCDPSession.bind(context);
-      // 붙어 둔 세션을 버리게 새 화면으로 다시 연 뒤, 이번에 붙는 세션이 문서를 바꾸게 한다
-      await page.reload();
-      await page.getByRole("button", { name: "바깥" }).waitFor();
-      assert.ok(inside.isDetached());
-      context.newCDPSession = async (target) => {
-        const own = await real(target);
-        const { targetInfo } = await own.send("Target.getTargetInfo");
-        const send = before(
-          own,
-          targetInfo.targetId,
-          "Page.createIsolatedWorld",
-          2,
-          async () => {
-            const next = page.frames()[1];
-            await next.evaluate((url) => location.assign(url), APART + "next");
-            await next.waitForURL(APART + "next");
-          },
-        );
-        return {
-          send,
-          detach: () => own.detach(),
-        } as unknown as CDPSession;
-      };
-      try {
-        assert.deepEqual(await told(), [
-          ["바깥"],
-          [{ reason: "loading", count: 1 }],
-        ]);
-      } finally {
-        context.newCDPSession = real;
-      }
-    },
-  );
+        await told();
+        const inside = page.frames()[1];
+        const real = context.newCDPSession.bind(context);
+        // 붙어 둔 세션을 버리게 새 화면으로 다시 연 뒤, 이번에 붙는 세션이 문서를 바꾸게 한다
+        await page.reload();
+        await page.getByRole("button", { name: "바깥" }).waitFor();
+        assert.ok(inside.isDetached());
+        context.newCDPSession = async (target) => {
+          const own = await real(target);
+          const { targetInfo } = await own.send("Target.getTargetInfo");
+          const send = before(
+            own,
+            targetInfo.targetId,
+            "Page.createIsolatedWorld",
+            nth,
+            async () => {
+              const moving = page.frames()[1];
+              await moving.evaluate((url) => location.assign(url), next);
+              await moving.waitForURL(next);
+            },
+          );
+          return {
+            send,
+            detach: () => own.detach(),
+          } as unknown as CDPSession;
+        };
+        try {
+          assert.deepEqual(await told(), [
+            ["바깥"],
+            [{ reason: "loading", count: 1 }],
+          ]);
+        } finally {
+          context.newCDPSession = real;
+        }
+      },
+    );
 
   await t.test(
     "붙지 못한 화면이 보이지 않으면 나머지를 읽고, 보이면 모두 뺀다",

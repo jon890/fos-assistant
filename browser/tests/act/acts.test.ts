@@ -24,6 +24,8 @@ import {
 import type { OpenDialogs } from "../../service/act/dialogs.ts";
 import { DeadlineExceeded } from "../../service/server/operations.ts";
 import { FilledValues } from "../../service/act/filled-values.ts";
+import { ApartFrames } from "../../service/act/apart-frames.ts";
+import type { ScreenCdp } from "../../service/stream/stream-cdp.ts";
 import { ScreenService } from "../../service/server/screen-service.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { allowSite } from "../../service/server/sites.ts";
@@ -924,6 +926,12 @@ function fakeWindows(
         return 0;
       };
     },
+    // 끼워진 화면이 없는 창의 연결이다
+    apartFrames: async () =>
+      new ApartFrames(
+        { send: async () => ({}) } as unknown as ScreenCdp,
+        () => {},
+      ),
     watchOpened: async () => ({
       any: false,
       sync: async () => {},
