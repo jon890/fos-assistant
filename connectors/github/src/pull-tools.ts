@@ -90,7 +90,7 @@ export const measuredLength = (text: string) =>
   JSON.stringify(JSON.stringify(text)).length - 6;
 
 /** 앞에서부터 잘라 잰 길이가 `limit` 안에 드는 가장 긴 글이다. */
-function fitMeasured(points: string[], limit: number) {
+export function fitMeasured(points: string[], limit: number) {
   let low = 0;
   let high = points.length;
   while (low < high) {

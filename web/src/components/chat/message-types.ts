@@ -59,6 +59,8 @@ export type Turn = {
   /** `SYSTEM` 은 대화에 남는 알림 줄이다. 위임 결과가 도착했거나 자동 turn 한도에 닿았을 때 생긴다 */
   role: "USER" | "ASSISTANT" | "SYSTEM";
   content: string;
+  /** 커맨드로 적용한 스킬이다. 차례의 실행 기록으로 확인한다. */
+  appliedSkillName?: string | null;
   senderName: string | null;
   createdAt?: string;
   executionId?: number | null;

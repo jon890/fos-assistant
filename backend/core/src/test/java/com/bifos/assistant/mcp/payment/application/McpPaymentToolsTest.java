@@ -244,7 +244,8 @@ class McpPaymentToolsTest {
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
-        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
+        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다")
+            .as("사용자가 다음에 할 수 있는 일을 비서가 말할 수 있다").contains("다시 넘겨 달라고 말하면", "user_asked");
     }
 
 
@@ -270,12 +271,12 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 앞 인증 요청이 갔는지 모르면 휴대폰 확인도 알리며, 아니면 까닭을 돌려준다")
+    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받아 그 카드의 단추 이름을 말하고, 앞 인증 요청이 갔는지 모르면 휴대폰 확인도 알리며, 아니면 까닭을 돌려준다")
     void choiceVerificationHandoff() {
         McpCaller caller = caller(false, null);
         when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
-        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("결제 인증 화면을 사람에게 넘겼다")
-            .doesNotContain("간편인증 요청");
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).contains("결제 인증 화면을 사람에게 넘겼다", "'인증을 마쳤어요'")
+            .doesNotContain("간편인증 요청", "'다 했어요'");
         unconfirmedOnTab(caller);
         assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY).toString()).as("앞 인증 요청이 갔는지 모르는 사이트")
             .contains("결제 인증 화면을 사람에게 넘겼다", "휴대폰에 인증 요청이 왔는지 먼저 확인");

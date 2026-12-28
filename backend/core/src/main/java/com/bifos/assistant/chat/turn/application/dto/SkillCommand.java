@@ -1,21 +1,55 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 메시지 맨 앞의 {@code /이름} 으로 부른 스킬 커맨드다. 근거는 ADR-035 에 있다.
+ * 메시지 안의 {@code /이름} 으로 부른 스킬 커맨드다. 근거는 ADR-035 에 있다.
  *
  * <p>이름 뒤에 공백이나 끝이 올 때만 커맨드다. {@code /usr/bin} 처럼 이름 뒤에 곧바로 다른 글자가 오면
  * 커맨드가 아니다. 이름 규칙은 올린 스킬의 이름 규칙과 같다.
  *
  * @param name 스킬 이름
- * @param rest 이름 뒤의 글. 이름 뒤 공백 하나를 빼고 앞뒤 공백도 뺀 것이다. 없으면 빈 글이다
+ * @param rest 커맨드를 뺀 나머지 글
  */
 public record SkillCommand(String name, String rest) {
 
     private static final Pattern COMMAND = Pattern.compile("^/([a-z0-9][a-z0-9-]{0,63})(\\s|$)");
+
+    private static final Pattern CANDIDATE = Pattern.compile(
+        "(?:^|(?<=[ \\t\\n\\x0B\\f\\r]))/([a-z0-9][a-z0-9-]{0,63})(?=[ \\t\\n\\x0B\\f\\r]|\\z)(?! · )");
+    /** 울타리를 친 코드 블록과, 네 칸 이상이나 탭으로 들여 쓴 줄이다. 웹의 {@code skill-command.ts} 와 같다. */
+    private static final Pattern CODE = Pattern.compile(
+        "(?:^|(?<=[\\r\\n]))[ \\t]{0,3}(`{3,}|~{3,})[^\\r\\n]*(?:\\r\\n|[\\r\\n]|\\z)[\\s\\S]*?"
+            + "(?:(?:^|(?<=[\\r\\n]))[ \\t]{0,3}\\1[`~]*[ \\t]*(?=[\\r\\n]|\\z)|\\z)"
+            + "|(?:^|(?<=[\\r\\n]))(?: {4}| {0,3}\\t)[^\\r\\n]*");
+
+
+    /** 사람이 쓴 글 하나에서 코드 블록을 건너뛰고 처음으로 켜진 스킬을 고른다. 후보가 있을 때만 이름 목록을 확인한다. */
+    public static Optional<SkillCommand> findEnabled(String text, Predicate<String> enabled) {
+        return text == null ? Optional.empty() : findEnabled(text, new SkillScope.Typed(List.of(new SkillScope.Span(0, text.length()))), enabled);
+    }
+
+
+    /** 여러 글을 합친 본문에서 사람이 쓴 자리만 본다. 고른 커맨드를 뺀 나머지는 본문 전체다. */
+    public static Optional<SkillCommand> findEnabled(String text, SkillScope.Typed typed, Predicate<String> enabled) {
+        Matcher candidates = CANDIDATE.matcher(text);
+        Matcher blocks = CODE.matcher(text);
+        boolean hasBlock = blocks.find();
+        while (candidates.find()) {
+            while (hasBlock && blocks.end() <= candidates.start()) {
+                hasBlock = blocks.find();
+            }
+            if ((!hasBlock || candidates.start() < blocks.start()) && typed.contains(candidates.start()) && enabled.test(candidates.group(1))) {
+                String rest = text.substring(0, candidates.start()) + text.substring(candidates.end());
+                return Optional.of(new SkillCommand(candidates.group(1), rest.strip()));
+            }
+        }
+        return Optional.empty();
+    }
 
 
     /** 메시지가 커맨드 모양이면 그 이름과 나머지 글을 낸다. 아니면 빈 값이다. */

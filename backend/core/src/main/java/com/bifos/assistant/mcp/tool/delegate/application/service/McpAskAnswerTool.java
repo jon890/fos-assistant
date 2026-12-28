@@ -49,12 +49,6 @@ public class McpAskAnswerTool implements McpTool<AgentAskAnswerArguments> {
 
 
     @Override
-    public String lead() {
-        return "Pass the user chat answer to a question a delegated agent is waiting on.";
-    }
-
-
-    @Override
     public Class<AgentAskAnswerArguments> arguments() {
         return AgentAskAnswerArguments.class;
     }

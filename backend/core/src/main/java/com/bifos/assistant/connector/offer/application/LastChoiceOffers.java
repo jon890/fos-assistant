@@ -93,6 +93,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
+    /** 다른 일에서 고른 회차를 새 일의 카드와 견줄 기간이다. 앞선 결제를 새 카드에 알리는 기간과 같다. */
+    private static final Duration PICK_KEPT = Duration.ofDays(1);
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -173,7 +175,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
-                if (Showtime.asksAgain(candidates, picked.get(), cards.listing(previous).picked())) {
+                if (Showtime.asksAgain(candidates, picked.get(), pickedHere(existing))) {
                     return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. "
                         + "상영관 없이 고른 회차인데 같은 시각에 상영관이 둘 이상이면 매진된 상영관까지 slotLabel 에 상영관을 붙여 모두 넣는다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
                 }
@@ -220,7 +222,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
             sheets.getObject().closedNote(caller).orElse(null), quantityUnit,
-            existing.isEmpty() ? null : cards.read(existing.getLast()).lastShowtime(cards.listing(existing.getLast())));
+            existing.isEmpty() ? pickedElsewhere(caller, candidates) : lastShowtime(existing.getLast()));
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (listing.picked() != null) {
@@ -237,6 +239,49 @@ public class LastChoiceOffers implements PurchaseCandidates {
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
         return waiting(row) + unknownPayment(caller);
+    }
+
+
+    private Showtime lastShowtime(ProductOffer row) {
+        return cards.read(row).lastShowtime(cards.listing(row));
+    }
+
+
+    /** 마지막 카드보다 앞서 이 일에서 고른 회차다. 다른 일에서 물려받기만 한 회차로는 상영관을 이미 물었다고 볼 수 없어 null 이다. */
+    private Showtime pickedHere(List<ProductOffer> existing) {
+        boolean inherited = cards.listing(existing.getFirst()).picked() != null && existing.subList(0, existing.size() - 1).stream().noneMatch(row -> {
+            var choice = cards.read(row);
+            return choice.intent() != null || choice.unpricedPick(cards.listing(row));
+        });
+        return inherited ? null : cards.listing(existing.getLast()).picked();
+    }
+
+
+    /**
+     * 같은 예매를 새 일로 다시 맡겼을 때 견줄, 앞선 일에서 고른 회차다. 같은 대화에서 하루 안에 같은 영화의 회차를 고른 가장 최근 카드만 본다. 그 카드의 결제를 확인했으면 끝난 예매라
+     * 새 예매와 견주지 않는다. 결제를 보냈어도 그만뒀거나 결과를 모르면 견준다. 알리는 데만 쓰고, 고른 회차를 다시 묻는 것은 막지 않는다.
+     *
+     * @return 없으면 null
+     */
+    private Showtime pickedElsewhere(AgentExecution caller, List<Candidate> candidates) {
+        var shown = candidates.stream().flatMap(row -> Showtime.of(row).stream()).toList();
+        if (shown.isEmpty()) {
+            return null;
+        }
+        for (var row : offers.findByConversationIdAndUserIdAndLastChoiceTrueAndCreatedAtGreaterThanEqualOrderByIdDesc(caller.conversationId(), caller.userId(), clock.instant().minus(PICK_KEPT))) {
+            Showtime picked;
+            try {
+                picked = lastShowtime(row);
+            } catch (RuntimeException ex) {
+                // 다른 일의 카드라 읽지 못해도 이 일의 카드를 막지 않고 건너뛴다
+                log.warn("앞서 고른 회차를 읽지 못했다 offerId={} error={}", row.publicId(), ex.getClass().getSimpleName());
+                continue;
+            }
+            if (picked != null && shown.stream().anyMatch(picked::sameNamedMovie)) {
+                return row.actionId() != null && sheets.getObject().paid(row.actionId()) ? null : picked;
+            }
+        }
+        return null;
     }
 
 

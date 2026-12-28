@@ -1,0 +1,1 @@
+관리자가 평가 묶음과 문항을 배포 없이 더하고, 고치고, 쉬게 하고, 앞 버전으로 되돌리는 `/api/v1/admin/quality/eval-definitions` 와 그 아래 경로를 더한다. 글이 검사에 걸리면 400 `EVAL_DEFINITION_INVALID`, 읽은 버전이 지금과 다르면 409 `EVAL_DEFINITION_CHANGED` 다. 화면에서 고친 글과 겹친 개발 PR 의 글은 `pending` 으로 받거나 버린다.
