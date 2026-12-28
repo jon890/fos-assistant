@@ -89,14 +89,12 @@ export const screenParts = () => {
   };
 
   // 읽기가 번호(e<N>)를 매기는 요소다. 주소(href) 없이 스크립트로만 움직이는 <a> 도 사람은 누른다
-  const base =
-    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [contenteditable]:not([contenteditable=false])";
-  const selector = `${base}, [role=option]`;
+  const selector =
+    "a[href], a:not([href]), button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const popup =
     ':is([aria-haspopup="true" i], [aria-haspopup="menu" i], [aria-haspopup="listbox" i], [aria-haspopup="tree" i], [aria-haspopup="grid" i], [aria-haspopup="dialog" i]):is([aria-expanded="true" i], [aria-expanded="false" i])';
   const extra = `[role=combobox], [role=gridcell], ${popup}`;
-  const action = `${selector}, ${extra}, [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
-  const customControl = (el) => !dom.matches(el, base);
+  const action = `${selector}, ${extra}, [tabindex], [role=menuitem], [onclick], [onpointerdown], [onmousedown], [onkeydown]`;
   const associated = (el) =>
     (dom.attr(el, "aria-labelledby") || "")
       .split(/\s+/)
@@ -110,90 +108,105 @@ export const screenParts = () => {
     dom.text(el),
     dom.attr(el, "title"),
   ];
-  const customLabel = (el) =>
+  const customNames = (el) =>
     names(el)
       .map((name) => (name || "").trim())
-      .find(Boolean);
-  const risky =
-    /결제|구매|주문|이체|송금|확정|삭제|해지|탈퇴|\b(?:pay(?:ment|now)?|checkout|purchase|buy|order|transfer|remit|confirm|delete|remove|unsubscribe|terminate|close\s+account)\b/i;
-  const riskyName = (el) =>
-    [
-      ...names(el),
-      dom.attr(el, "alt"),
-      dom.matches(el, "svg title") && dom.content(el),
-    ].some((name) =>
-      risky.test(
-        (name || "")
-          .normalize("NFKC")
-          .replace(/(?<=[가-힣])\s+(?=[가-힣])/g, ""),
-      ),
+      .filter(Boolean);
+  const day = (el) =>
+    Number(/^(\d{1,2})\s*일?$/.exec((dom.text(el) || "").trim())?.[1]);
+  const calendars = new Map();
+  const inCalendar = (el) => {
+    const grid = dom.closest(el, "[role=grid]");
+    if (!grid || !(day(el) >= 1 && day(el) <= 31)) return false;
+    if (!calendars.has(grid)) {
+      let last = 0;
+      calendars.set(
+        grid,
+        Array.from(dom.all(grid, "[role=gridcell]")).some((cell) => {
+          if (dom.closest(cell, "[role=grid]") !== grid || !visible(cell))
+            return false;
+          const next = day(cell);
+          last = next === last + 1 ? next : next === 1 ? 1 : 0;
+          return last >= 28;
+        }),
+      );
+    }
+    return calendars.get(grid);
+  };
+  const month = "(?:0?[1-9]|1[0-2])";
+  const date = String.raw`(?:\d{4}(?:[./-]${month}(?:[./-](?:0?[1-9]|[12]\d|3[01]))?\.?|년(?:\s*${month}월(?:\s*(?:0?[1-9]|[12]\d|3[01])일)?)?)?|${month}월|\d{1,3}개월)`;
+  const period = new RegExp(`^${date}(?:\\s*[~～–—]\\s*${date})?$`);
+  const periodName =
+    /^(?=.*(?:날짜|연도|기간|년|월|일))(?:(?:시작|종료|조회|날짜|연도|기간|선택|년|월|일)\s*)+$/;
+  const nearby =
+    /결제|이체|송금|주문|인증|확정|삭제|해지|\b(?:payment|transfer|order|authentication|confirm|delete|unsubscribe)\b/i;
+  const generated = (el, pseudo) =>
+    !/^(?:normal|none|["']\s*["'])?$/.test(
+      getComputedStyle(el, pseudo).content,
     );
-  const actionAncestor = (el) =>
-    dom.matches(el, action) ||
-    (dom.has(el, "tabindex") && getComputedStyle(el).cursor === "pointer");
+  const opaque = (el) =>
+    dom.shadow(el) || dom.has(el, "is") || dom.tag(el).includes("-");
   const eligibleCustom = (el) => {
-    const label = customLabel(el);
-    if (!label || dom.closest(el, '[aria-hidden="true" i],[inert]'))
-      return false;
-    const combo = dom.matches(el, "[role=combobox]");
-    if (dom.matches(el, "[role=option]")) {
-      const list = dom.closest(el, "[role=listbox]");
-      if (!list || !visible(list)) return false;
-    } else if (dom.matches(el, "[role=gridcell]")) {
-      if (
-        !dom.closest(el, "table,[role=grid]") ||
-        !/^(?:[1-9]|[12][0-9]|3[01])\s*(?:일)?$/.test(
-          (dom.text(el) || label).trim(),
-        ) ||
-        getComputedStyle(el).cursor !== "pointer"
-      )
-        return false;
-    } else if (
-      !combo &&
-      (!dom.matches(el, popup) || getComputedStyle(el).cursor !== "pointer")
+    const labels = customNames(el);
+    if (
+      !labels.length ||
+      dom.closest(el, '[aria-hidden="true" i],[inert]') ||
+      dom.root(el) !== document
     )
       return false;
-
-    // 안을 확인할 수 있는 독립 조작 칸만 번호를 받는다.
-    for (const node of [el, ...dom.all(el, "*")]) {
+    if (dom.matches(el, "[role=gridcell]")) {
+      if (!inCalendar(el)) return false;
+    } else if (!dom.matches(el, "[role=combobox]")) {
+      const visibleName = (dom.text(el) || "").trim();
       if (
-        dom.shadow(node) ||
-        dom.has(node, "is") ||
-        dom.tag(node).includes("-") ||
-        dom.matches(node, "iframe,frame,object,embed") ||
-        riskyName(node)
+        getComputedStyle(el).cursor !== "pointer" ||
+        !period.test(visibleName) ||
+        labels.some((name) => name !== visibleName && !periodName.test(name))
       )
         return false;
-      if (node === el || !actionAncestor(node)) continue;
-      const clear =
-        combo &&
-        dom.matches(node, "button,[role=button]") &&
-        /^(?:(?:선택\s*)?(?:지우기|해제)|초기화|clear(?:\s+selection)?|reset)$/i.test(
-          customLabel(node) || "",
-        );
-      if (!clear) return false;
+    }
+    for (const node of [el, ...dom.all(el, "*")]) {
+      if (
+        opaque(node) ||
+        dom.matches(node, "iframe,frame,object,embed") ||
+        generated(node, "::before") ||
+        generated(node, "::after")
+      )
+        return false;
+      if (node !== el && dom.matches(node, action)) return false;
+      if (
+        dom.matches(node, "img,svg,[role=img]") &&
+        !customNames(node).length &&
+        !dom.attr(node, "alt")?.trim() &&
+        !dom.one(node, "title")
+      )
+        return false;
     }
     for (
-      let parent = dom.parent(el);
-      parent && parent !== document.body;
-      parent = dom.parent(parent)
+      let parent = dom.parent(el), depth = 0;
+      parent;
+      parent = dom.parent(parent), depth++
     ) {
-      if (dom.matches(parent, base)) return false;
+      if (opaque(parent) || dom.matches(parent, selector)) return false;
       if (
-        (actionAncestor(parent) ||
-          getComputedStyle(parent).cursor === "pointer") &&
-        [
-          parent,
-          ...dom.all(
-            parent,
-            "[aria-label],[aria-labelledby],[title],img[alt],svg title",
-          ),
-        ].some(riskyName)
+        depth < 3 &&
+        parent !== document.documentElement &&
+        customNames(parent).some(
+          (name) => name.length <= 80 && nearby.test(name),
+        )
       )
         return false;
     }
     return true;
   };
+  let custom;
+  const customControls = () =>
+    (custom ??= new Set(
+      Array.from(document.querySelectorAll(extra)).filter(
+        (el) => !dom.matches(el, selector) && visible(el) && eligibleCustom(el),
+      ),
+    ));
+  const customControl = (el) => customControls().has(el);
   // 주소 없는 <a> 가운데 요소로 세지 않는 것이다. 글이 없거나, 다른 조작 요소를 감쌌거나, 이름표만 단 책갈피다.
   const deadAnchor = (el) => {
     if (!dom.matches(el, "a:not([href])") || el.hasAttribute("role"))
@@ -212,7 +225,10 @@ export const screenParts = () => {
   };
   // 번호를 매기는 차례의 요소다. N 번째가 e<N> 이다
   const listed = function* () {
-    for (const el of document.querySelectorAll(`${selector}, ${extra}`)) {
+    const added = customControls();
+    for (const el of document.querySelectorAll(
+      added.size ? `${selector}, ${extra}` : selector,
+    )) {
       // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
       const parent = dom.parent(el);
       if (
@@ -222,9 +238,10 @@ export const screenParts = () => {
       )
         continue;
       if (
-        visible(el) &&
-        !deadAnchor(el) &&
-        (!customControl(el) || eligibleCustom(el))
+        added.has(el) ||
+        ((!added.size || dom.matches(el, selector)) &&
+          visible(el) &&
+          !deadAnchor(el))
       )
         yield el;
     }
@@ -714,8 +731,9 @@ export const screenParts = () => {
     dom,
     visible,
     selector,
+    hasCustomControls: () => customControls().size > 0,
     customControl,
-    customLabel,
+    customNames,
     listed,
     labelText,
     nearTexts,

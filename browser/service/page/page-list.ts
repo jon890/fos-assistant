@@ -128,12 +128,17 @@ export const pageList = ({
     );
   const repeated = (row) =>
     (alike.get(shapeOf(row.kind, row.label)) ?? 0) > MAX_ALIKE;
-  const candidates = [];
+  const listed = parts.listed();
+  const hasCustom = parts.hasCustomControls();
+  let candidates = listed;
   let baseCount = 0;
-  for (const el of parts.listed()) {
-    candidates.push(el);
-    if (!parts.customControl(el)) baseCount++;
-    if (candidates.length > MAX_REF) break;
+  if (hasCustom) {
+    candidates = [];
+    for (const el of listed) {
+      candidates.push(el);
+      if (!parts.customControl(el)) baseCount++;
+      if (candidates.length > MAX_REF) break;
+    }
   }
   const customLimit = Math.max(0, MAX_ELEMENTS - baseCount);
   let customSeen = 0;
@@ -150,12 +155,13 @@ export const pageList = ({
     }
     seen++;
     const kind = kindOf(el);
-    const custom = parts.customControl(el);
-    if (custom && !customAllowed) continue;
+    const custom = hasCustom && parts.customControl(el);
+    const names = custom ? parts.customNames(el) : null;
+    if (custom && !customAllowed(el, names)) continue;
     const past = custom
       ? ++customSeen > customLimit
       : ++baseSeen > MAX_ELEMENTS;
-    const customLabel = custom ? clip(parts.customLabel(el)) : undefined;
+    const customLabel = custom ? clip(names[0]) : undefined;
     if (past && custom) {
       more = true;
       if (
