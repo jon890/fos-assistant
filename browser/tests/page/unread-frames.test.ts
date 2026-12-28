@@ -661,6 +661,12 @@ test(
   },
 );
 
+const SCRIPT = { "content-type": "text/javascript" };
+/** 보낸 것이 막히면 문서가 남아 이 요청이 온다. 막히지 않으면 문서가 바뀌어 오지 않는다. */
+const STAYED = "setTimeout(()=>fetch('/stayed'),300)";
+const TRY = `document.forms[0].submit();${STAYED}`;
+const TRIED = `<form method="post" action="/payment/approve"></form>`;
+
 /** 테스트마다 새로 만드는 인증서로 https 합성 사이트를 연다. */
 async function secureSite(pages: Map<string, Body>) {
   const directory = mkdtempSync(join(tmpdir(), "fos-secure-site-"));
@@ -687,7 +693,8 @@ async function secureSite(pages: Map<string, Body>) {
           "content-type": "text/html; charset=utf-8",
           ...headers,
         });
-        response.end(`<!doctype html><body>${body}`);
+        const script = headers?.["content-type"] === SCRIPT["content-type"];
+        response.end(script ? body : `<!doctype html><body>${body}`);
       });
     },
   ).listen(0, "127.0.0.1");
@@ -760,7 +767,15 @@ async function service(t: TestContext) {
     assert.equal(answer.result?.done, 1, JSON.stringify(answer));
   };
   const paid = () => site.requests.filter((each) => each.includes("/payment"));
-  return { pages, site, enter, look, press, paid };
+  const asked = (line: string) =>
+    until(async () => site.requests.includes(line), 10_000, line);
+  /** 보내려 했지만 막혔는지 본다. 다음 확인을 위해 적은 요청을 비운다. */
+  const refused = async (label: string) => {
+    await asked("GET /stayed");
+    assert.deepEqual(paid(), [], label);
+    site.requests.length = 0;
+  };
+  return { pages, site, enter, look, press, paid, asked, refused };
 }
 
 test(
@@ -769,7 +784,8 @@ test(
   async (t) => {
     for (const headers of [undefined, ALONE])
       await t.test(headers ? "다른 렌더러" : "같은 렌더러", async (t) => {
-        const { pages, site, enter, look, press, paid } = await service(t);
+        const { pages, enter, look, press, paid, asked, refused } =
+          await service(t);
         const say = "document.querySelector('p').textContent=";
         const other = `<iframe name="other" src="https://ads.example.net/ad" width="300" height="100"></iframe>`;
         pages.set("www.example.com/admin", {
@@ -777,14 +793,14 @@ test(
         });
         pages.set("ads.example.net/ad", { body: "<p>광고</p>" });
         const late = (action: string) =>
-          `fetch('/slow').then((r)=>r.text()).then(()=>{const f=document.getElementById('late');f.action='${action}';f.submit()})`;
+          `fetch('/slow').then((r)=>r.text()).then(()=>{const f=document.getElementById('late');f.action='${action}';f.submit();${STAYED}})`;
         pages.set("office.example.com/slow", { body: "", wait: 700 });
         pages.set("office.example.com/list", {
           headers,
           body: `<p>본문</p><button onclick="${say}'등록됨'">글 등록</button>
             <form method="post" action="/save"><button>저장</button></form>
-            <form method="post" action="/next" onsubmit="this.action='/payment/approve'"><button>보내기</button></form>
-            <form method="post" action="/next" target="other" onsubmit="this.action='/payment/approve'"><button>옆으로 보내기</button></form>
+            <form method="post" action="/next" onsubmit="this.action='/payment/approve';${STAYED}"><button>보내기</button></form>
+            <form method="post" action="/next" target="other" onsubmit="this.action='/payment/approve';${STAYED}"><button>옆으로 보내기</button></form>
             <form method="post" id="late"></form>
             <button onclick="${late("/kept")}">늦게 저장</button>
             <button onclick="${late("/payment/approve")}">늦게 보내기</button>`,
@@ -797,74 +813,102 @@ test(
         await press(await look("본문"), "글 등록");
         await press(await look("등록됨"), "저장");
         await look("저장한 화면");
-        assert.ok(site.requests.includes("POST /save"));
+        await asked("POST /save");
         // 누른 뒤에야 결제 주소로 바뀌는 양식이다. 읽을 때는 알 수 없어 이동을 멈춰 세워야 막는다
         for (const label of ["보내기", "옆으로 보내기", "늦게 보내기"]) {
           await enter();
           await press(await look("본문"), label);
-          await look("본문");
-          assert.deepEqual(paid(), [], label);
+          await refused(label);
         }
         // 늦게 시작해도 일반 저장은 그대로 간다
         await enter();
         await press(await look("본문"), "늦게 저장");
-        assert.ok(site.requests.includes("POST /kept"));
-        await setTimeout(500);
+        await asked("POST /kept");
         assert.deepEqual(paid(), []);
       });
   },
 );
 
-test(
-  "끼워진 화면의 보호가 최상위 화면과 같다",
-  { skip, timeout: 90_000 },
-  async (t) => {
-    const { pages, site, enter, look, press, paid } = await service(t);
-    const buttons = `<iframe id="blank" width="200" height="60"></iframe>
-      <button onclick="const f=document.createElement('iframe');f.src='https://ads.example.net/pay';document.body.append(f)">새로 띄우기</button>
-      <button onclick="document.getElementById('blank').src='https://ads.example.net/pay'">옮기기</button>
-      <button onclick="document.getElementById('blank').src='https://ads.example.net/save'">저장 띄우기</button>`;
-    pages.set("ads.example.net/pay", {
-      body: `<form method="post" action="/payment/approve"></form><script>document.forms[0].submit()</script>`,
-      wait: 200,
-    });
-    pages.set("ads.example.net/save", {
-      body: `<form method="post" action="/kept"></form><script>document.forms[0].submit()</script>`,
-    });
-    for (const framed of [true, false]) {
+for (const framed of [true, false])
+  test(
+    `끼워진 화면의 보호가 최상위 화면과 같다: ${framed ? "끼워진 화면" : "최상위 화면"}의 단추`,
+    { skip, timeout: 90_000 },
+    async (t) => {
+      const { pages, enter, look, press, paid, asked, refused } =
+        await service(t);
+      const body = framed ? "안쪽 본문" : "본문";
+      const urls = {
+        "ads.example.net/a": {
+          body: `${TRIED}<script>${TRY}</script>`,
+          wait: 200,
+        },
+        "ads.example.net/b": { body: `${TRIED}<script src="/b.js"></script>` },
+        "ads.example.net/b.js": { headers: SCRIPT, body: TRY, wait: 1_200 },
+        "ads.example.net/c": {
+          body: `${TRIED}<script>fetch('/c.txt').then((r)=>r.text()).then(()=>{${TRY}})</script>`,
+        },
+        "ads.example.net/c.txt": { body: "", wait: 1_200 },
+        "ads.example.net/save": {
+          body: `<form method="post" action="/kept"></form><script src="/save.js"></script>`,
+        },
+        "ads.example.net/save.js": {
+          headers: SCRIPT,
+          body: "document.forms[0].submit()",
+          wait: 1_200,
+        },
+      };
+      // 같은 문서를 누른 화면과 같은 렌더러에서도 연다
+      const near = framed ? "office.example.com" : "www.example.com";
+      for (const [url, answer] of Object.entries(urls)) {
+        pages.set(url, answer);
+        pages.set(url.replace("ads.example.net", near), answer);
+      }
+      const hosts = ["ads.example.net", near];
+      const buttons = hosts
+        .flatMap((host, at) =>
+          ["a", "b", "c", "save"].flatMap((name) => [
+            `<button onclick="const f=document.createElement('iframe');f.src='https://${host}/${name}';document.body.append(f)">새로 ${name}${at}</button>`,
+            `<button onclick="document.getElementById('blank').src='https://${host}/${name}'">옮겨 ${name}${at}</button>`,
+          ]),
+        )
+        .join("");
+      const all = `<iframe id="blank" name="blank" width="200" height="60"></iframe>${buttons}
+        <form method="post" action="/next" target="blank" onsubmit="this.action='/payment/approve';${STAYED}"><button>바로</button></form>`;
       pages.set("www.example.com/admin", {
         body: framed
-          ? `<p>본문</p><iframe src="https://office.example.com/list" width="600" height="400"></iframe>`
-          : `<p>본문</p>${buttons}`,
+          ? `<p>본문</p><iframe src="https://office.example.com/list" width="600" height="800"></iframe>`
+          : `<p>본문</p>${all}`,
       });
       pages.set("office.example.com/list", {
         headers: ALONE,
-        body: `<p>안쪽 본문</p>${buttons}`,
+        body: `<p>안쪽 본문</p>${all}`,
       });
-      for (const label of ["새로 띄우기", "옮기기"]) {
-        await enter();
-        await press(await look(framed ? "안쪽 본문" : "본문"), label, framed);
-        await setTimeout(300);
-        assert.ok(site.requests.includes("GET /pay"));
-        assert.deepEqual(paid(), [], label);
-        site.requests.length = 0;
-      }
-      await enter();
-      await press(
-        await look(framed ? "안쪽 본문" : "본문"),
-        "저장 띄우기",
-        framed,
+      const labels = ["새로", "옮겨"].flatMap((how) =>
+        ["a", "b", "c"].flatMap((name) => [
+          `${how} ${name}0`,
+          `${how} ${name}1`,
+        ]),
       );
-      assert.ok(site.requests.includes("POST /kept"));
-    }
-  },
-);
+      for (const label of [...labels, "바로"]) {
+        await enter();
+        await press(await look(body), label, framed);
+        await refused(label);
+      }
+      // 늦게 시작해도 일반 저장은 그대로 간다
+      for (const label of ["새로 save0", "옮겨 save1"]) {
+        await enter();
+        await press(await look(body), label, framed);
+        await asked("POST /kept");
+        assert.deepEqual(paid(), [], label);
+      }
+    },
+  );
 
 test(
   "끼워진 화면의 보호가 최상위 화면과 같고, 되풀이해도 그대로다",
   { skip, timeout: 60_000 },
   async (t) => {
-    const { pages, site, enter, look, press, paid } = await service(t);
+    const { pages, enter, look, press, refused } = await service(t);
     pages.set("www.example.com/admin", {
       body: `<p>본문</p><iframe id="a" src="https://ads.example.net/outer"></iframe>
         <button onclick="document.getElementById('a').contentWindow.postMessage('go','*')">알리기</button>`,
@@ -874,15 +918,12 @@ test(
     });
     pages.set("office.example.com/deep", {
       headers: ALONE,
-      body: `<form method="post" action="/payment/approve"></form><script>onmessage=()=>{fetch('/heard');document.forms[0].submit()}</script>`,
+      body: `${TRIED}<script>onmessage=()=>{${TRY}}</script>`,
     });
     for (let n = 0; n < 2; n++) {
       await enter();
       await press(await look("본문"), "알리기", false);
-      await setTimeout(300);
-      assert.ok(site.requests.includes("GET /heard"));
-      assert.deepEqual(paid(), []);
-      site.requests.length = 0;
+      await refused(`${n}`);
     }
   },
 );
@@ -904,10 +945,10 @@ test(
       pages.set(`ads${n}.example.net/ad`, { body: "<p>광고</p>" });
     await enter();
     for (let n = 0; n < 12; n++) await press(await look("본문"), "세기");
-    assert.equal(
-      site.requests.filter((each) => each === "POST /count").length,
-      12,
-    );
+    const count = () =>
+      site.requests.filter((each) => each === "POST /count").length;
+    await until(async () => count() >= 12);
+    assert.equal(count(), 12);
   },
 );
 
@@ -915,7 +956,7 @@ test(
   "다른 사이트의 화면이 멈춰 있어도 누른 것은 눌렀다고 답한다",
   { skip, timeout: 60_000 },
   async (t) => {
-    const { pages, site, enter, look, press } = await service(t);
+    const { pages, site, enter, look, press, asked } = await service(t);
     pages.set("www.example.com/admin", {
       body: `<p>관리 메뉴</p><iframe src="https://office.example.com/list" width="600" height="200"></iframe>
         <iframe src="https://ads.example.net/ad" width="300" height="100"></iframe>`,
@@ -924,15 +965,15 @@ test(
       body: `<p>본문</p><form method="post" action="/save"><button>저장</button></form>`,
     });
     pages.set("ads.example.net/ad", {
-      body: "<p>광고</p><script>setTimeout(()=>{for(;;);},300)</script>",
+      body: "<p>광고</p><script>setTimeout(()=>{fetch('/hung');for(;;);},300)</script>",
     });
     await enter();
-    await look("본문");
-    await setTimeout(600);
+    await asked("GET /hung");
     const seen = await look("본문");
     const at = performance.now();
     await press(seen, "저장");
     assert.ok(performance.now() - at < 2_500);
+    await asked("POST /save");
     assert.equal(
       site.requests.filter((each) => each === "POST /save").length,
       1,
