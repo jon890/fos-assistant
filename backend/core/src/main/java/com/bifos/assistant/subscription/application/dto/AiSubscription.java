@@ -11,7 +11,7 @@ import java.util.List;
  * @param name 범주 이름. 선언을 읽지 못했거나 선언이 사라졌으면 null
  * @param offered 지금 토큰을 넣거나 바꿀 수 있는가. 거짓이면 화면은 지우기만 보인다
  * @param howTo 토큰을 만드는 방법 안내. 선언이 갖는다
- * @param notices 늘 보이는 안내. 선언이 갖는다
+ * @param notices 구독을 쓸 때 알아 둘 안내. 선언이 갖고, 언제 펼치는지는 화면이 정한다
  * @param credential 넣은 토큰. 없으면 null
  */
 public record AiSubscription(

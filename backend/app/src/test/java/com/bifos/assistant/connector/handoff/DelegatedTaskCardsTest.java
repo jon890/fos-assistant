@@ -32,7 +32,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -82,17 +81,10 @@ class DelegatedTaskCardsTest {
 
     @BeforeEach
     void setUp() {
-        cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("task-cards@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
         conversation = conversations.save(Conversation.startedBy(owner.id(), "맡긴 일 대화", agent.id(), NOW));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        cleanup();
     }
 
 
@@ -431,14 +423,5 @@ class DelegatedTaskCardsTest {
 
     private CurrentUser user() {
         return new CurrentUser(owner.id(), owner.email(), "주인", 1L, UserRole.MEMBER);
-    }
-
-
-    private void cleanup() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = 'naver-shopping'");
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = '맡긴 일 대화'");
-        jdbc.update("DELETE FROM app_user WHERE email = 'task-cards@example.com'");
     }
 }

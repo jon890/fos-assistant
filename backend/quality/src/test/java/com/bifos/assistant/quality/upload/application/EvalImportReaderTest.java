@@ -9,10 +9,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.type.EvalCause;
+import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.ObjLongConsumer;
 import java.util.stream.Stream;
@@ -31,6 +33,8 @@ class EvalImportReaderTest {
     private static final String SENTENCE = "답에 예약한 병원 이름이 없다";
     private static final String PATH = "/home/someone/work/project";
     private static final String SECRET = "Bearer abcdefghijklmnopqrstuvwxyz";
+
+    private static final String HASH = "0a".repeat(32);
 
     /** 식별자의 모양과 겹치는 key 와 메일까지 넣는다. 모두 지어낸 값이다. */
     private static final List<String> REJECTED = List.of(SENTENCE, PATH, SECRET, "sk-made-up-key-for-this-test", "ghp_madeUpKeyForThisTest0123",
@@ -68,10 +72,15 @@ class EvalImportReaderTest {
 
 
     @Test
-    @DisplayName("어느 버전의 문항으로 돌았는지 모르므로 버전을 비워 두고, 요청이 적은 버전도 믿지 않는다")
+    @DisplayName("버전은 비워 두고 돌린 글의 해시만 문항의 순서대로 넘기며, 요청이 적은 버전은 믿지 않는다")
     void leavesDefinitionVersionEmpty() {
-        assertThat(READER.read(changed(body -> item(body, 0).put("definitionVersion", 7))).result().items())
-            .extracting(ItemResult::definitionVersion).containsOnlyNulls();
+        EvalImport read = READER.read(changed(body -> {
+            item(body, 0).put("definitionVersion", 7);
+            item(body, 1).putObject("definition").put("rev", 2).put("hash", HASH);
+        }));
+
+        assertThat(read.result().items()).extracting(ItemResult::definitionVersion).containsOnlyNulls();
+        assertThat(read.definitionHashes()).containsExactly(Optional.empty(), Optional.of(HASH));
     }
 
 
@@ -133,6 +142,9 @@ class EvalImportReaderTest {
             broken("문항이 없다", body -> body.putArray("items")),
             broken("회차가 1 부터 이어지지 않는다", body -> item(body, 1).put("attempt", 3)),
             broken("같은 회차가 두 번 있다", body -> item(body, 1).put("attempt", 1)),
+            broken("돌린 글의 해시가 해시의 모양이 아니다", body -> item(body, 0).putObject("definition").put("rev", 1).put("hash", SENTENCE)),
+            broken("돌린 글의 해시만 있고 rev 가 없다", body -> item(body, 0).putObject("definition").put("hash", HASH)),
+            broken("돌린 글의 rev 가 0 이다", body -> item(body, 0).putObject("definition").put("rev", 0).put("hash", HASH)),
             broken("도는 중인 문항이다", body -> item(body, 0).put("status", "RUNNING")),
             broken("걸린 시간이 음수다", body -> item(body, 0).put("elapsedMs", -1)),
             broken("답한 모델의 목록에 빈 값이 있다", body -> usage(body).putArray("served").addNull()),

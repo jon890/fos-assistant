@@ -57,7 +57,8 @@ public class EvalOverviewService {
 
     /**
      * @param days 지금부터 거꾸로 센 날 수
-     * @param source 로컬 결과도 셀지. 계속 막히는 문항은 어느 쪽이어도 로컬 결과를 세지 않는다. 고치는 중인 코드로 돌아 이어진 횟수가 운영에서 막힌 것을 뜻하지 않는다
+     * @param source 로컬 결과도 셀지. 계속 막히는 문항과 모델마다의 평균 시간은 어느 쪽이어도 로컬 결과를 세지 않는다. 고치는 중인 코드와 다른 컴퓨터로 돌아 운영에서
+     * 막히거나 느린 것을 뜻하지 않는다
      * @throws ApiException {@code days} 가 1 부터 90 밖이면 {@code VALIDATION_FAILED}
      */
     public EvalOverview overview(CurrentUser admin, int days, EvalOverviewSource source) {
@@ -183,9 +184,9 @@ public class EvalOverviewService {
 
     private static EvalModelUsage model(Planned planned, List<EndedItem> items) {
         ItemSum sum = ItemSum.of(items);
-        long sent = items.stream().filter(EndedItem::sent).count();
+        List<EndedItem> timed = items.stream().filter(found -> !found.local() && found.sent()).toList();
         return new EvalModelUsage(planned.tier(), planned.model(), items.stream().flatMap(found -> found.served().stream()).distinct().toList(),
-            sum.ran(), sum.passed(), sent == 0 ? null : sum.elapsedMs() / sent, sum.inputTokens(), sum.outputTokens(), sum.costMicros(),
+            sum.ran(), sum.passed(), timed.isEmpty() ? null : ItemSum.of(timed).elapsedMs() / timed.size(), sum.inputTokens(), sum.outputTokens(), sum.costMicros(),
             sum.currency(), sum.costUnknown(), (int)items.stream().filter(EndedItem::mismatched).count());
     }
 

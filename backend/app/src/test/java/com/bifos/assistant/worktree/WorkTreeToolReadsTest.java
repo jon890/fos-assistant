@@ -94,7 +94,6 @@ class WorkTreeToolReadsTest {
     @AfterEach
     void tearDown() {
         store.deleteFolder(room.id());
-        fixture.cleanup();
     }
 
 
