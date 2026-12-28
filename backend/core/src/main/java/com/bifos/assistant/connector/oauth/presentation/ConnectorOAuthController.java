@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.oauth.presentation;
 
 import com.bifos.assistant.connector.connection.application.ConnectionReadyFollowUps;
-import com.bifos.assistant.connector.oauth.application.ConnectorOAuthFlows;
+import com.bifos.assistant.connector.oauth.application.service.ConnectorOAuthFlows;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion;
 import com.bifos.assistant.connector.oauth.application.dto.ConnectorOAuthCompletion.Outcome;
 import com.bifos.assistant.connector.oauth.presentation.ConnectorOAuthDtos.CompleteRequest;
