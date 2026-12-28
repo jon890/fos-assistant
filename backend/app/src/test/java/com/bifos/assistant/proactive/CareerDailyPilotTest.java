@@ -303,7 +303,7 @@ class CareerDailyPilotTest {
         assertThat(messagesOf(fourth)).extracting(ChatMessage::role).doesNotContain(MessageRole.ASSISTANT);
 
         // 5일: 커리어 출처 장애는 무소식으로 숨기지 않는다.
-        answerWith(command -> result("{\"version\":2,\"outcome\":\"NOTHING_NEW\",\"sourceFailures\":[\"" + SOURCE_FAILURE + "\"]}"));
+        answerWith(command -> result("{\"version\":2,\"outcome\":\"NOTHING_NEW\",\"sourceFailures\":[{\"text\":\"" + SOURCE_FAILURE + "\"}]}"));
         ProactiveCheck fifth = wake(5);
         ChatMessage failure = lastMessage(fifth);
         assertThat(failure.role()).isEqualTo(MessageRole.ASSISTANT);

@@ -20,8 +20,8 @@ class TaskOverlayRulesTest {
 
     @ParameterizedTest
     @CsvSource({"배송 방법,가나다라마바사아자차카타파하가나다라마바사,text", "가나다라마바사아자차카,고른다,about", "배송: 방법,고른다,쌍점",
-        "여는 곳,https://example.org,웹 주소", "여는 곳,example.org 에서,웹 주소", "# 제목,고른다,제목 기호", "순서,먼저 목록을 연다.,공용 절"})
-    @DisplayName("크기, 쌍점, 주소, 제목 기호, 공용에 있는 줄은 몇 번째 줄인지와 까닭을 돌려준다")
+        "# 제목,고른다,제목 기호", "순서,먼저 목록을 연다.,공용 절"})
+    @DisplayName("크기, 쌍점, 제목 기호, 공용에 있는 줄은 몇 번째 줄인지와 까닭을 돌려준다")
     void explainsRefusedLine(String about, String text, String reason) {
         assertThat(rules.problem(overlay(about, text), "- 먼저  목록을 연다.\n다음 줄")).hasValueSatisfying(problem -> assertThat(problem)
             .startsWith("1번째 줄").contains(reason));
@@ -29,8 +29,8 @@ class TaskOverlayRulesTest {
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"묶음 배송을 고른다", "0.5 배속을 고른다", "용량은 1.5L 로"})
-    @DisplayName("소수가 든 고른 값은 웹 주소로 보지 않는다")
+    @ValueSource(strings = {"묶음 배송을 고른다", "0.5 배속을 고른다", "example.org 를 고른다", "https://a.test 를 연다"})
+    @DisplayName("사이트 이름이나 주소가 들어도 모델이 고른 자리에 받는다")
     void acceptsChoices(String text) {
         assertThat(rules.problem(overlay("배송 방법", text), "")).isEmpty();
     }
