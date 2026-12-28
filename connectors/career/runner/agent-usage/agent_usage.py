@@ -12,10 +12,11 @@
 
 `--daily-json` 은 같은 값을 이 기기의 현지 날짜별로 낸다. Claude Code 는 기본값으로 30일이 지난 세션 기록을
 지우므로, 수집기가 날마다 이 출력을 받아 날짜별로 쌓아야 지난 기록을 잃지 않는다.
-날짜별 세션 수는 그날 기록이 있는 세션 수라, 여러 날에 걸친 세션은 날마다 센다.
+날짜별 세션 수는 그날 기록이 있는 Claude Code 와 Codex 세션 수라, 여러 날에 걸친 세션은 날마다 센다.
 Codex 토큰은 세션의 누적 합계가 늘어난 만큼을 그 기록 줄의 날짜(달)에 넣는다.
-Grok 토큰은 usage.json 의 세션 합계를 기준으로 턴이 끝난 날에 나눈다. 턴 시각을 모르는 몫은
-세션이 시작한 날에 넣고, 갈라진 세션에 복사된 부모의 턴은 빼고 센다.
+Grok 토큰은 usage.json 의 세션 합계를 기준으로 턴이 끝난 날에 나눈다. 종료 시각을 모르는 몫은
+세션이 시작한 날에 넣고, 날짜별 수집 중 아직 끝나지 않은 턴의 몫은 다음 수집까지 기다린다.
+갈라진 세션에 복사된 부모의 턴은 빼고 센다.
 
 Claude 기록은 `~/.claude/projects` 와 Orca 계정 프로필 폴더(`~/Library/Application Support/orca/claude-profiles/*/home/projects`)를
 함께 읽는다. 프로필 폴더가 `~/.claude/projects` 를 가리키는 링크일 수 있어 같은 실제 파일은 한 번만 읽는다.
@@ -237,6 +238,25 @@ def _json_object(fp):
     return value if isinstance(value, dict) else {}
 
 
+def _grok_turn_in_progress(event_file):
+    """시작 이벤트 뒤에 종료 이벤트가 없으면 진행 중인 턴이다."""
+    active = False
+    try:
+        with open(event_file, encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                if '"turn_started"' not in line and '"turn_ended"' not in line:
+                    continue
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") in ("turn_started", "turn_ended"):
+                    active = event["type"] == "turn_started"
+    except OSError:
+        pass
+    return active
+
+
 def scan_grok(months, by_day=False):
     """토큰을 더하고 다른 에이전트와 함께 시간을 잴 이벤트 파일을 돌려준다."""
     home = os.path.expanduser(os.environ.get("GROK_HOME") or "~/.grok")
@@ -268,6 +288,7 @@ def scan_grok(months, by_day=False):
         started = _epoch(summary.get("created_at"))
         if started is None:
             started = next(iter(session_times(event_file, "ts")), None)
+        untimed = 0
         for index, turn in enumerate(turns):
             if not isinstance(turn, dict):
                 continue
@@ -276,11 +297,13 @@ def scan_grok(months, by_day=False):
             if index < inherited:
                 continue
             ended = _epoch(turn.get("endedAt"))
-            when = ended if ended is not None else started
-            if tokens and when is not None:
-                months.setdefault(epoch_bucket(when), empty_month())["grokTokens"] += tokens
-        if remaining and started is not None:
-            months.setdefault(epoch_bucket(started), empty_month())["grokTokens"] += remaining
+            if ended is None:
+                untimed += tokens
+            elif tokens:
+                months.setdefault(epoch_bucket(ended), empty_month())["grokTokens"] += tokens
+        fallback = remaining + untimed
+        if fallback and started is not None and not (by_day and _grok_turn_in_progress(event_file)):
+            months.setdefault(epoch_bucket(started), empty_month())["grokTokens"] += fallback
     return events
 
 

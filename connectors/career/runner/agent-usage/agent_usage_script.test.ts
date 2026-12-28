@@ -143,6 +143,37 @@ test(
   SUBPROCESS_TEST_TIMEOUT_MS,
 );
 
+test(
+  "실행 중인 Grok 턴의 토큰은 미뤘다가 종료일에만 기록한다",
+  () => {
+    const home = tempHome();
+    const session = join(home, ".grok/sessions/work/active");
+    mkdirSync(session, { recursive: true });
+    writeFileSync(
+      join(session, "summary.json"),
+      JSON.stringify({ created_at: "2026-03-31T23:50:00Z" }),
+    );
+    const usage = (turns: object[]) =>
+      writeFileSync(
+        join(session, "usage.json"),
+        JSON.stringify({ session: { totalTokens: 500 }, turns }),
+      );
+    const started = { ts: "2026-03-31T23:55:00Z", type: "turn_started" };
+    const ended = { ts: "2026-04-01T00:02:00Z", type: "turn_ended" };
+    usage([{ totalTokens: 500 }]);
+    writeLines(join(session, "events.jsonl"), [started]);
+    expect(JSON.parse(runScript(home, ["--daily-json"]).stdout).days).toEqual(
+      [],
+    );
+    usage([{ totalTokens: 500, endedAt: ended.ts }]);
+    writeLines(join(session, "events.jsonl"), [started, ended]);
+    expect(
+      JSON.parse(runScript(home, ["--daily-json"]).stdout).days,
+    ).toMatchObject([{ date: "2026-04-01", grokTokens: 500 }]);
+  },
+  SUBPROCESS_TEST_TIMEOUT_MS,
+);
+
 /** Claude Code 가 응답 하나를 나눠 쓴 줄. 같은 id 와 requestId 에 output 만 늘어난다. */
 function claudeLine(opts: {
   id?: string;
