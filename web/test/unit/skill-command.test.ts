@@ -67,6 +67,8 @@ test("주소와 경로와 날짜와 코드 블록 안의 슬래시는 목록을 
     "~/x",
     "12/28",
     "`".repeat(3) + "\n/week",
+    "코드\n\n    /week",
+    "코드\n\n\t/week",
   ]) {
     assert.equal(findSkillQuery(text, text.length), null, text);
   }
@@ -91,9 +93,15 @@ test("주소와 경로와 날짜와 코드 블록을 건너뛰고 처음 켜진 
     "~/weekly-plan",
     "12/28",
     "`".repeat(3) + "\n/weekly-plan\n" + "`".repeat(3),
+    "코드\n\n    /weekly-plan 실행",
+    "코드\n\n\t/weekly-plan 실행",
   ]) {
     assert.equal(findAppliedSkill(text, names), null, text);
   }
+  assert.equal(
+    findAppliedSkill("코드\n    run\n   /weekly-plan 끝", names)?.start,
+    14,
+  );
   assert.equal(findAppliedSkill("/weekly-plan 끝", names)?.name, "weekly-plan");
   assert.equal(
     findAppliedSkill("앞\n/weekly-plan 끝", names)?.name,

@@ -11,8 +11,9 @@ import {
  * 보지 않는 글에 칩이 붙고 `/` 목록이 닫혀 둘이 어긋난다.
  */
 const COMMAND_SPACE = /[ \t\n\v\f\r]/;
-const FENCED_CODE =
-  /(?:^|(?<=[\r\n]))[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*(?:\r\n|[\r\n]|$)[\s\S]*?(?:(?:^|(?<=[\r\n]))[ \t]{0,3}\1[`~]*[ \t]*(?=[\r\n]|$)|(?![\s\S]))/g;
+/** 울타리를 친 코드 블록과, 네 칸 이상이나 탭으로 들여 쓴 줄이다. Control Plane 의 `SkillCommand` 와 같다. */
+const CODE =
+  /(?:^|(?<=[\r\n]))[ \t]{0,3}(`{3,}|~{3,})[^\r\n]*(?:\r\n|[\r\n]|$)[\s\S]*?(?:(?:^|(?<=[\r\n]))[ \t]{0,3}\1[`~]*[ \t]*(?=[\r\n]|$)|(?![\s\S]))|(?:^|(?<=[\r\n]))(?: {4}| {0,3}\t)[^\r\n]*/g;
 
 /**
  * 커맨드로 부를 수 있는 이름이다. `skills` toolset 이 꺼져 있으면 없다.
@@ -39,7 +40,7 @@ export function findAppliedSkill(text: string, names: readonly string[]) {
 }
 
 function inCodeBlock(text: string, offset: number): boolean {
-  for (const block of text.matchAll(FENCED_CODE)) {
+  for (const block of text.matchAll(CODE)) {
     const end = block.index + block[0].length;
     if (offset >= block.index && offset <= end) return true;
   }
