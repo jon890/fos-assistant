@@ -118,11 +118,21 @@ export const RULES = [
     /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
-  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
-  [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
+  // hermes-python 이 읽는 backend 파일이다. 토스 플러그인 테스트와 Hermes 계약 테스트가 소스의 글자를 대조한다.
+  // 이름을 옮기거나 새로 읽으면 ci-paths.test.ts 가 실패한다. 모든 소스를 훑는 칸 이름 검사는 아래 changesAnswerFields 가 고른다.
+  [
+    /^backend\/app\/src\/test\/java\/com\/bifos\/assistant\/connector\/ConnectorExecutionClaimMvcTest\.java$/,
+    ["backend", "e2e", "hermes", "quality"],
+  ],
+  [
+    /^backend\/core\/src\/main\/(?:resources\/application\.yml|java\/com\/bifos\/assistant\/(?:chat\/conversation\/domain\/RunSession|connector\/financial\/application\/ConnectorExecutionClaim(?:Codec|s)|connector\/financial\/presentation\/ConnectorExecutionClaimDtos|hermes\/application\/dto\/UnselectedProvider|mcp\/domain\/ToolResultSize)\.java)$/,
+    ["backend", "browser", "e2e", "hermes", "quality"],
+  ],
+  // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 와 hermes 는 건너뛴다.
+  [/^backend\/src\/test\//, ["backend", "e2e", "quality"]],
   [
     /^backend\/(?:shared|user|core|quality|admin|app)\/src\/test\//,
-    ["backend", "e2e", "hermes", "quality"],
+    ["backend", "e2e", "quality"],
   ],
   [
     /^backend\/(?:shared|core)\/src\/testFixtures\//,
@@ -257,6 +267,29 @@ export function classify(files) {
   return result;
 }
 
+// Hermes 계약 테스트(hermes/tests/contract/test_answer_redaction_contract.py)의 answer_fields 가 backend 소스에서 뽑는 파일과 JSON 칸 이름이다.
+const ANSWER_SOURCE = /^backend\/[^/]+\/src\/main\/.*\.(?:java|txt)$/;
+export const ANSWER_FIELD = /\\?"([A-Za-z0-9_.-]{1,64})\\?":/g;
+
+/**
+ * 바뀐 backend 소스에 적힌 JSON 칸 이름의 목록이 달라졌는지. 그 계약 테스트의 입력은 이 목록뿐이라, 같으면 결과도 같다.
+ * read 는 파일의 앞뒤 내용을 읽고, 없는 파일은 null 을 준다.
+ */
+export function changesAnswerFields(files, read) {
+  const names = (contents) =>
+    JSON.stringify(
+      [
+        ...new Set(
+          contents.flatMap((text) =>
+            [...(text ?? "").matchAll(ANSWER_FIELD)].map(([, name]) => name),
+          ),
+        ),
+      ].sort(),
+    );
+  const sources = files.filter((file) => ANSWER_SOURCE.test(file));
+  return names(sources.map(read.before)) !== names(sources.map(read.after));
+}
+
 /**
  * 버전 줄과 바뀐 점만 바꾼 PR 의 판정에서 그 값으로 결과가 달라질 수 없는 검사를 뺀다.
  * 남기는 것은 계약 lint, 포맷과 lint 를 도는 quality 와, 계약에서 타입을 만드는 web 이다. 까닭은 ADR 의 「버전만 바꾼 PR」 이 갖는다.
@@ -349,6 +382,9 @@ const readAt = (rev) => (path) =>
     ? null
     : git("show", `${rev}:${path}`);
 
+/** PR 의 merge 커밋에서 합친 main 과 결과의 내용. */
+const sides = { before: readAt("HEAD^1"), after: readAt("HEAD") };
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
   const parents = git("rev-list", "--parents", "-n", "1", "HEAD")
@@ -374,14 +410,13 @@ function isVersionOnly(files) {
   const mayBe = /^(?:connectors|contracts|plugin-changes)\//;
   if (files.length === 0 || !files.every(({ path }) => mayBe.test(path)))
     return false;
-  const read = { before: readAt("HEAD^1"), after: readAt("HEAD") };
   return versionOnly(
     files.map((file) => ({
       ...file,
-      before: read.before(file.path),
-      after: read.after(file.path),
+      before: sides.before(file.path),
+      after: sides.after(file.path),
     })),
-    read,
+    sides,
   );
 }
 
@@ -414,6 +449,15 @@ function main() {
         ? forVersionOnly(classify(files))
         : classify(files);
       if (version) gradleQuality = false;
+      if (
+        !classified.hermes.run &&
+        !version &&
+        changesAnswerFields(files, sides)
+      )
+        classified.hermes = {
+          run: true,
+          because: "(모델이 답하는 JSON 칸 이름이 바뀜)",
+        };
       pluginVersion =
         version && files.some((file) => file.startsWith("connectors/"));
       result = withoutSlow(classified, full);

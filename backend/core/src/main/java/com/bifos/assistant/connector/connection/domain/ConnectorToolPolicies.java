@@ -81,7 +81,9 @@ public final class ConnectorToolPolicies {
         if (manifest.schema() != DECLARING_SCHEMA) {
             return true;
         }
-        if (manifest.tools().isEmpty() || !readWithoutApproval(manifest, manifest.verifyTool())) {
+        // 원격 플러그인은 확인 도구를 선언하지 않을 수 있다. 연결은 받은 도구 목록으로 확인한다.
+        boolean listVerified = manifest.verifyTool() == null && manifest.remote();
+        if (manifest.tools().isEmpty() || !listVerified && !readWithoutApproval(manifest, manifest.verifyTool())) {
             return false;
         }
         for (ConnectorField field : manifest.fields()) {

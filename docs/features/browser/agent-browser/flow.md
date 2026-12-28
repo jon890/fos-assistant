@@ -14,7 +14,7 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  call[에이전트가 내 브라우저 도구를 부른다]:::hermes
+  calls[에이전트가 내 브라우저 도구를 부른다]:::hermes
   switch{사용자와 관리자의 스위치가 모두 켜졌나}:::cp
   off[switched_off 로 끝나고 알림 줄을 남긴다]:::web
   turn{이 실행의 브라우저 차례인가}:::cp
@@ -32,7 +32,7 @@ flowchart TD
   handoff[넘기기 카드로 사람에게 넘긴다]:::web
   result[조작 수와 오류 코드를 담은 결과를 돌려준다]:::hermes
 
-  call --> switch
+  calls --> switch
   switch -- 아니오 --> off
   switch -- 예 --> turn
   turn -- 아니오 --> wait --> turn
