@@ -154,6 +154,13 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("제안 초안 검사는 서버가 정한 까닭만 돌려줘, 초안만 검사한 실행을 바깥 글을 읽은 대화로 세지 않는다")
+    void suggestionCheckIsInternal() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS).contains(McpToolName.TASK_SUGGESTION_CHECK.runName());
+    }
+
+
+    @Test
     @DisplayName("저장한 계좌의 세 도구는 요청자가 저장한 값만 돌려줘, 계좌만 말한 대화를 바깥 글을 읽은 대화로 세지 않는다")
     void accountToolsAreInternal() {
         assertThat(McpCaptureJudge.INTERNAL_TOOLS)

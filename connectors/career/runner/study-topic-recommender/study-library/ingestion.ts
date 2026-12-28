@@ -10,6 +10,11 @@ import {
 } from "../source/archive/index.js";
 import { canonicalizeReadingUrl, readingContentKey } from "../url_identity.js";
 import { CareerStoreError } from "../../lib/career-store/errors.ts";
+import {
+  INGESTION_PUBLISHED_MAX_LENGTH,
+  INGESTION_TITLE_MAX_LENGTH,
+  ingestionItemSchema,
+} from "../../lib/career-store/study/schema.ts";
 import type { StudyLibraryClient } from "./client.js";
 
 export const INGESTION_BATCH_LIMIT = 100;
@@ -120,7 +125,10 @@ function trimLastSeen(cursor: RecentCursor): RecentCursor {
 function parsePublishedAt(published: string): string | null {
   if (!published.trim()) return null;
   const date = new Date(published);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  if (Number.isNaN(date.getTime())) return null;
+  // 네 자리를 넘는 연도는 부호가 붙은 꼴이 되어 저장 계약이 받지 않는다. 날짜를 모르는 항목으로 둔다.
+  const iso = date.toISOString();
+  return /^\d{4}-/.test(iso) ? iso : null;
 }
 
 export function toIngestionItem(
@@ -132,14 +140,37 @@ export function toIngestionItem(
     contentKey: readingContentKey(canonicalUrl),
     canonicalUrl,
     url: item.url,
-    title: item.title,
-    published: item.published,
+    title: item.title.trim().slice(0, INGESTION_TITLE_MAX_LENGTH),
+    published: item.published.slice(0, INGESTION_PUBLISHED_MAX_LENGTH),
     publishedAt: parsePublishedAt(item.published),
     excerpt: item.excerpt ?? null,
     kind: item.kind,
     tags: [],
     collectedAt,
   };
+}
+
+/** 저장 계약에 맞지 않아 배치에서 뺀 항목이다. 키는 contentKey, 값은 어긋난 필드 이름이다. */
+type ExcludedItems = Map<string, string[]>;
+
+/** 계약에 맞으면 참이다. 아니면 어긋난 필드 이름을 `excluded` 에 남긴다. 값은 남기지 않는다. */
+function acceptsItem(
+  item: StudyLibraryIngestionItem,
+  excluded: ExcludedItems,
+): boolean {
+  const parsed = ingestionItemSchema.safeParse(item);
+  if (parsed.success) return true;
+  excluded.set(
+    item.contentKey,
+    parsed.error.issues.map((issue) => issue.path.join(".")),
+  );
+  return false;
+}
+
+function excludedReason(excluded: ExcludedItems): string | undefined {
+  if (excluded.size === 0) return undefined;
+  const fields = [...new Set([...excluded.values()].flat())].sort();
+  return `계약에 맞지 않아 뺀 항목 ${excluded.size}건 (필드: ${fields.join(", ")})`;
 }
 
 function assertNoDuplicateContentKeys(
@@ -222,6 +253,7 @@ async function collectRecentSource(input: {
   timeoutMs: number;
   fetchImpl?: LibraryFetch;
   collectedAt: string;
+  excluded: ExcludedItems;
 }): Promise<{
   status: "collected" | "failed";
   reason?: string;
@@ -298,6 +330,7 @@ async function collectRecentSource(input: {
       const key = responseKeys[index];
       if (previousSeen.has(key) || savedKeys.has(key)) continue;
       const apiItem = toIngestionItem(collected[index], input.collectedAt);
+      if (!acceptsItem(apiItem, input.excluded)) continue;
       newItems.push(apiItem);
       savedKeys.add(apiItem.contentKey);
     }
@@ -343,6 +376,7 @@ async function collectOneBatch(input: {
   cursorVersion: number;
   batchLimit: number;
   collectedAt: string;
+  excluded: ExcludedItems;
 }): Promise<
   LibraryCollectStatus & {
     nextCursor: Record<string, unknown> | null;
@@ -378,7 +412,7 @@ async function collectOneBatch(input: {
       .filter((item) => {
         if (seenContentKeys.has(item.contentKey)) return false;
         seenContentKeys.add(item.contentKey);
-        return true;
+        return acceptsItem(item, input.excluded);
       });
     const payload = buildIngestionPayload({
       sourceKey: input.source.key,
@@ -405,6 +439,7 @@ async function collectOneBatch(input: {
     timeoutMs: input.options.timeoutMs,
     fetchImpl: input.options.fetchImpl,
     collectedAt: input.collectedAt,
+    excluded: input.excluded,
   });
   if (result.status !== "collected") {
     return {
@@ -471,6 +506,7 @@ export async function collectAndIngestStudyLibrary(
   for (const source of sources) {
     let sourceAccepted = 0;
     let sourceUpdates = 0;
+    const excluded: ExcludedItems = new Map();
     try {
       const cursorResult = await input.client.getSourceCursor(
         source.key,
@@ -496,6 +532,7 @@ export async function collectAndIngestStudyLibrary(
           cursorVersion,
           batchLimit,
           collectedAt,
+          excluded,
         });
         if (batch.status !== "ingested") {
           terminalStatus = batch;
@@ -521,6 +558,7 @@ export async function collectAndIngestStudyLibrary(
           status: "ingested",
           acceptedCount: sourceAccepted,
           cursorUpdated: sourceUpdates > 0,
+          reason: excludedReason(excluded),
         },
       );
     } catch (error) {

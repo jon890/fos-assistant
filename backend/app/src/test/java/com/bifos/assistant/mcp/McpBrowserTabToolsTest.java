@@ -139,7 +139,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -333,7 +332,6 @@ class McpBrowserTabToolsTest {
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
-    private AllowedPerson dadAccess;
     private AppUser mom;
     private String token;
     private String root;
@@ -343,9 +341,8 @@ class McpBrowserTabToolsTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         dad = users.save(AppUser.of("tabs-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4473L, UserRole.MEMBER));
-        dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), "tabs-dad-" + dad.id()));
+        people.save(AllowedPerson.of(dad.email(), dad.displayName(), "tabs-dad-" + dad.id()));
         mom = users.save(AppUser.of("tabs-mom-" + UUID.randomUUID() + "@example.com", "엄마", 4473L, UserRole.MEMBER));
         token = tokens.issue(PROFILE, "browser-tabs").rawToken();
         Agent agent = agents.save(Agent.of(
@@ -358,18 +355,6 @@ class McpBrowserTabToolsTest {
         cdp.pages.add(new BrowserWindow("TAB2", "오늘의 뉴스", "https://news.example.com/today"));
         // 조작 앞 판단은 따로 정하지 않으면 로그인 화면이 아니다(in-chat-login 설계 「PR9 비서 도구 거절」)
         judgeRuns.answer(NOT_LOGIN);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        try {
-            clean();
-        } finally {
-            if (dadAccess != null) {
-                people.delete(dadAccess);
-            }
-        }
     }
 
 
@@ -4499,18 +4484,6 @@ class McpBrowserTabToolsTest {
         try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
             return json.readTree(input);
         }
-    }
-
-
-    private void clean() {
-        actions.deleteAll();
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM product_offer WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
     }
 
 

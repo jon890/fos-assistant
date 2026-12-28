@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,7 +46,6 @@ export function LoginForm({
   handoffId,
   login,
   text,
-  sheetOpen,
   stopLabel,
   onFinished,
   onContinue,
@@ -56,8 +56,6 @@ export function LoginForm({
   handoffId: string;
   login: ReturnType<typeof useLoginCard>;
   text: FormText;
-  /** 휴대폰 입력창이 열려 이 카드를 덮고 있는가 */
-  sheetOpen: boolean;
   stopLabel: string;
   onFinished: () => void;
   /** 로그인됐는지 확인하지 못해 그대로 이어서 할 수 있을 때만 있다 */
@@ -98,7 +96,7 @@ export function LoginForm({
         void login.submit();
       }}
     >
-      <FormNotice text={text} testId="login-card-text" silent={sheetOpen} />
+      <FormNotice text={text} testId="login-card-text" />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
       {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
       {provider ? <ProviderHead provider={provider} /> : null}
@@ -239,22 +237,15 @@ function JudgingLine() {
   );
 }
 
-/**
- * 칸 위 안내다. 틀린 값은 오류 색으로 쓰고 바로 알린다. 넣던 값을 비운 까닭(`announced`)은 늘 있는 `status` 자리에 넣는다. 화면 읽기 프로그램은
- * 이미 있던 자리의 글이 바뀔 때 읽고, 글과 함께 새로 생긴 자리는 읽지 않을 수 있다. 다른 안내는 고칠 때만 읽힌다.
- *
- * `silent` 면 `status` 를 달지 않는다. 휴대폰 입력창이 같은 글을 읽는 동안 뒤의 카드가 또 읽지 않게 한다.
- */
+/** 칸 위 안내 한 줄이다. 틀린 값은 오류 색으로 쓰고 바로 알린다. 다른 안내는 고칠 때만 읽힌다. */
 export function FormNotice({
   text,
   testId,
-  silent = false,
 }: {
   text: FormText;
   testId?: string;
-  silent?: boolean;
 }) {
-  const line = text ? (
+  return text ? (
     <p
       data-testid={testId}
       role={text.tone === "error" ? "alert" : undefined}
@@ -267,18 +258,31 @@ export function FormNotice({
       {text.text}
     </p>
   ) : null;
+}
+
+/**
+ * 오류가 아닌데 읽어야 하는 안내(넣던 값을 비운 까닭)를 넣는 `status` 자리다. 화면 읽기 프로그램은 이미 있던 자리의 글이 바뀔 때 읽고, 글과
+ * 함께 새로 생긴 자리는 읽지 않을 수 있다. 그래서 글이 없을 때도 그려 둔다. 카드는 접히고 펼쳐져도 남는 자리(`LoginCard`)에 둔다.
+ *
+ * `silent` 면 `status` 를 달지 않는다. 휴대폰 입력창이 같은 글을 읽는 동안 뒤의 카드가 또 읽지 않게 한다.
+ */
+export function NoticeLive({
+  silent = false,
+  className,
+  children,
+}: {
+  silent?: boolean;
+  className: string;
+  children?: ReactNode;
+}) {
   return (
-    <>
-      {/* 비어 있을 때는 자리를 차지하지 않게 흐름에서만 뺀다. 숨기면 읽히는 자리가 아니게 된다 */}
-      <div
-        data-testid="login-notice-live"
-        role={silent ? undefined : "status"}
-        className="empty:absolute"
-      >
-        {text?.announced ? line : null}
-      </div>
-      {text?.announced ? null : line}
-    </>
+    <div
+      data-testid="login-notice-live"
+      role={silent ? undefined : "status"}
+      className={className}
+    >
+      {children}
+    </div>
   );
 }
 
