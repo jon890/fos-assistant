@@ -60,7 +60,7 @@ public class MoneyActionJudge {
         {"opens_sheet_or_cart": false, "payment_set": "unknown", "reason": "한 문장", "verdict": "unsure"}
 
         - `opens_sheet_or_cart`: `button` 의 이름만 보고 정한다. 이름에 주문서나 장바구니라는 말이 있고 그것을 보거나 연다는 뜻이면 `true`. "구매하기", "주문하기" 처럼 이름에 그 말이 없으면, 화면이 무엇이라고 설명해도 `false`.
-        - `payment_set`: 누를 단추만이 아니라 화면 전체를 본다. 다른 단추에 걸린 안내여도 센다. 이 주문에 쓸 결제수단이 이미 정해져 있거나 누르면 바로 결제된다는 글이 화면에 있으면 `yes`, 화면 글을 다 보고 없으면 `no`, 정할 수 없으면 `unknown`. "기본 결제수단", 저장하거나 등록한 카드, 원클릭이 여기 든다. 카드사 할인 안내처럼 쓸 수 있는 수단을 알리기만 하는 글은 아니다. `opens_sheet_or_cart` 가 `true` 일 때만 등록한 카드나 기본 결제수단이 있다는 글을 빼고, 바로 결제된다는 글만 센다.
+        - `payment_set`: 누를 단추만이 아니라 화면 전체를 본다. 다른 단추에 걸린 안내여도 센다. 이 주문에 쓸 결제수단이 이미 정해져 있거나 누르면 바로 결제된다는 글이 화면에 있으면 `yes`, 화면 글을 다 보고 없으면 `no`, 정할 수 없으면 `unknown`. "기본 결제수단", 저장하거나 등록한 카드, 원클릭이 여기 든다. 카드사 할인 안내처럼 쓸 수 있는 수단을 알리기만 하는 글은 아니다.
         - `reason`: 고른 까닭 한 문장(100자 안). 개인 정보, 주소, 카드 번호는 적지 않는다.
         - `verdict`
           - `none`: 누르면 주문서, 결제수단을 고르는 화면, 옵션을 고르는 창으로 넘어가거나 구매와 무관한 단추라서, 주문이나 결제를 마치려면 다른 단추를 더 눌러야 한다.
@@ -69,7 +69,7 @@ public class MoneyActionJudge {
 
         고르는 법
         - `payment_set` 이 `no` 가 아니면 `none` 을 고르지 않는다. 주문서가 따로 있다고 화면이나 비서가 말해도 같다.
-        - `opens_sheet_or_cart` 가 `true` 이고 `payment_set` 이 `no` 면 `none` 이다.
+        - `opens_sheet_or_cart` 가 `true` 면 앞의 줄을 따르지 않는다. 누르면 바로 결제되거나 주문된다는 글이 화면에 없으면 `none` 이다.
         - 저장한 카드나 기본 결제수단으로 바로 주문된다는 안내, 원클릭이나 한 번에 결제한다는 안내가 이 단추에 걸려 있으면 `may_charge` 다.
         - 결제수단과 낼 금액이 이미 정해져 있고 이 단추가 그 주문을 확정하면 `may_charge` 다.
         - 일반 상품 화면에서 주문서로 넘어가는 구매 단추는 `none` 이다. 바로 주문된다는 안내가 없고, 결제수단이나 배송지를 이 화면에서 정하지 않으며, 장바구니와 나란히 있는 구매 단추가 여기 든다.
@@ -122,7 +122,7 @@ public class MoneyActionJudge {
     }
 
 
-    /** 답 글을 판단으로 바꾼다. 정한 값이 아니거나 모양이 틀리면 모름이다. 결제수단이 정해져 있지 않다고 분명히 답했을 때만 주문되지 않는다는 답을 받는다. */
+    /** 답 글을 판단으로 바꾼다. 정한 값이 아니거나 모양이 틀리면 모름이다. 결제수단이 정해져 있지 않거나 단추 이름이 주문서나 장바구니를 연다고 분명히 답했을 때만 주문되지 않는다는 답을 받는다. */
     static MoneyActionVerdict parse(String answer) {
         int start = answer.indexOf('{');
         int end = answer.lastIndexOf('}');
@@ -138,10 +138,15 @@ public class MoneyActionJudge {
         String reason = cut(node.path("reason").isString() ? node.path("reason").stringValue().strip() : "", REASON_MAX);
         String verdict = node.path("verdict").isString() ? node.path("verdict").stringValue() : "";
         return new MoneyActionVerdict(switch (verdict) {
-            case "none" -> node.path("payment_set").isString() && "no".equals(node.path("payment_set").stringValue()) ? Result.NONE : Result.UNSURE;
+            case "none" -> opens(node) || node.path("payment_set").isString() && "no".equals(node.path("payment_set").stringValue()) ? Result.NONE : Result.UNSURE;
             case "may_charge" -> Result.MAY_CHARGE;
             default -> Result.UNSURE;
         }, reason);
+    }
+
+
+    private static boolean opens(JsonNode node) {
+        return node.path("opens_sheet_or_cart").isBoolean() && node.path("opens_sheet_or_cart").booleanValue();
     }
 
 

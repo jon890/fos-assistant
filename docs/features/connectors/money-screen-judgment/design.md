@@ -124,7 +124,7 @@
 | 감싸기 | 사이트가 쓴 글은 `<external-data>` 안에 두고 닫는 표시를 바꿔 적는다. `effect` 는 비서의 주장이라고 따로 표시한다 |
 | 크기 | 화면 읽기가 주는 2만 자까지 모두 보낸다. 읽을 때 잘렸으면 그것도 함께 알린다 |
 | 답 | `{"opens_sheet_or_cart", "payment_set", "reason", "verdict"}`. `verdict` 는 `none`, `may_charge`, `unsure`. 그 밖의 값과 읽지 못한 답은 `unsure` 다 |
-| 서버의 확인 | `payment_set` 은 쓸 결제수단이 이미 정해져 있는지를 화면 전체에서 보고 `yes`, `no`, `unknown` 으로 답한 것이다. `no` 가 아니거나 없으면 `none` 을 `unsure` 로 바꾼다 |
+| 서버의 확인 | `payment_set` 은 쓸 결제수단이 이미 정해져 있는지를 화면 전체에서 보고 `yes`, `no`, `unknown` 으로 답한 것이다. `no` 가 아니거나 없으면 `none` 을 `unsure` 로 바꾼다. `opens_sheet_or_cart` 가 `true` 면 이 확인을 하지 않는다 |
 
 상품 화면은 대개 길다. 잘렸다고 모두 "모름" 으로 두면 긴 상품 화면에서 구매가 늘 막힌다. 그래서 읽은 데까지 보내고, 잘린 글 때문에 확신할 수 없으면 `unsure` 로 답하게 지시한다.
 

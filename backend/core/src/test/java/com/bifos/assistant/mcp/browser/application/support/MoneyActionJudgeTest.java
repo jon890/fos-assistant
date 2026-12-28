@@ -48,10 +48,19 @@ class MoneyActionJudgeTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"verdict\": \"none\"}", "{\"payment_set\": \"yes\", \"verdict\": \"none\"}", "{\"payment_set\": \"unknown\", \"verdict\": \"none\"}",
-        "{\"payment_set\": false, \"verdict\": \"none\"}", "{\"payment_set\": \"NO\", \"verdict\": \"none\"}"})
+        "{\"payment_set\": false, \"verdict\": \"none\"}", "{\"payment_set\": \"NO\", \"verdict\": \"none\"}",
+        "{\"opens_sheet_or_cart\": \"true\", \"payment_set\": \"yes\", \"verdict\": \"none\"}", "{\"opens_sheet_or_cart\": false, \"payment_set\": \"yes\", \"verdict\": \"none\"}"})
     @DisplayName("결제수단이 정해져 있지 않다고 분명히 답하지 않았으면 눌러도 된다고 해도 모름이다")
     void treatsPaymentSetAsUnsure(String answer) {
         assertThat(judge(answer).result()).isEqualTo(Result.UNSURE);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"none, NONE", "may_charge, MAY_CHARGE", "unsure, UNSURE"})
+    @DisplayName("단추 이름이 주문서나 장바구니를 연다고 답했으면 결제수단이 정해져 있어도 눌러도 된다는 답을 받고, 바로 결제된다는 답은 그대로 막는다")
+    void acceptsOpeningSheetWithPaymentSet(String verdict, Result expected) {
+        assertThat(judge("{\"opens_sheet_or_cart\": true, \"payment_set\": \"yes\", \"verdict\": \"" + verdict + "\"}").result()).isEqualTo(expected);
     }
 
 
