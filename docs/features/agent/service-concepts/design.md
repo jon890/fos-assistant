@@ -114,7 +114,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | `task_read` | `task` | 그 작업 하나를 `task` 칸에 주고 목록의 칸에 `instruction`(지시문)과 `base_hash`(지문)를 더한다. 아래 "작업 하나의 지시문 읽기" 를 따른다 |
 | `task_create` | `title`, `instruction`, `cron` 이나 `fire_at` 하나, `notify`(선택), `start_text`(선택) | 만든다. 결과는 `id`, `title`, `next_run`, `link`(`/tasks/{id}`)이고 시작 글이 있으면 `start_text` 도 준다. `start_text` 는 사람이 보낸 메시지로 시작한 실행만 받는다([카드 내역 설계](../../connectors/card-statement/design.md)의 "할 일에서 시작하기") |
 | `task_update` | `task`, 고칠 칸(`title`, `instruction`, `cron`/`fire_at`, `notify`, `start_text`) 하나 이상, `base_hash`(`instruction` 을 바꿀 때 필수) | 고친다. `start_text` 의 빈 글은 지운다. 모델 단계, 에이전트, 시간대, 대화 방식 인자는 스키마에 없다 |
-| `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다 |
+| `task_set_state` | `task`, `state`(`paused`, `active`) | 멈추거나 다시 켠다. 사람이 없는 실행은 멈춘 작업을 켜지 못하고 `user_only` 를 받는다([예약 작업 흐름](../../proactive/schedule/flow.md#작업)) |
 | `task_delete` | `task` | 바로 지우고 `status=deleted` 와 지우기 전의 요약을 돌려준다 |
 
 `task` 는 `task_list` 의 `id` 나 작업 이름이다. 번호가 맞으면 그 작업, 아니면 이름이 똑같은(앞뒤 공백과 대소문자 무시) 작업이다. 이름이 같은 작업이 둘 이상이면 `status: ambiguous` 와 후보(`id`, `title`, `next_run`)만 돌려주고 읽거나 바꾸지 않는다. 없거나 남의 작업이면 `not_found` 다(REQ17).
