@@ -262,6 +262,7 @@ async function openButtonOnly(
     ready = true,
     admin = false,
     fields = [] as object[],
+    oauthResult = null as { outcome: string; reason: string | null } | null,
     answer = (() => undefined) as (asked: Asked) => unknown,
   } = {},
 ) {
@@ -287,7 +288,7 @@ async function openButtonOnly(
     createElement(ConnectorConnectionPanel, {
       id: ID,
       admin,
-      oauthResult: null,
+      oauthResult,
     }),
   );
   return { asked, screen };
@@ -372,10 +373,91 @@ test("입력 칸이 없는데 관리자가 앱을 설정하지 않았으면 단�
     noManualEntry(screen);
     assert.match(
       screen.one("oauth-connect").text,
-      /서버 비밀값에서 Google 앱을 설정하면/,
+      /Google 앱이 아직 설정되지 않아 연결할 수 없어요\. 서버 비밀값에서 앱을 설정해 주세요\./,
+    );
+    assert.equal(
+      screen.links("서버 비밀값 열기")[0]!.attr("href"),
+      "/admin/secrets",
     );
     assert.doesNotMatch(screen.text, /관리자에게 부탁/);
   });
+  for (const admin of [false, true])
+    await t.test(
+      `끊긴 연결에서 ${admin ? "관리자" : "MEMBER"} 에게 다시 연결하라고 하지 않음`,
+      async (t) => {
+        const { screen } = await openButtonOnly(
+          t,
+          {
+            ...CONNECTED,
+            status: "PENDING",
+            values: {},
+            auth: { ...GOOGLE, reconnectRequired: true },
+          },
+          { ready: false, admin },
+        );
+        noManualEntry(screen);
+        assert.match(
+          screen.one("oauth-connect").text,
+          /Google 연결이 끊겼어요\./,
+        );
+        assert.doesNotMatch(screen.text, /다시 연결해 주세요/);
+        assert.equal(screen.buttons("Google 으로 다시 연결").length, 0);
+      },
+    );
+});
+
+test("입력 칸이 없는 플러그인도 서비스 화면에서 돌아온 결과를 같은 자리에 보이고 다시 시도는 빈 값으로 시작한다", async (t) => {
+  // 화면이 결과 검색어를 지운 주소를 모은다. 이 문서 대역에는 주소 기록이 없다.
+  const cleaned: string[] = [];
+  Object.defineProperty(globalThis, "history", {
+    configurable: true,
+    value: {
+      replaceState: (_: unknown, __: string, url: string) =>
+        void cleaned.push(url),
+    },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, "history"));
+  for (const [outcome, reason, message] of [
+    ["DENIED", null, /연결하지 않았어요/],
+    ["SCOPE_DENIED", null, /요청한 권한을 모두 허락해야 연결돼요/],
+    [
+      "VERIFY_FAILED",
+      "CONNECTOR_CREDENTIAL_REJECTED",
+      /연결을 확인하지 못했어요\. 다시 연결해 주세요\./,
+    ],
+  ] as const)
+    await t.test(outcome, async (t) => {
+      const { asked, screen } = await openButtonOnly(t, DISCONNECTED, {
+        oauthResult: { outcome, reason },
+        answer: ({ method }) =>
+          method === "POST" ? REJECT_START() : undefined,
+      });
+      noManualEntry(screen);
+      assert.match(screen.one("oauth-result").text, message);
+      assert.equal(screen.one("connection-status").text, "연결 안 됨");
+      await screen.click("다시 시도");
+      assert.deepEqual(asked.at(-1), {
+        method: "POST",
+        path: `/api/connections/${ID}/oauth/start`,
+        body: { values: {} },
+      });
+    });
+  await t.test("CONNECTED", async (t) => {
+    const { screen } = await openButtonOnly(
+      t,
+      {
+        ...CONNECTED,
+        values: {},
+        auth: { ...GOOGLE, reconnectRequired: false },
+      },
+      { oauthResult: { outcome: "CONNECTED", reason: null } },
+    );
+    noManualEntry(screen);
+    assert.equal(screen.one("oauth-result").text, "Google 으로 연결했어요.");
+    assert.equal(screen.one("connection-status").text, "연결됨");
+    assert.equal(screen.one("connection-method").text, "단추로 연결함");
+  });
+  assert.deepEqual(cleaned, Array(4).fill(`/connections/${ID}`));
 });
 
 test("단추가 대신하지 않는 칸만 있는 플러그인은 그 칸과 단추를 보이고 직접 입력은 두지 않는다", async (t) => {

@@ -1,6 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { expectAdminPlace } from "./helpers.ts";
+import { expectAdminPlace, expectNoOverlap, narrowDesktop } from "./helpers.ts";
 
 /**
  * 품질의 평가 하나, 문항 하나, 도는 중인 평가의 화면이다.
@@ -64,6 +64,7 @@ const TIMED_OUT = {
   bundle: "service-concepts",
   question: LONG_QUESTION,
   attempt: 1,
+  definitionVersion: 2 as number | null,
   tag: "files",
   status: "TIMED_OUT",
   cause: "TIMED_OUT",
@@ -173,6 +174,7 @@ const COMPARISON = {
 
 const RESULT = {
   attempt: 1,
+  definitionVersion: 2 as number | null,
   source: "OPERATIONS",
   runPublicId: RUN_ID,
   startedAt: "2026-12-20T01:00:00Z",
@@ -361,6 +363,38 @@ test("평가 하나는 문항마다 멈춘 차례와 까닭, 지난번과의 차
 
   await expectNoSideScroll(page);
   await expectAdminPlace(page, testInfo, "품질", "실행 기록");
+});
+
+test("로컬 결과의 평가 하나는 로컬이라고 적고 버전을 찾지 못한 문항만 버전 모름으로 보이며, 운영 결과에는 둘 다 붙이지 않는다 @both", async ({
+  page,
+}) => {
+  await narrowDesktop(page);
+  await fakeRun(page);
+  let source = "LOCAL";
+  await page.route(RUN_API, (route) =>
+    route.fulfill({
+      json: {
+        ...RUN,
+        source,
+        items: [{ ...TIMED_OUT, definitionVersion: null }, RULES],
+      },
+    }),
+  );
+  await page.goto(`/admin/quality/runs/${RUN_ID}`);
+  const summary = page.getByTestId("eval-run-summary");
+  const items = page.getByTestId("quality-eval-item");
+  await expect(summary).toContainText("로컬에서 돌려 올린 결과예요");
+  await expect(items.nth(0)).toContainText("버전 모름");
+  await expect(items.nth(1)).not.toContainText("버전 모름");
+  await expectNoOverlap(summary.locator("span"));
+  await expectNoOverlap(items.nth(0).locator("[data-slot=badge], h3"));
+  await expectNoSideScroll(page);
+
+  source = "OPERATIONS";
+  await page.reload();
+  await expect(items.nth(0)).toContainText("시간 초과");
+  await expect(page.getByRole("main")).not.toContainText("로컬");
+  await expect(page.getByRole("main")).not.toContainText("버전 모름");
 });
 
 test("평가 하나는 읽지 못하면 다시 읽게 하고, 없는 평가와 비교만 읽지 못한 때를 나눠 알린다", async ({
@@ -607,6 +641,7 @@ test("고른 결과가 없으면 더 새로운 로컬 결과가 있어도 운영
     ...RESULT,
     ...passed,
     source: "LOCAL",
+    definitionVersion: null,
     runPublicId: OLD_RUN_ID,
     stoppedTurn: null,
   };
@@ -616,7 +651,7 @@ test("고른 결과가 없으면 더 새로운 로컬 결과가 있어도 운영
         ...RUN,
         publicId: OLD_RUN_ID,
         source: "LOCAL",
-        items: [{ ...TIMED_OUT, ...passed }],
+        items: [{ ...TIMED_OUT, ...passed, definitionVersion: null }],
       },
     }),
   );
@@ -640,10 +675,13 @@ test("고른 결과가 없으면 더 새로운 로컬 결과가 있어도 운영
     "true",
   );
   await expect(rows.nth(0)).toContainText("로컬");
+  await expect(rows.nth(0)).toContainText("버전 모름");
   await expect(rows.nth(1)).not.toContainText("로컬");
+  await expect(rows.nth(1)).not.toContainText("버전 모름");
 
   await rows.nth(0).getByRole("link").click();
   await expect(chosen).toContainText("로컬에서 돌려 올린 결과예요");
+  await expect(chosen).toContainText("버전 모름");
   await expectNoSideScroll(page);
 
   results = [local];

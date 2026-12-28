@@ -30,6 +30,7 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
+import com.bifos.assistant.quality.overview.application.dto.EvalModelUsage;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverviewSource;
 import com.bifos.assistant.quality.overview.application.dto.RunningEval;
@@ -289,6 +290,22 @@ class EvalOverviewServiceTest {
         assertThat(all.current().runs()).isEqualTo(2);
         assertThat(operations.stuck()).isEmpty();
         assertThat(all.stuck()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로컬 결과를 함께 세도 모델의 평균 시간은 운영 결과만으로 내고, 운영 결과가 없는 모델은 평균이 없다")
+    void averageSkipsLocal() {
+        ItemResult slow = new ItemResult("demo", "a", EvalItemStatus.PASSED, null, List.of(), 9000, NOW, null, null, List.of(), false);
+        EvalOverview all = overview(EvalOverviewSource.ALL,
+            run(1, 3, null, MODEL_A, passed("a", null)),
+            local(run(2, 2, null, MODEL_A, slow)),
+            local(run(3, 1, null, MODEL_B, passed("a", null))));
+
+        assertThat(all.models()).extracting(EvalModelUsage::model).containsExactly(MODEL_A, MODEL_B);
+        assertThat(all.models().getFirst().ran()).as("수에는 로컬도 든다").isEqualTo(2);
+        assertThat(all.models().getFirst().averageElapsedMs()).isEqualTo(1000L);
+        assertThat(all.models().getLast().averageElapsedMs()).isNull();
     }
 
 
