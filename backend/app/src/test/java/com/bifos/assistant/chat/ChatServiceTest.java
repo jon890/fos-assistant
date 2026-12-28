@@ -515,28 +515,6 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("카드 단추가 보낸 글은 Hermes 에 그대로 가고 저장한 질문에 카드 표시가 남는다")
-    void keepsCardContinuationMarkOnSavedQuestion() {
-        CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
-        String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
-
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, 7L, null, event -> {
-        });
-
-        assertThat(stub().received().getFirst().input()).endsWith(text);
-        ChatMessage question = messages.findAll().stream()
-            .filter(message -> message.role() == MessageRole.USER)
-            .findFirst()
-            .orElseThrow();
-        assertThat(question.content()).isEqualTo(text);
-        assertThat(question.sentParts().parts()).singleElement()
-            .satisfies(part -> assertThat(part.card()).isTrue());
-        assertThat(question.continuedExecutionIds()).as("그 카드를 띄운 실행").containsExactly(7L);
-    }
-
-
-    @Test
     @DisplayName("질문 없는 답이 띄운 카드에서 이어 간 실행은 앞 실행을 남기고, 질문이 있으면 그 질문을 잇는다")
     void continuationKeepsOriginWithoutQuestion() {
         CurrentUser dad = member("dad@example.com", "dad");
@@ -648,7 +626,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "살 물건을 찾아 비교해 줘";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, null, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
