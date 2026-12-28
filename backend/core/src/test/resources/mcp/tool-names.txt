@@ -39,6 +39,7 @@ follow_up_list
 follow_up_done
 work_tree_list
 work_tree_read
+task_suggestion_check
 conversation_search
 conversation_read
 memory_forget

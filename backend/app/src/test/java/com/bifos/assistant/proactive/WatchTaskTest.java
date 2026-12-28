@@ -608,7 +608,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         quotas.changeLimit(user.id(), null);
 
         assertThat(fire(task, 2, "블록이 없는 답").reason()).isEqualTo(TaskRunReason.FAILED);
-        assertThat(notificationCount(user)).isEqualTo(1);
+        assertThat(notificationCount(user)).as("첫 실패와 하루 한도의 건너뜀").isEqualTo(2);
     }
 
 
