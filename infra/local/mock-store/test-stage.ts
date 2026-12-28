@@ -260,14 +260,8 @@ export async function stage(t: TestContext, id: string) {
     } else if (name === "commit-choice") {
       const { pointsKrw, cardId } = request as (typeof chosen)[number];
       // 제품은 포인트로 모두 내면 카드를, 아니면 읽은 카드를 요구한다
-      const { cards = [], combinations = [] } =
-        offer!.lastChoice!.conditions ?? {};
-      assert.equal(
-        cardId,
-        pointsKrw === TOTAL || combinations.length === 0
-          ? undefined
-          : cards[0]?.id,
-      );
+      const { cards = [] } = offer!.lastChoice!.conditions ?? {};
+      assert.equal(cardId, pointsKrw === TOTAL ? undefined : cards[0]?.id);
       chosen.push({ pointsKrw, ...(cardId && { cardId }) });
       offer!.status = "CHOSEN";
       offer!.lastChoice!.canCommit = false;

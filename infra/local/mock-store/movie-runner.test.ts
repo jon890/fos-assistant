@@ -246,7 +246,7 @@ test("결제수단이 비어도 승인 가능한 예매 카드의 일치하는 �
       quantity: 2,
       canPreview: false,
       canCommit: true,
-      conditions: { cards: [{ id: "k1" }], combinations: [] },
+      conditions: { cards: [], combinations: [] },
     });
     await sleep(15);
     it.hands.press();
