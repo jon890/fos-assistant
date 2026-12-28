@@ -33,7 +33,6 @@ import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.CallResult;
-import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -194,7 +193,6 @@ class ConnectorRelayTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        deleteRows();
         ConnectorCatalogTimes.expire();
         remote = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         remote.createContext("/mcp", this::answer);
@@ -237,7 +235,6 @@ class ConnectorRelayTest {
     @AfterEach
     void tearDown() {
         remote.stop(0);
-        deleteRows();
     }
 
 
@@ -975,16 +972,4 @@ class ConnectorRelayTest {
         return rpc("tools/call", "{\"name\":\"" + tool + "\",\"arguments\":{\"q\":\"a\",\"_fos_credential\":\"" + ticket + "\"}}");
     }
 
-
-    /** 이 테스트가 만든 줄만 지운다. MySQL 검사는 DB 를 함께 써서, 모두 지우면 다른 검사가 남긴 알림이 가리키는 사용자에서 막힌다. */
-    private void deleteRows() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, OTHER_PROFILE));
-        if (owner == null) {
-            return;
-        }
-        bindings.deleteAll(bindings.findByConnectionUserIdIn(List.of(owner.id())));
-        connections.deleteAll(connections.findByUserId(owner.id()));
-        agents.delete(agent);
-        users.delete(owner);
-    }
 }

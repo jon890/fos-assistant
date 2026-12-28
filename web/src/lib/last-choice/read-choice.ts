@@ -6,6 +6,7 @@ import {
   type ChoiceConsentView,
   type ChoiceIntent,
   type ChoicePriceChange,
+  type ChoiceShowtimeChange,
   type ChoiceStage,
   type LastChoice,
 } from "./contract.ts";
@@ -90,6 +91,9 @@ export function safeLastChoice(value: unknown): LastChoice {
     ...(item.committed === true ? { committed: true } : {}),
     ...(consents.length ? { consents } : {}),
     ...soft("closedNote", item.closedNote, line(300)),
+    ...(item.changedShowtime == null
+      ? {}
+      : { changedShowtime: safeShowtimeChange(item.changedShowtime) }),
   };
 }
 
@@ -113,6 +117,14 @@ function safeConsents(value: unknown): ChoiceConsentView[] {
         ]
       : [];
   });
+}
+
+/** 승인하기 전에 꼭 보일 알림이라 모양이 틀리면 버리지 않고 던진다 */
+function safeShowtimeChange(value: unknown): ChoiceShowtimeChange {
+  const item = need(object(value));
+  const shown = (key: string) =>
+    need(text(item[key], 610) ? (item[key] as string) : null);
+  return { picked: shown("picked"), current: shown("current") };
 }
 
 function safeChange(value: unknown): ChoicePriceChange {
