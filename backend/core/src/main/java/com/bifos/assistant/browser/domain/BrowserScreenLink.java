@@ -111,10 +111,23 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
-     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고 아니면 null 이다
+     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고, 아니거나 글이 잘렸으면 null 이다
      * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
+     * @param pageUrl 창이 뜬 순간 그 탭에 열려 있던 문서의 주소. 탭 목록의 주소는 아직 열리지 않은 새 주소일 수 있다. 번호와 함께만 있고, 모르는 앞 이미지면 null 이다. 비서
+     * 도구에는 내보내지 않는다
+     * @param arrived 이번에 주소를 열어 도착한 문서가 띄운 창인가. 주소를 연 응답에만 참이 있고, 모르면 거짓이다
      */
-    record PageDialog(String kind, String message, Long number, String tabId) {
+    record PageDialog(String kind, String message, Long number, String tabId, String pageUrl, boolean arrived) {
+        public PageDialog(String kind, String message, Long number, String tabId, String pageUrl) {
+            this(kind, message, number, tabId, pageUrl, false);
+        }
+
+
+        public PageDialog(String kind, String message, Long number, String tabId) {
+            this(kind, message, number, tabId, null);
+        }
+
+
         public PageDialog(String kind, String message) {
             this(kind, message, null, null);
         }
@@ -125,9 +138,22 @@ public interface BrowserScreenLink {
      *
      * @param open 닫지 않고 남긴 창. 사람이 답해야 화면을 다시 읽고 누를 수 있다. 없으면 null
      * @param closed 서비스가 확인으로 닫은 {@code alert} 들
+     * @param answerable 남긴 창에 비서가 답해도 된다고 확인했는가. 비서 도구가 확인하기 전에는 거짓이고, 거짓이면 창의 번호를 비서에게 주지 않는다
      */
-    record PageDialogs(PageDialog open, List<PageDialog> closed) {
+    record PageDialogs(PageDialog open, List<PageDialog> closed, boolean answerable) {
+
+
         public static final PageDialogs NONE = new PageDialogs(null, List.of());
+
+        public PageDialogs(PageDialog open, List<PageDialog> closed) {
+            this(open, closed, false);
+        }
+
+
+        /** 남긴 창에 비서가 답해도 된다고 확인한 것이다. */
+        public PageDialogs allowAnswer() {
+            return new PageDialogs(open, closed, true);
+        }
 
 
         /** 닫은 글만 남긴다. 사람이 이미 화면을 쥐었으면 남은 창은 그 사람이 본다. */
@@ -138,7 +164,8 @@ public interface BrowserScreenLink {
 
         /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
         public PageDialogs and(PageDialogs next) {
-            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());
+            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList(),
+                next.open() != null ? next.answerable() : answerable);
         }
     }
 

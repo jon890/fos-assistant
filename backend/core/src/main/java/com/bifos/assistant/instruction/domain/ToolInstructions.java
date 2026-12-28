@@ -78,7 +78,21 @@ public final class ToolInstructions {
         Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
             "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError")),
         Map.entry(McpToolName.TASK_SUGGESTION_CHECK, tool("tool-task-suggestion-check", "도구: 맡길 일 제안 초안 검사",
-            "cards", "accepted", "problems", "field", "problem"))));
+            "cards", "accepted", "problems", "field", "problem")),
+        Map.entry(McpToolName.AGENT_LIST, tool("tool-agent-list", "도구: 맡길 에이전트 읽기",
+            "code", "description", "connectors", "skills", "detached_connectors")),
+        Map.entry(McpToolName.AGENT_DELEGATE, withParts("tool-agent-delegate", "도구: 일 맡기기",
+            Set.of("wait", "nowait", "rules", "wait.end", "nowait.end", "plan"), Set.of("waitSeconds", "tier-rules"),
+            "agent_list", "agent_delegate_steps", "agent_ask_answer", "ask_user", "agent_code", "task", "purchase_scope", "note", "output", "wait", "title",
+            "with_user_message")),
+        Map.entry(McpToolName.AGENT_DELEGATE_STEPS, withParts("tool-agent-delegate-steps", "도구: 일을 단계로 나눠 맡기기",
+            Set.of("rules", "wait.end", "nowait.end", "plan", "plan.lead"), Set.of("waitSeconds", "tier-rules"),
+            "agent_delegate", "agent_status", "agent_stop", "ask_user", "steps", "key", "name", "agent_code", "task", "after", "work_id", "subtask_id",
+            "replaces", "STOPPED", "ALREADY_ENDED", "with_user_message", "title", "purchase_scope", "purchase_sites", "LOOKUP", "PREPARE", "BUY", "preview",
+            "plan_only", "summary", "known", "questions", "label", "chips", "subtasks", "output", "note")),
+        Map.entry(McpToolName.AGENT_STOP, withParts("tool-agent-stop", "도구: 맡긴 일 멈추기", Set.of("rules", "plan"), Set.of(),
+            "agent_delegate", "agent_delegate_steps", "agent_status", "subtask_id", "work_id", "execution_id", "result", "STOPPED", "ALREADY_ENDED",
+            "APPROVED_RUNNING", "PAYMENT_SENT", "PAYMENT_DEFERRED", "RUNNING", "stop_requested"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */
@@ -100,6 +114,12 @@ public final class ToolInstructions {
     /** 코드가 값을 채우는 자리가 있는 설명이다. 값은 도구 클래스의 {@code variant()} 가 준다. */
     private static InstructionDeclaration withSlots(String key, String title, Set<String> slots, String... names) {
         return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), slots, Set.of(names));
+    }
+
+
+    /** 지금 설정에 따라 문장을 골라 잇는 설명이다. 이을 문장은 도구 클래스의 {@code variant()} 가 고른다. */
+    private static InstructionDeclaration withParts(String key, String title, Set<String> parts, Set<String> slots, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, 1), title, parts, slots, Set.of(names));
     }
 
 
