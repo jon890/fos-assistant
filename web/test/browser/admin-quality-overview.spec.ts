@@ -1,6 +1,11 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
-import { expectAdminPlace, openAdminScreen } from "./helpers.ts";
+import {
+  expectAdminPlace,
+  expectNoOverlap,
+  narrowDesktop,
+  openAdminScreen,
+} from "./helpers.ts";
 
 /** 품질의 「막힌 곳」 과 「문항」 탭이다. 집계는 backend 테스트가 보고 여기서는 받은 값을 그대로 보이는지 본다. */
 
@@ -332,6 +337,65 @@ test("막힌 곳은 기간을 바꾸면 다시 읽고, 읽는 중과 실패, 자
       "비교할 기록 없음",
     );
   });
+});
+
+test("합계는 기본으로 운영만 세고, 「로컬도 함께」 를 고르면 로컬까지 세며, 고른 값이 주소에 남아 새로 고쳐도 그대로다 @both", async ({
+  page,
+}) => {
+  await narrowDesktop(page);
+  await test.step("서버 라우트가 고른 값을 넘기고, 모르는 값은 넘기지 않는다", async () => {
+    for (const source of ["ALL", "OTHER"]) {
+      const response = await page.request.get(
+        `/api/admin/quality/evals/overview?days=14&source=${source}`,
+      );
+      expect(response.status()).toBe(200);
+    }
+  });
+
+  await page.route(OVERVIEW_API, (route) => {
+    const { searchParams } = new URL(route.request().url());
+    const all = searchParams.get("source") === "ALL";
+    return route.fulfill({
+      json: all
+        ? { ...OVERVIEW, current: { ...TOTALS, items: 120, runs: 15 } }
+        : OVERVIEW,
+    });
+  });
+  await page.goto("/admin/quality");
+  const source = page.getByLabel("셀 결과");
+  const totals = page.getByRole("region", { name: "합계" });
+  const stuck = page.getByRole("region", { name: "계속 막히는 문항" });
+  const model = page.getByTestId("eval-model").first();
+  await expect(source).toHaveValue("OPERATIONS");
+  await expect(totals).toContainText("문항이 100번 돌았어요");
+  await expect(page.getByRole("main")).not.toContainText("로컬 결과");
+
+  await source.selectOption("ALL");
+  await expect(page).toHaveURL(/\/admin\/quality\?source=ALL$/);
+  await expect(totals).toContainText("문항이 120번 돌았어요");
+  await expect(totals).toContainText("로컬에서 돌린 결과도 함께 셌어요");
+  await expect(stuck).toContainText("로컬 결과도 여기에는 세지 않아요");
+  await expect(model).toContainText("로컬 결과는 빼고 냄");
+  await expectNoOverlap(
+    page.locator("[data-slot=page-head] h1, [data-slot=native-select]"),
+  );
+  await expectNoSideScroll(page);
+
+  await page.reload();
+  await expect(source).toHaveValue("ALL");
+  await expect(totals).toContainText("문항이 120번 돌았어요");
+
+  await test.step("문항에 갔다가 돌아와도 고른 값이 남는다", async () => {
+    await stuck.getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/admin\/quality\/questions\//);
+    await page.goBack();
+    await expect(source).toHaveValue("ALL");
+    await expect(totals).toContainText("문항이 120번 돌았어요");
+  });
+
+  await source.selectOption("OPERATIONS");
+  await expect(page).toHaveURL(/\/admin\/quality$/);
+  await expect(totals).toContainText("문항이 100번 돌았어요");
 });
 
 test("문항 탭은 고른 묶음의 문항과 마지막 결과를 보이고, 읽지 못하면 다시 읽게 한다 @both", async ({

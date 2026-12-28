@@ -1,7 +1,7 @@
 /**
  * 에이전트가 답 끝에 둔 `<ask>` 블록을 읽어 선택 카드로 그릴 모양으로 바꾼다.
  *
- * 형식은 Control Plane 이 실행마다 instructions 에 적어 준다(`AskFormat`). 두 곳이 같은 형식을 말해야 한다.
+ * 형식은 Control Plane 이 실행마다 instructions 에 적어 준다(지시문 `ask-format`). 두 곳이 같은 형식을 말해야 한다.
  * 서버 짝은 backend `AnswerBlocks` 이고 답함 사례 표 `test/fixtures/ask-answered.json` 을 두 쪽 테스트가 함께 읽는다.
  *
  * 에이전트의 답은 믿지 않는 글이다(ADR-009). 태그를 HTML 로 읽지 않고 정해 둔 모양만 글자로 골라낸다.
