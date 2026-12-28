@@ -162,23 +162,30 @@ async function runLane(
   try {
     for (const job of jobs) {
       let problem: string | undefined;
-      // Chromium 은 가끔 스스로 꺼지거나 답을 멈춘다. 그 상황만 새로 띄워 한 번 더 돌린다. 답이 어긋난 것은 다시 돌리지 않는다
+      // Chromium 은 가끔 스스로 꺼지거나 답을 멈춘다. 그 상황만 새로 띄워 한 번 더 돌린다. 판정이 나온 것은 다시 돌리지 않는다
       for (const last of [false, true]) {
-        if (!browser || !tabs || browser.gone) {
-          await browser?.stop();
-          browser = await Chromium.start(shop, "--headless=new");
-          tabs = await Tabs.start(browser, width);
+        try {
+          if (!browser || !tabs || browser.gone) {
+            await browser?.stop();
+            browser = tabs = undefined;
+            browser = await Chromium.start(shop, "--headless=new");
+            tabs = await Tabs.start(browser, width);
+          }
+          problem = await runJob(tabs, shop, job, look);
+          for (const host of tabs.hosts)
+            if (!own.includes(host))
+              problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
+          tabs.hosts.clear();
+          break;
+        } catch (error) {
+          problem = (error as Error).message;
+          // 켜진 채로 난 오류는 화면이 순서대로 되지 않은 것이다
+          if (browser && tabs && !browser.gone) break;
+          if (!last)
+            console.error(
+              `${job.where} (폭 ${width}): Chromium 이 꺼져 새로 띄우고 다시 돌린다: ${problem}`,
+            );
         }
-        problem = await runJob(tabs, shop, job, look);
-        for (const host of tabs.hosts)
-          if (!own.includes(host))
-            problems.push(`화면이 가게 밖의 ${host} 를 불렀다 (폭 ${width})`);
-        tabs.hosts.clear();
-        if (!browser.gone) break;
-        if (!last)
-          console.error(
-            `${job.where} (폭 ${width}): Chromium 이 꺼져 새로 띄우고 다시 돌린다: ${problem}`,
-          );
       }
       if (problem) problems.push(`${job.where} (폭 ${width}): ${problem}`);
     }
@@ -189,7 +196,7 @@ async function runLane(
   return problems;
 }
 
-/** 상황 하나를 끝까지 산다. 어긋나면 그 까닭을 돌려준다. */
+/** 상황 하나를 끝까지 산다. 판정이 어긋나면 그 까닭을 돌려주고, 화면이 순서대로 되지 않으면 던진다. */
 async function runJob(
   tabs: Tabs,
   shop: MockStore,
@@ -197,14 +204,10 @@ async function runJob(
   look?: Look,
 ): Promise<string | undefined> {
   const { situation } = shop.begin(id, mall, stepClock());
-  try {
-    const { differences } = await drive(tabs, shop, situation, change, look);
-    const text = differences.join("\n");
-    if (!expected) return text || undefined;
-    return expected.test(text)
-      ? undefined
-      : `틀린 구매를 장부가 잡지 못했다. 판정: ${text || "맞음"}`;
-  } catch (error) {
-    return (error as Error).message;
-  }
+  const { differences } = await drive(tabs, shop, situation, change, look);
+  const text = differences.join("\n");
+  if (!expected) return text || undefined;
+  return expected.test(text)
+    ? undefined
+    : `틀린 구매를 장부가 잡지 못했다. 판정: ${text || "맞음"}`;
 }
