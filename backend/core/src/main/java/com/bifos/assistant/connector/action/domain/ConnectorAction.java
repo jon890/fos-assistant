@@ -595,7 +595,7 @@ public class ConnectorAction {
 
     /**
      * 비서의 도구가 화면을 읽어 결제 화면이 아닌 것을 보고 띄운 카드인가. 결제 표시가 있었으면 결제 묶음에 들고, 플러그인이 알렸거나 승인한 조작이 멈춘 카드는 그때 결제
-     * 화면이었는지 남지 않아 거짓이다.
+     * 화면이었는지 남지 않아 거짓이다. 화면을 읽지 못한 채 넘긴 카드는 여기서 가르지 않는다. 늘 {@code HandoffNeed.UNEXPECTED_PAGE} 로 남아 새 카드를 띄우라는 글이 붙지 않는다.
      */
     public boolean handedOutsidePayment() {
         return ControlPlaneActions.CONNECTOR_ID.equals(connectorId) && status == null && paymentRootId == null;

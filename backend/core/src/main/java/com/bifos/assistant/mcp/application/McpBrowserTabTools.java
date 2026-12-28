@@ -294,7 +294,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         if (requests.handedOff(caller.user(), tab.get())) {
             // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
-            return new ScreenTarget(tab.get(), null);
+            return ScreenTarget.unread(tab.get());
         }
         return checkScreen(caller, tab.get());
     }
@@ -315,14 +315,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 ScreenRead screen = handoffRead(caller, tab);
                 if (screen == null) {
-                    return target(tab, checkDialog(caller, tab));
+                    return unreadTarget(tab, checkDialog(caller, tab));
                 }
                 if (screen.read().paymentScreen()) {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
                 return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen), false);
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -331,8 +331,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private static ScreenTarget target(String tab, ScreenTarget.Refusal refusal) {
-        return refusal == null ? new ScreenTarget(tab, null) : ScreenTarget.refused(refusal);
+    /** 화면을 읽지 못한 길의 결과다. 넘길 수 있으면 읽지 못했다고 표시한다. */
+    private static ScreenTarget unreadTarget(String tab, ScreenTarget.Refusal refusal) {
+        return refusal == null ? ScreenTarget.unread(tab) : ScreenTarget.refused(refusal);
     }
 
 
